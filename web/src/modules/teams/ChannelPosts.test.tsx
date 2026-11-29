@@ -46,7 +46,7 @@ describe("channel posts", () => {
     fireEvent.click(screen.getByRole("button", { name: "posts.start" }));
     fireEvent.change(screen.getByRole("textbox", { name: "posts.message" }), { target: { value: "  Hello team  " } });
     fireEvent.click(screen.getByRole("button", { name: "posts.publish" }));
-    await waitFor(() => expect(onPost).toHaveBeenCalledWith(null, "Hello team", null, []));
+    await waitFor(() => expect(onPost).toHaveBeenCalledWith(null, "Hello team", null, [], []));
     expect(screen.queryByRole("textbox", { name: "posts.message" })).toBeNull();
 
     const second = screen.getByRole("article", { name: "posts.untitled" });
@@ -100,7 +100,7 @@ describe("channel posts", () => {
     expect((publish as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByRole("textbox", { name: "posts.headline" }), { target: { value: "Closed" } });
     fireEvent.click(publish);
-    await waitFor(() => expect(onPost).toHaveBeenCalledWith("Closed", "Office closed", "red", []));
+    await waitFor(() => expect(onPost).toHaveBeenCalledWith("Closed", "Office closed", "red", [], []));
   });
 
   it("cross-posts to chosen channels, but not an announcement", async () => {
@@ -114,7 +114,20 @@ describe("channel posts", () => {
     expect(screen.queryByRole("checkbox", { name: "News · Readers" })).toBeNull();
     fireEvent.click(screen.getByRole("checkbox", { name: "posts.announcement" }));
     fireEvent.click(screen.getByRole("button", { name: "posts.publish" }));
-    await waitFor(() => expect(onPost).toHaveBeenCalledWith(null, "Everywhere", null, ["c9"]));
+    await waitFor(() => expect(onPost).toHaveBeenCalledWith(null, "Everywhere", null, ["c9"], []));
+  });
+
+  it("attaches uploaded files to a new post, which may then have no text", async () => {
+    const onPost = vi.fn().mockResolvedValue(undefined);
+    const onUpload = vi.fn().mockResolvedValue("f1");
+    render(<ChannelPosts {...base} posts={[]} newestFirst onPost={onPost} onReply={vi.fn()} onUpload={onUpload} />);
+    fireEvent.click(screen.getByRole("button", { name: "posts.start" }));
+    const input = document.querySelector<HTMLInputElement>(".bc-post-attach input")!;
+    fireEvent.change(input, { target: { files: [new File(["x"], "plan.txt", { type: "text/plain" })] } });
+    expect(await screen.findByText("plan.txt")).toBeTruthy();
+    expect(onUpload).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "posts.publish" }));
+    await waitFor(() => expect(onPost).toHaveBeenCalledWith(null, "", null, [], ["f1"]));
   });
 
   it("hides replying when moderation closes replies while posting stays", () => {

@@ -221,6 +221,36 @@ public sealed class ChannelPostsTests(StackFixture stack)
         }), HttpStatusCode.BadRequest, null);
     }
 
+    [Fact]
+    public async Task Files_sent_in_a_channel_are_listed_in_its_files_tab_and_readable_by_the_channels_readers_only()
+    {
+        var (ann, ben, outsider, team, channel) = await TeamAsync();
+        var (plan, _) = await FileUploadTests.UploadToChannelAsync(ann.Client, team, channel, "kế-hoạch.txt", "kế hoạch quý"u8.ToArray());
+        var post = await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"{Base(team, channel)}/posts",
+            new { clientMessageId = Guid.CreateVersion7(), text = "", subject = "Tệp", attachmentIds = new[] { plan!.Value } }));
+        post.GetProperty("post").GetProperty("attachments")[0].GetProperty("name").GetString().Should().Be("kế-hoạch.txt");
+
+        // Ben, who never wrote in the post, can read it; someone outside the team cannot, nor upload to the channel.
+        (await ben.Client.GetAsync($"/api/v1/files/{plan}/content")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await outsider.Client.GetAsync($"/api/v1/files/{plan}/content")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await FileUploadTests.UploadToChannelAsync(outsider.Client, team, channel, "x.txt", "x"u8.ToArray())).Created.StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        var (notes, _) = await FileUploadTests.UploadToChannelAsync(ben.Client, team, channel, "ghi-chú.txt", "ghi chú"u8.ToArray());
+        await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"{Base(team, channel)}/posts/{post.GetProperty("postId").GetGuid()}/replies",
+            new { clientMessageId = Guid.CreateVersion7(), text = "thêm", attachmentIds = new[] { notes!.Value } }));
+        var files = await StackFixture.DataAsync(await ann.Client.GetAsync($"{Base(team, channel)}/files"));
+        files.EnumerateArray().Select(file => file.GetProperty("name").GetString()).Should().Equal("ghi-chú.txt", "kế-hoạch.txt");
+        await Expect(await outsider.Client.GetAsync($"{Base(team, channel)}/files"), HttpStatusCode.NotFound, "team_not_found");
+
+        // A channel upload cannot be sent anywhere else, and someone else's upload cannot be sent at all.
+        var (spare, _) = await FileUploadTests.UploadToChannelAsync(ann.Client, team, channel, "dư.txt", "x"u8.ToArray());
+        (await ben.Client.PostAsJsonAsync($"{Base(team, channel)}/posts", new { clientMessageId = Guid.CreateVersion7(), text = "lấy tệp", attachmentIds = new[] { spare!.Value } }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var chat = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = ben.Id }))).GetProperty("id").GetGuid();
+        (await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.CreateVersion7(), text = "", attachmentIds = new[] { spare.Value } }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
     private sealed record Person(HttpClient Client, Guid Id);
 
     private static string Base(Guid team, Guid channel) => $"/api/v1/teams/{team}/channels/{channel}";

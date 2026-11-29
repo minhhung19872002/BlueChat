@@ -391,6 +391,10 @@ public sealed class FileItem : Entity
 {
     public Guid ConversationId { get; set; }
 
+    /// <summary>A file uploaded for a channel post (T-083). Until it is sent, <see cref="ConversationId"/> holds the channel id;
+    /// sending binds it to the post's conversation. Readers are the channel's readers.</summary>
+    public Guid? ChannelId { get; set; }
+
     public Guid UploadedBy { get; set; }
 
     public required string Name { get; set; }

@@ -102,7 +102,7 @@ export function TeamsPreview() {
   const content = selected ? <ChannelPosts posts={channelPosts} loading={false} nameOf={(id) => names[id] ?? id} formatTime={() => "Vừa xong"} canPost={!find(selected.teamId)?.archived}
     newestFirst={newestFirst} onOrderChange={setNewestFirst} onShowAllReplies={() => undefined}
     otherChannels={teams.flatMap((team) => team.channels.filter((channel) => channel.id !== selected.channelId).map((channel) => ({ id: channel.id, label: `${channel.name} · ${team.name}` })))}
-    onPost={async (subject, text, announcementColor, alsoIn) => {
+    onPost={async (subject, text, announcementColor, alsoIn, _attachmentIds) => {
       const id = crypto.randomUUID();
       // A cross-post lands in each chosen channel as its own post.
       setPosts((current) => {

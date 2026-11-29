@@ -1,9 +1,10 @@
-import { MessageOutlined, SendOutlined } from "@ant-design/icons";
+import { CloseOutlined, MessageOutlined, PaperClipOutlined, SendOutlined } from "@ant-design/icons";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../../api/client";
 import type { ChatMessage } from "../../api/types";
 import { SafeHtml } from "../chat/SafeHtml";
+import { AttachmentList } from "../chat/Attachments";
 import "./ChannelPosts.css";
 
 export interface ChannelPostView {
@@ -29,7 +30,9 @@ interface ChannelPostsProps {
   /** Whether the user may reply (moderation can close replies); defaults to `canPost`. */
   canReply?: boolean;
   /** `alsoIn`: other channels to post the same message in (cross-post); empty for one channel. */
-  onPost: (subject: string | null, text: string, announcementColor: string | null, alsoIn: string[]) => Promise<void>;
+  onPost: (subject: string | null, text: string, announcementColor: string | null, alsoIn: string[], attachmentIds: string[]) => Promise<void>;
+  /** Uploads a file for a new post; without it posts carry no files. */
+  onUpload?: (file: File) => Promise<string>;
   /** Other channels the user is in, offered for cross-posting (id and "channel · team" label). */
   otherChannels?: { id: string; label: string }[];
   onReply: (postId: string, text: string) => Promise<void>;
@@ -72,6 +75,7 @@ function MessageBlock({ postId, message, actions }: { postId: string; message: C
   const mine = message.reactions.find((reaction) => reaction.emoji === QUICK_REACTION)?.userIds.includes(currentUserId ?? "") ?? false;
   return <>
     <Byline message={message} nameOf={nameOf} formatTime={formatTime} />
+    {!editing && !message.isDeleted && message.attachments.length > 0 && <AttachmentList attachments={message.attachments} />}
     {editing ? <form className="bc-post-reply" onSubmit={(event) => { event.preventDefault(); void send(text.trim()).then((sent) => { if (sent) setEditing(false); }); }}>
       <textarea aria-label={t("posts.editLabel")} value={text} autoFocus onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => { if (event.key === "Escape") setEditing(false); if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) event.currentTarget.form?.requestSubmit(); }} />
@@ -114,7 +118,7 @@ function ReplyBox({ postId, onReply }: { postId: string; onReply: (postId: strin
 }
 
 /** A channel in the posts layout: start a post with an optional subject, read posts with their newest replies, reply. */
-export function ChannelPosts({ posts, loading, nameOf, formatTime, canPost, canReply = canPost, otherChannels = [], onPost, onReply, onShowAllReplies, newestFirst, onOrderChange, currentUserId,
+export function ChannelPosts({ posts, loading, nameOf, formatTime, canPost, canReply = canPost, otherChannels = [], onUpload, onPost, onReply, onShowAllReplies, newestFirst, onOrderChange, currentUserId,
   onEdit, onDelete, onReact }: ChannelPostsProps) {
   const { t } = useTranslation();
   const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, nameOf, formatTime };
@@ -123,12 +127,25 @@ export function ChannelPosts({ posts, loading, nameOf, formatTime, canPost, canR
   const [text, setText] = useState("");
   const [announcement, setAnnouncement] = useState<string | null>(null);
   const [alsoIn, setAlsoIn] = useState<Set<string> | null>(null);
-  const { error, busy, send } = useSend((value) => onPost(subject.trim() || null, value, announcement, announcement ? [] : [...(alsoIn ?? [])]));
+  const [files, setFiles] = useState<{ id: string; name: string }[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const { error, busy, send } = useSend((value) => onPost(subject.trim() || null, value, announcement, announcement || files.length > 0 ? [] : [...(alsoIn ?? [])],
+    files.map((file) => file.id)));
+  const attach = async (chosen: FileList | null) => {
+    if (!chosen || !onUpload) return;
+    setUploading(true);
+    try {
+      for (const file of Array.from(chosen)) {
+        const id = await onUpload(file);
+        setFiles((current) => [...current, { id, name: file.name }]);
+      }
+    } finally { setUploading(false); }
+  };
   const ordered = newestFirst ? posts : [...posts].reverse();
   const composer = canPost && (composing
     ? <form className="bc-post-new" aria-label={t("posts.new")} onSubmit={(event) => {
       event.preventDefault();
-      void send(text.trim()).then((sent) => { if (sent) { setSubject(""); setText(""); setAnnouncement(null); setAlsoIn(null); setComposing(false); } });
+      void send(text.trim()).then((sent) => { if (sent) { setSubject(""); setText(""); setAnnouncement(null); setAlsoIn(null); setFiles([]); setComposing(false); } });
     }}>
       <label className="bc-team-toggle"><input type="checkbox" checked={announcement !== null} onChange={(event) => setAnnouncement(event.target.checked ? "blue" : null)} />{t("posts.announcement")}</label>
       {announcement !== null && <fieldset className="bc-post-colors"><legend>{t("posts.bannerColor")}</legend>
@@ -139,15 +156,19 @@ export function ChannelPosts({ posts, loading, nameOf, formatTime, canPost, canR
         className={announcement ? `bc-post-headline-input bc-banner-${announcement}` : undefined} onChange={(event) => setSubject(event.target.value)} />
       <textarea aria-label={t("posts.message")} placeholder={t("posts.message")} value={text} onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) event.currentTarget.form?.requestSubmit(); }} />
+      {files.length > 0 && <ul className="bc-people-chips" aria-label={t("posts.files")}>{files.map((file) => <li key={file.id}>{file.name}
+        <button type="button" aria-label={t("posts.removeFile", { name: file.name })} onClick={() => setFiles((current) => current.filter((item) => item.id !== file.id))}><CloseOutlined aria-hidden="true" /></button></li>)}</ul>}
       {alsoIn !== null && announcement === null && <fieldset className="bc-team-choice"><legend>{t("posts.crossPostTo")}</legend>
         {otherChannels.map((channel) => <label key={channel.id}><input type="checkbox" checked={alsoIn.has(channel.id)}
           onChange={(event) => setAlsoIn((current) => { const next = new Set(current); if (event.target.checked) next.add(channel.id); else next.delete(channel.id); return next; })} />{channel.label}</label>)}
       </fieldset>}
       <div className="bc-post-new-actions">
-        {otherChannels.length > 0 && announcement === null && <label className="bc-team-toggle bc-post-cross"><input type="checkbox" checked={alsoIn !== null}
+        {onUpload && <label className="bc-chat-action bc-post-attach"><PaperClipOutlined aria-hidden="true" />{t(uploading ? "posts.uploading" : "posts.attach")}
+          <input type="file" multiple className="bc-teams-sr" disabled={uploading} onChange={(event) => { void attach(event.target.files); event.target.value = ""; }} /></label>}
+        {otherChannels.length > 0 && announcement === null && files.length === 0 && <label className="bc-team-toggle bc-post-cross"><input type="checkbox" checked={alsoIn !== null}
           onChange={(event) => setAlsoIn(event.target.checked ? new Set() : null)} />{t("posts.crossPost")}</label>}
         <button type="button" className="bc-chat-action" onClick={() => setComposing(false)}>{t("posts.cancel")}</button>
-        <button type="submit" className="bc-people-primary" disabled={busy || !text.trim() || (announcement !== null && !subject.trim())}>{t("posts.publish")}</button>
+        <button type="submit" className="bc-people-primary" disabled={busy || uploading || (!text.trim() && files.length === 0) || (announcement !== null && !subject.trim())}>{t("posts.publish")}</button>
       </div>
       {error && <p className="bc-composer-error" role="alert">{error}</p>}
     </form>

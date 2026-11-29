@@ -37,3 +37,11 @@
 .bc-post-swatch { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.55rem; border-radius: 999px; background: var(--bc-banner); color: #fff; font-size: 0.8rem; cursor: pointer; }
 .bc-post-swatch:has(input:focus-visible) { outline: 3px solid var(--bc-focus); outline-offset: 2px; }
 .bc-post-cross { margin-inline-end: auto; }
+.bc-post-attach { display: inline-flex; align-items: center; gap: 0.3rem; cursor: pointer; position: relative; }
+.bc-post-attach:focus-within { outline: 3px solid var(--bc-focus); outline-offset: 2px; }
+.bc-channel-tabs { display: flex; gap: 0.25rem; padding: 0 1.75rem; border-block-end: 1px solid var(--bc-border); }
+.bc-channel-tabs button { border: 0; border-block-end: 3px solid transparent; background: transparent; color: var(--bc-textMuted); font: inherit; padding: 0.6rem 0.8rem; cursor: pointer; }
+.bc-channel-tabs button[aria-selected="true"] { color: var(--bc-text); border-block-end-color: var(--bc-primary); font-weight: 600; }
+.bc-channel-tabs button:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: -3px; }
+.bc-channel-files { padding: 1rem 1.75rem; overflow-y: auto; }
+.bc-channel-panel { display: flex; flex-direction: column; flex: 1; min-block-size: 0; }

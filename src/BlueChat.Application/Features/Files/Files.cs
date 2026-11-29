@@ -56,6 +56,21 @@ internal static class FileAccess
             return file;
         }
 
+        if (file.ChannelId is { } channelId)
+        {
+            // Channel files (T-083): readable by whoever reads the channel, once sent in a post that is not deleted.
+            var channelReadable = await (
+                from attachment in db.Attachments
+                join message in db.Messages on attachment.MessageId equals message.Id
+                join channel in db.Channels on channelId equals channel.Id
+                where attachment.FileId == fileId && message.DeletedAt == null
+                    && db.Teams.Any(team => team.Id == channel.TeamId)
+                    && db.TeamMembers.Any(member => member.TeamId == channel.TeamId && member.UserId == currentUser.UserId)
+                    && (channel.Type != ChannelType.Private || db.ChannelMembers.Any(member => member.ChannelId == channel.Id && member.UserId == currentUser.UserId))
+                select attachment.Id).AnyAsync(ct);
+            return channelReadable ? file : throw AppException.NotFound("file_not_found");
+        }
+
         var readable = await (
             from attachment in db.Attachments
             join message in db.Messages on attachment.MessageId equals message.Id

@@ -41,10 +41,13 @@ public sealed record GetChannelPost(Guid TeamId, Guid ChannelId, Guid PostId) : 
 
 /// <summary>Starts a post. Repeating the same <c>ClientMessageId</c> returns the post already made.</summary>
 public sealed record CreateChannelPost(Guid TeamId, Guid ChannelId, Guid ClientMessageId, string? Subject, string Text, string? Html,
-    string? AnnouncementColor = null) : IRequest<ChannelPostDto>;
+    string? AnnouncementColor = null, IReadOnlyList<Guid>? AttachmentIds = null) : IRequest<ChannelPostDto>;
 
-public sealed record ReplyToChannelPost(Guid TeamId, Guid ChannelId, Guid PostId, Guid ClientMessageId, string Text, string? Html)
-    : IRequest<MessageDto>;
+public sealed record ReplyToChannelPost(Guid TeamId, Guid ChannelId, Guid PostId, Guid ClientMessageId, string Text, string? Html,
+    IReadOnlyList<Guid>? AttachmentIds = null) : IRequest<MessageDto>;
+
+/// <summary>Files sent in a channel's posts and replies, newest first (the channel's Files tab, T-083).</summary>
+public sealed record GetChannelFiles(Guid TeamId, Guid ChannelId, int Limit = 100) : IRequest<IReadOnlyList<BlueChat.Application.Features.Files.SharedFileDto>>;
 
 public sealed record EditChannelMessage(Guid TeamId, Guid ChannelId, Guid PostId, Guid MessageId, string Text, string? Html) : IRequest<MessageDto>;
 
@@ -60,11 +63,12 @@ internal static class ChannelPostValidation
         validator.RuleFor(request => channel(request)).NotEmpty();
     }
 
-    /// <summary>The same body rules as a chat message: text up to 20 000 characters, never only spaces unless HTML is sent.</summary>
-    public static void Body<T>(AbstractValidator<T> validator, Func<T, string> text, Func<T, string?> html)
+    /// <summary>The same body rules as a chat message: text up to 20 000 characters, never only spaces unless HTML or files are sent.</summary>
+    public static void Body<T>(AbstractValidator<T> validator, Func<T, string> text, Func<T, string?> html, Func<T, IReadOnlyList<Guid>?>? files = null)
     {
         validator.RuleFor(request => text(request)).NotNull().MaximumLength(20_000).Must(value => !value.Contains('\0')).WithErrorCode("message_invalid");
-        validator.RuleFor(request => text(request)).Must(value => !string.IsNullOrWhiteSpace(value)).When(request => html(request) is null)
+        validator.RuleFor(request => text(request)).Must(value => !string.IsNullOrWhiteSpace(value))
+            .When(request => html(request) is null && (files?.Invoke(request) is not { Count: > 0 }))
             .WithErrorCode("message_invalid");
         validator.RuleFor(request => html(request)).MaximumLength(MessageContent.MaxHtmlLength).WithErrorCode("message_invalid");
     }
@@ -97,7 +101,7 @@ public sealed class CreateChannelPostValidator : AbstractValidator<CreateChannel
         RuleFor(request => request.Subject)
             .Must(subject => subject is null || (subject.Trim().Length <= ChannelPostLimits.MaxSubject && !subject.Any(char.IsControl)))
             .WithErrorCode("post_subject_invalid");
-        ChannelPostValidation.Body(this, request => request.Text, request => request.Html);
+        ChannelPostValidation.Body(this, request => request.Text, request => request.Html, request => request.AttachmentIds);
         // An announcement has a headline and one of the palette's colours.
         RuleFor(request => request.AnnouncementColor).Must(color => color is null || AnnouncementColors.All.Contains(color)).WithErrorCode("announcement_invalid");
         RuleFor(request => request.Subject).Must(subject => !string.IsNullOrWhiteSpace(subject)).When(request => request.AnnouncementColor is not null)
@@ -112,7 +116,7 @@ public sealed class ReplyToChannelPostValidator : AbstractValidator<ReplyToChann
         ChannelPostValidation.Ids(this, request => request.TeamId, request => request.ChannelId);
         RuleFor(request => request.PostId).NotEmpty();
         RuleFor(request => request.ClientMessageId).NotEmpty();
-        ChannelPostValidation.Body(this, request => request.Text, request => request.Html);
+        ChannelPostValidation.Body(this, request => request.Text, request => request.Html, request => request.AttachmentIds);
     }
 }
 
@@ -217,6 +221,20 @@ public sealed class ChannelPostAccess(BlueChatDbContext db, ICurrentUser current
         }
     }
 
+    /// <summary>Binds the caller's unsent channel uploads to the post's conversation, so <see cref="IMessageStore"/> attaches
+    /// them like any chat file; anything else is left for the store to refuse.</summary>
+    public async Task BindFilesAsync(Guid channelId, Guid postId, IReadOnlyList<Guid>? fileIds, CancellationToken ct)
+    {
+        if (fileIds is not { Count: > 0 })
+        {
+            return;
+        }
+
+        await db.Files.Where(file => fileIds.Contains(file.Id) && file.ChannelId == channelId && file.ConversationId == channelId
+                && file.UploadedBy == currentUser.UserId && !db.Attachments.Any(attachment => attachment.FileId == file.Id))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(file => file.ConversationId, postId), ct);
+    }
+
     /// <summary>A small notice to every team member that a channel changed; clients reload the channel (no message body,
     /// BUG-056).</summary>
     public async Task PublishAsync(Guid teamId, Guid channelId, Guid postId, CancellationToken ct)
@@ -315,7 +333,9 @@ public sealed class CreateChannelPostHandler(BlueChatDbContext db, ICurrentUser 
         await db.SaveChangesAsync(ct);
         try
         {
-            await store.StoreAsync(new StoreMessageRequest(post.Id, request.ClientMessageId, request.Text, MessageImportance.Normal, BodyHtml: request.Html), ct);
+            await access.BindFilesAsync(request.ChannelId, post.Id, request.AttachmentIds, ct);
+            await store.StoreAsync(new StoreMessageRequest(post.Id, request.ClientMessageId, request.Text, MessageImportance.Normal, BodyHtml: request.Html,
+                AttachmentIds: request.AttachmentIds), ct);
         }
         catch
         {
@@ -340,8 +360,9 @@ public sealed class ReplyToChannelPostHandler(IMessageStore store, ChannelPostAc
         await access.RequireMayWriteAsync(request.TeamId, channel, reply: true, ct);
         await access.RequirePostAsync(request.TeamId, request.ChannelId, request.PostId, ct);
         await access.EnsureMemberAsync(request.PostId, ct);
+        await access.BindFilesAsync(request.ChannelId, request.PostId, request.AttachmentIds, ct);
         var stored = await store.StoreAsync(new StoreMessageRequest(request.PostId, request.ClientMessageId, request.Text, MessageImportance.Normal,
-            BodyHtml: request.Html), ct);
+            BodyHtml: request.Html, AttachmentIds: request.AttachmentIds), ct);
         await access.PublishAsync(request.TeamId, request.ChannelId, request.PostId, ct);
         return SendMessageHandler.ToDto(stored);
     }
@@ -383,5 +404,34 @@ public sealed class ReactToChannelMessageHandler(IMessageStore store, ChannelPos
         var stored = await store.SetReactionAsync(request.PostId, request.MessageId, request.Emoji, request.Present, ct);
         await access.PublishAsync(request.TeamId, request.ChannelId, request.PostId, ct);
         return SendMessageHandler.ToDto(stored);
+    }
+}
+
+public sealed class GetChannelFilesValidator : AbstractValidator<GetChannelFiles>
+{
+    public GetChannelFilesValidator()
+    {
+        ChannelPostValidation.Ids(this, request => request.TeamId, request => request.ChannelId);
+        RuleFor(request => request.Limit).InclusiveBetween(1, 200);
+    }
+}
+
+public sealed class GetChannelFilesHandler(BlueChatDbContext db, ChannelPostAccess access)
+    : IRequestHandler<GetChannelFiles, IReadOnlyList<BlueChat.Application.Features.Files.SharedFileDto>>
+{
+    public async Task<IReadOnlyList<BlueChat.Application.Features.Files.SharedFileDto>> Handle(GetChannelFiles request, CancellationToken ct)
+    {
+        await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: false, ct);
+        return await (
+            from attachment in db.Attachments
+            join message in db.Messages on attachment.MessageId equals message.Id
+            join conversation in db.Conversations on message.ConversationId equals conversation.Id
+            join file in db.Files on attachment.FileId equals file.Id
+            where conversation.ChannelId == request.ChannelId && conversation.Type == ConversationType.ChannelThread
+                && message.DeletedAt == null && file.Status == FileStatus.Ready
+            orderby message.CreatedAt descending, attachment.SortOrder
+            select new BlueChat.Application.Features.Files.SharedFileDto(file.Id, file.Name, file.Size, file.ContentType, file.Inline, message.Id,
+                message.Sequence, message.SenderId, message.CreatedAt))
+            .Take(request.Limit).ToListAsync(ct);
     }
 }

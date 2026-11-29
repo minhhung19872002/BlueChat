@@ -597,6 +597,13 @@
       "slate": "Slate"
     },
     "crossPost": "Post in more channels",
-    "crossPostTo": "Also post in"
+    "crossPostTo": "Also post in",
+    "attach": "Attach files",
+    "uploading": "Uploading…",
+    "files": "Files to send",
+    "removeFile": "Remove {name}",
+    "tabs": "Channel",
+    "tabPosts": "Posts",
+    "tabFiles": "Files"
   }
 }

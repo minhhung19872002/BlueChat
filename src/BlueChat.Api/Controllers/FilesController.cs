@@ -40,13 +40,26 @@ public sealed class FilesController(IMediator mediator, FileUploads uploads) : C
         }
 
         var metadata = ParseMetadata(Request.Headers["Upload-Metadata"].ToString());
-        if (!metadata.TryGetValue("conversationId", out var conversation) || !Guid.TryParse(conversation, out var conversationId)
-            || !metadata.TryGetValue("filename", out var name))
+        if (!metadata.TryGetValue("filename", out var name))
         {
             throw AppException.BadRequest("upload_invalid");
         }
 
-        var file = await uploads.CreateAsync(conversationId, name, length, ct);
+        // A chat upload names its conversation; a channel upload (T-083) names its team and channel.
+        BlueChat.Domain.FileItem file;
+        if (metadata.TryGetValue("channelId", out var channelText) && Guid.TryParse(channelText, out var channelId)
+            && metadata.TryGetValue("teamId", out var teamText) && Guid.TryParse(teamText, out var teamId))
+        {
+            file = await uploads.CreateForChannelAsync(teamId, channelId, name, length, ct);
+        }
+        else if (metadata.TryGetValue("conversationId", out var conversation) && Guid.TryParse(conversation, out var conversationId))
+        {
+            file = await uploads.CreateAsync(conversationId, name, length, ct);
+        }
+        else
+        {
+            throw AppException.BadRequest("upload_invalid");
+        }
         Response.Headers["Tus-Resumable"] = TusVersion;
         Response.Headers["Upload-Offset"] = file.ReceivedBytes.ToString(CultureInfo.InvariantCulture);
         return Created($"/api/v1/files/{file.Id}", ApiResponse.Ok(FileDto.From(file)));

@@ -239,6 +239,24 @@ public sealed class FileUploadTests(StackFixture stack)
         return await client.SendAsync(request);
     }
 
+    /// <summary>Uploads a file for a channel post (T-083); returns the response of the create step when it fails.</summary>
+    internal static async Task<(Guid? File, HttpResponseMessage Created)> UploadToChannelAsync(HttpClient client, Guid team, Guid channel, string name, byte[] bytes)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/files");
+        request.Headers.Add("Tus-Resumable", "1.0.0");
+        request.Headers.Add("Upload-Length", bytes.Length.ToString());
+        request.Headers.Add("Upload-Metadata", $"teamId {B64(team.ToString())},channelId {B64(channel.ToString())},filename {B64(name)}");
+        var created = await client.SendAsync(request);
+        if (created.StatusCode != HttpStatusCode.Created)
+        {
+            return (null, created);
+        }
+
+        var id = Guid.Parse(created.Headers.Location!.OriginalString.Split('/').Last());
+        (await PatchAsync(client, id, 0, bytes)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        return (id, created);
+    }
+
     internal static async Task<Guid> UploadAsync(HttpClient client, Guid chat, string name, byte[] bytes)
     {
         var id = await CreateAsync(client, chat, name, bytes.Length);

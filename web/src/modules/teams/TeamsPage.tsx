@@ -7,6 +7,9 @@ import { ChannelRole, ChannelType, TeamRole, type ChannelPost, type Team, type U
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { ChannelPosts } from "./ChannelPosts";
+import { ChannelView } from "./ChannelView";
+import { FilesPanel } from "../chat/FilesPanel";
+import { uploadFile } from "../../api/tus";
 import { ChannelMembersPanel, ChannelPanel, CreateTeamPanel, JoinTeamPanel, ModerationPanel, TeamManagePanel } from "./TeamPanels";
 import { TeamsWorkspace, type ChannelAction, type ChannelSelection, type TeamAction, type TeamSummary } from "./TeamsWorkspace";
 
@@ -220,7 +223,14 @@ export default function TeamsPage() {
     if (fullPosts[postId]) await loadFull(postId);
     await queryClient.invalidateQueries({ queryKey: postsKey });
   };
-  const channelContent = selected && selectedTeam ? <ChannelPosts loading={posts.isLoading} nameOf={nameOf} formatTime={formatTime}
+  const [showFiles, setShowFiles] = useState(false);
+  useEffect(() => setShowFiles(false), [selected?.channelId]);
+  const channelFiles = useQuery({ queryKey: ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "files"],
+    queryFn: () => api.channelFiles(selected!.teamId, selected!.channelId), enabled: selected !== null && showFiles });
+  const channelContent = selected && selectedTeam ? <ChannelView key={selected.channelId} onFilesShown={() => setShowFiles(true)}
+    files={<FilesPanel photos={false} loading={channelFiles.isLoading}
+      files={(channelFiles.data ?? []).map((file) => ({ ...file, author: nameOf(file.sentBy), when: formatTime(file.sentAt) }))} />}
+    posts={<ChannelPosts loading={posts.isLoading} nameOf={nameOf} formatTime={formatTime}
     posts={(posts.data ?? []).map((post) => fullPosts[post.postId] && fullPosts[post.postId]!.replyCount >= post.replyCount ? fullPosts[post.postId]! : post)}
     // Standard channels without moderation: "anyone can post, react, and reply" (moderation is T-081).
     canPost={!selectedTeam.archived && (!moderation.data?.enabled || moderation.data.youModerate
@@ -230,7 +240,8 @@ export default function TeamsPage() {
     onShowAllReplies={(postId) => void loadFull(postId)}
     otherChannels={list.filter((team) => !team.archived).flatMap((team) => team.channels.filter((channel) => channel.id !== selected.channelId)
       .map((channel) => ({ id: channel.id, label: `${channel.name} · ${team.name}` })))}
-    onPost={async (subject, text, announcementColor, alsoIn) => {
+    onUpload={(file) => uploadFile({ teamId: selected.teamId, channelId: selected.channelId }, file)}
+    onPost={async (subject, text, announcementColor, alsoIn, attachmentIds) => {
       if (alsoIn.length > 0) {
         // Each channel gets its own post; the server checks every channel before posting any.
         const targets = [selected, ...alsoIn.map((channelId) => ({ teamId: list.find((team) => team.channels.some((channel) => channel.id === channelId))!.id, channelId }))];
@@ -238,7 +249,7 @@ export default function TeamsPage() {
         await queryClient.invalidateQueries({ queryKey: ["teams"] });
         return;
       }
-      await api.createPost(selected.teamId, selected.channelId, crypto.randomUUID(), subject, text, announcementColor);
+      await api.createPost(selected.teamId, selected.channelId, crypto.randomUUID(), subject, text, announcementColor, attachmentIds);
       await queryClient.invalidateQueries({ queryKey: postsKey });
     }}
     currentUserId={currentUserId}
@@ -249,7 +260,7 @@ export default function TeamsPage() {
       await api.replyToPost(selected.teamId, selected.channelId, postId, crypto.randomUUID(), text);
       if (fullPosts[postId]) await loadFull(postId);
       await queryClient.invalidateQueries({ queryKey: postsKey });
-    }} /> : undefined;
+    }} />} /> : undefined;
 
   return <TeamsWorkspace teams={summaries} channelContent={channelContent} selected={selected} onSelect={(selection) => { setPanel(null); setSelected(selection); }}
     unavailable={teams.isError} panel={panelView} onTeamAction={onTeamAction} onChannelAction={onChannelAction}

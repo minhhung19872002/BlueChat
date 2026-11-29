@@ -28,6 +28,27 @@ public sealed class FileUploads(
 
     private string Bucket => settings.FilesBucket;
 
+    /// <summary>Starts an upload for a channel post (T-083): the caller must be able to post in the channel (a member of the
+    /// team, of a private channel too, and the team not archived).</summary>
+    public async Task<FileItem> CreateForChannelAsync(Guid teamId, Guid channelId, string name, long length, CancellationToken ct)
+    {
+        var channel = await db.Channels.AsNoTracking().FirstOrDefaultAsync(item => item.Id == channelId && item.TeamId == teamId, ct);
+        var team = await db.Teams.AsNoTracking().FirstOrDefaultAsync(item => item.Id == teamId, ct);
+        var member = await db.TeamMembers.AnyAsync(item => item.TeamId == teamId && item.UserId == currentUser.UserId, ct);
+        if (channel is null || team is null || !member
+            || (channel.Type == ChannelType.Private && !await db.ChannelMembers.AnyAsync(item => item.ChannelId == channelId && item.UserId == currentUser.UserId, ct)))
+        {
+            throw AppException.NotFound("channel_not_found");
+        }
+
+        if (team.ArchivedAt is not null)
+        {
+            throw AppException.BadRequest("team_archived");
+        }
+
+        return await StartAsync(channelId, channelId, name, length, ct);
+    }
+
     public async Task<FileItem> CreateAsync(Guid conversationId, string name, long length, CancellationToken ct)
     {
         var isMember = await db.ConversationMembers.AnyAsync(member => member.ConversationId == conversationId
@@ -36,6 +57,12 @@ public sealed class FileUploads(
         {
             throw AppException.NotFound("conversation_not_found");
         }
+
+        return await StartAsync(conversationId, null, name, length, ct);
+    }
+
+    private async Task<FileItem> StartAsync(Guid conversationId, Guid? channelId, string name, long length, CancellationToken ct)
+    {
 
         var limit = (long)(await policies.MessagingAsync(currentUser.UserId, ct)).MaxChatFileMegabytes * 1024 * 1024;
         if (length < 0 || length > limit)
@@ -47,6 +74,7 @@ public sealed class FileUploads(
         var file = new FileItem
         {
             ConversationId = conversationId,
+            ChannelId = channelId,
             UploadedBy = currentUser.UserId,
             Name = cleanName,
             Size = length,

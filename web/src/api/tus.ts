@@ -14,12 +14,14 @@ export interface UploadProgress { sent: number; total: number }
  * the offset it holds (HEAD) and continues from there, so a dropped connection costs at most one chunk.
  * Returns the file id to attach to a message.
  */
-export async function uploadFile(conversationId: string, file: File, onProgress?: (progress: UploadProgress) => void,
+export async function uploadFile(target: string | { teamId: string; channelId: string }, file: File, onProgress?: (progress: UploadProgress) => void,
   signal?: AbortSignal, wait: (ms: number) => Promise<void> = delay): Promise<string> {
   const base = config().apiUrl;
+  // A chat upload names its conversation; a channel upload its team and channel.
+  const owner = typeof target === "string" ? `conversationId ${b64(target)}` : `teamId ${b64(target.teamId)},channelId ${b64(target.channelId)}`;
   const created = await send(`${base}/api/v1/files`, "POST", {
     "Upload-Length": String(file.size),
-    "Upload-Metadata": `conversationId ${b64(conversationId)},filename ${b64(file.name)}`,
+    "Upload-Metadata": `${owner},filename ${b64(file.name)}`,
   }, undefined, signal);
   const location = created.headers.get("Location");
   if (!location) throw new ApiError(created.status, "upload_invalid", "");

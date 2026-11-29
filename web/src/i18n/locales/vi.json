@@ -597,6 +597,13 @@
       "slate": "Xám đá"
     },
     "crossPost": "Đăng ở nhiều kênh",
-    "crossPostTo": "Đăng thêm ở"
+    "crossPostTo": "Đăng thêm ở",
+    "attach": "Đính tệp",
+    "uploading": "Đang tải lên…",
+    "files": "Tệp sẽ gửi",
+    "removeFile": "Bỏ {name}",
+    "tabs": "Kênh",
+    "tabPosts": "Bài đăng",
+    "tabFiles": "Tệp"
   }
 }
