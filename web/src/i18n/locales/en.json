@@ -329,5 +329,33 @@
   "languageName": {
     "en": "English",
     "vi": "Tiếng Việt"
+  },
+  "people": {
+    "newChat": "New chat",
+    "close": "Close",
+    "search": "Find people",
+    "searchPlaceholder": "Type a name or e-mail",
+    "results": "People found",
+    "chosen": "Chosen people",
+    "remove": "Remove {name}",
+    "groupName": "Group name",
+    "createGroup": "Create group chat",
+    "openChat": "Open chat",
+    "failed": "The chat could not be created.",
+    "members": "People in this chat",
+    "rename": "Rename",
+    "removeMember": "Remove",
+    "add": "Add people",
+    "history": "Share chat history",
+    "historyNone": "Don't include history",
+    "historyDays": "Include history from the past days:",
+    "historyAll": "Include all history",
+    "days": "Number of days",
+    "addButton": "Add",
+    "leave": "Leave chat",
+    "renameFailed": "The chat could not be renamed.",
+    "removeFailed": "This person could not be removed.",
+    "addFailed": "These people could not be added.",
+    "leaveFailed": "You could not leave the chat."
   }
 }

@@ -1,0 +1,125 @@
+import { CloseOutlined, UserAddOutlined } from "@ant-design/icons";
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { ApiError } from "../../api/client";
+import type { Person } from "../../api/types";
+
+/** Finds people with a short pause after typing; shows the chosen ones as removable chips. */
+function PeoplePicker({ search, chosen, onChange, exclude = [] }: {
+  search: (query: string) => Promise<Person[]>;
+  chosen: Person[];
+  onChange: (people: Person[]) => void;
+  exclude?: string[];
+}) {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState<Person[]>([]);
+  useEffect(() => {
+    const text = query.trim();
+    if (!text) { setFound([]); return; }
+    let live = true;
+    const timer = window.setTimeout(() => {
+      void search(text).then((people) => { if (live) setFound(people); }).catch(() => { if (live) setFound([]); });
+    }, 250);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [query, search]);
+  const hidden = new Set([...exclude, ...chosen.map((person) => person.userId)]);
+  return (
+    <div className="bc-people-picker">
+      {chosen.length > 0 && <ul className="bc-people-chips" aria-label={t("people.chosen")}>
+        {chosen.map((person) => <li key={person.userId}>{person.displayName}
+          <button type="button" aria-label={t("people.remove", { name: person.displayName })} onClick={() => onChange(chosen.filter((item) => item.userId !== person.userId))}><CloseOutlined aria-hidden="true" /></button>
+        </li>)}
+      </ul>}
+      <input aria-label={t("people.search")} placeholder={t("people.searchPlaceholder")} value={query} onChange={(event) => setQuery(event.target.value)} />
+      {found.filter((person) => !hidden.has(person.userId)).length > 0 && <ul className="bc-people-results" role="listbox" aria-label={t("people.results")}>
+        {found.filter((person) => !hidden.has(person.userId)).map((person) => <li key={person.userId} role="option" aria-selected="false">
+          <button type="button" onClick={() => { onChange([...chosen, person]); setQuery(""); }}>
+            <strong>{person.displayName}</strong>{person.email && <span>{person.email}</span>}
+          </button>
+        </li>)}
+      </ul>}
+    </div>
+  );
+}
+
+/** "New chat": one person opens (or reuses) the one-to-one chat; two or more create a named group chat. */
+export function NewChatPanel({ search, onCreate, onClose }: {
+  search: (query: string) => Promise<Person[]>;
+  onCreate: (people: Person[], title: string) => Promise<void>;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const [people, setPeople] = useState<Person[]>([]);
+  const [title, setTitle] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const group = people.length > 1;
+  const create = async () => {
+    setError(null);
+    try { await onCreate(people, title.trim()); } catch (failure) { setError(failure instanceof ApiError ? failure.title : t("people.failed")); }
+  };
+  return (
+    <section className="bc-people-panel" aria-label={t("people.newChat")}>
+      <header><h2>{t("people.newChat")}</h2><button type="button" className="bc-chat-more" aria-label={t("people.close")} onClick={onClose}><CloseOutlined aria-hidden="true" /></button></header>
+      <PeoplePicker search={search} chosen={people} onChange={setPeople} />
+      {group && <input aria-label={t("people.groupName")} placeholder={t("people.groupName")} value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} />}
+      {error && <p className="bc-composer-error" role="alert">{error}</p>}
+      <button type="button" className="bc-people-primary" disabled={people.length === 0 || (group && !title.trim())} onClick={() => void create()}>
+        {t(group ? "people.createGroup" : "people.openChat")}
+      </button>
+    </section>
+  );
+}
+
+export interface MemberView { userId: string; displayName: string; self: boolean }
+
+/** Members of a group chat: add people with a history choice, remove someone, rename, leave. */
+export function MembersPanel({ title, members, search, onAdd, onRemove, onRename, onLeave, onClose }: {
+  title: string;
+  members: MemberView[];
+  search: (query: string) => Promise<Person[]>;
+  onAdd: (people: Person[], history: "none" | "days" | "all", days: number | null) => Promise<void>;
+  onRemove: (userId: string) => Promise<void>;
+  onRename: (title: string) => Promise<void>;
+  onLeave: () => Promise<void>;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const [adding, setAdding] = useState<Person[]>([]);
+  const [history, setHistory] = useState<"none" | "days" | "all">("all");
+  const [days, setDays] = useState(7);
+  const [name, setName] = useState(title);
+  const [error, setError] = useState<string | null>(null);
+  const run = async (action: () => Promise<void>, failure: string) => {
+    setError(null);
+    // The server's own message (for example "your organisation's policy does not allow this") is the most useful.
+    try { await action(); } catch (problem) { setError(problem instanceof ApiError ? problem.title : t(failure)); }
+  };
+  return (
+    <section className="bc-people-panel" aria-label={t("people.members")}>
+      <header><h2>{t("people.members")}</h2><button type="button" className="bc-chat-more" aria-label={t("people.close")} onClick={onClose}><CloseOutlined aria-hidden="true" /></button></header>
+      <div className="bc-people-row">
+        <input aria-label={t("people.groupName")} value={name} maxLength={200} onChange={(event) => setName(event.target.value)} />
+        <button type="button" className="bc-chat-action" disabled={!name.trim() || name.trim() === title} onClick={() => void run(() => onRename(name.trim()), "people.renameFailed")}>{t("people.rename")}</button>
+      </div>
+      <ul className="bc-people-members">
+        {members.map((member) => <li key={member.userId}><span>{member.displayName}</span>
+          {!member.self && <button type="button" className="bc-chat-action" onClick={() => void run(() => onRemove(member.userId), "people.removeFailed")}>{t("people.removeMember")}</button>}
+        </li>)}
+      </ul>
+      <h3><UserAddOutlined aria-hidden="true" /> {t("people.add")}</h3>
+      <PeoplePicker search={search} chosen={adding} onChange={setAdding} exclude={members.map((member) => member.userId)} />
+      <fieldset className="bc-people-history">
+        <legend>{t("people.history")}</legend>
+        <label><input type="radio" name="history" checked={history === "none"} onChange={() => setHistory("none")} /> {t("people.historyNone")}</label>
+        <label><input type="radio" name="history" checked={history === "days"} onChange={() => setHistory("days")} /> {t("people.historyDays")}
+          <input type="number" min={1} max={365} aria-label={t("people.days")} value={days} disabled={history !== "days"} onChange={(event) => setDays(Number(event.target.value))} /></label>
+        <label><input type="radio" name="history" checked={history === "all"} onChange={() => setHistory("all")} /> {t("people.historyAll")}</label>
+      </fieldset>
+      <button type="button" className="bc-people-primary" disabled={adding.length === 0}
+        onClick={() => void run(async () => { await onAdd(adding, history, history === "days" ? days : null); setAdding([]); }, "people.addFailed")}>{t("people.addButton")}</button>
+      {error && <p className="bc-composer-error" role="alert">{error}</p>}
+      <button type="button" className="bc-chat-action bc-people-leave" onClick={() => void run(onLeave, "people.leaveFailed")}>{t("people.leave")}</button>
+    </section>
+  );
+}

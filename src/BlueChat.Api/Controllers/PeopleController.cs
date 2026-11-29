@@ -1,0 +1,16 @@
+using BlueChat.Api.Web;
+using BlueChat.Application.Features.People;
+using MediatR;
+using Microsoft.AspNetCore.Mvc;
+
+namespace BlueChat.Api.Controllers;
+
+[ApiController]
+[Route("api/v1/people")]
+[SelfGuarded("Directory lookup inside the caller's own organisation: the tenant filter limits rows, guests are refused.")]
+public sealed class PeopleController(IMediator mediator) : ControllerBase
+{
+    [HttpGet]
+    public async Task<ApiResponse<IReadOnlyList<PersonDto>>> Search([FromQuery] string q, [FromQuery] int limit = 20, CancellationToken ct = default) =>
+        ApiResponse.Ok(await mediator.Send(new SearchPeople(q, limit), ct));
+}

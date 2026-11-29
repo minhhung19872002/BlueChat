@@ -27,17 +27,13 @@ public sealed class SearchMessagesHandler(BlueChatDbContext db, ICurrentUser cur
     public async Task<IReadOnlyList<MessageDto>> Handle(SearchMessages request, CancellationToken ct)
     {
         var member = await MessageAccess.RequireReaderAsync(db, currentUser, request.ConversationId, ct);
-        var pattern = "%" + Escape(request.Query.Trim()) + "%";
+        var pattern = LikePattern.Contains(request.Query.Trim());
         var rows = await db.Messages.AsNoTracking().Where(message => message.ConversationId == request.ConversationId
                 && message.DeletedAt == null && message.Kind == MessageKind.Text
                 && message.Sequence >= member.HistoryFromSequence
                 && (member.HistoryToSequence == null || message.Sequence <= member.HistoryToSequence)
-                && EF.Functions.Like(BlueChatDbContext.Fold(message.BodyText), BlueChatDbContext.Fold(pattern), "\\"))
+                && EF.Functions.Like(BlueChatDbContext.Fold(message.BodyText), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter))
             .OrderByDescending(message => message.Sequence).Take(request.Limit).ToListAsync(ct);
         return (await MessageViews.LoadAsync(db, rows, ct)).Select(SendMessageHandler.ToDto).ToList();
     }
-
-    /// <summary>The query is literal text: LIKE wildcards in it match themselves.</summary>
-    private static string Escape(string query) =>
-        query.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
 }

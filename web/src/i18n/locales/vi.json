@@ -329,5 +329,33 @@
   "languageName": {
     "en": "English",
     "vi": "Tiếng Việt"
+  },
+  "people": {
+    "newChat": "Chat mới",
+    "close": "Đóng",
+    "search": "Tìm người",
+    "searchPlaceholder": "Nhập tên hoặc e-mail",
+    "results": "Người tìm thấy",
+    "chosen": "Người đã chọn",
+    "remove": "Bỏ {name}",
+    "groupName": "Tên nhóm",
+    "createGroup": "Tạo chat nhóm",
+    "openChat": "Mở chat",
+    "failed": "Không tạo được chat.",
+    "members": "Người trong chat",
+    "rename": "Đổi tên",
+    "removeMember": "Xoá",
+    "add": "Thêm người",
+    "history": "Chia sẻ lịch sử chat",
+    "historyNone": "Không kèm lịch sử",
+    "historyDays": "Kèm lịch sử trong số ngày gần nhất:",
+    "historyAll": "Kèm toàn bộ lịch sử",
+    "days": "Số ngày",
+    "addButton": "Thêm",
+    "leave": "Rời chat",
+    "renameFailed": "Không đổi được tên chat.",
+    "removeFailed": "Không xoá được người này.",
+    "addFailed": "Không thêm được những người này.",
+    "leaveFailed": "Không rời được chat."
   }
 }

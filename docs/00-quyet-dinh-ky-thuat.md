@@ -384,6 +384,16 @@ previewing in messages".
   `chat.bc_fold` (IMMUTABLE, bọc `unaccent` với từ điển chỉ định) có chỉ mục GIN trigram; ký tự `%`, `_` là chữ thường;
   chỉ tin chữ chưa xoá trong cửa sổ đọc của người hỏi. Web: Ctrl/Cmd+F mở ô tìm, chọn kết quả để nhảy tới và tô sáng.
 
+## D13. Tìm người, chat mới, quản lý thành viên trên web (Phase 2, 2026-11-29)
+
+- `GET /api/v1/people?q=` tìm người **đang hoạt động trong cùng tổ chức** theo tên hoặc e-mail, bỏ dấu/hoa thường
+  (`chat.bc_fold`), không liệt kê chính mình; khách bị từ chối (403). Nguồn tạm là `org.users_cache` nên chỉ thấy người đã
+  đăng nhập ít nhất một lần — đủ dùng thật trong lúc chờ danh bạ BlueID (Z1, B3), khi có B3 chỉ đổi nguồn.
+- Web: nút "Chat mới" (một người → chat 1-1 dùng lại nếu đã có; từ hai người → chat nhóm phải có tên), bảng "Người trong
+  chat" cho chat nhóm: đổi tên, xoá người, thêm người với lựa chọn chia sẻ lịch sử (không / N ngày / toàn bộ), rời chat.
+  Lỗi hiện đúng tiêu đề máy chủ trả (ví dụ chính sách không cho xoá).
+- `LikePattern.Contains` dùng chung cho mọi tìm kiếm LIKE từ dữ liệu người dùng (ký tự đại diện là chữ thường).
+
 ## D10. Việc nền: BackgroundService + `FOR UPDATE SKIP LOCKED` thay cho Hangfire — **cần chủ sản phẩm xác nhận**
 
 Spec §1 ghi Hangfire (PostgreSQL) cho việc nền. Nhắc tin khẩn (D7) và hẹn giờ gửi (D8) hiện chạy bằng `BackgroundService`
@@ -428,5 +438,5 @@ rồi sửa `src/BlueChat.Infrastructure/Identity/BlueId.cs` (tên claim, audien
 | Phase 1 — giao diện web (`web/`) | Khung React đã dựng: i18n, RTL, thiết lập giao diện, PWA shell và bản xem trước cục bộ; Vitest 76/76 và Playwright smoke xác nhận không có đường đăng nhập khi BlueID chưa cấu hình. Luồng đăng nhập thực vẫn chờ BlueID. |
 | Phase 1 — Docker Compose (`deploy/`, `scripts/`) | Đã dựng và kiểm qua stack cô lập: PostgreSQL, Valkey, Garage, test issuer, API, Gateway, web và Caddy đều healthy; `/config.json` và `/health/ready` trả 200, negotiate Gateway không token trả 401. Test issuer chỉ dành cho CI/E2E trước khi BlueID có. |
 | Phase 1 — nghiệm thu "đăng nhập được" | Chờ BlueID |
-| Phase 2 — chat | Đang làm: chat với chính mình, 1-1, nhóm; thêm người có chia sẻ lịch sử, xoá người theo chính sách, rời chat, đổi tên, tin hệ thống (D2); đồng bộ theo sequence, gửi lặp idempotent, đã đọc, đang gõ. Sửa/xoá/khôi phục, cảm xúc, đồng bộ theo số thay đổi (D3). Ghim, ẩn, tắt thông báo, đánh dấu chưa đọc, lọc (D4). Trả lời trích dẫn, chuyển tiếp, ghim tin, lưu tin (D5); đã gửi/đã xem (D6); nháp, quan trọng, khẩn (D7); hẹn giờ gửi (D8); thân tin giàu định dạng và nhắc tên (D9); xem trước liên kết (D11); nghiệm thu mất/trùng/thứ tự (P2-52). Cửa sổ tin, đồng bộ client, tìm trong chat (D12). Phép thử tích hợp 104/104, Vitest 97/97, Playwright 3/3. **Chờ chủ sản phẩm**: thư viện S3 cho tệp đính kèm; xác nhận D10 |
+| Phase 2 — chat | Đang làm: chat với chính mình, 1-1, nhóm; thêm người có chia sẻ lịch sử, xoá người theo chính sách, rời chat, đổi tên, tin hệ thống (D2); đồng bộ theo sequence, gửi lặp idempotent, đã đọc, đang gõ. Sửa/xoá/khôi phục, cảm xúc, đồng bộ theo số thay đổi (D3). Ghim, ẩn, tắt thông báo, đánh dấu chưa đọc, lọc (D4). Trả lời trích dẫn, chuyển tiếp, ghim tin, lưu tin (D5); đã gửi/đã xem (D6); nháp, quan trọng, khẩn (D7); hẹn giờ gửi (D8); thân tin giàu định dạng và nhắc tên (D9); xem trước liên kết (D11); nghiệm thu mất/trùng/thứ tự (P2-52). Cửa sổ tin, đồng bộ client, tìm trong chat (D12); tìm người, chat mới, quản lý thành viên trên web (D13). Phép thử tích hợp 105/105, Vitest 99/99, Playwright 3/3. **Chờ chủ sản phẩm**: thư viện S3 cho tệp đính kèm; xác nhận D10 |
 

@@ -1,0 +1,55 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Person } from "../../api/types";
+
+vi.mock("../../api/client", () => ({
+  ApiError: class ApiError extends Error {
+    constructor(public readonly status: number, public readonly code: string, public readonly title: string) { super(code); }
+  },
+}));
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+afterEach(cleanup);
+
+const { ApiError } = await import("../../api/client");
+const { MembersPanel, NewChatPanel } = await import("./ChatPeople");
+
+const ann: Person = { userId: "a", displayName: "Ann", email: "ann@x.test", isGuest: false };
+const bob: Person = { userId: "b", displayName: "Bob", email: null, isGuest: false };
+const search = vi.fn(async (query: string) => [ann, bob].filter((person) => person.displayName.toLowerCase().includes(query.toLowerCase())));
+
+describe("people panels", () => {
+  it("opens a one-to-one chat for one person and needs a name for a group", async () => {
+    const onCreate = vi.fn().mockResolvedValue(undefined);
+    render(<NewChatPanel search={search} onCreate={onCreate} onClose={vi.fn()} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "people.search" }), { target: { value: "an" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Ann/ }));
+    expect(screen.getByRole("button", { name: "people.openChat" })).toBeTruthy();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "people.search" }), { target: { value: "bo" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Bob/ }));
+    const create = screen.getByRole("button", { name: "people.createGroup" }) as HTMLButtonElement;
+    expect(create.disabled).toBe(true);
+    fireEvent.change(screen.getByRole("textbox", { name: "people.groupName" }), { target: { value: " Team " } });
+    fireEvent.click(create);
+    await waitFor(() => expect(onCreate).toHaveBeenCalledWith([ann, bob], "Team"));
+  });
+
+  it("adds people with a history choice, cannot remove oneself and shows the server's reason on failure", async () => {
+    const onAdd = vi.fn().mockResolvedValue(undefined);
+    const onRemove = vi.fn().mockRejectedValue(new ApiError(403, "policy_denied", "Not allowed by policy"));
+    render(<MembersPanel title="Team" members={[{ userId: "me", displayName: "Me", self: true }, { userId: "b", displayName: "Bob", self: false }]}
+      search={search} onAdd={onAdd} onRemove={onRemove} onRename={vi.fn()} onLeave={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getAllByRole("button", { name: "people.removeMember" })).toHaveLength(1);
+
+    fireEvent.change(screen.getByRole("textbox", { name: "people.search" }), { target: { value: "a" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Ann/ }));
+    expect(screen.queryByRole("button", { name: /Bob/ })).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: /people.historyDays/ }));
+    fireEvent.change(screen.getByRole("spinbutton", { name: "people.days" }), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "people.addButton" }));
+    await waitFor(() => expect(onAdd).toHaveBeenCalledWith([ann], "days", 3));
+
+    fireEvent.click(screen.getByRole("button", { name: "people.removeMember" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Not allowed by policy");
+  });
+});

@@ -101,6 +101,14 @@ export interface ChatMessage {
   mentions: { kind: "user" | "everyone"; userId: string | null }[];
 }
 
+/** Someone in the organisation, found by name or e-mail. */
+export interface Person {
+  userId: string;
+  displayName: string;
+  email: string | null;
+  isGuest: boolean;
+}
+
 /** A current member of a chat with the name BlueID gave them. */
 export interface ConversationMember {
   userId: string;

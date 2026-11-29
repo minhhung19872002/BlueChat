@@ -1,7 +1,7 @@
 import { accessToken, dropLocalSession } from "../auth/auth";
 import { config } from "../config";
 import i18n from "../i18n";
-import type { ChatMessage, Conversation, ConversationMember, LinkPreview, Me, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, ScheduledMessage, UserSettings } from "./types";
+import type { ChatMessage, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, ScheduledMessage, UserSettings } from "./types";
 
 // All HTTP calls go through this module (spec §13): it adds the bearer token and the UI language, unwraps the
 // { success, data } envelope and turns RFC 7807 problems into ApiError with a stable code.
@@ -87,6 +87,15 @@ export const api = {
     request<ScheduledMessage>("POST", `/api/v1/chats/${conversationId}/scheduled`, { text, sendAt, importance, replyToMessageId, html: html || null }),
   cancelScheduled: (id: string) => request<{ cancelled: boolean }>("DELETE", `/api/v1/chats/scheduled/${id}`),
   drafts: () => request<Draft[]>("GET", "/api/v1/chats/drafts"),
+  people: (q: string) => request<Person[]>("GET", `/api/v1/people?q=${encodeURIComponent(q)}`),
+  directConversation: (userId: string) => request<Conversation>("POST", "/api/v1/chats/direct", { userId }),
+  groupConversation: (title: string, participantIds: string[]) => request<Conversation>("POST", "/api/v1/chats/group", { title, participantIds }),
+  /** history: 0 none, 1 the last `days` days, 2 all (server numbering). */
+  addMembers: (conversationId: string, userIds: string[], history: number, historyDays: number | null) =>
+    request<ChatMessage>("POST", `/api/v1/chats/${conversationId}/members`, { userIds, history, historyDays }),
+  removeMember: (conversationId: string, userId: string) => request<ChatMessage>("DELETE", `/api/v1/chats/${conversationId}/members/${userId}`),
+  leave: (conversationId: string) => request<ChatMessage>("POST", `/api/v1/chats/${conversationId}/leave`),
+  rename: (conversationId: string, title: string) => request<ChatMessage>("PUT", `/api/v1/chats/${conversationId}/title`, { title }),
   members: (conversationId: string) => request<ConversationMember[]>("GET", `/api/v1/chats/${conversationId}/members`),
   saveDraft: (conversationId: string, text: string, replyToMessageId: string | null, importance: number, html = "") =>
     request<Draft | null>("PUT", `/api/v1/chats/${conversationId}/draft`, { text, replyToMessageId, importance, html: html || null }),

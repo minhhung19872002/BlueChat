@@ -1,5 +1,5 @@
-import { ArrowLeftOutlined, CloseOutlined, MessageOutlined, MutedOutlined, MoreOutlined, PushpinOutlined, SearchOutlined } from "@ant-design/icons";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowLeftOutlined, CloseOutlined, EditOutlined, MessageOutlined, TeamOutlined, MutedOutlined, MoreOutlined, PushpinOutlined, SearchOutlined } from "@ant-design/icons";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ChatComposer, type ComposedMessage } from "./ChatComposer";
 import { ChatMessageItem, type MessageActions } from "./ChatMessageItem";
@@ -9,6 +9,8 @@ import "./ChatWorkspace.css";
 export interface ConversationSummary {
   id: string; title: string; subtitle?: string; readOnlyNotice?: string;
   pinned?: boolean; muted?: boolean; unread?: boolean; meeting?: boolean;
+  /** A group chat, which has a member list. */
+  group?: boolean;
 }
 export type ListAction = "pin" | "unpin" | "hide" | "mute" | "unmute" | "markUnread";
 type ListFilter = "all" | "unread" | "chats" | "meetings" | "muted";
@@ -58,6 +60,14 @@ interface ChatWorkspaceProps extends MessageActions {
   scheduled?: { id: string; text: string; when: string; failed: boolean }[];
   onSchedule?: (message: ComposedMessage, sendAt: Date) => void | Promise<void>;
   onCancelScheduled?: (id: string) => void | Promise<void>;
+  /** Starts a new chat (shows the button in the list header). */
+  onNewChat?: () => void;
+  /** Shown above the chat list, for example the new-chat panel. */
+  listPanel?: ReactNode;
+  /** Opens the members panel of a group chat. */
+  onShowMembers?: () => void;
+  /** Shown above the messages, for example the members panel. */
+  threadPanel?: ReactNode;
   /** Paging of the thread window. */
   hasOlder?: boolean;
   hasNewer?: boolean;
@@ -83,7 +93,7 @@ interface ChatWorkspaceProps extends MessageActions {
 }
 
 /** Presentation and interaction only: callers supply conversations, messages and delivery. */
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, onToggleSaved, onUnsave, draft, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, urgentAlert, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, onToggleSaved, onUnsave, draft, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, urgentAlert, onNewChat, listPanel, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const [listFilter, setListFilter] = useState<ListFilter>("all");
@@ -161,7 +171,9 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
     <div className={`bc-chat ${mobileThread && selected ? "bc-chat-thread-open" : ""}`}>
       <aside className="bc-chat-list" aria-label={t("chat.listLabel")}>
         <span className="bc-chat-eyebrow">{t("chat.workspace")}</span>
-        <h1>{t("nav.chat")}</h1>
+        <div className="bc-chat-list-title"><h1>{t("nav.chat")}</h1>
+          {onNewChat && <button type="button" className="bc-chat-more" aria-label={t("people.newChat")} onClick={onNewChat}><EditOutlined aria-hidden="true" /></button>}</div>
+        {listPanel}
         {onToggleSaved && <button type="button" className="bc-chat-filter bc-chat-saved-toggle" aria-pressed={Boolean(saved)} onClick={onToggleSaved}>{t("chat.saved")}</button>}
         {!unavailable && <label className="bc-chat-search"><SearchOutlined aria-hidden="true" /><span className="bc-chat-sr">{t("chat.search")}</span><input value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={t("chat.search")} /></label>}
         {saved ? <div className="bc-chat-saved" aria-label={t("chat.saved")}>
@@ -186,6 +198,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
       <section className="bc-chat-thread" aria-label={selected?.title ?? t("shell.content")}>
         {selected ? <>
           <header className="bc-chat-thread-header"><button type="button" className="bc-chat-back" aria-label={t("chat.back")} onClick={() => setMobileThread(false)}><ArrowLeftOutlined aria-hidden="true" /></button><span className="bc-chat-avatar"><MessageOutlined aria-hidden="true" /></span><div className="bc-chat-thread-title"><h2>{selected.title}</h2>{selected.subtitle && <p>{selected.subtitle}</p>}</div>
+            {selected.group && onShowMembers && <button type="button" className="bc-chat-more" aria-label={t("people.members")} onClick={onShowMembers}><TeamOutlined aria-hidden="true" /></button>}
             {onSearchChange && <button type="button" className="bc-chat-more" aria-label={t("chat.searchInChat")} aria-pressed={Boolean(search)} onClick={() => onSearchChange(search ? null : "")}><SearchOutlined aria-hidden="true" /></button>}</header>
           {search && <div className="bc-chat-search-panel" role="search">
             <div className="bc-chat-search-row">
@@ -200,6 +213,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
                 <button type="button" onClick={() => onJumpTo?.(result.sequence, result.id)}><strong>{result.author}</strong> <span>{result.text}</span></button>
               </li>)}</ul>}
           </div>}
+          {threadPanel}
           {unreadJump && <button type="button" className="bc-chat-jump" onClick={unreadJump}>{t("chat.jumpUnread")}</button>}
           {urgentAlert && <div className="bc-chat-urgent" role="alert"><span>{urgentAlert.text}</span><button type="button" className="bc-chat-action" onClick={() => onSelect?.(urgentAlert.conversationId)}>{t("chat.open")}</button></div>}
           {pinnedMessage && <div className="bc-chat-pinned" role="status"><PushpinOutlined aria-hidden="true" /><span><strong>{pinnedMessage.author}</strong> {pinnedMessage.text}</span>{onUnpin && !readOnly && <button type="button" className="bc-chat-action" onClick={() => void onUnpin()}>{t("chat.unpinMessage")}</button>}</div>}

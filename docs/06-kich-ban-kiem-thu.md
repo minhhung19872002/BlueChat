@@ -107,6 +107,9 @@ Luồng đăng nhập OIDC end-to-end với BlueID thật không thuộc các k�
 | P2-58 | Tìm "dang", "ĐẶNG", "hop voi", "100%", "1_0", 1 ký tự, người ngoài | Khớp bỏ dấu/hoa thường, mới nhất trước, không có tin đã xoá; % là chữ; `_` không là ký tự đại diện; 400; 404 | `ChatPagingAndSearchTests.Search…` | ✅ |
 | P2-59 | Cửa sổ web: mới nhất → cũ hơn; trộn bản sửa (bản cũ hơn đến cùng lô) và tin mới; nhảy rồi tin mới không tạo hổng; bù hai trang thay đổi | Đúng thứ tự 1–100; bản mới nhất thắng; tin mới chờ "mới hơn"; con trỏ 7 → 8 → 9 | Vitest `useMessageThread.test.tsx` | ✅ |
 | P2-60 | Ctrl+F, chọn kết quả, Esc, tải cũ hơn, về mới nhất, tới tin chưa đọc | Gọi đúng | Vitest `ChatWorkspace.test.tsx` | ✅ |
+| P2-61 | Tìm người "dang van", chính mình, theo e-mail, người tenant khác, khách tìm | Chỉ "Đặng Văn An"; không có mình; 1; không lộ tenant khác; 403 | `PeopleTests` | ✅ |
+| P2-62 | Giao diện chat mới: một người / hai người thiếu tên / có tên | "Mở chat"; nút tạo bị khoá; gọi tạo với tên đã cắt khoảng trắng | Vitest `ChatPeople.test.tsx` | ✅ |
+| P2-63 | Giao diện thành viên: không có nút xoá chính mình; thêm với 3 ngày; xoá bị chính sách chặn | Gọi thêm đúng; hiện tiêu đề lỗi của máy chủ | Vitest `ChatPeople.test.tsx` | ✅ |
 | P2-29 | Giao diện: trích dẫn, chuyển tiếp, ghim, lưu | Trả lời/ghim/lưu gọi đúng; menu chuyển tiếp không có chat hiện tại; thanh ghim và mục Đã lưu hiển thị, bỏ lưu đúng | Vitest `chatMessages.test.tsx` | ✅ |
 
 ## Phase 5 (thư viện media, làm trước Phase 1–4 theo đồng ý của chủ sản phẩm)

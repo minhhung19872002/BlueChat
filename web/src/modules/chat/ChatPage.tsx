@@ -8,6 +8,7 @@ import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { ChatWorkspace, type ChatMessageView, type ConversationSummary, type ListAction } from "./ChatWorkspace";
 import { useMessageThread } from "./useMessageThread";
+import { MembersPanel, NewChatPanel } from "./ChatPeople";
 
 const chatsKey = ["chats"] as const;
 const LINK = /https?:\/\//i;
@@ -22,6 +23,8 @@ export default function ChatPage() {
   const [focusId, setFocusId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
+  const [newChat, setNewChat] = useState(false);
+  const [showMembers, setShowMembers] = useState(false);
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [showSaved, setShowSaved] = useState(false);
   const [urgentAlert, setUrgentAlert] = useState<{ conversationId: string; text: string } | null>(null);
@@ -50,6 +53,7 @@ export default function ChatPage() {
     muted: conversation.mutedUntil !== null && new Date(conversation.mutedUntil) > new Date(),
     unread: conversation.unreadCount > 0 || conversation.markedUnread,
     meeting: conversation.type === ConversationType.Meeting,
+    group: conversation.type === ConversationType.Group,
   })), [chats.data, self.data?.id, t]);
   const names = useMemo(() => new Map((members.data ?? []).map((member) => [member.userId, member.displayName])), [members.data]);
   const seenUpTo = receipts.data?.available ? receipts.data.seenUpTo ?? 0 : null;
@@ -107,6 +111,7 @@ export default function ChatPage() {
 
   useEffect(() => {
     setReplyingTo(null);
+    setShowMembers(false);
     setAnchor(null);
     setFocusId(null);
     setSearchQuery(null);
@@ -229,6 +234,32 @@ export default function ChatPage() {
     await queryClient.invalidateQueries({ queryKey: ["chat", selectedId ?? "none", "scheduled"] });
   }, [queryClient, selectedId]);
 
+  const createChat = useCallback(async (people: { userId: string }[], title: string) => {
+    const created = people.length === 1
+      ? await api.directConversation(people[0]!.userId)
+      : await api.groupConversation(title, people.map((person) => person.userId));
+    await queryClient.invalidateQueries({ queryKey: chatsKey });
+    setNewChat(false);
+    setSelectedId(created.id);
+  }, [queryClient]);
+  const refreshMembers = useCallback(async () => {
+    await queryClient.invalidateQueries({ queryKey: ["chat", selectedId ?? "none", "members"] });
+    await queryClient.invalidateQueries({ queryKey: chatsKey });
+    await thread.catchUp();
+  }, [queryClient, selectedId, thread.catchUp]);
+  const membersPanel = showMembers && selectedId && selectedChat ? <MembersPanel
+    title={selectedChat.title ?? ""}
+    members={(members.data ?? []).map((member) => ({ userId: member.userId, displayName: member.displayName, self: member.userId === currentUserId }))}
+    search={api.people}
+    onAdd={async (people, history, days) => {
+      await api.addMembers(selectedId, people.map((person) => person.userId), history === "none" ? 0 : history === "days" ? 1 : 2, days);
+      await refreshMembers();
+    }}
+    onRemove={async (userId) => { await api.removeMember(selectedId, userId); await refreshMembers(); }}
+    onRename={async (title) => { await api.rename(selectedId, title); await refreshMembers(); }}
+    onLeave={async () => { await api.leave(selectedId); setShowMembers(false); await refreshMembers(); }}
+    onClose={() => setShowMembers(false)} /> : null;
+
   const listAction = useCallback(async (id: string, action: ListAction) => {
     await api.listAction(id, action);
     await queryClient.invalidateQueries({ queryKey: chatsKey });
@@ -252,6 +283,9 @@ export default function ChatPage() {
     unreadJump={firstUnread !== null && !thread.messages.some((message) => message.sequence === firstUnread) ? () => jumpTo(firstUnread, null) : undefined}
     search={searchQuery === null ? null : { query: searchQuery, results: searchResults, loading: search.isFetching }}
     onSearchChange={setSearchQuery} onJumpTo={jumpTo}
+    onNewChat={() => setNewChat((open) => !open)}
+    listPanel={newChat ? <NewChatPanel search={api.people} onCreate={createChat} onClose={() => setNewChat(false)} /> : null}
+    onShowMembers={() => setShowMembers((open) => !open)} threadPanel={membersPanel}
     loading={self.isLoading || chats.isLoading || thread.loading} />;
 }
 
