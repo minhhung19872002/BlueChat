@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -21,6 +22,19 @@ public sealed record MessagingPolicySettings
 
     /// <summary>Senders may delete and restore their messages; same source as <see cref="AllowEditSentMessages"/>.</summary>
     public bool AllowDeleteSentMessages { get; init; } = true;
+
+    /// <summary>Microsoft Learn, messaging policies (learn.microsoft.com/microsoftteams/messaging-policies-in-teams,
+    /// read 2026-11-29): "User controlled" (default on in the app, users may turn it off), "Turned on for everyone",
+    /// "Turned off for everyone".</summary>
+    public ReadReceiptsMode ReadReceipts { get; init; } = ReadReceiptsMode.UserControlled;
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<ReadReceiptsMode>))]
+public enum ReadReceiptsMode
+{
+    UserControlled,
+    OnForEveryone,
+    OffForEveryone,
 }
 
 public interface IPolicyResolver

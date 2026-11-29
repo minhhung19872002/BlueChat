@@ -17,6 +17,7 @@ public static class ApplicationServices
         });
         services.AddValidatorsFromAssembly(typeof(ApplicationServices).Assembly, includeInternalTypes: true);
         services.AddScoped<ChatListEvents>();
+        services.AddScoped<ReadReceipts>();
         return services;
     }
 }

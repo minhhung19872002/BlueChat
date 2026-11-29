@@ -121,4 +121,12 @@ describe("chat messages", () => {
     fireEvent.click(screen.getByRole("button", { name: "chat.unsave" }));
     expect(onUnsave).toHaveBeenCalledWith("c2", "s1");
   });
+
+  it("marks own messages sent or seen only when read receipts apply", () => {
+    const own = { ...base, sequence: 4 };
+    expect(toMessageView(own, "me", t, null).status).toBeUndefined();
+    expect(toMessageView(own, "me", t, 3).status).toBe("sent");
+    expect(toMessageView(own, "me", t, 4).status).toBe("seen");
+    expect(toMessageView({ ...own, senderId: "u2" }, "me", t, 4).status).toBeUndefined();
+  });
 });

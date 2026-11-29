@@ -146,6 +146,14 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<MessageDto>> Unreact(Guid conversationId, Guid messageId, ReactionRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SetMessageReaction(conversationId, messageId, request.Emoji, false), ct));
 
+    [HttpGet("{conversationId:guid}/receipts")]
+    public async Task<ApiResponse<ReadReceiptsDto>> Receipts(Guid conversationId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetReadReceipts(conversationId), ct));
+
+    [HttpGet("{conversationId:guid}/messages/{messageId:guid}/read-by")]
+    public async Task<ApiResponse<IReadOnlyList<Guid>>> ReadBy(Guid conversationId, Guid messageId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetReadBy(conversationId, messageId), ct));
+
     [HttpPut("{conversationId:guid}/read")]
     public async Task<ApiResponse<ReadConversationDto>> Read(Guid conversationId, ReadConversationRequest request, CancellationToken ct) =>
         ApiResponse.Ok(new ReadConversationDto(await mediator.Send(new MarkConversationRead(conversationId, request.Sequence), ct)));

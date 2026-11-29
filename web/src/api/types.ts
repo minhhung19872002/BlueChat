@@ -116,6 +116,12 @@ export interface ForwardedMessage {
   bodyText: string;
 }
 
+/** Read receipts of a chat for the signed-in user; seenUpTo is the last sequence every other member has read. */
+export interface ReadReceipts {
+  available: boolean;
+  seenUpTo: number | null;
+}
+
 export interface PinnedMessage {
   message: ChatMessage;
   pinnedBy: string;

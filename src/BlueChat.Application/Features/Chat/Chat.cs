@@ -373,7 +373,7 @@ public sealed class SendMessageHandler(IMessageStore store) : IRequestHandler<Se
         stored.Forwarded);
 }
 
-public sealed class MarkConversationReadHandler(BlueChatDbContext db, ICurrentUser currentUser)
+public sealed class MarkConversationReadHandler(BlueChatDbContext db, ICurrentUser currentUser, ReadReceipts receipts)
     : IRequestHandler<MarkConversationRead, long>
 {
     public async Task<long> Handle(MarkConversationRead request, CancellationToken ct)
@@ -383,11 +383,17 @@ public sealed class MarkConversationReadHandler(BlueChatDbContext db, ICurrentUs
         var maxSequence = member.HistoryToSequence ?? await db.Conversations.Where(conversation => conversation.Id == request.ConversationId)
             .Select(conversation => conversation.NextSequence - 1).SingleAsync(ct);
         var safeSequence = Math.Min(request.Sequence, maxSequence);
-        if (safeSequence > member.LastReadSequence || member.MarkedUnread)
+        var advanced = safeSequence > member.LastReadSequence;
+        if (advanced || member.MarkedUnread)
         {
             member.LastReadSequence = Math.Max(member.LastReadSequence, safeSequence);
             member.MarkedUnread = false;
             await db.SaveChangesAsync(ct);
+        }
+
+        if (advanced && member.LeftAt is null)
+        {
+            await receipts.PublishReadAsync(request.ConversationId, member.LastReadSequence, ct);
         }
 
         return member.LastReadSequence;

@@ -51,6 +51,7 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
       {draft === null ? <>
         {message.text && <p>{message.text}</p>}
         {message.edited && <span className="bc-chat-edited">{t("chat.edited")}</span>}
+        {message.status && <span className={`bc-chat-status-mark is-${message.status}`}>{t(message.status === "seen" ? "chat.seen" : "chat.sent")}</span>}
       </> : <div className="bc-chat-edit">
         <textarea aria-label={t("chat.editLabel")} value={draft} onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => { if (event.key === "Escape") setDraft(null); if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void save(); } }} />

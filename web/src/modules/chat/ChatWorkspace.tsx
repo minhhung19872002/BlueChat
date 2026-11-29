@@ -18,6 +18,8 @@ export interface ChatMessageView {
   id: string; author: string; text: string; files: string[]; own: boolean;
   system?: boolean; edited?: boolean; deleted?: boolean; reactions?: ReactionView[];
   quote?: { author: string; text: string; deleted: boolean };
+  /** Delivery state of the user's own message when read receipts apply. */
+  status?: "sent" | "seen";
   forwarded?: { author: string; text: string }[];
 }
 /** A saved message as listed in the saved view. */

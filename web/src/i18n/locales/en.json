@@ -260,7 +260,9 @@
     "saved": "Saved",
     "savedEmpty": "No saved messages yet.",
     "savedDeleted": "The author deleted this message.",
-    "unsave": "Unsave"
+    "unsave": "Unsave",
+    "sent": "Sent",
+    "seen": "Seen"
   },
   "composer": {
     "label": "Compose message",

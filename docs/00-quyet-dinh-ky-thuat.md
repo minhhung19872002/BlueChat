@@ -282,6 +282,22 @@ Không tìm thấy trang Microsoft hiện hành về trả lời trích dẫn tr
   those edits"), tin bị xoá hiện là đã xoá, và chỉ trong cửa sổ đọc của người đó (kể cả sau khi rời chat).
 - **Mã lỗi**: phép thử `ErrorCodeCatalogTests` quét mọi mã lỗi trong `src/` và đòi có tiêu đề en và vi.
 
+## D6. Đã gửi / đã xem (Phase 2, 2026-11-29)
+
+Nguồn đọc 2026-11-29: [Use read receipts for messages](https://support.microsoft.com/en-us/teams/chat/use-read-receipts-for-messages-in-microsoft-teams), [Messaging policies](https://learn.microsoft.com/microsoftteams/messaging-policies-in-teams).
+
+- Dùng lại vị trí đọc `last_read_sequence`, không thêm bảng. `GET /chats/{id}/receipts` trả `seenUpTo` = vị trí đọc
+  **nhỏ nhất** của các thành viên khác đang ở trong chat: tin của mình có sequence ≤ `seenUpTo` là "Đã xem" (Microsoft:
+  nhóm hiện "Seen" khi "everyone has read"), còn lại "Đã gửi". `GET …/messages/{mid}/read-by` liệt kê người đã đọc
+  một tin **của chính mình**.
+- Chỉ áp khi **mọi** thành viên (kể cả người hỏi) bật, chat ≤ 20 người, không phải chat với chính mình. Một người tắt
+  thì cả hai phía không thấy (Microsoft: "everyone must have read receipts turned on").
+- Bật/tắt: chính sách `readReceipts` = `UserControlled` (mặc định; theo cài đặt `readReceiptsEnabled` của người dùng,
+  mặc định bật) | `OnForEveryone` | `OffForEveryone`.
+- Khi vị trí đọc tiến lên, phát `chat.read` tới thành viên khác **chỉ khi** biên nhận áp dụng, để người đã tắt không lộ
+  việc mình đã đọc. "Đã xem" tính theo lần client đánh dấu đọc khi chat đang mở (Microsoft: người nhận phải đang ở cửa
+  sổ chat, không tính thông báo).
+
 ---
 
 ## Z4 — kết quả (2026-11-25, `sh tests/interop/run-z4.sh`)
@@ -317,5 +333,5 @@ rồi sửa `src/BlueChat.Infrastructure/Identity/BlueId.cs` (tên claim, audien
 | Phase 1 — giao diện web (`web/`) | Khung React đã dựng: i18n, RTL, thiết lập giao diện, PWA shell và bản xem trước cục bộ; Vitest 76/76 và Playwright smoke xác nhận không có đường đăng nhập khi BlueID chưa cấu hình. Luồng đăng nhập thực vẫn chờ BlueID. |
 | Phase 1 — Docker Compose (`deploy/`, `scripts/`) | Đã dựng và kiểm qua stack cô lập: PostgreSQL, Valkey, Garage, test issuer, API, Gateway, web và Caddy đều healthy; `/config.json` và `/health/ready` trả 200, negotiate Gateway không token trả 401. Test issuer chỉ dành cho CI/E2E trước khi BlueID có. |
 | Phase 1 — nghiệm thu "đăng nhập được" | Chờ BlueID |
-| Phase 2 — chat | Đang làm: chat với chính mình, 1-1, nhóm; thêm người có chia sẻ lịch sử, xoá người theo chính sách, rời chat, đổi tên, tin hệ thống (D2); đồng bộ theo sequence, gửi lặp idempotent, đã đọc, đang gõ. Sửa/xoá/khôi phục, cảm xúc, đồng bộ theo số thay đổi (D3). Ghim, ẩn, tắt thông báo, đánh dấu chưa đọc, lọc (D4). Trả lời trích dẫn, chuyển tiếp, ghim tin, lưu tin (D5). Phép thử tích hợp 63/63, Vitest 87/87 |
+| Phase 2 — chat | Đang làm: chat với chính mình, 1-1, nhóm; thêm người có chia sẻ lịch sử, xoá người theo chính sách, rời chat, đổi tên, tin hệ thống (D2); đồng bộ theo sequence, gửi lặp idempotent, đã đọc, đang gõ. Sửa/xoá/khôi phục, cảm xúc, đồng bộ theo số thay đổi (D3). Ghim, ẩn, tắt thông báo, đánh dấu chưa đọc, lọc (D4). Trả lời trích dẫn, chuyển tiếp, ghim tin, lưu tin (D5); đã gửi/đã xem (D6). Phép thử tích hợp 67/67, Vitest 88/88 |
 

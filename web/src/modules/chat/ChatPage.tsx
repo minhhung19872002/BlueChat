@@ -22,6 +22,7 @@ export default function ChatPage() {
   const typingTimeout = useRef<number>();
   const self = useQuery({ queryKey: ["chat", "self"], queryFn: api.selfConversation, staleTime: Infinity });
   const chats = useQuery({ queryKey: chatsKey, queryFn: api.conversations, enabled: self.isSuccess });
+  const receipts = useQuery({ queryKey: ["chat", selectedId ?? "none", "receipts"], queryFn: () => api.receipts(selectedId!), enabled: selectedId !== null });
   const pinned = useQuery({ queryKey: ["chat", selectedId ?? "none", "pinned"], queryFn: () => api.pinnedMessage(selectedId!), enabled: selectedId !== null });
   const saved = useQuery({ queryKey: ["chat", "saved"], queryFn: api.savedMessages, enabled: showSaved });
   const messages = useQuery({ queryKey: messageKey(selectedId ?? "none"), queryFn: () => api.messages(selectedId!), enabled: selectedId !== null });
@@ -36,8 +37,9 @@ export default function ChatPage() {
     unread: conversation.unreadCount > 0 || conversation.markedUnread,
     meeting: conversation.type === ConversationType.Meeting,
   })), [chats.data, self.data?.id, t]);
+  const seenUpTo = receipts.data?.available ? receipts.data.seenUpTo ?? 0 : null;
   const messageViews = useMemo<ChatMessageView[]>(() => (messages.data?.messages ?? [])
-    .map((message) => toMessageView(message, currentUserId, t)), [currentUserId, messages.data?.messages, t]);
+    .map((message) => toMessageView(message, currentUserId, t, seenUpTo)), [currentUserId, messages.data?.messages, seenUpTo, t]);
 
   const titles = useMemo(() => new Map(conversations.map((conversation) => [conversation.id, conversation.title])), [conversations]);
   const person = useCallback((userId: string) => userId === currentUserId ? t("chat.you") : userId, [currentUserId, t]);
@@ -62,6 +64,7 @@ export default function ChatPage() {
   useEffect(() => {
     const unsubscribe = onEvent((event: UserEvent) => {
       if (event.type === "chat.list.changed") void queryClient.invalidateQueries({ queryKey: chatsKey });
+      if (event.type === "chat.read") void queryClient.invalidateQueries({ queryKey: ["chat", selectedId ?? "none", "receipts"] });
       if (event.type === "chat.pin.changed") void queryClient.invalidateQueries({ queryKey: ["chat", selectedId ?? "none", "pinned"] });
       if (event.type === "chat.message.created" || event.type === "chat.message.updated") {
         void queryClient.invalidateQueries({ queryKey: chatsKey });
@@ -158,7 +161,8 @@ export default function ChatPage() {
 
 type Translate = TFunction;
 
-export function toMessageView(message: ChatMessage, currentUserId: string | undefined, t: Translate): ChatMessageView {
+/** seenUpTo is null when read receipts do not apply to this chat; own messages then carry no status. */
+export function toMessageView(message: ChatMessage, currentUserId: string | undefined, t: Translate, seenUpTo: number | null = null): ChatMessageView {
   const own = message.senderId === currentUserId;
   // People are shown by id until the BlueID directory (docs/00 Z1, B3) provides display names.
   const person = (userId: string) => userId === currentUserId ? t("chat.you") : userId;
@@ -173,6 +177,7 @@ export function toMessageView(message: ChatMessage, currentUserId: string | unde
     files: [],
     own,
     edited: message.editedAt !== null,
+    status: own && seenUpTo !== null && !message.isDeleted ? (message.sequence <= seenUpTo ? "seen" : "sent") : undefined,
     quote: message.replyTo ? { author: person(message.replyTo.senderId), text: message.replyTo.preview, deleted: message.replyTo.isDeleted } : undefined,
     forwarded: message.forwarded?.map((copy) => ({ author: person(copy.senderId), text: copy.bodyText })),
     deleted: message.isDeleted,
