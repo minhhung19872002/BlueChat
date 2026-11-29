@@ -38,7 +38,7 @@ export default function ChatPage() {
 
   useEffect(() => {
     const unsubscribe = onEvent((event: UserEvent) => {
-      if (event.type === "chat.message.created") {
+      if (event.type === "chat.message.created" || event.type === "chat.message.updated") {
         void queryClient.invalidateQueries({ queryKey: chatsKey });
         if (selectedId) void queryClient.invalidateQueries({ queryKey: messageKey(selectedId) });
       }
@@ -74,12 +74,32 @@ export default function ChatPage() {
     await queryClient.invalidateQueries({ queryKey: chatsKey });
   }, [queryClient, selectedId]);
 
+  /** Replaces the cached copy of a message with the server's answer, unless the cache already holds a newer change. */
+  const applyChange = useCallback((changed: ChatMessage) => {
+    queryClient.setQueryData<MessagePage>(messageKey(changed.conversationId), (current) => current && {
+      ...current,
+      messages: current.messages.map((message) => message.id === changed.id && message.changeSequence <= changed.changeSequence ? changed : message),
+    });
+  }, [queryClient]);
+  const edit = useCallback(async (id: string, text: string) => {
+    if (selectedId) applyChange(await api.editMessage(selectedId, id, text));
+  }, [applyChange, selectedId]);
+  const remove = useCallback(async (id: string) => {
+    if (selectedId) applyChange(await api.deleteMessage(selectedId, id));
+  }, [applyChange, selectedId]);
+  const restore = useCallback(async (id: string) => {
+    if (selectedId) applyChange(await api.restoreMessage(selectedId, id));
+  }, [applyChange, selectedId]);
+  const react = useCallback(async (id: string, emoji: string, present: boolean) => {
+    if (selectedId) applyChange(await api.setReaction(selectedId, id, emoji, present));
+  }, [applyChange, selectedId]);
+
   const notifyTyping = useCallback(async () => {
     if (selectedId) await api.notifyTyping(selectedId);
   }, [selectedId]);
 
   return <ChatWorkspace conversations={conversations} selectedId={selectedId} messages={messageViews} onSelect={setSelectedId}
-    onSend={send} onTyping={notifyTyping} attachmentsEnabled={false} typingText={typingConversationId === selectedId ? t("chat.typing") : undefined}
+    onSend={send} onTyping={notifyTyping} onEdit={edit} onDelete={remove} onRestore={restore} onReact={react} attachmentsEnabled={false} typingText={typingConversationId === selectedId ? t("chat.typing") : undefined}
     loading={self.isLoading || chats.isLoading || messages.isLoading} />;
 }
 
@@ -93,7 +113,20 @@ export function toMessageView(message: ChatMessage, currentUserId: string | unde
     return { id: message.id, author: "", text: systemText(message.event, person, t), files: [], own, system: true };
   }
 
-  return { id: message.id, author: person(message.senderId), text: message.bodyText, files: [], own };
+  return {
+    id: message.id,
+    author: person(message.senderId),
+    text: message.bodyText,
+    files: [],
+    own,
+    edited: message.editedAt !== null,
+    deleted: message.isDeleted,
+    reactions: message.reactions.map((reaction) => ({
+      emoji: reaction.emoji,
+      count: reaction.userIds.length,
+      mine: currentUserId !== undefined && reaction.userIds.includes(currentUserId),
+    })),
+  };
 }
 
 function systemText(event: SystemEvent, person: (userId: string) => string, t: Translate): string {

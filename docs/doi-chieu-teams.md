@@ -117,11 +117,11 @@ Cột "Hành vi" và "Nguồn" điền khi làm chức năng đó (không ghi th
 | T-018 | Phím tắt kiểu Markdown khi gõ | 8.1 | | | Chưa làm | | |
 | T-019 | Emoji; chèn ảnh bằng dán và kéo thả | 8.1 | Có nút “Emoji, GIFs and Stickers” và “Attach media” trong khung soạn | Quan sát Teams desktop, chat Just me, 2026-11-27 | Chưa làm | Chưa đối chiếu thao tác dán hoặc kéo thả | Quan sát nút, chưa thao tác |
 | T-020 | Đính kèm tệp | 8.1 | Có nút “Attach files” trong khung soạn | Quan sát Teams desktop, chat Just me, 2026-11-27 | Chưa làm | Chưa có chức năng đính kèm | Quan sát nút, chưa tải tệp |
-| T-021 | Sửa tin nhắn ("Đã sửa", lịch sử phiên bản cho tuân thủ) | 8.1 | | | Chưa làm | | |
-| T-022 | Xoá tin, hoàn tác trong khoảng ngắn | 8.1 | | | Chưa làm | | |
+| T-021 | Sửa tin nhắn ("Đã sửa", lịch sử phiên bản cho tuân thủ) | 8.1 | "You can edit any message that you have sent"; "no limit to how many times"; admin có thể chặn | [support.microsoft.com, đọc 2026-11-29](https://support.microsoft.com/en-us/teams/chat/edit-or-delete-a-sent-message-in-microsoft-teams) | Đang làm — API + web: sửa tại chỗ, nhãn "Đã sửa", bản cũ lưu `message_versions`, chính sách `allowEditSentMessages` | Trang không nói về nhãn "Edited" — cần quan sát trên Teams trong "Just me" | `ChatMessageChangeTests.Only_the_sender_edits…`, Vitest |
+| T-022 | Xoá tin, hoàn tác trong khoảng ngắn | 8.1 | "More options > Delete"; "Go to the deleted message and select Undo"; không nêu thời hạn | [support.microsoft.com, đọc 2026-11-29](https://support.microsoft.com/en-us/teams/chat/edit-or-delete-a-sent-message-in-microsoft-teams) | Đang làm — API + web: chỗ giữ "Tin nhắn này đã bị xoá", nút Hoàn tác cho người gửi, không thời hạn, chính sách `allowDeleteSentMessages` | Spec nói "khoảng ngắn", Microsoft không nêu thời hạn (docs/00 D3); chữ chỗ giữ của Teams chưa quan sát | `ChatMessageChangeTests.A_deleted_message…`, Vitest |
 | T-023 | Trả lời trích dẫn một tin | 8.1 | | | Chưa làm | | |
 | T-024 | Chuyển tiếp tin sang chat khác | 8.1 | | | Chưa làm | | |
-| T-025 | Thả cảm xúc bằng mọi emoji | 8.1 | | | Chưa làm | | |
+| T-025 | Thả cảm xúc bằng mọi emoji | 8.1 | Chọn nhanh tối đa 5 emoji, thư viện đầy đủ; "add up to 20 reactions per message"; chạm lại để gỡ | [support.microsoft.com, đọc 2026-11-29](https://support.microsoft.com/en-us/office/like-or-react-to-messages-834681bf-ad45-4c12-a384-82db7208d5c8) | Đang làm — API nhận mọi emoji đơn (màu da, ZWJ, cờ, keycap), ≤ 20/người/tin; web: 6 emoji chọn nhanh riêng của BlueChat, chip bật/tắt | Chưa có bảng chọn đầy đủ trên web và emoji tuỳ biến của tổ chức | `ChatMessageChangeTests.Reactions…`, Vitest |
 | T-026 | Ghim tin trong chat | 8.1 | | | Chưa làm | | |
 | T-027 | Lưu tin | 8.1 | | | Chưa làm | | |
 | T-028 | Khung soạn mở rộng | 8.1 | | | Chưa làm | | |

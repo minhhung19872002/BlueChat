@@ -1,7 +1,7 @@
 import { accessToken, dropLocalSession } from "../auth/auth";
 import { config } from "../config";
 import i18n from "../i18n";
-import type { ChatMessage, Conversation, Me, MessagePage, UserSettings } from "./types";
+import type { ChatMessage, Conversation, Me, MessageChanges, MessagePage, UserSettings } from "./types";
 
 // All HTTP calls go through this module (spec §13): it adds the bearer token and the UI language, unwraps the
 // { success, data } envelope and turns RFC 7807 problems into ApiError with a stable code.
@@ -76,6 +76,16 @@ export const api = {
   messages: (conversationId: string) => request<MessagePage>("GET", `/api/v1/chats/${conversationId}/messages`),
   sendMessage: (conversationId: string, clientMessageId: string, text: string) =>
     request<ChatMessage>("POST", `/api/v1/chats/${conversationId}/messages`, { clientMessageId, text }),
+  changes: (conversationId: string, after: number) =>
+    request<MessageChanges>("GET", `/api/v1/chats/${conversationId}/changes?after=${after}`),
+  editMessage: (conversationId: string, messageId: string, text: string) =>
+    request<ChatMessage>("PUT", `/api/v1/chats/${conversationId}/messages/${messageId}`, { text }),
+  deleteMessage: (conversationId: string, messageId: string) =>
+    request<ChatMessage>("DELETE", `/api/v1/chats/${conversationId}/messages/${messageId}`),
+  restoreMessage: (conversationId: string, messageId: string) =>
+    request<ChatMessage>("POST", `/api/v1/chats/${conversationId}/messages/${messageId}/restore`),
+  setReaction: (conversationId: string, messageId: string, emoji: string, present: boolean) =>
+    request<ChatMessage>("POST", `/api/v1/chats/${conversationId}/messages/${messageId}/reactions${present ? "" : "/remove"}`, { emoji }),
   markConversationRead: (conversationId: string, sequence: number) =>
     request<{ lastReadSequence: number }>("PUT", `/api/v1/chats/${conversationId}/read`, { sequence }),
   notifyTyping: (conversationId: string) => request<object>("POST", `/api/v1/chats/${conversationId}/typing`),

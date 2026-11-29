@@ -222,6 +222,30 @@ Hành vi theo trang hỗ trợ Microsoft đọc ngày 2026-11-29:
   `admin.policy_assignments` (gán trực tiếp cho người). Thứ tự: gán trực tiếp → mặc định của tenant → giá trị trong
   code. Gán theo nhóm chờ nhóm thư mục của BlueID (Z1, B3). Giao diện quản trị chính sách thuộc Phase 11.
 
+## D3. Sửa, xoá, cảm xúc và số thay đổi (Phase 2, 2026-11-29)
+
+Nguồn đọc ngày 2026-11-29:
+[Edit or delete a sent message](https://support.microsoft.com/en-us/teams/chat/edit-or-delete-a-sent-message-in-microsoft-teams),
+[Like or react to messages](https://support.microsoft.com/en-us/office/like-or-react-to-messages-834681bf-ad45-4c12-a384-82db7208d5c8).
+
+- **Số thay đổi (change sequence).** Sửa, xoá, khôi phục, cảm xúc không tạo sequence mới nên không đồng bộ được bằng
+  sequence. Mỗi conversation có `next_change_sequence`; mỗi lần tạo/đổi một tin lấy một số dưới **cùng khoá hàng**
+  conversation, ghi vào `messages.change_sequence`. Vì khoá giữ tới commit, các số được commit theo thứ tự: đọc con trỏ
+  trước rồi đọc hàng thì không bỏ sót. `GET /chats/{id}/messages` trả `changeCursor`; `GET /chats/{id}/changes?after=N`
+  trả các tin đổi sau N theo thứ tự và con trỏ mới. Thao tác không đổi gì (sửa cùng chữ, thả lại cùng emoji) rollback
+  và không tiêu số. Dữ liệu cũ được backfill `change_sequence = sequence`.
+- **Sửa.** Chỉ người gửi, chỉ tin chữ, không giới hạn số lần (Microsoft: "no limit"). Bản cũ vào
+  `chat.message_versions` cho tuân thủ, thành viên chỉ thấy bản mới và nhãn "Đã sửa".
+- **Xoá và hoàn tác.** Chỉ người gửi. Tin xoá giữ chỗ trong dòng thời gian (bộ lọc của `chat.messages` chỉ còn tenant),
+  thân và cảm xúc trả rỗng; người gửi khôi phục ("Undo") được. Microsoft không nêu thời hạn hoàn tác nên BlueChat không
+  đặt thời hạn — spec ghi "hoàn tác trong khoảng ngắn"; chủ sản phẩm muốn thời hạn thì thêm khoá chính sách.
+- **Chính sách.** `allowEditSentMessages`, `allowDeleteSentMessages` mặc định bật; Microsoft: "may be due to settings set
+  by your IT admin".
+- **Cảm xúc.** Một hàng mỗi (tin, người, emoji); gỡ là xoá mềm nên thả lại được. Tối đa 20 cảm xúc mỗi người mỗi tin
+  (Microsoft: "up to 20 reactions per message"). Chỉ nhận đúng một emoji: một cụm grapheme bắt đầu bằng ký tự hình,
+  cặp cờ hoặc keycap; có màu da, ZWJ. Không nhận trên tin đã xoá hoặc tin hệ thống. Emoji tuỳ biến của tổ chức chưa làm.
+- **Người đã rời** thấy bản hiện tại của các tin trong cửa sổ của mình (kể cả nếu tin đó được sửa sau khi họ rời).
+
 ---
 
 ## Z4 — kết quả (2026-11-25, `sh tests/interop/run-z4.sh`)
@@ -257,5 +281,5 @@ rồi sửa `src/BlueChat.Infrastructure/Identity/BlueId.cs` (tên claim, audien
 | Phase 1 — giao diện web (`web/`) | Khung React đã dựng: i18n, RTL, thiết lập giao diện, PWA shell và bản xem trước cục bộ; Vitest 76/76 và Playwright smoke xác nhận không có đường đăng nhập khi BlueID chưa cấu hình. Luồng đăng nhập thực vẫn chờ BlueID. |
 | Phase 1 — Docker Compose (`deploy/`, `scripts/`) | Đã dựng và kiểm qua stack cô lập: PostgreSQL, Valkey, Garage, test issuer, API, Gateway, web và Caddy đều healthy; `/config.json` và `/health/ready` trả 200, negotiate Gateway không token trả 401. Test issuer chỉ dành cho CI/E2E trước khi BlueID có. |
 | Phase 1 — nghiệm thu "đăng nhập được" | Chờ BlueID |
-| Phase 2 — chat | Đang làm: chat với chính mình, 1-1, nhóm; thêm người có chia sẻ lịch sử, xoá người theo chính sách, rời chat, đổi tên, tin hệ thống (D2); đồng bộ theo sequence, gửi lặp idempotent, đã đọc, đang gõ. Phép thử tích hợp 34/34, Vitest 81/81 |
+| Phase 2 — chat | Đang làm: chat với chính mình, 1-1, nhóm; thêm người có chia sẻ lịch sử, xoá người theo chính sách, rời chat, đổi tên, tin hệ thống (D2); đồng bộ theo sequence, gửi lặp idempotent, đã đọc, đang gõ. Sửa/xoá/khôi phục, cảm xúc, đồng bộ theo số thay đổi (D3). Phép thử tích hợp 51/51, Vitest 84/84 |
 

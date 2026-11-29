@@ -1,14 +1,19 @@
-import { ArrowLeftOutlined, MessageOutlined, PaperClipOutlined, SearchOutlined } from "@ant-design/icons";
+import { ArrowLeftOutlined, MessageOutlined, SearchOutlined } from "@ant-design/icons";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChatComposer, type ComposedMessage } from "./ChatComposer";
+import { ChatMessageItem, type MessageActions } from "./ChatMessageItem";
 import "./ChatWorkspace.css";
 
 export interface ConversationSummary { id: string; title: string; subtitle?: string; readOnlyNotice?: string }
 /** A system view is a centred notice (people added, removed, chat renamed) without an author. */
-export interface ChatMessageView { id: string; author: string; text: string; files: string[]; own: boolean; system?: boolean }
+export interface ReactionView { emoji: string; count: number; mine: boolean }
+export interface ChatMessageView {
+  id: string; author: string; text: string; files: string[]; own: boolean;
+  system?: boolean; edited?: boolean; deleted?: boolean; reactions?: ReactionView[];
+}
 
-interface ChatWorkspaceProps {
+interface ChatWorkspaceProps extends MessageActions {
   conversations: ConversationSummary[];
   selectedId: string | null;
   messages: ChatMessageView[];
@@ -23,7 +28,7 @@ interface ChatWorkspaceProps {
 }
 
 /** Presentation and interaction only: callers supply conversations, messages and delivery. */
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const [mobileThread, setMobileThread] = useState(Boolean(selectedId));
@@ -32,6 +37,8 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   const previousSelection = useRef(selectedId);
   const selected = conversations.find((conversation) => conversation.id === selectedId);
   const query = filter.trim().toLocaleLowerCase(i18n.language);
+  const readOnly = Boolean(selected?.readOnlyNotice);
+  const actions: MessageActions = readOnly ? {} : { onEdit, onDelete, onRestore, onReact };
   const visible = conversations.filter((conversation) => conversation.title.toLocaleLowerCase(i18n.language).includes(query));
 
   useEffect(() => {
@@ -65,7 +72,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
         {selected ? <>
           <header className="bc-chat-thread-header"><button type="button" className="bc-chat-back" aria-label={t("chat.back")} onClick={() => setMobileThread(false)}><ArrowLeftOutlined aria-hidden="true" /></button><span className="bc-chat-avatar"><MessageOutlined aria-hidden="true" /></span><div><h2>{selected.title}</h2>{selected.subtitle && <p>{selected.subtitle}</p>}</div></header>
           <div className="bc-chat-thread-body" ref={threadBody} onScroll={(event) => { const body = event.currentTarget; nearBottom.current = body.scrollHeight - body.scrollTop - body.clientHeight < 80; }} aria-live="polite">
-            {messages.length === 0 ? <div className="bc-chat-intro"><span className="bc-chat-intro-icon"><MessageOutlined aria-hidden="true" /></span><h3>{t("chat.startTitle")}</h3><p>{t("chat.startBody")}</p></div> : <div className="bc-chat-messages">{messages.map((message) => message.system ? <p className="bc-chat-notice" key={message.id}>{message.text}</p> : <div className={`bc-chat-message ${message.own ? "is-own" : ""}`} key={message.id}><strong>{message.author}</strong>{message.text && <p>{message.text}</p>}{message.files.map((file, index) => <p key={`${file}-${index}`}><PaperClipOutlined aria-hidden="true" /> {file}</p>)}</div>)}</div>}
+            {messages.length === 0 ? <div className="bc-chat-intro"><span className="bc-chat-intro-icon"><MessageOutlined aria-hidden="true" /></span><h3>{t("chat.startTitle")}</h3><p>{t("chat.startBody")}</p></div> : <div className="bc-chat-messages">{messages.map((message) => <ChatMessageItem key={message.id} message={message} actions={actions} />)}</div>}
           </div>
           {typingText && <p aria-live="polite">{typingText}</p>}
           {selected.readOnlyNotice ? <p className="bc-chat-readonly" role="status">{selected.readOnlyNotice}</p> : onSend && <ChatComposer key={selected.id} hint={previewHint} attachmentsEnabled={attachmentsEnabled} onSend={onSend} onTyping={onTyping} />}

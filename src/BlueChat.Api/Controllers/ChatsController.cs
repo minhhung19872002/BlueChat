@@ -53,6 +53,33 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<MessageDto>> Send(Guid conversationId, SendChatMessageRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SendMessage(conversationId, request.ClientMessageId, request.Text, request.Importance), ct));
 
+    [HttpGet("{conversationId:guid}/changes")]
+    public async Task<ApiResponse<MessageChangesDto>> Changes(Guid conversationId, [FromQuery] long after = 0,
+        [FromQuery] int limit = 100, CancellationToken ct = default) =>
+        ApiResponse.Ok(await mediator.Send(new GetMessageChanges(conversationId, after, limit), ct));
+
+    [HttpPut("{conversationId:guid}/messages/{messageId:guid}")]
+    public async Task<ApiResponse<MessageDto>> Edit(Guid conversationId, Guid messageId, EditChatMessageRequest request,
+        CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new EditMessage(conversationId, messageId, request.Text), ct));
+
+    [HttpDelete("{conversationId:guid}/messages/{messageId:guid}")]
+    public async Task<ApiResponse<MessageDto>> Delete(Guid conversationId, Guid messageId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetMessageDeleted(conversationId, messageId, true), ct));
+
+    [HttpPost("{conversationId:guid}/messages/{messageId:guid}/restore")]
+    public async Task<ApiResponse<MessageDto>> Restore(Guid conversationId, Guid messageId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetMessageDeleted(conversationId, messageId, false), ct));
+
+    /// <summary>The emoji travels in the body: a path segment would need escaping rules for every client.</summary>
+    [HttpPost("{conversationId:guid}/messages/{messageId:guid}/reactions")]
+    public async Task<ApiResponse<MessageDto>> React(Guid conversationId, Guid messageId, ReactionRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetMessageReaction(conversationId, messageId, request.Emoji, true), ct));
+
+    [HttpPost("{conversationId:guid}/messages/{messageId:guid}/reactions/remove")]
+    public async Task<ApiResponse<MessageDto>> Unreact(Guid conversationId, Guid messageId, ReactionRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetMessageReaction(conversationId, messageId, request.Emoji, false), ct));
+
     [HttpPut("{conversationId:guid}/read")]
     public async Task<ApiResponse<ReadConversationDto>> Read(Guid conversationId, ReadConversationRequest request, CancellationToken ct) =>
         ApiResponse.Ok(new ReadConversationDto(await mediator.Send(new MarkConversationRead(conversationId, request.Sequence), ct)));
@@ -74,6 +101,10 @@ public sealed record AddChatMembersRequest(IReadOnlyList<Guid> UserIds, HistoryV
 public sealed record RenameChatRequest(string Title);
 
 public sealed record SendChatMessageRequest(Guid ClientMessageId, string Text, MessageImportance Importance = MessageImportance.Normal);
+
+public sealed record EditChatMessageRequest(string Text);
+
+public sealed record ReactionRequest(string Emoji);
 
 public sealed record ReadConversationRequest(long Sequence);
 

@@ -149,6 +149,10 @@ public sealed class Conversation : Entity
     /// <summary>The sequence allocated to the next message. Allocation happens only in IMessageStore.</summary>
     public long NextSequence { get; set; } = 1;
 
+    /// <summary>The change number given to the next created, edited, deleted or reacted-to message. Clients that miss a
+    /// realtime event catch up by asking for changes after the last number they hold.</summary>
+    public long NextChangeSequence { get; set; } = 1;
+
     public DateTimeOffset? LastMessageAt { get; set; }
 }
 
@@ -202,6 +206,34 @@ public sealed class ChatMessage : Entity
     public string? EventData { get; set; }
 
     public DateTimeOffset? EditedAt { get; set; }
+
+    /// <summary>Conversation change number of the latest create, edit, delete, restore or reaction of this message.</summary>
+    public long ChangeSequence { get; set; }
+}
+
+/// <summary>chat.message_versions: every earlier body of an edited message, kept for compliance; members only see the
+/// current body and the edited mark. <c>CreatedAt</c>/<c>CreatedBy</c> say when and by whom it was replaced.</summary>
+public sealed class MessageVersion : Entity
+{
+    public Guid MessageId { get; set; }
+
+    public int Version { get; set; }
+
+    public required string BodyHtml { get; set; }
+
+    public required string BodyText { get; set; }
+}
+
+/// <summary>chat.reactions. Removing a reaction soft-deletes the row, so the same emoji can be added again.</summary>
+public sealed class Reaction : Entity
+{
+    public Guid MessageId { get; set; }
+
+    public Guid ConversationId { get; set; }
+
+    public Guid UserId { get; set; }
+
+    public required string Emoji { get; set; }
 }
 
 public enum PolicyType

@@ -25,6 +25,7 @@ public sealed record MessageDto(
     Guid Id,
     Guid ConversationId,
     long Sequence,
+    long ChangeSequence,
     Guid SenderId,
     Guid ClientMessageId,
     MessageKind Kind,
@@ -32,9 +33,14 @@ public sealed record MessageDto(
     string BodyText,
     MessageImportance Importance,
     SystemEvent? Event,
-    DateTimeOffset SentAt);
+    IReadOnlyList<ReactionSummary> Reactions,
+    DateTimeOffset SentAt,
+    DateTimeOffset? EditedAt,
+    bool IsDeleted);
 
-public sealed record MessagePageDto(IReadOnlyList<MessageDto> Messages, bool HasMore, long LastSequence);
+/// <summary><c>ChangeCursor</c> is read before the page, so asking for changes after it never misses an edit made while
+/// the page was read.</summary>
+public sealed record MessagePageDto(IReadOnlyList<MessageDto> Messages, bool HasMore, long LastSequence, long ChangeCursor);
 
 public sealed record GetMyConversations : IRequest<IReadOnlyList<ConversationDto>>;
 
@@ -312,17 +318,18 @@ public sealed class GetMessagesHandler(BlueChatDbContext db, ICurrentUser curren
             && item.UserId == currentUser.UserId, ct) ?? throw AppException.NotFound("conversation_not_found");
         var afterSequence = Math.Max(request.AfterSequence, Math.Max(0, member.HistoryFromSequence - 1));
         var lastVisible = member.HistoryToSequence ?? long.MaxValue;
+        var changeCursor = await ChangeCursorAsync(db, request.ConversationId, ct);
         var rows = await db.Messages.AsNoTracking().Where(message => message.ConversationId == request.ConversationId
                 && message.Sequence > afterSequence && message.Sequence <= lastVisible)
             .OrderBy(message => message.Sequence).Take(request.Limit + 1).ToListAsync(ct);
         var hasMore = rows.Count > request.Limit;
-        var messages = rows.Take(request.Limit).Select(ToDto).ToList();
-        return new MessagePageDto(messages, hasMore, messages.LastOrDefault()?.Sequence ?? afterSequence);
+        var messages = (await MessageViews.LoadAsync(db, rows.Take(request.Limit).ToList(), ct)).Select(SendMessageHandler.ToDto).ToList();
+        return new MessagePageDto(messages, hasMore, messages.LastOrDefault()?.Sequence ?? afterSequence, changeCursor);
     }
 
-    internal static MessageDto ToDto(ChatMessage message) => new(message.Id, message.ConversationId, message.Sequence,
-        message.SenderId, message.ClientMessageId, message.Kind, message.BodyHtml, message.BodyText, message.Importance,
-        MessageStore.ReadEvent(message.EventData), message.CreatedAt);
+    internal static Task<long> ChangeCursorAsync(BlueChatDbContext db, Guid conversationId, CancellationToken ct) =>
+        db.Conversations.Where(conversation => conversation.Id == conversationId)
+            .Select(conversation => conversation.NextChangeSequence - 1).SingleAsync(ct);
 }
 
 public sealed class SendMessageHandler(IMessageStore store) : IRequestHandler<SendMessage, MessageDto>
@@ -335,8 +342,8 @@ public sealed class SendMessageHandler(IMessageStore store) : IRequestHandler<Se
     }
 
     internal static MessageDto ToDto(StoredMessage stored) => new(stored.Id, stored.ConversationId, stored.Sequence,
-        stored.SenderId, stored.ClientMessageId, stored.Kind, stored.BodyHtml, stored.BodyText, stored.Importance, stored.Event,
-        stored.SentAt);
+        stored.ChangeSequence, stored.SenderId, stored.ClientMessageId, stored.Kind, stored.BodyHtml, stored.BodyText,
+        stored.Importance, stored.Event, stored.Reactions, stored.SentAt, stored.EditedAt, stored.IsDeleted);
 }
 
 public sealed class MarkConversationReadHandler(BlueChatDbContext db, ICurrentUser currentUser)

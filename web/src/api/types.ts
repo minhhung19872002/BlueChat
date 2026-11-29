@@ -70,6 +70,8 @@ export interface ChatMessage {
   id: string;
   conversationId: string;
   sequence: number;
+  /** Conversation change number of the latest create, edit, delete, restore or reaction. */
+  changeSequence: number;
   senderId: string;
   clientMessageId: string;
   kind: number;
@@ -77,13 +79,29 @@ export interface ChatMessage {
   bodyText: string;
   importance: number;
   event: SystemEvent | null;
+  reactions: Reaction[];
   sentAt: string;
+  editedAt: string | null;
+  /** Deleted messages keep their place with an empty body; the sender may restore them. */
+  isDeleted: boolean;
+}
+
+export interface Reaction {
+  emoji: string;
+  userIds: string[];
 }
 
 export interface MessagePage {
   messages: ChatMessage[];
   hasMore: boolean;
   lastSequence: number;
+  changeCursor: number;
+}
+
+export interface MessageChanges {
+  messages: ChatMessage[];
+  hasMore: boolean;
+  changeCursor: number;
 }
 
 /** Event pushed by the Gateway to every open session of the user. */

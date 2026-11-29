@@ -25,6 +25,10 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<ChatMessage> Messages => Set<ChatMessage>();
 
+    public DbSet<MessageVersion> MessageVersions => Set<MessageVersion>();
+
+    public DbSet<Reaction> Reactions => Set<Reaction>();
+
     public DbSet<Policy> Policies => Set<Policy>();
 
     public DbSet<PolicyAssignment> PolicyAssignments => Set<PolicyAssignment>();
@@ -99,6 +103,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Title).HasMaxLength(200);
             e.Property(x => x.AvatarKey).HasMaxLength(200);
             e.Property(x => x.NextSequence).HasDefaultValue(1L);
+            e.Property(x => x.NextChangeSequence).HasDefaultValue(1L);
             e.HasIndex(x => new { x.TenantId, x.DirectUserOneId, x.DirectUserTwoId }).IsUnique()
                 .HasFilter("type = 'OneOnOne' AND deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.SelfUserId }).IsUnique()
@@ -127,6 +132,27 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             // These two invariants are deliberately not filtered: a deleted message must never free a sequence or idempotency key.
             e.HasIndex(x => new { x.TenantId, x.ConversationId, x.Sequence }).IsUnique();
             e.HasIndex(x => new { x.TenantId, x.SenderId, x.ClientMessageId }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.ConversationId, x.ChangeSequence });
+            // A deleted message stays in the timeline as a placeholder its sender can restore, so the filter is tenant
+            // only; readers blank the body of rows with deleted_at set.
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId);
+        });
+
+        b.Entity<MessageVersion>(e =>
+        {
+            e.ToTable("message_versions", "chat");
+            e.Property(x => x.BodyHtml).HasColumnType("text");
+            e.Property(x => x.BodyText).HasColumnType("text");
+            e.HasIndex(x => new { x.TenantId, x.MessageId, x.Version }).IsUnique();
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<Reaction>(e =>
+        {
+            e.ToTable("reactions", "chat");
+            e.Property(x => x.Emoji).HasMaxLength(64);
+            e.HasIndex(x => new { x.TenantId, x.MessageId, x.UserId, x.Emoji }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.ConversationId, x.MessageId });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

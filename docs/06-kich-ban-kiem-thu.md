@@ -58,6 +58,12 @@ Luồng đăng nhập OIDC end-to-end với BlueID thật không thuộc các k�
 | P2-08 | Rời chat nhóm, rời lần hai, rời chat với chính mình, được thêm lại | Thông báo "đã rời"; 404; 400; thêm lại với "không" chỉ thấy từ thông báo thêm | `ChatMembershipTests.Leaving_works…` | ✅ |
 | P2-09 | Đổi tên chat nhóm | Tên mới cắt khoảng trắng, mọi người thấy; tên rỗng 400 | `ChatMembershipTests.Renaming…` | ✅ |
 | P2-10 | Ba thành viên cùng lúc thêm một người | 1 thành công, 2 nhận 409; 1 hàng thành viên, 1 tin hệ thống | `ChatMembershipTests.Parallel_additions…` | ✅ |
+| P2-11 | Sửa tin hai lần, sửa cùng chữ, người khác sửa | Thân mới đã mã hoá HTML, `editedAt`; 2 bản cũ trong `message_versions`; cùng chữ không đổi số; người khác 403 | `ChatMessageChangeTests.Only_the_sender_edits…` | ✅ |
+| P2-12 | Xoá, người khác xoá, sửa/thả cảm xúc tin đã xoá, hoàn tác | Chỗ giữ rỗng, không cảm xúc; 403; 409; 400; hoàn tác trả lại thân và cảm xúc | `ChatMessageChangeTests.A_deleted_message…` | ✅ |
+| P2-13 | Chính sách gán cho một người tắt sửa/xoá | Người đó 403 `policy_denied`; người khác vẫn xoá được | `ChatMessageChangeTests.A_messaging_policy…` | ✅ |
+| P2-14 | Cảm xúc lặp, nhiều người, gỡ, emoji sai, quá 20 | Một nhóm theo emoji; gỡ chỉ mình; 5 giá trị sai 400; thứ 21 400 `reaction_limit`; 11 ca kiểm emoji | `ChatMessageChangeTests.Reactions…`, `…Emoji_validation…` | ✅ |
+| P2-15 | Client lỡ sự kiện sửa, tin mới, cảm xúc | `changes?after=` trả đúng 2 tin theo thứ tự thay đổi, bản mới nhất; gọi lại rỗng, con trỏ giữ nguyên; phân trang `hasMore` | `ChatMessageChangeTests.A_client_that_missed…` | ✅ |
+| P2-16 | 8 người cùng thả một emoji | 8 số thay đổi khác nhau, 8 người trong nhóm | `ChatMessageChangeTests.Parallel_reactions…` | ✅ |
 
 ## Phase 5 (thư viện media, làm trước Phase 1–4 theo đồng ý của chủ sản phẩm)
 

@@ -125,6 +125,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("body_text");
 
+                    b.Property<long>("ChangeSequence")
+                        .HasColumnType("bigint")
+                        .HasColumnName("change_sequence");
+
                     b.Property<Guid>("ClientMessageId")
                         .HasColumnType("uuid")
                         .HasColumnName("client_message_id");
@@ -191,6 +195,9 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_messages_tenant_id");
 
+                    b.HasIndex("TenantId", "ConversationId", "ChangeSequence")
+                        .HasDatabaseName("ix_messages_tenant_id_conversation_id_change_sequence");
+
                     b.HasIndex("TenantId", "ConversationId", "Sequence")
                         .IsUnique()
                         .HasDatabaseName("ix_messages_tenant_id_conversation_id_sequence");
@@ -236,6 +243,12 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("LastMessageAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_message_at");
+
+                    b.Property<long>("NextChangeSequence")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1L)
+                        .HasColumnName("next_change_sequence");
 
                     b.Property<long>("NextSequence")
                         .ValueGeneratedOnAdd()
@@ -382,6 +395,67 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.ToTable("conversation_members", "chat");
                 });
 
+            modelBuilder.Entity("BlueChat.Domain.MessageVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("BodyHtml")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("body_html");
+
+                    b.Property<string>("BodyText")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("body_text");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_message_versions");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_message_versions_tenant_id");
+
+                    b.HasIndex("TenantId", "MessageId", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("ix_message_versions_tenant_id_message_id_version");
+
+                    b.ToTable("message_versions", "chat");
+                });
+
             modelBuilder.Entity("BlueChat.Domain.Policy", b =>
                 {
                     b.Property<Guid>("Id")
@@ -511,6 +585,71 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasFilter("deleted_at IS NULL");
 
                     b.ToTable("policy_assignments", "admin");
+                });
+
+            modelBuilder.Entity("BlueChat.Domain.Reaction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Emoji")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("emoji");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_reactions");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_reactions_tenant_id");
+
+                    b.HasIndex("TenantId", "ConversationId", "MessageId")
+                        .HasDatabaseName("ix_reactions_tenant_id_conversation_id_message_id");
+
+                    b.HasIndex("TenantId", "MessageId", "UserId", "Emoji")
+                        .IsUnique()
+                        .HasDatabaseName("ix_reactions_tenant_id_message_id_user_id_emoji")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("reactions", "chat");
                 });
 
             modelBuilder.Entity("BlueChat.Domain.RoleAssignment", b =>

@@ -220,7 +220,18 @@
       "memberLeft": "{actor} left the chat.",
       "renamed": "{actor} named the chat {title}."
     },
-    "left": "You are no longer in this chat. Earlier messages stay available."
+    "left": "You are no longer in this chat. Earlier messages stay available.",
+    "edited": "Edited",
+    "deleted": "This message was deleted.",
+    "undo": "Undo",
+    "edit": "Edit message",
+    "editLabel": "Edit your message",
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete message",
+    "addReaction": "Add a reaction",
+    "reactWith": "React with {emoji}",
+    "reactionLabel": "{emoji} {count, plural, one {# reaction} other {# reactions}}"
   },
   "composer": {
     "label": "Compose message",

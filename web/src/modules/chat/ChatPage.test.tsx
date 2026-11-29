@@ -30,8 +30,10 @@ describe("chat page", () => {
   it("creates the self conversation, sends through the API and keeps files unavailable", async () => {
     api.selfConversation.mockResolvedValue({ id: "self", title: null });
     api.conversations.mockResolvedValue([{ id: "self", title: null, unreadCount: 0 }]);
-    api.messages.mockResolvedValue({ messages: [], hasMore: false, lastSequence: 0 });
-    api.sendMessage.mockResolvedValue({ id: "message-1", sequence: 1, senderId: "me", bodyText: "A note" });
+    api.messages.mockResolvedValue({ messages: [], hasMore: false, lastSequence: 0, changeCursor: 0 });
+    api.sendMessage.mockResolvedValue({ id: "message-1", conversationId: "self", sequence: 1, changeSequence: 1, senderId: "me",
+      clientMessageId: "c", kind: 0, bodyHtml: "A note", bodyText: "A note", importance: 0, event: null, reactions: [],
+      sentAt: "2026-11-29T00:00:00Z", editedAt: null, isDeleted: false });
     api.markConversationRead.mockResolvedValue({ lastReadSequence: 0 });
     api.notifyTyping.mockResolvedValue({});
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });

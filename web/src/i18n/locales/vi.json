@@ -220,7 +220,18 @@
       "memberLeft": "{actor} đã rời chat.",
       "renamed": "{actor} đã đặt tên chat là {title}."
     },
-    "left": "Bạn không còn ở trong chat này. Các tin nhắn trước đó vẫn xem được."
+    "left": "Bạn không còn ở trong chat này. Các tin nhắn trước đó vẫn xem được.",
+    "edited": "Đã sửa",
+    "deleted": "Tin nhắn này đã bị xoá.",
+    "undo": "Hoàn tác",
+    "edit": "Sửa tin nhắn",
+    "editLabel": "Sửa tin nhắn của bạn",
+    "save": "Lưu",
+    "cancel": "Huỷ",
+    "delete": "Xoá tin nhắn",
+    "addReaction": "Thả cảm xúc",
+    "reactWith": "Thả {emoji}",
+    "reactionLabel": "{emoji} {count, plural, other {# cảm xúc}}"
   },
   "composer": {
     "label": "Soạn tin nhắn",

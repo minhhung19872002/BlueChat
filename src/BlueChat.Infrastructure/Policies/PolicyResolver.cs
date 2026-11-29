@@ -13,6 +13,14 @@ public sealed record MessagingPolicySettings
     /// turn this on (support.microsoft.com/en-us/teams/chat/leave-or-remove-someone-from-a-group-chat-in-microsoft-teams,
     /// read 2026-11-29).</summary>
     public bool AllowRemoveGroupChatMembers { get; init; }
+
+    /// <summary>Senders may edit their messages. Microsoft: "If you can't edit or delete sent messages, it may be due to
+    /// settings set by your IT admin" (support.microsoft.com/en-us/teams/chat/edit-or-delete-a-sent-message-in-microsoft-teams,
+    /// read 2026-11-29), so the platform value is on and a policy can turn it off.</summary>
+    public bool AllowEditSentMessages { get; init; } = true;
+
+    /// <summary>Senders may delete and restore their messages; same source as <see cref="AllowEditSentMessages"/>.</summary>
+    public bool AllowDeleteSentMessages { get; init; } = true;
 }
 
 public interface IPolicyResolver
