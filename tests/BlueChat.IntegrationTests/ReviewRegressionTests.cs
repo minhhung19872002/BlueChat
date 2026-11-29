@@ -238,6 +238,30 @@ public sealed class ReviewRegressionTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task The_new_message_event_carries_the_message_in_camel_case()
+    {
+        var (alice, bob, chat) = await DirectChatAsync();
+        await using var valkey = await StackExchange.Redis.ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        var received = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await valkey.GetSubscriber().SubscribeAsync(BlueChat.Infrastructure.Realtime.ValkeyUserEventPublisher.ChannelFor(bob.Id), (_, value) =>
+        {
+            var userEvent = JsonSerializer.Deserialize<BlueChat.Infrastructure.Realtime.UserEvent>((byte[])value!,
+                BlueChat.Infrastructure.Realtime.ValkeyUserEventPublisher.Json)!;
+            if (userEvent.Type == "chat.message.created")
+            {
+                received.TrySetResult(userEvent.Payload);
+            }
+        });
+        var sent = await SendAsync(alice.Client, chat, "hello", null);
+        var payload = await received.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        var message = payload.GetProperty("message");
+        message.GetProperty("sequence").GetInt64().Should().Be(sent.GetProperty("sequence").GetInt64());
+        message.GetProperty("senderId").GetGuid().Should().Be(alice.Id);
+        message.GetProperty("kind").GetInt32().Should().Be(0);
+        message.TryGetProperty("sentAt", out _).Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Unread_counts_stop_at_the_cap()
     {
         var (alice, bob, chat) = await DirectChatAsync();

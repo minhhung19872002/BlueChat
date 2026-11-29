@@ -1,10 +1,10 @@
-import { useInfiniteQuery, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useInfiniteQuery, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { api } from "../../api/client";
 import { nextDraftRevision } from "../../api/draftRevision";
-import { ConversationType, Importance, MessageKind, type Draft, type ChatMessage, type SystemEvent, type UserEvent } from "../../api/types";
+import { ConversationType, Importance, MessageKind, type Conversation, type Draft, type ChatMessage, type SystemEvent, type UserEvent } from "../../api/types";
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { ChatWorkspace, type ChatTab, type ChatMessageView, type ConversationSummary, type ListAction, type SectionAction } from "./ChatWorkspace";
@@ -201,7 +201,11 @@ export default function ChatPage() {
       if (event.type === "chat.read") void queryClient.invalidateQueries({ queryKey: ["chat", selectedId ?? "none", "receipts"] });
       if (event.type === "chat.pin.changed") void queryClient.invalidateQueries({ queryKey: ["chat", selectedId ?? "none", "pinned"] });
       if (event.type === "chat.message.created" || event.type === "chat.message.updated") {
-        void queryClient.invalidateQueries({ queryKey: chatsKey });
+        // Edits and reactions do not change the list. A new ordinary message in a chat the list already has is applied in
+        // place, so a person with many chats does not download the whole list for every message; anything else reloads.
+        if (event.type === "chat.message.created" && !applyNewMessage(queryClient, event.payload, currentUserId)) {
+          void queryClient.invalidateQueries({ queryKey: chatsKey });
+        }
         if (typingConversation(event.payload) === selectedId) void thread.catchUp().catch(() => undefined);
       }
       if (event.type === "chat.typing") {
@@ -483,6 +487,28 @@ function systemText(event: SystemEvent, person: (userId: string) => string, t: T
     case "conversation.renamed": return t("chat.system.renamed", values);
     case "conversation.imageChanged": return t("chat.system.imageChanged", values);
   }
+}
+
+/** Applies a new message to the cached chat list: newer last-message time, one more unread when someone else sent it (up
+ * to the server's cap), list order as the server sorts it. False when the list must be reloaded instead: a system
+ * message (rename, members, image), a chat not in the list (new or hidden), or no list yet. */
+export function applyNewMessage(queryClient: QueryClient, payload: unknown, currentUserId: string | undefined): boolean {
+  const message = (payload as { message?: { conversationId?: string; senderId?: string; kind?: number; sentAt?: string } } | null)?.message;
+  if (!message?.conversationId || !message.sentAt || message.kind !== MessageKind.Text) return false;
+  const list = queryClient.getQueryData<Conversation[]>(chatsKey);
+  if (!list || !list.some((chat) => chat.id === message.conversationId)) return false;
+  const next = list.map((chat) => chat.id !== message.conversationId ? chat : {
+    ...chat,
+    // Compared as times: the server trims trailing zeros of fractions, so the strings do not sort reliably.
+    lastMessageAt: !chat.lastMessageAt || Date.parse(chat.lastMessageAt) < Date.parse(message.sentAt!) ? message.sentAt! : chat.lastMessageAt,
+    unreadCount: message.senderId === currentUserId ? chat.unreadCount : Math.min(MAX_UNREAD, chat.unreadCount + 1),
+  });
+  // Server order: pinned first by their order, then by latest message, newest first.
+  next.sort((a, b) => (a.pinnedOrder === null) !== (b.pinnedOrder === null) ? (a.pinnedOrder === null ? 1 : -1)
+    : a.pinnedOrder !== null && b.pinnedOrder !== null && a.pinnedOrder !== b.pinnedOrder ? a.pinnedOrder - b.pinnedOrder
+    : (b.lastMessageAt ? Date.parse(b.lastMessageAt) : 0) - (a.lastMessageAt ? Date.parse(a.lastMessageAt) : 0));
+  queryClient.setQueryData(chatsKey, next);
+  return true;
 }
 
 function typingConversation(payload: unknown): string | null {

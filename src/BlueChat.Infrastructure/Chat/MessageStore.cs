@@ -614,7 +614,9 @@ public sealed class MessageStore(
             .Select(member => member.UserId)
             .ToListAsync(ct);
         // One payload goes to every recipient, so it carries no quote text (recipients' history windows differ).
-        var payload = JsonSerializer.SerializeToElement(new { conversationId = message.ConversationId, message = message with { ReplyTo = null } });
+        // camelCase like every API response, so clients can read the message they are sent.
+        var payload = JsonSerializer.SerializeToElement(new { conversationId = message.ConversationId, message = message with { ReplyTo = null } },
+            JsonSerializerOptions.Web);
         foreach (var recipientId in recipients)
         {
             await events.PublishAsync(new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, recipientId, type,

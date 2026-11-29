@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import ChatPage from "./ChatPage";
+import ChatPage, { applyNewMessage } from "./ChatPage";
 
 const { api } = vi.hoisted(() => ({
   api: {
@@ -86,5 +86,34 @@ describe("chat page", () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={queryClient}><ChatPage /></QueryClientProvider>);
     expect(await screen.findByText("chat.unreadMany")).toBeTruthy();
+  });
+});
+
+describe("new messages in the cached chat list", () => {
+  const chat = (id: string, lastMessageAt: string | null, pinnedOrder: number | null = null, unreadCount = 0) => ({
+    id, type: 1, title: id, unreadCount, lastReadSequence: 0, hasLeft: false, pinnedOrder, hidden: false, mutedUntil: null,
+    markedUnread: false, imageVersion: null, lastMessageAt,
+  });
+  const event = (conversationId: string, senderId: string, sentAt: string, kind = 0) => ({ conversationId, message: { conversationId, senderId, sentAt, kind } });
+
+  it("moves the chat up, counts the message as unread and keeps pins first", () => {
+    const client = new QueryClient();
+    client.setQueryData(["chats"], [chat("p", "2026-11-29T01:00:00Z", 0), chat("a", "2026-11-29T05:00:00.5Z"), chat("b", "2026-11-29T04:00:00Z")]);
+    expect(applyNewMessage(client, event("b", "other", "2026-11-29T06:00:00.45Z"), "me")).toBe(true);
+    const list = client.getQueryData<{ id: string; unreadCount: number }[]>(["chats"])!;
+    expect(list.map((item) => item.id)).toEqual(["p", "b", "a"]);
+    expect(list.find((item) => item.id === "b")!.unreadCount).toBe(1);
+
+    applyNewMessage(client, event("a", "me", "2026-11-29T07:00:00Z"), "me");
+    expect(client.getQueryData<{ id: string; unreadCount: number }[]>(["chats"])!.find((item) => item.id === "a")!.unreadCount).toBe(0);
+  });
+
+  it("asks for a reload for system messages, unknown chats and before the list exists", () => {
+    const client = new QueryClient();
+    expect(applyNewMessage(client, event("a", "other", "2026-11-29T06:00:00Z"), "me")).toBe(false);
+    client.setQueryData(["chats"], [chat("a", null)]);
+    expect(applyNewMessage(client, event("a", "other", "2026-11-29T06:00:00Z", 1), "me")).toBe(false);
+    expect(applyNewMessage(client, event("new", "other", "2026-11-29T06:00:00Z"), "me")).toBe(false);
+    expect(applyNewMessage(client, { conversationId: "a" }, "me")).toBe(false);
   });
 });
