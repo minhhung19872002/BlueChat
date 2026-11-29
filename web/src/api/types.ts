@@ -102,6 +102,19 @@ export interface ChatMessage {
   attachments: Attachment[];
 }
 
+/** A file shared in a chat, for its Files tab. */
+export interface SharedFile {
+  fileId: string;
+  name: string;
+  size: number;
+  contentType: string;
+  inline: boolean;
+  messageId: string;
+  sequence: number;
+  sentBy: string;
+  sentAt: string;
+}
+
 /** A file sent with a message. `inline` files (safe images, PDF, audio, video) may be shown in the page. */
 export interface Attachment {
   fileId: string;

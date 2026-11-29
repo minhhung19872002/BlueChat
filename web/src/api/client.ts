@@ -1,7 +1,7 @@
 import { accessToken, dropLocalSession } from "../auth/auth";
 import { config } from "../config";
 import i18n from "../i18n";
-import type { ChatMessage, ChatSection, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, ScheduledMessage, UserSettings } from "./types";
+import type { ChatMessage, ChatSection, SharedFile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, ScheduledMessage, UserSettings } from "./types";
 
 // All HTTP calls go through this module (spec §13): it adds the bearer token and the UI language, unwraps the
 // { success, data } envelope and turns RFC 7807 problems into ApiError with a stable code.
@@ -87,6 +87,8 @@ export const api = {
     request<ScheduledMessage>("POST", `/api/v1/chats/${conversationId}/scheduled`, { text, sendAt, importance, replyToMessageId, html: html || null }),
   cancelScheduled: (id: string) => request<{ cancelled: boolean }>("DELETE", `/api/v1/chats/scheduled/${id}`),
   drafts: () => request<Draft[]>("GET", "/api/v1/chats/drafts"),
+  chatFiles: (conversationId: string, imagesOnly: boolean) =>
+    request<SharedFile[]>("GET", `/api/v1/chats/${conversationId}/files?imagesOnly=${imagesOnly}`),
   sections: () => request<ChatSection[]>("GET", "/api/v1/chats/sections"),
   createSection: (name: string) => request<ChatSection>("POST", "/api/v1/chats/sections", { name }),
   renameSection: (id: string, name: string) => request<ChatSection>("PUT", `/api/v1/chats/sections/${id}`, { name }),

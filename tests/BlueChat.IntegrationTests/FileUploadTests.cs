@@ -110,6 +110,27 @@ public sealed class FileUploadTests(StackFixture stack)
         ten.GetProperty("attachments").GetArrayLength().Should().Be(10);
     }
 
+    [Fact]
+    public async Task The_files_tab_lists_what_was_sent_newest_first_and_photos_only_when_asked()
+    {
+        var (alice, bob, chat) = await DirectChatAsync();
+        var text = await UploadAsync(alice.Client, chat, "notes.txt", Encoding.UTF8.GetBytes("hello"));
+        var png = await UploadAsync(alice.Client, chat, "pixel.png", [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A]);
+        var unsent = await UploadAsync(alice.Client, chat, "draft.txt", Encoding.UTF8.GetBytes("not sent"));
+        foreach (var id in new[] { text, png })
+        {
+            await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+                new { clientMessageId = Guid.CreateVersion7(), text = "", attachmentIds = new[] { id } }));
+        }
+
+        var all = await StackFixture.DataAsync(await bob.Client.GetAsync($"/api/v1/chats/{chat}/files"));
+        all.EnumerateArray().Select(item => item.GetProperty("fileId").GetGuid()).Should().Equal(png, text);
+        all[0].GetProperty("sentBy").GetGuid().Should().Be(alice.Id);
+        var photos = await StackFixture.DataAsync(await bob.Client.GetAsync($"/api/v1/chats/{chat}/files?imagesOnly=true"));
+        photos.EnumerateArray().Select(item => item.GetProperty("fileId").GetGuid()).Should().Equal(png);
+        all.EnumerateArray().Should().NotContain(item => item.GetProperty("fileId").GetGuid() == unsent);
+    }
+
     private sealed record Person(HttpClient Client, Guid Id);
 
     private async Task<(Person Alice, Person Bob, Guid Chat)> DirectChatAsync()

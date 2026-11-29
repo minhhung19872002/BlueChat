@@ -109,3 +109,4 @@
 .bc-attachment-image { display: block; max-inline-size: min(100%, 22rem); max-block-size: 18rem; border-radius: 0.5rem; }
 .bc-attachment-file { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.5rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; background: var(--bc-bg); }
 .bc-attachment-size { color: var(--bc-textMuted); font-size: 0.75rem; }
+.bc-files-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }

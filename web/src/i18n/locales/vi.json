@@ -145,7 +145,12 @@
     },
     "download": "Tải xuống {name}",
     "openFile": "Mở {name}",
-    "loadFailed": "Không tải được tệp này."
+    "loadFailed": "Không tải được tệp này.",
+    "tab": "Tệp",
+    "view": "Hiển thị",
+    "all": "Tất cả tệp",
+    "photos": "Ảnh",
+    "none": "Chưa có tệp nào được chia sẻ trong chat này."
   },
   "activity": {
     "workspace": "KHÔNG GIAN CỦA BẠN",

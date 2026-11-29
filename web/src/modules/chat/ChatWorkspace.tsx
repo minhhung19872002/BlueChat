@@ -1,4 +1,4 @@
-import { ArrowLeftOutlined, CloseOutlined, EditOutlined, MessageOutlined, TeamOutlined, MutedOutlined, MoreOutlined, PushpinOutlined, SearchOutlined } from "@ant-design/icons";
+import { ArrowLeftOutlined, CloseOutlined, EditOutlined, FolderOutlined, MessageOutlined, TeamOutlined, MutedOutlined, MoreOutlined, PushpinOutlined, SearchOutlined } from "@ant-design/icons";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ChatComposer, type ComposedMessage } from "./ChatComposer";
@@ -76,6 +76,8 @@ interface ChatWorkspaceProps extends MessageActions {
   onNewChat?: () => void;
   /** Shown above the chat list, for example the new-chat panel. */
   listPanel?: ReactNode;
+  /** Opens the chat's Files tab. */
+  onShowFiles?: () => void;
   /** Opens the members panel of a group chat. */
   onShowMembers?: () => void;
   /** Shown above the messages, for example the members panel. */
@@ -105,7 +107,7 @@ interface ChatWorkspaceProps extends MessageActions {
 }
 
 /** Presentation and interaction only: callers supply conversations, messages and delivery. */
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, onToggleSaved, onUnsave, draft, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, onToggleSaved, onUnsave, draft, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, onShowFiles, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const [listFilter, setListFilter] = useState<ListFilter>("all");
@@ -239,6 +241,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
       <section className="bc-chat-thread" aria-label={selected?.title ?? t("shell.content")}>
         {selected ? <>
           <header className="bc-chat-thread-header"><button type="button" className="bc-chat-back" aria-label={t("chat.back")} onClick={() => setMobileThread(false)}><ArrowLeftOutlined aria-hidden="true" /></button><span className="bc-chat-avatar"><MessageOutlined aria-hidden="true" /></span><div className="bc-chat-thread-title"><h2>{selected.title}</h2>{selected.subtitle && <p>{selected.subtitle}</p>}</div>
+            {onShowFiles && <button type="button" className="bc-chat-more" aria-label={t("files.tab")} onClick={onShowFiles}><FolderOutlined aria-hidden="true" /></button>}
             {selected.group && onShowMembers && <button type="button" className="bc-chat-more" aria-label={t("people.members")} onClick={onShowMembers}><TeamOutlined aria-hidden="true" /></button>}
             {onSearchChange && <button type="button" className="bc-chat-more" aria-label={t("chat.searchInChat")} aria-pressed={Boolean(search)} onClick={() => onSearchChange(search ? null : "")}><SearchOutlined aria-hidden="true" /></button>}</header>
           {search && <div className="bc-chat-search-panel" role="search">

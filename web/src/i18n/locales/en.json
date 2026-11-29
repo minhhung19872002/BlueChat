@@ -145,7 +145,12 @@
     },
     "download": "Download {name}",
     "openFile": "Open {name}",
-    "loadFailed": "This file could not be loaded."
+    "loadFailed": "This file could not be loaded.",
+    "tab": "Files",
+    "view": "Show",
+    "all": "All files",
+    "photos": "Photos",
+    "none": "No files have been shared in this chat."
   },
   "activity": {
     "workspace": "YOUR WORKSPACE",

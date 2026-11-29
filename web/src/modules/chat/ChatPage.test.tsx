@@ -19,6 +19,7 @@ const { api } = vi.hoisted(() => ({
     changes: vi.fn().mockResolvedValue({ messages: [], hasMore: false, changeCursor: 0 }),
     search: vi.fn().mockResolvedValue([]),
     scheduled: vi.fn().mockResolvedValue([]),
+    chatFiles: vi.fn().mockResolvedValue([]),
     saveDraft: vi.fn().mockResolvedValue(null),
     receipts: vi.fn().mockResolvedValue({ available: false, seenUpTo: null }),
     savedMessages: vi.fn().mockResolvedValue([]),

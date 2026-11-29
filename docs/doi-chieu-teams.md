@@ -139,7 +139,7 @@ Cột "Hành vi" và "Nguồn" điền khi làm chức năng đó (không ghi th
 | T-040 | Xem trước ảnh, video, PDF ngay trong chat | 8.1 | | | Chưa làm | | |
 | T-041 | Thăm dò trong chat (một/nhiều lựa chọn, ẩn danh, hạn chót, kết quả) | 8.1 | | | Chưa làm | | |
 | T-042 | Thẻ ứng dụng (lược đồ Adaptive Cards), nút hành động | 8.1 | | | Chưa làm | | |
-| T-043 | Tab trong chat: Tệp, Ảnh | 8.1 | | | Chưa làm | | |
+| T-043 | Tab trong chat: Tệp, Ảnh | 8.1 | | | Đang làm — API `GET /chats/{id}/files` (tất cả / chỉ ảnh, theo cửa sổ đọc) + bảng "Tệp" trên web | Là bảng mở từ đầu chat, chưa phải tab; chưa đối chiếu với Teams | `FileUploadTests.The_files_tab…`, Vitest |
 | T-044 | Tìm trong chat hiện tại (`Ctrl+F`), nhảy tới tin cũ | 8.1 | | | Đang làm — API tìm bỏ dấu có chỉ mục trigram; web Ctrl+F, nhảy tới và tô sáng | Chưa đối chiếu với Teams | `ChatPagingAndSearchTests`, Vitest |
 | T-045 | Nhảy tới tin chưa đọc đầu tiên | 8.1 | | | Đang làm — nút "Tới tin nhắn chưa đọc đầu tiên" khi tin đó chưa hiển thị | Chưa đối chiếu với Teams | Vitest `ChatWorkspace.test.tsx` |
 
