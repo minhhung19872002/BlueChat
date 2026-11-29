@@ -1,8 +1,54 @@
-import { ChatWorkspace, type ChatMessageView } from "../src/modules/chat/ChatWorkspace";
+import { useState } from "react";
+import { ChatWorkspace, type ChatMessageView, type ConversationSummary, type ListAction } from "../src/modules/chat/ChatWorkspace";
 
-const conversations = [{ id: "notes", title: "Ghi chú cá nhân", subtitle: "Không gian riêng của bạn" }];
+const initialConversations: ConversationSummary[] = [
+  { id: "notes", title: "Ghi chú cá nhân", subtitle: "Không gian riêng của bạn", pinned: true },
+  { id: "launch", title: "Nhóm ra mắt", subtitle: "2 tin nhắn chưa đọc", unread: true },
+  { id: "review", title: "Họp rà soát tuần", meeting: true, muted: true },
+];
 
-// A local, explicitly labelled visual prototype; it is not part of the production bundle.
+// A local, explicitly labelled visual prototype; it is not part of the production bundle. Every action changes local
+// sample data only and nothing is sent to a server.
 export function ChatPreview({ messages, onMessage }: { messages: ChatMessageView[]; onMessage: (message: ChatMessageView) => void }) {
-  return <ChatWorkspace conversations={conversations} selectedId="notes" messages={messages} previewHint="Chỉ xem thử · Ctrl+Enter để gửi" onSend={({ text, files }) => onMessage({ id: crypto.randomUUID(), author: "Bạn", text, files: files.map((file) => file.name), own: true })} />;
+  const [conversations, setConversations] = useState(initialConversations);
+  const [changes, setChanges] = useState<Record<string, Partial<ChatMessageView>>>({});
+  const [pinnedId, setPinnedId] = useState<string | null>(null);
+  const [replyingTo, setReplyingTo] = useState<string | null>(null);
+  const views = messages.map((message) => ({ ...message, ...changes[message.id] }));
+  const change = (id: string, patch: Partial<ChatMessageView>) => setChanges((current) => ({ ...current, [id]: { ...current[id], ...patch } }));
+  const find = (id: string | null) => views.find((message) => message.id === id);
+  const pinned = find(pinnedId);
+  const reply = find(replyingTo);
+
+  const react = (id: string, emoji: string, present: boolean) => {
+    const reactions = find(id)?.reactions ?? [];
+    const others = reactions.filter((reaction) => reaction.emoji !== emoji);
+    change(id, { reactions: present ? [...others, { emoji, count: 1, mine: true }] : others });
+  };
+  const listAction = (id: string, action: ListAction) => setConversations((current) => current
+    .filter((conversation) => action !== "hide" || conversation.id !== id)
+    .map((conversation) => conversation.id !== id ? conversation : {
+      ...conversation,
+      pinned: action === "pin" ? true : action === "unpin" ? false : conversation.pinned,
+      muted: action === "mute" ? true : action === "unmute" ? false : conversation.muted,
+      unread: action === "markUnread" ? true : conversation.unread,
+    }));
+
+  return <ChatWorkspace conversations={conversations} selectedId="notes" messages={views} previewHint="Chỉ xem thử · Ctrl+Enter để gửi"
+    onSend={({ text, files }) => {
+      onMessage({ id: crypto.randomUUID(), author: "Bạn", text, files: files.map((file) => file.name), own: true,
+        quote: reply ? { author: reply.author, text: reply.text, deleted: false } : undefined });
+      setReplyingTo(null);
+    }}
+    onEdit={(id, text) => change(id, { text, edited: true })}
+    onDelete={(id) => change(id, { deleted: true })}
+    onRestore={(id) => change(id, { deleted: false })}
+    onReact={react}
+    onReply={setReplyingTo}
+    onPin={setPinnedId}
+    onUnpin={() => setPinnedId(null)}
+    onListAction={listAction}
+    pinnedMessage={pinned ? { author: pinned.author, text: pinned.text } : null}
+    replyingTo={reply ? { author: reply.author, text: reply.text } : null}
+    onCancelReply={() => setReplyingTo(null)} />;
 }

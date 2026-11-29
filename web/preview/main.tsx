@@ -31,7 +31,13 @@ function Preview() {
   const { t } = useTranslation();
   const settings = useSession((session) => session.settings);
   const setSettings = useSession((session) => session.setSettings);
-  const [messages, setMessages] = useState<ChatMessageView[]>([{ id: "welcome", author: "Bạn", text: "Chào mừng bạn đến với không gian trò chuyện của BlueChat.", files: [], own: true }]);
+  const [messages, setMessages] = useState<ChatMessageView[]>([
+    { id: "welcome", author: "Bạn", text: "Chào mừng bạn đến với không gian trò chuyện của BlueChat.", files: [], own: true },
+    { id: "added", author: "", text: "Bạn đã thêm Minh vào chat.", files: [], own: false, system: true },
+    { id: "plan", author: "Minh", text: "Mình gửi kế hoạch tuần sau nhé.", files: [], own: false, edited: true, reactions: [{ emoji: "👍", count: 2, mine: true }, { emoji: "🎉", count: 1, mine: false }] },
+    { id: "answer", author: "Bạn", text: "Cảm ơn, mình xem trong hôm nay.", files: [], own: true, quote: { author: "Minh", text: "Mình gửi kế hoạch tuần sau nhé.", deleted: false } },
+    { id: "gone", author: "Minh", text: "", files: [], own: false, deleted: true },
+  ]);
   useEffect(() => {
     applyAppearance(settings.theme, settings.density, settings.fontScale);
     void applyLanguage(settings.language);

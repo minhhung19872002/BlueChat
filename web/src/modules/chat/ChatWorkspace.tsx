@@ -1,4 +1,4 @@
-import { ArrowLeftOutlined, BellOutlined, MessageOutlined, MoreOutlined, PushpinOutlined, SearchOutlined } from "@ant-design/icons";
+import { ArrowLeftOutlined, MessageOutlined, MutedOutlined, MoreOutlined, PushpinOutlined, SearchOutlined } from "@ant-design/icons";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChatComposer, type ComposedMessage } from "./ChatComposer";
@@ -72,7 +72,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
     <div className="bc-chat-conversation-row" key={conversation.id}>
       <button type="button" className={`bc-chat-conversation ${selectedId === conversation.id ? "is-selected" : ""} ${conversation.unread ? "is-unread" : ""}`} onClick={() => { onSelect?.(conversation.id); setMobileThread(true); }} aria-current={selectedId === conversation.id ? "true" : undefined}>
         <span className="bc-chat-avatar"><MessageOutlined aria-hidden="true" /></span><span className="bc-chat-conversation-copy"><strong>{conversation.title}</strong>{conversation.subtitle && <span>{conversation.subtitle}</span>}</span>
-        {conversation.muted && <BellOutlined className="bc-chat-muted" aria-label={t("chat.mutedMark")} />}
+        {conversation.muted && <MutedOutlined className="bc-chat-muted" aria-label={t("chat.mutedMark")} />}
       </button>
       {onListAction && <>
         <button type="button" className="bc-chat-more" aria-label={t("chat.moreOptions", { title: conversation.title })} aria-haspopup="menu" aria-expanded={menuFor === conversation.id} onClick={() => setMenuFor((open) => open === conversation.id ? null : conversation.id)}><MoreOutlined aria-hidden="true" /></button>
