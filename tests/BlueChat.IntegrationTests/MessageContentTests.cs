@@ -89,7 +89,7 @@ public sealed class MessageContentTests
         string[] attributes = ["href", "src", "srcset", "style", "onerror", "onload", "onclick", "data-type", "data-id", "class", "title", "formaction",
             "xlink:href", "background", "action", "ontoggle"];
         string[] values = ["javascript:alert(1)", " jAvAsCrIpT:alert(1)", "&#106;avascript:alert(1)", "java	script:alert(1)", "vbscript:x",
-            "data:text/html,<script>alert(1)</script>", "url(javascript:alert(1))", "expression(alert(1))", "position:fixed", "mention",
+            "data:text/html,<script>alert(1)</script>", "url(javascript:alert(1))", "expression(alert(1))", "position:fixed", "font-size: 9999px", "font-size:100vw; color:red", "mention",
             "language-js", "https://ok.example", "\"><img src=x onerror=alert(1)>", "</p><script>alert(1)</script>"];
         var random = new Random(20261129);
         var problems = new List<string>();
@@ -119,6 +119,7 @@ public sealed class MessageContentTests
                 var bad = element.LocalName is "script" or "style" or "iframe" or "img" or "svg" or "math" or "object" or "form" or "base" or "meta"
                     || (element.LocalName != "span" && (element.HasAttribute("data-id") || element.HasAttribute("data-type")))
                     || (element.LocalName != "a" && element.HasAttribute("href"))
+                    || Regex.IsMatch(element.GetAttribute("style") ?? "", @"font-size:\s*(?!12px|20px)")
                     || element.Attributes.Any(attribute => attribute.Name.StartsWith("on", StringComparison.Ordinal)
                         || Regex.IsMatch(attribute.Value, @"javascript:|vbscript:|data:|expression\(|url\(|position", RegexOptions.IgnoreCase));
                 if (bad)

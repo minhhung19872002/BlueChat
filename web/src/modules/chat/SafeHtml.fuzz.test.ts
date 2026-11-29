@@ -8,7 +8,7 @@ const tags = ["p", "a", "img", "svg", "math", "script", "style", "iframe", "span
 const attributes = ["href", "src", "srcset", "style", "onerror", "onload", "onclick", "data-type", "data-id", "class", "title", "formaction",
   "xlink:href", "background", "action", "ontoggle"];
 const values = ["javascript:alert(1)", " jAvAsCrIpT:alert(1)", "&#106;avascript:alert(1)", "java\tscript:alert(1)", "vbscript:x",
-  "data:text/html,<script>alert(1)</script>", "url(javascript:alert(1))", "expression(alert(1))", "mention", "language-js",
+  "data:text/html,<script>alert(1)</script>", "url(javascript:alert(1))", "expression(alert(1))", "font-size: 9999px", "font-size:100vw; color:red", "mention", "language-js",
   "https://ok.example", "/api/v1/me", "\"><img src=x onerror=alert(1)>", "</p><script>alert(1)</script>"];
 const forbiddenElements = new Set(["script", "style", "iframe", "img", "svg", "math", "object", "form", "base", "meta", "template", "noscript"]);
 
@@ -44,6 +44,7 @@ describe("browser sanitiser fuzz", () => {
           || /javascript:|vbscript:|data:|expression\(|url\(/i.test(attribute.value));
         const misplaced = (element.localName !== "span" && (element.hasAttribute("data-id") || element.hasAttribute("data-type")))
           || (element.localName !== "a" && element.hasAttribute("href"))
+          || /font-size:\s*(?!12px|20px)/.test(element.getAttribute("style") ?? "")
           || (element.localName === "a" && element.hasAttribute("href") && !/^(?:https?:|mailto:)/i.test(element.getAttribute("href")!));
         if (forbiddenElements.has(element.localName) || attributeProblem || misplaced) {
           problems.push(`${html} => ${container.innerHTML}`);
