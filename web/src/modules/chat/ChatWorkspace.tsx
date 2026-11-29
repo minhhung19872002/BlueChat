@@ -75,6 +75,8 @@ interface ChatWorkspaceProps extends MessageActions {
   onUnsave?: (conversationId: string, messageId: string) => void | Promise<void>;
   /** Saved draft of the selected chat; the composer opens with it once drafts have loaded. */
   draft?: { html: string; importance: number } | null;
+  /** See ChatComposer: the saved draft of the selected chat went away elsewhere. */
+  draftClearedSignal?: number;
   draftsReady?: boolean;
   onDraftChange?: (text: string, importance: number, html: string, revision: number) => void;
   /** People who can be mentioned with @ in the selected chat. */
@@ -128,7 +130,7 @@ interface ChatWorkspaceProps extends MessageActions {
 }
 
 /** Presentation and interaction only: callers supply conversations, messages and delivery. */
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, onMovePinned, hiddenChats = [], onUnhide, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, draft, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, uploadProgress, onReadBy, onShowFiles, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, onMovePinned, hiddenChats = [], onUnhide, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, uploadProgress, onReadBy, onShowFiles, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const [listFilter, setListFilter] = useState<ListFilter>("all");
@@ -332,7 +334,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           </div>}
           {replyingTo && !readOnly && <div className="bc-chat-replying" role="status"><span>{t("chat.replyingTo", { author: replyingTo.author })}</span> <q>{replyingTo.text}</q>{onCancelReply && <button type="button" className="bc-chat-action" onClick={onCancelReply}>{t("chat.cancel")}</button>}</div>}
           {selected.readOnlyNotice ? <p className="bc-chat-readonly" role="status">{selected.readOnlyNotice}</p> : onSend && <ChatComposer key={`${selected.id}:${draftsReady}`} hint={previewHint} attachmentsEnabled={attachmentsEnabled} onSend={onSend} onTyping={onTyping}
-            initialHtml={draft?.html} initialImportance={draft?.importance} onDraftChange={onDraftChange} importanceEnabled={Boolean(onDraftChange)} onSchedule={onSchedule}
+            initialHtml={draft?.html} initialImportance={draft?.importance} draftClearedSignal={draftClearedSignal} onDraftChange={onDraftChange} importanceEnabled={Boolean(onDraftChange)} onSchedule={onSchedule}
             mentionItems={mentionItems} />}
         </> : <div className="bc-chat-no-selection"><span className="bc-chat-intro-icon"><MessageOutlined aria-hidden="true" /></span><h2>{unavailable ? t("chat.unavailableTitle") : loading ? t("app.loading") : t("chat.selectTitle")}</h2><p>{unavailable ? t("chat.unavailable") : loading ? t("app.loading") : t("chat.selectBody")}</p></div>}
       </section>

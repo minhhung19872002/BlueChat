@@ -90,9 +90,9 @@ public sealed class SaveDraftHandler(BlueChatDbContext db, ICurrentUser currentU
             db.Drafts.Add(draft);
         }
 
-        // A cleared draft stays as an empty row that remembers its revision, so late saves of older text are refused.
+        // A cleared draft stays as an empty row that remembers the revisions, so late saves of older text are refused.
         draft.Body = JsonSerializer.Serialize(new Drafts.Body(blank ? "" : request.Text, request.ReplyToMessageId, request.Importance,
-            blank ? null : request.Html, request.Revision, request.Device), Drafts.Json);
+            blank ? null : request.Html, Seen: Drafts.Remember(current?.Seen, request.Device, request.Revision)), Drafts.Json);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
 
@@ -108,12 +108,32 @@ internal static class Drafts
 
     public const int MaxDeviceLength = 64;
 
-    public sealed record Body(string Text, Guid? ReplyToMessageId, MessageImportance Importance, string? Html = null, long Revision = 0,
-        string? Device = null);
+    /// <summary>Devices whose last revision is remembered; the oldest entries are dropped beyond this.</summary>
+    public const int MaxDevices = 20;
+
+    /// <summary><c>Seen</c>: the highest revision each recent device has saved or sent, in the order they were last used.
+    /// Remembering every device (not only the last writer) keeps a late save from tab A stale even after tab B wrote.</summary>
+    public sealed record Body(string Text, Guid? ReplyToMessageId, MessageImportance Importance, string? Html = null,
+        IReadOnlyList<DeviceRevision>? Seen = null);
+
+    public sealed record DeviceRevision(string Device, long Revision);
 
     /// <summary>Only the same device's own counter is compared; a request without a device (older clients) is never stale.</summary>
     public static bool IsStale(Body current, string? device, long revision) =>
-        device is not null && revision > 0 && current.Device == device && revision <= current.Revision;
+        device is not null && revision > 0 && current.Seen?.FirstOrDefault(item => item.Device == device) is { } seen && revision <= seen.Revision;
+
+    public static IReadOnlyList<DeviceRevision>? Remember(IReadOnlyList<DeviceRevision>? seen, string? device, long revision)
+    {
+        if (device is null)
+        {
+            return seen;
+        }
+
+        var list = (seen ?? []).Where(item => item.Device != device).ToList();
+        var previous = seen?.FirstOrDefault(item => item.Device == device)?.Revision ?? 0;
+        list.Add(new DeviceRevision(device, Math.Max(previous, revision)));
+        return list.Skip(Math.Max(0, list.Count - MaxDevices)).ToList();
+    }
 
     public static Task LockAsync(BlueChatDbContext db, Guid tenantId, Guid userId, Guid conversationId, CancellationToken ct) =>
         UserLock.AcquireAsync(db, tenantId, userId, $"draft:{conversationId:N}", ct);
@@ -126,8 +146,8 @@ internal static class Drafts
 
     /// <summary>Sending a message ends the sender's draft in that chat. With the sending device and its revision, the
     /// emptied draft remembers them, so a save of the sent text still in flight cannot bring the draft back.</summary>
-    public static async Task ClearAsync(BlueChatDbContext db, Guid tenantId, Guid userId, Guid conversationId, string? device, long revision,
-        CancellationToken ct)
+    public static async Task ClearAsync(BlueChatDbContext db, IUserEventPublisher events, TimeProvider clock, Guid tenantId, Guid userId,
+        Guid conversationId, string? device, long revision, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await LockAsync(db, tenantId, userId, conversationId, ct);
@@ -143,8 +163,16 @@ internal static class Drafts
             db.Drafts.Add(draft);
         }
 
-        draft.Body = JsonSerializer.Serialize(new Body("", null, MessageImportance.Normal, null, revision, device), Json);
+        var current = JsonSerializer.Deserialize<Body>(draft.Body, Json);
+        var hadText = !string.IsNullOrWhiteSpace(current?.Text);
+        draft.Body = JsonSerializer.Serialize(new Body("", null, MessageImportance.Normal, null, Remember(current?.Seen, device, revision)), Json);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+        if (hadText)
+        {
+            // The person's other tabs and devices drop the draft that was just sent.
+            await events.PublishAsync(new UserEvent(Guid.CreateVersion7(), tenantId, userId, "chat.draft.changed",
+                JsonSerializer.SerializeToElement(new { conversationId }), clock.GetUtcNow()), ct);
+        }
     }
 }

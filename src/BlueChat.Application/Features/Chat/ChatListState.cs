@@ -110,16 +110,21 @@ public sealed class ReorderPinnedConversationsHandler(BlueChatDbContext db, ICur
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await UserLock.AcquireAsync(db, currentUser.TenantId, currentUser.UserId, "pins", ct);
         var pinned = await db.ConversationMembers.Where(item => item.UserId == currentUser.UserId && item.PinnedOrder != null)
-            .ToListAsync(ct);
-        if (pinned.Count != request.ConversationIds.Count
-            || !pinned.Select(item => item.ConversationId).ToHashSet().SetEquals(request.ConversationIds))
+            .OrderBy(item => item.PinnedOrder).ToListAsync(ct);
+        // The list shows only pins that are not hidden, so the client may send just those; hidden pins keep their relative
+        // order after them.
+        var visible = pinned.Where(item => !item.Hidden).Select(item => item.ConversationId).ToHashSet();
+        var all = pinned.Select(item => item.ConversationId).ToHashSet();
+        var requested = request.ConversationIds.ToHashSet();
+        if (requested.Count != request.ConversationIds.Count || !(requested.SetEquals(all) || requested.SetEquals(visible)))
         {
             throw AppException.Conflict("pins_changed");
         }
 
-        for (var index = 0; index < request.ConversationIds.Count; index++)
+        var order = request.ConversationIds.Concat(pinned.Select(item => item.ConversationId).Where(id => !requested.Contains(id))).ToList();
+        for (var index = 0; index < order.Count; index++)
         {
-            pinned.Single(item => item.ConversationId == request.ConversationIds[index]).PinnedOrder = index;
+            pinned.Single(item => item.ConversationId == order[index]).PinnedOrder = index;
         }
 
         await db.SaveChangesAsync(ct);

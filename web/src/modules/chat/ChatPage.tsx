@@ -163,6 +163,14 @@ export default function ChatPage() {
   }, [searchQuery]);
   useEffect(() => setUrgentAlert((current) => current?.conversationId === selectedId ? null : current), [selectedId]);
   const draft = drafts.data?.find((item) => item.conversationId === selectedId) ?? null;
+  // The selected chat's draft was there and is now gone (sent or cleared on another tab or device).
+  const [draftClearedSignal, setDraftClearedSignal] = useState(0);
+  const hadDraft = useRef<{ chat: string | null; present: boolean }>({ chat: null, present: false });
+  useEffect(() => {
+    const present = draft !== null;
+    if (hadDraft.current.chat === selectedId && hadDraft.current.present && !present) setDraftClearedSignal((value) => value + 1);
+    hadDraft.current = { chat: selectedId, present };
+  }, [draft, selectedId]);
   const saveDraft = useCallback((text: string, importance: number, html: string, revision: number) => {
     if (!selectedId) return;
     void api.saveDraft(selectedId, text, replyingTo, importance, html, revision).catch(() => undefined);
@@ -394,7 +402,7 @@ export default function ChatPage() {
     onSend={send} onTyping={notifyTyping} onEdit={edit} onDelete={remove} onRestore={restore} onReact={react} onListAction={listAction} onMovePinned={movePinned} hiddenChats={hiddenChats} onUnhide={unhide}
     onReply={setReplyingTo} onPin={(id) => pin(id)} onUnpin={() => pin(null)} onSave={saveMessage} onForward={forward}
     pinnedMessage={pinnedView} replyingTo={replyMessage ? { author: person(replyMessage.senderId), text: replyMessage.bodyText } : null}
-    onCancelReply={() => setReplyingTo(null)} draft={draft ? { html: draft.html ?? escapeDraft(draft.text), importance: draft.importance } : null} draftsReady={!drafts.isLoading} mentionItems={mentionItems} onDraftChange={saveDraft} urgentAlert={urgentAlert}
+    onCancelReply={() => setReplyingTo(null)} draft={draft ? { html: draft.html ?? escapeDraft(draft.text), importance: draft.importance } : null} draftsReady={!drafts.isLoading} mentionItems={mentionItems} onDraftChange={saveDraft} draftClearedSignal={draftClearedSignal} urgentAlert={urgentAlert}
     scheduled={scheduledViews} onSchedule={schedule} onCancelScheduled={cancelScheduled} onUpdateScheduled={updateScheduled}
     saved={savedViews} hasMoreSaved={saved.hasNextPage} onLoadMoreSaved={() => void saved.fetchNextPage()} onToggleSaved={() => setShowSaved((open) => !open)} onUnsave={unsave} attachmentsEnabled
     typingText={typing?.conversationId === selectedId ? t("chat.typingName", { name: person(typing.userId) }) : undefined}

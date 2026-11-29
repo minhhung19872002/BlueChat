@@ -107,4 +107,16 @@ describe("chat composer", () => {
     unmount();
     expect(onDraftChange).toHaveBeenCalledWith("unsaved", 0, "unsaved", expect.any(Number));
   });
+
+  it("empties when the draft was sent elsewhere, unless there is unsaved typing", () => {
+    const { rerender } = render(<ChatComposer onSend={vi.fn()} onDraftChange={vi.fn()} initialHtml="sent elsewhere" draftClearedSignal={0} />);
+    const box = screen.getByRole("textbox", { name: "composer.label" }) as HTMLTextAreaElement;
+    expect(box.value).toBe("sent elsewhere");
+    rerender(<ChatComposer onSend={vi.fn()} onDraftChange={vi.fn()} initialHtml="sent elsewhere" draftClearedSignal={1} />);
+    expect(box.value).toBe("");
+
+    fireEvent.change(box, { target: { value: "typing now" } });
+    rerender(<ChatComposer onSend={vi.fn()} onDraftChange={vi.fn()} initialHtml="sent elsewhere" draftClearedSignal={2} />);
+    expect(box.value).toBe("typing now");
+  });
 });

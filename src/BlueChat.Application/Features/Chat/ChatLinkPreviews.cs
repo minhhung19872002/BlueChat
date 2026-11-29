@@ -135,26 +135,35 @@ public sealed class GetLinkPreviewHandler(
             cached ??= db.LinkPreviews.Add(new LinkPreview { UrlHash = hash, Url = url.AbsoluteUri }).Entity;
             var previousKey = cached.ImageKey;
             await RefreshAsync(cached, url, now, ct);
+            var saved = false;
             try
             {
                 await db.SaveChangesAsync(ct);
-                // The old copy goes only once the row no longer points at it.
-                if (previousKey is not null && previousKey != cached.ImageKey)
-                {
-                    await DeleteQuietlyAsync(previousKey, ct);
-                }
+                saved = true;
             }
-            catch (DbUpdateException error) when (error is DbUpdateConcurrencyException || IdentityResolver.IsUniqueViolation(error))
+            catch (Exception error)
             {
-                // Another reader refreshed the same page at the same moment; its row is as good as ours, and our own copy of
-                // the image is not referenced by anything.
+                // Whatever went wrong, our copy of the image is referenced by nothing.
                 if (cached.ImageKey is not null && cached.ImageKey != previousKey)
                 {
-                    await DeleteQuietlyAsync(cached.ImageKey, ct);
+                    await DeleteQuietlyAsync(cached.ImageKey, CancellationToken.None);
                 }
 
+                var lostRace = error is DbUpdateConcurrencyException || (error is DbUpdateException update && IdentityResolver.IsUniqueViolation(update));
+                if (!lostRace)
+                {
+                    throw;
+                }
+
+                // Another reader refreshed the same page at the same moment; its row is as good as ours.
                 db.ChangeTracker.Clear();
                 cached = await db.LinkPreviews.AsNoTracking().SingleAsync(item => item.UrlHash == hash, ct);
+            }
+
+            // The old copy goes only once the row no longer points at it.
+            if (saved && previousKey is not null && previousKey != cached.ImageKey)
+            {
+                await DeleteQuietlyAsync(previousKey, ct);
             }
         }
 
@@ -166,17 +175,20 @@ public sealed class GetLinkPreviewHandler(
     private async Task RefreshAsync(LinkPreview row, Uri url, DateTimeOffset now, CancellationToken ct)
     {
         row.FetchedAt = now;
+        // One deadline for the page and its image together, so a reader never waits more than one timeout.
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(fetcher.Timeout);
         try
         {
-            var page = await fetcher.FetchAsync(url, ct);
+            var page = await fetcher.FetchAsync(url, deadline.Token);
             row.Status = page is null ? LinkPreviewStatus.Refused : LinkPreviewStatus.Ok;
             row.Title = page?.Title;
             row.Description = page?.Description;
             row.SiteName = page?.SiteName;
             row.ImageUrl = page?.ImageUrl;
-            await CopyImageAsync(row, ct);
+            await CopyImageAsync(row, deadline.Token, ct);
         }
-        catch (Exception error) when (error is HttpRequestException or TaskCanceledException or IOException)
+        catch (Exception error) when (error is HttpRequestException or OperationCanceledException or IOException)
         {
             if (ct.IsCancellationRequested)
             {
@@ -190,7 +202,7 @@ public sealed class GetLinkPreviewHandler(
     /// <summary>Keeps a copy of the page's image in BlueChat's store, so viewers never load it from the third-party site.
     /// Every copy has its own key (tenant, URL hash, new id): a refresh never overwrites an object another row or reader
     /// still uses. Any problem with the image, storage included, only leaves the preview without one.</summary>
-    private async Task CopyImageAsync(LinkPreview row, CancellationToken ct)
+    private async Task CopyImageAsync(LinkPreview row, CancellationToken fetchToken, CancellationToken ct)
     {
         row.ImageKey = null;
         row.ImageContentType = null;
@@ -201,7 +213,7 @@ public sealed class GetLinkPreviewHandler(
 
         try
         {
-            var image = await fetcher.FetchImageAsync(imageUrl, ct);
+            var image = await fetcher.FetchImageAsync(imageUrl, fetchToken);
             if (image is null)
             {
                 return;
@@ -212,9 +224,9 @@ public sealed class GetLinkPreviewHandler(
             row.ImageKey = key;
             row.ImageContentType = image.ContentType;
         }
-        catch (Exception error) when (error is HttpRequestException or TaskCanceledException or IOException && !ct.IsCancellationRequested)
+        catch (Exception error) when (error is HttpRequestException or OperationCanceledException or IOException && !ct.IsCancellationRequested)
         {
-            // No image this time.
+            // No image this time (also when the shared deadline ran out).
         }
     }
 

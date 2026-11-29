@@ -389,7 +389,8 @@ public sealed class GetMessagesHandler(BlueChatDbContext db, ICurrentUser curren
             .Select(conversation => conversation.NextChangeSequence - 1).SingleAsync(ct);
 }
 
-public sealed class SendMessageHandler(IMessageStore store, BlueChatDbContext db, ICurrentUser currentUser)
+public sealed class SendMessageHandler(IMessageStore store, BlueChatDbContext db, ICurrentUser currentUser, IUserEventPublisher events,
+    TimeProvider clock)
     : IRequestHandler<SendMessage, MessageDto>
 {
     public async Task<MessageDto> Handle(SendMessage request, CancellationToken ct)
@@ -399,7 +400,8 @@ public sealed class SendMessageHandler(IMessageStore store, BlueChatDbContext db
         // A forward is written outside the target chat's compose box, so the draft there stays.
         if (request.Forward is not { Count: > 0 })
         {
-            await Drafts.ClearAsync(db, currentUser.TenantId, currentUser.UserId, request.ConversationId, request.DraftDevice, request.DraftRevision, ct);
+            await Drafts.ClearAsync(db, events, clock, currentUser.TenantId, currentUser.UserId, request.ConversationId, request.DraftDevice,
+                request.DraftRevision, ct);
         }
         return ToDto(stored);
     }

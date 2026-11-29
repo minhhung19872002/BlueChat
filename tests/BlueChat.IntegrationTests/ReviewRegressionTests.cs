@@ -201,6 +201,43 @@ public sealed class ReviewRegressionTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_late_save_stays_stale_after_another_tab_wrote_the_draft()
+    {
+        var (alice, _, chat) = await DirectChatAsync();
+        await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "sent from A", draftRevision = 7, draftDevice = "A" }));
+        await StackFixture.DataAsync(await alice.Client.PutAsJsonAsync($"/api/v1/chats/{chat}/draft", new { text = "typed on B", revision = 1, device = "B" }));
+        // A's save of revision 6 was still in flight.
+        await StackFixture.DataAsync(await alice.Client.PutAsJsonAsync($"/api/v1/chats/{chat}/draft", new { text = "sent from A", revision = 6, device = "A" }));
+        (await StackFixture.DataAsync(await alice.Client.GetAsync("/api/v1/chats/drafts")))[0].GetProperty("text").GetString().Should().Be("typed on B");
+    }
+
+    [Fact]
+    public async Task Pins_can_be_reordered_while_one_pinned_chat_is_hidden()
+    {
+        var tenant = "rev-" + Guid.NewGuid().ToString("N")[..10];
+        var alice = await PersonAsync(tenant, "Alice");
+        var chats = new List<Guid>();
+        for (var i = 0; i < 3; i++)
+        {
+            var other = await PersonAsync(tenant, $"P{i}");
+            var chat = (await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = other.Id }))).GetProperty("id").GetGuid();
+            await StackFixture.DataAsync(await alice.Client.PutAsync($"/api/v1/chats/{chat}/pin", null));
+            chats.Add(chat);
+        }
+
+        await StackFixture.DataAsync(await alice.Client.PutAsync($"/api/v1/chats/{chats[2]}/hidden", null));
+        // The list shows two pins; the client reorders just those.
+        await StackFixture.DataAsync(await alice.Client.PutAsJsonAsync("/api/v1/chats/pins", new { conversationIds = new[] { chats[1], chats[0] } }));
+        var all = (await StackFixture.DataAsync(await alice.Client.GetAsync("/api/v1/chats?includeHidden=true"))).EnumerateArray()
+            .ToDictionary(chat => chat.GetProperty("id").GetGuid(), chat => chat.GetProperty("pinnedOrder").GetInt32());
+        all[chats[1]].Should().Be(0);
+        all[chats[0]].Should().Be(1);
+        all[chats[2]].Should().Be(2);
+        (await alice.Client.PutAsJsonAsync("/api/v1/chats/pins", new { conversationIds = new[] { chats[1] } })).StatusCode.Should().Be(HttpStatusCode.Conflict);
+    }
+
+    [Fact]
     public async Task Another_device_with_a_smaller_counter_can_still_save_its_draft()
     {
         // Revisions are per device counters, never clocks: a laptop far ahead cannot lock out the phone.

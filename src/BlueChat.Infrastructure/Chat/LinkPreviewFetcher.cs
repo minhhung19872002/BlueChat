@@ -171,6 +171,9 @@ public sealed class LinkPreviewFetcher : IDisposable
         return null;
     }
 
+    /// <summary>The time a whole preview (page and image) may take.</summary>
+    public TimeSpan Timeout => _options.Timeout;
+
     public bool IsAllowedUrl(Uri url) =>
         url.IsAbsoluteUri && url.Scheme is "http" or "https" && string.IsNullOrEmpty(url.UserInfo) && _options.Ports.Contains(url.Port);
 

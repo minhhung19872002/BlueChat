@@ -26,6 +26,9 @@ interface ChatComposerProps {
   /** Body and importance restored from the saved draft of this chat. */
   initialHtml?: string;
   initialImportance?: number;
+  /** Grows each time the saved draft of this chat disappears elsewhere (sent from another tab or device). Unless there is
+   * typing here that is not saved yet, the composer then empties too. */
+  draftClearedSignal?: number;
   /** Called a moment after typing stops, so the draft can be saved for the user's other devices. */
   onDraftChange?: (text: string, importance: number, html: string, revision: number) => void;
   /** Offer the importance choice (standard, important, urgent). */
@@ -41,7 +44,7 @@ const DRAFT_SAVE_DELAY_MS = 800;
 const emojis = ["😀", "😊", "👍", "❤️", "🎉", "👀"];
 
 /** Reusable composer. The caller owns delivery; a failed delivery leaves the draft intact. */
-export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true, initialHtml = "", initialImportance = 0, onDraftChange, importanceEnabled = false, onSchedule, mentionItems }: ChatComposerProps) {
+export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true, initialHtml = "", initialImportance = 0, draftClearedSignal = 0, onDraftChange, importanceEnabled = false, onSchedule, mentionItems }: ChatComposerProps) {
   const { t } = useTranslation();
   const editor = useRef<RichEditorHandle>(null);
   const [body, setBody] = useState({ html: initialHtml, text: textOf(initialHtml) });
@@ -62,6 +65,12 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
   latest.current = body;
 
   const pendingDraft = useRef<(() => void) | null>(null);
+  const clearedSeen = useRef(draftClearedSignal);
+  useEffect(() => {
+    if (draftClearedSignal === clearedSeen.current) return;
+    clearedSeen.current = draftClearedSignal;
+    if (!pendingDraft.current) editor.current?.clear();
+  }, [draftClearedSignal]);
   // Leaving the chat (or the page) saves a draft that was still waiting for the typing pause.
   useEffect(() => () => {
     if (draftTimer.current) window.clearTimeout(draftTimer.current);
