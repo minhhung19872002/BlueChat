@@ -20,6 +20,24 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         ApiResponse.Ok(await mediator.Send(new CreateTeam(request.Name, request.Description,
             request.Visibility ?? TeamVisibility.Private, request.FirstChannelName, request.MemberIds), ct));
 
+    [HttpPut("order")]
+    public async Task<ApiResponse<object>> ReorderTeams(OrderRequest request, CancellationToken ct)
+    {
+        await mediator.Send(new ReorderMyTeams(request.Ids ?? []), ct);
+        return ApiResponse.Ok<object>(new { ordered = true });
+    }
+
+    [HttpPut("pinned-channels/order")]
+    public async Task<ApiResponse<object>> ReorderPinned(OrderRequest request, CancellationToken ct)
+    {
+        await mediator.Send(new ReorderPinnedChannels(request.Ids ?? []), ct);
+        return ApiResponse.Ok<object>(new { ordered = true });
+    }
+
+    [HttpPut("{teamId:guid}/channels/{channelId:guid}/preference")]
+    public async Task<ApiResponse<ChannelDto>> ChannelPreference(Guid teamId, Guid channelId, ChannelPreferenceRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetChannelPreference(teamId, channelId, request.Hidden, request.Pinned), ct));
+
     [HttpGet("public")]
     public async Task<ApiResponse<IReadOnlyList<PublicTeamDto>>> SearchPublic([FromQuery] string? q, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SearchPublicTeams(q), ct));
@@ -184,6 +202,10 @@ public sealed record TeamRoleRequest(TeamMemberRole Role);
 public sealed record ChannelRequest(string Name, string? Description);
 
 public sealed record TeamCodeRequest(string? Code);
+
+public sealed record OrderRequest(IReadOnlyList<Guid>? Ids);
+
+public sealed record ChannelPreferenceRequest(bool? Hidden, bool? Pinned);
 
 public sealed record ChannelPostRequest(Guid ClientMessageId, string? Subject, string? Text, string? Html);
 

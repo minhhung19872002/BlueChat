@@ -319,6 +319,51 @@ public sealed class TeamsTests(StackFixture stack)
         await ExpectAsync(await ann.Client.PostAsync($"/api/v1/teams/{id}/requests/{dan.Id}/accept", null), HttpStatusCode.NotFound, "team_request_not_found");
     }
 
+    [Fact]
+    public async Task Each_person_hides_pins_and_orders_their_own_teams_and_channels()
+    {
+        var (ann, others) = await PeopleAsync("Ann", "Ben");
+        var ben = others[0];
+        var first = await CreateTeamAsync(ann, "Bê", "Chung", ben.Id);
+        var second = await CreateTeamAsync(ann, "A trước", "Chung", ben.Id);
+        var (t1, t2) = (first.GetProperty("id").GetGuid(), second.GetProperty("id").GetGuid());
+        var general = first.GetProperty("channels")[0].GetProperty("id").GetGuid();
+        var news = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{t1}/channels", new { name = "Tin" }))).GetProperty("id").GetGuid();
+        var talk = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{t2}/channels", new { name = "Bàn" }))).GetProperty("id").GetGuid();
+
+        string Url(Guid team, Guid channel) => $"/api/v1/teams/{team}/channels/{channel}/preference";
+        await ExpectAsync(await ann.Client.PutAsJsonAsync(Url(t1, general), new { hidden = true }), HttpStatusCode.BadRequest, "channel_general_shown");
+        (await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync(Url(t1, news), new { hidden = true }))).GetProperty("hidden").GetBoolean().Should().BeTrue();
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync(Url(t2, talk), new { pinned = true }));
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync(Url(t1, general), new { pinned = true }));
+
+        // Default order is by name; Ann's state is hers alone.
+        var annTeams = (await StackFixture.DataAsync(await ann.Client.GetAsync("/api/v1/teams"))).EnumerateArray().ToList();
+        annTeams.Select(team => team.GetProperty("id").GetGuid()).Should().Equal(t2, t1);
+        var annChannels = annTeams.SelectMany(team => team.GetProperty("channels").EnumerateArray()).ToDictionary(channel => channel.GetProperty("id").GetGuid());
+        annChannels[news].GetProperty("hidden").GetBoolean().Should().BeTrue();
+        annChannels[talk].GetProperty("pinnedOrder").GetInt32().Should().Be(0);
+        annChannels[general].GetProperty("pinnedOrder").GetInt32().Should().Be(1);
+        var benChannels = (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/teams"))).EnumerateArray()
+            .SelectMany(team => team.GetProperty("channels").EnumerateArray()).ToList();
+        benChannels.Should().OnlyContain(channel => !channel.GetProperty("hidden").GetBoolean() && channel.GetProperty("pinnedOrder").ValueKind == JsonValueKind.Null);
+
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/teams/order", new { ids = new[] { t1, t2 } }));
+        (await StackFixture.DataAsync(await ann.Client.GetAsync("/api/v1/teams"))).EnumerateArray().Select(team => team.GetProperty("id").GetGuid()).Should().Equal(t1, t2);
+        (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/teams"))).EnumerateArray().Select(team => team.GetProperty("id").GetGuid()).Should().Equal(t2, t1);
+        await ExpectAsync(await ann.Client.PutAsJsonAsync("/api/v1/teams/order", new { ids = new[] { t1 } }), HttpStatusCode.BadRequest, "teams_order_invalid");
+
+        // A deleted channel's pin no longer counts in the order.
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync(Url(t1, news), new { hidden = false, pinned = true }));
+        await StackFixture.DataAsync(await ann.Client.DeleteAsync($"/api/v1/teams/{t1}/channels/{news}"));
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/teams/pinned-channels/order", new { ids = new[] { general, talk } }));
+        var pins = (await StackFixture.DataAsync(await ann.Client.GetAsync("/api/v1/teams"))).EnumerateArray()
+            .SelectMany(team => team.GetProperty("channels").EnumerateArray()).ToDictionary(channel => channel.GetProperty("id").GetGuid(), channel => channel.GetProperty("pinnedOrder"));
+        pins[general].GetInt32().Should().Be(0);
+        pins[talk].GetInt32().Should().Be(1);
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync(Url(t1, general), new { pinned = false }));
+    }
+
     private async Task<Person> PersonInAsync(TestUser user)
     {
         var client = stack.Client(stack.BlueId.Token(user));

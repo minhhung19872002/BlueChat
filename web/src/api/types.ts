@@ -266,6 +266,9 @@ export interface TeamChannel {
   description: string | null;
   isGeneral: boolean;
   sortOrder: number;
+  /** The user's own list state: hidden from their list, or pinned at a place. */
+  hidden: boolean;
+  pinnedOrder: number | null;
 }
 
 export interface TeamSettings {

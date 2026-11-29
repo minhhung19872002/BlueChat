@@ -8,10 +8,10 @@ import { TeamsWorkspace, type ChannelSelection } from "../src/modules/teams/Team
 const settings = { membersCanCreateUpdateChannels: true, membersCanDeleteRestoreChannels: true };
 const initialTeams: Team[] = [
   { id: "project", name: "Dự án mẫu", description: "Nhóm dự án dùng để xem thử", visibility: TeamVisibility.Private, myRole: TeamRole.Owner, settings, archived: false,
-    channels: [{ id: "general", name: "Chung", description: null, isGeneral: true, sortOrder: 0 }, { id: "ideas", name: "Ý tưởng", description: "Gom ý tưởng mới", isGeneral: false, sortOrder: 1 }] },
+    channels: [{ id: "general", name: "Chung", description: null, isGeneral: true, sortOrder: 0, hidden: false, pinnedOrder: null }, { id: "ideas", name: "Ý tưởng", description: "Gom ý tưởng mới", isGeneral: false, sortOrder: 1, hidden: false, pinnedOrder: null }] },
   { id: "community", name: "Cộng đồng mẫu", description: null, visibility: TeamVisibility.Public, myRole: TeamRole.Member, archived: false,
     settings: { membersCanCreateUpdateChannels: false, membersCanDeleteRestoreChannels: false },
-    channels: [{ id: "news", name: "Thông báo", description: null, isGeneral: true, sortOrder: 0 }] },
+    channels: [{ id: "news", name: "Thông báo", description: null, isGeneral: true, sortOrder: 0, hidden: false, pinnedOrder: null }] },
 ];
 const people = [{ userId: "minh", displayName: "Minh", email: "minh@example.test", isGuest: false }, { userId: "lan", displayName: "Lan", email: "lan@example.test", isGuest: false }];
 const publicTeams = [{ id: "readers", name: "Câu lạc bộ đọc sách", description: "Mỗi tháng một cuốn", memberCount: 12 }];
@@ -44,7 +44,7 @@ export function TeamsPreview() {
       onCreate={async (body) => {
         const id = crypto.randomUUID();
         setTeams((current) => [...current, { id, name: body.name, description: body.description, visibility: body.visibility, myRole: TeamRole.Owner, settings, archived: false,
-          channels: [{ id: `${id}-general`, name: body.firstChannelName, description: null, isGeneral: true, sortOrder: 0 }] }]);
+          channels: [{ id: `${id}-general`, name: body.firstChannelName, description: null, isGeneral: true, sortOrder: 0, hidden: false, pinnedOrder: null }] }]);
         setPanel(null);
         setSelected({ teamId: id, channelId: `${id}-general` });
       }} />;
@@ -53,14 +53,14 @@ export function TeamsPreview() {
       onJoin={async (teamId) => {
         const team = publicTeams.find((item) => item.id === teamId)!;
         setTeams((current) => [...current, { id: team.id, name: team.name, description: team.description, visibility: TeamVisibility.Public, myRole: TeamRole.Member, settings, archived: false,
-          channels: [{ id: `${team.id}-general`, name: "Chung", description: null, isGeneral: true, sortOrder: 0 }] }]);
+          channels: [{ id: `${team.id}-general`, name: "Chung", description: null, isGeneral: true, sortOrder: 0, hidden: false, pinnedOrder: null }] }]);
         setPanel(null);
       }} />;
   } else if (panel?.kind === "addChannel") {
     const { teamId } = panel;
     view = <ChannelPanel title="Kênh mới" onClose={() => setPanel(null)} onSave={async (name, description) => {
       const id = crypto.randomUUID();
-      update(teamId, (team) => ({ ...team, channels: [...team.channels, { id, name, description, isGeneral: false, sortOrder: team.channels.length }] }));
+      update(teamId, (team) => ({ ...team, channels: [...team.channels, { id, name, description, isGeneral: false, sortOrder: team.channels.length, hidden: false, pinnedOrder: null }] }));
       setPanel(null);
       setSelected({ teamId, channelId: id });
     }} />;
@@ -83,7 +83,7 @@ export function TeamsPreview() {
       onRestore={async (id) => {
         const item = deleted.find((entry) => entry.id === id)!;
         setDeleted((current) => current.filter((entry) => entry.id !== id));
-        update(team.id, (current) => ({ ...current, channels: [...current.channels, { id: id.slice(team.id.length + 1), name: item.name, description: null, isGeneral: false, sortOrder: current.channels.length }] }));
+        update(team.id, (current) => ({ ...current, channels: [...current.channels, { id: id.slice(team.id.length + 1), name: item.name, description: null, isGeneral: false, sortOrder: current.channels.length, hidden: false, pinnedOrder: null }] }));
       }}
       onLeave={async () => { setTeams((current) => current.filter((item) => item.id !== team.id)); setPanel(null); }}
       onArchive={async (archived) => update(team.id, (item) => ({ ...item, archived }))}
@@ -118,9 +118,28 @@ export function TeamsPreview() {
       canDeleteChannels: !team.archived && (team.myRole === TeamRole.Owner || team.settings.membersCanDeleteRestoreChannels),
     }))}
     onSelect={(selection) => { setPanel(null); setSelected(selection); }}
-    onTeamAction={(teamId, action) => setPanel({ kind: action, teamId })}
+    onTeamAction={(teamId, action) => {
+      if (action === "moveUp" || action === "moveDown") {
+        setTeams((current) => {
+          const at = current.findIndex((team) => team.id === teamId);
+          const to = at + (action === "moveUp" ? -1 : 1);
+          if (at < 0 || to < 0 || to >= current.length) return current;
+          const next = [...current];
+          [next[at], next[to]] = [next[to]!, next[at]!];
+          return next;
+        });
+        return;
+      }
+      setPanel({ kind: action, teamId });
+    }}
     onChannelAction={(selection, action) => {
       if (action === "edit") { setPanel({ kind: "editChannel", ...selection }); return; }
+      if (action !== "delete") {
+        const pinnedCount = teams.flatMap((team) => team.channels).filter((channel) => channel.pinnedOrder != null).length;
+        update(selection.teamId, (team) => ({ ...team, channels: team.channels.map((channel) => channel.id !== selection.channelId ? channel
+          : action === "pin" ? { ...channel, pinnedOrder: pinnedCount } : action === "unpin" ? { ...channel, pinnedOrder: null } : { ...channel, hidden: action === "hide" }) }));
+        return;
+      }
       const channel = find(selection.teamId)?.channels.find((item) => item.id === selection.channelId);
       if (!channel) return;
       update(selection.teamId, (team) => ({ ...team, channels: team.channels.filter((item) => item.id !== channel.id) }));

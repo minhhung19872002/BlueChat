@@ -266,7 +266,17 @@
     "acceptRequest": "Thêm {name}",
     "denyRequest": "Từ chối {name}",
     "askToAdd": "Đề nghị chủ nhóm thêm người",
-    "sendRequest": "Gửi đề nghị"
+    "sendRequest": "Gửi đề nghị",
+    "pinnedSection": "ĐÃ GHIM",
+    "pinChannel": "Ghim kênh {name}",
+    "unpinChannel": "Bỏ ghim kênh {name}",
+    "hideChannel": "Ẩn kênh {name} khỏi danh sách của tôi",
+    "showChannel": "Hiện kênh {name} trong danh sách của tôi",
+    "hiddenBadge": "(đã ẩn)",
+    "showHidden": "Hiện {count} kênh đã ẩn",
+    "hideHidden": "Thu lại kênh đã ẩn",
+    "moveUp": "Đưa {name} lên",
+    "moveDown": "Đưa {name} xuống"
   },
   "calendar": {
     "workspace": "KHÔNG GIAN CỦA BẠN",

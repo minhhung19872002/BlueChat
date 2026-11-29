@@ -65,6 +65,30 @@ describe("teams workspace actions", () => {
     expect(screen.getByRole("status").textContent).toBe("teams.archivedNotice");
   });
 
+  it("lists pinned channels first, keeps hidden ones behind a toggle, and offers pin, hide and order", () => {
+    const onChannelAction = vi.fn();
+    const onTeamAction = vi.fn();
+    const mine = [
+      { id: "t1", name: "Project", channels: [{ id: "c1", name: "General", isGeneral: true }, { id: "c2", name: "Ideas", hidden: true }, { id: "c3", name: "Plans", pinnedOrder: 0 }] },
+      { id: "t2", name: "Readers", channels: [{ id: "c4", name: "News", isGeneral: true, pinnedOrder: 1 }] },
+    ];
+    render(<TeamsWorkspace teams={mine} selected={{ teamId: "t1", channelId: "c3" }} onChannelAction={onChannelAction} onTeamAction={onTeamAction} />);
+    const pinned = screen.getByRole("list", { name: "teams.pinnedSection" });
+    expect(Array.from(pinned.querySelectorAll("button")).map((button) => button.textContent)).toEqual(["Plans · Project", "News · Readers"]);
+    expect(screen.queryByRole("button", { name: /^#Ideas/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "teams.showHidden" }));
+    expect(screen.getByRole("button", { name: /Ideas/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "teams.unpinChannel" }));
+    expect(onChannelAction).toHaveBeenLastCalledWith({ teamId: "t1", channelId: "c3" }, "unpin");
+    fireEvent.click(screen.getByRole("button", { name: "teams.hideChannel" }));
+    expect(onChannelAction).toHaveBeenLastCalledWith({ teamId: "t1", channelId: "c3" }, "hide");
+    expect(screen.queryByRole("button", { name: "teams.moveUp" })).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "teams.moveDown" }));
+    expect(onTeamAction).toHaveBeenLastCalledWith("t1", "moveDown");
+    fireEvent.click(screen.getByRole("button", { name: "teams.moveUp" }));
+    expect(onTeamAction).toHaveBeenLastCalledWith("t2", "moveUp");
+  });
+
   it("shows a panel in place of the channel", () => {
     render(<TeamsWorkspace teams={teams} selected={{ teamId: "t1", channelId: "c2" }} panel={<p>form here</p>} />);
     expect(screen.getByText("form here")).toBeTruthy();

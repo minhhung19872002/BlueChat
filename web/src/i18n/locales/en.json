@@ -266,7 +266,17 @@
     "acceptRequest": "Add {name}",
     "denyRequest": "Decline {name}",
     "askToAdd": "Ask the owners to add people",
-    "sendRequest": "Send the request"
+    "sendRequest": "Send the request",
+    "pinnedSection": "PINNED",
+    "pinChannel": "Pin {name}",
+    "unpinChannel": "Unpin {name}",
+    "hideChannel": "Hide {name} from my list",
+    "showChannel": "Show {name} in my list",
+    "hiddenBadge": "(hidden)",
+    "showHidden": "Show {count} hidden channels",
+    "hideHidden": "Hide hidden channels",
+    "moveUp": "Move {name} up",
+    "moveDown": "Move {name} down"
   },
   "calendar": {
     "workspace": "YOUR WORKSPACE",

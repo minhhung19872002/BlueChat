@@ -48,7 +48,8 @@ public sealed record TeamSettings
     public string Serialize() => JsonSerializer.Serialize(this, Json);
 }
 
-public sealed record ChannelDto(Guid Id, string Name, string? Description, bool IsGeneral, int SortOrder);
+/// <summary><c>Hidden</c> and <c>PinnedOrder</c> are the caller's own list state (T-075).</summary>
+public sealed record ChannelDto(Guid Id, string Name, string? Description, bool IsGeneral, int SortOrder, bool Hidden = false, int? PinnedOrder = null);
 
 /// <summary><c>Archived</c>: the team is read only (T-066). <c>JoinCode</c> is shown to owners only (T-057).</summary>
 public sealed record TeamDto(Guid Id, string Name, string? Description, TeamVisibility Visibility, TeamMemberRole MyRole,
@@ -311,9 +312,10 @@ public sealed class TeamAccess(BlueChatDbContext db, ICurrentUser currentUser, I
 
     public async Task<TeamDto> ToDtoAsync(Team team, TeamMemberRole myRole, CancellationToken ct)
     {
-        var channels = await db.Channels.AsNoTracking().Where(channel => channel.TeamId == team.Id)
-            .OrderByDescending(channel => channel.IsGeneral).ThenBy(channel => channel.SortOrder)
-            .Select(channel => new ChannelDto(channel.Id, channel.Name, channel.Description, channel.IsGeneral, channel.SortOrder)).ToListAsync(ct);
+        var preferences = await ChannelPreferences.OfAsync(db, currentUser.UserId, [team.Id], ct);
+        var channels = (await db.Channels.AsNoTracking().Where(channel => channel.TeamId == team.Id)
+            .OrderByDescending(channel => channel.IsGeneral).ThenBy(channel => channel.SortOrder).ToListAsync(ct))
+            .Select(channel => ChannelPreferences.ToDto(channel, preferences)).ToList();
         return new TeamDto(team.Id, team.Name, team.Description, team.Visibility, myRole, TeamSettings.Parse(team.Settings), channels, team.ArchivedAt is not null,
             myRole == TeamMemberRole.Owner ? team.JoinCode : null);
     }
@@ -358,13 +360,15 @@ public sealed class GetMyTeamsHandler(BlueChatDbContext db, ICurrentUser current
         var mine = await (from member in db.TeamMembers.AsNoTracking()
                           join team in db.Teams.AsNoTracking() on member.TeamId equals team.Id
                           where member.UserId == currentUser.UserId
-                          orderby team.Name, team.Id
+                          // The person's own order first (T-075), then by name.
+                          orderby member.SortOrder == null, member.SortOrder, team.Name, team.Id
                           select new { team, member.Role }).ToListAsync(ct);
+        var preferences = await ChannelPreferences.OfAsync(db, currentUser.UserId, mine.Select(item => item.team.Id).ToList(), ct);
         var channels = (await db.Channels.AsNoTracking().Where(channel => mine.Select(item => item.team.Id).Contains(channel.TeamId)).ToListAsync(ct))
             .ToLookup(channel => channel.TeamId);
         return mine.Select(item => new TeamDto(item.team.Id, item.team.Name, item.team.Description, item.team.Visibility, item.Role,
             TeamSettings.Parse(item.team.Settings), channels[item.team.Id].OrderByDescending(channel => channel.IsGeneral).ThenBy(channel => channel.SortOrder)
-                .Select(channel => new ChannelDto(channel.Id, channel.Name, channel.Description, channel.IsGeneral, channel.SortOrder)).ToList(),
+                .Select(channel => ChannelPreferences.ToDto(channel, preferences)).ToList(),
             item.team.ArchivedAt is not null, item.Role == TeamMemberRole.Owner ? item.team.JoinCode : null)).ToList();
     }
 }

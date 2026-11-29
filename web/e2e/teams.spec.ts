@@ -101,6 +101,26 @@ test("an archived team can be read but not posted to, and is restored", async ({
   await expect(page.getByRole("button", { name: "Bắt đầu bài đăng" })).toBeVisible();
 });
 
+test("a channel is pinned, hidden and shown again, and teams are reordered", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "the list and detail flow on phones is covered by the first test");
+  await page.goto("/preview.html");
+  await page.getByRole("link", { name: "Nhóm" }).click();
+  await page.getByRole("button", { name: "Ý tưởng" }).click();
+  await page.getByRole("button", { name: "Ghim kênh Ý tưởng" }).click();
+  await expect(page.getByRole("list", { name: "ĐÃ GHIM" })).toContainText("Ý tưởng · Dự án mẫu");
+  await page.getByRole("button", { name: "Ẩn kênh Ý tưởng khỏi danh sách của tôi" }).click();
+  await page.getByRole("button", { name: "Chung" }).first().click();
+  await expect(page.getByRole("button", { name: "Hiện 1 kênh đã ẩn" })).toBeVisible();
+  await page.getByRole("button", { name: "Hiện 1 kênh đã ẩn" }).click();
+  await page.getByRole("button", { name: "Ý tưởng (đã ẩn)" }).click();
+  await page.getByRole("button", { name: "Hiện kênh Ý tưởng trong danh sách của tôi" }).click();
+  await expect(page.getByRole("button", { name: /kênh đã ẩn/ })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Đưa Cộng đồng mẫu lên" }).click();
+  const headings = page.locator(".bc-team-heading strong");
+  await expect(headings.first()).toHaveText("Cộng đồng mẫu");
+});
+
 test("a public team is found and joined", async ({ page }) => {
   await page.goto("/preview.html");
   await page.getByRole("link", { name: "Nhóm" }).click();

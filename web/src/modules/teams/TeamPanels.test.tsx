@@ -15,7 +15,7 @@ afterEach(cleanup);
 const team: Team = {
   id: "t1", name: "Project", description: null, visibility: TeamVisibility.Private, myRole: TeamRole.Owner,
   settings: { membersCanCreateUpdateChannels: true, membersCanDeleteRestoreChannels: true },
-  channels: [{ id: "c1", name: "General", description: null, isGeneral: true, sortOrder: 0 }],
+  channels: [{ id: "c1", name: "General", description: null, isGeneral: true, sortOrder: 0, hidden: false, pinnedOrder: null }],
   archived: false,
 };
 const members = [

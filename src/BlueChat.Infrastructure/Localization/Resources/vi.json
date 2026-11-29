@@ -89,5 +89,8 @@
   "error.team_code_not_found": "Không có nhóm nào dùng mã này.",
   "error.team_code_guest": "Khách không tham gia nhóm bằng mã được.",
   "error.team_owner_adds_directly": "Chủ nhóm thêm người trực tiếp.",
-  "error.team_request_not_found": "Không có yêu cầu này."
+  "error.team_request_not_found": "Không có yêu cầu này.",
+  "error.channel_general_shown": "Kênh đầu tiên của nhóm luôn được hiện.",
+  "error.channels_pinned_full": "Bạn ghim được tối đa 50 kênh.",
+  "error.teams_order_invalid": "Thứ tự phải liệt kê đúng các nhóm hoặc kênh đã ghim của bạn."
 }

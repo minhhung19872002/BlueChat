@@ -195,6 +195,73 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.ToTable("channels", "team");
                 });
 
+            modelBuilder.Entity("BlueChat.Domain.ChannelPreference", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ChannelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("channel_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<bool>("Hidden")
+                        .HasColumnType("boolean")
+                        .HasColumnName("hidden");
+
+                    b.Property<int?>("PinnedOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("pinned_order");
+
+                    b.Property<Guid>("TeamId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("team_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_channel_preferences");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_channel_preferences_tenant_id");
+
+                    b.HasIndex("TenantId", "UserId")
+                        .HasDatabaseName("ix_channel_preferences_tenant_id_user_id");
+
+                    b.HasIndex("UserId", "ChannelId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_channel_preferences_user_id_channel_id")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("channel_preferences", "team");
+                });
+
             modelBuilder.Entity("BlueChat.Domain.ChatMessage", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1641,6 +1708,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("role");
+
+                    b.Property<int?>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
 
                     b.Property<Guid>("TeamId")
                         .HasColumnType("uuid")

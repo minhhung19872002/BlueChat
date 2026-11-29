@@ -56,6 +56,9 @@ public sealed class TeamMember : Entity
     public Guid UserId { get; set; }
 
     public TeamMemberRole Role { get; set; } = TeamMemberRole.Member;
+
+    /// <summary>The person's own place for this team in their list (T-075); null keeps the default order.</summary>
+    public int? SortOrder { get; set; }
 }
 
 /// <summary>team.channels. The first channel of a team (<c>IsGeneral</c>) cannot be deleted. A deleted channel can be
@@ -89,4 +92,19 @@ public sealed class TeamJoinRequest : Entity
 
     /// <summary>The member who asked.</summary>
     public Guid RequestedBy { get; set; }
+}
+
+/// <summary>team.channel_preferences: how one person shows a channel in their own list (T-075): hidden, or pinned at a place.</summary>
+public sealed class ChannelPreference : Entity
+{
+    public Guid UserId { get; set; }
+
+    public Guid TeamId { get; set; }
+
+    public Guid ChannelId { get; set; }
+
+    public bool Hidden { get; set; }
+
+    /// <summary>Position among the person's pinned channels (ascending); null when not pinned.</summary>
+    public int? PinnedOrder { get; set; }
 }

@@ -120,6 +120,9 @@ export const api = {
   requestTeamMembers: (teamId: string, userIds: string[]) => request<TeamJoinRequest[]>("POST", `/api/v1/teams/${teamId}/requests`, { userIds }),
   answerTeamRequest: (teamId: string, userId: string, accept: boolean) =>
     request<TeamJoinRequest[]>("POST", `/api/v1/teams/${teamId}/requests/${userId}/${accept ? "accept" : "deny"}`),
+  setChannelPreference: (teamId: string, channelId: string, change: { hidden?: boolean; pinned?: boolean }) =>
+    request<TeamChannel>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/preference`, change),
+  reorderTeams: (ids: string[]) => request<unknown>("PUT", "/api/v1/teams/order", { ids }),
   joinTeam: (teamId: string) => request<Team>("POST", `/api/v1/teams/${teamId}/join`),
   leaveTeam: (teamId: string) => request<unknown>("POST", `/api/v1/teams/${teamId}/leave`),
   teamMembers: (teamId: string) => request<TeamMember[]>("GET", `/api/v1/teams/${teamId}/members`),

@@ -89,5 +89,8 @@
   "error.team_code_not_found": "No team has this code.",
   "error.team_code_guest": "Guests cannot join a team with a code.",
   "error.team_owner_adds_directly": "Owners add people directly.",
-  "error.team_request_not_found": "There is no such request."
+  "error.team_request_not_found": "There is no such request.",
+  "error.channel_general_shown": "The team's first channel is always shown.",
+  "error.channels_pinned_full": "You can pin up to 50 channels.",
+  "error.teams_order_invalid": "The order must list exactly your teams or pinned channels."
 }

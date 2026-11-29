@@ -58,7 +58,8 @@ export default function TeamsPage() {
   const list = teams.data ?? [];
   const summaries: TeamSummary[] = useMemo(() => list.map((team) => ({
     id: team.id, name: team.name, archived: team.archived, ...channelRights(team),
-    channels: team.channels.map((channel) => ({ id: channel.id, name: channel.name, description: channel.description, isGeneral: channel.isGeneral })),
+    channels: team.channels.map((channel) => ({ id: channel.id, name: channel.name, description: channel.description, isGeneral: channel.isGeneral,
+      hidden: channel.hidden, pinnedOrder: channel.pinnedOrder })),
   })), [list]);
   // A channel or team that disappeared (deleted, left, removed) is no longer selected.
   useEffect(() => {
@@ -67,9 +68,26 @@ export default function TeamsPage() {
   }, [list, panel, selected, teams.isSuccess]);
 
   const find = (teamId: string) => list.find((team) => team.id === teamId);
-  const onTeamAction = (teamId: string, action: TeamAction) => setPanel(action === "manage" ? { kind: "manage", teamId } : { kind: "addChannel", teamId });
+  const onTeamAction = (teamId: string, action: TeamAction) => {
+    if (action === "moveUp" || action === "moveDown") {
+      // The user's own order of the active teams; archived ones stay last.
+      const ids = list.filter((team) => !team.archived).map((team) => team.id);
+      const at = ids.indexOf(teamId);
+      const to = at + (action === "moveUp" ? -1 : 1);
+      if (at < 0 || to < 0 || to >= ids.length) return;
+      [ids[at], ids[to]] = [ids[to]!, ids[at]!];
+      void api.reorderTeams([...ids, ...list.filter((team) => team.archived).map((team) => team.id)]).then(refresh);
+      return;
+    }
+    setPanel(action === "manage" ? { kind: "manage", teamId } : { kind: "addChannel", teamId });
+  };
   const onChannelAction = (selection: ChannelSelection, action: ChannelAction) => {
     if (action === "edit") { setPanel({ kind: "editChannel", ...selection }); return; }
+    if (action !== "delete") {
+      const change = action === "pin" || action === "unpin" ? { pinned: action === "pin" } : { hidden: action === "hide" };
+      void api.setChannelPreference(selection.teamId, selection.channelId, change).then(refresh);
+      return;
+    }
     const channel = find(selection.teamId)?.channels.find((item) => item.id === selection.channelId);
     if (!channel || !window.confirm(t("teams.deleteConfirm", { name: channel.name }))) return;
     void api.deleteChannel(selection.teamId, selection.channelId).then(refresh);

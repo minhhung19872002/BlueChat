@@ -45,3 +45,7 @@
 .bc-team-code { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .bc-team-code code { padding: 0.3rem 0.6rem; border-radius: 0.4rem; background: var(--bc-bg); border: 1px solid var(--bc-border); font-size: 1.05rem; letter-spacing: 0.12em; }
 .bc-team-code-join { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; }
+.bc-channel-pinned button { padding-inline-start: 0.65rem; }
+.bc-channel-pinned small, .bc-channel-hidden { color: var(--bc-textMuted); font-weight: 400; }
+.bc-channel-more { margin: 0 0 0.5rem 2.5rem; border: 0; background: transparent; color: var(--bc-primary); font: inherit; font-size: 0.85rem; cursor: pointer; padding: 0.2rem 0; }
+.bc-channel-more:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 2px; }
