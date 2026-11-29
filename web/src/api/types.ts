@@ -306,6 +306,8 @@ export interface Team {
   archived: boolean;
   /** The team code, shown to owners only; null when there is none. */
   joinCode?: string | null;
+  /** Changes whenever the team image does; null without an image. */
+  imageKey?: string | null;
 }
 
 export interface TeamMember {

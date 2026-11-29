@@ -62,9 +62,10 @@ public sealed record TeamSettings
 public sealed record ChannelDto(Guid Id, string Name, string? Description, bool IsGeneral, int SortOrder, bool Hidden = false, int? PinnedOrder = null,
     ChannelType Type = ChannelType.Standard, ChannelMemberRole? MyChannelRole = null);
 
-/// <summary><c>Archived</c>: the team is read only (T-066). <c>JoinCode</c> is shown to owners only (T-057).</summary>
+/// <summary><c>Archived</c>: the team is read only (T-066). <c>JoinCode</c> is shown to owners only (T-057). <c>ImageKey</c>
+/// changes whenever the team image does, so clients reload it (T-064); null without an image.</summary>
 public sealed record TeamDto(Guid Id, string Name, string? Description, TeamVisibility Visibility, TeamMemberRole MyRole,
-    TeamSettings Settings, IReadOnlyList<ChannelDto> Channels, bool Archived, string? JoinCode = null);
+    TeamSettings Settings, IReadOnlyList<ChannelDto> Channels, bool Archived, string? JoinCode = null, string? ImageKey = null);
 
 public sealed record TeamMemberDto(Guid UserId, string DisplayName, string? Email, TeamMemberRole Role);
 
@@ -332,7 +333,7 @@ public sealed class TeamAccess(BlueChatDbContext db, ICurrentUser currentUser, I
             .Where(channel => channel.Type != ChannelType.Private || roles.ContainsKey(channel.Id))
             .Select(channel => ChannelPreferences.ToDto(channel, preferences, roles)).ToList();
         return new TeamDto(team.Id, team.Name, team.Description, team.Visibility, myRole, TeamSettings.Parse(team.Settings), channels, team.ArchivedAt is not null,
-            myRole == TeamMemberRole.Owner ? team.JoinCode : null);
+            myRole == TeamMemberRole.Owner ? team.JoinCode : null, team.AvatarKey);
     }
 
     public async Task<IReadOnlyList<TeamMemberDto>> MembersAsync(Guid teamId, CancellationToken ct) =>
@@ -386,7 +387,7 @@ public sealed class GetMyTeamsHandler(BlueChatDbContext db, ICurrentUser current
             TeamSettings.Parse(item.team.Settings), channels[item.team.Id].OrderByDescending(channel => channel.IsGeneral).ThenBy(channel => channel.SortOrder)
                 .Where(channel => channel.Type != ChannelType.Private || roles.ContainsKey(channel.Id))
                 .Select(channel => ChannelPreferences.ToDto(channel, preferences, roles)).ToList(),
-            item.team.ArchivedAt is not null, item.Role == TeamMemberRole.Owner ? item.team.JoinCode : null)).ToList();
+            item.team.ArchivedAt is not null, item.Role == TeamMemberRole.Owner ? item.team.JoinCode : null, item.team.AvatarKey)).ToList();
     }
 }
 

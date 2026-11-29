@@ -20,6 +20,8 @@ public sealed class FileCleanup(BlueChatDbContext db, IObjectStore store, BcSett
 
     public async Task<int> RunAsync(DateTimeOffset now, CancellationToken ct)
     {
+        // BUG-059: read the locked rows afresh on every pass (the worker reuses one context for consecutive batches).
+        db.ChangeTracker.Clear();
         var unfinished = now - UnfinishedAfter;
         var unsent = now - UnsentAfter;
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -29,7 +31,8 @@ public sealed class FileCleanup(BlueChatDbContext db, IObjectStore store, BcSett
                   AND ((f.status = 'Uploading' AND f.updated_at < {unfinished})
                     OR (f.status IN ('Ready', 'Blocked') AND f.created_at < {unsent}
                         AND NOT EXISTS (SELECT 1 FROM chat.attachments a WHERE a.file_id = f.id AND a.tenant_id = f.tenant_id AND a.deleted_at IS NULL)
-                        AND NOT EXISTS (SELECT 1 FROM chat.conversations c WHERE c.tenant_id = f.tenant_id AND c.avatar_key = replace(f.id::text, '-', ''))))
+                        AND NOT EXISTS (SELECT 1 FROM chat.conversations c WHERE c.tenant_id = f.tenant_id AND c.avatar_key = replace(f.id::text, '-', ''))
+                        AND NOT EXISTS (SELECT 1 FROM team.teams t WHERE t.tenant_id = f.tenant_id AND t.avatar_key = replace(f.id::text, '-', '') AND t.deleted_at IS NULL)))
                 ORDER BY f.created_at
                 LIMIT {BatchSize}
                 FOR UPDATE OF f SKIP LOCKED

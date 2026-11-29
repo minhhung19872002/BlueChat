@@ -271,7 +271,7 @@ export function ChannelMembersPanel({ channelName, members, teamMembers, current
 }
 
 /** Team management: name and description, member permissions, members and roles, deleted channels, leaving. */
-export function TeamManagePanel({ team, members, currentUserId, deleted, search, onRename, onSettings, onAdd, onRole, onRemove, onRestore, onLeave, onArchive, onDelete, onCode, requests = [], onRequest, onAnswer, privateChannels = [], onDeletePrivate, tagsSection, onClose }: {
+export function TeamManagePanel({ team, members, currentUserId, deleted, search, onRename, onSettings, onAdd, onRole, onRemove, onRestore, onLeave, onArchive, onDelete, onCode, requests = [], onRequest, onAnswer, privateChannels = [], onDeletePrivate, tagsSection, onImage, onClose }: {
   team: Team;
   members: TeamMember[];
   currentUserId: string | null;
@@ -292,6 +292,8 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
   requests?: TeamJoinRequest[];
   /** A member asks the owners to add people. */
   onRequest?: (userIds: string[]) => Promise<void>;
+  /** Owners: upload a new team image (a file) or remove it (null). */
+  onImage?: (file: File | null) => Promise<void>;
   /** The team's tags; shown when given. */
   tagsSection?: ReactNode;
   /** Team owners: every private channel of the team, and deleting one they are not in. */
@@ -316,6 +318,12 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
       <input aria-label={t("teams.name")} value={name} maxLength={256} onChange={(event) => setName(event.target.value)} />
       <textarea className="bc-team-textarea" aria-label={t("teams.description")} placeholder={t("teams.description")} value={description} maxLength={1024} onChange={(event) => setDescription(event.target.value)} />
       <button type="button" className="bc-people-primary" disabled={busy || !name.trim()} onClick={() => void run(() => onRename(name.trim(), description.trim() || null))}>{t("teams.save")}</button>
+      {onImage && <div className="bc-team-danger">
+        <label className="bc-chat-action bc-post-attach">{t(team.imageKey ? "teams.changeImage" : "teams.addImage")}
+          <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" className="bc-teams-sr" disabled={busy}
+            onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void run(() => onImage(file)); }} /></label>
+        {team.imageKey && <button type="button" className="bc-chat-action" disabled={busy} onClick={() => void run(() => onImage(null))}>{t("teams.removeImage")}</button>}
+      </div>}
       <h3>{t("teams.permissions")}</h3>
       <label className="bc-team-toggle"><input type="checkbox" checked={team.settings.membersCanCreateUpdateChannels} disabled={busy}
         onChange={(event) => void run(() => onSettings({ ...team.settings, membersCanCreateUpdateChannels: event.target.checked }))} />{t("teams.membersCanCreate")}</label>

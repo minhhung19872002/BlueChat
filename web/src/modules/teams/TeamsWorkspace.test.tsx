@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { TeamsWorkspace } from "./TeamsWorkspace";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
+const { teamImageUrl } = vi.hoisted(() => ({ teamImageUrl: vi.fn(() => Promise.resolve("blob:team")) }));
+vi.mock("../../api/tus", () => ({ teamImageUrl }));
 afterEach(cleanup);
 
 describe("teams workspace", () => {
@@ -104,6 +106,12 @@ describe("teams workspace actions", () => {
     expect(screen.getByRole("button", { name: "teams.deleteChannel" })).toBeTruthy();
     rerender(<TeamsWorkspace teams={make(true, false)} selected={{ teamId: "t1", channelId: "p1" }} onChannelAction={onChannelAction} />);
     expect(screen.getByRole("button", { name: "teams.editChannel" })).toBeTruthy();
+  });
+
+  it("shows a team's image when it has one", async () => {
+    const { container } = render(<TeamsWorkspace teams={[{ id: "t1", name: "Project", imageKey: "k1", channels: [{ id: "c1", name: "General", isGeneral: true }] }]} selected={null} />);
+    await vi.waitFor(() => expect(container.querySelector(".bc-team-avatar img")?.getAttribute("src")).toBe("blob:team"));
+    expect(teamImageUrl).toHaveBeenCalledWith("t1");
   });
 
   it("shows a panel in place of the channel", () => {

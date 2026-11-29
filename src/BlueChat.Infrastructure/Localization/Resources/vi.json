@@ -112,5 +112,7 @@
   "error.tag_members_not_in_team": "Chỉ thành viên nhóm mới mang được nhãn của nhóm.",
   "error.tags_per_person_full": "Có người đã mang 25 nhãn trong nhóm này.",
   "error.team_tags_full": "Một nhóm có tối đa 200 nhãn.",
-  "error.tag_not_found": "Nhãn này không còn."
+  "error.tag_not_found": "Nhãn này không còn.",
+  "error.team_image_invalid": "Ảnh phải là hình tối đa 4 MB do bạn tải lên trong nhóm này.",
+  "error.team_image_not_found": "Nhóm này chưa có ảnh."
 }

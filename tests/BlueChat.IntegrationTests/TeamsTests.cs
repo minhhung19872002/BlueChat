@@ -4,6 +4,7 @@ using System.Text.Json;
 using BlueChat.Domain;
 using BlueChat.TestSupport;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BlueChat.IntegrationTests;
 
@@ -428,6 +429,38 @@ public sealed class TeamsTests(StackFixture stack)
         await ExpectAsync(await outsider.Client.GetAsync($"/api/v1/teams/{id}/tags"), HttpStatusCode.NotFound, "team_not_found");
         await StackFixture.DataAsync(await ann.Client.DeleteAsync($"/api/v1/teams/{id}/tags/{tagId}"));
         (await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/teams/{id}/tags"))).GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Owners_set_a_team_image_that_members_see()
+    {
+        var (ann, others) = await PeopleAsync("Ann", "Ben", "Out");
+        var (ben, outsider) = (others[0], others[1]);
+        var team = await CreateTeamAsync(ann, "Có ảnh", "Chung", ben.Id);
+        var (id, general) = (team.GetProperty("id").GetGuid(), team.GetProperty("channels")[0].GetProperty("id").GetGuid());
+        byte[] png = [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A];
+        var (image, _) = await FileUploadTests.UploadToChannelAsync(ann.Client, id, general, "logo.png", png);
+        var (text, _) = await FileUploadTests.UploadToChannelAsync(ann.Client, id, general, "note.txt", "x"u8.ToArray());
+
+        await ExpectAsync(await ben.Client.PutAsJsonAsync($"/api/v1/teams/{id}/image", new { fileId = image }), HttpStatusCode.Forbidden, "team_owner_required");
+        await ExpectAsync(await ann.Client.PutAsJsonAsync($"/api/v1/teams/{id}/image", new { fileId = text }), HttpStatusCode.BadRequest, "team_image_invalid");
+        var set = await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/teams/{id}/image", new { fileId = image }));
+        set.GetProperty("imageKey").GetString().Should().Be(image!.Value.ToString("N"));
+
+        var shown = await ben.Client.GetAsync($"/api/v1/teams/{id}/image");
+        shown.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await shown.Content.ReadAsByteArrayAsync()).Should().Equal(png);
+        (await outsider.Client.GetAsync($"/api/v1/teams/{id}/image")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // The image file survives the cleanup of unsent uploads.
+        await using (var scope = stack.Api.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<BlueChat.Infrastructure.Files.FileCleanup>().RunAsync(DateTimeOffset.UtcNow.AddDays(30), CancellationToken.None);
+        }
+
+        (await ben.Client.GetAsync($"/api/v1/teams/{id}/image")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/teams/{id}/image", new { fileId = (Guid?)null }))).GetProperty("imageKey").ValueKind.Should().Be(JsonValueKind.Null);
+        (await ben.Client.GetAsync($"/api/v1/teams/{id}/image")).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     private async Task<Person> PersonInAsync(TestUser user)

@@ -74,7 +74,7 @@ export default function TeamsPage() {
 
   const list = teams.data ?? [];
   const summaries: TeamSummary[] = useMemo(() => list.map((team) => ({
-    id: team.id, name: team.name, archived: team.archived, ...channelRights(team),
+    id: team.id, name: team.name, archived: team.archived, imageKey: team.imageKey, ...channelRights(team),
     channels: team.channels.map((channel) => ({ id: channel.id, name: channel.name, description: channel.description, isGeneral: channel.isGeneral,
       hidden: channel.hidden, pinnedOrder: channel.pinnedOrder, isPrivate: channel.type === ChannelType.Private, channelOwner: channel.myChannelRole === ChannelRole.Owner })),
   })), [list]);
@@ -205,6 +205,13 @@ export default function TeamsPage() {
         onCode={async (generate) => { await api.setTeamCode(team.id, generate); await refresh(); }}
         requests={requests.data ?? []}
         privateChannels={privateChannels.data ?? []}
+        onImage={async (file) => {
+          // The image travels through the team's first channel, like any file posted there, and becomes the team image.
+          const first = team.channels.find((channel) => channel.isGeneral) ?? team.channels[0]!;
+          const fileId = file ? await uploadFile({ teamId: team.id, channelId: first.id }, file) : null;
+          await api.setTeamImage(team.id, fileId);
+          await refresh();
+        }}
         tagsSection={<TagsSection tags={teamTags.data ?? []} members={members.data ?? []}
           canManage={!team.archived && (team.myRole === TeamRole.Owner || (team.myRole === TeamRole.Member && team.settings.membersCanManageTags))}
           onCreate={async (name, userIds) => { await api.createTeamTag(team.id, name, userIds); await reloadManaged(team.id); }}

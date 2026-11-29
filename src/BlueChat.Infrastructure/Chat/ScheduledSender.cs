@@ -33,6 +33,9 @@ public sealed class ScheduledSender(BlueChatDbContext db, IServiceScopeFactory s
 
     public async Task<int> ProcessDueAsync(DateTimeOffset now, CancellationToken ct)
     {
+        // BUG-059: read the locked rows afresh on every pass; a reused context would hand back a tracked row with the text
+        // and send time it saw before, overwriting a change the sender made meanwhile.
+        db.ChangeTracker.Clear();
         var notices = new List<UserEvent>();
         int handled;
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))

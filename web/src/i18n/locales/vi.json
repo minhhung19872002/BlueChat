@@ -317,7 +317,10 @@
     "deleteTag": "Xoá nhãn {name}",
     "tagName": "Tên nhãn",
     "tagEmpty": "chưa có ai",
-    "membersCanManageTags": "Quản lý nhãn"
+    "membersCanManageTags": "Quản lý nhãn",
+    "addImage": "Thêm ảnh nhóm",
+    "changeImage": "Đổi ảnh nhóm",
+    "removeImage": "Bỏ ảnh"
   },
   "calendar": {
     "workspace": "KHÔNG GIAN CỦA BẠN",

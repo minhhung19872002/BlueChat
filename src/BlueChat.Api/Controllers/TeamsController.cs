@@ -65,6 +65,20 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         ApiResponse.Ok(await mediator.Send(new UpdateTeamSettings(teamId, request.MembersCanCreateUpdateChannels, request.MembersCanDeleteRestoreChannels,
             request.MembersCanCreatePrivateChannels, request.MembersCanManageTags), ct));
 
+    [HttpPut("{teamId:guid}/image")]
+    public async Task<ApiResponse<TeamDto>> SetImage(Guid teamId, TeamImageRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetTeamImage(teamId, request.FileId), ct));
+
+    [HttpGet("{teamId:guid}/image")]
+    public async Task<IActionResult> Image(Guid teamId, CancellationToken ct)
+    {
+        var image = await mediator.Send(new GetTeamImage(teamId), ct);
+        Response.RegisterForDisposeAsync(image);
+        Response.Headers.XContentTypeOptions = "nosniff";
+        Response.Headers.CacheControl = "private, max-age=86400";
+        return File(image.Content, image.ContentType.StartsWith("image/", StringComparison.Ordinal) ? image.ContentType : "application/octet-stream");
+    }
+
     [HttpPost("{teamId:guid}/archive")]
     public async Task<ApiResponse<TeamDto>> Archive(Guid teamId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SetTeamArchived(teamId, true), ct));
@@ -273,6 +287,8 @@ public sealed record TeamRoleRequest(TeamMemberRole Role);
 public sealed record ChannelRequest(string Name, string? Description, ChannelType? Type = null, IReadOnlyList<Guid>? MemberIds = null);
 
 public sealed record TeamCodeRequest(string? Code);
+
+public sealed record TeamImageRequest(Guid? FileId);
 
 public sealed record ChannelRoleRequest(ChannelMemberRole Role);
 

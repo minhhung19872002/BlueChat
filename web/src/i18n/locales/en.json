@@ -317,7 +317,10 @@
     "deleteTag": "Delete tag {name}",
     "tagName": "Tag name",
     "tagEmpty": "nobody yet",
-    "membersCanManageTags": "Manage tags"
+    "membersCanManageTags": "Manage tags",
+    "addImage": "Add a team image",
+    "changeImage": "Change the team image",
+    "removeImage": "Remove the image"
   },
   "calendar": {
     "workspace": "YOUR WORKSPACE",

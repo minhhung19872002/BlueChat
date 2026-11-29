@@ -89,6 +89,11 @@ export function conversationImageUrl(conversationId: string): Promise<string> {
   return imageObjectUrl(`/api/v1/chats/${conversationId}/image`);
 }
 
+/** A team's image as an object URL. */
+export function teamImageUrl(teamId: string): Promise<string> {
+  return imageObjectUrl(`/api/v1/teams/${teamId}/image`);
+}
+
 /** BlueChat's own copy of a link preview image (the viewer never contacts the linked site). */
 export function linkPreviewImageUrl(conversationId: string, messageId: string): Promise<string> {
   return imageObjectUrl(`/api/v1/chats/${conversationId}/messages/${messageId}/link-preview/image`);

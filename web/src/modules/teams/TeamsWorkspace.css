@@ -49,3 +49,5 @@
 .bc-channel-pinned small, .bc-channel-hidden { color: var(--bc-textMuted); font-weight: 400; }
 .bc-channel-more { margin: 0 0 0.5rem 2.5rem; border: 0; background: transparent; color: var(--bc-primary); font: inherit; font-size: 0.85rem; cursor: pointer; padding: 0.2rem 0; }
 .bc-channel-more:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 2px; }
+.bc-team-avatar { overflow: hidden; }
+.bc-team-avatar img { inline-size: 100%; block-size: 100%; object-fit: cover; }

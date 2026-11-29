@@ -109,6 +109,29 @@ public sealed class ChatDraftsAndPriorityTests(StackFixture stack)
         }
     }
 
+    /// <summary>BUG-059: a worker that keeps its context between passes must not overwrite another worker's progress.</summary>
+    [Fact]
+    public async Task A_worker_reusing_its_context_does_not_undo_another_workers_reminder()
+    {
+        var (alice, _, chat) = await DirectChatAsync();
+        var urgent = await SendAsync(alice.Client, chat, "again", MessageImportance.Urgent);
+        var sentAt = urgent.GetProperty("sentAt").GetDateTimeOffset();
+        var messageId = urgent.GetProperty("id").GetGuid();
+        await using var first = stack.Api.Services.CreateAsyncScope();
+        var firstWorker = first.ServiceProvider.GetRequiredService<UrgentReminders>();
+        await firstWorker.ProcessDueAsync(sentAt.AddMinutes(2), CancellationToken.None);
+        await RunRemindersAsync(sentAt.AddMinutes(4));
+        // The first worker now sees the row due again; it must read what the second worker wrote, not what it saw before.
+        await firstWorker.ProcessDueAsync(sentAt.AddMinutes(6), CancellationToken.None);
+
+        var (scope, db) = stack.Db();
+        await using (scope)
+        {
+            (await db.UrgentNotifications.IgnoreQueryFilters().SingleAsync(row => row.MessageId == messageId))
+                .Remaining.Should().Be(MessageLimits.UrgentReminderCount - 3);
+        }
+    }
+
     [Fact]
     public async Task Two_workers_never_send_the_same_reminder_twice()
     {

@@ -18,6 +18,10 @@ public sealed class UrgentReminders(BlueChatDbContext db, IUserEventPublisher ev
     /// <summary>Processes one batch of reminders due at <paramref name="now"/>; returns how many rows it handled.</summary>
     public async Task<int> ProcessDueAsync(DateTimeOffset now, CancellationToken ct)
     {
+        // BUG-059: a context reused for several passes would hand back the rows it tracked before, with the Remaining and
+        // NextAt it saw then, and overwrite what another pass (or node) wrote meanwhile: lost updates, so more than ten
+        // reminders. Every pass reads the locked rows afresh.
+        db.ChangeTracker.Clear();
         var outgoing = new List<UserEvent>();
         int handled;
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
