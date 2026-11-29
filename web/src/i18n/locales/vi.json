@@ -308,7 +308,16 @@
     "copyChannels": "Kênh (tên và mô tả)",
     "copySettings": "Cài đặt",
     "copyMembers": "Thành viên và chủ nhóm",
-    "copyNote": "Không chép bài đăng và kênh riêng tư."
+    "copyNote": "Không chép bài đăng và kênh riêng tư.",
+    "tags": "Nhãn",
+    "noTags": "Chưa có nhãn.",
+    "newTag": "Nhãn mới",
+    "editTag": "Sửa nhãn",
+    "editTagNamed": "Sửa nhãn {name}",
+    "deleteTag": "Xoá nhãn {name}",
+    "tagName": "Tên nhãn",
+    "tagEmpty": "chưa có ai",
+    "membersCanManageTags": "Quản lý nhãn"
   },
   "calendar": {
     "workspace": "KHÔNG GIAN CỦA BẠN",

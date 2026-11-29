@@ -1,7 +1,7 @@
 import { accessToken, dropLocalSession } from "../auth/auth";
 import { config } from "../config";
 import i18n from "../i18n";
-import type { ChatMessage, ChatSection, SharedFile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, ScheduledMessage, UserSettings, Team, TeamChannel, TeamMember, TeamSettings, PublicTeam, DeletedChannel, ChannelPost, TeamJoinRequest, PrivateChannelMember, PrivateChannelSummary, ChannelModeration } from "./types";
+import type { ChatMessage, ChatSection, SharedFile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, ScheduledMessage, UserSettings, Team, TeamChannel, TeamMember, TeamSettings, PublicTeam, DeletedChannel, ChannelPost, TeamJoinRequest, PrivateChannelMember, PrivateChannelSummary, ChannelModeration, TeamTag } from "./types";
 import { DRAFT_DEVICE } from "./draftRevision";
 
 // All HTTP calls go through this module (spec §13): it adds the bearer token and the UI language, unwraps the
@@ -136,6 +136,10 @@ export const api = {
   channelModeration: (teamId: string, channelId: string) => request<ChannelModeration>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/moderation`),
   setChannelModeration: (teamId: string, channelId: string, moderation: Omit<ChannelModeration, "youModerate">) =>
     request<ChannelModeration>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/moderation`, moderation),
+  teamTags: (teamId: string) => request<TeamTag[]>("GET", `/api/v1/teams/${teamId}/tags`),
+  createTeamTag: (teamId: string, name: string, userIds: string[]) => request<TeamTag>("POST", `/api/v1/teams/${teamId}/tags`, { name, userIds }),
+  updateTeamTag: (teamId: string, tagId: string, name: string, userIds: string[]) => request<TeamTag>("PUT", `/api/v1/teams/${teamId}/tags/${tagId}`, { name, userIds }),
+  deleteTeamTag: (teamId: string, tagId: string) => request<unknown>("DELETE", `/api/v1/teams/${teamId}/tags/${tagId}`),
   privateChannels: (teamId: string) => request<PrivateChannelSummary[]>("GET", `/api/v1/teams/${teamId}/private-channels`),
   channelMembers: (teamId: string, channelId: string) => request<PrivateChannelMember[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/members`),
   addChannelMembers: (teamId: string, channelId: string, userIds: string[]) =>

@@ -105,5 +105,12 @@
   "error.channel_replies_moderated": "Only moderators reply in this channel.",
   "error.channel_moderation_unavailable": "Moderation is for standard channels other than the first one.",
   "error.announcement_invalid": "An announcement needs a headline and one of the offered colours.",
-  "error.crosspost_channels_invalid": "Choose 2 to 20 different channels."
+  "error.crosspost_channels_invalid": "Choose 2 to 20 different channels.",
+  "error.tag_name_invalid": "A tag name has 1 to 50 characters and no @.",
+  "error.tag_members_invalid": "A tag has 1 to 200 people.",
+  "error.tag_name_taken": "The team already has a tag with this name.",
+  "error.tag_members_not_in_team": "Only members of the team can have its tags.",
+  "error.tags_per_person_full": "Someone already has 25 tags in this team.",
+  "error.team_tags_full": "A team can have up to 200 tags.",
+  "error.tag_not_found": "This tag is unavailable."
 }

@@ -21,6 +21,7 @@ public static class ApplicationServices
         services.AddScoped<BlueChat.Application.Features.Teams.TeamAccess>();
         services.AddScoped<BlueChat.Application.Features.Teams.ChannelPostAccess>();
         services.AddScoped<BlueChat.Application.Features.Teams.PrivateChannelAccess>();
+        services.AddScoped<BlueChat.Application.Features.Teams.TeamTagAccess>();
         services.AddScoped<ReadReceipts>();
         return services;
     }

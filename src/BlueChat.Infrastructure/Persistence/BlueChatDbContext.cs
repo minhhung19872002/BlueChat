@@ -67,6 +67,10 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<ChannelMember> ChannelMembers => Set<ChannelMember>();
 
+    public DbSet<TeamTag> TeamTags => Set<TeamTag>();
+
+    public DbSet<TeamTagMember> TeamTagMembers => Set<TeamTagMember>();
+
     /// <summary>chat.bc_fold: lower case without accents ("Đặng" → "dang"), immutable so it can back a trigram index.</summary>
     public static string Fold(string value) => throw new NotSupportedException("Only for queries.");
 
@@ -236,6 +240,23 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             // One active membership per person and team is a database rule (lesson 1).
             e.HasIndex(x => new { x.TeamId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.UserId });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<TeamTag>(e =>
+        {
+            // The unique live name per team, ignoring case, is an expression index in the migration (ux_tags_team_name).
+            e.ToTable("tags", "team");
+            e.Property(x => x.Name).HasMaxLength(50);
+            e.HasIndex(x => new { x.TenantId, x.TeamId });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<TeamTagMember>(e =>
+        {
+            e.ToTable("tag_members", "team");
+            e.HasIndex(x => new { x.TagId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.TeamId, x.UserId });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TeamRole, TeamVisibility, type Team } from "../../api/types";
-import { ChannelMembersPanel, ChannelPanel, CreateTeamPanel, JoinTeamPanel, ModerationPanel, TeamManagePanel } from "./TeamPanels";
+import { ChannelMembersPanel, ChannelPanel, CreateTeamPanel, JoinTeamPanel, ModerationPanel, TagsSection, TeamManagePanel } from "./TeamPanels";
 
 vi.mock("../../api/client", () => ({
   ApiError: class ApiError extends Error {
@@ -14,7 +14,7 @@ afterEach(cleanup);
 
 const team: Team = {
   id: "t1", name: "Project", description: null, visibility: TeamVisibility.Private, myRole: TeamRole.Owner,
-  settings: { membersCanCreateUpdateChannels: true, membersCanDeleteRestoreChannels: true, membersCanCreatePrivateChannels: true },
+  settings: { membersCanCreateUpdateChannels: true, membersCanDeleteRestoreChannels: true, membersCanCreatePrivateChannels: true, membersCanManageTags: true },
   channels: [{ id: "c1", name: "General", description: null, isGeneral: true, sortOrder: 0, hidden: false, pinnedOrder: null, type: 0, myChannelRole: null }],
   archived: false,
 };
@@ -154,6 +154,26 @@ describe("team panels", () => {
     await waitFor(() => expect(onSave).toHaveBeenCalledWith({ enabled: true, everyoneExceptGuestsCanPost: false, membersCanReply: false, moderators: ["u2"] }));
   });
 
+  it("lists tags with their people and lets those allowed add, change and delete them", async () => {
+    const handlers = { onCreate: vi.fn().mockResolvedValue(undefined), onUpdate: vi.fn().mockResolvedValue(undefined), onDelete: vi.fn().mockResolvedValue(undefined) };
+    const tags = [{ id: "g1", name: "Night", members: [members[1]!] }];
+    const { rerender } = render(<TagsSection tags={tags} members={members} canManage {...handlers} />);
+    expect(screen.getByText("@Night")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "teams.newTag" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "teams.tagName" }), { target: { value: " Day " } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Me" }));
+    fireEvent.click(screen.getByRole("button", { name: "teams.save" }));
+    await waitFor(() => expect(handlers.onCreate).toHaveBeenCalledWith("Day", ["me"]));
+    fireEvent.click(screen.getByRole("button", { name: "teams.editTagNamed" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Me" }));
+    fireEvent.click(screen.getByRole("button", { name: "teams.save" }));
+    await waitFor(() => expect(handlers.onUpdate).toHaveBeenCalledWith("g1", "Night", ["u2", "me"]));
+    fireEvent.click(screen.getByRole("button", { name: "teams.deleteTag" }));
+    await waitFor(() => expect(handlers.onDelete).toHaveBeenCalledWith("g1"));
+    rerender(<TagsSection tags={tags} members={members} canManage={false} {...handlers} />);
+    expect(screen.queryByRole("button", { name: "teams.newTag" })).toBeNull();
+  });
+
   it("saves a channel name and description", async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(<ChannelPanel title="teams.newChannel" onSave={onSave} onClose={vi.fn()} />);
@@ -171,7 +191,7 @@ describe("team panels", () => {
     const search = vi.fn().mockResolvedValue([]);
     const { rerender } = render(<TeamManagePanel team={team} members={members} currentUserId="me" deleted={deleted} search={search} {...handlers} />);
     fireEvent.click(screen.getByRole("checkbox", { name: "teams.membersCanCreate" }));
-    await waitFor(() => expect(handlers.onSettings).toHaveBeenCalledWith({ membersCanCreateUpdateChannels: false, membersCanDeleteRestoreChannels: true, membersCanCreatePrivateChannels: true }));
+    await waitFor(() => expect(handlers.onSettings).toHaveBeenCalledWith({ membersCanCreateUpdateChannels: false, membersCanDeleteRestoreChannels: true, membersCanCreatePrivateChannels: true, membersCanManageTags: true }));
     expect(screen.getAllByRole("button", { name: "teams.makeOwner" })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "teams.makeOwner" }));
     await waitFor(() => expect(handlers.onRole).toHaveBeenCalledWith("u2", TeamRole.Owner));

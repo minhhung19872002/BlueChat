@@ -2,7 +2,7 @@ import { CloseOutlined } from "@ant-design/icons";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../../api/client";
-import { ChannelRole, ChannelType, TeamRole, TeamVisibility, type DeletedChannel, type Person, type ChannelModeration, type PrivateChannelMember, type PrivateChannelSummary, type PublicTeam, type Team, type TeamJoinRequest, type TeamMember, type TeamSettings } from "../../api/types";
+import { ChannelRole, ChannelType, TeamRole, TeamVisibility, type DeletedChannel, type Person, type ChannelModeration, type PrivateChannelMember, type PrivateChannelSummary, type PublicTeam, type Team, type TeamJoinRequest, type TeamMember, type TeamSettings, type TeamTag } from "../../api/types";
 import { PeoplePicker } from "../chat/ChatPeople";
 import "../chat/ChatWorkspace.css";
 
@@ -146,6 +146,60 @@ export function ChannelPanel({ title, initial, onSave, onClose, allowStandard = 
   </Panel>;
 }
 
+/** A tag's name and people, for adding or changing it. */
+function TagEditor({ initial, members, onSave, onCancel }: {
+  initial?: TeamTag;
+  members: TeamMember[];
+  onSave: (name: string, userIds: string[]) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const { t } = useTranslation();
+  const { error, busy, run } = useAction();
+  const [name, setName] = useState(initial?.name ?? "");
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set(initial?.members.map((member) => member.userId) ?? []));
+  return <fieldset className="bc-team-choice"><legend>{t(initial ? "teams.editTag" : "teams.newTag")}</legend>
+    <input aria-label={t("teams.tagName")} placeholder={t("teams.tagName")} value={name} maxLength={50} onChange={(event) => setName(event.target.value)} />
+    {members.map((member) => <label key={member.userId}><input type="checkbox" checked={chosen.has(member.userId)}
+      onChange={(event) => setChosen((current) => { const next = new Set(current); if (event.target.checked) next.add(member.userId); else next.delete(member.userId); return next; })} />{member.displayName}</label>)}
+    {error && <p className="bc-composer-error" role="alert">{error}</p>}
+    <div className="bc-team-danger">
+      <button type="button" className="bc-people-primary" disabled={busy || !name.trim() || chosen.size === 0} onClick={() => void run(() => onSave(name.trim(), [...chosen]))}>{t("teams.save")}</button>
+      <button type="button" className="bc-chat-action" onClick={onCancel}>{t("posts.cancel")}</button>
+    </div>
+  </fieldset>;
+}
+
+/** The tags of a team: who has which, and adding, changing or deleting them when allowed. */
+export function TagsSection({ tags, members, canManage, onCreate, onUpdate, onDelete }: {
+  tags: TeamTag[];
+  members: TeamMember[];
+  canManage: boolean;
+  onCreate: (name: string, userIds: string[]) => Promise<void>;
+  onUpdate: (tagId: string, name: string, userIds: string[]) => Promise<void>;
+  onDelete: (tagId: string) => Promise<void>;
+}) {
+  const { t } = useTranslation();
+  const { error, busy, run } = useAction();
+  const [editing, setEditing] = useState<string | "new" | null>(null);
+  return <>
+    <h3>{t("teams.tags")}</h3>
+    {tags.length === 0 && <p className="bc-teams-status">{t("teams.noTags")}</p>}
+    <ul className="bc-people-members">{tags.map((tag) => <li key={tag.id} className="bc-team-member">
+      {editing === tag.id ? <TagEditor initial={tag} members={members} onCancel={() => setEditing(null)}
+        onSave={async (name, userIds) => { await onUpdate(tag.id, name, userIds); setEditing(null); }} /> : <>
+        <span><strong>@{tag.name}</strong> <small>{tag.members.map((member) => member.displayName).join(", ") || t("teams.tagEmpty")}</small></span>
+        {canManage && <>
+          <button type="button" className="bc-chat-action" aria-label={t("teams.editTagNamed", { name: tag.name })} onClick={() => setEditing(tag.id)}>{t("posts.edit")}</button>
+          <button type="button" className="bc-chat-action" disabled={busy} aria-label={t("teams.deleteTag", { name: tag.name })} onClick={() => void run(() => onDelete(tag.id))}>{t("posts.delete")}</button>
+        </>}
+      </>}
+    </li>)}</ul>
+    {canManage && (editing === "new" ? <TagEditor members={members} onCancel={() => setEditing(null)} onSave={async (name, userIds) => { await onCreate(name, userIds); setEditing(null); }} />
+      : <button type="button" className="bc-chat-action" onClick={() => setEditing("new")}>{t("teams.newTag")}</button>)}
+    {error && <p className="bc-composer-error" role="alert">{error}</p>}
+  </>;
+}
+
 /** Moderation of a standard channel, for team owners: on or off, who starts posts, whether others reply, moderators. */
 export function ModerationPanel({ channelName, moderation, teamMembers, onSave, onClose }: {
   channelName: string;
@@ -217,7 +271,7 @@ export function ChannelMembersPanel({ channelName, members, teamMembers, current
 }
 
 /** Team management: name and description, member permissions, members and roles, deleted channels, leaving. */
-export function TeamManagePanel({ team, members, currentUserId, deleted, search, onRename, onSettings, onAdd, onRole, onRemove, onRestore, onLeave, onArchive, onDelete, onCode, requests = [], onRequest, onAnswer, privateChannels = [], onDeletePrivate, onClose }: {
+export function TeamManagePanel({ team, members, currentUserId, deleted, search, onRename, onSettings, onAdd, onRole, onRemove, onRestore, onLeave, onArchive, onDelete, onCode, requests = [], onRequest, onAnswer, privateChannels = [], onDeletePrivate, tagsSection, onClose }: {
   team: Team;
   members: TeamMember[];
   currentUserId: string | null;
@@ -238,6 +292,8 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
   requests?: TeamJoinRequest[];
   /** A member asks the owners to add people. */
   onRequest?: (userIds: string[]) => Promise<void>;
+  /** The team's tags; shown when given. */
+  tagsSection?: ReactNode;
   /** Team owners: every private channel of the team, and deleting one they are not in. */
   privateChannels?: PrivateChannelSummary[];
   onDeletePrivate?: (channelId: string) => Promise<void>;
@@ -267,6 +323,8 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
         onChange={(event) => void run(() => onSettings({ ...team.settings, membersCanDeleteRestoreChannels: event.target.checked }))} />{t("teams.membersCanDelete")}</label>
       <label className="bc-team-toggle"><input type="checkbox" checked={team.settings.membersCanCreatePrivateChannels} disabled={busy}
         onChange={(event) => void run(() => onSettings({ ...team.settings, membersCanCreatePrivateChannels: event.target.checked }))} />{t("teams.membersCanCreatePrivate")}</label>
+      <label className="bc-team-toggle"><input type="checkbox" checked={team.settings.membersCanManageTags} disabled={busy}
+        onChange={(event) => void run(() => onSettings({ ...team.settings, membersCanManageTags: event.target.checked }))} />{t("teams.membersCanManageTags")}</label>
     </>}
     {editable && onCode && <>
       <h3>{t("teams.code")}</h3>
@@ -306,6 +364,7 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
       <PeoplePicker search={search} chosen={people} onChange={setPeople} exclude={members.map((member) => member.userId)} />
       <button type="button" className="bc-people-primary" disabled={busy || people.length === 0} onClick={() => void run(async () => { await onAdd(people.map((person) => person.userId)); setPeople([]); })}>{t("teams.addMembers")}</button>
     </>}
+    {tagsSection}
     {owner && privateChannels.length > 0 && <>
       <h3>{t("teams.privateChannels")}</h3>
       <ul className="bc-people-members">{privateChannels.map((channel) => <li key={channel.id} className="bc-team-member">

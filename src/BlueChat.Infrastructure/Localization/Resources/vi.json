@@ -105,5 +105,12 @@
   "error.channel_replies_moderated": "Chỉ người điều tiết được trả lời trong kênh này.",
   "error.channel_moderation_unavailable": "Điều tiết chỉ dùng cho kênh chuẩn, trừ kênh đầu tiên.",
   "error.announcement_invalid": "Thông báo cần dòng tiêu đề và một trong các màu có sẵn.",
-  "error.crosspost_channels_invalid": "Chọn từ 2 đến 20 kênh khác nhau."
+  "error.crosspost_channels_invalid": "Chọn từ 2 đến 20 kênh khác nhau.",
+  "error.tag_name_invalid": "Tên nhãn dài 1–50 ký tự, không có @.",
+  "error.tag_members_invalid": "Một nhãn có từ 1 đến 200 người.",
+  "error.tag_name_taken": "Nhóm đã có nhãn tên này.",
+  "error.tag_members_not_in_team": "Chỉ thành viên nhóm mới mang được nhãn của nhóm.",
+  "error.tags_per_person_full": "Có người đã mang 25 nhãn trong nhóm này.",
+  "error.team_tags_full": "Một nhóm có tối đa 200 nhãn.",
+  "error.tag_not_found": "Nhãn này không còn."
 }

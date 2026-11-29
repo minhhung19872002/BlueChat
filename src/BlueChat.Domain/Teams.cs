@@ -129,3 +129,21 @@ public sealed class ChannelMember : Entity
 
     public ChannelMemberRole Role { get; set; } = ChannelMemberRole.Member;
 }
+
+/// <summary>team.tags: a named group of team members to @mention together (T-065).</summary>
+public sealed class TeamTag : Entity
+{
+    public Guid TeamId { get; set; }
+
+    public required string Name { get; set; }
+}
+
+/// <summary>team.tag_members: a team member assigned a tag.</summary>
+public sealed class TeamTagMember : Entity
+{
+    public Guid TagId { get; set; }
+
+    public Guid TeamId { get; set; }
+
+    public Guid UserId { get; set; }
+}

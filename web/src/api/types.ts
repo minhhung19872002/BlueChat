@@ -284,6 +284,14 @@ export interface TeamSettings {
   membersCanCreateUpdateChannels: boolean;
   membersCanDeleteRestoreChannels: boolean;
   membersCanCreatePrivateChannels: boolean;
+  membersCanManageTags: boolean;
+}
+
+/** A named group of team members to @mention together. */
+export interface TeamTag {
+  id: string;
+  name: string;
+  members: TeamMember[];
 }
 
 export interface Team {

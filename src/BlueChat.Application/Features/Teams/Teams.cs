@@ -44,6 +44,11 @@ public sealed record TeamSettings
     /// create them" (learn.microsoft.com/en-us/microsoftteams/private-channels, updated 2026-10-07, read 2026-11-29).</summary>
     public bool MembersCanCreatePrivateChannels { get; init; } = true;
 
+    /// <summary>Microsoft Learn: "Team owners and team members (if they have permissions) can manually create and assign tags";
+    /// the default "is set to both team owners and members" (learn.microsoft.com/en-us/microsoftteams/manage-tags, updated
+    /// 2026-10-07, read 2026-11-29).</summary>
+    public bool MembersCanManageTags { get; init; } = true;
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public static TeamSettings Parse(string json) =>
@@ -78,7 +83,7 @@ public sealed record CreateTeam(string Name, string? Description, TeamVisibility
 public sealed record UpdateTeam(Guid TeamId, string Name, string? Description) : IRequest<TeamDto>;
 
 public sealed record UpdateTeamSettings(Guid TeamId, bool MembersCanCreateUpdateChannels, bool MembersCanDeleteRestoreChannels,
-    bool? MembersCanCreatePrivateChannels = null) : IRequest<TeamDto>;
+    bool? MembersCanCreatePrivateChannels = null, bool? MembersCanManageTags = null) : IRequest<TeamDto>;
 
 public sealed record GetTeamMembers(Guid TeamId) : IRequest<IReadOnlyList<TeamMemberDto>>;
 
@@ -465,6 +470,7 @@ public sealed class UpdateTeamSettingsHandler(BlueChatDbContext db, TeamAccess a
             MembersCanCreateUpdateChannels = request.MembersCanCreateUpdateChannels,
             MembersCanDeleteRestoreChannels = request.MembersCanDeleteRestoreChannels,
             MembersCanCreatePrivateChannels = request.MembersCanCreatePrivateChannels ?? TeamSettings.Parse(team.Settings).MembersCanCreatePrivateChannels,
+            MembersCanManageTags = request.MembersCanManageTags ?? TeamSettings.Parse(team.Settings).MembersCanManageTags,
         }).Serialize();
         await db.SaveChangesAsync(ct);
         await access.PublishAsync(team.Id, null, ct);
@@ -567,6 +573,7 @@ public sealed class RemoveTeamMemberHandler(BlueChatDbContext db, ICurrentUser c
             ?? throw AppException.NotFound("team_member_not_found");
         target.DeletedAt = clock.GetUtcNow();
         await PrivateChannels.LeaveAllAsync(db, request.TeamId, request.UserId, target.DeletedAt.Value, ct);
+        await TeamTags.UntagAsync(db, request.TeamId, request.UserId, target.DeletedAt.Value, ct);
         await access.CloseChannelPostsAsync(request.TeamId, request.UserId, target.DeletedAt.Value, ct);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -591,6 +598,7 @@ public sealed class LeaveTeamHandler(BlueChatDbContext db, ICurrentUser currentU
 
         member.DeletedAt = clock.GetUtcNow();
         await PrivateChannels.LeaveAllAsync(db, request.TeamId, currentUser.UserId, member.DeletedAt.Value, ct);
+        await TeamTags.UntagAsync(db, request.TeamId, currentUser.UserId, member.DeletedAt.Value, ct);
         await access.CloseChannelPostsAsync(request.TeamId, currentUser.UserId, member.DeletedAt.Value, ct);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);

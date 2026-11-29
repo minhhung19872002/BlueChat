@@ -308,7 +308,16 @@
     "copyChannels": "Channels (names and descriptions)",
     "copySettings": "Settings",
     "copyMembers": "Members and owners",
-    "copyNote": "Posts and private channels are not copied."
+    "copyNote": "Posts and private channels are not copied.",
+    "tags": "Tags",
+    "noTags": "No tags yet.",
+    "newTag": "New tag",
+    "editTag": "Change tag",
+    "editTagNamed": "Change tag {name}",
+    "deleteTag": "Delete tag {name}",
+    "tagName": "Tag name",
+    "tagEmpty": "nobody yet",
+    "membersCanManageTags": "Manage tags"
   },
   "calendar": {
     "workspace": "YOUR WORKSPACE",

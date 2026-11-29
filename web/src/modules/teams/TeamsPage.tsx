@@ -10,7 +10,7 @@ import { ChannelPosts } from "./ChannelPosts";
 import { ChannelView } from "./ChannelView";
 import { FilesPanel } from "../chat/FilesPanel";
 import { uploadFile } from "../../api/tus";
-import { ChannelMembersPanel, ChannelPanel, CreateTeamPanel, JoinTeamPanel, ModerationPanel, TeamManagePanel } from "./TeamPanels";
+import { ChannelMembersPanel, ChannelPanel, CreateTeamPanel, JoinTeamPanel, ModerationPanel, TagsSection, TeamManagePanel } from "./TeamPanels";
 import { TeamsWorkspace, type ChannelAction, type ChannelSelection, type TeamAction, type TeamSummary } from "./TeamsWorkspace";
 
 const teamsKey = ["teams"] as const;
@@ -49,6 +49,7 @@ export default function TeamsPage() {
   const deleted = useQuery({ queryKey: ["teams", manageId ?? "none", "deleted"], queryFn: () => api.deletedChannels(manageId!), enabled: manageId !== null });
   const requests = useQuery({ queryKey: ["teams", manageId ?? "none", "requests"], queryFn: () => api.teamRequests(manageId!), enabled: manageId !== null });
   const manageOwner = manageId !== null && (teams.data ?? []).some((team) => team.id === manageId && team.myRole === TeamRole.Owner);
+  const teamTags = useQuery({ queryKey: ["teams", manageId ?? "none", "tags"], queryFn: () => api.teamTags(manageId!), enabled: manageId !== null });
   const privateChannels = useQuery({ queryKey: ["teams", manageId ?? "none", "private"], queryFn: () => api.privateChannels(manageId!), enabled: manageOwner });
   const peopleTeamId = panel && "teamId" in panel ? panel.teamId : null;
   const panelPeople = useQuery({ queryKey: ["teams", peopleTeamId ?? "none", "members"], queryFn: () => api.teamMembers(peopleTeamId!), enabled: peopleTeamId !== null && panel?.kind !== "manage" });
@@ -204,6 +205,11 @@ export default function TeamsPage() {
         onCode={async (generate) => { await api.setTeamCode(team.id, generate); await refresh(); }}
         requests={requests.data ?? []}
         privateChannels={privateChannels.data ?? []}
+        tagsSection={<TagsSection tags={teamTags.data ?? []} members={members.data ?? []}
+          canManage={!team.archived && (team.myRole === TeamRole.Owner || (team.myRole === TeamRole.Member && team.settings.membersCanManageTags))}
+          onCreate={async (name, userIds) => { await api.createTeamTag(team.id, name, userIds); await reloadManaged(team.id); }}
+          onUpdate={async (tagId, name, userIds) => { await api.updateTeamTag(team.id, tagId, name, userIds); await reloadManaged(team.id); }}
+          onDelete={async (tagId) => { await api.deleteTeamTag(team.id, tagId); await reloadManaged(team.id); }} />}
         onDeletePrivate={async (channelId) => { await api.deleteChannel(team.id, channelId); await reloadManaged(team.id); }}
         onRequest={async (userIds) => { await api.requestTeamMembers(team.id, userIds); await reloadManaged(team.id); }}
         onAnswer={async (userId, accept) => { await api.answerTeamRequest(team.id, userId, accept); await reloadManaged(team.id); }}

@@ -398,6 +398,38 @@ public sealed class TeamsTests(StackFixture stack)
         await ExpectAsync(await ben.Client.GetAsync($"/api/v1/teams/{bare.GetProperty("id").GetGuid()}"), HttpStatusCode.NotFound, "team_not_found");
     }
 
+    [Fact]
+    public async Task Tags_group_team_members_and_follow_the_team_settings_and_limits()
+    {
+        var (ann, others) = await PeopleAsync("Ann", "Ben", "Cat", "Out");
+        var (ben, cat, outsider) = (others[0], others[1], others[2]);
+        var id = (await CreateTeamAsync(ann, "Có nhãn", "Chung", ben.Id)).GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{id}/members", new { userIds = new[] { cat.Id } }));
+
+        // Members manage tags by default.
+        var tag = await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"/api/v1/teams/{id}/tags", new { name = "Trực ca", userIds = new[] { ben.Id, cat.Id } }));
+        tag.GetProperty("members").GetArrayLength().Should().Be(2);
+        var tagId = tag.GetProperty("id").GetGuid();
+        await ExpectAsync(await ben.Client.PostAsJsonAsync($"/api/v1/teams/{id}/tags", new { name = "TRỰC CA", userIds = new[] { ben.Id } }), HttpStatusCode.Conflict, "tag_name_taken");
+        await ExpectAsync(await ben.Client.PostAsJsonAsync($"/api/v1/teams/{id}/tags", new { name = "Ngoài", userIds = new[] { outsider.Id } }), HttpStatusCode.BadRequest, "tag_members_not_in_team");
+        await ExpectAsync(await ben.Client.PostAsJsonAsync($"/api/v1/teams/{id}/tags", new { name = "@lạ", userIds = new[] { ben.Id } }), HttpStatusCode.BadRequest, null);
+
+        (await StackFixture.DataAsync(await cat.Client.PutAsJsonAsync($"/api/v1/teams/{id}/tags/{tagId}", new { name = "Trực đêm", userIds = new[] { cat.Id } })))
+            .GetProperty("members").EnumerateArray().Select(member => member.GetProperty("userId").GetGuid()).Should().Equal(cat.Id);
+
+        // Leaving the team drops someone from its tags.
+        await StackFixture.DataAsync(await cat.Client.PostAsync($"/api/v1/teams/{id}/leave", null));
+        (await StackFixture.DataAsync(await ann.Client.GetAsync($"/api/v1/teams/{id}/tags"))).EnumerateArray().Single().GetProperty("members").GetArrayLength().Should().Be(0);
+
+        // Owners can keep tags to themselves; nobody else sees the team's tags.
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/teams/{id}/settings",
+            new { membersCanCreateUpdateChannels = true, membersCanDeleteRestoreChannels = true, membersCanManageTags = false }));
+        await ExpectAsync(await ben.Client.DeleteAsync($"/api/v1/teams/{id}/tags/{tagId}"), HttpStatusCode.Forbidden, "team_permission_denied");
+        await ExpectAsync(await outsider.Client.GetAsync($"/api/v1/teams/{id}/tags"), HttpStatusCode.NotFound, "team_not_found");
+        await StackFixture.DataAsync(await ann.Client.DeleteAsync($"/api/v1/teams/{id}/tags/{tagId}"));
+        (await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/teams/{id}/tags"))).GetArrayLength().Should().Be(0);
+    }
+
     private async Task<Person> PersonInAsync(TestUser user)
     {
         var client = stack.Client(stack.BlueId.Token(user));
