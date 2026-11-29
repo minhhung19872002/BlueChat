@@ -42,7 +42,9 @@ export default function ChatPage() {
   const drafts = useQuery({ queryKey: ["chat", "drafts"], queryFn: api.drafts, enabled: self.isSuccess });
   const chats = useQuery({ queryKey: chatsKey, queryFn: api.conversations, enabled: self.isSuccess });
   // Same prefix as chatsKey, so every list refresh also refreshes the hidden ones.
-  const hidden = useQuery({ queryKey: [...chatsKey, "hidden"], queryFn: async () => (await api.allConversations()).filter((chat) => chat.hidden), enabled: self.isSuccess });
+  const [listSearching, setListSearching] = useState(false);
+  const hidden = useQuery({ queryKey: [...chatsKey, "hidden"], queryFn: async () => (await api.allConversations()).filter((chat) => chat.hidden),
+    enabled: self.isSuccess && listSearching });
   const sections = useQuery({ queryKey: ["chat", "sections"], queryFn: api.sections, enabled: self.isSuccess });
   const members = useQuery({ queryKey: ["chat", selectedId ?? "none", "members"], queryFn: () => api.members(selectedId!), enabled: selectedId !== null });
   const sharedFiles = useQuery({
@@ -399,7 +401,7 @@ export default function ChatPage() {
   }, [selectedId]);
 
   return <ChatWorkspace conversations={conversations} selectedId={selectedId} messages={messageViews} onSelect={setSelectedId}
-    onSend={send} onTyping={notifyTyping} onEdit={edit} onDelete={remove} onRestore={restore} onReact={react} onListAction={listAction} onMovePinned={movePinned} hiddenChats={hiddenChats} onUnhide={unhide}
+    onSend={send} onTyping={notifyTyping} onEdit={edit} onDelete={remove} onRestore={restore} onReact={react} onListAction={listAction} onMovePinned={movePinned} hiddenChats={hiddenChats} onUnhide={unhide} onListSearching={setListSearching}
     onReply={setReplyingTo} onPin={(id) => pin(id)} onUnpin={() => pin(null)} onSave={saveMessage} onForward={forward}
     pinnedMessage={pinnedView} replyingTo={replyMessage ? { author: person(replyMessage.senderId), text: replyMessage.bodyText } : null}
     onCancelReply={() => setReplyingTo(null)} draft={draft ? { html: draft.html ?? escapeDraft(draft.text), importance: draft.importance } : null} draftsReady={!drafts.isLoading} mentionItems={mentionItems} onDraftChange={saveDraft} draftClearedSignal={draftClearedSignal} urgentAlert={urgentAlert}

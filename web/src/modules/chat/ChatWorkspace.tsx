@@ -59,6 +59,8 @@ interface ChatWorkspaceProps extends MessageActions {
   /** The user's hidden chats; searching the list finds them and offers to unhide (Microsoft: unhide from search). */
   hiddenChats?: { id: string; title: string }[];
   onUnhide?: (id: string) => void | Promise<void>;
+  /** Whether the list search box has text, so hidden chats are only loaded while someone searches. */
+  onListSearching?: (searching: boolean) => void;
   /** Moves a pinned chat one place up (-1) or down (1) among the pins. */
   onMovePinned?: (id: string, direction: -1 | 1) => void | Promise<void>;
   /** The message pinned for everyone in the selected chat. */
@@ -130,9 +132,11 @@ interface ChatWorkspaceProps extends MessageActions {
 }
 
 /** Presentation and interaction only: callers supply conversations, messages and delivery. */
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, onMovePinned, hiddenChats = [], onUnhide, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, uploadProgress, onReadBy, onShowFiles, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, uploadProgress, onReadBy, onShowFiles, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
+  const searching = filter.trim().length > 0;
+  useEffect(() => onListSearching?.(searching), [onListSearching, searching]);
   const [listFilter, setListFilter] = useState<ListFilter>("all");
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [mobileThread, setMobileThread] = useState(Boolean(selectedId));
