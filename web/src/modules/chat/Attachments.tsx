@@ -9,8 +9,29 @@ interface AttachmentView { fileId: string; name: string; size: number; contentTy
  * user's token and handed to the page as object URLs, released when the message leaves the screen. */
 export function AttachmentList({ attachments }: { attachments: AttachmentView[] }) {
   return <ul className="bc-attachments">{attachments.map((attachment) => <li key={attachment.fileId}>
-    {attachment.inline && attachment.contentType.startsWith("image/") ? <InlineImage attachment={attachment} /> : <FileChip attachment={attachment} />}
+    {!attachment.inline ? <FileChip attachment={attachment} />
+      : attachment.contentType.startsWith("image/") ? <InlineImage attachment={attachment} />
+      : attachment.contentType.startsWith("video/") || attachment.contentType.startsWith("audio/") ? <InlineMedia attachment={attachment} />
+      : <FileChip attachment={attachment} openable />}
   </li>)}</ul>;
+}
+
+/** Video and audio load only when the user asks to play them, so a chat with large clips stays light. */
+function InlineMedia({ attachment }: { attachment: AttachmentView }) {
+  const { t } = useTranslation();
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+  if (failed) return <FileChip attachment={attachment} />;
+  if (!url) {
+    return <span className="bc-attachment-file"><FileOutlined aria-hidden="true" /> <span>{attachment.name}</span>
+      <button type="button" className="bc-chat-action" onClick={() => void fileObjectUrl(attachment.fileId).then(setUrl).catch(() => setFailed(true))}>
+        {t("files.play", { name: attachment.name })}</button></span>;
+  }
+
+  return attachment.contentType.startsWith("video/")
+    ? <video className="bc-attachment-image" src={url} controls aria-label={attachment.name} />
+    : <audio src={url} controls aria-label={attachment.name} />;
 }
 
 function InlineImage({ attachment }: { attachment: AttachmentView }) {
@@ -30,7 +51,8 @@ function InlineImage({ attachment }: { attachment: AttachmentView }) {
   return url ? <img className="bc-attachment-image" src={url} alt={attachment.name} /> : <span className="bc-chat-status">{t("app.loading")}</span>;
 }
 
-function FileChip({ attachment }: { attachment: AttachmentView }) {
+/** `openable` files (PDF) open in the browser's own viewer in a new tab; the rest download. */
+function FileChip({ attachment, openable = false }: { attachment: AttachmentView; openable?: boolean }) {
   const { t, i18n } = useTranslation();
   const [error, setError] = useState(false);
   const size = new Intl.NumberFormat(i18n.language, { style: "unit", unit: attachment.size >= 1_048_576 ? "megabyte" : "kilobyte", maximumFractionDigits: 1 })
@@ -48,8 +70,23 @@ function FileChip({ attachment }: { attachment: AttachmentView }) {
       setError(true);
     }
   };
+  const open = async () => {
+    setError(false);
+    // Opened before the fetch so a popup blocker sees the click; filled once the bytes are here.
+    const tab = window.open("", "_blank");
+    if (tab) tab.opener = null;
+    try {
+      const url = await fileObjectUrl(attachment.fileId);
+      if (tab) tab.location.href = url; else window.open(url, "_blank");
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch {
+      tab?.close();
+      setError(true);
+    }
+  };
   return <span className="bc-attachment-file">
     <FileOutlined aria-hidden="true" /> <span>{attachment.name}</span> <span className="bc-attachment-size">{size}</span>
+    {openable && <button type="button" className="bc-chat-action" onClick={() => void open()}>{t("files.openFile", { name: attachment.name })}</button>}
     <button type="button" className="bc-chat-action" aria-label={t("files.download", { name: attachment.name })} onClick={() => void download()}><DownloadOutlined aria-hidden="true" /></button>
     {error && <span role="alert" className="bc-composer-error">{t("files.loadFailed")}</span>}
   </span>;

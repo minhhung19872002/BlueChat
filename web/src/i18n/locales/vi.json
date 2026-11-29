@@ -150,7 +150,8 @@
     "view": "Hiển thị",
     "all": "Tất cả tệp",
     "photos": "Ảnh",
-    "none": "Chưa có tệp nào được chia sẻ trong chat này."
+    "none": "Chưa có tệp nào được chia sẻ trong chat này.",
+    "play": "Phát {name}"
   },
   "activity": {
     "workspace": "KHÔNG GIAN CỦA BẠN",

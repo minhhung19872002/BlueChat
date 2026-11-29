@@ -122,6 +122,7 @@ Luồng đăng nhập OIDC end-to-end với BlueID thật không thuộc các k�
 | P2-73 | Client tus: tệp 8 MiB + 100 B, mạng rớt sau khi máy chủ nhận 10 byte của khúc 2; máy chủ từ chối 413 | POST, PATCH, PATCH (rớt), HEAD, PATCH từ offset 8 MiB + 10; dừng ngay với mã `file_too_large` | Vitest `tus.test.ts` | ✅ |
 | P2-74 | Tab Tệp: tệp chữ + PNG đã gửi, một tệp chưa gửi; lọc ảnh | Mới nhất trước, có người gửi; chỉ PNG; không có tệp chưa gửi | `FileUploadTests.The_files_tab…`, Vitest `FilesPanel.test.tsx` | ✅ |
 | P2-75 | Ảnh nhóm: tệp chữ, tệp của người khác, PNG của chính mình, bỏ ảnh, chat 1-1 | 400; 400; tin hệ thống, mọi người tải được, `imageVersion` đổi; 404 sau khi bỏ; 400 | `FileUploadTests.A_group_chat_image…` | ✅ |
+| P2-76 | Đính kèm video, PDF, tệp không an toàn | Video chỉ tải khi bấm phát rồi hiện trình phát; PDF có nút mở và tải; tệp không an toàn chỉ tải xuống | Vitest `Attachments.test.tsx` | ✅ |
 | P2-29 | Giao diện: trích dẫn, chuyển tiếp, ghim, lưu | Trả lời/ghim/lưu gọi đúng; menu chuyển tiếp không có chat hiện tại; thanh ghim và mục Đã lưu hiển thị, bỏ lưu đúng | Vitest `chatMessages.test.tsx` | ✅ |
 
 ## Phase 5 (thư viện media, làm trước Phase 1–4 theo đồng ý của chủ sản phẩm)

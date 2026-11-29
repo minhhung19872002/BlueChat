@@ -150,7 +150,8 @@
     "view": "Show",
     "all": "All files",
     "photos": "Photos",
-    "none": "No files have been shared in this chat."
+    "none": "No files have been shared in this chat.",
+    "play": "Play {name}"
   },
   "activity": {
     "workspace": "YOUR WORKSPACE",
