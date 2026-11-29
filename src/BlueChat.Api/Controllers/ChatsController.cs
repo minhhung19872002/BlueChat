@@ -66,6 +66,10 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
         ApiResponse.Ok(await mediator.Send(new AddConversationMembers(conversationId, request.UserIds, request.History,
             request.HistoryDays), ct));
 
+    [HttpGet("{conversationId:guid}/members")]
+    public async Task<ApiResponse<IReadOnlyList<ConversationMemberDto>>> Members(Guid conversationId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetConversationMembers(conversationId), ct));
+
     [HttpDelete("{conversationId:guid}/members/{userId:guid}")]
     public async Task<ApiResponse<MessageDto>> RemoveMember(Guid conversationId, Guid userId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new RemoveConversationMember(conversationId, userId), ct));
@@ -132,7 +136,7 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
     [HttpPost("{conversationId:guid}/scheduled")]
     public async Task<ApiResponse<ScheduledMessageDto>> Schedule(Guid conversationId, ScheduleMessageRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new ScheduleMessage(conversationId, request.Text, request.SendAt, request.Importance,
-            request.ReplyToMessageId), ct));
+            request.ReplyToMessageId, request.Html), ct));
 
     [HttpGet("{conversationId:guid}/scheduled")]
     public async Task<ApiResponse<IReadOnlyList<ScheduledMessageDto>>> Scheduled(Guid conversationId, CancellationToken ct) =>
@@ -140,7 +144,7 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
 
     [HttpPut("scheduled/{id:guid}")]
     public async Task<ApiResponse<ScheduledMessageDto>> Reschedule(Guid id, UpdateScheduledRequest request, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new UpdateScheduledMessage(id, request.Text, request.SendAt), ct));
+        ApiResponse.Ok(await mediator.Send(new UpdateScheduledMessage(id, request.Text, request.SendAt, request.Html), ct));
 
     [HttpDelete("scheduled/{id:guid}")]
     public async Task<ApiResponse<object>> CancelScheduled(Guid id, CancellationToken ct)
@@ -155,7 +159,7 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
 
     [HttpPut("{conversationId:guid}/draft")]
     public async Task<ApiResponse<DraftDto?>> SaveDraft(Guid conversationId, SaveDraftRequest request, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new SaveDraft(conversationId, request.Text, request.ReplyToMessageId, request.Importance), ct));
+        ApiResponse.Ok(await mediator.Send(new SaveDraft(conversationId, request.Text, request.ReplyToMessageId, request.Importance, request.Html), ct));
 
     [HttpDelete("{conversationId:guid}/messages/{messageId:guid}")]
     public async Task<ApiResponse<MessageDto>> Delete(Guid conversationId, Guid messageId, CancellationToken ct) =>
@@ -215,12 +219,13 @@ public sealed record PinMessageRequest(Guid MessageId);
 /// <summary><c>Html</c>, when given, is the rich body and <c>Text</c> may be empty.</summary>
 public sealed record EditChatMessageRequest(string Text, MessageImportance? Importance = null, string? Html = null);
 
-public sealed record SaveDraftRequest(string Text, Guid? ReplyToMessageId = null, MessageImportance Importance = MessageImportance.Normal);
+public sealed record SaveDraftRequest(string Text, Guid? ReplyToMessageId = null, MessageImportance Importance = MessageImportance.Normal,
+    string? Html = null);
 
 public sealed record ScheduleMessageRequest(string Text, DateTimeOffset SendAt,
-    MessageImportance Importance = MessageImportance.Normal, Guid? ReplyToMessageId = null);
+    MessageImportance Importance = MessageImportance.Normal, Guid? ReplyToMessageId = null, string? Html = null);
 
-public sealed record UpdateScheduledRequest(string Text, DateTimeOffset SendAt);
+public sealed record UpdateScheduledRequest(string Text, DateTimeOffset SendAt, string? Html = null);
 
 public sealed record ReorderPinsRequest(IReadOnlyList<Guid> ConversationIds);
 

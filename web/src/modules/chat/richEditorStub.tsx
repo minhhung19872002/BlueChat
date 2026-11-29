@@ -1,0 +1,23 @@
+// Test-only stand-in for RichEditor. ProseMirror needs layout APIs that jsdom lacks, so component tests swap the editor
+// for a textarea with the same props and handle; the real editor is exercised in the browser (e2e/rich-editor.spec.ts).
+// Usage in a test file: vi.mock("./RichEditor", () => import("./richEditorStub"));
+import { forwardRef, useImperativeHandle, useState } from "react";
+import type { RichEditorHandle } from "./RichEditor";
+
+interface StubProps {
+  label: string;
+  initialHtml?: string;
+  onChange: (html: string, text: string) => void;
+  onSubmit?: () => void;
+}
+
+export const RichEditor = forwardRef<RichEditorHandle, StubProps>(function RichEditorStub({ label, initialHtml = "", onChange, onSubmit }, ref) {
+  const [value, setValue] = useState(initialHtml);
+  useImperativeHandle(ref, () => ({
+    insertText: (text) => setValue((current) => { onChange(current + text, current + text); return current + text; }),
+    clear: () => setValue(""),
+    focus: () => undefined,
+  }));
+  return <textarea aria-label={label} value={value} onChange={(event) => { setValue(event.target.value); onChange(event.target.value, event.target.value); }}
+    onKeyDown={(event) => { if (event.ctrlKey && event.key === "Enter") onSubmit?.(); }} />;
+});

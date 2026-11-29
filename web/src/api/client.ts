@@ -1,7 +1,7 @@
 import { accessToken, dropLocalSession } from "../auth/auth";
 import { config } from "../config";
 import i18n from "../i18n";
-import type { ChatMessage, Conversation, Me, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, ScheduledMessage, UserSettings } from "./types";
+import type { ChatMessage, Conversation, ConversationMember, Me, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, ScheduledMessage, UserSettings } from "./types";
 
 // All HTTP calls go through this module (spec §13): it adds the bearer token and the UI language, unwraps the
 // { success, data } envelope and turns RFC 7807 problems into ApiError with a stable code.
@@ -75,14 +75,15 @@ export const api = {
   selfConversation: () => request<Conversation>("POST", "/api/v1/chats/self"),
   messages: (conversationId: string) => request<MessagePage>("GET", `/api/v1/chats/${conversationId}/messages`),
   scheduled: (conversationId: string) => request<ScheduledMessage[]>("GET", `/api/v1/chats/${conversationId}/scheduled`),
-  schedule: (conversationId: string, text: string, sendAt: string, importance: number, replyToMessageId: string | null) =>
-    request<ScheduledMessage>("POST", `/api/v1/chats/${conversationId}/scheduled`, { text, sendAt, importance, replyToMessageId }),
+  schedule: (conversationId: string, text: string, sendAt: string, importance: number, replyToMessageId: string | null, html = "") =>
+    request<ScheduledMessage>("POST", `/api/v1/chats/${conversationId}/scheduled`, { text, sendAt, importance, replyToMessageId, html: html || null }),
   cancelScheduled: (id: string) => request<{ cancelled: boolean }>("DELETE", `/api/v1/chats/scheduled/${id}`),
   drafts: () => request<Draft[]>("GET", "/api/v1/chats/drafts"),
-  saveDraft: (conversationId: string, text: string, replyToMessageId: string | null, importance: number) =>
-    request<Draft | null>("PUT", `/api/v1/chats/${conversationId}/draft`, { text, replyToMessageId, importance }),
+  members: (conversationId: string) => request<ConversationMember[]>("GET", `/api/v1/chats/${conversationId}/members`),
+  saveDraft: (conversationId: string, text: string, replyToMessageId: string | null, importance: number, html = "") =>
+    request<Draft | null>("PUT", `/api/v1/chats/${conversationId}/draft`, { text, replyToMessageId, importance, html: html || null }),
   sendMessage: (conversationId: string, clientMessageId: string, text: string,
-    options: { replyToMessageId?: string; forward?: { conversationId: string; messageId: string }[]; importance?: number } = {}) =>
+    options: { replyToMessageId?: string; forward?: { conversationId: string; messageId: string }[]; importance?: number; html?: string } = {}) =>
     request<ChatMessage>("POST", `/api/v1/chats/${conversationId}/messages`, { clientMessageId, text, ...options }),
   receipts: (conversationId: string) => request<ReadReceipts>("GET", `/api/v1/chats/${conversationId}/receipts`),
   pinnedMessage: (conversationId: string) => request<PinnedMessage | null>("GET", `/api/v1/chats/${conversationId}/pinned-message`),
@@ -94,8 +95,8 @@ export const api = {
     request<{ saved: boolean }>(saved ? "PUT" : "DELETE", `/api/v1/chats/${conversationId}/messages/${messageId}/saved`),
   changes: (conversationId: string, after: number) =>
     request<MessageChanges>("GET", `/api/v1/chats/${conversationId}/changes?after=${after}`),
-  editMessage: (conversationId: string, messageId: string, text: string) =>
-    request<ChatMessage>("PUT", `/api/v1/chats/${conversationId}/messages/${messageId}`, { text }),
+  editMessage: (conversationId: string, messageId: string, text: string, html?: string) =>
+    request<ChatMessage>("PUT", `/api/v1/chats/${conversationId}/messages/${messageId}`, { text, html: html || null }),
   deleteMessage: (conversationId: string, messageId: string) =>
     request<ChatMessage>("DELETE", `/api/v1/chats/${conversationId}/messages/${messageId}`),
   restoreMessage: (conversationId: string, messageId: string) =>

@@ -270,7 +270,8 @@
     "scheduled": "Scheduled messages",
     "scheduledFor": "Sends {when}",
     "scheduledFailed": "Not sent",
-    "cancelScheduled": "Cancel"
+    "cancelScheduled": "Cancel",
+    "everyone": "Everyone"
   },
   "composer": {
     "label": "Compose message",
@@ -288,7 +289,32 @@
     "urgent": "Urgent",
     "sendLater": "Send later",
     "sendAt": "Send at",
-    "schedule": "Schedule"
+    "schedule": "Schedule",
+    "format": {
+      "label": "Formatting",
+      "toggle": "Format",
+      "bold": "Bold",
+      "italic": "Italic",
+      "underline": "Underline",
+      "strike": "Strikethrough",
+      "size": "Text size",
+      "small": "Small",
+      "normal": "Normal",
+      "large": "Large",
+      "color": "Text colour",
+      "heading": "Paragraph style",
+      "paragraph": "Paragraph",
+      "heading1": "Heading 1",
+      "heading2": "Heading 2",
+      "heading3": "Heading 3",
+      "bulletList": "Bulleted list",
+      "orderedList": "Numbered list",
+      "quote": "Quote",
+      "codeBlock": "Code block",
+      "table": "Insert table",
+      "link": "Link",
+      "linkPrompt": "Link address (https:// or mailto:)"
+    }
   },
   "languageName": {
     "en": "English",

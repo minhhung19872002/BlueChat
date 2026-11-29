@@ -62,6 +62,10 @@ Mọi gói NuGet/npm và image chạy thật phải có trong bảng này trư�
 | i18next, react-i18next, i18next-icu | 27.2.4 / 18.0.3 / 2.7.1 | MIT | Đa ngôn ngữ |
 | intl-messageformat | 12.2.1 | BSD-3-Clause | Định dạng ICU cho i18next-icu |
 | @microsoft/signalr | 11.0.0 | MIT | Kết nối Gateway |
+| @tiptap/core, @tiptap/react, @tiptap/pm, @tiptap/starter-kit, @tiptap/extension-mention, @tiptap/extension-text-style, @tiptap/extension-table, @tiptap/extension-code-block-lowlight, @tiptap/extension-placeholder, @tiptap/suggestion | 3.35.1 | MIT | Khung soạn tin (spec §1: TipTap lõi MIT) |
+| lowlight | 3.3.0 | MIT | Tô màu cú pháp khi soạn |
+| highlight.js | 11.12.0 | BSD-3-Clause | Tô màu cú pháp khi hiển thị |
+| dompurify | 3.5.0 | MPL-2.0 OR Apache-2.0 (dùng theo Apache-2.0) | Lọc HTML trong trình duyệt (spec §1) |
 | oidc-client-ts | 3.5.0 | Apache-2.0 | Đăng nhập OIDC với BlueID |
 | vite, @vitejs/plugin-react | 8.3.8 / 6.3.0 | MIT | Dựng (chỉ lúc build) |
 | typescript | 5.9.3 | Apache-2.0 | Biên dịch (chỉ lúc build) |

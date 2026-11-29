@@ -1,0 +1,23 @@
+.bc-rich { display: grid; gap: 0.35rem; }
+.bc-rich-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem; padding-block-end: 0.35rem; border-block-end: 1px solid var(--bc-border); }
+.bc-rich-tool { display: inline-grid; place-items: center; inline-size: 2rem; block-size: 2rem; border: 0; border-radius: 0.4rem; background: transparent; color: var(--bc-text); cursor: pointer; position: relative; }
+.bc-rich-tool[aria-pressed="true"] { background: var(--bc-selected); color: var(--bc-onSelected); }
+.bc-rich-tool:focus-visible, .bc-rich-select:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 1px; }
+.bc-rich-select { border: 1px solid var(--bc-border); border-radius: 0.4rem; background: var(--bc-surface); color: var(--bc-text); font: inherit; font-size: 0.8rem; padding: 0.2rem; }
+.bc-rich-color { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.bc-rich-content { min-block-size: 3rem; max-block-size: 40vh; overflow-y: auto; padding: 0.3rem; color: var(--bc-text); outline: none; overflow-wrap: anywhere; }
+.bc-rich-content p { margin: 0; }
+.bc-rich-content p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: inline-start; height: 0; color: var(--bc-textMuted); pointer-events: none; }
+.bc-rich-content pre, .bc-message-body pre { padding: 0.6rem 0.8rem; border-radius: 0.5rem; background: var(--bc-bg); overflow-x: auto; font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 0.85rem; }
+.bc-rich-content blockquote, .bc-message-body blockquote { margin: 0.3rem 0; padding-inline-start: 0.7rem; border-inline-start: 3px solid var(--bc-border); color: var(--bc-textMuted); }
+.bc-rich-content table, .bc-message-body table { border-collapse: collapse; margin: 0.3rem 0; }
+.bc-rich-content td, .bc-rich-content th, .bc-message-body td, .bc-message-body th { border: 1px solid var(--bc-border); padding: 0.25rem 0.5rem; }
+.bc-rich-content span[data-type="mention"], .bc-message-body span[data-type="mention"] { color: var(--bc-primary); font-weight: 700; }
+.bc-mention-list { position: absolute; z-index: 1000; list-style: none; margin: 0; padding: 0.25rem; min-inline-size: 12rem; background: var(--bc-surfaceRaised); color: var(--bc-text); border: 1px solid var(--bc-border); border-radius: 0.5rem; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
+.bc-mention-list li { padding: 0.35rem 0.5rem; border-radius: 0.35rem; cursor: pointer; }
+.bc-mention-list li[aria-selected="true"] { background: var(--bc-selected); color: var(--bc-onSelected); }
+/* Syntax colours, kept within the theme's own text colours for contrast in light, dark and high-contrast themes. */
+.hljs-keyword, .hljs-built_in, .hljs-type { color: var(--bc-primary); font-weight: 600; }
+.hljs-string, .hljs-attr { color: var(--bc-success, var(--bc-text)); }
+.hljs-comment { color: var(--bc-textMuted); font-style: italic; }
+.hljs-number, .hljs-literal { color: var(--bc-danger); }

@@ -35,12 +35,13 @@ export function ChatPreview({ messages, onMessage }: { messages: ChatMessageView
     }));
 
   return <ChatWorkspace conversations={conversations} selectedId="notes" messages={views} previewHint="Chỉ xem thử · Ctrl+Enter để gửi"
-    onSend={({ text, files }) => {
-      onMessage({ id: crypto.randomUUID(), author: "Bạn", text, files: files.map((file) => file.name), own: true,
+    mentionItems={[{ id: "everyone", label: "Mọi người" }, { id: "00000000-0000-7000-8000-000000000001", label: "Minh" }]}
+    onSend={({ text, html, files }) => {
+      onMessage({ id: crypto.randomUUID(), author: "Bạn", text, html: html || undefined, files: files.map((file) => file.name), own: true,
         quote: reply ? { author: reply.author, text: reply.text, deleted: false } : undefined });
       setReplyingTo(null);
     }}
-    onEdit={(id, text) => change(id, { text, edited: true })}
+    onEdit={(id, text, html) => change(id, { text, html, edited: true })}
     onDelete={(id) => change(id, { deleted: true })}
     onRestore={(id) => change(id, { deleted: false })}
     onReact={react}

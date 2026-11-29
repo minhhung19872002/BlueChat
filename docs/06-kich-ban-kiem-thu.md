@@ -95,6 +95,9 @@ Luồng đăng nhập OIDC end-to-end với BlueID thật không thuộc các k�
 | P2-46 | Bộ mẫu XSS 17 vector | Phân tích lại kết quả: chỉ thẻ cho phép, không thuộc tính on*, không javascript:/data:/url()/expression()/position | `MessageContentTests.No_xss_vector_survives` | ✅ |
 | P2-47 | Nhắc thành viên, người ngoài chat, mọi người, nhắc trùng | Ghi người trong chat và everyone, mỗi người một lần; người ngoài chỉ còn chữ | `MessageContentTests.Mentions…` | ✅ |
 | P2-48 | Gửi/sửa qua API bằng HTML có script và nhắc tên; HTML chỉ có script | Lưu HTML sạch, chữ "Hi @Bob", nhắc tên đúng; sửa tính lại; 400 | `RichMessageApiTests` | ✅ |
+| P2-49 | Danh sách thành viên có tên; người ngoài chat hỏi | Tên theo thứ tự; 404 | `ChatMembershipTests.Members_are_listed…` | ✅ |
+| P2-50 | DOMPurify phía trình duyệt: định dạng, nhắc tên, khối mã; vector đã lọt máy chủ | Giữ và tô màu; bỏ img/onerror/javascript:/script/onclick | Vitest `SafeHtml.test.tsx` | ✅ |
+| P2-51 | Editor thật: `**đậm**`, @Mi → chọn Minh, Ctrl+Enter; thanh định dạng → khối mã | Đậm và nhắc tên trong editor và trong tin đã gửi; khối mã hiển thị | Playwright `e2e/rich-editor.spec.ts` (Chromium) | ✅ |
 | P2-29 | Giao diện: trích dẫn, chuyển tiếp, ghim, lưu | Trả lời/ghim/lưu gọi đúng; menu chuyển tiếp không có chat hiện tại; thanh ghim và mục Đã lưu hiển thị, bỏ lưu đúng | Vitest `chatMessages.test.tsx` | ✅ |
 
 ## Phase 5 (thư viện media, làm trước Phase 1–4 theo đồng ý của chủ sản phẩm)

@@ -343,6 +343,12 @@ giới hạn thời gian.
 - **Nhắc tên**: `<span data-type="mention" data-id="…">`, id là user id hoặc `everyone`. Chỉ người **đang ở trong chat**
   được ghi vào `messages.mentions` (jsonb); nhắc người ngoài chat giữ lại chữ, bỏ đánh dấu. Sửa tin tính lại nhắc tên.
   Thông báo ưu tiên cho người được nhắc (kể cả chat đã tắt thông báo) thuộc Phase 4 (hoạt động).
+- **Web**: soạn bằng TipTap 3 (StarterKit có phím tắt kiểu Markdown: `**đậm**`, `*nghiêng*`, `#`, `-`, `1.`, `>`, ```` ``` ````),
+  khối mã lowlight, màu/cỡ chữ, bảng, liên kết (chỉ http/https/mailto), @gợi ý từ `GET /chats/{id}/members` (tên hiển
+  thị từ `users_cache`) và "Mọi người". Hiển thị qua DOMPurify với cùng danh sách cho phép rồi tô màu khối mã có ngôn ngữ
+  bằng highlight.js và lọc lại. Nút "Định dạng" mở thanh công cụ và khung soạn cao hơn (khung soạn mở rộng). Nháp và tin
+  hẹn giờ lưu cả HTML. Phép thử thành phần thay editor bằng textarea (ProseMirror cần API bố cục jsdom không có); editor
+  thật được kiểm bằng Playwright trên `preview.html`.
 - Phép thử: bộ mẫu XSS 17 vector (script, sự kiện on*, javascript:/data:, svg/math mXSS, noscript, form, object, base,
   meta, CSS url/expression/position) được kiểm bằng cách **phân tích lại** kết quả như trình duyệt, không so chuỗi.
 
@@ -390,5 +396,5 @@ rồi sửa `src/BlueChat.Infrastructure/Identity/BlueId.cs` (tên claim, audien
 | Phase 1 — giao diện web (`web/`) | Khung React đã dựng: i18n, RTL, thiết lập giao diện, PWA shell và bản xem trước cục bộ; Vitest 76/76 và Playwright smoke xác nhận không có đường đăng nhập khi BlueID chưa cấu hình. Luồng đăng nhập thực vẫn chờ BlueID. |
 | Phase 1 — Docker Compose (`deploy/`, `scripts/`) | Đã dựng và kiểm qua stack cô lập: PostgreSQL, Valkey, Garage, test issuer, API, Gateway, web và Caddy đều healthy; `/config.json` và `/health/ready` trả 200, negotiate Gateway không token trả 401. Test issuer chỉ dành cho CI/E2E trước khi BlueID có. |
 | Phase 1 — nghiệm thu "đăng nhập được" | Chờ BlueID |
-| Phase 2 — chat | Đang làm: chat với chính mình, 1-1, nhóm; thêm người có chia sẻ lịch sử, xoá người theo chính sách, rời chat, đổi tên, tin hệ thống (D2); đồng bộ theo sequence, gửi lặp idempotent, đã đọc, đang gõ. Sửa/xoá/khôi phục, cảm xúc, đồng bộ theo số thay đổi (D3). Ghim, ẩn, tắt thông báo, đánh dấu chưa đọc, lọc (D4). Trả lời trích dẫn, chuyển tiếp, ghim tin, lưu tin (D5); đã gửi/đã xem (D6); nháp, quan trọng, khẩn (D7); hẹn giờ gửi (D8); thân tin giàu định dạng và nhắc tên phía máy chủ (D9). Phép thử tích hợp 96/96, Vitest 90/90 |
+| Phase 2 — chat | Đang làm: chat với chính mình, 1-1, nhóm; thêm người có chia sẻ lịch sử, xoá người theo chính sách, rời chat, đổi tên, tin hệ thống (D2); đồng bộ theo sequence, gửi lặp idempotent, đã đọc, đang gõ. Sửa/xoá/khôi phục, cảm xúc, đồng bộ theo số thay đổi (D3). Ghim, ẩn, tắt thông báo, đánh dấu chưa đọc, lọc (D4). Trả lời trích dẫn, chuyển tiếp, ghim tin, lưu tin (D5); đã gửi/đã xem (D6); nháp, quan trọng, khẩn (D7); hẹn giờ gửi (D8); thân tin giàu định dạng và nhắc tên (D9). Phép thử tích hợp 97/97, Vitest 92/92, Playwright 3/3 |
 

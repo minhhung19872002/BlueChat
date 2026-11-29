@@ -1,0 +1,201 @@
+import { BoldOutlined, CodeOutlined, FontColorsOutlined, ItalicOutlined, LinkOutlined, OrderedListOutlined, StrikethroughOutlined, TableOutlined, UnderlineOutlined, UnorderedListOutlined } from "@ant-design/icons";
+import type { Editor } from "@tiptap/core";
+import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
+import Mention from "@tiptap/extension-mention";
+import { Placeholder } from "@tiptap/extension-placeholder";
+import { TableKit } from "@tiptap/extension-table";
+import { TextStyleKit } from "@tiptap/extension-text-style";
+import { EditorContent, useEditor } from "@tiptap/react";
+import StarterKit from "@tiptap/starter-kit";
+import type { SuggestionKeyDownProps, SuggestionProps } from "@tiptap/suggestion";
+import { common, createLowlight } from "lowlight";
+import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { useTranslation } from "react-i18next";
+import "./RichEditor.css";
+
+const lowlight = createLowlight(common);
+
+export interface MentionItem { id: string; label: string }
+
+export interface RichEditorHandle {
+  insertText: (text: string) => void;
+  clear: () => void;
+  focus: () => void;
+}
+
+interface RichEditorProps {
+  label: string;
+  placeholder?: string;
+  initialHtml?: string;
+  disabled?: boolean;
+  /** People who can be mentioned with @ (plus "everyone"). */
+  mentionItems?: MentionItem[];
+  /** Show the formatting toolbar ("expanded compose box"). */
+  showToolbar?: boolean;
+  onChange: (html: string, text: string) => void;
+  /** Ctrl/Cmd+Enter. */
+  onSubmit?: () => void;
+}
+
+/** TipTap editor (spec §1). Markdown-style shortcuts come from StarterKit's input rules: **bold**, *italic*, # heading,
+ * - list, 1. list, > quote, ``` code block. The server sanitises whatever this produces. */
+export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEditor(
+  { label, placeholder, initialHtml = "", disabled = false, mentionItems = [], showToolbar = false, onChange, onSubmit }, ref) {
+  const { t } = useTranslation();
+  const items = useRef(mentionItems);
+  items.current = mentionItems;
+  const submit = useRef(onSubmit);
+  submit.current = onSubmit;
+
+  const editor = useEditor({
+    extensions: [
+      StarterKit.configure({ codeBlock: false, link: { openOnClick: false, autolink: true, protocols: ["http", "https", "mailto"] } }),
+      CodeBlockLowlight.configure({ lowlight }),
+      TextStyleKit.configure({ fontFamily: false, lineHeight: false }),
+      TableKit.configure({ table: { resizable: false } }),
+      Placeholder.configure({ placeholder: placeholder ?? "" }),
+      Mention.configure({ suggestion: mentionSuggestion(() => items.current) }),
+    ],
+    content: initialHtml,
+    editable: !disabled,
+    editorProps: {
+      attributes: { "aria-label": label, role: "textbox", "aria-multiline": "true", class: "bc-rich-content" },
+      handleKeyDown: (_view, event) => {
+        if (!event.isComposing && (event.ctrlKey || event.metaKey) && event.key === "Enter") {
+          submit.current?.();
+          return true;
+        }
+
+        return false;
+      },
+    },
+    onUpdate: ({ editor: current }) => onChange(current.isEmpty ? "" : current.getHTML(), current.getText({ blockSeparator: "\n" })),
+  });
+
+  useEffect(() => { editor?.setEditable(!disabled); }, [disabled, editor]);
+
+  useImperativeHandle(ref, () => ({
+    insertText: (text) => { editor?.chain().focus().insertContent(text).run(); },
+    clear: () => { editor?.commands.clearContent(true); },
+    focus: () => { editor?.commands.focus(); },
+  }), [editor]);
+
+  return (
+    <div className="bc-rich">
+      {showToolbar && editor && <Toolbar editor={editor} t={t} />}
+      <EditorContent editor={editor} />
+    </div>
+  );
+});
+
+function Toolbar({ editor, t }: { editor: Editor; t: (key: string) => string }) {
+  const button = (key: string, icon: JSX.Element, active: boolean, run: () => void) => (
+    <button key={key} type="button" className="bc-rich-tool" aria-label={t(`composer.format.${key}`)} aria-pressed={active}
+      onMouseDown={(event) => event.preventDefault()} onClick={run}>{icon}</button>
+  );
+  const chain = () => editor.chain().focus();
+  return (
+    <div className="bc-rich-toolbar" role="toolbar" aria-label={t("composer.format.label")}>
+      {button("bold", <BoldOutlined />, editor.isActive("bold"), () => chain().toggleBold().run())}
+      {button("italic", <ItalicOutlined />, editor.isActive("italic"), () => chain().toggleItalic().run())}
+      {button("underline", <UnderlineOutlined />, editor.isActive("underline"), () => chain().toggleUnderline().run())}
+      {button("strike", <StrikethroughOutlined />, editor.isActive("strike"), () => chain().toggleStrike().run())}
+      <select className="bc-rich-select" aria-label={t("composer.format.size")} value={fontSizeOf(editor)}
+        onChange={(event) => { const size = event.target.value; if (size) chain().setFontSize(size).run(); else chain().unsetFontSize().run(); }}>
+        <option value="12px">{t("composer.format.small")}</option>
+        <option value="">{t("composer.format.normal")}</option>
+        <option value="20px">{t("composer.format.large")}</option>
+      </select>
+      <label className="bc-rich-tool" title={t("composer.format.color")}>
+        <FontColorsOutlined aria-hidden="true" />
+        <input type="color" aria-label={t("composer.format.color")} className="bc-rich-color" onChange={(event) => chain().setColor(event.target.value).run()} />
+      </label>
+      <select className="bc-rich-select" aria-label={t("composer.format.heading")} value={headingOf(editor)}
+        onChange={(event) => { const level = Number(event.target.value); if (level) chain().toggleHeading({ level: level as 1 | 2 | 3 }).run(); else chain().setParagraph().run(); }}>
+        <option value="0">{t("composer.format.paragraph")}</option>
+        <option value="1">{t("composer.format.heading1")}</option>
+        <option value="2">{t("composer.format.heading2")}</option>
+        <option value="3">{t("composer.format.heading3")}</option>
+      </select>
+      {button("bulletList", <UnorderedListOutlined />, editor.isActive("bulletList"), () => chain().toggleBulletList().run())}
+      {button("orderedList", <OrderedListOutlined />, editor.isActive("orderedList"), () => chain().toggleOrderedList().run())}
+      {button("quote", <span aria-hidden="true">❝</span>, editor.isActive("blockquote"), () => chain().toggleBlockquote().run())}
+      {button("codeBlock", <CodeOutlined />, editor.isActive("codeBlock"), () => chain().toggleCodeBlock().run())}
+      {button("table", <TableOutlined />, editor.isActive("table"), () => chain().insertTable({ rows: 2, cols: 2, withHeaderRow: true }).run())}
+      {button("link", <LinkOutlined />, editor.isActive("link"), () => {
+        const previous = editor.getAttributes("link").href as string | undefined;
+        const href = window.prompt(t("composer.format.linkPrompt"), previous ?? "https://");
+        if (href === null) return;
+        if (href === "") chain().extendMarkRange("link").unsetLink().run();
+        else if (/^(https?:|mailto:)/i.test(href)) chain().extendMarkRange("link").setLink({ href }).run();
+      })}
+    </div>
+  );
+}
+
+function fontSizeOf(editor: Editor): string {
+  const size = editor.getAttributes("textStyle").fontSize as string | undefined;
+  return size === "12px" || size === "20px" ? size : "";
+}
+
+function headingOf(editor: Editor): string {
+  for (const level of [1, 2, 3]) if (editor.isActive("heading", { level })) return String(level);
+  return "0";
+}
+
+/** A small list under the caret while typing @name; arrows choose, Enter or Tab inserts, Escape closes. */
+function mentionSuggestion(source: () => MentionItem[]) {
+  return {
+    items: ({ query }: { query: string }) => {
+      const q = query.toLocaleLowerCase();
+      return source().filter((item) => item.label.toLocaleLowerCase().includes(q)).slice(0, 8);
+    },
+    render: () => {
+      let list: HTMLUListElement | null = null;
+      let selected = 0;
+      let current: SuggestionProps<MentionItem> | null = null;
+      const draw = () => {
+        if (!list || !current) return;
+        list.replaceChildren(...current.items.map((item, index) => {
+          const option = document.createElement("li");
+          option.textContent = item.label;
+          option.setAttribute("role", "option");
+          option.setAttribute("aria-selected", String(index === selected));
+          option.addEventListener("mousedown", (event) => { event.preventDefault(); current?.command({ id: item.id, label: item.label }); });
+          return option;
+        }));
+        const rect = current.clientRect?.();
+        if (rect) {
+          list.style.left = `${rect.left + window.scrollX}px`;
+          list.style.top = `${rect.bottom + window.scrollY + 4}px`;
+        }
+        list.hidden = current.items.length === 0;
+      };
+      return {
+        onStart: (props: SuggestionProps<MentionItem>) => {
+          current = props;
+          selected = 0;
+          list = document.createElement("ul");
+          list.className = "bc-mention-list";
+          list.setAttribute("role", "listbox");
+          document.body.append(list);
+          draw();
+        },
+        onUpdate: (props: SuggestionProps<MentionItem>) => { current = props; selected = Math.min(selected, Math.max(0, props.items.length - 1)); draw(); },
+        onKeyDown: ({ event }: SuggestionKeyDownProps) => {
+          if (!current || current.items.length === 0) return false;
+          if (event.key === "ArrowDown") { selected = (selected + 1) % current.items.length; draw(); return true; }
+          if (event.key === "ArrowUp") { selected = (selected + current.items.length - 1) % current.items.length; draw(); return true; }
+          if (event.key === "Enter" || event.key === "Tab") {
+            const item = current.items[selected];
+            if (item) current.command({ id: item.id, label: item.label });
+            return true;
+          }
+          if (event.key === "Escape") { list?.remove(); list = null; return true; }
+          return false;
+        },
+        onExit: () => { list?.remove(); list = null; current = null; },
+      };
+    },
+  };
+}

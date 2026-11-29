@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChatComposer, type ComposedMessage } from "./ChatComposer";
 import { ChatMessageItem, type MessageActions } from "./ChatMessageItem";
+import type { MentionItem } from "./RichEditor";
 import "./ChatWorkspace.css";
 
 export interface ConversationSummary {
@@ -16,6 +17,8 @@ const FILTERS: ListFilter[] = ["all", "unread", "chats", "meetings", "muted"];
 export interface ReactionView { emoji: string; count: number; mine: boolean }
 export interface ChatMessageView {
   id: string; author: string; text: string; files: string[]; own: boolean;
+  /** Sanitised rich body; when absent the text is shown as is. */
+  html?: string;
   system?: boolean; edited?: boolean; deleted?: boolean; reactions?: ReactionView[];
   quote?: { author: string; text: string; deleted: boolean };
   importance?: "important" | "urgent";
@@ -44,9 +47,11 @@ interface ChatWorkspaceProps extends MessageActions {
   onToggleSaved?: () => void;
   onUnsave?: (conversationId: string, messageId: string) => void | Promise<void>;
   /** Saved draft of the selected chat; the composer opens with it once drafts have loaded. */
-  draft?: { text: string; importance: number } | null;
+  draft?: { html: string; importance: number } | null;
   draftsReady?: boolean;
-  onDraftChange?: (text: string, importance: number) => void;
+  onDraftChange?: (text: string, importance: number, html: string) => void;
+  /** People who can be mentioned with @ in the selected chat. */
+  mentionItems?: MentionItem[];
   /** The user's scheduled messages in the selected chat. */
   scheduled?: { id: string; text: string; when: string; failed: boolean }[];
   onSchedule?: (message: ComposedMessage, sendAt: Date) => void | Promise<void>;
@@ -61,7 +66,7 @@ interface ChatWorkspaceProps extends MessageActions {
 }
 
 /** Presentation and interaction only: callers supply conversations, messages and delivery. */
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, onToggleSaved, onUnsave, draft, draftsReady = true, onDraftChange, scheduled, onSchedule, onCancelScheduled, urgentAlert, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, onToggleSaved, onUnsave, draft, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, urgentAlert, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const [listFilter, setListFilter] = useState<ListFilter>("all");
@@ -75,7 +80,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   const readOnly = Boolean(selected?.readOnlyNotice);
   const forwardTargets = conversations.filter((conversation) => conversation.id !== selectedId && !conversation.readOnlyNotice)
     .map(({ id, title }) => ({ id, title }));
-  const actions: MessageActions = readOnly ? { onSave } : { onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardTargets };
+  const actions: MessageActions = readOnly ? { onSave } : { onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardTargets, mentionItems };
   const visible = conversations.filter((conversation) => conversation.title.toLocaleLowerCase(i18n.language).includes(query)
     && matches(conversation, listFilter));
   const pinned = visible.filter((conversation) => conversation.pinned);
@@ -154,7 +159,8 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           </ul>}
           {replyingTo && !readOnly && <div className="bc-chat-replying" role="status"><span>{t("chat.replyingTo", { author: replyingTo.author })}</span> <q>{replyingTo.text}</q>{onCancelReply && <button type="button" className="bc-chat-action" onClick={onCancelReply}>{t("chat.cancel")}</button>}</div>}
           {selected.readOnlyNotice ? <p className="bc-chat-readonly" role="status">{selected.readOnlyNotice}</p> : onSend && <ChatComposer key={`${selected.id}:${draftsReady}`} hint={previewHint} attachmentsEnabled={attachmentsEnabled} onSend={onSend} onTyping={onTyping}
-            initialText={draft?.text} initialImportance={draft?.importance} onDraftChange={onDraftChange} importanceEnabled={Boolean(onDraftChange)} onSchedule={onSchedule} />}
+            initialHtml={draft?.html} initialImportance={draft?.importance} onDraftChange={onDraftChange} importanceEnabled={Boolean(onDraftChange)} onSchedule={onSchedule}
+            mentionItems={mentionItems} />}
         </> : <div className="bc-chat-no-selection"><span className="bc-chat-intro-icon"><MessageOutlined aria-hidden="true" /></span><h2>{unavailable ? t("chat.unavailableTitle") : loading ? t("app.loading") : t("chat.selectTitle")}</h2><p>{unavailable ? t("chat.unavailable") : loading ? t("app.loading") : t("chat.selectBody")}</p></div>}
       </section>
     </div>

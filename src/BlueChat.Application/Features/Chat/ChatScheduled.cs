@@ -23,13 +23,13 @@ public sealed record ScheduledMessageDto(
     string? FailureCode);
 
 public sealed record ScheduleMessage(Guid ConversationId, string Text, DateTimeOffset SendAt, MessageImportance Importance,
-    Guid? ReplyToMessageId) : IRequest<ScheduledMessageDto>;
+    Guid? ReplyToMessageId, string? Html = null) : IRequest<ScheduledMessageDto>;
 
 /// <summary>The caller's scheduled messages in one chat that are pending or failed, by send time.</summary>
 public sealed record GetScheduledMessages(Guid ConversationId) : IRequest<IReadOnlyList<ScheduledMessageDto>>;
 
 /// <summary>Changes the text and/or time of a pending scheduled message ("Edit" / "Reschedule").</summary>
-public sealed record UpdateScheduledMessage(Guid Id, string Text, DateTimeOffset SendAt) : IRequest<ScheduledMessageDto>;
+public sealed record UpdateScheduledMessage(Guid Id, string Text, DateTimeOffset SendAt, string? Html = null) : IRequest<ScheduledMessageDto>;
 
 public sealed record CancelScheduledMessage(Guid Id) : IRequest;
 
@@ -39,6 +39,7 @@ public sealed class ScheduleMessageValidator : AbstractValidator<ScheduleMessage
     {
         RuleFor(request => request.ConversationId).NotEmpty();
         ScheduledRules.Text(this, request => request.Text);
+        RuleFor(request => request.Html).MaximumLength(MessageContent.MaxHtmlLength).WithErrorCode("message_invalid");
         RuleFor(request => request.SendAt).Must(at => at > clock.GetUtcNow()).WithErrorCode("send_at_invalid");
         RuleFor(request => request.Importance).IsInEnum().WithErrorCode("message_invalid");
     }
@@ -82,7 +83,7 @@ public sealed class ScheduleMessageHandler(BlueChatDbContext db, ICurrentUser cu
             ConversationId = request.ConversationId,
             SenderId = currentUser.UserId,
             SendAt = request.SendAt.ToUniversalTime(),
-            Draft = JsonSerializer.Serialize(new ScheduledDraft(request.Text, request.Importance, request.ReplyToMessageId), ScheduledDraft.Json),
+            Draft = JsonSerializer.Serialize(new ScheduledDraft(request.Text, request.Importance, request.ReplyToMessageId, request.Html), ScheduledDraft.Json),
         };
         db.ScheduledMessages.Add(row);
         await db.SaveChangesAsync(ct);
@@ -111,7 +112,7 @@ public sealed class UpdateScheduledMessageHandler(BlueChatDbContext db, ICurrent
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var row = await ScheduledRules.LockPendingAsync(db, currentUser, request.Id, ct);
         var draft = JsonSerializer.Deserialize<ScheduledDraft>(row.Draft, ScheduledDraft.Json)!;
-        row.Draft = JsonSerializer.Serialize(draft with { Text = request.Text }, ScheduledDraft.Json);
+        row.Draft = JsonSerializer.Serialize(draft with { Text = request.Text, Html = request.Html ?? draft.Html }, ScheduledDraft.Json);
         row.SendAt = request.SendAt.ToUniversalTime();
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);

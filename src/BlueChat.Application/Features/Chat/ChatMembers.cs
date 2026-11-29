@@ -276,3 +276,36 @@ internal static class GroupMembership
         member.HistoryToSequence = noticeSequence;
     }
 }
+
+/// <summary>A person in a chat as other members see them (names come from the BlueID user cache).</summary>
+public sealed record ConversationMemberDto(Guid UserId, string DisplayName, string? Email, ConversationMemberRole Role, bool IsGuest);
+
+/// <summary>The current members of a chat, for names, mention suggestions and the participant list. People who left
+/// see the members as they are now, like the rest of the chat they can still read.</summary>
+public sealed record GetConversationMembers(Guid ConversationId) : IRequest<IReadOnlyList<ConversationMemberDto>>;
+
+public sealed class GetConversationMembersValidator : AbstractValidator<GetConversationMembers>
+{
+    public GetConversationMembersValidator() => RuleFor(request => request.ConversationId).NotEmpty();
+}
+
+public sealed class GetConversationMembersHandler(BlueChatDbContext db, ICurrentUser currentUser)
+    : IRequestHandler<GetConversationMembers, IReadOnlyList<ConversationMemberDto>>
+{
+    public async Task<IReadOnlyList<ConversationMemberDto>> Handle(GetConversationMembers request, CancellationToken ct)
+    {
+        var isMember = await db.ConversationMembers.AnyAsync(member => member.ConversationId == request.ConversationId
+            && member.UserId == currentUser.UserId, ct);
+        if (!isMember)
+        {
+            throw AppException.NotFound("conversation_not_found");
+        }
+
+        return await (
+            from member in db.ConversationMembers
+            join user in db.Users on member.UserId equals user.Id
+            where member.ConversationId == request.ConversationId && member.LeftAt == null
+            orderby user.DisplayName, user.Id
+            select new ConversationMemberDto(user.Id, user.DisplayName, user.Email, member.Role, user.IsGuest)).ToListAsync(ct);
+    }
+}

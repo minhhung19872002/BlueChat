@@ -270,7 +270,8 @@
     "scheduled": "Tin nhắn hẹn giờ",
     "scheduledFor": "Gửi lúc {when}",
     "scheduledFailed": "Chưa gửi được",
-    "cancelScheduled": "Huỷ"
+    "cancelScheduled": "Huỷ",
+    "everyone": "Mọi người"
   },
   "composer": {
     "label": "Soạn tin nhắn",
@@ -288,7 +289,32 @@
     "urgent": "Khẩn",
     "sendLater": "Gửi sau",
     "sendAt": "Gửi lúc",
-    "schedule": "Hẹn giờ"
+    "schedule": "Hẹn giờ",
+    "format": {
+      "label": "Định dạng",
+      "toggle": "Định dạng",
+      "bold": "Đậm",
+      "italic": "Nghiêng",
+      "underline": "Gạch chân",
+      "strike": "Gạch ngang",
+      "size": "Cỡ chữ",
+      "small": "Nhỏ",
+      "normal": "Vừa",
+      "large": "Lớn",
+      "color": "Màu chữ",
+      "heading": "Kiểu đoạn",
+      "paragraph": "Đoạn văn",
+      "heading1": "Tiêu đề 1",
+      "heading2": "Tiêu đề 2",
+      "heading3": "Tiêu đề 3",
+      "bulletList": "Danh sách dấu chấm",
+      "orderedList": "Danh sách số",
+      "quote": "Trích dẫn",
+      "codeBlock": "Khối mã",
+      "table": "Chèn bảng",
+      "link": "Liên kết",
+      "linkPrompt": "Địa chỉ liên kết (https:// hoặc mailto:)"
+    }
   },
   "languageName": {
     "en": "English",

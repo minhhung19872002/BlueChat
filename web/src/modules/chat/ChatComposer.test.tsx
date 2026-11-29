@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatComposer } from "./ChatComposer";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock("./RichEditor", () => import("./richEditorStub"));
 afterEach(cleanup);
 
 describe("chat composer", () => {
@@ -17,7 +18,7 @@ describe("chat composer", () => {
     fireEvent.click(screen.getByRole("button", { name: "composer.send" }));
     await waitFor(() => expect(input.value).toBe(""));
     expect(send).toHaveBeenCalledTimes(2);
-    expect(send).toHaveBeenLastCalledWith({ text: "hello", files: [], importance: 0 });
+    expect(send).toHaveBeenLastCalledWith({ text: "hello", html: "hello", files: [], importance: 0 });
   });
 
   it("passes attached files to the caller and avoids duplicate sends while pending", async () => {
@@ -30,7 +31,7 @@ describe("chat composer", () => {
     fireEvent.click(button);
     fireEvent.submit(screen.getByRole("form"));
     expect(send).toHaveBeenCalledTimes(1);
-    expect(send).toHaveBeenCalledWith({ text: "", files: [file], importance: 0 });
+    expect(send).toHaveBeenCalledWith({ text: "", html: "", files: [file], importance: 0 });
     expect(button.disabled).toBe(true);
     finish();
     await waitFor(() => expect(screen.queryByText("notes.txt")).toBeNull());
@@ -48,7 +49,7 @@ describe("chat composer", () => {
     try {
       const send = vi.fn().mockResolvedValue(undefined);
       const onDraftChange = vi.fn();
-      render(<ChatComposer onSend={send} initialText="draft text" initialImportance={1} onDraftChange={onDraftChange} importanceEnabled />);
+      render(<ChatComposer onSend={send} initialHtml="draft text" initialImportance={1} onDraftChange={onDraftChange} importanceEnabled />);
       const input = screen.getByRole("textbox") as HTMLTextAreaElement;
       expect(input.value).toBe("draft text");
       expect((screen.getByRole("combobox", { name: "composer.importance" }) as HTMLSelectElement).value).toBe("1");
@@ -58,10 +59,10 @@ describe("chat composer", () => {
       expect(onDraftChange).not.toHaveBeenCalled();
       vi.advanceTimersByTime(1_000);
       expect(onDraftChange).toHaveBeenCalledOnce();
-      expect(onDraftChange).toHaveBeenCalledWith("draft text, more", 2);
+      expect(onDraftChange).toHaveBeenCalledWith("draft text, more", 2, "draft text, more");
 
       fireEvent.click(screen.getByRole("button", { name: "composer.send" }));
-      await vi.waitFor(() => expect(send).toHaveBeenCalledWith({ text: "draft text, more", files: [], importance: 2 }));
+      await vi.waitFor(() => expect(send).toHaveBeenCalledWith({ text: "draft text, more", html: "draft text, more", files: [], importance: 2 }));
     } finally {
       vi.useRealTimers();
     }
@@ -83,7 +84,7 @@ describe("chat composer", () => {
     fireEvent.change(when, { target: { value: local } });
     fireEvent.click(screen.getByRole("button", { name: "composer.schedule" }));
     await waitFor(() => expect(onSchedule).toHaveBeenCalledOnce());
-    expect(onSchedule.mock.calls[0]![0]).toEqual({ text: "tomorrow", files: [], importance: 0 });
+    expect(onSchedule.mock.calls[0]![0]).toEqual({ text: "tomorrow", html: "tomorrow", files: [], importance: 0 });
     expect(send).not.toHaveBeenCalled();
   });
 });

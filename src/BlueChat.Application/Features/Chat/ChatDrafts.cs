@@ -11,12 +11,14 @@ using Microsoft.EntityFrameworkCore;
 namespace BlueChat.Application.Features.Chat;
 
 /// <summary>The unsent message of the caller in one chat (T-029).</summary>
-public sealed record DraftDto(Guid ConversationId, string Text, Guid? ReplyToMessageId, MessageImportance Importance, DateTimeOffset UpdatedAt);
+public sealed record DraftDto(Guid ConversationId, string Text, Guid? ReplyToMessageId, MessageImportance Importance, DateTimeOffset UpdatedAt,
+    string? Html);
 
 public sealed record GetMyDrafts : IRequest<IReadOnlyList<DraftDto>>;
 
 /// <summary>Saves the draft; blank text removes it.</summary>
-public sealed record SaveDraft(Guid ConversationId, string Text, Guid? ReplyToMessageId, MessageImportance Importance) : IRequest<DraftDto?>;
+public sealed record SaveDraft(Guid ConversationId, string Text, Guid? ReplyToMessageId, MessageImportance Importance, string? Html = null)
+    : IRequest<DraftDto?>;
 
 public sealed class SaveDraftValidator : AbstractValidator<SaveDraft>
 {
@@ -25,6 +27,8 @@ public sealed class SaveDraftValidator : AbstractValidator<SaveDraft>
         RuleFor(request => request.ConversationId).NotEmpty();
         RuleFor(request => request.Text).NotNull().MaximumLength(20_000).Must(text => !text.Contains('\0')).WithErrorCode("message_invalid");
         RuleFor(request => request.Importance).IsInEnum().WithErrorCode("message_invalid");
+        // Kept as typed for the editor to reopen; it is sanitised only when it becomes a message.
+        RuleFor(request => request.Html).MaximumLength(BlueChat.Infrastructure.Chat.MessageContent.MaxHtmlLength).WithErrorCode("message_invalid");
     }
 }
 
@@ -75,7 +79,7 @@ public sealed class SaveDraftHandler(BlueChatDbContext db, ICurrentUser currentU
                 db.Drafts.Add(draft);
             }
 
-            draft.Body = JsonSerializer.Serialize(new Drafts.Body(request.Text, request.ReplyToMessageId, request.Importance), Drafts.Json);
+            draft.Body = JsonSerializer.Serialize(new Drafts.Body(request.Text, request.ReplyToMessageId, request.Importance, request.Html), Drafts.Json);
         }
 
         try
@@ -99,12 +103,12 @@ internal static class Drafts
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public sealed record Body(string Text, Guid? ReplyToMessageId, MessageImportance Importance);
+    public sealed record Body(string Text, Guid? ReplyToMessageId, MessageImportance Importance, string? Html = null);
 
     public static DraftDto ToDto(Draft draft)
     {
         var body = JsonSerializer.Deserialize<Body>(draft.Body, Json)!;
-        return new DraftDto(draft.ConversationId, body.Text, body.ReplyToMessageId, body.Importance, draft.UpdatedAt);
+        return new DraftDto(draft.ConversationId, body.Text, body.ReplyToMessageId, body.Importance, draft.UpdatedAt, body.Html);
     }
 
     /// <summary>Sending a message ends the sender's draft in that chat.</summary>

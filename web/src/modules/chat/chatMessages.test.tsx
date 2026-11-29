@@ -8,6 +8,7 @@ import { ChatWorkspace } from "./ChatWorkspace";
 vi.mock("../../api/client", () => ({ api: {} }));
 vi.mock("../../realtime/gateway", () => ({ onEvent: () => () => undefined }));
 vi.mock("../../store/session", () => ({ useSession: () => undefined }));
+vi.mock("./RichEditor", () => import("./richEditorStub"));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
 afterEach(cleanup);
 
@@ -15,7 +16,7 @@ const t = ((key: string, values?: Record<string, string>) => `${key} ${JSON.stri
 const base: ChatMessage = {
   id: "m1", conversationId: "c1", sequence: 3, changeSequence: 3, senderId: "me", clientMessageId: "x", kind: 0, bodyHtml: "",
   bodyText: "", importance: 0, event: null, reactions: [], sentAt: "2026-11-29T00:00:00Z", editedAt: null, isDeleted: false,
-  replyTo: null, forwarded: null,
+  replyTo: null, forwarded: null, mentions: [],
 };
 
 describe("chat messages", () => {
@@ -59,7 +60,7 @@ describe("chat messages", () => {
     fireEvent.click(screen.getByRole("button", { name: "chat.edit" }));
     fireEvent.change(screen.getByRole("textbox", { name: "chat.editLabel" }), { target: { value: "final" } });
     fireEvent.click(screen.getByRole("button", { name: "chat.save" }));
-    expect(onEdit).toHaveBeenCalledWith("own", "final");
+    expect(onEdit).toHaveBeenCalledWith("own", "final", "final");
 
     fireEvent.click(await screen.findByRole("button", { name: "chat.delete" }));
     expect(onDelete).toHaveBeenCalledWith("own");

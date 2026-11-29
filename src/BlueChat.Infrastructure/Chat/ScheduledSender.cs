@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging;
 namespace BlueChat.Infrastructure.Chat;
 
 /// <summary>Body of a scheduled message as stored in <c>chat.scheduled_messages.draft</c>.</summary>
-public sealed record ScheduledDraft(string Text, MessageImportance Importance, Guid? ReplyToMessageId)
+public sealed record ScheduledDraft(string Text, MessageImportance Importance, Guid? ReplyToMessageId, string? Html = null)
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 }
@@ -87,7 +87,7 @@ public sealed class ScheduledSender(BlueChatDbContext db, IServiceScopeFactory s
         try
         {
             var stored = await scope.ServiceProvider.GetRequiredService<IMessageStore>().StoreAsync(new StoreMessageRequest(
-                row.ConversationId, row.ClientMessageId, draft.Text, draft.Importance, draft.ReplyToMessageId), ct);
+                row.ConversationId, row.ClientMessageId, draft.Text, draft.Importance, draft.ReplyToMessageId, BodyHtml: draft.Html), ct);
             row.Status = ScheduledMessageStatus.Sent;
             row.SentMessageId = stored.Id;
             return null;

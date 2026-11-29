@@ -24,6 +24,7 @@ export default function ChatPage() {
   const self = useQuery({ queryKey: ["chat", "self"], queryFn: api.selfConversation, staleTime: Infinity });
   const drafts = useQuery({ queryKey: ["chat", "drafts"], queryFn: api.drafts, enabled: self.isSuccess });
   const chats = useQuery({ queryKey: chatsKey, queryFn: api.conversations, enabled: self.isSuccess });
+  const members = useQuery({ queryKey: ["chat", selectedId ?? "none", "members"], queryFn: () => api.members(selectedId!), enabled: selectedId !== null });
   const scheduled = useQuery({ queryKey: ["chat", selectedId ?? "none", "scheduled"], queryFn: () => api.scheduled(selectedId!), enabled: selectedId !== null });
   const receipts = useQuery({ queryKey: ["chat", selectedId ?? "none", "receipts"], queryFn: () => api.receipts(selectedId!), enabled: selectedId !== null });
   const pinned = useQuery({ queryKey: ["chat", selectedId ?? "none", "pinned"], queryFn: () => api.pinnedMessage(selectedId!), enabled: selectedId !== null });
@@ -40,14 +41,19 @@ export default function ChatPage() {
     unread: conversation.unreadCount > 0 || conversation.markedUnread,
     meeting: conversation.type === ConversationType.Meeting,
   })), [chats.data, self.data?.id, t]);
+  const names = useMemo(() => new Map((members.data ?? []).map((member) => [member.userId, member.displayName])), [members.data]);
   const seenUpTo = receipts.data?.available ? receipts.data.seenUpTo ?? 0 : null;
   const messageViews = useMemo<ChatMessageView[]>(() => (messages.data?.messages ?? [])
-    .map((message) => toMessageView(message, currentUserId, t, seenUpTo)), [currentUserId, messages.data?.messages, seenUpTo, t]);
+    .map((message) => toMessageView(message, currentUserId, t, seenUpTo, names)), [currentUserId, messages.data?.messages, names, seenUpTo, t]);
 
   const conversationTitleRef = useRef<(id: string) => string>(() => "");
   const titles = useMemo(() => new Map(conversations.map((conversation) => [conversation.id, conversation.title])), [conversations]);
   conversationTitleRef.current = (id: string) => titles.get(id) ?? t("chat.conversation");
-  const person = useCallback((userId: string) => userId === currentUserId ? t("chat.you") : userId, [currentUserId, t]);
+  const person = useCallback((userId: string) => userId === currentUserId ? t("chat.you") : names.get(userId) ?? userId, [currentUserId, names, t]);
+  const mentionItems = useMemo(() => [
+    { id: "everyone", label: t("chat.everyone") },
+    ...(members.data ?? []).filter((member) => member.userId !== currentUserId).map((member) => ({ id: member.userId, label: member.displayName })),
+  ], [currentUserId, members.data, t]);
   const replyMessage = messages.data?.messages.find((message) => message.id === replyingTo);
   const pinnedView = pinned.data ? { author: person(pinned.data.message.senderId), text: pinned.data.message.isDeleted ? t("chat.deleted") : pinned.data.message.bodyText } : null;
   const savedViews = useMemo(() => showSaved ? (saved.data ?? []).map((item) => ({
@@ -62,9 +68,9 @@ export default function ChatPage() {
   useEffect(() => setReplyingTo(null), [selectedId]);
   useEffect(() => setUrgentAlert((current) => current?.conversationId === selectedId ? null : current), [selectedId]);
   const draft = drafts.data?.find((item) => item.conversationId === selectedId) ?? null;
-  const saveDraft = useCallback((text: string, importance: number) => {
+  const saveDraft = useCallback((text: string, importance: number, html: string) => {
     if (!selectedId) return;
-    void api.saveDraft(selectedId, text, replyingTo, importance).catch(() => undefined);
+    void api.saveDraft(selectedId, text, replyingTo, importance, html).catch(() => undefined);
   }, [replyingTo, selectedId]);
 
   useEffect(() => {
@@ -109,10 +115,10 @@ export default function ChatPage() {
       .catch(() => undefined);
   }, [messages.data?.lastSequence, queryClient, selectedId]);
 
-  const send = useCallback(async ({ text, importance }: { text: string; importance: number }) => {
+  const send = useCallback(async ({ text, html, importance }: { text: string; html: string; importance: number }) => {
     if (!selectedId) return;
     const sent = await api.sendMessage(selectedId, crypto.randomUUID(), text,
-      { ...(replyingTo ? { replyToMessageId: replyingTo } : {}), ...(importance ? { importance } : {}) });
+      { ...(replyingTo ? { replyToMessageId: replyingTo } : {}), ...(importance ? { importance } : {}), ...(html ? { html } : {}) });
     queryClient.setQueryData<Draft[]>(["chat", "drafts"], (current) => current?.filter((item) => item.conversationId !== selectedId));
     setReplyingTo(null);
     queryClient.setQueryData<MessagePage>(messageKey(selectedId), (current) => {
@@ -129,8 +135,8 @@ export default function ChatPage() {
       messages: current.messages.map((message) => message.id === changed.id && message.changeSequence <= changed.changeSequence ? changed : message),
     });
   }, [queryClient]);
-  const edit = useCallback(async (id: string, text: string) => {
-    if (selectedId) applyChange(await api.editMessage(selectedId, id, text));
+  const edit = useCallback(async (id: string, text: string, html: string) => {
+    if (selectedId) applyChange(await api.editMessage(selectedId, id, text, html));
   }, [applyChange, selectedId]);
   const remove = useCallback(async (id: string) => {
     if (selectedId) applyChange(await api.deleteMessage(selectedId, id));
@@ -164,9 +170,9 @@ export default function ChatPage() {
   const formatWhen = useCallback((iso: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)), [i18n.language]);
   const scheduledViews = useMemo(() => (scheduled.data ?? []).map((item) => ({ id: item.id, text: item.text, when: formatWhen(item.sendAt), failed: item.status === 2 })),
     [formatWhen, scheduled.data]);
-  const schedule = useCallback(async ({ text, importance }: { text: string; importance: number }, sendAt: Date) => {
+  const schedule = useCallback(async ({ text, html, importance }: { text: string; html: string; importance: number }, sendAt: Date) => {
     if (!selectedId) return;
-    await api.schedule(selectedId, text, sendAt.toISOString(), importance, replyingTo);
+    await api.schedule(selectedId, text, sendAt.toISOString(), importance, replyingTo, html);
     setReplyingTo(null);
     await api.saveDraft(selectedId, "", null, 0).catch(() => undefined);
     await queryClient.invalidateQueries({ queryKey: ["chat", selectedId, "scheduled"] });
@@ -189,7 +195,7 @@ export default function ChatPage() {
     onSend={send} onTyping={notifyTyping} onEdit={edit} onDelete={remove} onRestore={restore} onReact={react} onListAction={listAction}
     onReply={setReplyingTo} onPin={(id) => pin(id)} onUnpin={() => pin(null)} onSave={saveMessage} onForward={forward}
     pinnedMessage={pinnedView} replyingTo={replyMessage ? { author: person(replyMessage.senderId), text: replyMessage.bodyText } : null}
-    onCancelReply={() => setReplyingTo(null)} draft={draft} draftsReady={!drafts.isLoading} onDraftChange={saveDraft} urgentAlert={urgentAlert}
+    onCancelReply={() => setReplyingTo(null)} draft={draft ? { html: draft.html ?? escapeDraft(draft.text), importance: draft.importance } : null} draftsReady={!drafts.isLoading} mentionItems={mentionItems} onDraftChange={saveDraft} urgentAlert={urgentAlert}
     scheduled={scheduledViews} onSchedule={schedule} onCancelScheduled={cancelScheduled}
     saved={savedViews} onToggleSaved={() => setShowSaved((open) => !open)} onUnsave={unsave} attachmentsEnabled={false} typingText={typingConversationId === selectedId ? t("chat.typing") : undefined}
     loading={self.isLoading || chats.isLoading || messages.isLoading} />;
@@ -198,10 +204,11 @@ export default function ChatPage() {
 type Translate = TFunction;
 
 /** seenUpTo is null when read receipts do not apply to this chat; own messages then carry no status. */
-export function toMessageView(message: ChatMessage, currentUserId: string | undefined, t: Translate, seenUpTo: number | null = null): ChatMessageView {
+/** names maps member ids to display names; anyone not in it (people who left) is shown by id. */
+export function toMessageView(message: ChatMessage, currentUserId: string | undefined, t: Translate, seenUpTo: number | null = null,
+  names: ReadonlyMap<string, string> = new Map()): ChatMessageView {
   const own = message.senderId === currentUserId;
-  // People are shown by id until the BlueID directory (docs/00 Z1, B3) provides display names.
-  const person = (userId: string) => userId === currentUserId ? t("chat.you") : userId;
+  const person = (userId: string) => userId === currentUserId ? t("chat.you") : names.get(userId) ?? userId;
   if (message.kind === MessageKind.System && message.event) {
     return { id: message.id, author: "", text: systemText(message.event, person, t), files: [], own, system: true };
   }
@@ -210,6 +217,7 @@ export function toMessageView(message: ChatMessage, currentUserId: string | unde
     id: message.id,
     author: person(message.senderId),
     text: message.bodyText,
+    html: message.bodyHtml || undefined,
     files: [],
     own,
     edited: message.editedAt !== null,
@@ -240,4 +248,10 @@ function typingConversation(payload: unknown): string | null {
   if (typeof payload !== "object" || payload === null || !("conversationId" in payload)) return null;
   const { conversationId } = payload as { conversationId: unknown };
   return typeof conversationId === "string" ? conversationId : null;
+}
+
+function escapeDraft(text: string): string {
+  const element = document.createElement("p");
+  element.textContent = text;
+  return element.outerHTML;
 }

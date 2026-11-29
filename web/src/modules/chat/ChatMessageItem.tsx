@@ -1,13 +1,15 @@
 import { BookOutlined, DeleteOutlined, EditOutlined, PaperClipOutlined, PushpinOutlined, RollbackOutlined, SendOutlined, SmileOutlined, UndoOutlined } from "@ant-design/icons";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ChatMessageView } from "./ChatWorkspace";
+import { RichEditor, type MentionItem } from "./RichEditor";
+import { SafeHtml } from "./SafeHtml";
 
 /** Offered first when adding a reaction; any other single emoji can be added through the API. */
 export const QUICK_REACTIONS = ["👍", "❤️", "😄", "🎉", "👀", "✅"] as const;
 
 export interface MessageActions {
-  onEdit?: (id: string, text: string) => void | Promise<void>;
+  onEdit?: (id: string, text: string, html: string) => void | Promise<void>;
   onDelete?: (id: string) => void | Promise<void>;
   onRestore?: (id: string) => void | Promise<void>;
   onReact?: (id: string, emoji: string, present: boolean) => void | Promise<void>;
@@ -17,14 +19,16 @@ export interface MessageActions {
   onForward?: (id: string, targetConversationId: string) => void | Promise<void>;
   /** Chats a message can be forwarded to. */
   forwardTargets?: { id: string; title: string }[];
+  mentionItems?: MentionItem[];
 }
 
 export function ChatMessageItem({ message, actions }: { message: ChatMessageView; actions: MessageActions }) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState<string | null>(null);
+  const edited = useRef({ html: "", text: "" });
   const [picking, setPicking] = useState(false);
   const [forwarding, setForwarding] = useState(false);
-  const { onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardTargets = [] } = actions;
+  const { onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardTargets = [], mentionItems } = actions;
 
   if (message.system) return <p className="bc-chat-notice">{message.text}</p>;
 
@@ -37,10 +41,15 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
     );
   }
 
+  const startEditing = () => {
+    const html = message.html ?? escapeText(message.text);
+    edited.current = { html, text: message.text };
+    setDraft(html);
+  };
   const save = async () => {
-    const text = draft?.trim();
-    if (!text || !onEdit) return;
-    await onEdit(message.id, text);
+    const { html, text } = edited.current;
+    if (!text.trim() || !onEdit) return;
+    await onEdit(message.id, text.trim(), html);
     setDraft(null);
   };
 
@@ -50,12 +59,12 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
       {message.importance && <span className={`bc-chat-importance is-${message.importance}`}>{t(message.importance === "urgent" ? "chat.urgentLabel" : "chat.importantLabel")}</span>}
       {message.quote && <blockquote className="bc-chat-quote"><span>{message.quote.author}</span>{message.quote.deleted ? t("chat.deleted") : message.quote.text}</blockquote>}
       {draft === null ? <>
-        {message.text && <p>{message.text}</p>}
+        {message.html ? <SafeHtml className="bc-message-body" html={message.html} /> : message.text && <p>{message.text}</p>}
         {message.edited && <span className="bc-chat-edited">{t("chat.edited")}</span>}
         {message.status && <span className={`bc-chat-status-mark is-${message.status}`}>{t(message.status === "seen" ? "chat.seen" : "chat.sent")}</span>}
-      </> : <div className="bc-chat-edit">
-        <textarea aria-label={t("chat.editLabel")} value={draft} onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => { if (event.key === "Escape") setDraft(null); if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void save(); } }} />
+      </> : <div className="bc-chat-edit" onKeyDown={(event) => { if (event.key === "Escape") setDraft(null); }}>
+        <RichEditor label={t("chat.editLabel")} initialHtml={draft} mentionItems={mentionItems}
+          onChange={(html, text) => { edited.current = { html, text }; }} onSubmit={() => void save()} />
         <button type="button" className="bc-chat-action" onClick={() => void save()}>{t("chat.save")}</button>
         <button type="button" className="bc-chat-action" onClick={() => setDraft(null)}>{t("chat.cancel")}</button>
       </div>}
@@ -78,7 +87,7 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
         {onForward && forwardTargets.length > 0 && <button type="button" className="bc-chat-action" aria-expanded={forwarding} aria-label={t("chat.forward")} onClick={() => setForwarding((open) => !open)}><SendOutlined aria-hidden="true" /></button>}
         {onPin && <button type="button" className="bc-chat-action" aria-label={t("chat.pinMessage")} onClick={() => void onPin(message.id)}><PushpinOutlined aria-hidden="true" /></button>}
         {onSave && <button type="button" className="bc-chat-action" aria-label={t("chat.saveMessage")} onClick={() => void onSave(message.id)}><BookOutlined aria-hidden="true" /></button>}
-        {message.own && onEdit && <button type="button" className="bc-chat-action" aria-label={t("chat.edit")} onClick={() => setDraft(message.text)}><EditOutlined aria-hidden="true" /></button>}
+        {message.own && onEdit && <button type="button" className="bc-chat-action" aria-label={t("chat.edit")} onClick={startEditing}><EditOutlined aria-hidden="true" /></button>}
         {message.own && onDelete && <button type="button" className="bc-chat-action" aria-label={t("chat.delete")} onClick={() => void onDelete(message.id)}><DeleteOutlined aria-hidden="true" /></button>}
       </div>}
       {forwarding && onForward && <div className="bc-chat-menu bc-chat-forward-menu" role="menu" aria-label={t("chat.forwardTo")}>
@@ -94,4 +103,10 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
       </div>}
     </div>
   );
+}
+
+function escapeText(text: string): string {
+  const element = document.createElement("p");
+  element.textContent = text;
+  return element.outerHTML.replace(/\n/g, "<br>");
 }

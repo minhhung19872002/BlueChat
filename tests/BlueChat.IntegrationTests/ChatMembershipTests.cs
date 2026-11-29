@@ -47,6 +47,19 @@ public sealed class ChatMembershipTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Members_are_listed_with_their_names_for_members_only()
+    {
+        var group = await GroupAsync(3);
+        var list = await StackFixture.DataAsync(await stack.Client(stack.BlueId.Token(group.Members[1].User)).GetAsync($"/api/v1/chats/{group.Id}/members"));
+        list.EnumerateArray().Select(item => item.GetProperty("displayName").GetString()).Should().Equal("Member 1", "Member 2", "Member 3");
+        list.EnumerateArray().Select(item => item.GetProperty("userId").GetGuid()).Should().BeEquivalentTo(group.Members.Select(member => member.Id));
+
+        var outsider = await AddUserAsync(group.Tenant, "Outsider");
+        (await stack.Client(stack.BlueId.Token(outsider.User)).GetAsync($"/api/v1/chats/{group.Id}/members"))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task Adding_is_refused_for_one_to_one_chats_bad_history_and_outsiders()
     {
         var tenant = "chat-" + Guid.NewGuid().ToString("N")[..10];

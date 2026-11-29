@@ -97,6 +97,17 @@ export interface ChatMessage {
   replyTo: QuotedMessage | null;
   /** Copies of forwarded messages, as they were when forwarded. */
   forwarded: ForwardedMessage[] | null;
+  /** People (or everyone) named with @, as validated by the server. */
+  mentions: { kind: "user" | "everyone"; userId: string | null }[];
+}
+
+/** A current member of a chat with the name BlueID gave them. */
+export interface ConversationMember {
+  userId: string;
+  displayName: string;
+  email: string | null;
+  role: number;
+  isGuest: boolean;
 }
 
 export interface QuotedMessage {
@@ -126,6 +137,8 @@ export interface Draft {
   replyToMessageId: string | null;
   importance: number;
   updatedAt: string;
+  /** Rich body as typed, reopened in the editor. */
+  html: string | null;
 }
 
 /** A message the signed-in user scheduled; status 0 pending, 1 sent, 2 failed, 3 cancelled. */
