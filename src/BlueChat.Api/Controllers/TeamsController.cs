@@ -43,6 +43,11 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         ApiResponse.Ok(await mediator.Send(new CrossPostChannels(request.ClientMessageId,
             (request.Channels ?? []).Select(channel => new ChannelRef(channel.TeamId, channel.ChannelId)).ToList(), request.Subject, request.Text ?? "", request.Html), ct));
 
+    [HttpPost("{teamId:guid}/copy")]
+    public async Task<ApiResponse<TeamDto>> Copy(Guid teamId, CopyTeamRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new CreateTeamFromTeam(teamId, request.Name, request.Description, request.Visibility,
+            request.CopyChannels ?? true, request.CopySettings ?? true, request.CopyMembers ?? false), ct));
+
     [HttpGet("public")]
     public async Task<ApiResponse<IReadOnlyList<PublicTeamDto>>> SearchPublic([FromQuery] string? q, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SearchPublicTeams(q), ct));
@@ -244,6 +249,8 @@ public sealed record ChannelRequest(string Name, string? Description, ChannelTyp
 public sealed record TeamCodeRequest(string? Code);
 
 public sealed record ChannelRoleRequest(ChannelMemberRole Role);
+
+public sealed record CopyTeamRequest(string Name, string? Description, TeamVisibility? Visibility, bool? CopyChannels, bool? CopySettings, bool? CopyMembers);
 
 public sealed record CrossPostTarget(Guid TeamId, Guid ChannelId);
 

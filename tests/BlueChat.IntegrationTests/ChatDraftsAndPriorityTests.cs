@@ -96,7 +96,10 @@ public sealed class ChatDraftsAndPriorityTests(StackFixture stack)
             await RunRemindersAsync(sentAt.AddMinutes(minute));
         }
 
-        await WaitForAsync(() => Count(bobReminders) == MessageLimits.UrgentReminderCount, () => $"bob {Count(bobReminders)}");
+        // BUG-059: the state names total and distinct event ids, so a failure tells transport duplicates (same id) from
+        // extra reminders made by the server (new ids).
+        await WaitForAsync(() => Count(bobReminders) == MessageLimits.UrgentReminderCount,
+            () => $"bob {Count(bobReminders)} events, {Distinct(bobReminders)} distinct ids");
         Count(carolReminders).Should().Be(1);
         var (scope, db) = stack.Db();
         await using (scope)
@@ -158,6 +161,11 @@ public sealed class ChatDraftsAndPriorityTests(StackFixture stack)
     private static int Count(List<UserEvent> list)
     {
         lock (list) return list.Count;
+    }
+
+    private static int Distinct(List<UserEvent> list)
+    {
+        lock (list) return list.Select(item => item.Id).Distinct().Count();
     }
 
     private static async Task WaitForAsync(Func<bool> condition, Func<string>? state = null)

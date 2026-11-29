@@ -28,12 +28,17 @@ function Panel({ title, onClose, children }: { title: string; onClose: () => voi
 }
 
 /** New team: name, optional description, private (default) or public, the first channel's name and first members. */
-export function CreateTeamPanel({ search, onCreate, onClose }: {
+export function CreateTeamPanel({ search, onCreate, onClose, ownedTeams = [], onCopy }: {
   search: (query: string) => Promise<Person[]>;
   onCreate: (team: { name: string; description: string | null; visibility: number; firstChannelName: string; memberIds: string[] }) => Promise<void>;
   onClose: () => void;
+  /** Teams the user owns, offered as the source of a copy (T-052). */
+  ownedTeams?: { id: string; name: string }[];
+  onCopy?: (sourceId: string, copy: { name: string; description: string | null; visibility: number | null; copyChannels: boolean; copySettings: boolean; copyMembers: boolean }) => Promise<void>;
 }) {
   const { t } = useTranslation();
+  const [source, setSource] = useState<string | null>(null);
+  const [parts, setParts] = useState({ copyChannels: true, copySettings: true, copyMembers: false });
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [visibility, setVisibility] = useState<number>(TeamVisibility.Private);
@@ -41,19 +46,33 @@ export function CreateTeamPanel({ search, onCreate, onClose }: {
   const [people, setPeople] = useState<Person[]>([]);
   const { error, busy, run } = useAction();
   return <Panel title={t("teams.create")} onClose={onClose}>
+    {onCopy && ownedTeams.length > 0 && <fieldset className="bc-team-choice"><legend>{t("teams.startFrom")}</legend>
+      <label><input type="radio" name="bc-team-start" checked={source === null} onChange={() => setSource(null)} />{t("teams.fromScratch")}</label>
+      <label><input type="radio" name="bc-team-start" checked={source !== null} onChange={() => setSource(ownedTeams[0]!.id)} />{t("teams.fromTeam")}</label>
+      {source !== null && <select aria-label={t("teams.sourceTeam")} value={source} onChange={(event) => setSource(event.target.value)}>
+        {ownedTeams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
+      </select>}
+    </fieldset>}
     <input aria-label={t("teams.name")} placeholder={t("teams.name")} value={name} maxLength={256} onChange={(event) => setName(event.target.value)} />
     <textarea className="bc-team-textarea" aria-label={t("teams.description")} placeholder={t("teams.description")} value={description} maxLength={1024} onChange={(event) => setDescription(event.target.value)} />
     <fieldset className="bc-team-choice"><legend>{t("teams.visibility")}</legend>
       <label><input type="radio" name="bc-team-visibility" checked={visibility === TeamVisibility.Private} onChange={() => setVisibility(TeamVisibility.Private)} />{t("teams.private")}<small>{t("teams.privateHint")}</small></label>
       <label><input type="radio" name="bc-team-visibility" checked={visibility === TeamVisibility.Public} onChange={() => setVisibility(TeamVisibility.Public)} />{t("teams.public")}<small>{t("teams.publicHint")}</small></label>
     </fieldset>
-    <input aria-label={t("teams.firstChannel")} placeholder={t("teams.firstChannel")} value={firstChannel} maxLength={50} onChange={(event) => setFirstChannel(event.target.value)} />
-    <h3>{t("teams.firstMembers")}</h3>
-    <PeoplePicker search={search} chosen={people} onChange={setPeople} />
+    {source === null ? <>
+      <input aria-label={t("teams.firstChannel")} placeholder={t("teams.firstChannel")} value={firstChannel} maxLength={50} onChange={(event) => setFirstChannel(event.target.value)} />
+      <h3>{t("teams.firstMembers")}</h3>
+      <PeoplePicker search={search} chosen={people} onChange={setPeople} />
+    </> : <fieldset className="bc-team-choice"><legend>{t("teams.copyParts")}</legend>
+      {(["copyChannels", "copySettings", "copyMembers"] as const).map((part) => <label key={part}><input type="checkbox" checked={parts[part]}
+        onChange={(event) => setParts((current) => ({ ...current, [part]: event.target.checked }))} />{t(`teams.${part}`)}</label>)}
+      <small>{t("teams.copyNote")}</small>
+    </fieldset>}
     {error && <p className="bc-composer-error" role="alert">{error}</p>}
-    <button type="button" className="bc-people-primary" disabled={busy || !name.trim() || !firstChannel.trim()} onClick={() => void run(() => onCreate({
-      name: name.trim(), description: description.trim() || null, visibility, firstChannelName: firstChannel.trim(), memberIds: people.map((person) => person.userId),
-    }))}>{t("teams.createAction")}</button>
+    <button type="button" className="bc-people-primary" disabled={busy || !name.trim() || (source === null && !firstChannel.trim())} onClick={() => void run(() => source !== null && onCopy
+      ? onCopy(source, { name: name.trim(), description: description.trim() || null, visibility, ...parts })
+      : onCreate({ name: name.trim(), description: description.trim() || null, visibility, firstChannelName: firstChannel.trim(), memberIds: people.map((person) => person.userId) }))}>
+      {t("teams.createAction")}</button>
   </Panel>;
 }
 

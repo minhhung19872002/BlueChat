@@ -364,6 +364,40 @@ public sealed class TeamsTests(StackFixture stack)
         await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync(Url(t1, general), new { pinned = false }));
     }
 
+    [Fact]
+    public async Task A_team_is_made_from_another_with_the_chosen_parts_and_no_messages()
+    {
+        var (ann, others) = await PeopleAsync("Ann", "Ben", "Cat");
+        var (ben, cat) = (others[0], others[1]);
+        var source = await CreateTeamAsync(ann, "Mẫu dự án", "Sảnh", ben.Id, TeamVisibility.Public);
+        var id = source.GetProperty("id").GetGuid();
+        var general = source.GetProperty("channels")[0].GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{id}/channels", new { name = "Thiết kế", description = "Bản vẽ" }));
+        await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{id}/channels", new { name = "Riêng", type = (int)ChannelType.Private }));
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/teams/{id}/settings", new { membersCanCreateUpdateChannels = false, membersCanDeleteRestoreChannels = false }));
+        await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{id}/channels/{general}/posts", new { clientMessageId = Guid.CreateVersion7(), text = "không chép" }));
+
+        await ExpectAsync(await ben.Client.PostAsJsonAsync($"/api/v1/teams/{id}/copy", new { name = "Không được" }), HttpStatusCode.Forbidden, "team_owner_required");
+        var copy = await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{id}/copy",
+            new { name = "Dự án mới", copyChannels = true, copySettings = true, copyMembers = true }));
+        copy.GetProperty("visibility").GetInt32().Should().Be((int)TeamVisibility.Public);
+        copy.GetProperty("settings").GetProperty("membersCanCreateUpdateChannels").GetBoolean().Should().BeFalse();
+        copy.GetProperty("channels").EnumerateArray().Select(channel => channel.GetProperty("name").GetString()).Should().Equal("Sảnh", "Thiết kế");
+        copy.GetProperty("channels")[1].GetProperty("description").GetString().Should().Be("Bản vẽ");
+        var copyId = copy.GetProperty("id").GetGuid();
+        var copyGeneral = copy.GetProperty("channels")[0].GetProperty("id").GetGuid();
+        (await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/teams/{copyId}/channels/{copyGeneral}/posts"))).GetArrayLength().Should().Be(0);
+        await ExpectAsync(await cat.Client.GetAsync($"/api/v1/teams/{copyId}"), HttpStatusCode.NotFound, "team_not_found");
+
+        // Without members and channels: only the owner and the first channel.
+        var bare = await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{id}/copy",
+            new { name = "Trống", visibility = (int)TeamVisibility.Private, copyChannels = false, copySettings = false, copyMembers = false }));
+        bare.GetProperty("visibility").GetInt32().Should().Be((int)TeamVisibility.Private);
+        bare.GetProperty("channels").GetArrayLength().Should().Be(1);
+        bare.GetProperty("settings").GetProperty("membersCanCreateUpdateChannels").GetBoolean().Should().BeTrue();
+        await ExpectAsync(await ben.Client.GetAsync($"/api/v1/teams/{bare.GetProperty("id").GetGuid()}"), HttpStatusCode.NotFound, "team_not_found");
+    }
+
     private async Task<Person> PersonInAsync(TestUser user)
     {
         var client = stack.Client(stack.BlueId.Token(user));

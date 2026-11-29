@@ -299,7 +299,16 @@
     "everyoneButGuests": "Mọi người trừ khách",
     "membersCanReply": "Mọi người được trả lời",
     "moderators": "Người điều tiết",
-    "ownersModerate": "Chủ nhóm luôn là người điều tiết."
+    "ownersModerate": "Chủ nhóm luôn là người điều tiết.",
+    "startFrom": "Bắt đầu từ",
+    "fromScratch": "Nhóm trống",
+    "fromTeam": "Nhóm bạn làm chủ",
+    "sourceTeam": "Nhóm để chép",
+    "copyParts": "Chép từ nhóm đó",
+    "copyChannels": "Kênh (tên và mô tả)",
+    "copySettings": "Cài đặt",
+    "copyMembers": "Thành viên và chủ nhóm",
+    "copyNote": "Không chép bài đăng và kênh riêng tư."
   },
   "calendar": {
     "workspace": "KHÔNG GIAN CỦA BẠN",

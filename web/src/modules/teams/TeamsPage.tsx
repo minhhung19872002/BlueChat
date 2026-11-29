@@ -114,7 +114,16 @@ export default function TeamsPage() {
 
   let panelView = null;
   if (panel?.kind === "create") {
-    panelView = <CreateTeamPanel search={api.people} onClose={() => setPanel(null)} onCreate={async (body) => {
+    panelView = <CreateTeamPanel search={api.people} onClose={() => setPanel(null)}
+      ownedTeams={list.filter((team) => team.myRole === TeamRole.Owner).map((team) => ({ id: team.id, name: team.name }))}
+      onCopy={async (sourceId, body) => {
+        const team = await api.copyTeam(sourceId, body);
+        await refresh();
+        setPanel(null);
+        const first = team.channels[0];
+        if (first) setSelected({ teamId: team.id, channelId: first.id });
+      }}
+      onCreate={async (body) => {
       const team = await api.createTeam(body);
       await refresh();
       setPanel(null);

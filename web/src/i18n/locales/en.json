@@ -299,7 +299,16 @@
     "everyoneButGuests": "Everyone except guests",
     "membersCanReply": "Everyone can reply",
     "moderators": "Moderators",
-    "ownersModerate": "Team owners always moderate."
+    "ownersModerate": "Team owners always moderate.",
+    "startFrom": "Start from",
+    "fromScratch": "Scratch",
+    "fromTeam": "A team you own",
+    "sourceTeam": "Team to copy",
+    "copyParts": "Copy from it",
+    "copyChannels": "Channels (names and descriptions)",
+    "copySettings": "Settings",
+    "copyMembers": "Members and owners",
+    "copyNote": "Posts and private channels are not copied."
   },
   "calendar": {
     "workspace": "YOUR WORKSPACE",

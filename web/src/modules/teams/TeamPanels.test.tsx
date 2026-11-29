@@ -38,6 +38,21 @@ describe("team panels", () => {
     }));
   });
 
+  it("copies a team the user owns with the chosen parts", async () => {
+    const onCopy = vi.fn().mockResolvedValue(undefined);
+    const onCreate = vi.fn();
+    render(<CreateTeamPanel search={vi.fn().mockResolvedValue([])} onCreate={onCreate} onClose={vi.fn()} ownedTeams={[{ id: "t1", name: "Template" }]} onCopy={onCopy} />);
+    fireEvent.click(screen.getByRole("radio", { name: "teams.fromTeam" }));
+    expect(screen.queryByRole("textbox", { name: "teams.firstChannel" })).toBeNull();
+    fireEvent.change(screen.getByRole("textbox", { name: "teams.name" }), { target: { value: "Copy" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "teams.copyMembers" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "teams.copySettings" }));
+    fireEvent.click(screen.getByRole("button", { name: "teams.createAction" }));
+    await waitFor(() => expect(onCopy).toHaveBeenCalledWith("t1", { name: "Copy", description: null, visibility: TeamVisibility.Private,
+      copyChannels: true, copySettings: false, copyMembers: true }));
+    expect(onCreate).not.toHaveBeenCalled();
+  });
+
   it("joins a public team found by name and shows a failure", async () => {
     const onJoin = vi.fn().mockRejectedValue(new Error("x"));
     render(<JoinTeamPanel search={vi.fn().mockResolvedValue([{ id: "p1", name: "Readers", description: "Books", memberCount: 3 }])} onJoin={onJoin} onClose={vi.fn()} />);
