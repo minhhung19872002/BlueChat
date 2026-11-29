@@ -161,11 +161,12 @@ public sealed class GetMyConversationsHandler(BlueChatDbContext db, ICurrentUser
             from member in db.ConversationMembers
             join conversation in db.Conversations on member.ConversationId equals conversation.Id
             where member.UserId == currentUser.UserId && (request.IncludeHidden || !member.Hidden)
-            let unread = db.Messages.Count(message => message.ConversationId == conversation.Id
+            // Counted up to a cap, so the list costs the same however many messages wait unread (shown as "99+").
+            let unread = db.Messages.Where(message => message.ConversationId == conversation.Id
                 && message.Sequence > member.LastReadSequence
                 && message.Sequence >= member.HistoryFromSequence
                 && (member.HistoryToSequence == null || message.Sequence <= member.HistoryToSequence)
-                && message.SenderId != currentUser.UserId)
+                && message.SenderId != currentUser.UserId).Take(ChatLimits.MaxUnreadCount).Count()
             orderby member.PinnedOrder.HasValue descending, member.PinnedOrder, conversation.LastMessageAt.HasValue descending,
                 conversation.LastMessageAt descending, conversation.Id
             select new ConversationDto(conversation.Id, conversation.Type, conversation.Title, conversation.DirectUserOneId,

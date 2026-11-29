@@ -335,7 +335,8 @@
       "chat": "Trò chuyện",
       "files": "Tệp",
       "photos": "Ảnh"
-    }
+    },
+    "unreadMany": "99+ tin chưa đọc"
   },
   "composer": {
     "label": "Soạn tin nhắn",

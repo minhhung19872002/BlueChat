@@ -16,6 +16,9 @@ import { FilesPanel } from "./FilesPanel";
 const chatsKey = ["chats"] as const;
 const LINK = /https?:\/\//i;
 
+/** The server stops counting unread messages here (ChatLimits.MaxUnreadCount). */
+const MAX_UNREAD = 100;
+
 /** Page size of the saved list (the server default). */
 const SAVED_PAGE = 50;
 
@@ -78,7 +81,7 @@ export default function ChatPage() {
     title: conversation.id === self.data?.id ? t("chat.self") : conversation.title ?? t("chat.conversation"),
     // A chat with unsent text says so, like an e-mail draft; otherwise the unread count.
     subtitle: draftOf.get(conversation.id) ? t("chat.draftLabel", { text: draftOf.get(conversation.id) })
-      : conversation.unreadCount > 0 ? t("chat.unread", { count: conversation.unreadCount }) : undefined,
+      : conversation.unreadCount >= MAX_UNREAD ? t("chat.unreadMany") : conversation.unreadCount > 0 ? t("chat.unread", { count: conversation.unreadCount }) : undefined,
     readOnlyNotice: conversation.hasLeft ? t("chat.left") : undefined,
     pinned: conversation.pinnedOrder !== null,
     muted: conversation.mutedUntil !== null && new Date(conversation.mutedUntil) > new Date(),

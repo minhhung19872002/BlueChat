@@ -76,4 +76,15 @@ describe("chat page", () => {
     expect(await screen.findByText("chat.draftLabel")).toBeTruthy();
     expect(screen.queryByText("chat.unread")).toBeNull();
   });
+
+  it("shows 99+ when the server's unread count reached its cap", async () => {
+    api.selfConversation.mockResolvedValue({ id: "self", title: null });
+    api.conversations.mockResolvedValue([{ id: "self", type: 2, title: null, unreadCount: 100, lastReadSequence: 0, hasLeft: false,
+      pinnedOrder: null, hidden: false, mutedUntil: null, markedUnread: false, imageVersion: null }]);
+    api.drafts.mockResolvedValue([]);
+    api.messages.mockResolvedValue({ messages: [], hasMore: false, lastSequence: 0, changeCursor: 0, newestSequence: 0 });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={queryClient}><ChatPage /></QueryClientProvider>);
+    expect(await screen.findByText("chat.unreadMany")).toBeTruthy();
+  });
 });

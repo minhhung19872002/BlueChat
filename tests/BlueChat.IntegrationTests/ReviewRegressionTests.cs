@@ -238,6 +238,19 @@ public sealed class ReviewRegressionTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Unread_counts_stop_at_the_cap()
+    {
+        var (alice, bob, chat) = await DirectChatAsync();
+        for (var i = 0; i <= BlueChat.Application.Features.Chat.ChatLimits.MaxUnreadCount; i++)
+        {
+            await SendAsync(alice.Client, chat, $"m{i}", null);
+        }
+
+        var list = await StackFixture.DataAsync(await bob.Client.GetAsync("/api/v1/chats"));
+        list[0].GetProperty("unreadCount").GetInt64().Should().Be(BlueChat.Application.Features.Chat.ChatLimits.MaxUnreadCount);
+    }
+
+    [Fact]
     public async Task Another_device_with_a_smaller_counter_can_still_save_its_draft()
     {
         // Revisions are per device counters, never clocks: a laptop far ahead cannot lock out the phone.

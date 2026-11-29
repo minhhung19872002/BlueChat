@@ -335,7 +335,8 @@
       "chat": "Chat",
       "files": "Files",
       "photos": "Photos"
-    }
+    },
+    "unreadMany": "99+ unread messages"
   },
   "composer": {
     "label": "Compose message",
