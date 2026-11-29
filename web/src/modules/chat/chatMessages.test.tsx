@@ -268,4 +268,21 @@ describe("chat messages", () => {
     expect(onSectionAction).toHaveBeenCalledTimes(1);
     expect(onSectionAction).toHaveBeenCalledWith({ type: "reorder", ids: ["s2", "s3", "s1"] });
   });
+
+  it("announces an urgent message while the Files tab is open", () => {
+    render(<ChatWorkspace conversations={[{ id: "c1", title: "Chat" }]} selectedId="c1" messages={[]} tab="files" onTabChange={vi.fn()}
+      tabContent={<p>files</p>} urgentAlert={{ conversationId: "c2", text: "Urgent from Ann" }} />);
+    expect(screen.getByRole("alert").textContent).toContain("Urgent from Ann");
+    expect(screen.getByRole("tab", { name: "chat.tab.chat" }).getAttribute("aria-controls")).toBe("bc-tabpanel-chat");
+  });
+
+  it("moves a chat within its section from the menu", () => {
+    const onSectionAction = vi.fn();
+    render(<ChatWorkspace conversations={[{ id: "a", title: "A" }, { id: "b", title: "B" }]} selectedId={null} messages={[]} onListAction={vi.fn()}
+      sections={[{ id: "s", name: "Work", conversationIds: ["a", "b"] }]} onSectionAction={onSectionAction} />);
+    fireEvent.click(screen.getAllByRole("button", { name: "chat.moreOptions" })[0]!);
+    expect(screen.queryByRole("menuitem", { name: "chat.pinUp" })).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: "chat.pinDown" }));
+    expect(onSectionAction).toHaveBeenCalledWith({ type: "order", sectionId: "s", conversationIds: ["b", "a"] });
+  });
 });

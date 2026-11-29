@@ -38,4 +38,14 @@ describe("attachments", () => {
     expect(screen.queryByTitle("files.pdfPreview")).toBeNull();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:pdf");
   });
+
+  it("releases a PDF that finishes loading after the message left the screen", async () => {
+    let finish: (url: string) => void = () => undefined;
+    fileObjectUrl.mockReturnValue(new Promise<string>((resolve) => { finish = resolve; }));
+    const { unmount } = render(<AttachmentList attachments={[{ fileId: "p", name: "plan.pdf", size: 1000, contentType: "application/pdf", inline: true }]} />);
+    fireEvent.click(screen.getByRole("button", { name: "files.showPreview" }));
+    unmount();
+    finish("blob:late");
+    await vi.waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:late"));
+  });
 });

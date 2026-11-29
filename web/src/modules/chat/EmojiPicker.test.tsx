@@ -56,4 +56,11 @@ describe("EmojiPicker", () => {
     expect(onPick).toHaveBeenCalledWith("🚀");
     language.current = "en";
   });
+
+  it("matches English names whatever their capitals", async () => {
+    render(<EmojiPicker label="pick" onPick={vi.fn()} onClose={vi.fn()} />);
+    await screen.findByRole("button", { name: "grinning face" });
+    fireEvent.change(screen.getByRole("searchbox", { name: "emoji.search" }), { target: { value: "vietnam" } });
+    expect(screen.getByRole("button", { name: "flag: Vietnam" })).toBeTruthy();
+  });
 });

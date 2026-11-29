@@ -1,5 +1,5 @@
 import { DownloadOutlined, FileOutlined } from "@ant-design/icons";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fileObjectUrl } from "../../api/tus";
 
@@ -17,19 +17,34 @@ export function AttachmentList({ attachments }: { attachments: AttachmentView[] 
   </li>)}</ul>;
 }
 
+/** Bytes fetched only when asked, as an object URL released when replaced or when the component goes away, also when
+ * the fetch finishes after that (switching chat right after clicking). */
+function useOnDemandUrl(fileId: string) {
+  const [url, setUrlState] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const live = useRef(true);
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+  const setUrl = (value: string | null) => setUrlState(value);
+  const load = () => {
+    void fileObjectUrl(fileId).then((objectUrl) => {
+      if (live.current) setUrlState(objectUrl); else URL.revokeObjectURL(objectUrl);
+    }).catch(() => { if (live.current) setFailed(true); });
+  };
+  return { url, setUrl, failed, setFailed, load };
+}
+
 /** A PDF shows in the browser's own viewer inside the message when asked (loaded only then); it can still be opened in a
  * tab or downloaded. */
 function InlinePdf({ attachment }: { attachment: AttachmentView }) {
   const { t } = useTranslation();
-  const [url, setUrl] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+  const { url, setUrl, failed, setFailed, load } = useOnDemandUrl(attachment.fileId);
   return <div className="bc-attachment-pdf">
     <FileChip attachment={attachment} openable />
     {url ? <>
-      <iframe className="bc-attachment-pdf-frame" src={url} title={t("files.pdfPreview", { name: attachment.name })} />
+      <iframe className="bc-attachment-pdf-frame" src={url} referrerPolicy="no-referrer" title={t("files.pdfPreview", { name: attachment.name })} />
       <button type="button" className="bc-chat-action" onClick={() => setUrl(null)}>{t("files.hidePreview")}</button>
-    </> : <button type="button" className="bc-chat-action" onClick={() => { setFailed(false); void fileObjectUrl(attachment.fileId).then(setUrl).catch(() => setFailed(true)); }}>
+    </> : <button type="button" className="bc-chat-action" onClick={() => { setFailed(false); load(); }}>
       {t("files.showPreview", { name: attachment.name })}</button>}
     {failed && <span role="alert" className="bc-composer-error">{t("files.loadFailed")}</span>}
   </div>;
@@ -38,13 +53,11 @@ function InlinePdf({ attachment }: { attachment: AttachmentView }) {
 /** Video and audio load only when the user asks to play them, so a chat with large clips stays light. */
 function InlineMedia({ attachment }: { attachment: AttachmentView }) {
   const { t } = useTranslation();
-  const [url, setUrl] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+  const { url, failed, load } = useOnDemandUrl(attachment.fileId);
   if (failed) return <FileChip attachment={attachment} />;
   if (!url) {
     return <span className="bc-attachment-file"><FileOutlined aria-hidden="true" /> <span>{attachment.name}</span>
-      <button type="button" className="bc-chat-action" onClick={() => void fileObjectUrl(attachment.fileId).then(setUrl).catch(() => setFailed(true))}>
+      <button type="button" className="bc-chat-action" onClick={load}>
         {t("files.play", { name: attachment.name })}</button></span>;
   }
 

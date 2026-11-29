@@ -221,7 +221,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   const item = (conversation: ConversationSummary) => (
     <div className={`bc-chat-conversation-row${dragging === conversation.id ? " is-dragging" : ""}`} key={conversation.id}
       draggable={Boolean(conversation.pinned ? onReorderPinned : onSectionAction)}
-      onDragStart={(conversation.pinned ? onReorderPinned : onSectionAction) ? (event) => { event.dataTransfer.effectAllowed = "move"; setDragging(conversation.id); } : undefined}
+      onDragStart={(conversation.pinned ? onReorderPinned : onSectionAction) ? (event) => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", conversation.title); setDragging(conversation.id); } : undefined}
       onDragOver={(conversation.pinned && dragging && pinnedIds.includes(dragging)) || sameSection(conversation.id) ? (event) => event.preventDefault() : undefined}
       onDrop={conversation.pinned && dragging ? (event) => { event.preventDefault(); dropOn(conversation.id); }
         : sameSection(conversation.id) ? (event) => { event.preventDefault(); event.stopPropagation(); dropInSection(conversation.id); } : undefined}
@@ -247,6 +247,17 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
                 {t("chat.sections.moveTo", { name: section.name })}</button>
             ))}
             {sectionOf.has(conversation.id) && <button type="button" role="menuitem" onClick={() => sectionAct({ type: "assign", conversationId: conversation.id, sectionId: null })}>{t("chat.sections.removeFrom")}</button>}
+            {sectionOf.has(conversation.id) && (() => {
+              // Same as dragging inside the section, for keyboard and screen reader users.
+              const sectionId = sectionOf.get(conversation.id)!;
+              const ids = sections.find((section) => section.id === sectionId)?.conversationIds ?? [];
+              const at = ids.indexOf(conversation.id);
+              const swap = (to: number) => { const next = [...ids]; [next[at], next[to]] = [next[to]!, next[at]!]; sectionAct({ type: "order", sectionId, conversationIds: next }); };
+              return <>
+                {at > 0 && <button type="button" role="menuitem" onClick={() => swap(at - 1)}>{t("chat.pinUp")}</button>}
+                {at >= 0 && at < ids.length - 1 && <button type="button" role="menuitem" onClick={() => swap(at + 1)}>{t("chat.pinDown")}</button>}
+              </>;
+            })()}
             <button type="button" role="menuitem" onClick={() => sectionAct({ type: "create", conversationId: conversation.id })}>{t("chat.sections.newWith")}</button>
           </>}
         </div>}
@@ -326,7 +337,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
               const chats = section.conversationIds.map((id) => byId.get(id)).filter((chat): chat is ConversationSummary => Boolean(chat) && !chat!.pinned);
               return <div key={section.id} className="bc-chat-custom-section" role="group" aria-label={section.name} {...dropTarget(section.id)}>
                 <div className="bc-chat-section-label bc-chat-section-head" draggable={Boolean(onSectionAction)}
-                  onDragStart={onSectionAction ? (event) => { event.stopPropagation(); event.dataTransfer.effectAllowed = "move"; setDraggingSection(section.id); } : undefined}
+                  onDragStart={onSectionAction ? (event) => { event.stopPropagation(); event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", section.name); setDraggingSection(section.id); } : undefined}
                   onDragOver={draggingSection && draggingSection !== section.id ? (event) => event.preventDefault() : undefined}
                   onDrop={draggingSection ? (event) => { event.preventDefault(); event.stopPropagation(); dropSectionOn(section.id); } : undefined}
                   onDragEnd={() => setDraggingSection(null)}><span>{section.name}</span>
@@ -355,7 +366,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
             {onSearchChange && <button type="button" className="bc-chat-more" aria-label={t("chat.searchInChat")} aria-pressed={Boolean(search)} onClick={() => onSearchChange(search ? null : "")}><SearchOutlined aria-hidden="true" /></button>}</header>
           {onTabChange && <div className="bc-chat-tabs" role="tablist" aria-label={t("chat.tabs")}>
             {CHAT_TABS.map((value) => <button key={value} type="button" role="tab" id={`bc-tab-${value}`} aria-selected={tab === value}
-              aria-controls="bc-chat-tabpanel" tabIndex={tab === value ? 0 : -1} onClick={() => onTabChange(value)}
+              aria-controls={`bc-tabpanel-${value}`} tabIndex={tab === value ? 0 : -1} onClick={() => onTabChange(value)}
               onKeyDown={(event) => {
                 // Arrow keys move between tabs, as for any tab list.
                 const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
@@ -366,9 +377,11 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
               }}>{t(`chat.tab.${value}`)}</button>)}
           </div>}
           {threadPanel}
-          {tab !== "chat" && <div className="bc-chat-tabpanel" role="tabpanel" id="bc-chat-tabpanel" aria-labelledby={`bc-tab-${tab}`}>{tabContent}</div>}
+          {/* Urgent messages from any chat are announced whichever tab is open. */}
+          {urgentAlert && <div className="bc-chat-urgent" role="alert"><span>{urgentAlert.text}</span><button type="button" className="bc-chat-action" onClick={() => onSelect?.(urgentAlert.conversationId)}>{t("chat.open")}</button></div>}
+          {tab !== "chat" && <div className="bc-chat-tabpanel" role="tabpanel" id={`bc-tabpanel-${tab}`} aria-labelledby={`bc-tab-${tab}`}>{tabContent}</div>}
           {/* The conversation stays mounted under the other tabs, so unsaved typing in the composer survives a tab switch. */}
-          <div className="bc-chat-tabbody" hidden={tab !== "chat"}>
+          <div className="bc-chat-tabbody" hidden={tab !== "chat"} {...(onTabChange ? { role: "tabpanel", id: "bc-tabpanel-chat", "aria-labelledby": "bc-tab-chat" } : {})}>
           {search && <div className="bc-chat-search-panel" role="search">
             <div className="bc-chat-search-row">
               <input autoFocus aria-label={t("chat.searchInChat")} placeholder={t("chat.searchPlaceholder")} value={search.query} onChange={(event) => onSearchChange?.(event.target.value)}
@@ -383,7 +396,6 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
               </li>)}</ul>}
           </div>}
           {unreadJump && <button type="button" className="bc-chat-jump" onClick={unreadJump}>{t("chat.jumpUnread")}</button>}
-          {urgentAlert && <div className="bc-chat-urgent" role="alert"><span>{urgentAlert.text}</span><button type="button" className="bc-chat-action" onClick={() => onSelect?.(urgentAlert.conversationId)}>{t("chat.open")}</button></div>}
           {pinnedMessage && <div className="bc-chat-pinned" role="status"><PushpinOutlined aria-hidden="true" />{onJumpTo && pinnedMessage.sequence !== undefined && pinnedMessage.id
             ? <button type="button" className="bc-chat-pinned-link" aria-label={t("chat.goToPinned")} onClick={() => onJumpTo(pinnedMessage.sequence!, pinnedMessage.id!)}><strong>{pinnedMessage.author}</strong> {pinnedMessage.text}</button>
             : <span><strong>{pinnedMessage.author}</strong> {pinnedMessage.text}</span>}{onUnpin && !readOnly && <button type="button" className="bc-chat-action" onClick={() => void onUnpin()}>{t("chat.unpinMessage")}</button>}</div>}

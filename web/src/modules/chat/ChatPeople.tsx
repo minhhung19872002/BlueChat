@@ -118,9 +118,8 @@ export function MembersPanel({ title, members, search, onAdd, onRemove, onRename
       </div>}
       {onImage && choosingEmoji && <EmojiPicker label={t("people.imageEmoji")} onClose={() => setChoosingEmoji(false)} onPick={(emoji) => {
         setChoosingEmoji(false);
-        // The theme's soft surface colour behind the emoji, read once at the moment of choosing.
-        const background = getComputedStyle(document.documentElement).getPropertyValue("--bc-surfaceRaised").trim() || palettes.light.surfaceRaised;
-        void run(async () => onImage(await emojiImage(emoji, background)), "people.imageFailed");
+        // One fixed light background: the picture is shared by everyone in the group, whatever theme each person uses.
+        void run(async () => onImage(await emojiImage(emoji, palettes.light.surfaceRaised)), "people.imageFailed");
       }} />}
       <ul className="bc-people-members">
         {members.map((member) => <li key={member.userId}><span>{member.displayName}</span>

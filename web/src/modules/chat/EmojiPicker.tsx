@@ -44,7 +44,7 @@ export function EmojiPicker({ onPick, onClose, label }: { onPick: (emoji: string
     const q = fold(query.trim());
     if (!q) return groups.find((item) => item.group === group)?.emoji ?? [];
     // English names and Vietnamese names or keywords both match, whatever the interface language.
-    return groups.flatMap((item) => item.emoji).filter(([, name, vi]) => name.includes(q) || fold(vi).includes(q)).slice(0, MAX_RESULTS);
+    return groups.flatMap((item) => item.emoji).filter(([, name, vi]) => fold(name).includes(q) || fold(vi).includes(q)).slice(0, MAX_RESULTS);
   }, [group, groups, query]);
   return (
     <div className="bc-emoji-picker" role="dialog" aria-label={label} onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
