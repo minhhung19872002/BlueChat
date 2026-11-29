@@ -319,7 +319,9 @@
     "editScheduled": "Sửa",
     "scheduledText": "Nội dung tin",
     "scheduledInvalid": "Nhập nội dung và thời điểm trong tương lai.",
-    "savedMore": "Xem thêm tin đã lưu"
+    "savedMore": "Xem thêm tin đã lưu",
+    "pinUp": "Đưa lên",
+    "pinDown": "Đưa xuống"
   },
   "composer": {
     "label": "Soạn tin nhắn",

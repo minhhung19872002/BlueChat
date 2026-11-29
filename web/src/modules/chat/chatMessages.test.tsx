@@ -182,4 +182,17 @@ describe("chat messages", () => {
     rerender(<ChatWorkspace conversations={[]} selectedId={null} messages={[]} saved={saved} onToggleSaved={vi.fn()} hasMoreSaved={false} onLoadMoreSaved={onLoadMoreSaved} />);
     expect(screen.queryByRole("button", { name: "chat.savedMore" })).toBeNull();
   });
+
+  it("moves a pinned chat up or down among the pins", () => {
+    const onMovePinned = vi.fn();
+    const conversations = [{ id: "a", title: "A", pinned: true }, { id: "b", title: "B", pinned: true }, { id: "c", title: "C" }];
+    render(<ChatWorkspace conversations={conversations} selectedId={null} messages={[]} onListAction={vi.fn()} onMovePinned={onMovePinned} />);
+    fireEvent.click(screen.getAllByRole("button", { name: "chat.moreOptions" })[0]!);
+    // The first pin can only go down.
+    expect(screen.queryByRole("menuitem", { name: "chat.pinUp" })).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: "chat.pinDown" }));
+    expect(onMovePinned).toHaveBeenCalledWith("a", 1);
+    fireEvent.click(screen.getAllByRole("button", { name: "chat.moreOptions" })[2]!);
+    expect(screen.queryByRole("menuitem", { name: "chat.pinUp" })).toBeNull();
+  });
 });

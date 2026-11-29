@@ -193,6 +193,34 @@ public sealed class ReviewRegressionTests(StackFixture stack)
 
     private sealed record Person(HttpClient Client, Guid Id);
 
+    [Fact]
+    public async Task Pinning_while_reordering_never_gives_two_pins_the_same_place()
+    {
+        var tenant = "rev-" + Guid.NewGuid().ToString("N")[..10];
+        var alice = await PersonAsync(tenant, "Alice");
+        var chats = new List<Guid>();
+        for (var i = 0; i < 4; i++)
+        {
+            var other = await PersonAsync(tenant, $"P{i}");
+            chats.Add((await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = other.Id }))).GetProperty("id").GetGuid());
+        }
+
+        foreach (var chat in chats.Take(3))
+        {
+            await StackFixture.DataAsync(await alice.Client.PutAsync($"/api/v1/chats/{chat}/pin", null));
+        }
+
+        var reordered = chats.Take(3).Reverse().ToArray();
+        var results = await Task.WhenAll(
+            alice.Client.PutAsJsonAsync("/api/v1/chats/pins", new { conversationIds = reordered }),
+            alice.Client.PutAsync($"/api/v1/chats/{chats[3]}/pin", null));
+        // The reorder either ran first or saw the new pin and was refused; both are fine, a 500 is not.
+        results.Should().OnlyContain(response => response.StatusCode == HttpStatusCode.OK || response.StatusCode == HttpStatusCode.Conflict);
+        var orders = (await StackFixture.DataAsync(await alice.Client.GetAsync("/api/v1/chats"))).EnumerateArray()
+            .Select(chat => chat.GetProperty("pinnedOrder")).Where(order => order.ValueKind == JsonValueKind.Number).Select(order => order.GetInt32()).ToList();
+        orders.Should().HaveCount(4).And.OnlyHaveUniqueItems();
+    }
+
     private async Task<(Person Alice, Person Bob, Guid Chat)> DirectChatAsync()
     {
         var tenant = "rev-" + Guid.NewGuid().ToString("N")[..10];

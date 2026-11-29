@@ -106,6 +106,9 @@ public sealed class ReorderPinnedConversationsHandler(BlueChatDbContext db, ICur
 {
     public async Task<IReadOnlyList<ConversationDto>> Handle(ReorderPinnedConversations request, CancellationToken ct)
     {
+        // Same lock as pinning, so a pin made meanwhile cannot get an order number this reorder also hands out.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await UserLock.AcquireAsync(db, currentUser.TenantId, currentUser.UserId, "pins", ct);
         var pinned = await db.ConversationMembers.Where(item => item.UserId == currentUser.UserId && item.PinnedOrder != null)
             .ToListAsync(ct);
         if (pinned.Count != request.ConversationIds.Count
@@ -120,6 +123,7 @@ public sealed class ReorderPinnedConversationsHandler(BlueChatDbContext db, ICur
         }
 
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         await events.PublishAsync(null, ct);
         return await mediator.Send(new GetMyConversations(), ct);
     }

@@ -95,6 +95,7 @@ export const api = {
   createSection: (name: string) => request<ChatSection>("POST", "/api/v1/chats/sections", { name }),
   renameSection: (id: string, name: string) => request<ChatSection>("PUT", `/api/v1/chats/sections/${id}`, { name }),
   deleteSection: (id: string) => request<{ deleted: boolean }>("DELETE", `/api/v1/chats/sections/${id}`),
+  reorderPins: (conversationIds: string[]) => request<Conversation[]>("PUT", "/api/v1/chats/pins", { conversationIds }),
   reorderSections: (sectionIds: string[]) => request<ChatSection[]>("PUT", "/api/v1/chats/sections/order", { sectionIds }),
   moveToSection: (conversationId: string, sectionId: string | null) =>
     request<ChatSection[]>("PUT", `/api/v1/chats/${conversationId}/section`, { sectionId }),

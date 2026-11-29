@@ -366,12 +366,24 @@ export default function ChatPage() {
     await queryClient.invalidateQueries({ queryKey: chatsKey });
   }, [queryClient]);
 
+  const movePinned = useCallback(async (id: string, direction: -1 | 1) => {
+    const ids = (chats.data ?? []).filter((chat) => chat.pinnedOrder !== null)
+      .sort((a, b) => a.pinnedOrder! - b.pinnedOrder!).map((chat) => chat.id);
+    const from = ids.indexOf(id);
+    const to = from + direction;
+    if (from < 0 || to < 0 || to >= ids.length) return;
+    [ids[from], ids[to]] = [ids[to]!, ids[from]!];
+    // 409 pins_changed (another device pinned meanwhile) just reloads the list.
+    await api.reorderPins(ids).catch(() => undefined);
+    await queryClient.invalidateQueries({ queryKey: chatsKey });
+  }, [chats.data, queryClient]);
+
   const notifyTyping = useCallback(async () => {
     if (selectedId) await api.notifyTyping(selectedId);
   }, [selectedId]);
 
   return <ChatWorkspace conversations={conversations} selectedId={selectedId} messages={messageViews} onSelect={setSelectedId}
-    onSend={send} onTyping={notifyTyping} onEdit={edit} onDelete={remove} onRestore={restore} onReact={react} onListAction={listAction}
+    onSend={send} onTyping={notifyTyping} onEdit={edit} onDelete={remove} onRestore={restore} onReact={react} onListAction={listAction} onMovePinned={movePinned}
     onReply={setReplyingTo} onPin={(id) => pin(id)} onUnpin={() => pin(null)} onSave={saveMessage} onForward={forward}
     pinnedMessage={pinnedView} replyingTo={replyMessage ? { author: person(replyMessage.senderId), text: replyMessage.bodyText } : null}
     onCancelReply={() => setReplyingTo(null)} draft={draft ? { html: draft.html ?? escapeDraft(draft.text), importance: draft.importance } : null} draftsReady={!drafts.isLoading} mentionItems={mentionItems} onDraftChange={saveDraft} urgentAlert={urgentAlert}

@@ -56,6 +56,8 @@ interface ChatWorkspaceProps extends MessageActions {
   onSend?: (message: ComposedMessage) => void | Promise<void>;
   onTyping?: () => void | Promise<void>;
   onListAction?: (id: string, action: ListAction) => void | Promise<void>;
+  /** Moves a pinned chat one place up (-1) or down (1) among the pins. */
+  onMovePinned?: (id: string, direction: -1 | 1) => void | Promise<void>;
   /** The message pinned for everyone in the selected chat. */
   pinnedMessage?: { author: string; text: string; sequence?: number; id?: string } | null;
   onUnpin?: () => void | Promise<void>;
@@ -123,7 +125,7 @@ interface ChatWorkspaceProps extends MessageActions {
 }
 
 /** Presentation and interaction only: callers supply conversations, messages and delivery. */
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, draft, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, uploadProgress, onReadBy, onShowFiles, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, onMovePinned, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, draft, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, uploadProgress, onReadBy, onShowFiles, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const [listFilter, setListFilter] = useState<ListFilter>("all");
@@ -150,6 +152,8 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   const others = visible.filter((conversation) => !conversation.pinned && !sectionOf.has(conversation.id));
   const [sectionMenu, setSectionMenu] = useState<string | null>(null);
   const sectionAct = (action: SectionAction) => { setMenuFor(null); setSectionMenu(null); void onSectionAction?.(action); };
+  // All pins in their order, also ones a filter hides, so moving keeps the real neighbours.
+  const pinnedIds = conversations.filter((conversation) => conversation.pinned).map((conversation) => conversation.id);
   const act = (id: string, action: ListAction) => { setMenuFor(null); void onListAction?.(id, action); };
   const item = (conversation: ConversationSummary) => (
     <div className="bc-chat-conversation-row" key={conversation.id}>
@@ -161,6 +165,10 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
         <button type="button" className="bc-chat-more" aria-label={t("chat.moreOptions", { title: conversation.title })} aria-haspopup="menu" aria-expanded={menuFor === conversation.id} onClick={() => setMenuFor((open) => open === conversation.id ? null : conversation.id)}><MoreOutlined aria-hidden="true" /></button>
         {menuFor === conversation.id && <div className="bc-chat-menu" role="menu">
           <button type="button" role="menuitem" onClick={() => act(conversation.id, conversation.pinned ? "unpin" : "pin")}><PushpinOutlined aria-hidden="true" /> {t(conversation.pinned ? "chat.unpin" : "chat.pin")}</button>
+          {conversation.pinned && onMovePinned && pinnedIds.indexOf(conversation.id) > 0 &&
+            <button type="button" role="menuitem" onClick={() => { setMenuFor(null); void onMovePinned(conversation.id, -1); }}>{t("chat.pinUp")}</button>}
+          {conversation.pinned && onMovePinned && pinnedIds.indexOf(conversation.id) < pinnedIds.length - 1 &&
+            <button type="button" role="menuitem" onClick={() => { setMenuFor(null); void onMovePinned(conversation.id, 1); }}>{t("chat.pinDown")}</button>}
           <button type="button" role="menuitem" onClick={() => act(conversation.id, conversation.muted ? "unmute" : "mute")}>{t(conversation.muted ? "chat.unmute" : "chat.mute")}</button>
           <button type="button" role="menuitem" onClick={() => act(conversation.id, "markUnread")}>{t("chat.markUnread")}</button>
           <button type="button" role="menuitem" onClick={() => act(conversation.id, "hide")}>{t("chat.hide")}</button>

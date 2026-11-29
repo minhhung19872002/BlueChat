@@ -319,7 +319,9 @@
     "editScheduled": "Change",
     "scheduledText": "Message text",
     "scheduledInvalid": "Enter text and a time in the future.",
-    "savedMore": "Show more saved messages"
+    "savedMore": "Show more saved messages",
+    "pinUp": "Move up",
+    "pinDown": "Move down"
   },
   "composer": {
     "label": "Compose message",
