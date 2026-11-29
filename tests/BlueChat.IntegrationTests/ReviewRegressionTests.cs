@@ -186,6 +186,21 @@ public sealed class ReviewRegressionTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Forwarding_into_a_chat_keeps_the_draft_written_there()
+    {
+        var (alice, bob, chat) = await DirectChatAsync();
+        var source = await SendAsync(bob.Client, chat, "forward me", null);
+        var self = (await StackFixture.DataAsync(await alice.Client.PostAsync("/api/v1/chats/self", null))).GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await alice.Client.PutAsJsonAsync($"/api/v1/chats/{self}/draft", new { text = "half written", revision = 1, device = "tab" }));
+        await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{self}/messages", new
+        {
+            clientMessageId = Guid.CreateVersion7(), text = "FYI", draftDevice = "tab",
+            forward = new[] { new { conversationId = chat, messageId = source.GetProperty("id").GetGuid() } },
+        }));
+        (await StackFixture.DataAsync(await alice.Client.GetAsync("/api/v1/chats/drafts")))[0].GetProperty("text").GetString().Should().Be("half written");
+    }
+
+    [Fact]
     public async Task Another_device_with_a_smaller_counter_can_still_save_its_draft()
     {
         // Revisions are per device counters, never clocks: a laptop far ahead cannot lock out the phone.
