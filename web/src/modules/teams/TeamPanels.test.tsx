@@ -24,6 +24,23 @@ const members = [
 ];
 
 describe("team panels", () => {
+  it("starts from a template, shows its channels and takes its visibility", async () => {
+    const onCreate = vi.fn().mockResolvedValue(undefined);
+    const templates = [
+      { id: "b1", name: "Project", description: "Plan the work", visibility: TeamVisibility.Private, channels: [{ name: "Plan", description: "Milestones" }], builtIn: true },
+      { id: "o1", name: "Clinic", description: null, visibility: TeamVisibility.Public, channels: [{ name: "Bookings", description: null }, { name: "Stock", description: null }], builtIn: false },
+    ];
+    render(<CreateTeamPanel search={vi.fn().mockResolvedValue([])} onCreate={onCreate} onClose={vi.fn()} templates={templates} />);
+    fireEvent.click(screen.getByRole("radio", { name: "teams.fromTemplate" }));
+    expect(screen.getByText("Plan the work")).toBeTruthy();
+    fireEvent.change(screen.getByRole("combobox", { name: "teams.template" }), { target: { value: "o1" } });
+    expect(screen.getByText("Stock")).toBeTruthy();
+    expect((screen.getByRole("radio", { name: /teams.public/ }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.change(screen.getByRole("textbox", { name: "teams.name" }), { target: { value: "Clinic 2" } });
+    fireEvent.click(screen.getByRole("button", { name: "teams.createAction" }));
+    await waitFor(() => expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ name: "Clinic 2", visibility: TeamVisibility.Public, templateId: "o1" })));
+  });
+
   it("creates a private team by default with the first channel and trimmed values", async () => {
     const onCreate = vi.fn().mockResolvedValue(undefined);
     render(<CreateTeamPanel search={vi.fn().mockResolvedValue([])} onCreate={onCreate} onClose={vi.fn()} />);
@@ -34,7 +51,7 @@ describe("team panels", () => {
     fireEvent.click(screen.getByRole("radio", { name: /teams.public/ }));
     fireEvent.click(create);
     await waitFor(() => expect(onCreate).toHaveBeenCalledWith({
-      name: "Sales", description: null, visibility: TeamVisibility.Public, firstChannelName: "teams.firstChannelDefault", memberIds: [],
+      name: "Sales", description: null, visibility: TeamVisibility.Public, firstChannelName: "teams.firstChannelDefault", memberIds: [], templateId: null,
     }));
   });
 

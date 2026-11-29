@@ -22,6 +22,9 @@ public static class ChannelNames
         "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9", "desktop.ini",
     };
 
+    /// <summary>A name as the unique index on channel names compares them (<c>lower(name)</c>: case does not count, accents do).</summary>
+    public static string Key(string name) => name.Trim().ToLowerInvariant();
+
     public static bool IsValid(string? name)
     {
         if (name is null)

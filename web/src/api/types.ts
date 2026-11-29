@@ -414,3 +414,13 @@ export interface ChannelInvite {
   invitedByName: string | null;
   expiresAt: string;
 }
+
+/** A team template (T-051): BlueChat's own (builtIn) or the organisation's. */
+export interface TeamTemplate {
+  id: string;
+  name: string;
+  description: string | null;
+  visibility: number;
+  channels: { name: string; description: string | null }[];
+  builtIn: boolean;
+}

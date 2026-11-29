@@ -1,7 +1,7 @@
 import { accessToken, dropLocalSession } from "../auth/auth";
 import { config } from "../config";
 import i18n from "../i18n";
-import type { ChatMessage, ChatSection, SharedFile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, ScheduledMessage, UserSettings, Team, TeamChannel, TeamMember, TeamSettings, PublicTeam, DeletedChannel, ChannelPost, TeamJoinRequest, PrivateChannelMember, PrivateChannelSummary, ChannelModeration, TeamTag, ChannelNote, ChannelShare, ChannelInvite } from "./types";
+import type { ChatMessage, ChatSection, SharedFile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, ScheduledMessage, UserSettings, Team, TeamChannel, TeamMember, TeamSettings, PublicTeam, DeletedChannel, ChannelPost, TeamJoinRequest, PrivateChannelMember, PrivateChannelSummary, ChannelModeration, TeamTag, ChannelNote, ChannelShare, ChannelInvite, TeamTemplate } from "./types";
 import { DRAFT_DEVICE } from "./draftRevision";
 
 // All HTTP calls go through this module (spec §13): it adds the bearer token and the UI language, unwraps the
@@ -107,7 +107,7 @@ export const api = {
     request<ChatSection[]>("PUT", `/api/v1/chats/${conversationId}/section`, { sectionId }),
   people: (q: string) => request<Person[]>("GET", `/api/v1/people?q=${encodeURIComponent(q)}`),
   teams: () => request<Team[]>("GET", "/api/v1/teams"),
-  createTeam: (body: { name: string; description: string | null; visibility: number; firstChannelName: string; memberIds: string[] }) =>
+  createTeam: (body: { name: string; description: string | null; visibility: number; firstChannelName: string; memberIds: string[]; templateId?: string | null }) =>
     request<Team>("POST", "/api/v1/teams", body),
   setTeamImage: (teamId: string, fileId: string | null) => request<Team>("PUT", `/api/v1/teams/${teamId}/image`, { fileId }),
   copyTeam: (teamId: string, body: { name: string; description: string | null; visibility: number | null; copyChannels: boolean; copySettings: boolean; copyMembers: boolean }) =>
@@ -151,6 +151,7 @@ export const api = {
     request<ChannelShare[]>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/shares/${targetTeamId}/${approve ? "approve" : "reject"}`),
   channelShareTargets: (teamId: string, channelId: string, ownerId: string) =>
     request<{ teamId: string; teamName: string }[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/share-targets?ownerId=${encodeURIComponent(ownerId)}`),
+  teamTemplates: () => request<TeamTemplate[]>("GET", "/api/v1/teams/templates"),
   channelInvites: (teamId: string) => request<ChannelInvite[]>("GET", `/api/v1/teams/${teamId}/channel-invites`),
   answerChannelInvite: (teamId: string, channelId: string, accept: boolean) =>
     request<unknown>("POST", `/api/v1/teams/${teamId}/channel-invites/${channelId}/${accept ? "accept" : "decline"}`),

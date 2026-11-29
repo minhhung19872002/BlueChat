@@ -18,7 +18,7 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     [HttpPost]
     public async Task<ApiResponse<TeamDto>> Create(CreateTeamRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new CreateTeam(request.Name, request.Description,
-            request.Visibility ?? TeamVisibility.Private, request.FirstChannelName, request.MemberIds), ct));
+            request.Visibility ?? TeamVisibility.Private, request.FirstChannelName, request.MemberIds, request.TemplateId), ct));
 
     [HttpPut("order")]
     public async Task<ApiResponse<object>> ReorderTeams(OrderRequest request, CancellationToken ct)
@@ -237,6 +237,10 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         return ApiResponse.Ok<object>(new { accepted = false });
     }
 
+    [HttpGet("templates")]
+    public async Task<ApiResponse<IReadOnlyList<TeamTemplateDto>>> Templates(CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetTeamTemplates(), ct));
+
     [HttpGet("{teamId:guid}/private-channels")]
     public async Task<ApiResponse<IReadOnlyList<PrivateChannelSummaryDto>>> PrivateChannelList(Guid teamId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetPrivateChannels(teamId), ct));
@@ -324,7 +328,8 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         ApiResponse.Ok(await mediator.Send(new RestoreChannel(teamId, channelId), ct));
 }
 
-public sealed record CreateTeamRequest(string Name, string? Description, TeamVisibility? Visibility, string FirstChannelName, IReadOnlyList<Guid>? MemberIds);
+public sealed record CreateTeamRequest(string Name, string? Description, TeamVisibility? Visibility, string FirstChannelName, IReadOnlyList<Guid>? MemberIds,
+    Guid? TemplateId = null);
 
 public sealed record UpdateTeamRequest(string Name, string? Description);
 

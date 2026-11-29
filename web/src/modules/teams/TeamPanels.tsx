@@ -2,7 +2,7 @@ import { CloseOutlined } from "@ant-design/icons";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../../api/client";
-import { ChannelRole, ChannelType, TeamRole, TeamVisibility, type DeletedChannel, type Person, type ChannelModeration, type ChannelShare, type ChannelInvite, ChannelShareStatus, type PrivateChannelMember, type PrivateChannelSummary, type PublicTeam, type Team, type TeamJoinRequest, type TeamMember, type TeamSettings, type TeamTag } from "../../api/types";
+import { ChannelRole, ChannelType, TeamRole, TeamVisibility, type DeletedChannel, type Person, type ChannelModeration, type ChannelShare, type TeamTemplate, type ChannelInvite, ChannelShareStatus, type PrivateChannelMember, type PrivateChannelSummary, type PublicTeam, type Team, type TeamJoinRequest, type TeamMember, type TeamSettings, type TeamTag } from "../../api/types";
 import { PeoplePicker } from "../chat/ChatPeople";
 import "../chat/ChatWorkspace.css";
 
@@ -28,9 +28,11 @@ function Panel({ title, onClose, children }: { title: string; onClose: () => voi
 }
 
 /** New team: name, optional description, private (default) or public, the first channel's name and first members. */
-export function CreateTeamPanel({ search, onCreate, onClose, ownedTeams = [], onCopy }: {
+export function CreateTeamPanel({ search, onCreate, onClose, ownedTeams = [], onCopy, templates = [] }: {
   search: (query: string) => Promise<Person[]>;
-  onCreate: (team: { name: string; description: string | null; visibility: number; firstChannelName: string; memberIds: string[] }) => Promise<void>;
+  onCreate: (team: { name: string; description: string | null; visibility: number; firstChannelName: string; memberIds: string[]; templateId?: string | null }) => Promise<void>;
+  /** Templates to start from (T-051): BlueChat's own and the organisation's. */
+  templates?: TeamTemplate[];
   onClose: () => void;
   /** Teams the user owns, offered as the source of a copy (T-052). */
   ownedTeams?: { id: string; name: string }[];
@@ -38,6 +40,13 @@ export function CreateTeamPanel({ search, onCreate, onClose, ownedTeams = [], on
 }) {
   const { t } = useTranslation();
   const [source, setSource] = useState<string | null>(null);
+  const [templateId, setTemplateId] = useState<string | null>(null);
+  const template = templates.find((item) => item.id === templateId);
+  const chooseTemplate = (id: string) => {
+    setSource(null);
+    setTemplateId(id);
+    setVisibility(templates.find((item) => item.id === id)?.visibility ?? TeamVisibility.Private);
+  };
   const [parts, setParts] = useState({ copyChannels: true, copySettings: true, copyMembers: false });
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -46,12 +55,22 @@ export function CreateTeamPanel({ search, onCreate, onClose, ownedTeams = [], on
   const [people, setPeople] = useState<Person[]>([]);
   const { error, busy, run } = useAction();
   return <Panel title={t("teams.create")} onClose={onClose}>
-    {onCopy && ownedTeams.length > 0 && <fieldset className="bc-team-choice"><legend>{t("teams.startFrom")}</legend>
-      <label><input type="radio" name="bc-team-start" checked={source === null} onChange={() => setSource(null)} />{t("teams.fromScratch")}</label>
-      <label><input type="radio" name="bc-team-start" checked={source !== null} onChange={() => setSource(ownedTeams[0]!.id)} />{t("teams.fromTeam")}</label>
+    {((onCopy && ownedTeams.length > 0) || templates.length > 0) && <fieldset className="bc-team-choice"><legend>{t("teams.startFrom")}</legend>
+      <label><input type="radio" name="bc-team-start" checked={source === null && templateId === null} onChange={() => { setSource(null); setTemplateId(null); }} />{t("teams.fromScratch")}</label>
+      {templates.length > 0 && <label><input type="radio" name="bc-team-start" checked={templateId !== null} onChange={() => chooseTemplate(templates[0]!.id)} />{t("teams.fromTemplate")}</label>}
+      {onCopy && ownedTeams.length > 0 && <label><input type="radio" name="bc-team-start" checked={source !== null}
+        onChange={() => { setTemplateId(null); setSource(ownedTeams[0]!.id); }} />{t("teams.fromTeam")}</label>}
       {source !== null && <select aria-label={t("teams.sourceTeam")} value={source} onChange={(event) => setSource(event.target.value)}>
         {ownedTeams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
       </select>}
+      {templateId !== null && <select aria-label={t("teams.template")} value={templateId} onChange={(event) => chooseTemplate(event.target.value)}>
+        {templates.map((item) => <option key={item.id} value={item.id}>{item.name}{item.builtIn ? "" : ` · ${t("teams.templateOrganisation")}`}</option>)}
+      </select>}
+      {template && <div className="bc-team-template">
+        {template.description && <p>{template.description}</p>}
+        <small>{t("teams.templateChannels")}</small>
+        <ul>{template.channels.map((channel) => <li key={channel.name}><strong>{channel.name}</strong>{channel.description && <small> · {channel.description}</small>}</li>)}</ul>
+      </div>}
     </fieldset>}
     <input aria-label={t("teams.name")} placeholder={t("teams.name")} value={name} maxLength={256} onChange={(event) => setName(event.target.value)} />
     <textarea className="bc-team-textarea" aria-label={t("teams.description")} placeholder={t("teams.description")} value={description} maxLength={1024} onChange={(event) => setDescription(event.target.value)} />
@@ -71,7 +90,8 @@ export function CreateTeamPanel({ search, onCreate, onClose, ownedTeams = [], on
     {error && <p className="bc-composer-error" role="alert">{error}</p>}
     <button type="button" className="bc-people-primary" disabled={busy || !name.trim() || (source === null && !firstChannel.trim())} onClick={() => void run(() => source !== null && onCopy
       ? onCopy(source, { name: name.trim(), description: description.trim() || null, visibility, ...parts })
-      : onCreate({ name: name.trim(), description: description.trim() || null, visibility, firstChannelName: firstChannel.trim(), memberIds: people.map((person) => person.userId) }))}>
+      : onCreate({ name: name.trim(), description: description.trim() || null, visibility, firstChannelName: firstChannel.trim(), memberIds: people.map((person) => person.userId),
+        templateId }))}>
       {t("teams.createAction")}</button>
   </Panel>;
 }

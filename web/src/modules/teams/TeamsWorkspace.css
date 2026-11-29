@@ -51,3 +51,7 @@
 .bc-channel-more:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 2px; }
 .bc-team-avatar { overflow: hidden; }
 .bc-team-avatar img { inline-size: 100%; block-size: 100%; object-fit: cover; }
+
+.bc-team-template { display: grid; gap: 4px; padding: 8px; border-radius: 8px; background: var(--bc-surface); border: 1px solid var(--bc-border); }
+.bc-team-template p { margin: 0; }
+.bc-team-template ul { margin: 0; padding-inline-start: 18px; }

@@ -78,8 +78,9 @@ public sealed record GetTeam(Guid TeamId) : IRequest<TeamDto>;
 /// <summary>Creates a team with its first channel; the creator is its owner. Microsoft: "As the creator of the team, you're
 /// the owner"; the first channel needs a name and "can't be archived or deleted" (create-a-team-from-scratch, read
 /// 2026-11-29).</summary>
+/// <summary><c>TemplateId</c> (T-051): the team also gets that template's settings and standard channels.</summary>
 public sealed record CreateTeam(string Name, string? Description, TeamVisibility Visibility, string FirstChannelName,
-    IReadOnlyList<Guid>? MemberIds) : IRequest<TeamDto>;
+    IReadOnlyList<Guid>? MemberIds, Guid? TemplateId = null) : IRequest<TeamDto>;
 
 public sealed record UpdateTeam(Guid TeamId, string Name, string? Description) : IRequest<TeamDto>;
 
@@ -437,6 +438,7 @@ public sealed class CreateTeamHandler(BlueChatDbContext db, ICurrentUser current
 
         var others = (request.MemberIds ?? []).Where(id => id != currentUser.UserId).Distinct().ToList();
         await access.RequireActiveUsersAsync(others, ct);
+        var template = request.TemplateId is { } templateId ? await TeamTemplateStore.RequireAsync(db, templateId, ct) : null;
 
         // One person's team creations run one at a time, so the ownership limit holds.
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -447,7 +449,8 @@ public sealed class CreateTeamHandler(BlueChatDbContext db, ICurrentUser current
             throw AppException.BadRequest("teams_owned_full");
         }
 
-        var team = new Team { Name = request.Name.Trim(), Description = Clean(request.Description), Visibility = request.Visibility, Settings = new TeamSettings().Serialize() };
+        var team = new Team { Name = request.Name.Trim(), Description = Clean(request.Description), Visibility = request.Visibility,
+            Settings = (template?.Settings ?? new TeamSettings()).Serialize() };
         db.Teams.Add(team);
         db.TeamMembers.Add(new TeamMember { TeamId = team.Id, UserId = currentUser.UserId, Role = TeamMemberRole.Owner });
         foreach (var userId in others)
@@ -456,6 +459,16 @@ public sealed class CreateTeamHandler(BlueChatDbContext db, ICurrentUser current
         }
 
         db.Channels.Add(new Channel { TeamId = team.Id, Name = request.FirstChannelName.Trim(), IsGeneral = true, Description = team.Description });
+        var names = new HashSet<string>(StringComparer.Ordinal) { ChannelNames.Key(request.FirstChannelName) };
+        foreach (var channel in template?.Channels ?? [])
+        {
+            // A template channel named like the first channel is that channel.
+            if (names.Add(ChannelNames.Key(channel.Name)))
+            {
+                db.Channels.Add(new Channel { TeamId = team.Id, Name = channel.Name, Description = channel.Description, SortOrder = names.Count - 1 });
+            }
+        }
+
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         await access.PublishAsync(team.Id, null, ct);

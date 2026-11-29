@@ -52,6 +52,7 @@ export default function TeamsPage() {
   const manageOwner = manageId !== null && (teams.data ?? []).some((team) => team.id === manageId && team.myRole === TeamRole.Owner);
   const teamTags = useQuery({ queryKey: ["teams", manageId ?? "none", "tags"], queryFn: () => api.teamTags(manageId!), enabled: manageId !== null });
   const privateChannels = useQuery({ queryKey: ["teams", manageId ?? "none", "private"], queryFn: () => api.privateChannels(manageId!), enabled: manageOwner });
+  const templates = useQuery({ queryKey: ["teams", "templates", i18n.language], queryFn: api.teamTemplates, enabled: panel?.kind === "create" });
   const channelInvites = useQuery({ queryKey: ["teams", manageId ?? "none", "channel-invites"], queryFn: () => api.channelInvites(manageId!), enabled: manageOwner });
   const peopleTeamId = panel && "teamId" in panel ? panel.teamId : null;
   const panelPeople = useQuery({ queryKey: ["teams", peopleTeamId ?? "none", "members"], queryFn: () => api.teamMembers(peopleTeamId!), enabled: peopleTeamId !== null && panel?.kind !== "manage" });
@@ -133,7 +134,7 @@ export default function TeamsPage() {
 
   let panelView = null;
   if (panel?.kind === "create") {
-    panelView = <CreateTeamPanel search={api.people} onClose={() => setPanel(null)}
+    panelView = <CreateTeamPanel search={api.people} onClose={() => setPanel(null)} templates={templates.data ?? []}
       ownedTeams={list.filter((team) => team.myRole === TeamRole.Owner).map((team) => ({ id: team.id, name: team.name }))}
       onCopy={async (sourceId, body) => {
         const team = await api.copyTeam(sourceId, body);

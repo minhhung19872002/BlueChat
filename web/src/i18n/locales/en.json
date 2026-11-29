@@ -352,7 +352,11 @@
     "acceptInvite": "Accept the invite to {name}",
     "declineInvite": "Decline the invite to {name}",
     "acceptInviteShort": "Accept",
-    "declineInviteShort": "Decline"
+    "declineInviteShort": "Decline",
+    "fromTemplate": "A template",
+    "template": "Template",
+    "templateOrganisation": "your organisation",
+    "templateChannels": "Channels it adds:"
   },
   "calendar": {
     "workspace": "YOUR WORKSPACE",

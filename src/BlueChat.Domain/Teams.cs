@@ -190,3 +190,18 @@ public enum ChannelShareStatus
     /// <summary>Accepted by the invited team; waiting for a channel owner.</summary>
     Accepted = 2,
 }
+
+/// <summary>team.templates: a tenant's own team template (T-051), kept by admins. <c>Settings</c> holds team settings and
+/// <c>Channels</c> the standard channels a new team gets, both as JSON.</summary>
+public sealed class TeamTemplate : Entity
+{
+    public string Name { get; set; } = "";
+
+    public string? Description { get; set; }
+
+    public TeamVisibility Visibility { get; set; } = TeamVisibility.Private;
+
+    public string Settings { get; set; } = "{}";
+
+    public string Channels { get; set; } = "[]";
+}

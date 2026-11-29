@@ -352,7 +352,11 @@
     "acceptInvite": "Nhận lời mời vào {name}",
     "declineInvite": "Từ chối lời mời vào {name}",
     "acceptInviteShort": "Nhận",
-    "declineInviteShort": "Từ chối"
+    "declineInviteShort": "Từ chối",
+    "fromTemplate": "Một mẫu",
+    "template": "Mẫu",
+    "templateOrganisation": "của tổ chức",
+    "templateChannels": "Các kênh mẫu thêm vào:"
   },
   "calendar": {
     "workspace": "KHÔNG GIAN CỦA BẠN",

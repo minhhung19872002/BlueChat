@@ -630,3 +630,16 @@ Nguồn: learn.microsoft.com/en-us/microsoftteams/shared-channels (cập nhật 
 - Danh sách: người được thêm trực tiếp mà không ở nhóm mẹ thấy nhóm mẹ trong danh sách chỉ với kênh đó; thành viên nhóm nhận
   thấy kênh dưới nhóm của mình, có dấu chia sẻ.
 - Phép thử bắt buộc: quét mọi route kênh với người ngoài kênh (như `No_chat_route_opens_a_channel_post`) để không lộ kênh.
+
+## D21. Mẫu nhóm (T-051)
+
+- Nguồn: Microsoft Learn "Get started with Teams templates in the admin center" và "Get started with Teams templates"
+  (cập nhật 2026-02-04, đọc 2026-11-30). Mẫu gồm tên, mô tả, riêng tư/công khai, cài đặt nhóm và tối đa 15 kênh chuẩn;
+  không mang thành viên, ảnh nhóm, tệp, nội dung, cài đặt kênh; không tạo kênh riêng tư/chia sẻ.
+- Mẫu dựng sẵn là **của BlueChat** (Dự án, Sự kiện, Bàn hỗ trợ, Tiếp nhận nhân sự), lời lẽ tự viết, không chép danh sách mẫu
+  hay kênh của Microsoft. Tên lấy từ tài nguyên máy chủ theo `Accept-Language` (middleware đặt `CurrentUICulture`; định
+  dạng số/ngày vẫn bất biến). Mẫu dựng sẵn không lưu trong CSDL nên không cần `tenant_id`.
+- Mẫu riêng của tenant ở `team.templates`; quản trị viên (quyền `chat.admin.teams.templates.edit`) tạo, sửa, xoá, tạo từ
+  một nhóm có sẵn (kênh chuẩn trừ kênh đầu, cài đặt, riêng tư/công khai). Mỗi thay đổi ghi nhật ký kiểm tra.
+- Chưa có: giao diện quản trị mẫu (Phase 11, cùng trang quản trị), chính sách mẫu gán cho người/nhóm (Phase 11), ứng dụng
+  và tab trong mẫu (Phase 9–10). Mẫu toàn tổ chức không có vì nhóm toàn tổ chức chờ danh bạ BlueID (Z1, B3).

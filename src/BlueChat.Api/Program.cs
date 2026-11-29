@@ -94,6 +94,12 @@ app.UseStatusCodePages(async ctx =>
     }
 });
 app.UseSerilogRequestLogging();
+// Server-made text (built-in team templates) follows the caller's language; formatting stays invariant (CurrentCulture).
+app.Use((ctx, next) =>
+{
+    System.Globalization.CultureInfo.CurrentUICulture = Problems.RequestCulture(ctx);
+    return next(ctx);
+});
 app.UseCors();
 app.UseAuthentication();
 app.UseBlueChatIdentity((ctx, failure) => Problems.WriteAsync(ctx, HttpStatusCode.Forbidden, failure switch
