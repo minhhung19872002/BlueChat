@@ -61,8 +61,15 @@ public sealed class ValkeyRelay(
         try
         {
             var bytes = (byte[]?)message;
-            if (bytes is null || bytes.Length > MaxEventBytes)
+            if (bytes is null)
             {
+                return;
+            }
+
+            if (bytes.Length > MaxEventBytes)
+            {
+                // Should never happen (events are small notices); say so, as a dropped event is a message nobody sees.
+                log.LogWarning("Dropped a user event of {Bytes} bytes, above the {Limit}-byte limit", bytes.Length, MaxEventBytes);
                 return;
             }
 
