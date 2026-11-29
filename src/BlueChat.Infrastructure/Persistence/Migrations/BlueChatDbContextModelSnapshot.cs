@@ -173,6 +173,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("kind");
 
+                    b.Property<string>("Mentions")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("mentions");
+
                     b.Property<Guid?>("ReplyToMessageId")
                         .HasColumnType("uuid")
                         .HasColumnName("reply_to_message_id");

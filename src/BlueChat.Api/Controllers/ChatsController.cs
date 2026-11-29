@@ -86,7 +86,7 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
     [HttpPost("{conversationId:guid}/messages")]
     public async Task<ApiResponse<MessageDto>> Send(Guid conversationId, SendChatMessageRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SendMessage(conversationId, request.ClientMessageId, request.Text, request.Importance,
-            request.ReplyToMessageId, request.Forward), ct));
+            request.ReplyToMessageId, request.Forward, request.Html), ct));
 
     [HttpGet("{conversationId:guid}/pinned-message")]
     public async Task<ApiResponse<PinnedMessageDto?>> PinnedMessage(Guid conversationId, CancellationToken ct) =>
@@ -127,7 +127,7 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
     [HttpPut("{conversationId:guid}/messages/{messageId:guid}")]
     public async Task<ApiResponse<MessageDto>> Edit(Guid conversationId, Guid messageId, EditChatMessageRequest request,
         CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new EditMessage(conversationId, messageId, request.Text, request.Importance), ct));
+        ApiResponse.Ok(await mediator.Send(new EditMessage(conversationId, messageId, request.Text, request.Importance, request.Html), ct));
 
     [HttpPost("{conversationId:guid}/scheduled")]
     public async Task<ApiResponse<ScheduledMessageDto>> Schedule(Guid conversationId, ScheduleMessageRequest request, CancellationToken ct) =>
@@ -207,11 +207,13 @@ public sealed record SendChatMessageRequest(
     string Text,
     MessageImportance Importance = MessageImportance.Normal,
     Guid? ReplyToMessageId = null,
-    IReadOnlyList<ForwardSource>? Forward = null);
+    IReadOnlyList<ForwardSource>? Forward = null,
+    string? Html = null);
 
 public sealed record PinMessageRequest(Guid MessageId);
 
-public sealed record EditChatMessageRequest(string Text, MessageImportance? Importance = null);
+/// <summary><c>Html</c>, when given, is the rich body and <c>Text</c> may be empty.</summary>
+public sealed record EditChatMessageRequest(string Text, MessageImportance? Importance = null, string? Html = null);
 
 public sealed record SaveDraftRequest(string Text, Guid? ReplyToMessageId = null, MessageImportance Importance = MessageImportance.Normal);
 

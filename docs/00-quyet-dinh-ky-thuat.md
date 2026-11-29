@@ -329,6 +329,32 @@ giới hạn thời gian.
 - Lỗi lúc gửi (đã rời chat, chính sách cấm tin khẩn, tin được trả lời đã xoá…) → `Failed` + mã lỗi, phát
   `chat.scheduled.failed` cho người gửi; thành công phát `chat.scheduled.sent`.
 
+## D9. Thân tin giàu định dạng và nhắc tên (Phase 2, 2026-11-29)
+
+- Client gửi `html` (soạn bằng TipTap, spec §1) hoặc `text` thuần. Máy chủ lọc bằng **HtmlSanitizer** (MIT, thư viện bảo
+  mật theo spec) với danh sách cho phép cố định: p, br, strong/b, em/i, u, s/strike/del, span, h1–h3, ul/ol/li, blockquote,
+  pre/code, a, table/thead/tbody/tr/th/td, hr; thuộc tính href, class, style, data-type, data-id, colspan, rowspan, start;
+  CSS chỉ color, background-color, font-size, text-align; giao thức http, https, mailto. `class` chỉ giữ một
+  `language-xxx` trên `code` (tô màu cú pháp ở client). Liên kết luôn có `target="_blank" rel="noopener noreferrer nofollow"`.
+- Thẻ không có trong danh sách bị bỏ nhưng **giữ chữ bên trong** (nội dung dán từ nơi khác hay bọc trong div/font); riêng
+  script, style, template, noscript, iframe, object, embed, svg, math, title, textarea, select, head bị bỏ **cả nội dung**.
+- `body_text` lấy từ cây đã lọc (xuống dòng theo khối, tab giữa ô bảng) cho xem trước, trích dẫn, tìm kiếm; tối đa
+  20 000 ký tự, HTML vào tối đa 100 000.
+- **Nhắc tên**: `<span data-type="mention" data-id="…">`, id là user id hoặc `everyone`. Chỉ người **đang ở trong chat**
+  được ghi vào `messages.mentions` (jsonb); nhắc người ngoài chat giữ lại chữ, bỏ đánh dấu. Sửa tin tính lại nhắc tên.
+  Thông báo ưu tiên cho người được nhắc (kể cả chat đã tắt thông báo) thuộc Phase 4 (hoạt động).
+- Phép thử: bộ mẫu XSS 17 vector (script, sự kiện on*, javascript:/data:, svg/math mXSS, noscript, form, object, base,
+  meta, CSS url/expression/position) được kiểm bằng cách **phân tích lại** kết quả như trình duyệt, không so chuỗi.
+
+## D10. Việc nền: BackgroundService + `FOR UPDATE SKIP LOCKED` thay cho Hangfire — **cần chủ sản phẩm xác nhận**
+
+Spec §1 ghi Hangfire (PostgreSQL) cho việc nền. Nhắc tin khẩn (D7) và hẹn giờ gửi (D8) hiện chạy bằng `BackgroundService`
+của .NET, đọc thẳng bảng nghiệp vụ (`chat.urgent_notifications`, `chat.scheduled_messages`) bằng `FOR UPDATE SKIP LOCKED`.
+Lý do: hàng nghiệp vụ chính là hàng đợi (không có bản sao trạng thái ở bảng job, sửa/huỷ chỉ là cập nhật một hàng), khoá
+hàng cho đúng một lần trên nhiều nút, nhịp 5–10 giây (cron của Hangfire tối thiểu 1 phút), không thêm gói
+Hangfire.PostgreSql (LGPL, bên thứ ba). Không thêm thư viện nào. Nếu chủ sản phẩm muốn giữ Hangfire, hai worker này chuyển
+sang job Hangfire mà không đổi bảng hay API.
+
 ---
 
 ## Z4 — kết quả (2026-11-25, `sh tests/interop/run-z4.sh`)
@@ -364,5 +390,5 @@ rồi sửa `src/BlueChat.Infrastructure/Identity/BlueId.cs` (tên claim, audien
 | Phase 1 — giao diện web (`web/`) | Khung React đã dựng: i18n, RTL, thiết lập giao diện, PWA shell và bản xem trước cục bộ; Vitest 76/76 và Playwright smoke xác nhận không có đường đăng nhập khi BlueID chưa cấu hình. Luồng đăng nhập thực vẫn chờ BlueID. |
 | Phase 1 — Docker Compose (`deploy/`, `scripts/`) | Đã dựng và kiểm qua stack cô lập: PostgreSQL, Valkey, Garage, test issuer, API, Gateway, web và Caddy đều healthy; `/config.json` và `/health/ready` trả 200, negotiate Gateway không token trả 401. Test issuer chỉ dành cho CI/E2E trước khi BlueID có. |
 | Phase 1 — nghiệm thu "đăng nhập được" | Chờ BlueID |
-| Phase 2 — chat | Đang làm: chat với chính mình, 1-1, nhóm; thêm người có chia sẻ lịch sử, xoá người theo chính sách, rời chat, đổi tên, tin hệ thống (D2); đồng bộ theo sequence, gửi lặp idempotent, đã đọc, đang gõ. Sửa/xoá/khôi phục, cảm xúc, đồng bộ theo số thay đổi (D3). Ghim, ẩn, tắt thông báo, đánh dấu chưa đọc, lọc (D4). Trả lời trích dẫn, chuyển tiếp, ghim tin, lưu tin (D5); đã gửi/đã xem (D6); nháp, quan trọng, khẩn (D7); hẹn giờ gửi (D8). Phép thử tích hợp 76/76, Vitest 90/90 |
+| Phase 2 — chat | Đang làm: chat với chính mình, 1-1, nhóm; thêm người có chia sẻ lịch sử, xoá người theo chính sách, rời chat, đổi tên, tin hệ thống (D2); đồng bộ theo sequence, gửi lặp idempotent, đã đọc, đang gõ. Sửa/xoá/khôi phục, cảm xúc, đồng bộ theo số thay đổi (D3). Ghim, ẩn, tắt thông báo, đánh dấu chưa đọc, lọc (D4). Trả lời trích dẫn, chuyển tiếp, ghim tin, lưu tin (D5); đã gửi/đã xem (D6); nháp, quan trọng, khẩn (D7); hẹn giờ gửi (D8); thân tin giàu định dạng và nhắc tên phía máy chủ (D9). Phép thử tích hợp 96/96, Vitest 90/90 |
 

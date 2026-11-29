@@ -91,6 +91,10 @@ Luồng đăng nhập OIDC end-to-end với BlueID thật không thuộc các k�
 | P2-42 | 4 worker cùng lúc, rồi giả lập nút chết sau khi gửi | Đúng 1 tin | `ChatScheduledTests.Parallel_workers…` | ✅ |
 | P2-43 | Hẹn giờ rồi rời nhóm | `Failed` với `conversation_not_found`, sự kiện cho người gửi, tin không xuất hiện | `ChatScheduledTests.A_message_scheduled…` | ✅ |
 | P2-44 | Giao diện: gửi sau với giờ đã qua / giờ tương lai | Báo lỗi, không gọi; gọi hẹn giờ, không gửi ngay | Vitest `ChatComposer.test.tsx` | ✅ |
+| P2-45 | Định dạng: tiêu đề, đậm/nghiêng/gạch, màu/cỡ, danh sách, trích dẫn, khối mã có ngôn ngữ, bảng, liên kết | Giữ đúng; class lạ bị bỏ; liên kết có rel/target; chữ có xuống dòng và tab | `MessageContentTests.Formatting…` | ✅ |
+| P2-46 | Bộ mẫu XSS 17 vector | Phân tích lại kết quả: chỉ thẻ cho phép, không thuộc tính on*, không javascript:/data:/url()/expression()/position | `MessageContentTests.No_xss_vector_survives` | ✅ |
+| P2-47 | Nhắc thành viên, người ngoài chat, mọi người, nhắc trùng | Ghi người trong chat và everyone, mỗi người một lần; người ngoài chỉ còn chữ | `MessageContentTests.Mentions…` | ✅ |
+| P2-48 | Gửi/sửa qua API bằng HTML có script và nhắc tên; HTML chỉ có script | Lưu HTML sạch, chữ "Hi @Bob", nhắc tên đúng; sửa tính lại; 400 | `RichMessageApiTests` | ✅ |
 | P2-29 | Giao diện: trích dẫn, chuyển tiếp, ghim, lưu | Trả lời/ghim/lưu gọi đúng; menu chuyển tiếp không có chat hiện tại; thanh ghim và mục Đã lưu hiển thị, bỏ lưu đúng | Vitest `chatMessages.test.tsx` | ✅ |
 
 ## Phase 5 (thư viện media, làm trước Phase 1–4 theo đồng ý của chủ sản phẩm)

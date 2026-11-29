@@ -222,6 +222,9 @@ public sealed class ChatMessage : Entity
     /// <summary>Conversation change number of the latest create, edit, delete, restore or reaction of this message.</summary>
     public long ChangeSequence { get; set; }
 
+    /// <summary>jsonb: the people (or everyone) named with @ in the body, as validated when the message was stored.</summary>
+    public string? Mentions { get; set; }
+
     /// <summary>The message in the same conversation this one answers; shown as a live quote.</summary>
     public Guid? ReplyToMessageId { get; set; }
 

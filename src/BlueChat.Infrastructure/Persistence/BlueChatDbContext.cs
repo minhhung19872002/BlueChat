@@ -141,6 +141,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Importance).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.EventData).HasColumnType("jsonb");
             e.Property(x => x.ForwardedFrom).HasColumnType("jsonb");
+            e.Property(x => x.Mentions).HasColumnType("jsonb");
             // These two invariants are deliberately not filtered: a deleted message must never free a sequence or idempotency key.
             e.HasIndex(x => new { x.TenantId, x.ConversationId, x.Sequence }).IsUnique();
             e.HasIndex(x => new { x.TenantId, x.SenderId, x.ClientMessageId }).IsUnique();

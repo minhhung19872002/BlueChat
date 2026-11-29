@@ -45,8 +45,27 @@ Mọi gói NuGet/npm và image chạy thật phải có trong bảng này trư�
 | Microsoft.AspNetCore.Authentication.JwtBearer | 10.0.15 | MIT | Kiểm token BlueID |
 | Microsoft.AspNetCore.SignalR.StackExchangeRedis | 10.0.15 | MIT | Backplane SignalR qua Valkey |
 | Swashbuckle.AspNetCore | 10.3.1 | MIT | OpenAPI (chỉ môi trường phát triển) |
+| HtmlSanitizer | 11.0.74 | MIT | Lọc HTML thân tin nhắn trên máy chủ (spec §1, thư viện bảo mật) |
+| AngleSharp, AngleSharp.Css (phụ thuộc của HtmlSanitizer) | 1.11.0 / 1.6.0 | MIT | Bộ phân tích HTML/CSS cho HtmlSanitizer |
 | Testcontainers, Testcontainers.PostgreSql | 4.17.0 | MIT | kiểm thử (image `postgres:16.16-alpine`, `postgres:16-alpine`, `valkey/valkey:8.1.12-alpine3.24`) |
 | Microsoft.AspNetCore.Mvc.Testing, Microsoft.AspNetCore.SignalR.Client | 10.0.15 | MIT | kiểm thử |
+
+## Gói npm của web (`web/package.json`)
+
+| Gói | Phiên bản | Giấy phép | Dùng ở |
+|---|---|---|---|
+| react, react-dom | 18.3.1 | MIT | Giao diện |
+| antd, @ant-design/icons | 5.29.3 / 5.6.1 | MIT | Thành phần giao diện |
+| @tanstack/react-query | 5.108.3 | MIT | Tải và đệm dữ liệu |
+| zustand | 5.1.0 | MIT | Trạng thái phiên |
+| react-router-dom | 6.30.6 | MIT | Điều hướng |
+| i18next, react-i18next, i18next-icu | 27.2.4 / 18.0.3 / 2.7.1 | MIT | Đa ngôn ngữ |
+| intl-messageformat | 12.2.1 | BSD-3-Clause | Định dạng ICU cho i18next-icu |
+| @microsoft/signalr | 11.0.0 | MIT | Kết nối Gateway |
+| oidc-client-ts | 3.5.0 | Apache-2.0 | Đăng nhập OIDC với BlueID |
+| vite, @vitejs/plugin-react | 8.3.8 / 6.3.0 | MIT | Dựng (chỉ lúc build) |
+| typescript | 5.9.3 | Apache-2.0 | Biên dịch (chỉ lúc build) |
+| vitest, @testing-library/react, jsdom, @playwright/test | 5.1.1 / 16.3.3 / 31.0.1 / 1.65.1 | MIT / MIT / MIT / Apache-2.0 | kiểm thử |
 
 ## Image chạy thật
 

@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text.Json;
 using BlueChat.Infrastructure.Common;
 using BlueChat.Domain;
@@ -26,7 +25,7 @@ public interface IMessageStore
     /// <summary>Replaces the body of the caller's own text message and keeps the previous body as a version; a given
     /// <paramref name="importance"/> (normal or important) replaces the delivery option too.</summary>
     Task<StoredMessage> EditAsync(Guid conversationId, Guid messageId, string bodyText, MessageImportance? importance = null,
-        CancellationToken ct = default);
+        string? bodyHtml = null, CancellationToken ct = default);
 
     /// <summary>Deletes (<paramref name="deleted"/> true) or restores the caller's own text message.</summary>
     Task<StoredMessage> SetDeletedAsync(Guid conversationId, Guid messageId, bool deleted, CancellationToken ct = default);
@@ -74,7 +73,8 @@ public sealed record StoreMessageRequest(
     string BodyText,
     MessageImportance Importance,
     Guid? ReplyToMessageId = null,
-    IReadOnlyList<ForwardSource>? Forward = null);
+    IReadOnlyList<ForwardSource>? Forward = null,
+    string? BodyHtml = null);
 
 public sealed record ForwardSource(Guid ConversationId, Guid MessageId);
 
@@ -105,7 +105,8 @@ public sealed record StoredMessage(
     DateTimeOffset? EditedAt,
     bool IsDeleted,
     QuotedMessage? ReplyTo = null,
-    IReadOnlyList<ForwardedMessage>? Forwarded = null);
+    IReadOnlyList<ForwardedMessage>? Forwarded = null,
+    IReadOnlyList<MessageMention>? Mentions = null);
 
 public sealed class MessageStore(
     BlueChatDbContext db,
@@ -132,6 +133,11 @@ public sealed class MessageStore(
         }
 
         var forwarded = request.Forward is { Count: > 0 } sources ? await ForwardSnapshotAsync(sources, ct) : null;
+        var body = await BodyAsync(request.ConversationId, request.BodyText, request.BodyHtml, ct);
+        if (body.Text.Length == 0 && forwarded is null)
+        {
+            throw AppException.BadRequest("message_invalid");
+        }
         if (request.Importance == MessageImportance.Urgent && !(await policies.MessagingAsync(currentUser.UserId, ct)).AllowUrgentMessages)
         {
             throw AppException.Forbidden("policy_denied");
@@ -151,8 +157,9 @@ public sealed class MessageStore(
                     ChangeSequence = change,
                     SenderId = currentUser.UserId,
                     ClientMessageId = request.ClientMessageId,
-                    BodyText = request.BodyText,
-                    BodyHtml = ToSafeHtml(request.BodyText),
+                    BodyText = body.Text,
+                    BodyHtml = body.Html,
+                    Mentions = MessageViews.WriteMentions(body.Mentions),
                     Importance = request.Importance,
                     ReplyToMessageId = request.ReplyToMessageId,
                     ForwardedFrom = forwarded is null ? null : JsonSerializer.Serialize(forwarded, MessageViews.EventJson),
@@ -188,6 +195,25 @@ public sealed class MessageStore(
         var stored = (await MessageViews.LoadAsync(db, [message], ct))[0];
         await PublishAsync(stored, "chat.message.created", ct);
         return stored;
+    }
+
+    /// <summary>Plain text is escaped; HTML goes through <see cref="MessageContent"/>, which keeps mentions of current members
+    /// only. Either way the text is at most <see cref="MessageContent.MaxTextLength"/> characters.</summary>
+    private async Task<MessageBody> BodyAsync(Guid conversationId, string text, string? html, CancellationToken ct)
+    {
+        MessageBody body;
+        if (html is null)
+        {
+            body = MessageContent.FromPlainText(text);
+        }
+        else
+        {
+            var members = (await db.ConversationMembers.AsNoTracking().Where(member => member.ConversationId == conversationId
+                    && member.LeftAt == null).Select(member => member.UserId).ToListAsync(ct)).ToHashSet();
+            body = MessageContent.FromHtml(html, members);
+        }
+
+        return body.Text.Length > MessageContent.MaxTextLength ? throw AppException.BadRequest("message_invalid") : body;
     }
 
     /// <summary>One reminder schedule per other active member; the message event itself is the first notification.</summary>
@@ -268,8 +294,14 @@ public sealed class MessageStore(
     }
 
     public async Task<StoredMessage> EditAsync(Guid conversationId, Guid messageId, string bodyText, MessageImportance? importance = null,
-        CancellationToken ct = default)
+        string? bodyHtml = null, CancellationToken ct = default)
     {
+        var body = await BodyAsync(conversationId, bodyText, bodyHtml, ct);
+        if (body.Text.Length == 0)
+        {
+            throw AppException.BadRequest("message_invalid");
+        }
+
         if (importance == MessageImportance.Urgent)
         {
             // Urgent reminders start when a message is sent; an edit cannot start them later.
@@ -290,7 +322,7 @@ public sealed class MessageStore(
             }
 
             var newImportance = importance ?? message.Importance;
-            if (message.BodyText == bodyText)
+            if (message.BodyHtml == body.Html)
             {
                 if (newImportance == message.Importance)
                 {
@@ -311,8 +343,9 @@ public sealed class MessageStore(
                 BodyHtml = message.BodyHtml,
                 BodyText = message.BodyText,
             });
-            message.BodyText = bodyText;
-            message.BodyHtml = ToSafeHtml(bodyText);
+            message.BodyText = body.Text;
+            message.BodyHtml = body.Html;
+            message.Mentions = MessageViews.WriteMentions(body.Mentions);
             message.EditedAt = clock.GetUtcNow();
             return true;
         }, ct);
@@ -524,14 +557,18 @@ public sealed class MessageStore(
         command.Parameters.Add(parameter);
     }
 
-    private static string ToSafeHtml(string text) => WebUtility.HtmlEncode(text).Replace("\r\n", "\n", StringComparison.Ordinal)
-        .Replace("\r", "\n", StringComparison.Ordinal).Replace("\n", "<br />", StringComparison.Ordinal);
 }
 
 /// <summary>Turns message rows into what members may see: deleted bodies blanked, reactions grouped by emoji.</summary>
 public static class MessageViews
 {
     internal static readonly JsonSerializerOptions EventJson = new(JsonSerializerDefaults.Web);
+
+    public static string? WriteMentions(IReadOnlyList<MessageMention> mentions) =>
+        mentions.Count == 0 ? null : JsonSerializer.Serialize(mentions, EventJson);
+
+    public static IReadOnlyList<MessageMention> ReadMentions(string? mentions) =>
+        mentions is null ? [] : JsonSerializer.Deserialize<List<MessageMention>>(mentions, EventJson)!;
 
     public static SystemEvent? ReadEvent(string? eventData) =>
         eventData is null ? null : JsonSerializer.Deserialize<SystemEvent>(eventData, EventJson);
@@ -577,6 +614,6 @@ public static class MessageViews
         return new StoredMessage(message.Id, message.ConversationId, message.Sequence, message.ChangeSequence, message.SenderId,
             message.ClientMessageId, message.Kind, deleted ? string.Empty : message.BodyHtml, deleted ? string.Empty : message.BodyText,
             message.Importance, ReadEvent(message.EventData), deleted ? [] : reactions, message.CreatedAt, message.EditedAt, deleted,
-            deleted ? null : replyTo, forwarded);
+            deleted ? null : replyTo, forwarded, deleted ? [] : ReadMentions(message.Mentions));
     }
 }

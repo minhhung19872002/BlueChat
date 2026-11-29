@@ -1,0 +1,129 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using BlueChat.Infrastructure.Chat;
+using BlueChat.TestSupport;
+
+namespace BlueChat.IntegrationTests;
+
+/// <summary>Rich text (T-016, T-017) and mentions (T-033, T-034): what survives the server sanitiser, and that no XSS
+/// vector does (spec §12, "lọc HTML (bộ mẫu XSS)").</summary>
+public sealed class MessageContentTests
+{
+    private static readonly HashSet<Guid> NoMembers = [];
+
+    [Fact]
+    public void Formatting_lists_tables_links_and_code_blocks_survive()
+    {
+        var body = MessageContent.FromHtml("""
+            <h2>Plan</h2><p><strong>Bold</strong> <em>it</em> <u>u</u> <s>gone</s> <span style="color: #c00; font-size: 18px">red</span></p>
+            <ul><li>one</li><li>two</li></ul><blockquote>quoted</blockquote>
+            <pre><code class="language-csharp evil">var x = 1;</code></pre>
+            <table><tbody><tr><td>a</td><td>b</td></tr></tbody></table>
+            <p><a href="https://example.com/x">link</a></p>
+            """, NoMembers);
+        body.Html.Should().Contain("<h2>Plan</h2>").And.Contain("<strong>Bold</strong>").And.Contain("<li>two</li>")
+            .And.Contain("<code class=\"language-csharp\">").And.Contain("<td>b</td>").And.Contain("color: rgba(204, 0, 0, 1)");
+        body.Html.Should().Contain("href=\"https://example.com/x\"").And.Contain("rel=\"noopener noreferrer nofollow\"").And.Contain("target=\"_blank\"");
+        body.Html.Should().NotContain("evil");
+        body.Text.Should().Contain("Plan\n").And.Contain("one\ntwo\n").And.Contain("var x = 1;").And.Contain("a\tb\t");
+    }
+
+    public static TheoryData<string> XssVectors() =>
+    [
+        "<script>alert(1)</script>hi",
+        "<img src=x onerror=alert(1)>hi",
+        "<a href=\"javascript:alert(1)\">hi</a>",
+        "<a href=\"jav&#x09;ascript:alert(1)\">hi</a>",
+        "<a href=\"data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==\">hi</a>",
+        "<svg onload=alert(1)>hi</svg>",
+        "<iframe src=\"https://evil.example\"></iframe>hi",
+        "<p style=\"background-image: url(javascript:alert(1))\">hi</p>",
+        "<p style=\"width: expression(alert(1))\">hi</p>",
+        "<span data-type=\"mention\" data-id=\"everyone\" onmouseover=\"alert(1)\">@all</span>",
+        "<math><mtext><table><mglyph><style><img src=x onerror=alert(1)></style></mglyph></table></mtext></math>hi",
+        "<noscript><p title=\"</noscript><img src=x onerror=alert(1)>\">hi</p></noscript>",
+        "<form action=\"https://evil.example\"><input name=x></form>hi",
+        "<object data=\"https://evil.example/x.swf\"></object>hi",
+        "<base href=\"https://evil.example/\">hi",
+        "<meta http-equiv=\"refresh\" content=\"0;url=https://evil.example\">hi",
+        "<div style=\"position: fixed; inset: 0\">hi</div>",
+    ];
+
+    [Theory]
+    [MemberData(nameof(XssVectors))]
+    public void No_xss_vector_survives(string html)
+    {
+        // Judge the result as a browser would: parse it and look at elements and attributes, not at escaped text.
+        var sanitized = MessageContent.FromHtml(html, NoMembers).Html;
+        using var document = new AngleSharp.Html.Parser.HtmlParser().ParseDocument("<body>" + sanitized + "</body>");
+        var allowed = new[] { "p", "br", "strong", "b", "em", "i", "u", "s", "strike", "del", "span", "h1", "h2", "h3", "ul", "ol", "li",
+            "blockquote", "pre", "code", "a", "table", "thead", "tbody", "tr", "th", "td", "hr" };
+        foreach (var element in document.Body!.QuerySelectorAll("*"))
+        {
+            allowed.Should().Contain(element.LocalName);
+            foreach (var attribute in element.Attributes)
+            {
+                attribute.Name.Should().NotStartWith("on");
+                var value = attribute.Value.ToLowerInvariant();
+                value.Should().NotContain("javascript:").And.NotContain("data:").And.NotContain("expression(").And.NotContain("url(")
+                    .And.NotContain("position");
+            }
+        }
+
+        document.Body.TextContent.Should().NotContain("alert(1)</script>");
+    }
+
+    [Fact]
+    public void Mentions_count_only_current_members_and_everyone()
+    {
+        var member = Guid.NewGuid();
+        var stranger = Guid.NewGuid();
+        var body = MessageContent.FromHtml($"""
+            <p><span data-type="mention" data-id="{member}">@Ann</span> <span data-type="mention" data-id="{stranger}">@Bob</span>
+            <span data-type="mention" data-id="everyone">@everyone</span> <span data-type="mention" data-id="{member}">@Ann</span></p>
+            """, new HashSet<Guid> { member });
+        body.Mentions.Should().Equal(new MessageMention(MessageMention.User, member), new MessageMention(MessageMention.Everyone, null));
+        body.Html.Should().NotContain(stranger.ToString()).And.Contain("@Bob");
+    }
+}
+
+/// <summary>The same content rules through the API, including mentions when editing.</summary>
+[Collection(StackCollection.Name)]
+public sealed class RichMessageApiTests(StackFixture stack)
+{
+    [Fact]
+    public async Task Rich_messages_store_safe_html_and_validated_mentions_on_send_and_edit()
+    {
+        var tenant = "chat-" + Guid.NewGuid().ToString("N")[..10];
+        var alice = await PersonAsync(tenant, "Alice");
+        var bob = await PersonAsync(tenant, "Bob");
+        var chat = (await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id })))
+            .GetProperty("id").GetGuid();
+
+        var sent = await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new
+        {
+            clientMessageId = Guid.CreateVersion7(),
+            text = "",
+            html = $"<p><strong>Hi</strong> <span data-type=\"mention\" data-id=\"{bob.Id}\">@Bob</span><script>x()</script></p>",
+        }));
+        sent.GetProperty("bodyHtml").GetString().Should().Contain("<strong>Hi</strong>").And.NotContain("script");
+        sent.GetProperty("bodyText").GetString().Should().Be("Hi @Bob");
+        sent.GetProperty("mentions")[0].GetProperty("userId").GetGuid().Should().Be(bob.Id);
+
+        var id = sent.GetProperty("id").GetGuid();
+        var edited = await StackFixture.DataAsync(await alice.Client.PutAsJsonAsync($"/api/v1/chats/{chat}/messages/{id}",
+            new { text = "", html = "<p>Hi <span data-type=\"mention\" data-id=\"everyone\">@everyone</span></p>" }));
+        edited.GetProperty("mentions")[0].GetProperty("kind").GetString().Should().Be("everyone");
+
+        (await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "", html = "<script>only()</script>" }))
+            .StatusCode.Should().Be(System.Net.HttpStatusCode.BadRequest);
+    }
+
+    private async Task<(HttpClient Client, Guid Id)> PersonAsync(string tenant, string name)
+    {
+        var client = stack.Client(stack.BlueId.Token(TestUser.New(tenant, name)));
+        var me = await StackFixture.DataAsync(await client.GetAsync("/api/v1/me"));
+        return (client, me.GetProperty("userId").GetGuid());
+    }
+}
