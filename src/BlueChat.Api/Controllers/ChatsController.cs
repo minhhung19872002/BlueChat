@@ -129,6 +129,26 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
         CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new EditMessage(conversationId, messageId, request.Text, request.Importance), ct));
 
+    [HttpPost("{conversationId:guid}/scheduled")]
+    public async Task<ApiResponse<ScheduledMessageDto>> Schedule(Guid conversationId, ScheduleMessageRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new ScheduleMessage(conversationId, request.Text, request.SendAt, request.Importance,
+            request.ReplyToMessageId), ct));
+
+    [HttpGet("{conversationId:guid}/scheduled")]
+    public async Task<ApiResponse<IReadOnlyList<ScheduledMessageDto>>> Scheduled(Guid conversationId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetScheduledMessages(conversationId), ct));
+
+    [HttpPut("scheduled/{id:guid}")]
+    public async Task<ApiResponse<ScheduledMessageDto>> Reschedule(Guid id, UpdateScheduledRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new UpdateScheduledMessage(id, request.Text, request.SendAt), ct));
+
+    [HttpDelete("scheduled/{id:guid}")]
+    public async Task<ApiResponse<object>> CancelScheduled(Guid id, CancellationToken ct)
+    {
+        await mediator.Send(new CancelScheduledMessage(id), ct);
+        return ApiResponse.Ok<object>(new { cancelled = true });
+    }
+
     [HttpGet("drafts")]
     public async Task<ApiResponse<IReadOnlyList<DraftDto>>> Drafts(CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetMyDrafts(), ct));
@@ -194,6 +214,11 @@ public sealed record PinMessageRequest(Guid MessageId);
 public sealed record EditChatMessageRequest(string Text, MessageImportance? Importance = null);
 
 public sealed record SaveDraftRequest(string Text, Guid? ReplyToMessageId = null, MessageImportance Importance = MessageImportance.Normal);
+
+public sealed record ScheduleMessageRequest(string Text, DateTimeOffset SendAt,
+    MessageImportance Importance = MessageImportance.Normal, Guid? ReplyToMessageId = null);
+
+public sealed record UpdateScheduledRequest(string Text, DateTimeOffset SendAt);
 
 public sealed record ReorderPinsRequest(IReadOnlyList<Guid> ConversationIds);
 

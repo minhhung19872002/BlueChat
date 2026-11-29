@@ -12,7 +12,7 @@ const chatsKey = ["chats"] as const;
 const messageKey = (conversationId: string) => ["chat", conversationId, "messages"] as const;
 
 export default function ChatPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const currentUserId = useSession((state) => state.me?.userId);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -24,6 +24,7 @@ export default function ChatPage() {
   const self = useQuery({ queryKey: ["chat", "self"], queryFn: api.selfConversation, staleTime: Infinity });
   const drafts = useQuery({ queryKey: ["chat", "drafts"], queryFn: api.drafts, enabled: self.isSuccess });
   const chats = useQuery({ queryKey: chatsKey, queryFn: api.conversations, enabled: self.isSuccess });
+  const scheduled = useQuery({ queryKey: ["chat", selectedId ?? "none", "scheduled"], queryFn: () => api.scheduled(selectedId!), enabled: selectedId !== null });
   const receipts = useQuery({ queryKey: ["chat", selectedId ?? "none", "receipts"], queryFn: () => api.receipts(selectedId!), enabled: selectedId !== null });
   const pinned = useQuery({ queryKey: ["chat", selectedId ?? "none", "pinned"], queryFn: () => api.pinnedMessage(selectedId!), enabled: selectedId !== null });
   const saved = useQuery({ queryKey: ["chat", "saved"], queryFn: api.savedMessages, enabled: showSaved });
@@ -74,6 +75,7 @@ export default function ChatPage() {
   useEffect(() => {
     const unsubscribe = onEvent((event: UserEvent) => {
       if (event.type === "chat.list.changed") void queryClient.invalidateQueries({ queryKey: chatsKey });
+      if (event.type === "chat.scheduled.sent" || event.type === "chat.scheduled.failed") void queryClient.invalidateQueries({ queryKey: ["chat", selectedId ?? "none", "scheduled"] });
       if (event.type === "chat.draft.changed") void queryClient.invalidateQueries({ queryKey: ["chat", "drafts"] });
       if (event.type === "chat.urgent.reminder") {
         const conversationId = typingConversation(event.payload);
@@ -159,6 +161,21 @@ export default function ChatPage() {
     await queryClient.invalidateQueries({ queryKey: chatsKey });
   }, [queryClient, selectedId]);
 
+  const formatWhen = useCallback((iso: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)), [i18n.language]);
+  const scheduledViews = useMemo(() => (scheduled.data ?? []).map((item) => ({ id: item.id, text: item.text, when: formatWhen(item.sendAt), failed: item.status === 2 })),
+    [formatWhen, scheduled.data]);
+  const schedule = useCallback(async ({ text, importance }: { text: string; importance: number }, sendAt: Date) => {
+    if (!selectedId) return;
+    await api.schedule(selectedId, text, sendAt.toISOString(), importance, replyingTo);
+    setReplyingTo(null);
+    await api.saveDraft(selectedId, "", null, 0).catch(() => undefined);
+    await queryClient.invalidateQueries({ queryKey: ["chat", selectedId, "scheduled"] });
+  }, [queryClient, replyingTo, selectedId]);
+  const cancelScheduled = useCallback(async (id: string) => {
+    await api.cancelScheduled(id);
+    await queryClient.invalidateQueries({ queryKey: ["chat", selectedId ?? "none", "scheduled"] });
+  }, [queryClient, selectedId]);
+
   const listAction = useCallback(async (id: string, action: ListAction) => {
     await api.listAction(id, action);
     await queryClient.invalidateQueries({ queryKey: chatsKey });
@@ -173,6 +190,7 @@ export default function ChatPage() {
     onReply={setReplyingTo} onPin={(id) => pin(id)} onUnpin={() => pin(null)} onSave={saveMessage} onForward={forward}
     pinnedMessage={pinnedView} replyingTo={replyMessage ? { author: person(replyMessage.senderId), text: replyMessage.bodyText } : null}
     onCancelReply={() => setReplyingTo(null)} draft={draft} draftsReady={!drafts.isLoading} onDraftChange={saveDraft} urgentAlert={urgentAlert}
+    scheduled={scheduledViews} onSchedule={schedule} onCancelScheduled={cancelScheduled}
     saved={savedViews} onToggleSaved={() => setShowSaved((open) => !open)} onUnsave={unsave} attachmentsEnabled={false} typingText={typingConversationId === selectedId ? t("chat.typing") : undefined}
     loading={self.isLoading || chats.isLoading || messages.isLoading} />;
 }

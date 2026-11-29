@@ -66,4 +66,24 @@ describe("chat composer", () => {
       vi.useRealTimers();
     }
   });
+
+  it("schedules instead of sending when a later time is chosen, and refuses a past time", async () => {
+    const send = vi.fn(); const onSchedule = vi.fn().mockResolvedValue(undefined);
+    render(<ChatComposer onSend={send} onSchedule={onSchedule} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "composer.label" }), { target: { value: "tomorrow" } });
+    fireEvent.click(screen.getByRole("button", { name: "composer.sendLater" }));
+    const when = screen.getByLabelText("composer.sendAt");
+    fireEvent.change(when, { target: { value: "2000-01-01T09:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "composer.schedule" }));
+    await screen.findByRole("alert");
+    expect(onSchedule).not.toHaveBeenCalled();
+
+    const future = new Date(Date.now() + 86_400_000);
+    const local = new Date(future.getTime() - future.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+    fireEvent.change(when, { target: { value: local } });
+    fireEvent.click(screen.getByRole("button", { name: "composer.schedule" }));
+    await waitFor(() => expect(onSchedule).toHaveBeenCalledOnce());
+    expect(onSchedule.mock.calls[0]![0]).toEqual({ text: "tomorrow", files: [], importance: 0 });
+    expect(send).not.toHaveBeenCalled();
+  });
 });

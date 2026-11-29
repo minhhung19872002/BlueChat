@@ -266,7 +266,11 @@
     "importantLabel": "IMPORTANT!",
     "urgentLabel": "URGENT!",
     "open": "Open",
-    "urgentFrom": "Urgent message from {author}"
+    "urgentFrom": "Urgent message from {author}",
+    "scheduled": "Scheduled messages",
+    "scheduledFor": "Sends {when}",
+    "scheduledFailed": "Not sent",
+    "cancelScheduled": "Cancel"
   },
   "composer": {
     "label": "Compose message",
@@ -281,7 +285,10 @@
     "importance": "Delivery option",
     "standard": "Standard",
     "important": "Important",
-    "urgent": "Urgent"
+    "urgent": "Urgent",
+    "sendLater": "Send later",
+    "sendAt": "Send at",
+    "schedule": "Schedule"
   },
   "languageName": {
     "en": "English",

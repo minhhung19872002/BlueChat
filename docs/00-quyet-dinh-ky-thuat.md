@@ -314,6 +314,21 @@ healthcare](https://learn.microsoft.com/en-us/microsoft-365/frontline/messaging-
   bị xoá hoặc hết 10 lần (Microsoft: "every 2 minutes for 20 minutes or until … read"). Chính sách `allowUrgentMessages`
   ("Priority notifications") mặc định bật. Thông báo đẩy/âm thanh khi nhắc thuộc Phase 4; web hiện thanh cảnh báo.
 
+## D8. Hẹn giờ gửi (Phase 2, 2026-11-29)
+
+Nguồn: [Schedule chat messages](https://support.microsoft.com/en-us/teams/chat/schedule-chat-messages-in-microsoft-teams), đọc 2026-11-29 — sửa chữ, đổi giờ, xoá được; phải đang ở trong chat; không nêu
+giới hạn thời gian.
+
+- `chat.scheduled_messages` (chat, người gửi, `draft` jsonb, `send_at`, trạng thái Pending/Sent/Failed/Cancelled,
+  `client_message_id` cố định từ lúc hẹn). Chỉ người gửi thấy trước khi gửi.
+- `ScheduledSendWorker` (mỗi 5 giây, tiến trình API) lấy hàng đến hạn bằng `FOR UPDATE SKIP LOCKED` và **giữ khoá trong lúc
+  gửi**; mỗi tin gửi qua `IMessageStore` trong một scope **đóng vai người gửi** (`JobIdentity`: tenant phải hoạt động,
+  người dùng phải Active, không mang quyền quản trị). Nút chết sau khi gửi mà chưa ghi trạng thái → lần sau gửi lại cùng
+  `client_message_id` nên chỉ phát lại, không nhân đôi.
+- Sửa/huỷ khoá hàng `FOR UPDATE`; nếu worker đang gửi thì chờ, rồi trả 409 `scheduled_message_not_pending`.
+- Lỗi lúc gửi (đã rời chat, chính sách cấm tin khẩn, tin được trả lời đã xoá…) → `Failed` + mã lỗi, phát
+  `chat.scheduled.failed` cho người gửi; thành công phát `chat.scheduled.sent`.
+
 ---
 
 ## Z4 — kết quả (2026-11-25, `sh tests/interop/run-z4.sh`)
@@ -349,5 +364,5 @@ rồi sửa `src/BlueChat.Infrastructure/Identity/BlueId.cs` (tên claim, audien
 | Phase 1 — giao diện web (`web/`) | Khung React đã dựng: i18n, RTL, thiết lập giao diện, PWA shell và bản xem trước cục bộ; Vitest 76/76 và Playwright smoke xác nhận không có đường đăng nhập khi BlueID chưa cấu hình. Luồng đăng nhập thực vẫn chờ BlueID. |
 | Phase 1 — Docker Compose (`deploy/`, `scripts/`) | Đã dựng và kiểm qua stack cô lập: PostgreSQL, Valkey, Garage, test issuer, API, Gateway, web và Caddy đều healthy; `/config.json` và `/health/ready` trả 200, negotiate Gateway không token trả 401. Test issuer chỉ dành cho CI/E2E trước khi BlueID có. |
 | Phase 1 — nghiệm thu "đăng nhập được" | Chờ BlueID |
-| Phase 2 — chat | Đang làm: chat với chính mình, 1-1, nhóm; thêm người có chia sẻ lịch sử, xoá người theo chính sách, rời chat, đổi tên, tin hệ thống (D2); đồng bộ theo sequence, gửi lặp idempotent, đã đọc, đang gõ. Sửa/xoá/khôi phục, cảm xúc, đồng bộ theo số thay đổi (D3). Ghim, ẩn, tắt thông báo, đánh dấu chưa đọc, lọc (D4). Trả lời trích dẫn, chuyển tiếp, ghim tin, lưu tin (D5); đã gửi/đã xem (D6); nháp, quan trọng, khẩn (D7). Phép thử tích hợp 72/72, Vitest 89/89 |
+| Phase 2 — chat | Đang làm: chat với chính mình, 1-1, nhóm; thêm người có chia sẻ lịch sử, xoá người theo chính sách, rời chat, đổi tên, tin hệ thống (D2); đồng bộ theo sequence, gửi lặp idempotent, đã đọc, đang gõ. Sửa/xoá/khôi phục, cảm xúc, đồng bộ theo số thay đổi (D3). Ghim, ẩn, tắt thông báo, đánh dấu chưa đọc, lọc (D4). Trả lời trích dẫn, chuyển tiếp, ghim tin, lưu tin (D5); đã gửi/đã xem (D6); nháp, quan trọng, khẩn (D7); hẹn giờ gửi (D8). Phép thử tích hợp 76/76, Vitest 90/90 |
 

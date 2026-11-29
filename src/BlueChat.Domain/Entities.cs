@@ -250,6 +250,37 @@ public sealed class Draft : Entity
     public string Body { get; set; } = "{}";
 }
 
+public enum ScheduledMessageStatus
+{
+    Pending,
+    Sent,
+    Failed,
+    Cancelled,
+}
+
+/// <summary>chat.scheduled_messages: a message its sender asked to be sent later. Only the sender sees it before it is
+/// sent. <c>ClientMessageId</c> is fixed when scheduling, so a send retried after a crash cannot create a second message.</summary>
+public sealed class ScheduledMessage : Entity
+{
+    public Guid ConversationId { get; set; }
+
+    public Guid SenderId { get; set; }
+
+    public Guid ClientMessageId { get; set; } = Guid.CreateVersion7();
+
+    /// <summary>jsonb: text, importance and the message it replies to.</summary>
+    public string Draft { get; set; } = "{}";
+
+    public DateTimeOffset SendAt { get; set; }
+
+    public ScheduledMessageStatus Status { get; set; } = ScheduledMessageStatus.Pending;
+
+    public Guid? SentMessageId { get; set; }
+
+    /// <summary>Error code when sending failed (for example the sender left the chat).</summary>
+    public string? FailureCode { get; set; }
+}
+
 /// <summary>chat.urgent_notifications: the reminders still due for one recipient of an urgent message. Finished rows
 /// are soft-deleted.</summary>
 public sealed class UrgentNotification : Entity

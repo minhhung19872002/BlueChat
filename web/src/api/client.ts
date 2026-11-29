@@ -1,7 +1,7 @@
 import { accessToken, dropLocalSession } from "../auth/auth";
 import { config } from "../config";
 import i18n from "../i18n";
-import type { ChatMessage, Conversation, Me, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, UserSettings } from "./types";
+import type { ChatMessage, Conversation, Me, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, ScheduledMessage, UserSettings } from "./types";
 
 // All HTTP calls go through this module (spec §13): it adds the bearer token and the UI language, unwraps the
 // { success, data } envelope and turns RFC 7807 problems into ApiError with a stable code.
@@ -74,6 +74,10 @@ export const api = {
   conversations: () => request<Conversation[]>("GET", "/api/v1/chats"),
   selfConversation: () => request<Conversation>("POST", "/api/v1/chats/self"),
   messages: (conversationId: string) => request<MessagePage>("GET", `/api/v1/chats/${conversationId}/messages`),
+  scheduled: (conversationId: string) => request<ScheduledMessage[]>("GET", `/api/v1/chats/${conversationId}/scheduled`),
+  schedule: (conversationId: string, text: string, sendAt: string, importance: number, replyToMessageId: string | null) =>
+    request<ScheduledMessage>("POST", `/api/v1/chats/${conversationId}/scheduled`, { text, sendAt, importance, replyToMessageId }),
+  cancelScheduled: (id: string) => request<{ cancelled: boolean }>("DELETE", `/api/v1/chats/scheduled/${id}`),
   drafts: () => request<Draft[]>("GET", "/api/v1/chats/drafts"),
   saveDraft: (conversationId: string, text: string, replyToMessageId: string | null, importance: number) =>
     request<Draft | null>("PUT", `/api/v1/chats/${conversationId}/draft`, { text, replyToMessageId, importance }),

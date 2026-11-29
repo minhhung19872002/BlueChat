@@ -35,6 +35,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<Draft> Drafts => Set<Draft>();
 
+    public DbSet<ScheduledMessage> ScheduledMessages => Set<ScheduledMessage>();
+
     public DbSet<UrgentNotification> UrgentNotifications => Set<UrgentNotification>();
 
     public DbSet<Policy> Policies => Set<Policy>();
@@ -170,6 +172,18 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.ToTable("drafts", "chat");
             e.Property(x => x.Body).HasColumnType("jsonb");
             e.HasIndex(x => new { x.TenantId, x.UserId, x.ConversationId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<ScheduledMessage>(e =>
+        {
+            e.ToTable("scheduled_messages", "chat");
+            e.Property(x => x.Draft).HasColumnType("jsonb");
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.FailureCode).HasMaxLength(100);
+            // The send worker scans pending rows of every tenant by time.
+            e.HasIndex(x => x.SendAt).HasFilter("status = 'Pending' AND deleted_at IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.SenderId, x.ConversationId, x.Status });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

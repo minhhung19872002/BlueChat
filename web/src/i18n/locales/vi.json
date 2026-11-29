@@ -266,7 +266,11 @@
     "importantLabel": "QUAN TRỌNG!",
     "urgentLabel": "KHẨN!",
     "open": "Mở",
-    "urgentFrom": "Tin khẩn từ {author}"
+    "urgentFrom": "Tin khẩn từ {author}",
+    "scheduled": "Tin nhắn hẹn giờ",
+    "scheduledFor": "Gửi lúc {when}",
+    "scheduledFailed": "Chưa gửi được",
+    "cancelScheduled": "Huỷ"
   },
   "composer": {
     "label": "Soạn tin nhắn",
@@ -281,7 +285,10 @@
     "importance": "Mức ưu tiên",
     "standard": "Thường",
     "important": "Quan trọng",
-    "urgent": "Khẩn"
+    "urgent": "Khẩn",
+    "sendLater": "Gửi sau",
+    "sendAt": "Gửi lúc",
+    "schedule": "Hẹn giờ"
   },
   "languageName": {
     "en": "English",

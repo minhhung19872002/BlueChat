@@ -66,6 +66,8 @@ public static class InfrastructureServices
         services.AddSingleton<IUserEventPublisher, ValkeyUserEventPublisher>();
         services.AddScoped<IMessageStore, MessageStore>();
         services.AddScoped<UrgentReminders>();
+        services.AddScoped<ScheduledSender>();
+        services.AddScoped<JobIdentity>();
         services.AddScoped<IPolicyResolver, PolicyResolver>();
 
         services.AddScoped<CurrentUser>();

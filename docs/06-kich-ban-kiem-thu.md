@@ -86,6 +86,11 @@ Luồng đăng nhập OIDC end-to-end với BlueID thật không thuộc các k�
 | P2-37 | 4 lượt worker cùng lúc trên một hàng đến hạn | Xử lý đúng 1 lần, còn 9 lần | `ChatDraftsAndPriorityTests.Two_workers…` | ✅ |
 | P2-38 | Chính sách tắt tin khẩn | 403 | `ChatDraftsAndPriorityTests.The_messaging_policy…` | ✅ |
 | P2-39 | Giao diện: mở với nháp, lưu sau khi ngừng gõ, gửi kèm mức ưu tiên | Lưu một lần sau 0,8 s với chữ và mức mới; gửi đúng mức | Vitest `ChatComposer.test.tsx` | ✅ |
+| P2-40 | Hẹn giờ, người kia xem, sửa chữ + đổi giờ, chạy worker giờ cũ rồi giờ mới, sửa sau khi gửi | Người kia không thấy; giờ cũ không gửi; giờ mới gửi đúng chữ/mức/người gửi; 409; người khác 404 | `ChatScheduledTests.A_rescheduled…` | ✅ |
+| P2-41 | Huỷ rồi chạy worker; giờ đã qua; chat không thuộc về mình | Không gửi; 400; 404 | `ChatScheduledTests.A_cancelled…` | ✅ |
+| P2-42 | 4 worker cùng lúc, rồi giả lập nút chết sau khi gửi | Đúng 1 tin | `ChatScheduledTests.Parallel_workers…` | ✅ |
+| P2-43 | Hẹn giờ rồi rời nhóm | `Failed` với `conversation_not_found`, sự kiện cho người gửi, tin không xuất hiện | `ChatScheduledTests.A_message_scheduled…` | ✅ |
+| P2-44 | Giao diện: gửi sau với giờ đã qua / giờ tương lai | Báo lỗi, không gọi; gọi hẹn giờ, không gửi ngay | Vitest `ChatComposer.test.tsx` | ✅ |
 | P2-29 | Giao diện: trích dẫn, chuyển tiếp, ghim, lưu | Trả lời/ghim/lưu gọi đúng; menu chuyển tiếp không có chat hiện tại; thanh ghim và mục Đã lưu hiển thị, bỏ lưu đúng | Vitest `chatMessages.test.tsx` | ✅ |
 
 ## Phase 5 (thư viện media, làm trước Phase 1–4 theo đồng ý của chủ sản phẩm)

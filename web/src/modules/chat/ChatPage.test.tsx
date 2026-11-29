@@ -13,6 +13,7 @@ const { api } = vi.hoisted(() => ({
     notifyTyping: vi.fn(),
     pinnedMessage: vi.fn().mockResolvedValue(null),
     drafts: vi.fn().mockResolvedValue([]),
+    scheduled: vi.fn().mockResolvedValue([]),
     saveDraft: vi.fn().mockResolvedValue(null),
     receipts: vi.fn().mockResolvedValue({ available: false, seenUpTo: null }),
     savedMessages: vi.fn().mockResolvedValue([]),

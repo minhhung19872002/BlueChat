@@ -47,6 +47,10 @@ interface ChatWorkspaceProps extends MessageActions {
   draft?: { text: string; importance: number } | null;
   draftsReady?: boolean;
   onDraftChange?: (text: string, importance: number) => void;
+  /** The user's scheduled messages in the selected chat. */
+  scheduled?: { id: string; text: string; when: string; failed: boolean }[];
+  onSchedule?: (message: ComposedMessage, sendAt: Date) => void | Promise<void>;
+  onCancelScheduled?: (id: string) => void | Promise<void>;
   /** An urgent message waiting to be read, shown above the thread. */
   urgentAlert?: { conversationId: string; text: string } | null;
   unavailable?: boolean;
@@ -57,7 +61,7 @@ interface ChatWorkspaceProps extends MessageActions {
 }
 
 /** Presentation and interaction only: callers supply conversations, messages and delivery. */
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, onToggleSaved, onUnsave, draft, draftsReady = true, onDraftChange, urgentAlert, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, onToggleSaved, onUnsave, draft, draftsReady = true, onDraftChange, scheduled, onSchedule, onCancelScheduled, urgentAlert, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const [listFilter, setListFilter] = useState<ListFilter>("all");
@@ -142,9 +146,15 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
             {messages.length === 0 ? <div className="bc-chat-intro"><span className="bc-chat-intro-icon"><MessageOutlined aria-hidden="true" /></span><h3>{t("chat.startTitle")}</h3><p>{t("chat.startBody")}</p></div> : <div className="bc-chat-messages">{messages.map((message) => <ChatMessageItem key={message.id} message={message} actions={actions} />)}</div>}
           </div>
           {typingText && <p aria-live="polite">{typingText}</p>}
+          {!readOnly && (scheduled?.length ?? 0) > 0 && <ul className="bc-chat-scheduled" aria-label={t("chat.scheduled")}>
+            {scheduled!.map((item) => <li key={item.id} className={item.failed ? "is-failed" : undefined}>
+              <span>{t(item.failed ? "chat.scheduledFailed" : "chat.scheduledFor", { when: item.when })}</span> <q>{item.text}</q>
+              {onCancelScheduled && <button type="button" className="bc-chat-action" onClick={() => void onCancelScheduled(item.id)}>{t("chat.cancelScheduled")}</button>}
+            </li>)}
+          </ul>}
           {replyingTo && !readOnly && <div className="bc-chat-replying" role="status"><span>{t("chat.replyingTo", { author: replyingTo.author })}</span> <q>{replyingTo.text}</q>{onCancelReply && <button type="button" className="bc-chat-action" onClick={onCancelReply}>{t("chat.cancel")}</button>}</div>}
           {selected.readOnlyNotice ? <p className="bc-chat-readonly" role="status">{selected.readOnlyNotice}</p> : onSend && <ChatComposer key={`${selected.id}:${draftsReady}`} hint={previewHint} attachmentsEnabled={attachmentsEnabled} onSend={onSend} onTyping={onTyping}
-            initialText={draft?.text} initialImportance={draft?.importance} onDraftChange={onDraftChange} importanceEnabled={Boolean(onDraftChange)} />}
+            initialText={draft?.text} initialImportance={draft?.importance} onDraftChange={onDraftChange} importanceEnabled={Boolean(onDraftChange)} onSchedule={onSchedule} />}
         </> : <div className="bc-chat-no-selection"><span className="bc-chat-intro-icon"><MessageOutlined aria-hidden="true" /></span><h2>{unavailable ? t("chat.unavailableTitle") : loading ? t("app.loading") : t("chat.selectTitle")}</h2><p>{unavailable ? t("chat.unavailable") : loading ? t("app.loading") : t("chat.selectBody")}</p></div>}
       </section>
     </div>

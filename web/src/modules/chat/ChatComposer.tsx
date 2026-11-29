@@ -1,4 +1,4 @@
-import { PaperClipOutlined, SendOutlined, SmileOutlined } from "@ant-design/icons";
+import { ClockCircleOutlined, PaperClipOutlined, SendOutlined, SmileOutlined } from "@ant-design/icons";
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import "./ChatComposer.css";
@@ -22,6 +22,8 @@ interface ChatComposerProps {
   onDraftChange?: (text: string, importance: number) => void;
   /** Offer the importance choice (standard, important, urgent). */
   importanceEnabled?: boolean;
+  /** Offer "send later": the message goes to this callback with the chosen time instead of onSend. */
+  onSchedule?: (message: ComposedMessage, sendAt: Date) => void | Promise<void>;
 }
 
 const DRAFT_SAVE_DELAY_MS = 800;
@@ -29,11 +31,13 @@ const DRAFT_SAVE_DELAY_MS = 800;
 const emojis = ["😀", "😊", "👍", "❤️", "🎉", "👀"];
 
 /** Reusable composer. The caller owns delivery; a failed delivery leaves the draft intact. */
-export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true, initialText = "", initialImportance = 0, onDraftChange, importanceEnabled = false }: ChatComposerProps) {
+export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true, initialText = "", initialImportance = 0, onDraftChange, importanceEnabled = false, onSchedule }: ChatComposerProps) {
   const { t } = useTranslation();
   const draftId = useId();
   const [draft, setDraft] = useState(initialText);
   const [importance, setImportance] = useState(initialImportance);
+  const [scheduling, setScheduling] = useState(false);
+  const [sendAt, setSendAt] = useState("");
   const draftTimer = useRef<number>();
   const [files, setFiles] = useState<File[]>([]);
   const [showEmoji, setShowEmoji] = useState(false);
@@ -60,7 +64,15 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
     setFailed(false);
     try {
       if (draftTimer.current) window.clearTimeout(draftTimer.current);
-      await onSend({ text, files, importance });
+      if (scheduling && onSchedule) {
+        const when = new Date(sendAt);
+        if (!sendAt || Number.isNaN(when.getTime()) || when.getTime() <= Date.now()) throw new Error("send_at_invalid");
+        await onSchedule({ text, files, importance }, when);
+        setScheduling(false);
+        setSendAt("");
+      } else {
+        await onSend({ text, files, importance });
+      }
       setDraft("");
       setImportance(0);
       setFiles([]);
@@ -116,9 +128,11 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
             <option value={1}>{t("composer.important")}</option>
             <option value={2}>{t("composer.urgent")}</option>
           </select>}
+          {onSchedule && <button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("composer.sendLater")} aria-pressed={scheduling} onClick={() => setScheduling((value) => !value)}><ClockCircleOutlined aria-hidden="true" /></button>}
+          {scheduling && <input className="bc-composer-importance" type="datetime-local" aria-label={t("composer.sendAt")} value={sendAt} disabled={sending} onChange={(event) => setSendAt(event.target.value)} />}
           {hint && <span>{hint}</span>}
         </div>
-        <button className="bc-composer-send" type="submit" disabled={sending || (!draft.trim() && (!attachmentsEnabled || files.length === 0))}><SendOutlined aria-hidden="true" /> {t("composer.send")}</button>
+        <button className="bc-composer-send" type="submit" disabled={sending || (!draft.trim() && (!attachmentsEnabled || files.length === 0))}><SendOutlined aria-hidden="true" /> {t(scheduling ? "composer.schedule" : "composer.send")}</button>
       </div>
     </form>
   );

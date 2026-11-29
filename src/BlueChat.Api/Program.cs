@@ -19,6 +19,7 @@ builder.Services.AddBlueChatInfrastructure(settings);
 builder.Services.AddBlueChatApplication();
 // Background jobs of the API node; safe on several nodes at once (rows are claimed with SKIP LOCKED).
 builder.Services.AddHostedService<BlueChat.Infrastructure.Chat.UrgentReminderWorker>();
+builder.Services.AddHostedService<BlueChat.Infrastructure.Chat.ScheduledSendWorker>();
 builder.Services.AddBlueIdAuthentication(settings);
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();

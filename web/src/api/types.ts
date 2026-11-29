@@ -128,6 +128,19 @@ export interface Draft {
   updatedAt: string;
 }
 
+/** A message the signed-in user scheduled; status 0 pending, 1 sent, 2 failed, 3 cancelled. */
+export interface ScheduledMessage {
+  id: string;
+  conversationId: string;
+  text: string;
+  importance: number;
+  replyToMessageId: string | null;
+  sendAt: string;
+  status: number;
+  sentMessageId: string | null;
+  failureCode: string | null;
+}
+
 /** Read receipts of a chat for the signed-in user; seenUpTo is the last sequence every other member has read. */
 export interface ReadReceipts {
   available: boolean;
