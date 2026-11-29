@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ChatWorkspace, type ChatMessageView, type ChatTab, type ConversationSummary, type ListAction } from "../src/modules/chat/ChatWorkspace";
 import { FilesPanel, type SharedFileView } from "../src/modules/chat/FilesPanel";
+import { foldText } from "../src/modules/chat/searchHighlight";
 
 // Names only: the preview fetches nothing, so these files cannot be opened.
 const sampleFiles: SharedFileView[] = [
@@ -23,12 +24,20 @@ export function ChatPreview({ messages, onMessage }: { messages: ChatMessageView
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [tab, setTab] = useState<ChatTab>("chat");
   const [scheduled, setScheduled] = useState<{ id: string; text: string; sendAt: string }[]>([]);
+  const [searchQuery, setSearchQuery] = useState<string | null>(null);
+  const [searchFiles, setSearchFiles] = useState(false);
+  const [focusId, setFocusId] = useState<string | null>(null);
   const when = (iso: string) => new Date(iso).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
   const views = messages.map((message) => ({ ...message, ...changes[message.id] }));
   const change = (id: string, patch: Partial<ChatMessageView>) => setChanges((current) => ({ ...current, [id]: { ...current[id], ...patch } }));
   const find = (id: string | null) => views.find((message) => message.id === id);
   const pinned = find(pinnedId);
   const reply = find(replyingTo);
+  // Search the sample messages like the server: text and file names, no case or accents, newest first.
+  const needle = foldText((searchQuery ?? "").trim());
+  const searchResults = views.filter((message) => !message.deleted && !message.system && (!searchFiles || (message.files?.length ?? 0) > 0)
+    && (needle.length === 0 ? searchFiles : foldText([message.text, ...(message.files ?? [])].join(" ")).includes(needle)))
+    .reverse().map((message, index) => ({ id: message.id, sequence: index, author: message.author, text: message.text, when: "Hôm nay", files: message.files }));
 
   const react = (id: string, emoji: string, present: boolean) => {
     const reactions = find(id)?.reactions ?? [];
@@ -86,5 +95,10 @@ export function ChatPreview({ messages, onMessage }: { messages: ChatMessageView
     ])}
     pinnedMessage={pinned ? { author: pinned.author, text: pinned.text } : null}
     replyingTo={reply ? { author: reply.author, text: reply.text } : null}
-    onCancelReply={() => setReplyingTo(null)} />;
+    onCancelReply={() => setReplyingTo(null)}
+    search={searchQuery === null ? null : { query: searchQuery, results: searchResults, loading: false, hasAttachment: searchFiles }}
+    onSearchChange={(query) => { setSearchQuery(query); if (query === null) setSearchFiles(false); }}
+    onSearchFilesChange={setSearchFiles}
+    onJumpTo={(_sequence, id) => setFocusId(id)}
+    focusMessageId={focusId} />;
 }

@@ -32,6 +32,7 @@ export default function ChatPage() {
   const [focusId, setFocusId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
+  const [searchFiles, setSearchFiles] = useState(false);
   const [newChat, setNewChat] = useState(false);
   const [showMembers, setShowMembers] = useState(false);
   const [tab, setTab] = useState<ChatTab>("chat");
@@ -69,9 +70,9 @@ export default function ChatPage() {
   });
   const thread = useMessageThread(selectedId, anchor);
   const search = useQuery({
-    queryKey: ["chat", selectedId ?? "none", "search", searchTerm],
-    queryFn: () => api.search(selectedId!, searchTerm),
-    enabled: selectedId !== null && searchTerm.trim().length >= 2,
+    queryKey: ["chat", selectedId ?? "none", "search", searchTerm, searchFiles],
+    queryFn: () => api.search(selectedId!, searchTerm.trim(), searchFiles),
+    enabled: selectedId !== null && searchQuery !== null && (searchTerm.trim().length >= 2 || (searchFiles && searchTerm.trim().length === 0)),
   });
 
   const draftOf = useMemo(() => new Map((drafts.data ?? []).filter((draft) => draft.text.trim())
@@ -124,9 +125,11 @@ export default function ChatPage() {
   const replyMessage = thread.messages.find((message) => message.id === replyingTo);
   const selectedChat = chats.data?.find((conversation) => conversation.id === selectedId);
   const firstUnread = selectedChat && selectedChat.unreadCount > 0 ? selectedChat.lastReadSequence + 1 : null;
+  const formatWhen = useCallback((iso: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)), [i18n.language]);
   const searchResults = useMemo(() => (search.data ?? []).map((message) => ({
-    id: message.id, sequence: message.sequence, author: person(message.senderId), text: message.bodyText, when: message.sentAt,
-  })), [person, search.data]);
+    id: message.id, sequence: message.sequence, author: person(message.senderId), text: message.bodyText, when: formatWhen(message.sentAt),
+    files: message.attachments.map((attachment) => attachment.name),
+  })), [formatWhen, person, search.data]);
   const jumpTo = useCallback((sequence: number, id: string | null) => {
     const loaded = thread.messages.find((message) => message.sequence === sequence);
     if (!loaded) setAnchor(sequence);
@@ -160,6 +163,7 @@ export default function ChatPage() {
     setFocusId(null);
     setSearchQuery(null);
     setSearchTerm("");
+    setSearchFiles(false);
   }, [selectedId]);
   // Search as the user types, after a short pause.
   useEffect(() => {
@@ -305,7 +309,6 @@ export default function ChatPage() {
     await queryClient.invalidateQueries({ queryKey: chatsKey });
   }, [queryClient, selectedId]);
 
-  const formatWhen = useCallback((iso: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)), [i18n.language]);
   const scheduledViews = useMemo(() => (scheduled.data ?? []).map((item) => ({ id: item.id, text: item.text, when: formatWhen(item.sendAt), sendAt: item.sendAt, failed: item.status === 2 })),
     [formatWhen, scheduled.data]);
   const schedule = useCallback(async ({ text, html, importance }: { text: string; html: string; importance: number }, sendAt: Date) => {
@@ -443,8 +446,8 @@ export default function ChatPage() {
     onJumpLatest={anchor !== null ? () => { setAnchor(null); setFocusId(null); } : undefined}
     focusMessageId={focusId}
     unreadJump={firstUnread !== null && !thread.messages.some((message) => message.sequence === firstUnread) ? () => jumpTo(firstUnread, null) : undefined}
-    search={searchQuery === null ? null : { query: searchQuery, results: searchResults, loading: search.isFetching }}
-    onSearchChange={setSearchQuery} onJumpTo={jumpTo} uploadProgress={upload}
+    search={searchQuery === null ? null : { query: searchQuery, results: searchResults, loading: search.isFetching, hasAttachment: searchFiles }}
+    onSearchChange={setSearchQuery} onSearchFilesChange={setSearchFiles} onJumpTo={jumpTo} uploadProgress={upload}
     onReadBy={async (id) => selectedId ? (await api.readBy(selectedId, id)).map(person) : []}
     sections={sections.data ?? []} onSectionAction={sectionAction}
     onNewChat={() => setNewChat((open) => !open)}

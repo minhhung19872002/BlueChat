@@ -296,6 +296,8 @@
     "searchNone": "Không tìm thấy tin nhắn nào.",
     "searchClose": "Đóng tìm kiếm",
     "searchHint": "Nhập ít nhất 2 ký tự.",
+    "searchHintFiles": "Nhập ít nhất 2 ký tự, hoặc để trống để xem mọi tin có tệp.",
+    "searchWithFiles": "Có tệp",
     "searchInChat": "Tìm trong chat này",
     "sections": {
       "moveTo": "Chuyển tới {name}",

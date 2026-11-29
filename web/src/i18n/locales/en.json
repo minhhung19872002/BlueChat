@@ -296,6 +296,8 @@
     "searchNone": "No messages found.",
     "searchClose": "Close search",
     "searchHint": "Type at least 2 characters.",
+    "searchHintFiles": "Type at least 2 characters, or nothing to list every message with files.",
+    "searchWithFiles": "With files",
     "searchInChat": "Find in this chat",
     "sections": {
       "moveTo": "Move to {name}",

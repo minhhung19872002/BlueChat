@@ -56,6 +56,25 @@ public sealed class ChatPagingAndSearchTests(StackFixture stack)
         (await outsider.Client.GetAsync($"/api/v1/chats/{chat}/search?q=dang")).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
+    [Fact]
+    public async Task Search_finds_attached_file_names_and_can_keep_only_messages_with_files()
+    {
+        var (alice, bob, chat) = await DirectChatAsync();
+        var report = await FileUploadTests.UploadAsync(alice.Client, chat, "Báo cáo quý.txt", "plain text"u8.ToArray());
+        var withReport = (await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "", attachmentIds = new[] { report } }))).GetProperty("id").GetGuid();
+        var mentionsReport = await SendAsync(bob, chat, "đã đọc bao cao");
+        var notes = await FileUploadTests.UploadAsync(bob.Client, chat, "notes.txt", "x"u8.ToArray());
+        var withNotes = (await StackFixture.DataAsync(await bob.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "ghi chép", attachmentIds = new[] { notes } }))).GetProperty("id").GetGuid();
+
+        (await SearchAsync(bob, chat, "bao cao")).Should().Equal(mentionsReport, withReport);
+        (await SearchAsync(bob, chat, "bao cao", hasAttachment: true)).Should().Equal(withReport);
+        (await SearchAsync(alice, chat, "", hasAttachment: true)).Should().Equal(withNotes, withReport);
+        (await bob.Client.GetAsync($"/api/v1/chats/{chat}/search?q=")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await bob.Client.GetAsync($"/api/v1/chats/{chat}/search?q=a&hasAttachment=true")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
     private sealed record Person(HttpClient Client, Guid Id);
 
     private async Task<(Person Alice, Person Bob, Guid Chat)> DirectChatAsync()
@@ -84,7 +103,8 @@ public sealed class ChatPagingAndSearchTests(StackFixture stack)
     private static IEnumerable<long> Sequences(JsonElement page) =>
         page.GetProperty("messages").EnumerateArray().Select(message => message.GetProperty("sequence").GetInt64()).ToList();
 
-    private static async Task<List<Guid>> SearchAsync(Person person, Guid chat, string query) =>
-        (await StackFixture.DataAsync(await person.Client.GetAsync($"/api/v1/chats/{chat}/search?q={Uri.EscapeDataString(query)}")))
+    private static async Task<List<Guid>> SearchAsync(Person person, Guid chat, string query, bool hasAttachment = false) =>
+        (await StackFixture.DataAsync(await person.Client.GetAsync(
+            $"/api/v1/chats/{chat}/search?q={Uri.EscapeDataString(query)}" + (hasAttachment ? "&hasAttachment=true" : ""))))
             .EnumerateArray().Select(message => message.GetProperty("id").GetGuid()).ToList();
 }

@@ -78,6 +78,16 @@
 .bc-chat-search-results { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
 .bc-chat-search-results button { inline-size: 100%; text-align: start; border: 0; border-radius: 0.4rem; background: transparent; color: var(--bc-text); font: inherit; padding: 0.35rem 0.5rem; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bc-chat-search-results button:hover, .bc-chat-search-results button:focus-visible { background: var(--bc-selected); color: var(--bc-onSelected); }
+.bc-chat-search-results button { display: grid; gap: 0.1rem; white-space: normal; }
+.bc-chat-search-meta { display: flex; gap: 0.5rem; align-items: baseline; }
+.bc-chat-search-meta time { color: var(--bc-textMuted); font-size: 0.8rem; }
+.bc-chat-search-results button:hover time, .bc-chat-search-results button:focus-visible time { color: inherit; }
+.bc-chat-search-text, .bc-chat-search-files { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-chat-search-files { display: flex; gap: 0.3rem; align-items: center; color: var(--bc-textMuted); font-size: 0.85rem; }
+.bc-chat-search-results mark { background: color-mix(in srgb, var(--bc-primary) 22%, transparent); font-weight: 600; color: inherit; border-radius: 0.2rem; padding-inline: 0.1rem; }
+.bc-chat-search-filter { display: inline-flex; align-items: center; gap: 0.3rem; border: 1px solid var(--bc-border); border-radius: 999px; background: var(--bc-bg); color: var(--bc-text); font: inherit; padding: 0.2rem 0.7rem; cursor: pointer; }
+.bc-chat-search-filter[aria-pressed="true"] { background: var(--bc-selected); color: var(--bc-onSelected); border-color: transparent; }
+.bc-chat-search-filter:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 2px; }
 .bc-chat-list-title { display: flex; align-items: center; justify-content: space-between; }
 .bc-people-panel { display: grid; gap: 0.5rem; margin-block: 0.75rem; padding: 0.8rem; border: 1px solid var(--bc-border); border-radius: 0.75rem; background: var(--bc-surfaceRaised); }
 .bc-chat-thread .bc-people-panel { margin: 0.75rem 1.75rem; max-block-size: 50vh; overflow-y: auto; }

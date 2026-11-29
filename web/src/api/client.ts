@@ -83,8 +83,8 @@ export const api = {
     if (page.limit !== undefined) query.set("limit", String(page.limit));
     return request<MessagePage>("GET", `/api/v1/chats/${conversationId}/messages?${query}`);
   },
-  search: (conversationId: string, q: string) =>
-    request<ChatMessage[]>("GET", `/api/v1/chats/${conversationId}/search?q=${encodeURIComponent(q)}`),
+  search: (conversationId: string, q: string, hasAttachment = false) =>
+    request<ChatMessage[]>("GET", `/api/v1/chats/${conversationId}/search?q=${encodeURIComponent(q)}${hasAttachment ? "&hasAttachment=true" : ""}`),
   scheduled: (conversationId: string) => request<ScheduledMessage[]>("GET", `/api/v1/chats/${conversationId}/scheduled`),
   schedule: (conversationId: string, text: string, sendAt: string, importance: number, replyToMessageId: string | null, html = "") =>
     request<ScheduledMessage>("POST", `/api/v1/chats/${conversationId}/scheduled`, { text, sendAt, importance, replyToMessageId, html: html || null }),

@@ -161,3 +161,35 @@ test("Ctrl+Enter picks a person while the @ list is open instead of sending", as
   await page.keyboard.press("Control+Enter");
   await expect(page.locator(".bc-chat-message.is-own")).toHaveCount(before + 1);
 });
+
+test("Ctrl+F finds messages without accents, marks the match and keeps only messages with files", async ({ page }) => {
+  await page.goto("/preview.html");
+  const editor = page.getByRole("textbox", { name: "Soạn tin nhắn" });
+  await editor.click();
+  await editor.evaluate((element) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(["x"], "bao-cao-tuan.txt", { type: "text/plain" }));
+    element.dispatchEvent(new DragEvent("drop", { dataTransfer: transfer, bubbles: true, cancelable: true }));
+  });
+  await editor.pressSequentially("Gửi báo cáo");
+  await page.keyboard.press("Control+Enter");
+
+  await page.getByRole("heading").first().click();
+  await page.keyboard.press("Control+f");
+  const box = page.getByRole("textbox", { name: "Tìm trong chat này" });
+  await expect(box).toBeFocused();
+  await box.fill("ke hoach");
+  const results = page.locator(".bc-chat-search-results");
+  await expect(results.locator("mark")).toHaveText(["kế hoạch"]);
+  await expect(results).toContainText("Minh");
+
+  await box.fill("");
+  await page.getByRole("button", { name: "Có tệp" }).click();
+  await expect(page.getByRole("button", { name: "Có tệp" })).toHaveAttribute("aria-pressed", "true");
+  await expect(results.getByRole("button")).toHaveCount(1);
+  await expect(results).toContainText("bao-cao-tuan.txt");
+  await box.fill("bao cao");
+  await expect(results.locator("mark").first()).toHaveText("báo cáo");
+  await box.press("Escape");
+  await expect(box).toBeHidden();
+});

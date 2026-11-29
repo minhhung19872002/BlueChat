@@ -1,4 +1,4 @@
-import { ArrowLeftOutlined, CloseOutlined, EditOutlined, FolderOutlined, MessageOutlined, TeamOutlined, MutedOutlined, MoreOutlined, PushpinOutlined, SearchOutlined } from "@ant-design/icons";
+import { ArrowLeftOutlined, CloseOutlined, EditOutlined, FolderOutlined, MessageOutlined, TeamOutlined, MutedOutlined, MoreOutlined, PaperClipOutlined, PushpinOutlined, SearchOutlined } from "@ant-design/icons";
 import { type DragEvent, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ChatComposer, type ComposedMessage } from "./ChatComposer";
@@ -7,6 +7,7 @@ import { ChatAvatar } from "./ChatAvatar";
 import { ForwardBar, MAX_FORWARD } from "./ForwardBar";
 import { ScheduledList, type ScheduledView } from "./ScheduledList";
 import type { MentionItem } from "./RichEditor";
+import { highlightMatches } from "./searchHighlight";
 import "./ChatWorkspace.css";
 
 export interface ConversationSummary {
@@ -128,8 +129,10 @@ interface ChatWorkspaceProps extends MessageActions {
   /** Message to scroll to and highlight. */
   focusMessageId?: string | null;
   /** Search in the selected chat; null when closed. */
-  search?: { query: string; results: { id: string; sequence: number; author: string; text: string; when: string }[]; loading: boolean } | null;
+  search?: { query: string; results: { id: string; sequence: number; author: string; text: string; when: string; files?: string[] }[]; loading: boolean; hasAttachment?: boolean } | null;
   onSearchChange?: (query: string | null) => void;
+  /** Keep only messages with files; with it on, an empty query lists every message with files. */
+  onSearchFilesChange?: (hasAttachment: boolean) => void;
   onJumpTo?: (sequence: number, id: string) => void;
   /** An urgent message waiting to be read, shown above the thread. */
   urgentAlert?: { conversationId: string; text: string } | null;
@@ -144,7 +147,13 @@ interface ChatWorkspaceProps extends MessageActions {
 export type ChatTab = "chat" | "files" | "photos";
 const CHAT_TABS: ChatTab[] = ["chat", "files", "photos"];
 
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, uploadProgress, onReadBy, onShowFiles, tab = "chat", onTabChange, tabContent, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+/** Whether the in-chat search has too little to run: two characters, or nothing at all while only files are wanted. */
+function searchTooShort(search: { query: string; hasAttachment?: boolean }): boolean {
+  const length = search.query.trim().length;
+  return search.hasAttachment ? length === 1 : length < 2;
+}
+
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, uploadProgress, onReadBy, onShowFiles, tab = "chat", onTabChange, tabContent, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onSearchFilesChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const searching = filter.trim().length > 0;
@@ -386,13 +395,21 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
             <div className="bc-chat-search-row">
               <input autoFocus aria-label={t("chat.searchInChat")} placeholder={t("chat.searchPlaceholder")} value={search.query} onChange={(event) => onSearchChange?.(event.target.value)}
                 onKeyDown={(event) => { if (event.key === "Escape") onSearchChange?.(null); }} />
+              {onSearchFilesChange && <button type="button" className="bc-chat-search-filter" aria-pressed={Boolean(search.hasAttachment)}
+                onClick={() => onSearchFilesChange(!search.hasAttachment)}><PaperClipOutlined aria-hidden="true" />{t("chat.searchWithFiles")}</button>}
               <button type="button" className="bc-chat-more" aria-label={t("chat.searchClose")} onClick={() => onSearchChange?.(null)}><CloseOutlined aria-hidden="true" /></button>
             </div>
-            {search.query.trim().length < 2 ? <p className="bc-chat-status">{t("chat.searchHint")}</p>
+            {searchTooShort(search) ? <p className="bc-chat-status">{t(search.hasAttachment ? "chat.searchHintFiles" : "chat.searchHint")}</p>
               : search.loading ? <p className="bc-chat-status">{t("app.loading")}</p>
               : search.results.length === 0 ? <p className="bc-chat-status">{t("chat.searchNone")}</p>
               : <ul className="bc-chat-search-results">{search.results.map((result) => <li key={result.id}>
-                <button type="button" onClick={() => onJumpTo?.(result.sequence, result.id)}><strong>{result.author}</strong> <span>{result.text}</span></button>
+                <button type="button" onClick={() => onJumpTo?.(result.sequence, result.id)}>
+                  <span className="bc-chat-search-meta"><strong>{result.author}</strong> <time>{result.when}</time></span>
+                  <span className="bc-chat-search-text">{highlightMatches(result.text || (result.files ?? []).join(", "), search.query).map((piece, index) =>
+                    piece.match ? <mark key={index}>{piece.text}</mark> : <span key={index}>{piece.text}</span>)}</span>
+                  {result.text && result.files && result.files.length > 0 && <span className="bc-chat-search-files"><PaperClipOutlined aria-hidden="true" />
+                    {highlightMatches(result.files.join(", "), search.query).map((piece, index) => piece.match ? <mark key={index}>{piece.text}</mark> : <span key={index}>{piece.text}</span>)}</span>}
+                </button>
               </li>)}</ul>}
           </div>}
           {unreadJump && <button type="button" className="bc-chat-jump" onClick={unreadJump}>{t("chat.jumpUnread")}</button>}

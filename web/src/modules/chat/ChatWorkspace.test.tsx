@@ -71,6 +71,29 @@ describe("chat workspace", () => {
     expect(onSearchChange).toHaveBeenLastCalledWith(null);
   });
 
+  it("shows when each result was sent, marks the match and filters to messages with files", () => {
+    const onSearchFilesChange = vi.fn();
+    const props = { conversations: [{ id: "c", title: "Chat" }], selectedId: "c", messages: [], onSearchChange: vi.fn(), onSearchFilesChange };
+    const { rerender } = render(<ChatWorkspace {...props} search={{ query: "", loading: false, results: [] }} />);
+    expect(screen.getByText("chat.searchHint")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "chat.searchWithFiles" }));
+    expect(onSearchFilesChange).toHaveBeenCalledWith(true);
+
+    rerender(<ChatWorkspace {...props} search={{ query: "bao cao", loading: false, hasAttachment: true, results: [
+      { id: "a", sequence: 3, author: "Ann", text: "Gửi Báo cáo quý", when: "Nov 29, 2026, 9:00 AM", files: ["notes.txt"] },
+      { id: "b", sequence: 2, author: "Bob", text: "", when: "Nov 28, 2026, 8:00 AM", files: ["Bao cao.pdf"] },
+    ] }} />);
+    expect(screen.getByRole("button", { name: "chat.searchWithFiles" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("Nov 29, 2026, 9:00 AM").tagName).toBe("TIME");
+    expect([...document.querySelectorAll(".bc-chat-search-results mark")].map((mark) => mark.textContent)).toEqual(["Báo cáo", "Bao cao"]);
+    expect(screen.getByText("notes.txt")).toBeTruthy();
+
+    rerender(<ChatWorkspace {...props} search={{ query: "", loading: false, hasAttachment: true, results: [] }} />);
+    expect(screen.getByText("chat.searchNone")).toBeTruthy();
+    rerender(<ChatWorkspace {...props} search={{ query: "x", loading: false, hasAttachment: true, results: [] }} />);
+    expect(screen.getByText("chat.searchHintFiles")).toBeTruthy();
+  });
+
   it("lists chats under their sections and offers section actions", () => {
     const onSectionAction = vi.fn();
     render(<ChatWorkspace selectedId={null} messages={[]} onSectionAction={onSectionAction} onListAction={vi.fn()}

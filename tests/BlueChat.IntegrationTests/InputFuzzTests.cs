@@ -100,7 +100,7 @@ public sealed class InputFuzzTests(StackFixture stack)
         var failures = new List<string>();
         foreach (var url in urls)
         {
-            var response = await alice.GetAsync(url);
+            var response = await SendPacedAsync(alice, () => new HttpRequestMessage(HttpMethod.Get, url));
             if ((int)response.StatusCode >= 500 || (int)response.StatusCode == 429)
             {
                 failures.Add($"{(int)response.StatusCode} {url}");
@@ -150,8 +150,7 @@ public sealed class InputFuzzTests(StackFixture stack)
                     body[keys[random.Next(keys.Length)]] = values[random.Next(values.Length)];
                 }
 
-                using var request = new HttpRequestMessage(new HttpMethod(verb), path) { Content = JsonContent.Create(body) };
-                var response = await alice.SendAsync(request);
+                var response = await SendPacedAsync(alice, () => new HttpRequestMessage(new HttpMethod(verb), path) { Content = JsonContent.Create(body) });
                 if ((int)response.StatusCode >= 500 || (int)response.StatusCode == 429)
                 {
                     failures.Add($"{(int)response.StatusCode} {verb} {template} {System.Text.Json.JsonSerializer.Serialize(body)[..Math.Min(200, System.Text.Json.JsonSerializer.Serialize(body).Length)]}");
@@ -221,6 +220,25 @@ public sealed class InputFuzzTests(StackFixture stack)
         var bobId = (await StackFixture.DataAsync(await bob.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
         var chat = (await StackFixture.DataAsync(await alice.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bobId }))).GetProperty("id").GetGuid();
         return (alice, chat);
+    }
+
+    /// <summary>Sends a request again after a pause when the per-person rate limit (100 per second, bursts of 200) answers
+    /// 429: a fuzz run sends hundreds of requests back to back, and a 429 would hide how the request itself is handled.
+    /// A 429 that persists after the pauses is still returned and reported.</summary>
+    private static async Task<HttpResponseMessage> SendPacedAsync(HttpClient client, Func<HttpRequestMessage> create)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            using var request = create();
+            var response = await client.SendAsync(request);
+            if (response.StatusCode != HttpStatusCode.TooManyRequests || attempt == 4)
+            {
+                return response;
+            }
+
+            response.Dispose();
+            await Task.Delay(TimeSpan.FromSeconds(1.1));
+        }
     }
 
     private static string B64(string value) => Convert.ToBase64String(Encoding.UTF8.GetBytes(value));
