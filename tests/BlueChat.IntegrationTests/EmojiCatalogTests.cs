@@ -15,8 +15,8 @@ public sealed class EmojiCatalogTests
             .SelectMany(group => group.GetProperty("emoji").EnumerateArray().Select(entry => entry[0].GetString()!)).ToList();
         var toned = data.RootElement.GetProperty("groups").EnumerateArray()
             .SelectMany(group => group.GetProperty("emoji").EnumerateArray())
-            .Where(entry => entry.GetArrayLength() == 3)
-            .SelectMany(entry => entry[2].EnumerateArray().Select(variant => variant.GetString()!)).ToList();
+            .Where(entry => entry.GetArrayLength() == 4)
+            .SelectMany(entry => entry[3].EnumerateArray().Select(variant => variant.GetString()!)).ToList();
 
         emoji.Should().HaveCountGreaterThan(1800);
         emoji.Should().OnlyHaveUniqueItems();

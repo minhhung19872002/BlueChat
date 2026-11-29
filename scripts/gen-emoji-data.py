@@ -1,7 +1,12 @@
 """Builds web/src/modules/chat/emojiData.json from Unicode's emoji-test.txt (UTS #51).
 
-Usage: python scripts/gen-emoji-data.py <path to emoji-test.txt>
-Source: https://unicode.org/Public/emoji/16.0/emoji-test.txt (Unicode License V3, see docs/09).
+Usage: python scripts/gen-emoji-data.py <emoji-test.txt> <vi annotations.json> <vi annotationsDerived annotations.json>
+Sources (Unicode License V3, see docs/09):
+  https://unicode.org/Public/emoji/16.0/emoji-test.txt
+  https://github.com/unicode-org/cldr-json  cldr-annotations-full/annotations/vi/annotations.json
+                                            cldr-annotations-derived-full/annotationsDerived/vi/annotations.json
+
+Each entry is [emoji, English name, Vietnamese "name · keywords" (CLDR), five tone forms when the emoji has them].
 
 Keeps fully-qualified emoji grouped as in the file, with the English CLDR short name for search. Skin-tone variants are
 not listed on their own: a base emoji that has the five one-tone forms ("…: light skin tone" … "…: dark skin tone") carries
@@ -26,7 +31,20 @@ SKIN_TONES = {chr(code) for code in range(0x1F3FB, 0x1F400)}
 TONE_NAMES = ["light skin tone", "medium-light skin tone", "medium skin tone", "medium-dark skin tone", "dark skin tone"]
 
 
-def main(source: str) -> None:
+def vietnamese(paths: list[str]) -> dict[str, str]:
+    names: dict[str, str] = {}
+    for path in paths:
+        data = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+        root = data.get("annotations") or data.get("annotationsDerived")
+        for emoji, value in root["annotations"].items():
+            name = (value.get("tts") or [""])[0]
+            keywords = [word for word in value.get("default", []) if word != name]
+            names[emoji] = " · ".join([name] + keywords) if name else " · ".join(keywords)
+    return names
+
+
+def main(source: str, vi_paths: list[str]) -> None:
+    vi = vietnamese(vi_paths)
     groups: list[dict] = []
     toned: dict[str, dict[str, str]] = {}
     current = None
@@ -51,7 +69,7 @@ def main(source: str) -> None:
             if tones in TONE_NAMES:
                 toned.setdefault(base_name, {})[tones] = emoji
             continue
-        current["emoji"].append([emoji, name])
+        current["emoji"].append([emoji, name, vi.get(emoji) or vi.get(emoji.replace("️", "")) or ""])
 
     for group in groups:
         for entry in group["emoji"]:
@@ -66,4 +84,4 @@ def main(source: str) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(sys.argv[1], sys.argv[2:])

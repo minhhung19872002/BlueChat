@@ -1,8 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-/** [emoji, English name, five one-tone forms from light to dark when the emoji has them]. */
-type EmojiEntry = [string, string, string[]?];
+/** [emoji, English name, Vietnamese "name · keywords" (CLDR), five one-tone forms from light to dark when it has them]. */
+type EmojiEntry = [string, string, string, string[]?];
+
+/** Lower case without accents, so "ten lua" finds "tên lửa". */
+function fold(text: string): string {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d").replace(/Đ/g, "d").toLowerCase();
+}
 type EmojiGroup = { group: string; emoji: EmojiEntry[] };
 
 /** Swatches for the tone choice; index 0 is the default (yellow) form. */
@@ -20,7 +25,8 @@ const MAX_RESULTS = 120;
 
 /** Every emoji, by group or by searching the English Unicode names; Escape closes. */
 export function EmojiPicker({ onPick, onClose, label }: { onPick: (emoji: string) => void; onClose: () => void; label: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const vietnamese = i18n.language?.startsWith("vi") ?? false;
   const [groups, setGroups] = useState<EmojiGroup[] | null>(null);
   const [group, setGroup] = useState("smileys");
   const [query, setQuery] = useState("");
@@ -35,9 +41,10 @@ export function EmojiPicker({ onPick, onClose, label }: { onPick: (emoji: string
   }, []);
   const shown = useMemo(() => {
     if (!groups) return [];
-    const q = query.trim().toLocaleLowerCase();
+    const q = fold(query.trim());
     if (!q) return groups.find((item) => item.group === group)?.emoji ?? [];
-    return groups.flatMap((item) => item.emoji).filter(([, name]) => name.includes(q)).slice(0, MAX_RESULTS);
+    // English names and Vietnamese names or keywords both match, whatever the interface language.
+    return groups.flatMap((item) => item.emoji).filter(([, name, vi]) => name.includes(q) || fold(vi).includes(q)).slice(0, MAX_RESULTS);
   }, [group, groups, query]);
   return (
     <div className="bc-emoji-picker" role="dialog" aria-label={label} onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
@@ -54,9 +61,10 @@ export function EmojiPicker({ onPick, onClose, label }: { onPick: (emoji: string
       {!groups ? <p className="bc-chat-status">{t("app.loading")}</p>
         : shown.length === 0 ? <p className="bc-chat-status">{t("emoji.none")}</p>
         : <div className="bc-emoji-grid">
-          {shown.map(([emoji, name, tones]) => {
+          {shown.map(([emoji, name, vi, tones]) => {
             const value = tone > 0 && tones ? tones[tone - 1]! : emoji;
-            return <button key={emoji} type="button" aria-label={name} title={name} onClick={() => onPick(value)}>{value}</button>;
+            const label = vietnamese && vi ? vi.split(" · ")[0]! : name;
+            return <button key={emoji} type="button" aria-label={label} title={label} onClick={() => onPick(value)}>{value}</button>;
           })}
         </div>}
     </div>

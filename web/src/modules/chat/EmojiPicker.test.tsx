@@ -2,7 +2,8 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EmojiPicker } from "./EmojiPicker";
 
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+const language = { current: "en" };
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: language.current } }) }));
 
 describe("EmojiPicker", () => {
   afterEach(cleanup);
@@ -43,5 +44,16 @@ describe("EmojiPicker", () => {
     fireEvent.click(screen.getByRole("button", { name: "rocket" }));
     expect(onPick).toHaveBeenLastCalledWith("🚀");
     fireEvent.click(screen.getByRole("button", { name: "emoji.tones.0" }));
+  });
+
+  it("finds emoji by Vietnamese names without accents and labels them in Vietnamese", async () => {
+    language.current = "vi";
+    const onPick = vi.fn();
+    render(<EmojiPicker label="pick" onPick={onPick} onClose={vi.fn()} />);
+    await screen.findByRole("button", { name: "mặt cười toe toét" });
+    fireEvent.change(screen.getByRole("searchbox", { name: "emoji.search" }), { target: { value: "ten lua" } });
+    fireEvent.click(screen.getByRole("button", { name: "tên lửa" }));
+    expect(onPick).toHaveBeenCalledWith("🚀");
+    language.current = "en";
   });
 });
