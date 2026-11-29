@@ -113,6 +113,8 @@ Luồng đăng nhập OIDC end-to-end với BlueID thật không thuộc các k�
 | P2-64 | Tạo 2 mục, chuyển chat giữa mục, sắp chat trong mục, sắp mục, sắp sai, xoá mục, bỏ khỏi mục | Mỗi chat một mục; đúng thứ tự; 409; chat của mục bị xoá chuyển tiếp được | `ChatSectionsTests.Chats_move…` | ✅ |
 | P2-65 | Đưa chat của người khác vào mục, sửa mục của người khác, mục thứ 51 | 404; 404; 400 `sections_full` | `ChatSectionsTests.Sections_are_personal…` | ✅ |
 | P2-66 | Giao diện mục | Chat nằm đúng mục; menu chuyển tới/mục mới/đưa xuống | Vitest `ChatWorkspace.test.tsx` | ✅ |
+| P2-67 | Chữ ký SigV4 "get-vanilla" của AWS; mã hoá ký tự | Đúng chữ ký mẫu | `SigV4Tests` | ✅ |
+| P2-68 | Garage thật: khoá có dấu/khoảng trắng/#, multipart 2 phần gửi ngược thứ tự, sai khoá bí mật | Đọc lại đúng, xoá xong không còn; ghép đúng thứ tự; 403 | `ObjectStoreTests` | ✅ |
 | P2-29 | Giao diện: trích dẫn, chuyển tiếp, ghim, lưu | Trả lời/ghim/lưu gọi đúng; menu chuyển tiếp không có chat hiện tại; thanh ghim và mục Đã lưu hiển thị, bỏ lưu đúng | Vitest `chatMessages.test.tsx` | ✅ |
 
 ## Phase 5 (thư viện media, làm trước Phase 1–4 theo đồng ý của chủ sản phẩm)

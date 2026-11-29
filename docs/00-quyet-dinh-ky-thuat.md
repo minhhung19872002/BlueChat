@@ -408,6 +408,15 @@ kênh; xem Combined/Separate).
   <mục>", "Bỏ khỏi mục", "Chuyển tới mục mới…"; menu mục có đổi tên, đưa lên/xuống, xoá. Kéo thả và kênh (Phase 3) chưa làm;
   chế độ xem gộp/tách (T-015) chờ có kênh.
 
+## D15. Client S3 tự viết (SigV4 trên BCL) — **chủ sản phẩm có thể chọn AWSSDK.S3 thay thế**
+
+Tệp đính kèm cần kho S3 (Garage, Z5). BlueMail dùng AWSSDK.S3 (Apache-2.0); spec yêu cầu hỏi chủ sản phẩm trước khi thêm
+thư viện vào đường xử lý chính, nên BlueChat **không thêm thư viện** mà tự viết client tối thiểu: `SigV4` (chữ ký AWS
+Signature Version 4 bằng HMAC-SHA256 của BCL, có vector "get-vanilla" của bộ kiểm thử AWS) và `S3ObjectStore` (đường dẫn
+kiểu path-style, ký SHA-256 của mọi thân yêu cầu; PUT/GET/DELETE, multipart). Phép thử chạy với **Garage v2.5.0 thật**
+(Testcontainers, cấu hình `deploy/garage/garage.toml`, khởi tạo như `scripts/s3-init.sh`). Đổi sang AWSSDK.S3 chỉ là thay
+lớp cài đặt `IObjectStore`.
+
 ## D10. Việc nền: BackgroundService + `FOR UPDATE SKIP LOCKED` thay cho Hangfire — **cần chủ sản phẩm xác nhận**
 
 Spec §1 ghi Hangfire (PostgreSQL) cho việc nền. Nhắc tin khẩn (D7) và hẹn giờ gửi (D8) hiện chạy bằng `BackgroundService`
