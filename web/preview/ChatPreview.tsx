@@ -3,7 +3,7 @@ import { ChatWorkspace, type ChatMessageView, type ConversationSummary, type Lis
 
 const initialConversations: ConversationSummary[] = [
   { id: "notes", title: "Ghi chú cá nhân", subtitle: "Không gian riêng của bạn", pinned: true },
-  { id: "launch", title: "Nhóm ra mắt", subtitle: "2 tin nhắn chưa đọc", unread: true },
+  { id: "launch", title: "Nhóm ra mắt", subtitle: "2 tin nhắn chưa đọc", unread: true, pinned: true },
   { id: "review", title: "Họp rà soát tuần", meeting: true, muted: true },
 ];
 
@@ -49,6 +49,10 @@ export function ChatPreview({ messages, onMessage }: { messages: ChatMessageView
     onPin={setPinnedId}
     onUnpin={() => setPinnedId(null)}
     onListAction={listAction}
+    onReorderPinned={(ids) => setConversations((current) => [
+      ...ids.map((id) => current.find((conversation) => conversation.id === id)!),
+      ...current.filter((conversation) => !ids.includes(conversation.id)),
+    ])}
     pinnedMessage={pinned ? { author: pinned.author, text: pinned.text } : null}
     replyingTo={reply ? { author: reply.author, text: reply.text } : null}
     onCancelReply={() => setReplyingTo(null)} />;

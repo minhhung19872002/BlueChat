@@ -45,3 +45,13 @@ test("a file dropped into the editor becomes an attachment, not text", async ({ 
   await expect(page.getByText("screenshot.png")).toBeVisible();
   await expect(editor).not.toContainText("screenshot.png");
 });
+
+test("a pinned chat dragged onto another takes its place", async ({ page }) => {
+  await page.goto("/preview.html");
+  const titles = page.locator(".bc-chat-conversation-row strong");
+  await expect(titles.nth(0)).toHaveText("Ghi chú cá nhân");
+  await expect(titles.nth(1)).toHaveText("Nhóm ra mắt");
+  await page.locator(".bc-chat-conversation-row", { hasText: "Nhóm ra mắt" }).dragTo(page.locator(".bc-chat-conversation-row", { hasText: "Ghi chú cá nhân" }));
+  await expect(titles.nth(0)).toHaveText("Nhóm ra mắt");
+  await expect(titles.nth(1)).toHaveText("Ghi chú cá nhân");
+});
