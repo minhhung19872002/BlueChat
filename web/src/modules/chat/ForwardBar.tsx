@@ -11,7 +11,9 @@ export function ForwardBar({ count, targets, onSend, onCancel }: {
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
-  const [target, setTarget] = useState(targets[0]?.id ?? "");
+  const [chosen, setChosen] = useState(targets[0]?.id ?? "");
+  // If the chosen chat stops being a target (the person left it), fall back to the first one still there.
+  const target = targets.some((item) => item.id === chosen) ? chosen : targets[0]?.id ?? "";
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -23,7 +25,7 @@ export function ForwardBar({ count, targets, onSend, onCancel }: {
   return (
     <div className="bc-chat-replying bc-forward-bar" role="group" aria-label={t("chat.forward")}>
       <span>{t("chat.forwardCount", { count, max: MAX_FORWARD })}</span>
-      <select aria-label={t("chat.forwardTo")} value={target} onChange={(event) => setTarget(event.target.value)}>
+      <select aria-label={t("chat.forwardTo")} value={target} onChange={(event) => setChosen(event.target.value)}>
         {targets.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
       </select>
       <input aria-label={t("chat.forwardNote")} placeholder={t("chat.forwardNote")} value={note} maxLength={2000} onChange={(event) => setNote(event.target.value)} />

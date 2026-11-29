@@ -42,4 +42,16 @@ describe("ScheduledList", () => {
     expect(screen.getByRole("alert").textContent).toBe("chat.scheduledInvalid");
     expect(onUpdate).not.toHaveBeenCalled();
   });
+
+  it("keeps line breaks and the exact time when only the text changes", async () => {
+    const onUpdate = vi.fn().mockResolvedValue(undefined);
+    const exact = new Date(Math.floor(Date.now() / 60_000) * 60_000 + 3_600_000 + 42_000).toISOString();
+    render(<ScheduledList items={[{ ...items[0]!, sendAt: exact }]} onUpdate={onUpdate} />);
+    fireEvent.click(screen.getByRole("button", { name: "chat.editScheduled" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "chat.scheduledText" }), { target: { value: "line1\nline2" } });
+    fireEvent.click(screen.getByRole("button", { name: "chat.save" }));
+    await vi.waitFor(() => expect(onUpdate).toHaveBeenCalled());
+    expect(onUpdate.mock.calls[0]![1]).toBe("line1\nline2");
+    expect((onUpdate.mock.calls[0]![2] as Date).toISOString()).toBe(exact);
+  });
 });

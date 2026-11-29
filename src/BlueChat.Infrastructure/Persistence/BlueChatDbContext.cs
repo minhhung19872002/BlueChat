@@ -193,6 +193,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.ImageUrl).HasMaxLength(2048);
             e.Property(x => x.ImageKey).HasMaxLength(200);
             e.Property(x => x.ImageContentType).HasMaxLength(50);
+            // Two readers may refresh the same row; the one that saves second is told and keeps the first one's result.
+            e.Property(x => x.Version).IsRowVersion();
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             e.HasIndex(x => new { x.TenantId, x.UrlHash }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);

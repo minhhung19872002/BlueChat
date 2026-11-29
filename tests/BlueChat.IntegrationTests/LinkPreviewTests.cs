@@ -50,6 +50,19 @@ public sealed class TestSite : IAsyncDisposable
         app.MapGet("/cover.png", () => Results.Bytes(Png, "image/png"));
         app.MapGet("/lying.png", () => Results.Bytes("<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>"u8.ToArray(), "image/png"));
         app.MapGet("/big.png", () => Results.Bytes([.. Png, .. new byte[3 * 1024 * 1024]], "image/png"));
+        // Headers at once, then the body one byte every 200 ms: only a deadline on the whole read stops it.
+        app.MapGet("/slow.png", async (HttpContext context) =>
+        {
+            context.Response.ContentType = "image/png";
+            await context.Response.Body.WriteAsync(Png.AsMemory(0, 8));
+            await context.Response.Body.FlushAsync();
+            for (var i = 0; i < 100 && !context.RequestAborted.IsCancellationRequested; i++)
+            {
+                await Task.Delay(200, context.RequestAborted);
+                await context.Response.Body.WriteAsync(new byte[1]);
+                await context.Response.Body.FlushAsync();
+            }
+        });
         app.MapGet("/to-metadata", () => Results.Redirect("http://169.254.169.254/latest/meta-data/"));
         app.MapGet("/to-private", () => Results.Redirect("http://10.0.0.1/"));
         app.MapGet("/to-page", () => Results.Redirect("/page"));
@@ -115,6 +128,18 @@ public sealed class LinkPreviewFetcherTests : IAsyncLifetime
         (await fetcher.FetchAsync(new Uri(_site.Root, "/to-private"), CancellationToken.None)).Should().BeNull();
         (await fetcher.FetchAsync(new Uri(_site.Root, "/json"), CancellationToken.None)).Should().BeNull();
         (await fetcher.FetchAsync(new Uri(_site.Root, "/huge"), CancellationToken.None))!.Title.Should().Be("Huge");
+    }
+
+    [Fact]
+    public async Task A_server_that_trickles_its_body_is_cut_off_by_the_deadline()
+    {
+        var options = _site.AllowingThisSite();
+        options.Timeout = TimeSpan.FromSeconds(1);
+        using var fetcher = new LinkPreviewFetcher(options);
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        var fetching = () => fetcher.FetchImageAsync(new Uri(_site.Root, "/slow.png"), CancellationToken.None);
+        await fetching.Should().ThrowAsync<HttpRequestException>();
+        started.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5));
     }
 
     [Fact]

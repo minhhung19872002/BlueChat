@@ -336,6 +336,9 @@ public sealed class LinkPreview : Entity
 
     public string? ImageContentType { get; set; }
 
+    /// <summary>PostgreSQL <c>xmin</c>, the concurrency token of a refresh.</summary>
+    public uint Version { get; set; }
+
     public LinkPreviewStatus Status { get; set; }
 
     public DateTimeOffset FetchedAt { get; set; }

@@ -10,6 +10,9 @@ export interface ScheduledView {
   failed: boolean;
 }
 
+/** Same limit as the server's message text. */
+const MAX_TEXT = 20_000;
+
 /** Value for a datetime-local input in the browser's own time zone. */
 export function toLocalInput(iso: string): string {
   const date = new Date(iso);
@@ -27,15 +30,18 @@ export function ScheduledList({ items, onCancel, onUpdate }: {
   const [editing, setEditing] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [sendAt, setSendAt] = useState("");
+  // The field shows minutes only; unless the person changes it, the exact original time is kept.
+  const [original, setOriginal] = useState({ local: "", iso: "" });
   const [error, setError] = useState(false);
   const start = (item: ScheduledView) => {
     setEditing(item.id);
     setText(item.text);
     setSendAt(toLocalInput(item.sendAt));
+    setOriginal({ local: toLocalInput(item.sendAt), iso: item.sendAt });
     setError(false);
   };
   const save = async (id: string) => {
-    const when = new Date(sendAt);
+    const when = new Date(sendAt === original.local ? original.iso : sendAt);
     if (!text.trim() || Number.isNaN(when.getTime()) || when.getTime() <= Date.now() || !onUpdate) {
       setError(true);
       return;
@@ -52,7 +58,8 @@ export function ScheduledList({ items, onCancel, onUpdate }: {
     <ul className="bc-chat-scheduled" aria-label={t("chat.scheduled")}>
       {items.map((item) => <li key={item.id} className={item.failed ? "is-failed" : undefined}>
         {editing === item.id ? <>
-          <input aria-label={t("chat.scheduledText")} value={text} maxLength={28000} onChange={(event) => setText(event.target.value)} />
+          {/* A textarea keeps line breaks, which an input would drop. */}
+          <textarea aria-label={t("chat.scheduledText")} value={text} maxLength={MAX_TEXT} rows={3} onChange={(event) => setText(event.target.value)} />
           <input type="datetime-local" aria-label={t("composer.sendAt")} value={sendAt} onChange={(event) => setSendAt(event.target.value)} />
           <button type="button" className="bc-chat-action" onClick={() => void save(item.id)}>{t("chat.save")}</button>
           <button type="button" className="bc-chat-action" onClick={() => setEditing(null)}>{t("chat.cancel")}</button>

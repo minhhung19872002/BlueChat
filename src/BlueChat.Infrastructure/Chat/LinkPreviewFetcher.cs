@@ -60,7 +60,9 @@ public sealed class LinkPreviewFetcher : IDisposable
 
     /// <summary>Null when the address is refused (not public, wrong scheme or port) or the page is not HTML; throws
     /// <see cref="HttpRequestException"/> or <see cref="TaskCanceledException"/> when the fetch itself fails.</summary>
-    public async Task<FetchedPreview?> FetchAsync(Uri url, CancellationToken ct)
+    public Task<FetchedPreview?> FetchAsync(Uri url, CancellationToken ct) => WithDeadlineAsync(token => FetchPageAsync(url, token), ct);
+
+    private async Task<FetchedPreview?> FetchPageAsync(Uri url, CancellationToken ct)
     {
         var fetched = await GetAsync(url, ct);
         if (fetched is not var (response, finalUrl))
@@ -83,7 +85,25 @@ public sealed class LinkPreviewFetcher : IDisposable
 
     /// <summary>The page's preview image, under the same address rules as the page. Null when refused, too large, or not
     /// PNG, JPEG, GIF or WebP by its bytes (the declared type is not trusted).</summary>
-    public async Task<FetchedImage?> FetchImageAsync(Uri url, CancellationToken ct)
+    public Task<FetchedImage?> FetchImageAsync(Uri url, CancellationToken ct) => WithDeadlineAsync(token => FetchImageBytesAsync(url, token), ct);
+
+    /// <summary><see cref="LinkPreviewOptions.Timeout"/> covers the whole fetch, body included, so a server that sends one
+    /// byte a second cannot hold a reader's request open. Running out of time is reported like a failed fetch.</summary>
+    private async Task<T?> WithDeadlineAsync<T>(Func<CancellationToken, Task<T?>> fetch, CancellationToken ct) where T : class
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(_options.Timeout);
+        try
+        {
+            return await fetch(deadline.Token);
+        }
+        catch (OperationCanceledException error) when (!ct.IsCancellationRequested)
+        {
+            throw new HttpRequestException("The page took too long.", error);
+        }
+    }
+
+    private async Task<FetchedImage?> FetchImageBytesAsync(Uri url, CancellationToken ct)
     {
         var fetched = await GetAsync(url, ct);
         if (fetched is not var (response, _))

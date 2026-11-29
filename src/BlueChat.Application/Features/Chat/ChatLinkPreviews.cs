@@ -133,16 +133,28 @@ public sealed class GetLinkPreviewHandler(
         if (cached is null || now - cached.FetchedAt > CacheFor)
         {
             cached ??= db.LinkPreviews.Add(new LinkPreview { UrlHash = hash, Url = url.AbsoluteUri }).Entity;
+            var previousKey = cached.ImageKey;
             await RefreshAsync(cached, url, now, ct);
             try
             {
                 await db.SaveChangesAsync(ct);
+                // The old copy goes only once the row no longer points at it.
+                if (previousKey is not null && previousKey != cached.ImageKey)
+                {
+                    await DeleteQuietlyAsync(previousKey, ct);
+                }
             }
-            catch (DbUpdateException error) when (IdentityResolver.IsUniqueViolation(error))
+            catch (DbUpdateException error) when (error is DbUpdateConcurrencyException || IdentityResolver.IsUniqueViolation(error))
             {
-                // Another reader cached the same page at the same moment; its row is as good as ours.
+                // Another reader refreshed the same page at the same moment; its row is as good as ours, and our own copy of
+                // the image is not referenced by anything.
+                if (cached.ImageKey is not null && cached.ImageKey != previousKey)
+                {
+                    await DeleteQuietlyAsync(cached.ImageKey, ct);
+                }
+
                 db.ChangeTracker.Clear();
-                cached = await db.LinkPreviews.SingleAsync(item => item.UrlHash == hash, ct);
+                cached = await db.LinkPreviews.AsNoTracking().SingleAsync(item => item.UrlHash == hash, ct);
             }
         }
 
@@ -175,38 +187,47 @@ public sealed class GetLinkPreviewHandler(
         }
     }
 
-    /// <summary>Keeps a copy of the page's image in BlueChat's store under the tenant and URL hash, so viewers never load it
-    /// from the third-party site. Any problem with the image only leaves the preview without one.</summary>
+    /// <summary>Keeps a copy of the page's image in BlueChat's store, so viewers never load it from the third-party site.
+    /// Every copy has its own key (tenant, URL hash, new id): a refresh never overwrites an object another row or reader
+    /// still uses. Any problem with the image, storage included, only leaves the preview without one.</summary>
     private async Task CopyImageAsync(LinkPreview row, CancellationToken ct)
     {
-        var key = $"link-previews/{currentUser.TenantId:N}/{row.UrlHash}";
-        FetchedImage? image = null;
-        if (row.ImageUrl is not null && Uri.TryCreate(row.ImageUrl, UriKind.Absolute, out var imageUrl))
+        row.ImageKey = null;
+        row.ImageContentType = null;
+        if (row.ImageUrl is null || !Uri.TryCreate(row.ImageUrl, UriKind.Absolute, out var imageUrl))
         {
-            try
-            {
-                image = await fetcher.FetchImageAsync(imageUrl, ct);
-            }
-            catch (Exception error) when (error is HttpRequestException or TaskCanceledException or IOException && !ct.IsCancellationRequested)
-            {
-                image = null;
-            }
-        }
-
-        if (image is null)
-        {
-            if (row.ImageKey is not null)
-            {
-                await objects.DeleteAsync(settings.FilesBucket, row.ImageKey, ct);
-            }
-
-            row.ImageKey = null;
-            row.ImageContentType = null;
             return;
         }
 
-        await objects.PutAsync(settings.FilesBucket, key, image.Content, image.ContentType, ct);
-        row.ImageKey = key;
-        row.ImageContentType = image.ContentType;
+        try
+        {
+            var image = await fetcher.FetchImageAsync(imageUrl, ct);
+            if (image is null)
+            {
+                return;
+            }
+
+            var key = $"link-previews/{currentUser.TenantId:N}/{row.UrlHash}/{Guid.CreateVersion7():N}";
+            await objects.PutAsync(settings.FilesBucket, key, image.Content, image.ContentType, ct);
+            row.ImageKey = key;
+            row.ImageContentType = image.ContentType;
+        }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException or IOException && !ct.IsCancellationRequested)
+        {
+            // No image this time.
+        }
+    }
+
+    /// <summary>Removing an unused copy is housekeeping: a storage error must not fail the reader's request.</summary>
+    private async Task DeleteQuietlyAsync(string key, CancellationToken ct)
+    {
+        try
+        {
+            await objects.DeleteAsync(settings.FilesBucket, key, ct);
+        }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException or IOException && !ct.IsCancellationRequested)
+        {
+            // Left behind; it is never referenced again.
+        }
     }
 }
