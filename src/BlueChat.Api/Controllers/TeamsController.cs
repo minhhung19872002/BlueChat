@@ -52,7 +52,8 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
 
     [HttpPut("{teamId:guid}/settings")]
     public async Task<ApiResponse<TeamDto>> UpdateSettings(Guid teamId, TeamSettingsRequest request, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new UpdateTeamSettings(teamId, request.MembersCanCreateUpdateChannels, request.MembersCanDeleteRestoreChannels), ct));
+        ApiResponse.Ok(await mediator.Send(new UpdateTeamSettings(teamId, request.MembersCanCreateUpdateChannels, request.MembersCanDeleteRestoreChannels,
+            request.MembersCanCreatePrivateChannels), ct));
 
     [HttpPost("{teamId:guid}/archive")]
     public async Task<ApiResponse<TeamDto>> Archive(Guid teamId, CancellationToken ct) =>
@@ -129,7 +130,31 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
 
     [HttpPost("{teamId:guid}/channels")]
     public async Task<ApiResponse<ChannelDto>> CreateChannel(Guid teamId, ChannelRequest request, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new CreateChannel(teamId, request.Name, request.Description), ct));
+        ApiResponse.Ok(await mediator.Send(new CreateChannel(teamId, request.Name, request.Description, request.Type ?? ChannelType.Standard, request.MemberIds), ct));
+
+    [HttpGet("{teamId:guid}/private-channels")]
+    public async Task<ApiResponse<IReadOnlyList<PrivateChannelSummaryDto>>> PrivateChannelList(Guid teamId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetPrivateChannels(teamId), ct));
+
+    [HttpGet("{teamId:guid}/channels/{channelId:guid}/members")]
+    public async Task<ApiResponse<IReadOnlyList<PrivateChannelMemberDto>>> ChannelMembers(Guid teamId, Guid channelId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetChannelMembers(teamId, channelId), ct));
+
+    [HttpPost("{teamId:guid}/channels/{channelId:guid}/members")]
+    public async Task<ApiResponse<IReadOnlyList<PrivateChannelMemberDto>>> AddChannelMembers(Guid teamId, Guid channelId, AddTeamMembersRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new AddChannelMembers(teamId, channelId, request.UserIds ?? []), ct));
+
+    [HttpPut("{teamId:guid}/channels/{channelId:guid}/members/{userId:guid}")]
+    public async Task<ApiResponse<IReadOnlyList<PrivateChannelMemberDto>>> SetChannelRole(Guid teamId, Guid channelId, Guid userId, ChannelRoleRequest request,
+        CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetChannelMemberRole(teamId, channelId, userId, request.Role), ct));
+
+    [HttpDelete("{teamId:guid}/channels/{channelId:guid}/members/{userId:guid}")]
+    public async Task<ApiResponse<object>> RemoveChannelMember(Guid teamId, Guid channelId, Guid userId, CancellationToken ct)
+    {
+        await mediator.Send(new RemoveChannelMember(teamId, channelId, userId), ct);
+        return ApiResponse.Ok<object>(new { removed = true });
+    }
 
     [HttpGet("{teamId:guid}/channels/deleted")]
     public async Task<ApiResponse<IReadOnlyList<DeletedChannelDto>>> DeletedChannels(Guid teamId, CancellationToken ct) =>
@@ -193,15 +218,17 @@ public sealed record CreateTeamRequest(string Name, string? Description, TeamVis
 
 public sealed record UpdateTeamRequest(string Name, string? Description);
 
-public sealed record TeamSettingsRequest(bool MembersCanCreateUpdateChannels, bool MembersCanDeleteRestoreChannels);
+public sealed record TeamSettingsRequest(bool MembersCanCreateUpdateChannels, bool MembersCanDeleteRestoreChannels, bool? MembersCanCreatePrivateChannels = null);
 
 public sealed record AddTeamMembersRequest(IReadOnlyList<Guid>? UserIds, TeamMemberRole? Role);
 
 public sealed record TeamRoleRequest(TeamMemberRole Role);
 
-public sealed record ChannelRequest(string Name, string? Description);
+public sealed record ChannelRequest(string Name, string? Description, ChannelType? Type = null, IReadOnlyList<Guid>? MemberIds = null);
 
 public sealed record TeamCodeRequest(string? Code);
+
+public sealed record ChannelRoleRequest(ChannelMemberRole Role);
 
 public sealed record OrderRequest(IReadOnlyList<Guid>? Ids);
 

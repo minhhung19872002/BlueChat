@@ -92,5 +92,13 @@
   "error.team_request_not_found": "There is no such request.",
   "error.channel_general_shown": "The team's first channel is always shown.",
   "error.channels_pinned_full": "You can pin up to 50 channels.",
-  "error.teams_order_invalid": "The order must list exactly your teams or pinned channels."
+  "error.teams_order_invalid": "The order must list exactly your teams or pinned channels.",
+  "error.channel_owner_required": "Only the channel's owners can do this.",
+  "error.channel_type_invalid": "This kind of channel cannot be created here.",
+  "error.channel_members_invalid": "Only private channels have their own people.",
+  "error.channel_members_not_in_team": "People of a private channel must be members of the team first.",
+  "error.already_channel_member": "This person is already in the channel.",
+  "error.channel_full": "A private channel can have up to 5,000 people.",
+  "error.channel_member_not_found": "This person is not in the channel.",
+  "error.channel_last_owner": "Make someone else an owner of the private channel first."
 }

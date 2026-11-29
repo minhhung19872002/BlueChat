@@ -89,6 +89,23 @@ describe("teams workspace actions", () => {
     expect(onTeamAction).toHaveBeenLastCalledWith("t2", "moveUp");
   });
 
+  it("lets only a private channel's owners edit it, and its owners or team owners delete it", () => {
+    const onChannelAction = vi.fn();
+    const make = (channelOwner: boolean, isOwner: boolean) => [{ id: "t1", name: "Project", canEditChannels: true, canDeleteChannels: true, isOwner,
+      channels: [{ id: "c1", name: "General", isGeneral: true }, { id: "p1", name: "Secret", isPrivate: true, channelOwner }] }];
+    const { rerender } = render(<TeamsWorkspace teams={make(false, false)} selected={{ teamId: "t1", channelId: "p1" }} onChannelAction={onChannelAction} />);
+    expect(screen.getByRole("img", { name: "teams.privateChannel" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "teams.editChannel" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "teams.deleteChannel" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "teams.channelPeople" }));
+    expect(onChannelAction).toHaveBeenCalledWith({ teamId: "t1", channelId: "p1" }, "members");
+    rerender(<TeamsWorkspace teams={make(false, true)} selected={{ teamId: "t1", channelId: "p1" }} onChannelAction={onChannelAction} />);
+    expect(screen.queryByRole("button", { name: "teams.editChannel" })).toBeNull();
+    expect(screen.getByRole("button", { name: "teams.deleteChannel" })).toBeTruthy();
+    rerender(<TeamsWorkspace teams={make(true, false)} selected={{ teamId: "t1", channelId: "p1" }} onChannelAction={onChannelAction} />);
+    expect(screen.getByRole("button", { name: "teams.editChannel" })).toBeTruthy();
+  });
+
   it("shows a panel in place of the channel", () => {
     render(<TeamsWorkspace teams={teams} selected={{ teamId: "t1", channelId: "c2" }} panel={<p>form here</p>} />);
     expect(screen.getByText("form here")).toBeTruthy();

@@ -20,6 +20,7 @@ public static class ApplicationServices
         services.AddScoped<ChatListEvents>();
         services.AddScoped<BlueChat.Application.Features.Teams.TeamAccess>();
         services.AddScoped<BlueChat.Application.Features.Teams.ChannelPostAccess>();
+        services.AddScoped<BlueChat.Application.Features.Teams.PrivateChannelAccess>();
         services.AddScoped<ReadReceipts>();
         return services;
     }

@@ -92,5 +92,13 @@
   "error.team_request_not_found": "Không có yêu cầu này.",
   "error.channel_general_shown": "Kênh đầu tiên của nhóm luôn được hiện.",
   "error.channels_pinned_full": "Bạn ghim được tối đa 50 kênh.",
-  "error.teams_order_invalid": "Thứ tự phải liệt kê đúng các nhóm hoặc kênh đã ghim của bạn."
+  "error.teams_order_invalid": "Thứ tự phải liệt kê đúng các nhóm hoặc kênh đã ghim của bạn.",
+  "error.channel_owner_required": "Chỉ chủ kênh làm được việc này.",
+  "error.channel_type_invalid": "Không tạo được loại kênh này ở đây.",
+  "error.channel_members_invalid": "Chỉ kênh riêng tư mới có danh sách người riêng.",
+  "error.channel_members_not_in_team": "Người trong kênh riêng tư phải là thành viên nhóm trước.",
+  "error.already_channel_member": "Người này đã ở trong kênh.",
+  "error.channel_full": "Kênh riêng tư có tối đa 5.000 người.",
+  "error.channel_member_not_found": "Người này không ở trong kênh.",
+  "error.channel_last_owner": "Hãy đặt người khác làm chủ kênh riêng tư trước."
 }

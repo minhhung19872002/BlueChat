@@ -276,7 +276,21 @@
     "showHidden": "Hiện {count} kênh đã ẩn",
     "hideHidden": "Thu lại kênh đã ẩn",
     "moveUp": "Đưa {name} lên",
-    "moveDown": "Đưa {name} xuống"
+    "moveDown": "Đưa {name} xuống",
+    "channelKind": "Loại kênh",
+    "standardChannel": "Chuẩn",
+    "standardHint": "Mọi người trong nhóm.",
+    "privateChannel": "Riêng tư",
+    "privateChannelHint": "Chỉ những người bạn chọn trong nhóm.",
+    "privateChannelPeople": "Người trong nhóm",
+    "channelPeople": "Người trong kênh {name}",
+    "channelOwner": "Chủ kênh",
+    "makeChannelOwner": "Đặt làm chủ kênh",
+    "removeFromChannel": "Xoá {name} khỏi kênh",
+    "addToChannel": "Thêm người trong nhóm",
+    "leaveChannel": "Rời kênh",
+    "membersCanCreatePrivate": "Tạo kênh riêng tư",
+    "privateChannels": "Kênh riêng tư"
   },
   "calendar": {
     "workspace": "KHÔNG GIAN CỦA BẠN",

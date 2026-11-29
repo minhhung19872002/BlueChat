@@ -108,3 +108,21 @@ public sealed class ChannelPreference : Entity
     /// <summary>Position among the person's pinned channels (ascending); null when not pinned.</summary>
     public int? PinnedOrder { get; set; }
 }
+
+public enum ChannelMemberRole
+{
+    Owner,
+    Member,
+}
+
+/// <summary>team.channel_members: the people of a private channel (T-071); they must be members of the team.</summary>
+public sealed class ChannelMember : Entity
+{
+    public Guid ChannelId { get; set; }
+
+    public Guid TeamId { get; set; }
+
+    public Guid UserId { get; set; }
+
+    public ChannelMemberRole Role { get; set; } = ChannelMemberRole.Member;
+}

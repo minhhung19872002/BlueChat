@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TeamRole, TeamVisibility, type Team } from "../../api/types";
-import { ChannelPanel, CreateTeamPanel, JoinTeamPanel, TeamManagePanel } from "./TeamPanels";
+import { ChannelMembersPanel, ChannelPanel, CreateTeamPanel, JoinTeamPanel, TeamManagePanel } from "./TeamPanels";
 
 vi.mock("../../api/client", () => ({
   ApiError: class ApiError extends Error {
@@ -14,8 +14,8 @@ afterEach(cleanup);
 
 const team: Team = {
   id: "t1", name: "Project", description: null, visibility: TeamVisibility.Private, myRole: TeamRole.Owner,
-  settings: { membersCanCreateUpdateChannels: true, membersCanDeleteRestoreChannels: true },
-  channels: [{ id: "c1", name: "General", description: null, isGeneral: true, sortOrder: 0, hidden: false, pinnedOrder: null }],
+  settings: { membersCanCreateUpdateChannels: true, membersCanDeleteRestoreChannels: true, membersCanCreatePrivateChannels: true },
+  channels: [{ id: "c1", name: "General", description: null, isGeneral: true, sortOrder: 0, hidden: false, pinnedOrder: null, type: 0, myChannelRole: null }],
   archived: false,
 };
 const members = [
@@ -94,12 +94,44 @@ describe("team panels", () => {
     await waitFor(() => expect(onRequest).toHaveBeenCalledWith(["u7"]));
   });
 
+  it("creates a private channel with chosen team members, or only private when standard is not allowed", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const { rerender } = render(<ChannelPanel title="teams.newChannel" allowPrivate teamMembers={members} onSave={onSave} onClose={vi.fn()} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "teams.channelName" }), { target: { value: "Secret" } });
+    expect(screen.queryByRole("checkbox", { name: "Lan" })).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: /teams.privateChannel/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Lan" }));
+    fireEvent.click(screen.getByRole("button", { name: "teams.save" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith("Secret", null, 1, ["u2"]));
+    rerender(<ChannelPanel key="only" title="teams.newChannel" allowStandard={false} allowPrivate teamMembers={members} onSave={onSave} onClose={vi.fn()} />);
+    expect(screen.queryByRole("radio", { name: /teams.standardChannel/ })).toBeNull();
+  });
+
+  it("lets a private channel's owners add team members, change roles and remove people; anyone leaves", async () => {
+    const handlers = { onAdd: vi.fn().mockResolvedValue(undefined), onRole: vi.fn().mockResolvedValue(undefined), onRemove: vi.fn().mockResolvedValue(undefined), onClose: vi.fn() };
+    const people = [{ userId: "me", displayName: "Me", email: null, role: 0 }, { userId: "u2", displayName: "Lan", email: null, role: 1 }];
+    const team3 = [...members, { userId: "u3", displayName: "Hoa", email: null, role: 1 }];
+    const { rerender } = render(<ChannelMembersPanel channelName="Secret" members={people} teamMembers={team3} currentUserId="me" {...handlers} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Hoa" }));
+    fireEvent.click(screen.getByRole("button", { name: "teams.addMembers" }));
+    await waitFor(() => expect(handlers.onAdd).toHaveBeenCalledWith(["u3"]));
+    fireEvent.click(screen.getByRole("button", { name: "teams.makeChannelOwner" }));
+    await waitFor(() => expect(handlers.onRole).toHaveBeenCalledWith("u2", 0));
+    fireEvent.click(screen.getByRole("button", { name: "teams.removeFromChannel" }));
+    await waitFor(() => expect(handlers.onRemove).toHaveBeenCalledWith("u2"));
+    rerender(<ChannelMembersPanel channelName="Secret" members={people} teamMembers={team3} currentUserId="u2" {...handlers} />);
+    expect(screen.queryByRole("button", { name: "teams.makeChannelOwner" })).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "teams.leaveChannel" }));
+    await waitFor(() => expect(handlers.onRemove).toHaveBeenLastCalledWith("u2"));
+  });
+
   it("saves a channel name and description", async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(<ChannelPanel title="teams.newChannel" onSave={onSave} onClose={vi.fn()} />);
     fireEvent.change(screen.getByRole("textbox", { name: "teams.channelName" }), { target: { value: " Plans " } });
     fireEvent.click(screen.getByRole("button", { name: "teams.save" }));
-    await waitFor(() => expect(onSave).toHaveBeenCalledWith("Plans", null));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith("Plans", null, 0, []));
   });
 
   it("lets owners change permissions, roles, members and restore channels; members only look and leave", async () => {
@@ -111,7 +143,7 @@ describe("team panels", () => {
     const search = vi.fn().mockResolvedValue([]);
     const { rerender } = render(<TeamManagePanel team={team} members={members} currentUserId="me" deleted={deleted} search={search} {...handlers} />);
     fireEvent.click(screen.getByRole("checkbox", { name: "teams.membersCanCreate" }));
-    await waitFor(() => expect(handlers.onSettings).toHaveBeenCalledWith({ membersCanCreateUpdateChannels: false, membersCanDeleteRestoreChannels: true }));
+    await waitFor(() => expect(handlers.onSettings).toHaveBeenCalledWith({ membersCanCreateUpdateChannels: false, membersCanDeleteRestoreChannels: true, membersCanCreatePrivateChannels: true }));
     expect(screen.getAllByRole("button", { name: "teams.makeOwner" })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "teams.makeOwner" }));
     await waitFor(() => expect(handlers.onRole).toHaveBeenCalledWith("u2", TeamRole.Owner));

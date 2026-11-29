@@ -40,6 +40,10 @@ public sealed record TeamSettings
 
     public bool MembersCanDeleteRestoreChannels { get; init; } = true;
 
+    /// <summary>Microsoft Learn: "By default, any team owner or team member can create a private channel. Guests can't
+    /// create them" (learn.microsoft.com/en-us/microsoftteams/private-channels, updated 2026-10-07, read 2026-11-29).</summary>
+    public bool MembersCanCreatePrivateChannels { get; init; } = true;
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public static TeamSettings Parse(string json) =>
@@ -48,8 +52,10 @@ public sealed record TeamSettings
     public string Serialize() => JsonSerializer.Serialize(this, Json);
 }
 
-/// <summary><c>Hidden</c> and <c>PinnedOrder</c> are the caller's own list state (T-075).</summary>
-public sealed record ChannelDto(Guid Id, string Name, string? Description, bool IsGeneral, int SortOrder, bool Hidden = false, int? PinnedOrder = null);
+/// <summary><c>Hidden</c> and <c>PinnedOrder</c> are the caller's own list state (T-075); <c>MyChannelRole</c> is the caller's
+/// role in a private channel (T-071).</summary>
+public sealed record ChannelDto(Guid Id, string Name, string? Description, bool IsGeneral, int SortOrder, bool Hidden = false, int? PinnedOrder = null,
+    ChannelType Type = ChannelType.Standard, ChannelMemberRole? MyChannelRole = null);
 
 /// <summary><c>Archived</c>: the team is read only (T-066). <c>JoinCode</c> is shown to owners only (T-057).</summary>
 public sealed record TeamDto(Guid Id, string Name, string? Description, TeamVisibility Visibility, TeamMemberRole MyRole,
@@ -71,7 +77,8 @@ public sealed record CreateTeam(string Name, string? Description, TeamVisibility
 
 public sealed record UpdateTeam(Guid TeamId, string Name, string? Description) : IRequest<TeamDto>;
 
-public sealed record UpdateTeamSettings(Guid TeamId, bool MembersCanCreateUpdateChannels, bool MembersCanDeleteRestoreChannels) : IRequest<TeamDto>;
+public sealed record UpdateTeamSettings(Guid TeamId, bool MembersCanCreateUpdateChannels, bool MembersCanDeleteRestoreChannels,
+    bool? MembersCanCreatePrivateChannels = null) : IRequest<TeamDto>;
 
 public sealed record GetTeamMembers(Guid TeamId) : IRequest<IReadOnlyList<TeamMemberDto>>;
 
@@ -313,9 +320,12 @@ public sealed class TeamAccess(BlueChatDbContext db, ICurrentUser currentUser, I
     public async Task<TeamDto> ToDtoAsync(Team team, TeamMemberRole myRole, CancellationToken ct)
     {
         var preferences = await ChannelPreferences.OfAsync(db, currentUser.UserId, [team.Id], ct);
+        var roles = await PrivateChannels.MyRolesAsync(db, currentUser.UserId, [team.Id], ct);
+        // Private channels are listed only for their own members (T-071).
         var channels = (await db.Channels.AsNoTracking().Where(channel => channel.TeamId == team.Id)
             .OrderByDescending(channel => channel.IsGeneral).ThenBy(channel => channel.SortOrder).ToListAsync(ct))
-            .Select(channel => ChannelPreferences.ToDto(channel, preferences)).ToList();
+            .Where(channel => channel.Type != ChannelType.Private || roles.ContainsKey(channel.Id))
+            .Select(channel => ChannelPreferences.ToDto(channel, preferences, roles)).ToList();
         return new TeamDto(team.Id, team.Name, team.Description, team.Visibility, myRole, TeamSettings.Parse(team.Settings), channels, team.ArchivedAt is not null,
             myRole == TeamMemberRole.Owner ? team.JoinCode : null);
     }
@@ -364,11 +374,13 @@ public sealed class GetMyTeamsHandler(BlueChatDbContext db, ICurrentUser current
                           orderby member.SortOrder == null, member.SortOrder, team.Name, team.Id
                           select new { team, member.Role }).ToListAsync(ct);
         var preferences = await ChannelPreferences.OfAsync(db, currentUser.UserId, mine.Select(item => item.team.Id).ToList(), ct);
+        var roles = await PrivateChannels.MyRolesAsync(db, currentUser.UserId, mine.Select(item => item.team.Id).ToList(), ct);
         var channels = (await db.Channels.AsNoTracking().Where(channel => mine.Select(item => item.team.Id).Contains(channel.TeamId)).ToListAsync(ct))
             .ToLookup(channel => channel.TeamId);
         return mine.Select(item => new TeamDto(item.team.Id, item.team.Name, item.team.Description, item.team.Visibility, item.Role,
             TeamSettings.Parse(item.team.Settings), channels[item.team.Id].OrderByDescending(channel => channel.IsGeneral).ThenBy(channel => channel.SortOrder)
-                .Select(channel => ChannelPreferences.ToDto(channel, preferences)).ToList(),
+                .Where(channel => channel.Type != ChannelType.Private || roles.ContainsKey(channel.Id))
+                .Select(channel => ChannelPreferences.ToDto(channel, preferences, roles)).ToList(),
             item.team.ArchivedAt is not null, item.Role == TeamMemberRole.Owner ? item.team.JoinCode : null)).ToList();
     }
 }
@@ -452,6 +464,7 @@ public sealed class UpdateTeamSettingsHandler(BlueChatDbContext db, TeamAccess a
         {
             MembersCanCreateUpdateChannels = request.MembersCanCreateUpdateChannels,
             MembersCanDeleteRestoreChannels = request.MembersCanDeleteRestoreChannels,
+            MembersCanCreatePrivateChannels = request.MembersCanCreatePrivateChannels ?? TeamSettings.Parse(team.Settings).MembersCanCreatePrivateChannels,
         }).Serialize();
         await db.SaveChangesAsync(ct);
         await access.PublishAsync(team.Id, null, ct);
@@ -553,6 +566,7 @@ public sealed class RemoveTeamMemberHandler(BlueChatDbContext db, ICurrentUser c
         var target = await db.TeamMembers.FirstOrDefaultAsync(member => member.TeamId == request.TeamId && member.UserId == request.UserId, ct)
             ?? throw AppException.NotFound("team_member_not_found");
         target.DeletedAt = clock.GetUtcNow();
+        await PrivateChannels.LeaveAllAsync(db, request.TeamId, request.UserId, target.DeletedAt.Value, ct);
         await access.CloseChannelPostsAsync(request.TeamId, request.UserId, target.DeletedAt.Value, ct);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -576,6 +590,7 @@ public sealed class LeaveTeamHandler(BlueChatDbContext db, ICurrentUser currentU
         }
 
         member.DeletedAt = clock.GetUtcNow();
+        await PrivateChannels.LeaveAllAsync(db, request.TeamId, currentUser.UserId, member.DeletedAt.Value, ct);
         await access.CloseChannelPostsAsync(request.TeamId, currentUser.UserId, member.DeletedAt.Value, ct);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);

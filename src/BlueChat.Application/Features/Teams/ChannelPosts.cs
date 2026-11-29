@@ -144,6 +144,12 @@ public sealed class ChannelPostAccess(BlueChatDbContext db, ICurrentUser current
         var (team, _) = await teams.RequireMemberAsync(teamId, ct);
         var channel = await db.Channels.AsNoTracking().FirstOrDefaultAsync(item => item.Id == channelId && item.TeamId == teamId, ct)
             ?? throw AppException.NotFound("channel_not_found");
+        // A private channel's posts are for its own people only (T-071).
+        if (channel.Type == ChannelType.Private && await PrivateChannels.RoleAsync(db, channel.Id, currentUser.UserId, ct) is null)
+        {
+            throw AppException.NotFound("channel_not_found");
+        }
+
         if (write && team.ArchivedAt is not null)
         {
             throw AppException.BadRequest("team_archived");
@@ -195,7 +201,10 @@ public sealed class ChannelPostAccess(BlueChatDbContext db, ICurrentUser current
     /// BUG-056).</summary>
     public async Task PublishAsync(Guid teamId, Guid channelId, Guid postId, CancellationToken ct)
     {
-        var recipients = await db.TeamMembers.Where(member => member.TeamId == teamId).Select(member => member.UserId).ToListAsync(ct);
+        var isPrivate = await db.Channels.AnyAsync(channel => channel.Id == channelId && channel.Type == ChannelType.Private, ct);
+        var recipients = isPrivate
+            ? await db.ChannelMembers.Where(member => member.ChannelId == channelId).Select(member => member.UserId).ToListAsync(ct)
+            : await db.TeamMembers.Where(member => member.TeamId == teamId).Select(member => member.UserId).ToListAsync(ct);
         var payload = JsonSerializer.SerializeToElement(new { teamId, channelId, postId });
         var now = clock.GetUtcNow();
         await events.PublishManyAsync(recipients.Select(userId =>

@@ -276,7 +276,21 @@
     "showHidden": "Show {count} hidden channels",
     "hideHidden": "Hide hidden channels",
     "moveUp": "Move {name} up",
-    "moveDown": "Move {name} down"
+    "moveDown": "Move {name} down",
+    "channelKind": "Kind of channel",
+    "standardChannel": "Standard",
+    "standardHint": "Everyone in the team.",
+    "privateChannel": "Private",
+    "privateChannelHint": "Only the people you choose from the team.",
+    "privateChannelPeople": "People from the team",
+    "channelPeople": "People of {name}",
+    "channelOwner": "Channel owner",
+    "makeChannelOwner": "Make channel owner",
+    "removeFromChannel": "Remove {name} from the channel",
+    "addToChannel": "Add people from the team",
+    "leaveChannel": "Leave the channel",
+    "membersCanCreatePrivate": "Create private channels",
+    "privateChannels": "Private channels"
   },
   "calendar": {
     "workspace": "YOUR WORKSPACE",

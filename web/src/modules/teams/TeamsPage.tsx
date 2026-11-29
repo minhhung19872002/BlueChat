@@ -3,11 +3,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
-import { TeamRole, type ChannelPost, type Team, type UserEvent } from "../../api/types";
+import { ChannelRole, ChannelType, TeamRole, type ChannelPost, type Team, type UserEvent } from "../../api/types";
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { ChannelPosts } from "./ChannelPosts";
-import { ChannelPanel, CreateTeamPanel, JoinTeamPanel, TeamManagePanel } from "./TeamPanels";
+import { ChannelMembersPanel, ChannelPanel, CreateTeamPanel, JoinTeamPanel, TeamManagePanel } from "./TeamPanels";
 import { TeamsWorkspace, type ChannelAction, type ChannelSelection, type TeamAction, type TeamSummary } from "./TeamsWorkspace";
 
 const teamsKey = ["teams"] as const;
@@ -17,7 +17,8 @@ type Panel =
   | { kind: "join" }
   | { kind: "manage"; teamId: string }
   | { kind: "addChannel"; teamId: string }
-  | { kind: "editChannel"; teamId: string; channelId: string };
+  | { kind: "editChannel"; teamId: string; channelId: string }
+  | { kind: "channelMembers"; teamId: string; channelId: string };
 
 /** What the user may do with a team's channels: owners always; members when the owners allow it; guests never. */
 function channelRights(team: Team) {
@@ -26,6 +27,8 @@ function channelRights(team: Team) {
   return {
     canEditChannels: owner || (member && team.settings.membersCanCreateUpdateChannels),
     canDeleteChannels: owner || (member && team.settings.membersCanDeleteRestoreChannels),
+    canCreatePrivate: owner || (member && team.settings.membersCanCreatePrivateChannels),
+    isOwner: team.myRole === TeamRole.Owner,
   };
 }
 
@@ -41,6 +44,13 @@ export default function TeamsPage() {
   const members = useQuery({ queryKey: ["teams", manageId ?? "none", "members"], queryFn: () => api.teamMembers(manageId!), enabled: manageId !== null });
   const deleted = useQuery({ queryKey: ["teams", manageId ?? "none", "deleted"], queryFn: () => api.deletedChannels(manageId!), enabled: manageId !== null });
   const requests = useQuery({ queryKey: ["teams", manageId ?? "none", "requests"], queryFn: () => api.teamRequests(manageId!), enabled: manageId !== null });
+  const manageOwner = manageId !== null && (teams.data ?? []).some((team) => team.id === manageId && team.myRole === TeamRole.Owner);
+  const privateChannels = useQuery({ queryKey: ["teams", manageId ?? "none", "private"], queryFn: () => api.privateChannels(manageId!), enabled: manageOwner });
+  const peopleTeamId = panel && "teamId" in panel ? panel.teamId : null;
+  const panelPeople = useQuery({ queryKey: ["teams", peopleTeamId ?? "none", "members"], queryFn: () => api.teamMembers(peopleTeamId!), enabled: peopleTeamId !== null && panel?.kind !== "manage" });
+  const channelMembersId = panel?.kind === "channelMembers" ? panel : null;
+  const channelPeople = useQuery({ queryKey: ["teams", channelMembersId?.teamId ?? "none", "channel", channelMembersId?.channelId ?? "none", "people"],
+    queryFn: () => api.channelMembers(channelMembersId!.teamId, channelMembersId!.channelId), enabled: channelMembersId !== null });
   const postsKey = ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "posts"] as const;
   const posts = useQuery({ queryKey: postsKey, queryFn: () => api.channelPosts(selected!.teamId, selected!.channelId), enabled: selected !== null });
   const people = useQuery({ queryKey: ["teams", selected?.teamId ?? "none", "members"], queryFn: () => api.teamMembers(selected!.teamId), enabled: selected !== null });
@@ -59,7 +69,7 @@ export default function TeamsPage() {
   const summaries: TeamSummary[] = useMemo(() => list.map((team) => ({
     id: team.id, name: team.name, archived: team.archived, ...channelRights(team),
     channels: team.channels.map((channel) => ({ id: channel.id, name: channel.name, description: channel.description, isGeneral: channel.isGeneral,
-      hidden: channel.hidden, pinnedOrder: channel.pinnedOrder })),
+      hidden: channel.hidden, pinnedOrder: channel.pinnedOrder, isPrivate: channel.type === ChannelType.Private, channelOwner: channel.myChannelRole === ChannelRole.Owner })),
   })), [list]);
   // A channel or team that disappeared (deleted, left, removed) is no longer selected.
   useEffect(() => {
@@ -83,6 +93,7 @@ export default function TeamsPage() {
   };
   const onChannelAction = (selection: ChannelSelection, action: ChannelAction) => {
     if (action === "edit") { setPanel({ kind: "editChannel", ...selection }); return; }
+    if (action === "members") { setPanel({ kind: "channelMembers", ...selection }); return; }
     if (action !== "delete") {
       const change = action === "pin" || action === "unpin" ? { pinned: action === "pin" } : { hidden: action === "hide" };
       void api.setChannelPreference(selection.teamId, selection.channelId, change).then(refresh);
@@ -122,8 +133,12 @@ export default function TeamsPage() {
     }} />;
   } else if (panel?.kind === "addChannel") {
     const teamId = panel.teamId;
-    panelView = <ChannelPanel key={`add-${teamId}`} title={t("teams.newChannel")} onClose={() => setPanel(null)} onSave={async (name, description) => {
-      const channel = await api.createChannel(teamId, name, description);
+    const rights = find(teamId) ? channelRights(find(teamId)!) : null;
+    panelView = <ChannelPanel key={`add-${teamId}`} title={t("teams.newChannel")} onClose={() => setPanel(null)}
+      allowStandard={rights?.canEditChannels ?? false} allowPrivate={rights?.canCreatePrivate ?? false}
+      teamMembers={(panelPeople.data ?? []).filter((person) => person.userId !== currentUserId)}
+      onSave={async (name, description, type, memberIds) => {
+      const channel = await api.createChannel(teamId, name, description, type, memberIds);
       await refresh();
       setPanel(null);
       setSelected({ teamId, channelId: channel.id });
@@ -135,6 +150,18 @@ export default function TeamsPage() {
       panelView = <ChannelPanel key={`edit-${channelId}`} title={t("teams.editChannel", { name: channel.name })} initial={channel} onClose={() => setPanel(null)}
         onSave={async (name, description) => { await api.updateChannel(teamId, channelId, name, description); await refresh(); setPanel(null); }} />;
     }
+  } else if (panel?.kind === "channelMembers") {
+    const { teamId, channelId } = panel;
+    const channel = find(teamId)?.channels.find((item) => item.id === channelId);
+    const reloadPeople = async () => { await queryClient.invalidateQueries({ queryKey: ["teams", teamId, "channel", channelId, "people"] }); await refresh(); };
+    if (channel) panelView = <ChannelMembersPanel key={channelId} channelName={channel.name} members={channelPeople.data ?? []} teamMembers={panelPeople.data ?? []}
+      currentUserId={currentUserId} onClose={() => setPanel(null)}
+      onAdd={async (userIds) => { await api.addChannelMembers(teamId, channelId, userIds); await reloadPeople(); }}
+      onRole={async (userId, role) => { await api.setChannelRole(teamId, channelId, userId, role); await reloadPeople(); }}
+      onRemove={async (userId) => {
+        await api.removeChannelMember(teamId, channelId, userId);
+        if (userId === currentUserId) { setPanel(null); await refresh(); } else await reloadPeople();
+      }} />;
   } else if (panel?.kind === "manage") {
     const team = find(panel.teamId);
     if (team) {
@@ -150,6 +177,8 @@ export default function TeamsPage() {
         onArchive={async (archived) => { await api.archiveTeam(team.id, archived); await refresh(); }}
         onCode={async (generate) => { await api.setTeamCode(team.id, generate); await refresh(); }}
         requests={requests.data ?? []}
+        privateChannels={privateChannels.data ?? []}
+        onDeletePrivate={async (channelId) => { await api.deleteChannel(team.id, channelId); await reloadManaged(team.id); }}
         onRequest={async (userIds) => { await api.requestTeamMembers(team.id, userIds); await reloadManaged(team.id); }}
         onAnswer={async (userId, accept) => { await api.answerTeamRequest(team.id, userId, accept); await reloadManaged(team.id); }}
         onDelete={async () => { await api.deleteTeam(team.id); setPanel(null); await refresh(); }} />;

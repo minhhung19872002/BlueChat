@@ -121,6 +121,19 @@ test("a channel is pinned, hidden and shown again, and teams are reordered", asy
   await expect(headings.first()).toHaveText("Cộng đồng mẫu");
 });
 
+test("a private channel is created and shows its lock", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "the list and detail flow on phones is covered by the first test");
+  await page.goto("/preview.html");
+  await page.getByRole("link", { name: "Nhóm" }).click();
+  await page.getByRole("button", { name: "Thêm kênh vào Dự án mẫu" }).click();
+  await page.getByRole("textbox", { name: "Tên kênh" }).fill("Ban điều hành");
+  await page.getByRole("radio", { name: /Riêng tư/ }).check();
+  await page.getByRole("button", { name: "Lưu" }).click();
+  await expect(page.getByRole("heading", { name: "Ban điều hành" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Ban điều hành/ }).getByRole("img", { name: "Riêng tư" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Người trong kênh Ban điều hành" })).toBeVisible();
+});
+
 test("a public team is found and joined", async ({ page }) => {
   await page.goto("/preview.html");
   await page.getByRole("link", { name: "Nhóm" }).click();

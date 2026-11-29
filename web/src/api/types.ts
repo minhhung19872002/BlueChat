@@ -269,11 +269,21 @@ export interface TeamChannel {
   /** The user's own list state: hidden from their list, or pinned at a place. */
   hidden: boolean;
   pinnedOrder: number | null;
+  /** Channel type as the API numbers it (see ChannelType). */
+  type: number;
+  /** The user's role in a private channel (see ChannelRole); null for standard channels. */
+  myChannelRole: number | null;
 }
+
+/** Channel type as the API numbers it. */
+export const ChannelType = { Standard: 0, Private: 1, Shared: 2 } as const;
+/** Role in a private channel as the API numbers it. */
+export const ChannelRole = { Owner: 0, Member: 1 } as const;
 
 export interface TeamSettings {
   membersCanCreateUpdateChannels: boolean;
   membersCanDeleteRestoreChannels: boolean;
+  membersCanCreatePrivateChannels: boolean;
 }
 
 export interface Team {
@@ -329,4 +339,19 @@ export interface TeamJoinRequest {
   requestedBy: string;
   requestedByName: string;
   requestedAt: string;
+}
+
+export interface PrivateChannelMember {
+  userId: string;
+  displayName: string;
+  email: string | null;
+  role: number;
+}
+
+/** A private channel as team owners see it under Manage team. */
+export interface PrivateChannelSummary {
+  id: string;
+  name: string;
+  memberCount: number;
+  myRole: number | null;
 }

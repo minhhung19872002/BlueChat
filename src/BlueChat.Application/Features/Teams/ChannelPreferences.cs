@@ -31,11 +31,13 @@ public static class ChannelPreferences
             && db.TeamMembers.Any(member => member.TeamId == item.TeamId && member.UserId == userId)
             && db.Teams.Any(team => team.Id == item.TeamId));
 
-    public static ChannelDto ToDto(Channel channel, IReadOnlyDictionary<Guid, ChannelPreference> preferences)
+    public static ChannelDto ToDto(Channel channel, IReadOnlyDictionary<Guid, ChannelPreference> preferences,
+        IReadOnlyDictionary<Guid, ChannelMemberRole>? roles = null)
     {
         var preference = preferences.GetValueOrDefault(channel.Id);
+        ChannelMemberRole? role = roles is not null && roles.TryGetValue(channel.Id, out var found) ? found : null;
         return new ChannelDto(channel.Id, channel.Name, channel.Description, channel.IsGeneral, channel.SortOrder,
-            !channel.IsGeneral && preference?.Hidden == true, preference?.PinnedOrder);
+            !channel.IsGeneral && preference?.Hidden == true, preference?.PinnedOrder, channel.Type, role);
     }
 }
 
@@ -76,6 +78,12 @@ public sealed class SetChannelPreferenceHandler(BlueChatDbContext db, ICurrentUs
         await access.RequireMemberAsync(request.TeamId, ct);
         var channel = await db.Channels.AsNoTracking().FirstOrDefaultAsync(item => item.Id == request.ChannelId && item.TeamId == request.TeamId, ct)
             ?? throw AppException.NotFound("channel_not_found");
+        var roles = await PrivateChannels.MyRolesAsync(db, currentUser.UserId, [channel.TeamId], ct);
+        if (channel.Type == ChannelType.Private && !roles.ContainsKey(channel.Id))
+        {
+            throw AppException.NotFound("channel_not_found");
+        }
+
         if (request.Hidden == true && channel.IsGeneral)
         {
             throw AppException.BadRequest("channel_general_shown");
@@ -113,7 +121,7 @@ public sealed class SetChannelPreferenceHandler(BlueChatDbContext db, ICurrentUs
 
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        return ChannelPreferences.ToDto(channel, new Dictionary<Guid, ChannelPreference> { [channel.Id] = preference });
+        return ChannelPreferences.ToDto(channel, new Dictionary<Guid, ChannelPreference> { [channel.Id] = preference }, roles);
     }
 }
 

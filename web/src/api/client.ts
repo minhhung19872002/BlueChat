@@ -1,7 +1,7 @@
 import { accessToken, dropLocalSession } from "../auth/auth";
 import { config } from "../config";
 import i18n from "../i18n";
-import type { ChatMessage, ChatSection, SharedFile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, ScheduledMessage, UserSettings, Team, TeamChannel, TeamMember, TeamSettings, PublicTeam, DeletedChannel, ChannelPost, TeamJoinRequest } from "./types";
+import type { ChatMessage, ChatSection, SharedFile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, ScheduledMessage, UserSettings, Team, TeamChannel, TeamMember, TeamSettings, PublicTeam, DeletedChannel, ChannelPost, TeamJoinRequest, PrivateChannelMember, PrivateChannelSummary } from "./types";
 import { DRAFT_DEVICE } from "./draftRevision";
 
 // All HTTP calls go through this module (spec §13): it adds the bearer token and the UI language, unwraps the
@@ -129,7 +129,16 @@ export const api = {
   addTeamMembers: (teamId: string, userIds: string[], role: number) => request<TeamMember[]>("POST", `/api/v1/teams/${teamId}/members`, { userIds, role }),
   setTeamRole: (teamId: string, userId: string, role: number) => request<TeamMember[]>("PUT", `/api/v1/teams/${teamId}/members/${userId}`, { role }),
   removeTeamMember: (teamId: string, userId: string) => request<unknown>("DELETE", `/api/v1/teams/${teamId}/members/${userId}`),
-  createChannel: (teamId: string, name: string, description: string | null) => request<TeamChannel>("POST", `/api/v1/teams/${teamId}/channels`, { name, description }),
+  createChannel: (teamId: string, name: string, description: string | null, type = 0, memberIds: string[] = []) =>
+    request<TeamChannel>("POST", `/api/v1/teams/${teamId}/channels`, { name, description, type, memberIds }),
+  privateChannels: (teamId: string) => request<PrivateChannelSummary[]>("GET", `/api/v1/teams/${teamId}/private-channels`),
+  channelMembers: (teamId: string, channelId: string) => request<PrivateChannelMember[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/members`),
+  addChannelMembers: (teamId: string, channelId: string, userIds: string[]) =>
+    request<PrivateChannelMember[]>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/members`, { userIds }),
+  setChannelRole: (teamId: string, channelId: string, userId: string, role: number) =>
+    request<PrivateChannelMember[]>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/members/${userId}`, { role }),
+  removeChannelMember: (teamId: string, channelId: string, userId: string) =>
+    request<unknown>("DELETE", `/api/v1/teams/${teamId}/channels/${channelId}/members/${userId}`),
   updateChannel: (teamId: string, channelId: string, name: string, description: string | null) =>
     request<TeamChannel>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}`, { name, description }),
   deleteChannel: (teamId: string, channelId: string) => request<unknown>("DELETE", `/api/v1/teams/${teamId}/channels/${channelId}`),
