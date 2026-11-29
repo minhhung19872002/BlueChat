@@ -1,0 +1,56 @@
+import { expect, test } from "@playwright/test";
+
+// The teams screens in a real browser, on the local preview page (sample data only, nothing is sent anywhere).
+test("a team is created, gets a channel that is renamed, deleted and restored", async ({ page }, testInfo) => {
+  // On a phone the channel or form covers the list; the back button shows it again.
+  const toList = async () => {
+    if (testInfo.project.name !== "mobile") return;
+    const back = page.getByRole("button", { name: "Trở lại danh sách nhóm" }).filter({ visible: true });
+    if (await back.count() > 0) await back.first().click();
+  };
+  await page.goto("/preview.html");
+  await page.getByRole("link", { name: "Nhóm" }).click();
+  await page.getByRole("button", { name: "Tạo nhóm" }).click();
+  const form = page.getByRole("region", { name: "Tạo nhóm" });
+  await form.getByRole("textbox", { name: "Tên nhóm" }).fill("Kế hoạch 2027");
+  await expect(form.getByRole("radio", { name: /Riêng tư/ })).toBeChecked();
+  await expect(form.getByRole("textbox", { name: "Tên kênh đầu tiên" })).toHaveValue("Chung");
+  await form.getByRole("textbox", { name: "Tìm người" }).fill("Mi");
+  await form.getByRole("option", { name: /Minh/ }).click();
+  await form.getByRole("button", { name: "Tạo nhóm" }).click();
+  await expect(page.getByRole("heading", { name: "Chung" })).toBeVisible();
+
+  await toList();
+  await page.getByRole("button", { name: "Thêm kênh vào Kế hoạch 2027" }).click();
+  await page.getByRole("textbox", { name: "Tên kênh" }).fill("Ngân sách");
+  await page.getByRole("button", { name: "Lưu" }).click();
+  await expect(page.getByRole("heading", { name: "Ngân sách" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Sửa kênh Ngân sách" }).click();
+  await page.getByRole("textbox", { name: "Tên kênh" }).fill("Ngân sách quý");
+  await page.getByRole("button", { name: "Lưu" }).click();
+  await expect(page.getByRole("heading", { name: "Ngân sách quý" })).toBeVisible();
+  // The first channel has no delete button.
+  await toList();
+  await page.getByRole("button", { name: "Chung" }).last().click();
+  await expect(page.getByRole("button", { name: "Xoá kênh Chung" })).toHaveCount(0);
+
+  await toList();
+  await page.getByRole("button", { name: "Ngân sách quý" }).click();
+  await page.getByRole("button", { name: "Xoá kênh Ngân sách quý" }).click();
+  await expect(page.getByRole("button", { name: "Ngân sách quý" })).toHaveCount(0);
+  await toList();
+  await page.getByRole("button", { name: "Quản lý Kế hoạch 2027" }).click();
+  await page.getByRole("button", { name: "Khôi phục Ngân sách quý" }).click();
+  await toList();
+  await expect(page.getByRole("button", { name: "Ngân sách quý" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("teams-manage.png"), fullPage: true });
+});
+
+test("a public team is found and joined", async ({ page }) => {
+  await page.goto("/preview.html");
+  await page.getByRole("link", { name: "Nhóm" }).click();
+  await page.getByRole("button", { name: "Tham gia nhóm" }).click();
+  await page.getByRole("button", { name: "Tham gia Câu lạc bộ đọc sách" }).click();
+  await expect(page.getByRole("button", { name: "Câu lạc bộ đọc sách", exact: true })).toBeVisible();
+});

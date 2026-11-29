@@ -25,3 +25,40 @@ describe("teams workspace", () => {
     expect(select).toHaveBeenCalledWith({ teamId: "t1", channelId: "c2" });
   });
 });
+
+describe("teams workspace actions", () => {
+  const teams = [
+    { id: "t1", name: "Project", canEditChannels: true, canDeleteChannels: true, channels: [{ id: "c1", name: "General", isGeneral: true }, { id: "c2", name: "Ideas", description: "Brainstorm" }] },
+    { id: "t2", name: "Readers", canEditChannels: false, canDeleteChannels: false, channels: [{ id: "c3", name: "News", isGeneral: true }] },
+  ];
+
+  it("offers adding channels only where allowed and managing every team", () => {
+    const onTeamAction = vi.fn();
+    render(<TeamsWorkspace teams={teams} selected={null} onTeamAction={onTeamAction} actions={<button type="button">teams.create</button>} />);
+    expect(screen.getByRole("button", { name: "teams.create" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "teams.addChannelTo" }));
+    expect(onTeamAction).toHaveBeenLastCalledWith("t1", "addChannel");
+    expect(screen.getAllByRole("button", { name: "teams.addChannelTo" })).toHaveLength(1);
+    fireEvent.click(screen.getAllByRole("button", { name: "teams.manage" })[1]!);
+    expect(onTeamAction).toHaveBeenLastCalledWith("t2", "manage");
+  });
+
+  it("edits any channel it may, deletes all but the first one, and shows the description", () => {
+    const onChannelAction = vi.fn();
+    const { rerender } = render(<TeamsWorkspace teams={teams} selected={{ teamId: "t1", channelId: "c1" }} onChannelAction={onChannelAction} />);
+    expect(screen.getByRole("button", { name: "teams.editChannel" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "teams.deleteChannel" })).toBeNull();
+    rerender(<TeamsWorkspace teams={teams} selected={{ teamId: "t1", channelId: "c2" }} onChannelAction={onChannelAction} />);
+    expect(screen.getByText("Brainstorm")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "teams.deleteChannel" }));
+    expect(onChannelAction).toHaveBeenCalledWith({ teamId: "t1", channelId: "c2" }, "delete");
+    rerender(<TeamsWorkspace teams={teams} selected={{ teamId: "t2", channelId: "c3" }} onChannelAction={onChannelAction} />);
+    expect(screen.queryByRole("button", { name: "teams.editChannel" })).toBeNull();
+  });
+
+  it("shows a panel in place of the channel", () => {
+    render(<TeamsWorkspace teams={teams} selected={{ teamId: "t1", channelId: "c2" }} panel={<p>form here</p>} />);
+    expect(screen.getByText("form here")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Ideas" })).toBeNull();
+  });
+});

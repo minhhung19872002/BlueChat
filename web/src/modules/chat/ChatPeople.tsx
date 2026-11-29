@@ -8,7 +8,7 @@ import { ApiError } from "../../api/client";
 import type { Person } from "../../api/types";
 
 /** Finds people with a short pause after typing; shows the chosen ones as removable chips. */
-function PeoplePicker({ search, chosen, onChange, exclude = [] }: {
+export function PeoplePicker({ search, chosen, onChange, exclude = [] }: {
   search: (query: string) => Promise<Person[]>;
   chosen: Person[];
   onChange: (people: Person[]) => void;

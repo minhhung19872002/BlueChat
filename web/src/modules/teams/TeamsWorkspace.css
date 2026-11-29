@@ -12,3 +12,29 @@
 .bc-teams-empty { margin: auto; padding: 2rem; max-inline-size: 30rem; text-align: center; }.bc-teams-empty h2, .bc-teams-empty h3 { margin: 0; font-size: 1.4rem; }.bc-teams-empty p { color: var(--bc-textMuted); line-height: 1.5; }.bc-teams-empty-icon { display: grid; place-items: center; inline-size: 4rem; block-size: 4rem; margin: 0 auto 1rem; border-radius: 1rem; background: var(--bc-surfaceRaised); color: var(--bc-primary); font-size: 1.6rem; }
 .bc-teams-back { display: none; border: 0; background: transparent; color: var(--bc-text); font-size: 1.2rem; padding: 0.5rem; cursor: pointer; }.bc-teams-sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (max-width: 720px) { .bc-teams { grid-template-columns: minmax(0, 1fr); }.bc-teams-list { padding: 1rem; border: 0; }.bc-teams-detail { display: none; }.bc-teams-detail-open .bc-teams-list { display: none; }.bc-teams-detail-open .bc-teams-detail { display: flex; }.bc-teams-detail-header { padding: 0.75rem 1rem; }.bc-teams-back { display: inline-grid; } }
+.bc-teams-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-block-end: 1rem; }
+.bc-teams-actions button { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.45rem 0.8rem; border: 1px solid var(--bc-border); border-radius: 0.6rem; background: var(--bc-bg); color: var(--bc-text); font: inherit; cursor: pointer; }
+.bc-teams-actions button:hover { background: var(--bc-surfaceRaised); }
+.bc-team-row { display: flex; align-items: center; gap: 0.15rem; }
+.bc-team-row .bc-team-heading { flex: 1; min-inline-size: 0; }
+.bc-team-tool { flex: none; display: inline-grid; place-items: center; inline-size: 2rem; block-size: 2rem; border: 0; border-radius: 0.5rem; background: transparent; color: var(--bc-textMuted); cursor: pointer; }
+.bc-team-tool:hover { background: var(--bc-surfaceRaised); color: var(--bc-text); }
+.bc-team-heading:focus-visible, .bc-channel-list button:focus-visible, .bc-team-tool:focus-visible, .bc-teams-actions button:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 2px; }
+.bc-teams-detail-header .bc-team-tool:first-of-type { margin-inline-start: auto; }
+.bc-teams-channel-about { margin: 0; padding: 0.6rem 1.75rem; color: var(--bc-textMuted); border-block-end: 1px solid var(--bc-border); }
+.bc-teams-panel { padding: 1rem 1.75rem; overflow-y: auto; }
+.bc-team-panel { max-inline-size: 40rem; }
+.bc-team-textarea { min-block-size: 4.5rem; resize: vertical; border: 1px solid var(--bc-border); border-radius: 0.5rem; padding: 0.4rem 0.6rem; background: var(--bc-bg); color: var(--bc-text); font: inherit; }
+.bc-team-choice { display: grid; gap: 0.4rem; margin: 0; padding: 0.5rem 0.7rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; }
+.bc-team-choice label { display: grid; grid-template-columns: auto 1fr; column-gap: 0.5rem; align-items: center; }
+.bc-team-choice small { grid-column: 2; color: var(--bc-textMuted); }
+.bc-team-toggle { display: flex; align-items: center; gap: 0.5rem; }
+.bc-team-member { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0; }
+.bc-team-member > span { flex: 1; min-inline-size: 0; }
+.bc-team-member small { color: var(--bc-textMuted); }
+.bc-team-public { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.bc-team-public li { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0.6rem; border: 1px solid var(--bc-border); border-radius: 0.6rem; }
+.bc-team-public li > div { flex: 1; display: grid; gap: 0.15rem; min-inline-size: 0; }
+.bc-team-public span, .bc-team-public small { color: var(--bc-textMuted); }
+.bc-team-leave { justify-self: start; color: var(--bc-danger); }
+@media (max-width: 720px) { .bc-teams-panel { padding: 0.75rem 1rem; } .bc-teams-panel > .bc-teams-back { display: inline-grid; } }

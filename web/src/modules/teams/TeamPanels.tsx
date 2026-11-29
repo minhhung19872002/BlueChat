@@ -1,0 +1,167 @@
+import { CloseOutlined } from "@ant-design/icons";
+import { useEffect, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { ApiError } from "../../api/client";
+import { TeamRole, TeamVisibility, type DeletedChannel, type Person, type PublicTeam, type Team, type TeamMember, type TeamSettings } from "../../api/types";
+import { PeoplePicker } from "../chat/ChatPeople";
+import "../chat/ChatWorkspace.css";
+
+/** Runs an action and turns a failure into the message the server gave (or a generic one). */
+function useAction() {
+  const { t } = useTranslation();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async (action: () => Promise<unknown>) => {
+    setError(null);
+    setBusy(true);
+    try { await action(); } catch (failure) { setError(failure instanceof ApiError ? failure.title : t("people.failed")); } finally { setBusy(false); }
+  };
+  return { error, busy, run };
+}
+
+function Panel({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const { t } = useTranslation();
+  return <section className="bc-people-panel bc-team-panel" aria-label={title}>
+    <header><h2>{title}</h2><button type="button" className="bc-chat-more" aria-label={t("people.close")} onClick={onClose}><CloseOutlined aria-hidden="true" /></button></header>
+    {children}
+  </section>;
+}
+
+/** New team: name, optional description, private (default) or public, the first channel's name and first members. */
+export function CreateTeamPanel({ search, onCreate, onClose }: {
+  search: (query: string) => Promise<Person[]>;
+  onCreate: (team: { name: string; description: string | null; visibility: number; firstChannelName: string; memberIds: string[] }) => Promise<void>;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [visibility, setVisibility] = useState<number>(TeamVisibility.Private);
+  const [firstChannel, setFirstChannel] = useState(() => t("teams.firstChannelDefault"));
+  const [people, setPeople] = useState<Person[]>([]);
+  const { error, busy, run } = useAction();
+  return <Panel title={t("teams.create")} onClose={onClose}>
+    <input aria-label={t("teams.name")} placeholder={t("teams.name")} value={name} maxLength={256} onChange={(event) => setName(event.target.value)} />
+    <textarea className="bc-team-textarea" aria-label={t("teams.description")} placeholder={t("teams.description")} value={description} maxLength={1024} onChange={(event) => setDescription(event.target.value)} />
+    <fieldset className="bc-team-choice"><legend>{t("teams.visibility")}</legend>
+      <label><input type="radio" name="bc-team-visibility" checked={visibility === TeamVisibility.Private} onChange={() => setVisibility(TeamVisibility.Private)} />{t("teams.private")}<small>{t("teams.privateHint")}</small></label>
+      <label><input type="radio" name="bc-team-visibility" checked={visibility === TeamVisibility.Public} onChange={() => setVisibility(TeamVisibility.Public)} />{t("teams.public")}<small>{t("teams.publicHint")}</small></label>
+    </fieldset>
+    <input aria-label={t("teams.firstChannel")} placeholder={t("teams.firstChannel")} value={firstChannel} maxLength={50} onChange={(event) => setFirstChannel(event.target.value)} />
+    <h3>{t("teams.firstMembers")}</h3>
+    <PeoplePicker search={search} chosen={people} onChange={setPeople} />
+    {error && <p className="bc-composer-error" role="alert">{error}</p>}
+    <button type="button" className="bc-people-primary" disabled={busy || !name.trim() || !firstChannel.trim()} onClick={() => void run(() => onCreate({
+      name: name.trim(), description: description.trim() || null, visibility, firstChannelName: firstChannel.trim(), memberIds: people.map((person) => person.userId),
+    }))}>{t("teams.createAction")}</button>
+  </Panel>;
+}
+
+/** Public teams of the organisation the user is not in, found as they type, and joined with one press. */
+export function JoinTeamPanel({ search, onJoin, onClose }: {
+  search: (query: string) => Promise<PublicTeam[]>;
+  onJoin: (teamId: string) => Promise<void>;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState<PublicTeam[] | null>(null);
+  const { error, busy, run } = useAction();
+  useEffect(() => {
+    let live = true;
+    const timer = window.setTimeout(() => {
+      void search(query.trim()).then((teams) => { if (live) setFound(teams); }).catch(() => { if (live) setFound([]); });
+    }, 250);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [query, search]);
+  return <Panel title={t("teams.join")} onClose={onClose}>
+    <input aria-label={t("teams.findPublic")} placeholder={t("teams.findPublic")} value={query} onChange={(event) => setQuery(event.target.value)} />
+    {found === null ? <p className="bc-teams-status">{t("app.loading")}</p> : found.length === 0 ? <p className="bc-teams-status">{t("teams.noPublic")}</p>
+      : <ul className="bc-team-public">{found.map((team) => <li key={team.id}>
+        <div><strong>{team.name}</strong>{team.description && <span>{team.description}</span>}<small>{t("teams.memberCount", { count: team.memberCount })}</small></div>
+        <button type="button" className="bc-people-primary" disabled={busy} aria-label={t("teams.joinTeam", { name: team.name })} onClick={() => void run(() => onJoin(team.id))}>{t("teams.joinAction")}</button>
+      </li>)}</ul>}
+    {error && <p className="bc-composer-error" role="alert">{error}</p>}
+  </Panel>;
+}
+
+/** A channel's name and description: adding a new one or changing one. */
+export function ChannelPanel({ title, initial, onSave, onClose }: {
+  title: string;
+  initial?: { name: string; description: string | null };
+  onSave: (name: string, description: string | null) => Promise<void>;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const [name, setName] = useState(initial?.name ?? "");
+  const [description, setDescription] = useState(initial?.description ?? "");
+  const { error, busy, run } = useAction();
+  return <Panel title={title} onClose={onClose}>
+    <input aria-label={t("teams.channelName")} placeholder={t("teams.channelName")} value={name} maxLength={50} onChange={(event) => setName(event.target.value)} />
+    <p className="bc-teams-status">{t("teams.channelNameRules")}</p>
+    <textarea className="bc-team-textarea" aria-label={t("teams.description")} placeholder={t("teams.description")} value={description} maxLength={1024} onChange={(event) => setDescription(event.target.value)} />
+    {error && <p className="bc-composer-error" role="alert">{error}</p>}
+    <button type="button" className="bc-people-primary" disabled={busy || !name.trim()} onClick={() => void run(() => onSave(name.trim(), description.trim() || null))}>{t("teams.save")}</button>
+  </Panel>;
+}
+
+/** Team management: name and description, member permissions, members and roles, deleted channels, leaving. */
+export function TeamManagePanel({ team, members, currentUserId, deleted, search, onRename, onSettings, onAdd, onRole, onRemove, onRestore, onLeave, onClose }: {
+  team: Team;
+  members: TeamMember[];
+  currentUserId: string | null;
+  deleted: DeletedChannel[];
+  search: (query: string) => Promise<Person[]>;
+  onRename: (name: string, description: string | null) => Promise<void>;
+  onSettings: (settings: TeamSettings) => Promise<void>;
+  onAdd: (userIds: string[]) => Promise<void>;
+  onRole: (userId: string, role: number) => Promise<void>;
+  onRemove: (userId: string) => Promise<void>;
+  onRestore: (channelId: string) => Promise<void>;
+  onLeave: () => Promise<void>;
+  onClose: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const owner = team.myRole === TeamRole.Owner;
+  const [name, setName] = useState(team.name);
+  const [description, setDescription] = useState(team.description ?? "");
+  const [people, setPeople] = useState<Person[]>([]);
+  const { error, busy, run } = useAction();
+  const canRestore = owner || (team.myRole === TeamRole.Member && team.settings.membersCanDeleteRestoreChannels);
+  const day = (iso: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" }).format(new Date(iso));
+  return <Panel title={t("teams.manage", { name: team.name })} onClose={onClose}>
+    {owner && <>
+      <h3>{t("teams.about")}</h3>
+      <input aria-label={t("teams.name")} value={name} maxLength={256} onChange={(event) => setName(event.target.value)} />
+      <textarea className="bc-team-textarea" aria-label={t("teams.description")} placeholder={t("teams.description")} value={description} maxLength={1024} onChange={(event) => setDescription(event.target.value)} />
+      <button type="button" className="bc-people-primary" disabled={busy || !name.trim()} onClick={() => void run(() => onRename(name.trim(), description.trim() || null))}>{t("teams.save")}</button>
+      <h3>{t("teams.permissions")}</h3>
+      <label className="bc-team-toggle"><input type="checkbox" checked={team.settings.membersCanCreateUpdateChannels} disabled={busy}
+        onChange={(event) => void run(() => onSettings({ ...team.settings, membersCanCreateUpdateChannels: event.target.checked }))} />{t("teams.membersCanCreate")}</label>
+      <label className="bc-team-toggle"><input type="checkbox" checked={team.settings.membersCanDeleteRestoreChannels} disabled={busy}
+        onChange={(event) => void run(() => onSettings({ ...team.settings, membersCanDeleteRestoreChannels: event.target.checked }))} />{t("teams.membersCanDelete")}</label>
+    </>}
+    <h3>{t("teams.members", { count: members.length })}</h3>
+    <ul className="bc-people-members">{members.map((member) => <li key={member.userId} className="bc-team-member">
+      <span><strong>{member.displayName}</strong> <small>{t(member.role === TeamRole.Owner ? "teams.roleOwner" : member.role === TeamRole.Guest ? "teams.roleGuest" : "teams.roleMember")}</small></span>
+      {owner && member.userId !== currentUserId && member.role !== TeamRole.Guest && <>
+        <button type="button" className="bc-chat-action" disabled={busy} onClick={() => void run(() => onRole(member.userId, member.role === TeamRole.Owner ? TeamRole.Member : TeamRole.Owner))}>
+          {t(member.role === TeamRole.Owner ? "teams.makeMember" : "teams.makeOwner")}</button>
+        <button type="button" className="bc-chat-action" disabled={busy} aria-label={t("teams.removeMember", { name: member.displayName })} onClick={() => void run(() => onRemove(member.userId))}>{t("teams.remove")}</button>
+      </>}
+    </li>)}</ul>
+    {owner && <>
+      <PeoplePicker search={search} chosen={people} onChange={setPeople} exclude={members.map((member) => member.userId)} />
+      <button type="button" className="bc-people-primary" disabled={busy || people.length === 0} onClick={() => void run(async () => { await onAdd(people.map((person) => person.userId)); setPeople([]); })}>{t("teams.addMembers")}</button>
+    </>}
+    {canRestore && deleted.length > 0 && <>
+      <h3>{t("teams.deletedChannels")}</h3>
+      <ul className="bc-people-members">{deleted.map((channel) => <li key={channel.id} className="bc-team-member">
+        <span><strong>{channel.name}</strong> <small>{t("teams.restoreUntil", { date: day(channel.restoreUntil) })}</small></span>
+        <button type="button" className="bc-chat-action" disabled={busy} aria-label={t("teams.restoreChannel", { name: channel.name })} onClick={() => void run(() => onRestore(channel.id))}>{t("teams.restore")}</button>
+      </li>)}</ul>
+    </>}
+    {error && <p className="bc-composer-error" role="alert">{error}</p>}
+    <button type="button" className="bc-chat-action bc-team-leave" disabled={busy} onClick={() => void run(onLeave)}>{t("teams.leave")}</button>
+  </Panel>;
+}

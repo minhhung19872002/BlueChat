@@ -1,7 +1,7 @@
 import { accessToken, dropLocalSession } from "../auth/auth";
 import { config } from "../config";
 import i18n from "../i18n";
-import type { ChatMessage, ChatSection, SharedFile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, ScheduledMessage, UserSettings } from "./types";
+import type { ChatMessage, ChatSection, SharedFile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, ScheduledMessage, UserSettings, Team, TeamChannel, TeamMember, TeamSettings, PublicTeam, DeletedChannel } from "./types";
 import { DRAFT_DEVICE } from "./draftRevision";
 
 // All HTTP calls go through this module (spec §13): it adds the bearer token and the UI language, unwraps the
@@ -106,6 +106,24 @@ export const api = {
   moveToSection: (conversationId: string, sectionId: string | null) =>
     request<ChatSection[]>("PUT", `/api/v1/chats/${conversationId}/section`, { sectionId }),
   people: (q: string) => request<Person[]>("GET", `/api/v1/people?q=${encodeURIComponent(q)}`),
+  teams: () => request<Team[]>("GET", "/api/v1/teams"),
+  createTeam: (body: { name: string; description: string | null; visibility: number; firstChannelName: string; memberIds: string[] }) =>
+    request<Team>("POST", "/api/v1/teams", body),
+  updateTeam: (teamId: string, name: string, description: string | null) => request<Team>("PUT", `/api/v1/teams/${teamId}`, { name, description }),
+  updateTeamSettings: (teamId: string, settings: TeamSettings) => request<Team>("PUT", `/api/v1/teams/${teamId}/settings`, settings),
+  publicTeams: (q: string) => request<PublicTeam[]>("GET", `/api/v1/teams/public?q=${encodeURIComponent(q)}`),
+  joinTeam: (teamId: string) => request<Team>("POST", `/api/v1/teams/${teamId}/join`),
+  leaveTeam: (teamId: string) => request<unknown>("POST", `/api/v1/teams/${teamId}/leave`),
+  teamMembers: (teamId: string) => request<TeamMember[]>("GET", `/api/v1/teams/${teamId}/members`),
+  addTeamMembers: (teamId: string, userIds: string[], role: number) => request<TeamMember[]>("POST", `/api/v1/teams/${teamId}/members`, { userIds, role }),
+  setTeamRole: (teamId: string, userId: string, role: number) => request<TeamMember[]>("PUT", `/api/v1/teams/${teamId}/members/${userId}`, { role }),
+  removeTeamMember: (teamId: string, userId: string) => request<unknown>("DELETE", `/api/v1/teams/${teamId}/members/${userId}`),
+  createChannel: (teamId: string, name: string, description: string | null) => request<TeamChannel>("POST", `/api/v1/teams/${teamId}/channels`, { name, description }),
+  updateChannel: (teamId: string, channelId: string, name: string, description: string | null) =>
+    request<TeamChannel>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}`, { name, description }),
+  deleteChannel: (teamId: string, channelId: string) => request<unknown>("DELETE", `/api/v1/teams/${teamId}/channels/${channelId}`),
+  deletedChannels: (teamId: string) => request<DeletedChannel[]>("GET", `/api/v1/teams/${teamId}/channels/deleted`),
+  restoreChannel: (teamId: string, channelId: string) => request<TeamChannel>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/restore`),
   directConversation: (userId: string) => request<Conversation>("POST", "/api/v1/chats/direct", { userId }),
   groupConversation: (title: string, participantIds: string[]) => request<Conversation>("POST", "/api/v1/chats/group", { title, participantIds }),
   /** history: 0 none, 1 the last `days` days, 2 all (server numbering). */

@@ -1,12 +1,101 @@
+import { PlusOutlined, UsergroupAddOutlined } from "@ant-design/icons";
 import { useState } from "react";
-import { TeamsWorkspace, type ChannelSelection, type TeamSummary } from "../src/modules/teams/TeamsWorkspace";
+import { TeamRole, TeamVisibility, type DeletedChannel, type Team, type TeamMember } from "../src/api/types";
+import { ChannelPanel, CreateTeamPanel, JoinTeamPanel, TeamManagePanel } from "../src/modules/teams/TeamPanels";
+import { TeamsWorkspace, type ChannelSelection } from "../src/modules/teams/TeamsWorkspace";
 
-const teams: TeamSummary[] = [
-  { id: "project", name: "Dự án mẫu", channels: [{ id: "general", name: "Chung" }, { id: "ideas", name: "Ý tưởng" }] },
-  { id: "community", name: "Cộng đồng mẫu", channels: [{ id: "news", name: "Thông báo" }] },
+const settings = { membersCanCreateUpdateChannels: true, membersCanDeleteRestoreChannels: true };
+const initialTeams: Team[] = [
+  { id: "project", name: "Dự án mẫu", description: "Nhóm dự án dùng để xem thử", visibility: TeamVisibility.Private, myRole: TeamRole.Owner, settings,
+    channels: [{ id: "general", name: "Chung", description: null, isGeneral: true, sortOrder: 0 }, { id: "ideas", name: "Ý tưởng", description: "Gom ý tưởng mới", isGeneral: false, sortOrder: 1 }] },
+  { id: "community", name: "Cộng đồng mẫu", description: null, visibility: TeamVisibility.Public, myRole: TeamRole.Member,
+    settings: { membersCanCreateUpdateChannels: false, membersCanDeleteRestoreChannels: false },
+    channels: [{ id: "news", name: "Thông báo", description: null, isGeneral: true, sortOrder: 0 }] },
 ];
+const people = [{ userId: "minh", displayName: "Minh", email: "minh@example.test", isGuest: false }, { userId: "lan", displayName: "Lan", email: "lan@example.test", isGuest: false }];
+const publicTeams = [{ id: "readers", name: "Câu lạc bộ đọc sách", description: "Mỗi tháng một cuốn", memberCount: 12 }];
 
+type Panel = { kind: "create" } | { kind: "join" } | { kind: "manage" | "addChannel"; teamId: string } | { kind: "editChannel"; teamId: string; channelId: string };
+
+// A local, labelled prototype: every action changes sample data in memory; nothing is sent to a server.
 export function TeamsPreview() {
+  const [teams, setTeams] = useState(initialTeams);
   const [selected, setSelected] = useState<ChannelSelection | null>(null);
-  return <TeamsWorkspace teams={teams} selected={selected} onSelect={setSelected} />;
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [members, setMembers] = useState<TeamMember[]>([{ userId: "me", displayName: "Bạn", email: null, role: TeamRole.Owner }]);
+  const [deleted, setDeleted] = useState<DeletedChannel[]>([]);
+  const update = (teamId: string, change: (team: Team) => Team) => setTeams((current) => current.map((team) => team.id === teamId ? change(team) : team));
+  const find = (teamId: string) => teams.find((team) => team.id === teamId);
+
+  let view = null;
+  if (panel?.kind === "create") {
+    view = <CreateTeamPanel search={async (q) => people.filter((person) => person.displayName.toLowerCase().includes(q.toLowerCase()))} onClose={() => setPanel(null)}
+      onCreate={async (body) => {
+        const id = crypto.randomUUID();
+        setTeams((current) => [...current, { id, name: body.name, description: body.description, visibility: body.visibility, myRole: TeamRole.Owner, settings,
+          channels: [{ id: `${id}-general`, name: body.firstChannelName, description: null, isGeneral: true, sortOrder: 0 }] }]);
+        setPanel(null);
+        setSelected({ teamId: id, channelId: `${id}-general` });
+      }} />;
+  } else if (panel?.kind === "join") {
+    view = <JoinTeamPanel search={async () => publicTeams.filter((team) => !teams.some((mine) => mine.id === team.id))} onClose={() => setPanel(null)}
+      onJoin={async (teamId) => {
+        const team = publicTeams.find((item) => item.id === teamId)!;
+        setTeams((current) => [...current, { id: team.id, name: team.name, description: team.description, visibility: TeamVisibility.Public, myRole: TeamRole.Member, settings,
+          channels: [{ id: `${team.id}-general`, name: "Chung", description: null, isGeneral: true, sortOrder: 0 }] }]);
+        setPanel(null);
+      }} />;
+  } else if (panel?.kind === "addChannel") {
+    const { teamId } = panel;
+    view = <ChannelPanel title="Kênh mới" onClose={() => setPanel(null)} onSave={async (name, description) => {
+      const id = crypto.randomUUID();
+      update(teamId, (team) => ({ ...team, channels: [...team.channels, { id, name, description, isGeneral: false, sortOrder: team.channels.length }] }));
+      setPanel(null);
+      setSelected({ teamId, channelId: id });
+    }} />;
+  } else if (panel?.kind === "editChannel") {
+    const { teamId, channelId } = panel;
+    const channel = find(teamId)?.channels.find((item) => item.id === channelId);
+    if (channel) view = <ChannelPanel title={`Sửa kênh ${channel.name}`} initial={channel} onClose={() => setPanel(null)} onSave={async (name, description) => {
+      update(teamId, (team) => ({ ...team, channels: team.channels.map((item) => item.id === channelId ? { ...item, name, description } : item) }));
+      setPanel(null);
+    }} />;
+  } else if (panel?.kind === "manage") {
+    const team = find(panel.teamId);
+    if (team) view = <TeamManagePanel key={team.id} team={team} members={members} deleted={deleted.filter((item) => item.id.startsWith(team.id))} currentUserId="me"
+      search={async (q) => people.filter((person) => person.displayName.toLowerCase().includes(q.toLowerCase()))} onClose={() => setPanel(null)}
+      onRename={async (name, description) => update(team.id, (item) => ({ ...item, name, description }))}
+      onSettings={async (next) => update(team.id, (item) => ({ ...item, settings: next }))}
+      onAdd={async (ids) => setMembers((current) => [...current, ...people.filter((person) => ids.includes(person.userId)).map((person) => ({ ...person, role: TeamRole.Member }))])}
+      onRole={async (userId, role) => setMembers((current) => current.map((member) => member.userId === userId ? { ...member, role } : member))}
+      onRemove={async (userId) => setMembers((current) => current.filter((member) => member.userId !== userId))}
+      onRestore={async (id) => {
+        const item = deleted.find((entry) => entry.id === id)!;
+        setDeleted((current) => current.filter((entry) => entry.id !== id));
+        update(team.id, (current) => ({ ...current, channels: [...current.channels, { id: id.slice(team.id.length + 1), name: item.name, description: null, isGeneral: false, sortOrder: current.channels.length }] }));
+      }}
+      onLeave={async () => { setTeams((current) => current.filter((item) => item.id !== team.id)); setPanel(null); }} />;
+  }
+
+  return <TeamsWorkspace selected={selected} panel={view}
+    teams={teams.map((team) => ({
+      id: team.id, name: team.name, channels: team.channels,
+      canEditChannels: team.myRole === TeamRole.Owner || team.settings.membersCanCreateUpdateChannels,
+      canDeleteChannels: team.myRole === TeamRole.Owner || team.settings.membersCanDeleteRestoreChannels,
+    }))}
+    onSelect={(selection) => { setPanel(null); setSelected(selection); }}
+    onTeamAction={(teamId, action) => setPanel({ kind: action, teamId })}
+    onChannelAction={(selection, action) => {
+      if (action === "edit") { setPanel({ kind: "editChannel", ...selection }); return; }
+      const channel = find(selection.teamId)?.channels.find((item) => item.id === selection.channelId);
+      if (!channel) return;
+      update(selection.teamId, (team) => ({ ...team, channels: team.channels.filter((item) => item.id !== channel.id) }));
+      const now = new Date();
+      setDeleted((current) => [...current, { id: `${selection.teamId}-${channel.id}`, name: channel.name, deletedAt: now.toISOString(), restoreUntil: new Date(now.getTime() + 30 * 86_400_000).toISOString() }]);
+      setSelected(null);
+    }}
+    actions={<>
+      <button type="button" onClick={() => setPanel({ kind: "create" })}><PlusOutlined aria-hidden="true" />Tạo nhóm</button>
+      <button type="button" onClick={() => setPanel({ kind: "join" })}><UsergroupAddOutlined aria-hidden="true" />Tham gia nhóm</button>
+    </>} />;
 }

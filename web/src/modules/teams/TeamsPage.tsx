@@ -1,6 +1,123 @@
-import { TeamsWorkspace } from "./TeamsWorkspace";
+import { PlusOutlined, UsergroupAddOutlined } from "@ant-design/icons";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { api } from "../../api/client";
+import { TeamRole, type Team, type UserEvent } from "../../api/types";
+import { onEvent } from "../../realtime/gateway";
+import { useSession } from "../../store/session";
+import { ChannelPanel, CreateTeamPanel, JoinTeamPanel, TeamManagePanel } from "./TeamPanels";
+import { TeamsWorkspace, type ChannelAction, type ChannelSelection, type TeamAction, type TeamSummary } from "./TeamsWorkspace";
 
-/** Teams: Phase 1 shows the module's empty state; its features arrive in their phases (spec §14). */
+const teamsKey = ["teams"] as const;
+
+type Panel =
+  | { kind: "create" }
+  | { kind: "join" }
+  | { kind: "manage"; teamId: string }
+  | { kind: "addChannel"; teamId: string }
+  | { kind: "editChannel"; teamId: string; channelId: string };
+
+/** What the user may do with a team's channels: owners always; members when the owners allow it; guests never. */
+function channelRights(team: Team) {
+  const owner = team.myRole === TeamRole.Owner;
+  const member = team.myRole === TeamRole.Member;
+  return {
+    canEditChannels: owner || (member && team.settings.membersCanCreateUpdateChannels),
+    canDeleteChannels: owner || (member && team.settings.membersCanDeleteRestoreChannels),
+  };
+}
+
+/** Teams and channels of the signed-in user, with creating, joining and managing teams and channels. */
 export default function TeamsPage() {
-  return <TeamsWorkspace teams={[]} selected={null} unavailable />;
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const currentUserId = useSession((state) => state.me?.userId) ?? null;
+  const [selected, setSelected] = useState<ChannelSelection | null>(null);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const teams = useQuery({ queryKey: teamsKey, queryFn: api.teams });
+  const manageId = panel?.kind === "manage" ? panel.teamId : null;
+  const members = useQuery({ queryKey: ["teams", manageId ?? "none", "members"], queryFn: () => api.teamMembers(manageId!), enabled: manageId !== null });
+  const deleted = useQuery({ queryKey: ["teams", manageId ?? "none", "deleted"], queryFn: () => api.deletedChannels(manageId!), enabled: manageId !== null });
+
+  const refresh = useCallback(async () => { await queryClient.invalidateQueries({ queryKey: teamsKey }); }, [queryClient]);
+  useEffect(() => onEvent((event: UserEvent) => { if (event.type === "team.changed") void refresh(); }), [refresh]);
+
+  const list = teams.data ?? [];
+  const summaries: TeamSummary[] = useMemo(() => list.map((team) => ({
+    id: team.id, name: team.name, ...channelRights(team),
+    channels: team.channels.map((channel) => ({ id: channel.id, name: channel.name, description: channel.description, isGeneral: channel.isGeneral })),
+  })), [list]);
+  // A channel or team that disappeared (deleted, left, removed) is no longer selected.
+  useEffect(() => {
+    if (selected && !list.some((team) => team.id === selected.teamId && team.channels.some((channel) => channel.id === selected.channelId))) setSelected(null);
+    if (panel && "teamId" in panel && !list.some((team) => team.id === panel.teamId) && teams.isSuccess) setPanel(null);
+  }, [list, panel, selected, teams.isSuccess]);
+
+  const find = (teamId: string) => list.find((team) => team.id === teamId);
+  const onTeamAction = (teamId: string, action: TeamAction) => setPanel(action === "manage" ? { kind: "manage", teamId } : { kind: "addChannel", teamId });
+  const onChannelAction = (selection: ChannelSelection, action: ChannelAction) => {
+    if (action === "edit") { setPanel({ kind: "editChannel", ...selection }); return; }
+    const channel = find(selection.teamId)?.channels.find((item) => item.id === selection.channelId);
+    if (!channel || !window.confirm(t("teams.deleteConfirm", { name: channel.name }))) return;
+    void api.deleteChannel(selection.teamId, selection.channelId).then(refresh);
+  };
+  const reloadManaged = async (teamId: string) => {
+    await refresh();
+    await queryClient.invalidateQueries({ queryKey: ["teams", teamId] });
+  };
+
+  let panelView = null;
+  if (panel?.kind === "create") {
+    panelView = <CreateTeamPanel search={api.people} onClose={() => setPanel(null)} onCreate={async (body) => {
+      const team = await api.createTeam(body);
+      await refresh();
+      setPanel(null);
+      const first = team.channels[0];
+      if (first) setSelected({ teamId: team.id, channelId: first.id });
+    }} />;
+  } else if (panel?.kind === "join") {
+    panelView = <JoinTeamPanel search={api.publicTeams} onClose={() => setPanel(null)} onJoin={async (teamId) => {
+      const team = await api.joinTeam(teamId);
+      await refresh();
+      setPanel(null);
+      const first = team.channels[0];
+      if (first) setSelected({ teamId: team.id, channelId: first.id });
+    }} />;
+  } else if (panel?.kind === "addChannel") {
+    const teamId = panel.teamId;
+    panelView = <ChannelPanel key={`add-${teamId}`} title={t("teams.newChannel")} onClose={() => setPanel(null)} onSave={async (name, description) => {
+      const channel = await api.createChannel(teamId, name, description);
+      await refresh();
+      setPanel(null);
+      setSelected({ teamId, channelId: channel.id });
+    }} />;
+  } else if (panel?.kind === "editChannel") {
+    const { teamId, channelId } = panel;
+    const channel = find(teamId)?.channels.find((item) => item.id === channelId);
+    if (channel) {
+      panelView = <ChannelPanel key={`edit-${channelId}`} title={t("teams.editChannel", { name: channel.name })} initial={channel} onClose={() => setPanel(null)}
+        onSave={async (name, description) => { await api.updateChannel(teamId, channelId, name, description); await refresh(); setPanel(null); }} />;
+    }
+  } else if (panel?.kind === "manage") {
+    const team = find(panel.teamId);
+    if (team) {
+      panelView = <TeamManagePanel key={team.id} team={team} members={members.data ?? []} deleted={deleted.data ?? []} currentUserId={currentUserId} search={api.people}
+        onClose={() => setPanel(null)}
+        onRename={async (name, description) => { await api.updateTeam(team.id, name, description); await refresh(); }}
+        onSettings={async (settings) => { await api.updateTeamSettings(team.id, settings); await refresh(); }}
+        onAdd={async (userIds) => { await api.addTeamMembers(team.id, userIds, TeamRole.Member); await reloadManaged(team.id); }}
+        onRole={async (userId, role) => { await api.setTeamRole(team.id, userId, role); await reloadManaged(team.id); }}
+        onRemove={async (userId) => { await api.removeTeamMember(team.id, userId); await reloadManaged(team.id); }}
+        onRestore={async (channelId) => { await api.restoreChannel(team.id, channelId); await reloadManaged(team.id); }}
+        onLeave={async () => { await api.leaveTeam(team.id); setPanel(null); await refresh(); }} />;
+    }
+  }
+
+  return <TeamsWorkspace teams={summaries} selected={selected} onSelect={(selection) => { setPanel(null); setSelected(selection); }}
+    unavailable={teams.isError} panel={panelView} onTeamAction={onTeamAction} onChannelAction={onChannelAction}
+    actions={<>
+      <button type="button" onClick={() => setPanel({ kind: "create" })}><PlusOutlined aria-hidden="true" />{t("teams.create")}</button>
+      <button type="button" onClick={() => setPanel({ kind: "join" })}><UsergroupAddOutlined aria-hidden="true" />{t("teams.join")}</button>
+    </>} />;
 }

@@ -1,0 +1,82 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { TeamRole, TeamVisibility, type Team } from "../../api/types";
+import { ChannelPanel, CreateTeamPanel, JoinTeamPanel, TeamManagePanel } from "./TeamPanels";
+
+vi.mock("../../api/client", () => ({
+  ApiError: class ApiError extends Error {
+    constructor(public readonly status: number, public readonly code: string, public readonly title: string) { super(code); }
+  },
+}));
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
+vi.mock("../chat/emojiImage", () => ({ emojiImage: vi.fn() }));
+afterEach(cleanup);
+
+const team: Team = {
+  id: "t1", name: "Project", description: null, visibility: TeamVisibility.Private, myRole: TeamRole.Owner,
+  settings: { membersCanCreateUpdateChannels: true, membersCanDeleteRestoreChannels: true },
+  channels: [{ id: "c1", name: "General", description: null, isGeneral: true, sortOrder: 0 }],
+};
+const members = [
+  { userId: "me", displayName: "Me", email: null, role: TeamRole.Owner },
+  { userId: "u2", displayName: "Lan", email: null, role: TeamRole.Member },
+];
+
+describe("team panels", () => {
+  it("creates a private team by default with the first channel and trimmed values", async () => {
+    const onCreate = vi.fn().mockResolvedValue(undefined);
+    render(<CreateTeamPanel search={vi.fn().mockResolvedValue([])} onCreate={onCreate} onClose={vi.fn()} />);
+    const create = screen.getByRole("button", { name: "teams.createAction" });
+    expect((create as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByRole("textbox", { name: "teams.name" }), { target: { value: "  Sales  " } });
+    expect((screen.getByRole("radio", { name: /teams.private/ }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: /teams.public/ }));
+    fireEvent.click(create);
+    await waitFor(() => expect(onCreate).toHaveBeenCalledWith({
+      name: "Sales", description: null, visibility: TeamVisibility.Public, firstChannelName: "teams.firstChannelDefault", memberIds: [],
+    }));
+  });
+
+  it("joins a public team found by name and shows a failure", async () => {
+    const onJoin = vi.fn().mockRejectedValue(new Error("x"));
+    render(<JoinTeamPanel search={vi.fn().mockResolvedValue([{ id: "p1", name: "Readers", description: "Books", memberCount: 3 }])} onJoin={onJoin} onClose={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "teams.joinTeam" }));
+    expect(onJoin).toHaveBeenCalledWith("p1");
+    expect(await screen.findByRole("alert")).toBeTruthy();
+  });
+
+  it("saves a channel name and description", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(<ChannelPanel title="teams.newChannel" onSave={onSave} onClose={vi.fn()} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "teams.channelName" }), { target: { value: " Plans " } });
+    fireEvent.click(screen.getByRole("button", { name: "teams.save" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith("Plans", null));
+  });
+
+  it("lets owners change permissions, roles, members and restore channels; members only look and leave", async () => {
+    const handlers = {
+      onRename: vi.fn(), onSettings: vi.fn().mockResolvedValue(undefined), onAdd: vi.fn(), onRole: vi.fn().mockResolvedValue(undefined),
+      onRemove: vi.fn().mockResolvedValue(undefined), onRestore: vi.fn().mockResolvedValue(undefined), onLeave: vi.fn().mockResolvedValue(undefined), onClose: vi.fn(),
+    };
+    const deleted = [{ id: "d1", name: "Old", deletedAt: "2026-11-20T00:00:00Z", restoreUntil: "2026-12-20T00:00:00Z" }];
+    const search = vi.fn().mockResolvedValue([]);
+    const { rerender } = render(<TeamManagePanel team={team} members={members} currentUserId="me" deleted={deleted} search={search} {...handlers} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "teams.membersCanCreate" }));
+    await waitFor(() => expect(handlers.onSettings).toHaveBeenCalledWith({ membersCanCreateUpdateChannels: false, membersCanDeleteRestoreChannels: true }));
+    expect(screen.getAllByRole("button", { name: "teams.makeOwner" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "teams.makeOwner" }));
+    await waitFor(() => expect(handlers.onRole).toHaveBeenCalledWith("u2", TeamRole.Owner));
+    fireEvent.click(screen.getByRole("button", { name: "teams.removeMember" }));
+    await waitFor(() => expect(handlers.onRemove).toHaveBeenCalledWith("u2"));
+    fireEvent.click(screen.getByRole("button", { name: "teams.restoreChannel" }));
+    await waitFor(() => expect(handlers.onRestore).toHaveBeenCalledWith("d1"));
+
+    rerender(<TeamManagePanel team={{ ...team, myRole: TeamRole.Member, settings: { ...team.settings, membersCanDeleteRestoreChannels: false } }}
+      members={members} currentUserId="u2" deleted={deleted} search={search} {...handlers} />);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "teams.makeOwner" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "teams.restoreChannel" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "teams.leave" }));
+    await waitFor(() => expect(handlers.onLeave).toHaveBeenCalled());
+  });
+});

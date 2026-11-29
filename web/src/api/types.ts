@@ -254,3 +254,52 @@ export interface UserEvent {
   payload: unknown;
   occurredAt: string;
 }
+
+/** Team visibility as the API numbers it: public, private, org-wide. */
+export const TeamVisibility = { Public: 0, Private: 1, OrgWide: 2 } as const;
+/** Team role as the API numbers it. */
+export const TeamRole = { Owner: 0, Member: 1, Guest: 2 } as const;
+
+export interface TeamChannel {
+  id: string;
+  name: string;
+  description: string | null;
+  isGeneral: boolean;
+  sortOrder: number;
+}
+
+export interface TeamSettings {
+  membersCanCreateUpdateChannels: boolean;
+  membersCanDeleteRestoreChannels: boolean;
+}
+
+export interface Team {
+  id: string;
+  name: string;
+  description: string | null;
+  visibility: number;
+  myRole: number;
+  settings: TeamSettings;
+  channels: TeamChannel[];
+}
+
+export interface TeamMember {
+  userId: string;
+  displayName: string;
+  email: string | null;
+  role: number;
+}
+
+export interface PublicTeam {
+  id: string;
+  name: string;
+  description: string | null;
+  memberCount: number;
+}
+
+export interface DeletedChannel {
+  id: string;
+  name: string;
+  deletedAt: string;
+  restoreUntil: string;
+}
