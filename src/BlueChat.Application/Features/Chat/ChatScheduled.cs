@@ -20,7 +20,8 @@ public sealed record ScheduledMessageDto(
     DateTimeOffset SendAt,
     ScheduledMessageStatus Status,
     Guid? SentMessageId,
-    string? FailureCode);
+    string? FailureCode,
+    string? Html = null);
 
 public sealed record ScheduleMessage(Guid ConversationId, string Text, DateTimeOffset SendAt, MessageImportance Importance,
     Guid? ReplyToMessageId, string? Html = null) : IRequest<ScheduledMessageDto>;
@@ -164,6 +165,6 @@ internal static class ScheduledRules
     {
         var draft = JsonSerializer.Deserialize<ScheduledDraft>(row.Draft, ScheduledDraft.Json)!;
         return new ScheduledMessageDto(row.Id, row.ConversationId, draft.Text, draft.Importance, draft.ReplyToMessageId, row.SendAt,
-            row.Status, row.SentMessageId, row.FailureCode);
+            row.Status, row.SentMessageId, row.FailureCode, draft.Html);
     }
 }

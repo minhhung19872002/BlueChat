@@ -259,7 +259,7 @@ export default function ChatPage() {
   }, [queryClient, selectedId]);
 
   const formatWhen = useCallback((iso: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)), [i18n.language]);
-  const scheduledViews = useMemo(() => (scheduled.data ?? []).map((item) => ({ id: item.id, text: item.text, when: formatWhen(item.sendAt), failed: item.status === 2 })),
+  const scheduledViews = useMemo(() => (scheduled.data ?? []).map((item) => ({ id: item.id, text: item.text, when: formatWhen(item.sendAt), sendAt: item.sendAt, failed: item.status === 2 })),
     [formatWhen, scheduled.data]);
   const schedule = useCallback(async ({ text, html, importance }: { text: string; html: string; importance: number }, sendAt: Date) => {
     if (!selectedId) return;
@@ -268,6 +268,12 @@ export default function ChatPage() {
     await api.saveDraft(selectedId, "", null, 0, "", Date.now()).catch(() => undefined);
     await queryClient.invalidateQueries({ queryKey: ["chat", selectedId, "scheduled"] });
   }, [queryClient, replyingTo, selectedId]);
+  const updateScheduled = useCallback(async (id: string, text: string, sendAt: Date) => {
+    // Same text keeps its formatting; new text from the plain field is sent as plain text.
+    const current = scheduled.data?.find((item) => item.id === id);
+    await api.updateScheduled(id, text, sendAt.toISOString(), current && current.text === text ? current.html ?? null : null);
+    await queryClient.invalidateQueries({ queryKey: ["chat", selectedId ?? "none", "scheduled"] });
+  }, [queryClient, scheduled.data, selectedId]);
   const cancelScheduled = useCallback(async (id: string) => {
     await api.cancelScheduled(id);
     await queryClient.invalidateQueries({ queryKey: ["chat", selectedId ?? "none", "scheduled"] });
@@ -355,7 +361,7 @@ export default function ChatPage() {
     onReply={setReplyingTo} onPin={(id) => pin(id)} onUnpin={() => pin(null)} onSave={saveMessage} onForward={forward}
     pinnedMessage={pinnedView} replyingTo={replyMessage ? { author: person(replyMessage.senderId), text: replyMessage.bodyText } : null}
     onCancelReply={() => setReplyingTo(null)} draft={draft ? { html: draft.html ?? escapeDraft(draft.text), importance: draft.importance } : null} draftsReady={!drafts.isLoading} mentionItems={mentionItems} onDraftChange={saveDraft} urgentAlert={urgentAlert}
-    scheduled={scheduledViews} onSchedule={schedule} onCancelScheduled={cancelScheduled}
+    scheduled={scheduledViews} onSchedule={schedule} onCancelScheduled={cancelScheduled} onUpdateScheduled={updateScheduled}
     saved={savedViews} onToggleSaved={() => setShowSaved((open) => !open)} onUnsave={unsave} attachmentsEnabled
     typingText={typing?.conversationId === selectedId ? t("chat.typingName", { name: person(typing.userId) }) : undefined}
     hasOlder={thread.hasOlder} hasNewer={thread.hasNewer} onLoadOlder={thread.loadOlder} onLoadNewer={thread.loadNewer}

@@ -315,7 +315,10 @@
     "forwardCount": "{count} of {max} chosen",
     "forwardNote": "Add a note (optional)",
     "forwardSend": "Forward",
-    "forwardFailed": "The messages could not be forwarded."
+    "forwardFailed": "The messages could not be forwarded.",
+    "editScheduled": "Change",
+    "scheduledText": "Message text",
+    "scheduledInvalid": "Enter text and a time in the future."
   },
   "composer": {
     "label": "Compose message",

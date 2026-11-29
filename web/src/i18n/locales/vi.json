@@ -315,7 +315,10 @@
     "forwardCount": "Đã chọn {count}/{max}",
     "forwardNote": "Thêm ghi chú (không bắt buộc)",
     "forwardSend": "Chuyển tiếp",
-    "forwardFailed": "Không chuyển tiếp được tin nhắn."
+    "forwardFailed": "Không chuyển tiếp được tin nhắn.",
+    "editScheduled": "Sửa",
+    "scheduledText": "Nội dung tin",
+    "scheduledInvalid": "Nhập nội dung và thời điểm trong tương lai."
   },
   "composer": {
     "label": "Soạn tin nhắn",

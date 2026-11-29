@@ -85,6 +85,8 @@ export const api = {
   scheduled: (conversationId: string) => request<ScheduledMessage[]>("GET", `/api/v1/chats/${conversationId}/scheduled`),
   schedule: (conversationId: string, text: string, sendAt: string, importance: number, replyToMessageId: string | null, html = "") =>
     request<ScheduledMessage>("POST", `/api/v1/chats/${conversationId}/scheduled`, { text, sendAt, importance, replyToMessageId, html: html || null }),
+  updateScheduled: (id: string, text: string, sendAt: string, html: string | null) =>
+    request<ScheduledMessage>("PUT", `/api/v1/chats/scheduled/${id}`, { text, sendAt, html }),
   cancelScheduled: (id: string) => request<{ cancelled: boolean }>("DELETE", `/api/v1/chats/scheduled/${id}`),
   drafts: () => request<Draft[]>("GET", "/api/v1/chats/drafts"),
   chatFiles: (conversationId: string, imagesOnly: boolean) =>

@@ -5,6 +5,7 @@ import { ChatComposer, type ComposedMessage } from "./ChatComposer";
 import { ChatMessageItem, type MessageActions } from "./ChatMessageItem";
 import { ChatAvatar } from "./ChatAvatar";
 import { ForwardBar, MAX_FORWARD } from "./ForwardBar";
+import { ScheduledList, type ScheduledView } from "./ScheduledList";
 import type { MentionItem } from "./RichEditor";
 import "./ChatWorkspace.css";
 
@@ -69,7 +70,9 @@ interface ChatWorkspaceProps extends MessageActions {
   /** People who can be mentioned with @ in the selected chat. */
   mentionItems?: MentionItem[];
   /** The user's scheduled messages in the selected chat. */
-  scheduled?: { id: string; text: string; when: string; failed: boolean }[];
+  scheduled?: ScheduledView[];
+  /** Changes the text or the time of a scheduled message. */
+  onUpdateScheduled?: (id: string, text: string, sendAt: Date) => Promise<void>;
   onSchedule?: (message: ComposedMessage, sendAt: Date) => void | Promise<void>;
   onCancelScheduled?: (id: string) => void | Promise<void>;
   /** The user's sections, in order; chats not in any section (and not pinned) are listed after them. */
@@ -115,7 +118,7 @@ interface ChatWorkspaceProps extends MessageActions {
 }
 
 /** Presentation and interaction only: callers supply conversations, messages and delivery. */
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, onToggleSaved, onUnsave, draft, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, uploadProgress, onReadBy, onShowFiles, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, onToggleSaved, onUnsave, draft, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, uploadProgress, onReadBy, onShowFiles, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const [listFilter, setListFilter] = useState<ListFilter>("all");
@@ -290,12 +293,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
             </div>}
           </div>
           {typingText && <p aria-live="polite">{typingText}</p>}
-          {!readOnly && (scheduled?.length ?? 0) > 0 && <ul className="bc-chat-scheduled" aria-label={t("chat.scheduled")}>
-            {scheduled!.map((item) => <li key={item.id} className={item.failed ? "is-failed" : undefined}>
-              <span>{t(item.failed ? "chat.scheduledFailed" : "chat.scheduledFor", { when: item.when })}</span> <q>{item.text}</q>
-              {onCancelScheduled && <button type="button" className="bc-chat-action" onClick={() => void onCancelScheduled(item.id)}>{t("chat.cancelScheduled")}</button>}
-            </li>)}
-          </ul>}
+          {!readOnly && (scheduled?.length ?? 0) > 0 && <ScheduledList items={scheduled!} onCancel={onCancelScheduled} onUpdate={onUpdateScheduled} />}
           {forwarding && onForward && <ForwardBar count={forwarding.length} targets={forwardTargets} onCancel={() => setForwarding(null)}
             onSend={async (target, note) => {
               // Keep the order of the chat, not the order of picking.

@@ -86,7 +86,8 @@ public sealed class ChatDraftsAndPriorityTests(StackFixture stack)
         // Nothing is due before two minutes have passed.
         await RunRemindersAsync(sentAt.AddMinutes(1));
         await RunRemindersAsync(sentAt.AddMinutes(2));
-        await WaitForAsync(() => Count(bobReminders) == 1 && Count(carolReminders) == 1);
+        await WaitForAsync(() => Count(bobReminders) == 1 && Count(carolReminders) == 1,
+            () => $"bob {Count(bobReminders)}, carol {Count(carolReminders)}");
 
         // Carol reads; only Bob keeps being reminded, for at most ten reminders in all.
         await DataAsync(await carol.Client.PutAsJsonAsync($"/api/v1/chats/{chat}/read", new { sequence = urgent.GetProperty("sequence").GetInt64() }));
@@ -95,7 +96,7 @@ public sealed class ChatDraftsAndPriorityTests(StackFixture stack)
             await RunRemindersAsync(sentAt.AddMinutes(minute));
         }
 
-        await WaitForAsync(() => Count(bobReminders) == MessageLimits.UrgentReminderCount);
+        await WaitForAsync(() => Count(bobReminders) == MessageLimits.UrgentReminderCount, () => $"bob {Count(bobReminders)}");
         Count(carolReminders).Should().Be(1);
         var (scope, db) = stack.Db();
         await using (scope)
@@ -159,15 +160,16 @@ public sealed class ChatDraftsAndPriorityTests(StackFixture stack)
         lock (list) return list.Count;
     }
 
-    private static async Task WaitForAsync(Func<bool> condition)
+    private static async Task WaitForAsync(Func<bool> condition, Func<string>? state = null)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(5);
+        // Generous: pub/sub delivery slows down while the whole suite runs in parallel.
+        var deadline = DateTime.UtcNow.AddSeconds(15);
         while (!condition() && DateTime.UtcNow < deadline)
         {
             await Task.Delay(50);
         }
 
-        condition().Should().BeTrue();
+        condition().Should().BeTrue(state?.Invoke());
     }
 
     private async Task<Guid> TenantIdAsync(Guid userId)

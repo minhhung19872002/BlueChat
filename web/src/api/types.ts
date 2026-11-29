@@ -193,6 +193,8 @@ export interface ScheduledMessage {
   status: number;
   sentMessageId: string | null;
   failureCode: string | null;
+  /** Rich body as written by the author (sanitised when sent); null for plain text. */
+  html?: string | null;
 }
 
 /** Text preview of the first web link in a message. */
