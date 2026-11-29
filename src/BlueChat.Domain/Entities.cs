@@ -178,6 +178,18 @@ public sealed class ConversationMember : Entity
 
     /// <summary>Last sequence a member that left or was removed may still read; null while the member is active.</summary>
     public long? HistoryToSequence { get; set; }
+
+    /// <summary>Position among this member's pinned chats (ascending); null when not pinned.</summary>
+    public int? PinnedOrder { get; set; }
+
+    /// <summary>Hidden from this member's chat list until someone posts a new message.</summary>
+    public bool Hidden { get; set; }
+
+    /// <summary>Notifications are muted until this time (<see cref="DateTimeOffset.MaxValue"/> for no end).</summary>
+    public DateTimeOffset? MutedUntil { get; set; }
+
+    /// <summary>Set by "mark as unread"; cleared when the member next reads the chat.</summary>
+    public bool MarkedUnread { get; set; }
 }
 
 /// <summary>chat.messages. CreatedAt is the server-assigned send time; clients never supply an ordering timestamp.</summary>

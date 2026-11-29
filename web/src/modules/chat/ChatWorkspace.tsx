@@ -1,11 +1,17 @@
-import { ArrowLeftOutlined, MessageOutlined, SearchOutlined } from "@ant-design/icons";
+import { ArrowLeftOutlined, BellOutlined, MessageOutlined, MoreOutlined, PushpinOutlined, SearchOutlined } from "@ant-design/icons";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChatComposer, type ComposedMessage } from "./ChatComposer";
 import { ChatMessageItem, type MessageActions } from "./ChatMessageItem";
 import "./ChatWorkspace.css";
 
-export interface ConversationSummary { id: string; title: string; subtitle?: string; readOnlyNotice?: string }
+export interface ConversationSummary {
+  id: string; title: string; subtitle?: string; readOnlyNotice?: string;
+  pinned?: boolean; muted?: boolean; unread?: boolean; meeting?: boolean;
+}
+export type ListAction = "pin" | "unpin" | "hide" | "mute" | "unmute" | "markUnread";
+type ListFilter = "all" | "unread" | "chats" | "meetings" | "muted";
+const FILTERS: ListFilter[] = ["all", "unread", "chats", "meetings", "muted"];
 /** A system view is a centred notice (people added, removed, chat renamed) without an author. */
 export interface ReactionView { emoji: string; count: number; mine: boolean }
 export interface ChatMessageView {
@@ -20,6 +26,7 @@ interface ChatWorkspaceProps extends MessageActions {
   onSelect?: (id: string) => void;
   onSend?: (message: ComposedMessage) => void | Promise<void>;
   onTyping?: () => void | Promise<void>;
+  onListAction?: (id: string, action: ListAction) => void | Promise<void>;
   unavailable?: boolean;
   loading?: boolean;
   attachmentsEnabled?: boolean;
@@ -28,9 +35,11 @@ interface ChatWorkspaceProps extends MessageActions {
 }
 
 /** Presentation and interaction only: callers supply conversations, messages and delivery. */
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onListAction, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
+  const [listFilter, setListFilter] = useState<ListFilter>("all");
+  const [menuFor, setMenuFor] = useState<string | null>(null);
   const [mobileThread, setMobileThread] = useState(Boolean(selectedId));
   const threadBody = useRef<HTMLDivElement>(null);
   const nearBottom = useRef(true);
@@ -39,7 +48,28 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   const query = filter.trim().toLocaleLowerCase(i18n.language);
   const readOnly = Boolean(selected?.readOnlyNotice);
   const actions: MessageActions = readOnly ? {} : { onEdit, onDelete, onRestore, onReact };
-  const visible = conversations.filter((conversation) => conversation.title.toLocaleLowerCase(i18n.language).includes(query));
+  const visible = conversations.filter((conversation) => conversation.title.toLocaleLowerCase(i18n.language).includes(query)
+    && matches(conversation, listFilter));
+  const pinned = visible.filter((conversation) => conversation.pinned);
+  const others = visible.filter((conversation) => !conversation.pinned);
+  const act = (id: string, action: ListAction) => { setMenuFor(null); void onListAction?.(id, action); };
+  const item = (conversation: ConversationSummary) => (
+    <div className="bc-chat-conversation-row" key={conversation.id}>
+      <button type="button" className={`bc-chat-conversation ${selectedId === conversation.id ? "is-selected" : ""} ${conversation.unread ? "is-unread" : ""}`} onClick={() => { onSelect?.(conversation.id); setMobileThread(true); }} aria-current={selectedId === conversation.id ? "true" : undefined}>
+        <span className="bc-chat-avatar"><MessageOutlined aria-hidden="true" /></span><span className="bc-chat-conversation-copy"><strong>{conversation.title}</strong>{conversation.subtitle && <span>{conversation.subtitle}</span>}</span>
+        {conversation.muted && <BellOutlined className="bc-chat-muted" aria-label={t("chat.mutedMark")} />}
+      </button>
+      {onListAction && <>
+        <button type="button" className="bc-chat-more" aria-label={t("chat.moreOptions", { title: conversation.title })} aria-haspopup="menu" aria-expanded={menuFor === conversation.id} onClick={() => setMenuFor((open) => open === conversation.id ? null : conversation.id)}><MoreOutlined aria-hidden="true" /></button>
+        {menuFor === conversation.id && <div className="bc-chat-menu" role="menu">
+          <button type="button" role="menuitem" onClick={() => act(conversation.id, conversation.pinned ? "unpin" : "pin")}><PushpinOutlined aria-hidden="true" /> {t(conversation.pinned ? "chat.unpin" : "chat.pin")}</button>
+          <button type="button" role="menuitem" onClick={() => act(conversation.id, conversation.muted ? "unmute" : "mute")}>{t(conversation.muted ? "chat.unmute" : "chat.mute")}</button>
+          <button type="button" role="menuitem" onClick={() => act(conversation.id, "markUnread")}>{t("chat.markUnread")}</button>
+          <button type="button" role="menuitem" onClick={() => act(conversation.id, "hide")}>{t("chat.hide")}</button>
+        </div>}
+      </>}
+    </div>
+  );
 
   useEffect(() => {
     if (selectedId) setMobileThread(true);
@@ -60,12 +90,13 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
         <h1>{t("nav.chat")}</h1>
         {!unavailable && <label className="bc-chat-search"><SearchOutlined aria-hidden="true" /><span className="bc-chat-sr">{t("chat.search")}</span><input value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={t("chat.search")} /></label>}
         {unavailable ? <p className="bc-chat-status">{t("chat.unavailable")}</p> : <>
-          <div className="bc-chat-section-label">{t("chat.conversations")}</div>
-          {loading ? <p className="bc-chat-status">{t("app.loading")}</p> : visible.length === 0 ? <p className="bc-chat-status">{query ? t("chat.noResults") : t("empty.chat.title")}</p> : visible.map((conversation) => (
-            <button key={conversation.id} type="button" className={`bc-chat-conversation ${selectedId === conversation.id ? "is-selected" : ""}`} onClick={() => { onSelect?.(conversation.id); setMobileThread(true); }} aria-current={selectedId === conversation.id ? "true" : undefined}>
-              <span className="bc-chat-avatar"><MessageOutlined aria-hidden="true" /></span><span className="bc-chat-conversation-copy"><strong>{conversation.title}</strong>{conversation.subtitle && <span>{conversation.subtitle}</span>}</span>
-            </button>
-          ))}
+          <div className="bc-chat-filters" role="group" aria-label={t("chat.filterLabel")}>
+            {FILTERS.map((value) => <button key={value} type="button" className="bc-chat-filter" aria-pressed={listFilter === value} onClick={() => setListFilter(value)}>{t(`chat.filter.${value}`)}</button>)}
+          </div>
+          {loading ? <p className="bc-chat-status">{t("app.loading")}</p> : visible.length === 0 ? <p className="bc-chat-status">{query || listFilter !== "all" ? t("chat.noResults") : t("empty.chat.title")}</p> : <>
+            {pinned.length > 0 && <><div className="bc-chat-section-label">{t("chat.pinned")}</div>{pinned.map(item)}</>}
+            {others.length > 0 && <><div className="bc-chat-section-label">{t("chat.conversations")}</div>{others.map(item)}</>}
+          </>}
         </>}
       </aside>
       <section className="bc-chat-thread" aria-label={selected?.title ?? t("shell.content")}>
@@ -80,4 +111,14 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
       </section>
     </div>
   );
+}
+
+function matches(conversation: ConversationSummary, filter: ListFilter): boolean {
+  switch (filter) {
+    case "all": return true;
+    case "unread": return Boolean(conversation.unread);
+    case "chats": return !conversation.meeting;
+    case "meetings": return Boolean(conversation.meeting);
+    case "muted": return Boolean(conversation.muted);
+  }
 }

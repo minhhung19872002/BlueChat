@@ -53,7 +53,16 @@ export interface Conversation {
   lastMessageAt: string | null;
   /** True after the user left or was removed: past messages stay readable, sending is not possible. */
   hasLeft: boolean;
+  /** Position among the user's pinned chats; null when not pinned. */
+  pinnedOrder: number | null;
+  hidden: boolean;
+  /** Notifications muted until this time (year 9999 for no end); null when not muted. */
+  mutedUntil: string | null;
+  markedUnread: boolean;
 }
+
+/** Conversation types as numbered by the server. */
+export const ConversationType = { OneOnOne: 0, Group: 1, Self: 2, Meeting: 3, ChannelThread: 4 } as const;
 
 /** Message kinds as numbered by the server. */
 export const MessageKind = { Text: 0, System: 1 } as const;

@@ -231,7 +231,24 @@
     "delete": "Delete message",
     "addReaction": "Add a reaction",
     "reactWith": "React with {emoji}",
-    "reactionLabel": "{emoji} {count, plural, one {# reaction} other {# reactions}}"
+    "reactionLabel": "{emoji} {count, plural, one {# reaction} other {# reactions}}",
+    "pinned": "PINNED",
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "mutedMark": "Muted",
+    "markUnread": "Mark as unread",
+    "hide": "Hide",
+    "moreOptions": "More options for {title}",
+    "filterLabel": "Show",
+    "filter": {
+      "all": "All",
+      "unread": "Unread",
+      "chats": "Chats",
+      "meetings": "Meetings",
+      "muted": "Muted"
+    }
   },
   "composer": {
     "label": "Compose message",

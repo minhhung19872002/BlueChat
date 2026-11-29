@@ -23,4 +23,29 @@ describe("chat workspace", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "chat.search" }), { target: { value: "missing" } });
     expect(screen.getByText("chat.noResults")).toBeTruthy();
   });
+
+  it("puts pinned chats in their own section, filters by state and sends list actions", () => {
+    const onListAction = vi.fn();
+    render(<ChatWorkspace selectedId={null} messages={[]} onListAction={onListAction} conversations={[
+      { id: "p", title: "Pinned one", pinned: true },
+      { id: "u", title: "Unread one", unread: true },
+      { id: "m", title: "Muted one", muted: true },
+      { id: "x", title: "Meeting one", meeting: true },
+    ]} />);
+    expect(screen.getByText("chat.pinned")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "chat.filter.unread" }));
+    expect(screen.queryByRole("button", { name: "Pinned one" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Unread one" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "chat.filter.meetings" }));
+    expect(screen.getByRole("button", { name: "Meeting one" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Unread one" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "chat.filter.muted" }));
+    expect(screen.getByRole("button", { name: /Muted one/ })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "chat.moreOptions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "chat.unmute" }));
+    expect(onListAction).toHaveBeenCalledWith("m", "unmute");
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
 });

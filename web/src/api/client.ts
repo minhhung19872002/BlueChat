@@ -86,6 +86,18 @@ export const api = {
     request<ChatMessage>("POST", `/api/v1/chats/${conversationId}/messages/${messageId}/restore`),
   setReaction: (conversationId: string, messageId: string, emoji: string, present: boolean) =>
     request<ChatMessage>("POST", `/api/v1/chats/${conversationId}/messages/${messageId}/reactions${present ? "" : "/remove"}`, { emoji }),
+  /** Pin, unpin, hide, mute, unmute or mark a chat as unread; the state belongs to the signed-in user only. */
+  listAction: (conversationId: string, action: "pin" | "unpin" | "hide" | "mute" | "unmute" | "markUnread") => {
+    const path = `/api/v1/chats/${conversationId}`;
+    switch (action) {
+      case "pin": return request<Conversation>("PUT", `${path}/pin`);
+      case "unpin": return request<Conversation>("DELETE", `${path}/pin`);
+      case "hide": return request<Conversation>("PUT", `${path}/hidden`);
+      case "mute": return request<Conversation>("PUT", `${path}/mute`);
+      case "unmute": return request<Conversation>("DELETE", `${path}/mute`);
+      case "markUnread": return request<Conversation>("POST", `${path}/unread`);
+    }
+  },
   markConversationRead: (conversationId: string, sequence: number) =>
     request<{ lastReadSequence: number }>("PUT", `/api/v1/chats/${conversationId}/read`, { sequence }),
   notifyTyping: (conversationId: string) => request<object>("POST", `/api/v1/chats/${conversationId}/typing`),

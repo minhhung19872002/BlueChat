@@ -231,7 +231,24 @@
     "delete": "Xoá tin nhắn",
     "addReaction": "Thả cảm xúc",
     "reactWith": "Thả {emoji}",
-    "reactionLabel": "{emoji} {count, plural, other {# cảm xúc}}"
+    "reactionLabel": "{emoji} {count, plural, other {# cảm xúc}}",
+    "pinned": "ĐÃ GHIM",
+    "pin": "Ghim",
+    "unpin": "Bỏ ghim",
+    "mute": "Tắt thông báo",
+    "unmute": "Bật thông báo",
+    "mutedMark": "Đã tắt thông báo",
+    "markUnread": "Đánh dấu chưa đọc",
+    "hide": "Ẩn",
+    "moreOptions": "Tuỳ chọn khác cho {title}",
+    "filterLabel": "Hiển thị",
+    "filter": {
+      "all": "Tất cả",
+      "unread": "Chưa đọc",
+      "chats": "Chat",
+      "meetings": "Cuộc họp",
+      "muted": "Đã tắt thông báo"
+    }
   },
   "composer": {
     "label": "Soạn tin nhắn",

@@ -3,10 +3,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { api } from "../../api/client";
-import { MessageKind, type ChatMessage, type MessagePage, type SystemEvent, type UserEvent } from "../../api/types";
+import { ConversationType, MessageKind, type ChatMessage, type MessagePage, type SystemEvent, type UserEvent } from "../../api/types";
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
-import { ChatWorkspace, type ChatMessageView, type ConversationSummary } from "./ChatWorkspace";
+import { ChatWorkspace, type ChatMessageView, type ConversationSummary, type ListAction } from "./ChatWorkspace";
 
 const chatsKey = ["chats"] as const;
 const messageKey = (conversationId: string) => ["chat", conversationId, "messages"] as const;
@@ -27,6 +27,10 @@ export default function ChatPage() {
     title: conversation.id === self.data?.id ? t("chat.self") : conversation.title ?? t("chat.conversation"),
     subtitle: conversation.unreadCount > 0 ? t("chat.unread", { count: conversation.unreadCount }) : undefined,
     readOnlyNotice: conversation.hasLeft ? t("chat.left") : undefined,
+    pinned: conversation.pinnedOrder !== null,
+    muted: conversation.mutedUntil !== null && new Date(conversation.mutedUntil) > new Date(),
+    unread: conversation.unreadCount > 0 || conversation.markedUnread,
+    meeting: conversation.type === ConversationType.Meeting,
   })), [chats.data, self.data?.id, t]);
   const messageViews = useMemo<ChatMessageView[]>(() => (messages.data?.messages ?? [])
     .map((message) => toMessageView(message, currentUserId, t)), [currentUserId, messages.data?.messages, t]);
@@ -38,6 +42,7 @@ export default function ChatPage() {
 
   useEffect(() => {
     const unsubscribe = onEvent((event: UserEvent) => {
+      if (event.type === "chat.list.changed") void queryClient.invalidateQueries({ queryKey: chatsKey });
       if (event.type === "chat.message.created" || event.type === "chat.message.updated") {
         void queryClient.invalidateQueries({ queryKey: chatsKey });
         if (selectedId) void queryClient.invalidateQueries({ queryKey: messageKey(selectedId) });
@@ -94,12 +99,17 @@ export default function ChatPage() {
     if (selectedId) applyChange(await api.setReaction(selectedId, id, emoji, present));
   }, [applyChange, selectedId]);
 
+  const listAction = useCallback(async (id: string, action: ListAction) => {
+    await api.listAction(id, action);
+    await queryClient.invalidateQueries({ queryKey: chatsKey });
+  }, [queryClient]);
+
   const notifyTyping = useCallback(async () => {
     if (selectedId) await api.notifyTyping(selectedId);
   }, [selectedId]);
 
   return <ChatWorkspace conversations={conversations} selectedId={selectedId} messages={messageViews} onSelect={setSelectedId}
-    onSend={send} onTyping={notifyTyping} onEdit={edit} onDelete={remove} onRestore={restore} onReact={react} attachmentsEnabled={false} typingText={typingConversationId === selectedId ? t("chat.typing") : undefined}
+    onSend={send} onTyping={notifyTyping} onEdit={edit} onDelete={remove} onRestore={restore} onReact={react} onListAction={listAction} attachmentsEnabled={false} typingText={typingConversationId === selectedId ? t("chat.typing") : undefined}
     loading={self.isLoading || chats.isLoading || messages.isLoading} />;
 }
 

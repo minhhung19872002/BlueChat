@@ -19,7 +19,11 @@ public sealed record ConversationDto(
     long LastReadSequence,
     long UnreadCount,
     DateTimeOffset? LastMessageAt,
-    bool HasLeft);
+    bool HasLeft,
+    int? PinnedOrder = null,
+    bool Hidden = false,
+    DateTimeOffset? MutedUntil = null,
+    bool MarkedUnread = false);
 
 public sealed record MessageDto(
     Guid Id,
@@ -42,7 +46,9 @@ public sealed record MessageDto(
 /// the page was read.</summary>
 public sealed record MessagePageDto(IReadOnlyList<MessageDto> Messages, bool HasMore, long LastSequence, long ChangeCursor);
 
-public sealed record GetMyConversations : IRequest<IReadOnlyList<ConversationDto>>;
+/// <summary>The caller's chats: pinned ones first in their chosen order, then by latest message. Hidden chats are left
+/// out unless <c>IncludeHidden</c> is set (used to find and unhide them).</summary>
+public sealed record GetMyConversations(bool IncludeHidden = false) : IRequest<IReadOnlyList<ConversationDto>>;
 
 public sealed record GetOrCreateSelfConversation : IRequest<ConversationDto>;
 
@@ -120,15 +126,17 @@ public sealed class GetMyConversationsHandler(BlueChatDbContext db, ICurrentUser
         return await (
             from member in db.ConversationMembers
             join conversation in db.Conversations on member.ConversationId equals conversation.Id
-            where member.UserId == currentUser.UserId
+            where member.UserId == currentUser.UserId && (request.IncludeHidden || !member.Hidden)
             let unread = db.Messages.Count(message => message.ConversationId == conversation.Id
                 && message.Sequence > member.LastReadSequence
                 && message.Sequence >= member.HistoryFromSequence
                 && (member.HistoryToSequence == null || message.Sequence <= member.HistoryToSequence)
                 && message.SenderId != currentUser.UserId)
-            orderby conversation.LastMessageAt.HasValue descending, conversation.LastMessageAt descending, conversation.Id
+            orderby member.PinnedOrder.HasValue descending, member.PinnedOrder, conversation.LastMessageAt.HasValue descending,
+                conversation.LastMessageAt descending, conversation.Id
             select new ConversationDto(conversation.Id, conversation.Type, conversation.Title, conversation.DirectUserOneId,
-                conversation.DirectUserTwoId, member.LastReadSequence, unread, conversation.LastMessageAt, member.LeftAt != null))
+                conversation.DirectUserTwoId, member.LastReadSequence, unread, conversation.LastMessageAt, member.LeftAt != null,
+                member.PinnedOrder, member.Hidden, member.MutedUntil, member.MarkedUnread))
             .ToListAsync(ct);
     }
 }
@@ -187,7 +195,8 @@ public sealed class GetOrCreateSelfConversationHandler(BlueChatDbContext db, ICu
 
     internal static ConversationDto ToDto(Conversation conversation, ConversationMember member) => new(
         conversation.Id, conversation.Type, conversation.Title, conversation.DirectUserOneId, conversation.DirectUserTwoId,
-        member.LastReadSequence, 0, conversation.LastMessageAt, member.LeftAt != null);
+        member.LastReadSequence, 0, conversation.LastMessageAt, member.LeftAt != null, member.PinnedOrder, member.Hidden,
+        member.MutedUntil, member.MarkedUnread);
 }
 
 public sealed class GetOrCreateDirectConversationHandler(
@@ -356,9 +365,10 @@ public sealed class MarkConversationReadHandler(BlueChatDbContext db, ICurrentUs
         var maxSequence = member.HistoryToSequence ?? await db.Conversations.Where(conversation => conversation.Id == request.ConversationId)
             .Select(conversation => conversation.NextSequence - 1).SingleAsync(ct);
         var safeSequence = Math.Min(request.Sequence, maxSequence);
-        if (safeSequence > member.LastReadSequence)
+        if (safeSequence > member.LastReadSequence || member.MarkedUnread)
         {
-            member.LastReadSequence = safeSequence;
+            member.LastReadSequence = Math.Max(member.LastReadSequence, safeSequence);
+            member.MarkedUnread = false;
             await db.SaveChangesAsync(ct);
         }
 

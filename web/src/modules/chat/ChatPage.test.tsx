@@ -29,7 +29,8 @@ afterEach(() => {
 describe("chat page", () => {
   it("creates the self conversation, sends through the API and keeps files unavailable", async () => {
     api.selfConversation.mockResolvedValue({ id: "self", title: null });
-    api.conversations.mockResolvedValue([{ id: "self", title: null, unreadCount: 0 }]);
+    api.conversations.mockResolvedValue([{ id: "self", type: 2, title: null, unreadCount: 0, lastReadSequence: 0, hasLeft: false,
+      pinnedOrder: null, hidden: false, mutedUntil: null, markedUnread: false }]);
     api.messages.mockResolvedValue({ messages: [], hasMore: false, lastSequence: 0, changeCursor: 0 });
     api.sendMessage.mockResolvedValue({ id: "message-1", conversationId: "self", sequence: 1, changeSequence: 1, senderId: "me",
       clientMessageId: "c", kind: 0, bodyHtml: "A note", bodyText: "A note", importance: 0, event: null, reactions: [],
@@ -41,7 +42,7 @@ describe("chat page", () => {
 
     await screen.findByRole("heading", { name: "chat.self" });
     expect(api.selfConversation).toHaveBeenCalledOnce();
-    expect(api.messages).toHaveBeenCalledWith("self");
+    await waitFor(() => expect(api.messages).toHaveBeenCalledWith("self"));
     expect(screen.queryByRole("button", { name: "composer.chooseFile" })).toBeNull();
 
     fireEvent.change(screen.getByRole("textbox", { name: "composer.label" }), { target: { value: "A note" } });

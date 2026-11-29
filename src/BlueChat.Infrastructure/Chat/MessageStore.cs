@@ -111,6 +111,11 @@ public sealed class MessageStore(
                 };
                 db.Messages.Add(message);
                 await db.SaveChangesAsync(ct);
+                // A hidden chat comes back for everyone "until someone posts a new message to it" (Microsoft support,
+                // hide-unhide-mute-add-a-chat-to-favorites-or-mark-a-chat-as-unread-in-microsoft-teams, read 2026-11-29).
+                await db.ConversationMembers.Where(member => member.ConversationId == request.ConversationId && member.Hidden)
+                    .ExecuteUpdateAsync(update => update.SetProperty(member => member.Hidden, false)
+                        .SetProperty(member => member.UpdatedAt, sentAt).SetProperty(member => member.UpdatedBy, currentUser.UserId), ct);
                 await transaction.CommitAsync(ct);
             }
             catch (DbUpdateException error) when (IdentityResolver.IsUniqueViolation(error))

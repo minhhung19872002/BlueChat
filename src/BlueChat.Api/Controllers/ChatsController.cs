@@ -12,8 +12,41 @@ namespace BlueChat.Api.Controllers;
 public sealed class ChatsController(IMediator mediator) : ControllerBase
 {
     [HttpGet]
-    public async Task<ApiResponse<IReadOnlyList<ConversationDto>>> List(CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new GetMyConversations(), ct));
+    public async Task<ApiResponse<IReadOnlyList<ConversationDto>>> List([FromQuery] bool includeHidden = false, CancellationToken ct = default) =>
+        ApiResponse.Ok(await mediator.Send(new GetMyConversations(includeHidden), ct));
+
+    [HttpPut("pins")]
+    public async Task<ApiResponse<IReadOnlyList<ConversationDto>>> ReorderPins(ReorderPinsRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new ReorderPinnedConversations(request.ConversationIds), ct));
+
+    [HttpPut("{conversationId:guid}/pin")]
+    public async Task<ApiResponse<ConversationDto>> Pin(Guid conversationId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetConversationPinned(conversationId, true), ct));
+
+    [HttpDelete("{conversationId:guid}/pin")]
+    public async Task<ApiResponse<ConversationDto>> Unpin(Guid conversationId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetConversationPinned(conversationId, false), ct));
+
+    [HttpPut("{conversationId:guid}/hidden")]
+    public async Task<ApiResponse<ConversationDto>> Hide(Guid conversationId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetConversationHidden(conversationId, true), ct));
+
+    [HttpDelete("{conversationId:guid}/hidden")]
+    public async Task<ApiResponse<ConversationDto>> Unhide(Guid conversationId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetConversationHidden(conversationId, false), ct));
+
+    [HttpPut("{conversationId:guid}/mute")]
+    public async Task<ApiResponse<ConversationDto>> Mute(Guid conversationId,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] MuteRequest? request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetConversationMuted(conversationId, true, request?.Until), ct));
+
+    [HttpDelete("{conversationId:guid}/mute")]
+    public async Task<ApiResponse<ConversationDto>> Unmute(Guid conversationId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetConversationMuted(conversationId, false, null), ct));
+
+    [HttpPost("{conversationId:guid}/unread")]
+    public async Task<ApiResponse<ConversationDto>> MarkUnread(Guid conversationId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new MarkConversationUnread(conversationId), ct));
 
     [HttpPost("self")]
     public async Task<ApiResponse<ConversationDto>> Self(CancellationToken ct) =>
@@ -103,6 +136,10 @@ public sealed record RenameChatRequest(string Title);
 public sealed record SendChatMessageRequest(Guid ClientMessageId, string Text, MessageImportance Importance = MessageImportance.Normal);
 
 public sealed record EditChatMessageRequest(string Text);
+
+public sealed record ReorderPinsRequest(IReadOnlyList<Guid> ConversationIds);
+
+public sealed record MuteRequest(DateTimeOffset? Until);
 
 public sealed record ReactionRequest(string Emoji);
 

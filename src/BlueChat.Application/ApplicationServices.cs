@@ -1,4 +1,5 @@
 using BlueChat.Application.Common;
+using BlueChat.Application.Features.Chat;
 using FluentValidation;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,6 +16,7 @@ public static class ApplicationServices
             c.AddOpenBehavior(typeof(ValidationBehavior<,>));
         });
         services.AddValidatorsFromAssembly(typeof(ApplicationServices).Assembly, includeInternalTypes: true);
+        services.AddScoped<ChatListEvents>();
         return services;
     }
 }

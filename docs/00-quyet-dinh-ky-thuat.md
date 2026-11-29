@@ -246,6 +246,24 @@ Nguồn đọc ngày 2026-11-29:
   cặp cờ hoặc keycap; có màu da, ZWJ. Không nhận trên tin đã xoá hoặc tin hệ thống. Emoji tuỳ biến của tổ chức chưa làm.
 - **Người đã rời** thấy bản hiện tại của các tin trong cửa sổ của mình (kể cả nếu tin đó được sửa sau khi họ rời).
 
+## D4. Trạng thái danh sách chat theo người (Phase 2, 2026-11-29)
+
+Nguồn: [Hide, unhide, mute, add a chat to Favorites, or mark a chat as unread](https://support.microsoft.com/en-us/teams/chat/hide-unhide-mute-add-a-chat-to-favorites-or-mark-a-chat-as-unread-in-microsoft-teams), đọc 2026-11-29.
+
+- Ghim, ẩn, tắt thông báo, đánh dấu chưa đọc nằm trên **hàng thành viên của chính người đó** (`pinned_order`, `hidden`,
+  `muted_until`, `marked_unread`), nên không ai khác thấy; mỗi thay đổi phát `chat.list.changed` tới các phiên khác của
+  người đó. Áp cả cho chat đã rời.
+- **Ghim**: thêm vào cuối, sắp lại bằng `PUT /chats/pins` với đúng danh sách đang ghim (lệch → 409 `pins_changed`, tránh
+  hai thiết bị ghi đè nhau). Microsoft không nêu số tối đa; BlueChat chặn ở 100. Tên tính năng là "Ghim" (spec), không
+  dùng tên của Teams.
+- **Ẩn**: biến khỏi danh sách tới khi có tin mới — bỏ ẩn cho mọi người nằm trong transaction gửi tin; tin hệ thống không
+  bỏ ẩn. `GET /chats?includeHidden=true` để tìm và bỏ ẩn.
+- **Tắt thông báo**: `muted_until` (không thời hạn = `DateTimeOffset.MaxValue`), vẫn đếm chưa đọc. Việc không cộng vào
+  huy hiệu và chỉ báo khi @nhắc tên thuộc thông báo/hoạt động (Phase 4).
+- **Đánh dấu chưa đọc**: cờ được xoá ở lần đọc kế tiếp (`PUT /read`, kể cả khi không có tin mới).
+- **Lọc** (Tất cả, Chưa đọc, Chat, Cuộc họp, Đã tắt thông báo) chạy ở client trên danh sách đã tải; các trang Microsoft đã
+  đọc không liệt kê bộ lọc của Teams.
+
 ---
 
 ## Z4 — kết quả (2026-11-25, `sh tests/interop/run-z4.sh`)
@@ -281,5 +299,5 @@ rồi sửa `src/BlueChat.Infrastructure/Identity/BlueId.cs` (tên claim, audien
 | Phase 1 — giao diện web (`web/`) | Khung React đã dựng: i18n, RTL, thiết lập giao diện, PWA shell và bản xem trước cục bộ; Vitest 76/76 và Playwright smoke xác nhận không có đường đăng nhập khi BlueID chưa cấu hình. Luồng đăng nhập thực vẫn chờ BlueID. |
 | Phase 1 — Docker Compose (`deploy/`, `scripts/`) | Đã dựng và kiểm qua stack cô lập: PostgreSQL, Valkey, Garage, test issuer, API, Gateway, web và Caddy đều healthy; `/config.json` và `/health/ready` trả 200, negotiate Gateway không token trả 401. Test issuer chỉ dành cho CI/E2E trước khi BlueID có. |
 | Phase 1 — nghiệm thu "đăng nhập được" | Chờ BlueID |
-| Phase 2 — chat | Đang làm: chat với chính mình, 1-1, nhóm; thêm người có chia sẻ lịch sử, xoá người theo chính sách, rời chat, đổi tên, tin hệ thống (D2); đồng bộ theo sequence, gửi lặp idempotent, đã đọc, đang gõ. Sửa/xoá/khôi phục, cảm xúc, đồng bộ theo số thay đổi (D3). Phép thử tích hợp 51/51, Vitest 84/84 |
+| Phase 2 — chat | Đang làm: chat với chính mình, 1-1, nhóm; thêm người có chia sẻ lịch sử, xoá người theo chính sách, rời chat, đổi tên, tin hệ thống (D2); đồng bộ theo sequence, gửi lặp idempotent, đã đọc, đang gõ. Sửa/xoá/khôi phục, cảm xúc, đồng bộ theo số thay đổi (D3). Ghim, ẩn, tắt thông báo, đánh dấu chưa đọc, lọc (D4). Phép thử tích hợp 56/56, Vitest 85/85 |
 

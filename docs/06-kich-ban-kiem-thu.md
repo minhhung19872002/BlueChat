@@ -64,6 +64,12 @@ Luồng đăng nhập OIDC end-to-end với BlueID thật không thuộc các k�
 | P2-14 | Cảm xúc lặp, nhiều người, gỡ, emoji sai, quá 20 | Một nhóm theo emoji; gỡ chỉ mình; 5 giá trị sai 400; thứ 21 400 `reaction_limit`; 11 ca kiểm emoji | `ChatMessageChangeTests.Reactions…`, `…Emoji_validation…` | ✅ |
 | P2-15 | Client lỡ sự kiện sửa, tin mới, cảm xúc | `changes?after=` trả đúng 2 tin theo thứ tự thay đổi, bản mới nhất; gọi lại rỗng, con trỏ giữ nguyên; phân trang `hasMore` | `ChatMessageChangeTests.A_client_that_missed…` | ✅ |
 | P2-16 | 8 người cùng thả một emoji | 8 số thay đổi khác nhau, 8 người trong nhóm | `ChatMessageChangeTests.Parallel_reactions…` | ✅ |
+| P2-17 | Ghim hai chat, sắp lại, sắp lại sai danh sách, bỏ ghim | Chat ghim lên đầu theo thứ tự chọn; 409 `pins_changed`; người bên kia không thấy ghim | `ChatListStateTests.Pinned_chats…` | ✅ |
+| P2-18 | Ẩn chat, người kia gửi tin | Biến khỏi danh sách, thấy được với `includeHidden`; tin mới làm hiện lại | `ChatListStateTests.A_hidden_chat…` | ✅ |
+| P2-19 | Tắt thông báo không hạn / có hạn / hạn đã qua, tin mới | `MaxValue`; đúng mốc; 400; vẫn đếm 1 chưa đọc | `ChatListStateTests.Muting…` | ✅ |
+| P2-20 | Đánh dấu chưa đọc rồi mở lại | Cờ bật, `chat.list.changed` tới phiên của chính mình; đọc lại xoá cờ | `ChatListStateTests.Mark_as_unread…` | ✅ |
+| P2-21 | Ghim/ẩn/tắt/đánh dấu chat của người khác | 404 `conversation_not_found` cả bốn | `ChatListStateTests.List_state…` | ✅ |
+| P2-22 | Giao diện: mục ghim, bộ lọc, menu thao tác | Lọc đúng; menu gửi đúng thao tác rồi đóng | Vitest `ChatWorkspace.test.tsx` | ✅ |
 
 ## Phase 5 (thư viện media, làm trước Phase 1–4 theo đồng ý của chủ sản phẩm)
 

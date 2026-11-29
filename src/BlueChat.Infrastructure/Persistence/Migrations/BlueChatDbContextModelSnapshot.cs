@@ -332,6 +332,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deleted_at");
 
+                    b.Property<bool>("Hidden")
+                        .HasColumnType("boolean")
+                        .HasColumnName("hidden");
+
                     b.Property<long>("HistoryFromSequence")
                         .HasColumnType("bigint")
                         .HasColumnName("history_from_sequence");
@@ -355,6 +359,18 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("LeftAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("left_at");
+
+                    b.Property<bool>("MarkedUnread")
+                        .HasColumnType("boolean")
+                        .HasColumnName("marked_unread");
+
+                    b.Property<DateTimeOffset?>("MutedUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("muted_until");
+
+                    b.Property<int?>("PinnedOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("pinned_order");
 
                     b.Property<string>("Role")
                         .IsRequired()
@@ -391,6 +407,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId", "UserId", "LeftAt")
                         .HasDatabaseName("ix_conversation_members_tenant_id_user_id_left_at");
+
+                    b.HasIndex("TenantId", "UserId", "PinnedOrder")
+                        .HasDatabaseName("ix_conversation_members_tenant_id_user_id_pinned_order")
+                        .HasFilter("pinned_order IS NOT NULL AND deleted_at IS NULL");
 
                     b.ToTable("conversation_members", "chat");
                 });
