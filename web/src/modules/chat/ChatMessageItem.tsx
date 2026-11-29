@@ -2,6 +2,7 @@ import { BookOutlined, DeleteOutlined, EditOutlined, PaperClipOutlined, PushpinO
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PreviewImage } from "./PreviewImage";
+import { EmojiPicker } from "./EmojiPicker";
 import type { ChatMessageView } from "./ChatWorkspace";
 import { RichEditor, type MentionItem } from "./RichEditor";
 import { SafeHtml } from "./SafeHtml";
@@ -33,6 +34,7 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
   const [picking, setPicking] = useState(false);
   const { onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onStartForward, mentionItems, onReadBy } = actions;
   const [readers, setReaders] = useState<string[] | null>(null);
+  const [allEmoji, setAllEmoji] = useState(false);
 
   if (message.system) return <p className="bc-chat-notice">{message.text}</p>;
 
@@ -118,7 +120,10 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
           <button key={emoji} type="button" className="bc-chat-reaction" aria-label={t("chat.reactWith", { emoji })}
             onClick={() => { setPicking(false); void onReact(message.id, emoji, true); }}>{emoji}</button>
         ))}
+        <button type="button" className="bc-chat-reaction" aria-expanded={allEmoji} onClick={() => setAllEmoji((open) => !open)}>{t("chat.moreReactions")}</button>
       </div>}
+      {picking && onReact && allEmoji && <EmojiPicker label={t("chat.addReaction")} onClose={() => setAllEmoji(false)}
+        onPick={(emoji) => { setAllEmoji(false); setPicking(false); void onReact(message.id, emoji, true); }} />}
     </div>
   );
 }

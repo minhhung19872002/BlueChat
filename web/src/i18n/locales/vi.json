@@ -321,7 +321,8 @@
     "scheduledInvalid": "Nhập nội dung và thời điểm trong tương lai.",
     "savedMore": "Xem thêm tin đã lưu",
     "pinUp": "Đưa lên",
-    "pinDown": "Đưa xuống"
+    "pinDown": "Đưa xuống",
+    "moreReactions": "Thêm…"
   },
   "composer": {
     "label": "Soạn tin nhắn",
@@ -366,7 +367,8 @@
       "linkPrompt": "Địa chỉ liên kết (https:// hoặc mailto:)",
       "codeLanguage": "Ngôn ngữ của mã",
       "codeAuto": "Tự nhận ngôn ngữ"
-    }
+    },
+    "moreEmoji": "Thêm…"
   },
   "languageName": {
     "en": "English",
@@ -402,5 +404,21 @@
     "image": "Đổi ảnh nhóm",
     "imageRemove": "Bỏ ảnh",
     "imageFailed": "Không đổi được ảnh nhóm."
+  },
+  "emoji": {
+    "search": "Tìm emoji (tên tiếng Anh)",
+    "groups": "Nhóm emoji",
+    "none": "Không tìm thấy emoji.",
+    "group": {
+      "smileys": "Mặt cười",
+      "people": "Con người",
+      "animals": "Động vật, thiên nhiên",
+      "food": "Đồ ăn, thức uống",
+      "travel": "Du lịch, địa điểm",
+      "activities": "Hoạt động",
+      "objects": "Đồ vật",
+      "symbols": "Ký hiệu",
+      "flags": "Cờ"
+    }
   }
 }

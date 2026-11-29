@@ -321,7 +321,8 @@
     "scheduledInvalid": "Enter text and a time in the future.",
     "savedMore": "Show more saved messages",
     "pinUp": "Move up",
-    "pinDown": "Move down"
+    "pinDown": "Move down",
+    "moreReactions": "More…"
   },
   "composer": {
     "label": "Compose message",
@@ -366,7 +367,8 @@
       "linkPrompt": "Link address (https:// or mailto:)",
       "codeLanguage": "Code language",
       "codeAuto": "Detect language"
-    }
+    },
+    "moreEmoji": "More…"
   },
   "languageName": {
     "en": "English",
@@ -402,5 +404,21 @@
     "image": "Change group image",
     "imageRemove": "Remove image",
     "imageFailed": "The group image could not be changed."
+  },
+  "emoji": {
+    "search": "Search emoji",
+    "groups": "Emoji groups",
+    "none": "No emoji found.",
+    "group": {
+      "smileys": "Smileys",
+      "people": "People",
+      "animals": "Animals & nature",
+      "food": "Food & drink",
+      "travel": "Travel & places",
+      "activities": "Activities",
+      "objects": "Objects",
+      "symbols": "Symbols",
+      "flags": "Flags"
+    }
   }
 }

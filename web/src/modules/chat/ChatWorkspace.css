@@ -118,3 +118,11 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 .bc-forward-bar { flex-wrap: wrap; }
 .bc-forward-bar input, .bc-forward-bar select { border: 1px solid var(--bc-border); border-radius: 0.4rem; padding: 0.3rem; background: var(--bc-bg); color: var(--bc-text); font: inherit; }
 .bc-link-preview-image { max-inline-size: 100%; max-block-size: 12rem; object-fit: cover; border-radius: 0.3rem; }
+.bc-emoji-picker { display: grid; gap: 0.4rem; inline-size: min(22rem, 100%); padding: 0.5rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; background: var(--bc-surface); color: var(--bc-text); }
+.bc-emoji-search { border: 1px solid var(--bc-border); border-radius: 0.4rem; padding: 0.35rem 0.5rem; background: var(--bc-bg); color: var(--bc-text); font: inherit; }
+.bc-emoji-groups { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.bc-emoji-groups button { border: 1px solid var(--bc-border); border-radius: 999px; background: transparent; color: var(--bc-text); padding: 0.1rem 0.5rem; font-size: 0.75rem; cursor: pointer; }
+.bc-emoji-groups button[aria-pressed="true"] { background: var(--bc-primary); border-color: var(--bc-primary); color: var(--bc-onPrimary); }
+.bc-emoji-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(2.2rem, 1fr)); max-block-size: 14rem; overflow-y: auto; }
+.bc-emoji-grid button { border: 0; background: transparent; font-size: 1.35rem; line-height: 1; padding: 0.3rem; border-radius: 0.35rem; cursor: pointer; }
+.bc-emoji-grid button:hover, .bc-emoji-grid button:focus-visible { background: var(--bc-bg); outline: 2px solid var(--bc-focus); }
