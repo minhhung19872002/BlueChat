@@ -47,6 +47,21 @@ public sealed class MessageContentTests
         "<base href=\"https://evil.example/\">hi",
         "<meta http-equiv=\"refresh\" content=\"0;url=https://evil.example\">hi",
         "<div style=\"position: fixed; inset: 0\">hi</div>",
+        "<a href=\"  JaVaScRiPt:alert(1)\">hi</a>",
+        "<a href=\"&#106;avascript:alert(1)\">hi</a>",
+        "<a href=\"&#x6A;&#x61;&#x76;&#x61;&#x73;&#x63;&#x72;&#x69;&#x70;&#x74;:alert(1)\">hi</a>",
+        "<a href=\"vbscript:msgbox(1)\">hi</a>",
+        "<img src=\"x\" srcset=\"javascript:alert(1)\">hi",
+        "<table background=\"javascript:alert(1)\"><tr><td>hi</td></tr></table>",
+        "<details open ontoggle=alert(1)>hi</details>",
+        "<svg><use href=\"data:image/svg+xml;base64,PHN2Zz48c2NyaXB0PmFsZXJ0KDEpPC9zY3JpcHQ+PC9zdmc+#x\"></use></svg>hi",
+        "<span style=\"color: red; behavior: url(x.htc)\">hi</span>",
+        "<code><script>alert(1)</script></code>",
+        "<pre><img src=x onerror=alert(1)></pre>",
+        "<a href=\"https://ok.example\" onclick=\"alert(1)\" target=\"_top\">hi</a>",
+        "<p><style>p { background: url(javascript:alert(1)) }</style>hi</p>",
+        "<textarea><img src=x onerror=alert(1)></textarea>hi",
+        "<template><img src=x onerror=alert(1)></template>hi",
     ];
 
     [Theory]
@@ -65,7 +80,7 @@ public sealed class MessageContentTests
             {
                 attribute.Name.Should().NotStartWith("on");
                 var value = attribute.Value.ToLowerInvariant();
-                value.Should().NotContain("javascript:").And.NotContain("data:").And.NotContain("expression(").And.NotContain("url(")
+                value.Should().NotContain("javascript:").And.NotContain("vbscript:").And.NotContain("data:").And.NotContain("expression(").And.NotContain("url(")
                     .And.NotContain("position");
             }
         }

@@ -15,4 +15,33 @@ describe("message html in the browser", () => {
     expect(html).not.toMatch(/<img|onerror|javascript:|<script|onclick/i);
     expect(html).toContain("<p>ok</p>");
   });
+
+  // The same kind of vectors as the server's corpus (MessageContentTests.XssVectors): the browser layer must hold on its own.
+  const vectors = [
+    "<script>alert(1)</script>hi",
+    "<svg onload=alert(1)>hi</svg>",
+    '<a href="  JaVaScRiPt:alert(1)">hi</a>',
+    '<a href="&#106;avascript:alert(1)">hi</a>',
+    '<a href="vbscript:msgbox(1)">hi</a>',
+    '<a href="data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==">hi</a>',
+    '<img src="x" srcset="javascript:alert(1)">hi',
+    "<details open ontoggle=alert(1)>hi</details>",
+    '<iframe src="https://evil.example"></iframe>hi',
+    "<math><mtext><table><mglyph><style><img src=x onerror=alert(1)></style></mglyph></table></mtext></math>hi",
+    '<noscript><p title="</noscript><img src=x onerror=alert(1)>">hi</p></noscript>',
+    '<form action="https://evil.example"><input name=x></form>hi',
+    "<template><img src=x onerror=alert(1)></template>hi",
+  ];
+
+  it.each(vectors)("neutralises %s", (vector) => {
+    const container = document.createElement("div");
+    container.innerHTML = sanitizeMessageHtml(vector);
+    for (const element of container.querySelectorAll("*")) {
+      expect(["script", "iframe", "img", "svg", "math", "form", "input", "template", "noscript", "style", "details"]).not.toContain(element.localName);
+      for (const attribute of [...element.attributes]) {
+        expect(attribute.name.startsWith("on")).toBe(false);
+        expect(attribute.value.toLowerCase()).not.toMatch(/javascript:|vbscript:|data:/);
+      }
+    }
+  });
 });
