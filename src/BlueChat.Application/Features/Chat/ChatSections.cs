@@ -116,6 +116,9 @@ public sealed class DeleteSectionHandler(BlueChatDbContext db, ICurrentUser curr
 {
     public async Task Handle(DeleteSection request, CancellationToken ct)
     {
+        // Same per-person lock as creating and moving, so orders and the one-section-per-chat rule hold.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await UserLock.AcquireAsync(db, currentUser.TenantId, currentUser.UserId, "sections", ct);
         var section = await SectionRules.RequireAsync(db, currentUser, request.SectionId, ct);
         var now = clock.GetUtcNow();
         section.DeletedAt = now;
@@ -125,6 +128,7 @@ public sealed class DeleteSectionHandler(BlueChatDbContext db, ICurrentUser curr
         }
 
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         await events.PublishAsync(null, ct);
     }
 }
@@ -134,6 +138,9 @@ public sealed class ReorderSectionsHandler(BlueChatDbContext db, ICurrentUser cu
 {
     public async Task<IReadOnlyList<ChatSectionDto>> Handle(ReorderSections request, CancellationToken ct)
     {
+        // Same per-person lock as creating and moving, so orders and the one-section-per-chat rule hold.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await UserLock.AcquireAsync(db, currentUser.TenantId, currentUser.UserId, "sections", ct);
         var sections = await db.Sections.Where(section => section.UserId == currentUser.UserId).ToListAsync(ct);
         if (sections.Count != request.SectionIds.Count || !sections.Select(section => section.Id).ToHashSet().SetEquals(request.SectionIds))
         {
@@ -146,6 +153,7 @@ public sealed class ReorderSectionsHandler(BlueChatDbContext db, ICurrentUser cu
         }
 
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         await events.PublishAsync(null, ct);
         return await SectionRules.ListAsync(db, currentUser, ct);
     }
@@ -209,6 +217,9 @@ public sealed class ReorderSectionChatsHandler(BlueChatDbContext db, ICurrentUse
 {
     public async Task<ChatSectionDto> Handle(ReorderSectionChats request, CancellationToken ct)
     {
+        // Same per-person lock as creating and moving, so orders and the one-section-per-chat rule hold.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await UserLock.AcquireAsync(db, currentUser.TenantId, currentUser.UserId, "sections", ct);
         var section = await SectionRules.RequireAsync(db, currentUser, request.SectionId, ct);
         var items = await db.SectionItems.Where(item => item.SectionId == section.Id).ToListAsync(ct);
         if (items.Count != request.ConversationIds.Count || !items.Select(item => item.ConversationId).ToHashSet().SetEquals(request.ConversationIds))
@@ -222,6 +233,7 @@ public sealed class ReorderSectionChatsHandler(BlueChatDbContext db, ICurrentUse
         }
 
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         await events.PublishAsync(null, ct);
         return (await SectionRules.ListAsync(db, currentUser, ct)).Single(item => item.Id == section.Id);
     }
