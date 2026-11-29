@@ -3,7 +3,7 @@ import { sanitizeMessageHtml } from "./SafeHtml";
 
 describe("message html in the browser", () => {
   it("keeps formatting and mentions and colours code blocks", () => {
-    const html = sanitizeMessageHtml('<p><strong>Hi</strong> <span data-type="mention" data-id="u1">@Ann</span></p><pre><code class="language-javascript">const x = 1;</code></pre>');
+    const html = sanitizeMessageHtml('<p><strong>Hi</strong> <span data-type="mention" data-id="00000000-0000-7000-8000-000000000001">@Ann</span></p><pre><code class="language-javascript">const x = 1;</code></pre>');
     expect(html).toContain("<strong>Hi</strong>");
     expect(html).toContain('data-type="mention"');
     expect(html).toContain('class="hljs-keyword"');
@@ -46,13 +46,13 @@ describe("message html in the browser", () => {
   });
 
   it("keeps mention markers on spans only and drops relative links", () => {
-    const html = sanitizeMessageHtml('<a href="/api/v1/me" data-id="x" data-type="mention">a</a><a href="https://ok.example">b</a><span data-type="mention" data-id="u1">@Ann</span>');
+    const html = sanitizeMessageHtml('<a href="/api/v1/me" data-id="x" data-type="mention">a</a><a href="https://ok.example">b</a><span data-type="mention" data-id="00000000-0000-7000-8000-000000000001">@Ann</span>');
     const container = document.createElement("div");
     container.innerHTML = html;
     const links = container.querySelectorAll("a");
     expect(links[0]!.hasAttribute("href")).toBe(false);
     expect(links[0]!.hasAttribute("data-id")).toBe(false);
     expect(links[1]!.getAttribute("href")).toBe("https://ok.example");
-    expect(container.querySelector("span")!.getAttribute("data-id")).toBe("u1");
+    expect(container.querySelector("span")!.getAttribute("data-id")).toBe("00000000-0000-7000-8000-000000000001");
   });
 });
