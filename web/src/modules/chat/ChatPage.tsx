@@ -17,9 +17,13 @@ export default function ChatPage() {
   const currentUserId = useSession((state) => state.me?.userId);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [typingConversationId, setTypingConversationId] = useState<string | null>(null);
+  const [replyingTo, setReplyingTo] = useState<string | null>(null);
+  const [showSaved, setShowSaved] = useState(false);
   const typingTimeout = useRef<number>();
   const self = useQuery({ queryKey: ["chat", "self"], queryFn: api.selfConversation, staleTime: Infinity });
   const chats = useQuery({ queryKey: chatsKey, queryFn: api.conversations, enabled: self.isSuccess });
+  const pinned = useQuery({ queryKey: ["chat", selectedId ?? "none", "pinned"], queryFn: () => api.pinnedMessage(selectedId!), enabled: selectedId !== null });
+  const saved = useQuery({ queryKey: ["chat", "saved"], queryFn: api.savedMessages, enabled: showSaved });
   const messages = useQuery({ queryKey: messageKey(selectedId ?? "none"), queryFn: () => api.messages(selectedId!), enabled: selectedId !== null });
 
   const conversations = useMemo<ConversationSummary[]>(() => (chats.data ?? []).map((conversation) => ({
@@ -35,6 +39,21 @@ export default function ChatPage() {
   const messageViews = useMemo<ChatMessageView[]>(() => (messages.data?.messages ?? [])
     .map((message) => toMessageView(message, currentUserId, t)), [currentUserId, messages.data?.messages, t]);
 
+  const titles = useMemo(() => new Map(conversations.map((conversation) => [conversation.id, conversation.title])), [conversations]);
+  const person = useCallback((userId: string) => userId === currentUserId ? t("chat.you") : userId, [currentUserId, t]);
+  const replyMessage = messages.data?.messages.find((message) => message.id === replyingTo);
+  const pinnedView = pinned.data ? { author: person(pinned.data.message.senderId), text: pinned.data.message.isDeleted ? t("chat.deleted") : pinned.data.message.bodyText } : null;
+  const savedViews = useMemo(() => showSaved ? (saved.data ?? []).map((item) => ({
+    id: item.message.id,
+    conversationId: item.conversationId,
+    conversationTitle: titles.get(item.conversationId) ?? t("chat.conversation"),
+    author: person(item.message.senderId),
+    text: item.message.bodyText,
+    deleted: item.message.isDeleted,
+  })) : null, [person, saved.data, showSaved, t, titles]);
+
+  useEffect(() => setReplyingTo(null), [selectedId]);
+
   useEffect(() => {
     if (selectedId && conversations.some((conversation) => conversation.id === selectedId)) return;
     setSelectedId(conversations[0]?.id ?? null);
@@ -43,6 +62,7 @@ export default function ChatPage() {
   useEffect(() => {
     const unsubscribe = onEvent((event: UserEvent) => {
       if (event.type === "chat.list.changed") void queryClient.invalidateQueries({ queryKey: chatsKey });
+      if (event.type === "chat.pin.changed") void queryClient.invalidateQueries({ queryKey: ["chat", selectedId ?? "none", "pinned"] });
       if (event.type === "chat.message.created" || event.type === "chat.message.updated") {
         void queryClient.invalidateQueries({ queryKey: chatsKey });
         if (selectedId) void queryClient.invalidateQueries({ queryKey: messageKey(selectedId) });
@@ -71,13 +91,14 @@ export default function ChatPage() {
 
   const send = useCallback(async ({ text }: { text: string }) => {
     if (!selectedId) return;
-    const sent = await api.sendMessage(selectedId, crypto.randomUUID(), text);
+    const sent = await api.sendMessage(selectedId, crypto.randomUUID(), text, replyingTo ? { replyToMessageId: replyingTo } : {});
+    setReplyingTo(null);
     queryClient.setQueryData<MessagePage>(messageKey(selectedId), (current) => {
       if (!current || current.messages.some((message) => message.id === sent.id)) return current;
       return { ...current, messages: [...current.messages, sent], lastSequence: sent.sequence };
     });
     await queryClient.invalidateQueries({ queryKey: chatsKey });
-  }, [queryClient, selectedId]);
+  }, [queryClient, replyingTo, selectedId]);
 
   /** Replaces the cached copy of a message with the server's answer, unless the cache already holds a newer change. */
   const applyChange = useCallback((changed: ChatMessage) => {
@@ -99,6 +120,25 @@ export default function ChatPage() {
     if (selectedId) applyChange(await api.setReaction(selectedId, id, emoji, present));
   }, [applyChange, selectedId]);
 
+  const pin = useCallback(async (id: string | null) => {
+    if (!selectedId) return;
+    queryClient.setQueryData(["chat", selectedId, "pinned"], await api.setPinnedMessage(selectedId, id));
+  }, [queryClient, selectedId]);
+  const saveMessage = useCallback(async (id: string) => {
+    if (!selectedId) return;
+    await api.setMessageSaved(selectedId, id, true);
+    await queryClient.invalidateQueries({ queryKey: ["chat", "saved"] });
+  }, [queryClient, selectedId]);
+  const unsave = useCallback(async (conversationId: string, id: string) => {
+    await api.setMessageSaved(conversationId, id, false);
+    await queryClient.invalidateQueries({ queryKey: ["chat", "saved"] });
+  }, [queryClient]);
+  const forward = useCallback(async (id: string, targetId: string) => {
+    if (!selectedId) return;
+    await api.sendMessage(targetId, crypto.randomUUID(), "", { forward: [{ conversationId: selectedId, messageId: id }] });
+    await queryClient.invalidateQueries({ queryKey: chatsKey });
+  }, [queryClient, selectedId]);
+
   const listAction = useCallback(async (id: string, action: ListAction) => {
     await api.listAction(id, action);
     await queryClient.invalidateQueries({ queryKey: chatsKey });
@@ -109,7 +149,10 @@ export default function ChatPage() {
   }, [selectedId]);
 
   return <ChatWorkspace conversations={conversations} selectedId={selectedId} messages={messageViews} onSelect={setSelectedId}
-    onSend={send} onTyping={notifyTyping} onEdit={edit} onDelete={remove} onRestore={restore} onReact={react} onListAction={listAction} attachmentsEnabled={false} typingText={typingConversationId === selectedId ? t("chat.typing") : undefined}
+    onSend={send} onTyping={notifyTyping} onEdit={edit} onDelete={remove} onRestore={restore} onReact={react} onListAction={listAction}
+    onReply={setReplyingTo} onPin={(id) => pin(id)} onUnpin={() => pin(null)} onSave={saveMessage} onForward={forward}
+    pinnedMessage={pinnedView} replyingTo={replyMessage ? { author: person(replyMessage.senderId), text: replyMessage.bodyText } : null}
+    onCancelReply={() => setReplyingTo(null)} saved={savedViews} onToggleSaved={() => setShowSaved((open) => !open)} onUnsave={unsave} attachmentsEnabled={false} typingText={typingConversationId === selectedId ? t("chat.typing") : undefined}
     loading={self.isLoading || chats.isLoading || messages.isLoading} />;
 }
 
@@ -130,6 +173,8 @@ export function toMessageView(message: ChatMessage, currentUserId: string | unde
     files: [],
     own,
     edited: message.editedAt !== null,
+    quote: message.replyTo ? { author: person(message.replyTo.senderId), text: message.replyTo.preview, deleted: message.replyTo.isDeleted } : undefined,
+    forwarded: message.forwarded?.map((copy) => ({ author: person(copy.senderId), text: copy.bodyText })),
     deleted: message.isDeleted,
     reactions: message.reactions.map((reaction) => ({
       emoji: reaction.emoji,

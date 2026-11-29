@@ -248,7 +248,19 @@
       "chats": "Chat",
       "meetings": "Cuộc họp",
       "muted": "Đã tắt thông báo"
-    }
+    },
+    "reply": "Trả lời",
+    "replyingTo": "Đang trả lời {author}",
+    "forward": "Chuyển tiếp",
+    "forwardTo": "Chuyển tiếp tới",
+    "forwardedFrom": "Chuyển tiếp từ {author}",
+    "pinMessage": "Ghim cho mọi người",
+    "unpinMessage": "Bỏ ghim",
+    "saveMessage": "Lưu tin nhắn",
+    "saved": "Đã lưu",
+    "savedEmpty": "Chưa có tin nhắn đã lưu.",
+    "savedDeleted": "Người gửi đã xoá tin nhắn này.",
+    "unsave": "Bỏ lưu"
   },
   "composer": {
     "label": "Soạn tin nhắn",

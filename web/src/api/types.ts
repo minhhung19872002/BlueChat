@@ -93,6 +93,39 @@ export interface ChatMessage {
   editedAt: string | null;
   /** Deleted messages keep their place with an empty body; the sender may restore them. */
   isDeleted: boolean;
+  /** The message this one answers, as it is now. */
+  replyTo: QuotedMessage | null;
+  /** Copies of forwarded messages, as they were when forwarded. */
+  forwarded: ForwardedMessage[] | null;
+}
+
+export interface QuotedMessage {
+  id: string;
+  sequence: number;
+  senderId: string;
+  preview: string;
+  isDeleted: boolean;
+}
+
+export interface ForwardedMessage {
+  conversationId: string;
+  messageId: string;
+  senderId: string;
+  sentAt: string;
+  bodyHtml: string;
+  bodyText: string;
+}
+
+export interface PinnedMessage {
+  message: ChatMessage;
+  pinnedBy: string;
+  pinnedAt: string;
+}
+
+export interface SavedMessage {
+  conversationId: string;
+  savedAt: string;
+  message: ChatMessage;
 }
 
 export interface Reaction {

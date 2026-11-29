@@ -15,6 +15,7 @@ const t = ((key: string, values?: Record<string, string>) => `${key} ${JSON.stri
 const base: ChatMessage = {
   id: "m1", conversationId: "c1", sequence: 3, changeSequence: 3, senderId: "me", clientMessageId: "x", kind: 0, bodyHtml: "",
   bodyText: "", importance: 0, event: null, reactions: [], sentAt: "2026-11-29T00:00:00Z", editedAt: null, isDeleted: false,
+  replyTo: null, forwarded: null,
 };
 
 describe("chat messages", () => {
@@ -78,5 +79,46 @@ describe("chat messages", () => {
       messages={[{ id: "own", author: "you", text: "old", files: [], own: true }]} onEdit={vi.fn()} onDelete={vi.fn()} onReact={vi.fn()} />);
     expect(screen.queryByRole("button", { name: "chat.edit" })).toBeNull();
     expect(screen.queryByRole("button", { name: "chat.addReaction" })).toBeNull();
+  });
+
+  it("maps a live quote and forwarded copies", () => {
+    const view = toMessageView({ ...base, senderId: "u2", bodyText: "sure",
+      replyTo: { id: "o", sequence: 1, senderId: "me", preview: "lunch?", isDeleted: false },
+      forwarded: [{ conversationId: "c0", messageId: "f", senderId: "u3", sentAt: base.sentAt, bodyHtml: "x", bodyText: "x" }] }, "me", t);
+    expect(view.quote).toEqual({ author: "chat.you {}", text: "lunch?", deleted: false });
+    expect(view.forwarded).toEqual([{ author: "u3", text: "x" }]);
+  });
+
+  it("replies, forwards, pins, saves and shows the pinned banner and saved list", async () => {
+    const onReply = vi.fn(); const onForward = vi.fn(); const onPin = vi.fn(); const onSave = vi.fn(); const onUnpin = vi.fn();
+    const onCancelReply = vi.fn(); const onUnsave = vi.fn(); const onSelect = vi.fn();
+    const conversations = [{ id: "c1", title: "Chat" }, { id: "c2", title: "Other chat" }];
+    const messages = [{ id: "m", author: "u2", text: "hello", files: [], own: false, quote: { author: "you", text: "hi", deleted: false } }];
+    const { rerender } = render(<ChatWorkspace conversations={conversations} selectedId="c1" messages={messages}
+      onReply={onReply} onForward={onForward} onPin={onPin} onSave={onSave} onUnpin={onUnpin}
+      pinnedMessage={{ author: "u2", text: "agenda" }} replyingTo={{ author: "u2", text: "hello" }} onCancelReply={onCancelReply} />);
+    expect(screen.getByText("hi").closest("blockquote")).toBeTruthy();
+    expect(screen.getByText("agenda")).toBeTruthy();
+    expect(screen.getByText("chat.replyingTo")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "chat.reply" }));
+    expect(onReply).toHaveBeenCalledWith("m");
+    fireEvent.click(screen.getByRole("button", { name: "chat.pinMessage" }));
+    expect(onPin).toHaveBeenCalledWith("m");
+    fireEvent.click(screen.getByRole("button", { name: "chat.saveMessage" }));
+    expect(onSave).toHaveBeenCalledWith("m");
+    fireEvent.click(screen.getByRole("button", { name: "chat.forward" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Other chat" }));
+    expect(onForward).toHaveBeenCalledWith("m", "c2");
+    fireEvent.click(screen.getByRole("button", { name: "chat.unpinMessage" }));
+    expect(onUnpin).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "chat.cancel" }));
+    expect(onCancelReply).toHaveBeenCalled();
+
+    rerender(<ChatWorkspace conversations={conversations} selectedId="c1" messages={messages} onToggleSaved={vi.fn()} onUnsave={onUnsave} onSelect={onSelect}
+      saved={[{ id: "s1", conversationId: "c2", conversationTitle: "Other chat", author: "u2", text: "", deleted: true }]} />);
+    expect(screen.getByText(/chat.savedDeleted/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "chat.unsave" }));
+    expect(onUnsave).toHaveBeenCalledWith("c2", "s1");
   });
 });

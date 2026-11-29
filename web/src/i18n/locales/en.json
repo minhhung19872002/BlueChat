@@ -248,7 +248,19 @@
       "chats": "Chats",
       "meetings": "Meetings",
       "muted": "Muted"
-    }
+    },
+    "reply": "Reply",
+    "replyingTo": "Replying to {author}",
+    "forward": "Forward",
+    "forwardTo": "Forward to",
+    "forwardedFrom": "Forwarded from {author}",
+    "pinMessage": "Pin for everyone",
+    "unpinMessage": "Unpin",
+    "saveMessage": "Save message",
+    "saved": "Saved",
+    "savedEmpty": "No saved messages yet.",
+    "savedDeleted": "The author deleted this message.",
+    "unsave": "Unsave"
   },
   "composer": {
     "label": "Compose message",

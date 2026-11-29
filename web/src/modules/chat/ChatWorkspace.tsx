@@ -17,7 +17,11 @@ export interface ReactionView { emoji: string; count: number; mine: boolean }
 export interface ChatMessageView {
   id: string; author: string; text: string; files: string[]; own: boolean;
   system?: boolean; edited?: boolean; deleted?: boolean; reactions?: ReactionView[];
+  quote?: { author: string; text: string; deleted: boolean };
+  forwarded?: { author: string; text: string }[];
 }
+/** A saved message as listed in the saved view. */
+export interface SavedView { id: string; conversationId: string; conversationTitle: string; author: string; text: string; deleted: boolean }
 
 interface ChatWorkspaceProps extends MessageActions {
   conversations: ConversationSummary[];
@@ -27,6 +31,15 @@ interface ChatWorkspaceProps extends MessageActions {
   onSend?: (message: ComposedMessage) => void | Promise<void>;
   onTyping?: () => void | Promise<void>;
   onListAction?: (id: string, action: ListAction) => void | Promise<void>;
+  /** The message pinned for everyone in the selected chat. */
+  pinnedMessage?: { author: string; text: string } | null;
+  onUnpin?: () => void | Promise<void>;
+  /** The message the composer is answering. */
+  replyingTo?: { author: string; text: string } | null;
+  onCancelReply?: () => void;
+  saved?: SavedView[] | null;
+  onToggleSaved?: () => void;
+  onUnsave?: (conversationId: string, messageId: string) => void | Promise<void>;
   unavailable?: boolean;
   loading?: boolean;
   attachmentsEnabled?: boolean;
@@ -35,7 +48,7 @@ interface ChatWorkspaceProps extends MessageActions {
 }
 
 /** Presentation and interaction only: callers supply conversations, messages and delivery. */
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onListAction, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, onToggleSaved, onUnsave, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const [listFilter, setListFilter] = useState<ListFilter>("all");
@@ -47,7 +60,9 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   const selected = conversations.find((conversation) => conversation.id === selectedId);
   const query = filter.trim().toLocaleLowerCase(i18n.language);
   const readOnly = Boolean(selected?.readOnlyNotice);
-  const actions: MessageActions = readOnly ? {} : { onEdit, onDelete, onRestore, onReact };
+  const forwardTargets = conversations.filter((conversation) => conversation.id !== selectedId && !conversation.readOnlyNotice)
+    .map(({ id, title }) => ({ id, title }));
+  const actions: MessageActions = readOnly ? { onSave } : { onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardTargets };
   const visible = conversations.filter((conversation) => conversation.title.toLocaleLowerCase(i18n.language).includes(query)
     && matches(conversation, listFilter));
   const pinned = visible.filter((conversation) => conversation.pinned);
@@ -88,8 +103,18 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
       <aside className="bc-chat-list" aria-label={t("chat.listLabel")}>
         <span className="bc-chat-eyebrow">{t("chat.workspace")}</span>
         <h1>{t("nav.chat")}</h1>
+        {onToggleSaved && <button type="button" className="bc-chat-filter bc-chat-saved-toggle" aria-pressed={Boolean(saved)} onClick={onToggleSaved}>{t("chat.saved")}</button>}
         {!unavailable && <label className="bc-chat-search"><SearchOutlined aria-hidden="true" /><span className="bc-chat-sr">{t("chat.search")}</span><input value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={t("chat.search")} /></label>}
-        {unavailable ? <p className="bc-chat-status">{t("chat.unavailable")}</p> : <>
+        {saved ? <div className="bc-chat-saved" aria-label={t("chat.saved")}>
+          {saved.length === 0 ? <p className="bc-chat-status">{t("chat.savedEmpty")}</p> : saved.map((item) => (
+            <div className="bc-chat-saved-item" key={item.id}>
+              <button type="button" className="bc-chat-conversation" onClick={() => { onSelect?.(item.conversationId); setMobileThread(true); }}>
+                <span className="bc-chat-conversation-copy"><strong>{item.conversationTitle}</strong><span>{item.author}: {item.deleted ? t("chat.savedDeleted") : item.text}</span></span>
+              </button>
+              {onUnsave && <button type="button" className="bc-chat-action" onClick={() => void onUnsave(item.conversationId, item.id)}>{t("chat.unsave")}</button>}
+            </div>
+          ))}
+        </div> : unavailable ? <p className="bc-chat-status">{t("chat.unavailable")}</p> : <>
           <div className="bc-chat-filters" role="group" aria-label={t("chat.filterLabel")}>
             {FILTERS.map((value) => <button key={value} type="button" className="bc-chat-filter" aria-pressed={listFilter === value} onClick={() => setListFilter(value)}>{t(`chat.filter.${value}`)}</button>)}
           </div>
@@ -102,10 +127,12 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
       <section className="bc-chat-thread" aria-label={selected?.title ?? t("shell.content")}>
         {selected ? <>
           <header className="bc-chat-thread-header"><button type="button" className="bc-chat-back" aria-label={t("chat.back")} onClick={() => setMobileThread(false)}><ArrowLeftOutlined aria-hidden="true" /></button><span className="bc-chat-avatar"><MessageOutlined aria-hidden="true" /></span><div><h2>{selected.title}</h2>{selected.subtitle && <p>{selected.subtitle}</p>}</div></header>
+          {pinnedMessage && <div className="bc-chat-pinned" role="status"><PushpinOutlined aria-hidden="true" /><span><strong>{pinnedMessage.author}</strong> {pinnedMessage.text}</span>{onUnpin && !readOnly && <button type="button" className="bc-chat-action" onClick={() => void onUnpin()}>{t("chat.unpinMessage")}</button>}</div>}
           <div className="bc-chat-thread-body" ref={threadBody} onScroll={(event) => { const body = event.currentTarget; nearBottom.current = body.scrollHeight - body.scrollTop - body.clientHeight < 80; }} aria-live="polite">
             {messages.length === 0 ? <div className="bc-chat-intro"><span className="bc-chat-intro-icon"><MessageOutlined aria-hidden="true" /></span><h3>{t("chat.startTitle")}</h3><p>{t("chat.startBody")}</p></div> : <div className="bc-chat-messages">{messages.map((message) => <ChatMessageItem key={message.id} message={message} actions={actions} />)}</div>}
           </div>
           {typingText && <p aria-live="polite">{typingText}</p>}
+          {replyingTo && !readOnly && <div className="bc-chat-replying" role="status"><span>{t("chat.replyingTo", { author: replyingTo.author })}</span> <q>{replyingTo.text}</q>{onCancelReply && <button type="button" className="bc-chat-action" onClick={onCancelReply}>{t("chat.cancel")}</button>}</div>}
           {selected.readOnlyNotice ? <p className="bc-chat-readonly" role="status">{selected.readOnlyNotice}</p> : onSend && <ChatComposer key={selected.id} hint={previewHint} attachmentsEnabled={attachmentsEnabled} onSend={onSend} onTyping={onTyping} />}
         </> : <div className="bc-chat-no-selection"><span className="bc-chat-intro-icon"><MessageOutlined aria-hidden="true" /></span><h2>{unavailable ? t("chat.unavailableTitle") : loading ? t("app.loading") : t("chat.selectTitle")}</h2><p>{unavailable ? t("chat.unavailable") : loading ? t("app.loading") : t("chat.selectBody")}</p></div>}
       </section>

@@ -76,6 +76,7 @@ Luồng đăng nhập OIDC end-to-end với BlueID thật không thuộc các k�
 | P2-26 | 6 yêu cầu ghim song song | Tất cả 200, đúng 1 ghim còn hiệu lực | `ChatReplyForwardPinSaveTests.Parallel_pins…` | ✅ |
 | P2-27 | Lưu 2 tin (một tin 2 lần), sửa một, xoá một, bỏ lưu, lưu tin chat khác | Mới nhất trước; bản sửa; đã xoá; riêng người lưu; 404 | `ChatReplyForwardPinSaveTests.Saved_messages…` | ✅ |
 | P2-28 | Mọi mã lỗi trong `src/` có tiêu đề en và vi | Không thiếu | `ErrorCodeCatalogTests` | ✅ |
+| P2-29 | Giao diện: trích dẫn, chuyển tiếp, ghim, lưu | Trả lời/ghim/lưu gọi đúng; menu chuyển tiếp không có chat hiện tại; thanh ghim và mục Đã lưu hiển thị, bỏ lưu đúng | Vitest `chatMessages.test.tsx` | ✅ |
 
 ## Phase 5 (thư viện media, làm trước Phase 1–4 theo đồng ý của chủ sản phẩm)
 

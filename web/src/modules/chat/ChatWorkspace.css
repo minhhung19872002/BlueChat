@@ -37,5 +37,15 @@
 .bc-chat-more:focus-visible, .bc-chat-filter:focus-visible, .bc-chat-menu button:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 2px; }
 .bc-chat-menu { position: absolute; inset-block-start: 100%; inset-inline-end: 0; z-index: 2; display: grid; min-inline-size: 12rem; padding: 0.3rem; background: var(--bc-surfaceRaised); border: 1px solid var(--bc-border); border-radius: 0.6rem; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
 .bc-chat-menu button { display: flex; gap: 0.5rem; align-items: center; border: 0; background: transparent; color: var(--bc-text); font: inherit; text-align: start; padding: 0.5rem 0.6rem; border-radius: 0.4rem; cursor: pointer; }
+.bc-chat-quote { margin: 0.35rem 0 0; padding: 0.35rem 0.6rem; border-inline-start: 3px solid var(--bc-primary); background: var(--bc-bg); border-radius: 0.3rem; font-size: 0.85rem; color: var(--bc-textMuted); }
+.bc-chat-quote span { display: block; font-weight: 700; color: var(--bc-text); }
+.bc-chat-forwarded { margin: 0.4rem 0 0; padding: 0.4rem 0.6rem; border: 1px dashed var(--bc-border); border-radius: 0.5rem; }
+.bc-chat-forwarded figcaption { font-size: 0.75rem; color: var(--bc-textMuted); }
+.bc-chat-pinned, .bc-chat-replying { display: flex; align-items: center; gap: 0.6rem; padding: 0.6rem 1.75rem; background: var(--bc-surface); border-block-end: 1px solid var(--bc-border); font-size: 0.875rem; }
+.bc-chat-replying { border-block: 1px solid var(--bc-border); }
+.bc-chat-pinned span, .bc-chat-replying q { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-chat-forward-menu { position: static; margin-block-start: 0.4rem; }
+.bc-chat-saved-toggle { margin-block-end: 0.5rem; }
+.bc-chat-saved-item { display: flex; align-items: center; gap: 0.4rem; }
 .bc-chat-sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (max-width: 720px) { .bc-chat { grid-template-columns: minmax(0, 1fr); }.bc-chat-list { padding: 1rem; border: 0; }.bc-chat-thread { display: none; }.bc-chat-thread-open .bc-chat-list { display: none; }.bc-chat-thread-open .bc-chat-thread { display: flex; }.bc-chat-back { display: inline-grid; }.bc-chat-thread-header { padding: 0.75rem 1rem; }.bc-chat-thread-body { padding: 0.75rem 1rem; }.bc-chat-messages { margin-block-start: 1rem; } }

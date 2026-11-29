@@ -11,6 +11,8 @@ const { api } = vi.hoisted(() => ({
     sendMessage: vi.fn(),
     markConversationRead: vi.fn(),
     notifyTyping: vi.fn(),
+    pinnedMessage: vi.fn().mockResolvedValue(null),
+    savedMessages: vi.fn().mockResolvedValue([]),
   },
 }));
 
@@ -34,7 +36,7 @@ describe("chat page", () => {
     api.messages.mockResolvedValue({ messages: [], hasMore: false, lastSequence: 0, changeCursor: 0 });
     api.sendMessage.mockResolvedValue({ id: "message-1", conversationId: "self", sequence: 1, changeSequence: 1, senderId: "me",
       clientMessageId: "c", kind: 0, bodyHtml: "A note", bodyText: "A note", importance: 0, event: null, reactions: [],
-      sentAt: "2026-11-29T00:00:00Z", editedAt: null, isDeleted: false });
+      sentAt: "2026-11-29T00:00:00Z", editedAt: null, isDeleted: false, replyTo: null, forwarded: null });
     api.markConversationRead.mockResolvedValue({ lastReadSequence: 0 });
     api.notifyTyping.mockResolvedValue({});
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -48,6 +50,6 @@ describe("chat page", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "composer.label" }), { target: { value: "A note" } });
     await waitFor(() => expect(api.notifyTyping).toHaveBeenCalledWith("self"));
     fireEvent.click(screen.getByRole("button", { name: "composer.send" }));
-    await waitFor(() => expect(api.sendMessage).toHaveBeenCalledWith("self", expect.any(String), "A note"));
+    await waitFor(() => expect(api.sendMessage).toHaveBeenCalledWith("self", expect.any(String), "A note", {}));
   });
 });
