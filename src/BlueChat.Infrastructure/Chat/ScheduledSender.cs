@@ -26,6 +26,11 @@ public sealed class ScheduledSender(BlueChatDbContext db, IServiceScopeFactory s
 {
     public const int BatchSize = 50;
 
+    public static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(1);
+
+    /// <summary>Marker for "not sent yet, retry later" (not a failure the sender is told about).</summary>
+    private const string RetryLater = "\u0000retry";
+
     public async Task<int> ProcessDueAsync(DateTimeOffset now, CancellationToken ct)
     {
         var notices = new List<UserEvent>();
@@ -50,6 +55,11 @@ public sealed class ScheduledSender(BlueChatDbContext db, IServiceScopeFactory s
             foreach (var row in due)
             {
                 var failure = await SendAsync(row, ct);
+                if (failure == RetryLater)
+                {
+                    continue;
+                }
+
                 if (failure is not null)
                 {
                     row.Status = ScheduledMessageStatus.Failed;
@@ -95,6 +105,13 @@ public sealed class ScheduledSender(BlueChatDbContext db, IServiceScopeFactory s
         catch (AppException error)
         {
             return error.Code;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            // Unexpected (database, network): try again later instead of holding up every row behind this one. A retry
+            // replays with the same client message id, so it cannot send twice.
+            row.SendAt = DateTimeOffset.UtcNow + RetryDelay;
+            return RetryLater;
         }
     }
 }

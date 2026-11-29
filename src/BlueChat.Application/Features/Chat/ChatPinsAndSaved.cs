@@ -133,6 +133,7 @@ public sealed class GetSavedMessagesHandler(BlueChatDbContext db, ICurrentUser c
 {
     public async Task<IReadOnlyList<SavedMessageDto>> Handle(GetSavedMessages request, CancellationToken ct)
     {
+        var before = request.Before?.ToUniversalTime();
         // Only messages the caller may still read: the membership window applies even after leaving.
         var rows = await (
             from saved in db.SavedMessages
@@ -141,7 +142,7 @@ public sealed class GetSavedMessagesHandler(BlueChatDbContext db, ICurrentUser c
             where saved.UserId == currentUser.UserId && member.UserId == currentUser.UserId
                 && message.Sequence >= member.HistoryFromSequence
                 && (member.HistoryToSequence == null || message.Sequence <= member.HistoryToSequence)
-                && (request.Before == null || saved.CreatedAt < request.Before)
+                && (before == null || saved.CreatedAt < before)
             orderby saved.CreatedAt descending, saved.Id descending
             select new { saved.CreatedAt, Message = message, From = member.HistoryFromSequence, To = member.HistoryToSequence })
             .Take(request.Limit).ToListAsync(ct);

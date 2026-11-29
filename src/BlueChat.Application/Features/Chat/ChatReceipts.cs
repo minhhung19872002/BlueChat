@@ -41,7 +41,7 @@ public sealed class GetReadReceiptsHandler(ReadReceipts receipts, ICurrentUser c
     public async Task<ReadReceiptsDto> Handle(GetReadReceipts request, CancellationToken ct)
     {
         var others = await receipts.OthersIfAvailableAsync(request.ConversationId, currentUser.UserId, ct);
-        return others is null ? new ReadReceiptsDto(false, null) : new ReadReceiptsDto(true, others.Min(member => member.LastReadSequence));
+        return others is null ? new ReadReceiptsDto(false, null) : new ReadReceiptsDto(true, others.Min(member => member.VisibleReadSequence));
     }
 }
 
@@ -58,7 +58,7 @@ public sealed class GetReadByHandler(ReadReceipts receipts, BlueChatDbContext db
         }
 
         var others = await receipts.OthersIfAvailableAsync(request.ConversationId, currentUser.UserId, ct);
-        return others is null ? [] : others.Where(member => member.LastReadSequence >= message.Sequence)
+        return others is null ? [] : others.Where(member => member.VisibleReadSequence >= message.Sequence)
             .OrderBy(member => member.UserId).Select(member => member.UserId).ToList();
     }
 }

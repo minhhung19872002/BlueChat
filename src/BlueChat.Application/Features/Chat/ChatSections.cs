@@ -81,6 +81,9 @@ public sealed class CreateSectionHandler(BlueChatDbContext db, ICurrentUser curr
 {
     public async Task<ChatSectionDto> Handle(CreateSection request, CancellationToken ct)
     {
+        // One person's section changes run one at a time, so the limit and the order numbers hold.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await UserLock.AcquireAsync(db, currentUser.TenantId, currentUser.UserId, "sections", ct);
         var orders = await db.Sections.Where(section => section.UserId == currentUser.UserId).Select(section => section.SortOrder).ToListAsync(ct);
         if (orders.Count >= SectionLimits.MaxSections)
         {
@@ -90,6 +93,7 @@ public sealed class CreateSectionHandler(BlueChatDbContext db, ICurrentUser curr
         var section = new ChatSection { UserId = currentUser.UserId, Name = request.Name.Trim(), SortOrder = orders.Count == 0 ? 0 : orders.Max() + 1 };
         db.Sections.Add(section);
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         await events.PublishAsync(null, ct);
         return new ChatSectionDto(section.Id, section.Name, section.SortOrder, []);
     }
@@ -153,17 +157,20 @@ public sealed class MoveChatToSectionHandler(BlueChatDbContext db, ICurrentUser 
     public async Task<IReadOnlyList<ChatSectionDto>> Handle(MoveChatToSection request, CancellationToken ct)
     {
         await ChatListEvents.RequireMembershipAsync(db, currentUser, request.ConversationId, ct);
-        var current = await db.SectionItems.FirstOrDefaultAsync(item => item.UserId == currentUser.UserId
-            && item.ConversationId == request.ConversationId, ct);
-        if (current?.SectionId == request.SectionId)
-        {
-            return await SectionRules.ListAsync(db, currentUser, ct);
-        }
-
         // Two saves in one transaction: the old row must be gone before the new one is inserted, or the
-        // one-section-per-chat index would refuse it.
+        // one-section-per-chat index would refuse it. The per-person lock makes concurrent moves (two tabs) and the
+        // 50-chat limit safe.
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
+            await UserLock.AcquireAsync(db, currentUser.TenantId, currentUser.UserId, "sections", ct);
+            var current = await db.SectionItems.FirstOrDefaultAsync(item => item.UserId == currentUser.UserId
+                && item.ConversationId == request.ConversationId, ct);
+            if (current?.SectionId == request.SectionId)
+            {
+                await transaction.RollbackAsync(ct);
+                return await SectionRules.ListAsync(db, currentUser, ct);
+            }
+
             if (current is not null)
             {
                 current.DeletedAt = clock.GetUtcNow();

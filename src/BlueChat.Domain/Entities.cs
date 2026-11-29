@@ -172,6 +172,10 @@ public sealed class ConversationMember : Entity
 
     public long LastReadSequence { get; set; }
 
+    /// <summary>The read position others may see as read receipts. It only moves while this member has receipts on, so
+    /// reading done with receipts off is never revealed later.</summary>
+    public long VisibleReadSequence { get; set; }
+
     public long LastDeliveredSequence { get; set; }
 
     public DateTimeOffset? LeftAt { get; set; }

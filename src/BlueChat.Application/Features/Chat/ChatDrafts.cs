@@ -28,7 +28,8 @@ public sealed class SaveDraftValidator : AbstractValidator<SaveDraft>
         RuleFor(request => request.Text).NotNull().MaximumLength(20_000).Must(text => !text.Contains('\0')).WithErrorCode("message_invalid");
         RuleFor(request => request.Importance).IsInEnum().WithErrorCode("message_invalid");
         // Kept as typed for the editor to reopen; it is sanitised only when it becomes a message.
-        RuleFor(request => request.Html).MaximumLength(BlueChat.Infrastructure.Chat.MessageContent.MaxHtmlLength).WithErrorCode("message_invalid");
+        RuleFor(request => request.Html).MaximumLength(BlueChat.Infrastructure.Chat.MessageContent.MaxHtmlLength)
+            .Must(html => html is null || !html.Contains('\0')).WithErrorCode("message_invalid");
     }
 }
 

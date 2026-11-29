@@ -525,6 +525,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
 
+                    b.Property<long>("VisibleReadSequence")
+                        .HasColumnType("bigint")
+                        .HasColumnName("visible_read_sequence");
+
                     b.HasKey("Id")
                         .HasName("pk_conversation_members");
 

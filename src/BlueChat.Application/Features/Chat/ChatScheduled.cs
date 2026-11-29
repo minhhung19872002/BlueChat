@@ -39,7 +39,7 @@ public sealed class ScheduleMessageValidator : AbstractValidator<ScheduleMessage
     {
         RuleFor(request => request.ConversationId).NotEmpty();
         ScheduledRules.Text(this, request => request.Text);
-        RuleFor(request => request.Html).MaximumLength(MessageContent.MaxHtmlLength).WithErrorCode("message_invalid");
+        ScheduledRules.Html(this, request => request.Html);
         RuleFor(request => request.SendAt).Must(at => at > clock.GetUtcNow()).WithErrorCode("send_at_invalid");
         RuleFor(request => request.Importance).IsInEnum().WithErrorCode("message_invalid");
     }
@@ -51,6 +51,7 @@ public sealed class UpdateScheduledMessageValidator : AbstractValidator<UpdateSc
     {
         RuleFor(request => request.Id).NotEmpty();
         ScheduledRules.Text(this, request => request.Text);
+        ScheduledRules.Html(this, request => request.Html);
         RuleFor(request => request.SendAt).Must(at => at > clock.GetUtcNow()).WithErrorCode("send_at_invalid");
     }
 }
@@ -112,7 +113,8 @@ public sealed class UpdateScheduledMessageHandler(BlueChatDbContext db, ICurrent
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var row = await ScheduledRules.LockPendingAsync(db, currentUser, request.Id, ct);
         var draft = JsonSerializer.Deserialize<ScheduledDraft>(row.Draft, ScheduledDraft.Json)!;
-        row.Draft = JsonSerializer.Serialize(draft with { Text = request.Text, Html = request.Html ?? draft.Html }, ScheduledDraft.Json);
+        // The edit replaces the whole body: without HTML it is plain text, so an old rich body cannot outlive the edit.
+        row.Draft = JsonSerializer.Serialize(draft with { Text = request.Text, Html = request.Html }, ScheduledDraft.Json);
         row.SendAt = request.SendAt.ToUniversalTime();
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -137,6 +139,11 @@ internal static class ScheduledRules
     public static void Text<T>(AbstractValidator<T> validator, System.Linq.Expressions.Expression<Func<T, string>> text) =>
         validator.RuleFor(text).NotNull().MaximumLength(20_000)
             .Must(value => !value.Contains('\0') && !string.IsNullOrWhiteSpace(value)).WithErrorCode("message_invalid");
+
+    /// <summary>Raw HTML kept until sending: bounded, and without NUL, which PostgreSQL jsonb cannot store.</summary>
+    public static void Html<T>(AbstractValidator<T> validator, System.Linq.Expressions.Expression<Func<T, string?>> html) =>
+        validator.RuleFor(html).MaximumLength(MessageContent.MaxHtmlLength).Must(value => value is null || !value.Contains('\0'))
+            .WithErrorCode("message_invalid");
 
     /// <summary>Locks the caller's pending row. While the send worker holds the lock this waits, then reports that the
     /// message was already sent instead of changing it.</summary>

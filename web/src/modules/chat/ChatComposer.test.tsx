@@ -98,4 +98,13 @@ describe("chat composer", () => {
     fireEvent.drop(screen.getByRole("form"), { dataTransfer: { files: [file] } });
     expect(screen.queryByText("photo.png")).toBeNull();
   });
+
+  it("saves a pending draft at once when the chat is left", () => {
+    const onDraftChange = vi.fn();
+    const { unmount } = render(<ChatComposer onSend={vi.fn()} onDraftChange={onDraftChange} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "composer.label" }), { target: { value: "unsaved" } });
+    expect(onDraftChange).not.toHaveBeenCalled();
+    unmount();
+    expect(onDraftChange).toHaveBeenCalledWith("unsaved", 0, "unsaved");
+  });
 });

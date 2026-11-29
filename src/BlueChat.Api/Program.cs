@@ -30,8 +30,9 @@ builder.Services.Configure<Microsoft.AspNetCore.Mvc.ApiBehaviorOptions>(o =>
         ctx.ModelState.Where(kv => kv.Value?.Errors.Count > 0)
             .ToDictionary(kv => kv.Key, _ => BadRequestCode)));
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(settings.WebUrl)
-    .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE")
-    .WithHeaders("Content-Type", "Authorization", "Accept-Language")
+    .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD")
+    .WithHeaders("Content-Type", "Authorization", "Accept-Language", "Tus-Resumable", "Upload-Length", "Upload-Metadata", "Upload-Offset")
+    .WithExposedHeaders("Location", "Upload-Offset", "Upload-Length", "Tus-Resumable")
     .SetPreflightMaxAge(TimeSpan.FromHours(1))));
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
 {

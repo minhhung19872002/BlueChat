@@ -414,16 +414,23 @@ public sealed class MarkConversationReadHandler(BlueChatDbContext db, ICurrentUs
             .Select(conversation => conversation.NextSequence - 1).SingleAsync(ct);
         var safeSequence = Math.Min(request.Sequence, maxSequence);
         var advanced = safeSequence > member.LastReadSequence;
-        if (advanced || member.MarkedUnread)
+        // Receipts show only what was read while they were on (Microsoft: "everyone must have read receipts turned on").
+        var visible = await receipts.EnabledAsync(currentUser.UserId, ct) && safeSequence > member.VisibleReadSequence;
+        if (advanced || visible || member.MarkedUnread)
         {
             member.LastReadSequence = Math.Max(member.LastReadSequence, safeSequence);
+            if (visible)
+            {
+                member.VisibleReadSequence = safeSequence;
+            }
+
             member.MarkedUnread = false;
             await db.SaveChangesAsync(ct);
         }
 
-        if (advanced && member.LeftAt is null)
+        if (visible && member.LeftAt is null)
         {
-            await receipts.PublishReadAsync(request.ConversationId, member.LastReadSequence, ct);
+            await receipts.PublishReadAsync(request.ConversationId, member.VisibleReadSequence, ct);
         }
 
         return member.LastReadSequence;

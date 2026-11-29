@@ -69,6 +69,9 @@ public sealed class SetConversationPinnedHandler(BlueChatDbContext db, ICurrentU
 {
     public async Task<ConversationDto> Handle(SetConversationPinned request, CancellationToken ct)
     {
+        // Pins of one person are numbered and limited one change at a time.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await UserLock.AcquireAsync(db, currentUser.TenantId, currentUser.UserId, "pins", ct);
         var (conversation, member) = await ChatListEvents.RequireMembershipAsync(db, currentUser, request.ConversationId, ct);
         if (request.Pinned == member.PinnedOrder.HasValue)
         {
@@ -92,6 +95,7 @@ public sealed class SetConversationPinnedHandler(BlueChatDbContext db, ICurrentU
         }
 
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         await events.PublishAsync(request.ConversationId, ct);
         return GetOrCreateSelfConversationHandler.ToDto(conversation, member);
     }
@@ -144,7 +148,7 @@ public sealed class SetConversationMutedHandler(BlueChatDbContext db, ICurrentUs
     public async Task<ConversationDto> Handle(SetConversationMuted request, CancellationToken ct)
     {
         var (conversation, member) = await ChatListEvents.RequireMembershipAsync(db, currentUser, request.ConversationId, ct);
-        member.MutedUntil = request.Muted ? request.Until ?? DateTimeOffset.MaxValue : null;
+        member.MutedUntil = request.Muted ? request.Until?.ToUniversalTime() ?? DateTimeOffset.MaxValue : null;
         await db.SaveChangesAsync(ct);
         await events.PublishAsync(request.ConversationId, ct);
         return GetOrCreateSelfConversationHandler.ToDto(conversation, member);

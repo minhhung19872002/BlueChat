@@ -40,8 +40,13 @@ export async function uploadFile(conversationId: string, file: File, onProgress?
       const pause = RETRY_DELAYS_MS[failures++];
       if (pause === undefined) throw error;
       await wait(pause);
-      const head = await send(url, "HEAD", {}, undefined, signal);
-      offset = Number(head.headers.get("Upload-Offset"));
+      try {
+        const head = await send(url, "HEAD", {}, undefined, signal);
+        offset = Number(head.headers.get("Upload-Offset"));
+      } catch (headError) {
+        // Still offline: the next round retries (and asks again) until the retries run out.
+        if (signal?.aborted || (headError instanceof ApiError && headError.status < 500)) throw headError;
+      }
     }
   }
 

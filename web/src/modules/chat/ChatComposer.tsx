@@ -56,12 +56,19 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
   const latest = useRef(body);
   latest.current = body;
 
-  useEffect(() => () => { if (draftTimer.current) window.clearTimeout(draftTimer.current); }, []);
+  const pendingDraft = useRef<(() => void) | null>(null);
+  // Leaving the chat (or the page) saves a draft that was still waiting for the typing pause.
+  useEffect(() => () => {
+    if (draftTimer.current) window.clearTimeout(draftTimer.current);
+    pendingDraft.current?.();
+  }, []);
 
   function scheduleDraftSave(text: string, level: number, html: string) {
     if (!onDraftChange) return;
     if (draftTimer.current) window.clearTimeout(draftTimer.current);
-    draftTimer.current = window.setTimeout(() => onDraftChange(text, level, html), DRAFT_SAVE_DELAY_MS);
+    const save = () => { pendingDraft.current = null; onDraftChange(text, level, html); };
+    pendingDraft.current = save;
+    draftTimer.current = window.setTimeout(save, DRAFT_SAVE_DELAY_MS);
   }
 
   async function send() {
@@ -73,6 +80,7 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
     const message = { text, html: text ? latest.current.html : "", files, importance };
     try {
       if (draftTimer.current) window.clearTimeout(draftTimer.current);
+      pendingDraft.current = null;
       if (scheduling && onSchedule) {
         const when = new Date(sendAt);
         if (!sendAt || Number.isNaN(when.getTime()) || when.getTime() <= Date.now()) throw new Error("send_at_invalid");
