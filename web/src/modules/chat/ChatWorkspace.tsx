@@ -78,6 +78,8 @@ interface ChatWorkspaceProps extends MessageActions {
   onNewChat?: () => void;
   /** Shown above the chat list, for example the new-chat panel. */
   listPanel?: ReactNode;
+  /** Bytes of the files being sent, while they upload. */
+  uploadProgress?: { sent: number; total: number } | null;
   /** Opens the chat's Files tab. */
   onShowFiles?: () => void;
   /** Opens the members panel of a group chat. */
@@ -109,7 +111,7 @@ interface ChatWorkspaceProps extends MessageActions {
 }
 
 /** Presentation and interaction only: callers supply conversations, messages and delivery. */
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, onToggleSaved, onUnsave, draft, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, onShowFiles, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, onToggleSaved, onUnsave, draft, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, uploadProgress, onShowFiles, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const [listFilter, setListFilter] = useState<ListFilter>("all");
@@ -278,6 +280,10 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
               {onCancelScheduled && <button type="button" className="bc-chat-action" onClick={() => void onCancelScheduled(item.id)}>{t("chat.cancelScheduled")}</button>}
             </li>)}
           </ul>}
+          {uploadProgress && <div className="bc-chat-replying" role="status">
+            <label>{t("files.uploading", { percent: Math.floor((uploadProgress.sent / uploadProgress.total) * 100) })}
+              <progress value={uploadProgress.sent} max={uploadProgress.total} /></label>
+          </div>}
           {replyingTo && !readOnly && <div className="bc-chat-replying" role="status"><span>{t("chat.replyingTo", { author: replyingTo.author })}</span> <q>{replyingTo.text}</q>{onCancelReply && <button type="button" className="bc-chat-action" onClick={onCancelReply}>{t("chat.cancel")}</button>}</div>}
           {selected.readOnlyNotice ? <p className="bc-chat-readonly" role="status">{selected.readOnlyNotice}</p> : onSend && <ChatComposer key={`${selected.id}:${draftsReady}`} hint={previewHint} attachmentsEnabled={attachmentsEnabled} onSend={onSend} onTyping={onTyping}
             initialHtml={draft?.html} initialImportance={draft?.importance} onDraftChange={onDraftChange} importanceEnabled={Boolean(onDraftChange)} onSchedule={onSchedule}

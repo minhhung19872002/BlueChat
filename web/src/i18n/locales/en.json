@@ -151,7 +151,8 @@
     "all": "All files",
     "photos": "Photos",
     "none": "No files have been shared in this chat.",
-    "play": "Play {name}"
+    "play": "Play {name}",
+    "uploading": "Uploading… {percent}%"
   },
   "activity": {
     "workspace": "YOUR WORKSPACE",

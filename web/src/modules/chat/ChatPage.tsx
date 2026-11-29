@@ -29,6 +29,7 @@ export default function ChatPage() {
   const [showMembers, setShowMembers] = useState(false);
   const [showFiles, setShowFiles] = useState(false);
   const [photosOnly, setPhotosOnly] = useState(false);
+  const [upload, setUpload] = useState<{ sent: number; total: number } | null>(null);
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [showSaved, setShowSaved] = useState(false);
   const [urgentAlert, setUrgentAlert] = useState<{ conversationId: string; text: string } | null>(null);
@@ -192,7 +193,17 @@ export default function ChatPage() {
     if (!selectedId) return;
     // Files go up first (resumable); the message then carries their ids. A failed upload keeps the draft for a retry.
     const attachmentIds: string[] = [];
-    for (const file of files) attachmentIds.push(await uploadFile(selectedId, file));
+    const total = files.reduce((sum, file) => sum + file.size, 0);
+    let done = 0;
+    try {
+      for (const file of files) {
+        if (total > 0) setUpload({ sent: done, total });
+        attachmentIds.push(await uploadFile(selectedId, file, (progress) => setUpload({ sent: done + progress.sent, total })));
+        done += file.size;
+      }
+    } finally {
+      setUpload(null);
+    }
     const sent = await api.sendMessage(selectedId, crypto.randomUUID(), text,
       { ...(replyingTo ? { replyToMessageId: replyingTo } : {}), ...(importance ? { importance } : {}), ...(html ? { html } : {}),
         ...(attachmentIds.length ? { attachmentIds } : {}) });
@@ -343,7 +354,7 @@ export default function ChatPage() {
     focusMessageId={focusId}
     unreadJump={firstUnread !== null && !thread.messages.some((message) => message.sequence === firstUnread) ? () => jumpTo(firstUnread, null) : undefined}
     search={searchQuery === null ? null : { query: searchQuery, results: searchResults, loading: search.isFetching }}
-    onSearchChange={setSearchQuery} onJumpTo={jumpTo}
+    onSearchChange={setSearchQuery} onJumpTo={jumpTo} uploadProgress={upload}
     sections={sections.data ?? []} onSectionAction={sectionAction}
     onNewChat={() => setNewChat((open) => !open)}
     listPanel={newChat ? <NewChatPanel search={api.people} onCreate={createChat} onClose={() => setNewChat(false)} /> : null}

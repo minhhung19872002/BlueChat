@@ -95,4 +95,9 @@ describe("chat workspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "chat.sections.new" }));
     expect(onSectionAction).toHaveBeenLastCalledWith({ type: "create" });
   });
+
+  it("shows upload progress while files are sent", () => {
+    render(<ChatWorkspace conversations={[{ id: "c", title: "Chat" }]} selectedId="c" messages={[]} uploadProgress={{ sent: 25, total: 100 }} />);
+    expect((screen.getByRole("progressbar") as HTMLProgressElement).value).toBe(25);
+  });
 });
