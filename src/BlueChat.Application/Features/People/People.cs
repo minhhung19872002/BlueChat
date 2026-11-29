@@ -19,7 +19,9 @@ public sealed class SearchPeopleValidator : AbstractValidator<SearchPeople>
 {
     public SearchPeopleValidator()
     {
-        RuleFor(request => request.Query).NotNull().Must(query => query.Trim().Length is >= 1 and <= 100).WithErrorCode("search_invalid");
+        // NUL cannot be sent to PostgreSQL as text; such a query is refused rather than failing on the server.
+        RuleFor(request => request.Query).NotNull().Must(query => query.Trim().Length is >= 1 and <= 100 && !query.Contains('\0'))
+            .WithErrorCode("search_invalid");
         RuleFor(request => request.Limit).InclusiveBetween(1, 50);
     }
 }

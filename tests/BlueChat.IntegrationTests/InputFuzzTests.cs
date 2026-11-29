@@ -1,0 +1,114 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using BlueChat.Application.Features.Chat;
+using BlueChat.TestSupport;
+
+namespace BlueChat.IntegrationTests;
+
+/// <summary>Fuzz (spec §12) of the raw inputs of Phase 2 beyond HTML: search text, tus upload metadata and emoji. Whatever a
+/// client sends, the answer is a result or a 4xx, never a server error; repeatable by the seed.</summary>
+[Collection(StackCollection.Name)]
+public sealed class InputFuzzTests(StackFixture stack)
+{
+    private static readonly string[] Pieces =
+    [
+        "%", "_", "\\", "'", "\"", ";", "--", "/*", "*/", "\u0000", "￿", "\uD83D", "\uDE00", "😀", "👍🏽", "🇻🇳", "‍", "́",
+        "Đặng", "ǅ", "ß", "İ", "a", "Z", "0", " ", "\t", "\r\n", "<", ">", "&", "=", ",", "base64", "conversationId", "filename",
+        "%%%%", "____", "\\\\\\", new string('x', 300),
+    ];
+
+    private static string RandomText(Random random, int maxPieces) =>
+        string.Concat(Enumerable.Range(0, random.Next(0, maxPieces)).Select(_ => Pieces[random.Next(Pieces.Length)]));
+
+    [Fact]
+    public async Task Search_text_never_causes_a_server_error()
+    {
+        var (alice, chat) = await ChatAsync();
+        await StackFixture.DataAsync(await alice.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "100% sure_about \\ that, Đặng" }));
+        var random = new Random(20261129);
+        var failures = new List<string>();
+        for (var round = 0; round < 150; round++)
+        {
+            var query = RandomText(random, 6);
+            foreach (var url in new[] { $"/api/v1/chats/{chat}/search?q={Uri.EscapeDataString(query)}", $"/api/v1/people?q={Uri.EscapeDataString(query)}" })
+            {
+                var response = await alice.GetAsync(url);
+                if ((int)response.StatusCode >= 500)
+                {
+                    failures.Add($"{(int)response.StatusCode} for {url.Split('?')[0]} {Escape(query)}");
+                }
+            }
+        }
+
+        failures.Should().BeEmpty();
+        // Wildcards are literal: "%" finds the message that contains it, "_" alone does not match everything.
+        (await StackFixture.DataAsync(await alice.GetAsync($"/api/v1/chats/{chat}/search?q={Uri.EscapeDataString("0% s")}"))).GetArrayLength().Should().Be(1);
+        (await StackFixture.DataAsync(await alice.GetAsync($"/api/v1/chats/{chat}/search?q={Uri.EscapeDataString("e_a")}"))).GetArrayLength().Should().Be(1);
+        (await StackFixture.DataAsync(await alice.GetAsync($"/api/v1/chats/{chat}/search?q={Uri.EscapeDataString("x%y")}"))).GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Upload_metadata_never_causes_a_server_error()
+    {
+        var (alice, chat) = await ChatAsync();
+        var random = new Random(20261129);
+        var failures = new List<string>();
+        for (var round = 0; round < 150; round++)
+        {
+            // Mixes of well-formed pairs, broken base64, missing values, odd separators and the real chat id.
+            var pairs = Enumerable.Range(0, random.Next(0, 4)).Select(_ => random.Next(4) switch
+            {
+                0 => $"conversationId {B64(random.Next(2) == 0 ? chat.ToString() : RandomText(random, 3))}",
+                1 => $"filename {(random.Next(2) == 0 ? B64(RandomText(random, 4)) : RandomText(random, 3))}",
+                2 => RandomText(random, 3),
+                _ => $"{RandomText(random, 2)} {RandomText(random, 2)}",
+            });
+            var metadata = string.Join(random.Next(3) == 0 ? ";" : ",", pairs);
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/files");
+            request.Headers.Add("Tus-Resumable", "1.0.0");
+            request.Headers.TryAddWithoutValidation("Upload-Length", random.Next(5) == 0 ? RandomText(random, 2) : random.Next(0, 5000).ToString());
+            request.Headers.TryAddWithoutValidation("Upload-Metadata", metadata);
+            var response = await alice.SendAsync(request);
+            if ((int)response.StatusCode >= 500)
+            {
+                failures.Add($"{(int)response.StatusCode} for {Escape(metadata)}");
+            }
+        }
+
+        failures.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Emoji_check_never_throws_and_accepts_only_one_emoji()
+    {
+        var random = new Random(20261129);
+        for (var round = 0; round < 20000; round++)
+        {
+            var text = RandomText(random, 4);
+            var single = Emoji.IsSingle(text);
+            if (single)
+            {
+                // Whatever it accepts is one text element that starts with a pictograph, a regional indicator or a keycap base.
+                System.Globalization.StringInfo.ParseCombiningCharacters(text).Should().HaveCount(1, Escape(text));
+            }
+        }
+    }
+
+    private async Task<(HttpClient Alice, Guid Chat)> ChatAsync()
+    {
+        var tenant = "fz-" + Guid.NewGuid().ToString("N")[..10];
+        var alice = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Alice")));
+        var bob = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Bob")));
+        await alice.GetAsync("/api/v1/me");
+        var bobId = (await StackFixture.DataAsync(await bob.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var chat = (await StackFixture.DataAsync(await alice.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bobId }))).GetProperty("id").GetGuid();
+        return (alice, chat);
+    }
+
+    private static string B64(string value) => Convert.ToBase64String(Encoding.UTF8.GetBytes(value));
+
+    private static string Escape(string value) =>
+        string.Concat(value.Select(c => char.IsControl(c) || char.IsSurrogate(c) ? $"\\u{(int)c:X4}" : c.ToString()));
+}

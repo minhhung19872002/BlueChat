@@ -73,7 +73,8 @@ public static class Emoji
 {
     public static bool IsSingle(string? value)
     {
-        if (string.IsNullOrEmpty(value) || value.Length > 64 || !value.IsNormalized(NormalizationForm.FormC))
+        // Unpaired surrogates are not text (and make normalisation throw).
+        if (string.IsNullOrEmpty(value) || value.Length > 64 || !IsWellFormed(value) || !value.IsNormalized(NormalizationForm.FormC))
         {
             return false;
         }
@@ -96,6 +97,23 @@ public static class Emoji
         }
 
         return IsRegionalIndicator(first) ? runes.Length == 2 && IsRegionalIndicator(runes[1]) : IsPictographic(first);
+    }
+
+    private static bool IsWellFormed(string value)
+    {
+        for (var index = 0; index < value.Length; index++)
+        {
+            if (char.IsHighSurrogate(value[index]) && index + 1 < value.Length && char.IsLowSurrogate(value[index + 1]))
+            {
+                index++;
+            }
+            else if (char.IsSurrogate(value[index]))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static bool IsRegionalIndicator(int codePoint) => codePoint is >= 0x1F1E6 and <= 0x1F1FF;

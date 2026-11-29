@@ -17,7 +17,9 @@ public sealed class SearchMessagesValidator : AbstractValidator<SearchMessages>
     public SearchMessagesValidator()
     {
         RuleFor(request => request.ConversationId).NotEmpty();
-        RuleFor(request => request.Query).NotNull().Must(query => query.Trim().Length is >= 2 and <= 200).WithErrorCode("search_invalid");
+        // NUL cannot be sent to PostgreSQL as text; such a query is refused rather than failing on the server.
+        RuleFor(request => request.Query).NotNull().Must(query => query.Trim().Length is >= 2 and <= 200 && !query.Contains('\0'))
+            .WithErrorCode("search_invalid");
         RuleFor(request => request.Limit).InclusiveBetween(1, 50);
     }
 }
