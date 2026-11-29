@@ -132,6 +132,7 @@ Luồng đăng nhập OIDC end-to-end với BlueID thật không thuộc các k�
 | P2-82 | Bảng chọn emoji: 1906 emoji + 1495 biến thể màu da đều được máy chủ nhận; Lighthouse khi bảng đang mở | Không emoji nào bị từ chối; trợ năng 100 | `EmojiCatalogTests`, Lighthouse desktop 100 (2026-11-29) | ✅ |
 | P2-83 | Danh sách chat khi một chat có 200 000 tin chưa đọc (chèn bằng `generate_series` trên PostgreSQL của Testcontainers) | Nhanh, không phụ thuộc số tin chờ | Trước khi giới hạn: 56–115 ms và tăng theo tổng số tin chưa đọc; sau: đếm tối đa 100 (`ChatLimits.MaxUnreadCount`), web hiện "99+" (2026-11-29) | ✅ |
 | P2-84 | Chat 200 000 tin (Testcontainers, `generate_series`, ANALYZE), đo qua API 3 lần mỗi đường | Mỗi yêu cầu < 100 ms khi đã ấm | Trang mới nhất 18–33 ms (lần đầu 166 ms), trang cũ 11–13 ms, tìm hiếm 16–23 ms, tìm phổ biến 11 ms, không có kết quả 6–7 ms, `changes?after=0` 16 ms (trang 100), danh sách chat 17–22 ms (2026-11-29, máy phát triển, Docker Desktop) | ✅ |
+| P2-85 | Danh sách chat của một người có 1001 chat nhóm, mỗi chat 3 tin chưa đọc (nhân bản bằng SQL) | < 100 ms | 32–96 ms, 310 KB JSON chưa nén (Caddy nén zstd/gzip mọi phản hồi, kể cả `/api/*`) (2026-11-29). Chưa phân trang danh sách: ghi nhận cho Phase 12 (quy mô) | ✅ |
 | P2-29 | Giao diện: trích dẫn, chuyển tiếp, ghim, lưu | Trả lời/ghim/lưu gọi đúng; menu chuyển tiếp không có chat hiện tại; thanh ghim và mục Đã lưu hiển thị, bỏ lưu đúng | Vitest `chatMessages.test.tsx` | ✅ |
 
 ## Phase 5 (thư viện media, làm trước Phase 1–4 theo đồng ý của chủ sản phẩm)
