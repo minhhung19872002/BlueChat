@@ -464,7 +464,7 @@ sang job Hangfire mà không đổi bảng hay API.
 - GHSA-337j-9hxr-rhxg (`deserializeErrors()` khi hydrate SSR): BlueChat là SPA, không dùng SSR. Không áp dụng.
 
 Đề xuất: giữ 6.30.6 cho tới Phase 14 (hoàn thiện), nâng lên 7.x khi rà bảo mật; nếu chủ sản phẩm muốn nâng ngay thì
-việc thay đổi chỉ ở `App.tsx`, `AppShell.tsx`, `Pages.tsx`.
+việc thay đổi chỉ ở `App.tsx`, `AppShell.tsx`, `Pages.tsx`. Các cờ tương lai v7 (`v7_startTransition`, `v7_relativeSplatPath`) đã bật trong `App.tsx` và trang xem trước (2026-11-29), nên hành vi đã như v7.
 
 ## Z4 — kết quả (2026-11-25, `sh tests/interop/run-z4.sh`)
 
