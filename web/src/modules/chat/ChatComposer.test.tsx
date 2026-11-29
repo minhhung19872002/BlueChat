@@ -87,4 +87,15 @@ describe("chat composer", () => {
     expect(onSchedule.mock.calls[0]![0]).toEqual({ text: "tomorrow", html: "tomorrow", files: [], importance: 0 });
     expect(send).not.toHaveBeenCalled();
   });
+
+  it("attaches files dropped on the composer, unless attachments are off", () => {
+    const file = new File(["x"], "photo.png", { type: "image/png" });
+    const { unmount } = render(<ChatComposer onSend={vi.fn()} />);
+    fireEvent.drop(screen.getByRole("form"), { dataTransfer: { files: [file] } });
+    expect(screen.getByText("photo.png")).toBeTruthy();
+    unmount();
+    render(<ChatComposer onSend={vi.fn()} attachmentsEnabled={false} />);
+    fireEvent.drop(screen.getByRole("form"), { dataTransfer: { files: [file] } });
+    expect(screen.queryByText("photo.png")).toBeNull();
+  });
 });

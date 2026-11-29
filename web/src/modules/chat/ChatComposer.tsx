@@ -1,5 +1,5 @@
 import { ClockCircleOutlined, FontSizeOutlined, PaperClipOutlined, SendOutlined, SmileOutlined } from "@ant-design/icons";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { RichEditor, type MentionItem, type RichEditorHandle } from "./RichEditor";
 import "./ChatComposer.css";
@@ -97,6 +97,17 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
 
   function submit(event: FormEvent) { event.preventDefault(); void send(); }
 
+  function addFiles(chosen: File[]) {
+    setFiles((current) => [...current, ...chosen]);
+  }
+
+  // Files dropped anywhere on the composer are attached too.
+  function drop(event: DragEvent<HTMLFormElement>) {
+    if (!attachmentsEnabled || event.dataTransfer.files.length === 0) return;
+    event.preventDefault();
+    addFiles(Array.from(event.dataTransfer.files));
+  }
+
   function insertEmoji(emoji: string) {
     editor.current?.insertText(emoji);
     setShowEmoji(false);
@@ -112,9 +123,11 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
   }
 
   return (
-    <form className={`bc-composer ${expanded ? "is-expanded" : ""}`} onSubmit={submit} aria-label={t("composer.label")}>
+    <form className={`bc-composer ${expanded ? "is-expanded" : ""}`} onSubmit={submit} aria-label={t("composer.label")}
+      onDragOver={(event) => { if (attachmentsEnabled) event.preventDefault(); }} onDrop={drop}>
       <RichEditor ref={editor} label={t("composer.label")} placeholder={t("composer.placeholder")} initialHtml={initialHtml} disabled={sending}
-        mentionItems={mentionItems} showToolbar={expanded} onChange={changeBody} onSubmit={() => void send()} />
+        mentionItems={mentionItems} showToolbar={expanded} onChange={changeBody} onSubmit={() => void send()}
+        onFiles={attachmentsEnabled ? addFiles : undefined} />
       {attachmentsEnabled && files.length > 0 && <ul className="bc-composer-attachments">{files.map((file, index) => <li key={`${file.name}-${index}`}><PaperClipOutlined aria-hidden="true" /> {file.name}<button type="button" disabled={sending} onClick={() => setFiles((current) => current.filter((_, i) => i !== index))} aria-label={t("composer.removeFile", { name: file.name })}>×</button></li>)}</ul>}
       {showEmoji && <div className="bc-composer-emoji" role="group" aria-label={t("composer.chooseEmoji")}>{emojis.map((emoji) => <button key={emoji} type="button" disabled={sending} onClick={() => insertEmoji(emoji)} aria-label={t("composer.insertEmoji", { emoji })}>{emoji}</button>)}</div>}
       {failed && <p className="bc-composer-error" role="alert">{t("composer.sendFailed")}</p>}

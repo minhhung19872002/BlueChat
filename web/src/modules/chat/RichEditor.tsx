@@ -35,17 +35,27 @@ interface RichEditorProps {
   onChange: (html: string, text: string) => void;
   /** Ctrl/Cmd+Enter. */
   onSubmit?: () => void;
+  /** Files pasted or dropped into the editor; without it, files are ignored by the editor. */
+  onFiles?: (files: File[]) => void;
 }
 
 /** TipTap editor (spec §1). Markdown-style shortcuts come from StarterKit's input rules: **bold**, *italic*, # heading,
  * - list, 1. list, > quote, ``` code block. The server sanitises whatever this produces. */
 export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEditor(
-  { label, placeholder, initialHtml = "", disabled = false, mentionItems = [], showToolbar = false, onChange, onSubmit }, ref) {
+  { label, placeholder, initialHtml = "", disabled = false, mentionItems = [], showToolbar = false, onChange, onSubmit, onFiles }, ref) {
   const { t } = useTranslation();
   const items = useRef(mentionItems);
   items.current = mentionItems;
   const submit = useRef(onSubmit);
   submit.current = onSubmit;
+  const files = useRef(onFiles);
+  files.current = onFiles;
+  const takeFiles = (list: FileList | null | undefined) => {
+    const chosen = Array.from(list ?? []);
+    if (chosen.length === 0 || !files.current) return false;
+    files.current(chosen);
+    return true;
+  };
 
   const editor = useEditor({
     extensions: [
@@ -60,6 +70,9 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
     editable: !disabled,
     editorProps: {
       attributes: { "aria-label": label, role: "textbox", "aria-multiline": "true", class: "bc-rich-content" },
+      // A pasted screenshot or a dropped file becomes an attachment instead of being inserted into the text.
+      handlePaste: (_view, event) => takeFiles(event.clipboardData?.files),
+      handleDrop: (_view, event) => takeFiles((event as DragEvent).dataTransfer?.files),
       handleKeyDown: (_view, event) => {
         if (!event.isComposing && (event.ctrlKey || event.metaKey) && event.key === "Enter") {
           submit.current?.();

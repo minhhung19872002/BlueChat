@@ -28,3 +28,16 @@ test("the format bar applies a code block that is shown with syntax colours", as
   await page.keyboard.press("Control+Enter");
   await expect(page.locator(".bc-chat-message.is-own .bc-message-body pre code").last()).toContainText("const x = 1;");
 });
+
+test("a file dropped into the editor becomes an attachment, not text", async ({ page }) => {
+  await page.goto("/preview.html");
+  const editor = page.getByRole("textbox", { name: "Soạn tin nhắn" });
+  await editor.click();
+  await editor.evaluate((element) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(["png"], "screenshot.png", { type: "image/png" }));
+    element.dispatchEvent(new DragEvent("drop", { dataTransfer: transfer, bubbles: true, cancelable: true }));
+  });
+  await expect(page.getByText("screenshot.png")).toBeVisible();
+  await expect(editor).not.toContainText("screenshot.png");
+});
