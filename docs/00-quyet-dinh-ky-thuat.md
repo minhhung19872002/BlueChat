@@ -450,6 +450,10 @@ lớp cài đặt `IObjectStore`.
   không gửi kèm tin nào quá 7 ngày (trừ tệp đang là ảnh nhóm).
 - Chưa làm: ảnh thu nhỏ phía máy chủ, xem PDF bằng pdf.js ngay trong chat, quét virus (ngoài spec).
 
+- **Ngoại lệ kiến trúc**: `FilesController` gọi thẳng `FileUploads` thay vì một lệnh MediatR, vì thân `PATCH` là luồng byte
+  (tối đa 64 MB) đọc thẳng từ `Request.Body` vào S3 theo từng phần; bọc vào một request MediatR nghĩa là giữ luồng HTTP
+  trong một đối tượng lệnh. Controller chỉ đọc/ghi header tus; kiểm quyền, kiểm byte, giới hạn đều ở `FileUploads`
+  (Infrastructure) và được phép thử truy cập chéo phủ (`CrossAccessTests`).
 ## D10. Việc nền: BackgroundService + `FOR UPDATE SKIP LOCKED` thay cho Hangfire — **cần chủ sản phẩm xác nhận**
 
 Spec §1 ghi Hangfire (PostgreSQL) cho việc nền. Nhắc tin khẩn (D7) và hẹn giờ gửi (D8) hiện chạy bằng `BackgroundService`
