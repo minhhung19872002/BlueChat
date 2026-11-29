@@ -152,7 +152,8 @@
     "photos": "Photos",
     "none": "No files have been shared in this chat.",
     "play": "Play {name}",
-    "uploading": "Uploading… {percent}%"
+    "uploading": "Uploading… {percent}%",
+    "nonePhotos": "No photos have been shared in this chat."
   },
   "activity": {
     "workspace": "YOUR WORKSPACE",
@@ -325,7 +326,13 @@
     "moreReactions": "More…",
     "hiddenChats": "Hidden chats",
     "unhide": "Unhide",
-    "unhideChat": "Unhide {title}"
+    "unhideChat": "Unhide {title}",
+    "tabs": "Chat views",
+    "tab": {
+      "chat": "Chat",
+      "files": "Files",
+      "photos": "Photos"
+    }
   },
   "composer": {
     "label": "Compose message",

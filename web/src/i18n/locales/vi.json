@@ -152,7 +152,8 @@
     "photos": "Ảnh",
     "none": "Chưa có tệp nào được chia sẻ trong chat này.",
     "play": "Phát {name}",
-    "uploading": "Đang tải lên… {percent}%"
+    "uploading": "Đang tải lên… {percent}%",
+    "nonePhotos": "Chưa có ảnh nào được chia sẻ trong chat này."
   },
   "activity": {
     "workspace": "KHÔNG GIAN CỦA BẠN",
@@ -325,7 +326,13 @@
     "moreReactions": "Thêm…",
     "hiddenChats": "Chat đã ẩn",
     "unhide": "Bỏ ẩn",
-    "unhideChat": "Bỏ ẩn {title}"
+    "unhideChat": "Bỏ ẩn {title}",
+    "tabs": "Các mục của chat",
+    "tab": {
+      "chat": "Trò chuyện",
+      "files": "Tệp",
+      "photos": "Ảnh"
+    }
   },
   "composer": {
     "label": "Soạn tin nhắn",

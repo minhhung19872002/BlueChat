@@ -103,6 +103,11 @@ interface ChatWorkspaceProps extends MessageActions {
   onReadBy?: (id: string) => Promise<string[]>;
   /** Opens the chat's Files tab. */
   onShowFiles?: () => void;
+  /** Tabs of the open chat (T-043): the conversation, its files, its photos. */
+  tab?: ChatTab;
+  onTabChange?: (tab: ChatTab) => void;
+  /** Content of the Files or Photos tab. */
+  tabContent?: ReactNode;
   /** Opens the members panel of a group chat. */
   onShowMembers?: () => void;
   /** Shown above the messages, for example the members panel. */
@@ -132,7 +137,10 @@ interface ChatWorkspaceProps extends MessageActions {
 }
 
 /** Presentation and interaction only: callers supply conversations, messages and delivery. */
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, uploadProgress, onReadBy, onShowFiles, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export type ChatTab = "chat" | "files" | "photos";
+const CHAT_TABS: ChatTab[] = ["chat", "files", "photos"];
+
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, uploadProgress, onReadBy, onShowFiles, tab = "chat", onTabChange, tabContent, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const searching = filter.trim().length > 0;
@@ -287,9 +295,25 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
       <section className="bc-chat-thread" aria-label={selected?.title ?? t("shell.content")}>
         {selected ? <>
           <header className="bc-chat-thread-header"><button type="button" className="bc-chat-back" aria-label={t("chat.back")} onClick={() => setMobileThread(false)}><ArrowLeftOutlined aria-hidden="true" /></button><ChatAvatar conversationId={selected.id} imageVersion={selected.imageVersion} /><div className="bc-chat-thread-title"><h2>{selected.title}</h2>{selected.subtitle && <p>{selected.subtitle}</p>}</div>
-            {onShowFiles && <button type="button" className="bc-chat-more" aria-label={t("files.tab")} onClick={onShowFiles}><FolderOutlined aria-hidden="true" /></button>}
+            {onShowFiles && !onTabChange && <button type="button" className="bc-chat-more" aria-label={t("files.tab")} onClick={onShowFiles}><FolderOutlined aria-hidden="true" /></button>}
             {selected.group && onShowMembers && <button type="button" className="bc-chat-more" aria-label={t("people.members")} onClick={onShowMembers}><TeamOutlined aria-hidden="true" /></button>}
             {onSearchChange && <button type="button" className="bc-chat-more" aria-label={t("chat.searchInChat")} aria-pressed={Boolean(search)} onClick={() => onSearchChange(search ? null : "")}><SearchOutlined aria-hidden="true" /></button>}</header>
+          {onTabChange && <div className="bc-chat-tabs" role="tablist" aria-label={t("chat.tabs")}>
+            {CHAT_TABS.map((value) => <button key={value} type="button" role="tab" id={`bc-tab-${value}`} aria-selected={tab === value}
+              aria-controls="bc-chat-tabpanel" tabIndex={tab === value ? 0 : -1} onClick={() => onTabChange(value)}
+              onKeyDown={(event) => {
+                // Arrow keys move between tabs, as for any tab list.
+                const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+                if (!step) return;
+                const next = CHAT_TABS[(CHAT_TABS.indexOf(value) + step + CHAT_TABS.length) % CHAT_TABS.length]!;
+                onTabChange(next);
+                document.getElementById(`bc-tab-${next}`)?.focus();
+              }}>{t(`chat.tab.${value}`)}</button>)}
+          </div>}
+          {threadPanel}
+          {tab !== "chat" && <div className="bc-chat-tabpanel" role="tabpanel" id="bc-chat-tabpanel" aria-labelledby={`bc-tab-${tab}`}>{tabContent}</div>}
+          {/* The conversation stays mounted under the other tabs, so unsaved typing in the composer survives a tab switch. */}
+          <div className="bc-chat-tabbody" hidden={tab !== "chat"}>
           {search && <div className="bc-chat-search-panel" role="search">
             <div className="bc-chat-search-row">
               <input autoFocus aria-label={t("chat.searchInChat")} placeholder={t("chat.searchPlaceholder")} value={search.query} onChange={(event) => onSearchChange?.(event.target.value)}
@@ -303,7 +327,6 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
                 <button type="button" onClick={() => onJumpTo?.(result.sequence, result.id)}><strong>{result.author}</strong> <span>{result.text}</span></button>
               </li>)}</ul>}
           </div>}
-          {threadPanel}
           {unreadJump && <button type="button" className="bc-chat-jump" onClick={unreadJump}>{t("chat.jumpUnread")}</button>}
           {urgentAlert && <div className="bc-chat-urgent" role="alert"><span>{urgentAlert.text}</span><button type="button" className="bc-chat-action" onClick={() => onSelect?.(urgentAlert.conversationId)}>{t("chat.open")}</button></div>}
           {pinnedMessage && <div className="bc-chat-pinned" role="status"><PushpinOutlined aria-hidden="true" />{onJumpTo && pinnedMessage.sequence !== undefined && pinnedMessage.id
@@ -340,6 +363,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           {selected.readOnlyNotice ? <p className="bc-chat-readonly" role="status">{selected.readOnlyNotice}</p> : onSend && <ChatComposer key={`${selected.id}:${draftsReady}`} hint={previewHint} attachmentsEnabled={attachmentsEnabled} onSend={onSend} onTyping={onTyping}
             initialHtml={draft?.html} initialImportance={draft?.importance} draftClearedSignal={draftClearedSignal} onDraftChange={onDraftChange} importanceEnabled={Boolean(onDraftChange)} onSchedule={onSchedule}
             mentionItems={mentionItems} />}
+          </div>
         </> : <div className="bc-chat-no-selection"><span className="bc-chat-intro-icon"><MessageOutlined aria-hidden="true" /></span><h2>{unavailable ? t("chat.unavailableTitle") : loading ? t("app.loading") : t("chat.selectTitle")}</h2><p>{unavailable ? t("chat.unavailable") : loading ? t("app.loading") : t("chat.selectBody")}</p></div>}
       </section>
     </div>

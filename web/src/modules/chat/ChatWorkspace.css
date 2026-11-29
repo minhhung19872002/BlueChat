@@ -126,3 +126,9 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 .bc-emoji-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(2.2rem, 1fr)); max-block-size: 14rem; overflow-y: auto; }
 .bc-emoji-grid button { border: 0; background: transparent; font-size: 1.35rem; line-height: 1; padding: 0.3rem; border-radius: 0.35rem; cursor: pointer; }
 .bc-emoji-grid button:hover, .bc-emoji-grid button:focus-visible { background: var(--bc-bg); outline: 2px solid var(--bc-focus); }
+.bc-chat-tabs { display: flex; gap: 0.25rem; padding: 0 1.25rem; border-block-end: 1px solid var(--bc-border); background: var(--bc-surface); }
+.bc-chat-tabs [role="tab"] { border: 0; border-block-end: 3px solid transparent; background: transparent; color: var(--bc-textMuted); padding: 0.55rem 0.75rem; font: inherit; cursor: pointer; }
+.bc-chat-tabs [role="tab"][aria-selected="true"] { color: var(--bc-text); border-block-end-color: var(--bc-primary); font-weight: 600; }
+.bc-chat-tabs [role="tab"]:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: -3px; }
+.bc-chat-tabpanel { flex: 1; min-block-size: 0; overflow: auto; padding: 1rem 1.25rem; }
+.bc-chat-tabbody:not([hidden]) { display: contents; }

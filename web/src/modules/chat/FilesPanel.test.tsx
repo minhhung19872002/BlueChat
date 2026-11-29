@@ -1,24 +1,41 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FilesPanel } from "./FilesPanel";
+import { ChatWorkspace } from "./ChatWorkspace";
 
-vi.mock("../../api/tus", () => ({ fileObjectUrl: vi.fn(() => new Promise(() => undefined)) }));
+vi.mock("../../api/tus", () => ({ fileObjectUrl: vi.fn(() => new Promise(() => undefined)), conversationImageUrl: vi.fn(() => new Promise(() => undefined)) }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
 afterEach(cleanup);
 
-describe("files tab", () => {
-  it("lists shared files with who sent them and switches to photos", () => {
-    const onPhotosOnly = vi.fn();
-    render(<FilesPanel photosOnly={false} onPhotosOnly={onPhotosOnly} onClose={vi.fn()} loading={false}
+describe("files and photos tabs", () => {
+  it("lists shared files with who sent them", () => {
+    render(<FilesPanel photos={false} loading={false}
       files={[{ fileId: "f", name: "plan.pdf", size: 2048, contentType: "application/pdf", inline: true, author: "Ann", when: "today" }]} />);
     expect(screen.getByText("plan.pdf")).toBeTruthy();
     expect(screen.getByText("Ann · today")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "files.photos" }));
-    expect(onPhotosOnly).toHaveBeenCalledWith(true);
   });
 
   it("says when nothing was shared", () => {
-    render(<FilesPanel photosOnly={false} onPhotosOnly={vi.fn()} onClose={vi.fn()} loading={false} files={[]} />);
-    expect(screen.getByText("files.none")).toBeTruthy();
+    render(<FilesPanel photos loading={false} files={[]} />);
+    expect(screen.getByText("files.nonePhotos")).toBeTruthy();
+  });
+
+  it("switches between the chat and its tabs, also with the arrow keys", () => {
+    const onTabChange = vi.fn();
+    const { rerender } = render(<ChatWorkspace conversations={[{ id: "c1", title: "Chat" }]} selectedId="c1" messages={[]} onSend={vi.fn()}
+      tab="chat" onTabChange={onTabChange} tabContent={<p>file list</p>} />);
+    expect(screen.getByRole("tab", { name: "chat.tab.chat" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.queryByText("file list")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "chat.tab.files" }));
+    expect(onTabChange).toHaveBeenCalledWith("files");
+    fireEvent.keyDown(screen.getByRole("tab", { name: "chat.tab.chat" }), { key: "ArrowLeft" });
+    expect(onTabChange).toHaveBeenLastCalledWith("photos");
+
+    rerender(<ChatWorkspace conversations={[{ id: "c1", title: "Chat" }]} selectedId="c1" messages={[]} onSend={vi.fn()}
+      tab="photos" onTabChange={onTabChange} tabContent={<p>file list</p>} />);
+    expect(screen.getByRole("tabpanel").textContent).toBe("file list");
+    // Hidden, not removed: typing that is not saved yet is still there when the person comes back.
+    expect(screen.queryByRole("textbox", { name: "composer.label" })).toBeNull();
+    expect(document.querySelector(".bc-chat-tabbody")?.hasAttribute("hidden")).toBe(true);
   });
 });

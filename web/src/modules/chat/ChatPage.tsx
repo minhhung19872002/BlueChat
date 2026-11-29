@@ -7,7 +7,7 @@ import { nextDraftRevision } from "../../api/draftRevision";
 import { ConversationType, Importance, MessageKind, type Draft, type ChatMessage, type SystemEvent, type UserEvent } from "../../api/types";
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
-import { ChatWorkspace, type ChatMessageView, type ConversationSummary, type ListAction, type SectionAction } from "./ChatWorkspace";
+import { ChatWorkspace, type ChatTab, type ChatMessageView, type ConversationSummary, type ListAction, type SectionAction } from "./ChatWorkspace";
 import { useMessageThread } from "./useMessageThread";
 import { uploadFile } from "../../api/tus";
 import { MembersPanel, NewChatPanel } from "./ChatPeople";
@@ -31,8 +31,9 @@ export default function ChatPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [newChat, setNewChat] = useState(false);
   const [showMembers, setShowMembers] = useState(false);
-  const [showFiles, setShowFiles] = useState(false);
-  const [photosOnly, setPhotosOnly] = useState(false);
+  const [tab, setTab] = useState<ChatTab>("chat");
+  useEffect(() => setTab("chat"), [selectedId]);
+  const photosOnly = tab === "photos";
   const [upload, setUpload] = useState<{ sent: number; total: number } | null>(null);
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [showSaved, setShowSaved] = useState(false);
@@ -50,7 +51,7 @@ export default function ChatPage() {
   const sharedFiles = useQuery({
     queryKey: ["chat", selectedId ?? "none", "files", photosOnly],
     queryFn: () => api.chatFiles(selectedId!, photosOnly),
-    enabled: selectedId !== null && showFiles,
+    enabled: selectedId !== null && tab !== "chat",
   });
   const scheduled = useQuery({ queryKey: ["chat", selectedId ?? "none", "scheduled"], queryFn: () => api.scheduled(selectedId!), enabled: selectedId !== null });
   const receipts = useQuery({ queryKey: ["chat", selectedId ?? "none", "receipts"], queryFn: () => api.receipts(selectedId!), enabled: selectedId !== null });
@@ -152,7 +153,6 @@ export default function ChatPage() {
   useEffect(() => {
     setReplyingTo(null);
     setShowMembers(false);
-    setShowFiles(false);
     setAnchor(null);
     setFocusId(null);
     setSearchQuery(null);
@@ -418,10 +418,11 @@ export default function ChatPage() {
     sections={sections.data ?? []} onSectionAction={sectionAction}
     onNewChat={() => setNewChat((open) => !open)}
     listPanel={newChat ? <NewChatPanel search={api.people} onCreate={createChat} onClose={() => setNewChat(false)} /> : null}
-    onShowMembers={() => { setShowFiles(false); setShowMembers((open) => !open); }}
-    onShowFiles={() => { setShowMembers(false); setShowFiles((open) => !open); }}
-    threadPanel={showFiles ? <FilesPanel photosOnly={photosOnly} onPhotosOnly={setPhotosOnly} onClose={() => setShowFiles(false)} loading={sharedFiles.isLoading}
-      files={(sharedFiles.data ?? []).map((file) => ({ ...file, author: person(file.sentBy), when: formatWhen(file.sentAt) }))} /> : membersPanel}
+    onShowMembers={() => setShowMembers((open) => !open)}
+    tab={tab} onTabChange={setTab}
+    tabContent={<FilesPanel photos={photosOnly} loading={sharedFiles.isLoading}
+      files={(sharedFiles.data ?? []).map((file) => ({ ...file, author: person(file.sentBy), when: formatWhen(file.sentAt) }))} />}
+    threadPanel={membersPanel}
     loading={self.isLoading || chats.isLoading || thread.loading} />;
 }
 
