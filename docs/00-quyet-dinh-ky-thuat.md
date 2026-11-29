@@ -587,7 +587,7 @@ Chủ sản phẩm (2026-11-29) cho bắt đầu Phase 3 trước khi tích hợ
 - Chưa có trong lát này: bài đăng trong kênh (lát 2, dùng `chat.conversations` kiểu `ChannelThread` qua `IMessageStore`),
   kênh riêng tư/chia sẻ, mẫu nhóm, mã tham gia, yêu cầu tham gia, lưu trữ/xoá nhóm, nhãn, giao diện web.
 
-## D19. Bài đăng trong kênh — thiết kế (Phase 3, lát 2, 2026-11-29, **chưa làm**)
+## D19. Bài đăng trong kênh (Phase 3, lát 2, 2026-11-29) — **máy chủ xong, web chưa làm**
 
 Theo mô hình dữ liệu của đặc tả (mục 5): mỗi bài đăng là một `chat.conversations` kiểu `ChannelThread` có `team_id`,
 `channel_id`, `root_message_id`; tin số 1 là bài, các tin sau là trả lời. Mọi tin vẫn đi qua `IMessageStore` (sequence,
@@ -606,6 +606,8 @@ idempotent, sửa/xoá/cảm xúc, lịch sử phiên bản), không viết đư
   tác gọi `IMessageStore` sau khi kiểm thành viên nhóm và tạo dòng thành viên lười.
 - **Realtime**: `IMessageStore` vẫn báo cho thành viên của bài; thêm sự kiện gọn `channel.activity` (`teamId`,
   `channelId`, `conversationId`, `sequence`) tới mọi thành viên nhóm (`PublishManyAsync`), không mang thân tin (BUG-056).
+- **Đã làm (máy chủ)**: chốt chặn `ChannelThreadGuard` cho mọi request chat và tệp có `ConversationId`; danh sách chat loại bài kênh; bài, trả lời, sửa, xoá/khôi phục, cảm xúc; đăng lặp cùng `clientMessageId` trả bài cũ; bài bị từ chối không để lại bài rỗng; rời/bị xoá khỏi nhóm đóng các dòng thành viên bài, vào lại thì mở lại. Phép thử quét mọi route chat có `{conversationId}` với mã bài kênh (đã bắt được tab Tệp chưa được chặn).
+- **Giới hạn hiện tại**: bài chưa có tệp đính kèm; nhắc tên chỉ ghi người đã có dòng thành viên trong bài; tải tệp lên (tus) với mã bài kênh vẫn nhận nhưng không gắn được vào đâu và bị dọn như tệp mồ côi.
 - **Chưa đối chiếu** với Teams: bố cục bài đăng mới nhất (tiêu đề, "trả lời" mở luồng, sắp theo hoạt động mới), bố cục
   luồng (T-078), thông báo kênh (T-079), điều tiết (T-081). Đọc tài liệu Microsoft hiện hành trước khi làm từng mục.
 

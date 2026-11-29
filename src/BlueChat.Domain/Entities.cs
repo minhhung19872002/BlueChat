@@ -154,6 +154,13 @@ public sealed class Conversation : Entity
     public long NextChangeSequence { get; set; } = 1;
 
     public DateTimeOffset? LastMessageAt { get; set; }
+
+    /// <summary>Team of a channel post (<see cref="ConversationType.ChannelThread"/>); null for all other types.</summary>
+    public Guid? TeamId { get; set; }
+
+    /// <summary>Channel of a channel post; null for all other types. Message 1 of the post is the post itself, the rest
+    /// are replies (docs/00 D19).</summary>
+    public Guid? ChannelId { get; set; }
 }
 
 /// <summary>chat.conversation_members. A member that left remains for history and audit but cannot read or send.</summary>

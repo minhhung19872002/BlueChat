@@ -1,0 +1,170 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using BlueChat.TestSupport;
+
+namespace BlueChat.IntegrationTests;
+
+/// <summary>Posts and replies in standard channels (docs/00 D19, T-077): rights come from the team, never from chat routes.</summary>
+[Collection(StackCollection.Name)]
+public sealed class ChannelPostsTests(StackFixture stack)
+{
+    [Fact]
+    public async Task Team_members_post_reply_edit_and_react_and_the_newest_activity_comes_first()
+    {
+        var (ann, ben, _, team, channel) = await TeamAsync();
+        var first = await PostAsync(ann, team, channel, "Kế hoạch tuần", "Mở đầu");
+        var second = await PostAsync(ben, team, channel, null, "Câu hỏi khác");
+        first.GetProperty("subject").GetString().Should().Be("Kế hoạch tuần");
+        first.GetProperty("post").GetProperty("bodyText").GetString().Should().Be("Mở đầu");
+
+        var postId = first.GetProperty("postId").GetGuid();
+        var reply = await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"{Base(team, channel)}/posts/{postId}/replies",
+            new { clientMessageId = Guid.CreateVersion7(), text = "Đồng ý" }));
+        await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"{Base(team, channel)}/posts/{postId}/replies",
+            new { clientMessageId = Guid.CreateVersion7(), text = "Cảm ơn" }));
+
+        // The post with new replies moves to the top and shows its newest replies.
+        var posts = await StackFixture.DataAsync(await ben.Client.GetAsync($"{Base(team, channel)}/posts"));
+        posts.EnumerateArray().Select(post => post.GetProperty("postId").GetGuid()).Should().Equal(postId, second.GetProperty("postId").GetGuid());
+        posts[0].GetProperty("replyCount").GetInt32().Should().Be(2);
+        posts[0].GetProperty("replies").EnumerateArray().Select(item => item.GetProperty("bodyText").GetString()).Should().Equal("Đồng ý", "Cảm ơn");
+
+        var replyId = reply.GetProperty("id").GetGuid();
+        await Expect(await ann.Client.PutAsJsonAsync($"{Base(team, channel)}/posts/{postId}/messages/{replyId}", new { text = "sửa" }),
+            HttpStatusCode.Forbidden, "message_not_own");
+        (await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync($"{Base(team, channel)}/posts/{postId}/messages/{replyId}", new { text = "Đồng ý cả hai" })))
+            .GetProperty("bodyText").GetString().Should().Be("Đồng ý cả hai");
+        (await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"{Base(team, channel)}/posts/{postId}/messages/{replyId}/reactions", new { emoji = "👍", present = true })))
+            .GetProperty("reactions").GetArrayLength().Should().Be(1);
+        await StackFixture.DataAsync(await ben.Client.DeleteAsync($"{Base(team, channel)}/posts/{postId}/messages/{replyId}"));
+
+        var thread = await StackFixture.DataAsync(await ann.Client.GetAsync($"{Base(team, channel)}/posts/{postId}"));
+        thread.GetProperty("replyCount").GetInt32().Should().Be(1);
+        var replies = thread.GetProperty("replies").EnumerateArray().ToList();
+        replies.Should().HaveCount(2);
+        replies[0].GetProperty("isDeleted").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Posts_are_only_reached_through_the_team_and_leaving_ends_access()
+    {
+        var (ann, ben, outsider, team, channel) = await TeamAsync();
+        var post = await PostAsync(ann, team, channel, null, "Chỉ cho nhóm");
+        var postId = post.GetProperty("postId").GetGuid();
+        await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"{Base(team, channel)}/posts/{postId}/replies", new { clientMessageId = Guid.CreateVersion7(), text = "ok" }));
+
+        // Chat routes never open a channel post, even for people with a member row in it.
+        (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/chats"))).EnumerateArray()
+            .Should().NotContain(chat => chat.GetProperty("id").GetGuid() == postId);
+        await Expect(await ben.Client.GetAsync($"/api/v1/chats/{postId}/messages"), HttpStatusCode.NotFound, "conversation_not_found");
+        await Expect(await ben.Client.PostAsJsonAsync($"/api/v1/chats/{postId}/messages", new { clientMessageId = Guid.CreateVersion7(), text = "lách" }),
+            HttpStatusCode.NotFound, "conversation_not_found");
+
+        await Expect(await outsider.Client.GetAsync($"{Base(team, channel)}/posts"), HttpStatusCode.NotFound, "team_not_found");
+        await Expect(await outsider.Client.GetAsync($"{Base(team, channel)}/posts/{postId}"), HttpStatusCode.NotFound, "team_not_found");
+
+        await StackFixture.DataAsync(await ann.Client.DeleteAsync($"/api/v1/teams/{team}/members/{ben.Id}"));
+        await Expect(await ben.Client.GetAsync($"{Base(team, channel)}/posts/{postId}"), HttpStatusCode.NotFound, "team_not_found");
+        await Expect(await ben.Client.PostAsJsonAsync($"{Base(team, channel)}/posts/{postId}/replies", new { clientMessageId = Guid.CreateVersion7(), text = "vẫn còn?" }),
+            HttpStatusCode.NotFound, "team_not_found");
+
+        // Added back, they read and write again.
+        await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{team}/members", new { userIds = new[] { ben.Id } }));
+        await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"{Base(team, channel)}/posts/{postId}/replies", new { clientMessageId = Guid.CreateVersion7(), text = "quay lại" }));
+
+        // A deleted channel takes its posts with it.
+        var other = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels", new { name = "Tạm" }))).GetProperty("id").GetGuid();
+        await PostAsync(ann, team, other, null, "sắp xoá");
+        await StackFixture.DataAsync(await ann.Client.DeleteAsync($"/api/v1/teams/{team}/channels/{other}"));
+        await Expect(await ann.Client.GetAsync($"{Base(team, other)}/posts"), HttpStatusCode.NotFound, "channel_not_found");
+    }
+
+    [Fact]
+    public async Task A_repeated_post_is_made_once_and_a_refused_one_leaves_nothing_behind()
+    {
+        var (ann, _, _, team, channel) = await TeamAsync();
+        var clientId = Guid.CreateVersion7();
+        var once = await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"{Base(team, channel)}/posts", new { clientMessageId = clientId, text = "một lần" }));
+        var again = await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"{Base(team, channel)}/posts", new { clientMessageId = clientId, text = "một lần" }));
+        again.GetProperty("postId").GetGuid().Should().Be(once.GetProperty("postId").GetGuid());
+
+        (await ann.Client.PostAsJsonAsync($"{Base(team, channel)}/posts", new { clientMessageId = Guid.CreateVersion7(), text = "   " }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await Expect(await ann.Client.PostAsJsonAsync($"{Base(team, channel)}/posts", new { clientMessageId = Guid.CreateVersion7(), subject = new string('s', 201), text = "x" }),
+            HttpStatusCode.BadRequest, null);
+        (await StackFixture.DataAsync(await ann.Client.GetAsync($"{Base(team, channel)}/posts"))).GetArrayLength().Should().Be(1);
+    }
+
+    /// <summary>Every chat route that names a conversation refuses a channel post, for every verb, even for someone with a
+    /// member row in it.</summary>
+    [Fact]
+    public async Task No_chat_route_opens_a_channel_post()
+    {
+        var (ann, ben, _, team, channel) = await TeamAsync();
+        var postId = (await PostAsync(ann, team, channel, null, "bài")).GetProperty("postId").GetGuid();
+        var messageId = (await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"{Base(team, channel)}/posts/{postId}/replies",
+            new { clientMessageId = Guid.CreateVersion7(), text = "trả lời" }))).GetProperty("id").GetGuid();
+        var routes = typeof(BlueChat.Api.Controllers.ChatsController).GetMethods()
+            .SelectMany(method => method.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute), false)
+                .Cast<Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute>())
+            .SelectMany(attribute => attribute.HttpMethods.Select(verb => (verb, template: attribute.Template ?? "")))
+            .Where(route => route.template.Contains("{conversationId", StringComparison.Ordinal)).ToList();
+        routes.Should().HaveCountGreaterThan(20);
+        var opened = new List<string>();
+        foreach (var (verb, template) in routes)
+        {
+            var path = "/api/v1/chats/" + System.Text.RegularExpressions.Regex.Replace(template, @"\{(\w+)(:[^}]*)?\}", match => match.Groups[1].Value switch
+            {
+                "conversationId" => postId.ToString(),
+                "messageId" => messageId.ToString(),
+                _ => Guid.NewGuid().ToString(),
+            });
+            using var request = new HttpRequestMessage(new HttpMethod(verb), path);
+            if (verb is "POST" or "PUT")
+            {
+                request.Content = JsonContent.Create(new { clientMessageId = Guid.CreateVersion7(), text = "x", emoji = "👍", present = true, sequence = 1 });
+            }
+
+            var response = await ben.Client.SendAsync(request);
+            if (response.IsSuccessStatusCode)
+            {
+                opened.Add($"{verb} {template}");
+            }
+        }
+
+        opened.Should().BeEmpty();
+    }
+
+    private sealed record Person(HttpClient Client, Guid Id);
+
+    private static string Base(Guid team, Guid channel) => $"/api/v1/teams/{team}/channels/{channel}";
+
+    private static async Task<JsonElement> PostAsync(Person person, Guid team, Guid channel, string? subject, string text) =>
+        await StackFixture.DataAsync(await person.Client.PostAsJsonAsync($"{Base(team, channel)}/posts",
+            new { clientMessageId = Guid.CreateVersion7(), subject, text }));
+
+    private async Task<(Person Ann, Person Ben, Person Outsider, Guid Team, Guid Channel)> TeamAsync()
+    {
+        var tenant = "post-" + Guid.NewGuid().ToString("N")[..10];
+        var people = new List<Person>();
+        foreach (var name in new[] { "Ann", "Ben", "Out" })
+        {
+            var client = stack.Client(stack.BlueId.Token(TestUser.New(tenant, name)));
+            people.Add(new Person(client, (await StackFixture.DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid()));
+        }
+
+        var team = await StackFixture.DataAsync(await people[0].Client.PostAsJsonAsync("/api/v1/teams",
+            new { name = "Nhóm bài", firstChannelName = "Chung", memberIds = new[] { people[1].Id } }));
+        return (people[0], people[1], people[2], team.GetProperty("id").GetGuid(), team.GetProperty("channels")[0].GetProperty("id").GetGuid());
+    }
+
+    private static async Task Expect(HttpResponseMessage response, HttpStatusCode status, string? code)
+    {
+        response.StatusCode.Should().Be(status);
+        if (code is not null)
+        {
+            (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be(code);
+        }
+    }
+}

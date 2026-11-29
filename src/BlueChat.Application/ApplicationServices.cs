@@ -14,10 +14,12 @@ public static class ApplicationServices
         {
             c.RegisterServicesFromAssembly(typeof(ApplicationServices).Assembly);
             c.AddOpenBehavior(typeof(ValidationBehavior<,>));
+            c.AddOpenBehavior(typeof(ChannelThreadGuard<,>));
         });
         services.AddValidatorsFromAssembly(typeof(ApplicationServices).Assembly, includeInternalTypes: true);
         services.AddScoped<ChatListEvents>();
         services.AddScoped<BlueChat.Application.Features.Teams.TeamAccess>();
+        services.AddScoped<BlueChat.Application.Features.Teams.ChannelPostAccess>();
         services.AddScoped<ReadReceipts>();
         return services;
     }

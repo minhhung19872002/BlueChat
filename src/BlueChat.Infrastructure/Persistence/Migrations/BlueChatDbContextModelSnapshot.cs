@@ -437,6 +437,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("avatar_key");
 
+                    b.Property<Guid?>("ChannelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("channel_id");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -477,6 +481,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("self_user_id");
 
+                    b.Property<Guid?>("TeamId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("team_id");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
@@ -513,6 +521,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_conversations_tenant_id_self_user_id")
                         .HasFilter("type = 'Self' AND deleted_at IS NULL");
+
+                    b.HasIndex("TenantId", "ChannelId", "LastMessageAt")
+                        .HasDatabaseName("ix_conversations_tenant_id_channel_id_last_message_at")
+                        .HasFilter("channel_id IS NOT NULL");
 
                     b.HasIndex("TenantId", "DirectUserOneId", "DirectUserTwoId")
                         .IsUnique()

@@ -85,6 +85,44 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         return ApiResponse.Ok<object>(new { deleted = true });
     }
 
+    [HttpGet("{teamId:guid}/channels/{channelId:guid}/posts")]
+    public async Task<ApiResponse<IReadOnlyList<ChannelPostDto>>> Posts(Guid teamId, Guid channelId, [FromQuery] DateTimeOffset? before,
+        [FromQuery] int limit = 20, CancellationToken ct = default) =>
+        ApiResponse.Ok(await mediator.Send(new GetChannelPosts(teamId, channelId, before, limit), ct));
+
+    [HttpPost("{teamId:guid}/channels/{channelId:guid}/posts")]
+    public async Task<ApiResponse<ChannelPostDto>> CreatePost(Guid teamId, Guid channelId, ChannelPostRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new CreateChannelPost(teamId, channelId, request.ClientMessageId, request.Subject, request.Text ?? "", request.Html), ct));
+
+    [HttpGet("{teamId:guid}/channels/{channelId:guid}/posts/{postId:guid}")]
+    public async Task<ApiResponse<ChannelPostDto>> Post(Guid teamId, Guid channelId, Guid postId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetChannelPost(teamId, channelId, postId), ct));
+
+    [HttpPost("{teamId:guid}/channels/{channelId:guid}/posts/{postId:guid}/replies")]
+    public async Task<ApiResponse<Application.Features.Chat.MessageDto>> Reply(Guid teamId, Guid channelId, Guid postId, ChannelReplyRequest request,
+        CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new ReplyToChannelPost(teamId, channelId, postId, request.ClientMessageId, request.Text ?? "", request.Html), ct));
+
+    [HttpPut("{teamId:guid}/channels/{channelId:guid}/posts/{postId:guid}/messages/{messageId:guid}")]
+    public async Task<ApiResponse<Application.Features.Chat.MessageDto>> EditPostMessage(Guid teamId, Guid channelId, Guid postId, Guid messageId,
+        ChannelEditRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new EditChannelMessage(teamId, channelId, postId, messageId, request.Text ?? "", request.Html), ct));
+
+    [HttpDelete("{teamId:guid}/channels/{channelId:guid}/posts/{postId:guid}/messages/{messageId:guid}")]
+    public async Task<ApiResponse<Application.Features.Chat.MessageDto>> DeletePostMessage(Guid teamId, Guid channelId, Guid postId, Guid messageId,
+        CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetChannelMessageDeleted(teamId, channelId, postId, messageId, true), ct));
+
+    [HttpPost("{teamId:guid}/channels/{channelId:guid}/posts/{postId:guid}/messages/{messageId:guid}/restore")]
+    public async Task<ApiResponse<Application.Features.Chat.MessageDto>> RestorePostMessage(Guid teamId, Guid channelId, Guid postId, Guid messageId,
+        CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetChannelMessageDeleted(teamId, channelId, postId, messageId, false), ct));
+
+    [HttpPut("{teamId:guid}/channels/{channelId:guid}/posts/{postId:guid}/messages/{messageId:guid}/reactions")]
+    public async Task<ApiResponse<Application.Features.Chat.MessageDto>> ReactPostMessage(Guid teamId, Guid channelId, Guid postId, Guid messageId,
+        ChannelReactionRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new ReactToChannelMessage(teamId, channelId, postId, messageId, request.Emoji ?? "", request.Present), ct));
+
     [HttpPost("{teamId:guid}/channels/{channelId:guid}/restore")]
     public async Task<ApiResponse<ChannelDto>> RestoreChannel(Guid teamId, Guid channelId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new RestoreChannel(teamId, channelId), ct));
@@ -101,3 +139,11 @@ public sealed record AddTeamMembersRequest(IReadOnlyList<Guid>? UserIds, TeamMem
 public sealed record TeamRoleRequest(TeamMemberRole Role);
 
 public sealed record ChannelRequest(string Name, string? Description);
+
+public sealed record ChannelPostRequest(Guid ClientMessageId, string? Subject, string? Text, string? Html);
+
+public sealed record ChannelReplyRequest(Guid ClientMessageId, string? Text, string? Html);
+
+public sealed record ChannelEditRequest(string? Text, string? Html);
+
+public sealed record ChannelReactionRequest(string? Emoji, bool Present);

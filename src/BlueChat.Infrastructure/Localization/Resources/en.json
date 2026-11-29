@@ -82,5 +82,7 @@
   "error.channel_name_invalid": "Channel names have up to 50 characters, no ~ # % & * { } + / \\ : < > ? | ' \" , or .., and cannot start with _ or . or end with .",
   "error.channel_name_taken": "A channel with this name exists, or was deleted less than 30 days ago.",
   "error.channel_not_found": "This channel is unavailable.",
-  "error.channel_general_fixed": "The team's first channel cannot be deleted."
+  "error.channel_general_fixed": "The team's first channel cannot be deleted.",
+  "error.post_not_found": "This post is unavailable.",
+  "error.post_subject_invalid": "A subject has up to 200 characters."
 }

@@ -243,6 +243,12 @@ public sealed class TeamAccess(BlueChatDbContext db, ICurrentUser currentUser, I
                orderby member.Role, user.DisplayName, user.Id
                select new TeamMemberDto(user.Id, user.DisplayName, user.Email, member.Role)).ToListAsync(ct);
 
+    /// <summary>Closes the person's member rows in the team's channel posts (docs/00 D19); the caller saves.</summary>
+    public Task CloseChannelPostsAsync(Guid teamId, Guid userId, DateTimeOffset now, CancellationToken ct) =>
+        db.ConversationMembers.Where(member => member.UserId == userId && member.LeftAt == null
+                && db.Conversations.Any(conversation => conversation.Id == member.ConversationId && conversation.TeamId == teamId))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(member => member.LeftAt, now), ct);
+
     /// <summary>Active people of the tenant among <paramref name="userIds"/>; any other id makes the request fail.</summary>
     public async Task RequireActiveUsersAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct)
     {
@@ -449,6 +455,7 @@ public sealed class RemoveTeamMemberHandler(BlueChatDbContext db, ICurrentUser c
         var target = await db.TeamMembers.FirstOrDefaultAsync(member => member.TeamId == request.TeamId && member.UserId == request.UserId, ct)
             ?? throw AppException.NotFound("team_member_not_found");
         target.DeletedAt = clock.GetUtcNow();
+        await access.CloseChannelPostsAsync(request.TeamId, request.UserId, target.DeletedAt.Value, ct);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         await access.PublishAsync(request.TeamId, [request.UserId], ct);
@@ -471,6 +478,7 @@ public sealed class LeaveTeamHandler(BlueChatDbContext db, ICurrentUser currentU
         }
 
         member.DeletedAt = clock.GetUtcNow();
+        await access.CloseChannelPostsAsync(request.TeamId, currentUser.UserId, member.DeletedAt.Value, ct);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         await access.PublishAsync(request.TeamId, [currentUser.UserId], ct);

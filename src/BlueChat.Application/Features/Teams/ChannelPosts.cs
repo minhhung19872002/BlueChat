@@ -1,0 +1,355 @@
+using System.Text.Json;
+using BlueChat.Application.Features.Chat;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Chat;
+using BlueChat.Infrastructure.Common;
+using BlueChat.Infrastructure.Identity;
+using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Realtime;
+using FluentValidation;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueChat.Application.Features.Teams;
+
+/// <summary>A post of a channel with its newest replies (docs/00 D19): message 1 of the post's conversation is the post.</summary>
+public sealed record ChannelPostDto(Guid PostId, string? Subject, MessageDto Post, int ReplyCount, DateTimeOffset LastActivityAt,
+    IReadOnlyList<MessageDto> Replies);
+
+public static class ChannelPostLimits
+{
+    public const int MaxSubject = 200;
+    public const int LatestReplies = 2;
+    public const int MaxPage = 50;
+    public const int MaxThreadReplies = 500;
+}
+
+/// <summary>Posts of a channel, most recently active first; <c>Before</c> pages back by last activity.</summary>
+public sealed record GetChannelPosts(Guid TeamId, Guid ChannelId, DateTimeOffset? Before, int Limit = 20) : IRequest<IReadOnlyList<ChannelPostDto>>;
+
+/// <summary>One post with all its replies, oldest first (up to <see cref="ChannelPostLimits.MaxThreadReplies"/>).</summary>
+public sealed record GetChannelPost(Guid TeamId, Guid ChannelId, Guid PostId) : IRequest<ChannelPostDto>;
+
+/// <summary>Starts a post. Repeating the same <c>ClientMessageId</c> returns the post already made.</summary>
+public sealed record CreateChannelPost(Guid TeamId, Guid ChannelId, Guid ClientMessageId, string? Subject, string Text, string? Html)
+    : IRequest<ChannelPostDto>;
+
+public sealed record ReplyToChannelPost(Guid TeamId, Guid ChannelId, Guid PostId, Guid ClientMessageId, string Text, string? Html)
+    : IRequest<MessageDto>;
+
+public sealed record EditChannelMessage(Guid TeamId, Guid ChannelId, Guid PostId, Guid MessageId, string Text, string? Html) : IRequest<MessageDto>;
+
+public sealed record SetChannelMessageDeleted(Guid TeamId, Guid ChannelId, Guid PostId, Guid MessageId, bool Deleted) : IRequest<MessageDto>;
+
+public sealed record ReactToChannelMessage(Guid TeamId, Guid ChannelId, Guid PostId, Guid MessageId, string Emoji, bool Present) : IRequest<MessageDto>;
+
+internal static class ChannelPostValidation
+{
+    public static void Ids<T>(AbstractValidator<T> validator, Func<T, Guid> team, Func<T, Guid> channel)
+    {
+        validator.RuleFor(request => team(request)).NotEmpty();
+        validator.RuleFor(request => channel(request)).NotEmpty();
+    }
+
+    /// <summary>The same body rules as a chat message: text up to 20 000 characters, never only spaces unless HTML is sent.</summary>
+    public static void Body<T>(AbstractValidator<T> validator, Func<T, string> text, Func<T, string?> html)
+    {
+        validator.RuleFor(request => text(request)).NotNull().MaximumLength(20_000).Must(value => !value.Contains('\0')).WithErrorCode("message_invalid");
+        validator.RuleFor(request => text(request)).Must(value => !string.IsNullOrWhiteSpace(value)).When(request => html(request) is null)
+            .WithErrorCode("message_invalid");
+        validator.RuleFor(request => html(request)).MaximumLength(MessageContent.MaxHtmlLength).WithErrorCode("message_invalid");
+    }
+}
+
+public sealed class GetChannelPostsValidator : AbstractValidator<GetChannelPosts>
+{
+    public GetChannelPostsValidator()
+    {
+        ChannelPostValidation.Ids(this, request => request.TeamId, request => request.ChannelId);
+        RuleFor(request => request.Limit).InclusiveBetween(1, ChannelPostLimits.MaxPage);
+    }
+}
+
+public sealed class GetChannelPostValidator : AbstractValidator<GetChannelPost>
+{
+    public GetChannelPostValidator()
+    {
+        ChannelPostValidation.Ids(this, request => request.TeamId, request => request.ChannelId);
+        RuleFor(request => request.PostId).NotEmpty();
+    }
+}
+
+public sealed class CreateChannelPostValidator : AbstractValidator<CreateChannelPost>
+{
+    public CreateChannelPostValidator()
+    {
+        ChannelPostValidation.Ids(this, request => request.TeamId, request => request.ChannelId);
+        RuleFor(request => request.ClientMessageId).NotEmpty();
+        RuleFor(request => request.Subject)
+            .Must(subject => subject is null || (subject.Trim().Length <= ChannelPostLimits.MaxSubject && !subject.Any(char.IsControl)))
+            .WithErrorCode("post_subject_invalid");
+        ChannelPostValidation.Body(this, request => request.Text, request => request.Html);
+    }
+}
+
+public sealed class ReplyToChannelPostValidator : AbstractValidator<ReplyToChannelPost>
+{
+    public ReplyToChannelPostValidator()
+    {
+        ChannelPostValidation.Ids(this, request => request.TeamId, request => request.ChannelId);
+        RuleFor(request => request.PostId).NotEmpty();
+        RuleFor(request => request.ClientMessageId).NotEmpty();
+        ChannelPostValidation.Body(this, request => request.Text, request => request.Html);
+    }
+}
+
+public sealed class EditChannelMessageValidator : AbstractValidator<EditChannelMessage>
+{
+    public EditChannelMessageValidator()
+    {
+        ChannelPostValidation.Ids(this, request => request.TeamId, request => request.ChannelId);
+        RuleFor(request => request.PostId).NotEmpty();
+        RuleFor(request => request.MessageId).NotEmpty();
+        ChannelPostValidation.Body(this, request => request.Text, request => request.Html);
+    }
+}
+
+public sealed class SetChannelMessageDeletedValidator : AbstractValidator<SetChannelMessageDeleted>
+{
+    public SetChannelMessageDeletedValidator()
+    {
+        ChannelPostValidation.Ids(this, request => request.TeamId, request => request.ChannelId);
+        RuleFor(request => request.PostId).NotEmpty();
+        RuleFor(request => request.MessageId).NotEmpty();
+    }
+}
+
+public sealed class ReactToChannelMessageValidator : AbstractValidator<ReactToChannelMessage>
+{
+    public ReactToChannelMessageValidator()
+    {
+        ChannelPostValidation.Ids(this, request => request.TeamId, request => request.ChannelId);
+        RuleFor(request => request.PostId).NotEmpty();
+        RuleFor(request => request.MessageId).NotEmpty();
+        RuleFor(request => request.Emoji).NotNull();
+    }
+}
+
+/// <summary>Who may read and write a channel's posts, the lazy member rows of posts, and the channel-wide notice.</summary>
+public sealed class ChannelPostAccess(BlueChatDbContext db, ICurrentUser currentUser, TeamAccess teams, IUserEventPublisher events, TimeProvider clock)
+{
+    /// <summary>Standard channels: every team member reads; members and owners write while the team is not archived.</summary>
+    public async Task<(Team Team, Channel Channel)> RequireChannelAsync(Guid teamId, Guid channelId, bool write, CancellationToken ct)
+    {
+        var (team, _) = await teams.RequireMemberAsync(teamId, ct);
+        var channel = await db.Channels.AsNoTracking().FirstOrDefaultAsync(item => item.Id == channelId && item.TeamId == teamId, ct)
+            ?? throw AppException.NotFound("channel_not_found");
+        if (write && team.ArchivedAt is not null)
+        {
+            throw AppException.BadRequest("team_archived");
+        }
+
+        return (team, channel);
+    }
+
+    public async Task<Conversation> RequirePostAsync(Guid teamId, Guid channelId, Guid postId, CancellationToken ct) =>
+        await db.Conversations.AsNoTracking().FirstOrDefaultAsync(conversation => conversation.Id == postId
+            && conversation.Type == ConversationType.ChannelThread && conversation.TeamId == teamId && conversation.ChannelId == channelId, ct)
+        ?? throw AppException.NotFound("post_not_found");
+
+    /// <summary>Gives the caller a member row in the post, so <see cref="IMessageStore"/> accepts their writes and keeps their
+    /// read position. A row left behind when they last left the team is opened again.</summary>
+    public async Task EnsureMemberAsync(Guid postId, CancellationToken ct)
+    {
+        var member = await db.ConversationMembers.FirstOrDefaultAsync(item => item.ConversationId == postId && item.UserId == currentUser.UserId, ct);
+        if (member is { LeftAt: null })
+        {
+            return;
+        }
+
+        if (member is not null)
+        {
+            member.LeftAt = null;
+            member.HistoryToSequence = null;
+        }
+        else
+        {
+            db.ConversationMembers.Add(new ConversationMember
+            {
+                ConversationId = postId, UserId = currentUser.UserId, Role = ConversationMemberRole.Member, JoinedAt = clock.GetUtcNow(),
+            });
+        }
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException exception) when (IdentityResolver.IsUniqueViolation(exception))
+        {
+            // The same person's other request added it first.
+            db.ChangeTracker.Clear();
+        }
+    }
+
+    /// <summary>A small notice to every team member that a channel changed; clients reload the channel (no message body,
+    /// BUG-056).</summary>
+    public async Task PublishAsync(Guid teamId, Guid channelId, Guid postId, CancellationToken ct)
+    {
+        var recipients = await db.TeamMembers.Where(member => member.TeamId == teamId).Select(member => member.UserId).ToListAsync(ct);
+        var payload = JsonSerializer.SerializeToElement(new { teamId, channelId, postId });
+        var now = clock.GetUtcNow();
+        await events.PublishManyAsync(recipients.Select(userId =>
+            new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, userId, "channel.activity", payload, now)).ToList(), ct);
+    }
+
+    public async Task<IReadOnlyList<ChannelPostDto>> ToDtosAsync(IReadOnlyList<Conversation> posts, int replies, CancellationToken ct)
+    {
+        var ids = posts.Select(post => post.Id).ToArray();
+        var roots = await db.Messages.AsNoTracking().Where(message => ids.Contains(message.ConversationId) && message.Sequence == 1).ToListAsync(ct);
+        var counts = await db.Messages.AsNoTracking().Where(message => ids.Contains(message.ConversationId) && message.Sequence > 1
+                && message.Kind == MessageKind.Text && message.DeletedAt == null)
+            .GroupBy(message => message.ConversationId).Select(group => new { group.Key, Count = group.Count() }).ToDictionaryAsync(item => item.Key, item => item.Count, ct);
+        var latest = new List<ChatMessage>();
+        foreach (var id in ids)
+        {
+            latest.AddRange((await db.Messages.AsNoTracking().Where(message => message.ConversationId == id && message.Sequence > 1)
+                .OrderByDescending(message => message.Sequence).Take(replies).ToListAsync(ct)).OrderBy(message => message.Sequence));
+        }
+
+        // Everyone in the team reads the whole post, so quotes are limited to the post itself.
+        var windows = ids.ToDictionary(id => id, _ => new MessageViews.ReadWindow(0, null));
+        var views = (await MessageViews.LoadAsync(db, [.. roots, .. latest], ct, windows)).ToDictionary(view => view.Id);
+        return posts.Where(post => roots.Any(root => root.ConversationId == post.Id)).Select(post =>
+        {
+            var root = roots.Single(message => message.ConversationId == post.Id);
+            return new ChannelPostDto(post.Id, post.Title, SendMessageHandler.ToDto(views[root.Id]), counts.GetValueOrDefault(post.Id),
+                post.LastMessageAt ?? root.CreatedAt,
+                latest.Where(message => message.ConversationId == post.Id).Select(message => SendMessageHandler.ToDto(views[message.Id])).ToList());
+        }).ToList();
+    }
+}
+
+public sealed class GetChannelPostsHandler(BlueChatDbContext db, ChannelPostAccess access) : IRequestHandler<GetChannelPosts, IReadOnlyList<ChannelPostDto>>
+{
+    public async Task<IReadOnlyList<ChannelPostDto>> Handle(GetChannelPosts request, CancellationToken ct)
+    {
+        await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: false, ct);
+        var posts = db.Conversations.AsNoTracking().Where(conversation => conversation.Type == ConversationType.ChannelThread
+            && conversation.TeamId == request.TeamId && conversation.ChannelId == request.ChannelId && conversation.NextSequence > 1);
+        if (request.Before is { } before)
+        {
+            posts = posts.Where(conversation => conversation.LastMessageAt < before);
+        }
+
+        var page = await posts.OrderByDescending(conversation => conversation.LastMessageAt).ThenByDescending(conversation => conversation.Id)
+            .Take(request.Limit).ToListAsync(ct);
+        return await access.ToDtosAsync(page, ChannelPostLimits.LatestReplies, ct);
+    }
+}
+
+public sealed class GetChannelPostHandler(ChannelPostAccess access) : IRequestHandler<GetChannelPost, ChannelPostDto>
+{
+    public async Task<ChannelPostDto> Handle(GetChannelPost request, CancellationToken ct)
+    {
+        await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: false, ct);
+        var post = await access.RequirePostAsync(request.TeamId, request.ChannelId, request.PostId, ct);
+        return (await access.ToDtosAsync([post], ChannelPostLimits.MaxThreadReplies, ct)).Single();
+    }
+}
+
+public sealed class CreateChannelPostHandler(BlueChatDbContext db, ICurrentUser currentUser, IMessageStore store, ChannelPostAccess access,
+    TimeProvider clock) : IRequestHandler<CreateChannelPost, ChannelPostDto>
+{
+    public async Task<ChannelPostDto> Handle(CreateChannelPost request, CancellationToken ct)
+    {
+        await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
+        // A repeated request (lost answer, retry) returns the post the first one made.
+        var earlier = await db.Messages.AsNoTracking().Where(message => message.SenderId == currentUser.UserId && message.ClientMessageId == request.ClientMessageId)
+            .Select(message => message.ConversationId).FirstOrDefaultAsync(ct);
+        if (earlier != Guid.Empty)
+        {
+            var existing = await db.Conversations.AsNoTracking().FirstOrDefaultAsync(conversation => conversation.Id == earlier
+                && conversation.Type == ConversationType.ChannelThread && conversation.ChannelId == request.ChannelId, ct)
+                ?? throw AppException.Conflict("client_message_reused");
+            return (await access.ToDtosAsync([existing], ChannelPostLimits.LatestReplies, ct)).Single();
+        }
+
+        var post = new Conversation
+        {
+            Type = ConversationType.ChannelThread, Title = string.IsNullOrWhiteSpace(request.Subject) ? null : request.Subject.Trim(),
+            TeamId = request.TeamId, ChannelId = request.ChannelId,
+        };
+        db.Conversations.Add(post);
+        db.ConversationMembers.Add(new ConversationMember { ConversationId = post.Id, UserId = currentUser.UserId, Role = ConversationMemberRole.Owner, JoinedAt = clock.GetUtcNow() });
+        await db.SaveChangesAsync(ct);
+        try
+        {
+            await store.StoreAsync(new StoreMessageRequest(post.Id, request.ClientMessageId, request.Text, MessageImportance.Normal, BodyHtml: request.Html), ct);
+        }
+        catch
+        {
+            // A post whose first message was refused (empty, too long…) must not stay behind as an empty post.
+            db.ChangeTracker.Clear();
+            await db.Conversations.Where(conversation => conversation.Id == post.Id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(conversation => conversation.DeletedAt, clock.GetUtcNow()), CancellationToken.None);
+            throw;
+        }
+
+        await access.PublishAsync(request.TeamId, request.ChannelId, post.Id, ct);
+        var saved = await db.Conversations.AsNoTracking().SingleAsync(conversation => conversation.Id == post.Id, ct);
+        return (await access.ToDtosAsync([saved], ChannelPostLimits.LatestReplies, ct)).Single();
+    }
+}
+
+public sealed class ReplyToChannelPostHandler(IMessageStore store, ChannelPostAccess access) : IRequestHandler<ReplyToChannelPost, MessageDto>
+{
+    public async Task<MessageDto> Handle(ReplyToChannelPost request, CancellationToken ct)
+    {
+        await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
+        await access.RequirePostAsync(request.TeamId, request.ChannelId, request.PostId, ct);
+        await access.EnsureMemberAsync(request.PostId, ct);
+        var stored = await store.StoreAsync(new StoreMessageRequest(request.PostId, request.ClientMessageId, request.Text, MessageImportance.Normal,
+            BodyHtml: request.Html), ct);
+        await access.PublishAsync(request.TeamId, request.ChannelId, request.PostId, ct);
+        return SendMessageHandler.ToDto(stored);
+    }
+}
+
+public sealed class EditChannelMessageHandler(IMessageStore store, ChannelPostAccess access) : IRequestHandler<EditChannelMessage, MessageDto>
+{
+    public async Task<MessageDto> Handle(EditChannelMessage request, CancellationToken ct)
+    {
+        await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
+        await access.RequirePostAsync(request.TeamId, request.ChannelId, request.PostId, ct);
+        await access.EnsureMemberAsync(request.PostId, ct);
+        var stored = await store.EditAsync(request.PostId, request.MessageId, request.Text, bodyHtml: request.Html, ct: ct);
+        await access.PublishAsync(request.TeamId, request.ChannelId, request.PostId, ct);
+        return SendMessageHandler.ToDto(stored);
+    }
+}
+
+public sealed class SetChannelMessageDeletedHandler(IMessageStore store, ChannelPostAccess access) : IRequestHandler<SetChannelMessageDeleted, MessageDto>
+{
+    public async Task<MessageDto> Handle(SetChannelMessageDeleted request, CancellationToken ct)
+    {
+        await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
+        await access.RequirePostAsync(request.TeamId, request.ChannelId, request.PostId, ct);
+        await access.EnsureMemberAsync(request.PostId, ct);
+        var stored = await store.SetDeletedAsync(request.PostId, request.MessageId, request.Deleted, ct);
+        await access.PublishAsync(request.TeamId, request.ChannelId, request.PostId, ct);
+        return SendMessageHandler.ToDto(stored);
+    }
+}
+
+public sealed class ReactToChannelMessageHandler(IMessageStore store, ChannelPostAccess access) : IRequestHandler<ReactToChannelMessage, MessageDto>
+{
+    public async Task<MessageDto> Handle(ReactToChannelMessage request, CancellationToken ct)
+    {
+        await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
+        await access.RequirePostAsync(request.TeamId, request.ChannelId, request.PostId, ct);
+        await access.EnsureMemberAsync(request.PostId, ct);
+        var stored = await store.SetReactionAsync(request.PostId, request.MessageId, request.Emoji, request.Present, ct);
+        await access.PublishAsync(request.TeamId, request.ChannelId, request.PostId, ct);
+        return SendMessageHandler.ToDto(stored);
+    }
+}

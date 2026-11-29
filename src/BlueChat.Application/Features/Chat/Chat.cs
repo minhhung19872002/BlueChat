@@ -161,6 +161,8 @@ public sealed class GetMyConversationsHandler(BlueChatDbContext db, ICurrentUser
             from member in db.ConversationMembers
             join conversation in db.Conversations on member.ConversationId equals conversation.Id
             where member.UserId == currentUser.UserId && (request.IncludeHidden || !member.Hidden)
+                // Channel posts live in their channel, not in the chat list (docs/00 D19).
+                && conversation.Type != ConversationType.ChannelThread
             // Counted up to a cap, so the list costs the same however many messages wait unread (shown as "99+").
             let unread = db.Messages.Where(message => message.ConversationId == conversation.Id
                 && message.Sequence > member.LastReadSequence

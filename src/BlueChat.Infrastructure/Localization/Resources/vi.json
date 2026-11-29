@@ -82,5 +82,7 @@
   "error.channel_name_invalid": "Tên kênh tối đa 50 ký tự, không có ~ # % & * { } + / \\ : < > ? | ' \" , hoặc .., không bắt đầu bằng _ hay . và không kết thúc bằng .",
   "error.channel_name_taken": "Đã có kênh tên này, hoặc kênh tên này mới bị xoá chưa đầy 30 ngày.",
   "error.channel_not_found": "Kênh này không còn.",
-  "error.channel_general_fixed": "Không xoá được kênh đầu tiên của nhóm."
+  "error.channel_general_fixed": "Không xoá được kênh đầu tiên của nhóm.",
+  "error.post_not_found": "Bài đăng này không còn.",
+  "error.post_subject_invalid": "Tiêu đề bài tối đa 200 ký tự."
 }
