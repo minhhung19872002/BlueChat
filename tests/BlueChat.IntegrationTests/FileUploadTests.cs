@@ -239,7 +239,7 @@ public sealed class FileUploadTests(StackFixture stack)
         return await client.SendAsync(request);
     }
 
-    private static async Task<Guid> UploadAsync(HttpClient client, Guid chat, string name, byte[] bytes)
+    internal static async Task<Guid> UploadAsync(HttpClient client, Guid chat, string name, byte[] bytes)
     {
         var id = await CreateAsync(client, chat, name, bytes.Length);
         (await PatchAsync(client, id, 0, bytes)).StatusCode.Should().Be(HttpStatusCode.NoContent);
