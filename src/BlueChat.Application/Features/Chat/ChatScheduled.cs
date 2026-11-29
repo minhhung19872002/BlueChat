@@ -98,6 +98,9 @@ public sealed class GetScheduledMessagesHandler(BlueChatDbContext db, ICurrentUs
 {
     public async Task<IReadOnlyList<ScheduledMessageDto>> Handle(GetScheduledMessages request, CancellationToken ct)
     {
+        // Only for people who can read the chat (also after leaving, to see what was not sent); others get 404 like every
+        // other endpoint of a chat they are not in.
+        await MessageAccess.RequireReaderAsync(db, currentUser, request.ConversationId, ct);
         var rows = await db.ScheduledMessages.AsNoTracking().Where(row => row.ConversationId == request.ConversationId
                 && row.SenderId == currentUser.UserId
                 && (row.Status == ScheduledMessageStatus.Pending || row.Status == ScheduledMessageStatus.Failed))
