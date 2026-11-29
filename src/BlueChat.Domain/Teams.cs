@@ -147,3 +147,17 @@ public sealed class TeamTagMember : Entity
 
     public Guid UserId { get; set; }
 }
+
+/// <summary>team.channel_notes: the shared page of a channel's Notes tab (T-084); <c>Version</c> grows with every save.</summary>
+public sealed class ChannelNote : Entity
+{
+    public Guid ChannelId { get; set; }
+
+    public Guid TeamId { get; set; }
+
+    public string Html { get; set; } = "";
+
+    public string Text { get; set; } = "";
+
+    public int Version { get; set; }
+}

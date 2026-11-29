@@ -627,6 +627,14 @@
     "replyInThread": "Reply in thread",
     "threadPlaceholder": "Write a message",
     "send": "Send",
-    "thread": "Thread"
+    "thread": "Thread",
+    "tabNotes": "Notes"
+  },
+  "notes": {
+    "edit": "Edit the note",
+    "editor": "Channel note",
+    "empty": "Nothing written yet.",
+    "reload": "Load the latest version",
+    "lastEdit": "Last saved by {name}, {time}"
   }
 }

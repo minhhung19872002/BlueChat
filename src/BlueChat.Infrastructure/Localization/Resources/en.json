@@ -115,5 +115,7 @@
   "error.tag_not_found": "This tag is unavailable.",
   "error.team_image_invalid": "The image must be a picture of up to 4 MB that you uploaded to this team.",
   "error.team_image_not_found": "This team has no image.",
-  "error.channel_layout_invalid": "Choose posts or threads."
+  "error.channel_layout_invalid": "Choose posts or threads.",
+  "error.note_invalid": "The note is too long.",
+  "error.note_changed": "Someone saved the note meanwhile; reload it and make your change again."
 }

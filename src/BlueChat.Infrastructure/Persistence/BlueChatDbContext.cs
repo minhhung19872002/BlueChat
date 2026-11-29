@@ -69,6 +69,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<TeamTag> TeamTags => Set<TeamTag>();
 
+    public DbSet<ChannelNote> ChannelNotes => Set<ChannelNote>();
+
     public DbSet<TeamTagMember> TeamTagMembers => Set<TeamTagMember>();
 
     /// <summary>chat.bc_fold: lower case without accents ("Đặng" → "dang"), immutable so it can back a trigram index.</summary>
@@ -240,6 +242,15 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             // One active membership per person and team is a database rule (lesson 1).
             e.HasIndex(x => new { x.TeamId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.UserId });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<ChannelNote>(e =>
+        {
+            e.ToTable("channel_notes", "team");
+            e.Property(x => x.Html).HasColumnType("text");
+            e.Property(x => x.Text).HasColumnType("text");
+            e.HasIndex(x => x.ChannelId).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

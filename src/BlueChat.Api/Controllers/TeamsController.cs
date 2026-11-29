@@ -184,6 +184,14 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         return ApiResponse.Ok<object>(new { deleted = true });
     }
 
+    [HttpGet("{teamId:guid}/channels/{channelId:guid}/note")]
+    public async Task<ApiResponse<ChannelNoteDto>> Note(Guid teamId, Guid channelId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetChannelNote(teamId, channelId), ct));
+
+    [HttpPut("{teamId:guid}/channels/{channelId:guid}/note")]
+    public async Task<ApiResponse<ChannelNoteDto>> SaveNote(Guid teamId, Guid channelId, ChannelNoteRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SaveChannelNote(teamId, channelId, request.Html ?? "", request.BaseVersion), ct));
+
     [HttpGet("{teamId:guid}/private-channels")]
     public async Task<ApiResponse<IReadOnlyList<PrivateChannelSummaryDto>>> PrivateChannelList(Guid teamId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetPrivateChannels(teamId), ct));
@@ -289,6 +297,8 @@ public sealed record ChannelRequest(string Name, string? Description, ChannelTyp
 public sealed record TeamCodeRequest(string? Code);
 
 public sealed record TeamImageRequest(Guid? FileId);
+
+public sealed record ChannelNoteRequest(string? Html, int BaseVersion);
 
 public sealed record ChannelRoleRequest(ChannelMemberRole Role);
 

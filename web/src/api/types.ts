@@ -378,3 +378,12 @@ export interface ChannelModeration {
   moderators: string[];
   youModerate: boolean;
 }
+
+/** A channel's shared note page; saves name the version they started from. */
+export interface ChannelNote {
+  html: string;
+  text: string;
+  version: number;
+  updatedBy: string | null;
+  updatedAt: string | null;
+}

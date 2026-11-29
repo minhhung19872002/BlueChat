@@ -115,5 +115,7 @@
   "error.tag_not_found": "Nhãn này không còn.",
   "error.team_image_invalid": "Ảnh phải là hình tối đa 4 MB do bạn tải lên trong nhóm này.",
   "error.team_image_not_found": "Nhóm này chưa có ảnh.",
-  "error.channel_layout_invalid": "Chọn bố cục bài đăng hoặc luồng."
+  "error.channel_layout_invalid": "Chọn bố cục bài đăng hoặc luồng.",
+  "error.note_invalid": "Ghi chú quá dài.",
+  "error.note_changed": "Có người vừa lưu ghi chú; hãy tải lại rồi sửa lại."
 }

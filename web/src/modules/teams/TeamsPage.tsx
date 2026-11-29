@@ -8,6 +8,7 @@ import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { ChannelPosts } from "./ChannelPosts";
 import { ChannelView } from "./ChannelView";
+import { ChannelNotePanel } from "./ChannelNotePanel";
 import { FilesPanel } from "../chat/FilesPanel";
 import { uploadFile } from "../../api/tus";
 import { ChannelMembersPanel, ChannelPanel, CreateTeamPanel, JoinTeamPanel, ModerationPanel, TagsSection, TeamManagePanel } from "./TeamPanels";
@@ -237,10 +238,19 @@ export default function TeamsPage() {
     await queryClient.invalidateQueries({ queryKey: postsKey });
   };
   const [showFiles, setShowFiles] = useState(false);
-  useEffect(() => setShowFiles(false), [selected?.channelId]);
+  const [showNotes, setShowNotes] = useState(false);
+  useEffect(() => { setShowFiles(false); setShowNotes(false); }, [selected?.channelId]);
+  const noteKey = ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "note"] as const;
+  const channelNote = useQuery({ queryKey: noteKey, queryFn: () => api.channelNote(selected!.teamId, selected!.channelId), enabled: selected !== null && showNotes });
   const channelFiles = useQuery({ queryKey: ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "files"],
     queryFn: () => api.channelFiles(selected!.teamId, selected!.channelId), enabled: selected !== null && showFiles });
-  const channelContent = selected && selectedTeam ? <ChannelView key={selected.channelId} onFilesShown={() => setShowFiles(true)}
+  const channelContent = selected && selectedTeam ? <ChannelView key={selected.channelId} onFilesShown={() => setShowFiles(true)} onNotesShown={() => setShowNotes(true)}
+    notes={<ChannelNotePanel note={channelNote.data} loading={channelNote.isLoading} canEdit={!selectedTeam.archived} nameOf={nameOf} formatTime={formatTime}
+      onReload={() => void channelNote.refetch()}
+      onSave={async (html, baseVersion) => {
+        await api.saveChannelNote(selected.teamId, selected.channelId, html, baseVersion);
+        await queryClient.invalidateQueries({ queryKey: noteKey });
+      }} />}
     files={<FilesPanel photos={false} loading={channelFiles.isLoading}
       files={(channelFiles.data ?? []).map((file) => ({ ...file, author: nameOf(file.sentBy), when: formatTime(file.sentAt) }))} />}
     posts={<ChannelPosts layout={selectedTeam.channels.find((channel) => channel.id === selected.channelId)?.layout === 1 ? "threads" : "posts"} loading={posts.isLoading} nameOf={nameOf} formatTime={formatTime}

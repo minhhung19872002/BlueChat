@@ -627,6 +627,14 @@
     "replyInThread": "Trả lời trong luồng",
     "threadPlaceholder": "Viết tin nhắn",
     "send": "Gửi",
-    "thread": "Luồng"
+    "thread": "Luồng",
+    "tabNotes": "Ghi chú"
+  },
+  "notes": {
+    "edit": "Sửa ghi chú",
+    "editor": "Ghi chú của kênh",
+    "empty": "Chưa có ghi chú.",
+    "reload": "Tải bản mới nhất",
+    "lastEdit": "Lưu lần cuối bởi {name}, {time}"
   }
 }

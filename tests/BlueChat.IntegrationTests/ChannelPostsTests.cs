@@ -270,6 +270,30 @@ public sealed class ChannelPostsTests(StackFixture stack)
         (await ann.Client.PutAsJsonAsync($"/api/v1/teams/{team}/channels/{id}", new { name = "Bàn", layout = 9 })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
+    [Fact]
+    public async Task The_channel_note_is_shared_sanitised_and_never_silently_overwritten()
+    {
+        var (ann, ben, outsider, team, channel) = await TeamAsync();
+        var url = $"{Base(team, channel)}/note";
+        (await StackFixture.DataAsync(await ben.Client.GetAsync(url))).GetProperty("version").GetInt32().Should().Be(0);
+
+        var first = await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync(url,
+            new { html = "<h2>Quy ước</h2><p>Họp <strong>thứ Hai</strong></p><script>alert(1)</script><img src=x onerror=alert(1)>", baseVersion = 0 }));
+        first.GetProperty("version").GetInt32().Should().Be(1);
+        var html = first.GetProperty("html").GetString()!;
+        html.Should().Contain("<strong>thứ Hai</strong>").And.NotContain("script").And.NotContain("onerror");
+
+        // Ben saves on top of version 1; Ann's later save from version 1 is refused instead of erasing Ben's change.
+        await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync(url, new { html = "<p>Ben sửa</p>", baseVersion = 1 }));
+        await Expect(await ann.Client.PutAsJsonAsync(url, new { html = "<p>Ann ghi đè</p>", baseVersion = 1 }), HttpStatusCode.Conflict, "note_changed");
+        (await StackFixture.DataAsync(await ann.Client.GetAsync(url))).GetProperty("text").GetString().Should().Be("Ben sửa");
+
+        await Expect(await outsider.Client.GetAsync(url), HttpStatusCode.NotFound, "team_not_found");
+        // Archived teams are read only.
+        await StackFixture.DataAsync(await ann.Client.PostAsync($"/api/v1/teams/{team}/archive", null));
+        await Expect(await ben.Client.PutAsJsonAsync(url, new { html = "<p>x</p>", baseVersion = 2 }), HttpStatusCode.BadRequest, "team_archived");
+    }
+
     private sealed record Person(HttpClient Client, Guid Id);
 
     private static string Base(Guid team, Guid channel) => $"/api/v1/teams/{team}/channels/{channel}";
