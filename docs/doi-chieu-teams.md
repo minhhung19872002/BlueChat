@@ -134,14 +134,14 @@ Cột "Hành vi" và "Nguồn" điền khi làm chức năng đó (không ghi th
 | T-035 | @kênh, @nhóm | 8.1 | | | Chưa làm | | |
 | T-036 | @nhãn (tag) | 8.1 | | | Chưa làm | | |
 | T-037 | Đã gửi / đã xem (theo người dùng và chính sách) | 8.1 | "Seen" khi người nhận đọc trong cửa sổ chat; nhóm: khi mọi người đã đọc, "Read by" khi ≤ 20 người; cần mọi người bật; mặc định bật; chính sách User controlled / On / Off for everyone | [support.microsoft.com](https://support.microsoft.com/en-us/teams/chat/use-read-receipts-for-messages-in-microsoft-teams), [learn.microsoft.com](https://learn.microsoft.com/microsoftteams/messaging-policies-in-teams), đọc 2026-11-29 | Đang làm — API + web: "Đã gửi"/"Đã xem" trên tin của mình, `read-by`, cài đặt cá nhân, chính sách, giới hạn 20 | Web chưa hiện danh sách "Đã đọc bởi"; biểu tượng của Teams không chép, BlueChat dùng chữ | `ChatReadReceiptsTests`, Vitest |
-| T-038 | Đang gõ | 8.1 | | | Chưa làm | | |
+| T-038 | Đang gõ | 8.1 | | | Đang làm — sự kiện `chat.typing` (tối đa 1 lần/2 giây khi gõ), web hiện "<tên> đang gõ…" 4 giây | Chưa đối chiếu cách Teams hiển thị | `ChatComposer.test.tsx` |
 | T-039 | Xem trước liên kết (chặn SSRF, tắt được theo chính sách) | 8.1 | Chính sách "URL previews", mặc định bật | [learn.microsoft.com, đọc 2026-11-29](https://learn.microsoft.com/en-us/microsoftteams/settings-policies-reference) | Đang làm — API + web: thẻ chữ (trang, tiêu đề, mô tả), chặn SSRF, cache 24 giờ, chính sách `allowUrlPreviews` | Chưa có ảnh (chờ kho S3, D11); chưa cho người gửi gỡ thẻ xem trước; chưa đối chiếu giao diện với Teams | `LinkPreview*Tests`, Vitest |
 | T-040 | Xem trước ảnh, video, PDF ngay trong chat | 8.1 | | | Chưa làm | | |
 | T-041 | Thăm dò trong chat (một/nhiều lựa chọn, ẩn danh, hạn chót, kết quả) | 8.1 | | | Chưa làm | | |
 | T-042 | Thẻ ứng dụng (lược đồ Adaptive Cards), nút hành động | 8.1 | | | Chưa làm | | |
 | T-043 | Tab trong chat: Tệp, Ảnh | 8.1 | | | Chưa làm | | |
-| T-044 | Tìm trong chat hiện tại (`Ctrl+F`), nhảy tới tin cũ | 8.1 | | | Chưa làm | | |
-| T-045 | Nhảy tới tin chưa đọc đầu tiên | 8.1 | | | Chưa làm | | |
+| T-044 | Tìm trong chat hiện tại (`Ctrl+F`), nhảy tới tin cũ | 8.1 | | | Đang làm — API tìm bỏ dấu có chỉ mục trigram; web Ctrl+F, nhảy tới và tô sáng | Chưa đối chiếu với Teams | `ChatPagingAndSearchTests`, Vitest |
+| T-045 | Nhảy tới tin chưa đọc đầu tiên | 8.1 | | | Đang làm — nút "Tới tin nhắn chưa đọc đầu tiên" khi tin đó chưa hiển thị | Chưa đối chiếu với Teams | Vitest `ChatWorkspace.test.tsx` |
 
 ### 8.2 Nhóm
 

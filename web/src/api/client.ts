@@ -73,7 +73,15 @@ export const api = {
   saveSettings: (s: UserSettings) => request<UserSettings>("PUT", "/api/v1/me/settings", s),
   conversations: () => request<Conversation[]>("GET", "/api/v1/chats"),
   selfConversation: () => request<Conversation>("POST", "/api/v1/chats/self"),
-  messages: (conversationId: string) => request<MessagePage>("GET", `/api/v1/chats/${conversationId}/messages`),
+  messages: (conversationId: string, page: { before?: number; after?: number; limit?: number } = {}) => {
+    const query = new URLSearchParams();
+    if (page.before !== undefined) query.set("beforeSequence", String(page.before));
+    if (page.after !== undefined) query.set("afterSequence", String(page.after));
+    if (page.limit !== undefined) query.set("limit", String(page.limit));
+    return request<MessagePage>("GET", `/api/v1/chats/${conversationId}/messages?${query}`);
+  },
+  search: (conversationId: string, q: string) =>
+    request<ChatMessage[]>("GET", `/api/v1/chats/${conversationId}/search?q=${encodeURIComponent(q)}`),
   scheduled: (conversationId: string) => request<ScheduledMessage[]>("GET", `/api/v1/chats/${conversationId}/scheduled`),
   schedule: (conversationId: string, text: string, sendAt: string, importance: number, replyToMessageId: string | null, html = "") =>
     request<ScheduledMessage>("POST", `/api/v1/chats/${conversationId}/scheduled`, { text, sendAt, importance, replyToMessageId, html: html || null }),

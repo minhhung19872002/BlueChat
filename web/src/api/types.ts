@@ -190,6 +190,8 @@ export interface MessagePage {
   hasMore: boolean;
   lastSequence: number;
   changeCursor: number;
+  /** Newest sequence the user may read in this chat. */
+  newestSequence: number;
 }
 
 export interface MessageChanges {

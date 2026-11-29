@@ -370,6 +370,20 @@ previewing in messages".
   đi qua kho của BlueChat: hiện thẳng ảnh của bên thứ ba sẽ lộ IP và thời điểm đọc của người xem.
 - Chính sách `allowUrlPreviews` (mặc định bật) áp cho **người xem**.
 
+## D12. Cửa sổ tin nhắn, đồng bộ phía client, tìm trong chat (Phase 2, 2026-11-29)
+
+- **Sửa lỗi**: web trước đây tải `afterSequence=0` tức 50 tin **cũ nhất**; chat dài hơn 50 tin không hiện tin mới. Nay
+  `GET /messages?beforeSequence=` phân trang lùi (giá trị rất lớn = trang mới nhất) và trả `newestSequence`.
+- Web giữ cửa sổ bằng `useInfiniteQuery` hai chiều: trang đầu là mới nhất, hoặc quanh một tin khi nhảy tới (kết quả tìm,
+  tin chưa đọc đầu tiên); "Xem tin cũ hơn"/"mới hơn"/"Về tin mới nhất".
+- Sự kiện realtime **không refetch** cửa sổ (trang mới nhất tải lại sẽ trượt và để hổng trước trang kế). Client gọi
+  `GET /changes?after=<con trỏ>` và trộn theo id, bản có `changeSequence` lớn hơn thắng (kể cả khi một tin đến hai lần
+  trong cùng lô); tin mới chỉ nối vào khi cửa sổ đang ở mới nhất. Bù cả khi tab hiện lại hoặc có mạng lại.
+- Vị trí đọc chỉ tiến khi tin mới nhất đang hiển thị.
+- **Tìm trong chat** (`GET /chats/{id}/search?q=`): 2–200 ký tự, chữ thường và bỏ dấu ở cả hai phía bằng hàm
+  `chat.bc_fold` (IMMUTABLE, bọc `unaccent` với từ điển chỉ định) có chỉ mục GIN trigram; ký tự `%`, `_` là chữ thường;
+  chỉ tin chữ chưa xoá trong cửa sổ đọc của người hỏi. Web: Ctrl/Cmd+F mở ô tìm, chọn kết quả để nhảy tới và tô sáng.
+
 ## D10. Việc nền: BackgroundService + `FOR UPDATE SKIP LOCKED` thay cho Hangfire — **cần chủ sản phẩm xác nhận**
 
 Spec §1 ghi Hangfire (PostgreSQL) cho việc nền. Nhắc tin khẩn (D7) và hẹn giờ gửi (D8) hiện chạy bằng `BackgroundService`
@@ -414,5 +428,5 @@ rồi sửa `src/BlueChat.Infrastructure/Identity/BlueId.cs` (tên claim, audien
 | Phase 1 — giao diện web (`web/`) | Khung React đã dựng: i18n, RTL, thiết lập giao diện, PWA shell và bản xem trước cục bộ; Vitest 76/76 và Playwright smoke xác nhận không có đường đăng nhập khi BlueID chưa cấu hình. Luồng đăng nhập thực vẫn chờ BlueID. |
 | Phase 1 — Docker Compose (`deploy/`, `scripts/`) | Đã dựng và kiểm qua stack cô lập: PostgreSQL, Valkey, Garage, test issuer, API, Gateway, web và Caddy đều healthy; `/config.json` và `/health/ready` trả 200, negotiate Gateway không token trả 401. Test issuer chỉ dành cho CI/E2E trước khi BlueID có. |
 | Phase 1 — nghiệm thu "đăng nhập được" | Chờ BlueID |
-| Phase 2 — chat | Đang làm: chat với chính mình, 1-1, nhóm; thêm người có chia sẻ lịch sử, xoá người theo chính sách, rời chat, đổi tên, tin hệ thống (D2); đồng bộ theo sequence, gửi lặp idempotent, đã đọc, đang gõ. Sửa/xoá/khôi phục, cảm xúc, đồng bộ theo số thay đổi (D3). Ghim, ẩn, tắt thông báo, đánh dấu chưa đọc, lọc (D4). Trả lời trích dẫn, chuyển tiếp, ghim tin, lưu tin (D5); đã gửi/đã xem (D6); nháp, quan trọng, khẩn (D7); hẹn giờ gửi (D8); thân tin giàu định dạng và nhắc tên (D9); xem trước liên kết (D11); nghiệm thu mất/trùng/thứ tự (P2-52). Phép thử tích hợp 102/102, Vitest 93/93, Playwright 3/3. **Chờ chủ sản phẩm**: thư viện S3 cho tệp đính kèm; xác nhận D10 |
+| Phase 2 — chat | Đang làm: chat với chính mình, 1-1, nhóm; thêm người có chia sẻ lịch sử, xoá người theo chính sách, rời chat, đổi tên, tin hệ thống (D2); đồng bộ theo sequence, gửi lặp idempotent, đã đọc, đang gõ. Sửa/xoá/khôi phục, cảm xúc, đồng bộ theo số thay đổi (D3). Ghim, ẩn, tắt thông báo, đánh dấu chưa đọc, lọc (D4). Trả lời trích dẫn, chuyển tiếp, ghim tin, lưu tin (D5); đã gửi/đã xem (D6); nháp, quan trọng, khẩn (D7); hẹn giờ gửi (D8); thân tin giàu định dạng và nhắc tên (D9); xem trước liên kết (D11); nghiệm thu mất/trùng/thứ tự (P2-52). Cửa sổ tin, đồng bộ client, tìm trong chat (D12). Phép thử tích hợp 104/104, Vitest 97/97, Playwright 3/3. **Chờ chủ sản phẩm**: thư viện S3 cho tệp đính kèm; xác nhận D10 |
 

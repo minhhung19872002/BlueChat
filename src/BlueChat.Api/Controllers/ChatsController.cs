@@ -84,8 +84,13 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
 
     [HttpGet("{conversationId:guid}/messages")]
     public async Task<ApiResponse<MessagePageDto>> Messages(Guid conversationId, [FromQuery] long afterSequence = 0,
-        [FromQuery] int limit = 50, CancellationToken ct = default) =>
-        ApiResponse.Ok(await mediator.Send(new GetMessages(conversationId, afterSequence, limit), ct));
+        [FromQuery] int limit = 50, [FromQuery] long? beforeSequence = null, CancellationToken ct = default) =>
+        ApiResponse.Ok(await mediator.Send(new GetMessages(conversationId, afterSequence, limit, beforeSequence), ct));
+
+    [HttpGet("{conversationId:guid}/search")]
+    public async Task<ApiResponse<IReadOnlyList<MessageDto>>> Search(Guid conversationId, [FromQuery] string q, [FromQuery] int limit = 20,
+        CancellationToken ct = default) =>
+        ApiResponse.Ok(await mediator.Send(new SearchMessages(conversationId, q, limit), ct));
 
     [HttpPost("{conversationId:guid}/messages")]
     public async Task<ApiResponse<MessageDto>> Send(Guid conversationId, SendChatMessageRequest request, CancellationToken ct) =>

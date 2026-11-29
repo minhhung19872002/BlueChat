@@ -66,5 +66,17 @@
 .bc-link-preview:hover strong { text-decoration: underline; }
 .bc-link-preview:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 2px; }
 .bc-link-preview-site { color: var(--bc-textMuted); font-size: 0.75rem; }
+.bc-chat-message-slot { display: grid; justify-items: start; }
+.bc-chat-message-slot:has(.is-own) { justify-items: end; }
+.bc-chat-message-slot:has(.bc-chat-notice) { justify-items: center; }
+.bc-chat-message-slot.is-focused > * { outline: 3px solid var(--bc-focus); outline-offset: 3px; border-radius: 1rem; }
+.bc-chat-jump { justify-self: center; border: 1px solid var(--bc-border); border-radius: 999px; background: var(--bc-surface); color: var(--bc-text); font: inherit; font-size: 0.85rem; padding: 0.3rem 0.9rem; cursor: pointer; margin: 0.5rem auto; display: block; }
+.bc-chat-thread-title { flex: 1; min-inline-size: 0; }
+.bc-chat-search-panel { padding: 0.6rem 1.75rem; background: var(--bc-surface); border-block-end: 1px solid var(--bc-border); display: grid; gap: 0.4rem; max-block-size: 40vh; overflow-y: auto; }
+.bc-chat-search-row { display: flex; gap: 0.4rem; }
+.bc-chat-search-row input { flex: 1; border: 1px solid var(--bc-border); border-radius: 0.5rem; padding: 0.4rem 0.6rem; background: var(--bc-bg); color: var(--bc-text); font: inherit; }
+.bc-chat-search-results { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
+.bc-chat-search-results button { inline-size: 100%; text-align: start; border: 0; border-radius: 0.4rem; background: transparent; color: var(--bc-text); font: inherit; padding: 0.35rem 0.5rem; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-chat-search-results button:hover, .bc-chat-search-results button:focus-visible { background: var(--bc-selected); color: var(--bc-onSelected); }
 .bc-chat-sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (max-width: 720px) { .bc-chat { grid-template-columns: minmax(0, 1fr); }.bc-chat-list { padding: 1rem; border: 0; }.bc-chat-thread { display: none; }.bc-chat-thread-open .bc-chat-list { display: none; }.bc-chat-thread-open .bc-chat-thread { display: flex; }.bc-chat-back { display: inline-grid; }.bc-chat-thread-header { padding: 0.75rem 1rem; }.bc-chat-thread-body { padding: 0.75rem 1rem; }.bc-chat-messages { margin-block-start: 1rem; } }

@@ -271,7 +271,17 @@
     "scheduledFor": "Gửi lúc {when}",
     "scheduledFailed": "Chưa gửi được",
     "cancelScheduled": "Huỷ",
-    "everyone": "Mọi người"
+    "everyone": "Mọi người",
+    "typingName": "{name} đang gõ…",
+    "loadOlder": "Xem tin nhắn cũ hơn",
+    "loadNewer": "Xem tin nhắn mới hơn",
+    "jumpLatest": "Về tin nhắn mới nhất",
+    "jumpUnread": "Tới tin nhắn chưa đọc đầu tiên",
+    "searchPlaceholder": "Tìm tin nhắn",
+    "searchNone": "Không tìm thấy tin nhắn nào.",
+    "searchClose": "Đóng tìm kiếm",
+    "searchHint": "Nhập ít nhất 2 ký tự.",
+    "searchInChat": "Tìm trong chat này"
   },
   "composer": {
     "label": "Soạn tin nhắn",

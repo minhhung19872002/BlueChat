@@ -1,4 +1,4 @@
-import { ArrowLeftOutlined, MessageOutlined, MutedOutlined, MoreOutlined, PushpinOutlined, SearchOutlined } from "@ant-design/icons";
+import { ArrowLeftOutlined, CloseOutlined, MessageOutlined, MutedOutlined, MoreOutlined, PushpinOutlined, SearchOutlined } from "@ant-design/icons";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChatComposer, type ComposedMessage } from "./ChatComposer";
@@ -58,6 +58,21 @@ interface ChatWorkspaceProps extends MessageActions {
   scheduled?: { id: string; text: string; when: string; failed: boolean }[];
   onSchedule?: (message: ComposedMessage, sendAt: Date) => void | Promise<void>;
   onCancelScheduled?: (id: string) => void | Promise<void>;
+  /** Paging of the thread window. */
+  hasOlder?: boolean;
+  hasNewer?: boolean;
+  onLoadOlder?: () => void;
+  onLoadNewer?: () => void;
+  /** Shown after jumping to an older message. */
+  onJumpLatest?: () => void;
+  /** Shown when the first unread message is not on screen. */
+  unreadJump?: () => void;
+  /** Message to scroll to and highlight. */
+  focusMessageId?: string | null;
+  /** Search in the selected chat; null when closed. */
+  search?: { query: string; results: { id: string; sequence: number; author: string; text: string; when: string }[]; loading: boolean } | null;
+  onSearchChange?: (query: string | null) => void;
+  onJumpTo?: (sequence: number, id: string) => void;
   /** An urgent message waiting to be read, shown above the thread. */
   urgentAlert?: { conversationId: string; text: string } | null;
   unavailable?: boolean;
@@ -68,7 +83,7 @@ interface ChatWorkspaceProps extends MessageActions {
 }
 
 /** Presentation and interaction only: callers supply conversations, messages and delivery. */
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, onToggleSaved, onUnsave, draft, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, urgentAlert, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, onToggleSaved, onUnsave, draft, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, urgentAlert, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const [listFilter, setListFilter] = useState<ListFilter>("all");
@@ -114,9 +129,33 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
     const body = threadBody.current;
     const changedConversation = previousSelection.current !== selectedId;
     previousSelection.current = selectedId;
-    if (body && (changedConversation || nearBottom.current)) body.scrollTop = body.scrollHeight;
+    if (body && !focusMessageId && (changedConversation || nearBottom.current)) body.scrollTop = body.scrollHeight;
     if (changedConversation) nearBottom.current = true;
-  }, [selectedId, messages]);
+  }, [selectedId, messages, focusMessageId]);
+
+  // A jumped-to message is brought into view and briefly highlighted.
+  useEffect(() => {
+    if (!focusMessageId) return;
+    const element = document.getElementById(`bc-msg-${focusMessageId}`);
+    if (!element) return;
+    element.scrollIntoView?.({ block: "center" });
+    element.classList.add("is-focused");
+    const timer = window.setTimeout(() => element.classList.remove("is-focused"), 2_000);
+    return () => window.clearTimeout(timer);
+  }, [focusMessageId, messages]);
+
+  // Ctrl/Cmd+F searches the open chat instead of the page.
+  useEffect(() => {
+    if (!onSearchChange || !selected) return;
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        onSearchChange(search?.query ?? "");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onSearchChange, search?.query, selected]);
 
   return (
     <div className={`bc-chat ${mobileThread && selected ? "bc-chat-thread-open" : ""}`}>
@@ -146,11 +185,31 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
       </aside>
       <section className="bc-chat-thread" aria-label={selected?.title ?? t("shell.content")}>
         {selected ? <>
-          <header className="bc-chat-thread-header"><button type="button" className="bc-chat-back" aria-label={t("chat.back")} onClick={() => setMobileThread(false)}><ArrowLeftOutlined aria-hidden="true" /></button><span className="bc-chat-avatar"><MessageOutlined aria-hidden="true" /></span><div><h2>{selected.title}</h2>{selected.subtitle && <p>{selected.subtitle}</p>}</div></header>
+          <header className="bc-chat-thread-header"><button type="button" className="bc-chat-back" aria-label={t("chat.back")} onClick={() => setMobileThread(false)}><ArrowLeftOutlined aria-hidden="true" /></button><span className="bc-chat-avatar"><MessageOutlined aria-hidden="true" /></span><div className="bc-chat-thread-title"><h2>{selected.title}</h2>{selected.subtitle && <p>{selected.subtitle}</p>}</div>
+            {onSearchChange && <button type="button" className="bc-chat-more" aria-label={t("chat.searchInChat")} aria-pressed={Boolean(search)} onClick={() => onSearchChange(search ? null : "")}><SearchOutlined aria-hidden="true" /></button>}</header>
+          {search && <div className="bc-chat-search-panel" role="search">
+            <div className="bc-chat-search-row">
+              <input autoFocus aria-label={t("chat.searchInChat")} placeholder={t("chat.searchPlaceholder")} value={search.query} onChange={(event) => onSearchChange?.(event.target.value)}
+                onKeyDown={(event) => { if (event.key === "Escape") onSearchChange?.(null); }} />
+              <button type="button" className="bc-chat-more" aria-label={t("chat.searchClose")} onClick={() => onSearchChange?.(null)}><CloseOutlined aria-hidden="true" /></button>
+            </div>
+            {search.query.trim().length < 2 ? <p className="bc-chat-status">{t("chat.searchHint")}</p>
+              : search.loading ? <p className="bc-chat-status">{t("app.loading")}</p>
+              : search.results.length === 0 ? <p className="bc-chat-status">{t("chat.searchNone")}</p>
+              : <ul className="bc-chat-search-results">{search.results.map((result) => <li key={result.id}>
+                <button type="button" onClick={() => onJumpTo?.(result.sequence, result.id)}><strong>{result.author}</strong> <span>{result.text}</span></button>
+              </li>)}</ul>}
+          </div>}
+          {unreadJump && <button type="button" className="bc-chat-jump" onClick={unreadJump}>{t("chat.jumpUnread")}</button>}
           {urgentAlert && <div className="bc-chat-urgent" role="alert"><span>{urgentAlert.text}</span><button type="button" className="bc-chat-action" onClick={() => onSelect?.(urgentAlert.conversationId)}>{t("chat.open")}</button></div>}
           {pinnedMessage && <div className="bc-chat-pinned" role="status"><PushpinOutlined aria-hidden="true" /><span><strong>{pinnedMessage.author}</strong> {pinnedMessage.text}</span>{onUnpin && !readOnly && <button type="button" className="bc-chat-action" onClick={() => void onUnpin()}>{t("chat.unpinMessage")}</button>}</div>}
           <div className="bc-chat-thread-body" ref={threadBody} onScroll={(event) => { const body = event.currentTarget; nearBottom.current = body.scrollHeight - body.scrollTop - body.clientHeight < 80; }} aria-live="polite">
-            {messages.length === 0 ? <div className="bc-chat-intro"><span className="bc-chat-intro-icon"><MessageOutlined aria-hidden="true" /></span><h3>{t("chat.startTitle")}</h3><p>{t("chat.startBody")}</p></div> : <div className="bc-chat-messages">{messages.map((message) => <ChatMessageItem key={message.id} message={message} actions={actions} />)}</div>}
+            {messages.length === 0 ? <div className="bc-chat-intro"><span className="bc-chat-intro-icon"><MessageOutlined aria-hidden="true" /></span><h3>{t("chat.startTitle")}</h3><p>{t("chat.startBody")}</p></div> : <div className="bc-chat-messages">
+              {hasOlder && onLoadOlder && <button type="button" className="bc-chat-jump" onClick={onLoadOlder}>{t("chat.loadOlder")}</button>}
+              {messages.map((message) => <div key={message.id} id={`bc-msg-${message.id}`} className="bc-chat-message-slot"><ChatMessageItem message={message} actions={actions} /></div>)}
+              {hasNewer && onLoadNewer && <button type="button" className="bc-chat-jump" onClick={onLoadNewer}>{t("chat.loadNewer")}</button>}
+              {onJumpLatest && <button type="button" className="bc-chat-jump" onClick={onJumpLatest}>{t("chat.jumpLatest")}</button>}
+            </div>}
           </div>
           {typingText && <p aria-live="polite">{typingText}</p>}
           {!readOnly && (scheduled?.length ?? 0) > 0 && <ul className="bc-chat-scheduled" aria-label={t("chat.scheduled")}>

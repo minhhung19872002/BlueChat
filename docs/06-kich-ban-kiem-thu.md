@@ -103,6 +103,10 @@ Luồng đăng nhập OIDC end-to-end với BlueID thật không thuộc các k�
 | P2-54 | URL cổng 8080, có user:pass, ftp, file | Từ chối | `LinkPreviewFetcherTests.Only_http…` | ✅ |
 | P2-55 | Trang og qua chuyển hướng; chuyển hướng tới 169.254.169.254 và 10.0.0.1 (cổng 80 được phép); JSON; trang 2 MB | Đọc đúng og; hai chuyển hướng bị chặn ở bước kiểm địa chỉ; JSON bỏ qua; trang lớn vẫn đọc được tiêu đề | `LinkPreviewFetcherTests.An_allowed_page…` | ✅ |
 | P2-56 | Hai người xem cùng tin có liên kết; tin không liên kết; người ngoài; chính sách tắt | Trang chỉ bị tải 1 lần; null; 404; null | `LinkPreviewApiTests` | ✅ |
+| P2-57 | 120 tin: trang mới nhất, lùi hai trang, trang quanh tin 35 rồi tiến | 71–120 còn nữa, `newestSequence` 120; 21–70; 1–20 hết; 26–35; 36–40 | `ChatPagingAndSearchTests.Paging…` | ✅ |
+| P2-58 | Tìm "dang", "ĐẶNG", "hop voi", "100%", "1_0", 1 ký tự, người ngoài | Khớp bỏ dấu/hoa thường, mới nhất trước, không có tin đã xoá; % là chữ; `_` không là ký tự đại diện; 400; 404 | `ChatPagingAndSearchTests.Search…` | ✅ |
+| P2-59 | Cửa sổ web: mới nhất → cũ hơn; trộn bản sửa (bản cũ hơn đến cùng lô) và tin mới; nhảy rồi tin mới không tạo hổng; bù hai trang thay đổi | Đúng thứ tự 1–100; bản mới nhất thắng; tin mới chờ "mới hơn"; con trỏ 7 → 8 → 9 | Vitest `useMessageThread.test.tsx` | ✅ |
+| P2-60 | Ctrl+F, chọn kết quả, Esc, tải cũ hơn, về mới nhất, tới tin chưa đọc | Gọi đúng | Vitest `ChatWorkspace.test.tsx` | ✅ |
 | P2-29 | Giao diện: trích dẫn, chuyển tiếp, ghim, lưu | Trả lời/ghim/lưu gọi đúng; menu chuyển tiếp không có chat hiện tại; thanh ghim và mục Đã lưu hiển thị, bỏ lưu đúng | Vitest `chatMessages.test.tsx` | ✅ |
 
 ## Phase 5 (thư viện media, làm trước Phase 1–4 theo đồng ý của chủ sản phẩm)

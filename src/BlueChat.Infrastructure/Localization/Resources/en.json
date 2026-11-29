@@ -35,6 +35,7 @@
   "error.pins_invalid": "The pinned chat order is not valid.",
   "error.mute_until_invalid": "Choose a time in the future to mute until.",
   "error.send_at_invalid": "Choose a time in the future to send the message.",
+  "error.search_invalid": "Type 2 to 200 characters to search.",
   "error.scheduled_message_not_found": "This scheduled message is unavailable.",
   "error.scheduled_message_not_pending": "This scheduled message was already sent or cancelled.",
   "error.rate_limited": "Too many requests. Try again in a moment.",

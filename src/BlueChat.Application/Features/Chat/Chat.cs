@@ -47,7 +47,10 @@ public sealed record MessageDto(
 
 /// <summary><c>ChangeCursor</c> is read before the page, so asking for changes after it never misses an edit made while
 /// the page was read.</summary>
-public sealed record MessagePageDto(IReadOnlyList<MessageDto> Messages, bool HasMore, long LastSequence, long ChangeCursor);
+/// <summary><c>HasMore</c>: more messages exist in the paging direction (newer after <c>AfterSequence</c>, older before
+/// <c>BeforeSequence</c>). <c>NewestSequence</c> is the newest sequence the caller may read, so a client that jumped to an
+/// old message knows whether newer pages exist.</summary>
+public sealed record MessagePageDto(IReadOnlyList<MessageDto> Messages, bool HasMore, long LastSequence, long ChangeCursor, long NewestSequence);
 
 /// <summary>The caller's chats: pinned ones first in their chosen order, then by latest message. Hidden chats are left
 /// out unless <c>IncludeHidden</c> is set (used to find and unhide them).</summary>
@@ -59,7 +62,9 @@ public sealed record GetOrCreateDirectConversation(Guid UserId) : IRequest<Conve
 
 public sealed record CreateGroupConversation(string Title, IReadOnlyList<Guid> ParticipantIds) : IRequest<ConversationDto>;
 
-public sealed record GetMessages(Guid ConversationId, long AfterSequence = 0, int Limit = 50) : IRequest<MessagePageDto>;
+/// <summary>Pages forward after <c>AfterSequence</c>, or, when <c>BeforeSequence</c> is given, backward from just before it
+/// (a very large value gives the newest page).</summary>
+public sealed record GetMessages(Guid ConversationId, long AfterSequence = 0, int Limit = 50, long? BeforeSequence = null) : IRequest<MessagePageDto>;
 
 public sealed record SendMessage(
     Guid ConversationId,
@@ -81,6 +86,7 @@ public sealed class GetMessagesValidator : AbstractValidator<GetMessages>
         RuleFor(request => request.ConversationId).NotEmpty();
         RuleFor(request => request.AfterSequence).GreaterThanOrEqualTo(0);
         RuleFor(request => request.Limit).InclusiveBetween(1, 100);
+        RuleFor(request => request.BeforeSequence).GreaterThan(0).When(request => request.BeforeSequence is not null);
     }
 }
 
@@ -347,13 +353,27 @@ public sealed class GetMessagesHandler(BlueChatDbContext db, ICurrentUser curren
             && item.UserId == currentUser.UserId, ct) ?? throw AppException.NotFound("conversation_not_found");
         var afterSequence = Math.Max(request.AfterSequence, Math.Max(0, member.HistoryFromSequence - 1));
         var lastVisible = member.HistoryToSequence ?? long.MaxValue;
-        var changeCursor = await ChangeCursorAsync(db, request.ConversationId, ct);
-        var rows = await db.Messages.AsNoTracking().Where(message => message.ConversationId == request.ConversationId
-                && message.Sequence > afterSequence && message.Sequence <= lastVisible)
-            .OrderBy(message => message.Sequence).Take(request.Limit + 1).ToListAsync(ct);
+        var newest = await db.Conversations.Where(conversation => conversation.Id == request.ConversationId)
+            .Select(conversation => new { Sequence = conversation.NextSequence - 1, Change = conversation.NextChangeSequence - 1 }).SingleAsync(ct);
+        var visible = db.Messages.AsNoTracking().Where(message => message.ConversationId == request.ConversationId
+            && message.Sequence > afterSequence && message.Sequence <= lastVisible);
+        List<ChatMessage> rows;
+        if (request.BeforeSequence is { } before)
+        {
+            rows = await visible.Where(message => message.Sequence < before).OrderByDescending(message => message.Sequence)
+                .Take(request.Limit + 1).ToListAsync(ct);
+            rows.Reverse();
+        }
+        else
+        {
+            rows = await visible.OrderBy(message => message.Sequence).Take(request.Limit + 1).ToListAsync(ct);
+        }
+
         var hasMore = rows.Count > request.Limit;
-        var messages = (await MessageViews.LoadAsync(db, rows.Take(request.Limit).ToList(), ct)).Select(SendMessageHandler.ToDto).ToList();
-        return new MessagePageDto(messages, hasMore, messages.LastOrDefault()?.Sequence ?? afterSequence, changeCursor);
+        var page = request.BeforeSequence is null ? rows.Take(request.Limit) : rows.Skip(rows.Count - Math.Min(rows.Count, request.Limit));
+        var messages = (await MessageViews.LoadAsync(db, page.ToList(), ct)).Select(SendMessageHandler.ToDto).ToList();
+        return new MessagePageDto(messages, hasMore, messages.LastOrDefault()?.Sequence ?? afterSequence, newest.Change,
+            Math.Min(newest.Sequence, lastVisible));
     }
 
     internal static Task<long> ChangeCursorAsync(BlueChatDbContext db, Guid conversationId, CancellationToken ct) =>

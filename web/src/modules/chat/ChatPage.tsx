@@ -3,21 +3,25 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { api } from "../../api/client";
-import { ConversationType, Importance, MessageKind, type Draft, type ChatMessage, type MessagePage, type SystemEvent, type UserEvent } from "../../api/types";
+import { ConversationType, Importance, MessageKind, type Draft, type ChatMessage, type SystemEvent, type UserEvent } from "../../api/types";
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { ChatWorkspace, type ChatMessageView, type ConversationSummary, type ListAction } from "./ChatWorkspace";
+import { useMessageThread } from "./useMessageThread";
 
 const chatsKey = ["chats"] as const;
 const LINK = /https?:\/\//i;
-const messageKey = (conversationId: string) => ["chat", conversationId, "messages"] as const;
 
 export default function ChatPage() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const currentUserId = useSession((state) => state.me?.userId);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [typingConversationId, setTypingConversationId] = useState<string | null>(null);
+  const [typing, setTyping] = useState<{ conversationId: string; userId: string } | null>(null);
+  const [anchor, setAnchor] = useState<number | null>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState<string | null>(null);
+  const [searchTerm, setSearchTerm] = useState("");
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [showSaved, setShowSaved] = useState(false);
   const [urgentAlert, setUrgentAlert] = useState<{ conversationId: string; text: string } | null>(null);
@@ -30,7 +34,12 @@ export default function ChatPage() {
   const receipts = useQuery({ queryKey: ["chat", selectedId ?? "none", "receipts"], queryFn: () => api.receipts(selectedId!), enabled: selectedId !== null });
   const pinned = useQuery({ queryKey: ["chat", selectedId ?? "none", "pinned"], queryFn: () => api.pinnedMessage(selectedId!), enabled: selectedId !== null });
   const saved = useQuery({ queryKey: ["chat", "saved"], queryFn: api.savedMessages, enabled: showSaved });
-  const messages = useQuery({ queryKey: messageKey(selectedId ?? "none"), queryFn: () => api.messages(selectedId!), enabled: selectedId !== null });
+  const thread = useMessageThread(selectedId, anchor);
+  const search = useQuery({
+    queryKey: ["chat", selectedId ?? "none", "search", searchTerm],
+    queryFn: () => api.search(selectedId!, searchTerm),
+    enabled: selectedId !== null && searchTerm.trim().length >= 2,
+  });
 
   const conversations = useMemo<ConversationSummary[]>(() => (chats.data ?? []).map((conversation) => ({
     id: conversation.id,
@@ -45,7 +54,7 @@ export default function ChatPage() {
   const names = useMemo(() => new Map((members.data ?? []).map((member) => [member.userId, member.displayName])), [members.data]);
   const seenUpTo = receipts.data?.available ? receipts.data.seenUpTo ?? 0 : null;
   // Previews load lazily per message that contains a web link; the server caches pages for a day.
-  const linked = useMemo(() => (messages.data?.messages ?? []).filter((message) => !message.isDeleted && LINK.test(message.bodyText)), [messages.data?.messages]);
+  const linked = useMemo(() => thread.messages.filter((message) => !message.isDeleted && LINK.test(message.bodyText)), [thread.messages]);
   const previews = useQueries({
     queries: linked.map((message) => ({
       queryKey: ["chat", message.conversationId, "preview", message.id, message.changeSequence],
@@ -56,10 +65,10 @@ export default function ChatPage() {
   });
   const previewById = new Map(linked.map((message, index) => [message.id, previews[index]?.data ?? null]));
   const previewKey = previews.map((preview) => preview.dataUpdatedAt).join(",");
-  const messageViews = useMemo<ChatMessageView[]>(() => (messages.data?.messages ?? [])
+  const messageViews = useMemo<ChatMessageView[]>(() => thread.messages
     .map((message) => ({ ...toMessageView(message, currentUserId, t, seenUpTo, names), preview: previewById.get(message.id) ?? undefined })),
   // previewKey stands for previewById, which is rebuilt on every render.
-  [currentUserId, messages.data?.messages, names, seenUpTo, t, previewKey]);
+  [currentUserId, thread.messages, names, seenUpTo, t, previewKey]);
 
   const conversationTitleRef = useRef<(id: string) => string>(() => "");
   const titles = useMemo(() => new Map(conversations.map((conversation) => [conversation.id, conversation.title])), [conversations]);
@@ -69,7 +78,23 @@ export default function ChatPage() {
     { id: "everyone", label: t("chat.everyone") },
     ...(members.data ?? []).filter((member) => member.userId !== currentUserId).map((member) => ({ id: member.userId, label: member.displayName })),
   ], [currentUserId, members.data, t]);
-  const replyMessage = messages.data?.messages.find((message) => message.id === replyingTo);
+  const replyMessage = thread.messages.find((message) => message.id === replyingTo);
+  const selectedChat = chats.data?.find((conversation) => conversation.id === selectedId);
+  const firstUnread = selectedChat && selectedChat.unreadCount > 0 ? selectedChat.lastReadSequence + 1 : null;
+  const searchResults = useMemo(() => (search.data ?? []).map((message) => ({
+    id: message.id, sequence: message.sequence, author: person(message.senderId), text: message.bodyText, when: message.sentAt,
+  })), [person, search.data]);
+  const jumpTo = useCallback((sequence: number, id: string | null) => {
+    const loaded = thread.messages.find((message) => message.sequence === sequence);
+    if (!loaded) setAnchor(sequence);
+    setFocusId(loaded?.id ?? id);
+  }, [thread.messages]);
+  // After jumping, focus the message once its page is in.
+  useEffect(() => {
+    if (anchor === null || focusId !== null) return;
+    const target = thread.messages.find((message) => message.sequence >= anchor);
+    if (target) setFocusId(target.id);
+  }, [anchor, focusId, thread.messages]);
   const pinnedView = pinned.data ? { author: person(pinned.data.message.senderId), text: pinned.data.message.isDeleted ? t("chat.deleted") : pinned.data.message.bodyText } : null;
   const savedViews = useMemo(() => showSaved ? (saved.data ?? []).map((item) => ({
     id: item.message.id,
@@ -80,7 +105,18 @@ export default function ChatPage() {
     deleted: item.message.isDeleted,
   })) : null, [person, saved.data, showSaved, t, titles]);
 
-  useEffect(() => setReplyingTo(null), [selectedId]);
+  useEffect(() => {
+    setReplyingTo(null);
+    setAnchor(null);
+    setFocusId(null);
+    setSearchQuery(null);
+    setSearchTerm("");
+  }, [selectedId]);
+  // Search as the user types, after a short pause.
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSearchTerm(searchQuery ?? ""), 300);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
   useEffect(() => setUrgentAlert((current) => current?.conversationId === selectedId ? null : current), [selectedId]);
   const draft = drafts.data?.find((item) => item.conversationId === selectedId) ?? null;
   const saveDraft = useCallback((text: string, importance: number, html: string) => {
@@ -106,29 +142,31 @@ export default function ChatPage() {
       if (event.type === "chat.pin.changed") void queryClient.invalidateQueries({ queryKey: ["chat", selectedId ?? "none", "pinned"] });
       if (event.type === "chat.message.created" || event.type === "chat.message.updated") {
         void queryClient.invalidateQueries({ queryKey: chatsKey });
-        if (selectedId) void queryClient.invalidateQueries({ queryKey: messageKey(selectedId) });
+        if (typingConversation(event.payload) === selectedId) void thread.catchUp().catch(() => undefined);
       }
-      if (event.type === "chat.typing" && event.userId !== currentUserId) {
+      if (event.type === "chat.typing") {
         const conversationId = typingConversation(event.payload);
-        if (!conversationId) return;
-        setTypingConversationId(conversationId);
+        const userId = typingUser(event.payload);
+        if (!conversationId || !userId || userId === currentUserId) return;
+        setTyping({ conversationId, userId });
         if (typingTimeout.current) window.clearTimeout(typingTimeout.current);
-        typingTimeout.current = window.setTimeout(() => setTypingConversationId((current) => current === conversationId ? null : current), 4_000);
+        typingTimeout.current = window.setTimeout(() => setTyping((current) => current?.conversationId === conversationId ? null : current), 4_000);
       }
     });
     return () => {
       unsubscribe();
       if (typingTimeout.current) window.clearTimeout(typingTimeout.current);
     };
-  }, [currentUserId, queryClient, selectedId]);
+  }, [currentUserId, queryClient, selectedId, thread.catchUp]);
 
+  // Reading position moves only when the newest messages are on screen.
+  const newestShown = thread.atNewest ? thread.messages.at(-1)?.sequence ?? 0 : 0;
   useEffect(() => {
-    const lastSequence = messages.data?.lastSequence;
-    if (!selectedId || !lastSequence) return;
-    void api.markConversationRead(selectedId, lastSequence)
+    if (!selectedId || !newestShown) return;
+    void api.markConversationRead(selectedId, newestShown)
       .then(() => queryClient.invalidateQueries({ queryKey: chatsKey }))
       .catch(() => undefined);
-  }, [messages.data?.lastSequence, queryClient, selectedId]);
+  }, [newestShown, queryClient, selectedId]);
 
   const send = useCallback(async ({ text, html, importance }: { text: string; html: string; importance: number }) => {
     if (!selectedId) return;
@@ -136,20 +174,14 @@ export default function ChatPage() {
       { ...(replyingTo ? { replyToMessageId: replyingTo } : {}), ...(importance ? { importance } : {}), ...(html ? { html } : {}) });
     queryClient.setQueryData<Draft[]>(["chat", "drafts"], (current) => current?.filter((item) => item.conversationId !== selectedId));
     setReplyingTo(null);
-    queryClient.setQueryData<MessagePage>(messageKey(selectedId), (current) => {
-      if (!current || current.messages.some((message) => message.id === sent.id)) return current;
-      return { ...current, messages: [...current.messages, sent], lastSequence: sent.sequence };
-    });
+    // Sending returns to the newest messages, where the sent one appears.
+    if (anchor !== null) setAnchor(null);
+    else thread.merge([sent]);
     await queryClient.invalidateQueries({ queryKey: chatsKey });
-  }, [queryClient, replyingTo, selectedId]);
+  }, [anchor, queryClient, replyingTo, selectedId, thread.merge]);
 
   /** Replaces the cached copy of a message with the server's answer, unless the cache already holds a newer change. */
-  const applyChange = useCallback((changed: ChatMessage) => {
-    queryClient.setQueryData<MessagePage>(messageKey(changed.conversationId), (current) => current && {
-      ...current,
-      messages: current.messages.map((message) => message.id === changed.id && message.changeSequence <= changed.changeSequence ? changed : message),
-    });
-  }, [queryClient]);
+  const applyChange = useCallback((changed: ChatMessage) => thread.merge([changed]), [thread.merge]);
   const edit = useCallback(async (id: string, text: string, html: string) => {
     if (selectedId) applyChange(await api.editMessage(selectedId, id, text, html));
   }, [applyChange, selectedId]);
@@ -212,8 +244,15 @@ export default function ChatPage() {
     pinnedMessage={pinnedView} replyingTo={replyMessage ? { author: person(replyMessage.senderId), text: replyMessage.bodyText } : null}
     onCancelReply={() => setReplyingTo(null)} draft={draft ? { html: draft.html ?? escapeDraft(draft.text), importance: draft.importance } : null} draftsReady={!drafts.isLoading} mentionItems={mentionItems} onDraftChange={saveDraft} urgentAlert={urgentAlert}
     scheduled={scheduledViews} onSchedule={schedule} onCancelScheduled={cancelScheduled}
-    saved={savedViews} onToggleSaved={() => setShowSaved((open) => !open)} onUnsave={unsave} attachmentsEnabled={false} typingText={typingConversationId === selectedId ? t("chat.typing") : undefined}
-    loading={self.isLoading || chats.isLoading || messages.isLoading} />;
+    saved={savedViews} onToggleSaved={() => setShowSaved((open) => !open)} onUnsave={unsave} attachmentsEnabled={false}
+    typingText={typing?.conversationId === selectedId ? t("chat.typingName", { name: person(typing.userId) }) : undefined}
+    hasOlder={thread.hasOlder} hasNewer={thread.hasNewer} onLoadOlder={thread.loadOlder} onLoadNewer={thread.loadNewer}
+    onJumpLatest={anchor !== null ? () => { setAnchor(null); setFocusId(null); } : undefined}
+    focusMessageId={focusId}
+    unreadJump={firstUnread !== null && !thread.messages.some((message) => message.sequence === firstUnread) ? () => jumpTo(firstUnread, null) : undefined}
+    search={searchQuery === null ? null : { query: searchQuery, results: searchResults, loading: search.isFetching }}
+    onSearchChange={setSearchQuery} onJumpTo={jumpTo}
+    loading={self.isLoading || chats.isLoading || thread.loading} />;
 }
 
 type Translate = TFunction;
@@ -263,6 +302,12 @@ function typingConversation(payload: unknown): string | null {
   if (typeof payload !== "object" || payload === null || !("conversationId" in payload)) return null;
   const { conversationId } = payload as { conversationId: unknown };
   return typeof conversationId === "string" ? conversationId : null;
+}
+
+function typingUser(payload: unknown): string | null {
+  if (typeof payload !== "object" || payload === null || !("userId" in payload)) return null;
+  const { userId } = payload as { userId: unknown };
+  return typeof userId === "string" ? userId : null;
 }
 
 function escapeDraft(text: string): string {

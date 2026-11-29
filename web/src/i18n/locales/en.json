@@ -271,7 +271,17 @@
     "scheduledFor": "Sends {when}",
     "scheduledFailed": "Not sent",
     "cancelScheduled": "Cancel",
-    "everyone": "Everyone"
+    "everyone": "Everyone",
+    "typingName": "{name} is typing…",
+    "loadOlder": "Show earlier messages",
+    "loadNewer": "Show newer messages",
+    "jumpLatest": "Back to the newest messages",
+    "jumpUnread": "Go to the first unread message",
+    "searchPlaceholder": "Search messages",
+    "searchNone": "No messages found.",
+    "searchClose": "Close search",
+    "searchHint": "Type at least 2 characters.",
+    "searchInChat": "Find in this chat"
   },
   "composer": {
     "label": "Compose message",

@@ -47,6 +47,9 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
+    /// <summary>chat.bc_fold: lower case without accents ("Đặng" → "dang"), immutable so it can back a trigram index.</summary>
+    public static string Fold(string value) => throw new NotSupportedException("Only for queries.");
+
     /// <summary>Read by the query filters at execution time (EF Core parameterises member access on the context).</summary>
     public Guid? CurrentTenantId => tenant.TenantId;
 
@@ -55,6 +58,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
         // Multilingual search (spec §0.2, §1): accent folding and trigram indexes.
         b.HasPostgresExtension("unaccent");
         b.HasPostgresExtension("pg_trgm");
+        b.HasDbFunction(typeof(BlueChatDbContext).GetMethod(nameof(Fold))!).HasName("bc_fold").HasSchema("chat");
 
         b.Entity<Tenant>(e =>
         {

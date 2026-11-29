@@ -48,4 +48,25 @@ describe("chat workspace", () => {
     expect(onListAction).toHaveBeenCalledWith("m", "unmute");
     expect(screen.queryByRole("menu")).toBeNull();
   });
+
+  it("searches with Ctrl+F, jumps to a result and pages the thread", () => {
+    const onSearchChange = vi.fn(); const onJumpTo = vi.fn(); const onLoadOlder = vi.fn(); const onJumpLatest = vi.fn(); const unreadJump = vi.fn();
+    const { rerender } = render(<ChatWorkspace conversations={[{ id: "c", title: "Chat" }]} selectedId="c" messages={[{ id: "m", author: "a", text: "x", files: [], own: false }]}
+      onSearchChange={onSearchChange} search={null} hasOlder onLoadOlder={onLoadOlder} onJumpLatest={onJumpLatest} unreadJump={unreadJump} />);
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    expect(onSearchChange).toHaveBeenCalledWith("");
+    fireEvent.click(screen.getByRole("button", { name: "chat.loadOlder" }));
+    expect(onLoadOlder).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "chat.jumpLatest" }));
+    expect(onJumpLatest).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "chat.jumpUnread" }));
+    expect(unreadJump).toHaveBeenCalled();
+
+    rerender(<ChatWorkspace conversations={[{ id: "c", title: "Chat" }]} selectedId="c" messages={[]} onSearchChange={onSearchChange} onJumpTo={onJumpTo}
+      search={{ query: "dang", loading: false, results: [{ id: "r", sequence: 7, author: "Ann", text: "Đặng", when: "" }] }} />);
+    fireEvent.click(screen.getByRole("button", { name: /Ann/ }));
+    expect(onJumpTo).toHaveBeenCalledWith(7, "r");
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "chat.searchInChat" }), { key: "Escape" });
+    expect(onSearchChange).toHaveBeenLastCalledWith(null);
+  });
 });
