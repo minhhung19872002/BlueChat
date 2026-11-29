@@ -149,8 +149,8 @@ export const api = {
     request<PrivateChannelMember[]>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/members/${userId}`, { role }),
   removeChannelMember: (teamId: string, channelId: string, userId: string) =>
     request<unknown>("DELETE", `/api/v1/teams/${teamId}/channels/${channelId}/members/${userId}`),
-  updateChannel: (teamId: string, channelId: string, name: string, description: string | null) =>
-    request<TeamChannel>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}`, { name, description }),
+  updateChannel: (teamId: string, channelId: string, name: string, description: string | null, layout: number | null = null) =>
+    request<TeamChannel>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}`, { name, description, layout }),
   deleteChannel: (teamId: string, channelId: string) => request<unknown>("DELETE", `/api/v1/teams/${teamId}/channels/${channelId}`),
   deletedChannels: (teamId: string) => request<DeletedChannel[]>("GET", `/api/v1/teams/${teamId}/channels/deleted`),
   restoreChannel: (teamId: string, channelId: string) => request<TeamChannel>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/restore`),

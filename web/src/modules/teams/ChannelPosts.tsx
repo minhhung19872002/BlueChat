@@ -45,6 +45,8 @@ interface ChannelPostsProps {
   onEdit?: (postId: string, messageId: string, text: string) => Promise<void>;
   onDelete?: (postId: string, messageId: string, deleted: boolean) => Promise<void>;
   onReact?: (postId: string, messageId: string, emoji: string, present: boolean) => Promise<void>;
+  /** "threads" (T-078): messages flow like a chat, newest at the bottom, and replies open in a side panel. */
+  layout?: "posts" | "threads";
 }
 
 /** The quick reaction offered under every message; the chat's full picker is reached from chats. */
@@ -103,9 +105,9 @@ function useSend(action: (text: string) => Promise<void>) {
   return { error, busy, send };
 }
 
-function ReplyBox({ postId, onReply }: { postId: string; onReply: (postId: string, text: string) => Promise<void> }) {
+function ReplyBox({ postId, onReply, startOpen = false }: { postId: string; onReply: (postId: string, text: string) => Promise<void>; startOpen?: boolean }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   const [text, setText] = useState("");
   const { error, busy, send } = useSend((value) => onReply(postId, value));
   if (!open) return <button type="button" className="bc-post-reply-link" onClick={() => setOpen(true)}>{t("posts.reply")}</button>;
@@ -118,7 +120,65 @@ function ReplyBox({ postId, onReply }: { postId: string; onReply: (postId: strin
 }
 
 /** A channel in the posts layout: start a post with an optional subject, read posts with their newest replies, reply. */
-export function ChannelPosts({ posts, loading, nameOf, formatTime, canPost, canReply = canPost, otherChannels = [], onUpload, onPost, onReply, onShowAllReplies, newestFirst, onOrderChange, currentUserId,
+export function ChannelPosts(props: ChannelPostsProps) {
+  return props.layout === "threads" ? <ChannelThreads {...props} /> : <ChannelPostList {...props} />;
+}
+
+/** The threads layout (T-078). Microsoft: "begin a new conversation by typing a message, then select Send"; "Reply in thread"
+ * opens "the threaded conversation in a side panel"
+ * (support.microsoft.com/en-us/teams/teams-channels/send-or-reply-to-a-channel-message-in-microsoft-teams, read 2026-11-29). */
+function ChannelThreads({ posts, loading, nameOf, formatTime, canPost, canReply = canPost, onUpload, onPost, onReply, onShowAllReplies, currentUserId,
+  onEdit, onDelete, onReact }: ChannelPostsProps) {
+  const { t } = useTranslation();
+  const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, nameOf, formatTime };
+  const [text, setText] = useState("");
+  const [files, setFiles] = useState<{ id: string; name: string }[]>([]);
+  const [open, setOpen] = useState<string | null>(null);
+  const { error, busy, send } = useSend((value) => onPost(null, value, null, [], files.map((file) => file.id)));
+  const thread = posts.find((item) => item.postId === open);
+  const ordered = [...posts].reverse();
+  return <div className="bc-threads">
+    <div className="bc-threads-main">
+      {loading ? <p className="bc-teams-status">{t("app.loading")}</p> : posts.length === 0 ? <div className="bc-teams-empty"><h3>{t("posts.emptyTitle")}</h3><p>{t("posts.emptyThreads")}</p></div>
+        : <ol className="bc-post-list">{ordered.map((item) => <li key={item.postId}>
+          <article className={`bc-post bc-thread-root${open === item.postId ? " is-open" : ""}`} aria-label={t("posts.untitled", { name: nameOf(item.post.senderId) })}>
+            <MessageBlock postId={item.postId} message={item.post} actions={actions} />
+            <button type="button" className="bc-post-reply-link" aria-expanded={open === item.postId}
+              onClick={() => { setOpen(item.postId); onShowAllReplies(item.postId); }}>
+              {item.replyCount > 0 ? t("posts.threadReplies", { count: item.replyCount }) : t("posts.replyInThread")}</button>
+          </article>
+        </li>)}</ol>}
+      {canPost && <form className="bc-thread-compose" aria-label={t("posts.new")} onSubmit={(event) => {
+        event.preventDefault();
+        void send(text.trim()).then((sent) => { if (sent) { setText(""); setFiles([]); } });
+      }}>
+        <textarea aria-label={t("posts.message")} placeholder={t("posts.threadPlaceholder")} value={text} onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) event.currentTarget.form?.requestSubmit(); }} />
+        {files.length > 0 && <ul className="bc-people-chips" aria-label={t("posts.files")}>{files.map((file) => <li key={file.id}>{file.name}</li>)}</ul>}
+        <div className="bc-post-new-actions">
+          {onUpload && <label className="bc-chat-action bc-post-attach"><PaperClipOutlined aria-hidden="true" />{t("posts.attach")}
+            <input type="file" multiple className="bc-teams-sr" onChange={(event) => {
+              const chosen = Array.from(event.target.files ?? []);
+              event.target.value = "";
+              void (async () => { for (const file of chosen) { const id = await onUpload(file); setFiles((current) => [...current, { id, name: file.name }]); } })();
+            }} /></label>}
+          <button type="submit" className="bc-people-primary" disabled={busy || (!text.trim() && files.length === 0)} aria-label={t("posts.send")}><SendOutlined aria-hidden="true" /></button>
+        </div>
+        {error && <p className="bc-composer-error" role="alert">{error}</p>}
+      </form>}
+    </div>
+    {thread && <aside className="bc-thread-panel" aria-label={t("posts.thread")}>
+      <header><h3>{t("posts.thread")}</h3><button type="button" className="bc-chat-more" aria-label={t("people.close")} onClick={() => setOpen(null)}><CloseOutlined aria-hidden="true" /></button></header>
+      <MessageBlock postId={thread.postId} message={thread.post} actions={actions} />
+      <ul className="bc-post-replies" aria-label={t("posts.replies")}>{thread.replies.map((reply) => <li key={reply.id}>
+        <MessageBlock postId={thread.postId} message={reply} actions={actions} />
+      </li>)}</ul>
+      {canReply && <ReplyBox key={thread.postId} postId={thread.postId} onReply={onReply} startOpen />}
+    </aside>}
+  </div>;
+}
+
+function ChannelPostList({ posts, loading, nameOf, formatTime, canPost, canReply = canPost, otherChannels = [], onUpload, onPost, onReply, onShowAllReplies, newestFirst, onOrderChange, currentUserId,
   onEdit, onDelete, onReact }: ChannelPostsProps) {
   const { t } = useTranslation();
   const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, nameOf, formatTime };

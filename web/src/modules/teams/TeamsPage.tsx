@@ -165,7 +165,7 @@ export default function TeamsPage() {
     const channel = find(teamId)?.channels.find((item) => item.id === channelId);
     if (channel) {
       panelView = <ChannelPanel key={`edit-${channelId}`} title={t("teams.editChannel", { name: channel.name })} initial={channel} onClose={() => setPanel(null)}
-        onSave={async (name, description) => { await api.updateChannel(teamId, channelId, name, description); await refresh(); setPanel(null); }} />;
+        onSave={async (name, description, _type, _members, layout) => { await api.updateChannel(teamId, channelId, name, description, layout); await refresh(); setPanel(null); }} />;
     }
   } else if (panel?.kind === "moderation") {
     const { teamId, channelId } = panel;
@@ -243,7 +243,7 @@ export default function TeamsPage() {
   const channelContent = selected && selectedTeam ? <ChannelView key={selected.channelId} onFilesShown={() => setShowFiles(true)}
     files={<FilesPanel photos={false} loading={channelFiles.isLoading}
       files={(channelFiles.data ?? []).map((file) => ({ ...file, author: nameOf(file.sentBy), when: formatTime(file.sentAt) }))} />}
-    posts={<ChannelPosts loading={posts.isLoading} nameOf={nameOf} formatTime={formatTime}
+    posts={<ChannelPosts layout={selectedTeam.channels.find((channel) => channel.id === selected.channelId)?.layout === 1 ? "threads" : "posts"} loading={posts.isLoading} nameOf={nameOf} formatTime={formatTime}
     posts={(posts.data ?? []).map((post) => fullPosts[post.postId] && fullPosts[post.postId]!.replyCount >= post.replyCount ? fullPosts[post.postId]! : post)}
     // Standard channels without moderation: "anyone can post, react, and reply" (moderation is T-081).
     canPost={!selectedTeam.archived && (!moderation.data?.enabled || moderation.data.youModerate

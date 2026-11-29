@@ -273,6 +273,8 @@ export interface TeamChannel {
   type: number;
   /** The user's role in a private channel (see ChannelRole); null for standard channels. */
   myChannelRole: number | null;
+  /** 0 posts, 1 threads. */
+  layout: number;
 }
 
 /** Channel type as the API numbers it. */

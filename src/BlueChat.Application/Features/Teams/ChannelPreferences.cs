@@ -37,7 +37,7 @@ public static class ChannelPreferences
         var preference = preferences.GetValueOrDefault(channel.Id);
         ChannelMemberRole? role = roles is not null && roles.TryGetValue(channel.Id, out var found) ? found : null;
         return new ChannelDto(channel.Id, channel.Name, channel.Description, channel.IsGeneral, channel.SortOrder,
-            !channel.IsGeneral && preference?.Hidden == true, preference?.PinnedOrder, channel.Type, role);
+            !channel.IsGeneral && preference?.Hidden == true, preference?.PinnedOrder, channel.Type, role, channel.Layout);
     }
 }
 

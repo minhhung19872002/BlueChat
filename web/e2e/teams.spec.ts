@@ -164,6 +164,25 @@ test("a post is cross-posted to another channel", async ({ page }, testInfo) => 
   await expect(page.getByText("Gửi cả hai kênh")).toBeVisible();
 });
 
+test("a channel in the threads layout sends like a chat and opens replies beside", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "the list and detail flow on phones is covered by the first test");
+  await page.goto("/preview.html");
+  await page.getByRole("link", { name: "Nhóm" }).click();
+  await page.getByRole("button", { name: "Ý tưởng" }).click();
+  await page.getByRole("button", { name: "Sửa kênh Ý tưởng" }).click();
+  await page.getByRole("radio", { name: /Luồng/ }).check();
+  await page.getByRole("button", { name: "Lưu" }).click();
+  await page.getByRole("textbox", { name: "Viết nội dung bài" }).fill("Ý tưởng mới đây");
+  await page.getByRole("textbox", { name: "Viết nội dung bài" }).press("Control+Enter");
+  await expect(page.getByRole("article").last()).toContainText("Ý tưởng mới đây");
+  await page.getByRole("button", { name: "Trả lời trong luồng" }).click();
+  const thread = page.getByRole("complementary", { name: "Luồng" });
+  await thread.getByRole("textbox", { name: "Viết trả lời" }).fill("Hay đấy");
+  await thread.getByRole("textbox", { name: "Viết trả lời" }).press("Control+Enter");
+  await expect(thread.getByRole("list", { name: "Trả lời" })).toContainText("Hay đấy");
+  await page.screenshot({ path: testInfo.outputPath("threads.png") });
+});
+
 test("a public team is found and joined", async ({ page }) => {
   await page.goto("/preview.html");
   await page.getByRole("link", { name: "Nhóm" }).click();

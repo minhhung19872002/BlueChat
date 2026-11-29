@@ -15,7 +15,7 @@ afterEach(cleanup);
 const team: Team = {
   id: "t1", name: "Project", description: null, visibility: TeamVisibility.Private, myRole: TeamRole.Owner,
   settings: { membersCanCreateUpdateChannels: true, membersCanDeleteRestoreChannels: true, membersCanCreatePrivateChannels: true, membersCanManageTags: true },
-  channels: [{ id: "c1", name: "General", description: null, isGeneral: true, sortOrder: 0, hidden: false, pinnedOrder: null, type: 0, myChannelRole: null }],
+  channels: [{ id: "c1", name: "General", description: null, isGeneral: true, sortOrder: 0, hidden: false, pinnedOrder: null, type: 0, myChannelRole: null, layout: 0 }],
   archived: false,
 };
 const members = [
@@ -117,7 +117,7 @@ describe("team panels", () => {
     fireEvent.click(screen.getByRole("radio", { name: /teams.privateChannel/ }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Lan" }));
     fireEvent.click(screen.getByRole("button", { name: "teams.save" }));
-    await waitFor(() => expect(onSave).toHaveBeenCalledWith("Secret", null, 1, ["u2"]));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith("Secret", null, 1, ["u2"], null));
     rerender(<ChannelPanel key="only" title="teams.newChannel" allowStandard={false} allowPrivate teamMembers={members} onSave={onSave} onClose={vi.fn()} />);
     expect(screen.queryByRole("radio", { name: /teams.standardChannel/ })).toBeNull();
   });
@@ -179,7 +179,7 @@ describe("team panels", () => {
     render(<ChannelPanel title="teams.newChannel" onSave={onSave} onClose={vi.fn()} />);
     fireEvent.change(screen.getByRole("textbox", { name: "teams.channelName" }), { target: { value: " Plans " } });
     fireEvent.click(screen.getByRole("button", { name: "teams.save" }));
-    await waitFor(() => expect(onSave).toHaveBeenCalledWith("Plans", null, 0, []));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith("Plans", null, 0, [], null));
   });
 
   it("lets owners change permissions, roles, members and restore channels; members only look and leave", async () => {

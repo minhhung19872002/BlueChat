@@ -115,8 +115,9 @@ export function JoinTeamPanel({ search, onJoin, onJoinWithCode, onClose }: {
 /** A channel's name and description: adding a new one (standard or private, with its first people) or changing one. */
 export function ChannelPanel({ title, initial, onSave, onClose, allowStandard = true, allowPrivate = false, teamMembers = [] }: {
   title: string;
-  initial?: { name: string; description: string | null };
-  onSave: (name: string, description: string | null, type: number, memberIds: string[]) => Promise<void>;
+  /** For changing a channel: its name, description and layout (0 posts, 1 threads). */
+  initial?: { name: string; description: string | null; layout?: number };
+  onSave: (name: string, description: string | null, type: number, memberIds: string[], layout: number | null) => Promise<void>;
   onClose: () => void;
   /** For a new channel: which kinds the user may create, and the team's people a private channel can start with. */
   allowStandard?: boolean;
@@ -128,11 +129,16 @@ export function ChannelPanel({ title, initial, onSave, onClose, allowStandard = 
   const [description, setDescription] = useState(initial?.description ?? "");
   const [type, setType] = useState<number>(allowStandard ? ChannelType.Standard : ChannelType.Private);
   const [chosen, setChosen] = useState<Set<string>>(() => new Set());
+  const [layout, setLayout] = useState<number>(initial?.layout ?? 0);
   const { error, busy, run } = useAction();
   return <Panel title={title} onClose={onClose}>
     <input aria-label={t("teams.channelName")} placeholder={t("teams.channelName")} value={name} maxLength={50} onChange={(event) => setName(event.target.value)} />
     <p className="bc-teams-status">{t("teams.channelNameRules")}</p>
     <textarea className="bc-team-textarea" aria-label={t("teams.description")} placeholder={t("teams.description")} value={description} maxLength={1024} onChange={(event) => setDescription(event.target.value)} />
+    {initial && <fieldset className="bc-team-choice"><legend>{t("teams.layout")}</legend>
+      <label><input type="radio" name="bc-channel-layout" checked={layout === 0} onChange={() => setLayout(0)} />{t("teams.layoutPosts")}<small>{t("teams.layoutPostsHint")}</small></label>
+      <label><input type="radio" name="bc-channel-layout" checked={layout === 1} onChange={() => setLayout(1)} />{t("teams.layoutThreads")}<small>{t("teams.layoutThreadsHint")}</small></label>
+    </fieldset>}
     {!initial && allowPrivate && <fieldset className="bc-team-choice"><legend>{t("teams.channelKind")}</legend>
       {allowStandard && <label><input type="radio" name="bc-channel-type" checked={type === ChannelType.Standard} onChange={() => setType(ChannelType.Standard)} />{t("teams.standardChannel")}<small>{t("teams.standardHint")}</small></label>}
       <label><input type="radio" name="bc-channel-type" checked={type === ChannelType.Private} onChange={() => setType(ChannelType.Private)} />{t("teams.privateChannel")}<small>{t("teams.privateChannelHint")}</small></label>
@@ -142,7 +148,7 @@ export function ChannelPanel({ title, initial, onSave, onClose, allowStandard = 
         onChange={(event) => setChosen((current) => { const next = new Set(current); if (event.target.checked) next.add(member.userId); else next.delete(member.userId); return next; })} />{member.displayName}</label>)}
     </fieldset>}
     {error && <p className="bc-composer-error" role="alert">{error}</p>}
-    <button type="button" className="bc-people-primary" disabled={busy || !name.trim()} onClick={() => void run(() => onSave(name.trim(), description.trim() || null, type, [...chosen]))}>{t("teams.save")}</button>
+    <button type="button" className="bc-people-primary" disabled={busy || !name.trim()} onClick={() => void run(() => onSave(name.trim(), description.trim() || null, type, [...chosen], initial ? layout : null))}>{t("teams.save")}</button>
   </Panel>;
 }
 

@@ -214,7 +214,7 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
 
     [HttpPut("{teamId:guid}/channels/{channelId:guid}")]
     public async Task<ApiResponse<ChannelDto>> UpdateChannel(Guid teamId, Guid channelId, ChannelRequest request, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new UpdateChannel(teamId, channelId, request.Name, request.Description), ct));
+        ApiResponse.Ok(await mediator.Send(new UpdateChannel(teamId, channelId, request.Name, request.Description, request.Layout), ct));
 
     [HttpDelete("{teamId:guid}/channels/{channelId:guid}")]
     public async Task<ApiResponse<object>> DeleteChannel(Guid teamId, Guid channelId, CancellationToken ct)
@@ -284,7 +284,7 @@ public sealed record AddTeamMembersRequest(IReadOnlyList<Guid>? UserIds, TeamMem
 
 public sealed record TeamRoleRequest(TeamMemberRole Role);
 
-public sealed record ChannelRequest(string Name, string? Description, ChannelType? Type = null, IReadOnlyList<Guid>? MemberIds = null);
+public sealed record ChannelRequest(string Name, string? Description, ChannelType? Type = null, IReadOnlyList<Guid>? MemberIds = null, ChannelLayout? Layout = null);
 
 public sealed record TeamCodeRequest(string? Code);
 

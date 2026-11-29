@@ -251,6 +251,25 @@ public sealed class ChannelPostsTests(StackFixture stack)
             .StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
+    [Fact]
+    public async Task A_channel_switches_to_the_threads_layout_and_back()
+    {
+        var (ann, ben, _, team, _) = await TeamAsync();
+        var created = await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels", new { name = "Bàn nhanh" }));
+        created.GetProperty("layout").GetInt32().Should().Be((int)BlueChat.Domain.ChannelLayout.Posts);
+        var id = created.GetProperty("id").GetGuid();
+        (await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/teams/{team}/channels/{id}",
+            new { name = "Bàn nhanh", layout = (int)BlueChat.Domain.ChannelLayout.Threads }))).GetProperty("layout").GetInt32().Should().Be((int)BlueChat.Domain.ChannelLayout.Threads);
+        var seen = (await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/teams/{team}"))).GetProperty("channels").EnumerateArray()
+            .Single(channel => channel.GetProperty("id").GetGuid() == id);
+        seen.GetProperty("layout").GetInt32().Should().Be((int)BlueChat.Domain.ChannelLayout.Threads);
+        // A rename without a layout keeps it; posting works the same in both layouts.
+        (await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/teams/{team}/channels/{id}", new { name = "Bàn" })))
+            .GetProperty("layout").GetInt32().Should().Be((int)BlueChat.Domain.ChannelLayout.Threads);
+        await PostAsync(ben, team, id, null, "tin đầu luồng");
+        (await ann.Client.PutAsJsonAsync($"/api/v1/teams/{team}/channels/{id}", new { name = "Bàn", layout = 9 })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
     private sealed record Person(HttpClient Client, Guid Id);
 
     private static string Base(Guid team, Guid channel) => $"/api/v1/teams/{team}/channels/{channel}";

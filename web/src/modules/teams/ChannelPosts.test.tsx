@@ -130,6 +130,20 @@ describe("channel posts", () => {
     await waitFor(() => expect(onPost).toHaveBeenCalledWith(null, "", null, [], ["f1"]));
   });
 
+  it("shows the threads layout oldest first, sends without a subject and opens a thread beside", async () => {
+    const onPost = vi.fn().mockResolvedValue(undefined);
+    const onShowAllReplies = vi.fn();
+    render(<ChannelPosts {...base} layout="threads" posts={posts} newestFirst onPost={onPost} onReply={vi.fn()} onShowAllReplies={onShowAllReplies} />);
+    expect(screen.getAllByRole("article").map((item) => item.textContent?.includes("Older post"))).toEqual([true, false]);
+    expect(screen.queryByRole("textbox", { name: "posts.subject" })).toBeNull();
+    fireEvent.change(screen.getByRole("textbox", { name: "posts.message" }), { target: { value: "Quick one" } });
+    fireEvent.click(screen.getByRole("button", { name: "posts.send" }));
+    await waitFor(() => expect(onPost).toHaveBeenCalledWith(null, "Quick one", null, [], []));
+    fireEvent.click(screen.getByRole("button", { name: "posts.threadReplies:3" }));
+    expect(onShowAllReplies).toHaveBeenCalledWith("p1");
+    expect(screen.getByRole("complementary", { name: "posts.thread" }).textContent).toContain("Second reply");
+  });
+
   it("hides replying when moderation closes replies while posting stays", () => {
     render(<ChannelPosts {...base} posts={posts} newestFirst canReply={false} onPost={vi.fn()} onReply={vi.fn()} />);
     expect(screen.getByRole("button", { name: "posts.start" })).toBeTruthy();

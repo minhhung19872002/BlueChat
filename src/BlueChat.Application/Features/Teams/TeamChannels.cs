@@ -67,7 +67,10 @@ public sealed record DeletedChannelDto(Guid Id, string Name, DateTimeOffset Dele
 public sealed record CreateChannel(Guid TeamId, string Name, string? Description, ChannelType Type = ChannelType.Standard,
     IReadOnlyList<Guid>? MemberIds = null) : IRequest<ChannelDto>;
 
-public sealed record UpdateChannel(Guid TeamId, Guid ChannelId, string Name, string? Description) : IRequest<ChannelDto>;
+/// <summary>Renames and describes a channel; <c>Layout</c> (when given) switches between posts and threads (T-077, T-078).
+/// Microsoft: the layout is changed under "Edit channel" → "Conversation layout"
+/// (support.microsoft.com/en-us/teams/teams-channels/choose-your-channel-layout-in-microsoft-teams, read 2026-11-29).</summary>
+public sealed record UpdateChannel(Guid TeamId, Guid ChannelId, string Name, string? Description, ChannelLayout? Layout = null) : IRequest<ChannelDto>;
 
 /// <summary>Deletes a channel. Microsoft: "Channels can be restored within 30 days, but no new channels can be created
 /// with the same name as the deleted channel within that 30-day window" (create-a-standard-or-private-channel, read
@@ -101,6 +104,7 @@ public sealed class UpdateChannelValidator : AbstractValidator<UpdateChannel>
         RuleFor(request => request.ChannelId).NotEmpty();
         RuleFor(request => request.Name).Must(ChannelNames.IsValid).WithErrorCode("channel_name_invalid");
         TeamValidation.Description(this, request => request.Description);
+        RuleFor(request => request.Layout).IsInEnum().When(request => request.Layout is not null).WithErrorCode("channel_layout_invalid");
     }
 }
 
@@ -164,7 +168,7 @@ internal static class ChannelRules
     }
 
     public static ChannelDto ToDto(Channel channel, ChannelMemberRole? role = null) =>
-        new(channel.Id, channel.Name, channel.Description, channel.IsGeneral, channel.SortOrder, Type: channel.Type, MyChannelRole: role);
+        new(channel.Id, channel.Name, channel.Description, channel.IsGeneral, channel.SortOrder, Type: channel.Type, MyChannelRole: role, Layout: channel.Layout);
 
     /// <summary>Who changes a channel. Standard: owners, and members when the owners allow it. Private (Learn's table): only
     /// the channel's owners edit it; its owners or a team owner delete and restore it; anyone else outside it does not see it.</summary>
@@ -264,6 +268,11 @@ public sealed class UpdateChannelHandler(BlueChatDbContext db, ICurrentUser curr
         var name = request.Name.Trim();
         await ChannelRules.RequireFreeNameAsync(db, currentUser, request.TeamId, name, channel.Id, clock.GetUtcNow(), ct);
         channel.Name = name;
+        if (request.Layout is { } layout)
+        {
+            channel.Layout = layout;
+        }
+
         channel.Description = CreateTeamHandler.Clean(request.Description);
         await ChannelRules.SaveAsync(db, ct);
         await transaction.CommitAsync(ct);

@@ -320,7 +320,12 @@
     "membersCanManageTags": "Quản lý nhãn",
     "addImage": "Thêm ảnh nhóm",
     "changeImage": "Đổi ảnh nhóm",
-    "removeImage": "Bỏ ảnh"
+    "removeImage": "Bỏ ảnh",
+    "layout": "Bố cục trò chuyện",
+    "layoutPosts": "Bài đăng",
+    "layoutPostsHint": "Bài có tiêu đề, trả lời nằm dưới bài.",
+    "layoutThreads": "Luồng",
+    "layoutThreadsHint": "Tin nhắn như chat; trả lời mở ở khung bên."
   },
   "calendar": {
     "workspace": "KHÔNG GIAN CỦA BẠN",
@@ -616,6 +621,12 @@
     "removeFile": "Bỏ {name}",
     "tabs": "Kênh",
     "tabPosts": "Bài đăng",
-    "tabFiles": "Tệp"
+    "tabFiles": "Tệp",
+    "emptyThreads": "Bắt đầu trò chuyện ở ô bên dưới.",
+    "threadReplies": "{count} trả lời trong luồng",
+    "replyInThread": "Trả lời trong luồng",
+    "threadPlaceholder": "Viết tin nhắn",
+    "send": "Gửi",
+    "thread": "Luồng"
   }
 }

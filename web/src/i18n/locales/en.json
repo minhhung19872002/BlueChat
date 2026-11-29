@@ -320,7 +320,12 @@
     "membersCanManageTags": "Manage tags",
     "addImage": "Add a team image",
     "changeImage": "Change the team image",
-    "removeImage": "Remove the image"
+    "removeImage": "Remove the image",
+    "layout": "Conversation layout",
+    "layoutPosts": "Posts",
+    "layoutPostsHint": "Posts with a subject and replies under them.",
+    "layoutThreads": "Threads",
+    "layoutThreadsHint": "Messages like a chat; replies open beside."
   },
   "calendar": {
     "workspace": "YOUR WORKSPACE",
@@ -616,6 +621,12 @@
     "removeFile": "Remove {name}",
     "tabs": "Channel",
     "tabPosts": "Posts",
-    "tabFiles": "Files"
+    "tabFiles": "Files",
+    "emptyThreads": "Start the conversation below.",
+    "threadReplies": "{count} replies in thread",
+    "replyInThread": "Reply in thread",
+    "threadPlaceholder": "Write a message",
+    "send": "Send",
+    "thread": "Thread"
   }
 }
