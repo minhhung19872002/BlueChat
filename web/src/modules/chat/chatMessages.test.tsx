@@ -195,4 +195,14 @@ describe("chat messages", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "chat.moreOptions" })[2]!);
     expect(screen.queryByRole("menuitem", { name: "chat.pinUp" })).toBeNull();
   });
+
+  it("finds hidden chats by searching and unhides them", () => {
+    const onUnhide = vi.fn();
+    render(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }]} selectedId={null} messages={[]}
+      hiddenChats={[{ id: "h", title: "Old project" }]} onUnhide={onUnhide} />);
+    expect(screen.queryByRole("group", { name: "chat.hiddenChats" })).toBeNull();
+    fireEvent.change(screen.getByRole("textbox", { name: "chat.search" }), { target: { value: "old" } });
+    fireEvent.click(screen.getByRole("button", { name: "chat.unhideChat" }));
+    expect(onUnhide).toHaveBeenCalledWith("h");
+  });
 });

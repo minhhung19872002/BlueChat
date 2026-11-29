@@ -73,6 +73,8 @@ export const api = {
   settings: () => request<UserSettings>("GET", "/api/v1/me/settings"),
   saveSettings: (s: UserSettings) => request<UserSettings>("PUT", "/api/v1/me/settings", s),
   conversations: () => request<Conversation[]>("GET", "/api/v1/chats"),
+  /** Also the hidden chats, to find and unhide them. */
+  allConversations: () => request<Conversation[]>("GET", "/api/v1/chats?includeHidden=true"),
   selfConversation: () => request<Conversation>("POST", "/api/v1/chats/self"),
   messages: (conversationId: string, page: { before?: number; after?: number; limit?: number } = {}) => {
     const query = new URLSearchParams();
@@ -96,6 +98,7 @@ export const api = {
   createSection: (name: string) => request<ChatSection>("POST", "/api/v1/chats/sections", { name }),
   renameSection: (id: string, name: string) => request<ChatSection>("PUT", `/api/v1/chats/sections/${id}`, { name }),
   deleteSection: (id: string) => request<{ deleted: boolean }>("DELETE", `/api/v1/chats/sections/${id}`),
+  unhideConversation: (conversationId: string) => request<Conversation>("DELETE", `/api/v1/chats/${conversationId}/hidden`),
   reorderPins: (conversationIds: string[]) => request<Conversation[]>("PUT", "/api/v1/chats/pins", { conversationIds }),
   reorderSections: (sectionIds: string[]) => request<ChatSection[]>("PUT", "/api/v1/chats/sections/order", { sectionIds }),
   moveToSection: (conversationId: string, sectionId: string | null) =>

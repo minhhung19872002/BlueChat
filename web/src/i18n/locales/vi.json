@@ -322,7 +322,10 @@
     "savedMore": "Xem thêm tin đã lưu",
     "pinUp": "Đưa lên",
     "pinDown": "Đưa xuống",
-    "moreReactions": "Thêm…"
+    "moreReactions": "Thêm…",
+    "hiddenChats": "Chat đã ẩn",
+    "unhide": "Bỏ ẩn",
+    "unhideChat": "Bỏ ẩn {title}"
   },
   "composer": {
     "label": "Soạn tin nhắn",

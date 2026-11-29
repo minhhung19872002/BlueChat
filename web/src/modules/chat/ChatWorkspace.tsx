@@ -56,6 +56,9 @@ interface ChatWorkspaceProps extends MessageActions {
   onSend?: (message: ComposedMessage) => void | Promise<void>;
   onTyping?: () => void | Promise<void>;
   onListAction?: (id: string, action: ListAction) => void | Promise<void>;
+  /** The user's hidden chats; searching the list finds them and offers to unhide (Microsoft: unhide from search). */
+  hiddenChats?: { id: string; title: string }[];
+  onUnhide?: (id: string) => void | Promise<void>;
   /** Moves a pinned chat one place up (-1) or down (1) among the pins. */
   onMovePinned?: (id: string, direction: -1 | 1) => void | Promise<void>;
   /** The message pinned for everyone in the selected chat. */
@@ -125,7 +128,7 @@ interface ChatWorkspaceProps extends MessageActions {
 }
 
 /** Presentation and interaction only: callers supply conversations, messages and delivery. */
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, onMovePinned, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, draft, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, uploadProgress, onReadBy, onShowFiles, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, onMovePinned, hiddenChats = [], onUnhide, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, draft, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, uploadProgress, onReadBy, onShowFiles, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const [listFilter, setListFilter] = useState<ListFilter>("all");
@@ -144,6 +147,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   useEffect(() => setForwarding(null), [selectedId]);
   const onStartForward = onForward && forwardTargets.length > 0 ? (id: string) => setForwarding([id]) : undefined;
   const actions: MessageActions = readOnly ? { onSave } : { onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onStartForward, mentionItems, onReadBy };
+  const hiddenMatches = query && onUnhide ? hiddenChats.filter((chat) => chat.title.toLocaleLowerCase(i18n.language).includes(query)) : [];
   const visible = conversations.filter((conversation) => conversation.title.toLocaleLowerCase(i18n.language).includes(query)
     && matches(conversation, listFilter));
   const pinned = visible.filter((conversation) => conversation.pinned);
@@ -244,7 +248,14 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           <div className="bc-chat-filters" role="group" aria-label={t("chat.filterLabel")}>
             {FILTERS.map((value) => <button key={value} type="button" className="bc-chat-filter" aria-pressed={listFilter === value} onClick={() => setListFilter(value)}>{t(`chat.filter.${value}`)}</button>)}
           </div>
-          {loading ? <p className="bc-chat-status">{t("app.loading")}</p> : visible.length === 0 ? <p className="bc-chat-status">{query || listFilter !== "all" ? t("chat.noResults") : t("empty.chat.title")}</p> : <>
+          {hiddenMatches.length > 0 && <div className="bc-chat-custom-section" role="group" aria-label={t("chat.hiddenChats")}>
+            <div className="bc-chat-section-label">{t("chat.hiddenChats")}</div>
+            {hiddenMatches.map((chat) => <div className="bc-chat-saved-item" key={chat.id}>
+              <span className="bc-chat-conversation-copy"><strong>{chat.title}</strong></span>
+              <button type="button" className="bc-chat-action" aria-label={t("chat.unhideChat", { title: chat.title })} onClick={() => void onUnhide!(chat.id)}>{t("chat.unhide")}</button>
+            </div>)}
+          </div>}
+          {loading ? <p className="bc-chat-status">{t("app.loading")}</p> : visible.length === 0 && hiddenMatches.length === 0 ? <p className="bc-chat-status">{query || listFilter !== "all" ? t("chat.noResults") : t("empty.chat.title")}</p> : <>
             {pinned.length > 0 && <><div className="bc-chat-section-label">{t("chat.pinned")}</div>{pinned.map(item)}</>}
             {sections.map((section, index) => {
               const chats = section.conversationIds.map((id) => byId.get(id)).filter((chat): chat is ConversationSummary => Boolean(chat) && !chat!.pinned);

@@ -41,6 +41,8 @@ export default function ChatPage() {
   const self = useQuery({ queryKey: ["chat", "self"], queryFn: api.selfConversation, staleTime: Infinity });
   const drafts = useQuery({ queryKey: ["chat", "drafts"], queryFn: api.drafts, enabled: self.isSuccess });
   const chats = useQuery({ queryKey: chatsKey, queryFn: api.conversations, enabled: self.isSuccess });
+  // Same prefix as chatsKey, so every list refresh also refreshes the hidden ones.
+  const hidden = useQuery({ queryKey: [...chatsKey, "hidden"], queryFn: async () => (await api.allConversations()).filter((chat) => chat.hidden), enabled: self.isSuccess });
   const sections = useQuery({ queryKey: ["chat", "sections"], queryFn: api.sections, enabled: self.isSuccess });
   const members = useQuery({ queryKey: ["chat", selectedId ?? "none", "members"], queryFn: () => api.members(selectedId!), enabled: selectedId !== null });
   const sharedFiles = useQuery({
@@ -367,6 +369,11 @@ export default function ChatPage() {
     await queryClient.invalidateQueries({ queryKey: chatsKey });
   }, [queryClient]);
 
+  const unhide = useCallback(async (id: string) => {
+    await api.unhideConversation(id);
+    await queryClient.invalidateQueries({ queryKey: chatsKey });
+  }, [queryClient]);
+  const hiddenChats = useMemo(() => (hidden.data ?? []).map((chat) => ({ id: chat.id, title: chat.title ?? t("chat.conversation") })), [hidden.data, t]);
   const movePinned = useCallback(async (id: string, direction: -1 | 1) => {
     const ids = (chats.data ?? []).filter((chat) => chat.pinnedOrder !== null)
       .sort((a, b) => a.pinnedOrder! - b.pinnedOrder!).map((chat) => chat.id);
@@ -384,7 +391,7 @@ export default function ChatPage() {
   }, [selectedId]);
 
   return <ChatWorkspace conversations={conversations} selectedId={selectedId} messages={messageViews} onSelect={setSelectedId}
-    onSend={send} onTyping={notifyTyping} onEdit={edit} onDelete={remove} onRestore={restore} onReact={react} onListAction={listAction} onMovePinned={movePinned}
+    onSend={send} onTyping={notifyTyping} onEdit={edit} onDelete={remove} onRestore={restore} onReact={react} onListAction={listAction} onMovePinned={movePinned} hiddenChats={hiddenChats} onUnhide={unhide}
     onReply={setReplyingTo} onPin={(id) => pin(id)} onUnpin={() => pin(null)} onSave={saveMessage} onForward={forward}
     pinnedMessage={pinnedView} replyingTo={replyMessage ? { author: person(replyMessage.senderId), text: replyMessage.bodyText } : null}
     onCancelReply={() => setReplyingTo(null)} draft={draft ? { html: draft.html ?? escapeDraft(draft.text), importance: draft.importance } : null} draftsReady={!drafts.isLoading} mentionItems={mentionItems} onDraftChange={saveDraft} urgentAlert={urgentAlert}

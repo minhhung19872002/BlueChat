@@ -322,7 +322,10 @@
     "savedMore": "Show more saved messages",
     "pinUp": "Move up",
     "pinDown": "Move down",
-    "moreReactions": "More…"
+    "moreReactions": "More…",
+    "hiddenChats": "Hidden chats",
+    "unhide": "Unhide",
+    "unhideChat": "Unhide {title}"
   },
   "composer": {
     "label": "Compose message",
