@@ -13,10 +13,16 @@ public sealed class EmojiCatalogTests
         using var data = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "web", "src", "modules", "chat", "emojiData.json")));
         var emoji = data.RootElement.GetProperty("groups").EnumerateArray()
             .SelectMany(group => group.GetProperty("emoji").EnumerateArray().Select(entry => entry[0].GetString()!)).ToList();
+        var toned = data.RootElement.GetProperty("groups").EnumerateArray()
+            .SelectMany(group => group.GetProperty("emoji").EnumerateArray())
+            .Where(entry => entry.GetArrayLength() == 3)
+            .SelectMany(entry => entry[2].EnumerateArray().Select(variant => variant.GetString()!)).ToList();
 
         emoji.Should().HaveCountGreaterThan(1800);
         emoji.Should().OnlyHaveUniqueItems();
         emoji.Where(value => !Emoji.IsSingle(value)).Should().BeEmpty();
+        toned.Should().HaveCountGreaterThan(1000);
+        toned.Where(value => !Emoji.IsSingle(value)).Should().BeEmpty();
     }
 
     private static string RepositoryRoot()

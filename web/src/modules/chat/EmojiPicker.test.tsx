@@ -30,4 +30,18 @@ describe("EmojiPicker", () => {
     fireEvent.keyDown(screen.getByRole("dialog", { name: "pick" }), { key: "Escape" });
     expect(onClose).toHaveBeenCalled();
   });
+
+  it("gives the chosen skin tone to emoji that have one", async () => {
+    const onPick = vi.fn();
+    render(<EmojiPicker label="pick" onPick={onPick} onClose={vi.fn()} />);
+    await screen.findByRole("button", { name: "grinning face" });
+    fireEvent.click(screen.getByRole("button", { name: "emoji.tones.5" }));
+    fireEvent.change(screen.getByRole("searchbox", { name: "emoji.search" }), { target: { value: "thumbs up" } });
+    fireEvent.click(screen.getByRole("button", { name: "thumbs up" }));
+    expect(onPick).toHaveBeenCalledWith("👍🏿");
+    fireEvent.change(screen.getByRole("searchbox", { name: "emoji.search" }), { target: { value: "rocket" } });
+    fireEvent.click(screen.getByRole("button", { name: "rocket" }));
+    expect(onPick).toHaveBeenLastCalledWith("🚀");
+    fireEvent.click(screen.getByRole("button", { name: "emoji.tones.0" }));
+  });
 });

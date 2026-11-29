@@ -419,6 +419,15 @@
       "objects": "Objects",
       "symbols": "Symbols",
       "flags": "Flags"
+    },
+    "tone": "Skin tone",
+    "tones": {
+      "0": "Default skin tone",
+      "1": "Light skin tone",
+      "2": "Medium-light skin tone",
+      "3": "Medium skin tone",
+      "4": "Medium-dark skin tone",
+      "5": "Dark skin tone"
     }
   }
 }

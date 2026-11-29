@@ -419,6 +419,15 @@
       "objects": "Đồ vật",
       "symbols": "Ký hiệu",
       "flags": "Cờ"
+    },
+    "tone": "Màu da",
+    "tones": {
+      "0": "Màu da mặc định",
+      "1": "Da sáng",
+      "2": "Da sáng vừa",
+      "3": "Da trung bình",
+      "4": "Da ngăm vừa",
+      "5": "Da ngăm"
     }
   }
 }
