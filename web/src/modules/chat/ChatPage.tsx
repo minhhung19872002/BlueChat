@@ -86,7 +86,11 @@ export default function ChatPage() {
   const previewById = new Map(linked.map((message, index) => [message.id, previews[index]?.data ?? null]));
   const previewKey = previews.map((preview) => preview.dataUpdatedAt).join(",");
   const messageViews = useMemo<ChatMessageView[]>(() => thread.messages
-    .map((message) => ({ ...toMessageView(message, currentUserId, t, seenUpTo, names), preview: previewById.get(message.id) ?? undefined })),
+    .map((message) => {
+      const preview = previewById.get(message.id);
+      return { ...toMessageView(message, currentUserId, t, seenUpTo, names),
+        preview: preview ? { ...preview, image: preview.hasImage ? { conversationId: message.conversationId, messageId: message.id } : undefined } : undefined };
+    }),
   // previewKey stands for previewById, which is rebuilt on every render.
   [currentUserId, thread.messages, names, seenUpTo, t, previewKey]);
 

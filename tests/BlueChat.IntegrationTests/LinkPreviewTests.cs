@@ -46,6 +46,10 @@ public sealed class TestSite : IAsyncDisposable
                 </head><body>hello</body></html>
                 """, "text/html; charset=utf-8");
         });
+        // A real 1x1 PNG, an SVG (markup, never kept) and an image over the 2 MB limit.
+        app.MapGet("/cover.png", () => Results.Bytes(Png, "image/png"));
+        app.MapGet("/lying.png", () => Results.Bytes("<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>"u8.ToArray(), "image/png"));
+        app.MapGet("/big.png", () => Results.Bytes([.. Png, .. new byte[3 * 1024 * 1024]], "image/png"));
         app.MapGet("/to-metadata", () => Results.Redirect("http://169.254.169.254/latest/meta-data/"));
         app.MapGet("/to-private", () => Results.Redirect("http://10.0.0.1/"));
         app.MapGet("/to-page", () => Results.Redirect("/page"));
@@ -56,6 +60,9 @@ public sealed class TestSite : IAsyncDisposable
         site.Root = new Uri(address);
         return site;
     }
+
+    public static readonly byte[] Png = Convert.FromBase64String(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
 
     public LinkPreviewOptions AllowingThisSite() => new()
     {
@@ -109,6 +116,18 @@ public sealed class LinkPreviewFetcherTests : IAsyncLifetime
         (await fetcher.FetchAsync(new Uri(_site.Root, "/json"), CancellationToken.None)).Should().BeNull();
         (await fetcher.FetchAsync(new Uri(_site.Root, "/huge"), CancellationToken.None))!.Title.Should().Be("Huge");
     }
+
+    [Fact]
+    public async Task Preview_images_are_kept_only_as_small_raster_images_judged_by_their_bytes()
+    {
+        using var fetcher = new LinkPreviewFetcher(_site.AllowingThisSite());
+        var image = await fetcher.FetchImageAsync(new Uri(_site.Root, "/cover.png"), CancellationToken.None);
+        image!.ContentType.Should().Be("image/png");
+        image.Content.Should().Equal(TestSite.Png);
+        (await fetcher.FetchImageAsync(new Uri(_site.Root, "/lying.png"), CancellationToken.None)).Should().BeNull();
+        (await fetcher.FetchImageAsync(new Uri(_site.Root, "/big.png"), CancellationToken.None)).Should().BeNull();
+        (await fetcher.FetchImageAsync(new Uri(_site.Root, "/to-metadata"), CancellationToken.None)).Should().BeNull();
+    }
 }
 
 [Collection(StackCollection.Name)]
@@ -151,6 +170,13 @@ public sealed class LinkPreviewApiTests(StackFixture stack) : IAsyncLifetime
         var preview = await StackFixture.DataAsync(await bob.Client.GetAsync($"/api/v1/chats/{chat}/messages/{withLink}/link-preview"));
         preview.GetProperty("title").GetString().Should().Be("Launch notes");
         preview.GetProperty("siteName").GetString().Should().Be("Example News");
+        preview.GetProperty("hasImage").GetBoolean().Should().BeTrue();
+        var image = await bob.Client.GetAsync($"/api/v1/chats/{chat}/messages/{withLink}/link-preview/image");
+        image.StatusCode.Should().Be(HttpStatusCode.OK);
+        image.Content.Headers.ContentType!.MediaType.Should().Be("image/png");
+        image.Headers.GetValues("X-Content-Type-Options").Should().Contain("nosniff");
+        (await image.Content.ReadAsByteArrayAsync()).Should().Equal(TestSite.Png);
+        (await bob.Client.GetAsync($"/api/v1/chats/{chat}/messages/{Guid.CreateVersion7()}/link-preview/image")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         await StackFixture.DataAsync(await alice.Client.GetAsync($"/api/v1/chats/{chat}/messages/{withLink}/link-preview"));
         _site.PageHits.Should().Be(1, "the second reader gets the cached preview");
         (await StackFixture.DataAsync(await bob.Client.GetAsync($"/api/v1/chats/{chat}/messages/{plain}/link-preview"))).ValueKind
@@ -158,6 +184,7 @@ public sealed class LinkPreviewApiTests(StackFixture stack) : IAsyncLifetime
 
         var outsider = await PersonAsync(tenant, "Outsider");
         (await outsider.Client.GetAsync($"/api/v1/chats/{chat}/messages/{withLink}/link-preview")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await outsider.Client.GetAsync($"/api/v1/chats/{chat}/messages/{withLink}/link-preview/image")).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
         var (scope, db) = stack.Db(await TenantIdAsync(bob.Id));
         await using (scope)
@@ -168,6 +195,7 @@ public sealed class LinkPreviewApiTests(StackFixture stack) : IAsyncLifetime
 
         (await StackFixture.DataAsync(await bob.Client.GetAsync($"/api/v1/chats/{chat}/messages/{withLink}/link-preview"))).ValueKind
             .Should().Be(JsonValueKind.Null);
+        (await bob.Client.GetAsync($"/api/v1/chats/{chat}/messages/{withLink}/link-preview/image")).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     private async Task<Guid> TenantIdAsync(Guid userId)

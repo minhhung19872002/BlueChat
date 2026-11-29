@@ -366,8 +366,12 @@ previewing in messages".
   RFC 1918, CGNAT, loopback, link-local, ULA, metadata 169.254.169.254 và fd00:ec2::254, multicast, dạng IPv6 nhúng IPv4)
   nên Infrastructure tham chiếu `BlueChat.Turn` để chỉ có một bộ quy tắc.
 - Lưu `chat.link_previews` theo tenant và SHA-256 của URL, 24 giờ (cả kết quả bị từ chối/lỗi, để không tải lại liên tục).
-  Chỉ hiện chữ (tiêu đề og/title, mô tả, tên trang). Địa chỉ ảnh og:image được lưu nhưng **không hiển thị** cho tới khi ảnh
-  đi qua kho của BlueChat: hiện thẳng ảnh của bên thứ ba sẽ lộ IP và thời điểm đọc của người xem.
+  Hiện chữ (tiêu đề og/title, mô tả, tên trang) và **ảnh og:image qua kho của BlueChat** (cập nhật 2026-11-29, khi đã có
+  S3): máy chủ tải ảnh theo cùng quy tắc địa chỉ/chuyển hướng như trang, tối đa 2 MB (lớn hơn thì bỏ, không cắt), chỉ giữ
+  PNG/JPEG/GIF/WebP **theo byte đầu** (kiểu khai báo không được tin, SVG không bao giờ giữ), lưu S3 khoá
+  `link-previews/{tenant}/{sha256 url}`, làm mới cùng bản xem trước (24 giờ). Người xem tải ảnh từ
+  `GET …/link-preview/image` (cùng kiểm quyền đọc tin và chính sách, `nosniff`, CSP `default-src 'none'; sandbox`); trình duyệt
+  người xem không bao giờ gọi trang bên thứ ba, nên không lộ IP và thời điểm đọc.
 - Chính sách `allowUrlPreviews` (mặc định bật) áp cho **người xem**.
 
 ## D12. Cửa sổ tin nhắn, đồng bộ phía client, tìm trong chat (Phase 2, 2026-11-29)

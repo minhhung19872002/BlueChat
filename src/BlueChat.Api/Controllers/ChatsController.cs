@@ -243,6 +243,19 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<LinkPreviewDto?>> LinkPreview(Guid conversationId, Guid messageId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetLinkPreview(conversationId, messageId), ct));
 
+    /// <summary>BlueChat's copy of the preview image (PNG, JPEG, GIF or WebP by its bytes); nosniff and a closed CSP like
+    /// every other stored image.</summary>
+    [HttpGet("{conversationId:guid}/messages/{messageId:guid}/link-preview/image")]
+    public async Task<IActionResult> LinkPreviewImage(Guid conversationId, Guid messageId, CancellationToken ct)
+    {
+        var image = await mediator.Send(new GetLinkPreviewImage(conversationId, messageId), ct);
+        Response.RegisterForDisposeAsync(image);
+        Response.Headers.XContentTypeOptions = "nosniff";
+        Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
+        Response.Headers.CacheControl = "private, max-age=3600";
+        return File(image.Content, image.ContentType.StartsWith("image/", StringComparison.Ordinal) ? image.ContentType : "application/octet-stream");
+    }
+
     [HttpGet("{conversationId:guid}/messages/{messageId:guid}/read-by")]
     public async Task<ApiResponse<IReadOnlyList<Guid>>> ReadBy(Guid conversationId, Guid messageId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetReadBy(conversationId, messageId), ct));

@@ -1,6 +1,7 @@
 import { BookOutlined, DeleteOutlined, EditOutlined, PaperClipOutlined, PushpinOutlined, RollbackOutlined, SendOutlined, SmileOutlined, UndoOutlined } from "@ant-design/icons";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { PreviewImage } from "./PreviewImage";
 import type { ChatMessageView } from "./ChatWorkspace";
 import { RichEditor, type MentionItem } from "./RichEditor";
 import { SafeHtml } from "./SafeHtml";
@@ -84,6 +85,7 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
         <button type="button" className="bc-chat-action" onClick={() => setDraft(null)}>{t("chat.cancel")}</button>
       </div>}
       {message.preview && <a className="bc-link-preview" href={message.preview.url} target="_blank" rel="noopener noreferrer nofollow">
+        {message.preview.image && <PreviewImage {...message.preview.image} />}
         {message.preview.siteName && <span className="bc-link-preview-site">{message.preview.siteName}</span>}
         {message.preview.title && <strong>{message.preview.title}</strong>}
         {message.preview.description && <span>{message.preview.description}</span>}

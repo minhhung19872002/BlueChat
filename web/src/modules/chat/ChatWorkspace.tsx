@@ -38,7 +38,9 @@ export interface ChatMessageView {
   quote?: { author: string; text: string; deleted: boolean };
   importance?: "important" | "urgent";
   /** Preview of the first link, once loaded. */
-  preview?: { url: string; title: string | null; description: string | null; siteName: string | null };
+  preview?: { url: string; title: string | null; description: string | null; siteName: string | null;
+    /** Where BlueChat's copy of the page image is, when there is one. */
+    image?: { conversationId: string; messageId: string } };
   /** Delivery state of the user's own message when read receipts apply. */
   status?: "sent" | "seen";
   forwarded?: { author: string; text: string }[];

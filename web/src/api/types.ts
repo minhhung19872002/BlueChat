@@ -203,6 +203,8 @@ export interface LinkPreview {
   title: string | null;
   description: string | null;
   siteName: string | null;
+  /** The page's image can be loaded from BlueChat (link-preview/image). */
+  hasImage?: boolean;
 }
 
 /** Read receipts of a chat for the signed-in user; seenUpTo is the last sequence every other member has read. */

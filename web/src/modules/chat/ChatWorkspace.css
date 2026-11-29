@@ -117,3 +117,4 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 .bc-forward-pick { font-size: 0.75rem; color: var(--bc-textMuted); display: inline-flex; gap: 0.3rem; align-items: center; }
 .bc-forward-bar { flex-wrap: wrap; }
 .bc-forward-bar input, .bc-forward-bar select { border: 1px solid var(--bc-border); border-radius: 0.4rem; padding: 0.3rem; background: var(--bc-bg); color: var(--bc-text); font: inherit; }
+.bc-link-preview-image { max-inline-size: 100%; max-block-size: 12rem; object-fit: cover; border-radius: 0.3rem; }

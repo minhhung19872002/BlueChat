@@ -83,9 +83,18 @@ export async function fileObjectUrl(fileId: string): Promise<string> {
 }
 
 /** The image of a group chat as an object URL. */
-export async function conversationImageUrl(conversationId: string): Promise<string> {
+export function conversationImageUrl(conversationId: string): Promise<string> {
+  return imageObjectUrl(`/api/v1/chats/${conversationId}/image`);
+}
+
+/** BlueChat's own copy of a link preview image (the viewer never contacts the linked site). */
+export function linkPreviewImageUrl(conversationId: string, messageId: string): Promise<string> {
+  return imageObjectUrl(`/api/v1/chats/${conversationId}/messages/${messageId}/link-preview/image`);
+}
+
+async function imageObjectUrl(path: string): Promise<string> {
   const token = await accessToken();
-  const response = await fetch(`${config().apiUrl}/api/v1/chats/${conversationId}/image`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  const response = await fetch(`${config().apiUrl}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
   if (!response.ok) throw new ApiError(response.status, `http_${response.status}`, response.statusText);
   return URL.createObjectURL(await response.blob());
 }

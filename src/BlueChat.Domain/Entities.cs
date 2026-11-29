@@ -313,8 +313,8 @@ public enum LinkPreviewStatus
     Failed,
 }
 
-/// <summary>chat.link_previews: what the server read from a public web page, cached per tenant by URL hash. Only text is
-/// kept; the page's image address is stored but not shown until images can be proxied through BlueChat's own store.</summary>
+/// <summary>chat.link_previews: what the server read from a public web page, cached per tenant by URL hash, with a copy of
+/// its preview image in BlueChat's store.</summary>
 public sealed class LinkPreview : Entity
 {
     /// <summary>Lower-case hex SHA-256 of the URL.</summary>
@@ -329,6 +329,12 @@ public sealed class LinkPreview : Entity
     public string? SiteName { get; set; }
 
     public string? ImageUrl { get; set; }
+
+    /// <summary>Object key of the copy of the preview image in BlueChat's own store; viewers load it from BlueChat, never
+    /// from the third-party site.</summary>
+    public string? ImageKey { get; set; }
+
+    public string? ImageContentType { get; set; }
 
     public LinkPreviewStatus Status { get; set; }
 

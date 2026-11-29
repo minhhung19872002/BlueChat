@@ -38,6 +38,7 @@
   "error.search_invalid": "Nhập từ 2 đến 200 ký tự để tìm.",
   "error.chat_image_invalid": "Hãy chọn ảnh PNG, JPEG, GIF hoặc WebP tối đa 4 MB mà bạn đã tải lên chat này.",
   "error.chat_image_not_found": "Chat này chưa có ảnh.",
+  "error.link_preview_image_not_found": "Không có ảnh xem trước liên kết.",
   "error.file_too_large": "Tệp này lớn hơn mức tổ chức của bạn cho phép trong chat.",
   "error.file_not_found": "Tệp này không còn khả dụng.",
   "error.file_not_uploading": "Lần tải lên này đã xong.",

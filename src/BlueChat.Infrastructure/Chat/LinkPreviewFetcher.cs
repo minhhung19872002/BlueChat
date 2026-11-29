@@ -21,9 +21,15 @@ public sealed class LinkPreviewOptions
     public int MaxBytes { get; set; } = 512 * 1024;
 
     public int MaxRedirects { get; set; } = 3;
+
+    /// <summary>Largest preview image kept; a bigger one is not shown rather than cut off.</summary>
+    public int MaxImageBytes { get; set; } = 2 * 1024 * 1024;
 }
 
 public sealed record FetchedPreview(string? Title, string? Description, string? SiteName, string? ImageUrl);
+
+/// <summary>A preview image whose bytes are one of the plain raster formats (never SVG or other markup).</summary>
+public sealed record FetchedImage(byte[] Content, string ContentType);
 
 /// <summary>Reads the title, description and site name of a public web page (spec §8.1: proxy fetch, SSRF blocked, size
 /// limited). The server resolves the host itself and checks the address it actually connects to, so a DNS answer that
@@ -56,6 +62,57 @@ public sealed class LinkPreviewFetcher : IDisposable
     /// <see cref="HttpRequestException"/> or <see cref="TaskCanceledException"/> when the fetch itself fails.</summary>
     public async Task<FetchedPreview?> FetchAsync(Uri url, CancellationToken ct)
     {
+        var fetched = await GetAsync(url, ct);
+        if (fetched is not var (response, finalUrl))
+        {
+            return null;
+        }
+
+        using (response)
+        {
+            var mediaType = response.Content.Headers.ContentType?.MediaType;
+            if (mediaType is not ("text/html" or "application/xhtml+xml"))
+            {
+                return null;
+            }
+
+            var (bytes, total, _) = await ReadLimitedAsync(response, _options.MaxBytes, ct);
+            return Parse(Decode(response, bytes, total), finalUrl);
+        }
+    }
+
+    /// <summary>The page's preview image, under the same address rules as the page. Null when refused, too large, or not
+    /// PNG, JPEG, GIF or WebP by its bytes (the declared type is not trusted).</summary>
+    public async Task<FetchedImage?> FetchImageAsync(Uri url, CancellationToken ct)
+    {
+        var fetched = await GetAsync(url, ct);
+        if (fetched is not var (response, _))
+        {
+            return null;
+        }
+
+        using (response)
+        {
+            if (response.Content.Headers.ContentLength > _options.MaxImageBytes)
+            {
+                return null;
+            }
+
+            var (bytes, total, complete) = await ReadLimitedAsync(response, _options.MaxImageBytes, ct);
+            if (!complete)
+            {
+                return null;
+            }
+
+            var type = BlueChat.Infrastructure.Files.FileInspector.Inspect(bytes.AsSpan(0, Math.Min(total, BlueChat.Infrastructure.Files.FileInspector.HeadLength)), "image").ContentType;
+            return type is "image/png" or "image/jpeg" or "image/gif" or "image/webp" ? new FetchedImage(bytes[..total], type) : null;
+        }
+    }
+
+    /// <summary>GET following at most <see cref="LinkPreviewOptions.MaxRedirects"/> redirects, each checked again. Null when
+    /// any hop is refused; throws for a failed status.</summary>
+    private async Task<(HttpResponseMessage Response, Uri Url)?> GetAsync(Uri url, CancellationToken ct)
+    {
         var current = url;
         for (var hop = 0; hop <= _options.MaxRedirects; hop++)
         {
@@ -75,28 +132,20 @@ public sealed class LinkPreviewFetcher : IDisposable
                 return null;
             }
 
-            using (response)
+            if ((int)response.StatusCode is >= 300 and < 400 && response.Headers.Location is { } location)
             {
-                if ((int)response.StatusCode is >= 300 and < 400 && response.Headers.Location is { } location)
-                {
-                    current = location.IsAbsoluteUri ? location : new Uri(current, location);
-                    continue;
-                }
-
-                if (!response.IsSuccessStatusCode)
-                {
-                    throw new HttpRequestException($"Status {(int)response.StatusCode}", null, response.StatusCode);
-                }
-
-                var mediaType = response.Content.Headers.ContentType?.MediaType;
-                if (mediaType is not ("text/html" or "application/xhtml+xml"))
-                {
-                    return null;
-                }
-
-                var html = await ReadLimitedAsync(response, ct);
-                return Parse(html, current);
+                response.Dispose();
+                current = location.IsAbsoluteUri ? location : new Uri(current, location);
+                continue;
             }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                response.Dispose();
+                throw new HttpRequestException($"Status {(int)response.StatusCode}", null, response.StatusCode);
+            }
+
+            return (response, current);
         }
 
         return null;
@@ -134,10 +183,11 @@ public sealed class LinkPreviewFetcher : IDisposable
         }
     }
 
-    private async Task<string> ReadLimitedAsync(HttpResponseMessage response, CancellationToken ct)
+    /// <summary>Reads at most <paramref name="limit"/> bytes; <c>Complete</c> is false when the body was longer.</summary>
+    private static async Task<(byte[] Bytes, int Total, bool Complete)> ReadLimitedAsync(HttpResponseMessage response, int limit, CancellationToken ct)
     {
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
-        var buffer = new byte[_options.MaxBytes];
+        var buffer = new byte[limit];
         var total = 0;
         int read;
         while (total < buffer.Length && (read = await stream.ReadAsync(buffer.AsMemory(total), ct)) > 0)
@@ -145,6 +195,12 @@ public sealed class LinkPreviewFetcher : IDisposable
             total += read;
         }
 
+        var complete = total < buffer.Length || await stream.ReadAsync(new byte[1], ct) == 0;
+        return (buffer, total, complete);
+    }
+
+    private static string Decode(HttpResponseMessage response, byte[] buffer, int total)
+    {
         var charset = response.Content.Headers.ContentType?.CharSet;
         Encoding encoding;
         try

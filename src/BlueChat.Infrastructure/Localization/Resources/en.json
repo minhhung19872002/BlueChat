@@ -38,6 +38,7 @@
   "error.search_invalid": "Type 2 to 200 characters to search.",
   "error.chat_image_invalid": "Choose a PNG, JPEG, GIF or WebP image of up to 4 MB that you uploaded to this chat.",
   "error.chat_image_not_found": "This chat has no image.",
+  "error.link_preview_image_not_found": "The link preview image is not available.",
   "error.file_too_large": "This file is larger than your organisation allows in chats.",
   "error.file_not_found": "This file is unavailable.",
   "error.file_not_uploading": "This upload is already finished.",

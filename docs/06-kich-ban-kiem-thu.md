@@ -127,6 +127,8 @@ Luồng đăng nhập OIDC end-to-end với BlueID thật không thuộc các k�
 | P2-77 | Thả tệp lên khung soạn (bật/tắt đính kèm); thả vào editor thật | Thành tệp đính kèm, không chèn chữ; tắt thì bỏ qua | Vitest `ChatComposer.test.tsx`, Playwright `rich-editor.spec.ts` | ✅ |
 | P2-78 | Dọn ở +2 giờ và +8 ngày: tải dở, tải xong chưa gửi, đã gửi, ảnh nhóm | +2 giờ không dọn gì; +8 ngày xoá hai tệp đầu, giữ tệp đã gửi và ảnh nhóm | `FileUploadTests.Cleanup…` | ✅ |
 | P2-79 | Lighthouse trên `preview.html` (giao diện chat với dữ liệu mẫu), desktop và mobile | Trợ năng 100; không lỗi console | Desktop 100, mobile 100 (2026-11-29); lỗi console duy nhất là thiếu icon ở `preview.html`, đã thêm | ✅ |
+| P2-80 | Ảnh xem trước liên kết: PNG thật được giữ; SVG khai là `image/png`, ảnh > 2 MB, chuyển hướng tới 169.254.169.254 bị bỏ; người xem tải ảnh từ BlueChat, người ngoài chat và khi chính sách tắt → 404 | Đúng như mô tả | `LinkPreviewFetcherTests.Preview_images…`, `LinkPreviewApiTests` (2026-11-29) | ✅ |
+| P2-81 | Sửa nội dung và giờ của tin hẹn giờ trên web; đổi giờ giữ định dạng | Gửi đúng giờ mới, giữ `<strong>` | Vitest `ScheduledList`, `ReviewRegressionTests.Rescheduling…` (2026-11-29) | ✅ |
 | P2-29 | Giao diện: trích dẫn, chuyển tiếp, ghim, lưu | Trả lời/ghim/lưu gọi đúng; menu chuyển tiếp không có chat hiện tại; thanh ghim và mục Đã lưu hiển thị, bỏ lưu đúng | Vitest `chatMessages.test.tsx` | ✅ |
 
 ## Phase 5 (thư viện media, làm trước Phase 1–4 theo đồng ý của chủ sản phẩm)
