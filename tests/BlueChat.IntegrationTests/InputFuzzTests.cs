@@ -110,6 +110,58 @@ public sealed class InputFuzzTests(StackFixture stack)
         failures.Should().BeEmpty();
     }
 
+    /// <summary>Every POST and PUT of a chat, called by a member with random JSON bodies (wrong types, huge strings, nulls,
+    /// nested arrays, extreme numbers): validation answers, the server does not fail.</summary>
+    [Fact]
+    public async Task Random_json_bodies_never_cause_a_server_error()
+    {
+        var (alice, chat) = await ChatAsync();
+        var message = (await StackFixture.DataAsync(await alice.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "target" }))).GetProperty("id").GetGuid();
+        var routes = typeof(BlueChat.Api.Controllers.ChatsController).GetMethods(System.Reflection.BindingFlags.Public
+                | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly)
+            .SelectMany(method => method.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute), false)
+                .Cast<Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute>())
+            .SelectMany(attribute => attribute.HttpMethods.Where(verb => verb is "POST" or "PUT").Select(verb => (verb, attribute.Template ?? "")))
+            // Leaving would end the member's access for the rest of the run; it has no body to speak of.
+            .Where(route => !route.Item2.EndsWith("/leave", StringComparison.Ordinal))
+            .ToList();
+        routes.Should().HaveCountGreaterThan(15);
+        string[] keys = ["text", "html", "clientMessageId", "sequence", "emoji", "title", "name", "userIds", "history", "historyDays", "sendAt",
+            "importance", "until", "sectionId", "fileId", "conversationIds", "sectionIds", "forward", "attachmentIds", "replyToMessageId",
+            "revision", "device", "draftRevision", "draftDevice", "present"];
+        object?[] values = [null, true, -1, 0, long.MaxValue, 1e308, "", "x", new string('x', 70_000), "😀", "2026-13-45", Guid.Empty,
+            Guid.NewGuid(), Array.Empty<object>(), new[] { new[] { 1 } }, new { nested = new { deep = "x" } }, new[] { Guid.NewGuid() }];
+        var random = new Random(20261129);
+        var failures = new List<string>();
+        foreach (var (verb, template) in routes)
+        {
+            var path = "/api/v1/chats/" + System.Text.RegularExpressions.Regex.Replace(template, @"\{(\w+)(:[^}]*)?\}", match => match.Groups[1].Value switch
+            {
+                "conversationId" => chat.ToString(),
+                "messageId" => message.ToString(),
+                _ => Guid.NewGuid().ToString(),
+            });
+            for (var round = 0; round < 15; round++)
+            {
+                var body = new Dictionary<string, object?>();
+                for (var count = random.Next(0, 6); count > 0; count--)
+                {
+                    body[keys[random.Next(keys.Length)]] = values[random.Next(values.Length)];
+                }
+
+                using var request = new HttpRequestMessage(new HttpMethod(verb), path) { Content = JsonContent.Create(body) };
+                var response = await alice.SendAsync(request);
+                if ((int)response.StatusCode >= 500)
+                {
+                    failures.Add($"{(int)response.StatusCode} {verb} {template} {System.Text.Json.JsonSerializer.Serialize(body)[..Math.Min(200, System.Text.Json.JsonSerializer.Serialize(body).Length)]}");
+                }
+            }
+        }
+
+        failures.Should().BeEmpty();
+    }
+
     [Fact]
     public void Emoji_check_never_throws_and_accepts_only_one_emoji()
     {
