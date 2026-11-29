@@ -1,0 +1,82 @@
+import { accessToken, dropLocalSession } from "../auth/auth";
+import { config } from "../config";
+import i18n from "../i18n";
+import type { ChatMessage, Conversation, Me, MessagePage, UserSettings } from "./types";
+
+// All HTTP calls go through this module (spec §13): it adds the bearer token and the UI language, unwraps the
+// { success, data } envelope and turns RFC 7807 problems into ApiError with a stable code.
+
+export interface ApiFieldError {
+  field: string;
+  code: string;
+  message: string;
+}
+
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    public readonly title: string,
+    public readonly fieldErrors: ApiFieldError[] = [],
+  ) {
+    super(title);
+  }
+}
+
+interface Envelope<T> {
+  success: boolean;
+  data: T;
+}
+
+interface Problem {
+  code?: string;
+  title?: string;
+  errors?: ApiFieldError[];
+}
+
+/** Called when the API says the session is no longer valid (401): the app shows the sign-in page. */
+let onUnauthenticated: () => void = () => undefined;
+export function setUnauthenticatedHandler(handler: () => void): void {
+  onUnauthenticated = handler;
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const token = await accessToken();
+  const headers: Record<string, string> = { Accept: "application/json", "Accept-Language": i18n.language || "en" };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+
+  const res = await fetch(config().apiUrl + path, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+  if (res.status === 401) {
+    await dropLocalSession();
+    onUnauthenticated();
+    throw new ApiError(401, "unauthenticated", "");
+  }
+
+  const text = await res.text();
+  const json: unknown = text ? JSON.parse(text) : null;
+  if (!res.ok) {
+    const p = (json ?? {}) as Problem;
+    throw new ApiError(res.status, p.code ?? `http_${res.status}`, p.title ?? res.statusText, p.errors ?? []);
+  }
+  return (json as Envelope<T>).data;
+}
+
+export const api = {
+  me: () => request<Me>("GET", "/api/v1/me"),
+  settings: () => request<UserSettings>("GET", "/api/v1/me/settings"),
+  saveSettings: (s: UserSettings) => request<UserSettings>("PUT", "/api/v1/me/settings", s),
+  conversations: () => request<Conversation[]>("GET", "/api/v1/chats"),
+  selfConversation: () => request<Conversation>("POST", "/api/v1/chats/self"),
+  messages: (conversationId: string) => request<MessagePage>("GET", `/api/v1/chats/${conversationId}/messages`),
+  sendMessage: (conversationId: string, clientMessageId: string, text: string) =>
+    request<ChatMessage>("POST", `/api/v1/chats/${conversationId}/messages`, { clientMessageId, text }),
+  markConversationRead: (conversationId: string, sequence: number) =>
+    request<{ lastReadSequence: number }>("PUT", `/api/v1/chats/${conversationId}/read`, { sequence }),
+  notifyTyping: (conversationId: string) => request<object>("POST", `/api/v1/chats/${conversationId}/typing`),
+};

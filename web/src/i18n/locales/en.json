@@ -1,0 +1,240 @@
+{
+  "app": {
+    "name": "BlueChat",
+    "loading": "Loading…"
+  },
+  "nav": {
+    "label": "Apps",
+    "activity": "Activity",
+    "chat": "Chat",
+    "teams": "Teams",
+    "calendar": "Calendar",
+    "calls": "Calls",
+    "files": "Files",
+    "apps": "Apps",
+    "settings": "Settings",
+    "admin": "Administration"
+  },
+  "notConfigured": {
+    "title": "BlueID is not set up yet",
+    "body": "BlueChat signs people in through BlueID, and this installation is not connected to BlueID yet. Sign-in is unavailable until an administrator configures it.",
+    "hint": "Administrators: set blueIdAuthority in config.json."
+  },
+  "signIn": {
+    "title": "Welcome to BlueChat",
+    "body": "Chat, calls and meetings for your organisation. Sign in with your BlueID account to continue.",
+    "button": "Sign in with BlueID",
+    "redirecting": "Taking you to BlueID…",
+    "sessionEnded": "Your session has ended. Sign in again to continue."
+  },
+  "callback": {
+    "working": "Finishing sign-in…",
+    "failed": "Sign-in did not complete.",
+    "retry": "Try again"
+  },
+  "error": {
+    "generic": "Something went wrong. Try again.",
+    "retry": "Try again",
+    "configMissing": "BlueChat could not load its configuration."
+  },
+  "shell": {
+    "skipToContent": "Skip to content",
+    "userMenu": "Account menu for {name}",
+    "signOut": "Sign out",
+    "settings": "Settings",
+    "shortcuts": "Keyboard shortcuts",
+    "list": "{app} list",
+    "content": "Content",
+    "guest": "Guest"
+  },
+  "empty": {
+    "activity": {
+      "title": "No activity yet",
+      "body": "Mentions, replies and invitations will show up here."
+    },
+    "chat": {
+      "title": "No chats yet",
+      "body": "Your one-to-one and group chats will be listed here."
+    },
+    "teams": {
+      "title": "No teams yet",
+      "body": "Teams and their channels will be listed here."
+    },
+    "calendar": {
+      "title": "No meetings yet",
+      "body": "Meetings you are invited to will appear here."
+    },
+    "calls": {
+      "title": "No calls yet",
+      "body": "Your call history will appear here."
+    },
+    "files": {
+      "title": "No files yet",
+      "body": "Files shared in your chats and teams will appear here."
+    },
+    "apps": {
+      "title": "No apps yet",
+      "body": "Apps your organisation adds will appear here."
+    },
+    "admin": {
+      "title": "Administration",
+      "body": "Administration tools will appear here as they become available."
+    },
+    "selectSomething": "Nothing selected"
+  },
+  "shortcuts": {
+    "title": "Keyboard shortcuts",
+    "open": "Show keyboard shortcuts",
+    "goTo": "Go to {app}",
+    "settings": "Open settings",
+    "close": "Close"
+  },
+  "settings": {
+    "title": "Settings",
+    "appearance": "Appearance",
+    "regional": "Language and region",
+    "privacy": "Privacy",
+    "theme": "Theme",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "themeContrast": "High contrast",
+    "density": "Density",
+    "densityComfortable": "Comfortable",
+    "densityCompact": "Compact",
+    "fontScale": "Text size",
+    "fontScaleValue": "{pct, number, percent}",
+    "language": "Language",
+    "languageAuto": "Same as my browser ({lang})",
+    "timeZone": "Time zone",
+    "timeZoneAuto": "Same as my device ({zone})",
+    "hourCycle": "Time format",
+    "hourCycleAuto": "Language default",
+    "hourCycle12": "12-hour",
+    "hourCycle24": "24-hour",
+    "weekStart": "First day of the week",
+    "weekStartAuto": "Language default ({day})",
+    "readReceipts": "Read receipts",
+    "readReceiptsHelp": "Let others see when you have read their messages, and see when they have read yours.",
+    "preview": "Preview: {time}",
+    "saved": "Settings saved",
+    "saveFailed": "Settings were not saved: {reason}"
+  },
+  "files": {
+    "workspace": "YOUR WORKSPACE",
+    "listLabel": "Files",
+    "search": "Find a file",
+    "sort": "Sort files",
+    "sortRecent": "Most recent",
+    "sortName": "Name",
+    "noResults": "No matching files.",
+    "details": "File details",
+    "back": "Back to files",
+    "location": "Location",
+    "size": "Size",
+    "updated": "Last updated",
+    "unknown": "Unknown",
+    "unavailableTitle": "Files are being prepared",
+    "unavailable": "Shared files are not available in this version yet.",
+    "selectTitle": "Select a file",
+    "selectBody": "Choose a file from the list to see its details.",
+    "units": {
+      "bytes": "{amount} B",
+      "kib": "{amount} KiB",
+      "mib": "{amount} MiB",
+      "gib": "{amount} GiB"
+    }
+  },
+  "activity": {
+    "workspace": "YOUR WORKSPACE",
+    "listLabel": "Activity feed",
+    "filter": "Filter activity",
+    "all": "All activity",
+    "unread": "Unread",
+    "markAllRead": "Mark all read",
+    "markRead": "Mark as read",
+    "noResults": "No activity matches this filter.",
+    "back": "Back to activity",
+    "unavailableTitle": "Activity is being prepared",
+    "unavailable": "Activity is not available in this version yet.",
+    "selectTitle": "Select an activity",
+    "selectBody": "Choose an item from the list to see its details.",
+    "kind": {
+      "mention": "Mentions",
+      "reply": "Replies",
+      "reaction": "Reactions",
+      "call": "Calls",
+      "meeting": "Meetings",
+      "other": "Other"
+    }
+  },
+  "preview": {
+    "title": "Interface preview",
+    "offline": "Sample data only"
+  },
+  "teams": {
+    "workspace": "YOUR WORKSPACE",
+    "listLabel": "Teams and channels",
+    "search": "Find a team or channel",
+    "groups": "TEAMS",
+    "noResults": "No matching teams or channels.",
+    "back": "Back to teams",
+    "unavailableTitle": "Teams are being prepared",
+    "unavailable": "Teams and channels are not available in this version yet.",
+    "selectTitle": "Choose a channel",
+    "selectBody": "Select a channel from the list to see its content.",
+    "channelUnavailableTitle": "Channel content is being prepared",
+    "channelUnavailableBody": "Channel posts are not available in this version yet."
+  },
+  "calendar": {
+    "workspace": "YOUR WORKSPACE",
+    "today": "Today",
+    "previousWeek": "Previous week",
+    "nextWeek": "Next week",
+    "timeZone": "Time zone: {zone}",
+    "chooseDay": "Choose a day",
+    "selectedDay": "SELECTED DAY",
+    "unavailableTitle": "Meetings are being prepared",
+    "unavailableBody": "Your meeting schedule is not available in this version yet."
+  },
+  "chat": {
+    "workspace": "YOUR WORKSPACE",
+    "listLabel": "Conversations",
+    "search": "Find a conversation",
+    "conversations": "CONVERSATIONS",
+    "noResults": "No conversations found.",
+    "back": "Back to conversations",
+    "selectTitle": "Choose a conversation",
+    "selectBody": "Choose a conversation from the list to see its messages.",
+    "startTitle": "Start the conversation",
+    "startBody": "Messages will appear here.",
+    "self": "Just me",
+    "conversation": "Conversation",
+    "you": "You",
+    "typing": "Someone is typing…",
+    "unread": "{count, plural, one {# unread message} other {# unread messages}}",
+    "unavailableTitle": "Chat is being prepared",
+    "unavailable": "Conversations are not available in this version yet.",
+    "system": {
+      "membersAdded": "{actor} added {people} to the chat.",
+      "memberRemoved": "{actor} removed {people} from the chat.",
+      "memberLeft": "{actor} left the chat.",
+      "renamed": "{actor} named the chat {title}."
+    },
+    "left": "You are no longer in this chat. Earlier messages stay available."
+  },
+  "composer": {
+    "label": "Compose message",
+    "placeholder": "Write a message…",
+    "chooseEmoji": "Choose emoji",
+    "insertEmoji": "Insert {emoji}",
+    "chooseFile": "Attach files",
+    "files": "Files to attach",
+    "removeFile": "Remove {name}",
+    "send": "Send",
+    "sendFailed": "Message was not sent. Your draft is still here."
+  },
+  "languageName": {
+    "en": "English",
+    "vi": "Tiếng Việt"
+  }
+}

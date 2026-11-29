@@ -10,7 +10,8 @@ Teams parity table: `docs/doi-chieu-teams.md`.
 |---|---|---|
 | 0 | Test infrastructure and decisions (Z1–Z9) | Z3–Z9 done; Z1 waits for the separate BlueID service; Z2 (network) not decided by the owner yet |
 | 1 | Foundation | **paused until BlueID is ready (owner, 2026-11-25)**. Done and tested: Domain/Infrastructure/Application/Api, PostgreSQL schema + migration, tenant filter, hash-chained audit log, en/vi server strings, BlueID integration point (`Infrastructure/Identity/BlueId.cs`), Gateway SignalR + Valkey (2 nodes, exactly-once per session). Not committed, unfinished: web shell (`web/`), Docker Compose (`deploy/`) |
-| 2–4 | Chat, teams/channels, activity/search/files | waiting for BlueID |
+| 2 | Chat | **in progress**: the server has self, direct and group conversations (add people with history sharing, policy-gated removal, leave, rename, localised system notices), sequence-based sync, idempotent messages, read position and typing events; the web client supports the self-chat workflow. Directory selection, membership UI, rich content, files and all Teams-parity acceptance work remain. Real BlueID integration stays pending. |
+| 3–4 | Teams/channels, activity/search/files | waiting for BlueID and Phase 2 completion |
 | 5 | Media libraries: SDP, STUN/ICE-lite/ICE-TCP, DTLS-SRTP, RTP/RTCP, TURN — up to the browser loopback test | **done, ahead of Phase 1–4** with the owner's approval (2026-11-25). Chromium 159 and Firefox 159 receive their own audio/video back over UDP, ICE-TCP and across an ICE restart (docs/07). SFU and ticket-based signalling stay for Phase 6 (need BlueID) |
 | 6–14 | | not started |
 
@@ -41,4 +42,18 @@ Teams parity table: `docs/doi-chieu-teams.md`.
 dotnet test tests/BlueChat.Media.Dtls.Tests          # Windows: set BC_OPENSSL_DIR to a folder with libssl-3-x64.dll
 dotnet run --project tools/DtlsProbe                  # then, in tests/phase0: npm install && npm run dtls
 docker compose -f tests/interop/compose.yml up -d --build && sh tests/interop/run-z4.sh
+cd web && npm test && npm run e2e && npm run build
 ```
+
+To run the local Docker stack, use `sh scripts/dev-up.sh`. Without BlueID, the web deliberately presents only the
+configuration notice while the API and Gateway stop with a clear missing-issuer error. `sh scripts/dev-up.sh --test`
+adds the test-only issuer for container-level verification; it is not a BlueID replacement or a production setting.
+
+For interface work while BlueID is developed separately, run `cd web && npm ci && npm run dev` and open
+`http://127.0.0.1:5173/preview.html`. The chat preview uses the same workspace and composer components as the web
+client, with local sample data; messages and file names are not sent to a server and disappear on reload. The preview
+entry is excluded from the production build. The real chat screen reports that conversations are not available until
+the chat backend is implemented; the preview does not provide an authentication bypass.
+
+The production web build includes a PWA manifest and install icons. Chromium's installability check passes on localhost;
+other deployments need HTTPS. This adds the installable shell only: offline operation and Web Push are not implemented.

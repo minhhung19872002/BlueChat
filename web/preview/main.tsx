@@ -1,0 +1,68 @@
+// Development-only visual preview. Vite's production build has only index.html as an entry point.
+import { App as AntApp, ConfigProvider } from "antd";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { useTranslation } from "react-i18next";
+import { MemoryRouter, Navigate, NavLink, Route, Routes } from "react-router-dom";
+import { defaultSettings, type ThemeName, type UserSettings } from "../src/api/types";
+import i18n, { applyLanguage } from "../src/i18n";
+import { AppShell } from "../src/layout/AppShell";
+import { EmptyModule } from "../src/layout/EmptyModule";
+import { railApps } from "../src/layout/apps";
+import { antdTheme, applyAppearance } from "../src/theme/tokens";
+import { ChatPreview } from "./ChatPreview";
+import { ActivityPreview } from "./ActivityPreview";
+import { FilesPreview } from "./FilesPreview";
+import { TeamsPreview } from "./TeamsPreview";
+import { CalendarWorkspace } from "../src/modules/calendar/CalendarWorkspace";
+import SettingsPage from "../src/modules/settings/SettingsPage";
+import type { ChatMessageView } from "../src/modules/chat/ChatWorkspace";
+import { useSession } from "../src/store/session";
+import "../src/styles.css";
+import "./preview.css";
+
+void i18n.changeLanguage("vi");
+useSession.getState().setSettings({ ...defaultSettings, language: "vi" });
+const queryClient = new QueryClient();
+const savePreviewSettings = async (settings: UserSettings) => settings;
+
+function Preview() {
+  const { t } = useTranslation();
+  const settings = useSession((session) => session.settings);
+  const setSettings = useSession((session) => session.setSettings);
+  const [messages, setMessages] = useState<ChatMessageView[]>([{ id: "welcome", author: "Bạn", text: "Chào mừng bạn đến với không gian trò chuyện của BlueChat.", files: [], own: true }]);
+  useEffect(() => {
+    applyAppearance(settings.theme, settings.density, settings.fontScale);
+    void applyLanguage(settings.language);
+  }, [settings]);
+  return (
+    <ConfigProvider theme={antdTheme(settings.theme, settings.density)}>
+      <AntApp><QueryClientProvider client={queryClient}><MemoryRouter initialEntries={["/chat"]}>
+      <div className="preview-layout">
+        <header className="preview-bar">
+          <span><strong>{t("preview.title")}</strong> · {t("preview.offline")}</span>
+          <NavLink to="/settings">{t("nav.settings")}</NavLink>
+          <label>
+            {t("settings.theme")}
+            <select value={settings.theme} onChange={(event) => setSettings({ ...settings, theme: event.target.value as ThemeName })}>
+              <option value="light">{t("settings.themeLight")}</option>
+              <option value="dark">{t("settings.themeDark")}</option>
+              <option value="contrast">{t("settings.themeContrast")}</option>
+            </select>
+          </label>
+        </header>
+          <AppShell preview>
+            <Routes>
+              {railApps.map((app) => <Route key={app.key} path={app.path} element={app.key === "activity" ? <ActivityPreview /> : app.key === "chat" ? <ChatPreview messages={messages} onMessage={(message) => setMessages((current) => [...current, message])} /> : app.key === "teams" ? <TeamsPreview /> : app.key === "calendar" ? <CalendarWorkspace /> : app.key === "files" ? <FilesPreview /> : <EmptyModule module={app.key} />} />)}
+              <Route path="/settings" element={<SettingsPage saveSettings={savePreviewSettings} />} />
+              <Route path="*" element={<Navigate to="/chat" replace />} />
+            </Routes>
+          </AppShell>
+      </div>
+      </MemoryRouter></QueryClientProvider></AntApp>
+    </ConfigProvider>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(<Preview />);

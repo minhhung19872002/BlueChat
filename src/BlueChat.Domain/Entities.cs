@@ -95,6 +95,154 @@ public sealed class UserSettings : Entity
     public string Settings { get; set; } = "{}";
 }
 
+public enum ConversationType
+{
+    OneOnOne,
+    Group,
+    Self,
+    Meeting,
+    ChannelThread,
+}
+
+public enum ConversationMemberRole
+{
+    Owner,
+    Member,
+    Guest,
+}
+
+public enum MessageKind
+{
+    Text,
+    System,
+    Card,
+    CallEvent,
+    MeetingEvent,
+    Poll,
+}
+
+public enum MessageImportance
+{
+    Normal,
+    Important,
+    Urgent,
+}
+
+/// <summary>chat.conversations. Direct and self identifiers make their one-conversation rules enforceable in PostgreSQL.</summary>
+public sealed class Conversation : Entity
+{
+    public ConversationType Type { get; set; }
+
+    public string? Title { get; set; }
+
+    public string? AvatarKey { get; set; }
+
+    /// <summary>Smaller member id of a one-to-one conversation; null for all other types.</summary>
+    public Guid? DirectUserOneId { get; set; }
+
+    /// <summary>Larger member id of a one-to-one conversation; null for all other types.</summary>
+    public Guid? DirectUserTwoId { get; set; }
+
+    /// <summary>Owner of a self conversation; null for all other types.</summary>
+    public Guid? SelfUserId { get; set; }
+
+    /// <summary>The sequence allocated to the next message. Allocation happens only in IMessageStore.</summary>
+    public long NextSequence { get; set; } = 1;
+
+    public DateTimeOffset? LastMessageAt { get; set; }
+}
+
+/// <summary>chat.conversation_members. A member that left remains for history and audit but cannot read or send.</summary>
+public sealed class ConversationMember : Entity
+{
+    public Guid ConversationId { get; set; }
+
+    public Guid UserId { get; set; }
+
+    public ConversationMemberRole Role { get; set; } = ConversationMemberRole.Member;
+
+    public DateTimeOffset JoinedAt { get; set; }
+
+    /// <summary>First sequence this member may read; zero means the complete history.</summary>
+    public long HistoryFromSequence { get; set; }
+
+    public long LastReadSequence { get; set; }
+
+    public long LastDeliveredSequence { get; set; }
+
+    public DateTimeOffset? LeftAt { get; set; }
+
+    /// <summary>Last sequence a member that left or was removed may still read; null while the member is active.</summary>
+    public long? HistoryToSequence { get; set; }
+}
+
+/// <summary>chat.messages. CreatedAt is the server-assigned send time; clients never supply an ordering timestamp.</summary>
+public sealed class ChatMessage : Entity
+{
+    public Guid ConversationId { get; set; }
+
+    public long Sequence { get; set; }
+
+    public Guid SenderId { get; set; }
+
+    /// <summary>UUID generated once by the client; unique per sender for idempotent resend after a disconnect.</summary>
+    public Guid ClientMessageId { get; set; }
+
+    public MessageKind Kind { get; set; } = MessageKind.Text;
+
+    /// <summary>Safe HTML generated on the server from the restricted plain-text Phase 2 input.</summary>
+    public required string BodyHtml { get; set; }
+
+    public required string BodyText { get; set; }
+
+    public MessageImportance Importance { get; set; } = MessageImportance.Normal;
+
+    /// <summary>jsonb for <see cref="MessageKind.System"/> rows: the event and the user ids it refers to. Clients render
+    /// it in the reader's language, so no display text is stored.</summary>
+    public string? EventData { get; set; }
+
+    public DateTimeOffset? EditedAt { get; set; }
+}
+
+public enum PolicyType
+{
+    Messaging,
+    Meeting,
+    Calling,
+    LiveEvents,
+    AppPermission,
+    AppSetup,
+    Guest,
+    ExternalAccess,
+    Teams,
+    Update,
+}
+
+/// <summary>admin.policies: a named set of settings of one type. Each type has at most one tenant default; users
+/// without an assignment get the default, and without a default the platform values in code apply.</summary>
+public sealed class Policy : Entity
+{
+    public PolicyType Type { get; set; }
+
+    public required string Name { get; set; }
+
+    public bool IsDefault { get; set; }
+
+    /// <summary>jsonb: only the keys that differ from the platform values.</summary>
+    public string Settings { get; set; } = "{}";
+}
+
+/// <summary>admin.policy_assignments: a policy assigned directly to a user. Group assignments wait for the BlueID
+/// directory groups (docs/00 Z1, B3).</summary>
+public sealed class PolicyAssignment : Entity
+{
+    public Guid PolicyId { get; set; }
+
+    public Guid UserId { get; set; }
+
+    public PolicyType Type { get; set; }
+}
+
 /// <summary>Built-in administrative roles of BlueChat (spec §7.2). Permissions per role are defined in code.</summary>
 public enum AdminRole
 {

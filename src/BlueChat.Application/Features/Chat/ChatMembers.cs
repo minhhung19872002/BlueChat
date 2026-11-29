@@ -1,0 +1,278 @@
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Chat;
+using BlueChat.Infrastructure.Common;
+using BlueChat.Infrastructure.Identity;
+using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Policies;
+using FluentValidation;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueChat.Application.Features.Chat;
+
+/// <summary>Group chat limits from docs/doi-chieu-teams.md (Z6).</summary>
+public static class ChatLimits
+{
+    /// <summary>People in one group chat, including its creator.</summary>
+    public const int MaxGroupChatMembers = 250;
+
+    /// <summary>People added to a group chat in one step.</summary>
+    public const int MaxMembersAddedAtOnce = 200;
+
+    /// <summary>Teams removal requires "a group chat of three or more people".</summary>
+    public const int MinMembersForRemoval = 3;
+}
+
+/// <summary>How much existing history people added to a group chat may read.</summary>
+public enum HistoryVisibility
+{
+    None,
+    Days,
+    All,
+}
+
+public sealed record AddConversationMembers(Guid ConversationId, IReadOnlyList<Guid> UserIds, HistoryVisibility History,
+    int? HistoryDays) : IRequest<MessageDto>;
+
+public sealed record RemoveConversationMember(Guid ConversationId, Guid UserId) : IRequest<MessageDto>;
+
+public sealed record LeaveConversation(Guid ConversationId) : IRequest<MessageDto>;
+
+public sealed record RenameConversation(Guid ConversationId, string Title) : IRequest<MessageDto>;
+
+public sealed class AddConversationMembersValidator : AbstractValidator<AddConversationMembers>
+{
+    public AddConversationMembersValidator()
+    {
+        RuleFor(request => request.ConversationId).NotEmpty();
+        RuleFor(request => request.UserIds).NotNull()
+            .Must(ids => ids.Count is >= 1 and <= ChatLimits.MaxMembersAddedAtOnce).WithErrorCode("group_members_invalid")
+            .Must(ids => ids.All(id => id != Guid.Empty) && ids.Distinct().Count() == ids.Count).WithErrorCode("group_members_invalid");
+        RuleFor(request => request.History).IsInEnum().WithErrorCode("history_invalid");
+        RuleFor(request => request.HistoryDays).NotNull().InclusiveBetween(1, 365)
+            .When(request => request.History == HistoryVisibility.Days).WithErrorCode("history_invalid");
+        RuleFor(request => request.HistoryDays).Null()
+            .When(request => request.History != HistoryVisibility.Days).WithErrorCode("history_invalid");
+    }
+}
+
+public sealed class RemoveConversationMemberValidator : AbstractValidator<RemoveConversationMember>
+{
+    public RemoveConversationMemberValidator()
+    {
+        RuleFor(request => request.ConversationId).NotEmpty();
+        RuleFor(request => request.UserId).NotEmpty();
+    }
+}
+
+public sealed class LeaveConversationValidator : AbstractValidator<LeaveConversation>
+{
+    public LeaveConversationValidator() => RuleFor(request => request.ConversationId).NotEmpty();
+}
+
+public sealed class RenameConversationValidator : AbstractValidator<RenameConversation>
+{
+    public RenameConversationValidator()
+    {
+        RuleFor(request => request.ConversationId).NotEmpty();
+        RuleFor(request => request.Title).NotNull().Must(title => title.Trim().Length is >= 1 and <= 200)
+            .WithErrorCode("title_invalid");
+    }
+}
+
+/// <summary>Any active member may add people (Microsoft: "View and add participants" is offered to the chat's members).
+/// Added people read history according to <see cref="HistoryVisibility"/>, always including the "added" notice.</summary>
+public sealed class AddConversationMembersHandler(
+    BlueChatDbContext db,
+    ICurrentUser currentUser,
+    IMessageStore store,
+    TimeProvider clock) : IRequestHandler<AddConversationMembers, MessageDto>
+{
+    public async Task<MessageDto> Handle(AddConversationMembers request, CancellationToken ct)
+    {
+        var conversation = await GroupMembership.RequireActiveGroupMemberAsync(db, currentUser, request.ConversationId, ct);
+        var userIds = request.UserIds.ToArray();
+        if (userIds.Contains(currentUser.UserId))
+        {
+            throw AppException.Conflict("already_conversation_member");
+        }
+
+        var activeUsers = await db.Users.CountAsync(user => userIds.Contains(user.Id) && user.Status == UserStatus.Active, ct);
+        if (activeUsers != userIds.Length)
+        {
+            throw AppException.NotFound("user_not_found");
+        }
+
+        var cutoff = request.History == HistoryVisibility.Days ? clock.GetUtcNow().AddDays(-request.HistoryDays!.Value) : (DateTimeOffset?)null;
+        var stored = await store.StoreSystemAsync(conversation.Id,
+            new SystemEvent(SystemEventTypes.MembersAdded, currentUser.UserId, userIds),
+            async sequence =>
+            {
+                // Runs after the conversation row is locked by the sequence allocation, so concurrent membership
+                // changes of this conversation are checked one after another.
+                var rows = await db.ConversationMembers.Where(member => member.ConversationId == conversation.Id).ToListAsync(ct);
+                if (rows.Any(member => member.LeftAt == null && userIds.Contains(member.UserId)))
+                {
+                    throw AppException.Conflict("already_conversation_member");
+                }
+
+                if (rows.Count(member => member.LeftAt == null) + userIds.Length > ChatLimits.MaxGroupChatMembers)
+                {
+                    throw AppException.BadRequest("group_chat_full");
+                }
+
+                var historyFrom = await HistoryFromAsync(conversation.Id, request.History, cutoff, sequence, ct);
+                var now = clock.GetUtcNow();
+                foreach (var userId in userIds)
+                {
+                    var member = rows.FirstOrDefault(row => row.UserId == userId);
+                    if (member is null)
+                    {
+                        member = new ConversationMember { ConversationId = conversation.Id, UserId = userId };
+                        db.ConversationMembers.Add(member);
+                    }
+
+                    member.Role = ConversationMemberRole.Member;
+                    member.JoinedAt = now;
+                    member.LeftAt = null;
+                    member.HistoryToSequence = null;
+                    member.HistoryFromSequence = historyFrom;
+                    // Shared history is not news to the person added; the "added" notice is their only unread message.
+                    member.LastReadSequence = Math.Max(member.LastReadSequence, sequence - 1);
+                }
+            }, ct);
+        return SendMessageHandler.ToDto(stored);
+    }
+
+    private async Task<long> HistoryFromAsync(Guid conversationId, HistoryVisibility history, DateTimeOffset? cutoff,
+        long noticeSequence, CancellationToken ct) => history switch
+    {
+        HistoryVisibility.All => 0,
+        HistoryVisibility.None => noticeSequence,
+        HistoryVisibility.Days => await db.Messages.Where(message => message.ConversationId == conversationId
+                && message.CreatedAt >= cutoff!.Value)
+            .OrderBy(message => message.Sequence).Select(message => (long?)message.Sequence).FirstOrDefaultAsync(ct) ?? noticeSequence,
+        _ => throw AppException.BadRequest("history_invalid"),
+    };
+}
+
+/// <summary>Removing someone needs a group chat of at least three people and a messaging policy that allows it. The
+/// removed person keeps read access up to and including the removal notice.</summary>
+public sealed class RemoveConversationMemberHandler(
+    BlueChatDbContext db,
+    ICurrentUser currentUser,
+    IMessageStore store,
+    IPolicyResolver policies,
+    TimeProvider clock) : IRequestHandler<RemoveConversationMember, MessageDto>
+{
+    public async Task<MessageDto> Handle(RemoveConversationMember request, CancellationToken ct)
+    {
+        if (request.UserId == currentUser.UserId)
+        {
+            throw AppException.BadRequest("remove_self_invalid");
+        }
+
+        var conversation = await GroupMembership.RequireActiveGroupMemberAsync(db, currentUser, request.ConversationId, ct);
+        if (!(await policies.MessagingAsync(currentUser.UserId, ct)).AllowRemoveGroupChatMembers)
+        {
+            throw AppException.Forbidden("policy_denied");
+        }
+
+        var stored = await store.StoreSystemAsync(conversation.Id,
+            new SystemEvent(SystemEventTypes.MemberRemoved, currentUser.UserId, [request.UserId]),
+            async sequence =>
+            {
+                var active = await GroupMembership.ActiveMembersAsync(db, conversation.Id, ct);
+                if (active.All(member => member.UserId != currentUser.UserId))
+                {
+                    throw AppException.NotFound("conversation_not_found");
+                }
+
+                var target = active.FirstOrDefault(member => member.UserId == request.UserId)
+                    ?? throw AppException.NotFound("conversation_member_not_found");
+                if (active.Count < ChatLimits.MinMembersForRemoval)
+                {
+                    throw AppException.BadRequest("group_too_small_to_remove");
+                }
+
+                GroupMembership.End(target, sequence, clock);
+            }, ct);
+        return SendMessageHandler.ToDto(stored);
+    }
+}
+
+/// <summary>Leaving is for group chats only; one-to-one and self chats cannot be left. Messages stay in the history.</summary>
+public sealed class LeaveConversationHandler(BlueChatDbContext db, ICurrentUser currentUser, IMessageStore store, TimeProvider clock)
+    : IRequestHandler<LeaveConversation, MessageDto>
+{
+    public async Task<MessageDto> Handle(LeaveConversation request, CancellationToken ct)
+    {
+        var conversation = await GroupMembership.RequireActiveGroupMemberAsync(db, currentUser, request.ConversationId, ct,
+            notGroupCode: "leave_not_allowed");
+        var stored = await store.StoreSystemAsync(conversation.Id,
+            new SystemEvent(SystemEventTypes.MemberLeft, currentUser.UserId, [currentUser.UserId]),
+            async sequence =>
+            {
+                var member = (await GroupMembership.ActiveMembersAsync(db, conversation.Id, ct))
+                    .FirstOrDefault(item => item.UserId == currentUser.UserId) ?? throw AppException.NotFound("conversation_not_found");
+                GroupMembership.End(member, sequence, clock);
+            }, ct);
+        return SendMessageHandler.ToDto(stored);
+    }
+}
+
+public sealed class RenameConversationHandler(BlueChatDbContext db, ICurrentUser currentUser, IMessageStore store)
+    : IRequestHandler<RenameConversation, MessageDto>
+{
+    public async Task<MessageDto> Handle(RenameConversation request, CancellationToken ct)
+    {
+        var conversation = await GroupMembership.RequireActiveGroupMemberAsync(db, currentUser, request.ConversationId, ct);
+        var title = request.Title.Trim();
+        var stored = await store.StoreSystemAsync(conversation.Id,
+            new SystemEvent(SystemEventTypes.Renamed, currentUser.UserId, [], title),
+            async _ =>
+            {
+                if ((await GroupMembership.ActiveMembersAsync(db, conversation.Id, ct)).All(member => member.UserId != currentUser.UserId))
+                {
+                    throw AppException.NotFound("conversation_not_found");
+                }
+
+                conversation.Title = title;
+            }, ct);
+        return SendMessageHandler.ToDto(stored);
+    }
+}
+
+internal static class GroupMembership
+{
+    /// <summary>Returns the tracked group conversation if the caller is an active member. Non-members get 404 so that
+    /// membership is not disclosed.</summary>
+    public static async Task<Conversation> RequireActiveGroupMemberAsync(BlueChatDbContext db, ICurrentUser currentUser,
+        Guid conversationId, CancellationToken ct, string notGroupCode = "group_members_invalid")
+    {
+        var isMember = await db.ConversationMembers.AnyAsync(member => member.ConversationId == conversationId
+            && member.UserId == currentUser.UserId && member.LeftAt == null, ct);
+        var conversation = isMember ? await db.Conversations.FirstOrDefaultAsync(item => item.Id == conversationId, ct) : null;
+        if (conversation is null)
+        {
+            throw AppException.NotFound("conversation_not_found");
+        }
+
+        if (conversation.Type != ConversationType.Group)
+        {
+            throw AppException.BadRequest(notGroupCode);
+        }
+
+        return conversation;
+    }
+
+    /// <summary>Reads the current active members; called inside the locked transaction, so the result is current.</summary>
+    public static Task<List<ConversationMember>> ActiveMembersAsync(BlueChatDbContext db, Guid conversationId, CancellationToken ct) =>
+        db.ConversationMembers.Where(member => member.ConversationId == conversationId && member.LeftAt == null).ToListAsync(ct);
+
+    public static void End(ConversationMember member, long noticeSequence, TimeProvider clock)
+    {
+        member.LeftAt = clock.GetUtcNow();
+        member.HistoryToSequence = noticeSequence;
+    }
+}

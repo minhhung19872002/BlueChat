@@ -1,0 +1,6 @@
+.preview-layout { block-size: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.preview-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.6rem 1rem; background: var(--bc-surfaceRaised); color: var(--bc-text); font: 0.875rem/1.4 system-ui, sans-serif; }
+.preview-bar label { display: flex; align-items: center; gap: 0.5rem; }
+.preview-bar a { color: var(--bc-primary); font-weight: 600; }
+.preview-bar select { border: 1px solid var(--bc-border); border-radius: 0.35rem; padding: 0.35rem; color: var(--bc-text); background: var(--bc-surface); font: inherit; }
+@media (max-width: 720px) { .preview-bar { flex-wrap: wrap; } }

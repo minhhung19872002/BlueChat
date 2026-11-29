@@ -1,0 +1,150 @@
+# BlueChat - one compose file for production and dev (dev: scripts/dev-up.sh with deploy/.env.dev).
+#   cp deploy/.env.example deploy/.env   # fill in every value
+#   docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
+# Every image is pinned. One server image runs every .NET process (api, gateway). Ports and hosts: docs/04.
+name: bluechat
+
+x-logging: &logging
+  logging:
+    driver: json-file
+    options: { max-size: "20m", max-file: "5" }
+
+x-server-env: &server-env
+  BC_DB_CONNECTION: "Host=postgres;Port=5432;Database=bluechat;Username=${BC_DB_USER:?BC_DB_USER is required};Password=${BC_DB_PASSWORD:?BC_DB_PASSWORD is required}"
+  BC_VALKEY: valkey:6379
+  BC_S3_ENDPOINT: http://garage:3900
+  BC_S3_REGION: garage
+  BC_S3_ACCESS_KEY: ${BC_S3_ACCESS_KEY:?BC_S3_ACCESS_KEY is required}
+  BC_S3_SECRET_KEY: ${BC_S3_SECRET_KEY:?BC_S3_SECRET_KEY is required}
+  # No default on purpose: without BlueID the API and Gateway refuse to start and say so (docs/00 Z1, docs/04).
+  BC_BLUEID_AUTHORITY: ${BC_BLUEID_AUTHORITY:-}
+  BC_BLUEID_AUDIENCE: ${BC_BLUEID_AUDIENCE:-bluechat-api}
+  BC_BLUEID_ALLOW_HTTP: ${BC_BLUEID_ALLOW_HTTP:-false}
+  BC_WEB_URL: https://${BC_WEB_HOST:?BC_WEB_HOST is required}${BC_PUBLIC_PORT_SUFFIX:-}
+  BC_TRUSTED_PROXIES: ${BC_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+  BC_BOOTSTRAP_ADMINS: ${BC_BOOTSTRAP_ADMINS:-}
+  BC_PLATFORM_TENANTS: ${BC_PLATFORM_TENANTS:-}
+
+services:
+  postgres:
+    image: postgres:16.16-alpine
+    command: ["postgres", "-c", "max_connections=200"]
+    shm_size: 256mb
+    environment:
+      POSTGRES_USER: ${BC_DB_USER}
+      POSTGRES_PASSWORD: ${BC_DB_PASSWORD}
+      POSTGRES_DB: bluechat
+    ports: ["${BC_DB_HOST_PORT:-127.0.0.1:58432}:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d bluechat"]
+      interval: 5s
+      retries: 30
+    deploy: { resources: { limits: { memory: 2g } } }
+    restart: unless-stopped
+    <<: *logging
+
+  valkey:
+    image: valkey/valkey:8.1.12-alpine3.24
+    command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory", "512mb", "--maxmemory-policy", "noeviction"]
+    ports: ["${BC_VALKEY_HOST_PORT:-127.0.0.1:58379}:6379"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      retries: 30
+    deploy: { resources: { limits: { memory: 768m } } }
+    restart: unless-stopped
+    <<: *logging
+
+  garage:
+    image: dxflrs/garage:v2.5.0
+    environment:
+      GARAGE_RPC_SECRET: ${BC_S3_RPC_SECRET:?BC_S3_RPC_SECRET is required}
+      GARAGE_ADMIN_TOKEN: ${BC_S3_ADMIN_TOKEN:?BC_S3_ADMIN_TOKEN is required}
+    ports: ["${BC_S3_HOST_PORT:-127.0.0.1:58900}:3900"]
+    volumes:
+      - ./garage/garage.toml:/etc/garage.toml:ro
+      - s3meta:/var/lib/garage/meta
+      - s3data:/var/lib/garage/data
+    deploy: { resources: { limits: { memory: 1g } } }
+    restart: unless-stopped
+    <<: *logging
+
+  api:
+    image: bluechat/server:${BC_VERSION:-dev}
+    build: { context: .., dockerfile: deploy/docker/server.Dockerfile }
+    command: ["api"]
+    environment:
+      <<: *server-env
+      BC_DB_MAX_POOL: "40"
+    read_only: true
+    tmpfs: ["/tmp:uid=10001,gid=10001", "/var/log/bluechat:uid=10001,gid=10001"]
+    depends_on: { postgres: { condition: service_healthy }, valkey: { condition: service_healthy } }
+    deploy: { resources: { limits: { memory: 1g } } }
+    # on-failure with a cap: a configuration error (e.g. BC_BLUEID_AUTHORITY unset) shows as "Exited (1)" in
+    # `docker compose ps -a` with the reason in `docker compose logs api`, instead of restarting forever.
+    restart: on-failure:3
+    <<: *logging
+
+  gateway:
+    image: bluechat/server:${BC_VERSION:-dev}
+    command: ["gateway"]
+    environment:
+      <<: *server-env
+      BC_DB_MAX_POOL: "20"
+    read_only: true
+    tmpfs: ["/tmp:uid=10001,gid=10001", "/var/log/bluechat:uid=10001,gid=10001"]
+    depends_on: { postgres: { condition: service_healthy }, valkey: { condition: service_healthy }, api: { condition: service_started } }
+    deploy: { resources: { limits: { memory: 1g } } }
+    restart: on-failure:3
+    <<: *logging
+
+  web:
+    image: bluechat/web:${BC_VERSION:-dev}
+    build: { context: .., dockerfile: deploy/docker/web.Dockerfile }
+    environment:
+      BC_BLUEID_AUTHORITY: ${BC_BLUEID_AUTHORITY:-}
+      BC_BLUEID_CLIENT_ID: ${BC_BLUEID_CLIENT_ID:-bluechat-web}
+      BC_WEB_API_URL: ${BC_WEB_API_URL:-}
+      BC_WEB_GATEWAY_URL: ${BC_WEB_GATEWAY_URL:-}
+    read_only: true
+    tmpfs: ["/run/bluechat:uid=10001,gid=10001", "/data:uid=10001,gid=10001", "/config:uid=10001,gid=10001"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/config.json"]
+      interval: 10s
+      retries: 10
+    deploy: { resources: { limits: { memory: 128m } } }
+    restart: unless-stopped
+    <<: *logging
+
+  caddy:
+    image: caddy:2.10.2-alpine
+    environment:
+      BC_WEB_HOSTS: ${BC_WEB_HOSTS:?BC_WEB_HOSTS is required (comma-separated host names)}
+      BC_TLS: ${BC_TLS:?BC_TLS is required ("internal" or the ACME account email)}
+      BC_HTTPS_PORT: ${BC_HTTPS_PORT:-443}
+      BC_PUBLIC_PORT_SUFFIX: ${BC_PUBLIC_PORT_SUFFIX:-}
+    ports:
+      - "${BC_HTTP_BIND:-}${BC_HTTP_PORT:-80}:80"
+      - "${BC_HTTPS_BIND:-}${BC_HTTPS_PORT:-443}:${BC_HTTPS_PORT:-443}"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    depends_on: { web: { condition: service_healthy } }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 10s
+      retries: 10
+    deploy: { resources: { limits: { memory: 256m } } }
+    restart: unless-stopped
+    <<: *logging
+
+volumes:
+  pgdata:
+  s3meta:
+  s3data:
+  caddydata:
+  caddyconfig:

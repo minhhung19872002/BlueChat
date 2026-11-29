@@ -1,0 +1,380 @@
+/* Layout only. Colours come from --bc-* variables (theme/tokens.ts); logical properties only (RTL, spec §0.2). */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  block-size: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bc-bg);
+  color: var(--bc-text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  overflow-x: hidden;
+}
+
+:focus-visible {
+  outline: 3px solid var(--bc-focus);
+  outline-offset: 2px;
+}
+
+.bc-skip {
+  position: absolute;
+  inset-inline-start: 0.5rem;
+  inset-block-start: -4rem;
+  z-index: 1000;
+  padding: 0.5rem 1rem;
+  background: var(--bc-primary);
+  color: var(--bc-onPrimary);
+  border-radius: 6px;
+}
+
+.bc-skip:focus {
+  inset-block-start: 0.5rem;
+}
+
+.bc-kbd {
+  font-family: ui-monospace, monospace;
+  padding: 0.1rem 0.4rem;
+  border: 1px solid var(--bc-border);
+  border-radius: 4px;
+}
+
+/* Centered pages: loading, sign-in, not configured */
+.bc-center {
+  min-block-size: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 1.5rem;
+  text-align: center;
+}
+
+.bc-center-text {
+  max-inline-size: 36rem;
+}
+
+.bc-result-title {
+  font-size: 1.5rem;
+  margin: 0;
+  color: var(--bc-text);
+}
+
+.bc-card-title {
+  font-size: 1.05rem;
+  margin: 0;
+}
+
+.bc-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.bc-logo-word {
+  font-weight: 700;
+  font-size: 1.25rem;
+  letter-spacing: 0.01em;
+  color: var(--bc-text);
+}
+
+/* Shell: rail | main (list + content) */
+.bc-shell {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  block-size: 100%;
+}
+
+.bc-topbar {
+  display: none;
+}
+
+.bc-rail {
+  grid-column: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  background: var(--bc-rail);
+  color: var(--bc-onRail);
+  padding-block: 0.75rem;
+  overflow-y: auto;
+}
+
+.bc-rail-logo {
+  display: flex;
+  justify-content: center;
+  padding-block-end: 0.75rem;
+}
+
+.bc-rail-apps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  flex: 1;
+}
+
+.bc-rail-link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  padding-block: 0.5rem;
+  margin-inline: 0.4rem;
+  border-radius: 10px;
+  color: var(--bc-onRail);
+  text-decoration: none;
+  font-size: 0.75rem;
+}
+
+.bc-rail-link:hover {
+  color: var(--bc-onRail);
+  background: var(--bc-railActive);
+}
+
+.bc-rail-link.active {
+  background: var(--bc-railActive);
+  color: var(--bc-onRailActive);
+  font-weight: 600;
+}
+
+.bc-rail-icon {
+  font-size: 1.35rem;
+  line-height: 1;
+}
+
+.bc-rail-label {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bc-rail-user {
+  display: flex;
+  justify-content: center;
+  padding-block-start: 0.5rem;
+}
+
+.bc-user-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  padding: 0.25rem;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.bc-rail .bc-user-name {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.bc-avatar {
+  background: var(--bc-primary);
+  color: var(--bc-onPrimary);
+}
+
+.bc-main {
+  grid-column: 2;
+  min-inline-size: 0;
+  overflow: auto;
+  background: var(--bc-bg);
+}
+
+.bc-main:focus {
+  outline: none;
+}
+
+/* Module: list pane + content */
+.bc-module {
+  display: grid;
+  grid-template-columns: minmax(16rem, 20rem) minmax(0, 1fr);
+  block-size: 100%;
+}
+
+.bc-list {
+  background: var(--bc-surface);
+  border-inline-end: 1px solid var(--bc-border);
+  padding: 1.75rem 1.25rem;
+  overflow-y: auto;
+}
+
+.bc-list-title {
+  font-size: 1.5rem !important;
+  letter-spacing: -0.025em;
+  margin-block-end: 1.5rem !important;
+}
+
+.bc-list-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 1.25rem;
+  border: 1px solid var(--bc-border);
+  border-radius: 0.875rem;
+  line-height: 1.55;
+}
+
+.bc-list-empty-icon,
+.bc-content-empty-icon {
+  display: grid;
+  place-items: center;
+  color: var(--bc-primary);
+  background: var(--bc-surfaceRaised);
+  border-radius: 1rem;
+}
+
+.bc-list-empty-icon {
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  margin-block-end: 0.5rem;
+  font-size: 1.2rem;
+}
+
+.bc-content-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-inline-size: 28rem;
+  text-align: center;
+}
+
+.bc-content-empty-icon {
+  inline-size: 5rem;
+  block-size: 5rem;
+  margin-block-end: 1.5rem;
+  font-size: 2rem;
+}
+
+.bc-content-empty h2.ant-typography {
+  margin-block-end: 0.5rem;
+  font-size: 1.4rem;
+}
+
+.bc-content-empty .ant-typography {
+  line-height: 1.6;
+}
+
+.bc-content {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.bc-page {
+  padding: 1.5rem;
+  max-inline-size: 56rem;
+}
+
+.bc-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.bc-settings .ant-radio-group {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+html[data-density="compact"] .bc-list,
+html[data-density="compact"] .bc-page {
+  padding: 0.6rem;
+}
+
+/* Phone (PWA, 375 px): top bar, single column, rail becomes a bottom bar */
+@media (max-width: 720px) {
+  .bc-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+
+  .bc-topbar {
+    grid-row: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.5rem 0.75rem;
+    background: var(--bc-surface);
+    border-block-end: 1px solid var(--bc-border);
+  }
+
+  .bc-topbar .bc-user-name {
+    display: none;
+  }
+
+  .bc-main {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .bc-rail {
+    grid-column: 1;
+    grid-row: 3;
+    flex-direction: row;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .bc-rail-logo,
+  .bc-rail-user {
+    display: none;
+  }
+
+  .bc-rail-apps {
+    flex-direction: row;
+    justify-content: space-around;
+    gap: 0;
+  }
+
+  .bc-rail-apps > li {
+    flex: 1;
+    min-inline-size: 0;
+  }
+
+  .bc-rail-link {
+    margin-inline: 0;
+    border-radius: 0;
+    padding-block: 0.4rem;
+    font-size: 0.75rem;
+  }
+
+  .bc-module {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bc-list {
+    border-inline-end: 0;
+    padding: 1.5rem 1rem;
+  }
+
+  .bc-content {
+    display: none;
+  }
+
+  .bc-page {
+    padding: 1rem;
+  }
+}

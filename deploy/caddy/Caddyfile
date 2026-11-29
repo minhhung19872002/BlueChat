@@ -1,0 +1,51 @@
+# Edge reverse proxy: HTTPS for the web app, the API and the Gateway (WebSocket). Media and TURN ports never pass
+# through Caddy (spec §1). BC_TLS is "internal" (Caddy's own CA, dev/test) or the ACME account email (production).
+{
+	admin 127.0.0.1:2019
+	https_port {$BC_HTTPS_PORT}
+	auto_https disable_redirects
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+# Explicit redirect so a non-standard public HTTPS port (dev: BC_PUBLIC_PORT_SUFFIX=":58443") is kept.
+http:// {
+	redir https://{host}{$BC_PUBLIC_PORT_SUFFIX}{uri} 308
+}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+}
+
+{$BC_WEB_HOSTS} {
+	tls {$BC_TLS}
+	import security_headers
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy api:8080
+	}
+	handle /health/* {
+		reverse_proxy api:8080
+	}
+	# SignalR: WebSocket with long polling as fallback; Caddy proxies the upgrade as is.
+	handle /hubs/* {
+		reverse_proxy gateway:8080
+	}
+	handle {
+		reverse_proxy web:8080
+	}
+	# The API answers in JSON even when it is down: a proxy error must not become an HTML page.
+	handle_errors {
+		@api path /api/* /health/*
+		header @api Content-Type "application/problem+json; charset=utf-8"
+		respond @api `{"success":false,"title":"The service is temporarily unavailable.","status":{err.status_code},"code":"service_unavailable","errors":[]}` {err.status_code}
+	}
+}

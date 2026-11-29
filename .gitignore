@@ -24,3 +24,5 @@ backups/
 tests/**/out/
 # Playwright sessions for the Teams parity runs (never commit: they hold Microsoft sign-in cookies)
 .teams-parity-state/
+web/playwright-report/
+web/test-results/

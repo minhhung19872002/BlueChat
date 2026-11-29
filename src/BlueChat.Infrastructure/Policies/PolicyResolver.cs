@@ -1,0 +1,45 @@
+using System.Text.Json;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueChat.Infrastructure.Policies;
+
+/// <summary>Messaging policy settings (spec §10.2). Property defaults are the platform values used when neither an
+/// assigned policy nor the tenant default sets a key.</summary>
+public sealed record MessagingPolicySettings
+{
+    /// <summary>Members of a group chat may remove each other. Off by default: Microsoft documents that an admin has to
+    /// turn this on (support.microsoft.com/en-us/teams/chat/leave-or-remove-someone-from-a-group-chat-in-microsoft-teams,
+    /// read 2026-11-29).</summary>
+    public bool AllowRemoveGroupChatMembers { get; init; }
+}
+
+public interface IPolicyResolver
+{
+    Task<MessagingPolicySettings> MessagingAsync(Guid userId, CancellationToken ct = default);
+}
+
+/// <summary>Resolves the effective policy of a user: the directly assigned policy, else the tenant default, else the
+/// platform values. Keys missing from the stored settings keep the platform value.</summary>
+public sealed class PolicyResolver(BlueChatDbContext db) : IPolicyResolver
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public async Task<MessagingPolicySettings> MessagingAsync(Guid userId, CancellationToken ct = default) =>
+        Parse<MessagingPolicySettings>(await EffectiveSettingsAsync(PolicyType.Messaging, userId, ct));
+
+    private async Task<string?> EffectiveSettingsAsync(PolicyType type, Guid userId, CancellationToken ct)
+    {
+        var assigned = await (
+            from assignment in db.PolicyAssignments
+            join policy in db.Policies on assignment.PolicyId equals policy.Id
+            where assignment.UserId == userId && assignment.Type == type && policy.Type == type
+            select policy.Settings).FirstOrDefaultAsync(ct);
+        return assigned ?? await db.Policies.Where(policy => policy.Type == type && policy.IsDefault)
+            .Select(policy => policy.Settings).FirstOrDefaultAsync(ct);
+    }
+
+    private static T Parse<T>(string? settings) where T : new() =>
+        string.IsNullOrWhiteSpace(settings) ? new T() : JsonSerializer.Deserialize<T>(settings, Json) ?? new T();
+}

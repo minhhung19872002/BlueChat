@@ -8,6 +8,9 @@
 | Unit test DTLS (Linux) | `dotnet test tests/BlueChat.Media.Dtls.Tests` (cần `libssl3`) |
 | Trình duyệt thật ↔ DTLS | `dotnet run --project tools/DtlsProbe` rồi `cd tests/phase0 && npm install && npx playwright install chromium firefox && npm run dtls` |
 | Đối chứng độc lập (Pion, aiortc, tshark, coturn, netem) | `docker compose -f tests/interop/compose.yml up -d --build` rồi `sh tests/interop/run-z4.sh`; dọn: `docker compose -f tests/interop/compose.yml down` |
+| Web unit + build | `cd web && npm test && npm run build` |
+| Web E2E không có BlueID | `cd web && npm run e2e` |
+| Stack Compose kiểm thử | `docker compose -p bluechat-verify -f deploy/docker-compose.yml -f deploy/docker-compose.test.yml --env-file deploy/.env.dev up -d --build --wait` |
 
 Thiết bị giả cho trình duyệt: Chromium `--use-fake-device-for-media-stream --use-fake-ui-for-media-stream`
 (video từ tệp: `--use-file-for-fake-video-capture=<tệp .y4m>`); Firefox `media.navigator.streams.fake = true`,
@@ -29,6 +32,32 @@ container `tools`; gỡ bằng `tc qdisc del dev eth0 root`.
 | P0-07 | aiortc 1.16.0 ↔ nguyên mẫu | như P0-06 | mạng sạch và netem 10 %/150 ms | ✅ |
 | P0-08 | tshark chấm gói STUN/DTLS và gói máy chủ gửi | 0 gói hỏng | 20 gói, 0 hỏng | ✅ |
 | P0-09 | coturn `turnutils_uclient` | chạy, 0 % mất | 0 % | ✅ |
+
+## Phase 1 (phần không cần BlueID thật)
+
+| Mã | Kịch bản | Mong đợi | Kết quả | |
+|---|---|---|---|---|
+| P1-01 | Vitest giao diện | Chuỗi dịch, token, ngày giờ, workspace và cơ chế auth an toàn đều qua kiểm | 76/76 | ✅ |
+| P1-02 | Playwright mở web khi `blueIdAuthority` rỗng | Hiện hướng dẫn cấu hình; không có nút hoặc đường đăng nhập tạm | `e2e/not-configured.spec.ts` Chromium | ✅ |
+| P1-03 | Compose cô lập có issuer kiểm thử | PostgreSQL, Valkey, Garage, issuer, API, Gateway, web, Caddy healthy | `docker compose ... up --wait` | ✅ |
+| P1-04 | Proxy Caddy | `/config.json` và `/health/ready` trả 200; `POST /hubs/events/negotiate` không token trả 401 | kiểm thủ công qua Caddy, 2026-11-28 | ✅ |
+
+Luồng đăng nhập OIDC end-to-end với BlueID thật không thuộc các kịch bản trên và chỉ được thêm khi có hợp đồng Z1.
+
+## Phase 2 (lõi chat, đang làm)
+
+| Mã | Kịch bản | Mong đợi | Kết quả | |
+|---|---|---|---|---|
+| P2-01 | Tạo chat 1-1, gửi lại cùng `client_message_id` | Một conversation và một message `seq=1`; HTML đầu vào không được thực thi | `ChatCoreTests.Direct_chat…` | ✅ |
+| P2-02 | Ba HTTP request gửi cùng id thật sự song song | Chỉ một row message và một sequence | `ChatCoreTests.Three_truly_parallel…` | ✅ |
+| P2-03 | Người tenant khác đọc/gửi vào conversation | 404, không lộ membership | `ChatCoreTests.A_user_from_another_tenant…` | ✅ |
+| P2-04 | Event gửi tin và physical schema | Event chỉ sau commit; `chat.messages` HASH-partition 32 nhánh theo tenant | `ChatCoreTests.Message_event…`, `Messages_table…` | ✅ |
+| P2-05 | Thành viên thường thêm 3 người với lịch sử không / 1 ngày / toàn bộ | Mỗi người chỉ thấy phần lịch sử được chia sẻ + thông báo; 1 tin chưa đọc; thêm trùng 409 | `ChatMembershipTests.Any_member_adds…` | ✅ |
+| P2-06 | Thêm vào chat 1-1, `history=Days` thiếu số ngày, người ngoài chat | 400 / 400 / 404 không lộ chat | `ChatMembershipTests.Adding_is_refused…` | ✅ |
+| P2-07 | Xoá người khi chính sách tắt, rồi bật | 403 `policy_denied`; sau khi bật: người bị xoá đọc tới thông báo, không gửi được, không thấy tin sau; chat còn 3 người thì không xoá tiếp | `ChatMembershipTests.Removal_needs…` | ✅ |
+| P2-08 | Rời chat nhóm, rời lần hai, rời chat với chính mình, được thêm lại | Thông báo "đã rời"; 404; 400; thêm lại với "không" chỉ thấy từ thông báo thêm | `ChatMembershipTests.Leaving_works…` | ✅ |
+| P2-09 | Đổi tên chat nhóm | Tên mới cắt khoảng trắng, mọi người thấy; tên rỗng 400 | `ChatMembershipTests.Renaming…` | ✅ |
+| P2-10 | Ba thành viên cùng lúc thêm một người | 1 thành công, 2 nhận 409; 1 hàng thành viên, 1 tin hệ thống | `ChatMembershipTests.Parallel_additions…` | ✅ |
 
 ## Phase 5 (thư viện media, làm trước Phase 1–4 theo đồng ý của chủ sản phẩm)
 

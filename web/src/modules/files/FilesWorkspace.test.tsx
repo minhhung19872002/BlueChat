@@ -1,0 +1,32 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { FilesWorkspace, type FileSummary } from "./FilesWorkspace";
+
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
+afterEach(cleanup);
+
+describe("files workspace", () => {
+  const files: FileSummary[] = [
+    { id: "a", name: "Alpha.pdf", location: "Team", sizeBytes: 1024, updatedAt: "2026-01-01T00:00:00Z" },
+    { id: "b", name: "Beta.txt", location: "Chat", sizeBytes: 30, updatedAt: "2026-02-01T00:00:00Z" },
+  ];
+
+  it("shows unavailable state without suggesting that files do not exist", () => {
+    render(<FilesWorkspace files={[]} selectedId={null} unavailable />);
+    expect(screen.getByRole("heading", { name: "files.unavailableTitle" })).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("sorts and filters authorized metadata, then selects a file", () => {
+    const select = vi.fn();
+    render(<FilesWorkspace files={files} selectedId={null} onSelect={select} />);
+    const list = screen.getByRole("list");
+    expect(within(list).getAllByRole("button")[0]?.textContent).toContain("Beta.txt");
+    fireEvent.change(screen.getByRole("combobox", { name: "files.sort" }), { target: { value: "name" } });
+    expect(within(list).getAllByRole("button")[0]?.textContent).toContain("Alpha.pdf");
+    fireEvent.change(screen.getByRole("textbox", { name: "files.search" }), { target: { value: "beta" } });
+    expect(screen.queryByText("Alpha.pdf")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Beta.txt/ }));
+    expect(select).toHaveBeenCalledWith("b");
+  });
+});

@@ -1,8 +1,10 @@
 using System.Globalization;
 using BlueChat.Infrastructure.Audit;
+using BlueChat.Infrastructure.Chat;
 using BlueChat.Infrastructure.Configuration;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Policies;
 using BlueChat.Infrastructure.Realtime;
 using BlueChat.Infrastructure.Tenancy;
 using Microsoft.AspNetCore.Builder;
@@ -62,6 +64,8 @@ public static class InfrastructureServices
 
         services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(ValkeyOptions(settings.Valkey)));
         services.AddSingleton<IUserEventPublisher, ValkeyUserEventPublisher>();
+        services.AddScoped<IMessageStore, MessageStore>();
+        services.AddScoped<IPolicyResolver, PolicyResolver>();
 
         services.AddScoped<CurrentUser>();
         services.AddScoped<ICurrentUser>(sp => sp.GetRequiredService<CurrentUser>());

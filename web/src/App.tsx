@@ -1,0 +1,153 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { App as AntApp, ConfigProvider } from "antd";
+import enUS from "antd/locale/en_US";
+import viVN from "antd/locale/vi_VN";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { ApiError, api, setUnauthenticatedHandler } from "./api/client";
+import type { UserSettings } from "./api/types";
+import { currentUser } from "./auth/auth";
+import { isBlueIdConfigured, loadConfig, type RuntimeConfig } from "./config";
+import { applyLanguage, directionOf } from "./i18n";
+import { AppShell } from "./layout/AppShell";
+import { AuthCallbackPage, ErrorPage, Loading, NotConfiguredPage, SignInPage } from "./pages/Pages";
+import { connectGateway, onEvent } from "./realtime/gateway";
+import { useSession } from "./store/session";
+import { antdTheme, applyAppearance } from "./theme/tokens";
+
+const ActivityPage = lazy(() => import("./modules/activity/ActivityPage"));
+const ChatPage = lazy(() => import("./modules/chat/ChatPage"));
+const TeamsPage = lazy(() => import("./modules/teams/TeamsPage"));
+const CalendarPage = lazy(() => import("./modules/calendar/CalendarPage"));
+const CallsPage = lazy(() => import("./modules/calls/CallsPage"));
+const FilesPage = lazy(() => import("./modules/files/FilesPage"));
+const AppsPage = lazy(() => import("./modules/apps/AppsPage"));
+const SettingsPage = lazy(() => import("./modules/settings/SettingsPage"));
+const AdminPage = lazy(() => import("./modules/admin/AdminPage"));
+
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
+
+type Phase =
+  | { kind: "loading" }
+  | { kind: "configError" }
+  | { kind: "notConfigured" }
+  | { kind: "signedOut"; sessionEnded: boolean }
+  | { kind: "callback" }
+  | { kind: "ready" }
+  | { kind: "error"; message: string };
+
+export default function App() {
+  const { t, i18n } = useTranslation();
+  const [phase, setPhase] = useState<Phase>({ kind: "loading" });
+  const settings = useSession((s) => s.settings);
+  const setMe = useSession((s) => s.setMe);
+  const setSettings = useSession((s) => s.setSettings);
+
+  const enterApp = useCallback(async () => {
+    try {
+      const me = await api.me();
+      setMe(me);
+      setPhase({ kind: "ready" });
+      void connectGateway();
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) return; // handler below shows the sign-in page
+      setPhase({ kind: "error", message: e instanceof ApiError && e.title ? e.title : t("error.generic") });
+    }
+  }, [setMe, t]);
+
+  useEffect(() => {
+    setUnauthenticatedHandler(() => setPhase({ kind: "signedOut", sessionEnded: true }));
+    const off = onEvent((e) => {
+      if (e.type === "settings.changed") setSettings(e.payload as UserSettings);
+    });
+    void (async () => {
+      let cfg: RuntimeConfig;
+      try {
+        cfg = await loadConfig();
+      } catch {
+        setPhase({ kind: "configError" });
+        return;
+      }
+      if (!isBlueIdConfigured(cfg)) {
+        setPhase({ kind: "notConfigured" });
+        return;
+      }
+      if (window.location.pathname === "/auth/callback") {
+        setPhase({ kind: "callback" });
+        return;
+      }
+      if (await currentUser()) await enterApp();
+      else setPhase({ kind: "signedOut", sessionEnded: false });
+    })();
+    return off;
+  }, [enterApp, setSettings]);
+
+  // Appearance and language follow the settings everywhere, including live updates from other sessions.
+  useEffect(() => {
+    applyAppearance(settings.theme, settings.density, settings.fontScale);
+    void applyLanguage(settings.language);
+  }, [settings]);
+
+  const direction = directionOf(i18n.language);
+  return (
+    <ConfigProvider
+      theme={antdTheme(settings.theme, settings.density)}
+      direction={direction}
+      locale={i18n.language === "vi" ? viVN : enUS}
+    >
+      <AntApp>
+        <QueryClientProvider client={queryClient}>
+          <BrowserRouter>
+            <Body phase={phase} onSignedIn={enterApp} />
+          </BrowserRouter>
+        </QueryClientProvider>
+      </AntApp>
+    </ConfigProvider>
+  );
+}
+
+function Body({ phase, onSignedIn }: { phase: Phase; onSignedIn: () => Promise<void> }) {
+  const { t } = useTranslation();
+  const handleSignedIn = useCallback(() => void onSignedIn(), [onSignedIn]);
+  switch (phase.kind) {
+    case "loading":
+      return <Loading />;
+    case "configError":
+      return <ErrorPage message={t("error.configMissing")} onRetry={() => window.location.reload()} />;
+    case "notConfigured":
+      return <NotConfiguredPage />;
+    case "signedOut":
+      return <SignInPage sessionEnded={phase.sessionEnded} />;
+    case "callback":
+      return (
+        <Routes>
+          <Route path="/auth/callback" element={<AuthCallbackPage onSignedIn={handleSignedIn} />} />
+          <Route path="*" element={<Loading />} />
+        </Routes>
+      );
+    case "error":
+      return <ErrorPage message={phase.message} onRetry={() => window.location.reload()} />;
+    case "ready":
+      return (
+        <AppShell>
+          <Suspense fallback={<Loading />}>
+            <Routes>
+              <Route path="/" element={<Navigate to="/activity" replace />} />
+              <Route path="/auth/callback" element={<Navigate to="/activity" replace />} />
+              <Route path="/activity" element={<ActivityPage />} />
+              <Route path="/chat" element={<ChatPage />} />
+              <Route path="/teams" element={<TeamsPage />} />
+              <Route path="/calendar" element={<CalendarPage />} />
+              <Route path="/calls" element={<CallsPage />} />
+              <Route path="/files" element={<FilesPage />} />
+              <Route path="/apps" element={<AppsPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/admin" element={<AdminPage />} />
+              <Route path="*" element={<Navigate to="/activity" replace />} />
+            </Routes>
+          </Suspense>
+        </AppShell>
+      );
+  }
+}

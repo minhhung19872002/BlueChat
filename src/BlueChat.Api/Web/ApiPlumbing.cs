@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Net;
-using BlueChat.Application.Common;
+using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Localization;
 using FluentValidation;

@@ -1,0 +1,151 @@
+import { useMutation } from "@tanstack/react-query";
+import { App as AntApp, Card, Form, Radio, Select, Switch, Typography } from "antd";
+import { useMemo, useRef } from "react";
+import { useTranslation } from "react-i18next";
+import { ApiError, api } from "../../api/client";
+import { fontScales, type FontScale, type UserSettings } from "../../api/types";
+import { browserTimeZone, formatDateTime, localeWeekStart, timeZones, weekdayName } from "../../format";
+import { pickLanguage, supportedLanguages } from "../../i18n";
+import { useSession } from "../../store/session";
+
+/**
+ * Personal settings, stored on the server (org.user_settings) so they follow the user to every device; each change
+ * is saved at once and pushed to the user's other open sessions by the Gateway.
+ */
+export default function SettingsPage({ saveSettings = api.saveSettings }: { saveSettings?: (settings: UserSettings) => Promise<UserSettings> }) {
+  const { t, i18n } = useTranslation();
+  const { message } = AntApp.useApp();
+  const settings = useSession((s) => s.settings);
+  const setSettings = useSession((s) => s.setSettings);
+  const zones = useMemo(() => timeZones(), []);
+  const language = i18n.language;
+  const saving = useRef(false);
+
+  const save = useMutation({
+    mutationFn: (next: UserSettings) => saveSettings(next),
+    onMutate: (next) => {
+      const previous = useSession.getState().settings;
+      setSettings(next);
+      return { previous };
+    },
+    onSuccess: (saved) => {
+      setSettings(saved);
+      void message.success(t("settings.saved"));
+    },
+    onError: (e, _next, ctx) => {
+      if (ctx) setSettings(ctx.previous);
+      void message.error(t("settings.saveFailed", { reason: e instanceof ApiError ? e.title || e.code : String(e) }));
+    },
+    onSettled: () => { saving.current = false; },
+  });
+
+  const change = <K extends keyof UserSettings>(key: K, value: UserSettings[K]) => {
+    if (saving.current) return;
+    saving.current = true;
+    save.mutate({ ...useSession.getState().settings, [key]: value });
+  };
+  const defaultWeekStart = localeWeekStart(language);
+
+  return (
+    <div className="bc-page">
+      <Typography.Title level={1}>{t("settings.title")}</Typography.Title>
+      <Form layout="vertical" className="bc-settings" disabled={save.isPending}>
+        <Card title={<h2 className="bc-card-title">{t("settings.appearance")}</h2>}>
+          <Form.Item label={t("settings.theme")} htmlFor="bc-theme">
+            <Radio.Group
+              id="bc-theme"
+              optionType="button"
+              value={settings.theme}
+              onChange={(e) => change("theme", e.target.value as UserSettings["theme"])}
+              options={[
+                { value: "light", label: t("settings.themeLight") },
+                { value: "dark", label: t("settings.themeDark") },
+                { value: "contrast", label: t("settings.themeContrast") },
+              ]}
+            />
+          </Form.Item>
+          <Form.Item label={t("settings.density")} htmlFor="bc-density">
+            <Radio.Group
+              id="bc-density"
+              optionType="button"
+              value={settings.density}
+              onChange={(e) => change("density", e.target.value as UserSettings["density"])}
+              options={[
+                { value: "comfortable", label: t("settings.densityComfortable") },
+                { value: "compact", label: t("settings.densityCompact") },
+              ]}
+            />
+          </Form.Item>
+          <Form.Item label={t("settings.fontScale")} htmlFor="bc-font">
+            <Radio.Group
+              id="bc-font"
+              optionType="button"
+              value={settings.fontScale}
+              onChange={(e) => change("fontScale", e.target.value as FontScale)}
+              options={fontScales.map((f) => ({ value: f, label: t("settings.fontScaleValue", { pct: f }) }))}
+            />
+          </Form.Item>
+        </Card>
+
+        <Card title={<h2 className="bc-card-title">{t("settings.regional")}</h2>}>
+          <Form.Item label={t("settings.language")} htmlFor="bc-language">
+            <Select
+              id="bc-language"
+              value={settings.language ?? ""}
+              onChange={(v: string) => change("language", v === "" ? null : v)}
+              options={[
+                { value: "", label: t("settings.languageAuto", { lang: t(`languageName.${pickLanguage(navigator.languages)}`) }) },
+                ...supportedLanguages.map((l) => ({ value: l, label: t(`languageName.${l}`) })),
+              ]}
+            />
+          </Form.Item>
+          <Form.Item label={t("settings.timeZone")} htmlFor="bc-zone">
+            <Select
+              id="bc-zone"
+              showSearch
+              value={settings.timeZone ?? ""}
+              onChange={(v: string) => change("timeZone", v === "" ? null : v)}
+              options={[
+                { value: "", label: t("settings.timeZoneAuto", { zone: browserTimeZone() }) },
+                ...zones.map((z) => ({ value: z, label: z })),
+              ]}
+            />
+          </Form.Item>
+          <Form.Item label={t("settings.hourCycle")} htmlFor="bc-hours">
+            <Radio.Group
+              id="bc-hours"
+              optionType="button"
+              value={settings.hourCycle ?? ""}
+              onChange={(e) => change("hourCycle", e.target.value === "" ? null : (e.target.value as "h12" | "h23"))}
+              options={[
+                { value: "", label: t("settings.hourCycleAuto") },
+                { value: "h12", label: t("settings.hourCycle12") },
+                { value: "h23", label: t("settings.hourCycle24") },
+              ]}
+            />
+          </Form.Item>
+          <Form.Item label={t("settings.weekStart")} htmlFor="bc-week">
+            <Select
+              id="bc-week"
+              value={settings.weekStart ?? -1}
+              onChange={(v: number) => change("weekStart", v < 0 ? null : v)}
+              options={[
+                { value: -1, label: t("settings.weekStartAuto", { day: weekdayName(defaultWeekStart, language) }) },
+                ...Array.from({ length: 7 }, (_, d) => ({ value: d, label: weekdayName(d, language) })),
+              ]}
+            />
+          </Form.Item>
+          <Typography.Text type="secondary" data-testid="time-preview">
+            {t("settings.preview", { time: formatDateTime(new Date(), language, settings) })}
+          </Typography.Text>
+        </Card>
+
+        <Card title={<h2 className="bc-card-title">{t("settings.privacy")}</h2>}>
+          <Form.Item label={t("settings.readReceipts")} extra={t("settings.readReceiptsHelp")} htmlFor="bc-receipts">
+            <Switch id="bc-receipts" checked={settings.readReceiptsEnabled} onChange={(v) => change("readReceiptsEnabled", v)} />
+          </Form.Item>
+        </Card>
+      </Form>
+    </div>
+  );
+}

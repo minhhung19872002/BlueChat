@@ -1,0 +1,97 @@
+// Wire types of /api/v1 (camelCase JSON).
+
+export type ThemeName = "light" | "dark" | "contrast";
+export type Density = "comfortable" | "compact";
+export const fontScales = [0.875, 1, 1.125, 1.25, 1.5] as const;
+export type FontScale = (typeof fontScales)[number];
+export type HourCycle = "h12" | "h23";
+
+export interface UserSettings {
+  theme: ThemeName;
+  density: Density;
+  fontScale: FontScale;
+  /** null = follow the browser's language. */
+  language: string | null;
+  /** IANA zone; null = the browser's zone. */
+  timeZone: string | null;
+  hourCycle: HourCycle | null;
+  /** 0 = Sunday … 6 = Saturday; null = locale default. */
+  weekStart: number | null;
+  readReceiptsEnabled: boolean;
+}
+
+export const defaultSettings: UserSettings = {
+  theme: "light",
+  density: "comfortable",
+  fontScale: 1,
+  language: null,
+  timeZone: null,
+  hourCycle: null,
+  weekStart: null,
+  readReceiptsEnabled: true,
+};
+
+export interface Me {
+  userId: string;
+  tenantId: string;
+  tenantName: string;
+  displayName: string;
+  email: string | null;
+  isGuest: boolean;
+  permissions: string[];
+  settings: UserSettings;
+}
+
+export interface Conversation {
+  id: string;
+  type: number;
+  title: string | null;
+  directUserOneId: string | null;
+  directUserTwoId: string | null;
+  lastReadSequence: number;
+  unreadCount: number;
+  lastMessageAt: string | null;
+  /** True after the user left or was removed: past messages stay readable, sending is not possible. */
+  hasLeft: boolean;
+}
+
+/** Message kinds as numbered by the server. */
+export const MessageKind = { Text: 0, System: 1 } as const;
+
+/** Payload of a system message; the client renders it in the reader's language. */
+export interface SystemEvent {
+  type: "members.added" | "member.removed" | "member.left" | "conversation.renamed";
+  actorId: string;
+  userIds: string[];
+  title: string | null;
+}
+
+export interface ChatMessage {
+  id: string;
+  conversationId: string;
+  sequence: number;
+  senderId: string;
+  clientMessageId: string;
+  kind: number;
+  bodyHtml: string;
+  bodyText: string;
+  importance: number;
+  event: SystemEvent | null;
+  sentAt: string;
+}
+
+export interface MessagePage {
+  messages: ChatMessage[];
+  hasMore: boolean;
+  lastSequence: number;
+}
+
+/** Event pushed by the Gateway to every open session of the user. */
+export interface UserEvent {
+  id: string;
+  tenantId: string;
+  userId: string;
+  type: string;
+  payload: unknown;
+  occurredAt: string;
+}

@@ -1,0 +1,240 @@
+{
+  "app": {
+    "name": "BlueChat",
+    "loading": "Đang tải…"
+  },
+  "nav": {
+    "label": "Ứng dụng",
+    "activity": "Hoạt động",
+    "chat": "Trò chuyện",
+    "teams": "Nhóm",
+    "calendar": "Lịch họp",
+    "calls": "Cuộc gọi",
+    "files": "Tệp",
+    "apps": "Ứng dụng",
+    "settings": "Cài đặt",
+    "admin": "Quản trị"
+  },
+  "notConfigured": {
+    "title": "BlueID chưa được cấu hình",
+    "body": "BlueChat đăng nhập người dùng qua BlueID, nhưng bản cài đặt này chưa được nối với BlueID. Chưa thể đăng nhập cho tới khi quản trị viên cấu hình.",
+    "hint": "Quản trị viên: đặt blueIdAuthority trong config.json."
+  },
+  "signIn": {
+    "title": "Chào mừng đến với BlueChat",
+    "body": "Trò chuyện, gọi và họp cho tổ chức của bạn. Hãy đăng nhập bằng tài khoản BlueID để tiếp tục.",
+    "button": "Đăng nhập bằng BlueID",
+    "redirecting": "Đang chuyển tới BlueID…",
+    "sessionEnded": "Phiên làm việc đã hết. Hãy đăng nhập lại để tiếp tục."
+  },
+  "callback": {
+    "working": "Đang hoàn tất đăng nhập…",
+    "failed": "Đăng nhập chưa hoàn tất.",
+    "retry": "Thử lại"
+  },
+  "error": {
+    "generic": "Đã có lỗi. Hãy thử lại.",
+    "retry": "Thử lại",
+    "configMissing": "BlueChat không tải được cấu hình."
+  },
+  "shell": {
+    "skipToContent": "Chuyển tới nội dung",
+    "userMenu": "Trình đơn tài khoản của {name}",
+    "signOut": "Đăng xuất",
+    "settings": "Cài đặt",
+    "shortcuts": "Phím tắt",
+    "list": "Danh sách {app}",
+    "content": "Nội dung",
+    "guest": "Khách"
+  },
+  "empty": {
+    "activity": {
+      "title": "Chưa có hoạt động",
+      "body": "Lượt nhắc tên, trả lời và lời mời sẽ hiện ở đây."
+    },
+    "chat": {
+      "title": "Chưa có cuộc trò chuyện",
+      "body": "Các cuộc trò chuyện riêng và nhóm của bạn sẽ được liệt kê ở đây."
+    },
+    "teams": {
+      "title": "Chưa có nhóm",
+      "body": "Các nhóm và kênh sẽ được liệt kê ở đây."
+    },
+    "calendar": {
+      "title": "Chưa có cuộc họp",
+      "body": "Các cuộc họp bạn được mời sẽ hiện ở đây."
+    },
+    "calls": {
+      "title": "Chưa có cuộc gọi",
+      "body": "Lịch sử cuộc gọi của bạn sẽ hiện ở đây."
+    },
+    "files": {
+      "title": "Chưa có tệp",
+      "body": "Tệp được chia sẻ trong các cuộc trò chuyện và nhóm sẽ hiện ở đây."
+    },
+    "apps": {
+      "title": "Chưa có ứng dụng",
+      "body": "Ứng dụng mà tổ chức thêm vào sẽ hiện ở đây."
+    },
+    "admin": {
+      "title": "Quản trị",
+      "body": "Các công cụ quản trị sẽ hiện ở đây khi được hoàn thiện."
+    },
+    "selectSomething": "Chưa chọn mục nào"
+  },
+  "shortcuts": {
+    "title": "Phím tắt",
+    "open": "Hiện danh sách phím tắt",
+    "goTo": "Mở {app}",
+    "settings": "Mở cài đặt",
+    "close": "Đóng"
+  },
+  "settings": {
+    "title": "Cài đặt",
+    "appearance": "Giao diện",
+    "regional": "Ngôn ngữ và khu vực",
+    "privacy": "Quyền riêng tư",
+    "theme": "Chủ đề",
+    "themeLight": "Sáng",
+    "themeDark": "Tối",
+    "themeContrast": "Tương phản cao",
+    "density": "Mật độ",
+    "densityComfortable": "Thoải mái",
+    "densityCompact": "Gọn",
+    "fontScale": "Cỡ chữ",
+    "fontScaleValue": "{pct, number, percent}",
+    "language": "Ngôn ngữ",
+    "languageAuto": "Theo trình duyệt ({lang})",
+    "timeZone": "Múi giờ",
+    "timeZoneAuto": "Theo thiết bị ({zone})",
+    "hourCycle": "Định dạng giờ",
+    "hourCycleAuto": "Theo ngôn ngữ",
+    "hourCycle12": "12 giờ",
+    "hourCycle24": "24 giờ",
+    "weekStart": "Ngày đầu tuần",
+    "weekStartAuto": "Theo ngôn ngữ ({day})",
+    "readReceipts": "Thông báo đã xem",
+    "readReceiptsHelp": "Cho người khác biết khi bạn đã đọc tin của họ, và xem khi họ đã đọc tin của bạn.",
+    "preview": "Xem trước: {time}",
+    "saved": "Đã lưu cài đặt",
+    "saveFailed": "Chưa lưu được cài đặt: {reason}"
+  },
+  "files": {
+    "workspace": "KHÔNG GIAN CỦA BẠN",
+    "listLabel": "Danh sách tệp",
+    "search": "Tìm tệp",
+    "sort": "Sắp xếp tệp",
+    "sortRecent": "Mới cập nhật",
+    "sortName": "Tên tệp",
+    "noResults": "Không tìm thấy tệp phù hợp.",
+    "details": "Thông tin tệp",
+    "back": "Trở lại danh sách tệp",
+    "location": "Vị trí",
+    "size": "Dung lượng",
+    "updated": "Cập nhật gần nhất",
+    "unknown": "Không rõ",
+    "unavailableTitle": "Tệp đang được chuẩn bị",
+    "unavailable": "Tệp chia sẻ chưa khả dụng trong phiên bản này.",
+    "selectTitle": "Chọn một tệp",
+    "selectBody": "Chọn một tệp trong danh sách để xem thông tin.",
+    "units": {
+      "bytes": "{amount} B",
+      "kib": "{amount} KiB",
+      "mib": "{amount} MiB",
+      "gib": "{amount} GiB"
+    }
+  },
+  "activity": {
+    "workspace": "KHÔNG GIAN CỦA BẠN",
+    "listLabel": "Dòng hoạt động",
+    "filter": "Lọc hoạt động",
+    "all": "Tất cả hoạt động",
+    "unread": "Chưa đọc",
+    "markAllRead": "Đánh dấu tất cả đã đọc",
+    "markRead": "Đánh dấu đã đọc",
+    "noResults": "Không có hoạt động phù hợp với bộ lọc.",
+    "back": "Trở lại hoạt động",
+    "unavailableTitle": "Hoạt động đang được chuẩn bị",
+    "unavailable": "Dòng hoạt động chưa khả dụng trong phiên bản này.",
+    "selectTitle": "Chọn một hoạt động",
+    "selectBody": "Chọn một mục trong danh sách để xem chi tiết.",
+    "kind": {
+      "mention": "Lượt nhắc",
+      "reply": "Phản hồi",
+      "reaction": "Cảm xúc",
+      "call": "Cuộc gọi",
+      "meeting": "Cuộc họp",
+      "other": "Khác"
+    }
+  },
+  "preview": {
+    "title": "Xem trước giao diện",
+    "offline": "Chỉ dùng dữ liệu mẫu"
+  },
+  "teams": {
+    "workspace": "KHÔNG GIAN CỦA BẠN",
+    "listLabel": "Nhóm và kênh",
+    "search": "Tìm nhóm hoặc kênh",
+    "groups": "NHÓM",
+    "noResults": "Không tìm thấy nhóm hoặc kênh phù hợp.",
+    "back": "Trở lại danh sách nhóm",
+    "unavailableTitle": "Nhóm đang được chuẩn bị",
+    "unavailable": "Nhóm và kênh chưa khả dụng trong phiên bản này.",
+    "selectTitle": "Chọn một kênh",
+    "selectBody": "Chọn một kênh trong danh sách để xem nội dung.",
+    "channelUnavailableTitle": "Nội dung kênh đang được chuẩn bị",
+    "channelUnavailableBody": "Bài đăng trong kênh chưa khả dụng trong phiên bản này."
+  },
+  "calendar": {
+    "workspace": "KHÔNG GIAN CỦA BẠN",
+    "today": "Hôm nay",
+    "previousWeek": "Tuần trước",
+    "nextWeek": "Tuần tiếp theo",
+    "timeZone": "Múi giờ: {zone}",
+    "chooseDay": "Chọn ngày",
+    "selectedDay": "NGÀY ĐÃ CHỌN",
+    "unavailableTitle": "Lịch họp đang được chuẩn bị",
+    "unavailableBody": "Lịch các cuộc họp chưa khả dụng trong phiên bản này."
+  },
+  "chat": {
+    "workspace": "KHÔNG GIAN CỦA BẠN",
+    "listLabel": "Danh sách trò chuyện",
+    "search": "Tìm cuộc trò chuyện",
+    "conversations": "CUỘC TRÒ CHUYỆN",
+    "noResults": "Không tìm thấy cuộc trò chuyện.",
+    "back": "Trở lại danh sách trò chuyện",
+    "selectTitle": "Chọn một cuộc trò chuyện",
+    "selectBody": "Chọn một cuộc trò chuyện trong danh sách để xem tin nhắn.",
+    "startTitle": "Bắt đầu trò chuyện",
+    "startBody": "Tin nhắn sẽ xuất hiện ở đây.",
+    "self": "Chỉ mình tôi",
+    "conversation": "Cuộc trò chuyện",
+    "you": "Bạn",
+    "typing": "Ai đó đang nhập…",
+    "unread": "{count, plural, one {# tin chưa đọc} other {# tin chưa đọc}}",
+    "unavailableTitle": "Trò chuyện đang được chuẩn bị",
+    "unavailable": "Các cuộc trò chuyện chưa khả dụng trong phiên bản này.",
+    "system": {
+      "membersAdded": "{actor} đã thêm {people} vào chat.",
+      "memberRemoved": "{actor} đã xoá {people} khỏi chat.",
+      "memberLeft": "{actor} đã rời chat.",
+      "renamed": "{actor} đã đặt tên chat là {title}."
+    },
+    "left": "Bạn không còn ở trong chat này. Các tin nhắn trước đó vẫn xem được."
+  },
+  "composer": {
+    "label": "Soạn tin nhắn",
+    "placeholder": "Viết tin nhắn…",
+    "chooseEmoji": "Chọn biểu cảm",
+    "insertEmoji": "Chèn {emoji}",
+    "chooseFile": "Đính kèm tệp",
+    "files": "Tệp đính kèm",
+    "removeFile": "Bỏ {name}",
+    "send": "Gửi",
+    "sendFailed": "Chưa gửi được tin nhắn. Bản nháp vẫn còn."
+  },
+  "languageName": {
+    "en": "English",
+    "vi": "Tiếng Việt"
+  }
+}

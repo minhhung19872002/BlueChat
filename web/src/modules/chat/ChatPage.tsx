@@ -1,0 +1,113 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
+import { api } from "../../api/client";
+import { MessageKind, type ChatMessage, type MessagePage, type SystemEvent, type UserEvent } from "../../api/types";
+import { onEvent } from "../../realtime/gateway";
+import { useSession } from "../../store/session";
+import { ChatWorkspace, type ChatMessageView, type ConversationSummary } from "./ChatWorkspace";
+
+const chatsKey = ["chats"] as const;
+const messageKey = (conversationId: string) => ["chat", conversationId, "messages"] as const;
+
+export default function ChatPage() {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const currentUserId = useSession((state) => state.me?.userId);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [typingConversationId, setTypingConversationId] = useState<string | null>(null);
+  const typingTimeout = useRef<number>();
+  const self = useQuery({ queryKey: ["chat", "self"], queryFn: api.selfConversation, staleTime: Infinity });
+  const chats = useQuery({ queryKey: chatsKey, queryFn: api.conversations, enabled: self.isSuccess });
+  const messages = useQuery({ queryKey: messageKey(selectedId ?? "none"), queryFn: () => api.messages(selectedId!), enabled: selectedId !== null });
+
+  const conversations = useMemo<ConversationSummary[]>(() => (chats.data ?? []).map((conversation) => ({
+    id: conversation.id,
+    title: conversation.id === self.data?.id ? t("chat.self") : conversation.title ?? t("chat.conversation"),
+    subtitle: conversation.unreadCount > 0 ? t("chat.unread", { count: conversation.unreadCount }) : undefined,
+    readOnlyNotice: conversation.hasLeft ? t("chat.left") : undefined,
+  })), [chats.data, self.data?.id, t]);
+  const messageViews = useMemo<ChatMessageView[]>(() => (messages.data?.messages ?? [])
+    .map((message) => toMessageView(message, currentUserId, t)), [currentUserId, messages.data?.messages, t]);
+
+  useEffect(() => {
+    if (selectedId && conversations.some((conversation) => conversation.id === selectedId)) return;
+    setSelectedId(conversations[0]?.id ?? null);
+  }, [conversations, selectedId]);
+
+  useEffect(() => {
+    const unsubscribe = onEvent((event: UserEvent) => {
+      if (event.type === "chat.message.created") {
+        void queryClient.invalidateQueries({ queryKey: chatsKey });
+        if (selectedId) void queryClient.invalidateQueries({ queryKey: messageKey(selectedId) });
+      }
+      if (event.type === "chat.typing" && event.userId !== currentUserId) {
+        const conversationId = typingConversation(event.payload);
+        if (!conversationId) return;
+        setTypingConversationId(conversationId);
+        if (typingTimeout.current) window.clearTimeout(typingTimeout.current);
+        typingTimeout.current = window.setTimeout(() => setTypingConversationId((current) => current === conversationId ? null : current), 4_000);
+      }
+    });
+    return () => {
+      unsubscribe();
+      if (typingTimeout.current) window.clearTimeout(typingTimeout.current);
+    };
+  }, [currentUserId, queryClient, selectedId]);
+
+  useEffect(() => {
+    const lastSequence = messages.data?.lastSequence;
+    if (!selectedId || !lastSequence) return;
+    void api.markConversationRead(selectedId, lastSequence)
+      .then(() => queryClient.invalidateQueries({ queryKey: chatsKey }))
+      .catch(() => undefined);
+  }, [messages.data?.lastSequence, queryClient, selectedId]);
+
+  const send = useCallback(async ({ text }: { text: string }) => {
+    if (!selectedId) return;
+    const sent = await api.sendMessage(selectedId, crypto.randomUUID(), text);
+    queryClient.setQueryData<MessagePage>(messageKey(selectedId), (current) => {
+      if (!current || current.messages.some((message) => message.id === sent.id)) return current;
+      return { ...current, messages: [...current.messages, sent], lastSequence: sent.sequence };
+    });
+    await queryClient.invalidateQueries({ queryKey: chatsKey });
+  }, [queryClient, selectedId]);
+
+  const notifyTyping = useCallback(async () => {
+    if (selectedId) await api.notifyTyping(selectedId);
+  }, [selectedId]);
+
+  return <ChatWorkspace conversations={conversations} selectedId={selectedId} messages={messageViews} onSelect={setSelectedId}
+    onSend={send} onTyping={notifyTyping} attachmentsEnabled={false} typingText={typingConversationId === selectedId ? t("chat.typing") : undefined}
+    loading={self.isLoading || chats.isLoading || messages.isLoading} />;
+}
+
+type Translate = TFunction;
+
+export function toMessageView(message: ChatMessage, currentUserId: string | undefined, t: Translate): ChatMessageView {
+  const own = message.senderId === currentUserId;
+  // People are shown by id until the BlueID directory (docs/00 Z1, B3) provides display names.
+  const person = (userId: string) => userId === currentUserId ? t("chat.you") : userId;
+  if (message.kind === MessageKind.System && message.event) {
+    return { id: message.id, author: "", text: systemText(message.event, person, t), files: [], own, system: true };
+  }
+
+  return { id: message.id, author: person(message.senderId), text: message.bodyText, files: [], own };
+}
+
+function systemText(event: SystemEvent, person: (userId: string) => string, t: Translate): string {
+  const values = { actor: person(event.actorId), people: event.userIds.map(person).join(", "), title: event.title ?? "" };
+  switch (event.type) {
+    case "members.added": return t("chat.system.membersAdded", values);
+    case "member.removed": return t("chat.system.memberRemoved", values);
+    case "member.left": return t("chat.system.memberLeft", values);
+    case "conversation.renamed": return t("chat.system.renamed", values);
+  }
+}
+
+function typingConversation(payload: unknown): string | null {
+  if (typeof payload !== "object" || payload === null || !("conversationId" in payload)) return null;
+  const { conversationId } = payload as { conversationId: unknown };
+  return typeof conversationId === "string" ? conversationId : null;
+}

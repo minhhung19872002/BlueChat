@@ -19,6 +19,16 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<RoleAssignment> RoleAssignments => Set<RoleAssignment>();
 
+    public DbSet<Conversation> Conversations => Set<Conversation>();
+
+    public DbSet<ConversationMember> ConversationMembers => Set<ConversationMember>();
+
+    public DbSet<ChatMessage> Messages => Set<ChatMessage>();
+
+    public DbSet<Policy> Policies => Set<Policy>();
+
+    public DbSet<PolicyAssignment> PolicyAssignments => Set<PolicyAssignment>();
+
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     /// <summary>Read by the query filters at execution time (EF Core parameterises member access on the context).</summary>
@@ -75,6 +85,70 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.ToTable("role_assignments", "admin");
             e.Property(x => x.Role).HasConversion<string>().HasMaxLength(40);
             e.HasIndex(x => new { x.TenantId, x.UserId, x.Role }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<Conversation>(e =>
+        {
+            e.ToTable("conversations", "chat", t =>
+            {
+                t.HasCheckConstraint("ck_conversations_direct_members", "(type <> 'OneOnOne') OR (direct_user_one_id IS NOT NULL AND direct_user_two_id IS NOT NULL AND direct_user_one_id < direct_user_two_id)");
+                t.HasCheckConstraint("ck_conversations_self_member", "(type <> 'Self') OR self_user_id IS NOT NULL");
+            });
+            e.Property(x => x.Type).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Title).HasMaxLength(200);
+            e.Property(x => x.AvatarKey).HasMaxLength(200);
+            e.Property(x => x.NextSequence).HasDefaultValue(1L);
+            e.HasIndex(x => new { x.TenantId, x.DirectUserOneId, x.DirectUserTwoId }).IsUnique()
+                .HasFilter("type = 'OneOnOne' AND deleted_at IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.SelfUserId }).IsUnique()
+                .HasFilter("type = 'Self' AND deleted_at IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.LastMessageAt });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<ConversationMember>(e =>
+        {
+            e.ToTable("conversation_members", "chat");
+            e.Property(x => x.Role).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => new { x.ConversationId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.UserId, x.LeftAt });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<ChatMessage>(e =>
+        {
+            e.ToTable("messages", "chat");
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.BodyHtml).HasColumnType("text");
+            e.Property(x => x.BodyText).HasColumnType("text");
+            e.Property(x => x.Importance).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.EventData).HasColumnType("jsonb");
+            // These two invariants are deliberately not filtered: a deleted message must never free a sequence or idempotency key.
+            e.HasIndex(x => new { x.TenantId, x.ConversationId, x.Sequence }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.SenderId, x.ClientMessageId }).IsUnique();
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<Policy>(e =>
+        {
+            e.ToTable("policies", "admin");
+            e.Property(x => x.Type).HasConversion<string>().HasMaxLength(30);
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.Settings).HasColumnType("jsonb");
+            e.HasIndex(x => new { x.TenantId, x.Type, x.Name }).IsUnique().HasFilter("deleted_at IS NULL");
+            // At most one default per policy type and tenant.
+            e.HasIndex(x => new { x.TenantId, x.Type }).IsUnique().HasFilter("is_default AND deleted_at IS NULL")
+                .HasDatabaseName("ix_policies_tenant_id_type_default");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<PolicyAssignment>(e =>
+        {
+            e.ToTable("policy_assignments", "admin");
+            e.Property(x => x.Type).HasConversion<string>().HasMaxLength(30);
+            e.HasIndex(x => new { x.TenantId, x.UserId, x.Type }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasIndex(x => x.PolicyId);
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

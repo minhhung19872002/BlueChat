@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- TEST ONLY: runs the stand-in BlueID OIDC provider for browser E2E tests and test compose overlays. Not shipped. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\tests\BlueChat.TestSupport\BlueChat.TestSupport.csproj" />
+  </ItemGroup>
+</Project>

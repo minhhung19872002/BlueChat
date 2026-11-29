@@ -1,0 +1,382 @@
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Chat;
+using BlueChat.Infrastructure.Common;
+using BlueChat.Infrastructure.Identity;
+using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Realtime;
+using FluentValidation;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueChat.Application.Features.Chat;
+
+public sealed record ConversationDto(
+    Guid Id,
+    ConversationType Type,
+    string? Title,
+    Guid? DirectUserOneId,
+    Guid? DirectUserTwoId,
+    long LastReadSequence,
+    long UnreadCount,
+    DateTimeOffset? LastMessageAt,
+    bool HasLeft);
+
+public sealed record MessageDto(
+    Guid Id,
+    Guid ConversationId,
+    long Sequence,
+    Guid SenderId,
+    Guid ClientMessageId,
+    MessageKind Kind,
+    string BodyHtml,
+    string BodyText,
+    MessageImportance Importance,
+    SystemEvent? Event,
+    DateTimeOffset SentAt);
+
+public sealed record MessagePageDto(IReadOnlyList<MessageDto> Messages, bool HasMore, long LastSequence);
+
+public sealed record GetMyConversations : IRequest<IReadOnlyList<ConversationDto>>;
+
+public sealed record GetOrCreateSelfConversation : IRequest<ConversationDto>;
+
+public sealed record GetOrCreateDirectConversation(Guid UserId) : IRequest<ConversationDto>;
+
+public sealed record CreateGroupConversation(string Title, IReadOnlyList<Guid> ParticipantIds) : IRequest<ConversationDto>;
+
+public sealed record GetMessages(Guid ConversationId, long AfterSequence = 0, int Limit = 50) : IRequest<MessagePageDto>;
+
+public sealed record SendMessage(Guid ConversationId, Guid ClientMessageId, string Text, MessageImportance Importance) : IRequest<MessageDto>;
+
+public sealed record MarkConversationRead(Guid ConversationId, long Sequence) : IRequest<long>;
+
+public sealed record NotifyTyping(Guid ConversationId) : IRequest;
+
+public sealed class GetMessagesValidator : AbstractValidator<GetMessages>
+{
+    public GetMessagesValidator()
+    {
+        RuleFor(request => request.ConversationId).NotEmpty();
+        RuleFor(request => request.AfterSequence).GreaterThanOrEqualTo(0);
+        RuleFor(request => request.Limit).InclusiveBetween(1, 100);
+    }
+}
+
+public sealed class GetOrCreateDirectConversationValidator : AbstractValidator<GetOrCreateDirectConversation>
+{
+    public GetOrCreateDirectConversationValidator() => RuleFor(request => request.UserId).NotEmpty();
+}
+
+public sealed class CreateGroupConversationValidator : AbstractValidator<CreateGroupConversation>
+{
+    public CreateGroupConversationValidator()
+    {
+        RuleFor(request => request.Title).NotEmpty().MaximumLength(200);
+        RuleFor(request => request.ParticipantIds).NotNull()
+            .Must(ids => ids.Count >= 2 && ids.Count < ChatLimits.MaxGroupChatMembers).WithErrorCode("group_members_invalid");
+        RuleFor(request => request.ParticipantIds).Must(ids => ids.All(id => id != Guid.Empty)).WithErrorCode("group_members_invalid");
+        RuleFor(request => request.ParticipantIds).Must(ids => ids.Distinct().Count() == ids.Count).WithErrorCode("group_members_invalid");
+    }
+}
+
+public sealed class SendMessageValidator : AbstractValidator<SendMessage>
+{
+    public SendMessageValidator()
+    {
+        RuleFor(request => request.ConversationId).NotEmpty();
+        RuleFor(request => request.ClientMessageId).NotEmpty();
+        RuleFor(request => request.Text).NotEmpty().MaximumLength(20_000)
+            .Must(text => !text.Contains('\0')).WithErrorCode("message_invalid");
+        RuleFor(request => request.Text).Must(text => !string.IsNullOrWhiteSpace(text)).WithErrorCode("message_invalid");
+        RuleFor(request => request.Importance).IsInEnum().WithErrorCode("message_invalid");
+    }
+}
+
+public sealed class MarkConversationReadValidator : AbstractValidator<MarkConversationRead>
+{
+    public MarkConversationReadValidator()
+    {
+        RuleFor(request => request.ConversationId).NotEmpty();
+        RuleFor(request => request.Sequence).GreaterThanOrEqualTo(0);
+    }
+}
+
+public sealed class NotifyTypingValidator : AbstractValidator<NotifyTyping>
+{
+    public NotifyTypingValidator() => RuleFor(request => request.ConversationId).NotEmpty();
+}
+
+public sealed class GetMyConversationsHandler(BlueChatDbContext db, ICurrentUser currentUser)
+    : IRequestHandler<GetMyConversations, IReadOnlyList<ConversationDto>>
+{
+    public async Task<IReadOnlyList<ConversationDto>> Handle(GetMyConversations request, CancellationToken ct)
+    {
+        return await (
+            from member in db.ConversationMembers
+            join conversation in db.Conversations on member.ConversationId equals conversation.Id
+            where member.UserId == currentUser.UserId
+            let unread = db.Messages.Count(message => message.ConversationId == conversation.Id
+                && message.Sequence > member.LastReadSequence
+                && message.Sequence >= member.HistoryFromSequence
+                && (member.HistoryToSequence == null || message.Sequence <= member.HistoryToSequence)
+                && message.SenderId != currentUser.UserId)
+            orderby conversation.LastMessageAt.HasValue descending, conversation.LastMessageAt descending, conversation.Id
+            select new ConversationDto(conversation.Id, conversation.Type, conversation.Title, conversation.DirectUserOneId,
+                conversation.DirectUserTwoId, member.LastReadSequence, unread, conversation.LastMessageAt, member.LeftAt != null))
+            .ToListAsync(ct);
+    }
+}
+
+public sealed class GetOrCreateSelfConversationHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock)
+    : IRequestHandler<GetOrCreateSelfConversation, ConversationDto>
+{
+    public async Task<ConversationDto> Handle(GetOrCreateSelfConversation request, CancellationToken ct)
+    {
+        var existing = await FindAsync(ct);
+        if (existing is not null)
+        {
+            return ToDto(existing.Value.Conversation, existing.Value.Member);
+        }
+
+        var now = clock.GetUtcNow();
+        var conversation = new Conversation { Type = ConversationType.Self, SelfUserId = currentUser.UserId };
+        db.Conversations.Add(conversation);
+        db.ConversationMembers.Add(new ConversationMember
+        {
+            ConversationId = conversation.Id,
+            UserId = currentUser.UserId,
+            Role = ConversationMemberRole.Owner,
+            JoinedAt = now,
+        });
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException exception) when (IdentityResolver.IsUniqueViolation(exception))
+        {
+            db.ChangeTracker.Clear();
+            existing = await FindAsync(ct);
+            if (existing is null)
+            {
+                throw;
+            }
+
+            return ToDto(existing.Value.Conversation, existing.Value.Member);
+        }
+
+        var member = await db.ConversationMembers.SingleAsync(item => item.ConversationId == conversation.Id
+            && item.UserId == currentUser.UserId, ct);
+        return ToDto(conversation, member);
+    }
+
+    private async Task<(Conversation Conversation, ConversationMember Member)?> FindAsync(CancellationToken ct) =>
+        await (
+            from conversation in db.Conversations
+            join member in db.ConversationMembers on conversation.Id equals member.ConversationId
+            where conversation.Type == ConversationType.Self && conversation.SelfUserId == currentUser.UserId
+                && member.UserId == currentUser.UserId && member.LeftAt == null
+            select new { Conversation = conversation, Member = member })
+            .Select(result => ((Conversation, ConversationMember)?)new(result.Conversation, result.Member))
+            .FirstOrDefaultAsync(ct);
+
+    internal static ConversationDto ToDto(Conversation conversation, ConversationMember member) => new(
+        conversation.Id, conversation.Type, conversation.Title, conversation.DirectUserOneId, conversation.DirectUserTwoId,
+        member.LastReadSequence, 0, conversation.LastMessageAt, member.LeftAt != null);
+}
+
+public sealed class GetOrCreateDirectConversationHandler(
+    BlueChatDbContext db,
+    ICurrentUser currentUser,
+    IMediator mediator,
+    TimeProvider clock) : IRequestHandler<GetOrCreateDirectConversation, ConversationDto>
+{
+    public async Task<ConversationDto> Handle(GetOrCreateDirectConversation request, CancellationToken ct)
+    {
+        if (request.UserId == currentUser.UserId)
+        {
+            return await mediator.Send(new GetOrCreateSelfConversation(), ct);
+        }
+
+        var targetExists = await db.Users.AnyAsync(user => user.Id == request.UserId && user.Status == UserStatus.Active, ct);
+        if (!targetExists)
+        {
+            throw AppException.NotFound("user_not_found");
+        }
+
+        var (firstUserId, secondUserId) = OrderedPair(currentUser.UserId, request.UserId);
+        var existing = await FindAsync(firstUserId, secondUserId, ct);
+        if (existing is not null)
+        {
+            return GetOrCreateSelfConversationHandler.ToDto(existing.Value.Conversation, existing.Value.Member);
+        }
+
+        var now = clock.GetUtcNow();
+        var conversation = new Conversation
+        {
+            Type = ConversationType.OneOnOne,
+            DirectUserOneId = firstUserId,
+            DirectUserTwoId = secondUserId,
+        };
+        db.Conversations.Add(conversation);
+        db.ConversationMembers.AddRange(
+            new ConversationMember { ConversationId = conversation.Id, UserId = currentUser.UserId, Role = ConversationMemberRole.Member, JoinedAt = now },
+            new ConversationMember { ConversationId = conversation.Id, UserId = request.UserId, Role = ConversationMemberRole.Member, JoinedAt = now });
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException exception) when (IdentityResolver.IsUniqueViolation(exception))
+        {
+            db.ChangeTracker.Clear();
+            existing = await FindAsync(firstUserId, secondUserId, ct);
+            if (existing is null)
+            {
+                throw;
+            }
+
+            return GetOrCreateSelfConversationHandler.ToDto(existing.Value.Conversation, existing.Value.Member);
+        }
+
+        var member = await db.ConversationMembers.SingleAsync(item => item.ConversationId == conversation.Id
+            && item.UserId == currentUser.UserId, ct);
+        return GetOrCreateSelfConversationHandler.ToDto(conversation, member);
+    }
+
+    private async Task<(Conversation Conversation, ConversationMember Member)?> FindAsync(Guid firstUserId, Guid secondUserId, CancellationToken ct) =>
+        await (
+            from conversation in db.Conversations
+            join member in db.ConversationMembers on conversation.Id equals member.ConversationId
+            where conversation.Type == ConversationType.OneOnOne && conversation.DirectUserOneId == firstUserId
+                && conversation.DirectUserTwoId == secondUserId && member.UserId == currentUser.UserId && member.LeftAt == null
+            select new { Conversation = conversation, Member = member })
+            .Select(result => ((Conversation, ConversationMember)?)new(result.Conversation, result.Member))
+            .FirstOrDefaultAsync(ct);
+
+    private static (Guid First, Guid Second) OrderedPair(Guid first, Guid second) =>
+        string.CompareOrdinal(first.ToString("N"), second.ToString("N")) < 0 ? (first, second) : (second, first);
+}
+
+public sealed class CreateGroupConversationHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock)
+    : IRequestHandler<CreateGroupConversation, ConversationDto>
+{
+    public async Task<ConversationDto> Handle(CreateGroupConversation request, CancellationToken ct)
+    {
+        var participantIds = request.ParticipantIds.Distinct().ToArray();
+        if (participantIds.Contains(currentUser.UserId))
+        {
+            throw AppException.BadRequest("group_members_invalid");
+        }
+
+        var activeParticipantCount = await db.Users.CountAsync(user => participantIds.Contains(user.Id)
+            && user.Status == UserStatus.Active, ct);
+        if (activeParticipantCount != participantIds.Length)
+        {
+            throw AppException.NotFound("user_not_found");
+        }
+
+        var now = clock.GetUtcNow();
+        var conversation = new Conversation { Type = ConversationType.Group, Title = request.Title.Trim() };
+        db.Conversations.Add(conversation);
+        db.ConversationMembers.Add(new ConversationMember
+        {
+            ConversationId = conversation.Id,
+            UserId = currentUser.UserId,
+            Role = ConversationMemberRole.Owner,
+            JoinedAt = now,
+        });
+        foreach (var participantId in participantIds)
+        {
+            db.ConversationMembers.Add(new ConversationMember
+            {
+                ConversationId = conversation.Id,
+                UserId = participantId,
+                Role = ConversationMemberRole.Member,
+                JoinedAt = now,
+            });
+        }
+
+        await db.SaveChangesAsync(ct);
+        var owner = await db.ConversationMembers.SingleAsync(member => member.ConversationId == conversation.Id
+            && member.UserId == currentUser.UserId, ct);
+        return GetOrCreateSelfConversationHandler.ToDto(conversation, owner);
+    }
+}
+
+public sealed class GetMessagesHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<GetMessages, MessagePageDto>
+{
+    public async Task<MessagePageDto> Handle(GetMessages request, CancellationToken ct)
+    {
+        // A member that left keeps read access to what it could see until then (Teams: removed people "can see past
+        // messages but can't send new ones or see future content").
+        var member = await db.ConversationMembers.AsNoTracking().FirstOrDefaultAsync(item => item.ConversationId == request.ConversationId
+            && item.UserId == currentUser.UserId, ct) ?? throw AppException.NotFound("conversation_not_found");
+        var afterSequence = Math.Max(request.AfterSequence, Math.Max(0, member.HistoryFromSequence - 1));
+        var lastVisible = member.HistoryToSequence ?? long.MaxValue;
+        var rows = await db.Messages.AsNoTracking().Where(message => message.ConversationId == request.ConversationId
+                && message.Sequence > afterSequence && message.Sequence <= lastVisible)
+            .OrderBy(message => message.Sequence).Take(request.Limit + 1).ToListAsync(ct);
+        var hasMore = rows.Count > request.Limit;
+        var messages = rows.Take(request.Limit).Select(ToDto).ToList();
+        return new MessagePageDto(messages, hasMore, messages.LastOrDefault()?.Sequence ?? afterSequence);
+    }
+
+    internal static MessageDto ToDto(ChatMessage message) => new(message.Id, message.ConversationId, message.Sequence,
+        message.SenderId, message.ClientMessageId, message.Kind, message.BodyHtml, message.BodyText, message.Importance,
+        MessageStore.ReadEvent(message.EventData), message.CreatedAt);
+}
+
+public sealed class SendMessageHandler(IMessageStore store) : IRequestHandler<SendMessage, MessageDto>
+{
+    public async Task<MessageDto> Handle(SendMessage request, CancellationToken ct)
+    {
+        var stored = await store.StoreAsync(new StoreMessageRequest(request.ConversationId, request.ClientMessageId, request.Text,
+            request.Importance), ct);
+        return ToDto(stored);
+    }
+
+    internal static MessageDto ToDto(StoredMessage stored) => new(stored.Id, stored.ConversationId, stored.Sequence,
+        stored.SenderId, stored.ClientMessageId, stored.Kind, stored.BodyHtml, stored.BodyText, stored.Importance, stored.Event,
+        stored.SentAt);
+}
+
+public sealed class MarkConversationReadHandler(BlueChatDbContext db, ICurrentUser currentUser)
+    : IRequestHandler<MarkConversationRead, long>
+{
+    public async Task<long> Handle(MarkConversationRead request, CancellationToken ct)
+    {
+        var member = await db.ConversationMembers.FirstOrDefaultAsync(item => item.ConversationId == request.ConversationId
+            && item.UserId == currentUser.UserId, ct) ?? throw AppException.NotFound("conversation_not_found");
+        var maxSequence = member.HistoryToSequence ?? await db.Conversations.Where(conversation => conversation.Id == request.ConversationId)
+            .Select(conversation => conversation.NextSequence - 1).SingleAsync(ct);
+        var safeSequence = Math.Min(request.Sequence, maxSequence);
+        if (safeSequence > member.LastReadSequence)
+        {
+            member.LastReadSequence = safeSequence;
+            await db.SaveChangesAsync(ct);
+        }
+
+        return member.LastReadSequence;
+    }
+}
+
+public sealed class NotifyTypingHandler(BlueChatDbContext db, ICurrentUser currentUser, IUserEventPublisher events, TimeProvider clock)
+    : IRequestHandler<NotifyTyping>
+{
+    public async Task Handle(NotifyTyping request, CancellationToken ct)
+    {
+        var recipients = await db.ConversationMembers.AsNoTracking().Where(member => member.ConversationId == request.ConversationId
+                && member.LeftAt == null)
+            .Select(member => member.UserId).ToListAsync(ct);
+        if (!recipients.Contains(currentUser.UserId))
+        {
+            throw AppException.NotFound("conversation_not_found");
+        }
+
+        var payload = System.Text.Json.JsonSerializer.SerializeToElement(new { conversationId = request.ConversationId, userId = currentUser.UserId });
+        foreach (var recipientId in recipients.Where(recipientId => recipientId != currentUser.UserId))
+        {
+            await events.PublishAsync(new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, recipientId, "chat.typing",
+                payload, clock.GetUtcNow()), ct);
+        }
+    }
+}

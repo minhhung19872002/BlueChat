@@ -1,0 +1,50 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import ChatPage from "./ChatPage";
+
+const { api } = vi.hoisted(() => ({
+  api: {
+    selfConversation: vi.fn(),
+    conversations: vi.fn(),
+    messages: vi.fn(),
+    sendMessage: vi.fn(),
+    markConversationRead: vi.fn(),
+    notifyTyping: vi.fn(),
+  },
+}));
+
+vi.mock("../../api/client", () => ({ api }));
+vi.mock("../../realtime/gateway", () => ({ onEvent: () => () => undefined }));
+vi.mock("../../store/session", () => ({
+  useSession: (select: (state: { me: { userId: string } }) => unknown) => select({ me: { userId: "me" } }),
+}));
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe("chat page", () => {
+  it("creates the self conversation, sends through the API and keeps files unavailable", async () => {
+    api.selfConversation.mockResolvedValue({ id: "self", title: null });
+    api.conversations.mockResolvedValue([{ id: "self", title: null, unreadCount: 0 }]);
+    api.messages.mockResolvedValue({ messages: [], hasMore: false, lastSequence: 0 });
+    api.sendMessage.mockResolvedValue({ id: "message-1", sequence: 1, senderId: "me", bodyText: "A note" });
+    api.markConversationRead.mockResolvedValue({ lastReadSequence: 0 });
+    api.notifyTyping.mockResolvedValue({});
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={queryClient}><ChatPage /></QueryClientProvider>);
+
+    await screen.findByRole("heading", { name: "chat.self" });
+    expect(api.selfConversation).toHaveBeenCalledOnce();
+    expect(api.messages).toHaveBeenCalledWith("self");
+    expect(screen.queryByRole("button", { name: "composer.chooseFile" })).toBeNull();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "composer.label" }), { target: { value: "A note" } });
+    await waitFor(() => expect(api.notifyTyping).toHaveBeenCalledWith("self"));
+    fireEvent.click(screen.getByRole("button", { name: "composer.send" }));
+    await waitFor(() => expect(api.sendMessage).toHaveBeenCalledWith("self", expect.any(String), "A note"));
+  });
+});

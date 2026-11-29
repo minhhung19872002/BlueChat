@@ -1,0 +1,17 @@
+.bc-composer { margin: 0 auto 1.5rem; width: min(48rem, calc(100% - 3rem)); padding: 0.75rem; border: 1px solid var(--bc-border); border-radius: 1rem; background: var(--bc-surface); }
+.bc-composer textarea { display: block; width: 100%; resize: vertical; min-height: 3rem; border: 0; padding: 0.3rem; background: transparent; color: var(--bc-text); font: inherit; }
+.bc-composer-footer { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; color: var(--bc-textMuted); font-size: 0.8rem; }
+.bc-composer-actions { display: flex; align-items: center; gap: 0.35rem; min-width: 0; }
+.bc-composer button { border: 0; border-radius: 0.6rem; font: inherit; font-weight: 700; cursor: pointer; }
+.bc-composer .bc-composer-send { padding: 0.6rem 1rem; background: var(--bc-primary); color: var(--bc-onPrimary); white-space: nowrap; }
+.bc-composer button:disabled { opacity: 0.6; cursor: not-allowed; }
+.bc-composer .bc-composer-icon { background: transparent; color: var(--bc-text); font-size: 1.2rem; inline-size: 2.5rem; block-size: 2.5rem; }
+.bc-composer .bc-composer-icon:hover { background: var(--bc-surfaceRaised); }
+.bc-composer-attachments { list-style: none; display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0; margin: 0.5rem 0; }
+.bc-composer-attachments li { max-inline-size: 100%; overflow-wrap: anywhere; padding: 0.35rem 0.5rem; border-radius: 0.5rem; background: var(--bc-surfaceRaised); }
+.bc-composer-attachments button { margin-inline-start: 0.5rem; background: transparent; color: var(--bc-text); }
+.bc-composer-emoji { display: flex; gap: 0.25rem; flex-wrap: wrap; padding: 0.3rem; }
+.bc-composer-emoji button { padding: 0.4rem; background: var(--bc-surfaceRaised); font-size: 1.2rem; }
+.bc-composer-error { color: var(--bc-danger); }
+.bc-visually-hidden { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 720px) { .bc-composer { width: calc(100% - 2rem); margin-block-end: 0.75rem; } .bc-composer-actions > span { display: none; } }

@@ -97,14 +97,14 @@ Cột "Hành vi" và "Nguồn" điền khi làm chức năng đó (không ghi th
 
 | Mã | Chức năng | Mục | Hành vi của Teams | Nguồn | BlueChat | Khác biệt | Bằng chứng |
 |---|---|---|---|---|---|---|---|
-| T-001 | Bắt đầu chat 1-1 | 8.1 | | | Chưa làm | | |
-| T-002 | Chat nhóm nhiều người | 8.1 | | | Chưa làm | | |
-| T-003 | Đặt tên chat nhóm | 8.1 | | | Chưa làm | | |
+| T-001 | Bắt đầu chat 1-1 | 8.1 | | | Đang làm — API tạo/lấy chat 1-1 duy nhất, có kiểm đồng thời | Chưa có UI chọn người vì chờ danh bạ BlueID B3 | `ChatCoreTests.Direct_chat_is_unique…`; chưa đối chiếu Teams |
+| T-002 | Chat nhóm nhiều người | 8.1 | Tối đa 250 người trong chat nhóm | [support.microsoft.com, đọc 2026-11-29](https://support.microsoft.com/en-us/teams/chat/chat-with-others-in-microsoft-teams) | Đang làm — API tạo chat nhóm (2–249 người được mời + người tạo), chỉ người đang hoạt động cùng tenant | Chưa có UI chọn người (chờ danh bạ BlueID B3) | `ChatCoreTests.A_named_group_chat…` |
+| T-003 | Đặt tên chat nhóm | 8.1 | Đặt tên khi tạo ("Type a group name") hoặc sau đó; trang không ghi ai được đổi tên và giới hạn độ dài | [support.microsoft.com, đọc 2026-11-29](https://support.microsoft.com/en-us/teams/chat/chat-with-others-in-microsoft-teams) | Đang làm — mọi thành viên đổi tên được, 1–200 ký tự, có tin hệ thống | Chưa có UI; chưa đối chiếu thao tác trên Teams (cần chat nhóm, ngoài "Just me") | `ChatMembershipTests.Renaming…` |
 | T-004 | Ảnh của chat nhóm | 8.1 | | | Chưa làm | | |
-| T-005 | Thêm người, chọn chia sẻ lịch sử (không / N ngày / toàn bộ) | 8.1 | | | Chưa làm | | |
-| T-006 | Xoá người khỏi chat | 8.1 | | | Chưa làm | | |
-| T-007 | Rời chat | 8.1 | | | Chưa làm | | |
-| T-008 | Chat với chính mình | 8.1 | | | Chưa làm | | |
+| T-005 | Thêm người, chọn chia sẻ lịch sử (không / N ngày / toàn bộ) | 8.1 | "View and add participants" > "Add people", "choose how much of the chat history to include"; chỉ cho chat nhóm, không cho 1-1 | [support.microsoft.com, đọc 2026-11-29](https://support.microsoft.com/en-us/teams/chat/chat-with-others-in-microsoft-teams) | Đang làm — API: mọi thành viên thêm tối đa 200 người/lần, tổng ≤ 250, không / 1–365 ngày / toàn bộ; tin hệ thống | Nhãn chính xác và giới hạn số ngày của Teams chưa có trong tài liệu — cần chủ sản phẩm đóng vai người thứ hai để quan sát; chưa có UI | `ChatMembershipTests.Any_member_adds…`, `…Parallel_additions…` |
+| T-006 | Xoá người khỏi chat | 8.1 | Chỉ khi admin bật cài đặt; chat nhóm từ 3 người; người bị xoá "can see past messages but can't send new ones or see future content"; có tin báo trong chat | [support.microsoft.com, đọc 2026-11-29](https://support.microsoft.com/en-us/teams/chat/leave-or-remove-someone-from-a-group-chat-in-microsoft-teams) | Đang làm — API theo đúng các điều kiện trên, chính sách nhắn tin mặc định tắt | Chưa có UI quản trị chính sách (Phase 11) và UI danh sách người | `ChatMembershipTests.Removal_needs…` |
+| T-007 | Rời chat | 8.1 | "More options" > "Leave"; tin của người rời vẫn trong lịch sử; "You can rejoin only if someone invites you again" | [support.microsoft.com, đọc 2026-11-29](https://support.microsoft.com/en-us/teams/chat/leave-or-remove-someone-from-a-group-chat-in-microsoft-teams) | Đang làm — API rời chat nhóm, có tin hệ thống, đọc lại được tin cũ, vào lại chỉ khi được thêm | Trang không nói về chat 1-1; BlueChat không cho rời 1-1/chat cá nhân. Chưa có UI nút Rời | `ChatMembershipTests.Leaving_works…` |
+| T-008 | Chat với chính mình | 8.1 | Có mục “Just me” trong danh sách và khung soạn tin | Quan sát Teams desktop, chat Just me, 2026-11-27 | Đang làm — web tạo chat cá nhân, đồng bộ theo sequence, gửi và đánh dấu đã đọc qua API | Chưa nghiệm thu với BlueID/Teams thật; chưa có tệp hoặc định dạng giàu | `ChatCoreTests`; kiểm UI Vitest, chưa E2E đăng nhập |
 | T-009 | Ghim chat | 8.1 | | | Chưa làm | | |
 | T-010 | Ẩn chat | 8.1 | | | Chưa làm | | |
 | T-011 | Tắt thông báo một chat | 8.1 | | | Chưa làm | | |
@@ -115,8 +115,8 @@ Cột "Hành vi" và "Nguồn" điền khi làm chức năng đó (không ghi th
 | T-016 | Định dạng chữ đầy đủ (đậm, nghiêng, gạch, màu, cỡ, tiêu đề, danh sách, trích dẫn, bảng, liên kết) | 8.1 | | | Chưa làm | | |
 | T-017 | Khối mã có tô màu cú pháp | 8.1 | | | Chưa làm | | |
 | T-018 | Phím tắt kiểu Markdown khi gõ | 8.1 | | | Chưa làm | | |
-| T-019 | Emoji; chèn ảnh bằng dán và kéo thả | 8.1 | | | Chưa làm | | |
-| T-020 | Đính kèm tệp | 8.1 | | | Chưa làm | | |
+| T-019 | Emoji; chèn ảnh bằng dán và kéo thả | 8.1 | Có nút “Emoji, GIFs and Stickers” và “Attach media” trong khung soạn | Quan sát Teams desktop, chat Just me, 2026-11-27 | Chưa làm | Chưa đối chiếu thao tác dán hoặc kéo thả | Quan sát nút, chưa thao tác |
+| T-020 | Đính kèm tệp | 8.1 | Có nút “Attach files” trong khung soạn | Quan sát Teams desktop, chat Just me, 2026-11-27 | Chưa làm | Chưa có chức năng đính kèm | Quan sát nút, chưa tải tệp |
 | T-021 | Sửa tin nhắn ("Đã sửa", lịch sử phiên bản cho tuân thủ) | 8.1 | | | Chưa làm | | |
 | T-022 | Xoá tin, hoàn tác trong khoảng ngắn | 8.1 | | | Chưa làm | | |
 | T-023 | Trả lời trích dẫn một tin | 8.1 | | | Chưa làm | | |

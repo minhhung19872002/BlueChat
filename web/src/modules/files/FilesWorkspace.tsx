@@ -1,0 +1,58 @@
+import { ArrowLeftOutlined, FileOutlined, SearchOutlined } from "@ant-design/icons";
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useSession } from "../../store/session";
+import "./FilesWorkspace.css";
+
+export interface FileSummary { id: string; name: string; sizeBytes: number; updatedAt: string; location: string }
+
+interface FilesWorkspaceProps {
+  files: FileSummary[];
+  selectedId: string | null;
+  onSelect?: (id: string) => void;
+  unavailable?: boolean;
+}
+
+/** Receives authorized file metadata from the caller; this view does not fetch or invent files. */
+export function FilesWorkspace({ files, selectedId, onSelect, unavailable = false }: FilesWorkspaceProps) {
+  const { t, i18n } = useTranslation();
+  const timeZone = useSession((state) => state.settings.timeZone);
+  const hourCycle = useSession((state) => state.settings.hourCycle);
+  const [filter, setFilter] = useState("");
+  const [sort, setSort] = useState<"recent" | "name">("recent");
+  const [mobileDetail, setMobileDetail] = useState(Boolean(selectedId));
+  const selected = files.find((file) => file.id === selectedId);
+  const query = filter.trim().toLocaleLowerCase(i18n.language);
+  const visible = files.filter((file) => file.name.toLocaleLowerCase(i18n.language).includes(query)).slice().sort((a, b) =>
+    sort === "name" ? a.name.localeCompare(b.name, i18n.language) : (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
+  useEffect(() => { if (selectedId) setMobileDetail(true); }, [selectedId]);
+
+  function dateLabel(value: string): string {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? t("files.unknown") : new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short", timeZone: timeZone ?? undefined, hourCycle: hourCycle ?? undefined }).format(date);
+  }
+  function sizeLabel(bytes: number): string {
+    if (!Number.isFinite(bytes) || bytes < 0) return t("files.unknown");
+    const unit = bytes < 1024 ? "bytes" : bytes < 1024 ** 2 ? "kib" : bytes < 1024 ** 3 ? "mib" : "gib";
+    const scale = unit === "bytes" ? 1 : unit === "kib" ? 1024 : unit === "mib" ? 1024 ** 2 : 1024 ** 3;
+    return t(`files.units.${unit}`, { amount: new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }).format(bytes / scale) });
+  }
+
+  return (
+    <div className={`bc-files ${mobileDetail && selected ? "bc-files-detail-open" : ""}`}>
+      <section className="bc-files-list" aria-label={t("files.listLabel")}>
+        <span className="bc-files-kicker">{t("files.workspace")}</span><h1>{t("nav.files")}</h1>
+        {unavailable ? <p className="bc-files-status">{t("files.unavailable")}</p> : <>
+          <div className="bc-files-toolbar"><label className="bc-files-search"><SearchOutlined aria-hidden="true" /><span className="bc-files-sr">{t("files.search")}</span><input value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={t("files.search")} /></label><label><span className="bc-files-sr">{t("files.sort")}</span><select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}><option value="recent">{t("files.sortRecent")}</option><option value="name">{t("files.sortName")}</option></select></label></div>
+          {visible.length === 0 ? <p className="bc-files-status">{query ? t("files.noResults") : t("empty.files.title")}</p> : <ul className="bc-files-items">{visible.map((file) => <li key={file.id}><button type="button" className={selectedId === file.id ? "is-selected" : ""} aria-current={selectedId === file.id ? "true" : undefined} onClick={() => { onSelect?.(file.id); setMobileDetail(true); }}><span className="bc-files-icon"><FileOutlined aria-hidden="true" /></span><span className="bc-files-copy"><strong>{file.name}</strong><span>{file.location}</span></span><span className="bc-files-meta">{sizeLabel(file.sizeBytes)}<br />{dateLabel(file.updatedAt)}</span></button></li>)}</ul>}
+        </>}
+      </section>
+      <aside className="bc-files-detail" aria-label={selected?.name ?? t("files.details")}>
+        {selected ? <>
+          <header className="bc-files-detail-header"><button className="bc-files-back" type="button" aria-label={t("files.back")} onClick={() => setMobileDetail(false)}><ArrowLeftOutlined aria-hidden="true" /></button><h2>{t("files.details")}</h2></header>
+          <div className="bc-files-card"><span className="bc-files-large-icon"><FileOutlined aria-hidden="true" /></span><h3>{selected.name}</h3><dl><div><dt>{t("files.location")}</dt><dd>{selected.location}</dd></div><div><dt>{t("files.size")}</dt><dd>{sizeLabel(selected.sizeBytes)}</dd></div><div><dt>{t("files.updated")}</dt><dd>{dateLabel(selected.updatedAt)}</dd></div></dl></div>
+        </> : <div className="bc-files-empty"><span className="bc-files-large-icon"><FileOutlined aria-hidden="true" /></span><h2>{unavailable ? t("files.unavailableTitle") : t("files.selectTitle")}</h2><p>{unavailable ? t("files.unavailable") : t("files.selectBody")}</p></div>}
+      </aside>
+    </div>
+  );
+}

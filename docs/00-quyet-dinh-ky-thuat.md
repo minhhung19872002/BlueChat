@@ -199,6 +199,29 @@ Kiểm tài khoản (2026-11-25): cửa sổ Teams desktop mở, đã đăng nh�
 MESSAGE-INTEGRITY, FINGERPRINT). Đây là công cụ Phase 0, không bàn giao; thư viện thật là `BlueChat.Media.Stun`
 (Phase 5) có vector RFC 5769 và fuzz.
 
+## D2. Thành viên chat nhóm và tin hệ thống (Phase 2, 2026-11-29)
+
+Hành vi theo trang hỗ trợ Microsoft đọc ngày 2026-11-29:
+[Leave or remove someone from a group chat](https://support.microsoft.com/en-us/teams/chat/leave-or-remove-someone-from-a-group-chat-in-microsoft-teams),
+[Chat with others](https://support.microsoft.com/en-us/teams/chat/chat-with-others-in-microsoft-teams).
+
+- **Ai làm được gì.** Mọi thành viên đang ở trong chat nhóm thêm được người, đổi tên chat và tự rời. Xoá người khác cần
+  chat có từ 3 người và chính sách nhắn tin `allowRemoveGroupChatMembers` (mặc định **tắt**: Microsoft ghi "Your admin
+  needs to turn on this setting"). Chat 1-1 và chat với chính mình không rời được; thêm người vào chat 1-1 bị từ chối —
+  client tạo chat nhóm mới (Microsoft: chỉ chat nhóm mới chia sẻ được lịch sử).
+- **Lịch sử.** Người được thêm đọc theo lựa chọn: không (chỉ từ thông báo "đã thêm"), N ngày gần nhất (1–365), toàn bộ.
+  Thêm lại người đã rời với "không" thì không thấy gì trước đó, kể cả lúc vắng mặt — mở lại cửa sổ cũ sẽ lộ tin lúc vắng.
+  Người rời hoặc bị xoá giữ `history_to_sequence` = sequence của thông báo, nên vẫn đọc tin cũ, không gửi được, không
+  thấy tin mới; chat vẫn ở danh sách của họ với `hasLeft = true`.
+- **Tin hệ thống.** Mỗi thay đổi (thêm, xoá, rời, đổi tên) là một tin `kind = System` có `event_data` jsonb (loại sự
+  kiện, người làm, người liên quan, tên mới); không lưu chữ hiển thị, client dịch theo ngôn ngữ người đọc. Thông báo và
+  thay đổi thành viên nằm trong **một transaction** của `IMessageStore.StoreSystemAsync`; kiểm tra (đã là thành viên,
+  ≤ 250 người, ≥ 3 người khi xoá) chạy **sau** khi `UPDATE chat.conversations` cấp sequence khoá hàng, nên các thay
+  đổi đồng thời trên cùng chat được xét lần lượt (phép thử ba người cùng thêm một người: đúng 1 thành công, 2 nhận 409).
+- **Chính sách.** `admin.policies` (loại, tên, `is_default`, `settings` jsonb chỉ chứa khoá khác mặc định) và
+  `admin.policy_assignments` (gán trực tiếp cho người). Thứ tự: gán trực tiếp → mặc định của tenant → giá trị trong
+  code. Gán theo nhóm chờ nhóm thư mục của BlueID (Z1, B3). Giao diện quản trị chính sách thuộc Phase 11.
+
 ---
 
 ## Z4 — kết quả (2026-11-25, `sh tests/interop/run-z4.sh`)
@@ -231,7 +254,8 @@ rồi sửa `src/BlueChat.Infrastructure/Identity/BlueId.cs` (tên claim, audien
 | Phase 5 (làm trước) | Xong: thư viện media + vòng lặp trình duyệt (docs/07) |
 | Phase 1 — backend | Xong, đã commit: Domain, Infrastructure (BC_*, DbContext + bộ lọc tenant đóng mặc định, xoá mềm, chặn ghi chéo tenant, nhật ký chuỗi băm, i18n en/vi, Serilog, health), Application (MediatR 12.5.0: /me, cài đặt, kiểm chuỗi nhật ký), Api (khuôn trả, RFC 7807 có code, RequirePermission/SelfGuarded + phép thử quét), migration `Initial` (unaccent, pg_trgm). Phép thử tích hợp 21/21, Gateway 9/9 |
 | Phase 1 — Gateway | Xong, đã commit: hai nút, mỗi sự kiện tới đúng mọi phiên của đúng người đúng một lần, cắt phiên theo lệnh, giới hạn kết nối |
-| Phase 1 — giao diện web (`web/`) | **Dở dang, chưa commit**: khung React đã dựng một phần, E2E chưa chạy |
-| Phase 1 — Docker Compose (`deploy/`, `scripts/`) | **Dở dang, chưa commit**: stack đã lên được postgres/valkey/garage/web/caddy; api/gateway chưa kiểm trong compose |
+| Phase 1 — giao diện web (`web/`) | Khung React đã dựng: i18n, RTL, thiết lập giao diện, PWA shell và bản xem trước cục bộ; Vitest 76/76 và Playwright smoke xác nhận không có đường đăng nhập khi BlueID chưa cấu hình. Luồng đăng nhập thực vẫn chờ BlueID. |
+| Phase 1 — Docker Compose (`deploy/`, `scripts/`) | Đã dựng và kiểm qua stack cô lập: PostgreSQL, Valkey, Garage, test issuer, API, Gateway, web và Caddy đều healthy; `/config.json` và `/health/ready` trả 200, negotiate Gateway không token trả 401. Test issuer chỉ dành cho CI/E2E trước khi BlueID có. |
 | Phase 1 — nghiệm thu "đăng nhập được" | Chờ BlueID |
+| Phase 2 — chat | Đang làm: chat với chính mình, 1-1, nhóm; thêm người có chia sẻ lịch sử, xoá người theo chính sách, rời chat, đổi tên, tin hệ thống (D2); đồng bộ theo sequence, gửi lặp idempotent, đã đọc, đang gõ. Phép thử tích hợp 34/34, Vitest 81/81 |
 

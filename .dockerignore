@@ -1,0 +1,13 @@
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/out/
+**/logs/
+**/TestResults/
+.git/
+.vs/
+backups/
+deploy/.env
+deploy/.env.local
+tests/**/out/
