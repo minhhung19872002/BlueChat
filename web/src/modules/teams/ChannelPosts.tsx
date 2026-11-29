@@ -27,7 +27,15 @@ interface ChannelPostsProps {
   onShowAllReplies: (postId: string) => void;
   newestFirst: boolean;
   onOrderChange: (newestFirst: boolean) => void;
+  /** With these, people edit, delete and restore their own messages and react to any message. */
+  currentUserId?: string | null;
+  onEdit?: (postId: string, messageId: string, text: string) => Promise<void>;
+  onDelete?: (postId: string, messageId: string, deleted: boolean) => Promise<void>;
+  onReact?: (postId: string, messageId: string, emoji: string, present: boolean) => Promise<void>;
 }
+
+/** The quick reaction offered under every message; the chat's full picker is reached from chats. */
+const QUICK_REACTION = "👍";
 
 function Body({ message }: { message: ChatMessage }) {
   const { t } = useTranslation();
@@ -39,6 +47,34 @@ function Byline({ message, nameOf, formatTime }: { message: ChatMessage; nameOf:
   const { t } = useTranslation();
   return <p className="bc-post-byline"><strong>{nameOf(message.senderId)}</strong> <time dateTime={message.sentAt}>{formatTime(message.sentAt)}</time>
     {message.editedAt && !message.isDeleted && <span> · {t("chat.edited")}</span>}</p>;
+}
+
+type MessageActions = Pick<ChannelPostsProps, "currentUserId" | "onEdit" | "onDelete" | "onReact" | "nameOf" | "formatTime">;
+
+/** One message of a post (the post itself or a reply): who and when, the body or its editor, reactions and actions. */
+function MessageBlock({ postId, message, actions }: { postId: string; message: ChatMessage; actions: MessageActions }) {
+  const { t } = useTranslation();
+  const { currentUserId, onEdit, onDelete, onReact, nameOf, formatTime } = actions;
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(message.bodyText);
+  const { error, busy, send } = useSend(async (value) => { await onEdit?.(postId, message.id, value); });
+  const own = currentUserId != null && message.senderId === currentUserId;
+  const mine = message.reactions.find((reaction) => reaction.emoji === QUICK_REACTION)?.userIds.includes(currentUserId ?? "") ?? false;
+  return <>
+    <Byline message={message} nameOf={nameOf} formatTime={formatTime} />
+    {editing ? <form className="bc-post-reply" onSubmit={(event) => { event.preventDefault(); void send(text.trim()).then((sent) => { if (sent) setEditing(false); }); }}>
+      <textarea aria-label={t("posts.editLabel")} value={text} autoFocus onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => { if (event.key === "Escape") setEditing(false); if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) event.currentTarget.form?.requestSubmit(); }} />
+      <button type="submit" className="bc-people-primary" disabled={busy || !text.trim()}>{t("posts.saveEdit")}</button>
+      {error && <p className="bc-composer-error" role="alert">{error}</p>}
+    </form> : <Body message={message} />}
+    {!message.isDeleted && message.reactions.length > 0 && <p className="bc-post-reactions">{message.reactions.map((reaction) => `${reaction.emoji} ${reaction.userIds.length}`).join("  ")}</p>}
+    {!editing && (onReact || (own && (onEdit || onDelete))) && <div className="bc-post-tools">
+      {onReact && !message.isDeleted && <button type="button" aria-pressed={mine} aria-label={t("posts.like")} onClick={() => void onReact(postId, message.id, QUICK_REACTION, !mine)}>{QUICK_REACTION}</button>}
+      {own && onEdit && !message.isDeleted && <button type="button" onClick={() => { setText(message.bodyText); setEditing(true); }}>{t("posts.edit")}</button>}
+      {own && onDelete && <button type="button" onClick={() => void onDelete(postId, message.id, !message.isDeleted)}>{t(message.isDeleted ? "posts.restore" : "posts.delete")}</button>}
+    </div>}
+  </>;
 }
 
 function useSend(action: (text: string) => Promise<void>) {
@@ -68,8 +104,10 @@ function ReplyBox({ postId, onReply }: { postId: string; onReply: (postId: strin
 }
 
 /** A channel in the posts layout: start a post with an optional subject, read posts with their newest replies, reply. */
-export function ChannelPosts({ posts, loading, nameOf, formatTime, canPost, onPost, onReply, onShowAllReplies, newestFirst, onOrderChange }: ChannelPostsProps) {
+export function ChannelPosts({ posts, loading, nameOf, formatTime, canPost, onPost, onReply, onShowAllReplies, newestFirst, onOrderChange, currentUserId,
+  onEdit, onDelete, onReact }: ChannelPostsProps) {
   const { t } = useTranslation();
+  const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, nameOf, formatTime };
   const [composing, setComposing] = useState(false);
   const [subject, setSubject] = useState("");
   const [text, setText] = useState("");
@@ -101,13 +139,11 @@ export function ChannelPosts({ posts, loading, nameOf, formatTime, canPost, onPo
       : <ol className="bc-post-list">{ordered.map((item) => <li key={item.postId}>
         <article className="bc-post" aria-label={item.subject ?? t("posts.untitled", { name: nameOf(item.post.senderId) })}>
           {item.subject && <h3>{item.subject}</h3>}
-          <Byline message={item.post} nameOf={nameOf} formatTime={formatTime} />
-          <Body message={item.post} />
-          {item.post.reactions.length > 0 && <p className="bc-post-reactions">{item.post.reactions.map((reaction) => `${reaction.emoji} ${reaction.userIds.length}`).join("  ")}</p>}
+          <MessageBlock postId={item.postId} message={item.post} actions={actions} />
           {item.replyCount > item.replies.filter((reply) => !reply.isDeleted).length && <button type="button" className="bc-post-reply-link" onClick={() => onShowAllReplies(item.postId)}>
             {t("posts.showReplies", { count: item.replyCount })}</button>}
           {item.replies.length > 0 && <ul className="bc-post-replies" aria-label={t("posts.replies")}>{item.replies.map((reply) => <li key={reply.id}>
-            <Byline message={reply} nameOf={nameOf} formatTime={formatTime} /><Body message={reply} />
+            <MessageBlock postId={item.postId} message={reply} actions={actions} />
           </li>)}</ul>}
           {canPost && <ReplyBox postId={item.postId} onReply={onReply} />}
         </article>

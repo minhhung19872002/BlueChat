@@ -88,6 +88,12 @@ export function TeamsPreview() {
       onLeave={async () => { setTeams((current) => current.filter((item) => item.id !== team.id)); setPanel(null); }} />;
   }
 
+  // Changes one message (the post or a reply) of a sample post.
+  const change = (postId: string, messageId: string, update: (message: ChatMessage) => ChatMessage) => {
+    if (!selected) return;
+    setPosts((current) => ({ ...current, [selected.channelId]: (current[selected.channelId] ?? []).map((post) => post.postId !== postId ? post : {
+      ...post, post: post.post.id === messageId ? update(post.post) : post.post, replies: post.replies.map((reply) => reply.id === messageId ? update(reply) : reply) }) }));
+  };
   const channelPosts = selected ? posts[selected.channelId] ?? [] : [];
   const content = selected ? <ChannelPosts posts={channelPosts} loading={false} nameOf={(id) => names[id] ?? id} formatTime={() => "Vừa xong"} canPost
     newestFirst={newestFirst} onOrderChange={setNewestFirst} onShowAllReplies={() => undefined}
@@ -95,6 +101,11 @@ export function TeamsPreview() {
       const id = crypto.randomUUID();
       setPosts((current) => ({ ...current, [selected.channelId]: [{ postId: id, subject, post: sample(id, "me", text), replyCount: 0, replies: [] }, ...(current[selected.channelId] ?? [])] }));
     }}
+    currentUserId="me"
+    onEdit={async (postId, messageId, text) => change(postId, messageId, (message) => ({ ...message, bodyText: text, editedAt: new Date().toISOString() }))}
+    onDelete={async (postId, messageId, deleted) => change(postId, messageId, (message) => ({ ...message, isDeleted: deleted }))}
+    onReact={async (postId, messageId, emoji, present) => change(postId, messageId, (message) => ({ ...message,
+      reactions: present ? [...message.reactions.filter((item) => item.emoji !== emoji), { emoji, userIds: ["me"] }] : message.reactions.filter((item) => item.emoji !== emoji) }))}
     onReply={async (postId, text) => setPosts((current) => ({ ...current, [selected.channelId]: (current[selected.channelId] ?? []).map((post) => post.postId === postId
       ? { ...post, replyCount: post.replyCount + 1, replies: [...post.replies, sample(crypto.randomUUID(), "me", text)] } : post) }))} /> : undefined;
 

@@ -57,6 +57,36 @@ describe("channel posts", () => {
     await waitFor(() => expect(onReply).toHaveBeenCalledWith("p2", "Thanks"));
   });
 
+  it("edits, deletes and restores only the user's own messages and likes any message", async () => {
+    const onEdit = vi.fn().mockResolvedValue(undefined);
+    const onDelete = vi.fn().mockResolvedValue(undefined);
+    const onReact = vi.fn().mockResolvedValue(undefined);
+    const liked = { ...posts[1]!, post: message("m2", "ben", "Older post", { reactions: [{ emoji: "👍", userIds: ["ann"] }] }) };
+    render(<ChannelPosts {...base} posts={[posts[0]!, liked]} newestFirst currentUserId="ann" onPost={vi.fn()} onReply={vi.fn()}
+      onEdit={onEdit} onDelete={onDelete} onReact={onReact} />);
+    const first = screen.getByRole("article", { name: "Plan" });
+    // Ann's post and her deleted reply have actions; Ben's reply only a like.
+    expect(within(first).getAllByRole("button", { name: "posts.edit" })).toHaveLength(1);
+    fireEvent.click(within(first).getByRole("button", { name: "posts.restore" }));
+    expect(onDelete).toHaveBeenCalledWith("p1", "r3", false);
+    fireEvent.click(within(first).getByRole("button", { name: "posts.delete" }));
+    expect(onDelete).toHaveBeenCalledWith("p1", "m1", true);
+
+    fireEvent.click(within(first).getByRole("button", { name: "posts.edit" }));
+    const editor = within(first).getByRole("textbox", { name: "posts.editLabel" });
+    expect((editor as HTMLTextAreaElement).value).toBe("First post");
+    fireEvent.change(editor, { target: { value: "First post, revised" } });
+    fireEvent.click(within(first).getByRole("button", { name: "posts.saveEdit" }));
+    await waitFor(() => expect(onEdit).toHaveBeenCalledWith("p1", "m1", "First post, revised"));
+
+    const second = screen.getByRole("article", { name: "posts.untitled" });
+    expect(within(second).queryByRole("button", { name: "posts.edit" })).toBeNull();
+    const like = within(second).getByRole("button", { name: "posts.like" });
+    expect(like.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(like);
+    expect(onReact).toHaveBeenCalledWith("p2", "m2", "👍", false);
+  });
+
   it("keeps the text and shows the failure when posting is refused, and hides writing for readers", async () => {
     const onPost = vi.fn().mockRejectedValue(new Error("no"));
     const { rerender } = render(<ChannelPosts {...base} posts={[]} newestFirst onPost={onPost} onReply={vi.fn()} />);

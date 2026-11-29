@@ -65,6 +65,22 @@ test("a post is started with a subject and answered", async ({ page }, testInfo)
   await post.getByRole("textbox", { name: "Viết trả lời" }).fill("Tôi sẽ có mặt");
   await post.getByRole("textbox", { name: "Viết trả lời" }).press("Control+Enter");
   await expect(post.getByRole("list", { name: "Trả lời" })).toContainText("Tôi sẽ có mặt");
+
+  // Own messages can be edited, deleted and restored; any message can be liked.
+  const reply = post.getByRole("list", { name: "Trả lời" }).getByRole("listitem").last();
+  await reply.getByRole("button", { name: "Sửa" }).click();
+  await reply.getByRole("textbox", { name: "Sửa tin" }).fill("Tôi sẽ đến sớm");
+  await reply.getByRole("button", { name: "Lưu" }).click();
+  await expect(reply).toContainText("Tôi sẽ đến sớm");
+  await expect(reply).toContainText("Đã sửa");
+  await reply.getByRole("button", { name: "Xoá" }).click();
+  await expect(reply).toContainText("Tin này đã bị xoá.");
+  await reply.getByRole("button", { name: "Hoàn tác xoá" }).click();
+  await expect(reply).toContainText("Tôi sẽ đến sớm");
+  const welcome = page.getByRole("article", { name: "Chào mừng" });
+  await welcome.getByRole("button", { name: "Thích" }).first().click();
+  await expect(welcome.getByRole("button", { name: "Thích" }).first()).toHaveAttribute("aria-pressed", "true");
+  await expect(welcome.getByRole("button", { name: "Sửa" })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("channel-posts.png"), fullPage: true });
 });
 

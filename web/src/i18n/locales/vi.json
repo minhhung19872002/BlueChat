@@ -511,6 +511,12 @@
     "order": "Bài mới nhất",
     "newestTop": "ở trên cùng",
     "newestBottom": "ở dưới cùng",
-    "someone": "Người đã rời nhóm"
+    "someone": "Người đã rời nhóm",
+    "edit": "Sửa",
+    "editLabel": "Sửa tin",
+    "saveEdit": "Lưu",
+    "delete": "Xoá",
+    "restore": "Hoàn tác xoá",
+    "like": "Thích"
   }
 }

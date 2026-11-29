@@ -133,6 +133,10 @@ export default function TeamsPage() {
     const full = await api.channelPost(selected.teamId, selected.channelId, postId);
     setFullPosts((current) => ({ ...current, [postId]: full }));
   };
+  const reloadPost = async (postId: string) => {
+    if (fullPosts[postId]) await loadFull(postId);
+    await queryClient.invalidateQueries({ queryKey: postsKey });
+  };
   const channelContent = selected && selectedTeam ? <ChannelPosts loading={posts.isLoading} nameOf={nameOf} formatTime={formatTime}
     posts={(posts.data ?? []).map((post) => fullPosts[post.postId] && fullPosts[post.postId]!.replyCount >= post.replyCount ? fullPosts[post.postId]! : post)}
     // Standard channels without moderation: "anyone can post, react, and reply" (moderation is T-081).
@@ -143,6 +147,10 @@ export default function TeamsPage() {
       await api.createPost(selected.teamId, selected.channelId, crypto.randomUUID(), subject, text);
       await queryClient.invalidateQueries({ queryKey: postsKey });
     }}
+    currentUserId={currentUserId}
+    onEdit={async (postId, messageId, text) => { await api.editPostMessage(selected.teamId, selected.channelId, postId, messageId, text); await reloadPost(postId); }}
+    onDelete={async (postId, messageId, deleted) => { await api.setPostMessageDeleted(selected.teamId, selected.channelId, postId, messageId, deleted); await reloadPost(postId); }}
+    onReact={async (postId, messageId, emoji, present) => { await api.reactToPostMessage(selected.teamId, selected.channelId, postId, messageId, emoji, present); await reloadPost(postId); }}
     onReply={async (postId, text) => {
       await api.replyToPost(selected.teamId, selected.channelId, postId, crypto.randomUUID(), text);
       if (fullPosts[postId]) await loadFull(postId);

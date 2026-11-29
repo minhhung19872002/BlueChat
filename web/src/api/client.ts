@@ -128,6 +128,13 @@ export const api = {
   channelPost: (teamId: string, channelId: string, postId: string) => request<ChannelPost>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}`),
   createPost: (teamId: string, channelId: string, clientMessageId: string, subject: string | null, text: string) =>
     request<ChannelPost>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts`, { clientMessageId, subject, text }),
+  editPostMessage: (teamId: string, channelId: string, postId: string, messageId: string, text: string) =>
+    request<ChatMessage>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/messages/${messageId}`, { text }),
+  setPostMessageDeleted: (teamId: string, channelId: string, postId: string, messageId: string, deleted: boolean) => deleted
+    ? request<ChatMessage>("DELETE", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/messages/${messageId}`)
+    : request<ChatMessage>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/messages/${messageId}/restore`),
+  reactToPostMessage: (teamId: string, channelId: string, postId: string, messageId: string, emoji: string, present: boolean) =>
+    request<ChatMessage>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/messages/${messageId}/reactions`, { emoji, present }),
   replyToPost: (teamId: string, channelId: string, postId: string, clientMessageId: string, text: string) =>
     request<ChatMessage>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/replies`, { clientMessageId, text }),
   directConversation: (userId: string) => request<Conversation>("POST", "/api/v1/chats/direct", { userId }),

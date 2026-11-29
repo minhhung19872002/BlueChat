@@ -22,3 +22,8 @@
 .bc-post-reply .bc-composer-error { grid-column: 1 / -1; }
 .bc-post-start:focus-visible, .bc-post-reply-link:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 2px; }
 @media (max-width: 720px) { .bc-posts { padding: 0.75rem 1rem; } }
+.bc-post-tools { display: flex; gap: 0.25rem; }
+.bc-post-tools button { border: 1px solid transparent; border-radius: 0.4rem; background: transparent; color: var(--bc-textMuted); font: inherit; font-size: 0.85rem; padding: 0.15rem 0.45rem; cursor: pointer; }
+.bc-post-tools button:hover { background: var(--bc-surfaceRaised); color: var(--bc-text); }
+.bc-post-tools button[aria-pressed="true"] { border-color: var(--bc-primary); color: var(--bc-text); }
+.bc-post-tools button:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 1px; }

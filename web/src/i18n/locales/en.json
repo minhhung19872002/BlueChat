@@ -511,6 +511,12 @@
     "order": "Newest posts",
     "newestTop": "at the top",
     "newestBottom": "at the bottom",
-    "someone": "Former member"
+    "someone": "Former member",
+    "edit": "Edit",
+    "editLabel": "Edit message",
+    "saveEdit": "Save",
+    "delete": "Delete",
+    "restore": "Undo delete",
+    "like": "Like"
   }
 }
