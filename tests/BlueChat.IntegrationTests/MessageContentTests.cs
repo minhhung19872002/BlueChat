@@ -69,6 +69,16 @@ public sealed class MessageContentTests
         "<span data-id=\"javascript:alert(1)\">hi</span>",
     ];
 
+    [Theory]
+    [InlineData("<span style=\"font-size: 20px; color: #c00\">x</span>", "font-size: 20px", true)]
+    [InlineData("<span style=\"color: rgb(1, 2, 3)\">x</span>", "color: rgba(1, 2, 3, 1)", true)]
+    [InlineData("<span style=\"color: red\">x</span>", "color: rgba(255, 0, 0, 1)", true)]
+    [InlineData("<span style=\"font-size: 9999px\">x</span>", "9999px", false)]
+    [InlineData("<span style=\"font-size: 100vw\">x</span>", "100vw", false)]
+    [InlineData("<p style=\"text-align: center\">x</p>", "center", true)]
+    public void Only_the_editors_css_values_are_kept(string html, string value, bool kept) =>
+        MessageContent.FromHtml(html, NoMembers).Html.Contains(value, StringComparison.Ordinal).Should().Be(kept);
+
     /// <summary>Fuzz (spec §12): random mixes of tags, attributes, protocols, entities and broken nesting, repeatable by
     /// the seed; whatever comes in, nothing dangerous comes out.</summary>
     [Fact]

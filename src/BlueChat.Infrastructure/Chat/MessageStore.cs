@@ -282,9 +282,14 @@ public sealed class MessageStore(
         }
         else
         {
-            var members = (await db.ConversationMembers.AsNoTracking().Where(member => member.ConversationId == conversationId
-                    && member.LeftAt == null).Select(member => member.UserId).ToListAsync(ct)).ToHashSet();
-            body = MessageContent.FromHtml(html, members);
+            // Names too, so every mention shows the person it really notifies.
+            var members = await (
+                from member in db.ConversationMembers.AsNoTracking()
+                join user in db.Users.AsNoTracking() on member.UserId equals user.Id into users
+                from user in users.DefaultIfEmpty()
+                where member.ConversationId == conversationId && member.LeftAt == null
+                select new { member.UserId, Name = user == null ? null : user.DisplayName }).ToListAsync(ct);
+            body = MessageContent.FromHtml(html, members.ToDictionary(member => member.UserId, member => (string?)member.Name));
         }
 
         return body.Text.Length > MessageContent.MaxTextLength ? throw AppException.BadRequest("message_invalid") : body;

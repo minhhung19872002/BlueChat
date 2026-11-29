@@ -5,11 +5,19 @@ import { useMemo } from "react";
 const ALLOWED_TAGS = ["p", "br", "strong", "b", "em", "i", "u", "s", "strike", "del", "span", "h1", "h2", "h3", "ul", "ol", "li",
   "blockquote", "pre", "code", "a", "table", "thead", "tbody", "tr", "th", "td", "hr"];
 const ALLOWED_ATTR = ["href", "class", "style", "data-type", "data-id", "colspan", "rowspan", "start", "target", "rel"];
-const PURIFY = { ALLOWED_TAGS, ALLOWED_ATTR, ALLOWED_URI_REGEXP: /^(?:https?:|mailto:)/i };
+// With ALLOWED_URI_REGEXP set, DOMPurify checks every attribute that is not "URI safe" against it, so target="_blank" or
+// colspan="2" would be dropped; these carry no address (href is checked below).
+const PURIFY = { ALLOWED_TAGS, ALLOWED_ATTR, ALLOWED_URI_REGEXP: /^(?:https?:|mailto:)/i, ADD_URI_SAFE_ATTR: ["target", "rel", "colspan", "rowspan", "start"] };
 
-/** The same rules as the server (MessageContent): only these CSS properties, with plain values. */
-const CSS_PROPERTIES = new Set(["color", "background-color", "font-size", "text-align"]);
-const CSS_VALUE = /^[#\w\s.,%()-]{1,60}$/;
+/** The same rules as the server (MessageContent): four CSS properties, each with the values the editor produces. */
+const COLOUR = /^(?:[a-z]{3,20}|#[0-9a-f]{3,8}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(?:,\s*(?:0|1|0?\.\d+)\s*)?\))$/i;
+const CSS_RULES: Record<string, RegExp> = {
+  "color": COLOUR,
+  "background-color": COLOUR,
+  // The editor's small and large sizes; anything else (9999px, 100vw) could cover the whole thread.
+  "font-size": /^(?:12px|20px)$/,
+  "text-align": /^(?:left|right|center|justify|start|end)$/,
+};
 const LANGUAGE_CLASS = /^language-[a-z0-9+#-]{1,30}$/;
 /** Absolute web or mail links only, as on the server. */
 const ABSOLUTE_LINK = /^(?:https?:\/\/\S|mailto:\S)/i;
@@ -26,17 +34,25 @@ export function sanitizeMessageHtml(html: string): string {
     const language = element.localName === "code" ? [...element.classList].find((name) => LANGUAGE_CLASS.test(name)) : undefined;
     element.removeAttribute("class");
     if (language) element.className = language;
-    // Link targets on links only; mention markers on spans only.
+    // Link targets on links only, always opening a new tab without access back to BlueChat.
     const href = element.getAttribute("href");
     if (href !== null && (element.localName !== "a" || !ABSOLUTE_LINK.test(href.trim()))) element.removeAttribute("href");
+    if (element.localName === "a") {
+      element.setAttribute("target", "_blank");
+      element.setAttribute("rel", "noopener noreferrer nofollow");
+    } else {
+      element.removeAttribute("target");
+      element.removeAttribute("rel");
+    }
+    // Mention markers on spans only.
     const mention = element.localName === "span" && element.getAttribute("data-type") === "mention" && MENTION_ID.test(element.getAttribute("data-id") ?? "");
     if (!mention) { element.removeAttribute("data-id"); element.removeAttribute("data-type"); }
-    // DOMPurify keeps style as it is; keep only the allowed properties with plain values (no url(), expression(), …).
+    // DOMPurify keeps style as it is; keep only the allowed properties with their allowed values.
     const style = element.getAttribute("style");
     if (style !== null) {
       const kept = style.split(";").map((declaration) => declaration.split(":")).filter((parts) => parts.length === 2)
         .map(([name, value]) => [name!.trim().toLowerCase(), value!.trim()] as const)
-        .filter(([name, value]) => CSS_PROPERTIES.has(name) && CSS_VALUE.test(value) && !/url\(|expression\(|javascript|vbscript/i.test(value));
+        .filter(([name, value]) => CSS_RULES[name]?.test(value) ?? false);
       if (kept.length) element.setAttribute("style", kept.map(([name, value]) => `${name}: ${value}`).join("; "));
       else element.removeAttribute("style");
     }

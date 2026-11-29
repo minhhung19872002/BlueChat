@@ -121,12 +121,13 @@ public sealed partial class CodeScanTests
     [InlineData("await db.Messages\n            .Where(m => m.ConversationId == id)\n            .ExecuteDeleteAsync(ct);", true)]
     [InlineData("db.Add(new ChatMessage { BodyText = \"x\" });", true)]
     [InlineData("// db.Messages.Add(message) is not allowed here", false)]
+    [InlineData("await db.Set<ChatMessage>().Where(m => m.Id == id).ExecuteDeleteAsync(ct);", true)]
     [InlineData("db.SavedMessages.Add(saved);", false)]
     [InlineData("var page = await db.Messages.AsNoTracking().Where(m => m.Sequence > after).ToListAsync(ct);", false)]
     public void The_message_write_pattern_finds_writes_and_ignores_reads(string line, bool write) =>
         MessageWrite().IsMatch(Folded(line)).Should().Be(write);
 
-    [GeneratedRegex(@"\bMessages\.(Add|AddRange|Remove|RemoveRange|Update|UpdateRange|Attach)\(|\bMessages\b[^;]*?\.Execute(Update|Delete)(Async)?\(|Set<ChatMessage>\(\)\.(Add|Remove|Update|Attach)|\bnew\s+ChatMessage\b|(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+chat\.messages\b",
+    [GeneratedRegex(@"\bMessages\.(Add|AddRange|Remove|RemoveRange|Update|UpdateRange|Attach)\(|\bMessages\b[^;]*?\.Execute(Update|Delete)(Async)?\(|Set<ChatMessage>\(\)\.(Add|Remove|Update|Attach)|Set<ChatMessage>\(\)[^;]*?\.Execute(Update|Delete)(Async)?\(|\bnew\s+ChatMessage\b|(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+chat\.messages\b",
         RegexOptions.IgnoreCase)]
     private static partial Regex MessageWrite();
 

@@ -145,3 +145,17 @@ test("the chat tabs switch with the arrow keys and keep the typed text", async (
   await expect(page.getByRole("tab", { name: "Trò chuyện" })).toHaveAttribute("aria-selected", "true");
   await expect(editor).toContainText("chưa gửi");
 });
+
+test("Ctrl+Enter picks a person while the @ list is open instead of sending", async ({ page }) => {
+  await page.goto("/preview.html");
+  const editor = page.getByRole("textbox", { name: "Soạn tin nhắn" });
+  const before = await page.locator(".bc-chat-message.is-own").count();
+  await editor.click();
+  await editor.pressSequentially("@Mi");
+  await expect(page.getByRole("option", { name: "Minh" })).toBeVisible();
+  await page.keyboard.press("Control+Enter");
+  await expect(editor.locator('span[data-type="mention"]')).toHaveText("@Minh");
+  await expect(page.locator(".bc-chat-message.is-own")).toHaveCount(before);
+  await page.keyboard.press("Control+Enter");
+  await expect(page.locator(".bc-chat-message.is-own")).toHaveCount(before + 1);
+});

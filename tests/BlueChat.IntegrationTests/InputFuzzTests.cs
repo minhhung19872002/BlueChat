@@ -35,7 +35,7 @@ public sealed class InputFuzzTests(StackFixture stack)
             foreach (var url in new[] { $"/api/v1/chats/{chat}/search?q={Uri.EscapeDataString(query)}", $"/api/v1/people?q={Uri.EscapeDataString(query)}" })
             {
                 var response = await alice.GetAsync(url);
-                if ((int)response.StatusCode >= 500)
+                if ((int)response.StatusCode >= 500 || (int)response.StatusCode == 429)
                 {
                     failures.Add($"{(int)response.StatusCode} for {url.Split('?')[0]} {Escape(query)}");
                 }
@@ -71,7 +71,7 @@ public sealed class InputFuzzTests(StackFixture stack)
             request.Headers.TryAddWithoutValidation("Upload-Length", random.Next(5) == 0 ? RandomText(random, 2) : random.Next(0, 5000).ToString());
             request.Headers.TryAddWithoutValidation("Upload-Metadata", metadata);
             var response = await alice.SendAsync(request);
-            if ((int)response.StatusCode >= 500)
+            if ((int)response.StatusCode >= 500 || (int)response.StatusCode == 429)
             {
                 failures.Add($"{(int)response.StatusCode} for {Escape(metadata)}");
             }
@@ -101,7 +101,7 @@ public sealed class InputFuzzTests(StackFixture stack)
         foreach (var url in urls)
         {
             var response = await alice.GetAsync(url);
-            if ((int)response.StatusCode >= 500)
+            if ((int)response.StatusCode >= 500 || (int)response.StatusCode == 429)
             {
                 failures.Add($"{(int)response.StatusCode} {url}");
             }
@@ -152,7 +152,7 @@ public sealed class InputFuzzTests(StackFixture stack)
 
                 using var request = new HttpRequestMessage(new HttpMethod(verb), path) { Content = JsonContent.Create(body) };
                 var response = await alice.SendAsync(request);
-                if ((int)response.StatusCode >= 500)
+                if ((int)response.StatusCode >= 500 || (int)response.StatusCode == 429)
                 {
                     failures.Add($"{(int)response.StatusCode} {verb} {template} {System.Text.Json.JsonSerializer.Serialize(body)[..Math.Min(200, System.Text.Json.JsonSerializer.Serialize(body).Length)]}");
                 }
@@ -194,6 +194,12 @@ public sealed class InputFuzzTests(StackFixture stack)
     public void Emoji_check_never_throws_and_accepts_only_one_emoji()
     {
         var random = new Random(20261129);
+        // Positive control: real emoji, skin tones, flags, keycaps and ZWJ sequences pass.
+        foreach (var emoji in new[] { "👍", "👍🏽", "🇻🇳", "1️⃣", "👩‍💻", "❤️" })
+        {
+            Emoji.IsSingle(emoji).Should().BeTrue(emoji);
+        }
+
         for (var round = 0; round < 20000; round++)
         {
             var text = RandomText(random, 4);

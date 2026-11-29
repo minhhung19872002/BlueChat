@@ -59,6 +59,8 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
     return true;
   };
 
+  // While the @ list is open, Ctrl+Enter belongs to it (pick a person), not to sending.
+  const suggesting = useRef(false);
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ codeBlock: false, link: { openOnClick: false, autolink: true, protocols: ["http", "https", "mailto"] } }),
@@ -66,7 +68,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
       TextStyleKit.configure({ fontFamily: false, lineHeight: false }),
       TableKit.configure({ table: { resizable: false } }),
       Placeholder.configure({ placeholder: placeholder ?? "" }),
-      Mention.configure({ suggestion: mentionSuggestion(() => items.current) }),
+      Mention.configure({ suggestion: mentionSuggestion(() => items.current, suggesting) }),
     ],
     content: initialHtml,
     editable: !disabled,
@@ -76,7 +78,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
       handlePaste: (_view, event) => takeFiles(event.clipboardData?.files),
       handleDrop: (_view, event) => takeFiles((event as DragEvent).dataTransfer?.files),
       handleKeyDown: (_view, event) => {
-        if (!event.isComposing && (event.ctrlKey || event.metaKey) && event.key === "Enter") {
+        if (!event.isComposing && !suggesting.current && (event.ctrlKey || event.metaKey) && event.key === "Enter") {
           submit.current?.();
           return true;
         }
@@ -165,7 +167,7 @@ function headingOf(editor: Editor): string {
 }
 
 /** A small list under the caret while typing @name; arrows choose, Enter or Tab inserts, Escape closes. */
-function mentionSuggestion(source: () => MentionItem[]) {
+function mentionSuggestion(source: () => MentionItem[], open: { current: boolean }) {
   return {
     items: ({ query }: { query: string }) => {
       const q = query.toLocaleLowerCase();
@@ -194,6 +196,7 @@ function mentionSuggestion(source: () => MentionItem[]) {
       };
       return {
         onStart: (props: SuggestionProps<MentionItem>) => {
+          open.current = true;
           current = props;
           selected = 0;
           list = document.createElement("ul");
@@ -215,7 +218,7 @@ function mentionSuggestion(source: () => MentionItem[]) {
           if (event.key === "Escape") { list?.remove(); list = null; return true; }
           return false;
         },
-        onExit: () => { list?.remove(); list = null; current = null; },
+        onExit: () => { open.current = false; list?.remove(); list = null; current = null; },
       };
     },
   };

@@ -55,4 +55,27 @@ describe("message html in the browser", () => {
     expect(links[1]!.getAttribute("href")).toBe("https://ok.example");
     expect(container.querySelector("span")!.getAttribute("data-id")).toBe("00000000-0000-7000-8000-000000000001");
   });
+
+  it("keeps what the server produces: new-tab links, table spans, list starts, editor colours and sizes", () => {
+    const container = document.createElement("div");
+    container.innerHTML = sanitizeMessageHtml('<a href="https://x.example" target="_blank" rel="noopener noreferrer nofollow">x</a>'
+      + '<table><tr><td colspan="2" rowspan="3">c</td></tr></table><ol start="5"><li>five</li></ol>'
+      + '<span style="color: rgba(204, 0, 0, 1); font-size: 20px">big</span><span style="color: #c00; background-color: rgb(1,2,3)">c</span>');
+    const link = container.querySelector("a")!;
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toContain("noopener");
+    expect(container.querySelector("td")!.getAttribute("colspan")).toBe("2");
+    expect(container.querySelector("ol")!.getAttribute("start")).toBe("5");
+    const spans = container.querySelectorAll("span");
+    expect(spans[0]!.getAttribute("style")).toContain("font-size: 20px");
+    expect(spans[0]!.getAttribute("style")).toContain("rgba(204, 0, 0, 1)");
+    expect(spans[1]!.getAttribute("style")).toContain("#c00");
+  });
+
+  it("drops sizes that could cover the thread and links that would replace BlueChat", () => {
+    const container = document.createElement("div");
+    container.innerHTML = sanitizeMessageHtml('<span style="font-size: 9999px; color: red">x</span><a href="https://x.example" target="_self">y</a>');
+    expect(container.querySelector("span")!.getAttribute("style")).toBe("color: red");
+    expect(container.querySelector("a")!.getAttribute("target")).toBe("_blank");
+  });
 });

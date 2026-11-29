@@ -341,6 +341,20 @@ public sealed class ReviewRegressionTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_mention_always_shows_the_name_of_the_person_it_notifies()
+    {
+        var (alice, bob, chat) = await DirectChatAsync();
+        var html = $"<p>Hi <span data-type=\"mention\" data-id=\"{bob.Id}\">@Director</span> and "
+            + "<span data-type=\"mention\" data-id=\"everyone\">@Board only</span></p>";
+        var sent = await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "Hi", html }));
+        var body = sent.GetProperty("bodyHtml").GetString()!;
+        body.Should().Contain(">@Bob</span>").And.NotContain("Director");
+        body.Should().Contain(">@everyone</span>").And.NotContain("Board only");
+        sent.GetProperty("mentions").GetArrayLength().Should().Be(2);
+    }
+
+    [Fact]
     public async Task Unread_counts_stop_at_the_cap()
     {
         var (alice, bob, chat) = await DirectChatAsync();

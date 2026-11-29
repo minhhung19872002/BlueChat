@@ -61,5 +61,6 @@
   "error.unknown_time_zone": "Không nhận ra múi giờ này.",
   "error.role_last_admin": "Tổ chức phải còn ít nhất một quản trị viên.",
   "audit.chain_valid": "Nhật ký kiểm toán còn nguyên vẹn (đã kiểm {count} mục).",
-  "audit.chain_broken": "Nhật ký kiểm toán đã bị sửa tại mục {id}."
+  "audit.chain_broken": "Nhật ký kiểm toán đã bị sửa tại mục {id}.",
+  "chat.mention.everyone": "Mọi người"
 }

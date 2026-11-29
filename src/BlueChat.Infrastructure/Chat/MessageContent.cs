@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using AngleSharp.Dom;
+using BlueChat.Infrastructure.Localization;
 using Ganss.Xss;
 
 namespace BlueChat.Infrastructure.Chat;
@@ -48,6 +49,19 @@ public static partial class MessageContent
     [GeneratedRegex("^language-[a-z0-9+#-]{1,30}$")]
     private static partial Regex LanguageClass();
 
+    [GeneratedRegex(@"^(?:[a-z]{3,20}|#[0-9a-f]{3,8}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(?:,\s*(?:0|1|0?\.\d+)\s*)?\))$", RegexOptions.IgnoreCase)]
+    private static partial Regex Colour();
+
+    /// <summary>The same rules as the browser layer (web SafeHtml): colours as names, hex or rgb(a); the editor's two font
+    /// sizes; plain alignments.</summary>
+    private static bool CssValue(string property, string value) => property switch
+    {
+        "color" or "background-color" => Colour().IsMatch(value),
+        "font-size" => value is "12px" or "20px",
+        "text-align" => value is "left" or "right" or "center" or "justify" or "start" or "end",
+        _ => false,
+    };
+
     public static MessageBody FromPlainText(string text) => new(
         WebUtility.HtmlEncode(text).Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\r", "\n", StringComparison.Ordinal)
             .Replace("\n", "<br />", StringComparison.Ordinal),
@@ -56,7 +70,12 @@ public static partial class MessageContent
 
     /// <summary>Sanitises <paramref name="html"/>, derives the text and collects the mentions. A mention of someone who
     /// is not in <paramref name="members"/> stays as plain text and is not reported.</summary>
-    public static MessageBody FromHtml(string html, IReadOnlySet<Guid> members)
+    public static MessageBody FromHtml(string html, IReadOnlySet<Guid> members) =>
+        FromHtml(html, members.ToDictionary(id => id, _ => (string?)null));
+
+    /// <summary>As above, with the members' display names: a mention always shows the name of the person it notifies (a
+    /// chip reading "@Director" that notifies someone else is not possible), and @everyone shows one of its own labels.</summary>
+    public static MessageBody FromHtml(string html, IReadOnlyDictionary<Guid, string?> members)
     {
         using var document = Sanitizer.SanitizeDom(html);
         var body = document.Body!;
@@ -66,13 +85,22 @@ public static partial class MessageContent
         {
             var id = span.GetAttribute("data-id");
             MessageMention? mention = id == MessageMention.Everyone ? new MessageMention(MessageMention.Everyone, null)
-                : Guid.TryParse(id, out var userId) && members.Contains(userId) ? new MessageMention(MessageMention.User, userId)
+                : Guid.TryParse(id, out var userId) && members.ContainsKey(userId) ? new MessageMention(MessageMention.User, userId)
                 : null;
             if (span.GetAttribute("data-type") != "mention" || mention is null)
             {
                 span.RemoveAttribute("data-type");
                 span.RemoveAttribute("data-id");
                 continue;
+            }
+
+            if (mention.UserId is { } person && members[person] is { } name)
+            {
+                span.TextContent = "@" + name;
+            }
+            else if (mention.UserId is null && !EveryoneLabels.Value.Contains(span.TextContent.Trim()))
+            {
+                span.TextContent = "@" + JsonStringLocalizerFactory.Table("en")["chat.mention.everyone"];
             }
 
             if (!mentions.Contains(mention))
@@ -85,6 +113,11 @@ public static partial class MessageContent
         AppendText(body, text);
         return new MessageBody(body.InnerHtml, text.ToString().Trim(), mentions);
     }
+
+    /// <summary>"@everyone" in every language BlueChat speaks (server resources, key chat.mention.everyone).</summary>
+    private static readonly Lazy<HashSet<string>> EveryoneLabels = new(() =>
+        JsonStringLocalizerFactory.Languages.Select(language => "@" + JsonStringLocalizerFactory.Table(language)["chat.mention.everyone"])
+            .ToHashSet(StringComparer.Ordinal));
 
     private static void AppendText(INode node, StringBuilder text)
     {
@@ -174,6 +207,24 @@ public static partial class MessageContent
             {
                 // A link target belongs to links only.
                 element.RemoveAttribute("href");
+            }
+
+            // Only the values the editor produces: a font size of 9999px or 100vw would cover the whole thread.
+            if (element.GetAttribute("style") is { } style)
+            {
+                var kept = style.Split(';')
+                    .Select(declaration => declaration.Split(':', 2))
+                    .Where(parts => parts.Length == 2 && CssValue(parts[0].Trim().ToLowerInvariant(), parts[1].Trim()))
+                    .Select(parts => $"{parts[0].Trim().ToLowerInvariant()}: {parts[1].Trim()}")
+                    .ToList();
+                if (kept.Count == 0)
+                {
+                    element.RemoveAttribute("style");
+                }
+                else
+                {
+                    element.SetAttribute("style", string.Join("; ", kept));
+                }
             }
 
             // Mention markers live on spans only (links included: they are not mentions).
