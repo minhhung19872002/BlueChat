@@ -99,6 +99,16 @@ export interface ChatMessage {
   forwarded: ForwardedMessage[] | null;
   /** People (or everyone) named with @, as validated by the server. */
   mentions: { kind: "user" | "everyone"; userId: string | null }[];
+  attachments: Attachment[];
+}
+
+/** A file sent with a message. `inline` files (safe images, PDF, audio, video) may be shown in the page. */
+export interface Attachment {
+  fileId: string;
+  name: string;
+  size: number;
+  contentType: string;
+  inline: boolean;
 }
 
 /** One of the user's own sections of the chat list, with its chats in order. */

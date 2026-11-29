@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { ChatMessageView } from "./ChatWorkspace";
 import { RichEditor, type MentionItem } from "./RichEditor";
 import { SafeHtml } from "./SafeHtml";
+import { AttachmentList } from "./Attachments";
 
 /** Offered first when adding a reaction; any other single emoji can be added through the API. */
 export const QUICK_REACTIONS = ["👍", "❤️", "😄", "🎉", "👀", "✅"] as const;
@@ -77,6 +78,7 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
         <figure className="bc-chat-forwarded" key={index}><figcaption>{t("chat.forwardedFrom", { author: copy.author })}</figcaption><p>{copy.text}</p></figure>
       ))}
       {message.files.map((file, index) => <p key={`${file}-${index}`}><PaperClipOutlined aria-hidden="true" /> {file}</p>)}
+      {(message.attachments?.length ?? 0) > 0 && <AttachmentList attachments={message.attachments!} />}
       {(message.reactions?.length ?? 0) > 0 && <div className="bc-chat-reactions">
         {message.reactions!.map((reaction) => (
           <button key={reaction.emoji} type="button" className="bc-chat-reaction" aria-pressed={reaction.mine}

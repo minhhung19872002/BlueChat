@@ -28,6 +28,8 @@ export interface ChatMessageView {
   id: string; author: string; text: string; files: string[]; own: boolean;
   /** Sanitised rich body; when absent the text is shown as is. */
   html?: string;
+  /** Files sent with the message. */
+  attachments?: { fileId: string; name: string; size: number; contentType: string; inline: boolean }[];
   system?: boolean; edited?: boolean; deleted?: boolean; reactions?: ReactionView[];
   quote?: { author: string; text: string; deleted: boolean };
   importance?: "important" | "urgent";

@@ -16,7 +16,7 @@ const t = ((key: string, values?: Record<string, string>) => `${key} ${JSON.stri
 const base: ChatMessage = {
   id: "m1", conversationId: "c1", sequence: 3, changeSequence: 3, senderId: "me", clientMessageId: "x", kind: 0, bodyHtml: "",
   bodyText: "", importance: 0, event: null, reactions: [], sentAt: "2026-11-29T00:00:00Z", editedAt: null, isDeleted: false,
-  replyTo: null, forwarded: null, mentions: [],
+  replyTo: null, forwarded: null, mentions: [], attachments: [],
 };
 
 describe("chat messages", () => {

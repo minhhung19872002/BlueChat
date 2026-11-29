@@ -107,7 +107,7 @@ export const api = {
   saveDraft: (conversationId: string, text: string, replyToMessageId: string | null, importance: number, html = "") =>
     request<Draft | null>("PUT", `/api/v1/chats/${conversationId}/draft`, { text, replyToMessageId, importance, html: html || null }),
   sendMessage: (conversationId: string, clientMessageId: string, text: string,
-    options: { replyToMessageId?: string; forward?: { conversationId: string; messageId: string }[]; importance?: number; html?: string } = {}) =>
+    options: { replyToMessageId?: string; forward?: { conversationId: string; messageId: string }[]; importance?: number; html?: string; attachmentIds?: string[] } = {}) =>
     request<ChatMessage>("POST", `/api/v1/chats/${conversationId}/messages`, { clientMessageId, text, ...options }),
   receipts: (conversationId: string) => request<ReadReceipts>("GET", `/api/v1/chats/${conversationId}/receipts`),
   linkPreview: (conversationId: string, messageId: string) =>

@@ -432,6 +432,10 @@ lớp cài đặt `IObjectStore`.
   Chỉ ảnh/PDF/âm thanh/video an toàn hiển thị inline; còn lại `attachment` + `application/octet-stream`; luôn `nosniff` và
   `Content-Security-Policy: default-src 'none'; sandbox`.
 - API bắt buộc `BC_S3_ENDPOINT/ACCESS_KEY/SECRET_KEY` (Gateway không cần). Phép thử dùng Garage thật trong fixture chung.
+- Web: client tus tự viết (`web/src/api/tus.ts`, không thêm thư viện): khúc 8 MiB; lỗi mạng/5xx/409 → chờ 1–3–5–10 giây,
+  `HEAD` lấy offset máy chủ giữ rồi tiếp; lỗi 4xx khác dừng ngay. Gửi tin: tải từng tệp lên trước rồi gửi tin kèm id; tải
+  hỏng thì nháp và tệp vẫn còn để gửi lại. Ảnh an toàn hiện trong tin (tải bằng `fetch` có token → object URL, giải phóng
+  khi rời màn hình); tệp khác có nút tải xuống.
 - Chưa làm: xem trước ảnh thu nhỏ/PDF trong chat (T-040), tab Tệp (T-043), dọn lần tải dở bị bỏ, quét virus (ngoài spec).
 
 ## D10. Việc nền: BackgroundService + `FOR UPDATE SKIP LOCKED` thay cho Hangfire — **cần chủ sản phẩm xác nhận**

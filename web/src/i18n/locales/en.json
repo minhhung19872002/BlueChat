@@ -142,7 +142,10 @@
       "kib": "{amount} KiB",
       "mib": "{amount} MiB",
       "gib": "{amount} GiB"
-    }
+    },
+    "download": "Download {name}",
+    "openFile": "Open {name}",
+    "loadFailed": "This file could not be loaded."
   },
   "activity": {
     "workspace": "YOUR WORKSPACE",

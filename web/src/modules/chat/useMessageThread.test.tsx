@@ -12,7 +12,7 @@ afterEach(() => vi.clearAllMocks());
 const message = (sequence: number, changeSequence = sequence, text = `m${sequence}`): ChatMessage => ({
   id: `id-${sequence}`, conversationId: "c", sequence, changeSequence, senderId: "u", clientMessageId: `x${sequence}`, kind: 0,
   bodyHtml: text, bodyText: text, importance: 0, event: null, reactions: [], sentAt: "2026-11-29T00:00:00Z", editedAt: null,
-  isDeleted: false, replyTo: null, forwarded: null, mentions: [],
+  isDeleted: false, replyTo: null, forwarded: null, mentions: [], attachments: [],
 });
 const page = (from: number, to: number, newest: number, hasMore: boolean, changeCursor = newest): MessagePage => ({
   messages: Array.from({ length: Math.max(0, to - from + 1) }, (_, index) => message(from + index)),

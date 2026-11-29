@@ -26,6 +26,7 @@ const { api } = vi.hoisted(() => ({
 }));
 
 vi.mock("../../api/client", () => ({ api }));
+vi.mock("../../api/tus", () => ({ uploadFile: vi.fn().mockResolvedValue("file-1"), fileObjectUrl: vi.fn() }));
 vi.mock("../../realtime/gateway", () => ({ onEvent: () => () => undefined }));
 vi.mock("../../store/session", () => ({
   useSession: (select: (state: { me: { userId: string } }) => unknown) => select({ me: { userId: "me" } }),
@@ -39,14 +40,14 @@ afterEach(() => {
 });
 
 describe("chat page", () => {
-  it("creates the self conversation, sends through the API and keeps files unavailable", async () => {
+  it("creates the self conversation, sends through the API and offers attachments", async () => {
     api.selfConversation.mockResolvedValue({ id: "self", title: null });
     api.conversations.mockResolvedValue([{ id: "self", type: 2, title: null, unreadCount: 0, lastReadSequence: 0, hasLeft: false,
       pinnedOrder: null, hidden: false, mutedUntil: null, markedUnread: false }]);
     api.messages.mockResolvedValue({ messages: [], hasMore: false, lastSequence: 0, changeCursor: 0, newestSequence: 0 });
     api.sendMessage.mockResolvedValue({ id: "message-1", conversationId: "self", sequence: 1, changeSequence: 1, senderId: "me",
       clientMessageId: "c", kind: 0, bodyHtml: "A note", bodyText: "A note", importance: 0, event: null, reactions: [],
-      sentAt: "2026-11-29T00:00:00Z", editedAt: null, isDeleted: false, replyTo: null, forwarded: null, mentions: [] });
+      sentAt: "2026-11-29T00:00:00Z", editedAt: null, isDeleted: false, replyTo: null, forwarded: null, mentions: [], attachments: [] });
     api.markConversationRead.mockResolvedValue({ lastReadSequence: 0 });
     api.notifyTyping.mockResolvedValue({});
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -55,7 +56,7 @@ describe("chat page", () => {
     await screen.findByRole("heading", { name: "chat.self" });
     expect(api.selfConversation).toHaveBeenCalledOnce();
     await waitFor(() => expect(api.messages).toHaveBeenCalledWith("self", { before: Number.MAX_SAFE_INTEGER, limit: 50 }));
-    expect(screen.queryByRole("button", { name: "composer.chooseFile" })).toBeNull();
+    expect(screen.getByRole("button", { name: "composer.chooseFile" })).toBeTruthy();
 
     fireEvent.change(screen.getByRole("textbox", { name: "composer.label" }), { target: { value: "A note" } });
     await waitFor(() => expect(api.notifyTyping).toHaveBeenCalledWith("self"));

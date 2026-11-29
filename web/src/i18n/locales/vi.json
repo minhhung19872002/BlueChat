@@ -142,7 +142,10 @@
       "kib": "{amount} KiB",
       "mib": "{amount} MiB",
       "gib": "{amount} GiB"
-    }
+    },
+    "download": "Tải xuống {name}",
+    "openFile": "Mở {name}",
+    "loadFailed": "Không tải được tệp này."
   },
   "activity": {
     "workspace": "KHÔNG GIAN CỦA BẠN",

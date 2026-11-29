@@ -8,6 +8,7 @@ import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { ChatWorkspace, type ChatMessageView, type ConversationSummary, type ListAction, type SectionAction } from "./ChatWorkspace";
 import { useMessageThread } from "./useMessageThread";
+import { uploadFile } from "../../api/tus";
 import { MembersPanel, NewChatPanel } from "./ChatPeople";
 
 const chatsKey = ["chats"] as const;
@@ -177,10 +178,14 @@ export default function ChatPage() {
       .catch(() => undefined);
   }, [newestShown, queryClient, selectedId]);
 
-  const send = useCallback(async ({ text, html, importance }: { text: string; html: string; importance: number }) => {
+  const send = useCallback(async ({ text, html, importance, files }: { text: string; html: string; importance: number; files: File[] }) => {
     if (!selectedId) return;
+    // Files go up first (resumable); the message then carries their ids. A failed upload keeps the draft for a retry.
+    const attachmentIds: string[] = [];
+    for (const file of files) attachmentIds.push(await uploadFile(selectedId, file));
     const sent = await api.sendMessage(selectedId, crypto.randomUUID(), text,
-      { ...(replyingTo ? { replyToMessageId: replyingTo } : {}), ...(importance ? { importance } : {}), ...(html ? { html } : {}) });
+      { ...(replyingTo ? { replyToMessageId: replyingTo } : {}), ...(importance ? { importance } : {}), ...(html ? { html } : {}),
+        ...(attachmentIds.length ? { attachmentIds } : {}) });
     queryClient.setQueryData<Draft[]>(["chat", "drafts"], (current) => current?.filter((item) => item.conversationId !== selectedId));
     setReplyingTo(null);
     // Sending returns to the newest messages, where the sent one appears.
@@ -316,7 +321,7 @@ export default function ChatPage() {
     pinnedMessage={pinnedView} replyingTo={replyMessage ? { author: person(replyMessage.senderId), text: replyMessage.bodyText } : null}
     onCancelReply={() => setReplyingTo(null)} draft={draft ? { html: draft.html ?? escapeDraft(draft.text), importance: draft.importance } : null} draftsReady={!drafts.isLoading} mentionItems={mentionItems} onDraftChange={saveDraft} urgentAlert={urgentAlert}
     scheduled={scheduledViews} onSchedule={schedule} onCancelScheduled={cancelScheduled}
-    saved={savedViews} onToggleSaved={() => setShowSaved((open) => !open)} onUnsave={unsave} attachmentsEnabled={false}
+    saved={savedViews} onToggleSaved={() => setShowSaved((open) => !open)} onUnsave={unsave} attachmentsEnabled
     typingText={typing?.conversationId === selectedId ? t("chat.typingName", { name: person(typing.userId) }) : undefined}
     hasOlder={thread.hasOlder} hasNewer={thread.hasNewer} onLoadOlder={thread.loadOlder} onLoadNewer={thread.loadNewer}
     onJumpLatest={anchor !== null ? () => { setAnchor(null); setFocusId(null); } : undefined}
@@ -348,6 +353,7 @@ export function toMessageView(message: ChatMessage, currentUserId: string | unde
     author: person(message.senderId),
     text: message.bodyText,
     html: message.bodyHtml || undefined,
+    attachments: message.attachments,
     files: [],
     own,
     edited: message.editedAt !== null,
