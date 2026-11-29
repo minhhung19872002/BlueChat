@@ -118,11 +118,9 @@ public sealed class SetPinnedMessageHandler(BlueChatDbContext db, ICurrentUser c
                 && item.LeftAt == null)
             .Select(item => item.UserId).ToListAsync(ct);
         var payload = JsonSerializer.SerializeToElement(new { conversationId = request.ConversationId, messageId = request.MessageId });
-        foreach (var recipient in recipients)
-        {
-            await events.PublishAsync(new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, recipient, "chat.pin.changed",
-                payload, clock.GetUtcNow()), ct);
-        }
+        var now = clock.GetUtcNow();
+        await events.PublishManyAsync(recipients.Select(recipient => new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, recipient,
+            "chat.pin.changed", payload, now)).ToList(), ct);
 
         return result;
     }

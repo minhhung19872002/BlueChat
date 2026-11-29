@@ -13,6 +13,10 @@ public sealed record UserEvent(Guid Id, Guid TenantId, Guid UserId, string Type,
 public interface IUserEventPublisher
 {
     Task PublishAsync(UserEvent e, CancellationToken ct = default);
+
+    /// <summary>One event per recipient of the same change, sent together rather than one round trip each (a message in a
+    /// group chat of 250 people). Order between the events of one call is not kept; each goes to a different user.</summary>
+    Task PublishManyAsync(IReadOnlyList<UserEvent> events, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -35,5 +39,12 @@ public sealed class ValkeyUserEventPublisher(IConnectionMultiplexer valkey) : IU
     {
         var body = JsonSerializer.SerializeToUtf8Bytes(e, Json);
         await valkey.GetSubscriber().PublishAsync(ChannelFor(e.UserId), body);
+    }
+
+    public Task PublishManyAsync(IReadOnlyList<UserEvent> events, CancellationToken ct = default)
+    {
+        // The multiplexer pipelines concurrent commands over one connection, so the batch costs about one round trip.
+        var subscriber = valkey.GetSubscriber();
+        return Task.WhenAll(events.Select(e => subscriber.PublishAsync(ChannelFor(e.UserId), JsonSerializer.SerializeToUtf8Bytes(e, Json))));
     }
 }

@@ -126,10 +126,8 @@ public sealed class ReadReceipts(BlueChatDbContext db, IPolicyResolver policies,
         }
 
         var payload = JsonSerializer.SerializeToElement(new { conversationId, userId = currentUser.UserId, sequence });
-        foreach (var member in others)
-        {
-            await events.PublishAsync(new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, member.UserId, "chat.read", payload,
-                clock.GetUtcNow()), ct);
-        }
+        var now = clock.GetUtcNow();
+        await events.PublishManyAsync(others.Select(member => new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, member.UserId, "chat.read",
+            payload, now)).ToList(), ct);
     }
 }

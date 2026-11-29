@@ -461,10 +461,8 @@ public sealed class NotifyTypingHandler(BlueChatDbContext db, ICurrentUser curre
         }
 
         var payload = System.Text.Json.JsonSerializer.SerializeToElement(new { conversationId = request.ConversationId, userId = currentUser.UserId });
-        foreach (var recipientId in recipients.Where(recipientId => recipientId != currentUser.UserId))
-        {
-            await events.PublishAsync(new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, recipientId, "chat.typing",
-                payload, clock.GetUtcNow()), ct);
-        }
+        var now = clock.GetUtcNow();
+        await events.PublishManyAsync(recipients.Where(recipientId => recipientId != currentUser.UserId)
+            .Select(recipientId => new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, recipientId, "chat.typing", payload, now)).ToList(), ct);
     }
 }

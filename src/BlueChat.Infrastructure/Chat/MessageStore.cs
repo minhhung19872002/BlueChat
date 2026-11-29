@@ -617,11 +617,9 @@ public sealed class MessageStore(
         // camelCase like every API response, so clients can read the message they are sent.
         var payload = JsonSerializer.SerializeToElement(new { conversationId = message.ConversationId, message = message with { ReplyTo = null } },
             JsonSerializerOptions.Web);
-        foreach (var recipientId in recipients)
-        {
-            await events.PublishAsync(new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, recipientId, type,
-                payload, clock.GetUtcNow()), ct);
-        }
+        var now = clock.GetUtcNow();
+        await events.PublishManyAsync(recipients.Select(recipientId => new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, recipientId, type,
+            payload, now)).ToList(), ct);
     }
 
     private static void AddParameter(System.Data.Common.DbCommand command, string name, object value)
