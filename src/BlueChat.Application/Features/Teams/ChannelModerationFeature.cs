@@ -78,16 +78,16 @@ public sealed class SetChannelModerationValidator : AbstractValidator<SetChannel
     }
 }
 
-public sealed class GetChannelModerationHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess posts, TeamAccess teams)
+public sealed class GetChannelModerationHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess posts)
     : IRequestHandler<GetChannelModeration, ChannelModerationDto>
 {
     public async Task<ChannelModerationDto> Handle(GetChannelModeration request, CancellationToken ct)
     {
         var (_, channel) = await posts.RequireChannelAsync(request.TeamId, request.ChannelId, write: false, ct);
-        var (_, member) = await teams.RequireMemberAsync(request.TeamId, ct);
+        var role = await posts.RoleInTeamAsync(request.TeamId, ct);
         var moderation = ChannelModeration.Parse((await db.Channels.AsNoTracking().SingleAsync(item => item.Id == channel.Id, ct)).Moderation);
         return new ChannelModerationDto(moderation.Enabled, moderation.EveryoneExceptGuestsCanPost, moderation.MembersCanReply, moderation.Moderators,
-            moderation.IsModerator(member.Role, currentUser.UserId));
+            moderation.IsModerator(role, currentUser.UserId));
     }
 }
 

@@ -99,7 +99,7 @@ public sealed class ChatDraftsAndPriorityTests(StackFixture stack)
         // BUG-059: the state names total and distinct event ids, so a failure tells transport duplicates (same id) from
         // extra reminders made by the server (new ids).
         await WaitForAsync(() => Count(bobReminders) == MessageLimits.UrgentReminderCount,
-            () => $"bob {Count(bobReminders)} events, {Distinct(bobReminders)} distinct ids");
+            () => $"bob {Count(bobReminders)} events, {Distinct(bobReminders)} distinct ids, remaining {Remaining(bobReminders)}, passes {string.Join(" ", passes)}");
         Count(carolReminders).Should().Be(1);
         var (scope, db) = stack.Db();
         await using (scope)
@@ -166,6 +166,8 @@ public sealed class ChatDraftsAndPriorityTests(StackFixture stack)
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
+    private readonly List<string> passes = [];
+
     private async Task<int> RunRemindersAsync(DateTimeOffset now)
     {
         await using var scope = stack.Api.Services.CreateAsyncScope();
@@ -175,6 +177,7 @@ public sealed class ChatDraftsAndPriorityTests(StackFixture stack)
         do
         {
             handled = await scope.ServiceProvider.GetRequiredService<UrgentReminders>().ProcessDueAsync(now, CancellationToken.None);
+            lock (passes) passes.Add($"{now:HH:mm:ss}:{handled}");
             total += handled;
         }
         while (handled == UrgentReminders.BatchSize);
@@ -184,6 +187,11 @@ public sealed class ChatDraftsAndPriorityTests(StackFixture stack)
     private static int Count(List<UserEvent> list)
     {
         lock (list) return list.Count;
+    }
+
+    private static string Remaining(List<UserEvent> list)
+    {
+        lock (list) return string.Join(",", list.Select(item => item.Payload.GetProperty("remaining").GetInt32() + "@" + item.OccurredAt.ToString("HH:mm:ss")));
     }
 
     private static int Distinct(List<UserEvent> list)

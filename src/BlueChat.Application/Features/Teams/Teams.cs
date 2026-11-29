@@ -65,7 +65,7 @@ public sealed record ChannelDto(Guid Id, string Name, string? Description, bool 
 /// <summary><c>Archived</c>: the team is read only (T-066). <c>JoinCode</c> is shown to owners only (T-057). <c>ImageKey</c>
 /// changes whenever the team image does, so clients reload it (T-064); null without an image.</summary>
 public sealed record TeamDto(Guid Id, string Name, string? Description, TeamVisibility Visibility, TeamMemberRole MyRole,
-    TeamSettings Settings, IReadOnlyList<ChannelDto> Channels, bool Archived, string? JoinCode = null, string? ImageKey = null);
+    TeamSettings Settings, IReadOnlyList<ChannelDto> Channels, bool Archived, string? JoinCode = null, string? ImageKey = null, bool SharedOnly = false);
 
 public sealed record TeamMemberDto(Guid UserId, string DisplayName, string? Email, TeamMemberRole Role);
 
@@ -328,9 +328,8 @@ public sealed class TeamAccess(BlueChatDbContext db, ICurrentUser currentUser, I
         var preferences = await ChannelPreferences.OfAsync(db, currentUser.UserId, [team.Id], ct);
         var roles = await PrivateChannels.MyRolesAsync(db, currentUser.UserId, [team.Id], ct);
         // Private channels are listed only for their own members (T-071).
-        var channels = (await db.Channels.AsNoTracking().Where(channel => channel.TeamId == team.Id)
+        var channels = (await ChannelReaders.Readable(db, currentUser.UserId).AsNoTracking().Where(channel => channel.TeamId == team.Id)
             .OrderByDescending(channel => channel.IsGeneral).ThenBy(channel => channel.SortOrder).ToListAsync(ct))
-            .Where(channel => channel.Type != ChannelType.Private || roles.ContainsKey(channel.Id))
             .Select(channel => ChannelPreferences.ToDto(channel, preferences, roles)).ToList();
         return new TeamDto(team.Id, team.Name, team.Description, team.Visibility, myRole, TeamSettings.Parse(team.Settings), channels, team.ArchivedAt is not null,
             myRole == TeamMemberRole.Owner ? team.JoinCode : null, team.AvatarKey);
@@ -373,21 +372,26 @@ public sealed class GetMyTeamsHandler(BlueChatDbContext db, ICurrentUser current
 {
     public async Task<IReadOnlyList<TeamDto>> Handle(GetMyTeams request, CancellationToken ct)
     {
-        var mine = await (from member in db.TeamMembers.AsNoTracking()
+        var mine = (await (from member in db.TeamMembers.AsNoTracking()
                           join team in db.Teams.AsNoTracking() on member.TeamId equals team.Id
                           where member.UserId == currentUser.UserId
                           // The person's own order first (T-075), then by name.
                           orderby member.SortOrder == null, member.SortOrder, team.Name, team.Id
-                          select new { team, member.Role }).ToListAsync(ct);
+                          select new { team, member.Role }).ToListAsync(ct)).ToList();
         var preferences = await ChannelPreferences.OfAsync(db, currentUser.UserId, mine.Select(item => item.team.Id).ToList(), ct);
         var roles = await PrivateChannels.MyRolesAsync(db, currentUser.UserId, mine.Select(item => item.team.Id).ToList(), ct);
-        var channels = (await db.Channels.AsNoTracking().Where(channel => mine.Select(item => item.team.Id).Contains(channel.TeamId)).ToListAsync(ct))
-            .ToLookup(channel => channel.TeamId);
+        // Teams the caller is only in through a shared channel (T-072) come after, with just those channels.
+        var readable = await ChannelReaders.Readable(db, currentUser.UserId).AsNoTracking().ToListAsync(ct);
+        var mineIds = mine.Select(item => item.team.Id).ToHashSet();
+        var sharedOnly = await db.Teams.AsNoTracking().Where(team => readable.Select(channel => channel.TeamId).Contains(team.Id) && !mineIds.Contains(team.Id))
+            .OrderBy(team => team.Name).ThenBy(team => team.Id).ToListAsync(ct);
+        mine.AddRange(sharedOnly.Select(team => new { team, Role = TeamMemberRole.Member }));
+        var channels = readable.ToLookup(channel => channel.TeamId);
         return mine.Select(item => new TeamDto(item.team.Id, item.team.Name, item.team.Description, item.team.Visibility, item.Role,
             TeamSettings.Parse(item.team.Settings), channels[item.team.Id].OrderByDescending(channel => channel.IsGeneral).ThenBy(channel => channel.SortOrder)
-                .Where(channel => channel.Type != ChannelType.Private || roles.ContainsKey(channel.Id))
                 .Select(channel => ChannelPreferences.ToDto(channel, preferences, roles)).ToList(),
-            item.team.ArchivedAt is not null, item.Role == TeamMemberRole.Owner ? item.team.JoinCode : null, item.team.AvatarKey)).ToList();
+            item.team.ArchivedAt is not null, item.Role == TeamMemberRole.Owner ? item.team.JoinCode : null, item.team.AvatarKey,
+            !mineIds.Contains(item.team.Id))).ToList();
     }
 }
 
@@ -615,6 +619,13 @@ public sealed class SetTeamArchivedHandler(BlueChatDbContext db, TeamAccess acce
         if ((team.ArchivedAt is not null) != request.Archived)
         {
             team.ArchivedAt = request.Archived ? clock.GetUtcNow() : null;
+            if (request.Archived)
+            {
+                // Learn: when the parent team is archived, "sharing with teams other than the parent team will be removed".
+                await db.ChannelShares.Where(share => share.TeamId == team.Id)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(share => share.DeletedAt, team.ArchivedAt), ct);
+            }
+
             await db.SaveChangesAsync(ct);
             await access.PublishAsync(team.Id, null, ct);
         }

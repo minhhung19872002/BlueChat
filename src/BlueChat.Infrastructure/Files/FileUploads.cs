@@ -32,11 +32,9 @@ public sealed class FileUploads(
     /// team, of a private channel too, and the team not archived).</summary>
     public async Task<FileItem> CreateForChannelAsync(Guid teamId, Guid channelId, string name, long length, CancellationToken ct)
     {
-        var channel = await db.Channels.AsNoTracking().FirstOrDefaultAsync(item => item.Id == channelId && item.TeamId == teamId, ct);
+        var channel = await ChannelReaders.Readable(db, currentUser.UserId).AsNoTracking().FirstOrDefaultAsync(item => item.Id == channelId && item.TeamId == teamId, ct);
         var team = await db.Teams.AsNoTracking().FirstOrDefaultAsync(item => item.Id == teamId, ct);
-        var member = await db.TeamMembers.AnyAsync(item => item.TeamId == teamId && item.UserId == currentUser.UserId, ct);
-        if (channel is null || team is null || !member
-            || (channel.Type == ChannelType.Private && !await db.ChannelMembers.AnyAsync(item => item.ChannelId == channelId && item.UserId == currentUser.UserId, ct)))
+        if (channel is null || team is null)
         {
             throw AppException.NotFound("channel_not_found");
         }

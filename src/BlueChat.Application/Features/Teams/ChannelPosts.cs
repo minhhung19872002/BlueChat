@@ -153,26 +153,32 @@ public sealed class ReactToChannelMessageValidator : AbstractValidator<ReactToCh
 }
 
 /// <summary>Who may read and write a channel's posts, the lazy member rows of posts, and the channel-wide notice.</summary>
-public sealed class ChannelPostAccess(BlueChatDbContext db, ICurrentUser currentUser, TeamAccess teams, IUserEventPublisher events, TimeProvider clock)
+public sealed class ChannelPostAccess(BlueChatDbContext db, ICurrentUser currentUser, IUserEventPublisher events, TimeProvider clock)
 {
     /// <summary>Standard channels: every team member reads; members and owners write while the team is not archived.</summary>
     /// <summary>Moderation (T-081): may the caller start a post (<paramref name="reply"/> false) or reply here?</summary>
     public async Task RequireMayWriteAsync(Guid teamId, Channel channel, bool reply, CancellationToken ct)
     {
-        var (_, member) = await teams.RequireMemberAsync(teamId, ct);
-        ChannelModeration.Parse(channel.Moderation).RequireMayWrite(member.Role, currentUser.UserId, reply);
+        ChannelModeration.Parse(channel.Moderation).RequireMayWrite(await RoleInTeamAsync(teamId, ct), currentUser.UserId, reply);
     }
+
+    /// <summary>The caller's role in the parent team; people of a shared channel outside it count as members.</summary>
+    public async Task<TeamMemberRole> RoleInTeamAsync(Guid teamId, CancellationToken ct) =>
+        await db.TeamMembers.Where(member => member.TeamId == teamId && member.UserId == currentUser.UserId)
+            .Select(member => (TeamMemberRole?)member.Role).FirstOrDefaultAsync(ct) ?? TeamMemberRole.Member;
 
     public async Task<(Team Team, Channel Channel)> RequireChannelAsync(Guid teamId, Guid channelId, bool write, CancellationToken ct)
     {
-        var (team, _) = await teams.RequireMemberAsync(teamId, ct);
-        var channel = await db.Channels.AsNoTracking().FirstOrDefaultAsync(item => item.Id == channelId && item.TeamId == teamId, ct)
-            ?? throw AppException.NotFound("channel_not_found");
-        // A private channel's posts are for its own people only (T-071).
-        if (channel.Type == ChannelType.Private && await PrivateChannels.RoleAsync(db, channel.Id, currentUser.UserId, ct) is null)
+        // Readers of the channel (docs/00 D20); someone outside the team learns nothing about it.
+        var channel = await ChannelReaders.Readable(db, currentUser.UserId).AsNoTracking().FirstOrDefaultAsync(item => item.Id == channelId && item.TeamId == teamId, ct);
+        if (channel is null)
         {
-            throw AppException.NotFound("channel_not_found");
+            var inTeam = await db.TeamMembers.AnyAsync(member => member.TeamId == teamId && member.UserId == currentUser.UserId, ct)
+                && await db.Teams.AnyAsync(team => team.Id == teamId, ct);
+            throw AppException.NotFound(inTeam ? "channel_not_found" : "team_not_found");
         }
+
+        var team = await db.Teams.AsNoTracking().SingleAsync(item => item.Id == teamId, ct);
 
         if (write && team.ArchivedAt is not null)
         {
@@ -239,10 +245,16 @@ public sealed class ChannelPostAccess(BlueChatDbContext db, ICurrentUser current
     /// BUG-056).</summary>
     public async Task PublishAsync(Guid teamId, Guid channelId, Guid postId, CancellationToken ct)
     {
-        var isPrivate = await db.Channels.AnyAsync(channel => channel.Id == channelId && channel.Type == ChannelType.Private, ct);
-        var recipients = isPrivate
-            ? await db.ChannelMembers.Where(member => member.ChannelId == channelId).Select(member => member.UserId).ToListAsync(ct)
-            : await db.TeamMembers.Where(member => member.TeamId == teamId).Select(member => member.UserId).ToListAsync(ct);
+        var type = await db.Channels.Where(channel => channel.Id == channelId).Select(channel => channel.Type).FirstOrDefaultAsync(ct);
+        var recipients = type == ChannelType.Standard
+            ? await db.TeamMembers.Where(member => member.TeamId == teamId).Select(member => member.UserId).ToListAsync(ct)
+            : await db.ChannelMembers.Where(member => member.ChannelId == channelId).Select(member => member.UserId).ToListAsync(ct);
+        if (type == ChannelType.Shared)
+        {
+            recipients.AddRange(await db.ChannelShares.Where(share => share.ChannelId == channelId)
+                .SelectMany(share => db.TeamMembers.Where(member => member.TeamId == share.SharedWithTeamId).Select(member => member.UserId)).ToListAsync(ct));
+            recipients = recipients.Distinct().ToList();
+        }
         var payload = JsonSerializer.SerializeToElement(new { teamId, channelId, postId });
         var now = clock.GetUtcNow();
         await events.PublishManyAsync(recipients.Select(userId =>

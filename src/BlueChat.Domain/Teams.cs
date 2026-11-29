@@ -161,3 +161,15 @@ public sealed class ChannelNote : Entity
 
     public int Version { get; set; }
 }
+
+/// <summary>team.channel_shares: a shared channel (T-072) shared with another team of the organisation; its members read and
+/// write the channel. Shares with teams the channel owner does not own need that team's owner to accept (docs/00 D20, later).</summary>
+public sealed class ChannelShare : Entity
+{
+    public Guid ChannelId { get; set; }
+
+    /// <summary>The channel's own (parent) team.</summary>
+    public Guid TeamId { get; set; }
+
+    public Guid SharedWithTeamId { get; set; }
+}

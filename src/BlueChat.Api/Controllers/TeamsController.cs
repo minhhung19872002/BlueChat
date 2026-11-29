@@ -192,6 +192,21 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<ChannelNoteDto>> SaveNote(Guid teamId, Guid channelId, ChannelNoteRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SaveChannelNote(teamId, channelId, request.Html ?? "", request.BaseVersion), ct));
 
+    [HttpGet("{teamId:guid}/channels/{channelId:guid}/shares")]
+    public async Task<ApiResponse<IReadOnlyList<ChannelShareDto>>> Shares(Guid teamId, Guid channelId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetChannelShares(teamId, channelId), ct));
+
+    [HttpPost("{teamId:guid}/channels/{channelId:guid}/shares/{targetTeamId:guid}")]
+    public async Task<ApiResponse<IReadOnlyList<ChannelShareDto>>> Share(Guid teamId, Guid channelId, Guid targetTeamId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new ShareChannelWithTeam(teamId, channelId, targetTeamId), ct));
+
+    [HttpDelete("{teamId:guid}/channels/{channelId:guid}/shares/{targetTeamId:guid}")]
+    public async Task<ApiResponse<object>> Unshare(Guid teamId, Guid channelId, Guid targetTeamId, CancellationToken ct)
+    {
+        await mediator.Send(new UnshareChannel(teamId, channelId, targetTeamId), ct);
+        return ApiResponse.Ok<object>(new { removed = true });
+    }
+
     [HttpGet("{teamId:guid}/private-channels")]
     public async Task<ApiResponse<IReadOnlyList<PrivateChannelSummaryDto>>> PrivateChannelList(Guid teamId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetPrivateChannels(teamId), ct));

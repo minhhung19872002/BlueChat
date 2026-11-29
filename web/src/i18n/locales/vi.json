@@ -325,7 +325,17 @@
     "layoutPosts": "Bài đăng",
     "layoutPostsHint": "Bài có tiêu đề, trả lời nằm dưới bài.",
     "layoutThreads": "Luồng",
-    "layoutThreadsHint": "Tin nhắn như chat; trả lời mở ở khung bên."
+    "layoutThreadsHint": "Tin nhắn như chat; trả lời mở ở khung bên.",
+    "sharedChannel": "Chia sẻ",
+    "sharedChannelHint": "Người bạn chọn ở bất kỳ đâu trong tổ chức.",
+    "sharedChannelPeople": "Người trong tổ chức",
+    "addFromOrganisation": "Thêm người trong tổ chức",
+    "sharedWithTeams": "Đã chia sẻ cho nhóm",
+    "notSharedYet": "Chưa chia sẻ cho nhóm nào.",
+    "shareWithTeam": "Chia sẻ cho nhóm bạn làm chủ",
+    "share": "Chia sẻ",
+    "unshareWith": "Ngừng chia sẻ cho {name}",
+    "sharedOnlyBadge": "Kênh chia sẻ"
   },
   "calendar": {
     "workspace": "KHÔNG GIAN CỦA BẠN",

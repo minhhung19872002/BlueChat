@@ -88,8 +88,7 @@ public sealed class CreateChannelValidator : AbstractValidator<CreateChannel>
         RuleFor(request => request.TeamId).NotEmpty();
         RuleFor(request => request.Name).Must(ChannelNames.IsValid).WithErrorCode("channel_name_invalid");
         TeamValidation.Description(this, request => request.Description);
-        // Shared channels come later (T-072).
-        RuleFor(request => request.Type).Must(type => type is ChannelType.Standard or ChannelType.Private).WithErrorCode("channel_type_invalid");
+        RuleFor(request => request.Type).IsInEnum().WithErrorCode("channel_type_invalid");
         TeamValidation.UserIds(this, request => request.MemberIds, required: false);
         RuleFor(request => request.MemberIds).Must(ids => ids is not { Count: > 0 }).When(request => request.Type == ChannelType.Standard)
             .WithErrorCode("channel_members_invalid");
@@ -175,20 +174,27 @@ internal static class ChannelRules
     public static async Task<ChannelMemberRole?> RequireChangeAsync(BlueChatDbContext db, ICurrentUser currentUser, TeamAccess access, Channel channel,
         bool deleting, Func<TeamSettings, bool> membersAllowed, CancellationToken ct)
     {
-        if (channel.Type != ChannelType.Private)
+        if (channel.Type == ChannelType.Standard)
         {
             await RequireAllowedAsync(access, channel.TeamId, membersAllowed, ct);
             return null;
         }
 
-        var (team, member) = await access.RequireMemberAsync(channel.TeamId, ct);
+        // The owners of a shared channel need not be in the parent team.
+        var team = await db.Teams.AsNoTracking().FirstOrDefaultAsync(item => item.Id == channel.TeamId, ct) ?? throw AppException.NotFound("team_not_found");
+        var member = await db.TeamMembers.AsNoTracking().FirstOrDefaultAsync(item => item.TeamId == channel.TeamId && item.UserId == currentUser.UserId, ct);
         var role = await PrivateChannels.RoleAsync(db, channel.Id, currentUser.UserId, ct);
-        if (role is null && !(deleting && member.Role == TeamMemberRole.Owner))
+        if (member is null && role is null)
+        {
+            throw AppException.NotFound("team_not_found");
+        }
+
+        if (role is null && !(deleting && member?.Role == TeamMemberRole.Owner))
         {
             throw AppException.NotFound("channel_not_found");
         }
 
-        if (role != ChannelMemberRole.Owner && !(deleting && member.Role == TeamMemberRole.Owner))
+        if (role != ChannelMemberRole.Owner && !(deleting && member?.Role == TeamMemberRole.Owner))
         {
             throw AppException.Forbidden("channel_owner_required");
         }
@@ -216,15 +222,23 @@ public sealed class CreateChannelHandler(BlueChatDbContext db, ICurrentUser curr
 {
     public async Task<ChannelDto> Handle(CreateChannel request, CancellationToken ct)
     {
-        var isPrivate = request.Type == ChannelType.Private;
-        await ChannelRules.RequireAllowedAsync(access, request.TeamId,
-            settings => isPrivate ? settings.MembersCanCreatePrivateChannels : settings.MembersCanCreateUpdateChannels, ct);
+        var isPrivate = request.Type != ChannelType.Standard;
+        // Microsoft Learn: "Only team owners can create a shared channel" (learn.microsoft.com/en-us/microsoftteams/shared-channels, read 2026-11-29).
+        await ChannelRules.RequireAllowedAsync(access, request.TeamId, settings => request.Type switch
+        {
+            ChannelType.Private => settings.MembersCanCreatePrivateChannels,
+            ChannelType.Shared => false,
+            _ => settings.MembersCanCreateUpdateChannels,
+        }, ct);
         var others = (request.MemberIds ?? []).Where(id => id != currentUser.UserId).Distinct().ToList();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await access.LockAsync(request.TeamId, ct);
-        if (others.Count > 0 && await db.TeamMembers.CountAsync(member => member.TeamId == request.TeamId && others.Contains(member.UserId), ct) != others.Count)
+        // Private channels take members of the team; shared channels anyone active in the organisation.
+        if (others.Count > 0 && (request.Type == ChannelType.Private
+                ? await db.TeamMembers.CountAsync(member => member.TeamId == request.TeamId && others.Contains(member.UserId), ct) != others.Count
+                : await db.Users.CountAsync(user => others.Contains(user.Id) && user.Status == UserStatus.Active, ct) != others.Count))
         {
-            throw AppException.BadRequest("channel_members_not_in_team");
+            throw AppException.BadRequest(request.Type == ChannelType.Private ? "channel_members_not_in_team" : "user_not_found");
         }
 
         var name = request.Name.Trim();
@@ -259,9 +273,16 @@ public sealed class UpdateChannelHandler(BlueChatDbContext db, ICurrentUser curr
 {
     public async Task<ChannelDto> Handle(UpdateChannel request, CancellationToken ct)
     {
-        await access.RequireMemberAsync(request.TeamId, ct);
-        var channel = await db.Channels.FirstOrDefaultAsync(item => item.Id == request.ChannelId && item.TeamId == request.TeamId, ct)
-            ?? throw AppException.NotFound("channel_not_found");
+        var channel = await db.Channels.FirstOrDefaultAsync(item => item.Id == request.ChannelId && item.TeamId == request.TeamId, ct);
+        if (channel is null || channel.Type == ChannelType.Standard)
+        {
+            await access.RequireMemberAsync(request.TeamId, ct);
+        }
+
+        if (channel is null)
+        {
+            throw AppException.NotFound("channel_not_found");
+        }
         var role = await ChannelRules.RequireChangeAsync(db, currentUser, access, channel, deleting: false, settings => settings.MembersCanCreateUpdateChannels, ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await access.LockAsync(request.TeamId, ct);
@@ -285,9 +306,16 @@ public sealed class DeleteChannelHandler(BlueChatDbContext db, ICurrentUser curr
 {
     public async Task Handle(DeleteChannel request, CancellationToken ct)
     {
-        await access.RequireMemberAsync(request.TeamId, ct);
-        var channel = await db.Channels.FirstOrDefaultAsync(item => item.Id == request.ChannelId && item.TeamId == request.TeamId, ct)
-            ?? throw AppException.NotFound("channel_not_found");
+        var channel = await db.Channels.FirstOrDefaultAsync(item => item.Id == request.ChannelId && item.TeamId == request.TeamId, ct);
+        if (channel is null || channel.Type == ChannelType.Standard)
+        {
+            await access.RequireMemberAsync(request.TeamId, ct);
+        }
+
+        if (channel is null)
+        {
+            throw AppException.NotFound("channel_not_found");
+        }
         await ChannelRules.RequireChangeAsync(db, currentUser, access, channel, deleting: true, settings => settings.MembersCanDeleteRestoreChannels, ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await access.LockAsync(request.TeamId, ct);
@@ -314,7 +342,7 @@ public sealed class GetDeletedChannelsHandler(BlueChatDbContext db, ICurrentUser
         // Deleted private channels are listed for team owners and the channel's own people.
         return (await ChannelRules.AllEver(db, currentUser, request.TeamId).AsNoTracking()
                 .Where(channel => channel.DeletedAt != null && channel.DeletedAt > holdFrom)
-                .Where(channel => channel.Type != ChannelType.Private || teamOwner
+                .Where(channel => channel.Type == ChannelType.Standard || teamOwner
                     || db.ChannelMembers.Any(item => item.ChannelId == channel.Id && item.UserId == currentUser.UserId))
                 .OrderByDescending(channel => channel.DeletedAt).ToListAsync(ct))
             .Select(channel => new DeletedChannelDto(channel.Id, channel.Name, channel.DeletedAt!.Value, channel.DeletedAt.Value + TeamLimits.ChannelRestoreWindow))

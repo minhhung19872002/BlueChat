@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
-import { ChannelRole, ChannelType, TeamRole, type ChannelPost, type Team, type UserEvent } from "../../api/types";
+import { ChannelRole, ChannelType, TeamRole, type ChannelShare, type ChannelPost, type Team, type UserEvent } from "../../api/types";
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { ChannelPosts } from "./ChannelPosts";
@@ -55,6 +55,9 @@ export default function TeamsPage() {
   const peopleTeamId = panel && "teamId" in panel ? panel.teamId : null;
   const panelPeople = useQuery({ queryKey: ["teams", peopleTeamId ?? "none", "members"], queryFn: () => api.teamMembers(peopleTeamId!), enabled: peopleTeamId !== null && panel?.kind !== "manage" });
   const channelMembersId = panel?.kind === "channelMembers" ? panel : null;
+  const channelShares = useQuery<ChannelShare[]>({ queryKey: ["teams", channelMembersId?.teamId ?? "none", "channel", channelMembersId?.channelId ?? "none", "shares"],
+    queryFn: () => api.channelShares(channelMembersId!.teamId, channelMembersId!.channelId),
+    enabled: channelMembersId !== null && (teams.data ?? []).some((team) => team.channels.some((channel) => channel.id === channelMembersId.channelId && channel.type === ChannelType.Shared)) });
   const channelPeople = useQuery({ queryKey: ["teams", channelMembersId?.teamId ?? "none", "channel", channelMembersId?.channelId ?? "none", "people"],
     queryFn: () => api.channelMembers(channelMembersId!.teamId, channelMembersId!.channelId), enabled: channelMembersId !== null });
   const postsKey = ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "posts"] as const;
@@ -75,9 +78,9 @@ export default function TeamsPage() {
 
   const list = teams.data ?? [];
   const summaries: TeamSummary[] = useMemo(() => list.map((team) => ({
-    id: team.id, name: team.name, archived: team.archived, imageKey: team.imageKey, ...channelRights(team),
+    id: team.id, name: team.name, archived: team.archived, imageKey: team.imageKey, sharedOnly: team.sharedOnly, ...channelRights(team),
     channels: team.channels.map((channel) => ({ id: channel.id, name: channel.name, description: channel.description, isGeneral: channel.isGeneral,
-      hidden: channel.hidden, pinnedOrder: channel.pinnedOrder, isPrivate: channel.type === ChannelType.Private, channelOwner: channel.myChannelRole === ChannelRole.Owner })),
+      hidden: channel.hidden, pinnedOrder: channel.pinnedOrder, isPrivate: channel.type !== ChannelType.Standard, isShared: channel.type === ChannelType.Shared, channelOwner: channel.myChannelRole === ChannelRole.Owner })),
   })), [list]);
   // A channel or team that disappeared (deleted, left, removed) is no longer selected.
   useEffect(() => {
@@ -154,6 +157,7 @@ export default function TeamsPage() {
     const rights = find(teamId) ? channelRights(find(teamId)!) : null;
     panelView = <ChannelPanel key={`add-${teamId}`} title={t("teams.newChannel")} onClose={() => setPanel(null)}
       allowStandard={rights?.canEditChannels ?? false} allowPrivate={rights?.canCreatePrivate ?? false}
+      allowShared={find(teamId)?.myRole === TeamRole.Owner && !find(teamId)?.archived} search={api.people}
       teamMembers={(panelPeople.data ?? []).filter((person) => person.userId !== currentUserId)}
       onSave={async (name, description, type, memberIds) => {
       const channel = await api.createChannel(teamId, name, description, type, memberIds);
@@ -181,9 +185,18 @@ export default function TeamsPage() {
   } else if (panel?.kind === "channelMembers") {
     const { teamId, channelId } = panel;
     const channel = find(teamId)?.channels.find((item) => item.id === channelId);
-    const reloadPeople = async () => { await queryClient.invalidateQueries({ queryKey: ["teams", teamId, "channel", channelId, "people"] }); await refresh(); };
+    const reloadPeople = async () => {
+      await queryClient.invalidateQueries({ queryKey: ["teams", teamId, "channel", channelId, "people"] });
+      await queryClient.invalidateQueries({ queryKey: ["teams", teamId, "channel", channelId, "shares"] });
+      await refresh();
+    };
+    const shared = channel ? find(teamId)?.channels.find((item) => item.id === channelId)?.type === ChannelType.Shared : false;
     if (channel) panelView = <ChannelMembersPanel key={channelId} channelName={channel.name} members={channelPeople.data ?? []} teamMembers={panelPeople.data ?? []}
       currentUserId={currentUserId} onClose={() => setPanel(null)}
+      search={shared ? api.people : undefined} shares={shared ? channelShares.data ?? [] : undefined}
+      ownedTeams={list.filter((team) => team.myRole === TeamRole.Owner && team.id !== teamId && !team.sharedOnly).map((team) => ({ id: team.id, name: team.name }))}
+      onShare={async (target) => { await api.shareChannel(teamId, channelId, target); await reloadPeople(); }}
+      onUnshare={async (target) => { await api.unshareChannel(teamId, channelId, target); await reloadPeople(); }}
       onAdd={async (userIds) => { await api.addChannelMembers(teamId, channelId, userIds); await reloadPeople(); }}
       onRole={async (userId, role) => { await api.setChannelRole(teamId, channelId, userId, role); await reloadPeople(); }}
       onRemove={async (userId) => {

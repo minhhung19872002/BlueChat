@@ -71,18 +71,13 @@ public sealed class ReorderPinnedChannelsValidator : AbstractValidator<ReorderPi
         .Must(ids => ids.Count <= ChannelPreferences.MaxPinned && ids.Distinct().Count() == ids.Count).WithErrorCode("teams_order_invalid");
 }
 
-public sealed class SetChannelPreferenceHandler(BlueChatDbContext db, ICurrentUser currentUser, TeamAccess access) : IRequestHandler<SetChannelPreference, ChannelDto>
+public sealed class SetChannelPreferenceHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<SetChannelPreference, ChannelDto>
 {
     public async Task<ChannelDto> Handle(SetChannelPreference request, CancellationToken ct)
     {
-        await access.RequireMemberAsync(request.TeamId, ct);
-        var channel = await db.Channels.AsNoTracking().FirstOrDefaultAsync(item => item.Id == request.ChannelId && item.TeamId == request.TeamId, ct)
-            ?? throw AppException.NotFound("channel_not_found");
+        var channel = await ChannelReaders.Readable(db, currentUser.UserId).AsNoTracking()
+            .FirstOrDefaultAsync(item => item.Id == request.ChannelId && item.TeamId == request.TeamId, ct) ?? throw AppException.NotFound("channel_not_found");
         var roles = await PrivateChannels.MyRolesAsync(db, currentUser.UserId, [channel.TeamId], ct);
-        if (channel.Type == ChannelType.Private && !roles.ContainsKey(channel.Id))
-        {
-            throw AppException.NotFound("channel_not_found");
-        }
 
         if (request.Hidden == true && channel.IsGeneral)
         {

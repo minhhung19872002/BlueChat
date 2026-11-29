@@ -400,6 +400,65 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.ToTable("channel_preferences", "team");
                 });
 
+            modelBuilder.Entity("BlueChat.Domain.ChannelShare", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ChannelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("channel_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<Guid>("SharedWithTeamId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("shared_with_team_id");
+
+                    b.Property<Guid>("TeamId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("team_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_channel_shares");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_channel_shares_tenant_id");
+
+                    b.HasIndex("ChannelId", "SharedWithTeamId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_channel_shares_channel_id_shared_with_team_id")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.HasIndex("TenantId", "SharedWithTeamId")
+                        .HasDatabaseName("ix_channel_shares_tenant_id_shared_with_team_id");
+
+                    b.ToTable("channel_shares", "team");
+                });
+
             modelBuilder.Entity("BlueChat.Domain.ChatMessage", b =>
                 {
                     b.Property<Guid>("Id")

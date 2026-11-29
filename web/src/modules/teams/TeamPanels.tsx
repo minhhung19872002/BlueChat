@@ -2,7 +2,7 @@ import { CloseOutlined } from "@ant-design/icons";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../../api/client";
-import { ChannelRole, ChannelType, TeamRole, TeamVisibility, type DeletedChannel, type Person, type ChannelModeration, type PrivateChannelMember, type PrivateChannelSummary, type PublicTeam, type Team, type TeamJoinRequest, type TeamMember, type TeamSettings, type TeamTag } from "../../api/types";
+import { ChannelRole, ChannelType, TeamRole, TeamVisibility, type DeletedChannel, type Person, type ChannelModeration, type ChannelShare, type PrivateChannelMember, type PrivateChannelSummary, type PublicTeam, type Team, type TeamJoinRequest, type TeamMember, type TeamSettings, type TeamTag } from "../../api/types";
 import { PeoplePicker } from "../chat/ChatPeople";
 import "../chat/ChatWorkspace.css";
 
@@ -113,7 +113,7 @@ export function JoinTeamPanel({ search, onJoin, onJoinWithCode, onClose }: {
 
 /** A channel's name and description: adding a new one or changing one. */
 /** A channel's name and description: adding a new one (standard or private, with its first people) or changing one. */
-export function ChannelPanel({ title, initial, onSave, onClose, allowStandard = true, allowPrivate = false, teamMembers = [] }: {
+export function ChannelPanel({ title, initial, onSave, onClose, allowStandard = true, allowPrivate = false, allowShared = false, search, teamMembers = [] }: {
   title: string;
   /** For changing a channel: its name, description and layout (0 posts, 1 threads). */
   initial?: { name: string; description: string | null; layout?: number };
@@ -122,6 +122,9 @@ export function ChannelPanel({ title, initial, onSave, onClose, allowStandard = 
   /** For a new channel: which kinds the user may create, and the team's people a private channel can start with. */
   allowStandard?: boolean;
   allowPrivate?: boolean;
+  /** Team owners: a shared channel (T-072) with people from anywhere in the organisation, found with `search`. */
+  allowShared?: boolean;
+  search?: (query: string) => Promise<Person[]>;
   teamMembers?: TeamMember[];
 }) {
   const { t } = useTranslation();
@@ -130,6 +133,7 @@ export function ChannelPanel({ title, initial, onSave, onClose, allowStandard = 
   const [type, setType] = useState<number>(allowStandard ? ChannelType.Standard : ChannelType.Private);
   const [chosen, setChosen] = useState<Set<string>>(() => new Set());
   const [layout, setLayout] = useState<number>(initial?.layout ?? 0);
+  const [orgPeople, setOrgPeople] = useState<Person[]>([]);
   const { error, busy, run } = useAction();
   return <Panel title={title} onClose={onClose}>
     <input aria-label={t("teams.channelName")} placeholder={t("teams.channelName")} value={name} maxLength={50} onChange={(event) => setName(event.target.value)} />
@@ -139,16 +143,19 @@ export function ChannelPanel({ title, initial, onSave, onClose, allowStandard = 
       <label><input type="radio" name="bc-channel-layout" checked={layout === 0} onChange={() => setLayout(0)} />{t("teams.layoutPosts")}<small>{t("teams.layoutPostsHint")}</small></label>
       <label><input type="radio" name="bc-channel-layout" checked={layout === 1} onChange={() => setLayout(1)} />{t("teams.layoutThreads")}<small>{t("teams.layoutThreadsHint")}</small></label>
     </fieldset>}
-    {!initial && allowPrivate && <fieldset className="bc-team-choice"><legend>{t("teams.channelKind")}</legend>
+    {!initial && (allowPrivate || allowShared) && <fieldset className="bc-team-choice"><legend>{t("teams.channelKind")}</legend>
       {allowStandard && <label><input type="radio" name="bc-channel-type" checked={type === ChannelType.Standard} onChange={() => setType(ChannelType.Standard)} />{t("teams.standardChannel")}<small>{t("teams.standardHint")}</small></label>}
-      <label><input type="radio" name="bc-channel-type" checked={type === ChannelType.Private} onChange={() => setType(ChannelType.Private)} />{t("teams.privateChannel")}<small>{t("teams.privateChannelHint")}</small></label>
+      {allowPrivate && <label><input type="radio" name="bc-channel-type" checked={type === ChannelType.Private} onChange={() => setType(ChannelType.Private)} />{t("teams.privateChannel")}<small>{t("teams.privateChannelHint")}</small></label>}
+      {allowShared && <label><input type="radio" name="bc-channel-type" checked={type === ChannelType.Shared} onChange={() => setType(ChannelType.Shared)} />{t("teams.sharedChannel")}<small>{t("teams.sharedChannelHint")}</small></label>}
     </fieldset>}
+    {!initial && type === ChannelType.Shared && search && <><h3>{t("teams.sharedChannelPeople")}</h3><PeoplePicker search={search} chosen={orgPeople} onChange={setOrgPeople} /></>}
     {!initial && type === ChannelType.Private && teamMembers.length > 0 && <fieldset className="bc-team-choice"><legend>{t("teams.privateChannelPeople")}</legend>
       {teamMembers.map((member) => <label key={member.userId}><input type="checkbox" checked={chosen.has(member.userId)}
         onChange={(event) => setChosen((current) => { const next = new Set(current); if (event.target.checked) next.add(member.userId); else next.delete(member.userId); return next; })} />{member.displayName}</label>)}
     </fieldset>}
     {error && <p className="bc-composer-error" role="alert">{error}</p>}
-    <button type="button" className="bc-people-primary" disabled={busy || !name.trim()} onClick={() => void run(() => onSave(name.trim(), description.trim() || null, type, [...chosen], initial ? layout : null))}>{t("teams.save")}</button>
+    <button type="button" className="bc-people-primary" disabled={busy || !name.trim()} onClick={() => void run(() => onSave(name.trim(), description.trim() || null, type,
+      type === ChannelType.Shared ? orgPeople.map((person) => person.userId) : [...chosen], initial ? layout : null))}>{t("teams.save")}</button>
   </Panel>;
 }
 
@@ -242,8 +249,14 @@ export function ModerationPanel({ channelName, moderation, teamMembers, onSave, 
 }
 
 /** The people of a private channel: its owners add team members, change roles and remove people; anyone leaves. */
-export function ChannelMembersPanel({ channelName, members, teamMembers, currentUserId, onAdd, onRole, onRemove, onClose }: {
+export function ChannelMembersPanel({ channelName, members, teamMembers, currentUserId, onAdd, onRole, onRemove, onClose, search, shares, ownedTeams = [], onShare, onUnshare }: {
   channelName: string;
+  /** Shared channels: people come from the whole organisation, and the channel can be shared with teams the user owns. */
+  search?: (query: string) => Promise<Person[]>;
+  shares?: ChannelShare[];
+  ownedTeams?: { id: string; name: string }[];
+  onShare?: (teamId: string) => Promise<void>;
+  onUnshare?: (teamId: string) => Promise<void>;
   members: PrivateChannelMember[];
   teamMembers: TeamMember[];
   currentUserId: string | null;
@@ -257,6 +270,9 @@ export function ChannelMembersPanel({ channelName, members, teamMembers, current
   const [chosen, setChosen] = useState<Set<string>>(() => new Set());
   const owner = members.some((member) => member.userId === currentUserId && member.role === ChannelRole.Owner);
   const candidates = teamMembers.filter((member) => !members.some((item) => item.userId === member.userId));
+  const [orgPeople, setOrgPeople] = useState<Person[]>([]);
+  const [target, setTarget] = useState("");
+  const shareable = ownedTeams.filter((team) => !(shares ?? []).some((share) => share.teamId === team.id));
   return <Panel title={t("teams.channelPeople", { name: channelName })} onClose={onClose}>
     <ul className="bc-people-members">{members.map((member) => <li key={member.userId} className="bc-team-member">
       <span><strong>{member.displayName}</strong> <small>{t(member.role === ChannelRole.Owner ? "teams.channelOwner" : "teams.roleMember")}</small></span>
@@ -266,7 +282,28 @@ export function ChannelMembersPanel({ channelName, members, teamMembers, current
         <button type="button" className="bc-chat-action" disabled={busy} aria-label={t("teams.removeFromChannel", { name: member.displayName })} onClick={() => void run(() => onRemove(member.userId))}>{t("teams.remove")}</button>
       </>}
     </li>)}</ul>
-    {owner && candidates.length > 0 && <fieldset className="bc-team-choice"><legend>{t("teams.addToChannel")}</legend>
+    {owner && search && <>
+      <h3>{t("teams.addFromOrganisation")}</h3>
+      <PeoplePicker search={search} chosen={orgPeople} onChange={setOrgPeople} exclude={members.map((member) => member.userId)} />
+      <button type="button" className="bc-people-primary" disabled={busy || orgPeople.length === 0} onClick={() => void run(async () => { await onAdd(orgPeople.map((person) => person.userId)); setOrgPeople([]); })}>{t("teams.addMembers")}</button>
+    </>}
+    {shares && <>
+      <h3>{t("teams.sharedWithTeams")}</h3>
+      {shares.length === 0 && <p className="bc-teams-status">{t("teams.notSharedYet")}</p>}
+      <ul className="bc-people-members">{shares.map((share) => <li key={share.teamId} className="bc-team-member">
+        <span><strong>{share.teamName}</strong> <small>{t("teams.memberCount", { count: share.memberCount })}</small></span>
+        {onUnshare && (owner || ownedTeams.some((team) => team.id === share.teamId)) && <button type="button" className="bc-chat-action" disabled={busy}
+          aria-label={t("teams.unshareWith", { name: share.teamName })} onClick={() => void run(() => onUnshare(share.teamId))}>{t("teams.remove")}</button>}
+      </li>)}</ul>
+      {owner && onShare && shareable.length > 0 && <div className="bc-team-danger">
+        <select aria-label={t("teams.shareWithTeam")} value={target} onChange={(event) => setTarget(event.target.value)}>
+          <option value="">{t("teams.shareWithTeam")}</option>
+          {shareable.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
+        </select>
+        <button type="button" className="bc-people-primary" disabled={busy || !target} onClick={() => void run(async () => { await onShare(target); setTarget(""); })}>{t("teams.share")}</button>
+      </div>}
+    </>}
+    {owner && !search && candidates.length > 0 && <fieldset className="bc-team-choice"><legend>{t("teams.addToChannel")}</legend>
       {candidates.map((member) => <label key={member.userId}><input type="checkbox" checked={chosen.has(member.userId)}
         onChange={(event) => setChosen((current) => { const next = new Set(current); if (event.target.checked) next.add(member.userId); else next.delete(member.userId); return next; })} />{member.displayName}</label>)}
       <button type="button" className="bc-people-primary" disabled={busy || chosen.size === 0} onClick={() => void run(async () => { await onAdd([...chosen]); setChosen(new Set()); })}>{t("teams.addMembers")}</button>

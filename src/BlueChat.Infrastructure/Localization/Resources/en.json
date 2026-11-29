@@ -117,5 +117,6 @@
   "error.team_image_not_found": "This team has no image.",
   "error.channel_layout_invalid": "Choose posts or threads.",
   "error.note_invalid": "The note is too long.",
-  "error.note_changed": "Someone saved the note meanwhile; reload it and make your change again."
+  "error.note_changed": "Someone saved the note meanwhile; reload it and make your change again.",
+  "error.channel_share_invalid": "This channel cannot be shared with that team."
 }

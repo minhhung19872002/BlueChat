@@ -325,7 +325,17 @@
     "layoutPosts": "Posts",
     "layoutPostsHint": "Posts with a subject and replies under them.",
     "layoutThreads": "Threads",
-    "layoutThreadsHint": "Messages like a chat; replies open beside."
+    "layoutThreadsHint": "Messages like a chat; replies open beside.",
+    "sharedChannel": "Shared",
+    "sharedChannelHint": "People you choose from anywhere in your organisation.",
+    "sharedChannelPeople": "People from your organisation",
+    "addFromOrganisation": "Add people from your organisation",
+    "sharedWithTeams": "Shared with teams",
+    "notSharedYet": "Not shared with any team.",
+    "shareWithTeam": "Share with a team you own",
+    "share": "Share",
+    "unshareWith": "Stop sharing with {name}",
+    "sharedOnlyBadge": "Shared channels"
   },
   "calendar": {
     "workspace": "YOUR WORKSPACE",

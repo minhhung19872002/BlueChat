@@ -85,7 +85,6 @@ public sealed class PrivateChannelsTests(StackFixture stack)
         // Standard channels are still allowed, and they take no people of their own.
         await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels", new { name = "Vẫn được" }));
         await Expect(await ben.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels", new { name = "Lạ", memberIds = new[] { ann.Id } }), HttpStatusCode.BadRequest, null);
-        await Expect(await owner.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels", new { name = "Chia sẻ", type = (int)ChannelType.Shared }), HttpStatusCode.BadRequest, null);
     }
 
     private sealed record Person(HttpClient Client, Guid Id);

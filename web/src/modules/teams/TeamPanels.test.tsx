@@ -174,6 +174,33 @@ describe("team panels", () => {
     expect(screen.queryByRole("button", { name: "teams.newTag" })).toBeNull();
   });
 
+  it("creates a shared channel with people from the organisation", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const search = vi.fn().mockResolvedValue([{ userId: "x9", displayName: "Khánh", email: null, isGuest: false }]);
+    render(<ChannelPanel title="teams.newChannel" allowPrivate allowShared search={search} teamMembers={members} onSave={onSave} onClose={vi.fn()} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "teams.channelName" }), { target: { value: "Joint" } });
+    fireEvent.click(screen.getByRole("radio", { name: /teams.sharedChannel/ }));
+    fireEvent.change(screen.getByRole("textbox", { name: "people.search" }), { target: { value: "Kh" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Khánh/ }));
+    fireEvent.click(screen.getByRole("button", { name: "teams.save" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith("Joint", null, 2, ["x9"], null));
+  });
+
+  it("shares a shared channel with a team the user owns and stops sharing", async () => {
+    const onShare = vi.fn().mockResolvedValue(undefined);
+    const onUnshare = vi.fn().mockResolvedValue(undefined);
+    const people = [{ userId: "me", displayName: "Me", email: null, role: 0 }];
+    render(<ChannelMembersPanel channelName="Joint" members={people} teamMembers={members} currentUserId="me" onAdd={vi.fn()} onRole={vi.fn()} onRemove={vi.fn()}
+      onClose={vi.fn()} search={vi.fn().mockResolvedValue([])} shares={[{ teamId: "t2", teamName: "Sales", memberCount: 4 }]}
+      ownedTeams={[{ id: "t2", name: "Sales" }, { id: "t3", name: "Ops" }]} onShare={onShare} onUnshare={onUnshare} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "teams.shareWithTeam" }), { target: { value: "t3" } });
+    fireEvent.click(screen.getByRole("button", { name: "teams.share" }));
+    await waitFor(() => expect(onShare).toHaveBeenCalledWith("t3"));
+    fireEvent.click(screen.getByRole("button", { name: "teams.unshareWith" }));
+    await waitFor(() => expect(onUnshare).toHaveBeenCalledWith("t2"));
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
   it("saves a channel name and description", async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(<ChannelPanel title="teams.newChannel" onSave={onSave} onClose={vi.fn()} />);

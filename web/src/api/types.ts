@@ -310,6 +310,8 @@ export interface Team {
   joinCode?: string | null;
   /** Changes whenever the team image does; null without an image. */
   imageKey?: string | null;
+  /** The user is not in this team, only in some of its shared channels. */
+  sharedOnly?: boolean;
 }
 
 export interface TeamMember {
@@ -386,4 +388,11 @@ export interface ChannelNote {
   version: number;
   updatedBy: string | null;
   updatedAt: string | null;
+}
+
+/** A team a shared channel is shared with. */
+export interface ChannelShare {
+  teamId: string;
+  teamName: string;
+  memberCount: number;
 }
