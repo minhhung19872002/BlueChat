@@ -138,4 +138,13 @@ describe("new messages in the cached chat list", () => {
     expect(applyNewMessage(client, event("new", "other", "2026-11-29T06:00:00Z"), "me")).toBe(false);
     expect(applyNewMessage(client, { conversationId: "a" }, "me")).toBe(false);
   });
+
+  it("reloads instead of editing in place while the list is being fetched", async () => {
+    const client = new QueryClient();
+    client.setQueryData(["chats"], [chat("a", null)]);
+    let finish: (value: unknown) => void = () => undefined;
+    void client.fetchQuery({ queryKey: ["chats"], queryFn: () => new Promise((resolve) => { finish = resolve; }), staleTime: 0 });
+    expect(applyNewMessage(client, event("a", "other", "2026-11-29T06:00:00Z"), "me")).toBe(false);
+    finish([chat("a", null)]);
+  });
 });

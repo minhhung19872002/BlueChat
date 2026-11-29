@@ -37,8 +37,14 @@ export function useMessageThread(conversationId: string | null, anchor: number |
     enabled: conversationId !== null,
     initialPageParam: (anchor ? { before: anchor + Math.floor(PAGE / 2) + 1 } : { before: LATEST }) as PageParam,
     queryFn: ({ pageParam }) => api.messages(conversationId!, { ...pageParam, limit: PAGE }),
-    getNextPageParam: (oldest: MessagePage, _pages, param: PageParam) =>
-      param.before !== undefined && oldest.hasMore && oldest.messages.length > 0 ? { before: oldest.messages[0]!.sequence } : undefined,
+    // Older pages continue from the oldest message held. A page fetched going forward ("after") says nothing about older
+    // ones, and after maxPages dropped the old end it may be the oldest page left, so it only stops at the first message.
+    getNextPageParam: (oldest: MessagePage, _pages, param: PageParam) => {
+      const first = oldest.messages[0]?.sequence;
+      if (first === undefined) return undefined;
+      if (param.before !== undefined) return oldest.hasMore ? { before: first } : undefined;
+      return first > 1 ? { before: first } : undefined;
+    },
     getPreviousPageParam: (newest: MessagePage, _pages, param: PageParam) => {
       const last = newest.messages.at(-1)?.sequence ?? param.after ?? 0;
       return last < newest.newestSequence ? { after: last } : undefined;

@@ -189,7 +189,7 @@ public sealed class MessageStore(
                     await ScheduleUrgentRemindersAsync(message, sentAt, ct);
                 }
 
-                await db.SaveChangesAsync(ct);
+                await SaveMessagesAsync(ct);
                 // A hidden chat comes back for everyone "until someone posts a new message to it" (Microsoft support,
                 // hide-unhide-mute-add-a-chat-to-favorites-or-mark-a-chat-as-unread-in-microsoft-teams, read 2026-11-29).
                 await db.ConversationMembers.Where(member => member.ConversationId == request.ConversationId && member.Hidden)
@@ -216,6 +216,15 @@ public sealed class MessageStore(
         var stored = (await MessageViews.LoadAsync(db, [message], ct, Own(member)))[0];
         await PublishAsync(stored, "chat.message.created", ct);
         return stored;
+    }
+
+    /// <summary>The only saves allowed to add or change chat messages (see <see cref="MessageWriteScope"/>).</summary>
+    private async Task SaveMessagesAsync(CancellationToken ct)
+    {
+        using (MessageWriteScope.Enter())
+        {
+            await db.SaveChangesAsync(ct);
+        }
     }
 
     private static Dictionary<Guid, MessageViews.ReadWindow> Own(ConversationMember member) =>
@@ -349,7 +358,7 @@ public sealed class MessageStore(
                 EventData = JsonSerializer.Serialize(systemEvent, MessageViews.EventJson),
             };
             db.Messages.Add(message);
-            await db.SaveChangesAsync(ct);
+            await SaveMessagesAsync(ct);
             await transaction.CommitAsync(ct);
         }
 
@@ -492,7 +501,7 @@ public sealed class MessageStore(
             {
                 message.ChangeSequence = changeSequence;
                 message.UpdatedAt = clock.GetUtcNow();
-                await db.SaveChangesAsync(ct);
+                await SaveMessagesAsync(ct);
                 await transaction.CommitAsync(ct);
             }
             else

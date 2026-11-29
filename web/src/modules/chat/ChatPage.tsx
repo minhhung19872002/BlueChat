@@ -235,7 +235,7 @@ export default function ChatPage() {
       .then(({ lastReadSequence }) => {
         // Read up to the newest message: nothing is unread, set it in place. Otherwise the server knows the rest.
         const list = queryClient.getQueryData<Conversation[]>(chatsKey);
-        if (readToNewest && list?.some((chat) => chat.id === selectedId)) {
+        if (readToNewest && list?.some((chat) => chat.id === selectedId) && queryClient.isFetching({ queryKey: chatsKey, exact: true }) === 0) {
           queryClient.setQueryData<Conversation[]>(chatsKey, list.map((chat) => chat.id !== selectedId ? chat
             : { ...chat, unreadCount: 0, markedUnread: false, lastReadSequence: Math.max(chat.lastReadSequence, lastReadSequence) }));
         } else {
@@ -508,6 +508,8 @@ function systemText(event: SystemEvent, person: (userId: string) => string, t: T
 export function applyNewMessage(queryClient: QueryClient, payload: unknown, currentUserId: string | undefined): boolean {
   const message = (payload as { message?: { conversationId?: string; senderId?: string; kind?: number; sentAt?: string } } | null)?.message;
   if (!message?.conversationId || !message.sentAt || message.kind !== MessageKind.Text) return false;
+  // A fetch of the list already running would overwrite an in-place change with older data: reload instead.
+  if (queryClient.isFetching({ queryKey: chatsKey, exact: true }) > 0) return false;
   const list = queryClient.getQueryData<Conversation[]>(chatsKey);
   if (!list || !list.some((chat) => chat.id === message.conversationId)) return false;
   const next = list.map((chat) => chat.id !== message.conversationId ? chat : {

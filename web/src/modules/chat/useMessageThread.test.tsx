@@ -140,4 +140,32 @@ describe("message thread", () => {
     act(() => result.current.loadNewer());
     await waitFor(() => expect(result.current.messages.at(-1)!.sequence).toBeGreaterThan(newestShown));
   });
+
+  it("can still go back to older messages after scrolling far back and forward again", async () => {
+    const newest = 50 * (MAX_PAGES * 2 + 2);
+    api.messages.mockImplementation((_id: string, param: { before?: number; after?: number }) => {
+      if (param.after !== undefined) {
+        const to = Math.min(param.after + 50, newest);
+        return Promise.resolve({ ...page(param.after + 1, to, newest, to < newest) });
+      }
+      const before = Math.min(param.before!, newest + 1);
+      return Promise.resolve(page(Math.max(1, before - 50), before - 1, newest, before - 50 > 1));
+    });
+    const { result } = renderHook(() => useMessageThread("c", null), { wrapper });
+    await waitFor(() => expect(result.current.messages).toHaveLength(50));
+    for (let i = 0; i < MAX_PAGES * 2; i++) {
+      const oldest = result.current.messages[0]!.sequence;
+      act(() => result.current.loadOlder());
+      await waitFor(() => expect(result.current.messages[0]!.sequence).toBeLessThan(oldest));
+    }
+    for (let i = 0; i < MAX_PAGES + 2 && result.current.hasNewer; i++) {
+      const newestShown = result.current.messages.at(-1)!.sequence;
+      act(() => result.current.loadNewer());
+      await waitFor(() => expect(result.current.messages.at(-1)!.sequence).toBeGreaterThan(newestShown));
+    }
+    expect(result.current.hasOlder).toBe(true);
+    const oldest = result.current.messages[0]!.sequence;
+    act(() => result.current.loadOlder());
+    await waitFor(() => expect(result.current.messages[0]!.sequence).toBeLessThan(oldest));
+  });
 });

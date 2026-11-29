@@ -58,9 +58,10 @@ public sealed partial class CrossAccessTests(StackFixture stack)
                 }
 
                 var response = await caller.Client.SendAsync(request);
-                if (response.StatusCode is not (HttpStatusCode.NotFound or HttpStatusCode.Forbidden))
+                var refusal = await RefusalAsync(response);
+                if (refusal is not null)
                 {
-                    allowed.Add($"{caller.Name}: {method} {template} -> {(int)response.StatusCode}");
+                    allowed.Add($"{caller.Name}: {method} {template} -> {refusal}");
                 }
             }
         }
@@ -118,9 +119,10 @@ public sealed partial class CrossAccessTests(StackFixture stack)
                 }
 
                 var response = await caller.Client.SendAsync(request);
-                if (response.StatusCode is not (HttpStatusCode.NotFound or HttpStatusCode.Forbidden))
+                var refusal = await RefusalAsync(response);
+                if (refusal is not null)
                 {
-                    allowed.Add($"{caller.Name}: {method} {template} -> {(int)response.StatusCode}");
+                    allowed.Add($"{caller.Name}: {method} {template} -> {refusal}");
                 }
             }
         }
@@ -129,6 +131,59 @@ public sealed partial class CrossAccessTests(StackFixture stack)
         (await StackFixture.DataAsync(await alice.Client.GetAsync($"/api/v1/chats/{chat}/scheduled")))[0].GetProperty("text").GetString().Should().Be("later");
         (await StackFixture.DataAsync(await alice.Client.GetAsync("/api/v1/chats/sections")))[0].GetProperty("name").GetString().Should().Be("Mine");
     }
+
+    [Fact]
+    public async Task Nobody_outside_a_conversation_can_upload_into_it()
+    {
+        var tenant = "xa-" + Guid.NewGuid().ToString("N")[..10];
+        var alice = await PersonAsync(tenant, "Alice");
+        var bob = await PersonAsync(tenant, "Bob");
+        var outsider = await PersonAsync(tenant, "Outsider");
+        var stranger = await PersonAsync("xb-" + Guid.NewGuid().ToString("N")[..10], "Stranger");
+        var chat = (await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id })))
+            .GetProperty("id").GetGuid();
+        foreach (var caller in new[] { outsider, stranger, alice })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/files");
+            request.Headers.Add("Tus-Resumable", "1.0.0");
+            request.Headers.Add("Upload-Length", "4");
+            request.Headers.Add("Upload-Metadata",
+                $"conversationId {Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(chat.ToString()))},filename {Convert.ToBase64String("a.txt"u8.ToArray())}");
+            var response = await caller.Client.SendAsync(request);
+            if (caller == alice)
+            {
+                // The positive control: the same request from a member is accepted.
+                response.StatusCode.Should().Be(HttpStatusCode.Created);
+            }
+            else
+            {
+                (await RefusalAsync(response)).Should().BeNull($"{caller.Name} must be refused");
+            }
+        }
+    }
+
+    /// <summary>Null when the response is a refusal for lack of access (404/403 with one of the access codes); otherwise a
+    /// description. A 404 for any other reason (unknown route, missing image, bad body) does not count as a refusal.</summary>
+    private static async Task<string?> RefusalAsync(HttpResponseMessage response)
+    {
+        var body = await response.Content.ReadAsStringAsync();
+        string? code = null;
+        try
+        {
+            using var problem = System.Text.Json.JsonDocument.Parse(body);
+            code = problem.RootElement.TryGetProperty("code", out var value) ? value.GetString() : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+        }
+
+        return response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden && code is not null && AccessCodes.Contains(code)
+            ? null
+            : $"{(int)response.StatusCode} {code ?? "(no code)"}";
+    }
+
+    private static readonly HashSet<string> AccessCodes =
+        ["conversation_not_found", "message_not_found", "file_not_found", "section_not_found", "scheduled_message_not_found"];
 
     private static IEnumerable<(string Method, string Template)> Routes(Type controller, string prefix) =>
         controller.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)

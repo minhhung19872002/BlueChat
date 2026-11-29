@@ -357,6 +357,12 @@ public sealed class AuditColumnsInterceptor(ITenantContext tenant, TimeProvider 
             return;
         }
 
+        if (!BlueChat.Infrastructure.Chat.MessageWriteScope.Active && context.ChangeTracker.Entries<ChatMessage>()
+                .Any(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
+        {
+            throw new InvalidOperationException("Chat messages are written only through IMessageStore.");
+        }
+
         var now = clock.GetUtcNow();
         foreach (var entry in context.ChangeTracker.Entries<Entity>())
         {

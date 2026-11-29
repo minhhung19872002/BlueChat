@@ -262,6 +262,24 @@ public sealed class ReviewRegressionTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_message_cannot_be_changed_outside_the_message_store()
+    {
+        var (alice, _, chat) = await DirectChatAsync();
+        var sent = await SendAsync(alice.Client, chat, "original", null);
+        var (scope, db) = stack.Db();
+        await using (scope)
+        {
+            var message = await db.Messages.IgnoreQueryFilters().SingleAsync(item => item.Id == sent.GetProperty("id").GetGuid());
+            message.BodyText = "rewritten";
+            var saving = () => db.SaveChangesAsync();
+            await saving.Should().ThrowAsync<InvalidOperationException>().WithMessage("*IMessageStore*");
+        }
+
+        var messages = (await StackFixture.DataAsync(await alice.Client.GetAsync($"/api/v1/chats/{chat}/messages"))).GetProperty("messages");
+        messages[0].GetProperty("bodyText").GetString().Should().Be("original");
+    }
+
+    [Fact]
     public async Task Unread_counts_stop_at_the_cap()
     {
         var (alice, bob, chat) = await DirectChatAsync();

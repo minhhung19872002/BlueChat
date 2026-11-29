@@ -14,11 +14,11 @@ public sealed partial class CodeScanTests
     [Fact]
     public void Only_the_message_store_writes_the_messages_table()
     {
+        // Whole files without comments and with line breaks folded, so a chain split over lines is still one call.
         var offenders = SourceFiles()
-            .Where(file => !file.EndsWith(Path.Combine("Chat", "MessageStore.cs"), StringComparison.Ordinal))
-            .SelectMany(file => File.ReadLines(file).Select((line, index) => (file, line, number: index + 1)))
-            .Where(item => MessageWrite().IsMatch(item.line))
-            .Select(item => $"{Path.GetFileName(item.file)}:{item.number}: {item.line.Trim()}")
+            .Where(file => !file.EndsWith(Path.Combine("Chat", "MessageStore.cs"), StringComparison.Ordinal)
+                && !file.EndsWith(Path.Combine("BlueChat.Domain", "Entities.cs"), StringComparison.Ordinal))
+            .SelectMany(file => MessageWrite().Matches(Folded(File.ReadAllText(file))).Select(match => $"{Path.GetFileName(file)}: {match.Value}"))
             .ToList();
         offenders.Should().BeEmpty();
     }
@@ -31,8 +31,9 @@ public sealed partial class CodeScanTests
         var code = SourceFiles().ToDictionary(file => file, File.ReadAllText);
         var unread = new[] { typeof(MessagingPolicySettings), typeof(BcSettings), typeof(S3Options) }
             .SelectMany(type => type.GetProperties(BindingFlags.Public | BindingFlags.Instance).Select(property => (type, property)))
-            // A declaration has no ".Name" form, so any match is a read (options.Endpoint, settings.FilesBucket, …).
-            .Where(item => !code.Values.Any(source => source.Contains("." + item.property.Name, StringComparison.Ordinal)))
+            // A declaration has no ".Name" form, so a member access is a read (options.Endpoint, settings.FilesBucket, …). Whole
+            // words only (ReadReceipts is not read by ReadReceiptsEnabled) and never inside comments.
+            .Where(item => !code.Values.Any(source => Regex.IsMatch(Folded(source), $@"\.{item.property.Name}\b")))
             .Select(item => $"{item.type.Name}.{item.property.Name}")
             .ToList();
         unread.Should().BeEmpty();
@@ -117,14 +118,24 @@ public sealed partial class CodeScanTests
     [InlineData("await db.Messages.Where(m => m.Id == id).ExecuteUpdateAsync(u => u.SetProperty(m => m.BodyText, \"x\"), ct);", true)]
     [InlineData("db.Set<ChatMessage>().Remove(row);", true)]
     [InlineData("\"UPDATE chat.messages SET body_text = ''\"", true)]
+    [InlineData("await db.Messages\n            .Where(m => m.ConversationId == id)\n            .ExecuteDeleteAsync(ct);", true)]
+    [InlineData("db.Add(new ChatMessage { BodyText = \"x\" });", true)]
+    [InlineData("// db.Messages.Add(message) is not allowed here", false)]
     [InlineData("db.SavedMessages.Add(saved);", false)]
     [InlineData("var page = await db.Messages.AsNoTracking().Where(m => m.Sequence > after).ToListAsync(ct);", false)]
     public void The_message_write_pattern_finds_writes_and_ignores_reads(string line, bool write) =>
-        MessageWrite().IsMatch(line).Should().Be(write);
+        MessageWrite().IsMatch(Folded(line)).Should().Be(write);
 
-    [GeneratedRegex(@"\bMessages\.(Add|AddRange|Remove|RemoveRange|Update|UpdateRange|Attach)\(|\bMessages\b.*\.Execute(Update|Delete)(Async)?\(|Set<ChatMessage>\(\)\.(Add|Remove|Update|Attach)|(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+chat\.messages\b",
+    [GeneratedRegex(@"\bMessages\.(Add|AddRange|Remove|RemoveRange|Update|UpdateRange|Attach)\(|\bMessages\b[^;]*?\.Execute(Update|Delete)(Async)?\(|Set<ChatMessage>\(\)\.(Add|Remove|Update|Attach)|\bnew\s+ChatMessage\b|(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+chat\.messages\b",
         RegexOptions.IgnoreCase)]
     private static partial Regex MessageWrite();
+
+    /// <summary>Source without comments, with each line break and the indentation after it removed.</summary>
+    private static string Folded(string source)
+    {
+        var withoutComments = Regex.Replace(source, @"/\*.*?\*/|//[^\n]*", "", RegexOptions.Singleline);
+        return Regex.Replace(withoutComments, @"\r?\n\s*", "");
+    }
 
     private static IEnumerable<string> SourceFiles() =>
         Directory.EnumerateFiles(Path.Combine(RepositoryRoot(), "src"), "*.cs", SearchOption.AllDirectories)
