@@ -5,6 +5,7 @@ using BlueChat.Infrastructure.Configuration;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Persistence;
 using BlueChat.Infrastructure.Policies;
+using BlueChat.Infrastructure.Storage;
 using BlueChat.Infrastructure.Realtime;
 using BlueChat.Infrastructure.Tenancy;
 using Microsoft.AspNetCore.Builder;
@@ -68,6 +69,12 @@ public static class InfrastructureServices
         services.AddScoped<UrgentReminders>();
         services.AddScoped<ScheduledSender>();
         services.AddSingleton(new LinkPreviewOptions());
+        if (settings.S3 is { } s3)
+        {
+            services.AddSingleton(s3);
+            services.AddHttpClient<IObjectStore, S3ObjectStore>();
+            services.AddScoped<BlueChat.Infrastructure.Files.FileUploads>();
+        }
         services.AddSingleton<LinkPreviewFetcher>();
         services.AddScoped<JobIdentity>();
         services.AddScoped<IPolicyResolver, PolicyResolver>();

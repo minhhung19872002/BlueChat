@@ -56,6 +56,9 @@ public static class MessageLimits
     /// (support.microsoft.com/en-us/teams/chat/forward-messages-in-microsoft-teams, read 2026-11-29).</summary>
     public const int MaxForwardedMessages = 5;
 
+    /// <summary>Files per message (docs/doi-chieu-teams.md, Z6).</summary>
+    public const int MaxAttachments = 10;
+
     /// <summary>Characters of the replied-to message shown in a quote.</summary>
     public const int QuotePreviewLength = 200;
 
@@ -74,13 +77,17 @@ public sealed record StoreMessageRequest(
     MessageImportance Importance,
     Guid? ReplyToMessageId = null,
     IReadOnlyList<ForwardSource>? Forward = null,
-    string? BodyHtml = null);
+    string? BodyHtml = null,
+    IReadOnlyList<Guid>? AttachmentIds = null);
 
 public sealed record ForwardSource(Guid ConversationId, Guid MessageId);
 
 /// <summary>A forwarded copy: who wrote it and when, with the body as it was when forwarded.</summary>
 public sealed record ForwardedMessage(Guid ConversationId, Guid MessageId, Guid SenderId, DateTimeOffset SentAt, string BodyHtml,
     string BodyText);
+
+/// <summary>A file sent with a message; the bytes are fetched from <c>/api/v1/files/{FileId}/content</c>.</summary>
+public sealed record AttachmentView(Guid FileId, string Name, long Size, string ContentType, bool Inline);
 
 /// <summary>The message a reply answers, as it is now: edits show, a deleted original shows as deleted.</summary>
 public sealed record QuotedMessage(Guid Id, long Sequence, Guid SenderId, string Preview, bool IsDeleted);
@@ -106,7 +113,8 @@ public sealed record StoredMessage(
     bool IsDeleted,
     QuotedMessage? ReplyTo = null,
     IReadOnlyList<ForwardedMessage>? Forwarded = null,
-    IReadOnlyList<MessageMention>? Mentions = null);
+    IReadOnlyList<MessageMention>? Mentions = null,
+    IReadOnlyList<AttachmentView>? Attachments = null);
 
 public sealed class MessageStore(
     BlueChatDbContext db,
@@ -134,7 +142,8 @@ public sealed class MessageStore(
 
         var forwarded = request.Forward is { Count: > 0 } sources ? await ForwardSnapshotAsync(sources, ct) : null;
         var body = await BodyAsync(request.ConversationId, request.BodyText, request.BodyHtml, ct);
-        if (body.Text.Length == 0 && forwarded is null)
+        var attachments = await AttachableAsync(request.ConversationId, request.AttachmentIds ?? [], ct);
+        if (body.Text.Length == 0 && forwarded is null && attachments.Count == 0)
         {
             throw AppException.BadRequest("message_invalid");
         }
@@ -165,6 +174,14 @@ public sealed class MessageStore(
                     ForwardedFrom = forwarded is null ? null : JsonSerializer.Serialize(forwarded, MessageViews.EventJson),
                 };
                 db.Messages.Add(message);
+                for (var index = 0; index < attachments.Count; index++)
+                {
+                    db.Attachments.Add(new MessageAttachment
+                    {
+                        MessageId = message.Id, FileId = attachments[index], ConversationId = request.ConversationId, SortOrder = index,
+                    });
+                }
+
                 if (request.Importance == MessageImportance.Urgent)
                 {
                     await ScheduleUrgentRemindersAsync(message, sentAt, ct);
@@ -188,13 +205,34 @@ public sealed class MessageStore(
                     return EnsureSameConversation(replay, request.ConversationId);
                 }
 
-                throw;
+                // Sequences are allocated under the conversation lock, so the only other unique rule here is "a file goes
+                // out with one message": another message took the file first.
+                throw AppException.Conflict("attachments_invalid");
             }
         }
 
         var stored = (await MessageViews.LoadAsync(db, [message], ct))[0];
         await PublishAsync(stored, "chat.message.created", ct);
         return stored;
+    }
+
+    /// <summary>Files the sender uploaded into this chat, finished and not sent yet; anything else is refused as a whole.</summary>
+    private async Task<IReadOnlyList<Guid>> AttachableAsync(Guid conversationId, IReadOnlyList<Guid> ids, CancellationToken ct)
+    {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        if (ids.Count > MessageLimits.MaxAttachments || ids.Distinct().Count() != ids.Count)
+        {
+            throw AppException.BadRequest("attachments_invalid");
+        }
+
+        var ready = await db.Files.AsNoTracking().CountAsync(file => ids.Contains(file.Id) && file.ConversationId == conversationId
+            && file.UploadedBy == currentUser.UserId && file.Status == FileStatus.Ready
+            && !db.Attachments.Any(attachment => attachment.FileId == file.Id), ct);
+        return ready == ids.Count ? ids : throw AppException.BadRequest("attachments_invalid");
     }
 
     /// <summary>Plain text is escaped; HTML goes through <see cref="MessageContent"/>, which keeps mentions of current members
@@ -582,13 +620,21 @@ public static class MessageViews
         var byMessage = reactions.ToLookup(reaction => reaction.MessageId);
         var replyIds = messages.Where(message => message.ReplyToMessageId is not null).Select(message => message.ReplyToMessageId!.Value)
             .Distinct().ToArray();
+        var files = ids.Length == 0 ? [] : await (
+                from attachment in db.Attachments.AsNoTracking()
+                join file in db.Files.AsNoTracking() on attachment.FileId equals file.Id
+                where ids.Contains(attachment.MessageId)
+                orderby attachment.SortOrder
+                select new { attachment.MessageId, View = new AttachmentView(file.Id, file.Name, file.Size, file.ContentType, file.Inline) })
+            .ToListAsync(ct);
+        var attachmentsOf = files.ToLookup(item => item.MessageId, item => item.View);
         var quoted = replyIds.Length == 0 ? new Dictionary<Guid, ChatMessage>()
             : await db.Messages.AsNoTracking().Where(message => replyIds.Contains(message.Id)).ToDictionaryAsync(message => message.Id, ct);
         return messages.Select(message => ToStored(message, byMessage[message.Id]
             .GroupBy(reaction => reaction.Emoji)
             .Select(group => new ReactionSummary(group.Key, group.Select(reaction => reaction.UserId).ToList()))
             .ToList(), message.ReplyToMessageId is { } replyTo && quoted.TryGetValue(replyTo, out var original)
-                && original.ConversationId == message.ConversationId ? Quote(original) : null)).ToList();
+                && original.ConversationId == message.ConversationId ? Quote(original) : null, attachmentsOf[message.Id].ToList())).ToList();
     }
 
     private static QuotedMessage Quote(ChatMessage original)
@@ -606,7 +652,8 @@ public static class MessageViews
         return new QuotedMessage(original.Id, original.Sequence, original.SenderId, text, deleted);
     }
 
-    internal static StoredMessage ToStored(ChatMessage message, IReadOnlyList<ReactionSummary> reactions, QuotedMessage? replyTo = null)
+    internal static StoredMessage ToStored(ChatMessage message, IReadOnlyList<ReactionSummary> reactions, QuotedMessage? replyTo = null,
+        IReadOnlyList<AttachmentView>? attachments = null)
     {
         var deleted = message.DeletedAt is not null;
         var forwarded = deleted || message.ForwardedFrom is null ? null
@@ -614,6 +661,6 @@ public static class MessageViews
         return new StoredMessage(message.Id, message.ConversationId, message.Sequence, message.ChangeSequence, message.SenderId,
             message.ClientMessageId, message.Kind, deleted ? string.Empty : message.BodyHtml, deleted ? string.Empty : message.BodyText,
             message.Importance, ReadEvent(message.EventData), deleted ? [] : reactions, message.CreatedAt, message.EditedAt, deleted,
-            deleted ? null : replyTo, forwarded, deleted ? [] : ReadMentions(message.Mentions));
+            deleted ? null : replyTo, forwarded, deleted ? [] : ReadMentions(message.Mentions), deleted ? [] : attachments ?? []);
     }
 }

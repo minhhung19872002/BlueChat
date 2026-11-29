@@ -14,6 +14,7 @@ InfrastructureServices.UseInvariantProcessCulture();
 
 var builder = WebApplication.CreateBuilder(args);
 var settings = BcSettings.Load(builder.Configuration);
+settings.RequireS3(); // files need the object store (docs/00 D15)
 builder.AddBlueChatLogging(settings, "api");
 builder.Services.AddBlueChatInfrastructure(settings);
 builder.Services.AddBlueChatApplication();

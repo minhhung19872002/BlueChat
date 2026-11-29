@@ -35,6 +35,10 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<Draft> Drafts => Set<Draft>();
 
+    public DbSet<FileItem> Files => Set<FileItem>();
+
+    public DbSet<MessageAttachment> Attachments => Set<MessageAttachment>();
+
     public DbSet<ChatSection> Sections => Set<ChatSection>();
 
     public DbSet<ChatSectionItem> SectionItems => Set<ChatSectionItem>();
@@ -205,6 +209,29 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.ToTable("section_items", "chat");
             e.HasIndex(x => new { x.TenantId, x.UserId, x.ConversationId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.SectionId, x.SortOrder });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<FileItem>(e =>
+        {
+            e.ToTable("files", "files");
+            e.Property(x => x.Name).HasMaxLength(255);
+            e.Property(x => x.ContentType).HasMaxLength(200);
+            e.Property(x => x.Sha256).HasMaxLength(64);
+            e.Property(x => x.ObjectKey).HasMaxLength(300);
+            e.Property(x => x.UploadId).HasMaxLength(300);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Parts).HasColumnType("jsonb");
+            e.HasIndex(x => new { x.TenantId, x.ConversationId, x.CreatedAt });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<MessageAttachment>(e =>
+        {
+            e.ToTable("attachments", "chat");
+            // A file goes out with one message only.
+            e.HasIndex(x => new { x.TenantId, x.FileId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.MessageId });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

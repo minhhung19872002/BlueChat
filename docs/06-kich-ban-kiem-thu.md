@@ -115,6 +115,10 @@ Luồng đăng nhập OIDC end-to-end với BlueID thật không thuộc các k�
 | P2-66 | Giao diện mục | Chat nằm đúng mục; menu chuyển tới/mục mới/đưa xuống | Vitest `ChatWorkspace.test.tsx` | ✅ |
 | P2-67 | Chữ ký SigV4 "get-vanilla" của AWS; mã hoá ký tự | Đúng chữ ký mẫu | `SigV4Tests` | ✅ |
 | P2-68 | Garage thật: khoá có dấu/khoảng trắng/#, multipart 2 phần gửi ngược thứ tự, sai khoá bí mật | Đọc lại đúng, xoá xong không còn; ghép đúng thứ tự; 403 | `ObjectStoreTests` | ✅ |
+| P2-69 | Tệp 16 MiB + 12 KB gửi theo khúc 3 MiB (qua ranh giới phần 8 MiB); người nhận trước/sau khi gửi; người ngoài; gửi lại tệp | Byte y hệt; 404 rồi đọc được; 404; 400 | `FileUploadTests.A_file_uploaded…` | ✅ |
+| P2-70 | Dừng ở 400 000 byte, HEAD, PATCH lệch offset, tiếp tục | Offset 400 000; 409; tệp đầy đủ | `FileUploadTests.An_upload_resumes…` | ✅ |
+| P2-71 | setup.exe (MZ), MZ đổi tên .png, PNG thật, HTML | Blocked + 409 tải + 400 đính kèm; image/png inline; HTML tải về octet-stream, nosniff, CSP sandbox | `FileUploadTests.Programs_are_blocked…` | ✅ |
+| P2-72 | Tệp 101 MB; 11 tệp một tin; 10 tệp | 413; 400; được | `FileUploadTests.Size_and_count…` | ✅ |
 | P2-29 | Giao diện: trích dẫn, chuyển tiếp, ghim, lưu | Trả lời/ghim/lưu gọi đúng; menu chuyển tiếp không có chat hiện tại; thanh ghim và mục Đã lưu hiển thị, bỏ lưu đúng | Vitest `chatMessages.test.tsx` | ✅ |
 
 ## Phase 5 (thư viện media, làm trước Phase 1–4 theo đồng ý của chủ sản phẩm)

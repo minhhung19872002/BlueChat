@@ -39,6 +39,15 @@ public sealed class BcSettings
 
     public string LogDirectory { get; init; } = "logs";
 
+    /// <summary>S3 store (docs/00 Z5). The API needs it for files and refuses to start without it; the Gateway does not.</summary>
+    public Storage.S3Options? S3 { get; init; }
+
+    /// <summary>Bucket for chat and channel files.</summary>
+    public string FilesBucket { get; init; } = "bc-files";
+
+    public Storage.S3Options RequireS3() => S3 ?? throw new InvalidOperationException(
+        "Required environment variable BC_S3_ENDPOINT (with BC_S3_ACCESS_KEY and BC_S3_SECRET_KEY) is not set. See deploy/.env.example.");
+
     public static BcSettings Load(IConfiguration config)
     {
         string Required(string key)
@@ -64,6 +73,14 @@ public sealed class BcSettings
             BootstrapAdmins = List(config["BC_BOOTSTRAP_ADMINS"]).Select(e => e.ToLowerInvariant()).ToHashSet(StringComparer.Ordinal),
             PlatformTenants = List(config["BC_PLATFORM_TENANTS"]).ToHashSet(StringComparer.Ordinal),
             LogDirectory = config["BC_LOG_DIR"] ?? "logs",
+            S3 = string.IsNullOrWhiteSpace(config["BC_S3_ENDPOINT"]) ? null : new Storage.S3Options
+            {
+                Endpoint = new Uri(config["BC_S3_ENDPOINT"]!),
+                Region = config["BC_S3_REGION"] ?? "garage",
+                AccessKey = Required("BC_S3_ACCESS_KEY"),
+                SecretKey = Required("BC_S3_SECRET_KEY"),
+            },
+            FilesBucket = config["BC_S3_BUCKET_FILES"] ?? "bc-files",
         };
     }
 

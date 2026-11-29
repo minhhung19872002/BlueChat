@@ -43,7 +43,8 @@ public sealed record MessageDto(
     bool IsDeleted,
     QuotedMessage? ReplyTo,
     IReadOnlyList<ForwardedMessage>? Forwarded,
-    IReadOnlyList<MessageMention> Mentions);
+    IReadOnlyList<MessageMention> Mentions,
+    IReadOnlyList<AttachmentView> Attachments);
 
 /// <summary><c>ChangeCursor</c> is read before the page, so asking for changes after it never misses an edit made while
 /// the page was read.</summary>
@@ -73,7 +74,8 @@ public sealed record SendMessage(
     MessageImportance Importance,
     Guid? ReplyToMessageId = null,
     IReadOnlyList<ForwardSource>? Forward = null,
-    string? Html = null) : IRequest<MessageDto>;
+    string? Html = null,
+    IReadOnlyList<Guid>? AttachmentIds = null) : IRequest<MessageDto>;
 
 public sealed record MarkConversationRead(Guid ConversationId, long Sequence) : IRequest<long>;
 
@@ -117,7 +119,8 @@ public sealed class SendMessageValidator : AbstractValidator<SendMessage>
             .Must(text => !text.Contains('\0')).WithErrorCode("message_invalid");
         // A forward may go without a note; any other message needs text.
         RuleFor(request => request.Text).Must(text => !string.IsNullOrWhiteSpace(text))
-            .When(request => request.Forward is not { Count: > 0 } && request.Html is null).WithErrorCode("message_invalid");
+            .When(request => request.Forward is not { Count: > 0 } && request.Html is null && request.AttachmentIds is not { Count: > 0 })
+            .WithErrorCode("message_invalid");
         RuleFor(request => request.Html).MaximumLength(MessageContent.MaxHtmlLength).WithErrorCode("message_invalid");
         RuleFor(request => request.Importance).IsInEnum().WithErrorCode("message_invalid");
         RuleFor(request => request.Forward).Must(sources => sources!.Count <= MessageLimits.MaxForwardedMessages
@@ -387,7 +390,7 @@ public sealed class SendMessageHandler(IMessageStore store, BlueChatDbContext db
     public async Task<MessageDto> Handle(SendMessage request, CancellationToken ct)
     {
         var stored = await store.StoreAsync(new StoreMessageRequest(request.ConversationId, request.ClientMessageId, request.Text,
-            request.Importance, request.ReplyToMessageId, request.Forward, request.Html), ct);
+            request.Importance, request.ReplyToMessageId, request.Forward, request.Html, request.AttachmentIds), ct);
         await Drafts.ClearAsync(db, currentUser.UserId, request.ConversationId, clock.GetUtcNow(), ct);
         return ToDto(stored);
     }
@@ -395,7 +398,7 @@ public sealed class SendMessageHandler(IMessageStore store, BlueChatDbContext db
     internal static MessageDto ToDto(StoredMessage stored) => new(stored.Id, stored.ConversationId, stored.Sequence,
         stored.ChangeSequence, stored.SenderId, stored.ClientMessageId, stored.Kind, stored.BodyHtml, stored.BodyText,
         stored.Importance, stored.Event, stored.Reactions, stored.SentAt, stored.EditedAt, stored.IsDeleted, stored.ReplyTo,
-        stored.Forwarded, stored.Mentions ?? []);
+        stored.Forwarded, stored.Mentions ?? [], stored.Attachments ?? []);
 }
 
 public sealed class MarkConversationReadHandler(BlueChatDbContext db, ICurrentUser currentUser, ReadReceipts receipts)

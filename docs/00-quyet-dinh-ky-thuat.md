@@ -417,6 +417,23 @@ kiểu path-style, ký SHA-256 của mọi thân yêu cầu; PUT/GET/DELETE, mul
 (Testcontainers, cấu hình `deploy/garage/garage.toml`, khởi tạo như `scripts/s3-init.sh`). Đổi sang AWSSDK.S3 chỉ là thay
 lớp cài đặt `IObjectStore`.
 
+## D16. Tệp đính kèm: tải lên tus, kiểm byte, quyền tải xuống (Phase 2, 2026-11-29)
+
+- **tus 1.0** (core + creation) tự viết: `POST /api/v1/files` (Upload-Length, Upload-Metadata: conversationId, filename),
+  `HEAD` (Upload-Offset), `PATCH` (application/offset+octet-stream, tối đa 64 MB/lần), `OPTIONS`. Byte đến được ghép thành
+  phần multipart **8 MiB** trên S3; phần dư lưu thành đối tượng `<key>.tail` nên **nút API nào cũng tiếp tục được**. Mỗi
+  PATCH khoá hàng tệp `FOR UPDATE`; lệch offset → 409; **kết nối đứt giữa chừng vẫn lưu phần đã nhận**.
+- Hoàn tất: ghép multipart, đọc lại để tính SHA-256 và **xác định loại theo byte đầu** (PNG, JPEG, GIF, WebP, PDF, MP4, WebM,
+  MP3, OGG, WAV, Office zip, chữ UTF-8, còn lại octet-stream). **Chặn** tệp thực thi (MZ, ELF, Mach-O) và đuôi chạy được
+  (.exe, .bat, .ps1, .js, .msi, .jar…, kể cả khi đổi đuôi thành .png): xoá byte, trạng thái Blocked.
+- Giới hạn: 100 MB/tệp trong chat (Z6; chính sách `maxChatFileMegabytes` nâng được) → 413; 10 tệp/tin; một tệp chỉ gửi kèm
+  một tin (chỉ mục duy nhất, tranh chấp → 409).
+- Tải xuống `GET /api/v1/files/{id}/content`: người tải lên, hoặc thành viên đọc được tin chứa tệp (cửa sổ lịch sử áp dụng).
+  Chỉ ảnh/PDF/âm thanh/video an toàn hiển thị inline; còn lại `attachment` + `application/octet-stream`; luôn `nosniff` và
+  `Content-Security-Policy: default-src 'none'; sandbox`.
+- API bắt buộc `BC_S3_ENDPOINT/ACCESS_KEY/SECRET_KEY` (Gateway không cần). Phép thử dùng Garage thật trong fixture chung.
+- Chưa làm: xem trước ảnh thu nhỏ/PDF trong chat (T-040), tab Tệp (T-043), dọn lần tải dở bị bỏ, quét virus (ngoài spec).
+
 ## D10. Việc nền: BackgroundService + `FOR UPDATE SKIP LOCKED` thay cho Hangfire — **cần chủ sản phẩm xác nhận**
 
 Spec §1 ghi Hangfire (PostgreSQL) cho việc nền. Nhắc tin khẩn (D7) và hẹn giờ gửi (D8) hiện chạy bằng `BackgroundService`

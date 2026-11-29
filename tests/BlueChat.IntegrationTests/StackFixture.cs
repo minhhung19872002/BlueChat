@@ -22,6 +22,8 @@ public sealed class StackFixture : IAsyncLifetime
         .WithPortBinding(6379, true)
         .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("Ready to accept connections")).Build();
 
+    public GarageFixture Garage { get; } = new();
+
     public TestBlueId BlueId { get; private set; } = null!;
 
     public WebApplicationFactory<Program> Api { get; private set; } = null!;
@@ -32,7 +34,7 @@ public sealed class StackFixture : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        await Task.WhenAll(_postgres.StartAsync(), _valkey.StartAsync());
+        await Task.WhenAll(_postgres.StartAsync(), _valkey.StartAsync(), Garage.InitializeAsync());
         BlueId = await TestBlueId.StartAsync();
         // Program reads BC_* at the top of Main: environment variables are visible there.
         Environment.SetEnvironmentVariable("BC_DB_CONNECTION", _postgres.GetConnectionString());
@@ -41,6 +43,9 @@ public sealed class StackFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("BC_BLUEID_ALLOW_HTTP", "true");
         Environment.SetEnvironmentVariable("BC_WEB_URL", "https://bluechat.test");
         Environment.SetEnvironmentVariable("BC_BOOTSTRAP_ADMINS", BootstrapAdmin);
+        Environment.SetEnvironmentVariable("BC_S3_ENDPOINT", Garage.Options.Endpoint.ToString());
+        Environment.SetEnvironmentVariable("BC_S3_ACCESS_KEY", GarageFixture.AccessKey);
+        Environment.SetEnvironmentVariable("BC_S3_SECRET_KEY", GarageFixture.SecretKey);
         Environment.SetEnvironmentVariable("BC_LOG_DIR", Path.Combine(Path.GetTempPath(), "bluechat-tests-logs"));
         Api = new WebApplicationFactory<Program>().WithWebHostBuilder(b => Microsoft.AspNetCore.Hosting.HostingAbstractionsWebHostBuilderExtensions.UseEnvironment(b, "Testing"));
         _ = Api.Server; // start: applies migrations
@@ -86,7 +91,7 @@ public sealed class StackFixture : IAsyncLifetime
     {
         await Api.DisposeAsync();
         await BlueId.DisposeAsync();
-        await Task.WhenAll(_postgres.DisposeAsync().AsTask(), _valkey.DisposeAsync().AsTask());
+        await Task.WhenAll(_postgres.DisposeAsync().AsTask(), _valkey.DisposeAsync().AsTask(), Garage.DisposeAsync());
     }
 }
 

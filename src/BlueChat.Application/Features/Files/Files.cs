@@ -1,0 +1,69 @@
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Common;
+using BlueChat.Infrastructure.Configuration;
+using BlueChat.Infrastructure.Identity;
+using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Storage;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueChat.Application.Features.Files;
+
+public sealed record FileDto(Guid Id, Guid ConversationId, string Name, long Size, string ContentType, FileStatus Status, bool Inline, long ReceivedBytes)
+{
+    public static FileDto From(FileItem file) =>
+        new(file.Id, file.ConversationId, file.Name, file.Size, file.ContentType, file.Status, file.Inline, file.ReceivedBytes);
+}
+
+public sealed record GetFile(Guid FileId) : IRequest<FileDto>;
+
+/// <summary>A file's bytes for someone allowed to read it: the uploader, or a member who can read the message the file was
+/// sent with (spec §8.7: rights follow conversation membership).</summary>
+public sealed record GetFileContent(Guid FileId) : IRequest<FileContent>;
+
+public sealed record FileContent(FileDto File, StoredObject Body);
+
+public sealed class GetFileHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<GetFile, FileDto>
+{
+    public async Task<FileDto> Handle(GetFile request, CancellationToken ct) =>
+        FileDto.From(await FileAccess.RequireReadableAsync(db, currentUser, request.FileId, ct));
+}
+
+public sealed class GetFileContentHandler(BlueChatDbContext db, ICurrentUser currentUser, IObjectStore store, BcSettings settings)
+    : IRequestHandler<GetFileContent, FileContent>
+{
+    public async Task<FileContent> Handle(GetFileContent request, CancellationToken ct)
+    {
+        var file = await FileAccess.RequireReadableAsync(db, currentUser, request.FileId, ct);
+        if (file.Status != FileStatus.Ready)
+        {
+            throw AppException.Conflict("file_not_ready");
+        }
+
+        var body = await store.GetAsync(settings.FilesBucket, file.ObjectKey, ct) ?? throw AppException.NotFound("file_not_found");
+        return new FileContent(FileDto.From(file), body);
+    }
+}
+
+internal static class FileAccess
+{
+    public static async Task<FileItem> RequireReadableAsync(BlueChatDbContext db, ICurrentUser currentUser, Guid fileId, CancellationToken ct)
+    {
+        var file = await db.Files.AsNoTracking().FirstOrDefaultAsync(item => item.Id == fileId, ct)
+            ?? throw AppException.NotFound("file_not_found");
+        if (file.UploadedBy == currentUser.UserId)
+        {
+            return file;
+        }
+
+        var readable = await (
+            from attachment in db.Attachments
+            join message in db.Messages on attachment.MessageId equals message.Id
+            join member in db.ConversationMembers on message.ConversationId equals member.ConversationId
+            where attachment.FileId == fileId && member.UserId == currentUser.UserId && message.DeletedAt == null
+                && message.Sequence >= member.HistoryFromSequence
+                && (member.HistoryToSequence == null || message.Sequence <= member.HistoryToSequence)
+            select attachment.Id).AnyAsync(ct);
+        return readable ? file : throw AppException.NotFound("file_not_found");
+    }
+}

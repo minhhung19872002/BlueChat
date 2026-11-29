@@ -1,0 +1,164 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using BlueChat.Infrastructure.Files;
+using BlueChat.TestSupport;
+
+namespace BlueChat.IntegrationTests;
+
+/// <summary>Files (T-020, spec §8.7): resumable tus uploads into Garage, byte inspection, attachments, download rights.</summary>
+[Collection(StackCollection.Name)]
+public sealed class FileUploadTests(StackFixture stack)
+{
+    [Fact]
+    public async Task A_file_uploaded_in_odd_chunks_arrives_whole_and_only_readers_of_its_message_can_download_it()
+    {
+        var (alice, bob, chat) = await DirectChatAsync();
+        var bytes = RandomNumberGenerator.GetBytes(FileUploads.PartSize * 2 + 12345);
+        var file = await CreateAsync(alice.Client, chat, "report.bin", bytes.Length);
+        for (var offset = 0; offset < bytes.Length; offset += 3 * 1024 * 1024)
+        {
+            var size = Math.Min(3 * 1024 * 1024, bytes.Length - offset);
+            var response = await PatchAsync(alice.Client, file, offset, bytes.AsMemory(offset, size));
+            response.StatusCode.Should().Be(HttpStatusCode.NoContent);
+            response.Headers.GetValues("Upload-Offset").Single().Should().Be((offset + size).ToString());
+        }
+
+        var info = await StackFixture.DataAsync(await alice.Client.GetAsync($"/api/v1/files/{file}"));
+        info.GetProperty("status").GetInt32().Should().Be(1, "ready");
+        (await alice.Client.GetByteArrayAsync($"/api/v1/files/{file}/content")).Should().Equal(bytes);
+
+        // Bob may not read it until it is sent to him.
+        (await bob.Client.GetAsync($"/api/v1/files/{file}/content")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var message = await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "", attachmentIds = new[] { file } }));
+        message.GetProperty("attachments")[0].GetProperty("name").GetString().Should().Be("report.bin");
+        (await bob.Client.GetByteArrayAsync($"/api/v1/files/{file}/content")).Should().Equal(bytes);
+
+        var (outsider, _, _) = await DirectChatAsync();
+        (await outsider.Client.GetAsync($"/api/v1/files/{file}/content")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "again", attachmentIds = new[] { file } })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task An_upload_resumes_from_the_offset_the_server_reports_and_rejects_a_wrong_offset()
+    {
+        var (alice, _, chat) = await DirectChatAsync();
+        var bytes = RandomNumberGenerator.GetBytes(1_000_000);
+        var file = await CreateAsync(alice.Client, chat, "notes.txt", bytes.Length);
+        await PatchAsync(alice.Client, file, 0, bytes.AsMemory(0, 400_000));
+
+        using var head = new HttpRequestMessage(HttpMethod.Head, $"/api/v1/files/{file}");
+        head.Headers.Add("Tus-Resumable", "1.0.0");
+        var offset = long.Parse((await alice.Client.SendAsync(head)).Headers.GetValues("Upload-Offset").Single());
+        offset.Should().Be(400_000);
+
+        (await PatchAsync(alice.Client, file, 123, bytes.AsMemory(123, 10))).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await PatchAsync(alice.Client, file, offset, bytes.AsMemory((int)offset))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await alice.Client.GetByteArrayAsync($"/api/v1/files/{file}/content")).Should().Equal(bytes);
+    }
+
+    [Fact]
+    public async Task Programs_are_blocked_types_come_from_the_bytes_and_only_safe_types_open_inline()
+    {
+        var (alice, _, chat) = await DirectChatAsync();
+        var program = await UploadAsync(alice.Client, chat, "setup.exe", [(byte)'M', (byte)'Z', 0x90, 0, 3, 0]);
+        var disguised = await UploadAsync(alice.Client, chat, "holiday.png", [(byte)'M', (byte)'Z', 0x90, 0, 3, 0]);
+        foreach (var id in new[] { program, disguised })
+        {
+            (await StackFixture.DataAsync(await alice.Client.GetAsync($"/api/v1/files/{id}"))).GetProperty("status").GetInt32().Should().Be(2, "blocked");
+            (await alice.Client.GetAsync($"/api/v1/files/{id}/content")).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        }
+
+        (await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "x", attachmentIds = new[] { program } })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        var png = await UploadAsync(alice.Client, chat, "pixel.png", [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A]);
+        var image = await alice.Client.GetAsync($"/api/v1/files/{png}/content");
+        image.Content.Headers.ContentType!.MediaType.Should().Be("image/png");
+        image.Content.Headers.ContentDisposition!.DispositionType.Should().Be("inline");
+
+        var page = await UploadAsync(alice.Client, chat, "page.html", Encoding.UTF8.GetBytes("<script>alert(1)</script>"));
+        var html = await alice.Client.GetAsync($"/api/v1/files/{page}/content");
+        html.Content.Headers.ContentType!.MediaType.Should().Be("application/octet-stream");
+        html.Content.Headers.ContentDisposition!.DispositionType.Should().Be("attachment");
+        html.Headers.GetValues("X-Content-Type-Options").Single().Should().Be("nosniff");
+        html.Headers.GetValues("Content-Security-Policy").Single().Should().Contain("sandbox");
+    }
+
+    [Fact]
+    public async Task Size_and_count_limits_apply()
+    {
+        var (alice, _, chat) = await DirectChatAsync();
+        var tooBig = await CreateRawAsync(alice.Client, chat, "huge.bin", 101L * 1024 * 1024);
+        tooBig.StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge);
+
+        var ids = new List<Guid>();
+        for (var i = 0; i < 11; i++)
+        {
+            ids.Add(await UploadAsync(alice.Client, chat, $"f{i}.txt", Encoding.UTF8.GetBytes($"file {i}")));
+        }
+
+        (await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "", attachmentIds = ids })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var ten = await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "", attachmentIds = ids.Take(10) }));
+        ten.GetProperty("attachments").GetArrayLength().Should().Be(10);
+    }
+
+    private sealed record Person(HttpClient Client, Guid Id);
+
+    private async Task<(Person Alice, Person Bob, Guid Chat)> DirectChatAsync()
+    {
+        var tenant = "files-" + Guid.NewGuid().ToString("N")[..10];
+        var alice = await PersonAsync(tenant, "Alice");
+        var bob = await PersonAsync(tenant, "Bob");
+        var chat = (await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+        return (alice, bob, chat);
+    }
+
+    private async Task<Person> PersonAsync(string tenant, string name)
+    {
+        var client = stack.Client(stack.BlueId.Token(TestUser.New(tenant, name)));
+        var me = await StackFixture.DataAsync(await client.GetAsync("/api/v1/me"));
+        return new Person(client, me.GetProperty("userId").GetGuid());
+    }
+
+    private static Task<HttpResponseMessage> CreateRawAsync(HttpClient client, Guid chat, string name, long length)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/files");
+        request.Headers.Add("Tus-Resumable", "1.0.0");
+        request.Headers.Add("Upload-Length", length.ToString());
+        request.Headers.Add("Upload-Metadata", $"conversationId {B64(chat.ToString())},filename {B64(name)}");
+        return client.SendAsync(request);
+    }
+
+    private static async Task<Guid> CreateAsync(HttpClient client, Guid chat, string name, long length)
+    {
+        var response = await CreateRawAsync(client, chat, name, length);
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        return Guid.Parse(response.Headers.Location!.OriginalString.Split('/').Last());
+    }
+
+    private static async Task<HttpResponseMessage> PatchAsync(HttpClient client, Guid file, long offset, ReadOnlyMemory<byte> bytes)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Patch, $"/api/v1/files/{file}") { Content = new ReadOnlyMemoryContent(bytes) };
+        request.Headers.Add("Tus-Resumable", "1.0.0");
+        request.Headers.Add("Upload-Offset", offset.ToString());
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/offset+octet-stream");
+        return await client.SendAsync(request);
+    }
+
+    private static async Task<Guid> UploadAsync(HttpClient client, Guid chat, string name, byte[] bytes)
+    {
+        var id = await CreateAsync(client, chat, name, bytes.Length);
+        (await PatchAsync(client, id, 0, bytes)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        return id;
+    }
+
+    private static string B64(string value) => Convert.ToBase64String(Encoding.UTF8.GetBytes(value));
+}

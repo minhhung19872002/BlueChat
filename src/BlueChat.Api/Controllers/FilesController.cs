@@ -1,0 +1,126 @@
+using System.Globalization;
+using System.Text;
+using BlueChat.Api.Web;
+using BlueChat.Application.Features.Files;
+using BlueChat.Infrastructure.Common;
+using BlueChat.Infrastructure.Files;
+using MediatR;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Net.Http.Headers;
+
+namespace BlueChat.Api.Controllers;
+
+/// <summary>Resumable uploads with the tus 1.0 protocol (core + creation) and downloads (spec §8.7). tus clients follow
+/// the Location and Upload-Offset headers; PATCH bodies are raw bytes.</summary>
+[ApiController]
+[Route("api/v1/files")]
+[SelfGuarded("Uploads belong to their uploader; downloads check conversation membership in the handlers.")]
+public sealed class FilesController(IMediator mediator, FileUploads uploads) : ControllerBase
+{
+    private const string TusVersion = "1.0.0";
+
+    /// <summary>Upper bound of one PATCH body; clients send chunks of a few megabytes (tus "chunkSize").</summary>
+    private const long MaxPatchBytes = 64L * 1024 * 1024;
+
+    [HttpOptions]
+    public IActionResult Options()
+    {
+        Response.Headers["Tus-Resumable"] = TusVersion;
+        Response.Headers["Tus-Version"] = TusVersion;
+        Response.Headers["Tus-Extension"] = "creation";
+        return NoContent();
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Create(CancellationToken ct)
+    {
+        if (!TusRequest() || !long.TryParse(Request.Headers["Upload-Length"], NumberStyles.None, CultureInfo.InvariantCulture, out var length))
+        {
+            throw AppException.BadRequest("upload_invalid");
+        }
+
+        var metadata = ParseMetadata(Request.Headers["Upload-Metadata"].ToString());
+        if (!metadata.TryGetValue("conversationId", out var conversation) || !Guid.TryParse(conversation, out var conversationId)
+            || !metadata.TryGetValue("filename", out var name))
+        {
+            throw AppException.BadRequest("upload_invalid");
+        }
+
+        var file = await uploads.CreateAsync(conversationId, name, length, ct);
+        Response.Headers["Tus-Resumable"] = TusVersion;
+        Response.Headers["Upload-Offset"] = file.ReceivedBytes.ToString(CultureInfo.InvariantCulture);
+        return Created($"/api/v1/files/{file.Id}", ApiResponse.Ok(FileDto.From(file)));
+    }
+
+    [HttpHead("{fileId:guid}")]
+    public async Task<IActionResult> Offset(Guid fileId, CancellationToken ct)
+    {
+        var file = await uploads.GetOwnAsync(fileId, ct);
+        Response.Headers["Tus-Resumable"] = TusVersion;
+        Response.Headers["Upload-Offset"] = file.ReceivedBytes.ToString(CultureInfo.InvariantCulture);
+        Response.Headers["Upload-Length"] = file.Size.ToString(CultureInfo.InvariantCulture);
+        Response.Headers.CacheControl = "no-store";
+        return Ok();
+    }
+
+    [HttpPatch("{fileId:guid}")]
+    [RequestSizeLimit(MaxPatchBytes)]
+    public async Task<IActionResult> Append(Guid fileId, CancellationToken ct)
+    {
+        if (!TusRequest() || Request.ContentType != "application/offset+octet-stream")
+        {
+            return StatusCode(StatusCodes.Status415UnsupportedMediaType);
+        }
+
+        if (!long.TryParse(Request.Headers["Upload-Offset"], NumberStyles.None, CultureInfo.InvariantCulture, out var offset))
+        {
+            throw AppException.BadRequest("upload_invalid");
+        }
+
+        var file = await uploads.AppendAsync(fileId, offset, Request.Body, ct);
+        Response.Headers["Tus-Resumable"] = TusVersion;
+        Response.Headers["Upload-Offset"] = file.ReceivedBytes.ToString(CultureInfo.InvariantCulture);
+        return NoContent();
+    }
+
+    [HttpGet("{fileId:guid}")]
+    public async Task<ApiResponse<FileDto>> Get(Guid fileId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetFile(fileId), ct));
+
+    /// <summary>The bytes, as an attachment unless the type is one a browser shows without running anything. nosniff and a
+    /// sandboxing CSP keep a file from ever acting as a BlueChat page.</summary>
+    [HttpGet("{fileId:guid}/content")]
+    public async Task<IActionResult> Content(Guid fileId, CancellationToken ct)
+    {
+        var content = await mediator.Send(new GetFileContent(fileId), ct);
+        Response.RegisterForDisposeAsync(content.Body);
+        Response.Headers.XContentTypeOptions = "nosniff";
+        Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
+        Response.Headers.CacheControl = "private, max-age=3600";
+        var disposition = new ContentDispositionHeaderValue(content.File.Inline ? "inline" : "attachment");
+        disposition.SetHttpFileName(content.File.Name);
+        Response.Headers.ContentDisposition = disposition.ToString();
+        return File(content.Body.Content, content.File.Inline ? content.File.ContentType : "application/octet-stream");
+    }
+
+    private bool TusRequest() => Request.Headers["Tus-Resumable"] == TusVersion;
+
+    /// <summary>tus Upload-Metadata: comma-separated "key base64value" pairs.</summary>
+    private static Dictionary<string, string> ParseMetadata(string header)
+    {
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var pair in header.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var parts = pair.Split(' ', 2);
+            try
+            {
+                values[parts[0]] = parts.Length == 2 ? Encoding.UTF8.GetString(Convert.FromBase64String(parts[1])) : "";
+            }
+            catch (FormatException)
+            {
+                throw AppException.BadRequest("upload_invalid");
+            }
+        }
+
+        return values;
+    }
+}

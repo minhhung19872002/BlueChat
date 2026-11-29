@@ -354,6 +354,60 @@ public sealed class ChatSectionItem : Entity
     public int SortOrder { get; set; }
 }
 
+public enum FileStatus
+{
+    Uploading,
+    Ready,
+    /// <summary>Refused by the inspection (a program or script); the stored bytes are deleted.</summary>
+    Blocked,
+}
+
+/// <summary>files.files: a file uploaded into a conversation. While <see cref="FileStatus.Uploading"/>, the upload state
+/// (S3 multipart id, received bytes, finished parts) lives on the row so any API node can continue a resumed upload.</summary>
+public sealed class FileItem : Entity
+{
+    public Guid ConversationId { get; set; }
+
+    public Guid UploadedBy { get; set; }
+
+    public required string Name { get; set; }
+
+    public long Size { get; set; }
+
+    /// <summary>Detected from the bytes once the upload is complete.</summary>
+    public string ContentType { get; set; } = "application/octet-stream";
+
+    public bool Inline { get; set; }
+
+    public string? Sha256 { get; set; }
+
+    public required string ObjectKey { get; set; }
+
+    public FileStatus Status { get; set; } = FileStatus.Uploading;
+
+    public string? UploadId { get; set; }
+
+    public long ReceivedBytes { get; set; }
+
+    /// <summary>jsonb: finished multipart parts (number, ETag).</summary>
+    public string Parts { get; set; } = "[]";
+
+    /// <summary>Bytes received after the last full part, kept as a separate object until the next part is full.</summary>
+    public int TailLength { get; set; }
+}
+
+/// <summary>chat.attachments: a file sent with a message.</summary>
+public sealed class MessageAttachment : Entity
+{
+    public Guid MessageId { get; set; }
+
+    public Guid FileId { get; set; }
+
+    public Guid ConversationId { get; set; }
+
+    public int SortOrder { get; set; }
+}
+
 /// <summary>chat.saved_messages: a person's bookmark of a message they can read.</summary>
 public sealed class SavedMessage : Entity
 {

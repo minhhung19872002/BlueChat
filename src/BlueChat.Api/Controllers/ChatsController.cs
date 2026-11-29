@@ -126,7 +126,7 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
     [HttpPost("{conversationId:guid}/messages")]
     public async Task<ApiResponse<MessageDto>> Send(Guid conversationId, SendChatMessageRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SendMessage(conversationId, request.ClientMessageId, request.Text, request.Importance,
-            request.ReplyToMessageId, request.Forward, request.Html), ct));
+            request.ReplyToMessageId, request.Forward, request.Html, request.AttachmentIds), ct));
 
     [HttpGet("{conversationId:guid}/pinned-message")]
     public async Task<ApiResponse<PinnedMessageDto?>> PinnedMessage(Guid conversationId, CancellationToken ct) =>
@@ -253,7 +253,8 @@ public sealed record SendChatMessageRequest(
     MessageImportance Importance = MessageImportance.Normal,
     Guid? ReplyToMessageId = null,
     IReadOnlyList<ForwardSource>? Forward = null,
-    string? Html = null);
+    string? Html = null,
+    IReadOnlyList<Guid>? AttachmentIds = null);
 
 public sealed record PinMessageRequest(Guid MessageId);
 

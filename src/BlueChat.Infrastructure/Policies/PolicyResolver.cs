@@ -36,6 +36,10 @@ public sealed record MessagingPolicySettings
     /// <summary>"URL previews … On … Controls automatic URL previewing in messages"
     /// (learn.microsoft.com/microsoftteams/settings-policies-reference, read 2026-11-29).</summary>
     public bool AllowUrlPreviews { get; init; } = true;
+
+    /// <summary>Largest file a person may upload into a chat; BlueChat's target from docs/doi-chieu-teams.md (Z6):
+    /// 100 MB, which a tenant policy may raise.</summary>
+    public int MaxChatFileMegabytes { get; init; } = 100;
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<ReadReceiptsMode>))]
