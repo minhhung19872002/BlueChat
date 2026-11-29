@@ -225,10 +225,23 @@ export default function ChatPage() {
 
   // Reading position moves only when the newest messages are on screen.
   const newestShown = thread.atNewest ? thread.messages.at(-1)?.sequence ?? 0 : 0;
+  // Read when the read is sent, without re-sending reads when only this changes (that would clear "mark as unread").
+  const atNewestRef = useRef(thread.atNewest);
+  atNewestRef.current = thread.atNewest;
   useEffect(() => {
     if (!selectedId || !newestShown) return;
+    const readToNewest = atNewestRef.current;
     void api.markConversationRead(selectedId, newestShown)
-      .then(() => queryClient.invalidateQueries({ queryKey: chatsKey }))
+      .then(({ lastReadSequence }) => {
+        // Read up to the newest message: nothing is unread, set it in place. Otherwise the server knows the rest.
+        const list = queryClient.getQueryData<Conversation[]>(chatsKey);
+        if (readToNewest && list?.some((chat) => chat.id === selectedId)) {
+          queryClient.setQueryData<Conversation[]>(chatsKey, list.map((chat) => chat.id !== selectedId ? chat
+            : { ...chat, unreadCount: 0, markedUnread: false, lastReadSequence: Math.max(chat.lastReadSequence, lastReadSequence) }));
+        } else {
+          void queryClient.invalidateQueries({ queryKey: chatsKey });
+        }
+      })
       .catch(() => undefined);
   }, [newestShown, queryClient, selectedId]);
 

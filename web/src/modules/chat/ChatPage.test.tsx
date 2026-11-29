@@ -89,6 +89,28 @@ describe("chat page", () => {
   });
 });
 
+describe("reading the open chat", () => {
+  afterEach(cleanup);
+
+  it("clears its unread count in place once read to the newest message", async () => {
+    api.selfConversation.mockResolvedValue({ id: "self", title: null });
+    api.conversations.mockResolvedValue([{ id: "self", type: 2, title: null, unreadCount: 3, lastReadSequence: 0, hasLeft: false,
+      pinnedOrder: null, hidden: false, mutedUntil: null, markedUnread: false, imageVersion: null, lastMessageAt: null }]);
+    api.drafts.mockResolvedValue([]);
+    const sent = (sequence: number) => ({ id: `m${sequence}`, conversationId: "self", sequence, changeSequence: sequence, senderId: "other",
+      clientMessageId: `c${sequence}`, kind: 0, bodyHtml: "hi", bodyText: "hi", importance: 0, event: null, reactions: [],
+      sentAt: "2026-11-29T00:00:00Z", editedAt: null, isDeleted: false, replyTo: null, forwarded: null, mentions: [], attachments: [] });
+    api.messages.mockResolvedValue({ messages: [sent(1), sent(2), sent(3)], hasMore: false, lastSequence: 3, changeCursor: 3, newestSequence: 3 });
+    api.markConversationRead.mockResolvedValue({ lastReadSequence: 3 });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={queryClient}><ChatPage /></QueryClientProvider>);
+
+    await waitFor(() => expect(api.markConversationRead).toHaveBeenCalledWith("self", 3));
+    await waitFor(() => expect(queryClient.getQueryData<{ unreadCount: number }[]>(["chats"])![0]!.unreadCount).toBe(0));
+    expect(api.conversations).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("new messages in the cached chat list", () => {
   const chat = (id: string, lastMessageAt: string | null, pinnedOrder: number | null = null, unreadCount = 0) => ({
     id, type: 1, title: id, unreadCount, lastReadSequence: 0, hasLeft: false, pinnedOrder, hidden: false, mutedUntil: null,
