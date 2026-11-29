@@ -136,6 +136,8 @@ Luồng đăng nhập OIDC end-to-end với BlueID thật không thuộc các k�
 | P2-86 | Gửi tin trong chat nhóm 250 người (tối đa), đo 5 lần qua API | Gửi không chậm theo số người | Trước: ~225 ms/tin (250 lệnh PUBLISH tuần tự); sau `PublishManyAsync` (gom lệnh qua một kết nối Valkey): 29–50 ms (2026-11-29) | ✅ |
 | P2-87 | Truy cập chéo (spec §7.2): mọi endpoint có `{conversationId}` của `ChatsController` (tìm bằng reflection, hiện 39) và mọi endpoint theo id riêng (tin hẹn giờ, mục, tệp: `ChatsController`, `FilesController`), gọi bởi người ngoài cùng tenant và người tenant khác, kèm thân JSON hợp lệ chung | 403/404 hết, tin của chat không đổi | Đạt sau khi sửa BUG-043 (2026-11-29) | ✅ |
 | P2-88 | Quét mã: chỉ `MessageStore` ghi `chat.messages`; mọi khoá chính sách/cấu hình có chỗ đọc; mọi test được dẫn trong bảng đối chiếu còn tồn tại; không tệp văn bản nào có ký tự điều khiển | Không vi phạm | `CodeScanTests` (2026-11-29) | ✅ |
+| P2-89 | Số chưa đọc khớp đếm độc lập (spec §12): 3 người, 4 chat, 120 bước gửi/đọc ngẫu nhiên có seed cố định | `unreadCount` = số tin sau vị trí đã đọc, không phải của mình (tối đa 100) | `ReviewRegressionTests.Unread_counts_match_an_independent_count` (2026-11-29) | ✅ |
+| P2-90 | Bộ mẫu XSS: 32 vector phía máy chủ (HtmlSanitizer), 13 vector phía trình duyệt (DOMPurify) chạy độc lập | Không phần tử/thuộc tính nguy hiểm nào còn | `MessageContentTests.No_xss_vector_survives`, Vitest `SafeHtml.test.tsx` (2026-11-29) | ✅ |
 | P2-29 | Giao diện: trích dẫn, chuyển tiếp, ghim, lưu | Trả lời/ghim/lưu gọi đúng; menu chuyển tiếp không có chat hiện tại; thanh ghim và mục Đã lưu hiển thị, bỏ lưu đúng | Vitest `chatMessages.test.tsx` | ✅ |
 
 ## Phase 5 (thư viện media, làm trước Phase 1–4 theo đồng ý của chủ sản phẩm)

@@ -279,6 +279,67 @@ public sealed class ReviewRegressionTests(StackFixture stack)
         messages[0].GetProperty("bodyText").GetString().Should().Be("original");
     }
 
+    /// <summary>Spec §12: unread counts match an independent count, after a random but repeatable mix of sends and reads
+    /// in several chats by several people.</summary>
+    [Fact]
+    public async Task Unread_counts_match_an_independent_count()
+    {
+        var tenant = "rev-" + Guid.NewGuid().ToString("N")[..10];
+        var people = new List<Person>();
+        foreach (var name in new[] { "Ann", "Ben", "Cat" })
+        {
+            people.Add(await PersonAsync(tenant, name));
+        }
+
+        var chats = new List<Guid>
+        {
+            (await StackFixture.DataAsync(await people[0].Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = people[1].Id }))).GetProperty("id").GetGuid(),
+            (await StackFixture.DataAsync(await people[1].Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = people[2].Id }))).GetProperty("id").GetGuid(),
+            (await StackFixture.DataAsync(await people[0].Client.PostAsJsonAsync("/api/v1/chats/group",
+                new { title = "All", participantIds = new[] { people[1].Id, people[2].Id } }))).GetProperty("id").GetGuid(),
+            (await StackFixture.DataAsync(await people[2].Client.PostAsJsonAsync("/api/v1/chats/group",
+                new { title = "Also all", participantIds = new[] { people[0].Id, people[1].Id } }))).GetProperty("id").GetGuid(),
+        };
+        var members = new Dictionary<Guid, Person[]>
+        {
+            [chats[0]] = [people[0], people[1]], [chats[1]] = [people[1], people[2]], [chats[2]] = [.. people], [chats[3]] = [.. people],
+        };
+
+        var random = new Random(20261129);
+        for (var step = 0; step < 120; step++)
+        {
+            var chat = chats[random.Next(chats.Count)];
+            var who = members[chat][random.Next(members[chat].Length)];
+            if (random.NextDouble() < 0.7)
+            {
+                await SendAsync(who.Client, chat, $"step {step}", null);
+            }
+            else
+            {
+                // Read up to some point, as a reader who has scrolled part way does.
+                var newest = (await StackFixture.DataAsync(await who.Client.GetAsync($"/api/v1/chats/{chat}/messages"))).GetProperty("newestSequence").GetInt64();
+                await StackFixture.DataAsync(await who.Client.PutAsJsonAsync($"/api/v1/chats/{chat}/read", new { sequence = random.NextInt64(0, newest + 1) }));
+            }
+        }
+
+        foreach (var person in people)
+        {
+            var list = (await StackFixture.DataAsync(await person.Client.GetAsync("/api/v1/chats"))).EnumerateArray()
+                .ToDictionary(chat => chat.GetProperty("id").GetGuid());
+            foreach (var chat in chats.Where(chat => members[chat].Contains(person)))
+            {
+                var lastRead = list[chat].GetProperty("lastReadSequence").GetInt64();
+                var page = await StackFixture.DataAsync(await person.Client.GetAsync($"/api/v1/chats/{chat}/messages?limit=100"));
+                page.GetProperty("hasMore").GetBoolean().Should().BeFalse("the independent count must see every message");
+                var messages = page.GetProperty("messages");
+                var independent = messages.EnumerateArray().Count(message => message.GetProperty("sequence").GetInt64() > lastRead
+                    && message.GetProperty("senderId").GetGuid() != person.Id);
+                list[chat].GetProperty("unreadCount").GetInt64().Should().Be(Math.Min(independent, BlueChat.Application.Features.Chat.ChatLimits.MaxUnreadCount),
+                    $"{person} in {chat}");
+            }
+        }
+    }
+
     [Fact]
     public async Task Unread_counts_stop_at_the_cap()
     {
