@@ -98,6 +98,7 @@ Luồng đăng nhập OIDC end-to-end với BlueID thật không thuộc các k�
 | P2-49 | Danh sách thành viên có tên; người ngoài chat hỏi | Tên theo thứ tự; 404 | `ChatMembershipTests.Members_are_listed…` | ✅ |
 | P2-50 | DOMPurify phía trình duyệt: định dạng, nhắc tên, khối mã; vector đã lọt máy chủ | Giữ và tô màu; bỏ img/onerror/javascript:/script/onclick | Vitest `SafeHtml.test.tsx` | ✅ |
 | P2-51 | Editor thật: `**đậm**`, @Mi → chọn Minh, Ctrl+Enter; thanh định dạng → khối mã | Đậm và nhắc tên trong editor và trong tin đã gửi; khối mã hiển thị | Playwright `e2e/rich-editor.spec.ts` (Chromium) | ✅ |
+| P2-52 | **Nghiệm thu Phase 2**: 6 người gửi song song 25 tin mỗi người; 1/3 lần gửi "mất phản hồi" rồi gửi lại cùng id (một nửa số đó gửi lại chạy đua với lần đầu); một client vừa đọc vừa phân trang | Đúng 150 tin; sequence 1…150 không hổng; mỗi id một tin; thứ tự từng người giữ nguyên; client đọc song song thấy mọi sequence đúng một lần, theo thứ tự (3/3 lần chạy) | `ChatAcceptanceTests` | ✅ |
 | P2-29 | Giao diện: trích dẫn, chuyển tiếp, ghim, lưu | Trả lời/ghim/lưu gọi đúng; menu chuyển tiếp không có chat hiện tại; thanh ghim và mục Đã lưu hiển thị, bỏ lưu đúng | Vitest `chatMessages.test.tsx` | ✅ |
 
 ## Phase 5 (thư viện media, làm trước Phase 1–4 theo đồng ý của chủ sản phẩm)
