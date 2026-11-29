@@ -1,5 +1,12 @@
 import { useState } from "react";
-import { ChatWorkspace, type ChatMessageView, type ConversationSummary, type ListAction } from "../src/modules/chat/ChatWorkspace";
+import { ChatWorkspace, type ChatMessageView, type ChatTab, type ConversationSummary, type ListAction } from "../src/modules/chat/ChatWorkspace";
+import { FilesPanel, type SharedFileView } from "../src/modules/chat/FilesPanel";
+
+// Names only: the preview fetches nothing, so these files cannot be opened.
+const sampleFiles: SharedFileView[] = [
+  { fileId: "f1", name: "ke-hoach-quy.pdf", size: 240_000, contentType: "application/pdf", inline: true, author: "Minh", when: "Hôm qua" },
+  { fileId: "f2", name: "so-lieu.xlsx", size: 52_000, contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", inline: false, author: "Bạn", when: "Hôm nay" },
+];
 
 const initialConversations: ConversationSummary[] = [
   { id: "notes", title: "Ghi chú cá nhân", subtitle: "Không gian riêng của bạn", pinned: true },
@@ -14,6 +21,7 @@ export function ChatPreview({ messages, onMessage }: { messages: ChatMessageView
   const [changes, setChanges] = useState<Record<string, Partial<ChatMessageView>>>({});
   const [pinnedId, setPinnedId] = useState<string | null>(null);
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
+  const [tab, setTab] = useState<ChatTab>("chat");
   const [scheduled, setScheduled] = useState<{ id: string; text: string; sendAt: string }[]>([]);
   const when = (iso: string) => new Date(iso).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
   const views = messages.map((message) => ({ ...message, ...changes[message.id] }));
@@ -51,6 +59,9 @@ export function ChatPreview({ messages, onMessage }: { messages: ChatMessageView
     onPin={setPinnedId}
     onUnpin={() => setPinnedId(null)}
     onListAction={listAction}
+    tab={tab}
+    onTabChange={setTab}
+    tabContent={<FilesPanel photos={tab === "photos"} loading={false} files={tab === "photos" ? [] : sampleFiles} />}
     scheduled={scheduled.map((item) => ({ ...item, when: when(item.sendAt), failed: false }))}
     onSchedule={({ text }, sendAt) => setScheduled((current) => [...current, { id: crypto.randomUUID(), text, sendAt: sendAt.toISOString() }])}
     onUpdateScheduled={async (id, text, sendAt) => setScheduled((current) => current.map((item) => item.id === id ? { ...item, text, sendAt: sendAt.toISOString() } : item))}

@@ -119,3 +119,28 @@ test("a message is scheduled, changed and cancelled", async ({ page }) => {
   await list.getByRole("button", { name: "Huỷ" }).click();
   await expect(page.getByRole("list", { name: "Tin nhắn hẹn giờ" })).toHaveCount(0);
 });
+
+test("a reaction is chosen from the full emoji picker by its Vietnamese name", async ({ page }) => {
+  await page.goto("/preview.html");
+  await page.getByRole("button", { name: "Thả cảm xúc" }).first().click();
+  await page.getByRole("button", { name: "Thêm…" }).click();
+  await page.getByRole("searchbox", { name: "Tìm emoji" }).fill("ten lua");
+  await page.getByRole("button", { name: "tên lửa" }).click();
+  await expect(page.getByRole("button", { name: /^🚀 1/ })).toBeVisible();
+});
+
+test("the chat tabs switch with the arrow keys and keep the typed text", async ({ page }) => {
+  await page.goto("/preview.html");
+  const editor = page.getByRole("textbox", { name: "Soạn tin nhắn" });
+  await editor.click();
+  await editor.pressSequentially("chưa gửi");
+  await page.getByRole("tab", { name: "Trò chuyện" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("tab", { name: "Tệp" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tabpanel")).toContainText("ke-hoach-quy.pdf");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("tabpanel")).toContainText("Chưa có ảnh");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("tab", { name: "Trò chuyện" })).toHaveAttribute("aria-selected", "true");
+  await expect(editor).toContainText("chưa gửi");
+});
