@@ -455,6 +455,17 @@ sang job Hangfire mà không đổi bảng hay API.
 
 ---
 
+## D17. Cảnh báo `npm audit` của react-router-dom 6.30.6 (2026-11-29) — **chủ sản phẩm chọn có nâng lên 7.x không**
+
+`npm audit --omit=dev` báo 2 lỗ hổng mức trung bình, chỉ sửa được bằng react-router 7 (thay đổi phá vỡ):
+- GHSA-wrjc-x8rr-h8h6 (chuyển hướng mở bằng dấu `\` trong `<Link>`/`useNavigate`): BlueChat chỉ điều hướng tới đường
+  cố định, trừ đường quay lại sau đăng nhập, và đường đó đi qua `safeReturnPath` (`web/src/auth/auth.ts`), vốn từ chối
+  `\`, `//`, ký tự điều khiển và mọi thứ không bắt đầu bằng `/`. Không khai thác được.
+- GHSA-337j-9hxr-rhxg (`deserializeErrors()` khi hydrate SSR): BlueChat là SPA, không dùng SSR. Không áp dụng.
+
+Đề xuất: giữ 6.30.6 cho tới Phase 14 (hoàn thiện), nâng lên 7.x khi rà bảo mật; nếu chủ sản phẩm muốn nâng ngay thì
+việc thay đổi chỉ ở `App.tsx`, `AppShell.tsx`, `Pages.tsx`.
+
 ## Z4 — kết quả (2026-11-25, `sh tests/interop/run-z4.sh`)
 
 | Công cụ | Phiên bản | Kết quả với nguyên mẫu OpenSSL (Linux, 3.0.13) |
