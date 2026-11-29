@@ -10,9 +10,14 @@ const ALLOWED_ATTR = ["href", "class", "style", "data-type", "data-id", "colspan
  * colouring of code blocks that carry a language class. */
 export function sanitizeMessageHtml(html: string): string {
   const clean = DOMPurify.sanitize(html, { ALLOWED_TAGS, ALLOWED_ATTR, ALLOWED_URI_REGEXP: /^(?:https?:|mailto:)/i });
-  if (!clean.includes("language-")) return clean;
+  const markersElsewhere = /<(?!span\b)[a-z0-9]+[^>]*\sdata-(?:id|type)=/i.test(clean);
+  if (!clean.includes("language-") && !markersElsewhere) return clean;
   const template = document.createElement("template");
   template.innerHTML = clean;
+  // Mention markers belong to spans only, as on the server.
+  template.content.querySelectorAll<HTMLElement>("[data-id], [data-type]").forEach((element) => {
+    if (element.localName !== "span") { element.removeAttribute("data-id"); element.removeAttribute("data-type"); }
+  });
   template.content.querySelectorAll<HTMLElement>("code[class^='language-']").forEach((code) => {
     const language = code.className.slice("language-".length);
     if (hljs.getLanguage(language)) code.innerHTML = hljs.highlight(code.textContent ?? "", { language, ignoreIllegals: true }).value;

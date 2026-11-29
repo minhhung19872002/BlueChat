@@ -44,4 +44,15 @@ describe("message html in the browser", () => {
       }
     }
   });
+
+  it("keeps mention markers on spans only and drops relative links", () => {
+    const html = sanitizeMessageHtml('<a href="/api/v1/me" data-id="x" data-type="mention">a</a><a href="https://ok.example">b</a><span data-type="mention" data-id="u1">@Ann</span>');
+    const container = document.createElement("div");
+    container.innerHTML = html;
+    const links = container.querySelectorAll("a");
+    expect(links[0]!.hasAttribute("href")).toBe(false);
+    expect(links[0]!.hasAttribute("data-id")).toBe(false);
+    expect(links[1]!.getAttribute("href")).toBe("https://ok.example");
+    expect(container.querySelector("span")!.getAttribute("data-id")).toBe("u1");
+  });
 });
