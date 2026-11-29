@@ -43,6 +43,7 @@ public static class SystemEventTypes
     public const string MemberRemoved = "member.removed";
     public const string MemberLeft = "member.left";
     public const string Renamed = "conversation.renamed";
+    public const string ImageChanged = "conversation.imageChanged";
 }
 
 public static class MessageLimits

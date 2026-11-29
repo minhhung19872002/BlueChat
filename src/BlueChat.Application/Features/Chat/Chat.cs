@@ -23,7 +23,9 @@ public sealed record ConversationDto(
     int? PinnedOrder = null,
     bool Hidden = false,
     DateTimeOffset? MutedUntil = null,
-    bool MarkedUnread = false);
+    bool MarkedUnread = false,
+    /// <summary>Changes whenever the group chat image changes; null when the chat has none.</summary>
+    string? ImageVersion = null);
 
 public sealed record MessageDto(
     Guid Id,
@@ -165,7 +167,7 @@ public sealed class GetMyConversationsHandler(BlueChatDbContext db, ICurrentUser
                 conversation.LastMessageAt descending, conversation.Id
             select new ConversationDto(conversation.Id, conversation.Type, conversation.Title, conversation.DirectUserOneId,
                 conversation.DirectUserTwoId, member.LastReadSequence, unread, conversation.LastMessageAt, member.LeftAt != null,
-                member.PinnedOrder, member.Hidden, member.MutedUntil, member.MarkedUnread))
+                member.PinnedOrder, member.Hidden, member.MutedUntil, member.MarkedUnread, conversation.AvatarKey))
             .ToListAsync(ct);
     }
 }
@@ -225,7 +227,7 @@ public sealed class GetOrCreateSelfConversationHandler(BlueChatDbContext db, ICu
     internal static ConversationDto ToDto(Conversation conversation, ConversationMember member) => new(
         conversation.Id, conversation.Type, conversation.Title, conversation.DirectUserOneId, conversation.DirectUserTwoId,
         member.LastReadSequence, 0, conversation.LastMessageAt, member.LeftAt != null, member.PinnedOrder, member.Hidden,
-        member.MutedUntil, member.MarkedUnread);
+        member.MutedUntil, member.MarkedUnread, conversation.AvatarKey);
 }
 
 public sealed class GetOrCreateDirectConversationHandler(

@@ -131,6 +131,35 @@ public sealed class FileUploadTests(StackFixture stack)
         all.EnumerateArray().Should().NotContain(item => item.GetProperty("fileId").GetGuid() == unsent);
     }
 
+    [Fact]
+    public async Task A_group_chat_image_is_set_by_a_member_seen_by_all_and_limited_to_small_images()
+    {
+        var tenant = "files-" + Guid.NewGuid().ToString("N")[..10];
+        var alice = await PersonAsync(tenant, "Alice");
+        var bob = await PersonAsync(tenant, "Bob");
+        var carol = await PersonAsync(tenant, "Carol");
+        var group = (await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync("/api/v1/chats/group",
+            new { title = "Pics", participantIds = new[] { bob.Id, carol.Id } }))).GetProperty("id").GetGuid();
+        byte[] pngBytes = [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
+        var png = await UploadAsync(bob.Client, group, "logo.png", pngBytes);
+        var text = await UploadAsync(bob.Client, group, "logo.txt", Encoding.UTF8.GetBytes("not an image"));
+
+        (await bob.Client.PutAsJsonAsync($"/api/v1/chats/{group}/image", new { fileId = text })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await alice.Client.PutAsJsonAsync($"/api/v1/chats/{group}/image", new { fileId = png })).StatusCode.Should().Be(HttpStatusCode.BadRequest, "only the uploader may use the file");
+        var notice = await StackFixture.DataAsync(await bob.Client.PutAsJsonAsync($"/api/v1/chats/{group}/image", new { fileId = png }));
+        notice.GetProperty("event").GetProperty("type").GetString().Should().Be("conversation.imageChanged");
+        (await carol.Client.GetByteArrayAsync($"/api/v1/chats/{group}/image")).Should().Equal(pngBytes);
+        var listed = await StackFixture.DataAsync(await carol.Client.GetAsync("/api/v1/chats"));
+        listed[0].GetProperty("imageVersion").GetString().Should().Be(png.ToString("N"));
+
+        await StackFixture.DataAsync(await alice.Client.PutAsJsonAsync($"/api/v1/chats/{group}/image", new { fileId = (Guid?)null }));
+        (await carol.Client.GetAsync($"/api/v1/chats/{group}/image")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        var (dm, _, direct) = await DirectChatAsync();
+        var dmPng = await UploadAsync(dm.Client, direct, "a.png", pngBytes);
+        (await dm.Client.PutAsJsonAsync($"/api/v1/chats/{direct}/image", new { fileId = dmPng })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
     private sealed record Person(HttpClient Client, Guid Id);
 
     private async Task<(Person Alice, Person Bob, Guid Chat)> DirectChatAsync()

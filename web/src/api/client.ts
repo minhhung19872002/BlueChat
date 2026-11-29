@@ -104,6 +104,8 @@ export const api = {
     request<ChatMessage>("POST", `/api/v1/chats/${conversationId}/members`, { userIds, history, historyDays }),
   removeMember: (conversationId: string, userId: string) => request<ChatMessage>("DELETE", `/api/v1/chats/${conversationId}/members/${userId}`),
   leave: (conversationId: string) => request<ChatMessage>("POST", `/api/v1/chats/${conversationId}/leave`),
+  setConversationImage: (conversationId: string, fileId: string | null) =>
+    request<ChatMessage>("PUT", `/api/v1/chats/${conversationId}/image`, { fileId }),
   rename: (conversationId: string, title: string) => request<ChatMessage>("PUT", `/api/v1/chats/${conversationId}/title`, { title }),
   members: (conversationId: string) => request<ConversationMember[]>("GET", `/api/v1/chats/${conversationId}/members`),
   saveDraft: (conversationId: string, text: string, replyToMessageId: string | null, importance: number, html = "") =>

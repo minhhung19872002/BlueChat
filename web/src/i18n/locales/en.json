@@ -226,7 +226,8 @@
       "membersAdded": "{actor} added {people} to the chat.",
       "memberRemoved": "{actor} removed {people} from the chat.",
       "memberLeft": "{actor} left the chat.",
-      "renamed": "{actor} named the chat {title}."
+      "renamed": "{actor} named the chat {title}.",
+      "imageChanged": "{actor} changed the group image."
     },
     "left": "You are no longer in this chat. Earlier messages stay available.",
     "edited": "Edited",
@@ -378,6 +379,9 @@
     "renameFailed": "The chat could not be renamed.",
     "removeFailed": "This person could not be removed.",
     "addFailed": "These people could not be added.",
-    "leaveFailed": "You could not leave the chat."
+    "leaveFailed": "You could not leave the chat.",
+    "image": "Change group image",
+    "imageRemove": "Remove image",
+    "imageFailed": "The group image could not be changed."
   }
 }

@@ -226,7 +226,8 @@
       "membersAdded": "{actor} đã thêm {people} vào chat.",
       "memberRemoved": "{actor} đã xoá {people} khỏi chat.",
       "memberLeft": "{actor} đã rời chat.",
-      "renamed": "{actor} đã đặt tên chat là {title}."
+      "renamed": "{actor} đã đặt tên chat là {title}.",
+      "imageChanged": "{actor} đã đổi ảnh nhóm."
     },
     "left": "Bạn không còn ở trong chat này. Các tin nhắn trước đó vẫn xem được.",
     "edited": "Đã sửa",
@@ -378,6 +379,9 @@
     "renameFailed": "Không đổi được tên chat.",
     "removeFailed": "Không xoá được người này.",
     "addFailed": "Không thêm được những người này.",
-    "leaveFailed": "Không rời được chat."
+    "leaveFailed": "Không rời được chat.",
+    "image": "Đổi ảnh nhóm",
+    "imageRemove": "Bỏ ảnh",
+    "imageFailed": "Không đổi được ảnh nhóm."
   }
 }

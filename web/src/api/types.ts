@@ -59,6 +59,8 @@ export interface Conversation {
   /** Notifications muted until this time (year 9999 for no end); null when not muted. */
   mutedUntil: string | null;
   markedUnread: boolean;
+  /** Changes when the group chat image changes; null without an image. */
+  imageVersion: string | null;
 }
 
 /** Conversation types as numbered by the server. */
@@ -69,7 +71,7 @@ export const MessageKind = { Text: 0, System: 1 } as const;
 
 /** Payload of a system message; the client renders it in the reader's language. */
 export interface SystemEvent {
-  type: "members.added" | "member.removed" | "member.left" | "conversation.renamed";
+  type: "members.added" | "member.removed" | "member.left" | "conversation.renamed" | "conversation.imageChanged";
   actorId: string;
   userIds: string[];
   title: string | null;

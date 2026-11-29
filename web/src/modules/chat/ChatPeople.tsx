@@ -74,8 +74,10 @@ export function NewChatPanel({ search, onCreate, onClose }: {
 export interface MemberView { userId: string; displayName: string; self: boolean }
 
 /** Members of a group chat: add people with a history choice, remove someone, rename, leave. */
-export function MembersPanel({ title, members, search, onAdd, onRemove, onRename, onLeave, onClose }: {
+export function MembersPanel({ title, members, search, onAdd, onRemove, onRename, onLeave, onClose, onImage }: {
   title: string;
+  /** Sets the group chat image from a picture file (PNG, JPEG, GIF or WebP up to 4 MB); null removes it. */
+  onImage?: (file: File | null) => Promise<void>;
   members: MemberView[];
   search: (query: string) => Promise<Person[]>;
   onAdd: (people: Person[], history: "none" | "days" | "all", days: number | null) => Promise<void>;
@@ -102,6 +104,13 @@ export function MembersPanel({ title, members, search, onAdd, onRemove, onRename
         <input aria-label={t("people.groupName")} value={name} maxLength={200} onChange={(event) => setName(event.target.value)} />
         <button type="button" className="bc-chat-action" disabled={!name.trim() || name.trim() === title} onClick={() => void run(() => onRename(name.trim()), "people.renameFailed")}>{t("people.rename")}</button>
       </div>
+      {onImage && <div className="bc-people-row">
+        <label className="bc-chat-action">{t("people.image")}
+          <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" className="bc-visually-hidden"
+            onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (file) void run(() => onImage(file), "people.imageFailed"); }} />
+        </label>
+        <button type="button" className="bc-chat-action" onClick={() => void run(() => onImage(null), "people.imageFailed")}>{t("people.imageRemove")}</button>
+      </div>}
       <ul className="bc-people-members">
         {members.map((member) => <li key={member.userId}><span>{member.displayName}</span>
           {!member.self && <button type="button" className="bc-chat-action" onClick={() => void run(() => onRemove(member.userId), "people.removeFailed")}>{t("people.removeMember")}</button>}

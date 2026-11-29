@@ -64,6 +64,7 @@ export default function ChatPage() {
     unread: conversation.unreadCount > 0 || conversation.markedUnread,
     meeting: conversation.type === ConversationType.Meeting,
     group: conversation.type === ConversationType.Group,
+    imageVersion: conversation.imageVersion,
   })), [chats.data, self.data?.id, t]);
   const names = useMemo(() => new Map((members.data ?? []).map((member) => [member.userId, member.displayName])), [members.data]);
   const seenUpTo = receipts.data?.available ? receipts.data.seenUpTo ?? 0 : null;
@@ -276,6 +277,11 @@ export default function ChatPage() {
     onRemove={async (userId) => { await api.removeMember(selectedId, userId); await refreshMembers(); }}
     onRename={async (title) => { await api.rename(selectedId, title); await refreshMembers(); }}
     onLeave={async () => { await api.leave(selectedId); setShowMembers(false); await refreshMembers(); }}
+    onImage={async (file) => {
+      const fileId = file ? await uploadFile(selectedId, file) : null;
+      await api.setConversationImage(selectedId, fileId);
+      await refreshMembers();
+    }}
     onClose={() => setShowMembers(false)} /> : null;
 
   const sectionAction = useCallback(async (action: SectionAction) => {
@@ -389,6 +395,7 @@ function systemText(event: SystemEvent, person: (userId: string) => string, t: T
     case "member.removed": return t("chat.system.memberRemoved", values);
     case "member.left": return t("chat.system.memberLeft", values);
     case "conversation.renamed": return t("chat.system.renamed", values);
+    case "conversation.imageChanged": return t("chat.system.imageChanged", values);
   }
 }
 

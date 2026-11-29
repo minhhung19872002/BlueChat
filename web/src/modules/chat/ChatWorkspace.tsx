@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { useTranslation } from "react-i18next";
 import { ChatComposer, type ComposedMessage } from "./ChatComposer";
 import { ChatMessageItem, type MessageActions } from "./ChatMessageItem";
+import { ChatAvatar } from "./ChatAvatar";
 import type { MentionItem } from "./RichEditor";
 import "./ChatWorkspace.css";
 
@@ -11,6 +12,7 @@ export interface ConversationSummary {
   pinned?: boolean; muted?: boolean; unread?: boolean; meeting?: boolean;
   /** A group chat, which has a member list. */
   group?: boolean;
+  imageVersion?: string | null;
 }
 export type ListAction = "pin" | "unpin" | "hide" | "mute" | "unmute" | "markUnread";
 /** Changes to the user's own sections of the chat list. */
@@ -134,7 +136,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   const item = (conversation: ConversationSummary) => (
     <div className="bc-chat-conversation-row" key={conversation.id}>
       <button type="button" className={`bc-chat-conversation ${selectedId === conversation.id ? "is-selected" : ""} ${conversation.unread ? "is-unread" : ""}`} onClick={() => { onSelect?.(conversation.id); setMobileThread(true); }} aria-current={selectedId === conversation.id ? "true" : undefined}>
-        <span className="bc-chat-avatar"><MessageOutlined aria-hidden="true" /></span><span className="bc-chat-conversation-copy"><strong>{conversation.title}</strong>{conversation.subtitle && <span>{conversation.subtitle}</span>}</span>
+        <ChatAvatar conversationId={conversation.id} imageVersion={conversation.imageVersion} /><span className="bc-chat-conversation-copy"><strong>{conversation.title}</strong>{conversation.subtitle && <span>{conversation.subtitle}</span>}</span>
         {conversation.muted && <MutedOutlined className="bc-chat-muted" aria-label={t("chat.mutedMark")} />}
       </button>
       {onListAction && <>
@@ -240,7 +242,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
       </aside>
       <section className="bc-chat-thread" aria-label={selected?.title ?? t("shell.content")}>
         {selected ? <>
-          <header className="bc-chat-thread-header"><button type="button" className="bc-chat-back" aria-label={t("chat.back")} onClick={() => setMobileThread(false)}><ArrowLeftOutlined aria-hidden="true" /></button><span className="bc-chat-avatar"><MessageOutlined aria-hidden="true" /></span><div className="bc-chat-thread-title"><h2>{selected.title}</h2>{selected.subtitle && <p>{selected.subtitle}</p>}</div>
+          <header className="bc-chat-thread-header"><button type="button" className="bc-chat-back" aria-label={t("chat.back")} onClick={() => setMobileThread(false)}><ArrowLeftOutlined aria-hidden="true" /></button><ChatAvatar conversationId={selected.id} imageVersion={selected.imageVersion} /><div className="bc-chat-thread-title"><h2>{selected.title}</h2>{selected.subtitle && <p>{selected.subtitle}</p>}</div>
             {onShowFiles && <button type="button" className="bc-chat-more" aria-label={t("files.tab")} onClick={onShowFiles}><FolderOutlined aria-hidden="true" /></button>}
             {selected.group && onShowMembers && <button type="button" className="bc-chat-more" aria-label={t("people.members")} onClick={onShowMembers}><TeamOutlined aria-hidden="true" /></button>}
             {onSearchChange && <button type="button" className="bc-chat-more" aria-label={t("chat.searchInChat")} aria-pressed={Boolean(search)} onClick={() => onSearchChange(search ? null : "")}><SearchOutlined aria-hidden="true" /></button>}</header>

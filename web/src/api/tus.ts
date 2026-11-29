@@ -77,6 +77,14 @@ export async function fileObjectUrl(fileId: string): Promise<string> {
   return URL.createObjectURL(await response.blob());
 }
 
+/** The image of a group chat as an object URL. */
+export async function conversationImageUrl(conversationId: string): Promise<string> {
+  const token = await accessToken();
+  const response = await fetch(`${config().apiUrl}/api/v1/chats/${conversationId}/image`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!response.ok) throw new ApiError(response.status, `http_${response.status}`, response.statusText);
+  return URL.createObjectURL(await response.blob());
+}
+
 function b64(value: string): string {
   return btoa(String.fromCharCode(...new TextEncoder().encode(value)));
 }

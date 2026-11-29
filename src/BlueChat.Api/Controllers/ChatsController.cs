@@ -109,6 +109,20 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<MessageDto>> Leave(Guid conversationId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new LeaveConversation(conversationId), ct));
 
+    [HttpPut("{conversationId:guid}/image")]
+    public async Task<ApiResponse<MessageDto>> SetImage(Guid conversationId, ChatImageRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetConversationImage(conversationId, request.FileId), ct));
+
+    [HttpGet("{conversationId:guid}/image")]
+    public async Task<IActionResult> Image(Guid conversationId, CancellationToken ct)
+    {
+        var image = await mediator.Send(new GetConversationImage(conversationId), ct);
+        Response.RegisterForDisposeAsync(image);
+        Response.Headers.XContentTypeOptions = "nosniff";
+        Response.Headers.CacheControl = "private, max-age=86400";
+        return File(image.Content, image.ContentType.StartsWith("image/", StringComparison.Ordinal) ? image.ContentType : "application/octet-stream");
+    }
+
     [HttpPut("{conversationId:guid}/title")]
     public async Task<ApiResponse<MessageDto>> Rename(Guid conversationId, RenameChatRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new RenameConversation(conversationId, request.Title), ct));
@@ -251,6 +265,8 @@ public sealed record CreateGroupChatRequest(string Title, IReadOnlyList<Guid> Pa
 public sealed record AddChatMembersRequest(IReadOnlyList<Guid> UserIds, HistoryVisibility History, int? HistoryDays);
 
 public sealed record RenameChatRequest(string Title);
+
+public sealed record ChatImageRequest(Guid? FileId);
 
 public sealed record SendChatMessageRequest(
     Guid ClientMessageId,
