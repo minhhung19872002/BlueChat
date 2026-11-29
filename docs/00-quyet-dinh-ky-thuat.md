@@ -388,6 +388,9 @@ previewing in messages".
   `chat.bc_fold` (IMMUTABLE, bọc `unaccent` với từ điển chỉ định) có chỉ mục GIN trigram; ký tự `%`, `_` là chữ thường;
   chỉ tin chữ chưa xoá trong cửa sổ đọc của người hỏi. Web: Ctrl/Cmd+F mở ô tìm, chọn kết quả để nhảy tới và tô sáng.
 
+- **Giới hạn cửa sổ (2026-11-29)**: `maxPages = 10` (500 tin). Cuộn tiếp về một phía thì bỏ trang ở đầu kia; "Xem tin
+  mới hơn/cũ hơn" tải lại. Cuộn lùi bao xa thì bộ nhớ và DOM vẫn giữ tối đa 500 tin.
+
 ## D13. Tìm người, chat mới, quản lý thành viên trên web (Phase 2, 2026-11-29)
 
 - `GET /api/v1/people?q=` tìm người **đang hoạt động trong cùng tổ chức** theo tên hoặc e-mail, bỏ dấu/hoa thường

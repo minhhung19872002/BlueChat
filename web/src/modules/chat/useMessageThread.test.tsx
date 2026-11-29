@@ -3,7 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage, MessagePage } from "../../api/types";
-import { useMessageThread } from "./useMessageThread";
+import { MAX_PAGES, useMessageThread } from "./useMessageThread";
 
 const { api } = vi.hoisted(() => ({ api: { messages: vi.fn(), changes: vi.fn() } }));
 vi.mock("../../api/client", () => ({ api }));
@@ -117,5 +117,27 @@ describe("message thread", () => {
     api.changes.mockResolvedValue({ messages: [], hasMore: false, changeCursor: 30 });
     await act(() => result.current.catchUp());
     expect(api.changes).toHaveBeenLastCalledWith("b", 30);
+  });
+
+  it("keeps at most MAX_PAGES pages while scrolling far back, and can come forward again", async () => {
+    const newest = 50 * (MAX_PAGES + 3);
+    api.messages.mockImplementation((_id: string, param: { before?: number; after?: number }) => {
+      if (param.after !== undefined) return Promise.resolve(page(param.after + 1, Math.min(param.after + 50, newest), newest, true));
+      const before = Math.min(param.before!, newest + 1);
+      return Promise.resolve(page(Math.max(1, before - 50), before - 1, newest, before - 50 > 1));
+    });
+    const { result } = renderHook(() => useMessageThread("c", null), { wrapper });
+    await waitFor(() => expect(result.current.messages).toHaveLength(50));
+    for (let i = 0; i < MAX_PAGES + 2; i++) {
+      const oldest = result.current.messages[0]!.sequence;
+      act(() => result.current.loadOlder());
+      await waitFor(() => expect(result.current.messages[0]!.sequence).toBeLessThan(oldest));
+    }
+    expect(result.current.messages.length).toBeLessThanOrEqual(MAX_PAGES * 50);
+    expect(result.current.atNewest).toBe(false);
+    expect(result.current.hasNewer).toBe(true);
+    const newestShown = result.current.messages.at(-1)!.sequence;
+    act(() => result.current.loadNewer());
+    await waitFor(() => expect(result.current.messages.at(-1)!.sequence).toBeGreaterThan(newestShown));
   });
 });

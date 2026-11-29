@@ -7,6 +7,9 @@ import type { ChatMessage, MessagePage } from "../../api/types";
 export interface PageParam { before?: number; after?: number }
 
 const PAGE = 50;
+/** Pages kept in the window; going further in one direction drops pages at the other end, which paging fetches again. A
+ * long scroll back through history then keeps memory and the DOM at most MAX_PAGES × PAGE messages. */
+export const MAX_PAGES = 10;
 const LATEST = Number.MAX_SAFE_INTEGER;
 
 export const threadKey = (conversationId: string | null, anchor: number | null) =>
@@ -41,6 +44,7 @@ export function useMessageThread(conversationId: string | null, anchor: number |
       return last < newest.newestSequence ? { after: last } : undefined;
     },
     staleTime: Infinity,
+    maxPages: MAX_PAGES,
   });
 
   useEffect(() => { cursor.current = { conversationId, value: null }; }, [conversationId, anchor]);
