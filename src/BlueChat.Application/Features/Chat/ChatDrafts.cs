@@ -17,8 +17,11 @@ public sealed record DraftDto(Guid ConversationId, string Text, Guid? ReplyToMes
 public sealed record GetMyDrafts : IRequest<IReadOnlyList<DraftDto>>;
 
 /// <summary>Saves the draft; blank text removes it.</summary>
-public sealed record SaveDraft(Guid ConversationId, string Text, Guid? ReplyToMessageId, MessageImportance Importance, string? Html = null)
-    : IRequest<DraftDto?>;
+/// <summary>Saves the draft; blank text removes it. <c>Revision</c> grows with every keystroke batch of one client
+/// (milliseconds of its clock): a save older than what the server holds, such as one still in flight when the message
+/// was sent, is ignored.</summary>
+public sealed record SaveDraft(Guid ConversationId, string Text, Guid? ReplyToMessageId, MessageImportance Importance, string? Html = null,
+    long Revision = 0) : IRequest<DraftDto?>;
 
 public sealed class SaveDraftValidator : AbstractValidator<SaveDraft>
 {
@@ -43,7 +46,7 @@ public sealed class GetMyDraftsHandler(BlueChatDbContext db, ICurrentUser curren
             where draft.UserId == currentUser.UserId && member.UserId == currentUser.UserId && member.LeftAt == null
             orderby draft.UpdatedAt descending
             select draft).ToListAsync(ct);
-        return rows.Select(Drafts.ToDto).ToList();
+        return rows.Select(Drafts.ToDto).Where(draft => !string.IsNullOrWhiteSpace(draft.Text)).ToList();
     }
 }
 
@@ -62,26 +65,28 @@ public sealed class SaveDraftHandler(BlueChatDbContext db, ICurrentUser currentU
         }
 
         var draft = await db.Drafts.FirstOrDefaultAsync(item => item.UserId == currentUser.UserId && item.ConversationId == request.ConversationId, ct);
-        var blank = string.IsNullOrWhiteSpace(request.Text);
-        if (blank)
+        var current = draft is null ? null : JsonSerializer.Deserialize<Drafts.Body>(draft.Body, Drafts.Json);
+        if (current is not null && request.Revision > 0 && request.Revision <= current.Revision)
         {
-            if (draft is null)
+            // Stale: a newer save, or the send of this text, already happened.
+            return string.IsNullOrWhiteSpace(current.Text) ? null : Drafts.ToDto(draft!);
+        }
+
+        var blank = string.IsNullOrWhiteSpace(request.Text);
+        if (draft is null)
+        {
+            if (blank)
             {
                 return null;
             }
 
-            draft.DeletedAt = clock.GetUtcNow();
+            draft = new Draft { UserId = currentUser.UserId, ConversationId = request.ConversationId };
+            db.Drafts.Add(draft);
         }
-        else
-        {
-            if (draft is null)
-            {
-                draft = new Draft { UserId = currentUser.UserId, ConversationId = request.ConversationId };
-                db.Drafts.Add(draft);
-            }
 
-            draft.Body = JsonSerializer.Serialize(new Drafts.Body(request.Text, request.ReplyToMessageId, request.Importance, request.Html), Drafts.Json);
-        }
+        // A cleared draft stays as an empty row that remembers its revision, so late saves of older text are refused.
+        draft.Body = JsonSerializer.Serialize(new Drafts.Body(blank ? "" : request.Text, request.ReplyToMessageId, request.Importance,
+            blank ? null : request.Html, request.Revision), Drafts.Json);
 
         try
         {
@@ -104,16 +109,40 @@ internal static class Drafts
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public sealed record Body(string Text, Guid? ReplyToMessageId, MessageImportance Importance, string? Html = null);
+    public sealed record Body(string Text, Guid? ReplyToMessageId, MessageImportance Importance, string? Html = null, long Revision = 0);
 
     public static DraftDto ToDto(Draft draft)
     {
-        var body = JsonSerializer.Deserialize<Body>(draft.Body, Json)!;
+        var body = JsonSerializer.Deserialize<Body>(draft.Body, Json) ?? new Body("", null, MessageImportance.Normal);
         return new DraftDto(draft.ConversationId, body.Text, body.ReplyToMessageId, body.Importance, draft.UpdatedAt, body.Html);
     }
 
-    /// <summary>Sending a message ends the sender's draft in that chat.</summary>
-    public static Task ClearAsync(BlueChatDbContext db, Guid userId, Guid conversationId, DateTimeOffset now, CancellationToken ct) =>
-        db.Drafts.Where(draft => draft.UserId == userId && draft.ConversationId == conversationId)
-            .ExecuteUpdateAsync(update => update.SetProperty(draft => draft.DeletedAt, now).SetProperty(draft => draft.UpdatedAt, now), ct);
+    /// <summary>Sending a message ends the sender's draft in that chat. With the revision of the sent text, the emptied
+    /// draft remembers it, so a save of that text still in flight cannot bring the draft back.</summary>
+    public static async Task ClearAsync(BlueChatDbContext db, Guid userId, Guid conversationId, long revision, CancellationToken ct)
+    {
+        var draft = await db.Drafts.FirstOrDefaultAsync(item => item.UserId == userId && item.ConversationId == conversationId, ct);
+        if (draft is null && revision == 0)
+        {
+            return;
+        }
+
+        if (draft is null)
+        {
+            draft = new Draft { UserId = userId, ConversationId = conversationId };
+            db.Drafts.Add(draft);
+        }
+
+        var current = JsonSerializer.Deserialize<Body>(draft.Body, Json);
+        draft.Body = JsonSerializer.Serialize(new Body("", null, MessageImportance.Normal, null, Math.Max(revision, current?.Revision ?? 0)), Json);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException error) when (IdentityResolver.IsUniqueViolation(error))
+        {
+            // A save from another device created the row at the same moment; the message is sent either way.
+            db.ChangeTracker.Clear();
+        }
+    }
 }

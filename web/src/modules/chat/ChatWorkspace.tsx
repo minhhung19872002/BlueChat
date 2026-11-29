@@ -64,7 +64,7 @@ interface ChatWorkspaceProps extends MessageActions {
   /** Saved draft of the selected chat; the composer opens with it once drafts have loaded. */
   draft?: { html: string; importance: number } | null;
   draftsReady?: boolean;
-  onDraftChange?: (text: string, importance: number, html: string) => void;
+  onDraftChange?: (text: string, importance: number, html: string, revision: number) => void;
   /** People who can be mentioned with @ in the selected chat. */
   mentionItems?: MentionItem[];
   /** The user's scheduled messages in the selected chat. */

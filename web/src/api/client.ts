@@ -108,10 +108,10 @@ export const api = {
     request<ChatMessage>("PUT", `/api/v1/chats/${conversationId}/image`, { fileId }),
   rename: (conversationId: string, title: string) => request<ChatMessage>("PUT", `/api/v1/chats/${conversationId}/title`, { title }),
   members: (conversationId: string) => request<ConversationMember[]>("GET", `/api/v1/chats/${conversationId}/members`),
-  saveDraft: (conversationId: string, text: string, replyToMessageId: string | null, importance: number, html = "") =>
-    request<Draft | null>("PUT", `/api/v1/chats/${conversationId}/draft`, { text, replyToMessageId, importance, html: html || null }),
+  saveDraft: (conversationId: string, text: string, replyToMessageId: string | null, importance: number, html = "", revision = 0) =>
+    request<Draft | null>("PUT", `/api/v1/chats/${conversationId}/draft`, { text, replyToMessageId, importance, html: html || null, revision }),
   sendMessage: (conversationId: string, clientMessageId: string, text: string,
-    options: { replyToMessageId?: string; forward?: { conversationId: string; messageId: string }[]; importance?: number; html?: string; attachmentIds?: string[] } = {}) =>
+    options: { replyToMessageId?: string; forward?: { conversationId: string; messageId: string }[]; importance?: number; html?: string; attachmentIds?: string[]; draftRevision?: number } = {}) =>
     request<ChatMessage>("POST", `/api/v1/chats/${conversationId}/messages`, { clientMessageId, text, ...options }),
   receipts: (conversationId: string) => request<ReadReceipts>("GET", `/api/v1/chats/${conversationId}/receipts`),
   linkPreview: (conversationId: string, messageId: string) =>

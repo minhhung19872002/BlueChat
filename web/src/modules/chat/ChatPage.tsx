@@ -141,9 +141,9 @@ export default function ChatPage() {
   }, [searchQuery]);
   useEffect(() => setUrgentAlert((current) => current?.conversationId === selectedId ? null : current), [selectedId]);
   const draft = drafts.data?.find((item) => item.conversationId === selectedId) ?? null;
-  const saveDraft = useCallback((text: string, importance: number, html: string) => {
+  const saveDraft = useCallback((text: string, importance: number, html: string, revision: number) => {
     if (!selectedId) return;
-    void api.saveDraft(selectedId, text, replyingTo, importance, html).catch(() => undefined);
+    void api.saveDraft(selectedId, text, replyingTo, importance, html, revision).catch(() => undefined);
   }, [replyingTo, selectedId]);
 
   useEffect(() => {
@@ -193,7 +193,7 @@ export default function ChatPage() {
       .catch(() => undefined);
   }, [newestShown, queryClient, selectedId]);
 
-  const send = useCallback(async ({ text, html, importance, files }: { text: string; html: string; importance: number; files: File[] }) => {
+  const send = useCallback(async ({ text, html, importance, files, draftRevision }: { text: string; html: string; importance: number; files: File[]; draftRevision: number }) => {
     if (!selectedId) return;
     // Files go up first (resumable); the message then carries their ids. A failed upload keeps the draft for a retry.
     const attachmentIds: string[] = [];
@@ -210,7 +210,7 @@ export default function ChatPage() {
     }
     const sent = await api.sendMessage(selectedId, crypto.randomUUID(), text,
       { ...(replyingTo ? { replyToMessageId: replyingTo } : {}), ...(importance ? { importance } : {}), ...(html ? { html } : {}),
-        ...(attachmentIds.length ? { attachmentIds } : {}) });
+        ...(attachmentIds.length ? { attachmentIds } : {}), draftRevision });
     queryClient.setQueryData<Draft[]>(["chat", "drafts"], (current) => current?.filter((item) => item.conversationId !== selectedId));
     setReplyingTo(null);
     // Sending returns to the newest messages, where the sent one appears.
@@ -260,7 +260,7 @@ export default function ChatPage() {
     if (!selectedId) return;
     await api.schedule(selectedId, text, sendAt.toISOString(), importance, replyingTo, html);
     setReplyingTo(null);
-    await api.saveDraft(selectedId, "", null, 0).catch(() => undefined);
+    await api.saveDraft(selectedId, "", null, 0, "", Date.now()).catch(() => undefined);
     await queryClient.invalidateQueries({ queryKey: ["chat", selectedId, "scheduled"] });
   }, [queryClient, replyingTo, selectedId]);
   const cancelScheduled = useCallback(async (id: string) => {

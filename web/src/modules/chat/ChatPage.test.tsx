@@ -62,7 +62,7 @@ describe("chat page", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "composer.label" }), { target: { value: "A note" } });
     await waitFor(() => expect(api.notifyTyping).toHaveBeenCalledWith("self"));
     fireEvent.click(screen.getByRole("button", { name: "composer.send" }));
-    await waitFor(() => expect(api.sendMessage).toHaveBeenCalledWith("self", expect.any(String), "A note", { html: "A note" }));
+    await waitFor(() => expect(api.sendMessage).toHaveBeenCalledWith("self", expect.any(String), "A note", { html: "A note", draftRevision: expect.any(Number) }));
   });
 
   it("labels a chat that has a saved draft", async () => {

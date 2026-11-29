@@ -28,5 +28,4 @@ Mỗi lỗi: hiện tượng → nguyên nhân → sửa → phép thử đỏ t
 | BUG-022 | 2026-11-29 | Worker hẹn giờ | Một tin lỗi bất ngờ làm cả lô bị lùi mãi, chặn tin phía sau | Chỉ bắt `AppException` | Lỗi bất ngờ: dời tin đó 1 phút, xử lý tiếp tin khác (gửi lại không nhân đôi nhờ id cố định) | lập luận + mã |
 | BUG-023 | 2026-11-29 | Web khung soạn | Đổi chat trong 0,8 giây sau khi gõ thì mất phần nháp cuối | Huỷ hẹn giờ lưu khi rời thay vì lưu ngay | Lưu ngay khi rời | Vitest `saves a pending draft at once…` |
 | BUG-024 | 2026-11-29 | Web tus, CORS | Mất mạng đúng lúc hỏi `HEAD` thì dừng tải; API khác origin không tải được tệp | `HEAD` không được thử lại; CORS thiếu header tus | Bắt lỗi `HEAD` và thử lại; cho phép và lộ header tus, phương thức HEAD | Vitest `keeps retrying when the offset check…` |
-
-Còn mở từ vòng rà soát 2: một yêu cầu lưu nháp đang bay có thể tới máy chủ sau khi tin đã gửi, làm nháp cũ hiện lại "Nháp: …". Chưa sửa; cần số phiên bản nháp từ client.
+| BUG-025 | 2026-11-29 | Nháp | Yêu cầu lưu nháp đang bay tới máy chủ sau khi tin đã gửi làm nháp cũ hiện lại | Lưu nháp không có thứ tự; gửi tin xoá hẳn nháp | Client gắn `revision` tăng dần cho mỗi lần lưu và gửi kèm `draftRevision`; nháp đã gửi thành hàng rỗng nhớ phiên bản, bản lưu cũ hơn bị bỏ | `ReviewRegressionTests.A_draft_save_that_arrives_after…` |

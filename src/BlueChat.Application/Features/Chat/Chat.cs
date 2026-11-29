@@ -77,7 +77,8 @@ public sealed record SendMessage(
     Guid? ReplyToMessageId = null,
     IReadOnlyList<ForwardSource>? Forward = null,
     string? Html = null,
-    IReadOnlyList<Guid>? AttachmentIds = null) : IRequest<MessageDto>;
+    IReadOnlyList<Guid>? AttachmentIds = null,
+    long DraftRevision = 0) : IRequest<MessageDto>;
 
 public sealed record MarkConversationRead(Guid ConversationId, long Sequence) : IRequest<long>;
 
@@ -386,14 +387,14 @@ public sealed class GetMessagesHandler(BlueChatDbContext db, ICurrentUser curren
             .Select(conversation => conversation.NextChangeSequence - 1).SingleAsync(ct);
 }
 
-public sealed class SendMessageHandler(IMessageStore store, BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock)
+public sealed class SendMessageHandler(IMessageStore store, BlueChatDbContext db, ICurrentUser currentUser)
     : IRequestHandler<SendMessage, MessageDto>
 {
     public async Task<MessageDto> Handle(SendMessage request, CancellationToken ct)
     {
         var stored = await store.StoreAsync(new StoreMessageRequest(request.ConversationId, request.ClientMessageId, request.Text,
             request.Importance, request.ReplyToMessageId, request.Forward, request.Html, request.AttachmentIds), ct);
-        await Drafts.ClearAsync(db, currentUser.UserId, request.ConversationId, clock.GetUtcNow(), ct);
+        await Drafts.ClearAsync(db, currentUser.UserId, request.ConversationId, request.DraftRevision, ct);
         return ToDto(stored);
     }
 

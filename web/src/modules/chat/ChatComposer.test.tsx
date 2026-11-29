@@ -18,7 +18,7 @@ describe("chat composer", () => {
     fireEvent.click(screen.getByRole("button", { name: "composer.send" }));
     await waitFor(() => expect(input.value).toBe(""));
     expect(send).toHaveBeenCalledTimes(2);
-    expect(send).toHaveBeenLastCalledWith({ text: "hello", html: "hello", files: [], importance: 0 });
+    expect(send).toHaveBeenLastCalledWith({ text: "hello", html: "hello", files: [], importance: 0, draftRevision: expect.any(Number) });
   });
 
   it("passes attached files to the caller and avoids duplicate sends while pending", async () => {
@@ -31,7 +31,7 @@ describe("chat composer", () => {
     fireEvent.click(button);
     fireEvent.submit(screen.getByRole("form"));
     expect(send).toHaveBeenCalledTimes(1);
-    expect(send).toHaveBeenCalledWith({ text: "", html: "", files: [file], importance: 0 });
+    expect(send).toHaveBeenCalledWith({ text: "", html: "", files: [file], importance: 0, draftRevision: expect.any(Number) });
     expect(button.disabled).toBe(true);
     finish();
     await waitFor(() => expect(screen.queryByText("notes.txt")).toBeNull());
@@ -59,10 +59,10 @@ describe("chat composer", () => {
       expect(onDraftChange).not.toHaveBeenCalled();
       vi.advanceTimersByTime(1_000);
       expect(onDraftChange).toHaveBeenCalledOnce();
-      expect(onDraftChange).toHaveBeenCalledWith("draft text, more", 2, "draft text, more");
+      expect(onDraftChange).toHaveBeenCalledWith("draft text, more", 2, "draft text, more", expect.any(Number));
 
       fireEvent.click(screen.getByRole("button", { name: "composer.send" }));
-      await vi.waitFor(() => expect(send).toHaveBeenCalledWith({ text: "draft text, more", html: "draft text, more", files: [], importance: 2 }));
+      await vi.waitFor(() => expect(send).toHaveBeenCalledWith({ text: "draft text, more", html: "draft text, more", files: [], importance: 2, draftRevision: expect.any(Number) }));
     } finally {
       vi.useRealTimers();
     }
@@ -84,7 +84,7 @@ describe("chat composer", () => {
     fireEvent.change(when, { target: { value: local } });
     fireEvent.click(screen.getByRole("button", { name: "composer.schedule" }));
     await waitFor(() => expect(onSchedule).toHaveBeenCalledOnce());
-    expect(onSchedule.mock.calls[0]![0]).toEqual({ text: "tomorrow", html: "tomorrow", files: [], importance: 0 });
+    expect(onSchedule.mock.calls[0]![0]).toEqual({ text: "tomorrow", html: "tomorrow", files: [], importance: 0, draftRevision: expect.any(Number) });
     expect(send).not.toHaveBeenCalled();
   });
 
@@ -105,6 +105,6 @@ describe("chat composer", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "composer.label" }), { target: { value: "unsaved" } });
     expect(onDraftChange).not.toHaveBeenCalled();
     unmount();
-    expect(onDraftChange).toHaveBeenCalledWith("unsaved", 0, "unsaved");
+    expect(onDraftChange).toHaveBeenCalledWith("unsaved", 0, "unsaved", expect.any(Number));
   });
 });
