@@ -14,6 +14,8 @@ import { useTranslation } from "react-i18next";
 import "./RichEditor.css";
 
 const lowlight = createLowlight(common);
+/** The languages highlighting knows; the server keeps the class only when it is a plain language name. */
+const CODE_LANGUAGES = lowlight.listLanguages().sort();
 
 export interface MentionItem { id: string; label: string }
 
@@ -134,6 +136,12 @@ function Toolbar({ editor, t }: { editor: Editor; t: (key: string) => string }) 
       {button("orderedList", <OrderedListOutlined />, editor.isActive("orderedList"), () => chain().toggleOrderedList().run())}
       {button("quote", <span aria-hidden="true">❝</span>, editor.isActive("blockquote"), () => chain().toggleBlockquote().run())}
       {button("codeBlock", <CodeOutlined />, editor.isActive("codeBlock"), () => chain().toggleCodeBlock().run())}
+      {editor.isActive("codeBlock") && <select className="bc-rich-select" aria-label={t("composer.format.codeLanguage")}
+        value={(editor.getAttributes("codeBlock").language as string | null) ?? ""}
+        onChange={(event) => chain().updateAttributes("codeBlock", { language: event.target.value || null }).run()}>
+        <option value="">{t("composer.format.codeAuto")}</option>
+        {CODE_LANGUAGES.map((language) => <option key={language} value={language}>{language}</option>)}
+      </select>}
       {button("table", <TableOutlined />, editor.isActive("table"), () => chain().insertTable({ rows: 2, cols: 2, withHeaderRow: true }).run())}
       {button("link", <LinkOutlined />, editor.isActive("link"), () => {
         const previous = editor.getAttributes("link").href as string | undefined;

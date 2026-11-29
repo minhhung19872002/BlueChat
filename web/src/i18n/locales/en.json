@@ -361,7 +361,9 @@
       "codeBlock": "Code block",
       "table": "Insert table",
       "link": "Link",
-      "linkPrompt": "Link address (https:// or mailto:)"
+      "linkPrompt": "Link address (https:// or mailto:)",
+      "codeLanguage": "Code language",
+      "codeAuto": "Detect language"
     }
   },
   "languageName": {

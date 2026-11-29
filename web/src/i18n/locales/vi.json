@@ -361,7 +361,9 @@
       "codeBlock": "Khối mã",
       "table": "Chèn bảng",
       "link": "Liên kết",
-      "linkPrompt": "Địa chỉ liên kết (https:// hoặc mailto:)"
+      "linkPrompt": "Địa chỉ liên kết (https:// hoặc mailto:)",
+      "codeLanguage": "Ngôn ngữ của mã",
+      "codeAuto": "Tự nhận ngôn ngữ"
     }
   },
   "languageName": {

@@ -24,9 +24,13 @@ test("the format bar applies a code block that is shown with syntax colours", as
   const editor = page.getByRole("textbox", { name: "Soạn tin nhắn" });
   await editor.click();
   await page.getByRole("button", { name: "Khối mã" }).click();
-  await editor.pressSequentially("const x = 1;");
+  await page.getByRole("combobox", { name: "Ngôn ngữ của mã" }).selectOption("python");
+  // The picker hands focus back to the editor, caret still in the code block.
+  await editor.pressSequentially("def x(): return 1");
   await page.keyboard.press("Control+Enter");
-  await expect(page.locator(".bc-chat-message.is-own .bc-message-body pre code").last()).toContainText("const x = 1;");
+  const code = page.locator(".bc-chat-message.is-own .bc-message-body pre code").last();
+  await expect(code).toContainText("def x(): return 1");
+  await expect(code).toHaveClass(/language-python/);
 });
 
 test("a file dropped into the editor becomes an attachment, not text", async ({ page }) => {
