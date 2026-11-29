@@ -40,6 +40,7 @@ container `tools`; gỡ bằng `tc qdisc del dev eth0 root`.
 | P1-01 | Vitest giao diện | Chuỗi dịch, token, ngày giờ, workspace và cơ chế auth an toàn đều qua kiểm | 76/76 | ✅ |
 | P1-02 | Playwright mở web khi `blueIdAuthority` rỗng | Hiện hướng dẫn cấu hình; không có nút hoặc đường đăng nhập tạm | `e2e/not-configured.spec.ts` Chromium | ✅ |
 | P1-03 | Compose cô lập có issuer kiểm thử | PostgreSQL, Valkey, Garage, issuer, API, Gateway, web, Caddy healthy | `docker compose ... up --wait` | ✅ |
+| P1-05 | Stack cô lập sau khi API bắt buộc S3 (2026-11-29, cổng 59xxx vì 58xxx đang bận) | postgres, valkey, garage, test issuer, web, API, Gateway healthy; mọi migration (gồm `chat.bc_fold`/`unaccent`) chạy trên image thật; `s3-init.sh` tạo bucket | `docker compose -p bluechat-verify … up --wait` | ✅ (Caddy không lên vì cổng máy bận, không liên quan) |
 | P1-04 | Proxy Caddy | `/config.json` và `/health/ready` trả 200; `POST /hubs/events/negotiate` không token trả 401 | kiểm thủ công qua Caddy, 2026-11-28 | ✅ |
 
 Luồng đăng nhập OIDC end-to-end với BlueID thật không thuộc các kịch bản trên và chỉ được thêm khi có hợp đồng Z1.

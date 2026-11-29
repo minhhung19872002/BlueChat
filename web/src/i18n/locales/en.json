@@ -306,7 +306,8 @@
       "new": "New section",
       "namePrompt": "Section name",
       "deleteConfirm": "Delete this section? Its chats go back to the chat list."
-    }
+    },
+    "draftLabel": "Draft: {text}"
   },
   "composer": {
     "label": "Compose message",

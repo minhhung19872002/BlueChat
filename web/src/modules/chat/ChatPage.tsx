@@ -55,10 +55,14 @@ export default function ChatPage() {
     enabled: selectedId !== null && searchTerm.trim().length >= 2,
   });
 
+  const draftOf = useMemo(() => new Map((drafts.data ?? []).filter((draft) => draft.text.trim())
+    .map((draft) => [draft.conversationId, draft.text.trim().slice(0, 60)])), [drafts.data]);
   const conversations = useMemo<ConversationSummary[]>(() => (chats.data ?? []).map((conversation) => ({
     id: conversation.id,
     title: conversation.id === self.data?.id ? t("chat.self") : conversation.title ?? t("chat.conversation"),
-    subtitle: conversation.unreadCount > 0 ? t("chat.unread", { count: conversation.unreadCount }) : undefined,
+    // A chat with unsent text says so, like an e-mail draft; otherwise the unread count.
+    subtitle: draftOf.get(conversation.id) ? t("chat.draftLabel", { text: draftOf.get(conversation.id) })
+      : conversation.unreadCount > 0 ? t("chat.unread", { count: conversation.unreadCount }) : undefined,
     readOnlyNotice: conversation.hasLeft ? t("chat.left") : undefined,
     pinned: conversation.pinnedOrder !== null,
     muted: conversation.mutedUntil !== null && new Date(conversation.mutedUntil) > new Date(),
@@ -66,7 +70,7 @@ export default function ChatPage() {
     meeting: conversation.type === ConversationType.Meeting,
     group: conversation.type === ConversationType.Group,
     imageVersion: conversation.imageVersion,
-  })), [chats.data, self.data?.id, t]);
+  })), [chats.data, draftOf, self.data?.id, t]);
   const names = useMemo(() => new Map((members.data ?? []).map((member) => [member.userId, member.displayName])), [members.data]);
   const seenUpTo = receipts.data?.available ? receipts.data.seenUpTo ?? 0 : null;
   // Previews load lazily per message that contains a web link; the server caches pages for a day.

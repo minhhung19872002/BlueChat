@@ -306,7 +306,8 @@
       "new": "Mục mới",
       "namePrompt": "Tên mục",
       "deleteConfirm": "Xoá mục này? Các chat trong mục trở về danh sách chat."
-    }
+    },
+    "draftLabel": "Nháp: {text}"
   },
   "composer": {
     "label": "Soạn tin nhắn",

@@ -64,4 +64,16 @@ describe("chat page", () => {
     fireEvent.click(screen.getByRole("button", { name: "composer.send" }));
     await waitFor(() => expect(api.sendMessage).toHaveBeenCalledWith("self", expect.any(String), "A note", { html: "A note" }));
   });
+
+  it("labels a chat that has a saved draft", async () => {
+    api.selfConversation.mockResolvedValue({ id: "self", title: null });
+    api.conversations.mockResolvedValue([{ id: "self", type: 2, title: null, unreadCount: 3, lastReadSequence: 0, hasLeft: false,
+      pinnedOrder: null, hidden: false, mutedUntil: null, markedUnread: false, imageVersion: null }]);
+    api.drafts.mockResolvedValue([{ conversationId: "self", text: "half written", replyToMessageId: null, importance: 0, updatedAt: "", html: null }]);
+    api.messages.mockResolvedValue({ messages: [], hasMore: false, lastSequence: 0, changeCursor: 0, newestSequence: 0 });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={queryClient}><ChatPage /></QueryClientProvider>);
+    expect(await screen.findByText("chat.draftLabel")).toBeTruthy();
+    expect(screen.queryByText("chat.unread")).toBeNull();
+  });
 });

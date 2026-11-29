@@ -1,6 +1,8 @@
 #!/bin/sh
 # Initialise a single-node Garage S3: layout, access key, buckets (spec §0.1). Idempotent: safe to run again.
 #   scripts/s3-init.sh [compose-file] [env-file]   (defaults: deploy/docker-compose.yml, deploy/.env)
+# The compose project is the file's "name:" (bluechat). For another stack, e.g. an isolated verification run, set
+# COMPOSE_PROJECT_NAME first, or this initialises the default stack instead.
 set -eu
 
 BUCKETS="bc-files bc-recordings bc-exports bc-backups"
