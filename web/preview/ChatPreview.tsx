@@ -49,6 +49,14 @@ export function ChatPreview({ messages, onMessage }: { messages: ChatMessageView
     onPin={setPinnedId}
     onUnpin={() => setPinnedId(null)}
     onListAction={listAction}
+    onMovePinned={(id, direction) => setConversations((current) => {
+      const pins = current.filter((conversation) => conversation.pinned).map((conversation) => conversation.id);
+      const at = pins.indexOf(id);
+      const to = at + direction;
+      if (at < 0 || to < 0 || to >= pins.length) return current;
+      [pins[at], pins[to]] = [pins[to]!, pins[at]!];
+      return [...pins.map((pin) => current.find((conversation) => conversation.id === pin)!), ...current.filter((conversation) => !conversation.pinned)];
+    })}
     onReorderPinned={(ids) => setConversations((current) => [
       ...ids.map((id) => current.find((conversation) => conversation.id === id)!),
       ...current.filter((conversation) => !ids.includes(conversation.id)),

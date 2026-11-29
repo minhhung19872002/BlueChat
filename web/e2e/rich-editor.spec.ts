@@ -46,7 +46,9 @@ test("a file dropped into the editor becomes an attachment, not text", async ({ 
   await expect(editor).not.toContainText("screenshot.png");
 });
 
-test("a pinned chat dragged onto another takes its place", async ({ page }) => {
+test("a pinned chat dragged onto another takes its place", async ({ page }, testInfo) => {
+  // Drag and drop needs a mouse; on a phone the chat menu's Move up / Move down does the same (next test).
+  test.skip(testInfo.project.name === "mobile", "no HTML drag and drop on touch screens");
   await page.goto("/preview.html");
   const titles = page.locator(".bc-chat-conversation-row strong");
   await expect(titles.nth(0)).toHaveText("Ghi chú cá nhân");
@@ -54,4 +56,30 @@ test("a pinned chat dragged onto another takes its place", async ({ page }) => {
   await page.locator(".bc-chat-conversation-row", { hasText: "Nhóm ra mắt" }).dragTo(page.locator(".bc-chat-conversation-row", { hasText: "Ghi chú cá nhân" }));
   await expect(titles.nth(0)).toHaveText("Nhóm ra mắt");
   await expect(titles.nth(1)).toHaveText("Ghi chú cá nhân");
+});
+
+test("on a narrow screen a pinned chat moves up from its menu", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "the narrow layout only");
+  await page.goto("/preview.html");
+  await page.getByRole("button", { name: "Trở lại danh sách trò chuyện" }).click();
+  const titles = page.locator(".bc-chat-conversation-row strong");
+  await expect(titles.nth(1)).toHaveText("Nhóm ra mắt");
+  await page.getByRole("button", { name: "Tuỳ chọn khác cho Nhóm ra mắt" }).click();
+  await page.getByRole("menuitem", { name: "Đưa lên" }).click();
+  await expect(titles.nth(0)).toHaveText("Nhóm ra mắt");
+});
+
+test("the chat list works from the keyboard alone", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "keyboard use is checked on the desktop layouts");
+  await page.goto("/preview.html");
+  const target = page.getByRole("button", { name: "Tuỳ chọn khác cho Nhóm ra mắt" });
+  // Tab through the page until the chat's options button has focus, as a keyboard user would.
+  for (let step = 0; step < 60 && !(await target.evaluate((element) => element === document.activeElement)); step++) await page.keyboard.press("Tab");
+  await expect(target).toBeFocused();
+  await page.keyboard.press("Enter");
+  const moveUp = page.getByRole("menuitem", { name: "Đưa lên" });
+  for (let step = 0; step < 10 && !(await moveUp.evaluate((element) => element === document.activeElement)); step++) await page.keyboard.press("Tab");
+  await expect(moveUp).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".bc-chat-conversation-row strong").nth(0)).toHaveText("Nhóm ra mắt");
 });
