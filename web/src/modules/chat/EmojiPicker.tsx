@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ApiError } from "../../api/errors";
+import { addCustomEmoji, deleteCustomEmoji, useCustomEmojis } from "../../api/customEmojis";
+import { EmojiGlyph } from "./EmojiGlyph";
 
 /** [emoji, English name, Vietnamese "name · keywords" (CLDR), five one-tone forms from light to dark when it has them]. */
 type EmojiEntry = [string, string, string, string[]?];
@@ -24,7 +27,9 @@ function loadCatalog(): Promise<EmojiGroup[]> {
 const MAX_RESULTS = 120;
 
 /** Every emoji, by group or by searching the English Unicode names; Escape closes. */
-export function EmojiPicker({ onPick, onClose, label }: { onPick: (emoji: string) => void; onClose: () => void; label: string }) {
+export function EmojiPicker({ onPick, onClose, label, custom = false }: { onPick: (emoji: string) => void; onClose: () => void; label: string;
+  /** Offer the organisation's own emojis too (reactions, T-062): they are picked as their key, "custom:<id>". */
+  custom?: boolean }) {
   const { t, i18n } = useTranslation();
   const vietnamese = i18n.language?.startsWith("vi") ?? false;
   const [groups, setGroups] = useState<EmojiGroup[] | null>(null);
@@ -33,6 +38,13 @@ export function EmojiPicker({ onPick, onClose, label }: { onPick: (emoji: string
   // Remembered while the page is open, like the last group a person used.
   const [tone, setTone] = useState(chosenTone);
   const search = useRef<HTMLInputElement>(null);
+  const library = useCustomEmojis(custom);
+  const showCustom = custom && library?.enabled === true && (library.emojis.length > 0 || library.canUpload);
+  const customShown = useMemo(() => {
+    if (!library) return [];
+    const q = fold(query.trim());
+    return library.emojis.filter((item) => !q || item.name.includes(q));
+  }, [library, query]);
   useEffect(() => {
     let live = true;
     void loadCatalog().then((loaded) => { if (live) setGroups(loaded); });
@@ -58,8 +70,14 @@ export function EmojiPicker({ onPick, onClose, label }: { onPick: (emoji: string
       {!query && groups && <div className="bc-emoji-groups" role="group" aria-label={t("emoji.groups")}>
         {groups.map((item) => <button key={item.group} type="button" aria-pressed={group === item.group} onClick={() => setGroup(item.group)}>
           {t(`emoji.group.${item.group}`)}</button>)}
+        {showCustom && <button type="button" aria-pressed={group === "custom"} onClick={() => setGroup("custom")}>{t("emoji.group.custom")}</button>}
       </div>}
-      {!groups ? <p className="bc-chat-status">{t("app.loading")}</p>
+      {showCustom && (group === "custom" || query.trim()) && customShown.length > 0 && <div className="bc-emoji-grid" aria-label={t("emoji.group.custom")}>
+        {customShown.map((item) => <button key={item.id} type="button" aria-label={`:${item.name}:`} title={`:${item.name}:`} onClick={() => onPick(item.key)}>
+          <EmojiGlyph value={item.key} /></button>)}
+      </div>}
+      {showCustom && group === "custom" && !query.trim() && library && <CustomEmojiTools library={library.emojis} canUpload={library.canUpload} />}
+      {group === "custom" && !query.trim() ? null : !groups ? <p className="bc-chat-status">{t("app.loading")}</p>
         : shown.length === 0 ? <p className="bc-chat-status">{t("emoji.none")}</p>
         : <div className="bc-emoji-grid">
           {shown.map(([emoji, name, vi, tones]) => {
@@ -70,4 +88,32 @@ export function EmojiPicker({ onPick, onClose, label }: { onPick: (emoji: string
         </div>}
     </div>
   );
+}
+
+/** Adding an emoji (name and image) and, for those allowed, deleting one. */
+function CustomEmojiTools({ library, canUpload }: { library: { id: string; name: string; canDelete: boolean }[]; canUpload: boolean }) {
+  const { t } = useTranslation();
+  const [name, setName] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try { await action(); } catch (failure) { setError(failure instanceof ApiError ? failure.title : t("people.failed")); } finally { setBusy(false); }
+  };
+  const deletable = library.filter((item) => item.canDelete);
+  return <div className="bc-emoji-custom-tools">
+    {canUpload && <form onSubmit={(event) => { event.preventDefault(); if (file) void run(async () => { await addCustomEmoji(name.trim(), file); setName(""); setFile(null); }); }}>
+      <input aria-label={t("emoji.customName")} placeholder={t("emoji.customName")} value={name} maxLength={32}
+        onChange={(event) => setName(event.target.value.toLowerCase())} />
+      <input type="file" aria-label={t("emoji.customImage")} accept="image/png,image/gif,image/jpeg,image/webp" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+      <button type="submit" className="bc-people-primary" disabled={busy || !file || name.trim().length < 2}>{t("emoji.customAdd")}</button>
+      <small>{t("emoji.customHint")}</small>
+    </form>}
+    {deletable.length > 0 && <ul className="bc-emoji-custom-list">{deletable.map((item) => <li key={item.id}>:{item.name}:
+      <button type="button" className="bc-chat-action" disabled={busy} aria-label={t("emoji.customDelete", { name: item.name })}
+        onClick={() => void run(() => deleteCustomEmoji(item.id))}>{t("teams.remove")}</button></li>)}</ul>}
+    {error && <p className="bc-composer-error" role="alert">{error}</p>}
+  </div>;
 }

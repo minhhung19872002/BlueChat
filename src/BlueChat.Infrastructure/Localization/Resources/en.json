@@ -158,5 +158,10 @@
   "template.onboarding.channel3": "Training",
   "template.onboarding.channel3.description": "Courses and materials.",
   "template.onboarding.channel4": "Questions",
-  "template.onboarding.channel4.description": "Ask anything."
+  "template.onboarding.channel4.description": "Ask anything.",
+  "error.custom_emoji_name_invalid": "Use 2 to 32 lower-case letters, digits, _ or - for the emoji name.",
+  "error.custom_emoji_name_taken": "Your organisation already has an emoji with this name.",
+  "error.custom_emoji_image_invalid": "Choose a PNG, GIF, JPEG or WebP image of at most 256 KB.",
+  "error.custom_emojis_full": "Your organisation has 5,000 custom emojis, the most it can have.",
+  "error.custom_emoji_not_found": "This emoji no longer exists."
 }

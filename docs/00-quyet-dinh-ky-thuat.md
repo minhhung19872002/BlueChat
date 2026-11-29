@@ -659,3 +659,22 @@ Nguồn: learn.microsoft.com/en-us/microsoftteams/shared-channels (cập nhật 
   Nhắc nhóm không được phép thì máy chủ để lại thành chữ thường; nhắc nhóm luôn hiện tên nhóm, kênh hoặc nhãn hiện tại.
 - Thông báo cho người được nhắc thuộc Phase 4 (Hoạt động). Ở đây chỉ lưu nhắc tên (`kind` team/channel/tag kèm `targetId`).
 - Đăng chéo vẫn chỉ gửi chữ (mỗi kênh có người đọc riêng, nên nhắc tên không chuyển qua được).
+
+## D23. Emoji riêng của tổ chức (T-062)
+
+- Nguồn: Microsoft Learn "Custom emojis in Microsoft Teams" (cập nhật 2026-10-07, đọc 2026-11-30). Mọi người trong tenant
+  đều thấy; tối đa 5 000 emoji mỗi tenant; mặc định ai cũng tải lên được, còn chỉ quản trị viên được xoá; tenant có công tắc
+  "use custom emojis"; chính sách nhắn tin có "Upload custom emojis" và "Delete custom emojis".
+- Ánh xạ: công tắc tenant là `allowCustomEmojis` của chính sách nhắn tin Global. Chính sách BlueChat tính theo từng người,
+  nên công tắc này cũng chặn được theo người. Tải lên là `allowUploadCustomEmojis` (mặc định bật). Xoá là
+  `allowDeleteCustomEmojis` (mặc định tắt), hoặc quyền quản trị `chat.admin.emojis.delete` có sẵn trong TenantAdmin. Mỗi
+  lần xoá ghi nhật ký kiểm tra.
+- Microsoft không nêu luật ảnh hay luật tên, nên BlueChat tự đặt: PNG, GIF, JPEG hoặc WebP, nhận diện theo byte đầu của tệp
+  chứ không tin loại tệp client gửi; tối đa 256 KB; tên 2–32 ký tự gồm a-z, 0-9, `_`, `-`, không trùng trong tenant; hiện
+  là `:tên:`. Ảnh lưu trong kho đối tượng của BlueChat và chỉ phục vụ cho người cùng tenant.
+- Dùng trong cảm xúc (chat và kênh) với khoá `custom:<id>`. Emoji đã xoá thì mất khỏi bảng chọn và không thả mới được,
+  nhưng cảm xúc cũ vẫn hiện ảnh và vẫn gỡ được (Microsoft chỉ nói xoá "may take up to 24 hours to reflect").
+- Sửa luôn: cảm xúc trong kênh trước đây nhận mọi chuỗi; giờ cả chat lẫn kênh dùng chung một luật (một emoji Unicode, hoặc
+  một emoji riêng còn tồn tại).
+- Chưa có: chèn emoji riêng vào nội dung tin (cần sanitizer nhận ảnh nội tuyến), sticker hoặc meme, và giao diện quản trị
+  công tắc (Phase 11).

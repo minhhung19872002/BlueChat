@@ -597,7 +597,8 @@
       "activities": "Activities",
       "objects": "Objects",
       "symbols": "Symbols",
-      "flags": "Flags"
+      "flags": "Flags",
+      "custom": "Your organisation"
     },
     "tone": "Skin tone",
     "tones": {
@@ -607,7 +608,13 @@
       "3": "Medium skin tone",
       "4": "Medium-dark skin tone",
       "5": "Dark skin tone"
-    }
+    },
+    "customOne": "custom emoji",
+    "customName": "Name (a-z, 0-9, _ or -)",
+    "customImage": "Image",
+    "customAdd": "Add emoji",
+    "customHint": "PNG, GIF, JPEG or WebP, up to 256 KB. Everyone in your organisation can use it.",
+    "customDelete": "Delete :{name}:"
   },
   "posts": {
     "start": "Start a post",

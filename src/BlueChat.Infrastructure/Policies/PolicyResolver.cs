@@ -23,6 +23,15 @@ public sealed record MessagingPolicySettings
     /// <summary>Senders may delete and restore their messages; same source as <see cref="AllowEditSentMessages"/>.</summary>
     public bool AllowDeleteSentMessages { get; init; } = true;
 
+    /// <summary>Custom emojis (T-062), Microsoft Learn teams-custom-emojis (updated 2026-10-07, read 2026-11-30): the tenant
+    /// switch "use custom emojis" (on by default) is the Global policy's value here; "Upload custom emojis" is "enabled for all
+    /// users by default"; "Delete custom emojis" for admins only, who also hold the admin permission.</summary>
+    public bool AllowCustomEmojis { get; init; } = true;
+
+    public bool AllowUploadCustomEmojis { get; init; } = true;
+
+    public bool AllowDeleteCustomEmojis { get; init; }
+
     /// <summary>Microsoft Learn, messaging policies (learn.microsoft.com/microsoftteams/messaging-policies-in-teams,
     /// read 2026-11-29): "User controlled" (default on in the app, users may turn it off), "Turned on for everyone",
     /// "Turned off for everyone".</summary>

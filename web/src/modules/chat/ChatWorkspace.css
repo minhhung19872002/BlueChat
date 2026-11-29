@@ -147,3 +147,9 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 .bc-attachment-pdf { display: grid; gap: 0.35rem; justify-items: start; }
 .bc-attachment-pdf-frame { inline-size: min(36rem, 100%); block-size: 28rem; border: 1px solid var(--bc-border); border-radius: 0.4rem; background: var(--bc-bg); }
 .bc-forward-bar input { flex: 1 1 12rem; min-inline-size: 0; }
+
+.bc-custom-emoji { display: inline-block; inline-size: 1.25em; block-size: 1.25em; object-fit: contain; vertical-align: -0.25em; }
+.bc-emoji-custom-tools { display: grid; gap: 0.5rem; padding-block-start: 0.5rem; border-block-start: 1px solid var(--bc-border); }
+.bc-emoji-custom-tools form { display: grid; gap: 0.375rem; }
+.bc-emoji-custom-list { display: grid; gap: 0.25rem; margin: 0; padding: 0; list-style: none; }
+.bc-emoji-custom-list li { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }

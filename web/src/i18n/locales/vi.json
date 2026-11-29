@@ -597,7 +597,8 @@
       "activities": "Hoạt động",
       "objects": "Đồ vật",
       "symbols": "Ký hiệu",
-      "flags": "Cờ"
+      "flags": "Cờ",
+      "custom": "Của tổ chức"
     },
     "tone": "Màu da",
     "tones": {
@@ -607,7 +608,13 @@
       "3": "Da trung bình",
       "4": "Da ngăm vừa",
       "5": "Da ngăm"
-    }
+    },
+    "customOne": "emoji riêng",
+    "customName": "Tên (a-z, 0-9, _ hoặc -)",
+    "customImage": "Ảnh",
+    "customAdd": "Thêm emoji",
+    "customHint": "PNG, GIF, JPEG hoặc WebP, tối đa 256 KB. Mọi người trong tổ chức đều dùng được.",
+    "customDelete": "Xoá :{name}:"
   },
   "posts": {
     "start": "Bắt đầu bài đăng",

@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PreviewImage } from "./PreviewImage";
 import { EmojiPicker } from "./EmojiPicker";
+import { EmojiGlyph } from "./EmojiGlyph";
 import type { ChatMessageView } from "./ChatWorkspace";
 import { RichEditor, type MentionItem } from "./RichEditor";
 import { SafeHtml } from "./SafeHtml";
@@ -102,7 +103,7 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
           <button key={reaction.emoji} type="button" className="bc-chat-reaction" aria-pressed={reaction.mine}
             aria-label={t("chat.reactionLabel", { emoji: reaction.emoji, count: reaction.count })}
             disabled={!onReact} onClick={() => void onReact?.(message.id, reaction.emoji, !reaction.mine)}>
-            {reaction.emoji} {reaction.count}
+            <EmojiGlyph value={reaction.emoji} /> {reaction.count}
           </button>
         ))}
       </div>}
@@ -122,7 +123,7 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
         ))}
         <button type="button" className="bc-chat-reaction" aria-expanded={allEmoji} onClick={() => setAllEmoji((open) => !open)}>{t("chat.moreReactions")}</button>
       </div>}
-      {picking && onReact && allEmoji && <EmojiPicker label={t("chat.addReaction")} onClose={() => setAllEmoji(false)}
+      {picking && onReact && allEmoji && <EmojiPicker custom label={t("chat.addReaction")} onClose={() => setAllEmoji(false)}
         onPick={(emoji) => { setAllEmoji(false); setPicking(false); void onReact(message.id, emoji, true); }} />}
     </div>
   );

@@ -56,3 +56,5 @@
 .bc-thread-panel h3 { margin: 0; font-size: 1rem; }
 @media (max-width: 720px) { .bc-threads-main { padding: 0.75rem 1rem; } .bc-thread-panel { position: fixed; inset: 0; inline-size: auto; z-index: 20; } }
 .bc-channel-note { display: grid; gap: 0.6rem; max-inline-size: 52rem; }
+
+.bc-post-reactions { display: flex; gap: 0.75rem; }

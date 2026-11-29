@@ -4,6 +4,7 @@ using BlueChat.Infrastructure.Chat;
 using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Policies;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -63,7 +64,7 @@ public sealed class SetMessageReactionValidator : AbstractValidator<SetMessageRe
     {
         RuleFor(request => request.ConversationId).NotEmpty();
         RuleFor(request => request.MessageId).NotEmpty();
-        RuleFor(request => request.Emoji).NotNull().Must(Emoji.IsSingle).WithErrorCode("emoji_invalid");
+        RuleFor(request => request.Emoji).NotNull().Must(Reactions.IsValid).WithErrorCode("emoji_invalid");
     }
 }
 
@@ -162,9 +163,13 @@ public sealed class SetMessageDeletedHandler(IMessageStore store) : IRequestHand
         SendMessageHandler.ToDto(await store.SetDeletedAsync(request.ConversationId, request.MessageId, request.Deleted, ct));
 }
 
-public sealed class SetMessageReactionHandler(IMessageStore store) : IRequestHandler<SetMessageReaction, MessageDto>
+public sealed class SetMessageReactionHandler(IMessageStore store, BlueChatDbContext db, IPolicyResolver policies, ICurrentUser currentUser)
+    : IRequestHandler<SetMessageReaction, MessageDto>
 {
-    public async Task<MessageDto> Handle(SetMessageReaction request, CancellationToken ct) =>
-        SendMessageHandler.ToDto(await store.SetReactionAsync(request.ConversationId, request.MessageId, request.Emoji,
+    public async Task<MessageDto> Handle(SetMessageReaction request, CancellationToken ct)
+    {
+        await Reactions.RequireUsableAsync(db, policies, currentUser, request.Emoji, request.Present, ct);
+        return SendMessageHandler.ToDto(await store.SetReactionAsync(request.ConversationId, request.MessageId, request.Emoji,
             request.Present, ct));
+    }
 }

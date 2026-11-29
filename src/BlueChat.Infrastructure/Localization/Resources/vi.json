@@ -158,5 +158,10 @@
   "template.onboarding.channel3": "Đào tạo",
   "template.onboarding.channel3.description": "Khoá học và tài liệu.",
   "template.onboarding.channel4": "Hỏi đáp",
-  "template.onboarding.channel4.description": "Hỏi bất cứ điều gì."
+  "template.onboarding.channel4.description": "Hỏi bất cứ điều gì.",
+  "error.custom_emoji_name_invalid": "Tên emoji dùng 2 đến 32 chữ thường, chữ số, _ hoặc -.",
+  "error.custom_emoji_name_taken": "Tổ chức đã có emoji trùng tên này.",
+  "error.custom_emoji_image_invalid": "Hãy chọn ảnh PNG, GIF, JPEG hoặc WebP, tối đa 256 KB.",
+  "error.custom_emojis_full": "Tổ chức đã có 5 000 emoji riêng, mức tối đa.",
+  "error.custom_emoji_not_found": "Emoji này không còn nữa."
 }

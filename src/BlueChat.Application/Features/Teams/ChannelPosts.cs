@@ -5,6 +5,7 @@ using BlueChat.Infrastructure.Chat;
 using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Policies;
 using BlueChat.Infrastructure.Realtime;
 using FluentValidation;
 using MediatR;
@@ -148,7 +149,7 @@ public sealed class ReactToChannelMessageValidator : AbstractValidator<ReactToCh
         ChannelPostValidation.Ids(this, request => request.TeamId, request => request.ChannelId);
         RuleFor(request => request.PostId).NotEmpty();
         RuleFor(request => request.MessageId).NotEmpty();
-        RuleFor(request => request.Emoji).NotNull();
+        RuleFor(request => request.Emoji).NotNull().Must(Reactions.IsValid).WithErrorCode("emoji_invalid");
     }
 }
 
@@ -444,11 +445,13 @@ public sealed class SetChannelMessageDeletedHandler(IMessageStore store, Channel
     }
 }
 
-public sealed class ReactToChannelMessageHandler(IMessageStore store, ChannelPostAccess access) : IRequestHandler<ReactToChannelMessage, MessageDto>
+public sealed class ReactToChannelMessageHandler(IMessageStore store, ChannelPostAccess access, BlueChatDbContext db, IPolicyResolver policies,
+    ICurrentUser currentUser) : IRequestHandler<ReactToChannelMessage, MessageDto>
 {
     public async Task<MessageDto> Handle(ReactToChannelMessage request, CancellationToken ct)
     {
         await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
+        await Reactions.RequireUsableAsync(db, policies, currentUser, request.Emoji, request.Present, ct);
         await access.RequirePostAsync(request.TeamId, request.ChannelId, request.PostId, ct);
         await access.EnsureMemberAsync(request.PostId, ct);
         var stored = await store.SetReactionAsync(request.PostId, request.MessageId, request.Emoji, request.Present, ct);

@@ -75,6 +75,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<TeamTemplate> TeamTemplates => Set<TeamTemplate>();
 
+    public DbSet<CustomEmoji> CustomEmojis => Set<CustomEmoji>();
+
     public DbSet<TeamTagMember> TeamTagMembers => Set<TeamTagMember>();
 
     /// <summary>chat.bc_fold: lower case without accents ("Đặng" → "dang"), immutable so it can back a trigram index.</summary>
@@ -246,6 +248,14 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             // One active membership per person and team is a database rule (lesson 1).
             e.HasIndex(x => new { x.TeamId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.UserId });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<CustomEmoji>(e =>
+        {
+            e.ToTable("custom_emojis", "chat");
+            e.Property(x => x.Name).HasMaxLength(32);
+            e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

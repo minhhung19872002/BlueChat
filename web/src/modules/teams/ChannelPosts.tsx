@@ -6,6 +6,7 @@ import type { ChatMessage } from "../../api/types";
 import { SafeHtml } from "../chat/SafeHtml";
 import { AttachmentList } from "../chat/Attachments";
 import { RichEditor, type MentionItem, type RichEditorHandle } from "../chat/RichEditor";
+import { EmojiGlyph } from "../chat/EmojiGlyph";
 import "./ChannelPosts.css";
 
 export interface ChannelPostView {
@@ -87,7 +88,7 @@ function MessageBlock({ postId, message, actions }: { postId: string; message: C
       <button type="submit" className="bc-people-primary" disabled={busy || !text.trim()}>{t("posts.saveEdit")}</button>
       {error && <p className="bc-composer-error" role="alert">{error}</p>}
     </form> : <Body message={message} />}
-    {!message.isDeleted && message.reactions.length > 0 && <p className="bc-post-reactions">{message.reactions.map((reaction) => `${reaction.emoji} ${reaction.userIds.length}`).join("  ")}</p>}
+    {!message.isDeleted && message.reactions.length > 0 && <p className="bc-post-reactions">{message.reactions.map((reaction) => <span key={reaction.emoji}><EmojiGlyph value={reaction.emoji} /> {reaction.userIds.length}</span>)}</p>}
     {!editing && (onReact || (own && (onEdit || onDelete))) && <div className="bc-post-tools">
       {onReact && !message.isDeleted && <button type="button" aria-pressed={mine} aria-label={t("posts.like")} onClick={() => void onReact(postId, message.id, QUICK_REACTION, !mine)}>{QUICK_REACTION}</button>}
       {own && onEdit && !message.isDeleted && <button type="button" onClick={() => { setText(message.bodyText); setEditing(true); }}>{t("posts.edit")}</button>}

@@ -7,22 +7,9 @@ import { DRAFT_DEVICE } from "./draftRevision";
 // All HTTP calls go through this module (spec §13): it adds the bearer token and the UI language, unwraps the
 // { success, data } envelope and turns RFC 7807 problems into ApiError with a stable code.
 
-export interface ApiFieldError {
-  field: string;
-  code: string;
-  message: string;
-}
+import { ApiError, type ApiFieldError } from "./errors";
 
-export class ApiError extends Error {
-  constructor(
-    public readonly status: number,
-    public readonly code: string,
-    public readonly title: string,
-    public readonly fieldErrors: ApiFieldError[] = [],
-  ) {
-    super(title);
-  }
-}
+export { ApiError, type ApiFieldError };
 
 interface Envelope<T> {
   success: boolean;

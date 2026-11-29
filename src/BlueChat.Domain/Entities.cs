@@ -565,3 +565,14 @@ public sealed class AuditLog
 
     public byte[] Hash { get; set; } = [];
 }
+
+/// <summary>chat.custom_emojis: one of the organisation's own emojis (T-062), used as <c>:Name:</c> and in reactions as
+/// <c>custom:&lt;id&gt;</c>. The image lives in the object store under <c>ObjectKey</c>.</summary>
+public sealed class CustomEmoji : Entity
+{
+    public required string Name { get; set; }
+
+    public required string ObjectKey { get; set; }
+
+    public required string ContentType { get; set; }
+}
