@@ -96,3 +96,26 @@ test("messages are picked and forwarded with a note", async ({ page }) => {
   await expect(sent).toContainText("Xem giúp nhé");
   await expect(sent.locator(".bc-chat-forwarded")).toHaveCount(2);
 });
+
+test("a message is scheduled, changed and cancelled", async ({ page }) => {
+  await page.goto("/preview.html");
+  const editor = page.getByRole("textbox", { name: "Soạn tin nhắn" });
+  await editor.click();
+  await editor.pressSequentially("Nhắc họp");
+  await page.getByRole("button", { name: "Gửi sau" }).click();
+  const tomorrow = new Date(Date.now() + 86_400_000);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const local = `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}T09:00`;
+  await page.getByLabel("Gửi lúc").first().fill(local);
+  await page.getByRole("button", { name: "Hẹn giờ", exact: true }).click();
+  const list = page.getByRole("list", { name: "Tin nhắn hẹn giờ" });
+  await expect(list).toContainText("Nhắc họp");
+
+  await list.getByRole("button", { name: "Sửa" }).click();
+  await list.getByRole("textbox", { name: "Nội dung tin" }).fill("Nhắc họp lúc 9 giờ");
+  await list.getByRole("button", { name: "Lưu" }).click();
+  await expect(list).toContainText("Nhắc họp lúc 9 giờ");
+
+  await list.getByRole("button", { name: "Huỷ" }).click();
+  await expect(page.getByRole("list", { name: "Tin nhắn hẹn giờ" })).toHaveCount(0);
+});
