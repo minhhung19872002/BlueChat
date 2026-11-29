@@ -81,6 +81,36 @@ public sealed class InputFuzzTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Paging_numbers_never_cause_a_server_error()
+    {
+        var (alice, chat) = await ChatAsync();
+        string[] numbers = ["-1", "0", "1", "49", "100", "101", "-9223372036854775808", "9223372036854775807", "99999999999999999999",
+            "1.5", "1e3", "abc", "", "%00", "0x10", " 7"];
+        string[] dates = ["2026-11-29T00:00:00Z", "2026-11-29T07:00:00+07:00", "0001-01-01", "9999-12-31T23:59:59Z", "yesterday", "-1", ""];
+        var urls = numbers.SelectMany(n => new[]
+        {
+            $"/api/v1/chats/{chat}/messages?limit={n}",
+            $"/api/v1/chats/{chat}/messages?afterSequence={n}",
+            $"/api/v1/chats/{chat}/messages?beforeSequence={n}",
+            $"/api/v1/chats/{chat}/changes?after={n}",
+            $"/api/v1/chats/{chat}/changes?limit={n}",
+            $"/api/v1/chats/{chat}/search?q=ok&limit={n}",
+            $"/api/v1/people?q=a&limit={n}",
+        }).Concat(dates.Select(d => $"/api/v1/chats/saved?before={Uri.EscapeDataString(d)}"));
+        var failures = new List<string>();
+        foreach (var url in urls)
+        {
+            var response = await alice.GetAsync(url);
+            if ((int)response.StatusCode >= 500)
+            {
+                failures.Add($"{(int)response.StatusCode} {url}");
+            }
+        }
+
+        failures.Should().BeEmpty();
+    }
+
+    [Fact]
     public void Emoji_check_never_throws_and_accepts_only_one_emoji()
     {
         var random = new Random(20261129);
