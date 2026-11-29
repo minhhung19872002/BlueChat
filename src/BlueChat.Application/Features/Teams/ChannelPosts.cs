@@ -251,7 +251,7 @@ public sealed class ChannelPostAccess(BlueChatDbContext db, ICurrentUser current
             : await db.ChannelMembers.Where(member => member.ChannelId == channelId).Select(member => member.UserId).ToListAsync(ct);
         if (type == ChannelType.Shared)
         {
-            recipients.AddRange(await db.ChannelShares.Where(share => share.ChannelId == channelId)
+            recipients.AddRange(await db.ChannelShares.Where(share => share.ChannelId == channelId && share.Status == ChannelShareStatus.Active)
                 .SelectMany(share => db.TeamMembers.Where(member => member.TeamId == share.SharedWithTeamId).Select(member => member.UserId)).ToListAsync(ct));
             recipients = recipients.Distinct().ToList();
         }

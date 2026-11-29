@@ -260,13 +260,13 @@ public sealed class GetPrivateChannelsHandler(BlueChatDbContext db, ICurrentUser
     }
 }
 
-/// <summary>A team a shared channel is shared with.</summary>
-public sealed record ChannelShareDto(Guid TeamId, string TeamName, int MemberCount);
+/// <summary>A team a shared channel is shared with, or invited to it.</summary>
+public sealed record ChannelShareDto(Guid TeamId, string TeamName, int MemberCount, ChannelShareStatus Status = ChannelShareStatus.Active, DateTimeOffset? ExpiresAt = null);
 
 public sealed record GetChannelShares(Guid TeamId, Guid ChannelId) : IRequest<IReadOnlyList<ChannelShareDto>>;
 
-/// <summary>Shares a shared channel with another team. Microsoft: sharing with "a team you own" takes effect at once; other
-/// teams need their owner to accept (docs/00 D20) — not yet: the caller must own both the channel and the team.</summary>
+/// <summary>Shares a shared channel with another team. Microsoft: sharing with "a team you own" takes effect at once; any
+/// other team of the organisation gets an invite its owners accept within 14 days, then a channel owner approves (docs/00 D20).</summary>
 public sealed record ShareChannelWithTeam(Guid TeamId, Guid ChannelId, Guid TargetTeamId) : IRequest<IReadOnlyList<ChannelShareDto>>;
 
 /// <summary>Stops sharing with a team; the channel's owners or the owners of that team may.</summary>
@@ -303,24 +303,28 @@ public sealed class UnshareChannelValidator : AbstractValidator<UnshareChannel>
 
 internal static class ChannelSharing
 {
-    public static async Task<IReadOnlyList<ChannelShareDto>> ListAsync(BlueChatDbContext db, Guid channelId, CancellationToken ct) =>
+    public static readonly TimeSpan StepWindow = TimeSpan.FromDays(14);
+
+    /// <summary>Shares and the invites still open; an invite past its step's 14 days is gone.</summary>
+    public static async Task<IReadOnlyList<ChannelShareDto>> ListAsync(BlueChatDbContext db, Guid channelId, DateTimeOffset now, CancellationToken ct) =>
         await (from share in db.ChannelShares.AsNoTracking()
                join team in db.Teams.AsNoTracking() on share.SharedWithTeamId equals team.Id
-               where share.ChannelId == channelId
-               orderby team.Name, team.Id
-               select new ChannelShareDto(team.Id, team.Name, db.TeamMembers.Count(member => member.TeamId == team.Id))).ToListAsync(ct);
+               where share.ChannelId == channelId && (share.Status == ChannelShareStatus.Active || share.ExpiresAt > now)
+               orderby share.Status, team.Name, team.Id
+               select new ChannelShareDto(team.Id, team.Name, db.TeamMembers.Count(member => member.TeamId == team.Id), share.Status, share.ExpiresAt))
+            .ToListAsync(ct);
 }
 
-public sealed class GetChannelSharesHandler(BlueChatDbContext db, PrivateChannelAccess access) : IRequestHandler<GetChannelShares, IReadOnlyList<ChannelShareDto>>
+public sealed class GetChannelSharesHandler(BlueChatDbContext db, PrivateChannelAccess access, TimeProvider clock) : IRequestHandler<GetChannelShares, IReadOnlyList<ChannelShareDto>>
 {
     public async Task<IReadOnlyList<ChannelShareDto>> Handle(GetChannelShares request, CancellationToken ct)
     {
         var (_, channel, _) = await access.RequireAsync(request.TeamId, request.ChannelId, owner: false, ct);
-        return await ChannelSharing.ListAsync(db, channel.Id, ct);
+        return await ChannelSharing.ListAsync(db, channel.Id, clock.GetUtcNow(), ct);
     }
 }
 
-public sealed class ShareChannelWithTeamHandler(BlueChatDbContext db, PrivateChannelAccess access, TeamAccess teams)
+public sealed class ShareChannelWithTeamHandler(BlueChatDbContext db, ICurrentUser currentUser, PrivateChannelAccess access, TeamAccess teams, TimeProvider clock)
     : IRequestHandler<ShareChannelWithTeam, IReadOnlyList<ChannelShareDto>>
 {
     public async Task<IReadOnlyList<ChannelShareDto>> Handle(ShareChannelWithTeam request, CancellationToken ct)
@@ -332,20 +336,44 @@ public sealed class ShareChannelWithTeamHandler(BlueChatDbContext db, PrivateCha
         }
 
         TeamAccess.RequireActive(team);
-        var (target, _) = await teams.RequireOwnerAsync(request.TargetTeamId, ct);
+        var target = await db.Teams.AsNoTracking().FirstOrDefaultAsync(item => item.Id == request.TargetTeamId, ct)
+            ?? throw AppException.NotFound("team_not_found");
         TeamAccess.RequireActive(target);
+        var ownsTarget = await db.TeamMembers.AnyAsync(member => member.TeamId == target.Id && member.UserId == currentUser.UserId
+            && member.Role == TeamMemberRole.Owner, ct);
+        var now = clock.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await access.LockAsync(channel.Id, ct);
-        if (!await db.ChannelShares.AnyAsync(share => share.ChannelId == channel.Id && share.SharedWithTeamId == target.Id, ct))
+        var share = await db.ChannelShares.FirstOrDefaultAsync(item => item.ChannelId == channel.Id && item.SharedWithTeamId == target.Id, ct);
+        var expired = share is not null && share.Status != ChannelShareStatus.Active && share.ExpiresAt <= now;
+        if (share is null || expired)
         {
-            db.ChannelShares.Add(new ChannelShare { ChannelId = channel.Id, TeamId = team.Id, SharedWithTeamId = target.Id });
+            if (share is not null)
+            {
+                share.DeletedAt = now;
+                await db.SaveChangesAsync(ct);
+            }
+
+            db.ChannelShares.Add(new ChannelShare
+            {
+                ChannelId = channel.Id, TeamId = team.Id, SharedWithTeamId = target.Id, InvitedBy = currentUser.UserId,
+                Status = ownsTarget ? ChannelShareStatus.Active : ChannelShareStatus.Invited,
+                ExpiresAt = ownsTarget ? null : now + ChannelSharing.StepWindow,
+            });
+            await db.SaveChangesAsync(ct);
+        }
+        else if (ownsTarget && share.Status != ChannelShareStatus.Active)
+        {
+            // The inviter owns that team too: nothing is left to accept or approve.
+            share.Status = ChannelShareStatus.Active;
+            share.ExpiresAt = null;
             await db.SaveChangesAsync(ct);
         }
 
         await transaction.CommitAsync(ct);
         await teams.PublishAsync(target.Id, null, ct);
         await teams.PublishAsync(team.Id, null, ct);
-        return await ChannelSharing.ListAsync(db, channel.Id, ct);
+        return await ChannelSharing.ListAsync(db, channel.Id, now, ct);
     }
 }
 
@@ -367,5 +395,144 @@ public sealed class UnshareChannelHandler(BlueChatDbContext db, ICurrentUser cur
         await db.SaveChangesAsync(ct);
         await teams.PublishAsync(request.TargetTeamId, null, ct);
         await teams.PublishAsync(request.TeamId, null, ct);
+    }
+}
+
+/// <summary>An open invite for a team to join a shared channel of another team.</summary>
+public sealed record ChannelInviteDto(Guid TeamId, string TeamName, Guid ChannelId, string ChannelName, string? InvitedByName, DateTimeOffset ExpiresAt);
+
+/// <summary>Invites waiting for the owners of <c>TeamId</c>.</summary>
+public sealed record GetChannelInvites(Guid TeamId) : IRequest<IReadOnlyList<ChannelInviteDto>>;
+
+/// <summary>An owner of the invited team accepts or declines within 14 days.</summary>
+public sealed record AnswerChannelInvite(Guid TeamId, Guid ChannelId, bool Accept) : IRequest;
+
+/// <summary>A channel owner approves or rejects an accepted invite within 14 days.</summary>
+public sealed record ApproveChannelShare(Guid TeamId, Guid ChannelId, Guid TargetTeamId, bool Approve) : IRequest<IReadOnlyList<ChannelShareDto>>;
+
+/// <summary>Teams of the organisation that <c>OwnerId</c> owns, to invite to a shared channel (Microsoft: pick a team owner, then their team).</summary>
+public sealed record GetChannelShareTargets(Guid TeamId, Guid ChannelId, Guid OwnerId) : IRequest<IReadOnlyList<ChannelShareTargetDto>>;
+
+public sealed record ChannelShareTargetDto(Guid TeamId, string TeamName);
+
+public sealed class GetChannelInvitesValidator : AbstractValidator<GetChannelInvites>
+{
+    public GetChannelInvitesValidator() => RuleFor(request => request.TeamId).NotEmpty();
+}
+
+public sealed class AnswerChannelInviteValidator : AbstractValidator<AnswerChannelInvite>
+{
+    public AnswerChannelInviteValidator()
+    {
+        RuleFor(request => request.TeamId).NotEmpty();
+        RuleFor(request => request.ChannelId).NotEmpty();
+    }
+}
+
+public sealed class ApproveChannelShareValidator : AbstractValidator<ApproveChannelShare>
+{
+    public ApproveChannelShareValidator()
+    {
+        RuleFor(request => request.TeamId).NotEmpty();
+        RuleFor(request => request.ChannelId).NotEmpty();
+        RuleFor(request => request.TargetTeamId).NotEmpty();
+    }
+}
+
+public sealed class GetChannelShareTargetsValidator : AbstractValidator<GetChannelShareTargets>
+{
+    public GetChannelShareTargetsValidator()
+    {
+        RuleFor(request => request.TeamId).NotEmpty();
+        RuleFor(request => request.ChannelId).NotEmpty();
+        RuleFor(request => request.OwnerId).NotEmpty();
+    }
+}
+
+public sealed class GetChannelInvitesHandler(BlueChatDbContext db, TeamAccess teams, TimeProvider clock) : IRequestHandler<GetChannelInvites, IReadOnlyList<ChannelInviteDto>>
+{
+    public async Task<IReadOnlyList<ChannelInviteDto>> Handle(GetChannelInvites request, CancellationToken ct)
+    {
+        await teams.RequireOwnerAsync(request.TeamId, ct);
+        var now = clock.GetUtcNow();
+        return await (from share in db.ChannelShares.AsNoTracking()
+                      join channel in db.Channels.AsNoTracking() on share.ChannelId equals channel.Id
+                      join parent in db.Teams.AsNoTracking() on share.TeamId equals parent.Id
+                      where share.SharedWithTeamId == request.TeamId && share.Status == ChannelShareStatus.Invited && share.ExpiresAt > now
+                      orderby share.ExpiresAt, share.Id
+                      select new ChannelInviteDto(parent.Id, parent.Name, channel.Id, channel.Name,
+                          db.Users.Where(user => user.Id == share.InvitedBy).Select(user => user.DisplayName).FirstOrDefault(), share.ExpiresAt!.Value))
+            .ToListAsync(ct);
+    }
+}
+
+public sealed class AnswerChannelInviteHandler(BlueChatDbContext db, TeamAccess teams, TimeProvider clock) : IRequestHandler<AnswerChannelInvite>
+{
+    public async Task Handle(AnswerChannelInvite request, CancellationToken ct)
+    {
+        var (team, _) = await teams.RequireOwnerAsync(request.TeamId, ct);
+        var now = clock.GetUtcNow();
+        var share = await db.ChannelShares.FirstOrDefaultAsync(item => item.SharedWithTeamId == team.Id && item.ChannelId == request.ChannelId
+            && item.Status == ChannelShareStatus.Invited && item.ExpiresAt > now, ct) ?? throw AppException.NotFound("channel_invite_not_found");
+        if (request.Accept)
+        {
+            TeamAccess.RequireActive(team);
+            share.Status = ChannelShareStatus.Accepted;
+            share.ExpiresAt = now + ChannelSharing.StepWindow;
+        }
+        else
+        {
+            share.DeletedAt = now;
+        }
+
+        await db.SaveChangesAsync(ct);
+        await teams.PublishAsync(share.TeamId, null, ct);
+        await teams.PublishAsync(team.Id, null, ct);
+    }
+}
+
+public sealed class ApproveChannelShareHandler(BlueChatDbContext db, PrivateChannelAccess access, TeamAccess teams, TimeProvider clock)
+    : IRequestHandler<ApproveChannelShare, IReadOnlyList<ChannelShareDto>>
+{
+    public async Task<IReadOnlyList<ChannelShareDto>> Handle(ApproveChannelShare request, CancellationToken ct)
+    {
+        var (team, channel, _) = await access.RequireAsync(request.TeamId, request.ChannelId, owner: true, ct);
+        var now = clock.GetUtcNow();
+        var share = await db.ChannelShares.FirstOrDefaultAsync(item => item.ChannelId == channel.Id && item.SharedWithTeamId == request.TargetTeamId
+            && item.Status == ChannelShareStatus.Accepted && item.ExpiresAt > now, ct) ?? throw AppException.NotFound("channel_invite_not_found");
+        if (request.Approve)
+        {
+            TeamAccess.RequireActive(team);
+            share.Status = ChannelShareStatus.Active;
+            share.ExpiresAt = null;
+        }
+        else
+        {
+            share.DeletedAt = now;
+        }
+
+        await db.SaveChangesAsync(ct);
+        await teams.PublishAsync(request.TargetTeamId, null, ct);
+        await teams.PublishAsync(team.Id, null, ct);
+        return await ChannelSharing.ListAsync(db, channel.Id, now, ct);
+    }
+}
+
+public sealed class GetChannelShareTargetsHandler(BlueChatDbContext db, PrivateChannelAccess access)
+    : IRequestHandler<GetChannelShareTargets, IReadOnlyList<ChannelShareTargetDto>>
+{
+    public async Task<IReadOnlyList<ChannelShareTargetDto>> Handle(GetChannelShareTargets request, CancellationToken ct)
+    {
+        var (team, channel, _) = await access.RequireAsync(request.TeamId, request.ChannelId, owner: true, ct);
+        if (channel.Type != ChannelType.Shared)
+        {
+            throw AppException.BadRequest("channel_share_invalid");
+        }
+
+        return await (from member in db.TeamMembers.AsNoTracking()
+                      join target in db.Teams.AsNoTracking() on member.TeamId equals target.Id
+                      where member.UserId == request.OwnerId && member.Role == TeamMemberRole.Owner && target.Id != team.Id && target.ArchivedAt == null
+                      orderby target.Name, target.Id
+                      select new ChannelShareTargetDto(target.Id, target.Name)).ToListAsync(ct);
     }
 }

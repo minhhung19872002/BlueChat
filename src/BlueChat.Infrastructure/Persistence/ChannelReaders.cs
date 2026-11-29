@@ -11,6 +11,6 @@ public static class ChannelReaders
         db.Channels.Where(channel => db.Teams.Any(team => team.Id == channel.TeamId)
             && ((channel.Type == ChannelType.Standard && db.TeamMembers.Any(member => member.TeamId == channel.TeamId && member.UserId == userId))
                 || (channel.Type != ChannelType.Standard && db.ChannelMembers.Any(member => member.ChannelId == channel.Id && member.UserId == userId))
-                || (channel.Type == ChannelType.Shared && db.ChannelShares.Any(share => share.ChannelId == channel.Id
+                || (channel.Type == ChannelType.Shared && db.ChannelShares.Any(share => share.ChannelId == channel.Id && share.Status == ChannelShareStatus.Active
                     && db.TeamMembers.Any(member => member.TeamId == share.SharedWithTeamId && member.UserId == userId)))));
 }

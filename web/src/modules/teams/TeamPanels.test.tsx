@@ -86,6 +86,20 @@ describe("team panels", () => {
     expect(screen.queryByRole("button", { name: "teams.generateCode" })).toBeNull();
   });
 
+  it("lets team owners accept or decline invites to shared channels", async () => {
+    const onAnswerInvite = vi.fn().mockResolvedValue(undefined);
+    const channelInvites = [{ teamId: "p1", teamName: "Parent", channelId: "c9", channelName: "Joint", invitedByName: "Lan", expiresAt: "2026-12-14T00:00:00Z" }];
+    const props = { members, deleted: [], search: vi.fn().mockResolvedValue([]), onRename: vi.fn(), onSettings: vi.fn(), onAdd: vi.fn(), onRole: vi.fn(),
+      onRemove: vi.fn(), onRestore: vi.fn(), onLeave: vi.fn(), onClose: vi.fn(), channelInvites, onAnswerInvite };
+    const { rerender } = render(<TeamManagePanel team={team} currentUserId="me" {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "teams.acceptInvite" }));
+    await waitFor(() => expect(onAnswerInvite).toHaveBeenCalledWith("c9", true));
+    fireEvent.click(screen.getByRole("button", { name: "teams.declineInvite" }));
+    await waitFor(() => expect(onAnswerInvite).toHaveBeenCalledWith("c9", false));
+    rerender(<TeamManagePanel team={{ ...team, myRole: 1 }} currentUserId="me" {...props} />);
+    expect(screen.queryByText("teams.channelInvites")).toBeNull();
+  });
+
   it("shows owners the requests to accept or decline and lets members ask", async () => {
     const onAnswer = vi.fn().mockResolvedValue(undefined);
     const onRequest = vi.fn().mockResolvedValue(undefined);
@@ -191,7 +205,7 @@ describe("team panels", () => {
     const onUnshare = vi.fn().mockResolvedValue(undefined);
     const people = [{ userId: "me", displayName: "Me", email: null, role: 0 }];
     render(<ChannelMembersPanel channelName="Joint" members={people} teamMembers={members} currentUserId="me" onAdd={vi.fn()} onRole={vi.fn()} onRemove={vi.fn()}
-      onClose={vi.fn()} search={vi.fn().mockResolvedValue([])} shares={[{ teamId: "t2", teamName: "Sales", memberCount: 4 }]}
+      onClose={vi.fn()} search={vi.fn().mockResolvedValue([])} shares={[{ teamId: "t2", teamName: "Sales", memberCount: 4, status: 0, expiresAt: null }]}
       ownedTeams={[{ id: "t2", name: "Sales" }, { id: "t3", name: "Ops" }]} onShare={onShare} onUnshare={onUnshare} />);
     fireEvent.change(screen.getByRole("combobox", { name: "teams.shareWithTeam" }), { target: { value: "t3" } });
     fireEvent.click(screen.getByRole("button", { name: "teams.share" }));
@@ -199,6 +213,25 @@ describe("team panels", () => {
     fireEvent.click(screen.getByRole("button", { name: "teams.unshareWith" }));
     await waitFor(() => expect(onUnshare).toHaveBeenCalledWith("t2"));
     expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("invites another owner's team and approves what it accepted", async () => {
+    const onShare = vi.fn().mockResolvedValue(undefined);
+    const onApprove = vi.fn().mockResolvedValue(undefined);
+    const onFindTeams = vi.fn().mockResolvedValue([{ id: "t9", name: "Finance" }]);
+    const search = vi.fn().mockResolvedValue([{ userId: "o9", displayName: "Oanh", email: null, isGuest: false }]);
+    const people = [{ userId: "me", displayName: "Me", email: null, role: 0 }];
+    render(<ChannelMembersPanel channelName="Joint" members={people} teamMembers={members} currentUserId="me" onAdd={vi.fn()} onRole={vi.fn()} onRemove={vi.fn()}
+      onClose={vi.fn()} search={search} shares={[{ teamId: "t4", teamName: "Legal", memberCount: 2, status: 2, expiresAt: "2026-12-14T00:00:00Z" }]}
+      onShare={onShare} onApprove={onApprove} onFindTeams={onFindTeams} />);
+    fireEvent.click(screen.getByRole("button", { name: "teams.approveShare" }));
+    await waitFor(() => expect(onApprove).toHaveBeenCalledWith("t4", true));
+    const pickers = screen.getAllByRole("textbox", { name: "people.search" });
+    fireEvent.change(pickers[pickers.length - 1]!, { target: { value: "Oa" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Oanh/ }));
+    await waitFor(() => expect(onFindTeams).toHaveBeenCalledWith("o9"));
+    fireEvent.click(await screen.findByRole("button", { name: "teams.inviteTeamNamed" }));
+    await waitFor(() => expect(onShare).toHaveBeenCalledWith("t9"));
   });
 
   it("saves a channel name and description", async () => {

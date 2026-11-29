@@ -395,4 +395,20 @@ export interface ChannelShare {
   teamId: string;
   teamName: string;
   memberCount: number;
+  /** 0 active, 1 waiting for the invited team's owners, 2 accepted and waiting for a channel owner. */
+  status: number;
+  /** Until when the current step may be taken; null once active. */
+  expiresAt: string | null;
+}
+
+export const ChannelShareStatus = { Active: 0, Invited: 1, Accepted: 2 } as const;
+
+/** An invite for one of the user's teams to join a shared channel. */
+export interface ChannelInvite {
+  teamId: string;
+  teamName: string;
+  channelId: string;
+  channelName: string;
+  invitedByName: string | null;
+  expiresAt: string;
 }

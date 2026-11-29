@@ -2,7 +2,7 @@ import { CloseOutlined } from "@ant-design/icons";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../../api/client";
-import { ChannelRole, ChannelType, TeamRole, TeamVisibility, type DeletedChannel, type Person, type ChannelModeration, type ChannelShare, type PrivateChannelMember, type PrivateChannelSummary, type PublicTeam, type Team, type TeamJoinRequest, type TeamMember, type TeamSettings, type TeamTag } from "../../api/types";
+import { ChannelRole, ChannelType, TeamRole, TeamVisibility, type DeletedChannel, type Person, type ChannelModeration, type ChannelShare, type ChannelInvite, ChannelShareStatus, type PrivateChannelMember, type PrivateChannelSummary, type PublicTeam, type Team, type TeamJoinRequest, type TeamMember, type TeamSettings, type TeamTag } from "../../api/types";
 import { PeoplePicker } from "../chat/ChatPeople";
 import "../chat/ChatWorkspace.css";
 
@@ -249,7 +249,7 @@ export function ModerationPanel({ channelName, moderation, teamMembers, onSave, 
 }
 
 /** The people of a private channel: its owners add team members, change roles and remove people; anyone leaves. */
-export function ChannelMembersPanel({ channelName, members, teamMembers, currentUserId, onAdd, onRole, onRemove, onClose, search, shares, ownedTeams = [], onShare, onUnshare }: {
+export function ChannelMembersPanel({ channelName, members, teamMembers, currentUserId, onAdd, onRole, onRemove, onClose, search, shares, ownedTeams = [], onShare, onUnshare, onApprove, onFindTeams }: {
   channelName: string;
   /** Shared channels: people come from the whole organisation, and the channel can be shared with teams the user owns. */
   search?: (query: string) => Promise<Person[]>;
@@ -257,6 +257,10 @@ export function ChannelMembersPanel({ channelName, members, teamMembers, current
   ownedTeams?: { id: string; name: string }[];
   onShare?: (teamId: string) => Promise<void>;
   onUnshare?: (teamId: string) => Promise<void>;
+  /** A channel owner approves (true) or rejects an invite the other team accepted. */
+  onApprove?: (teamId: string, approve: boolean) => Promise<void>;
+  /** Teams another person owns, to invite one of them. */
+  onFindTeams?: (ownerId: string) => Promise<{ id: string; name: string }[]>;
   members: PrivateChannelMember[];
   teamMembers: TeamMember[];
   currentUserId: string | null;
@@ -273,6 +277,17 @@ export function ChannelMembersPanel({ channelName, members, teamMembers, current
   const [orgPeople, setOrgPeople] = useState<Person[]>([]);
   const [target, setTarget] = useState("");
   const shareable = ownedTeams.filter((team) => !(shares ?? []).some((share) => share.teamId === team.id));
+  const [teamOwner, setTeamOwner] = useState<Person[]>([]);
+  const [ownerTeams, setOwnerTeams] = useState<{ id: string; name: string }[] | null>(null);
+  const { i18n } = useTranslation();
+  const day = (iso: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" }).format(new Date(iso));
+  const pickOwner = (people: Person[]) => {
+    const last = people.slice(-1);
+    setTeamOwner(last);
+    setOwnerTeams(null);
+    if (last[0] && onFindTeams) void run(async () => setOwnerTeams((await onFindTeams(last[0]!.userId))
+      .filter((team) => !(shares ?? []).some((share) => share.teamId === team.id))));
+  };
   return <Panel title={t("teams.channelPeople", { name: channelName })} onClose={onClose}>
     <ul className="bc-people-members">{members.map((member) => <li key={member.userId} className="bc-team-member">
       <span><strong>{member.displayName}</strong> <small>{t(member.role === ChannelRole.Owner ? "teams.channelOwner" : "teams.roleMember")}</small></span>
@@ -291,7 +306,15 @@ export function ChannelMembersPanel({ channelName, members, teamMembers, current
       <h3>{t("teams.sharedWithTeams")}</h3>
       {shares.length === 0 && <p className="bc-teams-status">{t("teams.notSharedYet")}</p>}
       <ul className="bc-people-members">{shares.map((share) => <li key={share.teamId} className="bc-team-member">
-        <span><strong>{share.teamName}</strong> <small>{t("teams.memberCount", { count: share.memberCount })}</small></span>
+        <span><strong>{share.teamName}</strong> <small>{t("teams.memberCount", { count: share.memberCount })}</small>
+          {share.status === ChannelShareStatus.Invited && share.expiresAt && <small> · {t("teams.shareInvited", { date: day(share.expiresAt) })}</small>}
+          {share.status === ChannelShareStatus.Accepted && share.expiresAt && <small> · {t("teams.shareAccepted", { date: day(share.expiresAt) })}</small>}</span>
+        {owner && onApprove && share.status === ChannelShareStatus.Accepted && <>
+          <button type="button" className="bc-chat-action" disabled={busy} aria-label={t("teams.approveShare", { name: share.teamName })}
+            onClick={() => void run(() => onApprove(share.teamId, true))}>{t("teams.approve")}</button>
+          <button type="button" className="bc-chat-action" disabled={busy} aria-label={t("teams.rejectShare", { name: share.teamName })}
+            onClick={() => void run(() => onApprove(share.teamId, false))}>{t("teams.reject")}</button>
+        </>}
         {onUnshare && (owner || ownedTeams.some((team) => team.id === share.teamId)) && <button type="button" className="bc-chat-action" disabled={busy}
           aria-label={t("teams.unshareWith", { name: share.teamName })} onClick={() => void run(() => onUnshare(share.teamId))}>{t("teams.remove")}</button>}
       </li>)}</ul>
@@ -302,6 +325,17 @@ export function ChannelMembersPanel({ channelName, members, teamMembers, current
         </select>
         <button type="button" className="bc-people-primary" disabled={busy || !target} onClick={() => void run(async () => { await onShare(target); setTarget(""); })}>{t("teams.share")}</button>
       </div>}
+      {owner && onShare && search && onFindTeams && <>
+        <h3>{t("teams.inviteTeam")}</h3>
+        <p className="bc-teams-status">{t("teams.inviteTeamHint")}</p>
+        <PeoplePicker search={search} chosen={teamOwner} onChange={pickOwner} />
+        {ownerTeams && ownerTeams.length === 0 && <p className="bc-teams-status">{t("teams.noTeamsToInvite")}</p>}
+        {ownerTeams && ownerTeams.length > 0 && <ul className="bc-people-members">{ownerTeams.map((team) => <li key={team.id} className="bc-team-member">
+          <span><strong>{team.name}</strong></span>
+          <button type="button" className="bc-chat-action" disabled={busy} aria-label={t("teams.inviteTeamNamed", { name: team.name })}
+            onClick={() => void run(async () => { await onShare(team.id); setTeamOwner([]); setOwnerTeams(null); })}>{t("teams.invite")}</button>
+        </li>)}</ul>}
+      </>}
     </>}
     {owner && !search && candidates.length > 0 && <fieldset className="bc-team-choice"><legend>{t("teams.addToChannel")}</legend>
       {candidates.map((member) => <label key={member.userId}><input type="checkbox" checked={chosen.has(member.userId)}
@@ -314,7 +348,7 @@ export function ChannelMembersPanel({ channelName, members, teamMembers, current
 }
 
 /** Team management: name and description, member permissions, members and roles, deleted channels, leaving. */
-export function TeamManagePanel({ team, members, currentUserId, deleted, search, onRename, onSettings, onAdd, onRole, onRemove, onRestore, onLeave, onArchive, onDelete, onCode, requests = [], onRequest, onAnswer, privateChannels = [], onDeletePrivate, tagsSection, onImage, onClose }: {
+export function TeamManagePanel({ team, members, currentUserId, deleted, search, onRename, onSettings, onAdd, onRole, onRemove, onRestore, onLeave, onArchive, onDelete, onCode, requests = [], onRequest, onAnswer, privateChannels = [], onDeletePrivate, tagsSection, onImage, channelInvites = [], onAnswerInvite, onClose }: {
   team: Team;
   members: TeamMember[];
   currentUserId: string | null;
@@ -343,6 +377,9 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
   privateChannels?: PrivateChannelSummary[];
   onDeletePrivate?: (channelId: string) => Promise<void>;
   onAnswer?: (userId: string, accept: boolean) => Promise<void>;
+  /** Team owners: invites for this team to join shared channels of other teams. */
+  channelInvites?: ChannelInvite[];
+  onAnswerInvite?: (channelId: string, accept: boolean) => Promise<void>;
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -416,6 +453,18 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
       <button type="button" className="bc-people-primary" disabled={busy || people.length === 0} onClick={() => void run(async () => { await onAdd(people.map((person) => person.userId)); setPeople([]); })}>{t("teams.addMembers")}</button>
     </>}
     {tagsSection}
+    {owner && channelInvites.length > 0 && <>
+      <h3>{t("teams.channelInvites")}</h3>
+      <ul className="bc-people-members">{channelInvites.map((invite) => <li key={invite.channelId} className="bc-team-member">
+        <span><strong>{invite.channelName}</strong> <small>{t("teams.channelInviteFrom", { team: invite.teamName, name: invite.invitedByName ?? "", date: day(invite.expiresAt) })}</small></span>
+        {onAnswerInvite && !team.archived && <>
+          <button type="button" className="bc-chat-action" disabled={busy} aria-label={t("teams.acceptInvite", { name: invite.channelName })}
+            onClick={() => void run(() => onAnswerInvite(invite.channelId, true))}>{t("teams.acceptInviteShort")}</button>
+          <button type="button" className="bc-chat-action" disabled={busy} aria-label={t("teams.declineInvite", { name: invite.channelName })}
+            onClick={() => void run(() => onAnswerInvite(invite.channelId, false))}>{t("teams.declineInviteShort")}</button>
+        </>}
+      </li>)}</ul>
+    </>}
     {owner && privateChannels.length > 0 && <>
       <h3>{t("teams.privateChannels")}</h3>
       <ul className="bc-people-members">{privateChannels.map((channel) => <li key={channel.id} className="bc-team-member">

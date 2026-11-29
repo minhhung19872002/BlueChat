@@ -118,5 +118,6 @@
   "error.channel_layout_invalid": "Choose posts or threads.",
   "error.note_invalid": "The note is too long.",
   "error.note_changed": "Someone saved the note meanwhile; reload it and make your change again.",
-  "error.channel_share_invalid": "This channel cannot be shared with that team."
+  "error.channel_share_invalid": "This channel cannot be shared with that team.",
+  "error.channel_invite_not_found": "This invite is gone or has expired."
 }

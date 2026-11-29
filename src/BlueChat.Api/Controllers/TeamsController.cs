@@ -207,6 +207,36 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         return ApiResponse.Ok<object>(new { removed = true });
     }
 
+    [HttpPost("{teamId:guid}/channels/{channelId:guid}/shares/{targetTeamId:guid}/approve")]
+    public async Task<ApiResponse<IReadOnlyList<ChannelShareDto>>> ApproveShare(Guid teamId, Guid channelId, Guid targetTeamId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new ApproveChannelShare(teamId, channelId, targetTeamId, true), ct));
+
+    [HttpPost("{teamId:guid}/channels/{channelId:guid}/shares/{targetTeamId:guid}/reject")]
+    public async Task<ApiResponse<IReadOnlyList<ChannelShareDto>>> RejectShare(Guid teamId, Guid channelId, Guid targetTeamId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new ApproveChannelShare(teamId, channelId, targetTeamId, false), ct));
+
+    [HttpGet("{teamId:guid}/channels/{channelId:guid}/share-targets")]
+    public async Task<ApiResponse<IReadOnlyList<ChannelShareTargetDto>>> ShareTargets(Guid teamId, Guid channelId, [FromQuery] Guid ownerId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetChannelShareTargets(teamId, channelId, ownerId), ct));
+
+    [HttpGet("{teamId:guid}/channel-invites")]
+    public async Task<ApiResponse<IReadOnlyList<ChannelInviteDto>>> ChannelInvites(Guid teamId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetChannelInvites(teamId), ct));
+
+    [HttpPost("{teamId:guid}/channel-invites/{channelId:guid}/accept")]
+    public async Task<ApiResponse<object>> AcceptChannelInvite(Guid teamId, Guid channelId, CancellationToken ct)
+    {
+        await mediator.Send(new AnswerChannelInvite(teamId, channelId, true), ct);
+        return ApiResponse.Ok<object>(new { accepted = true });
+    }
+
+    [HttpPost("{teamId:guid}/channel-invites/{channelId:guid}/decline")]
+    public async Task<ApiResponse<object>> DeclineChannelInvite(Guid teamId, Guid channelId, CancellationToken ct)
+    {
+        await mediator.Send(new AnswerChannelInvite(teamId, channelId, false), ct);
+        return ApiResponse.Ok<object>(new { accepted = false });
+    }
+
     [HttpGet("{teamId:guid}/private-channels")]
     public async Task<ApiResponse<IReadOnlyList<PrivateChannelSummaryDto>>> PrivateChannelList(Guid teamId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetPrivateChannels(teamId), ct));

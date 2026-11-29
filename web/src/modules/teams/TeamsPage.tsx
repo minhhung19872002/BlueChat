@@ -52,6 +52,7 @@ export default function TeamsPage() {
   const manageOwner = manageId !== null && (teams.data ?? []).some((team) => team.id === manageId && team.myRole === TeamRole.Owner);
   const teamTags = useQuery({ queryKey: ["teams", manageId ?? "none", "tags"], queryFn: () => api.teamTags(manageId!), enabled: manageId !== null });
   const privateChannels = useQuery({ queryKey: ["teams", manageId ?? "none", "private"], queryFn: () => api.privateChannels(manageId!), enabled: manageOwner });
+  const channelInvites = useQuery({ queryKey: ["teams", manageId ?? "none", "channel-invites"], queryFn: () => api.channelInvites(manageId!), enabled: manageOwner });
   const peopleTeamId = panel && "teamId" in panel ? panel.teamId : null;
   const panelPeople = useQuery({ queryKey: ["teams", peopleTeamId ?? "none", "members"], queryFn: () => api.teamMembers(peopleTeamId!), enabled: peopleTeamId !== null && panel?.kind !== "manage" });
   const channelMembersId = panel?.kind === "channelMembers" ? panel : null;
@@ -197,6 +198,8 @@ export default function TeamsPage() {
       ownedTeams={list.filter((team) => team.myRole === TeamRole.Owner && team.id !== teamId && !team.sharedOnly).map((team) => ({ id: team.id, name: team.name }))}
       onShare={async (target) => { await api.shareChannel(teamId, channelId, target); await reloadPeople(); }}
       onUnshare={async (target) => { await api.unshareChannel(teamId, channelId, target); await reloadPeople(); }}
+      onApprove={async (target, approve) => { await api.approveChannelShare(teamId, channelId, target, approve); await reloadPeople(); }}
+      onFindTeams={async (ownerId) => (await api.channelShareTargets(teamId, channelId, ownerId)).map((team) => ({ id: team.teamId, name: team.teamName }))}
       onAdd={async (userIds) => { await api.addChannelMembers(teamId, channelId, userIds); await reloadPeople(); }}
       onRole={async (userId, role) => { await api.setChannelRole(teamId, channelId, userId, role); await reloadPeople(); }}
       onRemove={async (userId) => {
@@ -219,6 +222,12 @@ export default function TeamsPage() {
         onCode={async (generate) => { await api.setTeamCode(team.id, generate); await refresh(); }}
         requests={requests.data ?? []}
         privateChannels={privateChannels.data ?? []}
+        channelInvites={channelInvites.data ?? []}
+        onAnswerInvite={async (channelId, accept) => {
+          await api.answerChannelInvite(team.id, channelId, accept);
+          await queryClient.invalidateQueries({ queryKey: ["teams", team.id, "channel-invites"] });
+          await refresh();
+        }}
         onImage={async (file) => {
           // The image travels through the team's first channel, like any file posted there, and becomes the team image.
           const first = team.channels.find((channel) => channel.isGeneral) ?? team.channels[0]!;

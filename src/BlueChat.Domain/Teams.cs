@@ -172,4 +172,21 @@ public sealed class ChannelShare : Entity
     public Guid TeamId { get; set; }
 
     public Guid SharedWithTeamId { get; set; }
+
+    public ChannelShareStatus Status { get; set; }
+
+    /// <summary>Until when the current step (accept, then approve) may be taken; null once active.</summary>
+    public DateTimeOffset? ExpiresAt { get; set; }
+
+    public Guid? InvitedBy { get; set; }
+}
+
+/// <summary>Microsoft Learn: a team owner accepts an invite within 14 days, then a channel owner approves within 14 days.</summary>
+public enum ChannelShareStatus
+{
+    Active = 0,
+    /// <summary>Waiting for an owner of the invited team.</summary>
+    Invited = 1,
+    /// <summary>Accepted by the invited team; waiting for a channel owner.</summary>
+    Accepted = 2,
 }

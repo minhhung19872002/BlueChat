@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using BlueChat.Domain;
 using BlueChat.TestSupport;
+using Microsoft.EntityFrameworkCore;
 
 namespace BlueChat.IntegrationTests;
 
@@ -45,6 +46,58 @@ public sealed class SharedChannelsTests(StackFixture stack)
         // Leaving the channel ends access; the team stays out of reach.
         await StackFixture.DataAsync(await guest.Client.DeleteAsync($"/api/v1/teams/{team}/channels/{channel}/members/{guest.Id}"));
         (await StackFixture.DataAsync(await guest.Client.GetAsync("/api/v1/teams"))).GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Another_owners_team_accepts_within_14_days_then_a_channel_owner_approves()
+    {
+        var (owner, member, guest, other, team, _) = await SetupAsync();
+        // Guest owns a team of their own; Member is in it.
+        var guestTeam = (await StackFixture.DataAsync(await guest.Client.PostAsJsonAsync("/api/v1/teams",
+            new { name = "Của khách", firstChannelName = "Chung", memberIds = new[] { member.Id } }))).GetProperty("id").GetGuid();
+        var channel = (await StackFixture.DataAsync(await owner.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels",
+            new { name = "Liên nhóm", type = (int)ChannelType.Shared }))).GetProperty("id").GetGuid();
+        string Shares() => $"/api/v1/teams/{team}/channels/{channel}/shares";
+
+        // The channel owner finds the team through its owner, then invites it.
+        (await StackFixture.DataAsync(await owner.Client.GetAsync($"/api/v1/teams/{team}/channels/{channel}/share-targets?ownerId={guest.Id}")))
+            .EnumerateArray().Select(item => item.GetProperty("teamId").GetGuid()).Should().Equal(guestTeam);
+        var invited = (await StackFixture.DataAsync(await owner.Client.PostAsync($"{Shares()}/{guestTeam}", null))).EnumerateArray().Single();
+        invited.GetProperty("status").GetInt32().Should().Be((int)ChannelShareStatus.Invited);
+        await Expect(await member.Client.GetAsync($"/api/v1/teams/{team}/channels/{channel}/posts"), HttpStatusCode.NotFound, "channel_not_found");
+
+        // Only the invited team's owners see and answer the invite; accepting is not yet access.
+        await Expect(await member.Client.GetAsync($"/api/v1/teams/{guestTeam}/channel-invites"), HttpStatusCode.Forbidden, "team_owner_required");
+        var invite = (await StackFixture.DataAsync(await guest.Client.GetAsync($"/api/v1/teams/{guestTeam}/channel-invites"))).EnumerateArray().Single();
+        invite.GetProperty("channelName").GetString().Should().Be("Liên nhóm");
+        invite.GetProperty("invitedByName").GetString().Should().Be("Owner");
+        await Expect(await owner.Client.PostAsync($"{Shares()}/{guestTeam}/approve", null), HttpStatusCode.NotFound, "channel_invite_not_found");
+        await StackFixture.DataAsync(await guest.Client.PostAsync($"/api/v1/teams/{guestTeam}/channel-invites/{channel}/accept", null));
+        await Expect(await member.Client.GetAsync($"/api/v1/teams/{team}/channels/{channel}/posts"), HttpStatusCode.NotFound, "channel_not_found");
+
+        // The channel owner approves: the invited team's members are in.
+        (await StackFixture.DataAsync(await owner.Client.PostAsync($"{Shares()}/{guestTeam}/approve", null))).EnumerateArray().Single()
+            .GetProperty("status").GetInt32().Should().Be((int)ChannelShareStatus.Active);
+        (await StackFixture.DataAsync(await member.Client.GetAsync($"/api/v1/teams/{team}/channels/{channel}/posts"))).GetArrayLength().Should().Be(0);
+
+        // An invite left for more than 14 days is gone, for every step; it can be sent again.
+        await StackFixture.DataAsync(await owner.Client.PostAsync($"{Shares()}/{(await OtherOwnedTeamAsync(other))}", null));
+        var (scope, db) = stack.Db();
+        await using (scope)
+        {
+            await db.ChannelShares.IgnoreQueryFilters().Where(share => share.ChannelId == channel && share.Status != ChannelShareStatus.Active)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(share => share.ExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1)));
+        }
+
+        (await StackFixture.DataAsync(await owner.Client.GetAsync(Shares()))).EnumerateArray().Select(item => item.GetProperty("teamId").GetGuid()).Should().Equal(guestTeam);
+        var otherTeam = await OtherOwnedTeamAsync(other);
+        await Expect(await other.Client.PostAsync($"/api/v1/teams/{otherTeam}/channel-invites/{channel}/accept", null), HttpStatusCode.NotFound, "channel_invite_not_found");
+        (await StackFixture.DataAsync(await owner.Client.PostAsync($"{Shares()}/{otherTeam}", null))).EnumerateArray()
+            .Single(item => item.GetProperty("teamId").GetGuid() == otherTeam).GetProperty("status").GetInt32().Should().Be((int)ChannelShareStatus.Invited);
+
+        // Declining ends the invite.
+        await StackFixture.DataAsync(await other.Client.PostAsync($"/api/v1/teams/{otherTeam}/channel-invites/{channel}/decline", null));
+        (await StackFixture.DataAsync(await other.Client.GetAsync($"/api/v1/teams/{otherTeam}/channel-invites"))).GetArrayLength().Should().Be(0);
     }
 
     [Fact]
@@ -92,6 +145,21 @@ public sealed class SharedChannelsTests(StackFixture stack)
     }
 
     private sealed record Person(HttpClient Client, Guid Id);
+
+    private readonly Dictionary<Guid, Guid> ownedTeams = [];
+
+    /// <summary>A team that <paramref name="person"/> owns (made once per person).</summary>
+    private async Task<Guid> OtherOwnedTeamAsync(Person person)
+    {
+        if (!ownedTeams.TryGetValue(person.Id, out var id))
+        {
+            id = (await StackFixture.DataAsync(await person.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Riêng " + person.Id.ToString("N")[..6], firstChannelName = "Chung" })))
+                .GetProperty("id").GetGuid();
+            ownedTeams[person.Id] = id;
+        }
+
+        return id;
+    }
 
     private static IEnumerable<Guid> ChannelIds(JsonElement team) =>
         team.GetProperty("channels").EnumerateArray().Select(channel => channel.GetProperty("id").GetGuid()).ToList();
