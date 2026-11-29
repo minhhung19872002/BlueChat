@@ -611,3 +611,22 @@ idempotent, sửa/xoá/cảm xúc, lịch sử phiên bản), không viết đư
 - **Chưa đối chiếu** với Teams: bố cục bài đăng mới nhất (tiêu đề, "trả lời" mở luồng, sắp theo hoạt động mới), bố cục
   luồng (T-078), thông báo kênh (T-079), điều tiết (T-081). Đọc tài liệu Microsoft hiện hành trước khi làm từng mục.
 
+
+## D20. Kênh chia sẻ trong tenant (T-072) — thiết kế, **chưa làm**
+
+Nguồn: learn.microsoft.com/en-us/microsoftteams/shared-channels (cập nhật 2026-02-20, đọc 2026-11-29) và hai trang hỗ trợ
+"share a channel with people / with a team" (đọc 2026-11-29).
+
+- Chỉ chủ nhóm tạo kênh chia sẻ; người tạo là chủ kênh. Chủ kênh thêm **bất kỳ ai trong tổ chức** (không cần ở nhóm mẹ);
+  người khác trong nhóm mẹ không thấy kênh. Chủ nhóm mẹ thấy tên mọi kênh chia sẻ và xoá được, nhưng không thấy bài, tệp,
+  danh sách người nếu không ở trong kênh. Không đổi loại kênh, không chuyển nhóm; xoá khôi phục trong 30 ngày kèm cả quyền
+  thành viên. Lưu trữ nhóm mẹ thì bỏ các lượt chia sẻ cho nhóm khác.
+- Chia sẻ cho nhóm: nhóm mình làm chủ thì có hiệu lực ngay; nhóm khác thì mời chủ nhóm đó, họ nhận trong 14 ngày, rồi chủ
+  kênh duyệt trong 14 ngày.
+- **Thiết kế BlueChat**: kênh `Type = Shared` dùng `team.channel_members` cho người được thêm trực tiếp (không cần là thành
+  viên nhóm mẹ) và `team.channel_shares` (kênh, nhóm nhận, trạng thái Invited/Accepted/Active, hạn) cho chia sẻ cho nhóm.
+  Quyền đọc/ghi một kênh chia sẻ = thành viên trực tiếp **hoặc** thành viên của một nhóm nhận đang Active — tính ở **một chỗ**
+  (`ChannelReaders`) mà bài, tệp, ghim, điều tiết, tải tệp đều gọi, thay cho kiểm "thành viên nhóm mẹ" hiện nay.
+- Danh sách: người được thêm trực tiếp mà không ở nhóm mẹ thấy nhóm mẹ trong danh sách chỉ với kênh đó; thành viên nhóm nhận
+  thấy kênh dưới nhóm của mình, có dấu chia sẻ.
+- Phép thử bắt buộc: quét mọi route kênh với người ngoài kênh (như `No_chat_route_opens_a_channel_post`) để không lộ kênh.
