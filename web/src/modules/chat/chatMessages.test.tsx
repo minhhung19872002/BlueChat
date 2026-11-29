@@ -205,4 +205,19 @@ describe("chat messages", () => {
     fireEvent.click(screen.getByRole("button", { name: "chat.unhideChat" }));
     expect(onUnhide).toHaveBeenCalledWith("h");
   });
+
+  it("reorders pins by dragging one onto another", () => {
+    const onReorderPinned = vi.fn();
+    const conversations = [{ id: "a", title: "A", pinned: true }, { id: "b", title: "B", pinned: true }, { id: "c", title: "C", pinned: true }];
+    const { container } = render(<ChatWorkspace conversations={conversations} selectedId={null} messages={[]} onReorderPinned={onReorderPinned} />);
+    const rows = [...container.querySelectorAll(".bc-chat-conversation-row")];
+    const dataTransfer = { effectAllowed: "", setData: vi.fn() };
+    fireEvent.dragStart(rows[0]!, { dataTransfer });
+    fireEvent.dragOver(rows[2]!, { dataTransfer });
+    fireEvent.drop(rows[2]!, { dataTransfer });
+    expect(onReorderPinned).toHaveBeenCalledWith(["b", "c", "a"]);
+    fireEvent.dragStart(rows[2]!, { dataTransfer });
+    fireEvent.drop(rows[0]!, { dataTransfer });
+    expect(onReorderPinned).toHaveBeenLastCalledWith(["c", "a", "b"]);
+  });
 });

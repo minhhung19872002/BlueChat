@@ -384,6 +384,10 @@ export default function ChatPage() {
     await queryClient.invalidateQueries({ queryKey: chatsKey });
   }, [queryClient]);
   const hiddenChats = useMemo(() => (hidden.data ?? []).map((chat) => ({ id: chat.id, title: chat.title ?? t("chat.conversation") })), [hidden.data, t]);
+  const reorderPinned = useCallback(async (ids: string[]) => {
+    await api.reorderPins(ids).catch(() => undefined);
+    await queryClient.invalidateQueries({ queryKey: chatsKey });
+  }, [queryClient]);
   const movePinned = useCallback(async (id: string, direction: -1 | 1) => {
     const ids = (chats.data ?? []).filter((chat) => chat.pinnedOrder !== null)
       .sort((a, b) => a.pinnedOrder! - b.pinnedOrder!).map((chat) => chat.id);
@@ -401,7 +405,7 @@ export default function ChatPage() {
   }, [selectedId]);
 
   return <ChatWorkspace conversations={conversations} selectedId={selectedId} messages={messageViews} onSelect={setSelectedId}
-    onSend={send} onTyping={notifyTyping} onEdit={edit} onDelete={remove} onRestore={restore} onReact={react} onListAction={listAction} onMovePinned={movePinned} hiddenChats={hiddenChats} onUnhide={unhide} onListSearching={setListSearching}
+    onSend={send} onTyping={notifyTyping} onEdit={edit} onDelete={remove} onRestore={restore} onReact={react} onListAction={listAction} onMovePinned={movePinned} onReorderPinned={reorderPinned} hiddenChats={hiddenChats} onUnhide={unhide} onListSearching={setListSearching}
     onReply={setReplyingTo} onPin={(id) => pin(id)} onUnpin={() => pin(null)} onSave={saveMessage} onForward={forward}
     pinnedMessage={pinnedView} replyingTo={replyMessage ? { author: person(replyMessage.senderId), text: replyMessage.bodyText } : null}
     onCancelReply={() => setReplyingTo(null)} draft={draft ? { html: draft.html ?? escapeDraft(draft.text), importance: draft.importance } : null} draftsReady={!drafts.isLoading} mentionItems={mentionItems} onDraftChange={saveDraft} draftClearedSignal={draftClearedSignal} urgentAlert={urgentAlert}

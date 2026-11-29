@@ -61,6 +61,8 @@ interface ChatWorkspaceProps extends MessageActions {
   onUnhide?: (id: string) => void | Promise<void>;
   /** Whether the list search box has text, so hidden chats are only loaded while someone searches. */
   onListSearching?: (searching: boolean) => void;
+  /** New order of the pins after one was dragged onto another (the menu's Move up/down does the same by keyboard). */
+  onReorderPinned?: (ids: string[]) => void | Promise<void>;
   /** Moves a pinned chat one place up (-1) or down (1) among the pins. */
   onMovePinned?: (id: string, direction: -1 | 1) => void | Promise<void>;
   /** The message pinned for everyone in the selected chat. */
@@ -140,7 +142,7 @@ interface ChatWorkspaceProps extends MessageActions {
 export type ChatTab = "chat" | "files" | "photos";
 const CHAT_TABS: ChatTab[] = ["chat", "files", "photos"];
 
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, uploadProgress, onReadBy, onShowFiles, tab = "chat", onTabChange, tabContent, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, uploadProgress, onReadBy, onShowFiles, tab = "chat", onTabChange, tabContent, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const searching = filter.trim().length > 0;
@@ -173,8 +175,22 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   // All pins in their order, also ones a filter hides, so moving keeps the real neighbours.
   const pinnedIds = conversations.filter((conversation) => conversation.pinned).map((conversation) => conversation.id);
   const act = (id: string, action: ListAction) => { setMenuFor(null); void onListAction?.(id, action); };
+  // Dragging a pinned chat onto another puts it in that place.
+  const [dragging, setDragging] = useState<string | null>(null);
+  const dropOn = (target: string) => {
+    if (!dragging || dragging === target || !onReorderPinned) return;
+    const ids = pinnedIds.filter((id) => id !== dragging);
+    ids.splice(ids.indexOf(target) + (pinnedIds.indexOf(dragging) < pinnedIds.indexOf(target) ? 1 : 0), 0, dragging);
+    setDragging(null);
+    void onReorderPinned(ids);
+  };
   const item = (conversation: ConversationSummary) => (
-    <div className="bc-chat-conversation-row" key={conversation.id}>
+    <div className={`bc-chat-conversation-row${dragging === conversation.id ? " is-dragging" : ""}`} key={conversation.id}
+      draggable={Boolean(conversation.pinned && onReorderPinned)}
+      onDragStart={conversation.pinned && onReorderPinned ? (event) => { event.dataTransfer.effectAllowed = "move"; setDragging(conversation.id); } : undefined}
+      onDragOver={conversation.pinned && dragging ? (event) => event.preventDefault() : undefined}
+      onDrop={conversation.pinned && dragging ? (event) => { event.preventDefault(); dropOn(conversation.id); } : undefined}
+      onDragEnd={() => setDragging(null)}>
       <button type="button" className={`bc-chat-conversation ${selectedId === conversation.id ? "is-selected" : ""} ${conversation.unread ? "is-unread" : ""}`} onClick={() => { onSelect?.(conversation.id); setMobileThread(true); }} aria-current={selectedId === conversation.id ? "true" : undefined}>
         <ChatAvatar conversationId={conversation.id} imageVersion={conversation.imageVersion} /><span className="bc-chat-conversation-copy"><strong>{conversation.title}</strong>{conversation.subtitle && <span>{conversation.subtitle}</span>}</span>
         {conversation.muted && <MutedOutlined className="bc-chat-muted" aria-label={t("chat.mutedMark")} />}
