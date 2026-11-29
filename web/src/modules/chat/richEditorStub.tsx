@@ -19,5 +19,5 @@ export const RichEditor = forwardRef<RichEditorHandle, StubProps>(function RichE
     focus: () => undefined,
   }));
   return <textarea aria-label={label} value={value} onChange={(event) => { setValue(event.target.value); onChange(event.target.value, event.target.value); }}
-    onKeyDown={(event) => { if (event.ctrlKey && event.key === "Enter") onSubmit?.(); }} />;
+    onKeyDown={(event) => { if (event.ctrlKey && event.key === "Enter") { event.preventDefault(); onSubmit?.(); } }} />;
 });

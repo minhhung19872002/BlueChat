@@ -107,7 +107,8 @@ test("a message is scheduled, changed and cancelled", async ({ page }) => {
   const pad = (value: number) => String(value).padStart(2, "0");
   const local = `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}T09:00`;
   await page.getByLabel("Gửi lúc").first().fill(local);
-  await page.getByRole("button", { name: "Hẹn giờ", exact: true }).click();
+  // Ctrl+Enter from the time field schedules too.
+  await page.getByLabel("Gửi lúc").first().press("Control+Enter");
   const list = page.getByRole("list", { name: "Tin nhắn hẹn giờ" });
   await expect(list).toContainText("Nhắc họp");
 

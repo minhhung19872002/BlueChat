@@ -148,7 +148,14 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
 
   return (
     <form className={`bc-composer ${expanded ? "is-expanded" : ""}`} onSubmit={submit} aria-label={t("composer.label")}
-      onDragOver={(event) => { if (attachmentsEnabled) event.preventDefault(); }} onDrop={drop}>
+      onDragOver={(event) => { if (attachmentsEnabled) event.preventDefault(); }} onDrop={drop}
+      // Ctrl+Enter sends from anywhere in the composer (the time field when scheduling, the importance list); the editor
+      // handles it itself and marks the event as handled.
+      onKeyDown={(event) => {
+        if (event.defaultPrevented || event.nativeEvent.isComposing || !(event.ctrlKey || event.metaKey) || event.key !== "Enter") return;
+        event.preventDefault();
+        void send();
+      }}>
       <RichEditor ref={editor} label={t("composer.label")} placeholder={t("composer.placeholder")} initialHtml={initialHtml} disabled={sending}
         mentionItems={mentionItems} showToolbar={expanded} onChange={changeBody} onSubmit={() => void send()}
         onFiles={attachmentsEnabled ? addFiles : undefined} />

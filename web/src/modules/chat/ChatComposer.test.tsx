@@ -119,4 +119,22 @@ describe("chat composer", () => {
     rerender(<ChatComposer onSend={vi.fn()} onDraftChange={vi.fn()} initialHtml="sent elsewhere" draftClearedSignal={2} />);
     expect(box.value).toBe("typing now");
   });
+
+  it("sends once with Ctrl+Enter in the editor and also from the time field when scheduling", async () => {
+    const onSend = vi.fn().mockResolvedValue(undefined);
+    const onSchedule = vi.fn().mockResolvedValue(undefined);
+    render(<ChatComposer onSend={onSend} onSchedule={onSchedule} />);
+    const box = screen.getByRole("textbox", { name: "composer.label" });
+    fireEvent.change(box, { target: { value: "now" } });
+    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
+    await vi.waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
+
+    fireEvent.change(box, { target: { value: "later" } });
+    fireEvent.click(screen.getByRole("button", { name: "composer.sendLater" }));
+    const at = screen.getByLabelText("composer.sendAt");
+    fireEvent.change(at, { target: { value: "2099-01-01T09:00" } });
+    fireEvent.keyDown(at, { key: "Enter", ctrlKey: true });
+    await vi.waitFor(() => expect(onSchedule).toHaveBeenCalledTimes(1));
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
 });
