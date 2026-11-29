@@ -26,4 +26,16 @@ describe("attachments", () => {
     expect(screen.getAllByRole("button", { name: "files.download" })).toHaveLength(2);
     expect(fileObjectUrl).not.toHaveBeenCalled();
   });
+
+  it("shows a PDF in the message only when asked, and hides it again", async () => {
+    fileObjectUrl.mockResolvedValue("blob:pdf");
+    render(<AttachmentList attachments={[{ fileId: "p", name: "plan.pdf", size: 1000, contentType: "application/pdf", inline: true }]} />);
+    expect(fileObjectUrl).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "files.showPreview" }));
+    const frame = await screen.findByTitle("files.pdfPreview");
+    expect(frame.getAttribute("src")).toBe("blob:pdf");
+    fireEvent.click(screen.getByRole("button", { name: "files.hidePreview" }));
+    expect(screen.queryByTitle("files.pdfPreview")).toBeNull();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:pdf");
+  });
 });

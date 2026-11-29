@@ -153,7 +153,10 @@
     "none": "No files have been shared in this chat.",
     "play": "Play {name}",
     "uploading": "Uploading… {percent}%",
-    "nonePhotos": "No photos have been shared in this chat."
+    "nonePhotos": "No photos have been shared in this chat.",
+    "showPreview": "Show {name} here",
+    "hidePreview": "Hide preview",
+    "pdfPreview": "Preview of {name}"
   },
   "activity": {
     "workspace": "YOUR WORKSPACE",

@@ -153,7 +153,10 @@
     "none": "Chưa có tệp nào được chia sẻ trong chat này.",
     "play": "Phát {name}",
     "uploading": "Đang tải lên… {percent}%",
-    "nonePhotos": "Chưa có ảnh nào được chia sẻ trong chat này."
+    "nonePhotos": "Chưa có ảnh nào được chia sẻ trong chat này.",
+    "showPreview": "Xem {name} tại đây",
+    "hidePreview": "Ẩn bản xem",
+    "pdfPreview": "Bản xem của {name}"
   },
   "activity": {
     "workspace": "KHÔNG GIAN CỦA BẠN",

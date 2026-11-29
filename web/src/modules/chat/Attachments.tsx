@@ -12,8 +12,27 @@ export function AttachmentList({ attachments }: { attachments: AttachmentView[] 
     {!attachment.inline ? <FileChip attachment={attachment} />
       : attachment.contentType.startsWith("image/") ? <InlineImage attachment={attachment} />
       : attachment.contentType.startsWith("video/") || attachment.contentType.startsWith("audio/") ? <InlineMedia attachment={attachment} />
+      : attachment.contentType === "application/pdf" ? <InlinePdf attachment={attachment} />
       : <FileChip attachment={attachment} openable />}
   </li>)}</ul>;
+}
+
+/** A PDF shows in the browser's own viewer inside the message when asked (loaded only then); it can still be opened in a
+ * tab or downloaded. */
+function InlinePdf({ attachment }: { attachment: AttachmentView }) {
+  const { t } = useTranslation();
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+  return <div className="bc-attachment-pdf">
+    <FileChip attachment={attachment} openable />
+    {url ? <>
+      <iframe className="bc-attachment-pdf-frame" src={url} title={t("files.pdfPreview", { name: attachment.name })} />
+      <button type="button" className="bc-chat-action" onClick={() => setUrl(null)}>{t("files.hidePreview")}</button>
+    </> : <button type="button" className="bc-chat-action" onClick={() => { setFailed(false); void fileObjectUrl(attachment.fileId).then(setUrl).catch(() => setFailed(true)); }}>
+      {t("files.showPreview", { name: attachment.name })}</button>}
+    {failed && <span role="alert" className="bc-composer-error">{t("files.loadFailed")}</span>}
+  </div>;
 }
 
 /** Video and audio load only when the user asks to play them, so a chat with large clips stays light. */
