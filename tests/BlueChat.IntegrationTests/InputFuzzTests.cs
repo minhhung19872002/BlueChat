@@ -162,6 +162,34 @@ public sealed class InputFuzzTests(StackFixture stack)
         failures.Should().BeEmpty();
     }
 
+    /// <summary>Pages of other sites are untrusted input: the preview parser never throws, keeps its length limits and
+    /// only ever returns an http(s) image address.</summary>
+    [Fact]
+    public void The_link_preview_parser_survives_any_page()
+    {
+        string[] pieces = ["<html>", "<head>", "</head>", "<title>", "</title>", "<meta property=\"og:title\" content=\"", "<meta name=\"description\" content=\"",
+            "<meta property=\"og:image\" content=\"", "<meta property=\"og:site_name\" content=\"", "\">", "\"", "'", "<", ">", "&amp;", "&#0;",
+            "javascript:alert(1)", "data:image/png;base64,AAAA", "//cdn.example/x.png", "/img.png", "https://ok.example/a.png", "ftp://x/y",
+            "\u0000", "😀", new string('x', 5000), "<script>", "</script>", "<!--", "-->", "<![CDATA[", "]]>", "\n", "   "];
+        var page = new Uri("https://site.example/article");
+        var random = new Random(20261129);
+        for (var round = 0; round < 3000; round++)
+        {
+            var html = string.Concat(Enumerable.Range(0, random.Next(0, 25)).Select(_ => pieces[random.Next(pieces.Length)]));
+            var preview = BlueChat.Infrastructure.Chat.LinkPreviewFetcher.Parse(html, page);
+            (preview.Title?.Length ?? 0).Should().BeLessThanOrEqualTo(300);
+            (preview.Description?.Length ?? 0).Should().BeLessThanOrEqualTo(1000);
+            (preview.SiteName?.Length ?? 0).Should().BeLessThanOrEqualTo(200);
+            // Stored in PostgreSQL text columns, which cannot hold NUL.
+            new[] { preview.Title, preview.Description, preview.SiteName, preview.ImageUrl }.Should().NotContain(value => value != null && value.Contains('\0'));
+            if (preview.ImageUrl is not null)
+            {
+                new Uri(preview.ImageUrl).Scheme.Should().BeOneOf("http", "https");
+                preview.ImageUrl.Length.Should().BeLessThanOrEqualTo(2048);
+            }
+        }
+    }
+
     [Fact]
     public void Emoji_check_never_throws_and_accepts_only_one_emoji()
     {
