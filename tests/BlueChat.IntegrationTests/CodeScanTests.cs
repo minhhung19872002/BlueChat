@@ -38,6 +38,79 @@ public sealed partial class CodeScanTests
         unread.Should().BeEmpty();
     }
 
+    /// <summary>Spec §12 "acceptance by the parity table": every test a row of docs/doi-chieu-teams.md points to still exists
+    /// (a class, a class and the start of a test name ending in "…", or a web test file), and a row marked Xong has one.</summary>
+    [Fact]
+    public void Tests_named_in_the_parity_table_exist()
+    {
+        var root = RepositoryRoot();
+        var testCode = string.Join("\n", Directory.EnumerateFiles(Path.Combine(root, "tests"), "*.cs", SearchOption.AllDirectories)
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .Select(File.ReadAllText));
+        var webTests = Directory.EnumerateFiles(Path.Combine(root, "web"), "*.*", SearchOption.AllDirectories)
+            .Where(path => !path.Contains("node_modules", StringComparison.Ordinal))
+            .Select(Path.GetFileName).ToHashSet(StringComparer.Ordinal);
+        var problems = new List<string>();
+        foreach (var row in File.ReadLines(Path.Combine(root, "docs", "doi-chieu-teams.md")).Where(line => line.StartsWith("| T-", StringComparison.Ordinal)))
+        {
+            var cells = row.Split('|');
+            var id = cells[1].Trim();
+            var status = cells.Length > 6 ? cells[6].Trim() : "";
+            var tests = cells.Length > 8 ? cells[8] : "";
+            if (status.StartsWith("Xong", StringComparison.Ordinal) && !tests.Contains('`'))
+            {
+                problems.Add($"{id}: marked Xong without a test");
+            }
+
+            foreach (Match reference in Regex.Matches(tests, "`([^`]+)`"))
+            {
+                var name = reference.Groups[1].Value;
+                var found = name switch
+                {
+                    _ when name.EndsWith(".tsx", StringComparison.Ordinal) || name.EndsWith(".ts", StringComparison.Ordinal) => webTests.Contains(name),
+                    // "…Two_workers…": a test name in the class named just before it in the same cell.
+                    _ when name.StartsWith('…') => testCode.Contains(name.Trim('…'), StringComparison.Ordinal),
+                    // "LinkPreview*Tests": any class matching the pattern.
+                    _ when name.Contains('*') => Regex.IsMatch(testCode, $@"class\s+{name.Replace("*", @"\w*")}\b"),
+                    _ when name.Contains('.') => testCode.Contains($"class {name.Split('.')[0]}", StringComparison.Ordinal)
+                        && testCode.Contains(" " + name.Split('.', 2)[1].TrimEnd('…'), StringComparison.Ordinal),
+                    _ when char.IsUpper(name[0]) && !name.Contains(' ') => testCode.Contains($"class {name}", StringComparison.Ordinal),
+                    // Plain words: the title of a web test.
+                    _ => Directory.EnumerateFiles(Path.Combine(root, "web", "src"), "*.test.ts*", SearchOption.AllDirectories)
+                        .Any(file => File.ReadAllText(file).Contains(name.TrimEnd('…'), StringComparison.Ordinal)),
+                };
+                if (!found)
+                {
+                    problems.Add($"{id}: {name}");
+                }
+            }
+        }
+
+        problems.Should().BeEmpty();
+    }
+
+    /// <summary>No source or document carries invisible control characters (a NUL once made git treat a test as binary,
+    /// BUG-026); escapes such as \0 or \u0000 are written as text.</summary>
+    [Fact]
+    public void No_text_file_contains_control_characters()
+    {
+        var root = RepositoryRoot();
+        var extensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".cs", ".ts", ".tsx", ".md", ".py", ".json", ".css", ".html", ".sh" };
+        var offenders = new[] { "src", "tests", "docs", "scripts", Path.Combine("web", "src"), Path.Combine("web", "e2e"), Path.Combine("web", "preview") }
+            .Select(folder => Path.Combine(root, folder))
+            .Where(Directory.Exists)
+            .SelectMany(folder => Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+            .Where(path => extensions.Contains(Path.GetExtension(path))
+                && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                && !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                && !path.Contains("node_modules", StringComparison.Ordinal))
+            .Where(path => File.ReadAllBytes(path).Any(value => value < 0x20 && value is not ((byte)'\t' or (byte)'\n' or (byte)'\r')))
+            .Select(path => Path.GetRelativePath(root, path))
+            .ToList();
+        offenders.Should().BeEmpty();
+    }
+
     /// <summary>The scan itself must catch what it is meant to catch.</summary>
     [Theory]
     [InlineData("db.Messages.Add(message);", true)]

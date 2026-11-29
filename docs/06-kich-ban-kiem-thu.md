@@ -135,7 +135,7 @@ Luồng đăng nhập OIDC end-to-end với BlueID thật không thuộc các k�
 | P2-85 | Danh sách chat của một người có 1001 chat nhóm, mỗi chat 3 tin chưa đọc (nhân bản bằng SQL) | < 100 ms | 32–96 ms, 310 KB JSON chưa nén (Caddy nén zstd/gzip mọi phản hồi, kể cả `/api/*`) (2026-11-29). Chưa phân trang danh sách: ghi nhận cho Phase 12 (quy mô) | ✅ |
 | P2-86 | Gửi tin trong chat nhóm 250 người (tối đa), đo 5 lần qua API | Gửi không chậm theo số người | Trước: ~225 ms/tin (250 lệnh PUBLISH tuần tự); sau `PublishManyAsync` (gom lệnh qua một kết nối Valkey): 29–50 ms (2026-11-29) | ✅ |
 | P2-87 | Truy cập chéo (spec §7.2): mọi endpoint có `{conversationId}` của `ChatsController` (tìm bằng reflection, hiện 39) và mọi endpoint theo id riêng (tin hẹn giờ, mục, tệp: `ChatsController`, `FilesController`), gọi bởi người ngoài cùng tenant và người tenant khác, kèm thân JSON hợp lệ chung | 403/404 hết, tin của chat không đổi | Đạt sau khi sửa BUG-043 (2026-11-29) | ✅ |
-| P2-88 | Quét mã: chỉ `MessageStore` ghi `chat.messages`; mọi khoá chính sách/cấu hình có chỗ đọc | Không vi phạm | `CodeScanTests` (2026-11-29) | ✅ |
+| P2-88 | Quét mã: chỉ `MessageStore` ghi `chat.messages`; mọi khoá chính sách/cấu hình có chỗ đọc; mọi test được dẫn trong bảng đối chiếu còn tồn tại; không tệp văn bản nào có ký tự điều khiển | Không vi phạm | `CodeScanTests` (2026-11-29) | ✅ |
 | P2-29 | Giao diện: trích dẫn, chuyển tiếp, ghim, lưu | Trả lời/ghim/lưu gọi đúng; menu chuyển tiếp không có chat hiện tại; thanh ghim và mục Đã lưu hiển thị, bỏ lưu đúng | Vitest `chatMessages.test.tsx` | ✅ |
 
 ## Phase 5 (thư viện media, làm trước Phase 1–4 theo đồng ý của chủ sản phẩm)
