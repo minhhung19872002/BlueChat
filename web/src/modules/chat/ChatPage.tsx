@@ -252,9 +252,9 @@ export default function ChatPage() {
     await api.setMessageSaved(conversationId, id, false);
     await queryClient.invalidateQueries({ queryKey: ["chat", "saved"] });
   }, [queryClient]);
-  const forward = useCallback(async (id: string, targetId: string) => {
+  const forward = useCallback(async (ids: string[], targetId: string, note: string) => {
     if (!selectedId) return;
-    await api.sendMessage(targetId, crypto.randomUUID(), "", { forward: [{ conversationId: selectedId, messageId: id }] });
+    await api.sendMessage(targetId, crypto.randomUUID(), note, { forward: ids.map((messageId) => ({ conversationId: selectedId, messageId })) });
     await queryClient.invalidateQueries({ queryKey: chatsKey });
   }, [queryClient, selectedId]);
 

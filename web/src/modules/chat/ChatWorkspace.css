@@ -114,3 +114,6 @@
 .bc-chat-avatar img { inline-size: 100%; block-size: 100%; object-fit: cover; }
 .bc-chat-pinned-link { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer; padding: 0; margin-inline-start: auto; }
+.bc-forward-pick { font-size: 0.75rem; color: var(--bc-textMuted); display: inline-flex; gap: 0.3rem; align-items: center; }
+.bc-forward-bar { flex-wrap: wrap; }
+.bc-forward-bar input, .bc-forward-bar select { border: 1px solid var(--bc-border); border-radius: 0.4rem; padding: 0.3rem; background: var(--bc-bg); color: var(--bc-text); font: inherit; }

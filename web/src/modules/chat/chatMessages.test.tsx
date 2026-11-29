@@ -109,8 +109,11 @@ describe("chat messages", () => {
     fireEvent.click(screen.getByRole("button", { name: "chat.saveMessage" }));
     expect(onSave).toHaveBeenCalledWith("m");
     fireEvent.click(screen.getByRole("button", { name: "chat.forward" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Other chat" }));
-    expect(onForward).toHaveBeenCalledWith("m", "c2");
+    expect((screen.getByRole("checkbox", { name: "chat.forwardPick" }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.change(screen.getByRole("textbox", { name: "chat.forwardNote" }), { target: { value: " see this " } });
+    fireEvent.click(screen.getByRole("button", { name: "chat.forwardSend" }));
+    await vi.waitFor(() => expect(onForward).toHaveBeenCalledWith(["m"], "c2", "see this"));
+    await vi.waitFor(() => expect(screen.queryByRole("group", { name: "chat.forward" })).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "chat.unpinMessage" }));
     expect(onUnpin).toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "chat.cancel" }));
@@ -156,5 +159,17 @@ describe("chat messages", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "composer.importance" }), { target: { value: "1" } });
     fireEvent.click(screen.getByRole("button", { name: "chat.save" }));
     await vi.waitFor(() => expect(onEdit).toHaveBeenCalledWith("m", "hi", "<p>hi</p>", 1));
+  });
+
+  it("forwards several picked messages in chat order and stops at five", async () => {
+    const onForward = vi.fn();
+    const messages = Array.from({ length: 6 }, (_, i) => ({ id: `m${i}`, author: "u2", text: `t${i}`, files: [], own: false }));
+    render(<ChatWorkspace conversations={[{ id: "c1", title: "Chat" }, { id: "c2", title: "Other" }]} selectedId="c1" messages={messages} onForward={onForward} />);
+    fireEvent.click(screen.getAllByRole("button", { name: "chat.forward" })[3]!);
+    const boxes = screen.getAllByRole("checkbox", { name: "chat.forwardPick" }) as HTMLInputElement[];
+    for (const index of [0, 1, 2, 5]) fireEvent.click(boxes[index]!);
+    expect(boxes[4]!.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "chat.forwardSend" }));
+    await vi.waitFor(() => expect(onForward).toHaveBeenCalledWith(["m0", "m1", "m2", "m3", "m5"], "c2", ""));
   });
 });

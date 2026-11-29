@@ -310,7 +310,12 @@
     "draftLabel": "Draft: {text}",
     "goToPinned": "Go to the pinned message",
     "readBy": "Read by {names}",
-    "readByNone": "Nobody has read it yet."
+    "readByNone": "Nobody has read it yet.",
+    "forwardPick": "Forward",
+    "forwardCount": "{count} of {max} chosen",
+    "forwardNote": "Add a note (optional)",
+    "forwardSend": "Forward",
+    "forwardFailed": "The messages could not be forwarded."
   },
   "composer": {
     "label": "Compose message",

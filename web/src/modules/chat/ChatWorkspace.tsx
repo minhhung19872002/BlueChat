@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { ChatComposer, type ComposedMessage } from "./ChatComposer";
 import { ChatMessageItem, type MessageActions } from "./ChatMessageItem";
 import { ChatAvatar } from "./ChatAvatar";
+import { ForwardBar, MAX_FORWARD } from "./ForwardBar";
 import type { MentionItem } from "./RichEditor";
 import "./ChatWorkspace.css";
 
@@ -74,6 +75,8 @@ interface ChatWorkspaceProps extends MessageActions {
   /** The user's sections, in order; chats not in any section (and not pinned) are listed after them. */
   sections?: { id: string; name: string; conversationIds: string[] }[];
   onSectionAction?: (action: SectionAction) => void | Promise<void>;
+  /** Forwards the chosen messages (in chat order) to another chat with an optional note. */
+  onForward?: (ids: string[], targetConversationId: string, note: string) => void | Promise<void>;
   /** Starts a new chat (shows the button in the list header). */
   onNewChat?: () => void;
   /** Shown above the chat list, for example the new-chat panel. */
@@ -126,7 +129,11 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   const readOnly = Boolean(selected?.readOnlyNotice);
   const forwardTargets = conversations.filter((conversation) => conversation.id !== selectedId && !conversation.readOnlyNotice)
     .map(({ id, title }) => ({ id, title }));
-  const actions: MessageActions = readOnly ? { onSave } : { onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardTargets, mentionItems, onReadBy };
+  // Forwarding picks up to five messages of this chat, then one target chat and an optional note.
+  const [forwarding, setForwarding] = useState<string[] | null>(null);
+  useEffect(() => setForwarding(null), [selectedId]);
+  const onStartForward = onForward && forwardTargets.length > 0 ? (id: string) => setForwarding([id]) : undefined;
+  const actions: MessageActions = readOnly ? { onSave } : { onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onStartForward, mentionItems, onReadBy };
   const visible = conversations.filter((conversation) => conversation.title.toLocaleLowerCase(i18n.language).includes(query)
     && matches(conversation, listFilter));
   const pinned = visible.filter((conversation) => conversation.pinned);
@@ -271,7 +278,13 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           <div className="bc-chat-thread-body" ref={threadBody} onScroll={(event) => { const body = event.currentTarget; nearBottom.current = body.scrollHeight - body.scrollTop - body.clientHeight < 80; }} aria-live="polite">
             {messages.length === 0 ? <div className="bc-chat-intro"><span className="bc-chat-intro-icon"><MessageOutlined aria-hidden="true" /></span><h3>{t("chat.startTitle")}</h3><p>{t("chat.startBody")}</p></div> : <div className="bc-chat-messages">
               {hasOlder && onLoadOlder && <button type="button" className="bc-chat-jump" onClick={onLoadOlder}>{t("chat.loadOlder")}</button>}
-              {messages.map((message) => <div key={message.id} id={`bc-msg-${message.id}`} className="bc-chat-message-slot"><ChatMessageItem message={message} actions={actions} /></div>)}
+              {messages.map((message) => <div key={message.id} id={`bc-msg-${message.id}`} className="bc-chat-message-slot">
+                {forwarding && !message.system && !message.deleted && <label className="bc-forward-pick">
+                  <input type="checkbox" checked={forwarding.includes(message.id)} disabled={!forwarding.includes(message.id) && forwarding.length >= MAX_FORWARD}
+                    onChange={(event) => setForwarding((current) => current && (event.target.checked ? [...current, message.id] : current.filter((id) => id !== message.id)))} />
+                  {t("chat.forwardPick")}</label>}
+                <ChatMessageItem message={message} actions={actions} />
+              </div>)}
               {hasNewer && onLoadNewer && <button type="button" className="bc-chat-jump" onClick={onLoadNewer}>{t("chat.loadNewer")}</button>}
               {onJumpLatest && <button type="button" className="bc-chat-jump" onClick={onJumpLatest}>{t("chat.jumpLatest")}</button>}
             </div>}
@@ -283,6 +296,13 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
               {onCancelScheduled && <button type="button" className="bc-chat-action" onClick={() => void onCancelScheduled(item.id)}>{t("chat.cancelScheduled")}</button>}
             </li>)}
           </ul>}
+          {forwarding && onForward && <ForwardBar count={forwarding.length} targets={forwardTargets} onCancel={() => setForwarding(null)}
+            onSend={async (target, note) => {
+              // Keep the order of the chat, not the order of picking.
+              const ordered = messages.filter((message) => forwarding.includes(message.id)).map((message) => message.id);
+              await onForward(ordered, target, note);
+              setForwarding(null);
+            }} />}
           {uploadProgress && <div className="bc-chat-replying" role="status">
             <label>{t("files.uploading", { percent: Math.floor((uploadProgress.sent / uploadProgress.total) * 100) })}
               <progress value={uploadProgress.sent} max={uploadProgress.total} /></label>

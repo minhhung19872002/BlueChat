@@ -310,7 +310,12 @@
     "draftLabel": "Nháp: {text}",
     "goToPinned": "Tới tin đã ghim",
     "readBy": "Đã đọc: {names}",
-    "readByNone": "Chưa ai đọc."
+    "readByNone": "Chưa ai đọc.",
+    "forwardPick": "Chuyển tiếp",
+    "forwardCount": "Đã chọn {count}/{max}",
+    "forwardNote": "Thêm ghi chú (không bắt buộc)",
+    "forwardSend": "Chuyển tiếp",
+    "forwardFailed": "Không chuyển tiếp được tin nhắn."
   },
   "composer": {
     "label": "Soạn tin nhắn",

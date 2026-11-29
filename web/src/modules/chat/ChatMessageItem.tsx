@@ -17,9 +17,8 @@ export interface MessageActions {
   onReply?: (id: string) => void;
   onPin?: (id: string) => void | Promise<void>;
   onSave?: (id: string) => void | Promise<void>;
-  onForward?: (id: string, targetConversationId: string) => void | Promise<void>;
-  /** Chats a message can be forwarded to. */
-  forwardTargets?: { id: string; title: string }[];
+  /** Starts choosing messages to forward, with this one chosen. */
+  onStartForward?: (id: string) => void;
   mentionItems?: MentionItem[];
   /** Names of the people who have read one of the user's own messages ("Read by"). */
   onReadBy?: (id: string) => Promise<string[]>;
@@ -31,8 +30,7 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
   const edited = useRef({ html: "", text: "" });
   const [editImportance, setEditImportance] = useState(0);
   const [picking, setPicking] = useState(false);
-  const [forwarding, setForwarding] = useState(false);
-  const { onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardTargets = [], mentionItems, onReadBy } = actions;
+  const { onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onStartForward, mentionItems, onReadBy } = actions;
   const [readers, setReaders] = useState<string[] | null>(null);
 
   if (message.system) return <p className="bc-chat-notice">{message.text}</p>;
@@ -107,16 +105,11 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
       {draft === null && <div className="bc-chat-actions">
         {onReact && <button type="button" className="bc-chat-action" aria-expanded={picking} aria-label={t("chat.addReaction")} onClick={() => setPicking((open) => !open)}><SmileOutlined aria-hidden="true" /></button>}
         {onReply && <button type="button" className="bc-chat-action" aria-label={t("chat.reply")} onClick={() => onReply(message.id)}><RollbackOutlined aria-hidden="true" /></button>}
-        {onForward && forwardTargets.length > 0 && <button type="button" className="bc-chat-action" aria-expanded={forwarding} aria-label={t("chat.forward")} onClick={() => setForwarding((open) => !open)}><SendOutlined aria-hidden="true" /></button>}
+        {onStartForward && <button type="button" className="bc-chat-action" aria-label={t("chat.forward")} onClick={() => onStartForward(message.id)}><SendOutlined aria-hidden="true" /></button>}
         {onPin && <button type="button" className="bc-chat-action" aria-label={t("chat.pinMessage")} onClick={() => void onPin(message.id)}><PushpinOutlined aria-hidden="true" /></button>}
         {onSave && <button type="button" className="bc-chat-action" aria-label={t("chat.saveMessage")} onClick={() => void onSave(message.id)}><BookOutlined aria-hidden="true" /></button>}
         {message.own && onEdit && <button type="button" className="bc-chat-action" aria-label={t("chat.edit")} onClick={startEditing}><EditOutlined aria-hidden="true" /></button>}
         {message.own && onDelete && <button type="button" className="bc-chat-action" aria-label={t("chat.delete")} onClick={() => void onDelete(message.id)}><DeleteOutlined aria-hidden="true" /></button>}
-      </div>}
-      {forwarding && onForward && <div className="bc-chat-menu bc-chat-forward-menu" role="menu" aria-label={t("chat.forwardTo")}>
-        {forwardTargets.map((target) => (
-          <button key={target.id} type="button" role="menuitem" onClick={() => { setForwarding(false); void onForward(message.id, target.id); }}>{target.title}</button>
-        ))}
       </div>}
       {picking && onReact && <div className="bc-chat-reaction-picker" role="group" aria-label={t("chat.addReaction")}>
         {QUICK_REACTIONS.map((emoji) => (
