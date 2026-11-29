@@ -60,7 +60,7 @@ public sealed record TeamSettings
 /// <summary><c>Hidden</c> and <c>PinnedOrder</c> are the caller's own list state (T-075); <c>MyChannelRole</c> is the caller's
 /// role in a private channel (T-071).</summary>
 public sealed record ChannelDto(Guid Id, string Name, string? Description, bool IsGeneral, int SortOrder, bool Hidden = false, int? PinnedOrder = null,
-    ChannelType Type = ChannelType.Standard, ChannelMemberRole? MyChannelRole = null, ChannelLayout Layout = ChannelLayout.Posts);
+    ChannelType Type = ChannelType.Standard, ChannelMemberRole? MyChannelRole = null, ChannelLayout Layout = ChannelLayout.Posts, Guid? HostTeamId = null);
 
 /// <summary><c>Archived</c>: the team is read only (T-066). <c>JoinCode</c> is shown to owners only (T-057). <c>ImageKey</c>
 /// changes whenever the team image does, so clients reload it (T-064); null without an image.</summary>
@@ -378,18 +378,33 @@ public sealed class GetMyTeamsHandler(BlueChatDbContext db, ICurrentUser current
                           // The person's own order first (T-075), then by name.
                           orderby member.SortOrder == null, member.SortOrder, team.Name, team.Id
                           select new { team, member.Role }).ToListAsync(ct)).ToList();
-        var preferences = await ChannelPreferences.OfAsync(db, currentUser.UserId, mine.Select(item => item.team.Id).ToList(), ct);
-        var roles = await PrivateChannels.MyRolesAsync(db, currentUser.UserId, mine.Select(item => item.team.Id).ToList(), ct);
-        // Teams the caller is only in through a shared channel (T-072) come after, with just those channels.
         var readable = await ChannelReaders.Readable(db, currentUser.UserId).AsNoTracking().ToListAsync(ct);
         var mineIds = mine.Select(item => item.team.Id).ToHashSet();
-        var sharedOnly = await db.Teams.AsNoTracking().Where(team => readable.Select(channel => channel.TeamId).Contains(team.Id) && !mineIds.Contains(team.Id))
+        var direct = (await db.ChannelMembers.AsNoTracking().Where(member => member.UserId == currentUser.UserId).Select(member => member.ChannelId).ToListAsync(ct)).ToHashSet();
+        // A shared channel someone reads only through one of their teams shows in that team's list, as in Microsoft Teams
+        // ("shared channels appear in the team they're shared with"); everything else under its own team.
+        var throughShare = readable.Where(channel => channel.Type == ChannelType.Shared && !direct.Contains(channel.Id) && !mineIds.Contains(channel.TeamId)).ToList();
+        var throughShareIds = throughShare.Select(channel => channel.Id).ToList();
+        var received = (await db.ChannelShares.AsNoTracking().Where(share => throughShareIds.Contains(share.ChannelId) && share.Status == ChannelShareStatus.Active
+                && mineIds.Contains(share.SharedWithTeamId)).Select(share => new { share.ChannelId, share.SharedWithTeamId }).ToListAsync(ct))
+            .ToLookup(share => share.SharedWithTeamId, share => throughShare.Single(channel => channel.Id == share.ChannelId));
+        var own = readable.Except(throughShare).ToList();
+
+        // Teams the caller is only in through a shared channel's own people (T-072) come after, with just those channels.
+        var sharedOnly = await db.Teams.AsNoTracking().Where(team => own.Select(channel => channel.TeamId).Contains(team.Id) && !mineIds.Contains(team.Id))
             .OrderBy(team => team.Name).ThenBy(team => team.Id).ToListAsync(ct);
         mine.AddRange(sharedOnly.Select(team => new { team, Role = TeamMemberRole.Member }));
-        var channels = readable.ToLookup(channel => channel.TeamId);
+        var allTeamIds = mine.Select(item => item.team.Id).Concat(throughShare.Select(channel => channel.TeamId)).Distinct().ToList();
+        var preferences = await ChannelPreferences.OfAsync(db, currentUser.UserId, allTeamIds, ct);
+        var roles = await PrivateChannels.MyRolesAsync(db, currentUser.UserId, allTeamIds, ct);
+        var channels = own.ToLookup(channel => channel.TeamId);
         return mine.Select(item => new TeamDto(item.team.Id, item.team.Name, item.team.Description, item.team.Visibility, item.Role,
-            TeamSettings.Parse(item.team.Settings), channels[item.team.Id].OrderByDescending(channel => channel.IsGeneral).ThenBy(channel => channel.SortOrder)
-                .Select(channel => ChannelPreferences.ToDto(channel, preferences, roles)).ToList(),
+            TeamSettings.Parse(item.team.Settings),
+            channels[item.team.Id].OrderByDescending(channel => channel.IsGeneral).ThenBy(channel => channel.SortOrder)
+                .Select(channel => ChannelPreferences.ToDto(channel, preferences, roles))
+                .Concat(received[item.team.Id].OrderBy(channel => channel.Name).ThenBy(channel => channel.Id)
+                    .Select(channel => ChannelPreferences.ToDto(channel, preferences, roles) with { HostTeamId = channel.TeamId }))
+                .ToList(),
             item.team.ArchivedAt is not null, item.Role == TeamMemberRole.Owner ? item.team.JoinCode : null, item.team.AvatarKey,
             !mineIds.Contains(item.team.Id))).ToList();
     }

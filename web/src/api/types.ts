@@ -275,6 +275,8 @@ export interface TeamChannel {
   myChannelRole: number | null;
   /** 0 posts, 1 threads. */
   layout: number;
+  /** A shared channel listed under one of the user's teams it is shared with: the team it lives in, for every call. */
+  hostTeamId?: string | null;
 }
 
 /** Channel type as the API numbers it. */

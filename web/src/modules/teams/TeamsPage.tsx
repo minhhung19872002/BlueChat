@@ -78,15 +78,25 @@ export default function TeamsPage() {
   useEffect(() => setFullPosts({}), [selected?.teamId, selected?.channelId]);
 
   const list = teams.data ?? [];
+  /** A channel by the team it lives in, with the team it is listed under (they differ for a channel shared with one of ours). */
+  const locate = (teamId: string, channelId: string) => {
+    for (const team of list) {
+      const channel = team.channels.find((item) => item.id === channelId && (item.hostTeamId ?? team.id) === teamId);
+      if (channel) return { team, channel };
+    }
+    return undefined;
+  };
   const summaries: TeamSummary[] = useMemo(() => list.map((team) => ({
     id: team.id, name: team.name, archived: team.archived, imageKey: team.imageKey, sharedOnly: team.sharedOnly, ...channelRights(team),
     channels: team.channels.map((channel) => ({ id: channel.id, name: channel.name, description: channel.description, isGeneral: channel.isGeneral,
-      hidden: channel.hidden, pinnedOrder: channel.pinnedOrder, isPrivate: channel.type !== ChannelType.Standard, isShared: channel.type === ChannelType.Shared, channelOwner: channel.myChannelRole === ChannelRole.Owner })),
+      hidden: channel.hidden, pinnedOrder: channel.pinnedOrder, isPrivate: channel.type !== ChannelType.Standard, isShared: channel.type === ChannelType.Shared, channelOwner: channel.myChannelRole === ChannelRole.Owner,
+      hostTeamId: channel.hostTeamId })),
   })), [list]);
   // A channel or team that disappeared (deleted, left, removed) is no longer selected.
   useEffect(() => {
-    if (selected && !list.some((team) => team.id === selected.teamId && team.channels.some((channel) => channel.id === selected.channelId))) setSelected(null);
-    if (panel && "teamId" in panel && !list.some((team) => team.id === panel.teamId) && teams.isSuccess) setPanel(null);
+    if (selected && !locate(selected.teamId, selected.channelId)) setSelected(null);
+    if (panel && "teamId" in panel && !("channelId" in panel ? locate(panel.teamId, panel.channelId) : list.some((team) => team.id === panel.teamId))
+      && teams.isSuccess) setPanel(null);
   }, [list, panel, selected, teams.isSuccess]);
 
   const find = (teamId: string) => list.find((team) => team.id === teamId);
@@ -112,7 +122,7 @@ export default function TeamsPage() {
       void api.setChannelPreference(selection.teamId, selection.channelId, change).then(refresh);
       return;
     }
-    const channel = find(selection.teamId)?.channels.find((item) => item.id === selection.channelId);
+    const channel = locate(selection.teamId, selection.channelId)?.channel;
     if (!channel || !window.confirm(t("teams.deleteConfirm", { name: channel.name }))) return;
     void api.deleteChannel(selection.teamId, selection.channelId).then(refresh);
   };
@@ -168,14 +178,14 @@ export default function TeamsPage() {
     }} />;
   } else if (panel?.kind === "editChannel") {
     const { teamId, channelId } = panel;
-    const channel = find(teamId)?.channels.find((item) => item.id === channelId);
+    const channel = locate(teamId, channelId)?.channel;
     if (channel) {
       panelView = <ChannelPanel key={`edit-${channelId}`} title={t("teams.editChannel", { name: channel.name })} initial={channel} onClose={() => setPanel(null)}
         onSave={async (name, description, _type, _members, layout) => { await api.updateChannel(teamId, channelId, name, description, layout); await refresh(); setPanel(null); }} />;
     }
   } else if (panel?.kind === "moderation") {
     const { teamId, channelId } = panel;
-    const channel = find(teamId)?.channels.find((item) => item.id === channelId);
+    const channel = locate(teamId, channelId)?.channel;
     if (channel && moderation.data && selected?.channelId === channelId) panelView = <ModerationPanel key={channelId} channelName={channel.name} moderation={moderation.data}
       teamMembers={panelPeople.data ?? []} onClose={() => setPanel(null)}
       onSave={async (value) => {
@@ -185,13 +195,13 @@ export default function TeamsPage() {
       }} />;
   } else if (panel?.kind === "channelMembers") {
     const { teamId, channelId } = panel;
-    const channel = find(teamId)?.channels.find((item) => item.id === channelId);
+    const channel = locate(teamId, channelId)?.channel;
     const reloadPeople = async () => {
       await queryClient.invalidateQueries({ queryKey: ["teams", teamId, "channel", channelId, "people"] });
       await queryClient.invalidateQueries({ queryKey: ["teams", teamId, "channel", channelId, "shares"] });
       await refresh();
     };
-    const shared = channel ? find(teamId)?.channels.find((item) => item.id === channelId)?.type === ChannelType.Shared : false;
+    const shared = channel?.type === ChannelType.Shared;
     if (channel) panelView = <ChannelMembersPanel key={channelId} channelName={channel.name} members={channelPeople.data ?? []} teamMembers={panelPeople.data ?? []}
       currentUserId={currentUserId} onClose={() => setPanel(null)}
       search={shared ? api.people : undefined} shares={shared ? channelShares.data ?? [] : undefined}
@@ -249,7 +259,8 @@ export default function TeamsPage() {
 
   const formatTime = (iso: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
   const nameOf = (userId: string) => people.data?.find((person) => person.userId === userId)?.displayName ?? t("posts.someone");
-  const selectedTeam = selected ? find(selected.teamId) : undefined;
+  // The team the selected channel is listed under (its own, or one it is shared with).
+  const selectedTeam = selected ? locate(selected.teamId, selected.channelId)?.team : undefined;
   const loadFull = async (postId: string) => {
     if (!selected) return;
     const full = await api.channelPost(selected.teamId, selected.channelId, postId);
@@ -275,7 +286,7 @@ export default function TeamsPage() {
       }} />}
     files={<FilesPanel photos={false} loading={channelFiles.isLoading}
       files={(channelFiles.data ?? []).map((file) => ({ ...file, author: nameOf(file.sentBy), when: formatTime(file.sentAt) }))} />}
-    posts={<ChannelPosts layout={selectedTeam.channels.find((channel) => channel.id === selected.channelId)?.layout === 1 ? "threads" : "posts"} loading={posts.isLoading} nameOf={nameOf} formatTime={formatTime}
+    posts={<ChannelPosts layout={locate(selected.teamId, selected.channelId)?.channel.layout === 1 ? "threads" : "posts"} loading={posts.isLoading} nameOf={nameOf} formatTime={formatTime}
     posts={(posts.data ?? []).map((post) => fullPosts[post.postId] && fullPosts[post.postId]!.replyCount >= post.replyCount ? fullPosts[post.postId]! : post)}
     // Standard channels without moderation: "anyone can post, react, and reply" (moderation is T-081).
     canPost={!selectedTeam.archived && (!moderation.data?.enabled || moderation.data.youModerate
@@ -289,7 +300,10 @@ export default function TeamsPage() {
     onPost={async (subject, text, announcementColor, alsoIn, attachmentIds) => {
       if (alsoIn.length > 0) {
         // Each channel gets its own post; the server checks every channel before posting any.
-        const targets = [selected, ...alsoIn.map((channelId) => ({ teamId: list.find((team) => team.channels.some((channel) => channel.id === channelId))!.id, channelId }))];
+        const targets = [selected, ...alsoIn.map((channelId) => {
+          const team = list.find((item) => item.channels.some((channel) => channel.id === channelId))!;
+          return { teamId: team.channels.find((channel) => channel.id === channelId)!.hostTeamId ?? team.id, channelId };
+        })];
         await api.crossPost(crypto.randomUUID(), targets, subject, text);
         await queryClient.invalidateQueries({ queryKey: ["teams"] });
         return;

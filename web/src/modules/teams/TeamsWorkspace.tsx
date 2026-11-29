@@ -7,7 +7,15 @@ import "./TeamsWorkspace.css";
 /** `isPrivate`/`channelOwner`: a private channel, and whether the user owns it (T-071). */
 export interface ChannelSummary { id: string; name: string; description?: string | null; isGeneral?: boolean; hidden?: boolean; pinnedOrder?: number | null; isPrivate?: boolean; channelOwner?: boolean;
   /** A shared channel (T-072); `isPrivate` is also set, since only its own people are in it. */
-  isShared?: boolean }
+  isShared?: boolean;
+  /** Listed under a team it is shared with: the team it lives in, which selections name. */
+  hostTeamId?: string | null }
+
+/** The team a listed channel lives in: selections and calls use it. */
+export const homeOf = (team: { id: string }, channel: ChannelSummary) => channel.hostTeamId ?? team.id;
+
+const isSelected = (selected: ChannelSelection | null, team: { id: string }, channel: ChannelSummary) =>
+  selected?.channelId === channel.id && selected.teamId === homeOf(team, channel);
 /** `canEditChannels`/`canDeleteChannels`: what the user may do with this team's channels. */
 export interface TeamSummary { id: string; name: string; channels: ChannelSummary[]; canEditChannels?: boolean; canDeleteChannels?: boolean; archived?: boolean; imageKey?: string | null;
   /** The user is only in some of this team's shared channels: no team tools. */
@@ -48,11 +56,12 @@ export function TeamsWorkspace({ teams, selected, onSelect, unavailable = false,
   }).filter((team) => team.teamMatches || team.channels.length > 0);
   const active = groups.filter((team) => !team.archived);
   const archived = groups.filter((team) => team.archived);
-  const selectedTeam = teams.find((team) => team.id === selected?.teamId);
-  const selectedChannel = selectedTeam?.channels.find((channel) => channel.id === selected?.channelId);
+  const selectedTeam = teams.find((team) => team.channels.some((channel) => isSelected(selected, team, channel)));
+  const selectedChannel = selectedTeam?.channels.find((channel) => isSelected(selected, selectedTeam, channel));
   // Private channels: only their owners edit them; their owners or a team owner delete them.
   const canEditSelected = selectedChannel?.isPrivate ? Boolean(selectedChannel.channelOwner) && !selectedTeam?.archived : Boolean(selectedTeam?.canEditChannels);
-  const canDeleteSelected = selectedChannel?.isPrivate ? (Boolean(selectedChannel.channelOwner) || Boolean(selectedTeam?.isOwner)) && !selectedTeam?.archived
+  // A channel received from another team is that team's to delete, not the receiving team's owners'.
+  const canDeleteSelected = selectedChannel?.isPrivate ? (Boolean(selectedChannel.channelOwner) || (Boolean(selectedTeam?.isOwner) && !selectedChannel.hostTeamId)) && !selectedTeam?.archived
     : Boolean(selectedTeam?.canDeleteChannels);
 
   useEffect(() => { if (selected?.channelId) setMobileDetail(true); }, [selected?.teamId, selected?.channelId]);
@@ -75,7 +84,7 @@ export function TeamsWorkspace({ teams, selected, onSelect, unavailable = false,
               <p className="bc-teams-section">{t("teams.pinnedSection")}</p>
               <ul className="bc-channel-list bc-channel-pinned" aria-label={t("teams.pinnedSection")}>{pinned.map(({ team, channel }) => <li key={channel.id}>
                 <button type="button" className={selected?.channelId === channel.id ? "is-selected" : ""} aria-current={selected?.channelId === channel.id ? "true" : undefined}
-                  onClick={() => { onSelect?.({ teamId: team.id, channelId: channel.id }); setMobileDetail(true); }}>
+                  onClick={() => { onSelect?.({ teamId: homeOf(team, channel), channelId: channel.id }); setMobileDetail(true); }}>
                   <PushpinOutlined aria-hidden="true" /><span>{channel.name}<small> · {team.name}</small></span></button>
               </li>)}</ul>
             </>;
@@ -94,7 +103,7 @@ export function TeamsWorkspace({ teams, selected, onSelect, unavailable = false,
                 {onTeamAction && !team.sharedOnly && !query && !team.archived && index < active.length - 1 && <button type="button" className="bc-team-tool" aria-label={t("teams.moveDown", { name: team.name })} onClick={() => onTeamAction(team.id, "moveDown")}><ArrowDownOutlined aria-hidden="true" /></button>}
                 {onTeamAction && !team.sharedOnly && <button type="button" className="bc-team-tool" aria-label={t("teams.manage", { name: team.name })} onClick={() => onTeamAction(team.id, "manage")}><SettingOutlined aria-hidden="true" /></button>}
               </div>
-              {expanded && <ul className="bc-channel-list">{team.channels.filter((channel) => !channel.hidden || Boolean(query) || showHidden.has(team.id) || selected?.channelId === channel.id).map((channel) => <li key={channel.id}><button type="button" className={selected?.teamId === team.id && selected.channelId === channel.id ? "is-selected" : ""} aria-current={selected?.teamId === team.id && selected.channelId === channel.id ? "true" : undefined} onClick={() => { onSelect?.({ teamId: team.id, channelId: channel.id }); setMobileDetail(true); }}>{channel.isShared ? <ShareAltOutlined aria-label={t("teams.sharedChannel")} /> : channel.isPrivate ? <LockOutlined aria-label={t("teams.privateChannel")} /> : <span aria-hidden="true">#</span>}{channel.name}{channel.hidden && <small className="bc-channel-hidden"> {t("teams.hiddenBadge")}</small>}</button></li>)}</ul>}
+              {expanded && <ul className="bc-channel-list">{team.channels.filter((channel) => !channel.hidden || Boolean(query) || showHidden.has(team.id) || selected?.channelId === channel.id).map((channel) => <li key={channel.id}><button type="button" className={isSelected(selected, team, channel) ? "is-selected" : ""} aria-current={isSelected(selected, team, channel) ? "true" : undefined} onClick={() => { onSelect?.({ teamId: homeOf(team, channel), channelId: channel.id }); setMobileDetail(true); }}>{channel.isShared ? <ShareAltOutlined aria-label={t("teams.sharedChannel")} /> : channel.isPrivate ? <LockOutlined aria-label={t("teams.privateChannel")} /> : <span aria-hidden="true">#</span>}{channel.name}{channel.hidden && <small className="bc-channel-hidden"> {t("teams.hiddenBadge")}</small>}</button></li>)}</ul>}
               {expanded && !query && team.channels.some((channel) => channel.hidden) && <button type="button" className="bc-channel-more" aria-expanded={showHidden.has(team.id)}
                 onClick={() => setShowHidden((previous) => { const next = new Set(previous); if (next.has(team.id)) next.delete(team.id); else next.add(team.id); return next; })}>
                 {t(showHidden.has(team.id) ? "teams.hideHidden" : "teams.showHidden", { count: team.channels.filter((channel) => channel.hidden).length })}</button>}

@@ -38,6 +38,11 @@ public sealed class SharedChannelsTests(StackFixture stack)
         var viaShare = await other.Client.GetAsync($"/api/v1/teams/{team}/channels/{channel}/posts");
         viaShare.StatusCode.Should().Be(HttpStatusCode.OK, await viaShare.Content.ReadAsStringAsync());
         (await StackFixture.DataAsync(viaShare)).GetArrayLength().Should().Be(1);
+        // Members of the receiving team find it in their own team's list, pointing at the team it lives in.
+        var otherTeams = (await StackFixture.DataAsync(await other.Client.GetAsync("/api/v1/teams"))).EnumerateArray().ToList();
+        otherTeams.Select(item => item.GetProperty("id").GetGuid()).Should().Equal(otherTeam);
+        var received = otherTeams[0].GetProperty("channels").EnumerateArray().Single(item => item.GetProperty("id").GetGuid() == channel);
+        received.GetProperty("hostTeamId").GetGuid().Should().Be(team);
         // Only the channel's owners or the receiving team's owners stop the sharing.
         await Expect(await other.Client.DeleteAsync($"/api/v1/teams/{team}/channels/{channel}/shares/{otherTeam}"), HttpStatusCode.NotFound, "channel_not_found");
         await StackFixture.DataAsync(await owner.Client.DeleteAsync($"/api/v1/teams/{team}/channels/{channel}/shares/{otherTeam}"));

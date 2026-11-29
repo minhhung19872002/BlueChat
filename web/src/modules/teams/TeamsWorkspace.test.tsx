@@ -10,6 +10,19 @@ afterEach(cleanup);
 describe("teams workspace", () => {
   const teams = [{ id: "t1", name: "Project", channels: [{ id: "c1", name: "General" }, { id: "c2", name: "Ideas" }] }];
 
+  it("lists a channel shared with one of the user's teams there, selecting it by the team it lives in", () => {
+    const select = vi.fn();
+    const received = [{ id: "t5", name: "Sales", isOwner: true, canDeleteChannels: true, channels: [{ id: "c1", name: "General", isGeneral: true },
+      { id: "c9", name: "Joint", isPrivate: true, isShared: true, hostTeamId: "t4" }] }];
+    const { rerender } = render(<TeamsWorkspace teams={received} selected={null} onSelect={select} onChannelAction={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /Joint/ }));
+    expect(select).toHaveBeenCalledWith({ teamId: "t4", channelId: "c9" });
+    rerender(<TeamsWorkspace teams={received} selected={{ teamId: "t4", channelId: "c9" }} onSelect={select} onChannelAction={vi.fn()} />);
+    expect(screen.getByRole("button", { name: /Joint/ }).getAttribute("aria-current")).toBe("true");
+    // The receiving team's owners do not delete a channel that lives in another team.
+    expect(screen.queryByRole("button", { name: "teams.deleteChannel" })).toBeNull();
+  });
+
   it("distinguishes unavailable data from an empty list", () => {
     render(<TeamsWorkspace teams={[]} selected={null} unavailable />);
     expect(screen.getByRole("heading", { name: "teams.unavailableTitle" })).toBeTruthy();
