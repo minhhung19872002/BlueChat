@@ -22,6 +22,8 @@ export interface ChatMessageView {
   system?: boolean; edited?: boolean; deleted?: boolean; reactions?: ReactionView[];
   quote?: { author: string; text: string; deleted: boolean };
   importance?: "important" | "urgent";
+  /** Preview of the first link, once loaded. */
+  preview?: { url: string; title: string | null; description: string | null; siteName: string | null };
   /** Delivery state of the user's own message when read receipts apply. */
   status?: "sent" | "seen";
   forwarded?: { author: string; text: string }[];

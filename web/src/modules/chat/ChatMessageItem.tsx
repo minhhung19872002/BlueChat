@@ -68,6 +68,11 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
         <button type="button" className="bc-chat-action" onClick={() => void save()}>{t("chat.save")}</button>
         <button type="button" className="bc-chat-action" onClick={() => setDraft(null)}>{t("chat.cancel")}</button>
       </div>}
+      {message.preview && <a className="bc-link-preview" href={message.preview.url} target="_blank" rel="noopener noreferrer nofollow">
+        {message.preview.siteName && <span className="bc-link-preview-site">{message.preview.siteName}</span>}
+        {message.preview.title && <strong>{message.preview.title}</strong>}
+        {message.preview.description && <span>{message.preview.description}</span>}
+      </a>}
       {message.forwarded?.map((copy, index) => (
         <figure className="bc-chat-forwarded" key={index}><figcaption>{t("chat.forwardedFrom", { author: copy.author })}</figcaption><p>{copy.text}</p></figure>
       ))}

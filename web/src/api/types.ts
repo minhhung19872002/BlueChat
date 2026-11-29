@@ -154,6 +154,14 @@ export interface ScheduledMessage {
   failureCode: string | null;
 }
 
+/** Text preview of the first web link in a message. */
+export interface LinkPreview {
+  url: string;
+  title: string | null;
+  description: string | null;
+  siteName: string | null;
+}
+
 /** Read receipts of a chat for the signed-in user; seenUpTo is the last sequence every other member has read. */
 export interface ReadReceipts {
   available: boolean;

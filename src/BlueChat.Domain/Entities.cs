@@ -301,6 +301,36 @@ public sealed class UrgentNotification : Entity
     public int Remaining { get; set; }
 }
 
+public enum LinkPreviewStatus
+{
+    Ok,
+    /// <summary>Not fetched: the address is not public, not http(s) on port 80/443, or not an HTML page.</summary>
+    Refused,
+    Failed,
+}
+
+/// <summary>chat.link_previews: what the server read from a public web page, cached per tenant by URL hash. Only text is
+/// kept; the page's image address is stored but not shown until images can be proxied through BlueChat's own store.</summary>
+public sealed class LinkPreview : Entity
+{
+    /// <summary>Lower-case hex SHA-256 of the URL.</summary>
+    public required string UrlHash { get; set; }
+
+    public required string Url { get; set; }
+
+    public string? Title { get; set; }
+
+    public string? Description { get; set; }
+
+    public string? SiteName { get; set; }
+
+    public string? ImageUrl { get; set; }
+
+    public LinkPreviewStatus Status { get; set; }
+
+    public DateTimeOffset FetchedAt { get; set; }
+}
+
 /// <summary>chat.saved_messages: a person's bookmark of a message they can read.</summary>
 public sealed class SavedMessage : Entity
 {

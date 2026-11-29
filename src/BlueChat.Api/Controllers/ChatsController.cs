@@ -182,6 +182,11 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<ReadReceiptsDto>> Receipts(Guid conversationId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetReadReceipts(conversationId), ct));
 
+    /// <summary>200 with null data when the message has no previewable link or previews are turned off.</summary>
+    [HttpGet("{conversationId:guid}/messages/{messageId:guid}/link-preview")]
+    public async Task<ApiResponse<LinkPreviewDto?>> LinkPreview(Guid conversationId, Guid messageId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetLinkPreview(conversationId, messageId), ct));
+
     [HttpGet("{conversationId:guid}/messages/{messageId:guid}/read-by")]
     public async Task<ApiResponse<IReadOnlyList<Guid>>> ReadBy(Guid conversationId, Guid messageId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetReadBy(conversationId, messageId), ct));

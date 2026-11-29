@@ -352,6 +352,24 @@ giới hạn thời gian.
 - Phép thử: bộ mẫu XSS 17 vector (script, sự kiện on*, javascript:/data:, svg/math mXSS, noscript, form, object, base,
   meta, CSS url/expression/position) được kiểm bằng cách **phân tích lại** kết quả như trình duyệt, không so chuỗi.
 
+## D11. Xem trước liên kết (Phase 2, 2026-11-29)
+
+Nguồn: [Teams settings and policies reference](https://learn.microsoft.com/en-us/microsoftteams/settings-policies-reference), đọc 2026-11-29 — "URL previews | On | Controls automatic URL
+previewing in messages".
+
+- Hỏi theo **tin nhắn** (`GET /chats/{id}/messages/{mid}/link-preview`), người hỏi phải đọc được tin; máy chủ lấy liên kết
+  đầu tiên (thẻ `a` của thân giàu, nếu không thì URL trong chữ). Không có API nhận URL tuỳ ý nên không thành proxy mở.
+- `LinkPreviewFetcher`: chỉ http/https, cổng 80/443, không có thông tin đăng nhập trong URL; **tự phân giải DNS và kiểm địa
+  chỉ ngay trong `ConnectCallback`** (một tên phân giải ra bất kỳ địa chỉ nội bộ nào bị từ chối cả), kiểm lại địa chỉ đầu
+  bên kia sau khi nối; không proxy, không cookie; tự theo tối đa 3 chuyển hướng và kiểm lại từng bước; 5 giây; chỉ
+  `text/html`/`application/xhtml+xml`; đọc tối đa 512 KB. Quy tắc địa chỉ là **của TURN** (`PeerAddressPolicy.DenyPrivate`:
+  RFC 1918, CGNAT, loopback, link-local, ULA, metadata 169.254.169.254 và fd00:ec2::254, multicast, dạng IPv6 nhúng IPv4)
+  nên Infrastructure tham chiếu `BlueChat.Turn` để chỉ có một bộ quy tắc.
+- Lưu `chat.link_previews` theo tenant và SHA-256 của URL, 24 giờ (cả kết quả bị từ chối/lỗi, để không tải lại liên tục).
+  Chỉ hiện chữ (tiêu đề og/title, mô tả, tên trang). Địa chỉ ảnh og:image được lưu nhưng **không hiển thị** cho tới khi ảnh
+  đi qua kho của BlueChat: hiện thẳng ảnh của bên thứ ba sẽ lộ IP và thời điểm đọc của người xem.
+- Chính sách `allowUrlPreviews` (mặc định bật) áp cho **người xem**.
+
 ## D10. Việc nền: BackgroundService + `FOR UPDATE SKIP LOCKED` thay cho Hangfire — **cần chủ sản phẩm xác nhận**
 
 Spec §1 ghi Hangfire (PostgreSQL) cho việc nền. Nhắc tin khẩn (D7) và hẹn giờ gửi (D8) hiện chạy bằng `BackgroundService`
@@ -396,5 +414,5 @@ rồi sửa `src/BlueChat.Infrastructure/Identity/BlueId.cs` (tên claim, audien
 | Phase 1 — giao diện web (`web/`) | Khung React đã dựng: i18n, RTL, thiết lập giao diện, PWA shell và bản xem trước cục bộ; Vitest 76/76 và Playwright smoke xác nhận không có đường đăng nhập khi BlueID chưa cấu hình. Luồng đăng nhập thực vẫn chờ BlueID. |
 | Phase 1 — Docker Compose (`deploy/`, `scripts/`) | Đã dựng và kiểm qua stack cô lập: PostgreSQL, Valkey, Garage, test issuer, API, Gateway, web và Caddy đều healthy; `/config.json` và `/health/ready` trả 200, negotiate Gateway không token trả 401. Test issuer chỉ dành cho CI/E2E trước khi BlueID có. |
 | Phase 1 — nghiệm thu "đăng nhập được" | Chờ BlueID |
-| Phase 2 — chat | Đang làm: chat với chính mình, 1-1, nhóm; thêm người có chia sẻ lịch sử, xoá người theo chính sách, rời chat, đổi tên, tin hệ thống (D2); đồng bộ theo sequence, gửi lặp idempotent, đã đọc, đang gõ. Sửa/xoá/khôi phục, cảm xúc, đồng bộ theo số thay đổi (D3). Ghim, ẩn, tắt thông báo, đánh dấu chưa đọc, lọc (D4). Trả lời trích dẫn, chuyển tiếp, ghim tin, lưu tin (D5); đã gửi/đã xem (D6); nháp, quan trọng, khẩn (D7); hẹn giờ gửi (D8); thân tin giàu định dạng và nhắc tên (D9). Phép thử tích hợp 97/97, Vitest 92/92, Playwright 3/3 |
+| Phase 2 — chat | Đang làm: chat với chính mình, 1-1, nhóm; thêm người có chia sẻ lịch sử, xoá người theo chính sách, rời chat, đổi tên, tin hệ thống (D2); đồng bộ theo sequence, gửi lặp idempotent, đã đọc, đang gõ. Sửa/xoá/khôi phục, cảm xúc, đồng bộ theo số thay đổi (D3). Ghim, ẩn, tắt thông báo, đánh dấu chưa đọc, lọc (D4). Trả lời trích dẫn, chuyển tiếp, ghim tin, lưu tin (D5); đã gửi/đã xem (D6); nháp, quan trọng, khẩn (D7); hẹn giờ gửi (D8); thân tin giàu định dạng và nhắc tên (D9); xem trước liên kết (D11); nghiệm thu mất/trùng/thứ tự (P2-52). Phép thử tích hợp 102/102, Vitest 93/93, Playwright 3/3. **Chờ chủ sản phẩm**: thư viện S3 cho tệp đính kèm; xác nhận D10 |
 

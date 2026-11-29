@@ -35,6 +35,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<Draft> Drafts => Set<Draft>();
 
+    public DbSet<LinkPreview> LinkPreviews => Set<LinkPreview>();
+
     public DbSet<ScheduledMessage> ScheduledMessages => Set<ScheduledMessage>();
 
     public DbSet<UrgentNotification> UrgentNotifications => Set<UrgentNotification>();
@@ -165,6 +167,20 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.ToTable("pins", "chat");
             // One pinned message per chat (Microsoft: "Only one message can be pinned at a time").
             e.HasIndex(x => new { x.TenantId, x.ConversationId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<LinkPreview>(e =>
+        {
+            e.ToTable("link_previews", "chat");
+            e.Property(x => x.UrlHash).HasMaxLength(64);
+            e.Property(x => x.Url).HasMaxLength(2048);
+            e.Property(x => x.Title).HasMaxLength(300);
+            e.Property(x => x.Description).HasMaxLength(1000);
+            e.Property(x => x.SiteName).HasMaxLength(200);
+            e.Property(x => x.ImageUrl).HasMaxLength(2048);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => new { x.TenantId, x.UrlHash }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

@@ -1,7 +1,7 @@
 import { accessToken, dropLocalSession } from "../auth/auth";
 import { config } from "../config";
 import i18n from "../i18n";
-import type { ChatMessage, Conversation, ConversationMember, Me, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, ScheduledMessage, UserSettings } from "./types";
+import type { ChatMessage, Conversation, ConversationMember, LinkPreview, Me, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, ScheduledMessage, UserSettings } from "./types";
 
 // All HTTP calls go through this module (spec §13): it adds the bearer token and the UI language, unwraps the
 // { success, data } envelope and turns RFC 7807 problems into ApiError with a stable code.
@@ -86,6 +86,8 @@ export const api = {
     options: { replyToMessageId?: string; forward?: { conversationId: string; messageId: string }[]; importance?: number; html?: string } = {}) =>
     request<ChatMessage>("POST", `/api/v1/chats/${conversationId}/messages`, { clientMessageId, text, ...options }),
   receipts: (conversationId: string) => request<ReadReceipts>("GET", `/api/v1/chats/${conversationId}/receipts`),
+  linkPreview: (conversationId: string, messageId: string) =>
+    request<LinkPreview | null>("GET", `/api/v1/chats/${conversationId}/messages/${messageId}/link-preview`),
   pinnedMessage: (conversationId: string) => request<PinnedMessage | null>("GET", `/api/v1/chats/${conversationId}/pinned-message`),
   setPinnedMessage: (conversationId: string, messageId: string | null) => messageId
     ? request<PinnedMessage | null>("PUT", `/api/v1/chats/${conversationId}/pinned-message`, { messageId })

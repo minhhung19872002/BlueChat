@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -9,6 +9,7 @@ import { useSession } from "../../store/session";
 import { ChatWorkspace, type ChatMessageView, type ConversationSummary, type ListAction } from "./ChatWorkspace";
 
 const chatsKey = ["chats"] as const;
+const LINK = /https?:\/\//i;
 const messageKey = (conversationId: string) => ["chat", conversationId, "messages"] as const;
 
 export default function ChatPage() {
@@ -43,8 +44,22 @@ export default function ChatPage() {
   })), [chats.data, self.data?.id, t]);
   const names = useMemo(() => new Map((members.data ?? []).map((member) => [member.userId, member.displayName])), [members.data]);
   const seenUpTo = receipts.data?.available ? receipts.data.seenUpTo ?? 0 : null;
+  // Previews load lazily per message that contains a web link; the server caches pages for a day.
+  const linked = useMemo(() => (messages.data?.messages ?? []).filter((message) => !message.isDeleted && LINK.test(message.bodyText)), [messages.data?.messages]);
+  const previews = useQueries({
+    queries: linked.map((message) => ({
+      queryKey: ["chat", message.conversationId, "preview", message.id, message.changeSequence],
+      queryFn: () => api.linkPreview(message.conversationId, message.id),
+      staleTime: Infinity,
+      retry: false,
+    })),
+  });
+  const previewById = new Map(linked.map((message, index) => [message.id, previews[index]?.data ?? null]));
+  const previewKey = previews.map((preview) => preview.dataUpdatedAt).join(",");
   const messageViews = useMemo<ChatMessageView[]>(() => (messages.data?.messages ?? [])
-    .map((message) => toMessageView(message, currentUserId, t, seenUpTo, names)), [currentUserId, messages.data?.messages, names, seenUpTo, t]);
+    .map((message) => ({ ...toMessageView(message, currentUserId, t, seenUpTo, names), preview: previewById.get(message.id) ?? undefined })),
+  // previewKey stands for previewById, which is rebuilt on every render.
+  [currentUserId, messages.data?.messages, names, seenUpTo, t, previewKey]);
 
   const conversationTitleRef = useRef<(id: string) => string>(() => "");
   const titles = useMemo(() => new Map(conversations.map((conversation) => [conversation.id, conversation.title])), [conversations]);

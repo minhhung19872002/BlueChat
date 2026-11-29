@@ -62,5 +62,9 @@
 .bc-chat-scheduled li { display: flex; align-items: center; gap: 0.5rem; }
 .bc-chat-scheduled q { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bc-chat-scheduled li.is-failed span { color: var(--bc-danger); font-weight: 600; }
+.bc-link-preview { display: grid; gap: 0.15rem; margin-block-start: 0.45rem; padding: 0.5rem 0.7rem; border-inline-start: 3px solid var(--bc-primary); border-radius: 0.4rem; background: var(--bc-bg); color: var(--bc-text); text-decoration: none; font-size: 0.85rem; }
+.bc-link-preview:hover strong { text-decoration: underline; }
+.bc-link-preview:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 2px; }
+.bc-link-preview-site { color: var(--bc-textMuted); font-size: 0.75rem; }
 .bc-chat-sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (max-width: 720px) { .bc-chat { grid-template-columns: minmax(0, 1fr); }.bc-chat-list { padding: 1rem; border: 0; }.bc-chat-thread { display: none; }.bc-chat-thread-open .bc-chat-list { display: none; }.bc-chat-thread-open .bc-chat-thread { display: flex; }.bc-chat-back { display: inline-grid; }.bc-chat-thread-header { padding: 0.75rem 1rem; }.bc-chat-thread-body { padding: 0.75rem 1rem; }.bc-chat-messages { margin-block-start: 1rem; } }

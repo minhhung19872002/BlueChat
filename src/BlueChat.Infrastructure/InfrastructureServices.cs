@@ -67,6 +67,8 @@ public static class InfrastructureServices
         services.AddScoped<IMessageStore, MessageStore>();
         services.AddScoped<UrgentReminders>();
         services.AddScoped<ScheduledSender>();
+        services.AddSingleton(new LinkPreviewOptions());
+        services.AddSingleton<LinkPreviewFetcher>();
         services.AddScoped<JobIdentity>();
         services.AddScoped<IPolicyResolver, PolicyResolver>();
 

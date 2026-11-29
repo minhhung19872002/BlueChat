@@ -130,4 +130,13 @@ describe("chat messages", () => {
     expect(toMessageView(own, "me", t, 4).status).toBe("seen");
     expect(toMessageView({ ...own, senderId: "u2" }, "me", t, 4).status).toBeUndefined();
   });
+
+  it("shows a link preview as a safe external link", () => {
+    render(<ChatWorkspace conversations={[{ id: "c1", title: "Chat" }]} selectedId="c1" messages={[{ id: "m", author: "u2", text: "see https://example.com", files: [], own: false,
+      preview: { url: "https://example.com/", title: "Example", description: "A page", siteName: "Example Site" } }]} />);
+    const link = screen.getByRole("link", { name: /Example Site.*Example.*A page/ });
+    expect(link.getAttribute("href")).toBe("https://example.com/");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer nofollow");
+    expect(link.getAttribute("target")).toBe("_blank");
+  });
 });

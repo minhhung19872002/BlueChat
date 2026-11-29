@@ -99,6 +99,10 @@ Luồng đăng nhập OIDC end-to-end với BlueID thật không thuộc các k�
 | P2-50 | DOMPurify phía trình duyệt: định dạng, nhắc tên, khối mã; vector đã lọt máy chủ | Giữ và tô màu; bỏ img/onerror/javascript:/script/onclick | Vitest `SafeHtml.test.tsx` | ✅ |
 | P2-51 | Editor thật: `**đậm**`, @Mi → chọn Minh, Ctrl+Enter; thanh định dạng → khối mã | Đậm và nhắc tên trong editor và trong tin đã gửi; khối mã hiển thị | Playwright `e2e/rich-editor.spec.ts` (Chromium) | ✅ |
 | P2-52 | **Nghiệm thu Phase 2**: 6 người gửi song song 25 tin mỗi người; 1/3 lần gửi "mất phản hồi" rồi gửi lại cùng id (một nửa số đó gửi lại chạy đua với lần đầu); một client vừa đọc vừa phân trang | Đúng 150 tin; sequence 1…150 không hổng; mỗi id một tin; thứ tự từng người giữ nguyên; client đọc song song thấy mọi sequence đúng một lần, theo thứ tự (3/3 lần chạy) | `ChatAcceptanceTests` | ✅ |
+| P2-53 | Chính sách địa chỉ thật với máy chủ loopback, `localhost` | Không tải, máy chủ không nhận yêu cầu nào | `LinkPreviewFetcherTests.The_production_policy…` | ✅ |
+| P2-54 | URL cổng 8080, có user:pass, ftp, file | Từ chối | `LinkPreviewFetcherTests.Only_http…` | ✅ |
+| P2-55 | Trang og qua chuyển hướng; chuyển hướng tới 169.254.169.254 và 10.0.0.1 (cổng 80 được phép); JSON; trang 2 MB | Đọc đúng og; hai chuyển hướng bị chặn ở bước kiểm địa chỉ; JSON bỏ qua; trang lớn vẫn đọc được tiêu đề | `LinkPreviewFetcherTests.An_allowed_page…` | ✅ |
+| P2-56 | Hai người xem cùng tin có liên kết; tin không liên kết; người ngoài; chính sách tắt | Trang chỉ bị tải 1 lần; null; 404; null | `LinkPreviewApiTests` | ✅ |
 | P2-29 | Giao diện: trích dẫn, chuyển tiếp, ghim, lưu | Trả lời/ghim/lưu gọi đúng; menu chuyển tiếp không có chat hiện tại; thanh ghim và mục Đã lưu hiển thị, bỏ lưu đúng | Vitest `chatMessages.test.tsx` | ✅ |
 
 ## Phase 5 (thư viện media, làm trước Phase 1–4 theo đồng ý của chủ sản phẩm)

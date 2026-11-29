@@ -27,4 +27,8 @@
     <InternalsVisibleTo Include="BlueChat.IntegrationTests" />
     <InternalsVisibleTo Include="BlueChat.UnitTests" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Link previews use the TURN relay's address policy, so one set of rules decides what is internal (docs/00 D11). -->
+    <ProjectReference Include="..\BlueChat.Turn\BlueChat.Turn.csproj" />
+  </ItemGroup>
 </Project>
