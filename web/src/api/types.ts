@@ -283,6 +283,8 @@ export interface Team {
   channels: TeamChannel[];
   /** Read only: no posts, replies or channel and settings changes; owners still manage people. */
   archived: boolean;
+  /** The team code, shown to owners only; null when there is none. */
+  joinCode?: string | null;
 }
 
 export interface TeamMember {

@@ -255,6 +255,49 @@ public sealed class TeamsTests(StackFixture stack)
         }
     }
 
+    [Fact]
+    public async Task Owners_make_a_team_code_that_people_of_the_organisation_join_with_directly()
+    {
+        var tenant = "code-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonInAsync(TestUser.New(tenant, "Ann"));
+        var ben = await PersonInAsync(TestUser.New(tenant, "Ben"));
+        var cat = await PersonInAsync(TestUser.New(tenant, "Cat"));
+        var guest = await PersonInAsync(TestUser.New(tenant, "Guest") with { Guest = true });
+        var (stranger, _) = await PeopleAsync("Stranger");
+        var team = await CreateTeamAsync(ann, "Riêng tư có mã", "Chung", ben.Id);
+        var id = team.GetProperty("id").GetGuid();
+        team.GetProperty("joinCode").ValueKind.Should().Be(JsonValueKind.Null);
+
+        await ExpectAsync(await ben.Client.PostAsync($"/api/v1/teams/{id}/code", null), HttpStatusCode.Forbidden, "team_owner_required");
+        var code = (await StackFixture.DataAsync(await ann.Client.PostAsync($"/api/v1/teams/{id}/code", null))).GetProperty("joinCode").GetString()!;
+        code.Should().MatchRegex("^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8}$");
+        // Only owners see the code.
+        (await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/teams/{id}"))).GetProperty("joinCode").ValueKind.Should().Be(JsonValueKind.Null);
+
+        // Typed in lower case with a dash, it still works, and joins the private team directly.
+        var typed = code[..4].ToLowerInvariant() + "-" + code[4..];
+        (await StackFixture.DataAsync(await cat.Client.PostAsJsonAsync("/api/v1/teams/join-with-code", new { code = typed })))
+            .GetProperty("myRole").GetInt32().Should().Be((int)TeamMemberRole.Member);
+        await ExpectAsync(await cat.Client.PostAsJsonAsync("/api/v1/teams/join-with-code", new { code }), HttpStatusCode.Conflict, "already_team_member");
+        await ExpectAsync(await guest.Client.PostAsJsonAsync("/api/v1/teams/join-with-code", new { code }), HttpStatusCode.Forbidden, "team_code_guest");
+        await ExpectAsync(await stranger.Client.PostAsJsonAsync("/api/v1/teams/join-with-code", new { code }), HttpStatusCode.NotFound, "team_code_not_found");
+        await ExpectAsync(await stranger.Client.PostAsJsonAsync("/api/v1/teams/join-with-code", new { code = "0OIL1234" }), HttpStatusCode.BadRequest, null);
+
+        // Reset: the old code stops working; removed: no code works.
+        var reset = (await StackFixture.DataAsync(await ann.Client.PostAsync($"/api/v1/teams/{id}/code", null))).GetProperty("joinCode").GetString()!;
+        reset.Should().NotBe(code);
+        await StackFixture.DataAsync(await ann.Client.DeleteAsync($"/api/v1/teams/{id}/members/{cat.Id}"));
+        await ExpectAsync(await cat.Client.PostAsJsonAsync("/api/v1/teams/join-with-code", new { code }), HttpStatusCode.NotFound, "team_code_not_found");
+        await StackFixture.DataAsync(await ann.Client.DeleteAsync($"/api/v1/teams/{id}/code"));
+        await ExpectAsync(await cat.Client.PostAsJsonAsync("/api/v1/teams/join-with-code", new { code = reset }), HttpStatusCode.NotFound, "team_code_not_found");
+    }
+
+    private async Task<Person> PersonInAsync(TestUser user)
+    {
+        var client = stack.Client(stack.BlueId.Token(user));
+        return new Person(client, (await StackFixture.DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid());
+    }
+
     private sealed record Person(HttpClient Client, Guid Id);
 
     private async Task<(Person First, List<Person> Others)> PeopleAsync(params string[] names)

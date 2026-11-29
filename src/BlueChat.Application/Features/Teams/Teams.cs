@@ -50,9 +50,9 @@ public sealed record TeamSettings
 
 public sealed record ChannelDto(Guid Id, string Name, string? Description, bool IsGeneral, int SortOrder);
 
-/// <summary><c>Archived</c>: the team is read only (T-066).</summary>
+/// <summary><c>Archived</c>: the team is read only (T-066). <c>JoinCode</c> is shown to owners only (T-057).</summary>
 public sealed record TeamDto(Guid Id, string Name, string? Description, TeamVisibility Visibility, TeamMemberRole MyRole,
-    TeamSettings Settings, IReadOnlyList<ChannelDto> Channels, bool Archived);
+    TeamSettings Settings, IReadOnlyList<ChannelDto> Channels, bool Archived, string? JoinCode = null);
 
 public sealed record TeamMemberDto(Guid UserId, string DisplayName, string? Email, TeamMemberRole Role);
 
@@ -94,6 +94,16 @@ public sealed record SetTeamArchived(Guid TeamId, bool Archived) : IRequest<Team
 /// team restorable by an administrator for 30 days (learn.microsoft.com/en-us/microsoftteams/archive-or-delete-a-team,
 /// updated 2026-10-07, read 2026-11-29); BlueChat's administrator restore comes with the admin centre (Phase 11).</summary>
 public sealed record DeleteTeam(Guid TeamId) : IRequest;
+
+/// <summary>Makes a new team code (or replaces the old one: Microsoft's "Reset"), or removes it when <c>Generate</c> is
+/// false. Microsoft: owners "Generate" and "Copy" the code; "You can use the code as many times as you want"
+/// (support.microsoft.com/en-us/office/create-a-link-or-a-code-for-joining-a-team-11b0de3b-9288-4cb4-bc49-795e7028296f,
+/// read 2026-11-29). Removing a code is BlueChat's own addition.</summary>
+public sealed record SetTeamCode(Guid TeamId, bool Generate) : IRequest<TeamDto>;
+
+/// <summary>Joins the team that has this code as a member, private or public: "they can join directly—you won't receive a
+/// join request"; "guests can't join a team by using a code" (same page).</summary>
+public sealed record JoinTeamWithCode(string Code) : IRequest<TeamDto>;
 
 /// <summary>Public teams of the tenant the caller is not in, optionally filtered by name (accents and case ignored).</summary>
 public sealed record SearchPublicTeams(string? Query) : IRequest<IReadOnlyList<PublicTeamDto>>;
@@ -198,6 +208,17 @@ public sealed class DeleteTeamValidator : AbstractValidator<DeleteTeam>
     public DeleteTeamValidator() => RuleFor(request => request.TeamId).NotEmpty();
 }
 
+public sealed class SetTeamCodeValidator : AbstractValidator<SetTeamCode>
+{
+    public SetTeamCodeValidator() => RuleFor(request => request.TeamId).NotEmpty();
+}
+
+public sealed class JoinTeamWithCodeValidator : AbstractValidator<JoinTeamWithCode>
+{
+    public JoinTeamWithCodeValidator() => RuleFor(request => request.Code).NotNull()
+        .Must(code => TeamCodes.Normalise(code) is { Length: TeamCodes.Length }).WithErrorCode("team_code_invalid");
+}
+
 public sealed class LeaveTeamValidator : AbstractValidator<LeaveTeam>
 {
     public LeaveTeamValidator() => RuleFor(request => request.TeamId).NotEmpty();
@@ -256,7 +277,8 @@ public sealed class TeamAccess(BlueChatDbContext db, ICurrentUser currentUser, I
         var channels = await db.Channels.AsNoTracking().Where(channel => channel.TeamId == team.Id)
             .OrderByDescending(channel => channel.IsGeneral).ThenBy(channel => channel.SortOrder)
             .Select(channel => new ChannelDto(channel.Id, channel.Name, channel.Description, channel.IsGeneral, channel.SortOrder)).ToListAsync(ct);
-        return new TeamDto(team.Id, team.Name, team.Description, team.Visibility, myRole, TeamSettings.Parse(team.Settings), channels, team.ArchivedAt is not null);
+        return new TeamDto(team.Id, team.Name, team.Description, team.Visibility, myRole, TeamSettings.Parse(team.Settings), channels, team.ArchivedAt is not null,
+            myRole == TeamMemberRole.Owner ? team.JoinCode : null);
     }
 
     public async Task<IReadOnlyList<TeamMemberDto>> MembersAsync(Guid teamId, CancellationToken ct) =>
@@ -306,7 +328,7 @@ public sealed class GetMyTeamsHandler(BlueChatDbContext db, ICurrentUser current
         return mine.Select(item => new TeamDto(item.team.Id, item.team.Name, item.team.Description, item.team.Visibility, item.Role,
             TeamSettings.Parse(item.team.Settings), channels[item.team.Id].OrderByDescending(channel => channel.IsGeneral).ThenBy(channel => channel.SortOrder)
                 .Select(channel => new ChannelDto(channel.Id, channel.Name, channel.Description, channel.IsGeneral, channel.SortOrder)).ToList(),
-            item.team.ArchivedAt is not null)).ToList();
+            item.team.ArchivedAt is not null, item.Role == TeamMemberRole.Owner ? item.team.JoinCode : null)).ToList();
     }
 }
 
@@ -549,6 +571,92 @@ public sealed class DeleteTeamHandler(BlueChatDbContext db, TeamAccess access, T
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         await access.PublishAsync(team.Id, members, ct);
+    }
+}
+
+/// <summary>Team codes: 8 characters from an alphabet without look-alikes (no 0/O, 1/I/L), so a code read aloud or typed
+/// from a screen works; about 7 × 10^11 codes. Format and length are BlueChat's own (Microsoft does not state them).</summary>
+public static class TeamCodes
+{
+    public const int Length = 8;
+    private const string Alphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+
+    public static string New() => string.Create(Length, 0, (span, _) =>
+    {
+        for (var i = 0; i < span.Length; i++)
+        {
+            span[i] = Alphabet[System.Security.Cryptography.RandomNumberGenerator.GetInt32(Alphabet.Length)];
+        }
+    });
+
+    /// <summary>Upper case without spaces or dashes; null for anything that cannot be a code.</summary>
+    public static string? Normalise(string? code)
+    {
+        if (code is null || code.Length > 32)
+        {
+            return null;
+        }
+
+        var cleaned = new string(code.Where(c => c is not (' ' or '-')).Select(char.ToUpperInvariant).ToArray());
+        return cleaned.Length == Length && cleaned.All(Alphabet.Contains) ? cleaned : null;
+    }
+}
+
+public sealed class SetTeamCodeHandler(BlueChatDbContext db, TeamAccess access) : IRequestHandler<SetTeamCode, TeamDto>
+{
+    public async Task<TeamDto> Handle(SetTeamCode request, CancellationToken ct)
+    {
+        var (team, member) = await access.RequireOwnerAsync(request.TeamId, ct);
+        TeamAccess.RequireActive(team);
+        for (var attempt = 0; ; attempt++)
+        {
+            team.JoinCode = request.Generate ? TeamCodes.New() : null;
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                break;
+            }
+            catch (DbUpdateException exception) when (IdentityResolver.IsUniqueViolation(exception) && attempt < 3)
+            {
+                // Another team of the organisation drew the same code; draw again.
+            }
+        }
+
+        return await access.ToDtoAsync(team, member.Role, ct);
+    }
+}
+
+public sealed class JoinTeamWithCodeHandler(BlueChatDbContext db, ICurrentUser currentUser, TeamAccess access) : IRequestHandler<JoinTeamWithCode, TeamDto>
+{
+    public async Task<TeamDto> Handle(JoinTeamWithCode request, CancellationToken ct)
+    {
+        if (await db.Users.AnyAsync(user => user.Id == currentUser.UserId && user.IsGuest, ct))
+        {
+            throw AppException.Forbidden("team_code_guest");
+        }
+
+        var code = TeamCodes.Normalise(request.Code)!;
+        // A wrong code and an archived team's code read the same, so codes cannot be probed for their state.
+        var team = await db.Teams.FirstOrDefaultAsync(item => item.JoinCode == code && item.ArchivedAt == null, ct)
+            ?? throw AppException.NotFound("team_code_not_found");
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await access.LockAsync(team.Id, ct);
+        var members = await db.TeamMembers.Where(member => member.TeamId == team.Id).Select(member => member.UserId).ToListAsync(ct);
+        if (members.Contains(currentUser.UserId))
+        {
+            throw AppException.Conflict("already_team_member");
+        }
+
+        if (members.Count >= TeamLimits.MaxMembers)
+        {
+            throw AppException.BadRequest("team_full");
+        }
+
+        db.TeamMembers.Add(new TeamMember { TeamId = team.Id, UserId = currentUser.UserId, Role = TeamMemberRole.Member });
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        await access.PublishAsync(team.Id, null, ct);
+        return await access.ToDtoAsync(team, TeamMemberRole.Member, ct);
     }
 }
 

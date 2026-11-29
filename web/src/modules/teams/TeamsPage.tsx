@@ -88,7 +88,13 @@ export default function TeamsPage() {
       if (first) setSelected({ teamId: team.id, channelId: first.id });
     }} />;
   } else if (panel?.kind === "join") {
-    panelView = <JoinTeamPanel search={api.publicTeams} onClose={() => setPanel(null)} onJoin={async (teamId) => {
+    const joined = async (team: Team) => {
+      await refresh();
+      setPanel(null);
+      const first = team.channels[0];
+      if (first) setSelected({ teamId: team.id, channelId: first.id });
+    };
+    panelView = <JoinTeamPanel search={api.publicTeams} onClose={() => setPanel(null)} onJoinWithCode={async (code) => joined(await api.joinTeamWithCode(code))} onJoin={async (teamId) => {
       const team = await api.joinTeam(teamId);
       await refresh();
       setPanel(null);
@@ -123,6 +129,7 @@ export default function TeamsPage() {
         onRestore={async (channelId) => { await api.restoreChannel(team.id, channelId); await reloadManaged(team.id); }}
         onLeave={async () => { await api.leaveTeam(team.id); setPanel(null); await refresh(); }}
         onArchive={async (archived) => { await api.archiveTeam(team.id, archived); await refresh(); }}
+        onCode={async (generate) => { await api.setTeamCode(team.id, generate); await refresh(); }}
         onDelete={async () => { await api.deleteTeam(team.id); setPanel(null); await refresh(); }} />;
     }
   }

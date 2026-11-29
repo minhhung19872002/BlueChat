@@ -1511,6 +1511,11 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(1024)")
                         .HasColumnName("description");
 
+                    b.Property<string>("JoinCode")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("join_code");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(256)
@@ -1545,6 +1550,11 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_teams_tenant_id");
+
+                    b.HasIndex("TenantId", "JoinCode")
+                        .IsUnique()
+                        .HasDatabaseName("ix_teams_tenant_id_join_code")
+                        .HasFilter("join_code IS NOT NULL AND deleted_at IS NULL");
 
                     b.HasIndex("TenantId", "Visibility")
                         .HasDatabaseName("ix_teams_tenant_id_visibility");

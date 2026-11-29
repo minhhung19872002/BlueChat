@@ -114,6 +114,8 @@ export const api = {
   publicTeams: (q: string) => request<PublicTeam[]>("GET", `/api/v1/teams/public?q=${encodeURIComponent(q)}`),
   archiveTeam: (teamId: string, archived: boolean) => request<Team>("POST", `/api/v1/teams/${teamId}/${archived ? "archive" : "unarchive"}`),
   deleteTeam: (teamId: string) => request<unknown>("DELETE", `/api/v1/teams/${teamId}`),
+  setTeamCode: (teamId: string, generate: boolean) => request<Team>(generate ? "POST" : "DELETE", `/api/v1/teams/${teamId}/code`),
+  joinTeamWithCode: (code: string) => request<Team>("POST", "/api/v1/teams/join-with-code", { code }),
   joinTeam: (teamId: string) => request<Team>("POST", `/api/v1/teams/${teamId}/join`),
   leaveTeam: (teamId: string) => request<unknown>("POST", `/api/v1/teams/${teamId}/leave`),
   teamMembers: (teamId: string) => request<TeamMember[]>("GET", `/api/v1/teams/${teamId}/members`),

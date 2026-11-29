@@ -51,6 +51,18 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         return ApiResponse.Ok<object>(new { deleted = true });
     }
 
+    [HttpPost("{teamId:guid}/code")]
+    public async Task<ApiResponse<TeamDto>> GenerateCode(Guid teamId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetTeamCode(teamId, true), ct));
+
+    [HttpDelete("{teamId:guid}/code")]
+    public async Task<ApiResponse<TeamDto>> RemoveCode(Guid teamId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetTeamCode(teamId, false), ct));
+
+    [HttpPost("join-with-code")]
+    public async Task<ApiResponse<TeamDto>> JoinWithCode(TeamCodeRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new JoinTeamWithCode(request.Code ?? ""), ct));
+
     [HttpPost("{teamId:guid}/join")]
     public async Task<ApiResponse<TeamDto>> Join(Guid teamId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new JoinPublicTeam(teamId), ct));
@@ -154,6 +166,8 @@ public sealed record AddTeamMembersRequest(IReadOnlyList<Guid>? UserIds, TeamMem
 public sealed record TeamRoleRequest(TeamMemberRole Role);
 
 public sealed record ChannelRequest(string Name, string? Description);
+
+public sealed record TeamCodeRequest(string? Code);
 
 public sealed record ChannelPostRequest(Guid ClientMessageId, string? Subject, string? Text, string? Html);
 

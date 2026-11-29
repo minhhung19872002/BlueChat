@@ -42,3 +42,6 @@
 .bc-teams-archived { margin: 0; padding: 0.6rem 1.75rem; background: var(--bc-surfaceRaised); color: var(--bc-text); border-block-end: 1px solid var(--bc-border); }
 .bc-team-panel .bc-teams-archived { padding: 0.5rem 0.7rem; border-radius: 0.5rem; border: 0; }
 .bc-team-danger { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.bc-team-code { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.bc-team-code code { padding: 0.3rem 0.6rem; border-radius: 0.4rem; background: var(--bc-bg); border: 1px solid var(--bc-border); font-size: 1.05rem; letter-spacing: 0.12em; }
+.bc-team-code-join { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; }

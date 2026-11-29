@@ -58,13 +58,16 @@ export function CreateTeamPanel({ search, onCreate, onClose }: {
 }
 
 /** Public teams of the organisation the user is not in, found as they type, and joined with one press. */
-export function JoinTeamPanel({ search, onJoin, onClose }: {
+export function JoinTeamPanel({ search, onJoin, onJoinWithCode, onClose }: {
   search: (query: string) => Promise<PublicTeam[]>;
   onJoin: (teamId: string) => Promise<void>;
+  /** Joins the team that has the code an owner shared. */
+  onJoinWithCode?: (code: string) => Promise<void>;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
+  const [code, setCode] = useState("");
   const [found, setFound] = useState<PublicTeam[] | null>(null);
   const { error, busy, run } = useAction();
   useEffect(() => {
@@ -75,6 +78,10 @@ export function JoinTeamPanel({ search, onJoin, onClose }: {
     return () => { live = false; window.clearTimeout(timer); };
   }, [query, search]);
   return <Panel title={t("teams.join")} onClose={onClose}>
+    {onJoinWithCode && <form className="bc-team-code-join" onSubmit={(event) => { event.preventDefault(); void run(() => onJoinWithCode(code.trim())); }}>
+      <input aria-label={t("teams.codeInput")} placeholder={t("teams.codeInput")} value={code} maxLength={16} autoComplete="off" onChange={(event) => setCode(event.target.value)} />
+      <button type="submit" className="bc-people-primary" disabled={busy || code.trim().length < 8}>{t("teams.joinWithCode")}</button>
+    </form>}
     <input aria-label={t("teams.findPublic")} placeholder={t("teams.findPublic")} value={query} onChange={(event) => setQuery(event.target.value)} />
     {found === null ? <p className="bc-teams-status">{t("app.loading")}</p> : found.length === 0 ? <p className="bc-teams-status">{t("teams.noPublic")}</p>
       : <ul className="bc-team-public">{found.map((team) => <li key={team.id}>
@@ -106,7 +113,7 @@ export function ChannelPanel({ title, initial, onSave, onClose }: {
 }
 
 /** Team management: name and description, member permissions, members and roles, deleted channels, leaving. */
-export function TeamManagePanel({ team, members, currentUserId, deleted, search, onRename, onSettings, onAdd, onRole, onRemove, onRestore, onLeave, onArchive, onDelete, onClose }: {
+export function TeamManagePanel({ team, members, currentUserId, deleted, search, onRename, onSettings, onAdd, onRole, onRemove, onRestore, onLeave, onArchive, onDelete, onCode, onClose }: {
   team: Team;
   members: TeamMember[];
   currentUserId: string | null;
@@ -121,6 +128,8 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
   onLeave: () => Promise<void>;
   onArchive?: (archived: boolean) => Promise<void>;
   onDelete?: () => Promise<void>;
+  /** Makes (or replaces) the team code when true, removes it when false. */
+  onCode?: (generate: boolean) => Promise<void>;
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -144,6 +153,16 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
         onChange={(event) => void run(() => onSettings({ ...team.settings, membersCanCreateUpdateChannels: event.target.checked }))} />{t("teams.membersCanCreate")}</label>
       <label className="bc-team-toggle"><input type="checkbox" checked={team.settings.membersCanDeleteRestoreChannels} disabled={busy}
         onChange={(event) => void run(() => onSettings({ ...team.settings, membersCanDeleteRestoreChannels: event.target.checked }))} />{t("teams.membersCanDelete")}</label>
+    </>}
+    {editable && onCode && <>
+      <h3>{t("teams.code")}</h3>
+      <p className="bc-teams-status">{t("teams.codeHint")}</p>
+      {team.joinCode ? <div className="bc-team-code">
+        <code aria-label={t("teams.code")}>{team.joinCode}</code>
+        <button type="button" className="bc-chat-action" onClick={() => void navigator.clipboard?.writeText(team.joinCode!)}>{t("teams.copyCode")}</button>
+        <button type="button" className="bc-chat-action" disabled={busy} onClick={() => void run(() => onCode(true))}>{t("teams.resetCode")}</button>
+        <button type="button" className="bc-chat-action" disabled={busy} onClick={() => void run(() => onCode(false))}>{t("teams.removeCode")}</button>
+      </div> : <button type="button" className="bc-chat-action" disabled={busy} onClick={() => void run(() => onCode(true))}>{t("teams.generateCode")}</button>}
     </>}
     <h3>{t("teams.members", { count: members.length })}</h3>
     <ul className="bc-people-members">{members.map((member) => <li key={member.userId} className="bc-team-member">

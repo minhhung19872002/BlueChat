@@ -249,7 +249,15 @@
     "archive": "Archive the team",
     "unarchive": "Restore the team",
     "deleteTeam": "Delete the team",
-    "deleteTeamConfirm": "Delete {name} for everyone, with its channels and posts?"
+    "deleteTeamConfirm": "Delete {name} for everyone, with its channels and posts?",
+    "code": "Team code",
+    "codeHint": "People of your organisation who have the code join directly, without asking. Guests cannot use it.",
+    "generateCode": "Make a code",
+    "copyCode": "Copy",
+    "resetCode": "Make a new code",
+    "removeCode": "Remove the code",
+    "codeInput": "Team code",
+    "joinWithCode": "Join with code"
   },
   "calendar": {
     "workspace": "YOUR WORKSPACE",

@@ -216,6 +216,9 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.AvatarKey).HasMaxLength(200);
             e.Property(x => x.Settings).HasColumnType("jsonb");
             e.HasIndex(x => new { x.TenantId, x.Visibility });
+            e.Property(x => x.JoinCode).HasMaxLength(16);
+            // A code names one live team of the organisation (lesson 1: uniqueness is a database rule).
+            e.HasIndex(x => new { x.TenantId, x.JoinCode }).IsUnique().HasFilter("join_code IS NOT NULL AND deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

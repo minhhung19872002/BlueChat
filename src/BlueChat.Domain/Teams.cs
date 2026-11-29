@@ -38,6 +38,9 @@ public sealed class Team : Entity
 
     public string? AvatarKey { get; set; }
 
+    /// <summary>The team code people of the organisation join with (T-057); null when the owners have not made one.</summary>
+    public string? JoinCode { get; set; }
+
     /// <summary>Set while the team is archived (read only); null otherwise.</summary>
     public DateTimeOffset? ArchivedAt { get; set; }
 

@@ -249,7 +249,15 @@
     "archive": "Lưu trữ nhóm",
     "unarchive": "Khôi phục nhóm",
     "deleteTeam": "Xoá nhóm",
-    "deleteTeamConfirm": "Xoá nhóm {name} với mọi người, cùng các kênh và bài đăng?"
+    "deleteTeamConfirm": "Xoá nhóm {name} với mọi người, cùng các kênh và bài đăng?",
+    "code": "Mã nhóm",
+    "codeHint": "Người trong tổ chức có mã sẽ vào nhóm ngay, không cần xin. Khách không dùng được mã.",
+    "generateCode": "Tạo mã",
+    "copyCode": "Sao chép",
+    "resetCode": "Đổi mã mới",
+    "removeCode": "Bỏ mã",
+    "codeInput": "Mã nhóm",
+    "joinWithCode": "Vào bằng mã"
   },
   "calendar": {
     "workspace": "KHÔNG GIAN CỦA BẠN",

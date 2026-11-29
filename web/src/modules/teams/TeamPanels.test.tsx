@@ -46,6 +46,31 @@ describe("team panels", () => {
     expect(await screen.findByRole("alert")).toBeTruthy();
   });
 
+  it("joins with a team code and lets owners make, reset and remove the code", async () => {
+    const onJoinWithCode = vi.fn().mockResolvedValue(undefined);
+    render(<JoinTeamPanel search={vi.fn().mockResolvedValue([])} onJoin={vi.fn()} onJoinWithCode={onJoinWithCode} onClose={vi.fn()} />);
+    const join = screen.getByRole("button", { name: "teams.joinWithCode" });
+    fireEvent.change(screen.getByRole("textbox", { name: "teams.codeInput" }), { target: { value: "abc" } });
+    expect((join as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByRole("textbox", { name: "teams.codeInput" }), { target: { value: " abcd-efgh " } });
+    fireEvent.click(join);
+    await waitFor(() => expect(onJoinWithCode).toHaveBeenCalledWith("abcd-efgh"));
+    cleanup();
+
+    const onCode = vi.fn().mockResolvedValue(undefined);
+    const props = { members, currentUserId: "me", deleted: [], search: vi.fn().mockResolvedValue([]), onRename: vi.fn(), onSettings: vi.fn(), onAdd: vi.fn(),
+      onRole: vi.fn(), onRemove: vi.fn(), onRestore: vi.fn(), onLeave: vi.fn(), onClose: vi.fn(), onCode };
+    const { rerender } = render(<TeamManagePanel team={team} {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "teams.generateCode" }));
+    await waitFor(() => expect(onCode).toHaveBeenCalledWith(true));
+    rerender(<TeamManagePanel team={{ ...team, joinCode: "ABCD2345" }} {...props} />);
+    expect(screen.getByText("ABCD2345")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "teams.removeCode" }));
+    await waitFor(() => expect(onCode).toHaveBeenCalledWith(false));
+    rerender(<TeamManagePanel team={{ ...team, myRole: 1, joinCode: null }} {...props} />);
+    expect(screen.queryByRole("button", { name: "teams.generateCode" })).toBeNull();
+  });
+
   it("saves a channel name and description", async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(<ChannelPanel title="teams.newChannel" onSave={onSave} onClose={vi.fn()} />);

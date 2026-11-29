@@ -84,5 +84,8 @@
   "error.channel_not_found": "Kênh này không còn.",
   "error.channel_general_fixed": "Không xoá được kênh đầu tiên của nhóm.",
   "error.post_not_found": "Bài đăng này không còn.",
-  "error.post_subject_invalid": "Tiêu đề bài tối đa 200 ký tự."
+  "error.post_subject_invalid": "Tiêu đề bài tối đa 200 ký tự.",
+  "error.team_code_invalid": "Mã nhóm gồm 8 chữ và số.",
+  "error.team_code_not_found": "Không có nhóm nào dùng mã này.",
+  "error.team_code_guest": "Khách không tham gia nhóm bằng mã được."
 }
