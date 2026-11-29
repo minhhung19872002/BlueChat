@@ -129,6 +129,7 @@ Luồng đăng nhập OIDC end-to-end với BlueID thật không thuộc các k�
 | P2-79 | Lighthouse trên `preview.html` (giao diện chat với dữ liệu mẫu), desktop và mobile | Trợ năng 100; không lỗi console | Desktop 100, mobile 100 (2026-11-29); lỗi console duy nhất là thiếu icon ở `preview.html`, đã thêm | ✅ |
 | P2-80 | Ảnh xem trước liên kết: PNG thật được giữ; SVG khai là `image/png`, ảnh > 2 MB, chuyển hướng tới 169.254.169.254 bị bỏ; người xem tải ảnh từ BlueChat, người ngoài chat và khi chính sách tắt → 404 | Đúng như mô tả | `LinkPreviewFetcherTests.Preview_images…`, `LinkPreviewApiTests` (2026-11-29) | ✅ |
 | P2-81 | Sửa nội dung và giờ của tin hẹn giờ trên web; đổi giờ giữ định dạng | Gửi đúng giờ mới, giữ `<strong>` | Vitest `ScheduledList`, `ReviewRegressionTests.Rescheduling…` (2026-11-29) | ✅ |
+| P2-82 | Bảng chọn emoji: 1906 emoji + 1495 biến thể màu da đều được máy chủ nhận; Lighthouse khi bảng đang mở | Không emoji nào bị từ chối; trợ năng 100 | `EmojiCatalogTests`, Lighthouse desktop 100 (2026-11-29) | ✅ |
 | P2-29 | Giao diện: trích dẫn, chuyển tiếp, ghim, lưu | Trả lời/ghim/lưu gọi đúng; menu chuyển tiếp không có chat hiện tại; thanh ghim và mục Đã lưu hiển thị, bỏ lưu đúng | Vitest `chatMessages.test.tsx` | ✅ |
 
 ## Phase 5 (thư viện media, làm trước Phase 1–4 theo đồng ý của chủ sản phẩm)
