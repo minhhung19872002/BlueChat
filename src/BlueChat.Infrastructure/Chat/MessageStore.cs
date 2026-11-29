@@ -627,10 +627,19 @@ public sealed class MessageStore(
                 && member.HistoryFromSequence <= message.Sequence)
             .Select(member => member.UserId)
             .ToListAsync(ct);
-        // One payload goes to every recipient, so it carries no quote text (recipients' history windows differ).
-        // camelCase like every API response, so clients can read the message they are sent.
-        var payload = JsonSerializer.SerializeToElement(new { conversationId = message.ConversationId, message = message with { ReplyTo = null } },
-            JsonSerializerOptions.Web);
+        // A small notice, not the message: clients fetch the body through the change feed (with their own history window
+        // for quotes). A full body could exceed the Gateway's event size limit (a long Vietnamese HTML message is several
+        // hundred kilobytes once JSON-escaped) and be dropped, and would be copied once per recipient in Valkey.
+        // camelCase like every API response.
+        var payload = JsonSerializer.SerializeToElement(new
+        {
+            conversationId = message.ConversationId,
+            message = new
+            {
+                message.Id, message.ConversationId, message.Sequence, message.ChangeSequence, message.SenderId, message.Kind,
+                message.SentAt, message.IsDeleted,
+            },
+        }, JsonSerializerOptions.Web);
         var now = clock.GetUtcNow();
         await events.PublishManyAsync(recipients.Select(recipientId => new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, recipientId, type,
             payload, now)).ToList(), ct);

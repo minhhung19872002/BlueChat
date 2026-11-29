@@ -259,6 +259,30 @@ public sealed class ReviewRegressionTests(StackFixture stack)
         message.GetProperty("senderId").GetGuid().Should().Be(alice.Id);
         message.GetProperty("kind").GetInt32().Should().Be(0);
         message.TryGetProperty("sentAt", out _).Should().BeTrue();
+        message.TryGetProperty("bodyHtml", out _).Should().BeFalse("the body travels through the change feed");
+    }
+
+    [Fact]
+    public async Task The_event_of_the_largest_message_stays_far_below_the_gateway_limit()
+    {
+        var (alice, bob, chat) = await DirectChatAsync();
+        await using var valkey = await StackExchange.Redis.ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        var size = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await valkey.GetSubscriber().SubscribeAsync(BlueChat.Infrastructure.Realtime.ValkeyUserEventPublisher.ChannelFor(bob.Id), (_, value) =>
+        {
+            var bytes = (byte[])value!;
+            var userEvent = JsonSerializer.Deserialize<BlueChat.Infrastructure.Realtime.UserEvent>(bytes, BlueChat.Infrastructure.Realtime.ValkeyUserEventPublisher.Json)!;
+            if (userEvent.Type == "chat.message.created")
+            {
+                size.TrySetResult(bytes.Length);
+            }
+        });
+        // About the longest HTML the server accepts, in Vietnamese with markup that JSON escapes.
+        var html = "<p>" + string.Concat(Enumerable.Repeat("<strong><em><u><s>Đặng</s></u></em></strong> ", 2_200)) + "</p>";
+        html.Length.Should().BeLessThan(BlueChat.Infrastructure.Chat.MessageContent.MaxHtmlLength);
+        await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "long", html }));
+        (await size.Task.WaitAsync(TimeSpan.FromSeconds(15))).Should().BeLessThan(4 * 1024);
     }
 
     [Fact]

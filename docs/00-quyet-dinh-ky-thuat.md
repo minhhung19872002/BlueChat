@@ -390,7 +390,7 @@ previewing in messages".
 
 - **Danh sách chat theo sự kiện (2026-11-29)**: `chat.message.created` của tin thường trong chat đã có trong danh sách được
   áp tại chỗ (thời điểm tin cuối, +1 chưa đọc nếu người khác gửi, giới hạn 100, thứ tự như máy chủ); tin hệ thống, chat
-  chưa có trong danh sách (mới, đang ẩn) thì tải lại; sửa/cảm xúc không tải lại danh sách. Payload sự kiện là camelCase.
+  chưa có trong danh sách (mới, đang ẩn) thì tải lại; sửa/cảm xúc không tải lại danh sách. Payload sự kiện tin là **thông báo gọn** (id, chat, số thứ tự, số thay đổi, người gửi, loại, thời điểm, đã xoá; camelCase), không mang thân tin: client lấy thân qua luồng thay đổi. Thân đầy đủ có thể vượt giới hạn 256 KB/sự kiện của Gateway và bị bỏ.
 - **Giới hạn cửa sổ (2026-11-29)**: `maxPages = 10` (500 tin). Cuộn tiếp về một phía thì bỏ trang ở đầu kia; "Xem tin
   mới hơn/cũ hơn" tải lại. Cuộn lùi bao xa thì bộ nhớ và DOM vẫn giữ tối đa 500 tin.
 
