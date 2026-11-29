@@ -36,7 +36,8 @@ export function EmojiPicker({ onPick, onClose, label }: { onPick: (emoji: string
   useEffect(() => {
     let live = true;
     void loadCatalog().then((loaded) => { if (live) setGroups(loaded); });
-    search.current?.focus();
+    // With a mouse the search takes the focus at once; on a touch screen that would raise the keyboard over the grid.
+    if (!window.matchMedia?.("(pointer: coarse)").matches) search.current?.focus();
     return () => { live = false; };
   }, []);
   const shown = useMemo(() => {

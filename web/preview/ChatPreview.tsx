@@ -49,6 +49,12 @@ export function ChatPreview({ messages, onMessage }: { messages: ChatMessageView
     onPin={setPinnedId}
     onUnpin={() => setPinnedId(null)}
     onListAction={listAction}
+    onForward={(ids, _target, note) => {
+      // Sample data has one open chat, so the copy shows up here; a real client sends it to the chosen chat.
+      const copies = ids.map((id) => find(id)).filter((message): message is ChatMessageView => Boolean(message));
+      onMessage({ id: crypto.randomUUID(), author: "Bạn", text: note, files: [], own: true,
+        forwarded: copies.map((copy) => ({ author: copy.author, text: copy.text })) });
+    }}
     onMovePinned={(id, direction) => setConversations((current) => {
       const pins = current.filter((conversation) => conversation.pinned).map((conversation) => conversation.id);
       const at = pins.indexOf(id);

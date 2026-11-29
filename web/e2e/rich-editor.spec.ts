@@ -83,3 +83,16 @@ test("the chat list works from the keyboard alone", async ({ page }, testInfo) =
   await page.keyboard.press("Enter");
   await expect(page.locator(".bc-chat-conversation-row strong").nth(0)).toHaveText("Nhóm ra mắt");
 });
+
+test("messages are picked and forwarded with a note", async ({ page }) => {
+  await page.goto("/preview.html");
+  await page.getByRole("button", { name: "Chuyển tiếp" }).first().click();
+  await expect(page.getByText("Đã chọn 1/5")).toBeVisible();
+  await page.getByRole("checkbox", { name: "Chuyển tiếp" }).nth(1).check();
+  await expect(page.getByText("Đã chọn 2/5")).toBeVisible();
+  await page.getByRole("textbox", { name: "Thêm ghi chú (không bắt buộc)" }).fill("Xem giúp nhé");
+  await page.getByRole("group", { name: "Chuyển tiếp" }).getByRole("button", { name: "Chuyển tiếp" }).click();
+  const sent = page.locator(".bc-chat-message.is-own").last();
+  await expect(sent).toContainText("Xem giúp nhé");
+  await expect(sent.locator(".bc-chat-forwarded")).toHaveCount(2);
+});

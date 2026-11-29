@@ -136,3 +136,4 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 .bc-chat-conversation-row.is-dragging { opacity: 0.5; }
 .bc-attachment-pdf { display: grid; gap: 0.35rem; justify-items: start; }
 .bc-attachment-pdf-frame { inline-size: min(36rem, 100%); block-size: 28rem; border: 1px solid var(--bc-border); border-radius: 0.4rem; background: var(--bc-bg); }
+.bc-forward-bar input { flex: 1 1 12rem; min-inline-size: 0; }
