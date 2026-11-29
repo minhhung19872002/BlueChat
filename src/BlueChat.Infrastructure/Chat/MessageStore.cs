@@ -25,7 +25,7 @@ public interface IMessageStore
     /// <summary>Replaces the body of the caller's own text message and keeps the previous body as a version; a given
     /// <paramref name="importance"/> (normal or important) replaces the delivery option too.</summary>
     Task<StoredMessage> EditAsync(Guid conversationId, Guid messageId, string bodyText, MessageImportance? importance = null,
-        string? bodyHtml = null, CancellationToken ct = default);
+        string? bodyHtml = null, MentionScope? scope = null, CancellationToken ct = default);
 
     /// <summary>Deletes (<paramref name="deleted"/> true) or restores the caller's own text message.</summary>
     Task<StoredMessage> SetDeletedAsync(Guid conversationId, Guid messageId, bool deleted, CancellationToken ct = default);
@@ -79,7 +79,8 @@ public sealed record StoreMessageRequest(
     Guid? ReplyToMessageId = null,
     IReadOnlyList<ForwardSource>? Forward = null,
     string? BodyHtml = null,
-    IReadOnlyList<Guid>? AttachmentIds = null);
+    IReadOnlyList<Guid>? AttachmentIds = null,
+    MentionScope? Scope = null);
 
 public sealed record ForwardSource(Guid ConversationId, Guid MessageId);
 
@@ -142,7 +143,7 @@ public sealed class MessageStore(
         }
 
         var forwarded = request.Forward is { Count: > 0 } sources ? await ForwardSnapshotAsync(sources, ct) : null;
-        var body = await BodyAsync(request.ConversationId, request.BodyText, request.BodyHtml, ct);
+        var body = await BodyAsync(request.ConversationId, request.BodyText, request.BodyHtml, request.Scope, ct);
         var attachments = await AttachableAsync(request.ConversationId, request.AttachmentIds ?? [], ct);
         if (body.Text.Length == 0 && forwarded is null && attachments.Count == 0)
         {
@@ -273,12 +274,16 @@ public sealed class MessageStore(
 
     /// <summary>Plain text is escaped; HTML goes through <see cref="MessageContent"/>, which keeps mentions of current members
     /// only. Either way the text is at most <see cref="MessageContent.MaxTextLength"/> characters.</summary>
-    private async Task<MessageBody> BodyAsync(Guid conversationId, string text, string? html, CancellationToken ct)
+    private async Task<MessageBody> BodyAsync(Guid conversationId, string text, string? html, MentionScope? scope, CancellationToken ct)
     {
         MessageBody body;
         if (html is null)
         {
             body = MessageContent.FromPlainText(text);
+        }
+        else if (scope is not null)
+        {
+            body = MessageContent.FromHtml(html, scope.People, scope.Groups);
         }
         else
         {
@@ -373,9 +378,9 @@ public sealed class MessageStore(
     }
 
     public async Task<StoredMessage> EditAsync(Guid conversationId, Guid messageId, string bodyText, MessageImportance? importance = null,
-        string? bodyHtml = null, CancellationToken ct = default)
+        string? bodyHtml = null, MentionScope? scope = null, CancellationToken ct = default)
     {
-        var body = await BodyAsync(conversationId, bodyText, bodyHtml, ct);
+        var body = await BodyAsync(conversationId, bodyText, bodyHtml, scope, ct);
         if (body.Text.Length == 0)
         {
             throw AppException.BadRequest("message_invalid");

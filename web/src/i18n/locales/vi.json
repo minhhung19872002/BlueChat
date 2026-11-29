@@ -356,7 +356,10 @@
     "fromTemplate": "Một mẫu",
     "template": "Mẫu",
     "templateOrganisation": "của tổ chức",
-    "templateChannels": "Các kênh mẫu thêm vào:"
+    "templateChannels": "Các kênh mẫu thêm vào:",
+    "mentionsSettings": "Nhắc tên @",
+    "membersCanMentionTeam": "Thành viên được nhắc @cả nhóm",
+    "membersCanMentionChannel": "Thành viên được nhắc @kênh"
   },
   "calendar": {
     "workspace": "KHÔNG GIAN CỦA BẠN",

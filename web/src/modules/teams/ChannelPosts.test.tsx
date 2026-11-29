@@ -9,6 +9,7 @@ vi.mock("../../api/client", () => ({
   },
 }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string, values?: Record<string, unknown>) => values?.count !== undefined ? `${key}:${String(values.count)}` : key, i18n: { language: "en" } }) }));
+vi.mock("../chat/RichEditor", () => import("../chat/richEditorStub"));
 afterEach(cleanup);
 
 const message = (id: string, senderId: string, bodyText: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({
@@ -46,7 +47,7 @@ describe("channel posts", () => {
     fireEvent.click(screen.getByRole("button", { name: "posts.start" }));
     fireEvent.change(screen.getByRole("textbox", { name: "posts.message" }), { target: { value: "  Hello team  " } });
     fireEvent.click(screen.getByRole("button", { name: "posts.publish" }));
-    await waitFor(() => expect(onPost).toHaveBeenCalledWith(null, "Hello team", null, [], []));
+    await waitFor(() => expect(onPost).toHaveBeenCalledWith(null, "Hello team", null, [], [], "  Hello team  "));
     expect(screen.queryByRole("textbox", { name: "posts.message" })).toBeNull();
 
     const second = screen.getByRole("article", { name: "posts.untitled" });
@@ -54,7 +55,7 @@ describe("channel posts", () => {
     const reply = within(second).getByRole("textbox", { name: "posts.replyLabel" });
     fireEvent.change(reply, { target: { value: "Thanks" } });
     fireEvent.keyDown(reply, { key: "Enter", ctrlKey: true });
-    await waitFor(() => expect(onReply).toHaveBeenCalledWith("p2", "Thanks"));
+    await waitFor(() => expect(onReply).toHaveBeenCalledWith("p2", "Thanks", "Thanks"));
   });
 
   it("edits, deletes and restores only the user's own messages and likes any message", async () => {
@@ -100,7 +101,7 @@ describe("channel posts", () => {
     expect((publish as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByRole("textbox", { name: "posts.headline" }), { target: { value: "Closed" } });
     fireEvent.click(publish);
-    await waitFor(() => expect(onPost).toHaveBeenCalledWith("Closed", "Office closed", "red", [], []));
+    await waitFor(() => expect(onPost).toHaveBeenCalledWith("Closed", "Office closed", "red", [], [], "Office closed"));
   });
 
   it("cross-posts to chosen channels, but not an announcement", async () => {
@@ -114,7 +115,7 @@ describe("channel posts", () => {
     expect(screen.queryByRole("checkbox", { name: "News · Readers" })).toBeNull();
     fireEvent.click(screen.getByRole("checkbox", { name: "posts.announcement" }));
     fireEvent.click(screen.getByRole("button", { name: "posts.publish" }));
-    await waitFor(() => expect(onPost).toHaveBeenCalledWith(null, "Everywhere", null, ["c9"], []));
+    await waitFor(() => expect(onPost).toHaveBeenCalledWith(null, "Everywhere", null, ["c9"], [], "Everywhere"));
   });
 
   it("attaches uploaded files to a new post, which may then have no text", async () => {
@@ -127,7 +128,7 @@ describe("channel posts", () => {
     expect(await screen.findByText("plan.txt")).toBeTruthy();
     expect(onUpload).toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "posts.publish" }));
-    await waitFor(() => expect(onPost).toHaveBeenCalledWith(null, "", null, [], ["f1"]));
+    await waitFor(() => expect(onPost).toHaveBeenCalledWith(null, "", null, [], ["f1"], ""));
   });
 
   it("shows the threads layout oldest first, sends without a subject and opens a thread beside", async () => {
@@ -138,7 +139,7 @@ describe("channel posts", () => {
     expect(screen.queryByRole("textbox", { name: "posts.subject" })).toBeNull();
     fireEvent.change(screen.getByRole("textbox", { name: "posts.message" }), { target: { value: "Quick one" } });
     fireEvent.click(screen.getByRole("button", { name: "posts.send" }));
-    await waitFor(() => expect(onPost).toHaveBeenCalledWith(null, "Quick one", null, [], []));
+    await waitFor(() => expect(onPost).toHaveBeenCalledWith(null, "Quick one", null, [], [], "Quick one"));
     fireEvent.click(screen.getByRole("button", { name: "posts.threadReplies:3" }));
     expect(onShowAllReplies).toHaveBeenCalledWith("p1");
     expect(screen.getByRole("complementary", { name: "posts.thread" }).textContent).toContain("Second reply");

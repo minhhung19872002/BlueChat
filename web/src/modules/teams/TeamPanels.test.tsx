@@ -14,7 +14,7 @@ afterEach(cleanup);
 
 const team: Team = {
   id: "t1", name: "Project", description: null, visibility: TeamVisibility.Private, myRole: TeamRole.Owner,
-  settings: { membersCanCreateUpdateChannels: true, membersCanDeleteRestoreChannels: true, membersCanCreatePrivateChannels: true, membersCanManageTags: true },
+  settings: { membersCanCreateUpdateChannels: true, membersCanDeleteRestoreChannels: true, membersCanCreatePrivateChannels: true, membersCanManageTags: true, membersCanMentionTeam: false, membersCanMentionChannel: false },
   channels: [{ id: "c1", name: "General", description: null, isGeneral: true, sortOrder: 0, hidden: false, pinnedOrder: null, type: 0, myChannelRole: null, layout: 0 }],
   archived: false,
 };
@@ -268,7 +268,7 @@ describe("team panels", () => {
     const search = vi.fn().mockResolvedValue([]);
     const { rerender } = render(<TeamManagePanel team={team} members={members} currentUserId="me" deleted={deleted} search={search} {...handlers} />);
     fireEvent.click(screen.getByRole("checkbox", { name: "teams.membersCanCreate" }));
-    await waitFor(() => expect(handlers.onSettings).toHaveBeenCalledWith({ membersCanCreateUpdateChannels: false, membersCanDeleteRestoreChannels: true, membersCanCreatePrivateChannels: true, membersCanManageTags: true }));
+    await waitFor(() => expect(handlers.onSettings).toHaveBeenCalledWith({ membersCanCreateUpdateChannels: false, membersCanDeleteRestoreChannels: true, membersCanCreatePrivateChannels: true, membersCanManageTags: true, membersCanMentionTeam: false, membersCanMentionChannel: false }));
     expect(screen.getAllByRole("button", { name: "teams.makeOwner" })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "teams.makeOwner" }));
     await waitFor(() => expect(handlers.onRole).toHaveBeenCalledWith("u2", TeamRole.Owner));

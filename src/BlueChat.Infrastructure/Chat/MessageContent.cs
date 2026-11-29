@@ -8,11 +8,23 @@ using Ganss.Xss;
 namespace BlueChat.Infrastructure.Chat;
 
 /// <summary>A person or everyone in the chat named in a message. <c>UserId</c> is null for everyone.</summary>
-public sealed record MessageMention(string Kind, Guid? UserId)
+/// <summary>A mention in a message: a person (<c>UserId</c>), everyone in a chat, or in a channel post the whole team, the
+/// channel or a tag (<c>TargetId</c>: the team, channel or tag).</summary>
+public sealed record MessageMention(string Kind, Guid? UserId, Guid? TargetId = null)
 {
     public const string User = "user";
     public const string Everyone = "everyone";
+    public const string Team = "team";
+    public const string Channel = "channel";
+    public const string Tag = "tag";
 }
+
+/// <summary>Who a message may mention when the conversation's own members are not the audience (a channel post): the
+/// people who read it, and the group mentions the author may use, keyed by the <c>data-id</c> a client sends
+/// (<c>team</c>, <c>channel</c>, <c>tag:&lt;id&gt;</c>).</summary>
+public sealed record MentionScope(IReadOnlyDictionary<Guid, string?> People, IReadOnlyDictionary<string, MentionGroup> Groups);
+
+public sealed record MentionGroup(string Kind, Guid Id, string Label);
 
 /// <summary>A message body as stored: safe HTML, plain text for previews, quotes and search, and the mentions in it.</summary>
 public sealed record MessageBody(string Html, string Text, IReadOnlyList<MessageMention> Mentions);
@@ -75,7 +87,12 @@ public static partial class MessageContent
 
     /// <summary>As above, with the members' display names: a mention always shows the name of the person it notifies (a
     /// chip reading "@Director" that notifies someone else is not possible), and @everyone shows one of its own labels.</summary>
-    public static MessageBody FromHtml(string html, IReadOnlyDictionary<Guid, string?> members)
+    public static MessageBody FromHtml(string html, IReadOnlyDictionary<Guid, string?> members) =>
+        FromHtml(html, members, null);
+
+    /// <summary>As above. <paramref name="groups"/> null: a chat, where @everyone works. Otherwise a channel post: only those
+    /// group mentions (the others, @everyone included, stay as plain text), each showing the group's current name.</summary>
+    public static MessageBody FromHtml(string html, IReadOnlyDictionary<Guid, string?> members, IReadOnlyDictionary<string, MentionGroup>? groups)
     {
         using var document = Sanitizer.SanitizeDom(html);
         var body = document.Body!;
@@ -84,7 +101,9 @@ public static partial class MessageContent
         foreach (var span in body.QuerySelectorAll("span[data-type], span[data-id]").ToList())
         {
             var id = span.GetAttribute("data-id");
-            MessageMention? mention = id == MessageMention.Everyone ? new MessageMention(MessageMention.Everyone, null)
+            var group = id is not null && groups is not null && groups.TryGetValue(id, out var found) ? found : null;
+            MessageMention? mention = group is not null ? new MessageMention(group.Kind, null, group.Id)
+                : id == MessageMention.Everyone && groups is null ? new MessageMention(MessageMention.Everyone, null)
                 : Guid.TryParse(id, out var userId) && members.ContainsKey(userId) ? new MessageMention(MessageMention.User, userId)
                 : null;
             if (span.GetAttribute("data-type") != "mention" || mention is null)
@@ -94,7 +113,11 @@ public static partial class MessageContent
                 continue;
             }
 
-            if (mention.UserId is { } person && members[person] is { } name)
+            if (group is not null)
+            {
+                span.TextContent = "@" + group.Label;
+            }
+            else if (mention.UserId is { } person && members[person] is { } name)
             {
                 span.TextContent = "@" + name;
             }

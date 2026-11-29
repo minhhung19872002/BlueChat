@@ -167,6 +167,42 @@ public sealed class ChannelPostAccess(BlueChatDbContext db, ICurrentUser current
         await db.TeamMembers.Where(member => member.TeamId == teamId && member.UserId == currentUser.UserId)
             .Select(member => (TeamMemberRole?)member.Role).FirstOrDefaultAsync(ct) ?? TeamMemberRole.Member;
 
+    /// <summary>Who a post or reply in <paramref name="channel"/> may mention (T-035, T-036, T-061): its readers, the tags of
+    /// its team, @channel, and @team in standard channels (where the team's members are the readers). Owners always may use
+    /// @team and @channel; members when the team settings allow it.</summary>
+    public async Task<MentionScope> MentionScopeAsync(Team team, Channel channel, CancellationToken ct)
+    {
+        var readers = ChannelReaders.UserIds(db, channel);
+        var people = await db.Users.AsNoTracking().Where(user => readers.Contains(user.Id))
+            .Select(user => new { user.Id, user.DisplayName }).ToDictionaryAsync(user => user.Id, user => (string?)user.DisplayName, ct);
+        var owner = await RoleInTeamAsync(team.Id, ct) == TeamMemberRole.Owner
+            && await db.TeamMembers.AnyAsync(member => member.TeamId == team.Id && member.UserId == currentUser.UserId, ct);
+        var settings = TeamSettings.Parse(team.Settings);
+        var groups = new Dictionary<string, MentionGroup>(StringComparer.Ordinal);
+        if (owner || settings.MembersCanMentionChannel)
+        {
+            groups[MessageMention.Channel] = new MentionGroup(MessageMention.Channel, channel.Id, channel.Name);
+        }
+
+        if (channel.Type == ChannelType.Standard && (owner || settings.MembersCanMentionTeam))
+        {
+            groups[MessageMention.Team] = new MentionGroup(MessageMention.Team, team.Id, team.Name);
+        }
+
+        // Microsoft Learn: once a tag has members it "can be used in @mentions by anyone on the team"
+        // (learn.microsoft.com/en-us/microsoftteams/manage-tags, updated 2026-10-07, read 2026-11-30).
+        if (await db.TeamMembers.AnyAsync(member => member.TeamId == team.Id && member.UserId == currentUser.UserId, ct))
+        {
+            foreach (var tag in await db.TeamTags.AsNoTracking().Where(tag => tag.TeamId == team.Id
+                         && db.TeamTagMembers.Any(member => member.TagId == tag.Id)).ToListAsync(ct))
+            {
+                groups["tag:" + tag.Id] = new MentionGroup(MessageMention.Tag, tag.Id, tag.Name);
+            }
+        }
+
+        return new MentionScope(people, groups);
+    }
+
     public async Task<(Team Team, Channel Channel)> RequireChannelAsync(Guid teamId, Guid channelId, bool write, CancellationToken ct)
     {
         // Readers of the channel (docs/00 D20); someone outside the team learns nothing about it.
@@ -322,8 +358,9 @@ public sealed class CreateChannelPostHandler(BlueChatDbContext db, ICurrentUser 
 {
     public async Task<ChannelPostDto> Handle(CreateChannelPost request, CancellationToken ct)
     {
-        var (_, channel) = await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
+        var (team, channel) = await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
         await access.RequireMayWriteAsync(request.TeamId, channel, reply: false, ct);
+        var scope = await access.MentionScopeAsync(team, channel, ct);
         // A repeated request (lost answer, retry) returns the post the first one made.
         var earlier = await db.Messages.AsNoTracking().Where(message => message.SenderId == currentUser.UserId && message.ClientMessageId == request.ClientMessageId)
             .Select(message => message.ConversationId).FirstOrDefaultAsync(ct);
@@ -347,7 +384,7 @@ public sealed class CreateChannelPostHandler(BlueChatDbContext db, ICurrentUser 
         {
             await access.BindFilesAsync(request.ChannelId, post.Id, request.AttachmentIds, ct);
             await store.StoreAsync(new StoreMessageRequest(post.Id, request.ClientMessageId, request.Text, MessageImportance.Normal, BodyHtml: request.Html,
-                AttachmentIds: request.AttachmentIds), ct);
+                AttachmentIds: request.AttachmentIds, Scope: scope), ct);
         }
         catch
         {
@@ -368,13 +405,13 @@ public sealed class ReplyToChannelPostHandler(IMessageStore store, ChannelPostAc
 {
     public async Task<MessageDto> Handle(ReplyToChannelPost request, CancellationToken ct)
     {
-        var (_, channel) = await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
+        var (team, channel) = await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
         await access.RequireMayWriteAsync(request.TeamId, channel, reply: true, ct);
         await access.RequirePostAsync(request.TeamId, request.ChannelId, request.PostId, ct);
         await access.EnsureMemberAsync(request.PostId, ct);
         await access.BindFilesAsync(request.ChannelId, request.PostId, request.AttachmentIds, ct);
         var stored = await store.StoreAsync(new StoreMessageRequest(request.PostId, request.ClientMessageId, request.Text, MessageImportance.Normal,
-            BodyHtml: request.Html, AttachmentIds: request.AttachmentIds), ct);
+            BodyHtml: request.Html, AttachmentIds: request.AttachmentIds, Scope: await access.MentionScopeAsync(team, channel, ct)), ct);
         await access.PublishAsync(request.TeamId, request.ChannelId, request.PostId, ct);
         return SendMessageHandler.ToDto(stored);
     }
@@ -384,10 +421,11 @@ public sealed class EditChannelMessageHandler(IMessageStore store, ChannelPostAc
 {
     public async Task<MessageDto> Handle(EditChannelMessage request, CancellationToken ct)
     {
-        await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
+        var (team, channel) = await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
         await access.RequirePostAsync(request.TeamId, request.ChannelId, request.PostId, ct);
         await access.EnsureMemberAsync(request.PostId, ct);
-        var stored = await store.EditAsync(request.PostId, request.MessageId, request.Text, bodyHtml: request.Html, ct: ct);
+        var stored = await store.EditAsync(request.PostId, request.MessageId, request.Text, bodyHtml: request.Html,
+            scope: await access.MentionScopeAsync(team, channel, ct), ct: ct);
         await access.PublishAsync(request.TeamId, request.ChannelId, request.PostId, ct);
         return SendMessageHandler.ToDto(stored);
     }
@@ -445,5 +483,37 @@ public sealed class GetChannelFilesHandler(BlueChatDbContext db, ChannelPostAcce
             select new BlueChat.Application.Features.Files.SharedFileDto(file.Id, file.Name, file.Size, file.ContentType, file.Inline, message.Id,
                 message.Sequence, message.SenderId, message.CreatedAt))
             .Take(request.Limit).ToListAsync(ct);
+    }
+}
+
+/// <summary>What the composer offers after "@" in a channel: its readers and the group mentions the caller may use.</summary>
+public sealed record ChannelMentionsDto(IReadOnlyList<ChannelMentionPerson> People, IReadOnlyList<ChannelMentionGroup> Groups);
+
+public sealed record ChannelMentionPerson(Guid UserId, string? DisplayName);
+
+/// <summary><c>Key</c> is the <c>data-id</c> the client sends: <c>team</c>, <c>channel</c> or <c>tag:&lt;id&gt;</c>.</summary>
+public sealed record ChannelMentionGroup(string Key, string Kind, string Label);
+
+public sealed record GetChannelMentions(Guid TeamId, Guid ChannelId) : IRequest<ChannelMentionsDto>;
+
+public sealed class GetChannelMentionsValidator : AbstractValidator<GetChannelMentions>
+{
+    public GetChannelMentionsValidator()
+    {
+        RuleFor(request => request.TeamId).NotEmpty();
+        RuleFor(request => request.ChannelId).NotEmpty();
+    }
+}
+
+public sealed class GetChannelMentionsHandler(ChannelPostAccess access) : IRequestHandler<GetChannelMentions, ChannelMentionsDto>
+{
+    public async Task<ChannelMentionsDto> Handle(GetChannelMentions request, CancellationToken ct)
+    {
+        var (team, channel) = await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: false, ct);
+        var scope = await access.MentionScopeAsync(team, channel, ct);
+        return new ChannelMentionsDto(
+            scope.People.OrderBy(person => person.Value, StringComparer.CurrentCultureIgnoreCase).Select(person => new ChannelMentionPerson(person.Key, person.Value)).ToList(),
+            scope.Groups.OrderBy(group => group.Value.Kind == MessageMention.Tag).ThenBy(group => group.Value.Label, StringComparer.CurrentCultureIgnoreCase)
+                .Select(group => new ChannelMentionGroup(group.Key, group.Value.Kind, group.Value.Label)).ToList());
     }
 }

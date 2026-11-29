@@ -153,7 +153,7 @@ public sealed class GetMessageChangesHandler(BlueChatDbContext db, ICurrentUser 
 public sealed class EditMessageHandler(IMessageStore store) : IRequestHandler<EditMessage, MessageDto>
 {
     public async Task<MessageDto> Handle(EditMessage request, CancellationToken ct) =>
-        SendMessageHandler.ToDto(await store.EditAsync(request.ConversationId, request.MessageId, request.Text, request.Importance, request.Html, ct));
+        SendMessageHandler.ToDto(await store.EditAsync(request.ConversationId, request.MessageId, request.Text, request.Importance, request.Html, ct: ct));
 }
 
 public sealed class SetMessageDeletedHandler(IMessageStore store) : IRequestHandler<SetMessageDeleted, MessageDto>

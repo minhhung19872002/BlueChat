@@ -49,6 +49,13 @@ public sealed record TeamSettings
     /// 2026-10-07, read 2026-11-29).</summary>
     public bool MembersCanManageTags { get; init; } = true;
 
+    /// <summary>@team and @channel in channel posts (T-061). Microsoft Support: "A team owner must first enable these
+    /// features" (support.microsoft.com/en-us/teams/notifications-settings/use-mentions-to-get-someone-s-attention-in-microsoft-teams,
+    /// read 2026-11-30), so members may not until an owner allows it; owners always may (docs/00 D22).</summary>
+    public bool MembersCanMentionTeam { get; init; }
+
+    public bool MembersCanMentionChannel { get; init; }
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public static TeamSettings Parse(string json) =>
@@ -85,7 +92,8 @@ public sealed record CreateTeam(string Name, string? Description, TeamVisibility
 public sealed record UpdateTeam(Guid TeamId, string Name, string? Description) : IRequest<TeamDto>;
 
 public sealed record UpdateTeamSettings(Guid TeamId, bool MembersCanCreateUpdateChannels, bool MembersCanDeleteRestoreChannels,
-    bool? MembersCanCreatePrivateChannels = null, bool? MembersCanManageTags = null) : IRequest<TeamDto>;
+    bool? MembersCanCreatePrivateChannels = null, bool? MembersCanManageTags = null, bool? MembersCanMentionTeam = null,
+    bool? MembersCanMentionChannel = null) : IRequest<TeamDto>;
 
 public sealed record GetTeamMembers(Guid TeamId) : IRequest<IReadOnlyList<TeamMemberDto>>;
 
@@ -504,6 +512,8 @@ public sealed class UpdateTeamSettingsHandler(BlueChatDbContext db, TeamAccess a
             MembersCanDeleteRestoreChannels = request.MembersCanDeleteRestoreChannels,
             MembersCanCreatePrivateChannels = request.MembersCanCreatePrivateChannels ?? TeamSettings.Parse(team.Settings).MembersCanCreatePrivateChannels,
             MembersCanManageTags = request.MembersCanManageTags ?? TeamSettings.Parse(team.Settings).MembersCanManageTags,
+            MembersCanMentionTeam = request.MembersCanMentionTeam ?? TeamSettings.Parse(team.Settings).MembersCanMentionTeam,
+            MembersCanMentionChannel = request.MembersCanMentionChannel ?? TeamSettings.Parse(team.Settings).MembersCanMentionChannel,
         }).Serialize();
         await db.SaveChangesAsync(ct);
         await access.PublishAsync(team.Id, null, ct);

@@ -289,6 +289,9 @@ export interface TeamSettings {
   membersCanDeleteRestoreChannels: boolean;
   membersCanCreatePrivateChannels: boolean;
   membersCanManageTags: boolean;
+  /** Members may use @team / @channel in posts (owners always may). */
+  membersCanMentionTeam: boolean;
+  membersCanMentionChannel: boolean;
 }
 
 /** A named group of team members to @mention together. */
@@ -423,4 +426,10 @@ export interface TeamTemplate {
   visibility: number;
   channels: { name: string; description: string | null }[];
   builtIn: boolean;
+}
+
+/** Who a channel post may mention: its readers, and groups by the key the editor sends (team, channel, tag:<id>). */
+export interface ChannelMentions {
+  people: { userId: string; displayName: string | null }[];
+  groups: { key: string; kind: string; label: string }[];
 }

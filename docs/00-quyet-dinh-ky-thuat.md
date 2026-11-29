@@ -643,3 +643,19 @@ Nguồn: learn.microsoft.com/en-us/microsoftteams/shared-channels (cập nhật 
   một nhóm có sẵn (kênh chuẩn trừ kênh đầu, cài đặt, riêng tư/công khai). Mỗi thay đổi ghi nhật ký kiểm tra.
 - Chưa có: giao diện quản trị mẫu (Phase 11, cùng trang quản trị), chính sách mẫu gán cho người/nhóm (Phase 11), ứng dụng
   và tab trong mẫu (Phase 9–10). Mẫu toàn tổ chức không có vì nhóm toàn tổ chức chờ danh bạ BlueID (Z1, B3).
+
+## D22. Nhắc tên trong kênh: người, @nhóm, @kênh, nhãn (T-035, T-036, T-061)
+
+- Nguồn: Microsoft Support "Use @mentions to get someone's attention in Microsoft Teams" (đọc 2026-11-30, trang không ghi
+  ngày): "@<team name> to notify everyone on that team", "@<channel name> to notify everyone in that channel", "A team owner
+  must first enable these features"; Microsoft Learn "Manage tags" (cập nhật 2026-10-07): khi nhãn có người thì "can be used
+  in @mentions by anyone on the team", nhãn dùng được cả trong kênh riêng tư và chia sẻ.
+- Trang Microsoft không ghi giá trị mặc định, cũng không nói chủ nhóm có bị chặn khi tắt hay không. BlueChat suy ra từ câu
+  "A team owner must first enable": chủ nhóm luôn dùng được @nhóm/@kênh; thành viên chỉ dùng được khi chủ nhóm bật
+  (`membersCanMentionTeam`, `membersCanMentionChannel`, mặc định tắt). Cần đối chiếu lại khi có người thứ hai trên Teams.
+- Bài kênh nhắc được **người đọc kênh** (`ChannelReaders.UserIds`), không chỉ người đã có trong luồng bài. Trước đây nhắc
+  một đồng nghiệp chưa từng trả lời bài thì nhắc đó bị bỏ (lỗi đã sửa ở đây). Trong kênh không có @everyone (chỉ có trong chat).
+- @nhóm chỉ có trong kênh chuẩn; ở kênh riêng tư hay kênh chia sẻ, người đọc kênh khác với người trong nhóm nên không có.
+  Nhắc nhóm không được phép thì máy chủ để lại thành chữ thường; nhắc nhóm luôn hiện tên nhóm, kênh hoặc nhãn hiện tại.
+- Thông báo cho người được nhắc thuộc Phase 4 (Hoạt động). Ở đây chỉ lưu nhắc tên (`kind` team/channel/tag kèm `targetId`).
+- Đăng chéo vẫn chỉ gửi chữ (mỗi kênh có người đọc riêng, nên nhắc tên không chuyển qua được).

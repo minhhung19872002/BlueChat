@@ -356,7 +356,10 @@
     "fromTemplate": "A template",
     "template": "Template",
     "templateOrganisation": "your organisation",
-    "templateChannels": "Channels it adds:"
+    "templateChannels": "Channels it adds:",
+    "mentionsSettings": "@mentions",
+    "membersCanMentionTeam": "Members can @mention the whole team",
+    "membersCanMentionChannel": "Members can @mention a channel"
   },
   "calendar": {
     "workspace": "YOUR WORKSPACE",

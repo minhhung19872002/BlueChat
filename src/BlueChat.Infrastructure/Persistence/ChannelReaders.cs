@@ -13,4 +13,14 @@ public static class ChannelReaders
                 || (channel.Type != ChannelType.Standard && db.ChannelMembers.Any(member => member.ChannelId == channel.Id && member.UserId == userId))
                 || (channel.Type == ChannelType.Shared && db.ChannelShares.Any(share => share.ChannelId == channel.Id && share.Status == ChannelShareStatus.Active
                     && db.TeamMembers.Any(member => member.TeamId == share.SharedWithTeamId && member.UserId == userId)))));
+
+    /// <summary>The same rule from the channel's side: the ids of everyone who reads <paramref name="channel"/>.</summary>
+    public static IQueryable<Guid> UserIds(BlueChatDbContext db, Channel channel) => channel.Type switch
+    {
+        ChannelType.Standard => db.TeamMembers.Where(member => member.TeamId == channel.TeamId).Select(member => member.UserId),
+        ChannelType.Private => db.ChannelMembers.Where(member => member.ChannelId == channel.Id).Select(member => member.UserId),
+        _ => db.ChannelMembers.Where(member => member.ChannelId == channel.Id).Select(member => member.UserId)
+            .Union(db.ChannelShares.Where(share => share.ChannelId == channel.Id && share.Status == ChannelShareStatus.Active)
+                .SelectMany(share => db.TeamMembers.Where(member => member.TeamId == share.SharedWithTeamId).Select(member => member.UserId))),
+    };
 }

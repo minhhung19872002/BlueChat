@@ -63,7 +63,7 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     [HttpPut("{teamId:guid}/settings")]
     public async Task<ApiResponse<TeamDto>> UpdateSettings(Guid teamId, TeamSettingsRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new UpdateTeamSettings(teamId, request.MembersCanCreateUpdateChannels, request.MembersCanDeleteRestoreChannels,
-            request.MembersCanCreatePrivateChannels, request.MembersCanManageTags), ct));
+            request.MembersCanCreatePrivateChannels, request.MembersCanManageTags, request.MembersCanMentionTeam, request.MembersCanMentionChannel), ct));
 
     [HttpPut("{teamId:guid}/image")]
     public async Task<ApiResponse<TeamDto>> SetImage(Guid teamId, TeamImageRequest request, CancellationToken ct) =>
@@ -280,6 +280,10 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         return ApiResponse.Ok<object>(new { deleted = true });
     }
 
+    [HttpGet("{teamId:guid}/channels/{channelId:guid}/mentions")]
+    public async Task<ApiResponse<ChannelMentionsDto>> Mentions(Guid teamId, Guid channelId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetChannelMentions(teamId, channelId), ct));
+
     [HttpGet("{teamId:guid}/channels/{channelId:guid}/posts")]
     public async Task<ApiResponse<IReadOnlyList<ChannelPostDto>>> Posts(Guid teamId, Guid channelId, [FromQuery] DateTimeOffset? before,
         [FromQuery] int limit = 20, CancellationToken ct = default) =>
@@ -334,7 +338,7 @@ public sealed record CreateTeamRequest(string Name, string? Description, TeamVis
 public sealed record UpdateTeamRequest(string Name, string? Description);
 
 public sealed record TeamSettingsRequest(bool MembersCanCreateUpdateChannels, bool MembersCanDeleteRestoreChannels, bool? MembersCanCreatePrivateChannels = null,
-    bool? MembersCanManageTags = null);
+    bool? MembersCanManageTags = null, bool? MembersCanMentionTeam = null, bool? MembersCanMentionChannel = null);
 
 public sealed record TagRequest(string Name, IReadOnlyList<Guid>? UserIds);
 

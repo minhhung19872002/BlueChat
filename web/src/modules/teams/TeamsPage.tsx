@@ -276,6 +276,12 @@ export default function TeamsPage() {
   useEffect(() => { setShowFiles(false); setShowNotes(false); }, [selected?.channelId]);
   const noteKey = ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "note"] as const;
   const channelNote = useQuery({ queryKey: noteKey, queryFn: () => api.channelNote(selected!.teamId, selected!.channelId), enabled: selected !== null && showNotes });
+  const mentions = useQuery({ queryKey: ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "mentions"],
+    queryFn: () => api.channelMentions(selected!.teamId, selected!.channelId), enabled: selected !== null });
+  const mentionItems = useMemo(() => [
+    ...(mentions.data?.groups ?? []).map((group) => ({ id: group.key, label: group.label })),
+    ...(mentions.data?.people ?? []).filter((person) => person.userId !== currentUserId).map((person) => ({ id: person.userId, label: person.displayName ?? person.userId })),
+  ], [mentions.data, currentUserId]);
   const channelFiles = useQuery({ queryKey: ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "files"],
     queryFn: () => api.channelFiles(selected!.teamId, selected!.channelId), enabled: selected !== null && showFiles });
   const channelContent = selected && selectedTeam ? <ChannelView key={selected.channelId} onFilesShown={() => setShowFiles(true)} onNotesShown={() => setShowNotes(true)}
@@ -298,7 +304,8 @@ export default function TeamsPage() {
     otherChannels={list.filter((team) => !team.archived).flatMap((team) => team.channels.filter((channel) => channel.id !== selected.channelId)
       .map((channel) => ({ id: channel.id, label: `${channel.name} · ${team.name}` })))}
     onUpload={(file) => uploadFile({ teamId: selected.teamId, channelId: selected.channelId }, file)}
-    onPost={async (subject, text, announcementColor, alsoIn, attachmentIds) => {
+    mentionItems={mentionItems}
+    onPost={async (subject, text, announcementColor, alsoIn, attachmentIds, html) => {
       if (alsoIn.length > 0) {
         // Each channel gets its own post; the server checks every channel before posting any.
         const targets = [selected, ...alsoIn.map((channelId) => {
@@ -309,15 +316,15 @@ export default function TeamsPage() {
         await queryClient.invalidateQueries({ queryKey: ["teams"] });
         return;
       }
-      await api.createPost(selected.teamId, selected.channelId, crypto.randomUUID(), subject, text, announcementColor, attachmentIds);
+      await api.createPost(selected.teamId, selected.channelId, crypto.randomUUID(), subject, text, announcementColor, attachmentIds, html ?? null);
       await queryClient.invalidateQueries({ queryKey: postsKey });
     }}
     currentUserId={currentUserId}
     onEdit={async (postId, messageId, text) => { await api.editPostMessage(selected.teamId, selected.channelId, postId, messageId, text); await reloadPost(postId); }}
     onDelete={async (postId, messageId, deleted) => { await api.setPostMessageDeleted(selected.teamId, selected.channelId, postId, messageId, deleted); await reloadPost(postId); }}
     onReact={async (postId, messageId, emoji, present) => { await api.reactToPostMessage(selected.teamId, selected.channelId, postId, messageId, emoji, present); await reloadPost(postId); }}
-    onReply={async (postId, text) => {
-      await api.replyToPost(selected.teamId, selected.channelId, postId, crypto.randomUUID(), text);
+    onReply={async (postId, text, html) => {
+      await api.replyToPost(selected.teamId, selected.channelId, postId, crypto.randomUUID(), text, html ?? null);
       if (fullPosts[postId]) await loadFull(postId);
       await queryClient.invalidateQueries({ queryKey: postsKey });
     }} />} /> : undefined;

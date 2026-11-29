@@ -87,7 +87,7 @@ public sealed class ChatDraftsAndPriorityTests(StackFixture stack)
         await RunRemindersAsync(sentAt.AddMinutes(1));
         await RunRemindersAsync(sentAt.AddMinutes(2));
         await WaitForAsync(() => Count(bobReminders) == 1 && Count(carolReminders) == 1,
-            () => $"bob {Count(bobReminders)}, carol {Count(carolReminders)}");
+            () => $"bob {Count(bobReminders)}, carol {Count(carolReminders)}, bob remaining {Remaining(bobReminders)}, passes {string.Join(" ", passes)}");
 
         // Carol reads; only Bob keeps being reminded, for at most ten reminders in all.
         await DataAsync(await carol.Client.PutAsJsonAsync($"/api/v1/chats/{chat}/read", new { sequence = urgent.GetProperty("sequence").GetInt64() }));

@@ -1,10 +1,11 @@
 import { CloseOutlined, MessageOutlined, PaperClipOutlined, SendOutlined } from "@ant-design/icons";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../../api/client";
 import type { ChatMessage } from "../../api/types";
 import { SafeHtml } from "../chat/SafeHtml";
 import { AttachmentList } from "../chat/Attachments";
+import { RichEditor, type MentionItem, type RichEditorHandle } from "../chat/RichEditor";
 import "./ChannelPosts.css";
 
 export interface ChannelPostView {
@@ -30,12 +31,14 @@ interface ChannelPostsProps {
   /** Whether the user may reply (moderation can close replies); defaults to `canPost`. */
   canReply?: boolean;
   /** `alsoIn`: other channels to post the same message in (cross-post); empty for one channel. */
-  onPost: (subject: string | null, text: string, announcementColor: string | null, alsoIn: string[], attachmentIds: string[]) => Promise<void>;
+  onPost: (subject: string | null, text: string, announcementColor: string | null, alsoIn: string[], attachmentIds: string[], html?: string | null) => Promise<void>;
+  /** People and groups (@team, @channel, tags) the composers offer after "@" (T-035, T-036, T-061). */
+  mentionItems?: MentionItem[];
   /** Uploads a file for a new post; without it posts carry no files. */
   onUpload?: (file: File) => Promise<string>;
   /** Other channels the user is in, offered for cross-posting (id and "channel · team" label). */
   otherChannels?: { id: string; label: string }[];
-  onReply: (postId: string, text: string) => Promise<void>;
+  onReply: (postId: string, text: string, html?: string | null) => Promise<void>;
   /** Loads every reply of a post; the post's view then lists them all. */
   onShowAllReplies: (postId: string) => void;
   newestFirst: boolean;
@@ -93,28 +96,38 @@ function MessageBlock({ postId, message, actions }: { postId: string; message: C
   </>;
 }
 
-function useSend(action: (text: string) => Promise<void>) {
+function useSend(action: (text: string, html: string | null) => Promise<void>) {
   const { t } = useTranslation();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const send = async (text: string) => {
+  const send = async (text: string, html: string | null = null) => {
     setError(null);
     setBusy(true);
-    try { await action(text); return true; } catch (failure) { setError(failure instanceof ApiError ? failure.title : t("people.failed")); return false; } finally { setBusy(false); }
+    try { await action(text, html); return true; } catch (failure) { setError(failure instanceof ApiError ? failure.title : t("people.failed")); return false; } finally { setBusy(false); }
   };
   return { error, busy, send };
 }
 
-function ReplyBox({ postId, onReply, startOpen = false }: { postId: string; onReply: (postId: string, text: string) => Promise<void>; startOpen?: boolean }) {
+/** A composer's body: the editor's HTML (formatting and mentions) and its plain text. */
+function useBody() {
+  const [body, setBody] = useState({ html: "", text: "" });
+  const editor = useRef<RichEditorHandle>(null);
+  const reset = () => { setBody({ html: "", text: "" }); editor.current?.clear(); };
+  return { body, setBody, editor, reset };
+}
+
+function ReplyBox({ postId, onReply, startOpen = false, mentionItems }: { postId: string; onReply: (postId: string, text: string, html?: string | null) => Promise<void>;
+  startOpen?: boolean; mentionItems?: MentionItem[] }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(startOpen);
-  const [text, setText] = useState("");
-  const { error, busy, send } = useSend((value) => onReply(postId, value));
+  const { body, setBody, editor, reset } = useBody();
+  const form = useRef<HTMLFormElement>(null);
+  const { error, busy, send } = useSend((value, html) => onReply(postId, value, html));
   if (!open) return <button type="button" className="bc-post-reply-link" onClick={() => setOpen(true)}>{t("posts.reply")}</button>;
-  return <form className="bc-post-reply" onSubmit={(event) => { event.preventDefault(); void send(text.trim()).then((sent) => { if (sent) setText(""); }); }}>
-    <textarea aria-label={t("posts.replyLabel")} placeholder={t("posts.replyLabel")} value={text} autoFocus onChange={(event) => setText(event.target.value)}
-      onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) event.currentTarget.form?.requestSubmit(); }} />
-    <button type="submit" className="bc-people-primary" disabled={busy || !text.trim()} aria-label={t("posts.sendReply")}><SendOutlined aria-hidden="true" /></button>
+  return <form ref={form} className="bc-post-reply" onSubmit={(event) => { event.preventDefault(); void send(body.text.trim(), body.html).then((sent) => { if (sent) reset(); }); }}>
+    <RichEditor ref={editor} label={t("posts.replyLabel")} placeholder={t("posts.replyLabel")} mentionItems={mentionItems}
+      onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} />
+    <button type="submit" className="bc-people-primary" disabled={busy || !body.text.trim()} aria-label={t("posts.sendReply")}><SendOutlined aria-hidden="true" /></button>
     {error && <p className="bc-composer-error" role="alert">{error}</p>}
   </form>;
 }
@@ -128,13 +141,14 @@ export function ChannelPosts(props: ChannelPostsProps) {
  * opens "the threaded conversation in a side panel"
  * (support.microsoft.com/en-us/teams/teams-channels/send-or-reply-to-a-channel-message-in-microsoft-teams, read 2026-11-29). */
 function ChannelThreads({ posts, loading, nameOf, formatTime, canPost, canReply = canPost, onUpload, onPost, onReply, onShowAllReplies, currentUserId,
-  onEdit, onDelete, onReact }: ChannelPostsProps) {
+  onEdit, onDelete, onReact, mentionItems }: ChannelPostsProps) {
   const { t } = useTranslation();
   const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, nameOf, formatTime };
-  const [text, setText] = useState("");
+  const { body, setBody, editor, reset } = useBody();
+  const form = useRef<HTMLFormElement>(null);
   const [files, setFiles] = useState<{ id: string; name: string }[]>([]);
   const [open, setOpen] = useState<string | null>(null);
-  const { error, busy, send } = useSend((value) => onPost(null, value, null, [], files.map((file) => file.id)));
+  const { error, busy, send } = useSend((value, html) => onPost(null, value, null, [], files.map((file) => file.id), html));
   const thread = posts.find((item) => item.postId === open);
   const ordered = [...posts].reverse();
   return <div className="bc-threads">
@@ -148,12 +162,12 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, canPost, canReply 
               {item.replyCount > 0 ? t("posts.threadReplies", { count: item.replyCount }) : t("posts.replyInThread")}</button>
           </article>
         </li>)}</ol>}
-      {canPost && <form className="bc-thread-compose" aria-label={t("posts.new")} onSubmit={(event) => {
+      {canPost && <form ref={form} className="bc-thread-compose" aria-label={t("posts.new")} onSubmit={(event) => {
         event.preventDefault();
-        void send(text.trim()).then((sent) => { if (sent) { setText(""); setFiles([]); } });
+        void send(body.text.trim(), body.html).then((sent) => { if (sent) { reset(); setFiles([]); } });
       }}>
-        <textarea aria-label={t("posts.message")} placeholder={t("posts.threadPlaceholder")} value={text} onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) event.currentTarget.form?.requestSubmit(); }} />
+        <RichEditor ref={editor} label={t("posts.message")} placeholder={t("posts.threadPlaceholder")} mentionItems={mentionItems}
+          onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} />
         {files.length > 0 && <ul className="bc-people-chips" aria-label={t("posts.files")}>{files.map((file) => <li key={file.id}>{file.name}</li>)}</ul>}
         <div className="bc-post-new-actions">
           {onUpload && <label className="bc-chat-action bc-post-attach"><PaperClipOutlined aria-hidden="true" />{t("posts.attach")}
@@ -162,7 +176,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, canPost, canReply 
               event.target.value = "";
               void (async () => { for (const file of chosen) { const id = await onUpload(file); setFiles((current) => [...current, { id, name: file.name }]); } })();
             }} /></label>}
-          <button type="submit" className="bc-people-primary" disabled={busy || (!text.trim() && files.length === 0)} aria-label={t("posts.send")}><SendOutlined aria-hidden="true" /></button>
+          <button type="submit" className="bc-people-primary" disabled={busy || (!body.text.trim() && files.length === 0)} aria-label={t("posts.send")}><SendOutlined aria-hidden="true" /></button>
         </div>
         {error && <p className="bc-composer-error" role="alert">{error}</p>}
       </form>}
@@ -173,24 +187,25 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, canPost, canReply 
       <ul className="bc-post-replies" aria-label={t("posts.replies")}>{thread.replies.map((reply) => <li key={reply.id}>
         <MessageBlock postId={thread.postId} message={reply} actions={actions} />
       </li>)}</ul>
-      {canReply && <ReplyBox key={thread.postId} postId={thread.postId} onReply={onReply} startOpen />}
+      {canReply && <ReplyBox key={thread.postId} postId={thread.postId} onReply={onReply} startOpen mentionItems={mentionItems} />}
     </aside>}
   </div>;
 }
 
 function ChannelPostList({ posts, loading, nameOf, formatTime, canPost, canReply = canPost, otherChannels = [], onUpload, onPost, onReply, onShowAllReplies, newestFirst, onOrderChange, currentUserId,
-  onEdit, onDelete, onReact }: ChannelPostsProps) {
+  onEdit, onDelete, onReact, mentionItems }: ChannelPostsProps) {
   const { t } = useTranslation();
   const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, nameOf, formatTime };
   const [composing, setComposing] = useState(false);
   const [subject, setSubject] = useState("");
-  const [text, setText] = useState("");
+  const { body, setBody, editor, reset } = useBody();
+  const form = useRef<HTMLFormElement>(null);
   const [announcement, setAnnouncement] = useState<string | null>(null);
   const [alsoIn, setAlsoIn] = useState<Set<string> | null>(null);
   const [files, setFiles] = useState<{ id: string; name: string }[]>([]);
   const [uploading, setUploading] = useState(false);
-  const { error, busy, send } = useSend((value) => onPost(subject.trim() || null, value, announcement, announcement || files.length > 0 ? [] : [...(alsoIn ?? [])],
-    files.map((file) => file.id)));
+  const { error, busy, send } = useSend((value, html) => onPost(subject.trim() || null, value, announcement, announcement || files.length > 0 ? [] : [...(alsoIn ?? [])],
+    files.map((file) => file.id), html));
   const attach = async (chosen: FileList | null) => {
     if (!chosen || !onUpload) return;
     setUploading(true);
@@ -203,9 +218,9 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, canPost, canReply
   };
   const ordered = newestFirst ? posts : [...posts].reverse();
   const composer = canPost && (composing
-    ? <form className="bc-post-new" aria-label={t("posts.new")} onSubmit={(event) => {
+    ? <form ref={form} className="bc-post-new" aria-label={t("posts.new")} onSubmit={(event) => {
       event.preventDefault();
-      void send(text.trim()).then((sent) => { if (sent) { setSubject(""); setText(""); setAnnouncement(null); setAlsoIn(null); setFiles([]); setComposing(false); } });
+      void send(body.text.trim(), body.html).then((sent) => { if (sent) { setSubject(""); reset(); setAnnouncement(null); setAlsoIn(null); setFiles([]); setComposing(false); } });
     }}>
       <label className="bc-team-toggle"><input type="checkbox" checked={announcement !== null} onChange={(event) => setAnnouncement(event.target.checked ? "blue" : null)} />{t("posts.announcement")}</label>
       {announcement !== null && <fieldset className="bc-post-colors"><legend>{t("posts.bannerColor")}</legend>
@@ -214,8 +229,8 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, canPost, canReply
       </fieldset>}
       <input aria-label={t(announcement ? "posts.headline" : "posts.subject")} placeholder={t(announcement ? "posts.headline" : "posts.subject")} value={subject} maxLength={200}
         className={announcement ? `bc-post-headline-input bc-banner-${announcement}` : undefined} onChange={(event) => setSubject(event.target.value)} />
-      <textarea aria-label={t("posts.message")} placeholder={t("posts.message")} value={text} onChange={(event) => setText(event.target.value)}
-        onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) event.currentTarget.form?.requestSubmit(); }} />
+      <RichEditor ref={editor} label={t("posts.message")} placeholder={t("posts.message")} mentionItems={mentionItems}
+        onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} />
       {files.length > 0 && <ul className="bc-people-chips" aria-label={t("posts.files")}>{files.map((file) => <li key={file.id}>{file.name}
         <button type="button" aria-label={t("posts.removeFile", { name: file.name })} onClick={() => setFiles((current) => current.filter((item) => item.id !== file.id))}><CloseOutlined aria-hidden="true" /></button></li>)}</ul>}
       {alsoIn !== null && announcement === null && <fieldset className="bc-team-choice"><legend>{t("posts.crossPostTo")}</legend>
@@ -228,7 +243,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, canPost, canReply
         {otherChannels.length > 0 && announcement === null && files.length === 0 && <label className="bc-team-toggle bc-post-cross"><input type="checkbox" checked={alsoIn !== null}
           onChange={(event) => setAlsoIn(event.target.checked ? new Set() : null)} />{t("posts.crossPost")}</label>}
         <button type="button" className="bc-chat-action" onClick={() => setComposing(false)}>{t("posts.cancel")}</button>
-        <button type="submit" className="bc-people-primary" disabled={busy || uploading || (!text.trim() && files.length === 0) || (announcement !== null && !subject.trim())}>{t("posts.publish")}</button>
+        <button type="submit" className="bc-people-primary" disabled={busy || uploading || (!body.text.trim() && files.length === 0) || (announcement !== null && !subject.trim())}>{t("posts.publish")}</button>
       </div>
       {error && <p className="bc-composer-error" role="alert">{error}</p>}
     </form>
@@ -251,7 +266,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, canPost, canReply
           {item.replies.length > 0 && <ul className="bc-post-replies" aria-label={t("posts.replies")}>{item.replies.map((reply) => <li key={reply.id}>
             <MessageBlock postId={item.postId} message={reply} actions={actions} />
           </li>)}</ul>}
-          {canReply && <ReplyBox postId={item.postId} onReply={onReply} />}
+          {canReply && <ReplyBox postId={item.postId} onReply={onReply} mentionItems={mentionItems} />}
         </article>
       </li>)}</ol>}
     {!newestFirst && composer}
