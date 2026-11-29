@@ -281,7 +281,21 @@
     "searchNone": "No messages found.",
     "searchClose": "Close search",
     "searchHint": "Type at least 2 characters.",
-    "searchInChat": "Find in this chat"
+    "searchInChat": "Find in this chat",
+    "sections": {
+      "moveTo": "Move to {name}",
+      "removeFrom": "Remove from section",
+      "newWith": "Move to a new section…",
+      "options": "Options for section {name}",
+      "rename": "Rename section",
+      "up": "Move section up",
+      "down": "Move section down",
+      "delete": "Delete section",
+      "empty": "No chats in this section.",
+      "new": "New section",
+      "namePrompt": "Section name",
+      "deleteConfirm": "Delete this section? Its chats go back to the chat list."
+    }
   },
   "composer": {
     "label": "Compose message",

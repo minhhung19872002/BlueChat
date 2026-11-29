@@ -281,7 +281,21 @@
     "searchNone": "Không tìm thấy tin nhắn nào.",
     "searchClose": "Đóng tìm kiếm",
     "searchHint": "Nhập ít nhất 2 ký tự.",
-    "searchInChat": "Tìm trong chat này"
+    "searchInChat": "Tìm trong chat này",
+    "sections": {
+      "moveTo": "Chuyển tới {name}",
+      "removeFrom": "Bỏ khỏi mục",
+      "newWith": "Chuyển tới mục mới…",
+      "options": "Tuỳ chọn cho mục {name}",
+      "rename": "Đổi tên mục",
+      "up": "Đưa mục lên",
+      "down": "Đưa mục xuống",
+      "delete": "Xoá mục",
+      "empty": "Mục này chưa có chat.",
+      "new": "Mục mới",
+      "namePrompt": "Tên mục",
+      "deleteConfirm": "Xoá mục này? Các chat trong mục trở về danh sách chat."
+    }
   },
   "composer": {
     "label": "Soạn tin nhắn",

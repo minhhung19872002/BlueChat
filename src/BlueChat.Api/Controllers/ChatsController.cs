@@ -16,6 +16,37 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<ConversationDto>>> List([FromQuery] bool includeHidden = false, CancellationToken ct = default) =>
         ApiResponse.Ok(await mediator.Send(new GetMyConversations(includeHidden), ct));
 
+    [HttpGet("sections")]
+    public async Task<ApiResponse<IReadOnlyList<ChatSectionDto>>> Sections(CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetMySections(), ct));
+
+    [HttpPost("sections")]
+    public async Task<ApiResponse<ChatSectionDto>> CreateSection(SectionNameRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new CreateSection(request.Name), ct));
+
+    [HttpPut("sections/{sectionId:guid}")]
+    public async Task<ApiResponse<ChatSectionDto>> RenameSection(Guid sectionId, SectionNameRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new RenameSection(sectionId, request.Name), ct));
+
+    [HttpDelete("sections/{sectionId:guid}")]
+    public async Task<ApiResponse<object>> DeleteSection(Guid sectionId, CancellationToken ct)
+    {
+        await mediator.Send(new DeleteSection(sectionId), ct);
+        return ApiResponse.Ok<object>(new { deleted = true });
+    }
+
+    [HttpPut("sections/order")]
+    public async Task<ApiResponse<IReadOnlyList<ChatSectionDto>>> ReorderSections(ReorderSectionsRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new ReorderSections(request.SectionIds), ct));
+
+    [HttpPut("sections/{sectionId:guid}/chats")]
+    public async Task<ApiResponse<ChatSectionDto>> ReorderSectionChats(Guid sectionId, ReorderPinsRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new ReorderSectionChats(sectionId, request.ConversationIds), ct));
+
+    [HttpPut("{conversationId:guid}/section")]
+    public async Task<ApiResponse<IReadOnlyList<ChatSectionDto>>> MoveToSection(Guid conversationId, MoveToSectionRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new MoveChatToSection(conversationId, request.SectionId), ct));
+
     [HttpPut("pins")]
     public async Task<ApiResponse<IReadOnlyList<ConversationDto>>> ReorderPins(ReorderPinsRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new ReorderPinnedConversations(request.ConversationIds), ct));
@@ -238,6 +269,12 @@ public sealed record ScheduleMessageRequest(string Text, DateTimeOffset SendAt,
 public sealed record UpdateScheduledRequest(string Text, DateTimeOffset SendAt, string? Html = null);
 
 public sealed record ReorderPinsRequest(IReadOnlyList<Guid> ConversationIds);
+
+public sealed record SectionNameRequest(string Name);
+
+public sealed record ReorderSectionsRequest(IReadOnlyList<Guid> SectionIds);
+
+public sealed record MoveToSectionRequest(Guid? SectionId);
 
 public sealed record MuteRequest(DateTimeOffset? Until);
 

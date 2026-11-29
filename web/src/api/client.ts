@@ -1,7 +1,7 @@
 import { accessToken, dropLocalSession } from "../auth/auth";
 import { config } from "../config";
 import i18n from "../i18n";
-import type { ChatMessage, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, ScheduledMessage, UserSettings } from "./types";
+import type { ChatMessage, ChatSection, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, ScheduledMessage, UserSettings } from "./types";
 
 // All HTTP calls go through this module (spec §13): it adds the bearer token and the UI language, unwraps the
 // { success, data } envelope and turns RFC 7807 problems into ApiError with a stable code.
@@ -87,6 +87,13 @@ export const api = {
     request<ScheduledMessage>("POST", `/api/v1/chats/${conversationId}/scheduled`, { text, sendAt, importance, replyToMessageId, html: html || null }),
   cancelScheduled: (id: string) => request<{ cancelled: boolean }>("DELETE", `/api/v1/chats/scheduled/${id}`),
   drafts: () => request<Draft[]>("GET", "/api/v1/chats/drafts"),
+  sections: () => request<ChatSection[]>("GET", "/api/v1/chats/sections"),
+  createSection: (name: string) => request<ChatSection>("POST", "/api/v1/chats/sections", { name }),
+  renameSection: (id: string, name: string) => request<ChatSection>("PUT", `/api/v1/chats/sections/${id}`, { name }),
+  deleteSection: (id: string) => request<{ deleted: boolean }>("DELETE", `/api/v1/chats/sections/${id}`),
+  reorderSections: (sectionIds: string[]) => request<ChatSection[]>("PUT", "/api/v1/chats/sections/order", { sectionIds }),
+  moveToSection: (conversationId: string, sectionId: string | null) =>
+    request<ChatSection[]>("PUT", `/api/v1/chats/${conversationId}/section`, { sectionId }),
   people: (q: string) => request<Person[]>("GET", `/api/v1/people?q=${encodeURIComponent(q)}`),
   directConversation: (userId: string) => request<Conversation>("POST", "/api/v1/chats/direct", { userId }),
   groupConversation: (title: string, participantIds: string[]) => request<Conversation>("POST", "/api/v1/chats/group", { title, participantIds }),

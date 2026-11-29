@@ -331,6 +331,29 @@ public sealed class LinkPreview : Entity
     public DateTimeOffset FetchedAt { get; set; }
 }
 
+/// <summary>chat.sections: a person's own named group in the chat list (T-014).</summary>
+public sealed class ChatSection : Entity
+{
+    public Guid UserId { get; set; }
+
+    public required string Name { get; set; }
+
+    public int SortOrder { get; set; }
+}
+
+/// <summary>chat.section_items: a chat placed in one of the person's sections; a chat is in at most one section per
+/// person ("Move to"). Channels join in Phase 3.</summary>
+public sealed class ChatSectionItem : Entity
+{
+    public Guid SectionId { get; set; }
+
+    public Guid UserId { get; set; }
+
+    public Guid ConversationId { get; set; }
+
+    public int SortOrder { get; set; }
+}
+
 /// <summary>chat.saved_messages: a person's bookmark of a message they can read.</summary>
 public sealed class SavedMessage : Entity
 {

@@ -69,4 +69,29 @@ describe("chat workspace", () => {
     fireEvent.keyDown(screen.getByRole("textbox", { name: "chat.searchInChat" }), { key: "Escape" });
     expect(onSearchChange).toHaveBeenLastCalledWith(null);
   });
+
+  it("lists chats under their sections and offers section actions", () => {
+    const onSectionAction = vi.fn();
+    render(<ChatWorkspace selectedId={null} messages={[]} onSectionAction={onSectionAction} onListAction={vi.fn()}
+      sections={[{ id: "s1", name: "Work", conversationIds: ["b"] }, { id: "s2", name: "Family", conversationIds: [] }]}
+      conversations={[{ id: "a", title: "Alpha" }, { id: "b", title: "Beta" }]} />);
+    const work = screen.getByRole("group", { name: "Work" });
+    expect(work.textContent).toContain("Beta");
+    expect(work.textContent).not.toContain("Alpha");
+    expect(screen.getByRole("group", { name: "Family" }).textContent).toContain("chat.sections.empty");
+
+    // Alpha is in no section: it can move to either section or a new one.
+    fireEvent.click(screen.getAllByRole("button", { name: "chat.moreOptions" }).at(-1)!);
+    expect(screen.getAllByRole("menuitem", { name: "chat.sections.moveTo" })).toHaveLength(2);
+    expect(screen.queryByRole("menuitem", { name: "chat.sections.removeFrom" })).toBeNull();
+    fireEvent.click(screen.getAllByRole("menuitem", { name: "chat.sections.moveTo" })[0]!);
+    expect(onSectionAction).toHaveBeenCalledWith({ type: "assign", conversationId: "a", sectionId: "s1" });
+
+    fireEvent.click(screen.getAllByRole("button", { name: "chat.sections.options" })[0]!);
+    expect(screen.queryByRole("menuitem", { name: "chat.sections.up" })).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: "chat.sections.down" }));
+    expect(onSectionAction).toHaveBeenLastCalledWith({ type: "move", id: "s1", direction: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "chat.sections.new" }));
+    expect(onSectionAction).toHaveBeenLastCalledWith({ type: "create" });
+  });
 });

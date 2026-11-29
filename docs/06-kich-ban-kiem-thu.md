@@ -110,6 +110,9 @@ Luồng đăng nhập OIDC end-to-end với BlueID thật không thuộc các k�
 | P2-61 | Tìm người "dang van", chính mình, theo e-mail, người tenant khác, khách tìm | Chỉ "Đặng Văn An"; không có mình; 1; không lộ tenant khác; 403 | `PeopleTests` | ✅ |
 | P2-62 | Giao diện chat mới: một người / hai người thiếu tên / có tên | "Mở chat"; nút tạo bị khoá; gọi tạo với tên đã cắt khoảng trắng | Vitest `ChatPeople.test.tsx` | ✅ |
 | P2-63 | Giao diện thành viên: không có nút xoá chính mình; thêm với 3 ngày; xoá bị chính sách chặn | Gọi thêm đúng; hiện tiêu đề lỗi của máy chủ | Vitest `ChatPeople.test.tsx` | ✅ |
+| P2-64 | Tạo 2 mục, chuyển chat giữa mục, sắp chat trong mục, sắp mục, sắp sai, xoá mục, bỏ khỏi mục | Mỗi chat một mục; đúng thứ tự; 409; chat của mục bị xoá chuyển tiếp được | `ChatSectionsTests.Chats_move…` | ✅ |
+| P2-65 | Đưa chat của người khác vào mục, sửa mục của người khác, mục thứ 51 | 404; 404; 400 `sections_full` | `ChatSectionsTests.Sections_are_personal…` | ✅ |
+| P2-66 | Giao diện mục | Chat nằm đúng mục; menu chuyển tới/mục mới/đưa xuống | Vitest `ChatWorkspace.test.tsx` | ✅ |
 | P2-29 | Giao diện: trích dẫn, chuyển tiếp, ghim, lưu | Trả lời/ghim/lưu gọi đúng; menu chuyển tiếp không có chat hiện tại; thanh ghim và mục Đã lưu hiển thị, bỏ lưu đúng | Vitest `chatMessages.test.tsx` | ✅ |
 
 ## Phase 5 (thư viện media, làm trước Phase 1–4 theo đồng ý của chủ sản phẩm)

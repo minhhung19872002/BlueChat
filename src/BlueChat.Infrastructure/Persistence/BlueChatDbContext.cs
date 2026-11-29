@@ -35,6 +35,10 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<Draft> Drafts => Set<Draft>();
 
+    public DbSet<ChatSection> Sections => Set<ChatSection>();
+
+    public DbSet<ChatSectionItem> SectionItems => Set<ChatSectionItem>();
+
     public DbSet<LinkPreview> LinkPreviews => Set<LinkPreview>();
 
     public DbSet<ScheduledMessage> ScheduledMessages => Set<ScheduledMessage>();
@@ -185,6 +189,22 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.ImageUrl).HasMaxLength(2048);
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             e.HasIndex(x => new { x.TenantId, x.UrlHash }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<ChatSection>(e =>
+        {
+            e.ToTable("sections", "chat");
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.HasIndex(x => new { x.TenantId, x.UserId, x.SortOrder });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<ChatSectionItem>(e =>
+        {
+            e.ToTable("section_items", "chat");
+            e.HasIndex(x => new { x.TenantId, x.UserId, x.ConversationId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.SectionId, x.SortOrder });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

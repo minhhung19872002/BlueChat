@@ -13,6 +13,13 @@ export interface ConversationSummary {
   group?: boolean;
 }
 export type ListAction = "pin" | "unpin" | "hide" | "mute" | "unmute" | "markUnread";
+/** Changes to the user's own sections of the chat list. */
+export type SectionAction =
+  | { type: "create"; conversationId?: string }
+  | { type: "rename"; id: string }
+  | { type: "delete"; id: string }
+  | { type: "move"; id: string; direction: -1 | 1 }
+  | { type: "assign"; conversationId: string; sectionId: string | null };
 type ListFilter = "all" | "unread" | "chats" | "meetings" | "muted";
 const FILTERS: ListFilter[] = ["all", "unread", "chats", "meetings", "muted"];
 /** A system view is a centred notice (people added, removed, chat renamed) without an author. */
@@ -60,6 +67,9 @@ interface ChatWorkspaceProps extends MessageActions {
   scheduled?: { id: string; text: string; when: string; failed: boolean }[];
   onSchedule?: (message: ComposedMessage, sendAt: Date) => void | Promise<void>;
   onCancelScheduled?: (id: string) => void | Promise<void>;
+  /** The user's sections, in order; chats not in any section (and not pinned) are listed after them. */
+  sections?: { id: string; name: string; conversationIds: string[] }[];
+  onSectionAction?: (action: SectionAction) => void | Promise<void>;
   /** Starts a new chat (shows the button in the list header). */
   onNewChat?: () => void;
   /** Shown above the chat list, for example the new-chat panel. */
@@ -93,7 +103,7 @@ interface ChatWorkspaceProps extends MessageActions {
 }
 
 /** Presentation and interaction only: callers supply conversations, messages and delivery. */
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, onToggleSaved, onUnsave, draft, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, urgentAlert, onNewChat, listPanel, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, onToggleSaved, onUnsave, draft, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const [listFilter, setListFilter] = useState<ListFilter>("all");
@@ -111,7 +121,11 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   const visible = conversations.filter((conversation) => conversation.title.toLocaleLowerCase(i18n.language).includes(query)
     && matches(conversation, listFilter));
   const pinned = visible.filter((conversation) => conversation.pinned);
-  const others = visible.filter((conversation) => !conversation.pinned);
+  const sectionOf = new Map(sections.flatMap((section) => section.conversationIds.map((id) => [id, section.id] as const)));
+  const byId = new Map(visible.map((conversation) => [conversation.id, conversation]));
+  const others = visible.filter((conversation) => !conversation.pinned && !sectionOf.has(conversation.id));
+  const [sectionMenu, setSectionMenu] = useState<string | null>(null);
+  const sectionAct = (action: SectionAction) => { setMenuFor(null); setSectionMenu(null); void onSectionAction?.(action); };
   const act = (id: string, action: ListAction) => { setMenuFor(null); void onListAction?.(id, action); };
   const item = (conversation: ConversationSummary) => (
     <div className="bc-chat-conversation-row" key={conversation.id}>
@@ -126,6 +140,14 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           <button type="button" role="menuitem" onClick={() => act(conversation.id, conversation.muted ? "unmute" : "mute")}>{t(conversation.muted ? "chat.unmute" : "chat.mute")}</button>
           <button type="button" role="menuitem" onClick={() => act(conversation.id, "markUnread")}>{t("chat.markUnread")}</button>
           <button type="button" role="menuitem" onClick={() => act(conversation.id, "hide")}>{t("chat.hide")}</button>
+          {onSectionAction && <>
+            {sections.filter((section) => section.id !== sectionOf.get(conversation.id)).map((section) => (
+              <button key={section.id} type="button" role="menuitem" onClick={() => sectionAct({ type: "assign", conversationId: conversation.id, sectionId: section.id })}>
+                {t("chat.sections.moveTo", { name: section.name })}</button>
+            ))}
+            {sectionOf.has(conversation.id) && <button type="button" role="menuitem" onClick={() => sectionAct({ type: "assign", conversationId: conversation.id, sectionId: null })}>{t("chat.sections.removeFrom")}</button>}
+            <button type="button" role="menuitem" onClick={() => sectionAct({ type: "create", conversationId: conversation.id })}>{t("chat.sections.newWith")}</button>
+          </>}
         </div>}
       </>}
     </div>
@@ -191,6 +213,23 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           </div>
           {loading ? <p className="bc-chat-status">{t("app.loading")}</p> : visible.length === 0 ? <p className="bc-chat-status">{query || listFilter !== "all" ? t("chat.noResults") : t("empty.chat.title")}</p> : <>
             {pinned.length > 0 && <><div className="bc-chat-section-label">{t("chat.pinned")}</div>{pinned.map(item)}</>}
+            {sections.map((section, index) => {
+              const chats = section.conversationIds.map((id) => byId.get(id)).filter((chat): chat is ConversationSummary => Boolean(chat) && !chat!.pinned);
+              return <div key={section.id} className="bc-chat-custom-section" role="group" aria-label={section.name}>
+                <div className="bc-chat-section-label bc-chat-section-head"><span>{section.name}</span>
+                  {onSectionAction && <button type="button" className="bc-chat-more" aria-label={t("chat.sections.options", { name: section.name })} aria-haspopup="menu" aria-expanded={sectionMenu === section.id}
+                    onClick={() => setSectionMenu((open) => open === section.id ? null : section.id)}><MoreOutlined aria-hidden="true" /></button>}
+                </div>
+                {sectionMenu === section.id && <div className="bc-chat-menu" role="menu">
+                  <button type="button" role="menuitem" onClick={() => sectionAct({ type: "rename", id: section.id })}>{t("chat.sections.rename")}</button>
+                  {index > 0 && <button type="button" role="menuitem" onClick={() => sectionAct({ type: "move", id: section.id, direction: -1 })}>{t("chat.sections.up")}</button>}
+                  {index < sections.length - 1 && <button type="button" role="menuitem" onClick={() => sectionAct({ type: "move", id: section.id, direction: 1 })}>{t("chat.sections.down")}</button>}
+                  <button type="button" role="menuitem" onClick={() => sectionAct({ type: "delete", id: section.id })}>{t("chat.sections.delete")}</button>
+                </div>}
+                {chats.length === 0 ? <p className="bc-chat-status">{t("chat.sections.empty")}</p> : chats.map(item)}
+              </div>;
+            })}
+            {onSectionAction && <button type="button" className="bc-chat-jump" onClick={() => sectionAct({ type: "create" })}>{t("chat.sections.new")}</button>}
             {others.length > 0 && <><div className="bc-chat-section-label">{t("chat.conversations")}</div>{others.map(item)}</>}
           </>}
         </>}

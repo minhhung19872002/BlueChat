@@ -100,5 +100,8 @@
 .bc-people-primary { justify-self: start; border: 0; border-radius: 0.6rem; padding: 0.5rem 1rem; background: var(--bc-primary); color: var(--bc-onPrimary); font: inherit; font-weight: 700; cursor: pointer; }
 .bc-people-primary:disabled { opacity: 0.6; cursor: not-allowed; }
 .bc-people-leave { justify-self: start; color: var(--bc-danger); }
+.bc-chat-custom-section { position: relative; }
+.bc-chat-section-head { display: flex; align-items: center; justify-content: space-between; }
+.bc-chat-section-head .bc-chat-more { padding: 0.2rem; }
 .bc-chat-sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (max-width: 720px) { .bc-chat { grid-template-columns: minmax(0, 1fr); }.bc-chat-list { padding: 1rem; border: 0; }.bc-chat-thread { display: none; }.bc-chat-thread-open .bc-chat-list { display: none; }.bc-chat-thread-open .bc-chat-thread { display: flex; }.bc-chat-back { display: inline-grid; }.bc-chat-thread-header { padding: 0.75rem 1rem; }.bc-chat-thread-body { padding: 0.75rem 1rem; }.bc-chat-messages { margin-block-start: 1rem; } }

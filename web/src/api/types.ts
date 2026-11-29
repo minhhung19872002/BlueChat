@@ -101,6 +101,14 @@ export interface ChatMessage {
   mentions: { kind: "user" | "everyone"; userId: string | null }[];
 }
 
+/** One of the user's own sections of the chat list, with its chats in order. */
+export interface ChatSection {
+  id: string;
+  name: string;
+  sortOrder: number;
+  conversationIds: string[];
+}
+
 /** Someone in the organisation, found by name or e-mail. */
 export interface Person {
   userId: string;

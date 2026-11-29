@@ -394,6 +394,20 @@ previewing in messages".
   Lỗi hiện đúng tiêu đề máy chủ trả (ví dụ chính sách không cho xoá).
 - `LikePattern.Contains` dùng chung cho mọi tìm kiếm LIKE từ dữ liệu người dùng (ký tự đại diện là chữ thường).
 
+## D14. Mục tự tạo trong danh sách chat (Phase 2, 2026-11-29)
+
+Nguồn đọc 2026-11-29: [Reorder chats and channels](https://support.microsoft.com/en-us/teams/teams-channels/reorder-chats-and-channels-in-microsoft-teams) ("Create up to 50 sections. Each section can include up to 50
+conversations", "Move to", kéo thả trong mục và kéo cả mục), [New chat and channels experience](https://support.microsoft.com/en-us/teams/teams-channels/explore-the-new-chat-and-channels-experience-in-microsoft-teams) (mục chứa cả chat và
+kênh; xem Combined/Separate).
+
+- `chat.sections` (người, tên ≤ 100, thứ tự) và `chat.section_items` (mục, người, chat, thứ tự). Mỗi chat của một người ở
+  **tối đa một mục** (chỉ mục duy nhất), vì thao tác của Teams là "Move to". Chuyển mục = xoá mềm hàng cũ rồi thêm hàng mới,
+  hai lần lưu trong một transaction để chỉ mục không từ chối. Xoá mục: các chat trở về danh sách chung.
+- Giới hạn 50 mục/người, 50 chat/mục. Sắp lại mục và chat trong mục bằng danh sách đầy đủ (lệch → 409 `sections_changed`).
+- Web: mục "Đã ghim" (tính năng ghim của BlueChat), rồi các mục riêng, rồi "Cuộc trò chuyện". Menu chat có "Chuyển tới
+  <mục>", "Bỏ khỏi mục", "Chuyển tới mục mới…"; menu mục có đổi tên, đưa lên/xuống, xoá. Kéo thả và kênh (Phase 3) chưa làm;
+  chế độ xem gộp/tách (T-015) chờ có kênh.
+
 ## D10. Việc nền: BackgroundService + `FOR UPDATE SKIP LOCKED` thay cho Hangfire — **cần chủ sản phẩm xác nhận**
 
 Spec §1 ghi Hangfire (PostgreSQL) cho việc nền. Nhắc tin khẩn (D7) và hẹn giờ gửi (D8) hiện chạy bằng `BackgroundService`
@@ -438,5 +452,5 @@ rồi sửa `src/BlueChat.Infrastructure/Identity/BlueId.cs` (tên claim, audien
 | Phase 1 — giao diện web (`web/`) | Khung React đã dựng: i18n, RTL, thiết lập giao diện, PWA shell và bản xem trước cục bộ; Vitest 76/76 và Playwright smoke xác nhận không có đường đăng nhập khi BlueID chưa cấu hình. Luồng đăng nhập thực vẫn chờ BlueID. |
 | Phase 1 — Docker Compose (`deploy/`, `scripts/`) | Đã dựng và kiểm qua stack cô lập: PostgreSQL, Valkey, Garage, test issuer, API, Gateway, web và Caddy đều healthy; `/config.json` và `/health/ready` trả 200, negotiate Gateway không token trả 401. Test issuer chỉ dành cho CI/E2E trước khi BlueID có. |
 | Phase 1 — nghiệm thu "đăng nhập được" | Chờ BlueID |
-| Phase 2 — chat | Đang làm: chat với chính mình, 1-1, nhóm; thêm người có chia sẻ lịch sử, xoá người theo chính sách, rời chat, đổi tên, tin hệ thống (D2); đồng bộ theo sequence, gửi lặp idempotent, đã đọc, đang gõ. Sửa/xoá/khôi phục, cảm xúc, đồng bộ theo số thay đổi (D3). Ghim, ẩn, tắt thông báo, đánh dấu chưa đọc, lọc (D4). Trả lời trích dẫn, chuyển tiếp, ghim tin, lưu tin (D5); đã gửi/đã xem (D6); nháp, quan trọng, khẩn (D7); hẹn giờ gửi (D8); thân tin giàu định dạng và nhắc tên (D9); xem trước liên kết (D11); nghiệm thu mất/trùng/thứ tự (P2-52). Cửa sổ tin, đồng bộ client, tìm trong chat (D12); tìm người, chat mới, quản lý thành viên trên web (D13). Phép thử tích hợp 105/105, Vitest 99/99, Playwright 3/3. **Chờ chủ sản phẩm**: thư viện S3 cho tệp đính kèm; xác nhận D10 |
+| Phase 2 — chat | Đang làm: chat với chính mình, 1-1, nhóm; thêm người có chia sẻ lịch sử, xoá người theo chính sách, rời chat, đổi tên, tin hệ thống (D2); đồng bộ theo sequence, gửi lặp idempotent, đã đọc, đang gõ. Sửa/xoá/khôi phục, cảm xúc, đồng bộ theo số thay đổi (D3). Ghim, ẩn, tắt thông báo, đánh dấu chưa đọc, lọc (D4). Trả lời trích dẫn, chuyển tiếp, ghim tin, lưu tin (D5); đã gửi/đã xem (D6); nháp, quan trọng, khẩn (D7); hẹn giờ gửi (D8); thân tin giàu định dạng và nhắc tên (D9); xem trước liên kết (D11); nghiệm thu mất/trùng/thứ tự (P2-52). Cửa sổ tin, đồng bộ client, tìm trong chat (D12); tìm người, chat mới, quản lý thành viên trên web (D13); mục tự tạo (D14). Phép thử tích hợp 107/107, Vitest 100/100, Playwright 3/3. **Chờ chủ sản phẩm**: thư viện S3 cho tệp đính kèm; xác nhận D10 |
 

@@ -6,7 +6,7 @@ import { api } from "../../api/client";
 import { ConversationType, Importance, MessageKind, type Draft, type ChatMessage, type SystemEvent, type UserEvent } from "../../api/types";
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
-import { ChatWorkspace, type ChatMessageView, type ConversationSummary, type ListAction } from "./ChatWorkspace";
+import { ChatWorkspace, type ChatMessageView, type ConversationSummary, type ListAction, type SectionAction } from "./ChatWorkspace";
 import { useMessageThread } from "./useMessageThread";
 import { MembersPanel, NewChatPanel } from "./ChatPeople";
 
@@ -32,6 +32,7 @@ export default function ChatPage() {
   const self = useQuery({ queryKey: ["chat", "self"], queryFn: api.selfConversation, staleTime: Infinity });
   const drafts = useQuery({ queryKey: ["chat", "drafts"], queryFn: api.drafts, enabled: self.isSuccess });
   const chats = useQuery({ queryKey: chatsKey, queryFn: api.conversations, enabled: self.isSuccess });
+  const sections = useQuery({ queryKey: ["chat", "sections"], queryFn: api.sections, enabled: self.isSuccess });
   const members = useQuery({ queryKey: ["chat", selectedId ?? "none", "members"], queryFn: () => api.members(selectedId!), enabled: selectedId !== null });
   const scheduled = useQuery({ queryKey: ["chat", selectedId ?? "none", "scheduled"], queryFn: () => api.scheduled(selectedId!), enabled: selectedId !== null });
   const receipts = useQuery({ queryKey: ["chat", selectedId ?? "none", "receipts"], queryFn: () => api.receipts(selectedId!), enabled: selectedId !== null });
@@ -136,7 +137,10 @@ export default function ChatPage() {
 
   useEffect(() => {
     const unsubscribe = onEvent((event: UserEvent) => {
-      if (event.type === "chat.list.changed") void queryClient.invalidateQueries({ queryKey: chatsKey });
+      if (event.type === "chat.list.changed") {
+        void queryClient.invalidateQueries({ queryKey: chatsKey });
+        void queryClient.invalidateQueries({ queryKey: ["chat", "sections"] });
+      }
       if (event.type === "chat.scheduled.sent" || event.type === "chat.scheduled.failed") void queryClient.invalidateQueries({ queryKey: ["chat", selectedId ?? "none", "scheduled"] });
       if (event.type === "chat.draft.changed") void queryClient.invalidateQueries({ queryKey: ["chat", "drafts"] });
       if (event.type === "chat.urgent.reminder") {
@@ -260,6 +264,43 @@ export default function ChatPage() {
     onLeave={async () => { await api.leave(selectedId); setShowMembers(false); await refreshMembers(); }}
     onClose={() => setShowMembers(false)} /> : null;
 
+  const sectionAction = useCallback(async (action: SectionAction) => {
+    const list = sections.data ?? [];
+    switch (action.type) {
+      case "create": {
+        const name = window.prompt(t("chat.sections.namePrompt"))?.trim();
+        if (!name) return;
+        const created = await api.createSection(name);
+        if (action.conversationId) await api.moveToSection(action.conversationId, created.id);
+        break;
+      }
+      case "rename": {
+        const current = list.find((section) => section.id === action.id);
+        const name = window.prompt(t("chat.sections.namePrompt"), current?.name)?.trim();
+        if (!name || name === current?.name) return;
+        await api.renameSection(action.id, name);
+        break;
+      }
+      case "delete":
+        if (!window.confirm(t("chat.sections.deleteConfirm"))) return;
+        await api.deleteSection(action.id);
+        break;
+      case "move": {
+        const ids = list.map((section) => section.id);
+        const from = ids.indexOf(action.id);
+        const to = from + action.direction;
+        if (from < 0 || to < 0 || to >= ids.length) return;
+        [ids[from], ids[to]] = [ids[to]!, ids[from]!];
+        await api.reorderSections(ids);
+        break;
+      }
+      case "assign":
+        await api.moveToSection(action.conversationId, action.sectionId);
+        break;
+    }
+    await queryClient.invalidateQueries({ queryKey: ["chat", "sections"] });
+  }, [queryClient, sections.data, t]);
+
   const listAction = useCallback(async (id: string, action: ListAction) => {
     await api.listAction(id, action);
     await queryClient.invalidateQueries({ queryKey: chatsKey });
@@ -283,6 +324,7 @@ export default function ChatPage() {
     unreadJump={firstUnread !== null && !thread.messages.some((message) => message.sequence === firstUnread) ? () => jumpTo(firstUnread, null) : undefined}
     search={searchQuery === null ? null : { query: searchQuery, results: searchResults, loading: search.isFetching }}
     onSearchChange={setSearchQuery} onJumpTo={jumpTo}
+    sections={sections.data ?? []} onSectionAction={sectionAction}
     onNewChat={() => setNewChat((open) => !open)}
     listPanel={newChat ? <NewChatPanel search={api.people} onCreate={createChat} onClose={() => setNewChat(false)} /> : null}
     onShowMembers={() => setShowMembers((open) => !open)} threadPanel={membersPanel}
