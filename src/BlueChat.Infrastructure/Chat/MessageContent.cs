@@ -61,7 +61,8 @@ public static partial class MessageContent
         using var document = Sanitizer.SanitizeDom(html);
         var body = document.Body!;
         var mentions = new List<MessageMention>();
-        foreach (var span in body.QuerySelectorAll("span[data-type]").ToList())
+        // Either marker alone is checked too: a span with a stray data-id and no data-type keeps neither.
+        foreach (var span in body.QuerySelectorAll("span[data-type], span[data-id]").ToList())
         {
             var id = span.GetAttribute("data-id");
             MessageMention? mention = id == MessageMention.Everyone ? new MessageMention(MessageMention.Everyone, null)
@@ -158,10 +159,25 @@ public static partial class MessageContent
 
             if (element.LocalName == "a")
             {
+                // Only absolute web or mail links: a relative one would point into BlueChat itself.
+                var href = element.GetAttribute("href");
+                if (href is not null && !(Uri.TryCreate(href.Trim(), UriKind.Absolute, out var target) && target.Scheme is "http" or "https" or "mailto"))
+                {
+                    element.RemoveAttribute("href");
+                }
+
                 element.SetAttribute("target", "_blank");
                 element.SetAttribute("rel", "noopener noreferrer nofollow");
             }
-            else if (element.LocalName != "span")
+
+            else
+            {
+                // A link target belongs to links only.
+                element.RemoveAttribute("href");
+            }
+
+            // Mention markers live on spans only (links included: they are not mentions).
+            if (element.LocalName != "span")
             {
                 element.RemoveAttribute("data-type");
                 element.RemoveAttribute("data-id");

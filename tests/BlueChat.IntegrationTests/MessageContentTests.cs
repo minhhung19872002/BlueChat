@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Net.Http.Json;
 using System.Text.Json;
 using BlueChat.Infrastructure.Chat;
@@ -62,7 +63,64 @@ public sealed class MessageContentTests
         "<p><style>p { background: url(javascript:alert(1)) }</style>hi</p>",
         "<textarea><img src=x onerror=alert(1)></textarea>hi",
         "<template><img src=x onerror=alert(1)></template>hi",
+        // Found by the fuzz test: mention markers and link targets on the wrong elements.
+        "<a data-id=\" jAvAsCrIpT:alert(1)\" href=\"https://ok.example\">hi</a>",
+        "<table href=\"expression(alert(1))\"><tr><td>hi</td></tr></table>",
+        "<span data-id=\"javascript:alert(1)\">hi</span>",
     ];
+
+    /// <summary>Fuzz (spec §12): random mixes of tags, attributes, protocols, entities and broken nesting, repeatable by
+    /// the seed; whatever comes in, nothing dangerous comes out.</summary>
+    [Fact]
+    public void Random_markup_never_yields_anything_dangerous()
+    {
+        string[] tags = ["p", "a", "img", "svg", "math", "script", "style", "iframe", "span", "code", "pre", "table", "td", "noscript", "template",
+            "textarea", "details", "object", "form", "base", "meta", "mglyph", "use", "xmp", "plaintext", "title"];
+        string[] attributes = ["href", "src", "srcset", "style", "onerror", "onload", "onclick", "data-type", "data-id", "class", "title", "formaction",
+            "xlink:href", "background", "action", "ontoggle"];
+        string[] values = ["javascript:alert(1)", " jAvAsCrIpT:alert(1)", "&#106;avascript:alert(1)", "java	script:alert(1)", "vbscript:x",
+            "data:text/html,<script>alert(1)</script>", "url(javascript:alert(1))", "expression(alert(1))", "position:fixed", "mention",
+            "language-js", "https://ok.example", "\"><img src=x onerror=alert(1)>", "</p><script>alert(1)</script>"];
+        var random = new Random(20261129);
+        var problems = new List<string>();
+        for (var round = 0; round < 10000; round++)
+        {
+            var html = new System.Text.StringBuilder();
+            for (var piece = random.Next(1, 8); piece > 0; piece--)
+            {
+                var tag = tags[random.Next(tags.Length)];
+                html.Append('<').Append(tag);
+                for (var count = random.Next(0, 3); count > 0; count--)
+                {
+                    html.Append(' ').Append(attributes[random.Next(attributes.Length)]).Append("=\"").Append(values[random.Next(values.Length)]).Append('"');
+                }
+
+                html.Append('>').Append(random.Next(3) == 0 ? "<script>alert(1)</script>" : "text");
+                if (random.Next(3) != 0)
+                {
+                    html.Append("</").Append(tags[random.Next(tags.Length)]).Append('>');
+                }
+            }
+
+            var sanitized = MessageContent.FromHtml(html.ToString(), NoMembers).Html;
+            using var document = new AngleSharp.Html.Parser.HtmlParser().ParseDocument("<body>" + sanitized + "</body>");
+            foreach (var element in document.Body!.QuerySelectorAll("*"))
+            {
+                var bad = element.LocalName is "script" or "style" or "iframe" or "img" or "svg" or "math" or "object" or "form" or "base" or "meta"
+                    || (element.LocalName != "span" && (element.HasAttribute("data-id") || element.HasAttribute("data-type")))
+                    || (element.LocalName != "a" && element.HasAttribute("href"))
+                    || element.Attributes.Any(attribute => attribute.Name.StartsWith("on", StringComparison.Ordinal)
+                        || Regex.IsMatch(attribute.Value, @"javascript:|vbscript:|data:|expression\(|url\(|position", RegexOptions.IgnoreCase));
+                if (bad)
+                {
+                    problems.Add($"{html} => {sanitized}");
+                    break;
+                }
+            }
+        }
+
+        problems.Should().BeEmpty();
+    }
 
     [Theory]
     [MemberData(nameof(XssVectors))]
