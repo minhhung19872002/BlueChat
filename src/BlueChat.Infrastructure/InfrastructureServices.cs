@@ -74,6 +74,7 @@ public static class InfrastructureServices
             services.AddSingleton(s3);
             services.AddHttpClient<IObjectStore, S3ObjectStore>();
             services.AddScoped<BlueChat.Infrastructure.Files.FileUploads>();
+            services.AddScoped<BlueChat.Infrastructure.Files.FileCleanup>();
         }
         services.AddSingleton<LinkPreviewFetcher>();
         services.AddScoped<JobIdentity>();

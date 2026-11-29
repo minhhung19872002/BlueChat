@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using BlueChat.Infrastructure.Files;
 using BlueChat.TestSupport;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BlueChat.IntegrationTests;
 
@@ -158,6 +159,41 @@ public sealed class FileUploadTests(StackFixture stack)
         var (dm, _, direct) = await DirectChatAsync();
         var dmPng = await UploadAsync(dm.Client, direct, "a.png", pngBytes);
         (await dm.Client.PutAsJsonAsync($"/api/v1/chats/{direct}/image", new { fileId = dmPng })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Cleanup_removes_abandoned_and_unsent_uploads_but_keeps_sent_files_and_chat_images()
+    {
+        var tenant = "files-" + Guid.NewGuid().ToString("N")[..10];
+        var alice = await PersonAsync(tenant, "Alice");
+        var bob = await PersonAsync(tenant, "Bob");
+        var carol = await PersonAsync(tenant, "Carol");
+        var group = (await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync("/api/v1/chats/group",
+            new { title = "Keep", participantIds = new[] { bob.Id, carol.Id } }))).GetProperty("id").GetGuid();
+        var abandoned = await CreateAsync(alice.Client, group, "half.bin", 1000);
+        await PatchAsync(alice.Client, abandoned, 0, new byte[300]);
+        var unsent = await UploadAsync(alice.Client, group, "forgotten.txt", Encoding.UTF8.GetBytes("forgotten"));
+        var sent = await UploadAsync(alice.Client, group, "sent.txt", Encoding.UTF8.GetBytes("sent"));
+        await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{group}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "", attachmentIds = new[] { sent } }));
+        var image = await UploadAsync(alice.Client, group, "logo.png", [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A]);
+        await StackFixture.DataAsync(await alice.Client.PutAsJsonAsync($"/api/v1/chats/{group}/image", new { fileId = image }));
+
+        await using (var scope = stack.Api.Services.CreateAsyncScope())
+        {
+            var cleanup = scope.ServiceProvider.GetRequiredService<FileCleanup>();
+            (await cleanup.RunAsync(DateTimeOffset.UtcNow.AddHours(2), CancellationToken.None)).Should().Be(0, "nothing is old enough yet");
+        }
+
+        await using (var scope = stack.Api.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<FileCleanup>().RunAsync(DateTimeOffset.UtcNow.AddDays(8), CancellationToken.None);
+        }
+
+        (await alice.Client.GetAsync($"/api/v1/files/{abandoned}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await alice.Client.GetAsync($"/api/v1/files/{unsent}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await bob.Client.GetByteArrayAsync($"/api/v1/files/{sent}/content")).Should().Equal(Encoding.UTF8.GetBytes("sent"));
+        (await bob.Client.GetAsync($"/api/v1/chats/{group}/image")).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     private sealed record Person(HttpClient Client, Guid Id);

@@ -124,6 +124,7 @@ Luồng đăng nhập OIDC end-to-end với BlueID thật không thuộc các k�
 | P2-75 | Ảnh nhóm: tệp chữ, tệp của người khác, PNG của chính mình, bỏ ảnh, chat 1-1 | 400; 400; tin hệ thống, mọi người tải được, `imageVersion` đổi; 404 sau khi bỏ; 400 | `FileUploadTests.A_group_chat_image…` | ✅ |
 | P2-76 | Đính kèm video, PDF, tệp không an toàn | Video chỉ tải khi bấm phát rồi hiện trình phát; PDF có nút mở và tải; tệp không an toàn chỉ tải xuống | Vitest `Attachments.test.tsx` | ✅ |
 | P2-77 | Thả tệp lên khung soạn (bật/tắt đính kèm); thả vào editor thật | Thành tệp đính kèm, không chèn chữ; tắt thì bỏ qua | Vitest `ChatComposer.test.tsx`, Playwright `rich-editor.spec.ts` | ✅ |
+| P2-78 | Dọn ở +2 giờ và +8 ngày: tải dở, tải xong chưa gửi, đã gửi, ảnh nhóm | +2 giờ không dọn gì; +8 ngày xoá hai tệp đầu, giữ tệp đã gửi và ảnh nhóm | `FileUploadTests.Cleanup…` | ✅ |
 | P2-29 | Giao diện: trích dẫn, chuyển tiếp, ghim, lưu | Trả lời/ghim/lưu gọi đúng; menu chuyển tiếp không có chat hiện tại; thanh ghim và mục Đã lưu hiển thị, bỏ lưu đúng | Vitest `chatMessages.test.tsx` | ✅ |
 
 ## Phase 5 (thư viện media, làm trước Phase 1–4 theo đồng ý của chủ sản phẩm)

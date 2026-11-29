@@ -436,7 +436,9 @@ lớp cài đặt `IObjectStore`.
   `HEAD` lấy offset máy chủ giữ rồi tiếp; lỗi 4xx khác dừng ngay. Gửi tin: tải từng tệp lên trước rồi gửi tin kèm id; tải
   hỏng thì nháp và tệp vẫn còn để gửi lại. Ảnh an toàn hiện trong tin (tải bằng `fetch` có token → object URL, giải phóng
   khi rời màn hình); tệp khác có nút tải xuống.
-- Chưa làm: xem trước ảnh thu nhỏ/PDF trong chat (T-040), tab Tệp (T-043), dọn lần tải dở bị bỏ, quét virus (ngoài spec).
+- **Dọn**: `FileCleanupWorker` (10 phút/lần, SKIP LOCKED) xoá byte và xoá mềm tệp tải dở quá 1 ngày và tệp đã tải xong nhưng
+  không gửi kèm tin nào quá 7 ngày (trừ tệp đang là ảnh nhóm).
+- Chưa làm: ảnh thu nhỏ phía máy chủ, xem PDF bằng pdf.js ngay trong chat, quét virus (ngoài spec).
 
 ## D10. Việc nền: BackgroundService + `FOR UPDATE SKIP LOCKED` thay cho Hangfire — **cần chủ sản phẩm xác nhận**
 
