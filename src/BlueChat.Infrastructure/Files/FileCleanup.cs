@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 
 namespace BlueChat.Infrastructure.Files;
 
-/// <summary>Removes uploads nobody will finish or send: unfinished uploads after a day, finished files never sent with a
+/// <summary>Removes uploads nobody will finish or send: unfinished uploads after a day without activity, finished files never sent with a
 /// message (and not a group chat image) after a week. Their bytes are deleted from the store and the rows soft-deleted.
 /// Rows are claimed with SKIP LOCKED, so several API nodes can run it.</summary>
 public sealed class FileCleanup(BlueChatDbContext db, IObjectStore store, BcSettings settings)
@@ -26,7 +26,7 @@ public sealed class FileCleanup(BlueChatDbContext db, IObjectStore store, BcSett
         var rows = await db.Files.FromSql($"""
                 SELECT f.* FROM files.files f
                 WHERE f.deleted_at IS NULL
-                  AND ((f.status = 'Uploading' AND f.created_at < {unfinished})
+                  AND ((f.status = 'Uploading' AND f.updated_at < {unfinished})
                     OR (f.status IN ('Ready', 'Blocked') AND f.created_at < {unsent}
                         AND NOT EXISTS (SELECT 1 FROM chat.attachments a WHERE a.file_id = f.id AND a.tenant_id = f.tenant_id AND a.deleted_at IS NULL)
                         AND NOT EXISTS (SELECT 1 FROM chat.conversations c WHERE c.tenant_id = f.tenant_id AND c.avatar_key = replace(f.id::text, '-', ''))))
@@ -39,7 +39,7 @@ public sealed class FileCleanup(BlueChatDbContext db, IObjectStore store, BcSett
             if (file.Status == FileStatus.Uploading && file.UploadId is not null)
             {
                 await store.AbortMultipartAsync(settings.FilesBucket, file.ObjectKey, file.UploadId, ct);
-                await store.DeleteAsync(settings.FilesBucket, file.ObjectKey + ".tail", ct);
+                await store.DeleteAsync(settings.FilesBucket, $"{file.ObjectKey}.tail.{file.ReceivedBytes - file.TailLength}", ct);
             }
             else
             {

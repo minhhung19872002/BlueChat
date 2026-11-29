@@ -46,10 +46,20 @@ public sealed class SetConversationImageHandler(BlueChatDbContext db, ICurrentUs
 
         var stored = await store.StoreSystemAsync(conversation.Id,
             new SystemEvent(SystemEventTypes.ImageChanged, currentUser.UserId, []),
-            _ =>
+            async _ =>
             {
+                if (request.FileId is { } chosen)
+                {
+                    // Locked so file cleanup (SKIP LOCKED) cannot delete it while it becomes the chat image.
+                    var locked = await db.Files.FromSql($"SELECT * FROM files.files WHERE id = {chosen} AND tenant_id = {currentUser.TenantId} AND deleted_at IS NULL FOR UPDATE")
+                        .IgnoreQueryFilters().AsNoTracking().ToListAsync(ct);
+                    if (locked.Count != 1)
+                    {
+                        throw AppException.BadRequest("chat_image_invalid");
+                    }
+                }
+
                 conversation.AvatarKey = request.FileId?.ToString("N");
-                return Task.CompletedTask;
             }, ct);
         return SendMessageHandler.ToDto(stored);
     }

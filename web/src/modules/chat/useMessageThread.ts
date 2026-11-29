@@ -24,8 +24,10 @@ export const threadKey = (conversationId: string | null, anchor: number | null) 
 export function useMessageThread(conversationId: string | null, anchor: number | null) {
   const queryClient = useQueryClient();
   const key = useMemo(() => threadKey(conversationId, anchor), [conversationId, anchor]);
-  const cursor = useRef(0);
-  const catching = useRef<Promise<void> | null>(null);
+  // Change numbers are counted per conversation, so the cursor and the running catch-up belong to one conversation;
+  // null until the first page tells where the conversation's change feed stands (0 is a real position).
+  const cursor = useRef<{ conversationId: string | null; value: number | null }>({ conversationId, value: null });
+  const catching = useRef<{ conversationId: string; run: Promise<void>; again: boolean } | null>(null);
 
   const query = useInfiniteQuery({
     queryKey: key,
@@ -41,13 +43,19 @@ export function useMessageThread(conversationId: string | null, anchor: number |
     staleTime: Infinity,
   });
 
-  useEffect(() => { cursor.current = 0; }, [conversationId, anchor]);
+  useEffect(() => { cursor.current = { conversationId, value: null }; }, [conversationId, anchor]);
   const firstCursor = query.data?.pages[0]?.changeCursor;
   useEffect(() => {
-    if (firstCursor !== undefined && cursor.current === 0) cursor.current = firstCursor;
-  }, [firstCursor]);
+    if (firstCursor !== undefined && cursor.current.conversationId === conversationId && cursor.current.value === null) {
+      cursor.current = { conversationId, value: firstCursor };
+    }
+  }, [conversationId, firstCursor]);
 
-  /** Replaces known messages with newer versions and appends new ones when the window reaches the newest message. */
+  /**
+   * Replaces known messages with newer versions and inserts unknown ones where their sequence belongs: inside a loaded
+   * page, or after the newest one when the window reaches the newest message. Messages can arrive out of order (a sent
+   * message answered before an earlier one from someone else), so position comes from the sequence, not arrival.
+   */
   const merge = useCallback((incoming: ChatMessage[]) => {
     if (incoming.length === 0) return;
     queryClient.setQueryData<InfiniteData<MessagePage, PageParam>>(key, (data) => {
@@ -67,37 +75,65 @@ export function useMessageThread(conversationId: string | null, anchor: number |
           return next && next.changeSequence >= message.changeSequence ? next : message;
         }),
       }));
-      const newest = pages[0]!;
-      const lastShown = newest.messages.at(-1)?.sequence ?? 0;
-      const atNewest = lastShown >= newest.newestSequence;
-      const fresh = [...byId.values()].filter((message) => !known.has(message.id) && message.sequence > lastShown).sort((a, b) => a.sequence - b.sequence);
-      if (fresh.length > 0) {
-        const top = fresh.at(-1)!.sequence;
-        pages[0] = atNewest
-          ? { ...newest, messages: [...newest.messages, ...fresh], lastSequence: top, newestSequence: Math.max(newest.newestSequence, top) }
-          : { ...newest, newestSequence: Math.max(newest.newestSequence, top) };
+      const fresh = [...byId.values()].filter((message) => !known.has(message.id)).sort((a, b) => a.sequence - b.sequence);
+      for (const message of fresh) {
+        const newest = pages[0]!;
+        const lastShown = newest.messages.at(-1)?.sequence ?? 0;
+        if (message.sequence > lastShown) {
+          // Beyond the window: shown only when the window reaches the newest message; otherwise "newer" paging fetches it.
+          const atNewest = lastShown >= newest.newestSequence;
+          pages[0] = atNewest
+            ? { ...newest, messages: [...newest.messages, message], lastSequence: message.sequence, newestSequence: Math.max(newest.newestSequence, message.sequence) }
+            : { ...newest, newestSequence: Math.max(newest.newestSequence, message.sequence) };
+          continue;
+        }
+        const index = pages.findIndex((page) => page.messages.length > 0 && page.messages[0]!.sequence <= message.sequence);
+        if (index < 0) continue; // older than everything loaded: "older" paging will fetch it
+        const page = pages[index]!;
+        const at = page.messages.findIndex((item) => item.sequence > message.sequence);
+        const messages = [...page.messages];
+        messages.splice(at < 0 ? messages.length : at, 0, message);
+        pages[index] = { ...page, messages };
       }
       return { ...data, pages };
     });
   }, [key, queryClient]);
 
+  /** Fetches every change after the cursor. A request made while one runs is not lost: the running one goes round again. */
   const catchUp = useCallback(async () => {
-    if (!conversationId || cursor.current === 0) return;
-    if (catching.current) return catching.current;
-    catching.current = (async () => {
+    if (!conversationId) return;
+    const running = catching.current;
+    if (running && running.conversationId === conversationId) {
+      running.again = true;
+      return running.run;
+    }
+
+    const state = { conversationId, again: true, run: Promise.resolve() };
+    state.run = (async () => {
       try {
-        let more = true;
-        while (more) {
-          const changes = await api.changes(conversationId, cursor.current);
-          merge(changes.messages);
-          cursor.current = Math.max(cursor.current, changes.changeCursor);
-          more = changes.hasMore;
+        while (state.again) {
+          state.again = false;
+          const position = cursor.current;
+          if (position.conversationId !== conversationId || position.value === null) return;
+          let more = true;
+          let after = position.value;
+          while (more) {
+            const changes = await api.changes(conversationId, after);
+            merge(changes.messages);
+            after = Math.max(after, changes.changeCursor);
+            more = changes.hasMore;
+          }
+          // The user may have switched chats meanwhile; only this chat's cursor moves.
+          if (cursor.current.conversationId === conversationId) {
+            cursor.current = { conversationId, value: Math.max(cursor.current.value ?? 0, after) };
+          }
         }
       } finally {
-        catching.current = null;
+        if (catching.current === state) catching.current = null;
       }
     })();
-    return catching.current;
+    catching.current = state;
+    return state.run;
   }, [conversationId, merge]);
 
   // Coming back to the tab (or the network) repairs anything missed meanwhile.

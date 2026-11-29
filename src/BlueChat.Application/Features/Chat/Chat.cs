@@ -376,7 +376,7 @@ public sealed class GetMessagesHandler(BlueChatDbContext db, ICurrentUser curren
 
         var hasMore = rows.Count > request.Limit;
         var page = request.BeforeSequence is null ? rows.Take(request.Limit) : rows.Skip(rows.Count - Math.Min(rows.Count, request.Limit));
-        var messages = (await MessageViews.LoadAsync(db, page.ToList(), ct)).Select(SendMessageHandler.ToDto).ToList();
+        var messages = (await MessageViews.LoadAsync(db, page.ToList(), ct, MessageAccess.Window(member))).Select(SendMessageHandler.ToDto).ToList();
         return new MessagePageDto(messages, hasMore, messages.LastOrDefault()?.Sequence ?? afterSequence, newest.Change,
             Math.Min(newest.Sequence, lastVisible));
     }

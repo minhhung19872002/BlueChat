@@ -34,6 +34,6 @@ public sealed class SearchMessagesHandler(BlueChatDbContext db, ICurrentUser cur
                 && (member.HistoryToSequence == null || message.Sequence <= member.HistoryToSequence)
                 && EF.Functions.Like(BlueChatDbContext.Fold(message.BodyText), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter))
             .OrderByDescending(message => message.Sequence).Take(request.Limit).ToListAsync(ct);
-        return (await MessageViews.LoadAsync(db, rows, ct)).Select(SendMessageHandler.ToDto).ToList();
+        return (await MessageViews.LoadAsync(db, rows, ct, MessageAccess.Window(member))).Select(SendMessageHandler.ToDto).ToList();
     }
 }

@@ -93,9 +93,10 @@ public sealed class FileUploads(
         var parts = JsonSerializer.Deserialize<List<UploadedPart>>(file.Parts, Json)!;
         var buffer = new byte[PartSize];
         var filled = 0;
+        var oldTail = TailKey(file);
         if (file.TailLength > 0)
         {
-            await using var tail = await store.GetAsync(Bucket, TailKey(file), CancellationToken.None)
+            await using var tail = await store.GetAsync(Bucket, oldTail, CancellationToken.None)
                 ?? throw new InvalidOperationException("The tail of an upload is missing.");
             filled = await ReadFullAsync(tail.Content, buffer.AsMemory(0, file.TailLength), CancellationToken.None);
         }
@@ -134,23 +135,36 @@ public sealed class FileUploads(
         // Bytes beyond the last full part become the new tail.
         file.ReceivedBytes += filled - file.TailLength;
         file.TailLength = filled;
-        file.Parts = JsonSerializer.Serialize(parts, Json);
-        if (file.ReceivedBytes == file.Size)
+        var complete = file.ReceivedBytes == file.Size;
+        if (complete && filled > 0)
         {
-            if (filled > 0)
-            {
-                parts.Add(await store.UploadPartAsync(Bucket, file.ObjectKey, file.UploadId!, parts.Count + 1, buffer.AsMemory(0, filled), CancellationToken.None));
-            }
-
-            await FinishAsync(file, parts, CancellationToken.None);
+            // The last part may be short. Once it is uploaded the tail is part of the multipart upload.
+            parts.Add(await store.UploadPartAsync(Bucket, file.ObjectKey, file.UploadId!, parts.Count + 1, buffer.AsMemory(0, filled), CancellationToken.None));
+            file.TailLength = 0;
         }
         else if (filled > 0)
         {
+            // The tail object is named by where it starts. A tail that starts at a new part boundary goes to a new key, so
+            // if this transaction does not commit, the row's old tail is still intact; a longer tail at the same start
+            // keeps the old bytes as its prefix.
             await store.PutAsync(Bucket, TailKey(file), buffer.AsMemory(0, filled), "application/octet-stream", CancellationToken.None);
         }
 
+        file.Parts = JsonSerializer.Serialize(parts, Json);
         await db.SaveChangesAsync(CancellationToken.None);
         await transaction.CommitAsync(CancellationToken.None);
+        if (oldTail != TailKey(file) || complete)
+        {
+            await store.DeleteAsync(Bucket, oldTail, CancellationToken.None);
+        }
+
+        if (complete)
+        {
+            // After the commit: if finishing fails, a retried PATCH at offset = size finishes again.
+            await FinishAsync(file, parts, CancellationToken.None);
+            await db.SaveChangesAsync(CancellationToken.None);
+        }
+
         return file;
     }
 
@@ -165,10 +179,21 @@ public sealed class FileUploads(
         }
         else
         {
-            await store.CompleteMultipartAsync(Bucket, file.ObjectKey, file.UploadId!, parts, ct);
+            try
+            {
+                await store.CompleteMultipartAsync(Bucket, file.ObjectKey, file.UploadId!, parts, ct);
+            }
+            catch (HttpRequestException error) when (error.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                // Completed by an earlier attempt that failed before recording it: the object must exist.
+                await using var existing = await store.GetAsync(Bucket, file.ObjectKey, ct);
+                if (existing is null)
+                {
+                    throw;
+                }
+            }
         }
 
-        await store.DeleteAsync(Bucket, TailKey(file), ct);
         byte[] head;
         string sha;
         await using (var stored = await store.GetAsync(Bucket, file.ObjectKey, ct) ?? throw new InvalidOperationException("Upload vanished."))
@@ -209,7 +234,8 @@ public sealed class FileUploads(
         }
     }
 
-    private static string TailKey(FileItem file) => file.ObjectKey + ".tail";
+    private static string TailKey(FileItem file) =>
+        $"{file.ObjectKey}.tail.{(file.ReceivedBytes - file.TailLength).ToString(System.Globalization.CultureInfo.InvariantCulture)}";
 
     private static async Task<int> ReadFullAsync(Stream stream, Memory<byte> target, CancellationToken ct)
     {
@@ -227,12 +253,20 @@ public sealed class FileUploads(
     public static string CleanName(string name)
     {
         var plain = Path.GetFileName(name.Replace('\\', '/'));
-        plain = new string(plain.Where(c => !char.IsControl(c) && c is not ('<' or '>' or ':' or '"' or '|' or '?' or '*')).ToArray()).Trim();
-        if (plain.Length == 0 || plain is "." or "..")
+        // Windows drops trailing dots and spaces when saving, so "run.bat." must be judged (and stored) as "run.bat".
+        plain = new string(plain.Where(c => !char.IsControl(c) && c is not ('<' or '>' or ':' or '"' or '|' or '?' or '*')).ToArray())
+            .Trim().TrimEnd('.', ' ');
+        if (plain.Length == 0)
         {
             plain = "file";
         }
 
-        return plain.Length <= 255 ? plain : plain[..(255 - Path.GetExtension(plain).Length)] + Path.GetExtension(plain);
+        if (plain.Length <= 255)
+        {
+            return plain;
+        }
+
+        var extension = Path.GetExtension(plain);
+        return extension.Length is > 0 and <= 20 ? plain[..(255 - extension.Length)] + extension : plain[..255];
     }
 }

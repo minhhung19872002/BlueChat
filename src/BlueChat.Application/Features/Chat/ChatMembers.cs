@@ -111,6 +111,12 @@ public sealed class AddConversationMembersHandler(
                 // Runs after the conversation row is locked by the sequence allocation, so concurrent membership
                 // changes of this conversation are checked one after another.
                 var rows = await db.ConversationMembers.Where(member => member.ConversationId == conversation.Id).ToListAsync(ct);
+                if (!rows.Any(member => member.UserId == currentUser.UserId && member.LeftAt == null))
+                {
+                    // Removed while this request waited for the lock.
+                    throw AppException.NotFound("conversation_not_found");
+                }
+
                 if (rows.Any(member => member.LeftAt == null && userIds.Contains(member.UserId)))
                 {
                     throw AppException.Conflict("already_conversation_member");

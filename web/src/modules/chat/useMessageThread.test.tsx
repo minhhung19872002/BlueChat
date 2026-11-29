@@ -76,4 +76,46 @@ describe("message thread", () => {
     expect(api.changes.mock.calls).toEqual([["c", 7], ["c", 8]]);
     await waitFor(() => expect(result.current.messages.map((item) => item.bodyText)).toEqual(["m1", "fixed", "m3", "m4"]));
   });
+
+  it("puts a message that arrives after a later one in its place instead of dropping it", async () => {
+    api.messages.mockResolvedValue(page(1, 10, 10, false));
+    const { result } = renderHook(() => useMessageThread("c", null), { wrapper });
+    await waitFor(() => expect(result.current.messages).toHaveLength(10));
+    act(() => result.current.merge([message(12)]));
+    await waitFor(() => expect(result.current.messages.at(-1)!.sequence).toBe(12));
+    act(() => result.current.merge([message(11)]));
+    await waitFor(() => expect(result.current.messages.map((item) => item.sequence).slice(-3)).toEqual([10, 11, 12]));
+  });
+
+  it("goes round again when asked to catch up while a catch-up is running, and works for an empty chat", async () => {
+    api.messages.mockResolvedValue(page(1, 0, 0, false, 0));
+    let release!: () => void;
+    api.changes.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve({ messages: [], hasMore: false, changeCursor: 0 }); }))
+      .mockResolvedValueOnce({ messages: [message(1, 1)], hasMore: false, changeCursor: 1 });
+    const { result } = renderHook(() => useMessageThread("c", null), { wrapper });
+    await waitFor(() => expect(api.messages).toHaveBeenCalled());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    let first!: Promise<void>;
+    act(() => { first = result.current.catchUp(); });
+    act(() => { void result.current.catchUp(); });
+    release();
+    await act(() => first);
+    expect(api.changes.mock.calls).toEqual([["c", 0], ["c", 0]]);
+    await waitFor(() => expect(result.current.messages.map((item) => item.sequence)).toEqual([1]));
+  });
+
+  it("keeps each chat's change cursor to itself", async () => {
+    api.messages.mockImplementation((id: string) => Promise.resolve(page(1, 1, 1, false, id === "a" ? 5000 : 30)));
+    api.changes.mockResolvedValue({ messages: [], hasMore: false, changeCursor: 5000 });
+    const { result, rerender } = renderHook(({ id }) => useMessageThread(id, null), { wrapper, initialProps: { id: "a" } });
+    await waitFor(() => expect(result.current.messages).toHaveLength(1));
+    const running = result.current.catchUp();
+    rerender({ id: "b" });
+    await act(() => running);
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    api.changes.mockResolvedValue({ messages: [], hasMore: false, changeCursor: 30 });
+    await act(() => result.current.catchUp());
+    expect(api.changes).toHaveBeenLastCalledWith("b", 30);
+  });
 });

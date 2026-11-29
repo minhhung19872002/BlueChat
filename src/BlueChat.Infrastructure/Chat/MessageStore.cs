@@ -175,6 +175,7 @@ public sealed class MessageStore(
                     ForwardedFrom = forwarded is null ? null : JsonSerializer.Serialize(forwarded, MessageViews.EventJson),
                 };
                 db.Messages.Add(message);
+                await LockAttachableAsync(request.ConversationId, attachments, ct);
                 for (var index = 0; index < attachments.Count; index++)
                 {
                     db.Attachments.Add(new MessageAttachment
@@ -212,10 +213,13 @@ public sealed class MessageStore(
             }
         }
 
-        var stored = (await MessageViews.LoadAsync(db, [message], ct))[0];
+        var stored = (await MessageViews.LoadAsync(db, [message], ct, Own(member)))[0];
         await PublishAsync(stored, "chat.message.created", ct);
         return stored;
     }
+
+    private static Dictionary<Guid, MessageViews.ReadWindow> Own(ConversationMember member) =>
+        new() { [member.ConversationId] = MessageViews.ReadWindow.Of(member) };
 
     /// <summary>Files the sender uploaded into this chat, finished and not sent yet; anything else is refused as a whole.</summary>
     private async Task<IReadOnlyList<Guid>> AttachableAsync(Guid conversationId, IReadOnlyList<Guid> ids, CancellationToken ct)
@@ -234,6 +238,28 @@ public sealed class MessageStore(
             && file.UploadedBy == currentUser.UserId && file.Status == FileStatus.Ready
             && !db.Attachments.Any(attachment => attachment.FileId == file.Id), ct);
         return ready == ids.Count ? ids : throw AppException.BadRequest("attachments_invalid");
+    }
+
+    /// <summary>Re-checks the files under row locks inside the send transaction. File cleanup claims rows with SKIP LOCKED,
+    /// so it cannot delete a file while it is being attached, and a file cleanup already took is seen as deleted here.</summary>
+    private async Task LockAttachableAsync(Guid conversationId, IReadOnlyList<Guid> ids, CancellationToken ct)
+    {
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        var array = ids.ToArray();
+        var locked = await db.Files.FromSql($"""
+                SELECT * FROM files.files
+                WHERE id = ANY({array}) AND tenant_id = {currentUser.TenantId} AND deleted_at IS NULL
+                FOR UPDATE
+                """).IgnoreQueryFilters().AsNoTracking().ToListAsync(ct);
+        if (locked.Count != ids.Count || locked.Any(file => file.ConversationId != conversationId || file.UploadedBy != currentUser.UserId
+                || file.Status != FileStatus.Ready))
+        {
+            throw AppException.BadRequest("attachments_invalid");
+        }
     }
 
     /// <summary>Plain text is escaped; HTML goes through <see cref="MessageContent"/>, which keeps mentions of current members
@@ -475,7 +501,7 @@ public sealed class MessageStore(
             }
         }
 
-        var stored = (await MessageViews.LoadAsync(db, [message], ct))[0];
+        var stored = (await MessageViews.LoadAsync(db, [message], ct, Own(member)))[0];
         if (changed)
         {
             await PublishAsync(stored, "chat.message.updated", ct);
@@ -501,7 +527,14 @@ public sealed class MessageStore(
     {
         var existing = await db.Messages.AsNoTracking().FirstOrDefaultAsync(message =>
             message.SenderId == currentUser.UserId && message.ClientMessageId == clientMessageId, ct);
-        return existing is null ? null : (await MessageViews.LoadAsync(db, [existing], ct))[0];
+        if (existing is null)
+        {
+            return null;
+        }
+
+        var member = await db.ConversationMembers.AsNoTracking().FirstOrDefaultAsync(item => item.ConversationId == existing.ConversationId
+            && item.UserId == currentUser.UserId, ct);
+        return (await MessageViews.LoadAsync(db, [existing], ct, member is null ? null : Own(member)))[0];
     }
 
     private static StoredMessage EnsureSameConversation(StoredMessage existing, Guid conversationId)
@@ -580,7 +613,8 @@ public sealed class MessageStore(
                 && member.HistoryFromSequence <= message.Sequence)
             .Select(member => member.UserId)
             .ToListAsync(ct);
-        var payload = JsonSerializer.SerializeToElement(new { conversationId = message.ConversationId, message });
+        // One payload goes to every recipient, so it carries no quote text (recipients' history windows differ).
+        var payload = JsonSerializer.SerializeToElement(new { conversationId = message.ConversationId, message = message with { ReplyTo = null } });
         foreach (var recipientId in recipients)
         {
             await events.PublishAsync(new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, recipientId, type,
@@ -612,8 +646,18 @@ public static class MessageViews
     public static SystemEvent? ReadEvent(string? eventData) =>
         eventData is null ? null : JsonSerializer.Deserialize<SystemEvent>(eventData, EventJson);
 
+    /// <summary>A reader's history window in one conversation: the sequences they may read.</summary>
+    public readonly record struct ReadWindow(long From, long? To)
+    {
+        public static ReadWindow Of(ConversationMember member) => new(member.HistoryFromSequence, member.HistoryToSequence);
+
+        public bool Contains(long sequence) => sequence >= From && (To is null || sequence <= To);
+    }
+
+    /// <summary>Builds what readers see. <paramref name="windows"/> (per conversation) limits quotes to messages the reader
+    /// may read; without it no quote text is included, which is what shared payloads such as realtime events need.</summary>
     public static async Task<IReadOnlyList<StoredMessage>> LoadAsync(BlueChatDbContext db, IReadOnlyList<ChatMessage> messages,
-        CancellationToken ct)
+        CancellationToken ct, IReadOnlyDictionary<Guid, ReadWindow>? windows = null)
     {
         var ids = messages.Select(message => message.Id).ToArray();
         var reactions = ids.Length == 0 ? [] : await db.Reactions.AsNoTracking().Where(reaction => ids.Contains(reaction.MessageId))
@@ -635,7 +679,9 @@ public static class MessageViews
             .GroupBy(reaction => reaction.Emoji)
             .Select(group => new ReactionSummary(group.Key, group.Select(reaction => reaction.UserId).ToList()))
             .ToList(), message.ReplyToMessageId is { } replyTo && quoted.TryGetValue(replyTo, out var original)
-                && original.ConversationId == message.ConversationId ? Quote(original) : null, attachmentsOf[message.Id].ToList())).ToList();
+                && original.ConversationId == message.ConversationId
+                && windows is not null && windows.TryGetValue(message.ConversationId, out var window) && window.Contains(original.Sequence)
+                ? Quote(original) : null, attachmentsOf[message.Id].ToList())).ToList();
     }
 
     private static QuotedMessage Quote(ChatMessage original)

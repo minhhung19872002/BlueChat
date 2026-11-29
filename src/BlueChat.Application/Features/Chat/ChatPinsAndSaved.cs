@@ -143,9 +143,11 @@ public sealed class GetSavedMessagesHandler(BlueChatDbContext db, ICurrentUser c
                 && (member.HistoryToSequence == null || message.Sequence <= member.HistoryToSequence)
                 && (request.Before == null || saved.CreatedAt < request.Before)
             orderby saved.CreatedAt descending, saved.Id descending
-            select new { saved.CreatedAt, Message = message })
+            select new { saved.CreatedAt, Message = message, From = member.HistoryFromSequence, To = member.HistoryToSequence })
             .Take(request.Limit).ToListAsync(ct);
-        var views = await MessageViews.LoadAsync(db, rows.Select(row => row.Message).ToList(), ct);
+        var windows = rows.GroupBy(row => row.Message.ConversationId)
+            .ToDictionary(group => group.Key, group => new MessageViews.ReadWindow(group.First().From, group.First().To));
+        var views = await MessageViews.LoadAsync(db, rows.Select(row => row.Message).ToList(), ct, windows);
         return rows.Select((row, index) => new SavedMessageDto(row.Message.ConversationId, row.CreatedAt,
             SendMessageHandler.ToDto(views[index]))).ToList();
     }
@@ -204,6 +206,9 @@ internal static class MessageAccess
         await db.ConversationMembers.AsNoTracking().FirstOrDefaultAsync(member => member.ConversationId == conversationId
             && member.UserId == currentUser.UserId, ct) ?? throw AppException.NotFound("conversation_not_found");
 
+    public static Dictionary<Guid, MessageViews.ReadWindow> Window(ConversationMember member) =>
+        new() { [member.ConversationId] = MessageViews.ReadWindow.Of(member) };
+
     public static async Task<PinnedMessageDto?> PinnedAsync(BlueChatDbContext db, ConversationMember member, Guid conversationId,
         CancellationToken ct)
     {
@@ -221,7 +226,7 @@ internal static class MessageAccess
             return null;
         }
 
-        var view = (await MessageViews.LoadAsync(db, [message], ct))[0];
+        var view = (await MessageViews.LoadAsync(db, [message], ct, Window(member)))[0];
         return new PinnedMessageDto(SendMessageHandler.ToDto(view), pin.CreatedBy ?? Guid.Empty, pin.CreatedAt);
     }
 }

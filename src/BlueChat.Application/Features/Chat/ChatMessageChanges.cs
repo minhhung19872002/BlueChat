@@ -127,7 +127,7 @@ public sealed class GetMessageChangesHandler(BlueChatDbContext db, ICurrentUser 
         var cursor = hasMore ? page[^1].ChangeSequence
             : Math.Max(Math.Max(request.AfterChange, committedCursor), page.Count > 0 ? page[^1].ChangeSequence : 0);
 
-        var messages = (await MessageViews.LoadAsync(db, page, ct)).Select(SendMessageHandler.ToDto).ToList();
+        var messages = (await MessageViews.LoadAsync(db, page, ct, MessageAccess.Window(member))).Select(SendMessageHandler.ToDto).ToList();
         return new MessageChangesDto(messages, hasMore, cursor);
     }
 }
