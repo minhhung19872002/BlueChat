@@ -79,3 +79,4 @@ Mọi gói NuGet/npm và image chạy thật phải có trong bảng này trư�
 | Valkey (`valkey/valkey:8.1.12-alpine3.24`) | 8.1.12 | BSD-3-Clause | Đệm, sự kiện, backplane |
 | Garage (`dxflrs/garage:v2.5.0`) | 2.5.0 | AGPL-3.0 — chạy nguyên bản, dịch vụ riêng, không sửa (docs/00 Z5) | Kho S3 |
 | Caddy (`caddy:2.10.2-alpine`) | 2.10.2 | Apache-2.0 | HTTPS |
+| Dữ liệu emoji Unicode (`emoji-test.txt` 16.0 → `web/src/modules/chat/emojiData.json`, sinh bằng `scripts/gen-emoji-data.py`) | 16.0 | Unicode License V3 (unicode.org/terms_of_use.html) | Danh sách và tên emoji cho bảng chọn |
