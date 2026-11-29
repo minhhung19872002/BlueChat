@@ -112,3 +112,5 @@
 .bc-files-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
 .bc-chat-avatar { overflow: hidden; }
 .bc-chat-avatar img { inline-size: 100%; block-size: 100%; object-fit: cover; }
+.bc-chat-pinned-link { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer; padding: 0; margin-inline-start: auto; }

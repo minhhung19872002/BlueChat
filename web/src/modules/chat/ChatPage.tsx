@@ -115,7 +115,12 @@ export default function ChatPage() {
     const target = thread.messages.find((message) => message.sequence >= anchor);
     if (target) setFocusId(target.id);
   }, [anchor, focusId, thread.messages]);
-  const pinnedView = pinned.data ? { author: person(pinned.data.message.senderId), text: pinned.data.message.isDeleted ? t("chat.deleted") : pinned.data.message.bodyText } : null;
+  const pinnedView = pinned.data ? {
+    author: person(pinned.data.message.senderId),
+    text: pinned.data.message.isDeleted ? t("chat.deleted") : pinned.data.message.bodyText,
+    sequence: pinned.data.message.sequence,
+    id: pinned.data.message.id,
+  } : null;
   const savedViews = useMemo(() => showSaved ? (saved.data ?? []).map((item) => ({
     id: item.message.id,
     conversationId: item.conversationId,
@@ -221,8 +226,8 @@ export default function ChatPage() {
 
   /** Replaces the cached copy of a message with the server's answer, unless the cache already holds a newer change. */
   const applyChange = useCallback((changed: ChatMessage) => thread.merge([changed]), [thread.merge]);
-  const edit = useCallback(async (id: string, text: string, html: string) => {
-    if (selectedId) applyChange(await api.editMessage(selectedId, id, text, html));
+  const edit = useCallback(async (id: string, text: string, html: string, importance?: number) => {
+    if (selectedId) applyChange(await api.editMessage(selectedId, id, text, html, importance));
   }, [applyChange, selectedId]);
   const remove = useCallback(async (id: string) => {
     if (selectedId) applyChange(await api.deleteMessage(selectedId, id));
@@ -359,6 +364,7 @@ export default function ChatPage() {
     unreadJump={firstUnread !== null && !thread.messages.some((message) => message.sequence === firstUnread) ? () => jumpTo(firstUnread, null) : undefined}
     search={searchQuery === null ? null : { query: searchQuery, results: searchResults, loading: search.isFetching }}
     onSearchChange={setSearchQuery} onJumpTo={jumpTo} uploadProgress={upload}
+    onReadBy={async (id) => selectedId ? (await api.readBy(selectedId, id)).map(person) : []}
     sections={sections.data ?? []} onSectionAction={sectionAction}
     onNewChat={() => setNewChat((open) => !open)}
     listPanel={newChat ? <NewChatPanel search={api.people} onCreate={createChat} onClose={() => setNewChat(false)} /> : null}

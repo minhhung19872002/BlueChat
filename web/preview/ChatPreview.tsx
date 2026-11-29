@@ -41,7 +41,7 @@ export function ChatPreview({ messages, onMessage }: { messages: ChatMessageView
         quote: reply ? { author: reply.author, text: reply.text, deleted: false } : undefined });
       setReplyingTo(null);
     }}
-    onEdit={(id, text, html) => change(id, { text, html, edited: true })}
+    onEdit={(id, text, html, importance) => change(id, { text, html, edited: true, importance: importance === 1 ? "important" : undefined })}
     onDelete={(id) => change(id, { deleted: true })}
     onRestore={(id) => change(id, { deleted: false })}
     onReact={react}

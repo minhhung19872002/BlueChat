@@ -113,6 +113,7 @@ export const api = {
   sendMessage: (conversationId: string, clientMessageId: string, text: string,
     options: { replyToMessageId?: string; forward?: { conversationId: string; messageId: string }[]; importance?: number; html?: string; attachmentIds?: string[]; draftRevision?: number } = {}) =>
     request<ChatMessage>("POST", `/api/v1/chats/${conversationId}/messages`, { clientMessageId, text, ...options }),
+  readBy: (conversationId: string, messageId: string) => request<string[]>("GET", `/api/v1/chats/${conversationId}/messages/${messageId}/read-by`),
   receipts: (conversationId: string) => request<ReadReceipts>("GET", `/api/v1/chats/${conversationId}/receipts`),
   linkPreview: (conversationId: string, messageId: string) =>
     request<LinkPreview | null>("GET", `/api/v1/chats/${conversationId}/messages/${messageId}/link-preview`),
@@ -125,8 +126,8 @@ export const api = {
     request<{ saved: boolean }>(saved ? "PUT" : "DELETE", `/api/v1/chats/${conversationId}/messages/${messageId}/saved`),
   changes: (conversationId: string, after: number) =>
     request<MessageChanges>("GET", `/api/v1/chats/${conversationId}/changes?after=${after}`),
-  editMessage: (conversationId: string, messageId: string, text: string, html?: string) =>
-    request<ChatMessage>("PUT", `/api/v1/chats/${conversationId}/messages/${messageId}`, { text, html: html || null }),
+  editMessage: (conversationId: string, messageId: string, text: string, html?: string, importance?: number) =>
+    request<ChatMessage>("PUT", `/api/v1/chats/${conversationId}/messages/${messageId}`, { text, html: html || null, importance }),
   deleteMessage: (conversationId: string, messageId: string) =>
     request<ChatMessage>("DELETE", `/api/v1/chats/${conversationId}/messages/${messageId}`),
   restoreMessage: (conversationId: string, messageId: string) =>

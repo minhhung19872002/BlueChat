@@ -53,7 +53,7 @@ interface ChatWorkspaceProps extends MessageActions {
   onTyping?: () => void | Promise<void>;
   onListAction?: (id: string, action: ListAction) => void | Promise<void>;
   /** The message pinned for everyone in the selected chat. */
-  pinnedMessage?: { author: string; text: string } | null;
+  pinnedMessage?: { author: string; text: string; sequence?: number; id?: string } | null;
   onUnpin?: () => void | Promise<void>;
   /** The message the composer is answering. */
   replyingTo?: { author: string; text: string } | null;
@@ -80,6 +80,7 @@ interface ChatWorkspaceProps extends MessageActions {
   listPanel?: ReactNode;
   /** Bytes of the files being sent, while they upload. */
   uploadProgress?: { sent: number; total: number } | null;
+  onReadBy?: (id: string) => Promise<string[]>;
   /** Opens the chat's Files tab. */
   onShowFiles?: () => void;
   /** Opens the members panel of a group chat. */
@@ -111,7 +112,7 @@ interface ChatWorkspaceProps extends MessageActions {
 }
 
 /** Presentation and interaction only: callers supply conversations, messages and delivery. */
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, onToggleSaved, onUnsave, draft, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, uploadProgress, onShowFiles, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, onToggleSaved, onUnsave, draft, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, uploadProgress, onReadBy, onShowFiles, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const [listFilter, setListFilter] = useState<ListFilter>("all");
@@ -125,7 +126,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   const readOnly = Boolean(selected?.readOnlyNotice);
   const forwardTargets = conversations.filter((conversation) => conversation.id !== selectedId && !conversation.readOnlyNotice)
     .map(({ id, title }) => ({ id, title }));
-  const actions: MessageActions = readOnly ? { onSave } : { onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardTargets, mentionItems };
+  const actions: MessageActions = readOnly ? { onSave } : { onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardTargets, mentionItems, onReadBy };
   const visible = conversations.filter((conversation) => conversation.title.toLocaleLowerCase(i18n.language).includes(query)
     && matches(conversation, listFilter));
   const pinned = visible.filter((conversation) => conversation.pinned);
@@ -264,7 +265,9 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           {threadPanel}
           {unreadJump && <button type="button" className="bc-chat-jump" onClick={unreadJump}>{t("chat.jumpUnread")}</button>}
           {urgentAlert && <div className="bc-chat-urgent" role="alert"><span>{urgentAlert.text}</span><button type="button" className="bc-chat-action" onClick={() => onSelect?.(urgentAlert.conversationId)}>{t("chat.open")}</button></div>}
-          {pinnedMessage && <div className="bc-chat-pinned" role="status"><PushpinOutlined aria-hidden="true" /><span><strong>{pinnedMessage.author}</strong> {pinnedMessage.text}</span>{onUnpin && !readOnly && <button type="button" className="bc-chat-action" onClick={() => void onUnpin()}>{t("chat.unpinMessage")}</button>}</div>}
+          {pinnedMessage && <div className="bc-chat-pinned" role="status"><PushpinOutlined aria-hidden="true" />{onJumpTo && pinnedMessage.sequence !== undefined && pinnedMessage.id
+            ? <button type="button" className="bc-chat-pinned-link" aria-label={t("chat.goToPinned")} onClick={() => onJumpTo(pinnedMessage.sequence!, pinnedMessage.id!)}><strong>{pinnedMessage.author}</strong> {pinnedMessage.text}</button>
+            : <span><strong>{pinnedMessage.author}</strong> {pinnedMessage.text}</span>}{onUnpin && !readOnly && <button type="button" className="bc-chat-action" onClick={() => void onUnpin()}>{t("chat.unpinMessage")}</button>}</div>}
           <div className="bc-chat-thread-body" ref={threadBody} onScroll={(event) => { const body = event.currentTarget; nearBottom.current = body.scrollHeight - body.scrollTop - body.clientHeight < 80; }} aria-live="polite">
             {messages.length === 0 ? <div className="bc-chat-intro"><span className="bc-chat-intro-icon"><MessageOutlined aria-hidden="true" /></span><h3>{t("chat.startTitle")}</h3><p>{t("chat.startBody")}</p></div> : <div className="bc-chat-messages">
               {hasOlder && onLoadOlder && <button type="button" className="bc-chat-jump" onClick={onLoadOlder}>{t("chat.loadOlder")}</button>}

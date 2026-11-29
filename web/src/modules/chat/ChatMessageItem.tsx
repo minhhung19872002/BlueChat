@@ -10,7 +10,7 @@ import { AttachmentList } from "./Attachments";
 export const QUICK_REACTIONS = ["👍", "❤️", "😄", "🎉", "👀", "✅"] as const;
 
 export interface MessageActions {
-  onEdit?: (id: string, text: string, html: string) => void | Promise<void>;
+  onEdit?: (id: string, text: string, html: string, importance?: number) => void | Promise<void>;
   onDelete?: (id: string) => void | Promise<void>;
   onRestore?: (id: string) => void | Promise<void>;
   onReact?: (id: string, emoji: string, present: boolean) => void | Promise<void>;
@@ -21,15 +21,19 @@ export interface MessageActions {
   /** Chats a message can be forwarded to. */
   forwardTargets?: { id: string; title: string }[];
   mentionItems?: MentionItem[];
+  /** Names of the people who have read one of the user's own messages ("Read by"). */
+  onReadBy?: (id: string) => Promise<string[]>;
 }
 
 export function ChatMessageItem({ message, actions }: { message: ChatMessageView; actions: MessageActions }) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState<string | null>(null);
   const edited = useRef({ html: "", text: "" });
+  const [editImportance, setEditImportance] = useState(0);
   const [picking, setPicking] = useState(false);
   const [forwarding, setForwarding] = useState(false);
-  const { onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardTargets = [], mentionItems } = actions;
+  const { onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardTargets = [], mentionItems, onReadBy } = actions;
+  const [readers, setReaders] = useState<string[] | null>(null);
 
   if (message.system) return <p className="bc-chat-notice">{message.text}</p>;
 
@@ -45,12 +49,14 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
   const startEditing = () => {
     const html = message.html ?? escapeText(message.text);
     edited.current = { html, text: message.text };
+    setEditImportance(message.importance === "important" ? 1 : 0);
     setDraft(html);
   };
   const save = async () => {
     const { html, text } = edited.current;
     if (!text.trim() || !onEdit) return;
-    await onEdit(message.id, text.trim(), html);
+    // Urgent reminders start only when sending, so an edit chooses between standard and important.
+    await onEdit(message.id, text.trim(), html, message.importance === "urgent" ? undefined : editImportance);
     setDraft(null);
   };
 
@@ -62,10 +68,20 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
       {draft === null ? <>
         {message.html ? <SafeHtml className="bc-message-body" html={message.html} /> : message.text && <p>{message.text}</p>}
         {message.edited && <span className="bc-chat-edited">{t("chat.edited")}</span>}
-        {message.status && <span className={`bc-chat-status-mark is-${message.status}`}>{t(message.status === "seen" ? "chat.seen" : "chat.sent")}</span>}
+        {message.status && (onReadBy
+          ? <button type="button" className={`bc-chat-status-mark is-${message.status}`} aria-expanded={readers !== null}
+              onClick={() => { if (readers) setReaders(null); else void onReadBy(message.id).then(setReaders).catch(() => setReaders([])); }}>
+              {t(message.status === "seen" ? "chat.seen" : "chat.sent")}</button>
+          : <span className={`bc-chat-status-mark is-${message.status}`}>{t(message.status === "seen" ? "chat.seen" : "chat.sent")}</span>)}
+        {readers && <span className="bc-chat-edited" role="status">{readers.length ? t("chat.readBy", { names: readers.join(", ") }) : t("chat.readByNone")}</span>}
       </> : <div className="bc-chat-edit" onKeyDown={(event) => { if (event.key === "Escape") setDraft(null); }}>
         <RichEditor label={t("chat.editLabel")} initialHtml={draft} mentionItems={mentionItems}
           onChange={(html, text) => { edited.current = { html, text }; }} onSubmit={() => void save()} />
+        {message.importance !== "urgent" && <select className="bc-composer-importance" aria-label={t("composer.importance")} value={editImportance}
+          onChange={(event) => setEditImportance(Number(event.target.value))}>
+          <option value={0}>{t("composer.standard")}</option>
+          <option value={1}>{t("composer.important")}</option>
+        </select>}
         <button type="button" className="bc-chat-action" onClick={() => void save()}>{t("chat.save")}</button>
         <button type="button" className="bc-chat-action" onClick={() => setDraft(null)}>{t("chat.cancel")}</button>
       </div>}

@@ -307,7 +307,10 @@
       "namePrompt": "Tên mục",
       "deleteConfirm": "Xoá mục này? Các chat trong mục trở về danh sách chat."
     },
-    "draftLabel": "Nháp: {text}"
+    "draftLabel": "Nháp: {text}",
+    "goToPinned": "Tới tin đã ghim",
+    "readBy": "Đã đọc: {names}",
+    "readByNone": "Chưa ai đọc."
   },
   "composer": {
     "label": "Soạn tin nhắn",

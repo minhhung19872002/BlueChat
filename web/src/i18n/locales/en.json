@@ -307,7 +307,10 @@
       "namePrompt": "Section name",
       "deleteConfirm": "Delete this section? Its chats go back to the chat list."
     },
-    "draftLabel": "Draft: {text}"
+    "draftLabel": "Draft: {text}",
+    "goToPinned": "Go to the pinned message",
+    "readBy": "Read by {names}",
+    "readByNone": "Nobody has read it yet."
   },
   "composer": {
     "label": "Compose message",

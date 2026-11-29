@@ -60,7 +60,7 @@ describe("chat messages", () => {
     fireEvent.click(screen.getByRole("button", { name: "chat.edit" }));
     fireEvent.change(screen.getByRole("textbox", { name: "chat.editLabel" }), { target: { value: "final" } });
     fireEvent.click(screen.getByRole("button", { name: "chat.save" }));
-    expect(onEdit).toHaveBeenCalledWith("own", "final", "final");
+    expect(onEdit).toHaveBeenCalledWith("own", "final", "final", 0);
 
     fireEvent.click(await screen.findByRole("button", { name: "chat.delete" }));
     expect(onDelete).toHaveBeenCalledWith("own");
@@ -138,5 +138,23 @@ describe("chat messages", () => {
     expect(link.getAttribute("href")).toBe("https://example.com/");
     expect(link.getAttribute("rel")).toBe("noopener noreferrer nofollow");
     expect(link.getAttribute("target")).toBe("_blank");
+  });
+
+  it("jumps to the pinned message, lists who read an own message and sets importance when editing", async () => {
+    const onJumpTo = vi.fn(); const onReadBy = vi.fn().mockResolvedValue(["Ann", "Bob"]); const onEdit = vi.fn();
+    render(<ChatWorkspace conversations={[{ id: "c1", title: "Chat" }]} selectedId="c1" onJumpTo={onJumpTo} onReadBy={onReadBy} onEdit={onEdit}
+      pinnedMessage={{ author: "Ann", text: "agenda", sequence: 4, id: "p" }}
+      messages={[{ id: "m", author: "you", text: "hi", files: [], own: true, status: "seen" }]} />);
+    fireEvent.click(screen.getByRole("button", { name: "chat.goToPinned" }));
+    expect(onJumpTo).toHaveBeenCalledWith(4, "p");
+
+    fireEvent.click(screen.getByRole("button", { name: "chat.seen" }));
+    expect(await screen.findByText("chat.readBy")).toBeTruthy();
+    expect(onReadBy).toHaveBeenCalledWith("m");
+
+    fireEvent.click(screen.getByRole("button", { name: "chat.edit" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "composer.importance" }), { target: { value: "1" } });
+    fireEvent.click(screen.getByRole("button", { name: "chat.save" }));
+    await vi.waitFor(() => expect(onEdit).toHaveBeenCalledWith("m", "hi", "<p>hi</p>", 1));
   });
 });
