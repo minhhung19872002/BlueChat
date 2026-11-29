@@ -1,0 +1,244 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using BlueChat.Domain;
+using BlueChat.TestSupport;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueChat.IntegrationTests;
+
+/// <summary>Teams, their members and standard channels (Phase 3: T-050, T-053–T-055, T-058, T-059, T-064, T-070, T-074,
+/// T-076).</summary>
+[Collection(StackCollection.Name)]
+public sealed class TeamsTests(StackFixture stack)
+{
+    [Fact]
+    public async Task A_new_team_has_its_creator_as_owner_a_first_channel_and_the_chosen_members()
+    {
+        var (ann, others) = await PeopleAsync("Ann", "Ben", "Cat");
+        var (ben, cat) = (others[0], others[1]);
+        var team = await CreateTeamAsync(ann, "Kế hoạch 2027", "Chung", ben.Id);
+
+        team.GetProperty("myRole").GetInt32().Should().Be((int)TeamMemberRole.Owner);
+        team.GetProperty("visibility").GetInt32().Should().Be((int)TeamVisibility.Private);
+        var channels = team.GetProperty("channels").EnumerateArray().ToList();
+        channels.Should().ContainSingle();
+        channels[0].GetProperty("name").GetString().Should().Be("Chung");
+        channels[0].GetProperty("isGeneral").GetBoolean().Should().BeTrue();
+
+        var id = team.GetProperty("id").GetGuid();
+        var benTeams = await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/teams"));
+        benTeams.EnumerateArray().Single().GetProperty("myRole").GetInt32().Should().Be((int)TeamMemberRole.Member);
+        var members = await StackFixture.DataAsync(await ann.Client.GetAsync($"/api/v1/teams/{id}/members"));
+        members.EnumerateArray().Select(member => (member.GetProperty("userId").GetGuid(), member.GetProperty("role").GetInt32()))
+            .Should().BeEquivalentTo([(ann.Id, (int)TeamMemberRole.Owner), (ben.Id, (int)TeamMemberRole.Member)]);
+
+        // People outside a private team cannot see it exists.
+        await ExpectAsync(await cat.Client.GetAsync($"/api/v1/teams/{id}"), HttpStatusCode.NotFound, "team_not_found");
+        await ExpectAsync(await cat.Client.GetAsync($"/api/v1/teams/{id}/members"), HttpStatusCode.NotFound, "team_not_found");
+        (await StackFixture.DataAsync(await cat.Client.GetAsync("/api/v1/teams/public"))).EnumerateArray().Should().BeEmpty();
+        await ExpectAsync(await cat.Client.PostAsync($"/api/v1/teams/{id}/join", null), HttpStatusCode.NotFound, "team_not_found");
+    }
+
+    [Fact]
+    public async Task Creating_checks_names_people_org_wide_and_the_teams_policy()
+    {
+        var (ann, others) = await PeopleAsync("Ann", "Ben");
+        var (outsider, _) = await PeopleAsync("Out");
+        await ExpectAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "  ", firstChannelName = "General" }), HttpStatusCode.BadRequest, null);
+        await ExpectAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "T", firstChannelName = "a/b" }), HttpStatusCode.BadRequest, null);
+        await ExpectAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "T", firstChannelName = "General", visibility = (int)TeamVisibility.OrgWide }),
+            HttpStatusCode.BadRequest, "team_visibility_invalid");
+        // Someone of another organisation is not a person here.
+        await ExpectAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "T", firstChannelName = "General", memberIds = new[] { outsider.Id } }),
+            HttpStatusCode.NotFound, "user_not_found");
+
+        var (scope, db) = stack.Db(await TenantIdAsync(ann.Id));
+        await using (scope)
+        {
+            db.Policies.Add(new Policy { Type = PolicyType.Teams, Name = "Global", IsDefault = true, Settings = """{"allowCreateTeams":false}""" });
+            await db.SaveChangesAsync();
+        }
+
+        await ExpectAsync(await others[0].Client.PostAsJsonAsync("/api/v1/teams", new { name = "T", firstChannelName = "General" }), HttpStatusCode.Forbidden, "policy_denied");
+    }
+
+    [Fact]
+    public async Task Public_teams_are_found_without_accents_and_joined_by_anyone_in_the_organisation()
+    {
+        var (ann, others) = await PeopleAsync("Ann", "Ben");
+        var ben = others[0];
+        var open = (await CreateTeamAsync(ann, "Câu lạc bộ Đọc sách", "Chung", visibility: TeamVisibility.Public)).GetProperty("id").GetGuid();
+        await CreateTeamAsync(ann, "Đọc riêng", "Chung");
+
+        var found = await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/teams/public?q=doc%20sach"));
+        found.EnumerateArray().Select(team => team.GetProperty("id").GetGuid()).Should().Equal(open);
+        found[0].GetProperty("memberCount").GetInt32().Should().Be(1);
+
+        var joined = await StackFixture.DataAsync(await ben.Client.PostAsync($"/api/v1/teams/{open}/join", null));
+        joined.GetProperty("myRole").GetInt32().Should().Be((int)TeamMemberRole.Member);
+        await ExpectAsync(await ben.Client.PostAsync($"/api/v1/teams/{open}/join", null), HttpStatusCode.Conflict, "already_team_member");
+        (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/teams/public"))).EnumerateArray().Should().BeEmpty();
+
+        // "Anyone in the org": people of another organisation neither find nor join it.
+        var (stranger, _) = await PeopleAsync("Stranger");
+        (await StackFixture.DataAsync(await stranger.Client.GetAsync("/api/v1/teams/public"))).EnumerateArray().Should().BeEmpty();
+        await ExpectAsync(await stranger.Client.PostAsync($"/api/v1/teams/{open}/join", null), HttpStatusCode.NotFound, "team_not_found");
+        await ExpectAsync(await stranger.Client.GetAsync($"/api/v1/teams/{open}"), HttpStatusCode.NotFound, "team_not_found");
+    }
+
+    [Fact]
+    public async Task Owners_manage_members_and_a_team_always_keeps_an_owner()
+    {
+        var (ann, others) = await PeopleAsync("Ann", "Ben", "Cat");
+        var (ben, cat) = (others[0], others[1]);
+        var id = (await CreateTeamAsync(ann, "Vận hành", "Chung", ben.Id)).GetProperty("id").GetGuid();
+
+        await ExpectAsync(await ben.Client.PostAsJsonAsync($"/api/v1/teams/{id}/members", new { userIds = new[] { cat.Id } }), HttpStatusCode.Forbidden, "team_owner_required");
+        await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{id}/members", new { userIds = new[] { cat.Id } }));
+        await ExpectAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{id}/members", new { userIds = new[] { cat.Id } }), HttpStatusCode.Conflict, "already_team_member");
+        await ExpectAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{id}/members", new { userIds = new[] { cat.Id }, role = (int)TeamMemberRole.Guest }),
+            HttpStatusCode.BadRequest, null);
+
+        // The only owner can neither leave nor step down.
+        await ExpectAsync(await ann.Client.PostAsync($"/api/v1/teams/{id}/leave", null), HttpStatusCode.BadRequest, "team_last_owner");
+        await ExpectAsync(await ann.Client.PutAsJsonAsync($"/api/v1/teams/{id}/members/{ann.Id}", new { role = (int)TeamMemberRole.Member }),
+            HttpStatusCode.BadRequest, "team_last_owner");
+        await ExpectAsync(await ann.Client.DeleteAsync($"/api/v1/teams/{id}/members/{ann.Id}"), HttpStatusCode.BadRequest, "remove_self_invalid");
+
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/teams/{id}/members/{ben.Id}", new { role = (int)TeamMemberRole.Owner }));
+        await StackFixture.DataAsync(await ann.Client.PostAsync($"/api/v1/teams/{id}/leave", null));
+        await ExpectAsync(await ann.Client.GetAsync($"/api/v1/teams/{id}"), HttpStatusCode.NotFound, "team_not_found");
+
+        // A removed member loses the team at once; adding them again works.
+        await StackFixture.DataAsync(await ben.Client.DeleteAsync($"/api/v1/teams/{id}/members/{cat.Id}"));
+        await ExpectAsync(await cat.Client.GetAsync($"/api/v1/teams/{id}"), HttpStatusCode.NotFound, "team_not_found");
+        await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"/api/v1/teams/{id}/members", new { userIds = new[] { cat.Id, ann.Id } }));
+        (await StackFixture.DataAsync(await cat.Client.GetAsync($"/api/v1/teams/{id}"))).GetProperty("myRole").GetInt32().Should().Be((int)TeamMemberRole.Member);
+
+        await ExpectAsync(await cat.Client.PutAsJsonAsync($"/api/v1/teams/{id}", new { name = "X" }), HttpStatusCode.Forbidden, "team_owner_required");
+        var renamed = await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync($"/api/v1/teams/{id}", new { name = "Vận hành 2", description = "Ca đêm" }));
+        renamed.GetProperty("name").GetString().Should().Be("Vận hành 2");
+        renamed.GetProperty("description").GetString().Should().Be("Ca đêm");
+    }
+
+    [Fact]
+    public async Task Channel_names_follow_the_rules_and_stay_unique_ignoring_case()
+    {
+        var (ann, _) = await PeopleAsync("Ann");
+        var id = (await CreateTeamAsync(ann, "Dự án", "Chung")).GetProperty("id").GetGuid();
+        foreach (var bad in new[] { "", " ", "a#b", "x/y", "two..dots", "_hidden", ".dot", "end.", "CON", "desktop.ini", "a_vti_b", "tab\u0001", new string('k', 51) })
+        {
+            (await ann.Client.PostAsJsonAsync($"/api/v1/teams/{id}/channels", new { name = bad })).StatusCode.Should().Be(HttpStatusCode.BadRequest, bad);
+        }
+
+        var design = await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{id}/channels", new { name = "Thiết kế 🎨", description = "Bản vẽ" }));
+        design.GetProperty("isGeneral").GetBoolean().Should().BeFalse();
+        await ExpectAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{id}/channels", new { name = "THIẾT KẾ 🎨" }), HttpStatusCode.Conflict, "channel_name_taken");
+        await ExpectAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{id}/channels", new { name = "chung" }), HttpStatusCode.Conflict, "channel_name_taken");
+
+        // Two people creating the same name at the same moment: exactly one wins.
+        var racing = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => ann.Client.PostAsJsonAsync($"/api/v1/teams/{id}/channels", new { name = "Đua" })));
+        racing.Count(response => response.StatusCode == HttpStatusCode.OK).Should().Be(1);
+        racing.Count(response => response.StatusCode == HttpStatusCode.Conflict).Should().Be(5);
+
+        // The first channel can be renamed, not deleted.
+        var general = (await StackFixture.DataAsync(await ann.Client.GetAsync($"/api/v1/teams/{id}"))).GetProperty("channels")[0].GetProperty("id").GetGuid();
+        (await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/teams/{id}/channels/{general}", new { name = "Sảnh" })))
+            .GetProperty("name").GetString().Should().Be("Sảnh");
+        await ExpectAsync(await ann.Client.DeleteAsync($"/api/v1/teams/{id}/channels/{general}"), HttpStatusCode.BadRequest, "channel_general_fixed");
+    }
+
+    [Fact]
+    public async Task A_deleted_channel_keeps_its_name_for_30_days_and_can_be_restored_until_then()
+    {
+        var (ann, _) = await PeopleAsync("Ann");
+        var id = (await CreateTeamAsync(ann, "Kho", "Chung")).GetProperty("id").GetGuid();
+        var old = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{id}/channels", new { name = "Lưu trữ" }))).GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await ann.Client.DeleteAsync($"/api/v1/teams/{id}/channels/{old}"));
+
+        (await StackFixture.DataAsync(await ann.Client.GetAsync($"/api/v1/teams/{id}"))).GetProperty("channels").GetArrayLength().Should().Be(1);
+        var deleted = await StackFixture.DataAsync(await ann.Client.GetAsync($"/api/v1/teams/{id}/channels/deleted"));
+        deleted.EnumerateArray().Single().GetProperty("id").GetGuid().Should().Be(old);
+        await ExpectAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{id}/channels", new { name = "lưu trữ" }), HttpStatusCode.Conflict, "channel_name_taken");
+
+        (await StackFixture.DataAsync(await ann.Client.PostAsync($"/api/v1/teams/{id}/channels/{old}/restore", null))).GetProperty("name").GetString().Should().Be("Lưu trữ");
+        (await StackFixture.DataAsync(await ann.Client.GetAsync($"/api/v1/teams/{id}"))).GetProperty("channels").GetArrayLength().Should().Be(2);
+
+        // After 30 days the channel is gone for good and its name is free again.
+        await StackFixture.DataAsync(await ann.Client.DeleteAsync($"/api/v1/teams/{id}/channels/{old}"));
+        var (scope, db) = stack.Db(await TenantIdAsync(ann.Id));
+        await using (scope)
+        {
+            var row = await db.Channels.IgnoreQueryFilters().SingleAsync(channel => channel.Id == old);
+            row.DeletedAt = DateTimeOffset.UtcNow.AddDays(-31);
+            await db.SaveChangesAsync();
+        }
+
+        await ExpectAsync(await ann.Client.PostAsync($"/api/v1/teams/{id}/channels/{old}/restore", null), HttpStatusCode.NotFound, "channel_not_found");
+        (await StackFixture.DataAsync(await ann.Client.GetAsync($"/api/v1/teams/{id}/channels/deleted"))).EnumerateArray().Should().BeEmpty();
+        await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{id}/channels", new { name = "Lưu trữ" }));
+    }
+
+    [Fact]
+    public async Task Owners_decide_whether_members_change_channels()
+    {
+        var (ann, others) = await PeopleAsync("Ann", "Ben");
+        var ben = others[0];
+        var id = (await CreateTeamAsync(ann, "Bán hàng", "Chung", ben.Id)).GetProperty("id").GetGuid();
+        var mine = (await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"/api/v1/teams/{id}/channels", new { name = "Miền Bắc" }))).GetProperty("id").GetGuid();
+
+        await ExpectAsync(await ben.Client.PutAsJsonAsync($"/api/v1/teams/{id}/settings", new { membersCanCreateUpdateChannels = false, membersCanDeleteRestoreChannels = false }),
+            HttpStatusCode.Forbidden, "team_owner_required");
+        var settings = await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/teams/{id}/settings",
+            new { membersCanCreateUpdateChannels = false, membersCanDeleteRestoreChannels = false }));
+        settings.GetProperty("settings").GetProperty("membersCanCreateUpdateChannels").GetBoolean().Should().BeFalse();
+
+        await ExpectAsync(await ben.Client.PostAsJsonAsync($"/api/v1/teams/{id}/channels", new { name = "Miền Nam" }), HttpStatusCode.Forbidden, "team_permission_denied");
+        await ExpectAsync(await ben.Client.PutAsJsonAsync($"/api/v1/teams/{id}/channels/{mine}", new { name = "Bắc" }), HttpStatusCode.Forbidden, "team_permission_denied");
+        await ExpectAsync(await ben.Client.DeleteAsync($"/api/v1/teams/{id}/channels/{mine}"), HttpStatusCode.Forbidden, "team_permission_denied");
+        await StackFixture.DataAsync(await ann.Client.DeleteAsync($"/api/v1/teams/{id}/channels/{mine}"));
+        await ExpectAsync(await ben.Client.PostAsync($"/api/v1/teams/{id}/channels/{mine}/restore", null), HttpStatusCode.Forbidden, "team_permission_denied");
+    }
+
+    private sealed record Person(HttpClient Client, Guid Id);
+
+    private async Task<(Person First, List<Person> Others)> PeopleAsync(params string[] names)
+    {
+        var tenant = "team-" + Guid.NewGuid().ToString("N")[..10];
+        var people = new List<Person>();
+        foreach (var name in names)
+        {
+            var client = stack.Client(stack.BlueId.Token(TestUser.New(tenant, name)));
+            var me = await StackFixture.DataAsync(await client.GetAsync("/api/v1/me"));
+            people.Add(new Person(client, me.GetProperty("userId").GetGuid()));
+        }
+
+        return (people[0], people.Skip(1).ToList());
+    }
+
+    private static async Task<JsonElement> CreateTeamAsync(Person owner, string name, string firstChannel, Guid? member = null,
+        TeamVisibility visibility = TeamVisibility.Private) =>
+        await StackFixture.DataAsync(await owner.Client.PostAsJsonAsync("/api/v1/teams", new
+        {
+            name, firstChannelName = firstChannel, visibility = (int)visibility, memberIds = member is null ? Array.Empty<Guid>() : [member.Value],
+        }));
+
+    private static async Task ExpectAsync(HttpResponseMessage response, HttpStatusCode status, string? code)
+    {
+        response.StatusCode.Should().Be(status);
+        if (code is not null)
+        {
+            (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be(code);
+        }
+    }
+
+    private async Task<Guid> TenantIdAsync(Guid userId)
+    {
+        var (scope, db) = stack.Db();
+        await using (scope)
+        {
+            return await db.Users.IgnoreQueryFilters().Where(user => user.Id == userId).Select(user => user.TenantId).SingleAsync();
+        }
+    }
+}

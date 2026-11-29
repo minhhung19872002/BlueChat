@@ -1,0 +1,525 @@
+using System.Text.Json;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Chat;
+using BlueChat.Infrastructure.Common;
+using BlueChat.Infrastructure.Identity;
+using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Policies;
+using BlueChat.Infrastructure.Realtime;
+using FluentValidation;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueChat.Application.Features.Teams;
+
+/// <summary>Limits from Microsoft Learn (learn.microsoft.com/en-us/microsoftteams/limits-specifications-teams, updated
+/// 2026-11-09, read 2026-11-29): 25 000 members and 100 owners per team, 1 000 channels over the life of a team including
+/// deleted ones, deleted channels restorable for 30 days; "you can own up to 250 teams per account"
+/// (support.microsoft.com/en-us/office/create-a-team-from-scratch-174adf5f-846b-4780-b765-de1a0a737e2b, read 2026-11-29).
+/// Name lengths are BlueChat's own: Microsoft does not state them.</summary>
+public static class TeamLimits
+{
+    public const int MaxMembers = 25_000;
+    public const int MaxOwners = 100;
+    public const int MaxOwnedTeams = 250;
+    public const int MaxChannelsEver = 1_000;
+    public const int MaxTeamName = 256;
+    public const int MaxChannelName = 50;
+    public const int MaxDescription = 1_024;
+    public const int MaxMembersPerRequest = 200;
+    public static readonly TimeSpan ChannelRestoreWindow = TimeSpan.FromDays(30);
+}
+
+/// <summary>What owners allow members. Microsoft: "As a team owner, you can turn on or turn off the ability for members to
+/// create channels" and "Team owners decide which team members can delete channels"
+/// (support.microsoft.com/en-us/office/create-a-standard-or-private-channel-in-microsoft-teams-fda0b75e-5b90-4fb8-8857-7e102b014525,
+/// read 2026-11-29). Both start on.</summary>
+public sealed record TeamSettings
+{
+    public bool MembersCanCreateUpdateChannels { get; init; } = true;
+
+    public bool MembersCanDeleteRestoreChannels { get; init; } = true;
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public static TeamSettings Parse(string json) =>
+        string.IsNullOrWhiteSpace(json) ? new TeamSettings() : JsonSerializer.Deserialize<TeamSettings>(json, Json) ?? new TeamSettings();
+
+    public string Serialize() => JsonSerializer.Serialize(this, Json);
+}
+
+public sealed record ChannelDto(Guid Id, string Name, string? Description, bool IsGeneral, int SortOrder);
+
+public sealed record TeamDto(Guid Id, string Name, string? Description, TeamVisibility Visibility, TeamMemberRole MyRole,
+    TeamSettings Settings, IReadOnlyList<ChannelDto> Channels);
+
+public sealed record TeamMemberDto(Guid UserId, string DisplayName, string? Email, TeamMemberRole Role);
+
+public sealed record PublicTeamDto(Guid Id, string Name, string? Description, int MemberCount);
+
+public sealed record GetMyTeams : IRequest<IReadOnlyList<TeamDto>>;
+
+public sealed record GetTeam(Guid TeamId) : IRequest<TeamDto>;
+
+/// <summary>Creates a team with its first channel; the creator is its owner. Microsoft: "As the creator of the team, you're
+/// the owner"; the first channel needs a name and "can't be archived or deleted" (create-a-team-from-scratch, read
+/// 2026-11-29).</summary>
+public sealed record CreateTeam(string Name, string? Description, TeamVisibility Visibility, string FirstChannelName,
+    IReadOnlyList<Guid>? MemberIds) : IRequest<TeamDto>;
+
+public sealed record UpdateTeam(Guid TeamId, string Name, string? Description) : IRequest<TeamDto>;
+
+public sealed record UpdateTeamSettings(Guid TeamId, bool MembersCanCreateUpdateChannels, bool MembersCanDeleteRestoreChannels) : IRequest<TeamDto>;
+
+public sealed record GetTeamMembers(Guid TeamId) : IRequest<IReadOnlyList<TeamMemberDto>>;
+
+public sealed record AddTeamMembers(Guid TeamId, IReadOnlyList<Guid> UserIds, TeamMemberRole Role) : IRequest<IReadOnlyList<TeamMemberDto>>;
+
+public sealed record ChangeTeamMemberRole(Guid TeamId, Guid UserId, TeamMemberRole Role) : IRequest<IReadOnlyList<TeamMemberDto>>;
+
+public sealed record RemoveTeamMember(Guid TeamId, Guid UserId) : IRequest;
+
+/// <summary>Leaves a team. The last owner cannot leave: they first make someone else an owner.</summary>
+public sealed record LeaveTeam(Guid TeamId) : IRequest;
+
+/// <summary>Public teams of the tenant the caller is not in, optionally filtered by name (accents and case ignored).</summary>
+public sealed record SearchPublicTeams(string? Query) : IRequest<IReadOnlyList<PublicTeamDto>>;
+
+/// <summary>Joins a public team as a member: "a community or topic that anyone in the org can join".</summary>
+public sealed record JoinPublicTeam(Guid TeamId) : IRequest<TeamDto>;
+
+internal static class TeamValidation
+{
+    public static void Name<T>(AbstractValidator<T> validator, Func<T, string> name) =>
+        validator.RuleFor(request => name(request)).NotNull()
+            .Must(value => value.Trim().Length is >= 1 and <= TeamLimits.MaxTeamName && !value.Any(char.IsControl))
+            .WithErrorCode("team_name_invalid");
+
+    public static void Description<T>(AbstractValidator<T> validator, Func<T, string?> description) =>
+        validator.RuleFor(request => description(request))
+            .Must(value => value is null || (value.Trim().Length <= TeamLimits.MaxDescription && !value.Contains('\0')))
+            .WithErrorCode("team_description_invalid");
+
+    public static void UserIds<T>(AbstractValidator<T> validator, Func<T, IReadOnlyList<Guid>?> ids, bool required) =>
+        validator.RuleFor(request => ids(request))
+            .Must(list => list is null ? !required
+                : list.Count is >= 0 and <= TeamLimits.MaxMembersPerRequest && (!required || list.Count > 0)
+                    && list.All(id => id != Guid.Empty) && list.Distinct().Count() == list.Count)
+            .WithErrorCode("team_members_invalid");
+}
+
+public sealed class GetTeamValidator : AbstractValidator<GetTeam>
+{
+    public GetTeamValidator() => RuleFor(request => request.TeamId).NotEmpty();
+}
+
+public sealed class CreateTeamValidator : AbstractValidator<CreateTeam>
+{
+    public CreateTeamValidator()
+    {
+        TeamValidation.Name(this, request => request.Name);
+        TeamValidation.Description(this, request => request.Description);
+        RuleFor(request => request.Visibility).IsInEnum().WithErrorCode("team_visibility_invalid");
+        RuleFor(request => request.FirstChannelName).Must(ChannelNames.IsValid).WithErrorCode("channel_name_invalid");
+        TeamValidation.UserIds(this, request => request.MemberIds, required: false);
+    }
+}
+
+public sealed class UpdateTeamValidator : AbstractValidator<UpdateTeam>
+{
+    public UpdateTeamValidator()
+    {
+        RuleFor(request => request.TeamId).NotEmpty();
+        TeamValidation.Name(this, request => request.Name);
+        TeamValidation.Description(this, request => request.Description);
+    }
+}
+
+public sealed class UpdateTeamSettingsValidator : AbstractValidator<UpdateTeamSettings>
+{
+    public UpdateTeamSettingsValidator() => RuleFor(request => request.TeamId).NotEmpty();
+}
+
+public sealed class GetTeamMembersValidator : AbstractValidator<GetTeamMembers>
+{
+    public GetTeamMembersValidator() => RuleFor(request => request.TeamId).NotEmpty();
+}
+
+public sealed class AddTeamMembersValidator : AbstractValidator<AddTeamMembers>
+{
+    public AddTeamMembersValidator()
+    {
+        RuleFor(request => request.TeamId).NotEmpty();
+        TeamValidation.UserIds(this, request => request.UserIds, required: true);
+        // Guests come from BlueID guest accounts (docs/00 Z1, B4), not from a role chosen here.
+        RuleFor(request => request.Role).Must(role => role is TeamMemberRole.Owner or TeamMemberRole.Member).WithErrorCode("team_role_invalid");
+    }
+}
+
+public sealed class ChangeTeamMemberRoleValidator : AbstractValidator<ChangeTeamMemberRole>
+{
+    public ChangeTeamMemberRoleValidator()
+    {
+        RuleFor(request => request.TeamId).NotEmpty();
+        RuleFor(request => request.UserId).NotEmpty();
+        RuleFor(request => request.Role).Must(role => role is TeamMemberRole.Owner or TeamMemberRole.Member).WithErrorCode("team_role_invalid");
+    }
+}
+
+public sealed class RemoveTeamMemberValidator : AbstractValidator<RemoveTeamMember>
+{
+    public RemoveTeamMemberValidator()
+    {
+        RuleFor(request => request.TeamId).NotEmpty();
+        RuleFor(request => request.UserId).NotEmpty();
+    }
+}
+
+public sealed class LeaveTeamValidator : AbstractValidator<LeaveTeam>
+{
+    public LeaveTeamValidator() => RuleFor(request => request.TeamId).NotEmpty();
+}
+
+public sealed class SearchPublicTeamsValidator : AbstractValidator<SearchPublicTeams>
+{
+    public SearchPublicTeamsValidator() => RuleFor(request => request.Query)
+        .Must(query => query is null || (query.Trim().Length <= 100 && !query.Contains('\0'))).WithErrorCode("search_invalid");
+}
+
+public sealed class JoinPublicTeamValidator : AbstractValidator<JoinPublicTeam>
+{
+    public JoinPublicTeamValidator() => RuleFor(request => request.TeamId).NotEmpty();
+}
+
+/// <summary>Membership checks, the per-team lock and the realtime notice shared by the team and channel handlers.</summary>
+public sealed class TeamAccess(BlueChatDbContext db, ICurrentUser currentUser, IUserEventPublisher events, TimeProvider clock)
+{
+    /// <summary>Changes to one team's members and channels run one at a time, so owner counts, limits and names hold.</summary>
+    public Task LockAsync(Guid teamId, CancellationToken ct) => UserLock.AcquireAsync(db, currentUser.TenantId, teamId, "team", ct);
+
+    /// <summary>The caller's membership; a team the caller is not in is reported as missing (no existence leak).</summary>
+    public async Task<(Team Team, TeamMember Member)> RequireMemberAsync(Guid teamId, CancellationToken ct)
+    {
+        var member = await db.TeamMembers.FirstOrDefaultAsync(item => item.TeamId == teamId && item.UserId == currentUser.UserId, ct)
+            ?? throw AppException.NotFound("team_not_found");
+        var team = await db.Teams.FirstOrDefaultAsync(item => item.Id == teamId, ct) ?? throw AppException.NotFound("team_not_found");
+        return (team, member);
+    }
+
+    public async Task<(Team Team, TeamMember Member)> RequireOwnerAsync(Guid teamId, CancellationToken ct)
+    {
+        var (team, member) = await RequireMemberAsync(teamId, ct);
+        if (member.Role != TeamMemberRole.Owner)
+        {
+            throw AppException.Forbidden("team_owner_required");
+        }
+
+        return (team, member);
+    }
+
+    /// <summary>Tells every current member (and anyone just removed) that the team changed; clients reload it.</summary>
+    public async Task PublishAsync(Guid teamId, IEnumerable<Guid>? alsoNotify, CancellationToken ct)
+    {
+        var recipients = await db.TeamMembers.Where(member => member.TeamId == teamId).Select(member => member.UserId).ToListAsync(ct);
+        recipients.AddRange(alsoNotify ?? []);
+        var payload = JsonSerializer.SerializeToElement(new { teamId });
+        var now = clock.GetUtcNow();
+        await events.PublishManyAsync(recipients.Distinct()
+            .Select(userId => new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, userId, "team.changed", payload, now)).ToList(), ct);
+    }
+
+    public async Task<TeamDto> ToDtoAsync(Team team, TeamMemberRole myRole, CancellationToken ct)
+    {
+        var channels = await db.Channels.AsNoTracking().Where(channel => channel.TeamId == team.Id)
+            .OrderByDescending(channel => channel.IsGeneral).ThenBy(channel => channel.SortOrder)
+            .Select(channel => new ChannelDto(channel.Id, channel.Name, channel.Description, channel.IsGeneral, channel.SortOrder)).ToListAsync(ct);
+        return new TeamDto(team.Id, team.Name, team.Description, team.Visibility, myRole, TeamSettings.Parse(team.Settings), channels);
+    }
+
+    public async Task<IReadOnlyList<TeamMemberDto>> MembersAsync(Guid teamId, CancellationToken ct) =>
+        await (from member in db.TeamMembers.AsNoTracking()
+               join user in db.Users.AsNoTracking() on member.UserId equals user.Id
+               where member.TeamId == teamId
+               orderby member.Role, user.DisplayName, user.Id
+               select new TeamMemberDto(user.Id, user.DisplayName, user.Email, member.Role)).ToListAsync(ct);
+
+    /// <summary>Active people of the tenant among <paramref name="userIds"/>; any other id makes the request fail.</summary>
+    public async Task RequireActiveUsersAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct)
+    {
+        var active = await db.Users.CountAsync(user => userIds.Contains(user.Id) && user.Status == UserStatus.Active, ct);
+        if (active != userIds.Count)
+        {
+            throw AppException.NotFound("user_not_found");
+        }
+    }
+}
+
+public sealed class GetMyTeamsHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<GetMyTeams, IReadOnlyList<TeamDto>>
+{
+    public async Task<IReadOnlyList<TeamDto>> Handle(GetMyTeams request, CancellationToken ct)
+    {
+        var mine = await (from member in db.TeamMembers.AsNoTracking()
+                          join team in db.Teams.AsNoTracking() on member.TeamId equals team.Id
+                          where member.UserId == currentUser.UserId
+                          orderby team.Name, team.Id
+                          select new { team, member.Role }).ToListAsync(ct);
+        var channels = (await db.Channels.AsNoTracking().Where(channel => mine.Select(item => item.team.Id).Contains(channel.TeamId)).ToListAsync(ct))
+            .ToLookup(channel => channel.TeamId);
+        return mine.Select(item => new TeamDto(item.team.Id, item.team.Name, item.team.Description, item.team.Visibility, item.Role,
+            TeamSettings.Parse(item.team.Settings), channels[item.team.Id].OrderByDescending(channel => channel.IsGeneral).ThenBy(channel => channel.SortOrder)
+                .Select(channel => new ChannelDto(channel.Id, channel.Name, channel.Description, channel.IsGeneral, channel.SortOrder)).ToList())).ToList();
+    }
+}
+
+public sealed class GetTeamHandler(TeamAccess access) : IRequestHandler<GetTeam, TeamDto>
+{
+    public async Task<TeamDto> Handle(GetTeam request, CancellationToken ct)
+    {
+        var (team, member) = await access.RequireMemberAsync(request.TeamId, ct);
+        return await access.ToDtoAsync(team, member.Role, ct);
+    }
+}
+
+public sealed class CreateTeamHandler(BlueChatDbContext db, ICurrentUser currentUser, IPolicyResolver policies, TeamAccess access)
+    : IRequestHandler<CreateTeam, TeamDto>
+{
+    public async Task<TeamDto> Handle(CreateTeam request, CancellationToken ct)
+    {
+        if (!(await policies.TeamsAsync(currentUser.UserId, ct)).AllowCreateTeams)
+        {
+            throw AppException.Forbidden("policy_denied");
+        }
+
+        // An org-wide team adds everyone in the tenant automatically; that needs the BlueID directory (docs/00 Z1, B3).
+        if (request.Visibility == TeamVisibility.OrgWide)
+        {
+            throw AppException.BadRequest("team_visibility_invalid");
+        }
+
+        var others = (request.MemberIds ?? []).Where(id => id != currentUser.UserId).Distinct().ToList();
+        await access.RequireActiveUsersAsync(others, ct);
+
+        // One person's team creations run one at a time, so the ownership limit holds.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await UserLock.AcquireAsync(db, currentUser.TenantId, currentUser.UserId, "team-create", ct);
+        var owned = await db.TeamMembers.CountAsync(member => member.UserId == currentUser.UserId && member.Role == TeamMemberRole.Owner, ct);
+        if (owned >= TeamLimits.MaxOwnedTeams)
+        {
+            throw AppException.BadRequest("teams_owned_full");
+        }
+
+        var team = new Team { Name = request.Name.Trim(), Description = Clean(request.Description), Visibility = request.Visibility, Settings = new TeamSettings().Serialize() };
+        db.Teams.Add(team);
+        db.TeamMembers.Add(new TeamMember { TeamId = team.Id, UserId = currentUser.UserId, Role = TeamMemberRole.Owner });
+        foreach (var userId in others)
+        {
+            db.TeamMembers.Add(new TeamMember { TeamId = team.Id, UserId = userId, Role = TeamMemberRole.Member });
+        }
+
+        db.Channels.Add(new Channel { TeamId = team.Id, Name = request.FirstChannelName.Trim(), IsGeneral = true, Description = team.Description });
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        await access.PublishAsync(team.Id, null, ct);
+        return await access.ToDtoAsync(team, TeamMemberRole.Owner, ct);
+    }
+
+    internal static string? Clean(string? description) => string.IsNullOrWhiteSpace(description) ? null : description.Trim();
+}
+
+public sealed class UpdateTeamHandler(BlueChatDbContext db, TeamAccess access) : IRequestHandler<UpdateTeam, TeamDto>
+{
+    public async Task<TeamDto> Handle(UpdateTeam request, CancellationToken ct)
+    {
+        var (team, member) = await access.RequireOwnerAsync(request.TeamId, ct);
+        team.Name = request.Name.Trim();
+        team.Description = CreateTeamHandler.Clean(request.Description);
+        await db.SaveChangesAsync(ct);
+        await access.PublishAsync(team.Id, null, ct);
+        return await access.ToDtoAsync(team, member.Role, ct);
+    }
+}
+
+public sealed class UpdateTeamSettingsHandler(BlueChatDbContext db, TeamAccess access) : IRequestHandler<UpdateTeamSettings, TeamDto>
+{
+    public async Task<TeamDto> Handle(UpdateTeamSettings request, CancellationToken ct)
+    {
+        var (team, member) = await access.RequireOwnerAsync(request.TeamId, ct);
+        team.Settings = (TeamSettings.Parse(team.Settings) with
+        {
+            MembersCanCreateUpdateChannels = request.MembersCanCreateUpdateChannels,
+            MembersCanDeleteRestoreChannels = request.MembersCanDeleteRestoreChannels,
+        }).Serialize();
+        await db.SaveChangesAsync(ct);
+        await access.PublishAsync(team.Id, null, ct);
+        return await access.ToDtoAsync(team, member.Role, ct);
+    }
+}
+
+public sealed class GetTeamMembersHandler(TeamAccess access) : IRequestHandler<GetTeamMembers, IReadOnlyList<TeamMemberDto>>
+{
+    public async Task<IReadOnlyList<TeamMemberDto>> Handle(GetTeamMembers request, CancellationToken ct)
+    {
+        await access.RequireMemberAsync(request.TeamId, ct);
+        return await access.MembersAsync(request.TeamId, ct);
+    }
+}
+
+public sealed class AddTeamMembersHandler(BlueChatDbContext db, TeamAccess access) : IRequestHandler<AddTeamMembers, IReadOnlyList<TeamMemberDto>>
+{
+    public async Task<IReadOnlyList<TeamMemberDto>> Handle(AddTeamMembers request, CancellationToken ct)
+    {
+        // Microsoft: owners add members; others "submit a request" (T-056, not in this slice).
+        await access.RequireOwnerAsync(request.TeamId, ct);
+        await access.RequireActiveUsersAsync(request.UserIds.ToList(), ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await access.LockAsync(request.TeamId, ct);
+        var members = await db.TeamMembers.Where(member => member.TeamId == request.TeamId).Select(member => new { member.UserId, member.Role }).ToListAsync(ct);
+        if (members.Any(member => request.UserIds.Contains(member.UserId)))
+        {
+            throw AppException.Conflict("already_team_member");
+        }
+
+        if (members.Count + request.UserIds.Count > TeamLimits.MaxMembers)
+        {
+            throw AppException.BadRequest("team_full");
+        }
+
+        if (request.Role == TeamMemberRole.Owner && members.Count(member => member.Role == TeamMemberRole.Owner) + request.UserIds.Count > TeamLimits.MaxOwners)
+        {
+            throw AppException.BadRequest("team_owners_full");
+        }
+
+        foreach (var userId in request.UserIds)
+        {
+            db.TeamMembers.Add(new TeamMember { TeamId = request.TeamId, UserId = userId, Role = request.Role });
+        }
+
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        await access.PublishAsync(request.TeamId, null, ct);
+        return await access.MembersAsync(request.TeamId, ct);
+    }
+}
+
+public sealed class ChangeTeamMemberRoleHandler(BlueChatDbContext db, TeamAccess access) : IRequestHandler<ChangeTeamMemberRole, IReadOnlyList<TeamMemberDto>>
+{
+    public async Task<IReadOnlyList<TeamMemberDto>> Handle(ChangeTeamMemberRole request, CancellationToken ct)
+    {
+        await access.RequireOwnerAsync(request.TeamId, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await access.LockAsync(request.TeamId, ct);
+        var target = await db.TeamMembers.FirstOrDefaultAsync(member => member.TeamId == request.TeamId && member.UserId == request.UserId, ct)
+            ?? throw AppException.NotFound("team_member_not_found");
+        if (target.Role == TeamMemberRole.Guest)
+        {
+            throw AppException.BadRequest("team_role_invalid");
+        }
+
+        var owners = await db.TeamMembers.CountAsync(member => member.TeamId == request.TeamId && member.Role == TeamMemberRole.Owner, ct);
+        if (target.Role == TeamMemberRole.Owner && request.Role != TeamMemberRole.Owner && owners == 1)
+        {
+            throw AppException.BadRequest("team_last_owner");
+        }
+
+        if (target.Role != TeamMemberRole.Owner && request.Role == TeamMemberRole.Owner && owners >= TeamLimits.MaxOwners)
+        {
+            throw AppException.BadRequest("team_owners_full");
+        }
+
+        target.Role = request.Role;
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        await access.PublishAsync(request.TeamId, null, ct);
+        return await access.MembersAsync(request.TeamId, ct);
+    }
+}
+
+public sealed class RemoveTeamMemberHandler(BlueChatDbContext db, ICurrentUser currentUser, TeamAccess access, TimeProvider clock) : IRequestHandler<RemoveTeamMember>
+{
+    public async Task Handle(RemoveTeamMember request, CancellationToken ct)
+    {
+        if (request.UserId == currentUser.UserId)
+        {
+            throw AppException.BadRequest("remove_self_invalid");
+        }
+
+        await access.RequireOwnerAsync(request.TeamId, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await access.LockAsync(request.TeamId, ct);
+        var target = await db.TeamMembers.FirstOrDefaultAsync(member => member.TeamId == request.TeamId && member.UserId == request.UserId, ct)
+            ?? throw AppException.NotFound("team_member_not_found");
+        target.DeletedAt = clock.GetUtcNow();
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        await access.PublishAsync(request.TeamId, [request.UserId], ct);
+    }
+}
+
+public sealed class LeaveTeamHandler(BlueChatDbContext db, ICurrentUser currentUser, TeamAccess access, TimeProvider clock) : IRequestHandler<LeaveTeam>
+{
+    public async Task Handle(LeaveTeam request, CancellationToken ct)
+    {
+        await access.RequireMemberAsync(request.TeamId, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await access.LockAsync(request.TeamId, ct);
+        var member = await db.TeamMembers.FirstOrDefaultAsync(item => item.TeamId == request.TeamId && item.UserId == currentUser.UserId, ct)
+            ?? throw AppException.NotFound("team_not_found");
+        if (member.Role == TeamMemberRole.Owner
+            && await db.TeamMembers.CountAsync(item => item.TeamId == request.TeamId && item.Role == TeamMemberRole.Owner, ct) == 1)
+        {
+            throw AppException.BadRequest("team_last_owner");
+        }
+
+        member.DeletedAt = clock.GetUtcNow();
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        await access.PublishAsync(request.TeamId, [currentUser.UserId], ct);
+    }
+}
+
+public sealed class SearchPublicTeamsHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<SearchPublicTeams, IReadOnlyList<PublicTeamDto>>
+{
+    public async Task<IReadOnlyList<PublicTeamDto>> Handle(SearchPublicTeams request, CancellationToken ct)
+    {
+        var teams = db.Teams.AsNoTracking().Where(team => team.Visibility == TeamVisibility.Public
+            && !db.TeamMembers.Any(member => member.TeamId == team.Id && member.UserId == currentUser.UserId));
+        var query = request.Query?.Trim() ?? "";
+        if (query.Length > 0)
+        {
+            var pattern = LikePattern.Contains(query);
+            teams = teams.Where(team => EF.Functions.Like(BlueChatDbContext.Fold(team.Name), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter));
+        }
+
+        return await teams.OrderBy(team => team.Name).ThenBy(team => team.Id).Take(50)
+            .Select(team => new PublicTeamDto(team.Id, team.Name, team.Description, db.TeamMembers.Count(member => member.TeamId == team.Id)))
+            .ToListAsync(ct);
+    }
+}
+
+public sealed class JoinPublicTeamHandler(BlueChatDbContext db, ICurrentUser currentUser, TeamAccess access) : IRequestHandler<JoinPublicTeam, TeamDto>
+{
+    public async Task<TeamDto> Handle(JoinPublicTeam request, CancellationToken ct)
+    {
+        // Private teams are reported as missing to people outside them.
+        var team = await db.Teams.FirstOrDefaultAsync(item => item.Id == request.TeamId && item.Visibility == TeamVisibility.Public, ct)
+            ?? throw AppException.NotFound("team_not_found");
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await access.LockAsync(team.Id, ct);
+        var members = await db.TeamMembers.Where(member => member.TeamId == team.Id).Select(member => member.UserId).ToListAsync(ct);
+        if (members.Contains(currentUser.UserId))
+        {
+            throw AppException.Conflict("already_team_member");
+        }
+
+        if (members.Count >= TeamLimits.MaxMembers)
+        {
+            throw AppException.BadRequest("team_full");
+        }
+
+        db.TeamMembers.Add(new TeamMember { TeamId = team.Id, UserId = currentUser.UserId, Role = TeamMemberRole.Member });
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        await access.PublishAsync(team.Id, null, ct);
+        return await access.ToDtoAsync(team, TeamMemberRole.Member, ct);
+    }
+}

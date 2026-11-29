@@ -55,6 +55,12 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
+    public DbSet<Team> Teams => Set<Team>();
+
+    public DbSet<TeamMember> TeamMembers => Set<TeamMember>();
+
+    public DbSet<Channel> Channels => Set<Channel>();
+
     /// <summary>chat.bc_fold: lower case without accents ("Đặng" → "dang"), immutable so it can back a trigram index.</summary>
     public static string Fold(string value) => throw new NotSupportedException("Only for queries.");
 
@@ -197,6 +203,42 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Version).IsRowVersion();
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             e.HasIndex(x => new { x.TenantId, x.UrlHash }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<Team>(e =>
+        {
+            e.ToTable("teams", "team");
+            e.Property(x => x.Name).HasMaxLength(256);
+            e.Property(x => x.Description).HasMaxLength(1024);
+            e.Property(x => x.Visibility).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.AvatarKey).HasMaxLength(200);
+            e.Property(x => x.Settings).HasColumnType("jsonb");
+            e.HasIndex(x => new { x.TenantId, x.Visibility });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<TeamMember>(e =>
+        {
+            e.ToTable("team_members", "team");
+            e.Property(x => x.Role).HasConversion<string>().HasMaxLength(20);
+            // One active membership per person and team is a database rule (lesson 1).
+            e.HasIndex(x => new { x.TeamId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.UserId });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<Channel>(e =>
+        {
+            // The unique live name per team, ignoring case, is an expression index created in the migration
+            // (ux_channels_team_name).
+            e.ToTable("channels", "team");
+            e.Property(x => x.Name).HasMaxLength(50);
+            e.Property(x => x.Description).HasMaxLength(1024);
+            e.Property(x => x.Type).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Layout).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => new { x.TenantId, x.TeamId, x.SortOrder });
+            e.HasIndex(x => new { x.TeamId }).IsUnique().HasFilter("is_general AND deleted_at IS NULL").HasDatabaseName("ux_channels_team_general");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

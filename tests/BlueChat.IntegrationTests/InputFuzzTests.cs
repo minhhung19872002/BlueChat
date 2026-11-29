@@ -118,30 +118,59 @@ public sealed class InputFuzzTests(StackFixture stack)
         var (alice, chat) = await ChatAsync();
         var message = (await StackFixture.DataAsync(await alice.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
             new { clientMessageId = Guid.CreateVersion7(), text = "target" }))).GetProperty("id").GetGuid();
-        var routes = typeof(BlueChat.Api.Controllers.ChatsController).GetMethods(System.Reflection.BindingFlags.Public
-                | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly)
+        string[] keys = ["text", "html", "clientMessageId", "sequence", "emoji", "title", "name", "userIds", "history", "historyDays", "sendAt",
+            "importance", "until", "sectionId", "fileId", "conversationIds", "sectionIds", "forward", "attachmentIds", "replyToMessageId",
+            "revision", "device", "draftRevision", "draftDevice", "present"];
+        var failures = await FuzzBodiesAsync(alice, typeof(BlueChat.Api.Controllers.ChatsController), "/api/v1/chats/", keys, name => name switch
+        {
+            "conversationId" => chat.ToString(),
+            "messageId" => message.ToString(),
+            _ => null,
+        });
+        failures.Should().BeEmpty();
+    }
+
+    /// <summary>The same for every POST and PUT of a team, called by its owner.</summary>
+    [Fact]
+    public async Task Random_json_bodies_on_team_routes_never_cause_a_server_error()
+    {
+        var (alice, _) = await ChatAsync();
+        var team = await StackFixture.DataAsync(await alice.PostAsJsonAsync("/api/v1/teams", new { name = "Fuzz", firstChannelName = "General" }));
+        var teamId = team.GetProperty("id").GetGuid();
+        var channelId = (await StackFixture.DataAsync(await alice.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels", new { name = "Target" }))).GetProperty("id").GetGuid();
+        var me = (await StackFixture.DataAsync(await alice.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        string[] keys = ["name", "description", "visibility", "firstChannelName", "memberIds", "userIds", "role",
+            "membersCanCreateUpdateChannels", "membersCanDeleteRestoreChannels", "q"];
+        var failures = await FuzzBodiesAsync(alice, typeof(BlueChat.Api.Controllers.TeamsController), "/api/v1/teams/", keys, name => name switch
+        {
+            "teamId" => teamId.ToString(),
+            "channelId" => channelId.ToString(),
+            "userId" => me.ToString(),
+            _ => null,
+        });
+        failures.Should().BeEmpty();
+    }
+
+    /// <summary>Sends 15 random JSON bodies to each POST and PUT route of <paramref name="controller"/>; route values come
+    /// from <paramref name="routeValue"/> (null: a random id). Returns every 5xx and lasting 429.</summary>
+    private static async Task<List<string>> FuzzBodiesAsync(HttpClient client, Type controller, string basePath, string[] keys, Func<string, string?> routeValue)
+    {
+        var routes = controller.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly)
             .SelectMany(method => method.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute), false)
                 .Cast<Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute>())
             .SelectMany(attribute => attribute.HttpMethods.Where(verb => verb is "POST" or "PUT").Select(verb => (verb, attribute.Template ?? "")))
             // Leaving would end the member's access for the rest of the run; it has no body to speak of.
             .Where(route => !route.Item2.EndsWith("/leave", StringComparison.Ordinal))
             .ToList();
-        routes.Should().HaveCountGreaterThan(15);
-        string[] keys = ["text", "html", "clientMessageId", "sequence", "emoji", "title", "name", "userIds", "history", "historyDays", "sendAt",
-            "importance", "until", "sectionId", "fileId", "conversationIds", "sectionIds", "forward", "attachmentIds", "replyToMessageId",
-            "revision", "device", "draftRevision", "draftDevice", "present"];
-        object?[] values = [null, true, -1, 0, long.MaxValue, 1e308, "", "x", new string('x', 70_000), "😀", "2026-13-45", Guid.Empty,
+        routes.Should().HaveCountGreaterThan(8);
+        object?[] values = [null, true, -1, 0, 1, 2, 3, long.MaxValue, 1e308, "", "x", new string('x', 70_000), "😀", "2026-13-45", Guid.Empty,
             Guid.NewGuid(), Array.Empty<object>(), new[] { new[] { 1 } }, new { nested = new { deep = "x" } }, new[] { Guid.NewGuid() }];
         var random = new Random(20261129);
         var failures = new List<string>();
         foreach (var (verb, template) in routes)
         {
-            var path = "/api/v1/chats/" + System.Text.RegularExpressions.Regex.Replace(template, @"\{(\w+)(:[^}]*)?\}", match => match.Groups[1].Value switch
-            {
-                "conversationId" => chat.ToString(),
-                "messageId" => message.ToString(),
-                _ => Guid.NewGuid().ToString(),
-            });
+            var path = basePath + System.Text.RegularExpressions.Regex.Replace(template, @"\{(\w+)(:[^}]*)?\}",
+                match => routeValue(match.Groups[1].Value) ?? Guid.NewGuid().ToString());
             for (var round = 0; round < 15; round++)
             {
                 var body = new Dictionary<string, object?>();
@@ -150,15 +179,16 @@ public sealed class InputFuzzTests(StackFixture stack)
                     body[keys[random.Next(keys.Length)]] = values[random.Next(values.Length)];
                 }
 
-                var response = await SendPacedAsync(alice, () => new HttpRequestMessage(new HttpMethod(verb), path) { Content = JsonContent.Create(body) });
+                var response = await SendPacedAsync(client, () => new HttpRequestMessage(new HttpMethod(verb), path) { Content = JsonContent.Create(body) });
                 if ((int)response.StatusCode >= 500 || (int)response.StatusCode == 429)
                 {
-                    failures.Add($"{(int)response.StatusCode} {verb} {template} {System.Text.Json.JsonSerializer.Serialize(body)[..Math.Min(200, System.Text.Json.JsonSerializer.Serialize(body).Length)]}");
+                    var json = System.Text.Json.JsonSerializer.Serialize(body);
+                    failures.Add($"{(int)response.StatusCode} {verb} {template} {json[..Math.Min(200, json.Length)]}");
                 }
             }
         }
 
-        failures.Should().BeEmpty();
+        return failures;
     }
 
     /// <summary>Pages of other sites are untrusted input: the preview parser never throws, keeps its length limits and

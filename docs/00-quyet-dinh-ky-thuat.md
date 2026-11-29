@@ -565,3 +565,23 @@ rồi sửa `src/BlueChat.Infrastructure/Identity/BlueId.cs` (tên claim, audien
 | Phase 1 — nghiệm thu "đăng nhập được" | Chờ BlueID |
 | Phase 2 — chat | Đang làm: chat với chính mình, 1-1, nhóm; thêm người có chia sẻ lịch sử, xoá người theo chính sách, rời chat, đổi tên, tin hệ thống (D2); đồng bộ theo sequence, gửi lặp idempotent, đã đọc, đang gõ. Sửa/xoá/khôi phục, cảm xúc, đồng bộ theo số thay đổi (D3). Ghim, ẩn, tắt thông báo, đánh dấu chưa đọc, lọc (D4). Trả lời trích dẫn, chuyển tiếp, ghim tin, lưu tin (D5); đã gửi/đã xem (D6); nháp, quan trọng, khẩn (D7); hẹn giờ gửi (D8); thân tin giàu định dạng và nhắc tên (D9); xem trước liên kết (D11); nghiệm thu mất/trùng/thứ tự (P2-52). Cửa sổ tin, đồng bộ client, tìm trong chat (D12); tìm người, chat mới, quản lý thành viên trên web (D13); mục tự tạo (D14). Tệp đính kèm qua tus + S3 tự viết (D15, D16); ảnh xem trước liên kết qua kho BlueChat (D11); khoá theo người cho ghim, mục, nháp; bảy vòng rà soát độc lập và fuzz (HTML, đầu vào thô, thân JSON, đồng thời; docs/08 BUG-008..055). Phép thử tích hợp 195/195 (cả solution 634/634), Vitest 174/174, Playwright 35 passed (Chromium + Firefox 1366×768, mobile 375×812), Lighthouse trợ năng 100 (2026-11-29). **Chờ chủ sản phẩm**: xác nhận D10 (BackgroundService thay Hangfire) và D15 (S3 tự viết hay AWSSDK.S3); nghiệm thu với BlueID thật; đối chiếu trên Teams desktop |
 
+## D18. Nhóm, thành viên và kênh chuẩn (Phase 3, lát 1, 2026-11-29)
+
+Chủ sản phẩm (2026-11-29) cho bắt đầu Phase 3 trước khi tích hợp BlueID; như Phase 2, phép thử dùng bộ phát thẻ thử nghiệm.
+
+- Bảng `team.teams`, `team.team_members`, `team.channels` (đặc tả mục 5). Rời nhóm hay bị xoá khỏi nhóm là xoá mềm dòng
+  thành viên; vào lại thì thêm dòng mới. Một người chỉ có một dòng thành viên sống mỗi nhóm (chỉ mục duy nhất).
+- Mọi thay đổi thành viên và kênh của một nhóm chạy lần lượt (khoá advisory theo nhóm), nên số chủ nhóm, giới hạn và tên
+  kênh luôn đúng. Tên kênh sống là duy nhất trong nhóm, không phân biệt hoa thường (chỉ mục biểu thức
+  `ux_channels_team_name`); thêm luật của Microsoft: tên của kênh đã xoá giữ trong 30 ngày.
+- Nhóm luôn có ít nhất một chủ nhóm: chủ nhóm cuối cùng không rời được, không tự hạ vai trò được (`team_last_owner`).
+  Microsoft không nói rõ trường hợp này trong trang đã đọc; đây là lựa chọn của BlueChat, cần đối chiếu trên Teams.
+- Thành viên thường không thêm người (Microsoft: chỉ chủ nhóm thêm; người khác "submit a request" — T-056, lát sau).
+- Nhóm toàn tổ chức chưa tạo được (`team_visibility_invalid`): cần danh bạ BlueID để tự thêm mọi người (Z1, B3).
+- Khách: vai trò `Guest` có trong mô hình nhưng chỉ đến từ tài khoản khách của BlueID (Z1, B4 và yêu cầu R1).
+- Quyền thành viên với kênh (`MembersCanCreateUpdateChannels`, `MembersCanDeleteRestoreChannels`) mặc định bật; chính sách
+  Teams `AllowCreateTeams` (mặc định bật) chặn tạo nhóm.
+- Độ dài tên nhóm 256 và tên kênh 50 ký tự là lựa chọn của BlueChat (Microsoft không ghi).
+- Sự kiện realtime `team.changed` (`teamId`) tới mọi thành viên và người vừa bị xoá/vừa rời; client tải lại nhóm.
+- Chưa có trong lát này: bài đăng trong kênh (lát 2, dùng `chat.conversations` kiểu `ChannelThread` qua `IMessageStore`),
+  kênh riêng tư/chia sẻ, mẫu nhóm, mã tham gia, yêu cầu tham gia, lưu trữ/xoá nhóm, nhãn, giao diện web.

@@ -1,0 +1,274 @@
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Common;
+using BlueChat.Infrastructure.Identity;
+using BlueChat.Infrastructure.Persistence;
+using FluentValidation;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueChat.Application.Features.Teams;
+
+/// <summary>Channel name rules from Microsoft Learn (learn.microsoft.com/en-us/microsoftteams/limits-specifications-teams,
+/// "Channel names", updated 2026-11-09, read 2026-11-29): no <c>~ # % &amp; * { } + / \ : &lt; &gt; ? | ' " ,</c>, no "..",
+/// no characters 0–1F or 80–9F, not the reserved words, not starting with "_" or ".", not ending with ".". The length
+/// limit is BlueChat's own (Microsoft does not state one).</summary>
+public static class ChannelNames
+{
+    private const string Forbidden = "~#%&*{}+/\\:<>?|'\",";
+
+    private static readonly HashSet<string> Reserved = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "forms", "CON", "CONIN$", "CONOUT$", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+        "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9", "desktop.ini",
+    };
+
+    public static bool IsValid(string? name)
+    {
+        if (name is null)
+        {
+            return false;
+        }
+
+        var trimmed = name.Trim();
+        return trimmed.Length is >= 1 and <= TeamLimits.MaxChannelName
+            && !trimmed.Any(c => Forbidden.Contains(c) || c <= '\u001F' || c is >= '\u0080' and <= '\u009F')
+            && !trimmed.Contains("..", StringComparison.Ordinal)
+            && !trimmed.StartsWith('_') && !trimmed.StartsWith('.') && !trimmed.EndsWith('.')
+            && !Reserved.Contains(trimmed)
+            && !trimmed.Contains("_vti_", StringComparison.OrdinalIgnoreCase)
+            && IsWellFormed(trimmed);
+    }
+
+    /// <summary>No unpaired UTF-16 surrogates (PostgreSQL text and JSON cannot carry them).</summary>
+    private static bool IsWellFormed(string value)
+    {
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (char.IsHighSurrogate(value[i]) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
+            {
+                i++;
+            }
+            else if (char.IsSurrogate(value[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}
+
+public sealed record DeletedChannelDto(Guid Id, string Name, DateTimeOffset DeletedAt, DateTimeOffset RestoreUntil);
+
+public sealed record CreateChannel(Guid TeamId, string Name, string? Description) : IRequest<ChannelDto>;
+
+public sealed record UpdateChannel(Guid TeamId, Guid ChannelId, string Name, string? Description) : IRequest<ChannelDto>;
+
+/// <summary>Deletes a channel. Microsoft: "Channels can be restored within 30 days, but no new channels can be created
+/// with the same name as the deleted channel within that 30-day window" (create-a-standard-or-private-channel, read
+/// 2026-11-29). The first channel cannot be deleted.</summary>
+public sealed record DeleteChannel(Guid TeamId, Guid ChannelId) : IRequest;
+
+public sealed record GetDeletedChannels(Guid TeamId) : IRequest<IReadOnlyList<DeletedChannelDto>>;
+
+public sealed record RestoreChannel(Guid TeamId, Guid ChannelId) : IRequest<ChannelDto>;
+
+public sealed class CreateChannelValidator : AbstractValidator<CreateChannel>
+{
+    public CreateChannelValidator()
+    {
+        RuleFor(request => request.TeamId).NotEmpty();
+        RuleFor(request => request.Name).Must(ChannelNames.IsValid).WithErrorCode("channel_name_invalid");
+        TeamValidation.Description(this, request => request.Description);
+    }
+}
+
+public sealed class UpdateChannelValidator : AbstractValidator<UpdateChannel>
+{
+    public UpdateChannelValidator()
+    {
+        RuleFor(request => request.TeamId).NotEmpty();
+        RuleFor(request => request.ChannelId).NotEmpty();
+        RuleFor(request => request.Name).Must(ChannelNames.IsValid).WithErrorCode("channel_name_invalid");
+        TeamValidation.Description(this, request => request.Description);
+    }
+}
+
+public sealed class DeleteChannelValidator : AbstractValidator<DeleteChannel>
+{
+    public DeleteChannelValidator()
+    {
+        RuleFor(request => request.TeamId).NotEmpty();
+        RuleFor(request => request.ChannelId).NotEmpty();
+    }
+}
+
+public sealed class GetDeletedChannelsValidator : AbstractValidator<GetDeletedChannels>
+{
+    public GetDeletedChannelsValidator() => RuleFor(request => request.TeamId).NotEmpty();
+}
+
+public sealed class RestoreChannelValidator : AbstractValidator<RestoreChannel>
+{
+    public RestoreChannelValidator()
+    {
+        RuleFor(request => request.TeamId).NotEmpty();
+        RuleFor(request => request.ChannelId).NotEmpty();
+    }
+}
+
+/// <summary>Who may change channels, and the name checks that need the database.</summary>
+internal static class ChannelRules
+{
+    public static async Task<Team> RequireAllowedAsync(TeamAccess access, Guid teamId, Func<TeamSettings, bool> membersAllowed, CancellationToken ct)
+    {
+        var (team, member) = await access.RequireMemberAsync(teamId, ct);
+        if (member.Role != TeamMemberRole.Owner && (member.Role == TeamMemberRole.Guest || !membersAllowed(TeamSettings.Parse(team.Settings))))
+        {
+            throw AppException.Forbidden("team_permission_denied");
+        }
+
+        if (team.ArchivedAt is not null)
+        {
+            throw AppException.BadRequest("team_archived");
+        }
+
+        return team;
+    }
+
+    /// <summary>Channels of the team including deleted ones, for the lifetime limit and the 30-day name hold.</summary>
+    public static IQueryable<Channel> AllEver(BlueChatDbContext db, ICurrentUser currentUser, Guid teamId) =>
+        db.Channels.IgnoreQueryFilters().Where(channel => channel.TenantId == currentUser.TenantId && channel.TeamId == teamId);
+
+    public static async Task RequireFreeNameAsync(BlueChatDbContext db, ICurrentUser currentUser, Guid teamId, string name, Guid? except,
+        DateTimeOffset now, CancellationToken ct)
+    {
+        var holdFrom = now - TeamLimits.ChannelRestoreWindow;
+        var lower = name.ToLowerInvariant();
+        var taken = await AllEver(db, currentUser, teamId).AnyAsync(channel => channel.Id != except && channel.Name.ToLower() == lower
+            && (channel.DeletedAt == null || channel.DeletedAt > holdFrom), ct);
+        if (taken)
+        {
+            throw AppException.Conflict("channel_name_taken");
+        }
+    }
+
+    public static ChannelDto ToDto(Channel channel) => new(channel.Id, channel.Name, channel.Description, channel.IsGeneral, channel.SortOrder);
+
+    /// <summary>The unique live-name index is the last word when two requests race past the checks.</summary>
+    public static async Task SaveAsync(BlueChatDbContext db, CancellationToken ct)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException exception) when (IdentityResolver.IsUniqueViolation(exception))
+        {
+            throw AppException.Conflict("channel_name_taken");
+        }
+    }
+}
+
+public sealed class CreateChannelHandler(BlueChatDbContext db, ICurrentUser currentUser, TeamAccess access, TimeProvider clock)
+    : IRequestHandler<CreateChannel, ChannelDto>
+{
+    public async Task<ChannelDto> Handle(CreateChannel request, CancellationToken ct)
+    {
+        await ChannelRules.RequireAllowedAsync(access, request.TeamId, settings => settings.MembersCanCreateUpdateChannels, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await access.LockAsync(request.TeamId, ct);
+        var name = request.Name.Trim();
+        await ChannelRules.RequireFreeNameAsync(db, currentUser, request.TeamId, name, null, clock.GetUtcNow(), ct);
+        var ever = await ChannelRules.AllEver(db, currentUser, request.TeamId).Select(channel => channel.SortOrder).ToListAsync(ct);
+        if (ever.Count >= TeamLimits.MaxChannelsEver)
+        {
+            throw AppException.BadRequest("team_channels_full");
+        }
+
+        var channel = new Channel { TeamId = request.TeamId, Name = name, Description = CreateTeamHandler.Clean(request.Description), SortOrder = ever.Max() + 1 };
+        db.Channels.Add(channel);
+        await ChannelRules.SaveAsync(db, ct);
+        await transaction.CommitAsync(ct);
+        await access.PublishAsync(request.TeamId, null, ct);
+        return ChannelRules.ToDto(channel);
+    }
+}
+
+public sealed class UpdateChannelHandler(BlueChatDbContext db, ICurrentUser currentUser, TeamAccess access, TimeProvider clock)
+    : IRequestHandler<UpdateChannel, ChannelDto>
+{
+    public async Task<ChannelDto> Handle(UpdateChannel request, CancellationToken ct)
+    {
+        await ChannelRules.RequireAllowedAsync(access, request.TeamId, settings => settings.MembersCanCreateUpdateChannels, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await access.LockAsync(request.TeamId, ct);
+        var channel = await db.Channels.FirstOrDefaultAsync(item => item.Id == request.ChannelId && item.TeamId == request.TeamId, ct)
+            ?? throw AppException.NotFound("channel_not_found");
+        var name = request.Name.Trim();
+        await ChannelRules.RequireFreeNameAsync(db, currentUser, request.TeamId, name, channel.Id, clock.GetUtcNow(), ct);
+        channel.Name = name;
+        channel.Description = CreateTeamHandler.Clean(request.Description);
+        await ChannelRules.SaveAsync(db, ct);
+        await transaction.CommitAsync(ct);
+        await access.PublishAsync(request.TeamId, null, ct);
+        return ChannelRules.ToDto(channel);
+    }
+}
+
+public sealed class DeleteChannelHandler(BlueChatDbContext db, TeamAccess access, TimeProvider clock) : IRequestHandler<DeleteChannel>
+{
+    public async Task Handle(DeleteChannel request, CancellationToken ct)
+    {
+        await ChannelRules.RequireAllowedAsync(access, request.TeamId, settings => settings.MembersCanDeleteRestoreChannels, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await access.LockAsync(request.TeamId, ct);
+        var channel = await db.Channels.FirstOrDefaultAsync(item => item.Id == request.ChannelId && item.TeamId == request.TeamId, ct)
+            ?? throw AppException.NotFound("channel_not_found");
+        if (channel.IsGeneral)
+        {
+            throw AppException.BadRequest("channel_general_fixed");
+        }
+
+        channel.DeletedAt = clock.GetUtcNow();
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        await access.PublishAsync(request.TeamId, null, ct);
+    }
+}
+
+public sealed class GetDeletedChannelsHandler(BlueChatDbContext db, ICurrentUser currentUser, TeamAccess access, TimeProvider clock)
+    : IRequestHandler<GetDeletedChannels, IReadOnlyList<DeletedChannelDto>>
+{
+    public async Task<IReadOnlyList<DeletedChannelDto>> Handle(GetDeletedChannels request, CancellationToken ct)
+    {
+        await access.RequireMemberAsync(request.TeamId, ct);
+        var holdFrom = clock.GetUtcNow() - TeamLimits.ChannelRestoreWindow;
+        return (await ChannelRules.AllEver(db, currentUser, request.TeamId).AsNoTracking()
+                .Where(channel => channel.DeletedAt != null && channel.DeletedAt > holdFrom)
+                .OrderByDescending(channel => channel.DeletedAt).ToListAsync(ct))
+            .Select(channel => new DeletedChannelDto(channel.Id, channel.Name, channel.DeletedAt!.Value, channel.DeletedAt.Value + TeamLimits.ChannelRestoreWindow))
+            .ToList();
+    }
+}
+
+public sealed class RestoreChannelHandler(BlueChatDbContext db, ICurrentUser currentUser, TeamAccess access, TimeProvider clock)
+    : IRequestHandler<RestoreChannel, ChannelDto>
+{
+    public async Task<ChannelDto> Handle(RestoreChannel request, CancellationToken ct)
+    {
+        await ChannelRules.RequireAllowedAsync(access, request.TeamId, settings => settings.MembersCanDeleteRestoreChannels, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await access.LockAsync(request.TeamId, ct);
+        var now = clock.GetUtcNow();
+        var holdFrom = now - TeamLimits.ChannelRestoreWindow;
+        var channel = await ChannelRules.AllEver(db, currentUser, request.TeamId)
+            .FirstOrDefaultAsync(item => item.Id == request.ChannelId && item.DeletedAt != null && item.DeletedAt > holdFrom, ct)
+            ?? throw AppException.NotFound("channel_not_found");
+        await ChannelRules.RequireFreeNameAsync(db, currentUser, request.TeamId, channel.Name, channel.Id, now, ct);
+        channel.DeletedAt = null;
+        await ChannelRules.SaveAsync(db, ct);
+        await transaction.CommitAsync(ct);
+        await access.PublishAsync(request.TeamId, null, ct);
+        return ChannelRules.ToDto(channel);
+    }
+}

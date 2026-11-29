@@ -42,6 +42,14 @@ public sealed record MessagingPolicySettings
     public int MaxChatFileMegabytes { get; init; } = 100;
 }
 
+/// <summary>Teams policy settings (spec §10.2). Microsoft: "Your org can restrict who can create teams"
+/// (support.microsoft.com/en-us/office/create-a-team-from-scratch-174adf5f-846b-4780-b765-de1a0a737e2b, read 2026-11-29),
+/// so the platform value lets everyone create teams and a policy can turn it off.</summary>
+public sealed record TeamsPolicySettings
+{
+    public bool AllowCreateTeams { get; init; } = true;
+}
+
 [JsonConverter(typeof(JsonStringEnumConverter<ReadReceiptsMode>))]
 public enum ReadReceiptsMode
 {
@@ -53,6 +61,8 @@ public enum ReadReceiptsMode
 public interface IPolicyResolver
 {
     Task<MessagingPolicySettings> MessagingAsync(Guid userId, CancellationToken ct = default);
+
+    Task<TeamsPolicySettings> TeamsAsync(Guid userId, CancellationToken ct = default);
 }
 
 /// <summary>Resolves the effective policy of a user: the directly assigned policy, else the tenant default, else the
@@ -63,6 +73,9 @@ public sealed class PolicyResolver(BlueChatDbContext db) : IPolicyResolver
 
     public async Task<MessagingPolicySettings> MessagingAsync(Guid userId, CancellationToken ct = default) =>
         Parse<MessagingPolicySettings>(await EffectiveSettingsAsync(PolicyType.Messaging, userId, ct));
+
+    public async Task<TeamsPolicySettings> TeamsAsync(Guid userId, CancellationToken ct = default) =>
+        Parse<TeamsPolicySettings>(await EffectiveSettingsAsync(PolicyType.Teams, userId, ct));
 
     private async Task<string?> EffectiveSettingsAsync(PolicyType type, Guid userId, CancellationToken ct)
     {
