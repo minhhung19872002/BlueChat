@@ -138,6 +138,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Type).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.Title).HasMaxLength(200);
             e.Property(x => x.AvatarKey).HasMaxLength(200);
+            e.Property(x => x.AnnouncementColor).HasMaxLength(20);
             e.Property(x => x.NextSequence).HasDefaultValue(1L);
             e.Property(x => x.NextChangeSequence).HasDefaultValue(1L);
             e.HasIndex(x => new { x.TenantId, x.DirectUserOneId, x.DirectUserTwoId }).IsUnique()

@@ -574,6 +574,18 @@
     "saveEdit": "Lưu",
     "delete": "Xoá",
     "restore": "Hoàn tác xoá",
-    "like": "Thích"
+    "like": "Thích",
+    "announcement": "Thông báo",
+    "bannerColor": "Màu nền tiêu đề",
+    "headline": "Dòng tiêu đề",
+    "color": {
+      "blue": "Xanh dương",
+      "teal": "Xanh mòng két",
+      "green": "Xanh lá",
+      "amber": "Hổ phách",
+      "red": "Đỏ",
+      "violet": "Tím",
+      "slate": "Xám đá"
+    }
   }
 }

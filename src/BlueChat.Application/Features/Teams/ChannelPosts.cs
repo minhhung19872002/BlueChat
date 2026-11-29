@@ -12,9 +12,18 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BlueChat.Application.Features.Teams;
 
-/// <summary>A post of a channel with its newest replies (docs/00 D19): message 1 of the post's conversation is the post.</summary>
+/// <summary>A post of a channel with its newest replies (docs/00 D19): message 1 of the post's conversation is the post.
+/// <c>AnnouncementColor</c> is set for an announcement (T-079), whose headline is <c>Subject</c>.</summary>
 public sealed record ChannelPostDto(Guid PostId, string? Subject, MessageDto Post, int ReplyCount, DateTimeOffset LastActivityAt,
-    IReadOnlyList<MessageDto> Replies);
+    IReadOnlyList<MessageDto> Replies, string? AnnouncementColor = null);
+
+/// <summary>Announcement banner colours. Microsoft: announcements are "only in channels"; "type a headline", then "Color
+/// scheme" or "Upload an image" (support.microsoft.com/en-us/teams/teams-channels/send-an-announcement-to-a-channel-in-microsoft-teams,
+/// read 2026-11-29). BlueChat's own palette names; uploaded images wait for channel files (T-083).</summary>
+public static class AnnouncementColors
+{
+    public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal) { "blue", "teal", "green", "amber", "red", "violet", "slate" };
+}
 
 public static class ChannelPostLimits
 {
@@ -31,8 +40,8 @@ public sealed record GetChannelPosts(Guid TeamId, Guid ChannelId, DateTimeOffset
 public sealed record GetChannelPost(Guid TeamId, Guid ChannelId, Guid PostId) : IRequest<ChannelPostDto>;
 
 /// <summary>Starts a post. Repeating the same <c>ClientMessageId</c> returns the post already made.</summary>
-public sealed record CreateChannelPost(Guid TeamId, Guid ChannelId, Guid ClientMessageId, string? Subject, string Text, string? Html)
-    : IRequest<ChannelPostDto>;
+public sealed record CreateChannelPost(Guid TeamId, Guid ChannelId, Guid ClientMessageId, string? Subject, string Text, string? Html,
+    string? AnnouncementColor = null) : IRequest<ChannelPostDto>;
 
 public sealed record ReplyToChannelPost(Guid TeamId, Guid ChannelId, Guid PostId, Guid ClientMessageId, string Text, string? Html)
     : IRequest<MessageDto>;
@@ -89,6 +98,10 @@ public sealed class CreateChannelPostValidator : AbstractValidator<CreateChannel
             .Must(subject => subject is null || (subject.Trim().Length <= ChannelPostLimits.MaxSubject && !subject.Any(char.IsControl)))
             .WithErrorCode("post_subject_invalid");
         ChannelPostValidation.Body(this, request => request.Text, request => request.Html);
+        // An announcement has a headline and one of the palette's colours.
+        RuleFor(request => request.AnnouncementColor).Must(color => color is null || AnnouncementColors.All.Contains(color)).WithErrorCode("announcement_invalid");
+        RuleFor(request => request.Subject).Must(subject => !string.IsNullOrWhiteSpace(subject)).When(request => request.AnnouncementColor is not null)
+            .WithErrorCode("announcement_invalid");
     }
 }
 
@@ -240,7 +253,8 @@ public sealed class ChannelPostAccess(BlueChatDbContext db, ICurrentUser current
             var root = roots.Single(message => message.ConversationId == post.Id);
             return new ChannelPostDto(post.Id, post.Title, SendMessageHandler.ToDto(views[root.Id]), counts.GetValueOrDefault(post.Id),
                 post.LastMessageAt ?? root.CreatedAt,
-                latest.Where(message => message.ConversationId == post.Id).Select(message => SendMessageHandler.ToDto(views[message.Id])).ToList());
+                latest.Where(message => message.ConversationId == post.Id).Select(message => SendMessageHandler.ToDto(views[message.Id])).ToList(),
+                post.AnnouncementColor);
         }).ToList();
     }
 }
@@ -294,7 +308,7 @@ public sealed class CreateChannelPostHandler(BlueChatDbContext db, ICurrentUser 
         var post = new Conversation
         {
             Type = ConversationType.ChannelThread, Title = string.IsNullOrWhiteSpace(request.Subject) ? null : request.Subject.Trim(),
-            TeamId = request.TeamId, ChannelId = request.ChannelId,
+            TeamId = request.TeamId, ChannelId = request.ChannelId, AnnouncementColor = request.AnnouncementColor,
         };
         db.Conversations.Add(post);
         db.ConversationMembers.Add(new ConversationMember { ConversationId = post.Id, UserId = currentUser.UserId, Role = ConversationMemberRole.Owner, JoinedAt = clock.GetUtcNow() });

@@ -101,9 +101,10 @@ export function TeamsPreview() {
   const channelPosts = selected ? posts[selected.channelId] ?? [] : [];
   const content = selected ? <ChannelPosts posts={channelPosts} loading={false} nameOf={(id) => names[id] ?? id} formatTime={() => "Vừa xong"} canPost={!find(selected.teamId)?.archived}
     newestFirst={newestFirst} onOrderChange={setNewestFirst} onShowAllReplies={() => undefined}
-    onPost={async (subject, text) => {
+    onPost={async (subject, text, announcementColor) => {
       const id = crypto.randomUUID();
-      setPosts((current) => ({ ...current, [selected.channelId]: [{ postId: id, subject, post: sample(id, "me", text), replyCount: 0, replies: [] }, ...(current[selected.channelId] ?? [])] }));
+      setPosts((current) => ({ ...current, [selected.channelId]: [{ postId: id, subject, post: sample(id, "me", text), replyCount: 0, replies: [], announcementColor },
+        ...(current[selected.channelId] ?? [])] }));
     }}
     currentUserId="me"
     onEdit={async (postId, messageId, text) => change(postId, messageId, (message) => ({ ...message, bodyText: text, editedAt: new Date().toISOString() }))}

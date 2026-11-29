@@ -329,6 +329,8 @@ export interface ChannelPost {
   replyCount: number;
   lastActivityAt: string;
   replies: ChatMessage[];
+  /** Set for an announcement, whose headline is the subject. */
+  announcementColor?: string | null;
 }
 
 /** A member's request to add someone to a team, waiting for an owner. */

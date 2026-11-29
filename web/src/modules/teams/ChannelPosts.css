@@ -27,3 +27,12 @@
 .bc-post-tools button:hover { background: var(--bc-surfaceRaised); color: var(--bc-text); }
 .bc-post-tools button[aria-pressed="true"] { border-color: var(--bc-primary); color: var(--bc-text); }
 .bc-post-tools button:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 1px; }
+.bc-banner-blue { --bc-banner: #1f4e8c; } .bc-banner-teal { --bc-banner: #0f6464; } .bc-banner-green { --bc-banner: #2b6330; }
+.bc-banner-amber { --bc-banner: #7d5200; } .bc-banner-red { --bc-banner: #9c2328; } .bc-banner-violet { --bc-banner: #563889; } .bc-banner-slate { --bc-banner: #3b4656; }
+.bc-post h3.bc-post-banner { display: grid; gap: 0.2rem; margin: -0.9rem -1rem 0.4rem; padding: 1.4rem 1rem 1.1rem; border-radius: 0.8rem 0.8rem 0 0; background: var(--bc-banner); color: #fff; font-size: 1.3rem; }
+.bc-post-banner small { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.9; }
+.bc-post-headline-input { background: var(--bc-banner) !important; color: #fff !important; font-size: 1.1rem; }
+.bc-post-headline-input::placeholder { color: rgb(255 255 255 / 80%); }
+.bc-post-colors { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0; padding: 0.4rem 0.6rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; }
+.bc-post-swatch { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.55rem; border-radius: 999px; background: var(--bc-banner); color: #fff; font-size: 0.8rem; cursor: pointer; }
+.bc-post-swatch:has(input:focus-visible) { outline: 3px solid var(--bc-focus); outline-offset: 2px; }

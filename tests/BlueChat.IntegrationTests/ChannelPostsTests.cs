@@ -166,6 +166,23 @@ public sealed class ChannelPostsTests(StackFixture stack)
             new { clientMessageId = Guid.CreateVersion7(), text = "đã đóng" }), HttpStatusCode.Forbidden, "channel_replies_moderated");
     }
 
+    [Fact]
+    public async Task An_announcement_has_a_headline_and_a_banner_colour()
+    {
+        var (ann, ben, _, team, channel) = await TeamAsync();
+        var made = await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"{Base(team, channel)}/posts",
+            new { clientMessageId = Guid.CreateVersion7(), subject = "Nghỉ lễ", text = "Văn phòng nghỉ từ 1/1.", announcementColor = "teal" }));
+        made.GetProperty("announcementColor").GetString().Should().Be("teal");
+        var seen = (await StackFixture.DataAsync(await ben.Client.GetAsync($"{Base(team, channel)}/posts"))).EnumerateArray().Single();
+        seen.GetProperty("subject").GetString().Should().Be("Nghỉ lễ");
+        seen.GetProperty("announcementColor").GetString().Should().Be("teal");
+
+        await Expect(await ann.Client.PostAsJsonAsync($"{Base(team, channel)}/posts",
+            new { clientMessageId = Guid.CreateVersion7(), text = "thiếu tiêu đề", announcementColor = "teal" }), HttpStatusCode.BadRequest, null);
+        await Expect(await ann.Client.PostAsJsonAsync($"{Base(team, channel)}/posts",
+            new { clientMessageId = Guid.CreateVersion7(), subject = "Màu lạ", text = "x", announcementColor = "url(javascript:alert(1))" }), HttpStatusCode.BadRequest, null);
+    }
+
     private sealed record Person(HttpClient Client, Guid Id);
 
     private static string Base(Guid team, Guid channel) => $"/api/v1/teams/{team}/channels/{channel}";

@@ -134,6 +134,21 @@ test("a private channel is created and shows its lock", async ({ page }, testInf
   await expect(page.getByRole("button", { name: "Người trong kênh Ban điều hành" })).toBeVisible();
 });
 
+test("an announcement is posted with a headline on a coloured banner", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "the list and detail flow on phones is covered by the first test");
+  await page.goto("/preview.html");
+  await page.getByRole("link", { name: "Nhóm" }).click();
+  await page.getByRole("button", { name: "Chung" }).first().click();
+  await page.getByRole("button", { name: "Bắt đầu bài đăng" }).click();
+  await page.getByRole("checkbox", { name: "Thông báo" }).check();
+  await page.getByRole("radio", { name: "Xanh mòng két" }).check();
+  await page.getByRole("textbox", { name: "Dòng tiêu đề" }).fill("Nghỉ Tết");
+  await page.getByRole("textbox", { name: "Viết nội dung bài" }).fill("Văn phòng nghỉ từ 28 tháng Chạp.");
+  await page.getByRole("button", { name: "Đăng", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Thông báo Nghỉ Tết" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("announcement.png") });
+});
+
 test("a public team is found and joined", async ({ page }) => {
   await page.goto("/preview.html");
   await page.getByRole("link", { name: "Nhóm" }).click();

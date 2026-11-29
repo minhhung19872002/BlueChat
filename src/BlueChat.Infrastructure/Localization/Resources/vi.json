@@ -103,5 +103,6 @@
   "error.channel_last_owner": "Hãy đặt người khác làm chủ kênh riêng tư trước.",
   "error.channel_posts_moderated": "Chỉ người điều tiết được bắt đầu bài trong kênh này.",
   "error.channel_replies_moderated": "Chỉ người điều tiết được trả lời trong kênh này.",
-  "error.channel_moderation_unavailable": "Điều tiết chỉ dùng cho kênh chuẩn, trừ kênh đầu tiên."
+  "error.channel_moderation_unavailable": "Điều tiết chỉ dùng cho kênh chuẩn, trừ kênh đầu tiên.",
+  "error.announcement_invalid": "Thông báo cần dòng tiêu đề và một trong các màu có sẵn."
 }

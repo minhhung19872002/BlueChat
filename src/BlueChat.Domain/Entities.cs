@@ -161,6 +161,9 @@ public sealed class Conversation : Entity
     /// <summary>Channel of a channel post; null for all other types. Message 1 of the post is the post itself, the rest
     /// are replies (docs/00 D19).</summary>
     public Guid? ChannelId { get; set; }
+
+    /// <summary>A channel announcement's banner colour (T-079); null for an ordinary post. The headline is <see cref="Title"/>.</summary>
+    public string? AnnouncementColor { get; set; }
 }
 
 /// <summary>chat.conversation_members. A member that left remains for history and audit but cannot read or send.</summary>

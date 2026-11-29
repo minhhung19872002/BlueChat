@@ -12,7 +12,12 @@ export interface ChannelPostView {
   post: ChatMessage;
   replyCount: number;
   replies: ChatMessage[];
+  /** An announcement's banner colour; its headline is the subject. */
+  announcementColor?: string | null;
 }
+
+/** Announcement banner colours, matching the server's palette. */
+export const ANNOUNCEMENT_COLORS = ["blue", "teal", "green", "amber", "red", "violet", "slate"] as const;
 
 interface ChannelPostsProps {
   posts: ChannelPostView[];
@@ -23,7 +28,7 @@ interface ChannelPostsProps {
   canPost: boolean;
   /** Whether the user may reply (moderation can close replies); defaults to `canPost`. */
   canReply?: boolean;
-  onPost: (subject: string | null, text: string) => Promise<void>;
+  onPost: (subject: string | null, text: string, announcementColor: string | null) => Promise<void>;
   onReply: (postId: string, text: string) => Promise<void>;
   /** Loads every reply of a post; the post's view then lists them all. */
   onShowAllReplies: (postId: string) => void;
@@ -113,19 +118,26 @@ export function ChannelPosts({ posts, loading, nameOf, formatTime, canPost, canR
   const [composing, setComposing] = useState(false);
   const [subject, setSubject] = useState("");
   const [text, setText] = useState("");
-  const { error, busy, send } = useSend((value) => onPost(subject.trim() || null, value));
+  const [announcement, setAnnouncement] = useState<string | null>(null);
+  const { error, busy, send } = useSend((value) => onPost(subject.trim() || null, value, announcement));
   const ordered = newestFirst ? posts : [...posts].reverse();
   const composer = canPost && (composing
     ? <form className="bc-post-new" aria-label={t("posts.new")} onSubmit={(event) => {
       event.preventDefault();
-      void send(text.trim()).then((sent) => { if (sent) { setSubject(""); setText(""); setComposing(false); } });
+      void send(text.trim()).then((sent) => { if (sent) { setSubject(""); setText(""); setAnnouncement(null); setComposing(false); } });
     }}>
-      <input aria-label={t("posts.subject")} placeholder={t("posts.subject")} value={subject} maxLength={200} onChange={(event) => setSubject(event.target.value)} />
+      <label className="bc-team-toggle"><input type="checkbox" checked={announcement !== null} onChange={(event) => setAnnouncement(event.target.checked ? "blue" : null)} />{t("posts.announcement")}</label>
+      {announcement !== null && <fieldset className="bc-post-colors"><legend>{t("posts.bannerColor")}</legend>
+        {ANNOUNCEMENT_COLORS.map((color) => <label key={color} className={`bc-post-swatch bc-banner-${color}`}>
+          <input type="radio" name="bc-announcement-color" checked={announcement === color} onChange={() => setAnnouncement(color)} /><span>{t(`posts.color.${color}`)}</span></label>)}
+      </fieldset>}
+      <input aria-label={t(announcement ? "posts.headline" : "posts.subject")} placeholder={t(announcement ? "posts.headline" : "posts.subject")} value={subject} maxLength={200}
+        className={announcement ? `bc-post-headline-input bc-banner-${announcement}` : undefined} onChange={(event) => setSubject(event.target.value)} />
       <textarea aria-label={t("posts.message")} placeholder={t("posts.message")} value={text} onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) event.currentTarget.form?.requestSubmit(); }} />
       <div className="bc-post-new-actions">
         <button type="button" className="bc-chat-action" onClick={() => setComposing(false)}>{t("posts.cancel")}</button>
-        <button type="submit" className="bc-people-primary" disabled={busy || !text.trim()}>{t("posts.publish")}</button>
+        <button type="submit" className="bc-people-primary" disabled={busy || !text.trim() || (announcement !== null && !subject.trim())}>{t("posts.publish")}</button>
       </div>
       {error && <p className="bc-composer-error" role="alert">{error}</p>}
     </form>
@@ -140,7 +152,8 @@ export function ChannelPosts({ posts, loading, nameOf, formatTime, canPost, canR
     {loading ? <p className="bc-teams-status">{t("app.loading")}</p> : posts.length === 0 ? <div className="bc-teams-empty"><h3>{t("posts.emptyTitle")}</h3><p>{t("posts.emptyBody")}</p></div>
       : <ol className="bc-post-list">{ordered.map((item) => <li key={item.postId}>
         <article className="bc-post" aria-label={item.subject ?? t("posts.untitled", { name: nameOf(item.post.senderId) })}>
-          {item.subject && <h3>{item.subject}</h3>}
+          {item.announcementColor ? <h3 className={`bc-post-banner bc-banner-${item.announcementColor}`}><small>{t("posts.announcement")}</small>{item.subject}</h3>
+            : item.subject && <h3>{item.subject}</h3>}
           <MessageBlock postId={item.postId} message={item.post} actions={actions} />
           {item.replyCount > item.replies.filter((reply) => !reply.isDeleted).length && <button type="button" className="bc-post-reply-link" onClick={() => onShowAllReplies(item.postId)}>
             {t("posts.showReplies", { count: item.replyCount })}</button>}

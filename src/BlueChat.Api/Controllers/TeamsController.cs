@@ -187,7 +187,8 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
 
     [HttpPost("{teamId:guid}/channels/{channelId:guid}/posts")]
     public async Task<ApiResponse<ChannelPostDto>> CreatePost(Guid teamId, Guid channelId, ChannelPostRequest request, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new CreateChannelPost(teamId, channelId, request.ClientMessageId, request.Subject, request.Text ?? "", request.Html), ct));
+        ApiResponse.Ok(await mediator.Send(new CreateChannelPost(teamId, channelId, request.ClientMessageId, request.Subject, request.Text ?? "", request.Html,
+            request.AnnouncementColor), ct));
 
     [HttpGet("{teamId:guid}/channels/{channelId:guid}/posts/{postId:guid}")]
     public async Task<ApiResponse<ChannelPostDto>> Post(Guid teamId, Guid channelId, Guid postId, CancellationToken ct) =>
@@ -245,7 +246,7 @@ public sealed record OrderRequest(IReadOnlyList<Guid>? Ids);
 
 public sealed record ChannelPreferenceRequest(bool? Hidden, bool? Pinned);
 
-public sealed record ChannelPostRequest(Guid ClientMessageId, string? Subject, string? Text, string? Html);
+public sealed record ChannelPostRequest(Guid ClientMessageId, string? Subject, string? Text, string? Html, string? AnnouncementColor = null);
 
 public sealed record ChannelReplyRequest(Guid ClientMessageId, string? Text, string? Html);
 

@@ -46,7 +46,7 @@ describe("channel posts", () => {
     fireEvent.click(screen.getByRole("button", { name: "posts.start" }));
     fireEvent.change(screen.getByRole("textbox", { name: "posts.message" }), { target: { value: "  Hello team  " } });
     fireEvent.click(screen.getByRole("button", { name: "posts.publish" }));
-    await waitFor(() => expect(onPost).toHaveBeenCalledWith(null, "Hello team"));
+    await waitFor(() => expect(onPost).toHaveBeenCalledWith(null, "Hello team", null));
     expect(screen.queryByRole("textbox", { name: "posts.message" })).toBeNull();
 
     const second = screen.getByRole("article", { name: "posts.untitled" });
@@ -85,6 +85,22 @@ describe("channel posts", () => {
     expect(like.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(like);
     expect(onReact).toHaveBeenCalledWith("p2", "m2", "👍", false);
+  });
+
+  it("posts an announcement with a headline and colour, and shows its banner", async () => {
+    const onPost = vi.fn().mockResolvedValue(undefined);
+    const announced = { ...posts[1]!, subject: "Holiday", announcementColor: "teal" };
+    render(<ChannelPosts {...base} posts={[announced]} newestFirst onPost={onPost} onReply={vi.fn()} />);
+    expect(screen.getByRole("heading", { name: /Holiday/ }).className).toContain("bc-banner-teal");
+    fireEvent.click(screen.getByRole("button", { name: "posts.start" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "posts.announcement" }));
+    fireEvent.click(screen.getByRole("radio", { name: "posts.color.red" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "posts.message" }), { target: { value: "Office closed" } });
+    const publish = screen.getByRole("button", { name: "posts.publish" });
+    expect((publish as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByRole("textbox", { name: "posts.headline" }), { target: { value: "Closed" } });
+    fireEvent.click(publish);
+    await waitFor(() => expect(onPost).toHaveBeenCalledWith("Closed", "Office closed", "red"));
   });
 
   it("hides replying when moderation closes replies while posting stays", () => {

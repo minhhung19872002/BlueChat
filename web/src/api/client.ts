@@ -149,8 +149,8 @@ export const api = {
   restoreChannel: (teamId: string, channelId: string) => request<TeamChannel>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/restore`),
   channelPosts: (teamId: string, channelId: string) => request<ChannelPost[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/posts?limit=50`),
   channelPost: (teamId: string, channelId: string, postId: string) => request<ChannelPost>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}`),
-  createPost: (teamId: string, channelId: string, clientMessageId: string, subject: string | null, text: string) =>
-    request<ChannelPost>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts`, { clientMessageId, subject, text }),
+  createPost: (teamId: string, channelId: string, clientMessageId: string, subject: string | null, text: string, announcementColor: string | null = null) =>
+    request<ChannelPost>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts`, { clientMessageId, subject, text, announcementColor }),
   editPostMessage: (teamId: string, channelId: string, postId: string, messageId: string, text: string) =>
     request<ChatMessage>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/messages/${messageId}`, { text }),
   setPostMessageDeleted: (teamId: string, channelId: string, postId: string, messageId: string, deleted: boolean) => deleted

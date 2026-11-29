@@ -571,6 +571,11 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("AnnouncementColor")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("announcement_color");
+
                     b.Property<string>("AvatarKey")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")

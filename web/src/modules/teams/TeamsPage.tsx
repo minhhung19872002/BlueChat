@@ -219,8 +219,8 @@ export default function TeamsPage() {
     canReply={!selectedTeam.archived && (!moderation.data?.enabled || moderation.data.youModerate || moderation.data.membersCanReply)}
     newestFirst={newestFirst} onOrderChange={(value) => { setNewestFirst(value); localStorage.setItem("bc.posts.newestFirst", String(value)); }}
     onShowAllReplies={(postId) => void loadFull(postId)}
-    onPost={async (subject, text) => {
-      await api.createPost(selected.teamId, selected.channelId, crypto.randomUUID(), subject, text);
+    onPost={async (subject, text, announcementColor) => {
+      await api.createPost(selected.teamId, selected.channelId, crypto.randomUUID(), subject, text, announcementColor);
       await queryClient.invalidateQueries({ queryKey: postsKey });
     }}
     currentUserId={currentUserId}

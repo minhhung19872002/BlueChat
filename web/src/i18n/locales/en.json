@@ -574,6 +574,18 @@
     "saveEdit": "Save",
     "delete": "Delete",
     "restore": "Undo delete",
-    "like": "Like"
+    "like": "Like",
+    "announcement": "Announcement",
+    "bannerColor": "Banner colour",
+    "headline": "Headline",
+    "color": {
+      "blue": "Blue",
+      "teal": "Teal",
+      "green": "Green",
+      "amber": "Amber",
+      "red": "Red",
+      "violet": "Violet",
+      "slate": "Slate"
+    }
   }
 }
