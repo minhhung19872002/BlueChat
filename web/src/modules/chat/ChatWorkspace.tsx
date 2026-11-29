@@ -1,5 +1,5 @@
 import { ArrowLeftOutlined, CloseOutlined, EditOutlined, FolderOutlined, MessageOutlined, TeamOutlined, MutedOutlined, MoreOutlined, PushpinOutlined, SearchOutlined } from "@ant-design/icons";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { type DragEvent, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ChatComposer, type ComposedMessage } from "./ChatComposer";
 import { ChatMessageItem, type MessageActions } from "./ChatMessageItem";
@@ -177,8 +177,18 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   const act = (id: string, action: ListAction) => { setMenuFor(null); void onListAction?.(id, action); };
   // Dragging a pinned chat onto another puts it in that place.
   const [dragging, setDragging] = useState<string | null>(null);
+  // A chat that is not pinned can be dropped on a section to move it there, or on the plain list to take it out.
+  const draggingChat = dragging !== null && !pinnedIds.includes(dragging) && onSectionAction ? dragging : null;
+  const dropTarget = (sectionId: string | null) => draggingChat ? {
+    onDragOver: (event: DragEvent) => event.preventDefault(),
+    onDrop: (event: DragEvent) => {
+      event.preventDefault();
+      setDragging(null);
+      if ((sectionOf.get(draggingChat) ?? null) !== sectionId) sectionAct({ type: "assign", conversationId: draggingChat, sectionId });
+    },
+  } : {};
   const dropOn = (target: string) => {
-    if (!dragging || dragging === target || !onReorderPinned) return;
+    if (!dragging || dragging === target || !onReorderPinned || !pinnedIds.includes(dragging)) return;
     const ids = pinnedIds.filter((id) => id !== dragging);
     ids.splice(ids.indexOf(target) + (pinnedIds.indexOf(dragging) < pinnedIds.indexOf(target) ? 1 : 0), 0, dragging);
     setDragging(null);
@@ -186,9 +196,9 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   };
   const item = (conversation: ConversationSummary) => (
     <div className={`bc-chat-conversation-row${dragging === conversation.id ? " is-dragging" : ""}`} key={conversation.id}
-      draggable={Boolean(conversation.pinned && onReorderPinned)}
-      onDragStart={conversation.pinned && onReorderPinned ? (event) => { event.dataTransfer.effectAllowed = "move"; setDragging(conversation.id); } : undefined}
-      onDragOver={conversation.pinned && dragging ? (event) => event.preventDefault() : undefined}
+      draggable={Boolean(conversation.pinned ? onReorderPinned : onSectionAction)}
+      onDragStart={(conversation.pinned ? onReorderPinned : onSectionAction) ? (event) => { event.dataTransfer.effectAllowed = "move"; setDragging(conversation.id); } : undefined}
+      onDragOver={conversation.pinned && dragging && pinnedIds.includes(dragging) ? (event) => event.preventDefault() : undefined}
       onDrop={conversation.pinned && dragging ? (event) => { event.preventDefault(); dropOn(conversation.id); } : undefined}
       onDragEnd={() => setDragging(null)}>
       <button type="button" className={`bc-chat-conversation ${selectedId === conversation.id ? "is-selected" : ""} ${conversation.unread ? "is-unread" : ""}`} onClick={() => { onSelect?.(conversation.id); setMobileThread(true); }} aria-current={selectedId === conversation.id ? "true" : undefined}>
@@ -289,7 +299,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
             {pinned.length > 0 && <><div className="bc-chat-section-label">{t("chat.pinned")}</div>{pinned.map(item)}</>}
             {sections.map((section, index) => {
               const chats = section.conversationIds.map((id) => byId.get(id)).filter((chat): chat is ConversationSummary => Boolean(chat) && !chat!.pinned);
-              return <div key={section.id} className="bc-chat-custom-section" role="group" aria-label={section.name}>
+              return <div key={section.id} className="bc-chat-custom-section" role="group" aria-label={section.name} {...dropTarget(section.id)}>
                 <div className="bc-chat-section-label bc-chat-section-head"><span>{section.name}</span>
                   {onSectionAction && <button type="button" className="bc-chat-more" aria-label={t("chat.sections.options", { name: section.name })} aria-haspopup="menu" aria-expanded={sectionMenu === section.id}
                     onClick={() => setSectionMenu((open) => open === section.id ? null : section.id)}><MoreOutlined aria-hidden="true" /></button>}
@@ -304,7 +314,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
               </div>;
             })}
             {onSectionAction && <button type="button" className="bc-chat-jump" onClick={() => sectionAct({ type: "create" })}>{t("chat.sections.new")}</button>}
-            {others.length > 0 && <><div className="bc-chat-section-label">{t("chat.conversations")}</div>{others.map(item)}</>}
+            {(others.length > 0 || draggingChat) && <div className="bc-chat-plain-list" {...dropTarget(null)}><div className="bc-chat-section-label">{t("chat.conversations")}</div>{others.map(item)}</div>}
           </>}
         </>}
       </aside>

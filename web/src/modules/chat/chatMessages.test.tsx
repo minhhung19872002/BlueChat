@@ -220,4 +220,21 @@ describe("chat messages", () => {
     fireEvent.drop(rows[0]!, { dataTransfer });
     expect(onReorderPinned).toHaveBeenLastCalledWith(["c", "a", "b"]);
   });
+
+  it("moves a chat into a section by dropping it there, and out again", () => {
+    const onSectionAction = vi.fn();
+    const conversations = [{ id: "a", title: "A" }, { id: "b", title: "B" }];
+    const { container, rerender } = render(<ChatWorkspace conversations={conversations} selectedId={null} messages={[]}
+      sections={[{ id: "s", name: "Work", conversationIds: [] }]} onSectionAction={onSectionAction} />);
+    const dataTransfer = { effectAllowed: "", setData: vi.fn() };
+    fireEvent.dragStart(container.querySelectorAll(".bc-chat-conversation-row")[0]!, { dataTransfer });
+    fireEvent.drop(screen.getByRole("group", { name: "Work" }), { dataTransfer });
+    expect(onSectionAction).toHaveBeenCalledWith({ type: "assign", conversationId: "a", sectionId: "s" });
+
+    rerender(<ChatWorkspace conversations={conversations} selectedId={null} messages={[]}
+      sections={[{ id: "s", name: "Work", conversationIds: ["a"] }]} onSectionAction={onSectionAction} />);
+    fireEvent.dragStart(container.querySelector(".bc-chat-custom-section .bc-chat-conversation-row")!, { dataTransfer });
+    fireEvent.drop(container.querySelector(".bc-chat-plain-list")!, { dataTransfer });
+    expect(onSectionAction).toHaveBeenLastCalledWith({ type: "assign", conversationId: "a", sectionId: null });
+  });
 });
