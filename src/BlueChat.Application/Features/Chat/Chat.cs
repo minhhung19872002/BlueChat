@@ -40,7 +40,9 @@ public sealed record MessageDto(
     IReadOnlyList<ReactionSummary> Reactions,
     DateTimeOffset SentAt,
     DateTimeOffset? EditedAt,
-    bool IsDeleted);
+    bool IsDeleted,
+    QuotedMessage? ReplyTo,
+    IReadOnlyList<ForwardedMessage>? Forwarded);
 
 /// <summary><c>ChangeCursor</c> is read before the page, so asking for changes after it never misses an edit made while
 /// the page was read.</summary>
@@ -58,7 +60,13 @@ public sealed record CreateGroupConversation(string Title, IReadOnlyList<Guid> P
 
 public sealed record GetMessages(Guid ConversationId, long AfterSequence = 0, int Limit = 50) : IRequest<MessagePageDto>;
 
-public sealed record SendMessage(Guid ConversationId, Guid ClientMessageId, string Text, MessageImportance Importance) : IRequest<MessageDto>;
+public sealed record SendMessage(
+    Guid ConversationId,
+    Guid ClientMessageId,
+    string Text,
+    MessageImportance Importance,
+    Guid? ReplyToMessageId = null,
+    IReadOnlyList<ForwardSource>? Forward = null) : IRequest<MessageDto>;
 
 public sealed record MarkConversationRead(Guid ConversationId, long Sequence) : IRequest<long>;
 
@@ -97,10 +105,19 @@ public sealed class SendMessageValidator : AbstractValidator<SendMessage>
     {
         RuleFor(request => request.ConversationId).NotEmpty();
         RuleFor(request => request.ClientMessageId).NotEmpty();
-        RuleFor(request => request.Text).NotEmpty().MaximumLength(20_000)
+        RuleFor(request => request.Text).NotNull().MaximumLength(20_000)
             .Must(text => !text.Contains('\0')).WithErrorCode("message_invalid");
-        RuleFor(request => request.Text).Must(text => !string.IsNullOrWhiteSpace(text)).WithErrorCode("message_invalid");
+        // A forward may go without a note; any other message needs text.
+        RuleFor(request => request.Text).Must(text => !string.IsNullOrWhiteSpace(text)).When(request => request.Forward is not { Count: > 0 })
+            .WithErrorCode("message_invalid");
         RuleFor(request => request.Importance).IsInEnum().WithErrorCode("message_invalid");
+        RuleFor(request => request.Forward).Must(sources => sources!.Count <= MessageLimits.MaxForwardedMessages
+                && sources.All(source => source.ConversationId != Guid.Empty && source.MessageId != Guid.Empty))
+            .When(request => request.Forward is not null).WithErrorCode("forward_source_invalid");
+        RuleFor(request => request.ReplyToMessageId).Must(id => id != Guid.Empty).When(request => request.ReplyToMessageId is not null)
+            .WithErrorCode("reply_target_invalid");
+        RuleFor(request => request.ReplyToMessageId).Null().When(request => request.Forward is { Count: > 0 })
+            .WithErrorCode("reply_target_invalid");
     }
 }
 
@@ -346,13 +363,14 @@ public sealed class SendMessageHandler(IMessageStore store) : IRequestHandler<Se
     public async Task<MessageDto> Handle(SendMessage request, CancellationToken ct)
     {
         var stored = await store.StoreAsync(new StoreMessageRequest(request.ConversationId, request.ClientMessageId, request.Text,
-            request.Importance), ct);
+            request.Importance, request.ReplyToMessageId, request.Forward), ct);
         return ToDto(stored);
     }
 
     internal static MessageDto ToDto(StoredMessage stored) => new(stored.Id, stored.ConversationId, stored.Sequence,
         stored.ChangeSequence, stored.SenderId, stored.ClientMessageId, stored.Kind, stored.BodyHtml, stored.BodyText,
-        stored.Importance, stored.Event, stored.Reactions, stored.SentAt, stored.EditedAt, stored.IsDeleted);
+        stored.Importance, stored.Event, stored.Reactions, stored.SentAt, stored.EditedAt, stored.IsDeleted, stored.ReplyTo,
+        stored.Forwarded);
 }
 
 public sealed class MarkConversationReadHandler(BlueChatDbContext db, ICurrentUser currentUser)

@@ -50,9 +50,33 @@ public static class MessageLimits
     /// (support.microsoft.com/en-us/office/like-or-react-to-messages-834681bf-ad45-4c12-a384-82db7208d5c8, read 2026-11-29),
     /// counted per person.</summary>
     public const int MaxReactionsPerPersonAndMessage = 20;
+
+    /// <summary>Microsoft: "You can forward up to five messages at a time"
+    /// (support.microsoft.com/en-us/teams/chat/forward-messages-in-microsoft-teams, read 2026-11-29).</summary>
+    public const int MaxForwardedMessages = 5;
+
+    /// <summary>Characters of the replied-to message shown in a quote.</summary>
+    public const int QuotePreviewLength = 200;
 }
 
-public sealed record StoreMessageRequest(Guid ConversationId, Guid ClientMessageId, string BodyText, MessageImportance Importance);
+/// <summary>A new message. <c>ReplyToMessageId</c> quotes a message of the same conversation; <c>Forward</c> copies up
+/// to five messages the sender can read, kept in their original order, below the body (which may then be empty).</summary>
+public sealed record StoreMessageRequest(
+    Guid ConversationId,
+    Guid ClientMessageId,
+    string BodyText,
+    MessageImportance Importance,
+    Guid? ReplyToMessageId = null,
+    IReadOnlyList<ForwardSource>? Forward = null);
+
+public sealed record ForwardSource(Guid ConversationId, Guid MessageId);
+
+/// <summary>A forwarded copy: who wrote it and when, with the body as it was when forwarded.</summary>
+public sealed record ForwardedMessage(Guid ConversationId, Guid MessageId, Guid SenderId, DateTimeOffset SentAt, string BodyHtml,
+    string BodyText);
+
+/// <summary>The message a reply answers, as it is now: edits show, a deleted original shows as deleted.</summary>
+public sealed record QuotedMessage(Guid Id, long Sequence, Guid SenderId, string Preview, bool IsDeleted);
 
 public sealed record ReactionSummary(string Emoji, IReadOnlyList<Guid> UserIds);
 
@@ -72,7 +96,9 @@ public sealed record StoredMessage(
     IReadOnlyList<ReactionSummary> Reactions,
     DateTimeOffset SentAt,
     DateTimeOffset? EditedAt,
-    bool IsDeleted);
+    bool IsDeleted,
+    QuotedMessage? ReplyTo = null,
+    IReadOnlyList<ForwardedMessage>? Forwarded = null);
 
 public sealed class MessageStore(
     BlueChatDbContext db,
@@ -83,13 +109,22 @@ public sealed class MessageStore(
 {
     public async Task<StoredMessage> StoreAsync(StoreMessageRequest request, CancellationToken ct = default)
     {
-        await RequireActiveMemberAsync(request.ConversationId, ct);
+        var member = await RequireActiveMemberAsync(request.ConversationId, ct);
 
         var replay = await FindReplayAsync(request.ClientMessageId, ct);
         if (replay is not null)
         {
             return EnsureSameConversation(replay, request.ConversationId);
         }
+
+        if (request.ReplyToMessageId is { } replyTo && !await db.Messages.AnyAsync(message => message.Id == replyTo
+                && message.ConversationId == request.ConversationId && message.Sequence >= member.HistoryFromSequence
+                && message.Kind == MessageKind.Text && message.DeletedAt == null, ct))
+        {
+            throw AppException.BadRequest("reply_target_invalid");
+        }
+
+        var forwarded = request.Forward is { Count: > 0 } sources ? await ForwardSnapshotAsync(sources, ct) : null;
 
         var sentAt = clock.GetUtcNow();
         ChatMessage message;
@@ -108,6 +143,8 @@ public sealed class MessageStore(
                     BodyText = request.BodyText,
                     BodyHtml = ToSafeHtml(request.BodyText),
                     Importance = request.Importance,
+                    ReplyToMessageId = request.ReplyToMessageId,
+                    ForwardedFrom = forwarded is null ? null : JsonSerializer.Serialize(forwarded, MessageViews.EventJson),
                 };
                 db.Messages.Add(message);
                 await db.SaveChangesAsync(ct);
@@ -132,9 +169,35 @@ public sealed class MessageStore(
             }
         }
 
-        var stored = MessageViews.ToStored(message, []);
+        var stored = (await MessageViews.LoadAsync(db, [message], ct))[0];
         await PublishAsync(stored, "chat.message.created", ct);
         return stored;
+    }
+
+    /// <summary>Copies the forwarded messages in their original order. Each must be a text message, not deleted, in a
+    /// conversation where the sender may read it; anything else is refused without saying which, so forwarding cannot
+    /// probe other conversations.</summary>
+    private async Task<IReadOnlyList<ForwardedMessage>> ForwardSnapshotAsync(IReadOnlyList<ForwardSource> sources, CancellationToken ct)
+    {
+        var conversationIds = sources.Select(source => source.ConversationId).Distinct().ToArray();
+        var messageIds = sources.Select(source => source.MessageId).Distinct().ToArray();
+        var windows = await db.ConversationMembers.AsNoTracking().Where(member => conversationIds.Contains(member.ConversationId)
+                && member.UserId == currentUser.UserId)
+            .ToDictionaryAsync(member => member.ConversationId, ct);
+        var rows = await db.Messages.AsNoTracking().Where(message => messageIds.Contains(message.Id)
+                && conversationIds.Contains(message.ConversationId) && message.Kind == MessageKind.Text && message.DeletedAt == null)
+            .ToListAsync(ct);
+        var readable = rows.Where(message => windows.TryGetValue(message.ConversationId, out var window)
+                && message.Sequence >= window.HistoryFromSequence && message.Sequence <= (window.HistoryToSequence ?? long.MaxValue)
+                && sources.Contains(new ForwardSource(message.ConversationId, message.Id)))
+            .OrderBy(message => message.CreatedAt).ThenBy(message => message.Sequence).ToList();
+        if (readable.Count != messageIds.Length || messageIds.Length != sources.Count)
+        {
+            throw AppException.BadRequest("forward_source_invalid");
+        }
+
+        return readable.Select(message => new ForwardedMessage(message.ConversationId, message.Id, message.SenderId,
+            message.CreatedAt, message.BodyHtml, message.BodyText)).ToList();
     }
 
     public async Task<StoredMessage> StoreSystemAsync(Guid conversationId, SystemEvent systemEvent, Func<long, Task> apply,
@@ -428,17 +491,40 @@ public static class MessageViews
         var reactions = ids.Length == 0 ? [] : await db.Reactions.AsNoTracking().Where(reaction => ids.Contains(reaction.MessageId))
             .OrderBy(reaction => reaction.CreatedAt).ThenBy(reaction => reaction.Id).ToListAsync(ct);
         var byMessage = reactions.ToLookup(reaction => reaction.MessageId);
+        var replyIds = messages.Where(message => message.ReplyToMessageId is not null).Select(message => message.ReplyToMessageId!.Value)
+            .Distinct().ToArray();
+        var quoted = replyIds.Length == 0 ? new Dictionary<Guid, ChatMessage>()
+            : await db.Messages.AsNoTracking().Where(message => replyIds.Contains(message.Id)).ToDictionaryAsync(message => message.Id, ct);
         return messages.Select(message => ToStored(message, byMessage[message.Id]
             .GroupBy(reaction => reaction.Emoji)
             .Select(group => new ReactionSummary(group.Key, group.Select(reaction => reaction.UserId).ToList()))
-            .ToList())).ToList();
+            .ToList(), message.ReplyToMessageId is { } replyTo && quoted.TryGetValue(replyTo, out var original)
+                && original.ConversationId == message.ConversationId ? Quote(original) : null)).ToList();
     }
 
-    internal static StoredMessage ToStored(ChatMessage message, IReadOnlyList<ReactionSummary> reactions)
+    private static QuotedMessage Quote(ChatMessage original)
+    {
+        var deleted = original.DeletedAt is not null;
+        var text = deleted ? string.Empty : original.BodyText;
+        if (text.Length > MessageLimits.QuotePreviewLength)
+        {
+            // Do not cut a surrogate pair in half.
+            var length = char.IsHighSurrogate(text[MessageLimits.QuotePreviewLength - 1]) ? MessageLimits.QuotePreviewLength - 1
+                : MessageLimits.QuotePreviewLength;
+            text = text[..length] + "…";
+        }
+
+        return new QuotedMessage(original.Id, original.Sequence, original.SenderId, text, deleted);
+    }
+
+    internal static StoredMessage ToStored(ChatMessage message, IReadOnlyList<ReactionSummary> reactions, QuotedMessage? replyTo = null)
     {
         var deleted = message.DeletedAt is not null;
+        var forwarded = deleted || message.ForwardedFrom is null ? null
+            : JsonSerializer.Deserialize<List<ForwardedMessage>>(message.ForwardedFrom, EventJson);
         return new StoredMessage(message.Id, message.ConversationId, message.Sequence, message.ChangeSequence, message.SenderId,
             message.ClientMessageId, message.Kind, deleted ? string.Empty : message.BodyHtml, deleted ? string.Empty : message.BodyText,
-            message.Importance, ReadEvent(message.EventData), deleted ? [] : reactions, message.CreatedAt, message.EditedAt, deleted);
+            message.Importance, ReadEvent(message.EventData), deleted ? [] : reactions, message.CreatedAt, message.EditedAt, deleted,
+            deleted ? null : replyTo, forwarded);
     }
 }

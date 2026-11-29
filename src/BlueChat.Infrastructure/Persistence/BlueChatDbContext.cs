@@ -29,6 +29,10 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<Reaction> Reactions => Set<Reaction>();
 
+    public DbSet<MessagePin> Pins => Set<MessagePin>();
+
+    public DbSet<SavedMessage> SavedMessages => Set<SavedMessage>();
+
     public DbSet<Policy> Policies => Set<Policy>();
 
     public DbSet<PolicyAssignment> PolicyAssignments => Set<PolicyAssignment>();
@@ -130,6 +134,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.BodyText).HasColumnType("text");
             e.Property(x => x.Importance).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.EventData).HasColumnType("jsonb");
+            e.Property(x => x.ForwardedFrom).HasColumnType("jsonb");
             // These two invariants are deliberately not filtered: a deleted message must never free a sequence or idempotency key.
             e.HasIndex(x => new { x.TenantId, x.ConversationId, x.Sequence }).IsUnique();
             e.HasIndex(x => new { x.TenantId, x.SenderId, x.ClientMessageId }).IsUnique();
@@ -145,6 +150,22 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.BodyHtml).HasColumnType("text");
             e.Property(x => x.BodyText).HasColumnType("text");
             e.HasIndex(x => new { x.TenantId, x.MessageId, x.Version }).IsUnique();
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<MessagePin>(e =>
+        {
+            e.ToTable("pins", "chat");
+            // One pinned message per chat (Microsoft: "Only one message can be pinned at a time").
+            e.HasIndex(x => new { x.TenantId, x.ConversationId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<SavedMessage>(e =>
+        {
+            e.ToTable("saved_messages", "chat");
+            e.HasIndex(x => new { x.TenantId, x.UserId, x.MessageId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.UserId, x.CreatedAt });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

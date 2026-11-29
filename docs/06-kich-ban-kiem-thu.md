@@ -70,6 +70,12 @@ Luồng đăng nhập OIDC end-to-end với BlueID thật không thuộc các k�
 | P2-20 | Đánh dấu chưa đọc rồi mở lại | Cờ bật, `chat.list.changed` tới phiên của chính mình; đọc lại xoá cờ | `ChatListStateTests.Mark_as_unread…` | ✅ |
 | P2-21 | Ghim/ẩn/tắt/đánh dấu chat của người khác | 404 `conversation_not_found` cả bốn | `ChatListStateTests.List_state…` | ✅ |
 | P2-22 | Giao diện: mục ghim, bộ lọc, menu thao tác | Lọc đúng; menu gửi đúng thao tác rồi đóng | Vitest `ChatWorkspace.test.tsx` | ✅ |
+| P2-23 | Trả lời tin dài, sửa gốc, xoá gốc, trả lời tin đã xoá / tin chat khác | Trích 200 ký tự + "…"; trích dẫn theo bản sửa; "đã xoá"; 400 cả hai | `ChatReplyForwardPinSaveTests.A_reply…` | ✅ |
+| P2-24 | Chuyển tiếp 2 tin không theo thứ tự, sửa gốc, người không đọc được nguồn, không ghi chú, 6 tin | Bản sao theo thứ tự gốc; bản sao không đổi; 400; được; 400 | `ChatReplyForwardPinSaveTests.Forwarding…` | ✅ |
+| P2-25 | Ghim, người kia thay, bỏ ghim, ghim tin không có | Mọi người thấy, `pinnedBy` đúng; thay thế; rỗng; 400 | `ChatReplyForwardPinSaveTests.One_message…` | ✅ |
+| P2-26 | 6 yêu cầu ghim song song | Tất cả 200, đúng 1 ghim còn hiệu lực | `ChatReplyForwardPinSaveTests.Parallel_pins…` | ✅ |
+| P2-27 | Lưu 2 tin (một tin 2 lần), sửa một, xoá một, bỏ lưu, lưu tin chat khác | Mới nhất trước; bản sửa; đã xoá; riêng người lưu; 404 | `ChatReplyForwardPinSaveTests.Saved_messages…` | ✅ |
+| P2-28 | Mọi mã lỗi trong `src/` có tiêu đề en và vi | Không thiếu | `ErrorCodeCatalogTests` | ✅ |
 
 ## Phase 5 (thư viện media, làm trước Phase 1–4 theo đồng ý của chủ sản phẩm)
 

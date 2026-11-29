@@ -264,6 +264,24 @@ Nguồn: [Hide, unhide, mute, add a chat to Favorites, or mark a chat as unread]
 - **Lọc** (Tất cả, Chưa đọc, Chat, Cuộc họp, Đã tắt thông báo) chạy ở client trên danh sách đã tải; các trang Microsoft đã
   đọc không liệt kê bộ lọc của Teams.
 
+## D5. Trả lời trích dẫn, chuyển tiếp, ghim tin, lưu tin (Phase 2, 2026-11-29)
+
+Nguồn đọc 2026-11-29: [Forward messages](https://support.microsoft.com/en-us/teams/chat/forward-messages-in-microsoft-teams), [Pin a chat message](https://support.microsoft.com/en-gb/teams/chat/pin-a-chat-message-to-the-top-of-a-chat-in-microsoft-teams), [Save a chat or channel message](https://support.microsoft.com/en-us/teams/chat/save-a-chat-or-channel-message-in-microsoft-teams).
+Không tìm thấy trang Microsoft hiện hành về trả lời trích dẫn trong chat (chỉ có hỏi đáp cộng đồng, mâu thuẫn nhau).
+
+- **Trả lời**: `reply_to_message_id` trỏ tới tin chữ chưa xoá trong **cùng** chat và trong cửa sổ đọc của người trả lời.
+  Trích dẫn tính lúc đọc (200 ký tự, không cắt đôi cặp surrogate): sửa gốc thì trích dẫn đổi, xoá gốc thì hiện "đã xoá".
+- **Chuyển tiếp**: tối đa 5 tin, gộp vào **một** tin theo thứ tự gốc, ghi chú tuỳ chọn ở trên. Lưu **bản sao** vào
+  `forwarded_from` jsonb (người gửi, thời điểm, thân lúc chuyển) vì người nhận có thể không được đọc chat nguồn; sửa gốc
+  sau đó không đổi bản sao. Nguồn phải là tin chữ chưa xoá trong cửa sổ đọc của người chuyển; sai bất kỳ nguồn nào →
+  400 chung `forward_source_invalid` (không cho dò chat khác). Nhãn nhạy cảm chặn chuyển tiếp thuộc Phase 11.
+- **Ghim tin**: `chat.pins` với chỉ mục duy nhất theo chat (một tin mỗi chat). Mọi thành viên trừ khách ghim, thay, bỏ
+  ghim được; thay đổi khoá hàng conversation (`SELECT … FOR UPDATE`) nên ghim song song luôn còn đúng một. Phát
+  `chat.pin.changed` tới thành viên. Microsoft không nói có tin hệ thống nên không tạo.
+- **Lưu tin**: `chat.saved_messages` riêng từng người; danh sách "Đã lưu" luôn là bản hiện tại (Microsoft: "will reflect
+  those edits"), tin bị xoá hiện là đã xoá, và chỉ trong cửa sổ đọc của người đó (kể cả sau khi rời chat).
+- **Mã lỗi**: phép thử `ErrorCodeCatalogTests` quét mọi mã lỗi trong `src/` và đòi có tiêu đề en và vi.
+
 ---
 
 ## Z4 — kết quả (2026-11-25, `sh tests/interop/run-z4.sh`)
@@ -299,5 +317,5 @@ rồi sửa `src/BlueChat.Infrastructure/Identity/BlueId.cs` (tên claim, audien
 | Phase 1 — giao diện web (`web/`) | Khung React đã dựng: i18n, RTL, thiết lập giao diện, PWA shell và bản xem trước cục bộ; Vitest 76/76 và Playwright smoke xác nhận không có đường đăng nhập khi BlueID chưa cấu hình. Luồng đăng nhập thực vẫn chờ BlueID. |
 | Phase 1 — Docker Compose (`deploy/`, `scripts/`) | Đã dựng và kiểm qua stack cô lập: PostgreSQL, Valkey, Garage, test issuer, API, Gateway, web và Caddy đều healthy; `/config.json` và `/health/ready` trả 200, negotiate Gateway không token trả 401. Test issuer chỉ dành cho CI/E2E trước khi BlueID có. |
 | Phase 1 — nghiệm thu "đăng nhập được" | Chờ BlueID |
-| Phase 2 — chat | Đang làm: chat với chính mình, 1-1, nhóm; thêm người có chia sẻ lịch sử, xoá người theo chính sách, rời chat, đổi tên, tin hệ thống (D2); đồng bộ theo sequence, gửi lặp idempotent, đã đọc, đang gõ. Sửa/xoá/khôi phục, cảm xúc, đồng bộ theo số thay đổi (D3). Ghim, ẩn, tắt thông báo, đánh dấu chưa đọc, lọc (D4). Phép thử tích hợp 56/56, Vitest 85/85 |
+| Phase 2 — chat | Đang làm: chat với chính mình, 1-1, nhóm; thêm người có chia sẻ lịch sử, xoá người theo chính sách, rời chat, đổi tên, tin hệ thống (D2); đồng bộ theo sequence, gửi lặp idempotent, đã đọc, đang gõ. Sửa/xoá/khôi phục, cảm xúc, đồng bộ theo số thay đổi (D3). Ghim, ẩn, tắt thông báo, đánh dấu chưa đọc, lọc (D4). Trả lời trích dẫn, chuyển tiếp, ghim tin, lưu tin (D5, API). Phép thử tích hợp 63/63, Vitest 85/85 |
 

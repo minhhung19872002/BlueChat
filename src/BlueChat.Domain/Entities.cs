@@ -221,6 +221,31 @@ public sealed class ChatMessage : Entity
 
     /// <summary>Conversation change number of the latest create, edit, delete, restore or reaction of this message.</summary>
     public long ChangeSequence { get; set; }
+
+    /// <summary>The message in the same conversation this one answers; shown as a live quote.</summary>
+    public Guid? ReplyToMessageId { get; set; }
+
+    /// <summary>jsonb: copies of up to five forwarded messages, taken when forwarding, because readers of this
+    /// conversation may not be allowed to read the source conversation.</summary>
+    public string? ForwardedFrom { get; set; }
+}
+
+/// <summary>chat.pins: the one message pinned for everyone in a chat. Unpinning or replacing soft-deletes the row.</summary>
+public sealed class MessagePin : Entity
+{
+    public Guid ConversationId { get; set; }
+
+    public Guid MessageId { get; set; }
+}
+
+/// <summary>chat.saved_messages: a person's bookmark of a message they can read.</summary>
+public sealed class SavedMessage : Entity
+{
+    public Guid UserId { get; set; }
+
+    public Guid ConversationId { get; set; }
+
+    public Guid MessageId { get; set; }
 }
 
 /// <summary>chat.message_versions: every earlier body of an edited message, kept for compliance; members only see the

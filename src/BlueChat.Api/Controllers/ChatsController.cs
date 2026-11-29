@@ -1,6 +1,7 @@
 using BlueChat.Api.Web;
 using BlueChat.Application.Features.Chat;
 using BlueChat.Domain;
+using BlueChat.Infrastructure.Chat;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
@@ -84,7 +85,39 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
 
     [HttpPost("{conversationId:guid}/messages")]
     public async Task<ApiResponse<MessageDto>> Send(Guid conversationId, SendChatMessageRequest request, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new SendMessage(conversationId, request.ClientMessageId, request.Text, request.Importance), ct));
+        ApiResponse.Ok(await mediator.Send(new SendMessage(conversationId, request.ClientMessageId, request.Text, request.Importance,
+            request.ReplyToMessageId, request.Forward), ct));
+
+    [HttpGet("{conversationId:guid}/pinned-message")]
+    public async Task<ApiResponse<PinnedMessageDto?>> PinnedMessage(Guid conversationId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetPinnedMessage(conversationId), ct));
+
+    [HttpPut("{conversationId:guid}/pinned-message")]
+    public async Task<ApiResponse<PinnedMessageDto?>> PinMessage(Guid conversationId, PinMessageRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetPinnedMessage(conversationId, request.MessageId), ct));
+
+    [HttpDelete("{conversationId:guid}/pinned-message")]
+    public async Task<ApiResponse<PinnedMessageDto?>> UnpinMessage(Guid conversationId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetPinnedMessage(conversationId, null), ct));
+
+    [HttpGet("saved")]
+    public async Task<ApiResponse<IReadOnlyList<SavedMessageDto>>> Saved([FromQuery] DateTimeOffset? before = null,
+        [FromQuery] int limit = 50, CancellationToken ct = default) =>
+        ApiResponse.Ok(await mediator.Send(new GetSavedMessages(before, limit), ct));
+
+    [HttpPut("{conversationId:guid}/messages/{messageId:guid}/saved")]
+    public async Task<ApiResponse<object>> Save(Guid conversationId, Guid messageId, CancellationToken ct)
+    {
+        await mediator.Send(new SetMessageSaved(conversationId, messageId, true), ct);
+        return ApiResponse.Ok<object>(new { saved = true });
+    }
+
+    [HttpDelete("{conversationId:guid}/messages/{messageId:guid}/saved")]
+    public async Task<ApiResponse<object>> Unsave(Guid conversationId, Guid messageId, CancellationToken ct)
+    {
+        await mediator.Send(new SetMessageSaved(conversationId, messageId, false), ct);
+        return ApiResponse.Ok<object>(new { saved = false });
+    }
 
     [HttpGet("{conversationId:guid}/changes")]
     public async Task<ApiResponse<MessageChangesDto>> Changes(Guid conversationId, [FromQuery] long after = 0,
@@ -133,7 +166,14 @@ public sealed record AddChatMembersRequest(IReadOnlyList<Guid> UserIds, HistoryV
 
 public sealed record RenameChatRequest(string Title);
 
-public sealed record SendChatMessageRequest(Guid ClientMessageId, string Text, MessageImportance Importance = MessageImportance.Normal);
+public sealed record SendChatMessageRequest(
+    Guid ClientMessageId,
+    string Text,
+    MessageImportance Importance = MessageImportance.Normal,
+    Guid? ReplyToMessageId = null,
+    IReadOnlyList<ForwardSource>? Forward = null);
+
+public sealed record PinMessageRequest(Guid MessageId);
 
 public sealed record EditChatMessageRequest(string Text);
 
