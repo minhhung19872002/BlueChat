@@ -63,6 +63,9 @@ interface ChatWorkspaceProps extends MessageActions {
   replyingTo?: { author: string; text: string } | null;
   onCancelReply?: () => void;
   saved?: SavedView[] | null;
+  /** More saved messages exist past the ones shown. */
+  hasMoreSaved?: boolean;
+  onLoadMoreSaved?: () => void;
   onToggleSaved?: () => void;
   onUnsave?: (conversationId: string, messageId: string) => void | Promise<void>;
   /** Saved draft of the selected chat; the composer opens with it once drafts have loaded. */
@@ -120,7 +123,7 @@ interface ChatWorkspaceProps extends MessageActions {
 }
 
 /** Presentation and interaction only: callers supply conversations, messages and delivery. */
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, onToggleSaved, onUnsave, draft, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, uploadProgress, onReadBy, onShowFiles, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, draft, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, uploadProgress, onReadBy, onShowFiles, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const [listFilter, setListFilter] = useState<ListFilter>("all");
@@ -228,6 +231,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
               {onUnsave && <button type="button" className="bc-chat-action" onClick={() => void onUnsave(item.conversationId, item.id)}>{t("chat.unsave")}</button>}
             </div>
           ))}
+          {hasMoreSaved && onLoadMoreSaved && <button type="button" className="bc-chat-action" onClick={onLoadMoreSaved}>{t("chat.savedMore")}</button>}
         </div> : unavailable ? <p className="bc-chat-status">{t("chat.unavailable")}</p> : <>
           <div className="bc-chat-filters" role="group" aria-label={t("chat.filterLabel")}>
             {FILTERS.map((value) => <button key={value} type="button" className="bc-chat-filter" aria-pressed={listFilter === value} onClick={() => setListFilter(value)}>{t(`chat.filter.${value}`)}</button>)}

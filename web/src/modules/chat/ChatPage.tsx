@@ -1,4 +1,4 @@
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -14,6 +14,9 @@ import { FilesPanel } from "./FilesPanel";
 
 const chatsKey = ["chats"] as const;
 const LINK = /https?:\/\//i;
+
+/** Page size of the saved list (the server default). */
+const SAVED_PAGE = 50;
 
 export default function ChatPage() {
   const { t, i18n } = useTranslation();
@@ -47,7 +50,14 @@ export default function ChatPage() {
   const scheduled = useQuery({ queryKey: ["chat", selectedId ?? "none", "scheduled"], queryFn: () => api.scheduled(selectedId!), enabled: selectedId !== null });
   const receipts = useQuery({ queryKey: ["chat", selectedId ?? "none", "receipts"], queryFn: () => api.receipts(selectedId!), enabled: selectedId !== null });
   const pinned = useQuery({ queryKey: ["chat", selectedId ?? "none", "pinned"], queryFn: () => api.pinnedMessage(selectedId!), enabled: selectedId !== null });
-  const saved = useQuery({ queryKey: ["chat", "saved"], queryFn: api.savedMessages, enabled: showSaved });
+  // Newest saved first, 50 per page; the next page starts before the oldest one shown.
+  const saved = useInfiniteQuery({
+    queryKey: ["chat", "saved"],
+    queryFn: ({ pageParam }) => api.savedMessages(pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.length === SAVED_PAGE ? last[last.length - 1]!.savedAt : undefined,
+    enabled: showSaved,
+  });
   const thread = useMessageThread(selectedId, anchor);
   const search = useQuery({
     queryKey: ["chat", selectedId ?? "none", "search", searchTerm],
@@ -125,7 +135,7 @@ export default function ChatPage() {
     sequence: pinned.data.message.sequence,
     id: pinned.data.message.id,
   } : null;
-  const savedViews = useMemo(() => showSaved ? (saved.data ?? []).map((item) => ({
+  const savedViews = useMemo(() => showSaved ? (saved.data?.pages.flat() ?? []).map((item) => ({
     id: item.message.id,
     conversationId: item.conversationId,
     conversationTitle: titles.get(item.conversationId) ?? t("chat.conversation"),
@@ -366,7 +376,7 @@ export default function ChatPage() {
     pinnedMessage={pinnedView} replyingTo={replyMessage ? { author: person(replyMessage.senderId), text: replyMessage.bodyText } : null}
     onCancelReply={() => setReplyingTo(null)} draft={draft ? { html: draft.html ?? escapeDraft(draft.text), importance: draft.importance } : null} draftsReady={!drafts.isLoading} mentionItems={mentionItems} onDraftChange={saveDraft} urgentAlert={urgentAlert}
     scheduled={scheduledViews} onSchedule={schedule} onCancelScheduled={cancelScheduled} onUpdateScheduled={updateScheduled}
-    saved={savedViews} onToggleSaved={() => setShowSaved((open) => !open)} onUnsave={unsave} attachmentsEnabled
+    saved={savedViews} hasMoreSaved={saved.hasNextPage} onLoadMoreSaved={() => void saved.fetchNextPage()} onToggleSaved={() => setShowSaved((open) => !open)} onUnsave={unsave} attachmentsEnabled
     typingText={typing?.conversationId === selectedId ? t("chat.typingName", { name: person(typing.userId) }) : undefined}
     hasOlder={thread.hasOlder} hasNewer={thread.hasNewer} onLoadOlder={thread.loadOlder} onLoadNewer={thread.loadNewer}
     onJumpLatest={anchor !== null ? () => { setAnchor(null); setFocusId(null); } : undefined}

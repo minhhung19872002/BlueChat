@@ -172,4 +172,14 @@ describe("chat messages", () => {
     fireEvent.click(screen.getByRole("button", { name: "chat.forwardSend" }));
     await vi.waitFor(() => expect(onForward).toHaveBeenCalledWith(["m0", "m1", "m2", "m3", "m5"], "c2", ""));
   });
+
+  it("offers more saved messages when the list has another page", () => {
+    const onLoadMoreSaved = vi.fn();
+    const saved = [{ id: "s1", conversationId: "c1", conversationTitle: "Chat", author: "Ann", text: "keep", deleted: false }];
+    const { rerender } = render(<ChatWorkspace conversations={[]} selectedId={null} messages={[]} saved={saved} onToggleSaved={vi.fn()} hasMoreSaved onLoadMoreSaved={onLoadMoreSaved} />);
+    fireEvent.click(screen.getByRole("button", { name: "chat.savedMore" }));
+    expect(onLoadMoreSaved).toHaveBeenCalled();
+    rerender(<ChatWorkspace conversations={[]} selectedId={null} messages={[]} saved={saved} onToggleSaved={vi.fn()} hasMoreSaved={false} onLoadMoreSaved={onLoadMoreSaved} />);
+    expect(screen.queryByRole("button", { name: "chat.savedMore" })).toBeNull();
+  });
 });

@@ -318,7 +318,8 @@
     "forwardFailed": "The messages could not be forwarded.",
     "editScheduled": "Change",
     "scheduledText": "Message text",
-    "scheduledInvalid": "Enter text and a time in the future."
+    "scheduledInvalid": "Enter text and a time in the future.",
+    "savedMore": "Show more saved messages"
   },
   "composer": {
     "label": "Compose message",

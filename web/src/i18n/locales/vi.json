@@ -318,7 +318,8 @@
     "forwardFailed": "Không chuyển tiếp được tin nhắn.",
     "editScheduled": "Sửa",
     "scheduledText": "Nội dung tin",
-    "scheduledInvalid": "Nhập nội dung và thời điểm trong tương lai."
+    "scheduledInvalid": "Nhập nội dung và thời điểm trong tương lai.",
+    "savedMore": "Xem thêm tin đã lưu"
   },
   "composer": {
     "label": "Soạn tin nhắn",

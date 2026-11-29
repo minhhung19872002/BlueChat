@@ -123,7 +123,7 @@ export const api = {
   setPinnedMessage: (conversationId: string, messageId: string | null) => messageId
     ? request<PinnedMessage | null>("PUT", `/api/v1/chats/${conversationId}/pinned-message`, { messageId })
     : request<PinnedMessage | null>("DELETE", `/api/v1/chats/${conversationId}/pinned-message`),
-  savedMessages: () => request<SavedMessage[]>("GET", "/api/v1/chats/saved"),
+  savedMessages: (before?: string) => request<SavedMessage[]>("GET", `/api/v1/chats/saved${before ? `?before=${encodeURIComponent(before)}` : ""}`),
   setMessageSaved: (conversationId: string, messageId: string, saved: boolean) =>
     request<{ saved: boolean }>(saved ? "PUT" : "DELETE", `/api/v1/chats/${conversationId}/messages/${messageId}/saved`),
   changes: (conversationId: string, after: number) =>
