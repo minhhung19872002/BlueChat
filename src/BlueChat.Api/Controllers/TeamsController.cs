@@ -38,6 +38,11 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<ChannelDto>> ChannelPreference(Guid teamId, Guid channelId, ChannelPreferenceRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SetChannelPreference(teamId, channelId, request.Hidden, request.Pinned), ct));
 
+    [HttpPost("cross-post")]
+    public async Task<ApiResponse<IReadOnlyList<ChannelPostDto>>> CrossPost(CrossPostRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new CrossPostChannels(request.ClientMessageId,
+            (request.Channels ?? []).Select(channel => new ChannelRef(channel.TeamId, channel.ChannelId)).ToList(), request.Subject, request.Text ?? "", request.Html), ct));
+
     [HttpGet("public")]
     public async Task<ApiResponse<IReadOnlyList<PublicTeamDto>>> SearchPublic([FromQuery] string? q, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SearchPublicTeams(q), ct));
@@ -239,6 +244,10 @@ public sealed record ChannelRequest(string Name, string? Description, ChannelTyp
 public sealed record TeamCodeRequest(string? Code);
 
 public sealed record ChannelRoleRequest(ChannelMemberRole Role);
+
+public sealed record CrossPostTarget(Guid TeamId, Guid ChannelId);
+
+public sealed record CrossPostRequest(Guid ClientMessageId, IReadOnlyList<CrossPostTarget>? Channels, string? Subject, string? Text, string? Html);
 
 public sealed record ChannelModerationRequest(bool Enabled, bool EveryoneExceptGuestsCanPost, bool? MembersCanReply, IReadOnlyList<Guid>? Moderators);
 

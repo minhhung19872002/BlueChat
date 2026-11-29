@@ -104,5 +104,6 @@
   "error.channel_posts_moderated": "Only moderators start posts in this channel.",
   "error.channel_replies_moderated": "Only moderators reply in this channel.",
   "error.channel_moderation_unavailable": "Moderation is for standard channels other than the first one.",
-  "error.announcement_invalid": "An announcement needs a headline and one of the offered colours."
+  "error.announcement_invalid": "An announcement needs a headline and one of the offered colours.",
+  "error.crosspost_channels_invalid": "Choose 2 to 20 different channels."
 }

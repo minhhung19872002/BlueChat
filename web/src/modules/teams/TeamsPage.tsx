@@ -219,7 +219,16 @@ export default function TeamsPage() {
     canReply={!selectedTeam.archived && (!moderation.data?.enabled || moderation.data.youModerate || moderation.data.membersCanReply)}
     newestFirst={newestFirst} onOrderChange={(value) => { setNewestFirst(value); localStorage.setItem("bc.posts.newestFirst", String(value)); }}
     onShowAllReplies={(postId) => void loadFull(postId)}
-    onPost={async (subject, text, announcementColor) => {
+    otherChannels={list.filter((team) => !team.archived).flatMap((team) => team.channels.filter((channel) => channel.id !== selected.channelId)
+      .map((channel) => ({ id: channel.id, label: `${channel.name} · ${team.name}` })))}
+    onPost={async (subject, text, announcementColor, alsoIn) => {
+      if (alsoIn.length > 0) {
+        // Each channel gets its own post; the server checks every channel before posting any.
+        const targets = [selected, ...alsoIn.map((channelId) => ({ teamId: list.find((team) => team.channels.some((channel) => channel.id === channelId))!.id, channelId }))];
+        await api.crossPost(crypto.randomUUID(), targets, subject, text);
+        await queryClient.invalidateQueries({ queryKey: ["teams"] });
+        return;
+      }
       await api.createPost(selected.teamId, selected.channelId, crypto.randomUUID(), subject, text, announcementColor);
       await queryClient.invalidateQueries({ queryKey: postsKey });
     }}

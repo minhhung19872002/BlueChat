@@ -36,3 +36,4 @@
 .bc-post-colors { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0; padding: 0.4rem 0.6rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; }
 .bc-post-swatch { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.55rem; border-radius: 999px; background: var(--bc-banner); color: #fff; font-size: 0.8rem; cursor: pointer; }
 .bc-post-swatch:has(input:focus-visible) { outline: 3px solid var(--bc-focus); outline-offset: 2px; }
+.bc-post-cross { margin-inline-end: auto; }

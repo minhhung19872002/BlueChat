@@ -586,6 +586,8 @@
       "red": "Đỏ",
       "violet": "Tím",
       "slate": "Xám đá"
-    }
+    },
+    "crossPost": "Đăng ở nhiều kênh",
+    "crossPostTo": "Đăng thêm ở"
   }
 }

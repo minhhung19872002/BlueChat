@@ -183,6 +183,44 @@ public sealed class ChannelPostsTests(StackFixture stack)
             new { clientMessageId = Guid.CreateVersion7(), subject = "Màu lạ", text = "x", announcementColor = "url(javascript:alert(1))" }), HttpStatusCode.BadRequest, null);
     }
 
+    [Fact]
+    public async Task A_cross_post_lands_in_every_chosen_channel_once_and_only_where_the_author_may_post()
+    {
+        var (ann, ben, _, team, general) = await TeamAsync();
+        var news = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels", new { name = "Tin" }))).GetProperty("id").GetGuid();
+        var other = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Nhóm khác", firstChannelName = "Chung" })));
+        var (otherTeam, otherGeneral) = (other.GetProperty("id").GetGuid(), other.GetProperty("channels")[0].GetProperty("id").GetGuid());
+
+        var clientId = Guid.CreateVersion7();
+        object Body(params (Guid Team, Guid Channel)[] channels) => new
+        {
+            clientMessageId = clientId, subject = "Chung cho mọi nơi", text = "Họp toàn công ty thứ Sáu",
+            channels = channels.Select(channel => new { teamId = channel.Team, channelId = channel.Channel }).ToArray(),
+        };
+        var posted = await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams/cross-post", Body((team, general), (team, news), (otherTeam, otherGeneral))));
+        posted.GetArrayLength().Should().Be(3);
+        // Repeating the same request makes nothing new.
+        await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams/cross-post", Body((team, general), (team, news), (otherTeam, otherGeneral))));
+        foreach (var (t, c) in new[] { (team, general), (team, news), (otherTeam, otherGeneral) })
+        {
+            var posts = await StackFixture.DataAsync(await ann.Client.GetAsync($"{Base(t, c)}/posts"));
+            posts.GetArrayLength().Should().Be(1);
+            posts[0].GetProperty("subject").GetString().Should().Be("Chung cho mọi nơi");
+        }
+
+        // Ben is not in the other team: nothing is posted anywhere.
+        await Expect(await ben.Client.PostAsJsonAsync("/api/v1/teams/cross-post", new
+        {
+            clientMessageId = Guid.CreateVersion7(), text = "thử",
+            channels = new[] { new { teamId = team, channelId = news }, new { teamId = otherTeam, channelId = otherGeneral } },
+        }), HttpStatusCode.NotFound, "team_not_found");
+        (await StackFixture.DataAsync(await ben.Client.GetAsync($"{Base(team, news)}/posts"))).GetArrayLength().Should().Be(1);
+        await Expect(await ann.Client.PostAsJsonAsync("/api/v1/teams/cross-post", new
+        {
+            clientMessageId = Guid.CreateVersion7(), text = "một kênh", channels = new[] { new { teamId = team, channelId = news } },
+        }), HttpStatusCode.BadRequest, null);
+    }
+
     private sealed record Person(HttpClient Client, Guid Id);
 
     private static string Base(Guid team, Guid channel) => $"/api/v1/teams/{team}/channels/{channel}";

@@ -101,10 +101,18 @@ export function TeamsPreview() {
   const channelPosts = selected ? posts[selected.channelId] ?? [] : [];
   const content = selected ? <ChannelPosts posts={channelPosts} loading={false} nameOf={(id) => names[id] ?? id} formatTime={() => "Vừa xong"} canPost={!find(selected.teamId)?.archived}
     newestFirst={newestFirst} onOrderChange={setNewestFirst} onShowAllReplies={() => undefined}
-    onPost={async (subject, text, announcementColor) => {
+    otherChannels={teams.flatMap((team) => team.channels.filter((channel) => channel.id !== selected.channelId).map((channel) => ({ id: channel.id, label: `${channel.name} · ${team.name}` })))}
+    onPost={async (subject, text, announcementColor, alsoIn) => {
       const id = crypto.randomUUID();
-      setPosts((current) => ({ ...current, [selected.channelId]: [{ postId: id, subject, post: sample(id, "me", text), replyCount: 0, replies: [], announcementColor },
-        ...(current[selected.channelId] ?? [])] }));
+      // A cross-post lands in each chosen channel as its own post.
+      setPosts((current) => {
+        const next = { ...current };
+        for (const channelId of [selected.channelId, ...alsoIn]) {
+          const postId = channelId === selected.channelId ? id : crypto.randomUUID();
+          next[channelId] = [{ postId, subject, post: sample(postId, "me", text), replyCount: 0, replies: [], announcementColor }, ...(current[channelId] ?? [])];
+        }
+        return next;
+      });
     }}
     currentUserId="me"
     onEdit={async (postId, messageId, text) => change(postId, messageId, (message) => ({ ...message, bodyText: text, editedAt: new Date().toISOString() }))}

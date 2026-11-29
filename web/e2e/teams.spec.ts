@@ -149,6 +149,21 @@ test("an announcement is posted with a headline on a coloured banner", async ({ 
   await page.screenshot({ path: testInfo.outputPath("announcement.png") });
 });
 
+test("a post is cross-posted to another channel", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "the list and detail flow on phones is covered by the first test");
+  await page.goto("/preview.html");
+  await page.getByRole("link", { name: "Nhóm" }).click();
+  await page.getByRole("button", { name: "Chung" }).first().click();
+  await page.getByRole("button", { name: "Bắt đầu bài đăng" }).click();
+  await page.getByRole("textbox", { name: "Viết nội dung bài" }).fill("Gửi cả hai kênh");
+  await page.getByRole("checkbox", { name: "Đăng ở nhiều kênh" }).check();
+  await page.getByRole("checkbox", { name: "Thông báo · Cộng đồng mẫu" }).check();
+  await page.getByRole("button", { name: "Đăng", exact: true }).click();
+  await expect(page.getByText("Gửi cả hai kênh")).toBeVisible();
+  await page.getByRole("button", { name: "Thông báo", exact: true }).click();
+  await expect(page.getByText("Gửi cả hai kênh")).toBeVisible();
+});
+
 test("a public team is found and joined", async ({ page }) => {
   await page.goto("/preview.html");
   await page.getByRole("link", { name: "Nhóm" }).click();

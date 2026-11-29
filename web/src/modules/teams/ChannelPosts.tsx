@@ -28,7 +28,10 @@ interface ChannelPostsProps {
   canPost: boolean;
   /** Whether the user may reply (moderation can close replies); defaults to `canPost`. */
   canReply?: boolean;
-  onPost: (subject: string | null, text: string, announcementColor: string | null) => Promise<void>;
+  /** `alsoIn`: other channels to post the same message in (cross-post); empty for one channel. */
+  onPost: (subject: string | null, text: string, announcementColor: string | null, alsoIn: string[]) => Promise<void>;
+  /** Other channels the user is in, offered for cross-posting (id and "channel · team" label). */
+  otherChannels?: { id: string; label: string }[];
   onReply: (postId: string, text: string) => Promise<void>;
   /** Loads every reply of a post; the post's view then lists them all. */
   onShowAllReplies: (postId: string) => void;
@@ -111,7 +114,7 @@ function ReplyBox({ postId, onReply }: { postId: string; onReply: (postId: strin
 }
 
 /** A channel in the posts layout: start a post with an optional subject, read posts with their newest replies, reply. */
-export function ChannelPosts({ posts, loading, nameOf, formatTime, canPost, canReply = canPost, onPost, onReply, onShowAllReplies, newestFirst, onOrderChange, currentUserId,
+export function ChannelPosts({ posts, loading, nameOf, formatTime, canPost, canReply = canPost, otherChannels = [], onPost, onReply, onShowAllReplies, newestFirst, onOrderChange, currentUserId,
   onEdit, onDelete, onReact }: ChannelPostsProps) {
   const { t } = useTranslation();
   const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, nameOf, formatTime };
@@ -119,12 +122,13 @@ export function ChannelPosts({ posts, loading, nameOf, formatTime, canPost, canR
   const [subject, setSubject] = useState("");
   const [text, setText] = useState("");
   const [announcement, setAnnouncement] = useState<string | null>(null);
-  const { error, busy, send } = useSend((value) => onPost(subject.trim() || null, value, announcement));
+  const [alsoIn, setAlsoIn] = useState<Set<string> | null>(null);
+  const { error, busy, send } = useSend((value) => onPost(subject.trim() || null, value, announcement, announcement ? [] : [...(alsoIn ?? [])]));
   const ordered = newestFirst ? posts : [...posts].reverse();
   const composer = canPost && (composing
     ? <form className="bc-post-new" aria-label={t("posts.new")} onSubmit={(event) => {
       event.preventDefault();
-      void send(text.trim()).then((sent) => { if (sent) { setSubject(""); setText(""); setAnnouncement(null); setComposing(false); } });
+      void send(text.trim()).then((sent) => { if (sent) { setSubject(""); setText(""); setAnnouncement(null); setAlsoIn(null); setComposing(false); } });
     }}>
       <label className="bc-team-toggle"><input type="checkbox" checked={announcement !== null} onChange={(event) => setAnnouncement(event.target.checked ? "blue" : null)} />{t("posts.announcement")}</label>
       {announcement !== null && <fieldset className="bc-post-colors"><legend>{t("posts.bannerColor")}</legend>
@@ -135,7 +139,13 @@ export function ChannelPosts({ posts, loading, nameOf, formatTime, canPost, canR
         className={announcement ? `bc-post-headline-input bc-banner-${announcement}` : undefined} onChange={(event) => setSubject(event.target.value)} />
       <textarea aria-label={t("posts.message")} placeholder={t("posts.message")} value={text} onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) event.currentTarget.form?.requestSubmit(); }} />
+      {alsoIn !== null && announcement === null && <fieldset className="bc-team-choice"><legend>{t("posts.crossPostTo")}</legend>
+        {otherChannels.map((channel) => <label key={channel.id}><input type="checkbox" checked={alsoIn.has(channel.id)}
+          onChange={(event) => setAlsoIn((current) => { const next = new Set(current); if (event.target.checked) next.add(channel.id); else next.delete(channel.id); return next; })} />{channel.label}</label>)}
+      </fieldset>}
       <div className="bc-post-new-actions">
+        {otherChannels.length > 0 && announcement === null && <label className="bc-team-toggle bc-post-cross"><input type="checkbox" checked={alsoIn !== null}
+          onChange={(event) => setAlsoIn(event.target.checked ? new Set() : null)} />{t("posts.crossPost")}</label>}
         <button type="button" className="bc-chat-action" onClick={() => setComposing(false)}>{t("posts.cancel")}</button>
         <button type="submit" className="bc-people-primary" disabled={busy || !text.trim() || (announcement !== null && !subject.trim())}>{t("posts.publish")}</button>
       </div>

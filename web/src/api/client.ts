@@ -158,6 +158,8 @@ export const api = {
     : request<ChatMessage>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/messages/${messageId}/restore`),
   reactToPostMessage: (teamId: string, channelId: string, postId: string, messageId: string, emoji: string, present: boolean) =>
     request<ChatMessage>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/messages/${messageId}/reactions`, { emoji, present }),
+  crossPost: (clientMessageId: string, channels: { teamId: string; channelId: string }[], subject: string | null, text: string) =>
+    request<ChannelPost[]>("POST", "/api/v1/teams/cross-post", { clientMessageId, channels, subject, text }),
   replyToPost: (teamId: string, channelId: string, postId: string, clientMessageId: string, text: string) =>
     request<ChatMessage>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/replies`, { clientMessageId, text }),
   directConversation: (userId: string) => request<Conversation>("POST", "/api/v1/chats/direct", { userId }),

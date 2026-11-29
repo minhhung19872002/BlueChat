@@ -46,7 +46,7 @@ describe("channel posts", () => {
     fireEvent.click(screen.getByRole("button", { name: "posts.start" }));
     fireEvent.change(screen.getByRole("textbox", { name: "posts.message" }), { target: { value: "  Hello team  " } });
     fireEvent.click(screen.getByRole("button", { name: "posts.publish" }));
-    await waitFor(() => expect(onPost).toHaveBeenCalledWith(null, "Hello team", null));
+    await waitFor(() => expect(onPost).toHaveBeenCalledWith(null, "Hello team", null, []));
     expect(screen.queryByRole("textbox", { name: "posts.message" })).toBeNull();
 
     const second = screen.getByRole("article", { name: "posts.untitled" });
@@ -100,7 +100,21 @@ describe("channel posts", () => {
     expect((publish as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByRole("textbox", { name: "posts.headline" }), { target: { value: "Closed" } });
     fireEvent.click(publish);
-    await waitFor(() => expect(onPost).toHaveBeenCalledWith("Closed", "Office closed", "red"));
+    await waitFor(() => expect(onPost).toHaveBeenCalledWith("Closed", "Office closed", "red", []));
+  });
+
+  it("cross-posts to chosen channels, but not an announcement", async () => {
+    const onPost = vi.fn().mockResolvedValue(undefined);
+    render(<ChannelPosts {...base} posts={[]} newestFirst onPost={onPost} onReply={vi.fn()} otherChannels={[{ id: "c9", label: "News · Readers" }]} />);
+    fireEvent.click(screen.getByRole("button", { name: "posts.start" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "posts.crossPost" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "News · Readers" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "posts.message" }), { target: { value: "Everywhere" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "posts.announcement" }));
+    expect(screen.queryByRole("checkbox", { name: "News · Readers" })).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: "posts.announcement" }));
+    fireEvent.click(screen.getByRole("button", { name: "posts.publish" }));
+    await waitFor(() => expect(onPost).toHaveBeenCalledWith(null, "Everywhere", null, ["c9"]));
   });
 
   it("hides replying when moderation closes replies while posting stays", () => {

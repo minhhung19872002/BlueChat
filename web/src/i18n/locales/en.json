@@ -586,6 +586,8 @@
       "red": "Red",
       "violet": "Violet",
       "slate": "Slate"
-    }
+    },
+    "crossPost": "Post in more channels",
+    "crossPostTo": "Also post in"
   }
 }
