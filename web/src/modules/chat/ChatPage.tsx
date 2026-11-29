@@ -370,6 +370,10 @@ export default function ChatPage() {
       case "assign":
         await api.moveToSection(action.conversationId, action.sectionId);
         break;
+      case "order":
+        // 409 sections_changed (changed on another device) just reloads.
+        await api.reorderSectionChats(action.sectionId, action.conversationIds).catch(() => undefined);
+        break;
     }
     await queryClient.invalidateQueries({ queryKey: ["chat", "sections"] });
   }, [queryClient, sections.data, t]);

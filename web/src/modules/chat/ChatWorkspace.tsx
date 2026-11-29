@@ -23,7 +23,8 @@ export type SectionAction =
   | { type: "rename"; id: string }
   | { type: "delete"; id: string }
   | { type: "move"; id: string; direction: -1 | 1 }
-  | { type: "assign"; conversationId: string; sectionId: string | null };
+  | { type: "assign"; conversationId: string; sectionId: string | null }
+  | { type: "order"; sectionId: string; conversationIds: string[] };
 type ListFilter = "all" | "unread" | "chats" | "meetings" | "muted";
 const FILTERS: ListFilter[] = ["all", "unread", "chats", "meetings", "muted"];
 /** A system view is a centred notice (people added, removed, chat renamed) without an author. */
@@ -187,6 +188,17 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
       if ((sectionOf.get(draggingChat) ?? null) !== sectionId) sectionAct({ type: "assign", conversationId: draggingChat, sectionId });
     },
   } : {};
+  // Within one section, dropping a chat on another puts it in that place.
+  const sameSection = (target: string) => draggingChat !== null && draggingChat !== target && sectionOf.has(target)
+    && sectionOf.get(target) === sectionOf.get(draggingChat);
+  const dropInSection = (target: string) => {
+    const sectionId = sectionOf.get(target)!;
+    const current = sections.find((section) => section.id === sectionId)?.conversationIds ?? [];
+    const ids = current.filter((id) => id !== draggingChat);
+    ids.splice(ids.indexOf(target) + (current.indexOf(draggingChat!) < current.indexOf(target) ? 1 : 0), 0, draggingChat!);
+    setDragging(null);
+    sectionAct({ type: "order", sectionId, conversationIds: ids });
+  };
   const dropOn = (target: string) => {
     if (!dragging || dragging === target || !onReorderPinned || !pinnedIds.includes(dragging)) return;
     const ids = pinnedIds.filter((id) => id !== dragging);
@@ -198,8 +210,9 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
     <div className={`bc-chat-conversation-row${dragging === conversation.id ? " is-dragging" : ""}`} key={conversation.id}
       draggable={Boolean(conversation.pinned ? onReorderPinned : onSectionAction)}
       onDragStart={(conversation.pinned ? onReorderPinned : onSectionAction) ? (event) => { event.dataTransfer.effectAllowed = "move"; setDragging(conversation.id); } : undefined}
-      onDragOver={conversation.pinned && dragging && pinnedIds.includes(dragging) ? (event) => event.preventDefault() : undefined}
-      onDrop={conversation.pinned && dragging ? (event) => { event.preventDefault(); dropOn(conversation.id); } : undefined}
+      onDragOver={(conversation.pinned && dragging && pinnedIds.includes(dragging)) || sameSection(conversation.id) ? (event) => event.preventDefault() : undefined}
+      onDrop={conversation.pinned && dragging ? (event) => { event.preventDefault(); dropOn(conversation.id); }
+        : sameSection(conversation.id) ? (event) => { event.preventDefault(); event.stopPropagation(); dropInSection(conversation.id); } : undefined}
       onDragEnd={() => setDragging(null)}>
       <button type="button" className={`bc-chat-conversation ${selectedId === conversation.id ? "is-selected" : ""} ${conversation.unread ? "is-unread" : ""}`} onClick={() => { onSelect?.(conversation.id); setMobileThread(true); }} aria-current={selectedId === conversation.id ? "true" : undefined}>
         <ChatAvatar conversationId={conversation.id} imageVersion={conversation.imageVersion} /><span className="bc-chat-conversation-copy"><strong>{conversation.title}</strong>{conversation.subtitle && <span>{conversation.subtitle}</span>}</span>

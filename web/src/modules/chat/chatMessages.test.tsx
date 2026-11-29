@@ -237,4 +237,17 @@ describe("chat messages", () => {
     fireEvent.drop(container.querySelector(".bc-chat-plain-list")!, { dataTransfer });
     expect(onSectionAction).toHaveBeenLastCalledWith({ type: "assign", conversationId: "a", sectionId: null });
   });
+
+  it("reorders chats inside a section by dragging one onto another", () => {
+    const onSectionAction = vi.fn();
+    const conversations = [{ id: "a", title: "A" }, { id: "b", title: "B" }, { id: "c", title: "C" }];
+    const { container } = render(<ChatWorkspace conversations={conversations} selectedId={null} messages={[]}
+      sections={[{ id: "s", name: "Work", conversationIds: ["a", "b", "c"] }]} onSectionAction={onSectionAction} />);
+    const rows = [...container.querySelectorAll(".bc-chat-custom-section .bc-chat-conversation-row")];
+    const dataTransfer = { effectAllowed: "", setData: vi.fn() };
+    fireEvent.dragStart(rows[2]!, { dataTransfer });
+    fireEvent.drop(rows[0]!, { dataTransfer });
+    expect(onSectionAction).toHaveBeenCalledTimes(1);
+    expect(onSectionAction).toHaveBeenCalledWith({ type: "order", sectionId: "s", conversationIds: ["c", "a", "b"] });
+  });
 });

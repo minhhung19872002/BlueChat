@@ -101,6 +101,8 @@ export const api = {
   unhideConversation: (conversationId: string) => request<Conversation>("DELETE", `/api/v1/chats/${conversationId}/hidden`),
   reorderPins: (conversationIds: string[]) => request<Conversation[]>("PUT", "/api/v1/chats/pins", { conversationIds }),
   reorderSections: (sectionIds: string[]) => request<ChatSection[]>("PUT", "/api/v1/chats/sections/order", { sectionIds }),
+  reorderSectionChats: (sectionId: string, conversationIds: string[]) =>
+    request<ChatSection>("PUT", `/api/v1/chats/sections/${sectionId}/chats`, { conversationIds }),
   moveToSection: (conversationId: string, sectionId: string | null) =>
     request<ChatSection[]>("PUT", `/api/v1/chats/${conversationId}/section`, { sectionId }),
   people: (q: string) => request<Person[]>("GET", `/api/v1/people?q=${encodeURIComponent(q)}`),
