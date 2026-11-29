@@ -1,7 +1,7 @@
 import { accessToken, dropLocalSession } from "../auth/auth";
 import { config } from "../config";
 import i18n from "../i18n";
-import type { ChatMessage, ChatSection, SharedFile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, ScheduledMessage, UserSettings, Team, TeamChannel, TeamMember, TeamSettings, PublicTeam, DeletedChannel, ChannelPost } from "./types";
+import type { ChatMessage, ChatSection, SharedFile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, ScheduledMessage, UserSettings, Team, TeamChannel, TeamMember, TeamSettings, PublicTeam, DeletedChannel, ChannelPost, TeamJoinRequest } from "./types";
 import { DRAFT_DEVICE } from "./draftRevision";
 
 // All HTTP calls go through this module (spec §13): it adds the bearer token and the UI language, unwraps the
@@ -116,6 +116,10 @@ export const api = {
   deleteTeam: (teamId: string) => request<unknown>("DELETE", `/api/v1/teams/${teamId}`),
   setTeamCode: (teamId: string, generate: boolean) => request<Team>(generate ? "POST" : "DELETE", `/api/v1/teams/${teamId}/code`),
   joinTeamWithCode: (code: string) => request<Team>("POST", "/api/v1/teams/join-with-code", { code }),
+  teamRequests: (teamId: string) => request<TeamJoinRequest[]>("GET", `/api/v1/teams/${teamId}/requests`),
+  requestTeamMembers: (teamId: string, userIds: string[]) => request<TeamJoinRequest[]>("POST", `/api/v1/teams/${teamId}/requests`, { userIds }),
+  answerTeamRequest: (teamId: string, userId: string, accept: boolean) =>
+    request<TeamJoinRequest[]>("POST", `/api/v1/teams/${teamId}/requests/${userId}/${accept ? "accept" : "deny"}`),
   joinTeam: (teamId: string) => request<Team>("POST", `/api/v1/teams/${teamId}/join`),
   leaveTeam: (teamId: string) => request<unknown>("POST", `/api/v1/teams/${teamId}/leave`),
   teamMembers: (teamId: string) => request<TeamMember[]>("GET", `/api/v1/teams/${teamId}/members`),

@@ -78,3 +78,15 @@ public sealed class Channel : Entity
 
     public DateTimeOffset? ArchivedAt { get; set; }
 }
+
+/// <summary>team.join_requests: a member asked the owners to add someone (T-056). Answered requests are soft deleted.</summary>
+public sealed class TeamJoinRequest : Entity
+{
+    public Guid TeamId { get; set; }
+
+    /// <summary>The person to be added.</summary>
+    public Guid UserId { get; set; }
+
+    /// <summary>The member who asked.</summary>
+    public Guid RequestedBy { get; set; }
+}

@@ -71,6 +71,29 @@ describe("team panels", () => {
     expect(screen.queryByRole("button", { name: "teams.generateCode" })).toBeNull();
   });
 
+  it("shows owners the requests to accept or decline and lets members ask", async () => {
+    const onAnswer = vi.fn().mockResolvedValue(undefined);
+    const onRequest = vi.fn().mockResolvedValue(undefined);
+    const requests = [{ userId: "u9", displayName: "Hoa", email: null, requestedBy: "u2", requestedByName: "Lan", requestedAt: "2026-11-29T00:00:00Z" }];
+    const props = { members, deleted: [], search: vi.fn().mockResolvedValue([{ userId: "u7", displayName: "Tú", email: null, isGuest: false }]), onRename: vi.fn(),
+      onSettings: vi.fn(), onAdd: vi.fn(), onRole: vi.fn(), onRemove: vi.fn(), onRestore: vi.fn(), onLeave: vi.fn(), onClose: vi.fn(), requests, onAnswer, onRequest };
+    const { rerender } = render(<TeamManagePanel team={team} currentUserId="me" {...props} />);
+    expect(screen.getByText("teams.pendingRequests")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "teams.acceptRequest" }));
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledWith("u9", true));
+    fireEvent.click(screen.getByRole("button", { name: "teams.denyRequest" }));
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledWith("u9", false));
+    expect(screen.queryByText("teams.askToAdd")).toBeNull();
+
+    rerender(<TeamManagePanel team={{ ...team, myRole: 1 }} currentUserId="u2" {...props} />);
+    expect(screen.getByText("teams.yourRequests")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "teams.acceptRequest" })).toBeNull();
+    fireEvent.change(screen.getByRole("textbox", { name: "people.search" }), { target: { value: "Tú" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Tú/ }));
+    fireEvent.click(screen.getByRole("button", { name: "teams.sendRequest" }));
+    await waitFor(() => expect(onRequest).toHaveBeenCalledWith(["u7"]));
+  });
+
   it("saves a channel name and description", async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(<ChannelPanel title="teams.newChannel" onSave={onSave} onClose={vi.fn()} />);

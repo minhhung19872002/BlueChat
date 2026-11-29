@@ -40,6 +40,7 @@ export default function TeamsPage() {
   const manageId = panel?.kind === "manage" ? panel.teamId : null;
   const members = useQuery({ queryKey: ["teams", manageId ?? "none", "members"], queryFn: () => api.teamMembers(manageId!), enabled: manageId !== null });
   const deleted = useQuery({ queryKey: ["teams", manageId ?? "none", "deleted"], queryFn: () => api.deletedChannels(manageId!), enabled: manageId !== null });
+  const requests = useQuery({ queryKey: ["teams", manageId ?? "none", "requests"], queryFn: () => api.teamRequests(manageId!), enabled: manageId !== null });
   const postsKey = ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "posts"] as const;
   const posts = useQuery({ queryKey: postsKey, queryFn: () => api.channelPosts(selected!.teamId, selected!.channelId), enabled: selected !== null });
   const people = useQuery({ queryKey: ["teams", selected?.teamId ?? "none", "members"], queryFn: () => api.teamMembers(selected!.teamId), enabled: selected !== null });
@@ -130,6 +131,9 @@ export default function TeamsPage() {
         onLeave={async () => { await api.leaveTeam(team.id); setPanel(null); await refresh(); }}
         onArchive={async (archived) => { await api.archiveTeam(team.id, archived); await refresh(); }}
         onCode={async (generate) => { await api.setTeamCode(team.id, generate); await refresh(); }}
+        requests={requests.data ?? []}
+        onRequest={async (userIds) => { await api.requestTeamMembers(team.id, userIds); await reloadManaged(team.id); }}
+        onAnswer={async (userId, accept) => { await api.answerTeamRequest(team.id, userId, accept); await reloadManaged(team.id); }}
         onDelete={async () => { await api.deleteTeam(team.id); setPanel(null); await refresh(); }} />;
     }
   }

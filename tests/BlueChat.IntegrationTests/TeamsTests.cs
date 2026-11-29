@@ -292,6 +292,33 @@ public sealed class TeamsTests(StackFixture stack)
         await ExpectAsync(await cat.Client.PostAsJsonAsync("/api/v1/teams/join-with-code", new { code = reset }), HttpStatusCode.NotFound, "team_code_not_found");
     }
 
+    [Fact]
+    public async Task Members_ask_owners_to_add_people_and_owners_accept_or_deny()
+    {
+        var (ann, others) = await PeopleAsync("Ann", "Ben", "Cat", "Dan");
+        var (ben, cat, dan) = (others[0], others[1], others[2]);
+        var id = (await CreateTeamAsync(ann, "Có duyệt", "Chung", ben.Id)).GetProperty("id").GetGuid();
+
+        await ExpectAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{id}/requests", new { userIds = new[] { cat.Id } }), HttpStatusCode.BadRequest, "team_owner_adds_directly");
+        var asked = await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"/api/v1/teams/{id}/requests", new { userIds = new[] { cat.Id, dan.Id } }));
+        asked.GetArrayLength().Should().Be(2);
+        // Asking again changes nothing; a member cannot be asked for.
+        (await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"/api/v1/teams/{id}/requests", new { userIds = new[] { cat.Id } }))).GetArrayLength().Should().Be(2);
+        await ExpectAsync(await ben.Client.PostAsJsonAsync($"/api/v1/teams/{id}/requests", new { userIds = new[] { ann.Id } }), HttpStatusCode.Conflict, "already_team_member");
+
+        // Asking does not let anyone in.
+        await ExpectAsync(await cat.Client.GetAsync($"/api/v1/teams/{id}"), HttpStatusCode.NotFound, "team_not_found");
+        await ExpectAsync(await ben.Client.PostAsync($"/api/v1/teams/{id}/requests/{cat.Id}/accept", null), HttpStatusCode.Forbidden, "team_owner_required");
+        var pending = await StackFixture.DataAsync(await ann.Client.GetAsync($"/api/v1/teams/{id}/requests"));
+        pending.EnumerateArray().Select(item => item.GetProperty("requestedBy").GetGuid()).Should().AllBeEquivalentTo(ben.Id);
+
+        (await StackFixture.DataAsync(await ann.Client.PostAsync($"/api/v1/teams/{id}/requests/{cat.Id}/accept", null))).GetArrayLength().Should().Be(1);
+        (await StackFixture.DataAsync(await cat.Client.GetAsync($"/api/v1/teams/{id}"))).GetProperty("myRole").GetInt32().Should().Be((int)TeamMemberRole.Member);
+        (await StackFixture.DataAsync(await ann.Client.PostAsync($"/api/v1/teams/{id}/requests/{dan.Id}/deny", null))).GetArrayLength().Should().Be(0);
+        await ExpectAsync(await dan.Client.GetAsync($"/api/v1/teams/{id}"), HttpStatusCode.NotFound, "team_not_found");
+        await ExpectAsync(await ann.Client.PostAsync($"/api/v1/teams/{id}/requests/{dan.Id}/accept", null), HttpStatusCode.NotFound, "team_request_not_found");
+    }
+
     private async Task<Person> PersonInAsync(TestUser user)
     {
         var client = stack.Client(stack.BlueId.Token(user));

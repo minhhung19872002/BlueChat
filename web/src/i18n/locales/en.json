@@ -257,7 +257,16 @@
     "resetCode": "Make a new code",
     "removeCode": "Remove the code",
     "codeInput": "Team code",
-    "joinWithCode": "Join with code"
+    "joinWithCode": "Join with code",
+    "pendingRequests": "Waiting for an owner",
+    "yourRequests": "You asked to add",
+    "requestedBy": "asked by {name}",
+    "accept": "Add",
+    "deny": "Decline",
+    "acceptRequest": "Add {name}",
+    "denyRequest": "Decline {name}",
+    "askToAdd": "Ask the owners to add people",
+    "sendRequest": "Send the request"
   },
   "calendar": {
     "workspace": "YOUR WORKSPACE",

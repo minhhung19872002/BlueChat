@@ -317,3 +317,13 @@ export interface ChannelPost {
   lastActivityAt: string;
   replies: ChatMessage[];
 }
+
+/** A member's request to add someone to a team, waiting for an owner. */
+export interface TeamJoinRequest {
+  userId: string;
+  displayName: string;
+  email: string | null;
+  requestedBy: string;
+  requestedByName: string;
+  requestedAt: string;
+}

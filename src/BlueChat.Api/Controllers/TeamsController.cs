@@ -82,6 +82,22 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<TeamMemberDto>>> AddMembers(Guid teamId, AddTeamMembersRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new AddTeamMembers(teamId, request.UserIds ?? [], request.Role ?? TeamMemberRole.Member), ct));
 
+    [HttpGet("{teamId:guid}/requests")]
+    public async Task<ApiResponse<IReadOnlyList<TeamJoinRequestDto>>> Requests(Guid teamId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetTeamJoinRequests(teamId), ct));
+
+    [HttpPost("{teamId:guid}/requests")]
+    public async Task<ApiResponse<IReadOnlyList<TeamJoinRequestDto>>> AskToAdd(Guid teamId, AddTeamMembersRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new RequestTeamMembers(teamId, request.UserIds ?? []), ct));
+
+    [HttpPost("{teamId:guid}/requests/{userId:guid}/accept")]
+    public async Task<ApiResponse<IReadOnlyList<TeamJoinRequestDto>>> Accept(Guid teamId, Guid userId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new AnswerTeamJoinRequest(teamId, userId, true), ct));
+
+    [HttpPost("{teamId:guid}/requests/{userId:guid}/deny")]
+    public async Task<ApiResponse<IReadOnlyList<TeamJoinRequestDto>>> Deny(Guid teamId, Guid userId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new AnswerTeamJoinRequest(teamId, userId, false), ct));
+
     [HttpPut("{teamId:guid}/members/{userId:guid}")]
     public async Task<ApiResponse<IReadOnlyList<TeamMemberDto>>> ChangeRole(Guid teamId, Guid userId, TeamRoleRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new ChangeTeamMemberRole(teamId, userId, request.Role), ct));

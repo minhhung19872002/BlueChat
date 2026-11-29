@@ -87,5 +87,7 @@
   "error.post_subject_invalid": "Tiêu đề bài tối đa 200 ký tự.",
   "error.team_code_invalid": "Mã nhóm gồm 8 chữ và số.",
   "error.team_code_not_found": "Không có nhóm nào dùng mã này.",
-  "error.team_code_guest": "Khách không tham gia nhóm bằng mã được."
+  "error.team_code_guest": "Khách không tham gia nhóm bằng mã được.",
+  "error.team_owner_adds_directly": "Chủ nhóm thêm người trực tiếp.",
+  "error.team_request_not_found": "Không có yêu cầu này."
 }

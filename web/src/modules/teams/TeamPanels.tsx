@@ -2,7 +2,7 @@ import { CloseOutlined } from "@ant-design/icons";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../../api/client";
-import { TeamRole, TeamVisibility, type DeletedChannel, type Person, type PublicTeam, type Team, type TeamMember, type TeamSettings } from "../../api/types";
+import { TeamRole, TeamVisibility, type DeletedChannel, type Person, type PublicTeam, type Team, type TeamJoinRequest, type TeamMember, type TeamSettings } from "../../api/types";
 import { PeoplePicker } from "../chat/ChatPeople";
 import "../chat/ChatWorkspace.css";
 
@@ -113,7 +113,7 @@ export function ChannelPanel({ title, initial, onSave, onClose }: {
 }
 
 /** Team management: name and description, member permissions, members and roles, deleted channels, leaving. */
-export function TeamManagePanel({ team, members, currentUserId, deleted, search, onRename, onSettings, onAdd, onRole, onRemove, onRestore, onLeave, onArchive, onDelete, onCode, onClose }: {
+export function TeamManagePanel({ team, members, currentUserId, deleted, search, onRename, onSettings, onAdd, onRole, onRemove, onRestore, onLeave, onArchive, onDelete, onCode, requests = [], onRequest, onAnswer, onClose }: {
   team: Team;
   members: TeamMember[];
   currentUserId: string | null;
@@ -130,6 +130,11 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
   onDelete?: () => Promise<void>;
   /** Makes (or replaces) the team code when true, removes it when false. */
   onCode?: (generate: boolean) => Promise<void>;
+  /** Open requests: all of them for owners, the user's own for members. */
+  requests?: TeamJoinRequest[];
+  /** A member asks the owners to add people. */
+  onRequest?: (userIds: string[]) => Promise<void>;
+  onAnswer?: (userId: string, accept: boolean) => Promise<void>;
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -173,6 +178,21 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
         <button type="button" className="bc-chat-action" disabled={busy} aria-label={t("teams.removeMember", { name: member.displayName })} onClick={() => void run(() => onRemove(member.userId))}>{t("teams.remove")}</button>
       </>}
     </li>)}</ul>
+    {requests.length > 0 && <>
+      <h3>{t(owner ? "teams.pendingRequests" : "teams.yourRequests")}</h3>
+      <ul className="bc-people-members">{requests.map((item) => <li key={item.userId} className="bc-team-member">
+        <span><strong>{item.displayName}</strong> <small>{t("teams.requestedBy", { name: item.requestedByName })}</small></span>
+        {owner && onAnswer && <>
+          <button type="button" className="bc-chat-action" disabled={busy} aria-label={t("teams.acceptRequest", { name: item.displayName })} onClick={() => void run(() => onAnswer(item.userId, true))}>{t("teams.accept")}</button>
+          <button type="button" className="bc-chat-action" disabled={busy} aria-label={t("teams.denyRequest", { name: item.displayName })} onClick={() => void run(() => onAnswer(item.userId, false))}>{t("teams.deny")}</button>
+        </>}
+      </li>)}</ul>
+    </>}
+    {!owner && team.myRole === TeamRole.Member && onRequest && <>
+      <h3>{t("teams.askToAdd")}</h3>
+      <PeoplePicker search={search} chosen={people} onChange={setPeople} exclude={[...members.map((member) => member.userId), ...requests.map((item) => item.userId)]} />
+      <button type="button" className="bc-people-primary" disabled={busy || people.length === 0} onClick={() => void run(async () => { await onRequest(people.map((person) => person.userId)); setPeople([]); })}>{t("teams.sendRequest")}</button>
+    </>}
     {owner && <>
       <PeoplePicker search={search} chosen={people} onChange={setPeople} exclude={members.map((member) => member.userId)} />
       <button type="button" className="bc-people-primary" disabled={busy || people.length === 0} onClick={() => void run(async () => { await onAdd(people.map((person) => person.userId)); setPeople([]); })}>{t("teams.addMembers")}</button>

@@ -105,6 +105,20 @@ public sealed record SetTeamCode(Guid TeamId, bool Generate) : IRequest<TeamDto>
 /// join request"; "guests can't join a team by using a code" (same page).</summary>
 public sealed record JoinTeamWithCode(string Code) : IRequest<TeamDto>;
 
+/// <summary>A member's request to add someone, waiting for an owner (T-056).</summary>
+public sealed record TeamJoinRequestDto(Guid UserId, string DisplayName, string? Email, Guid RequestedBy, string RequestedByName, DateTimeOffset RequestedAt);
+
+/// <summary>Microsoft: owners add members; others "can submit a request and the team owner can then accept or deny it"
+/// (support.microsoft.com/en-us/office/add-members-to-a-team-in-microsoft-teams-aff2249d-b456-4bc3-81e7-52327b6b38e9,
+/// read 2026-11-29). Asking again for someone already asked for is a no-op.</summary>
+public sealed record RequestTeamMembers(Guid TeamId, IReadOnlyList<Guid> UserIds) : IRequest<IReadOnlyList<TeamJoinRequestDto>>;
+
+/// <summary>Open requests of a team; owners see them all, members their own.</summary>
+public sealed record GetTeamJoinRequests(Guid TeamId) : IRequest<IReadOnlyList<TeamJoinRequestDto>>;
+
+/// <summary>An owner accepts (the person becomes a member) or denies a request.</summary>
+public sealed record AnswerTeamJoinRequest(Guid TeamId, Guid UserId, bool Accept) : IRequest<IReadOnlyList<TeamJoinRequestDto>>;
+
 /// <summary>Public teams of the tenant the caller is not in, optionally filtered by name (accents and case ignored).</summary>
 public sealed record SearchPublicTeams(string? Query) : IRequest<IReadOnlyList<PublicTeamDto>>;
 
@@ -217,6 +231,29 @@ public sealed class JoinTeamWithCodeValidator : AbstractValidator<JoinTeamWithCo
 {
     public JoinTeamWithCodeValidator() => RuleFor(request => request.Code).NotNull()
         .Must(code => TeamCodes.Normalise(code) is { Length: TeamCodes.Length }).WithErrorCode("team_code_invalid");
+}
+
+public sealed class RequestTeamMembersValidator : AbstractValidator<RequestTeamMembers>
+{
+    public RequestTeamMembersValidator()
+    {
+        RuleFor(request => request.TeamId).NotEmpty();
+        TeamValidation.UserIds(this, request => request.UserIds, required: true);
+    }
+}
+
+public sealed class GetTeamJoinRequestsValidator : AbstractValidator<GetTeamJoinRequests>
+{
+    public GetTeamJoinRequestsValidator() => RuleFor(request => request.TeamId).NotEmpty();
+}
+
+public sealed class AnswerTeamJoinRequestValidator : AbstractValidator<AnswerTeamJoinRequest>
+{
+    public AnswerTeamJoinRequestValidator()
+    {
+        RuleFor(request => request.TeamId).NotEmpty();
+        RuleFor(request => request.UserId).NotEmpty();
+    }
 }
 
 public sealed class LeaveTeamValidator : AbstractValidator<LeaveTeam>
@@ -657,6 +694,95 @@ public sealed class JoinTeamWithCodeHandler(BlueChatDbContext db, ICurrentUser c
         await transaction.CommitAsync(ct);
         await access.PublishAsync(team.Id, null, ct);
         return await access.ToDtoAsync(team, TeamMemberRole.Member, ct);
+    }
+}
+
+internal static class JoinRequests
+{
+    public static async Task<IReadOnlyList<TeamJoinRequestDto>> ListAsync(BlueChatDbContext db, Guid teamId, Guid? requestedBy, CancellationToken ct) =>
+        await (from request in db.TeamJoinRequests.AsNoTracking()
+               join user in db.Users.AsNoTracking() on request.UserId equals user.Id
+               join asker in db.Users.AsNoTracking() on request.RequestedBy equals asker.Id
+               where request.TeamId == teamId && (requestedBy == null || request.RequestedBy == requestedBy)
+               orderby request.CreatedAt, request.Id
+               select new TeamJoinRequestDto(user.Id, user.DisplayName, user.Email, asker.Id, asker.DisplayName, request.CreatedAt)).ToListAsync(ct);
+}
+
+public sealed class RequestTeamMembersHandler(BlueChatDbContext db, ICurrentUser currentUser, TeamAccess access)
+    : IRequestHandler<RequestTeamMembers, IReadOnlyList<TeamJoinRequestDto>>
+{
+    public async Task<IReadOnlyList<TeamJoinRequestDto>> Handle(RequestTeamMembers request, CancellationToken ct)
+    {
+        var (team, member) = await access.RequireMemberAsync(request.TeamId, ct);
+        if (member.Role != TeamMemberRole.Member)
+        {
+            // Owners add people directly; guests do not add anyone.
+            throw AppException.BadRequest(member.Role == TeamMemberRole.Owner ? "team_owner_adds_directly" : "team_permission_denied");
+        }
+
+        await access.RequireActiveUsersAsync(request.UserIds.ToList(), ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await access.LockAsync(team.Id, ct);
+        var members = await db.TeamMembers.Where(item => item.TeamId == team.Id && request.UserIds.Contains(item.UserId)).AnyAsync(ct);
+        if (members)
+        {
+            throw AppException.Conflict("already_team_member");
+        }
+
+        var open = await db.TeamJoinRequests.Where(item => item.TeamId == team.Id && request.UserIds.Contains(item.UserId)).Select(item => item.UserId).ToListAsync(ct);
+        foreach (var userId in request.UserIds.Except(open))
+        {
+            db.TeamJoinRequests.Add(new TeamJoinRequest { TeamId = team.Id, UserId = userId, RequestedBy = currentUser.UserId });
+        }
+
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        await access.PublishAsync(team.Id, null, ct);
+        return await JoinRequests.ListAsync(db, team.Id, currentUser.UserId, ct);
+    }
+}
+
+public sealed class GetTeamJoinRequestsHandler(BlueChatDbContext db, ICurrentUser currentUser, TeamAccess access)
+    : IRequestHandler<GetTeamJoinRequests, IReadOnlyList<TeamJoinRequestDto>>
+{
+    public async Task<IReadOnlyList<TeamJoinRequestDto>> Handle(GetTeamJoinRequests request, CancellationToken ct)
+    {
+        var (team, member) = await access.RequireMemberAsync(request.TeamId, ct);
+        return await JoinRequests.ListAsync(db, team.Id, member.Role == TeamMemberRole.Owner ? null : currentUser.UserId, ct);
+    }
+}
+
+public sealed class AnswerTeamJoinRequestHandler(BlueChatDbContext db, TeamAccess access, TimeProvider clock)
+    : IRequestHandler<AnswerTeamJoinRequest, IReadOnlyList<TeamJoinRequestDto>>
+{
+    public async Task<IReadOnlyList<TeamJoinRequestDto>> Handle(AnswerTeamJoinRequest request, CancellationToken ct)
+    {
+        var (team, _) = await access.RequireOwnerAsync(request.TeamId, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await access.LockAsync(team.Id, ct);
+        var pending = await db.TeamJoinRequests.FirstOrDefaultAsync(item => item.TeamId == team.Id && item.UserId == request.UserId, ct)
+            ?? throw AppException.NotFound("team_request_not_found");
+        pending.DeletedAt = clock.GetUtcNow();
+        if (request.Accept)
+        {
+            // The person may have left the organisation, or been added meanwhile.
+            await access.RequireActiveUsersAsync([request.UserId], ct);
+            var count = await db.TeamMembers.CountAsync(item => item.TeamId == team.Id, ct);
+            if (!await db.TeamMembers.AnyAsync(item => item.TeamId == team.Id && item.UserId == request.UserId, ct))
+            {
+                if (count >= TeamLimits.MaxMembers)
+                {
+                    throw AppException.BadRequest("team_full");
+                }
+
+                db.TeamMembers.Add(new TeamMember { TeamId = team.Id, UserId = request.UserId, Role = TeamMemberRole.Member });
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        await access.PublishAsync(team.Id, [request.UserId], ct);
+        return await JoinRequests.ListAsync(db, team.Id, null, ct);
     }
 }
 

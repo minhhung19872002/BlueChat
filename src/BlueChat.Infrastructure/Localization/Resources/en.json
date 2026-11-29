@@ -87,5 +87,7 @@
   "error.post_subject_invalid": "A subject has up to 200 characters.",
   "error.team_code_invalid": "A team code has 8 letters and digits.",
   "error.team_code_not_found": "No team has this code.",
-  "error.team_code_guest": "Guests cannot join a team with a code."
+  "error.team_code_guest": "Guests cannot join a team with a code.",
+  "error.team_owner_adds_directly": "Owners add people directly.",
+  "error.team_request_not_found": "There is no such request."
 }

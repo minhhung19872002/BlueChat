@@ -257,7 +257,16 @@
     "resetCode": "Đổi mã mới",
     "removeCode": "Bỏ mã",
     "codeInput": "Mã nhóm",
-    "joinWithCode": "Vào bằng mã"
+    "joinWithCode": "Vào bằng mã",
+    "pendingRequests": "Chờ chủ nhóm duyệt",
+    "yourRequests": "Bạn đã đề nghị thêm",
+    "requestedBy": "do {name} đề nghị",
+    "accept": "Thêm",
+    "deny": "Từ chối",
+    "acceptRequest": "Thêm {name}",
+    "denyRequest": "Từ chối {name}",
+    "askToAdd": "Đề nghị chủ nhóm thêm người",
+    "sendRequest": "Gửi đề nghị"
   },
   "calendar": {
     "workspace": "KHÔNG GIAN CỦA BẠN",
