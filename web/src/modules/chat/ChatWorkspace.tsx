@@ -215,7 +215,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
         : sameSection(conversation.id) ? (event) => { event.preventDefault(); event.stopPropagation(); dropInSection(conversation.id); } : undefined}
       onDragEnd={() => setDragging(null)}>
       <button type="button" className={`bc-chat-conversation ${selectedId === conversation.id ? "is-selected" : ""} ${conversation.unread ? "is-unread" : ""}`} onClick={() => { onSelect?.(conversation.id); setMobileThread(true); }} aria-current={selectedId === conversation.id ? "true" : undefined}>
-        <ChatAvatar conversationId={conversation.id} imageVersion={conversation.imageVersion} /><span className="bc-chat-conversation-copy"><strong>{conversation.title}</strong>{conversation.subtitle && <span>{conversation.subtitle}</span>}</span>
+        <ChatAvatar conversationId={conversation.id} imageVersion={conversation.imageVersion} muted={conversation.muted} /><span className="bc-chat-conversation-copy"><strong>{conversation.title}</strong>{conversation.subtitle && <span>{conversation.subtitle}</span>}</span>
         {conversation.muted && <MutedOutlined className="bc-chat-muted" aria-label={t("chat.mutedMark")} />}
       </button>
       {onListAction && <>

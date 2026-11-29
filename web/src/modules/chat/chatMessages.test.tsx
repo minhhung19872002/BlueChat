@@ -250,4 +250,10 @@ describe("chat messages", () => {
     expect(onSectionAction).toHaveBeenCalledTimes(1);
     expect(onSectionAction).toHaveBeenCalledWith({ type: "order", sectionId: "s", conversationIds: ["c", "a", "b"] });
   });
+
+  it("shows the muted mark instead of the chat image for a muted chat", () => {
+    const { container } = render(<ChatWorkspace conversations={[{ id: "m", title: "Quiet", muted: true, imageVersion: "v1" }]} selectedId={null} messages={[]} />);
+    expect(container.querySelector(".bc-chat-avatar .anticon-muted")).toBeTruthy();
+    expect(container.querySelector(".bc-chat-avatar img")).toBeNull();
+  });
 });
