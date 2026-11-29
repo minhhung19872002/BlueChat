@@ -367,6 +367,9 @@ export default function ChatPage() {
         await api.reorderSections(ids);
         break;
       }
+      case "reorder":
+        await api.reorderSections(action.ids).catch(() => undefined);
+        break;
       case "assign":
         await api.moveToSection(action.conversationId, action.sectionId);
         break;

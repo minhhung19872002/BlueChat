@@ -23,6 +23,7 @@ export type SectionAction =
   | { type: "rename"; id: string }
   | { type: "delete"; id: string }
   | { type: "move"; id: string; direction: -1 | 1 }
+  | { type: "reorder"; ids: string[] }
   | { type: "assign"; conversationId: string; sectionId: string | null }
   | { type: "order"; sectionId: string; conversationIds: string[] };
 type ListFilter = "all" | "unread" | "chats" | "meetings" | "muted";
@@ -176,6 +177,17 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   // All pins in their order, also ones a filter hides, so moving keeps the real neighbours.
   const pinnedIds = conversations.filter((conversation) => conversation.pinned).map((conversation) => conversation.id);
   const act = (id: string, action: ListAction) => { setMenuFor(null); void onListAction?.(id, action); };
+  // Dragging a section's heading onto another heading puts the section in that place (the menu does it by keyboard).
+  const [draggingSection, setDraggingSection] = useState<string | null>(null);
+  const dropSectionOn = (target: string) => {
+    const moving = draggingSection;
+    setDraggingSection(null);
+    if (!moving || moving === target) return;
+    const order = sections.map((section) => section.id);
+    const ids = order.filter((id) => id !== moving);
+    ids.splice(ids.indexOf(target) + (order.indexOf(moving) < order.indexOf(target) ? 1 : 0), 0, moving);
+    sectionAct({ type: "reorder", ids });
+  };
   // Dragging a pinned chat onto another puts it in that place.
   const [dragging, setDragging] = useState<string | null>(null);
   // A chat that is not pinned can be dropped on a section to move it there, or on the plain list to take it out.
@@ -313,7 +325,11 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
             {sections.map((section, index) => {
               const chats = section.conversationIds.map((id) => byId.get(id)).filter((chat): chat is ConversationSummary => Boolean(chat) && !chat!.pinned);
               return <div key={section.id} className="bc-chat-custom-section" role="group" aria-label={section.name} {...dropTarget(section.id)}>
-                <div className="bc-chat-section-label bc-chat-section-head"><span>{section.name}</span>
+                <div className="bc-chat-section-label bc-chat-section-head" draggable={Boolean(onSectionAction)}
+                  onDragStart={onSectionAction ? (event) => { event.stopPropagation(); event.dataTransfer.effectAllowed = "move"; setDraggingSection(section.id); } : undefined}
+                  onDragOver={draggingSection && draggingSection !== section.id ? (event) => event.preventDefault() : undefined}
+                  onDrop={draggingSection ? (event) => { event.preventDefault(); event.stopPropagation(); dropSectionOn(section.id); } : undefined}
+                  onDragEnd={() => setDraggingSection(null)}><span>{section.name}</span>
                   {onSectionAction && <button type="button" className="bc-chat-more" aria-label={t("chat.sections.options", { name: section.name })} aria-haspopup="menu" aria-expanded={sectionMenu === section.id}
                     onClick={() => setSectionMenu((open) => open === section.id ? null : section.id)}><MoreOutlined aria-hidden="true" /></button>}
                 </div>

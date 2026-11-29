@@ -256,4 +256,16 @@ describe("chat messages", () => {
     expect(container.querySelector(".bc-chat-avatar .anticon-muted")).toBeTruthy();
     expect(container.querySelector(".bc-chat-avatar img")).toBeNull();
   });
+
+  it("reorders sections by dragging a heading onto another", () => {
+    const onSectionAction = vi.fn();
+    const { container } = render(<ChatWorkspace conversations={[{ id: "a", title: "A" }]} selectedId={null} messages={[]} onSectionAction={onSectionAction}
+      sections={[{ id: "s1", name: "One", conversationIds: [] }, { id: "s2", name: "Two", conversationIds: [] }, { id: "s3", name: "Three", conversationIds: [] }]} />);
+    const heads = [...container.querySelectorAll(".bc-chat-section-head")];
+    const dataTransfer = { effectAllowed: "", setData: vi.fn() };
+    fireEvent.dragStart(heads[0]!, { dataTransfer });
+    fireEvent.drop(heads[2]!, { dataTransfer });
+    expect(onSectionAction).toHaveBeenCalledTimes(1);
+    expect(onSectionAction).toHaveBeenCalledWith({ type: "reorder", ids: ["s2", "s3", "s1"] });
+  });
 });
