@@ -78,7 +78,8 @@ public sealed record SendMessage(
     IReadOnlyList<ForwardSource>? Forward = null,
     string? Html = null,
     IReadOnlyList<Guid>? AttachmentIds = null,
-    long DraftRevision = 0) : IRequest<MessageDto>;
+    long DraftRevision = 0,
+    string? DraftDevice = null) : IRequest<MessageDto>;
 
 public sealed record MarkConversationRead(Guid ConversationId, long Sequence) : IRequest<long>;
 
@@ -116,6 +117,7 @@ public sealed class SendMessageValidator : AbstractValidator<SendMessage>
 {
     public SendMessageValidator()
     {
+        RuleFor(request => request.DraftDevice).MaximumLength(Drafts.MaxDeviceLength).WithErrorCode("message_invalid");
         RuleFor(request => request.ConversationId).NotEmpty();
         RuleFor(request => request.ClientMessageId).NotEmpty();
         RuleFor(request => request.Text).NotNull().MaximumLength(20_000)
@@ -394,7 +396,7 @@ public sealed class SendMessageHandler(IMessageStore store, BlueChatDbContext db
     {
         var stored = await store.StoreAsync(new StoreMessageRequest(request.ConversationId, request.ClientMessageId, request.Text,
             request.Importance, request.ReplyToMessageId, request.Forward, request.Html, request.AttachmentIds), ct);
-        await Drafts.ClearAsync(db, currentUser.UserId, request.ConversationId, request.DraftRevision, ct);
+        await Drafts.ClearAsync(db, currentUser.TenantId, currentUser.UserId, request.ConversationId, request.DraftDevice, request.DraftRevision, ct);
         return ToDto(stored);
     }
 

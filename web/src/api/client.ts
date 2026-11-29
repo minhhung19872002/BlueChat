@@ -2,6 +2,7 @@ import { accessToken, dropLocalSession } from "../auth/auth";
 import { config } from "../config";
 import i18n from "../i18n";
 import type { ChatMessage, ChatSection, SharedFile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, ScheduledMessage, UserSettings } from "./types";
+import { DRAFT_DEVICE } from "./draftRevision";
 
 // All HTTP calls go through this module (spec §13): it adds the bearer token and the UI language, unwraps the
 // { success, data } envelope and turns RFC 7807 problems into ApiError with a stable code.
@@ -112,10 +113,10 @@ export const api = {
   rename: (conversationId: string, title: string) => request<ChatMessage>("PUT", `/api/v1/chats/${conversationId}/title`, { title }),
   members: (conversationId: string) => request<ConversationMember[]>("GET", `/api/v1/chats/${conversationId}/members`),
   saveDraft: (conversationId: string, text: string, replyToMessageId: string | null, importance: number, html = "", revision = 0) =>
-    request<Draft | null>("PUT", `/api/v1/chats/${conversationId}/draft`, { text, replyToMessageId, importance, html: html || null, revision }),
+    request<Draft | null>("PUT", `/api/v1/chats/${conversationId}/draft`, { text, replyToMessageId, importance, html: html || null, revision, device: DRAFT_DEVICE }),
   sendMessage: (conversationId: string, clientMessageId: string, text: string,
     options: { replyToMessageId?: string; forward?: { conversationId: string; messageId: string }[]; importance?: number; html?: string; attachmentIds?: string[]; draftRevision?: number } = {}) =>
-    request<ChatMessage>("POST", `/api/v1/chats/${conversationId}/messages`, { clientMessageId, text, ...options }),
+    request<ChatMessage>("POST", `/api/v1/chats/${conversationId}/messages`, { clientMessageId, text, ...options, draftDevice: DRAFT_DEVICE }),
   readBy: (conversationId: string, messageId: string) => request<string[]>("GET", `/api/v1/chats/${conversationId}/messages/${messageId}/read-by`),
   receipts: (conversationId: string) => request<ReadReceipts>("GET", `/api/v1/chats/${conversationId}/receipts`),
   linkPreview: (conversationId: string, messageId: string) =>

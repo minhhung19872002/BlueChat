@@ -172,16 +172,43 @@ public sealed class ReviewRegressionTests(StackFixture stack)
     public async Task A_draft_save_that_arrives_after_the_send_does_not_bring_the_draft_back()
     {
         var (alice, _, chat) = await DirectChatAsync();
-        await StackFixture.DataAsync(await alice.Client.PutAsJsonAsync($"/api/v1/chats/{chat}/draft", new { text = "hel", revision = 100 }));
+        const string tab = "tab-1";
+        await StackFixture.DataAsync(await alice.Client.PutAsJsonAsync($"/api/v1/chats/{chat}/draft", new { text = "hel", revision = 1, device = tab }));
         await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
-            new { clientMessageId = Guid.CreateVersion7(), text = "hello", draftRevision = 102 }));
-        // The save of "hello" (revision 101) was still on its way and lands now.
-        await StackFixture.DataAsync(await alice.Client.PutAsJsonAsync($"/api/v1/chats/{chat}/draft", new { text = "hello", revision = 101 }));
+            new { clientMessageId = Guid.CreateVersion7(), text = "hello", draftRevision = 3, draftDevice = tab }));
+        // The save of "hello" (revision 2) was still on its way and lands now.
+        await StackFixture.DataAsync(await alice.Client.PutAsJsonAsync($"/api/v1/chats/{chat}/draft", new { text = "hello", revision = 2, device = tab }));
         (await StackFixture.DataAsync(await alice.Client.GetAsync("/api/v1/chats/drafts"))).GetArrayLength().Should().Be(0);
 
         // New typing afterwards is a real draft again.
-        await StackFixture.DataAsync(await alice.Client.PutAsJsonAsync($"/api/v1/chats/{chat}/draft", new { text = "next", revision = 103 }));
+        await StackFixture.DataAsync(await alice.Client.PutAsJsonAsync($"/api/v1/chats/{chat}/draft", new { text = "next", revision = 4, device = tab }));
         (await StackFixture.DataAsync(await alice.Client.GetAsync("/api/v1/chats/drafts")))[0].GetProperty("text").GetString().Should().Be("next");
+    }
+
+    [Fact]
+    public async Task Another_device_with_a_smaller_counter_can_still_save_its_draft()
+    {
+        // Revisions are per device counters, never clocks: a laptop far ahead cannot lock out the phone.
+        var (alice, _, chat) = await DirectChatAsync();
+        await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "from laptop", draftRevision = 9_999_999_999_999L, draftDevice = "laptop" }));
+        await StackFixture.DataAsync(await alice.Client.PutAsJsonAsync($"/api/v1/chats/{chat}/draft", new { text = "from phone", revision = 1, device = "phone" }));
+        (await StackFixture.DataAsync(await alice.Client.GetAsync("/api/v1/chats/drafts")))[0].GetProperty("text").GetString().Should().Be("from phone");
+    }
+
+    [Fact]
+    public async Task A_first_save_racing_the_send_never_leaves_the_sent_text_as_a_draft()
+    {
+        for (var round = 0; round < 5; round++)
+        {
+            var (alice, _, chat) = await DirectChatAsync();
+            var tab = $"tab-{round}";
+            await Task.WhenAll(
+                alice.Client.PutAsJsonAsync($"/api/v1/chats/{chat}/draft", new { text = "racing", revision = 1, device = tab }),
+                alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+                    new { clientMessageId = Guid.CreateVersion7(), text = "racing", draftRevision = 2, draftDevice = tab }));
+            (await StackFixture.DataAsync(await alice.Client.GetAsync("/api/v1/chats/drafts"))).GetArrayLength().Should().Be(0, $"round {round}");
+        }
     }
 
     private static async Task SetReceiptsAsync(HttpClient client, bool enabled)

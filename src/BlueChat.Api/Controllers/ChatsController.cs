@@ -145,7 +145,8 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
     [HttpPost("{conversationId:guid}/messages")]
     public async Task<ApiResponse<MessageDto>> Send(Guid conversationId, SendChatMessageRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SendMessage(conversationId, request.ClientMessageId, request.Text, request.Importance,
-            request.ReplyToMessageId, request.Forward, request.Html, request.AttachmentIds, request.DraftRevision), ct));
+            request.ReplyToMessageId, request.Forward, request.Html, request.AttachmentIds, request.DraftRevision,
+            request.DraftDevice), ct));
 
     [HttpGet("{conversationId:guid}/pinned-message")]
     public async Task<ApiResponse<PinnedMessageDto?>> PinnedMessage(Guid conversationId, CancellationToken ct) =>
@@ -215,7 +216,7 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
     [HttpPut("{conversationId:guid}/draft")]
     public async Task<ApiResponse<DraftDto?>> SaveDraft(Guid conversationId, SaveDraftRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SaveDraft(conversationId, request.Text, request.ReplyToMessageId, request.Importance, request.Html,
-            request.Revision), ct));
+            request.Revision, request.Device), ct));
 
     [HttpDelete("{conversationId:guid}/messages/{messageId:guid}")]
     public async Task<ApiResponse<MessageDto>> Delete(Guid conversationId, Guid messageId, CancellationToken ct) =>
@@ -290,7 +291,8 @@ public sealed record SendChatMessageRequest(
     IReadOnlyList<ForwardSource>? Forward = null,
     string? Html = null,
     IReadOnlyList<Guid>? AttachmentIds = null,
-    long DraftRevision = 0);
+    long DraftRevision = 0,
+    string? DraftDevice = null);
 
 public sealed record PinMessageRequest(Guid MessageId);
 
@@ -298,7 +300,7 @@ public sealed record PinMessageRequest(Guid MessageId);
 public sealed record EditChatMessageRequest(string Text, MessageImportance? Importance = null, string? Html = null);
 
 public sealed record SaveDraftRequest(string Text, Guid? ReplyToMessageId = null, MessageImportance Importance = MessageImportance.Normal,
-    string? Html = null, long Revision = 0);
+    string? Html = null, long Revision = 0, string? Device = null);
 
 public sealed record ScheduleMessageRequest(string Text, DateTimeOffset SendAt,
     MessageImportance Importance = MessageImportance.Normal, Guid? ReplyToMessageId = null, string? Html = null);

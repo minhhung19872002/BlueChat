@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { api } from "../../api/client";
+import { nextDraftRevision } from "../../api/draftRevision";
 import { ConversationType, Importance, MessageKind, type Draft, type ChatMessage, type SystemEvent, type UserEvent } from "../../api/types";
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
@@ -279,7 +280,7 @@ export default function ChatPage() {
     if (!selectedId) return;
     await api.schedule(selectedId, text, sendAt.toISOString(), importance, replyingTo, html);
     setReplyingTo(null);
-    await api.saveDraft(selectedId, "", null, 0, "", Date.now()).catch(() => undefined);
+    await api.saveDraft(selectedId, "", null, 0, "", nextDraftRevision()).catch(() => undefined);
     await queryClient.invalidateQueries({ queryKey: ["chat", selectedId, "scheduled"] });
   }, [queryClient, replyingTo, selectedId]);
   const updateScheduled = useCallback(async (id: string, text: string, sendAt: Date) => {

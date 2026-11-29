@@ -1,6 +1,7 @@
 import { ClockCircleOutlined, FontSizeOutlined, PaperClipOutlined, SendOutlined, SmileOutlined } from "@ant-design/icons";
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { nextDraftRevision } from "../../api/draftRevision";
 import { RichEditor, type MentionItem, type RichEditorHandle } from "./RichEditor";
 import "./ChatComposer.css";
 
@@ -59,7 +60,6 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
   latest.current = body;
 
   const pendingDraft = useRef<(() => void) | null>(null);
-  const revisionRef = useRef(0);
   // Leaving the chat (or the page) saves a draft that was still waiting for the typing pause.
   useEffect(() => () => {
     if (draftTimer.current) window.clearTimeout(draftTimer.current);
@@ -70,8 +70,7 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
     if (!onDraftChange) return;
     if (draftTimer.current) window.clearTimeout(draftTimer.current);
     // Revisions grow with each change, so the server can drop saves that arrive out of order.
-    const revision = Math.max(Date.now(), revisionRef.current + 1);
-    revisionRef.current = revision;
+    const revision = nextDraftRevision();
     const save = () => { pendingDraft.current = null; onDraftChange(text, level, html, revision); };
     pendingDraft.current = save;
     draftTimer.current = window.setTimeout(save, DRAFT_SAVE_DELAY_MS);
@@ -83,7 +82,7 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
     inFlight.current = true;
     setSending(true);
     setFailed(false);
-    const message = { text, html: text ? latest.current.html : "", files, importance, draftRevision: Math.max(Date.now(), revisionRef.current + 1) };
+    const message = { text, html: text ? latest.current.html : "", files, importance, draftRevision: nextDraftRevision() };
     try {
       if (draftTimer.current) window.clearTimeout(draftTimer.current);
       pendingDraft.current = null;

@@ -16,12 +16,12 @@ public sealed record DraftDto(Guid ConversationId, string Text, Guid? ReplyToMes
 
 public sealed record GetMyDrafts : IRequest<IReadOnlyList<DraftDto>>;
 
-/// <summary>Saves the draft; blank text removes it.</summary>
-/// <summary>Saves the draft; blank text removes it. <c>Revision</c> grows with every keystroke batch of one client
-/// (milliseconds of its clock): a save older than what the server holds, such as one still in flight when the message
-/// was sent, is ignored.</summary>
+/// <summary>Saves the draft; blank text removes it. <c>Device</c> names one client (a browser tab) and <c>Revision</c> is its
+/// own counter, growing with every save and send: a save from the same device that is not newer than what the server
+/// holds (one still in flight when the message was sent) is ignored. Saves from other devices win by arriving last; no
+/// clocks are compared.</summary>
 public sealed record SaveDraft(Guid ConversationId, string Text, Guid? ReplyToMessageId, MessageImportance Importance, string? Html = null,
-    long Revision = 0) : IRequest<DraftDto?>;
+    long Revision = 0, string? Device = null) : IRequest<DraftDto?>;
 
 public sealed class SaveDraftValidator : AbstractValidator<SaveDraft>
 {
@@ -33,6 +33,8 @@ public sealed class SaveDraftValidator : AbstractValidator<SaveDraft>
         // Kept as typed for the editor to reopen; it is sanitised only when it becomes a message.
         RuleFor(request => request.Html).MaximumLength(BlueChat.Infrastructure.Chat.MessageContent.MaxHtmlLength)
             .Must(html => html is null || !html.Contains('\0')).WithErrorCode("message_invalid");
+        RuleFor(request => request.Device).MaximumLength(Drafts.MaxDeviceLength).WithErrorCode("message_invalid");
+        RuleFor(request => request.Revision).GreaterThanOrEqualTo(0).WithErrorCode("message_invalid");
     }
 }
 
@@ -64,11 +66,15 @@ public sealed class SaveDraftHandler(BlueChatDbContext db, ICurrentUser currentU
             throw AppException.NotFound("conversation_not_found");
         }
 
+        // Saves and the clear after sending run one at a time per chat, so "check the revision, then write" holds and two
+        // first saves never both insert.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await Drafts.LockAsync(db, currentUser.TenantId, currentUser.UserId, request.ConversationId, ct);
         var draft = await db.Drafts.FirstOrDefaultAsync(item => item.UserId == currentUser.UserId && item.ConversationId == request.ConversationId, ct);
         var current = draft is null ? null : JsonSerializer.Deserialize<Drafts.Body>(draft.Body, Drafts.Json);
-        if (current is not null && request.Revision > 0 && request.Revision <= current.Revision)
+        if (current is not null && Drafts.IsStale(current, request.Device, request.Revision))
         {
-            // Stale: a newer save, or the send of this text, already happened.
+            // Stale: a newer save of this device, or the send of this text, already happened.
             return string.IsNullOrWhiteSpace(current.Text) ? null : Drafts.ToDto(draft!);
         }
 
@@ -86,18 +92,9 @@ public sealed class SaveDraftHandler(BlueChatDbContext db, ICurrentUser currentU
 
         // A cleared draft stays as an empty row that remembers its revision, so late saves of older text are refused.
         draft.Body = JsonSerializer.Serialize(new Drafts.Body(blank ? "" : request.Text, request.ReplyToMessageId, request.Importance,
-            blank ? null : request.Html, request.Revision), Drafts.Json);
-
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException error) when (IdentityResolver.IsUniqueViolation(error))
-        {
-            // Another device created the draft at the same moment: write over it, the latest keystrokes win.
-            db.ChangeTracker.Clear();
-            return await Handle(request, ct);
-        }
+            blank ? null : request.Html, request.Revision, request.Device), Drafts.Json);
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
 
         await events.PublishAsync(new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, currentUser.UserId, "chat.draft.changed",
             JsonSerializer.SerializeToElement(new { conversationId = request.ConversationId }), clock.GetUtcNow()), ct);
@@ -109,7 +106,17 @@ internal static class Drafts
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public sealed record Body(string Text, Guid? ReplyToMessageId, MessageImportance Importance, string? Html = null, long Revision = 0);
+    public const int MaxDeviceLength = 64;
+
+    public sealed record Body(string Text, Guid? ReplyToMessageId, MessageImportance Importance, string? Html = null, long Revision = 0,
+        string? Device = null);
+
+    /// <summary>Only the same device's own counter is compared; a request without a device (older clients) is never stale.</summary>
+    public static bool IsStale(Body current, string? device, long revision) =>
+        device is not null && revision > 0 && current.Device == device && revision <= current.Revision;
+
+    public static Task LockAsync(BlueChatDbContext db, Guid tenantId, Guid userId, Guid conversationId, CancellationToken ct) =>
+        UserLock.AcquireAsync(db, tenantId, userId, $"draft:{conversationId:N}", ct);
 
     public static DraftDto ToDto(Draft draft)
     {
@@ -117,12 +124,15 @@ internal static class Drafts
         return new DraftDto(draft.ConversationId, body.Text, body.ReplyToMessageId, body.Importance, draft.UpdatedAt, body.Html);
     }
 
-    /// <summary>Sending a message ends the sender's draft in that chat. With the revision of the sent text, the emptied
-    /// draft remembers it, so a save of that text still in flight cannot bring the draft back.</summary>
-    public static async Task ClearAsync(BlueChatDbContext db, Guid userId, Guid conversationId, long revision, CancellationToken ct)
+    /// <summary>Sending a message ends the sender's draft in that chat. With the sending device and its revision, the
+    /// emptied draft remembers them, so a save of the sent text still in flight cannot bring the draft back.</summary>
+    public static async Task ClearAsync(BlueChatDbContext db, Guid tenantId, Guid userId, Guid conversationId, string? device, long revision,
+        CancellationToken ct)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await LockAsync(db, tenantId, userId, conversationId, ct);
         var draft = await db.Drafts.FirstOrDefaultAsync(item => item.UserId == userId && item.ConversationId == conversationId, ct);
-        if (draft is null && revision == 0)
+        if (draft is null && device is null)
         {
             return;
         }
@@ -133,16 +143,8 @@ internal static class Drafts
             db.Drafts.Add(draft);
         }
 
-        var current = JsonSerializer.Deserialize<Body>(draft.Body, Json);
-        draft.Body = JsonSerializer.Serialize(new Body("", null, MessageImportance.Normal, null, Math.Max(revision, current?.Revision ?? 0)), Json);
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException error) when (IdentityResolver.IsUniqueViolation(error))
-        {
-            // A save from another device created the row at the same moment; the message is sent either way.
-            db.ChangeTracker.Clear();
-        }
+        draft.Body = JsonSerializer.Serialize(new Body("", null, MessageImportance.Normal, null, revision, device), Json);
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
     }
 }
