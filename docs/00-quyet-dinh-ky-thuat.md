@@ -9,7 +9,7 @@ Ngày lập: 2026-11-25 (Phase 0). Đặc tả: `PROMPT_BlueChat_ClaudeCode.md`.
 
 | # | Việc | Tình trạng |
 |---|---|---|
-| Z1 | BlueID | **Đang chờ** — BlueID được xây ở kho riêng; hợp đồng tích hợp (`docs/05-hop-dong-tich-hop.md` của BlueID) sẽ được đối chiếu với B1–B9 khi có |
+| Z1 | BlueID | **Đã đối chiếu** hợp đồng 1.15 với B1–B9 (2026-11-29): B1–B3, B5–B8 đủ; B4, B9 thiếu — yêu cầu R1–R6 gửi BlueID. Chưa tích hợp tới khi gói `BlueID.AspNetCore` phát hành |
 | Z2 | Hạ tầng mạng | **Chưa quyết** (chủ sản phẩm, 2026-11-25) — mọi thử nghiệm media chạy trên máy dev |
 | Z3 | DTLS qua OpenSSL | **Xong** — Chromium 159 và Firefox 159, trên Windows (OpenSSL 3.2.3) và Linux (OpenSSL 3.0.13) |
 | Z4 | Khung kiểm thử media | **Xong** — Pion, aiortc, coturn, tshark, netem chạy; Pion và aiortc bắt tay được với nguyên mẫu (mục "Z4 — kết quả") |
@@ -21,7 +21,7 @@ Ngày lập: 2026-11-25 (Phase 0). Đặc tả: `PROMPT_BlueChat_ClaudeCode.md`.
 
 ---
 
-## Z1. BlueID — chờ dịch vụ riêng của chủ sản phẩm
+## Z1. BlueID — đã có (hợp đồng 1.15), chờ gói `BlueID.AspNetCore`
 
 **Bối cảnh.** Đặc tả (mục 2.1) yêu cầu BlueChat không tự quản người dùng. Trên máy dev, BlueID đang nằm trong
 BlueMail (`BlueMail.Identity`, OpenIddict, chung CSDL với BlueMail, chỉ có client `bluemail-web`).
@@ -48,6 +48,57 @@ mình), vì chúng không cần đăng nhập. **Chưa** làm SFU hay báo hiệ
 | B7 | Ứng dụng OAuth cho tích hợp | Đăng ký client của bên thứ ba (bot, ứng dụng tab, API công khai Phase 10) với phạm vi quyền và sự đồng ý của quản trị viên tenant |
 | B8 | Đa tenant | Một BlueID phục vụ nhiều tenant; tên miền đăng nhập theo tenant (`bluechat.test`, `acme.test` khi dev) |
 | B9 | Thẻ ngắn hạn cho tab SSO | Trao đổi token (token exchange hoặc `prompt=none`) để tab ứng dụng nhúng lấy thẻ BlueID ngắn hạn (Phase 10) |
+
+### Đối chiếu B1–B9 với hợp đồng BlueID 1.15 (2026-11-29)
+
+Nguồn: `docs/05-hop-dong-tich-hop.md` bản **1.15** (2026-11-29, đã duyệt) và `docs/11-huong-dan-tich-hop.md` của kho
+<https://github.com/minhhung19872002/BlueID>, cùng phần đăng ký sẵn `OAuthSeeder` (`BID_RESOURCE_CHAT`). Chủ sản phẩm
+(2026-11-29): BlueID đã xong; **chưa tích hợp** cho tới khi gói `BlueID.AspNetCore` được phát hành.
+
+| # | Kết quả | Hợp đồng có gì | Việc của BlueChat khi tích hợp |
+|---|---|---|---|
+| B1 | **Đủ** | Discovery + RFC 8414, JWKS xoay vòng (RS256 và ES256), code + PKCE S256 bắt buộc, refresh token xoay vòng, RP-Initiated và Back-Channel Logout; access token RFC 9068 có `sub`, `tid`, `sid` (05 mục 2, 4, 5, 6) | `aud` là identifier tài nguyên `https://api.chat.<domain>` (dev `https://api.chat.blue.test`), **không** phải `bluechat-api`; gửi `resource=` ở authorize và token; kiểm `typ: at+jwt`, `iss` nguyên chuỗi kèm `/` cuối; quyền theo `scp` (`chat.read`, `chat.write`), `roles` (`Chat.Admin`, `Chat.ComplianceReader`), `lic` (`chat.standard`) |
+| B2 | **Đủ** | `amr` (RFC 8176) và `acr` (`1fa` / `mfa` / `phr`), `acr_values` ở authorize (5.3.1) | Chỉ đọc `amr`/`acr`; không tự làm 2FA |
+| B3 | **Đủ** | `/directory/v1` users/groups/members, `manager`, `photo`, `department`, `jobTitle`, `status`, `accountType`; con trỏ trang; delta `users/delta`, `groups/delta` (`directory.delta`, client credentials `directory.read.all`) (05 mục 8) | Bản sao `org.users_cache` theo delta; khách: `accountType = GUEST` / claim `acct = guest` (thay claim `guest` đang giả định); tên tenant lấy từ `GET /directory/v1/tenant` (không có claim `tenant_name`) |
+| B4 | **Thiếu một phần** | Khách mời có `sub` riêng, `acct = guest`, `home_tid`, tham số `bid_tenant` (4.1). Mời chỉ qua `POST /admin/v1/guests/invitations` với quyền quản trị `directory.guests.invite` | Xem yêu cầu **R1** dưới đây |
+| B5 | **Đủ (tốt hơn yêu cầu)** | SET ký JWS (RFC 8417) thay cho HMAC: đẩy RFC 8935 thử lại 72 giờ, kéo RFC 8936 dự phòng, chống trùng `jti`, `bid_seq` theo đối tượng; `user.disabled`, `user.deleted`, `user.sessions_revoked`, `user.credentials_changed` (05 mục 7) | Endpoint nhận SET; ngắt WebSocket, phiên chat, cuộc họp; đệm thu hồi dùng chung qua Valkey (`IBlueIdRevocations`, `IBlueIdEventStore`) vì Gateway nhiều nút |
+| B6 | **Đủ** | `GET /internal/v1/sessions/{sid}` (`internal.sessions.read`), introspection RFC 7662, Back-Channel Logout có `sid` (05 mục 2, 6, 10) | Gateway/SFU kiểm `sid` khi bắt tay và theo sự kiện |
+| B7 | **Đủ cho Phase 10, cần bổ sung phạm vi** | Tài nguyên khai `scopes` (`adminConsentRequired`), `appRoles` cho người và ứng dụng, đồng ý của quản trị viên, `app.consent_revoked`, thẻ ứng dụng `idtyp = app` (05 mục 3, 7) | Khi tới Phase 10 gửi BlueID danh sách phạm vi và vai trò ứng dụng của API công khai/Bot (**R4**) |
+| B8 | **Đủ** | Một issuer nhiều tenant, `tid` trong thẻ, `bid_tenant` nhận mã tenant hoặc tên miền đã xác minh (05 mục 2, 4.1) | Dev: BlueID chỉ dựng sẵn `bluemail.test` và `acme.test` (`SampleDataSeeder`), chưa có `bluechat.test` (**R5**) |
+| B9 | **Thiếu** | Token Exchange chỉ giữa hai tài nguyên đã đăng ký, theo luật của quản trị viên nền tảng (05 mục 9); `prompt=none` có nhưng trang BlueID cấm nhúng (`frame-ancestors 'none'`) nên không lấy thẻ im lặng trong iframe được | Xem yêu cầu **R2** |
+
+**Cần chuyển cho BlueID** (chủ sản phẩm chuyển; BlueChat không sửa kho BlueID):
+
+- **R1 — Mời khách từ sản phẩm (B4).** Teams cho chủ nhóm (không phải quản trị viên) thêm khách theo email nếu tổ chức cho
+  phép. Hợp đồng chỉ có `/admin/v1/guests/invitations` cần quyền quản trị, và docs/05 không nói sản phẩm gọi `/admin/v1`
+  bằng thẻ nào. Cần: một phạm vi cho sản phẩm (uỷ quyền, ví dụ `directory.guests.invite` cho người dùng thường, hoặc ứng
+  dụng `…invite.all`) mà BlueID vẫn kiểm cài đặt của tenant ("thành viên được mời khách", tên miền được/không được mời) và
+  cài đặt liên tenant; trả `sub` của khách ngay để BlueChat thêm vào nhóm trước khi khách chấp nhận; ghi vào docs/05.
+- **R2 — Thẻ ngắn hạn cho tab SSO (B9, Phase 10).** Ứng dụng bên thứ ba do quản trị viên tenant đăng ký cần khai "máy
+  khách được uỷ quyền trước" (pre-authorized client: `bluechat-web`, ứng dụng desktop) để BlueChat xin thẻ cho tài nguyên
+  của ứng dụng đó thay người đang đăng nhập **không cần hỏi đồng ý và không cần iframe** (ví dụ refresh token của
+  `bluechat-web` với `resource=<ứng dụng tab>`, hoặc Token Exchange theo khai báo của ứng dụng thay vì luật nền tảng).
+  Cần ghi rõ: thời hạn tối đa, `azp`/`client_id` trong thẻ (để ứng dụng tab biết thẻ do BlueChat xin), cách thu hồi khi
+  rút đồng ý.
+- **R3 — Đăng ký BlueChat (B1, B5, B6).** `OAuthSeeder` mới có **tài nguyên** BlueChat (`chat.read`, `chat.write`,
+  `chat.standard`, `Chat.Admin`, `Chat.ComplianceReader`, `groupClaims = SECURITY`) nhưng chưa có: `eventEndpoint`
+  (`https://api.chat.<domain>/blueid/events`), `eventTypes` (`user.*`, `group.*`, `tenant.*`, `app.*`),
+  `backchannelLogoutUri`; ứng dụng bí mật `bluechat` (private_key_jwt, gắn tài nguyên, phạm vi `directory.read.all`,
+  `directory.delta`, `internal.sessions.read`, `events.poll`); ứng dụng công khai `bluechat-web` (SPA, PKCE, redirect và
+  post-logout URI `https://chat.<domain>/…`, `offline_access`); sau này ứng dụng desktop (Phase 13, loopback RFC 8252 và
+  scheme `bluechat:`). BlueChat sẽ gửi giá trị cụ thể (URI, JWKS) khi bắt đầu tích hợp.
+- **R4 — Phạm vi của API công khai (B7, Phase 10).** Hai phạm vi hiện có chưa đủ cho Bot API và API công khai (đọc/gửi
+  tin thay người, đọc kênh, quản lý nhóm, họp, đăng ký thay đổi). Chưa gấp: BlueChat gửi danh sách khi tới Phase 10.
+- **R5 — Tenant dev `bluechat.test` (B8).** Hoặc BlueID dựng sẵn thêm tenant này, hoặc BlueChat đổi phép thử sang
+  `acme.test`/`bluemail.test`. Không chặn tích hợp.
+- **R6 — Ngoài B1–B9, cần cho Phase 11.** Truy cập bên ngoài (chat với người của tổ chức khác mà **không** làm khách) và
+  kênh chia sẻ liên tenant: cài đặt liên tenant hiện chỉ nói về khách (`inboundAllowed`, `outboundAllowed`). Cần cài đặt
+  riêng cho truy cập bên ngoài/kết nối trực tiếp (tổ chức/tên miền được phép, chặn) mà sản phẩm **đọc được** bằng thẻ ứng
+  dụng, kèm sự kiện khi thay đổi. Chưa gấp.
+
+**Phía BlueChat khi tích hợp** (không phải việc của BlueID): sửa `src/BlueChat.Infrastructure/Identity/BlueId.cs` theo
+bảng trên (audience, `typ`, `acct` thay `guest`, bỏ `tenant_name`), cho bộ phát thẻ thử nghiệm của CI phát đúng khuôn
+thẻ 1.15 (`typ at+jwt`, `iss` có `/`, `aud`, `acct`, `idtyp`, `scp`, `ver`), dùng `@blueid/client` cho web.
 
 ---
 
@@ -500,10 +551,12 @@ Pion, aiortc).
 
 Chủ sản phẩm yêu cầu **tạm dừng đến khi BlueID xong**. Khi BlueID có `docs/05-hop-dong-tich-hop.md`: đối chiếu B1–B9 (mục Z1)
 rồi sửa `src/BlueChat.Infrastructure/Identity/BlueId.cs` (tên claim, audience) — đó là chỗ duy nhất phụ thuộc hợp đồng.
+**2026-11-29:** BlueID đã xong, hợp đồng 1.15 đã đối chiếu (mục Z1, yêu cầu R1–R6 gửi BlueID). Tích hợp khi gói
+`BlueID.AspNetCore` được phát hành.
 
 | Phần | Tình trạng |
 |---|---|
-| Phase 0 | Z3–Z9 xong; Z1 chờ BlueID; Z2 chưa quyết |
+| Phase 0 | Z3–Z9 xong; Z1 đã đối chiếu hợp đồng BlueID 1.15, chờ gói `BlueID.AspNetCore`; Z2 chưa quyết |
 | Phase 5 (làm trước) | Xong: thư viện media + vòng lặp trình duyệt (docs/07) |
 | Phase 1 — backend | Xong, đã commit: Domain, Infrastructure (BC_*, DbContext + bộ lọc tenant đóng mặc định, xoá mềm, chặn ghi chéo tenant, nhật ký chuỗi băm, i18n en/vi, Serilog, health), Application (MediatR 12.5.0: /me, cài đặt, kiểm chuỗi nhật ký), Api (khuôn trả, RFC 7807 có code, RequirePermission/SelfGuarded + phép thử quét), migration `Initial` (unaccent, pg_trgm). Phép thử tích hợp 21/21, Gateway 9/9 |
 | Phase 1 — Gateway | Xong, đã commit: hai nút, mỗi sự kiện tới đúng mọi phiên của đúng người đúng một lần, cắt phiên theo lệnh, giới hạn kết nối |

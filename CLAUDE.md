@@ -12,8 +12,11 @@ Remote: https://github.com/minhhung19872002/BlueChat (branch `main`). Commit per
   code or traffic. Teams behaviour comes only from current Microsoft docs (URL + date) or using Teams as a user.
 
 ## BlueID
-- The product owner is writing a **separate BlueID service**. Do **not** use `BlueMail.Identity` and do not build a
-  temporary login in BlueChat. Requirements for BlueID are in docs/00 Z1 (B1–B9). Wait for the owner to say it is ready.
+- BlueID is a **separate service** (https://github.com/minhhung19872002/BlueID, contract `docs/05` 1.15). Do **not** use
+  `BlueMail.Identity` and do not build a temporary login in BlueChat. docs/00 Z1 compares B1–B9 with the contract and
+  lists requests R1–R6 for BlueID (the owner forwards them; never edit the BlueID repo).
+- **Do not integrate until the `BlueID.AspNetCore` package is published** (owner, 2026-11-29). Then change only
+  `src/BlueChat.Infrastructure/Identity/BlueId.cs` and the CI test issuer as listed in docs/00 Z1.
 
 ## Teams parity (docs/00 Z9)
 - Manual comparison in the **Teams desktop app** through agent-desktop, on the account the owner provided, **only in
