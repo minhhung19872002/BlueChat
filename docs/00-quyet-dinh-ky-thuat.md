@@ -298,6 +298,22 @@ Nguồn đọc 2026-11-29: [Use read receipts for messages](https://support.micr
   việc mình đã đọc. "Đã xem" tính theo lần client đánh dấu đọc khi chat đang mở (Microsoft: người nhận phải đang ở cửa
   sổ chat, không tính thông báo).
 
+## D7. Nháp, tin quan trọng, tin khẩn (Phase 2, 2026-11-29)
+
+Nguồn đọc 2026-11-29: [Mark a message as important](https://support.microsoft.com/en-us/teams/chat/mark-a-message-as-important-in-microsoft-teams), [Priority notifications](https://learn.microsoft.com/en-us/microsoftteams/teams-add-on-licensing/pri-message), [Messaging policies for
+healthcare](https://learn.microsoft.com/en-us/microsoft-365/frontline/messaging-policies-hc).
+
+- **Nháp**: `chat.drafts` (người, chat, `body` jsonb: chữ, tin đang trả lời, mức ưu tiên), duy nhất theo (người, chat).
+  Web lưu sau 0,8 giây ngừng gõ; mọi thiết bị của người đó thấy cùng nháp (`chat.draft.changed`); gửi tin xoá nháp. Hai
+  thiết bị tạo nháp cùng lúc: bên sau ghi đè. Nháp của chat đã rời không còn trong danh sách.
+- **Quan trọng**: nhãn "QUAN TRỌNG!" (chữ riêng của BlueChat); chọn khi soạn hoặc đổi khi sửa (Microsoft cho đổi sau khi
+  gửi). Sửa không đặt được "khẩn" vì nhắc lại chỉ bắt đầu lúc gửi.
+- **Khẩn**: khi gửi, mỗi thành viên khác đang ở chat có một hàng `chat.urgent_notifications` (đến hạn sau 2 phút, còn 10
+  lần). `UrgentReminderWorker` (mỗi 10 giây, trong tiến trình API) lấy hàng đến hạn bằng `FOR UPDATE SKIP LOCKED` nên
+  chạy nhiều nút không gửi trùng; mỗi lần phát `chat.urgent.reminder`, dừng khi người nhận đã đọc tới tin đó, đã rời, tin
+  bị xoá hoặc hết 10 lần (Microsoft: "every 2 minutes for 20 minutes or until … read"). Chính sách `allowUrgentMessages`
+  ("Priority notifications") mặc định bật. Thông báo đẩy/âm thanh khi nhắc thuộc Phase 4; web hiện thanh cảnh báo.
+
 ---
 
 ## Z4 — kết quả (2026-11-25, `sh tests/interop/run-z4.sh`)
@@ -333,5 +349,5 @@ rồi sửa `src/BlueChat.Infrastructure/Identity/BlueId.cs` (tên claim, audien
 | Phase 1 — giao diện web (`web/`) | Khung React đã dựng: i18n, RTL, thiết lập giao diện, PWA shell và bản xem trước cục bộ; Vitest 76/76 và Playwright smoke xác nhận không có đường đăng nhập khi BlueID chưa cấu hình. Luồng đăng nhập thực vẫn chờ BlueID. |
 | Phase 1 — Docker Compose (`deploy/`, `scripts/`) | Đã dựng và kiểm qua stack cô lập: PostgreSQL, Valkey, Garage, test issuer, API, Gateway, web và Caddy đều healthy; `/config.json` và `/health/ready` trả 200, negotiate Gateway không token trả 401. Test issuer chỉ dành cho CI/E2E trước khi BlueID có. |
 | Phase 1 — nghiệm thu "đăng nhập được" | Chờ BlueID |
-| Phase 2 — chat | Đang làm: chat với chính mình, 1-1, nhóm; thêm người có chia sẻ lịch sử, xoá người theo chính sách, rời chat, đổi tên, tin hệ thống (D2); đồng bộ theo sequence, gửi lặp idempotent, đã đọc, đang gõ. Sửa/xoá/khôi phục, cảm xúc, đồng bộ theo số thay đổi (D3). Ghim, ẩn, tắt thông báo, đánh dấu chưa đọc, lọc (D4). Trả lời trích dẫn, chuyển tiếp, ghim tin, lưu tin (D5); đã gửi/đã xem (D6). Phép thử tích hợp 67/67, Vitest 88/88 |
+| Phase 2 — chat | Đang làm: chat với chính mình, 1-1, nhóm; thêm người có chia sẻ lịch sử, xoá người theo chính sách, rời chat, đổi tên, tin hệ thống (D2); đồng bộ theo sequence, gửi lặp idempotent, đã đọc, đang gõ. Sửa/xoá/khôi phục, cảm xúc, đồng bộ theo số thay đổi (D3). Ghim, ẩn, tắt thông báo, đánh dấu chưa đọc, lọc (D4). Trả lời trích dẫn, chuyển tiếp, ghim tin, lưu tin (D5); đã gửi/đã xem (D6); nháp, quan trọng, khẩn (D7). Phép thử tích hợp 72/72, Vitest 89/89 |
 

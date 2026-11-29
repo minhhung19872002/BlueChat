@@ -47,6 +47,7 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
   return (
     <div className={`bc-chat-message ${message.own ? "is-own" : ""}`}>
       <strong>{message.author}</strong>
+      {message.importance && <span className={`bc-chat-importance is-${message.importance}`}>{t(message.importance === "urgent" ? "chat.urgentLabel" : "chat.importantLabel")}</span>}
       {message.quote && <blockquote className="bc-chat-quote"><span>{message.quote.author}</span>{message.quote.deleted ? t("chat.deleted") : message.quote.text}</blockquote>}
       {draft === null ? <>
         {message.text && <p>{message.text}</p>}

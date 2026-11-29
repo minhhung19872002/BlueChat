@@ -23,8 +23,10 @@ public interface IMessageStore
     Task<StoredMessage> StoreSystemAsync(Guid conversationId, SystemEvent systemEvent, Func<long, Task> apply,
         CancellationToken ct = default);
 
-    /// <summary>Replaces the body of the caller's own text message and keeps the previous body as a version.</summary>
-    Task<StoredMessage> EditAsync(Guid conversationId, Guid messageId, string bodyText, CancellationToken ct = default);
+    /// <summary>Replaces the body of the caller's own text message and keeps the previous body as a version; a given
+    /// <paramref name="importance"/> (normal or important) replaces the delivery option too.</summary>
+    Task<StoredMessage> EditAsync(Guid conversationId, Guid messageId, string bodyText, MessageImportance? importance = null,
+        CancellationToken ct = default);
 
     /// <summary>Deletes (<paramref name="deleted"/> true) or restores the caller's own text message.</summary>
     Task<StoredMessage> SetDeletedAsync(Guid conversationId, Guid messageId, bool deleted, CancellationToken ct = default);
@@ -57,6 +59,11 @@ public static class MessageLimits
 
     /// <summary>Characters of the replied-to message shown in a quote.</summary>
     public const int QuotePreviewLength = 200;
+
+    /// <summary>Urgent messages remind "every 2 minutes for 20 minutes" until read (Microsoft Learn, read 2026-11-29).</summary>
+    public static readonly TimeSpan UrgentReminderInterval = TimeSpan.FromMinutes(2);
+
+    public const int UrgentReminderCount = 10;
 }
 
 /// <summary>A new message. <c>ReplyToMessageId</c> quotes a message of the same conversation; <c>Forward</c> copies up
@@ -125,6 +132,10 @@ public sealed class MessageStore(
         }
 
         var forwarded = request.Forward is { Count: > 0 } sources ? await ForwardSnapshotAsync(sources, ct) : null;
+        if (request.Importance == MessageImportance.Urgent && !(await policies.MessagingAsync(currentUser.UserId, ct)).AllowUrgentMessages)
+        {
+            throw AppException.Forbidden("policy_denied");
+        }
 
         var sentAt = clock.GetUtcNow();
         ChatMessage message;
@@ -147,6 +158,11 @@ public sealed class MessageStore(
                     ForwardedFrom = forwarded is null ? null : JsonSerializer.Serialize(forwarded, MessageViews.EventJson),
                 };
                 db.Messages.Add(message);
+                if (request.Importance == MessageImportance.Urgent)
+                {
+                    await ScheduleUrgentRemindersAsync(message, sentAt, ct);
+                }
+
                 await db.SaveChangesAsync(ct);
                 // A hidden chat comes back for everyone "until someone posts a new message to it" (Microsoft support,
                 // hide-unhide-mute-add-a-chat-to-favorites-or-mark-a-chat-as-unread-in-microsoft-teams, read 2026-11-29).
@@ -172,6 +188,26 @@ public sealed class MessageStore(
         var stored = (await MessageViews.LoadAsync(db, [message], ct))[0];
         await PublishAsync(stored, "chat.message.created", ct);
         return stored;
+    }
+
+    /// <summary>One reminder schedule per other active member; the message event itself is the first notification.</summary>
+    private async Task ScheduleUrgentRemindersAsync(ChatMessage message, DateTimeOffset sentAt, CancellationToken ct)
+    {
+        var recipients = await db.ConversationMembers.AsNoTracking().Where(member => member.ConversationId == message.ConversationId
+                && member.LeftAt == null && member.UserId != currentUser.UserId)
+            .Select(member => member.UserId).ToListAsync(ct);
+        foreach (var recipient in recipients)
+        {
+            db.UrgentNotifications.Add(new UrgentNotification
+            {
+                MessageId = message.Id,
+                ConversationId = message.ConversationId,
+                Sequence = message.Sequence,
+                RecipientId = recipient,
+                NextAt = sentAt + MessageLimits.UrgentReminderInterval,
+                Remaining = MessageLimits.UrgentReminderCount,
+            });
+        }
     }
 
     /// <summary>Copies the forwarded messages in their original order. Each must be a text message, not deleted, in a
@@ -231,8 +267,15 @@ public sealed class MessageStore(
         return stored;
     }
 
-    public async Task<StoredMessage> EditAsync(Guid conversationId, Guid messageId, string bodyText, CancellationToken ct = default)
+    public async Task<StoredMessage> EditAsync(Guid conversationId, Guid messageId, string bodyText, MessageImportance? importance = null,
+        CancellationToken ct = default)
     {
+        if (importance == MessageImportance.Urgent)
+        {
+            // Urgent reminders start when a message is sent; an edit cannot start them later.
+            throw AppException.BadRequest("message_invalid");
+        }
+
         if (!(await policies.MessagingAsync(currentUser.UserId, ct)).AllowEditSentMessages)
         {
             throw AppException.Forbidden("policy_denied");
@@ -246,10 +289,19 @@ public sealed class MessageStore(
                 throw AppException.Conflict("message_deleted");
             }
 
+            var newImportance = importance ?? message.Importance;
             if (message.BodyText == bodyText)
             {
-                return false;
+                if (newImportance == message.Importance)
+                {
+                    return false;
+                }
+
+                message.Importance = newImportance;
+                return true;
             }
+
+            message.Importance = newImportance;
 
             var versions = await db.MessageVersions.CountAsync(version => version.MessageId == message.Id, ct);
             db.MessageVersions.Add(new MessageVersion

@@ -27,6 +27,11 @@ public sealed record MessagingPolicySettings
     /// read 2026-11-29): "User controlled" (default on in the app, users may turn it off), "Turned on for everyone",
     /// "Turned off for everyone".</summary>
     public ReadReceiptsMode ReadReceipts { get; init; } = ReadReceiptsMode.UserControlled;
+
+    /// <summary>"Priority notifications": urgent messages notify "every 2 minutes for 20 minutes" until read; on by default
+    /// (learn.microsoft.com/microsoftteams/teams-add-on-licensing/pri-message and
+    /// learn.microsoft.com/microsoft-365/frontline/messaging-policies-hc, read 2026-11-29).</summary>
+    public bool AllowUrgentMessages { get; init; } = true;
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<ReadReceiptsMode>))]

@@ -17,7 +17,7 @@ describe("chat composer", () => {
     fireEvent.click(screen.getByRole("button", { name: "composer.send" }));
     await waitFor(() => expect(input.value).toBe(""));
     expect(send).toHaveBeenCalledTimes(2);
-    expect(send).toHaveBeenLastCalledWith({ text: "hello", files: [] });
+    expect(send).toHaveBeenLastCalledWith({ text: "hello", files: [], importance: 0 });
   });
 
   it("passes attached files to the caller and avoids duplicate sends while pending", async () => {
@@ -30,7 +30,7 @@ describe("chat composer", () => {
     fireEvent.click(button);
     fireEvent.submit(screen.getByRole("form"));
     expect(send).toHaveBeenCalledTimes(1);
-    expect(send).toHaveBeenCalledWith({ text: "", files: [file] });
+    expect(send).toHaveBeenCalledWith({ text: "", files: [file], importance: 0 });
     expect(button.disabled).toBe(true);
     finish();
     await waitFor(() => expect(screen.queryByText("notes.txt")).toBeNull());
@@ -41,5 +41,29 @@ describe("chat composer", () => {
     expect(screen.queryByLabelText("composer.files")).toBeNull();
     expect(screen.queryByRole("button", { name: "composer.chooseFile" })).toBeNull();
     expect((screen.getByRole("button", { name: "composer.send" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("opens with the saved draft, saves typing after a pause and sends the chosen importance", async () => {
+    vi.useFakeTimers();
+    try {
+      const send = vi.fn().mockResolvedValue(undefined);
+      const onDraftChange = vi.fn();
+      render(<ChatComposer onSend={send} initialText="draft text" initialImportance={1} onDraftChange={onDraftChange} importanceEnabled />);
+      const input = screen.getByRole("textbox") as HTMLTextAreaElement;
+      expect(input.value).toBe("draft text");
+      expect((screen.getByRole("combobox", { name: "composer.importance" }) as HTMLSelectElement).value).toBe("1");
+
+      fireEvent.change(input, { target: { value: "draft text, more" } });
+      fireEvent.change(screen.getByRole("combobox", { name: "composer.importance" }), { target: { value: "2" } });
+      expect(onDraftChange).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1_000);
+      expect(onDraftChange).toHaveBeenCalledOnce();
+      expect(onDraftChange).toHaveBeenCalledWith("draft text, more", 2);
+
+      fireEvent.click(screen.getByRole("button", { name: "composer.send" }));
+      await vi.waitFor(() => expect(send).toHaveBeenCalledWith({ text: "draft text, more", files: [], importance: 2 }));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

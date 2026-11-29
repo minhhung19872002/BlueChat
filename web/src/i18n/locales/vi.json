@@ -262,7 +262,11 @@
     "savedDeleted": "Người gửi đã xoá tin nhắn này.",
     "unsave": "Bỏ lưu",
     "sent": "Đã gửi",
-    "seen": "Đã xem"
+    "seen": "Đã xem",
+    "importantLabel": "QUAN TRỌNG!",
+    "urgentLabel": "KHẨN!",
+    "open": "Mở",
+    "urgentFrom": "Tin khẩn từ {author}"
   },
   "composer": {
     "label": "Soạn tin nhắn",
@@ -273,7 +277,11 @@
     "files": "Tệp đính kèm",
     "removeFile": "Bỏ {name}",
     "send": "Gửi",
-    "sendFailed": "Chưa gửi được tin nhắn. Bản nháp vẫn còn."
+    "sendFailed": "Chưa gửi được tin nhắn. Bản nháp vẫn còn.",
+    "importance": "Mức ưu tiên",
+    "standard": "Thường",
+    "important": "Quan trọng",
+    "urgent": "Khẩn"
   },
   "languageName": {
     "en": "English",

@@ -238,6 +238,35 @@ public sealed class MessagePin : Entity
     public Guid MessageId { get; set; }
 }
 
+/// <summary>chat.drafts: the unsent text of one person in one chat, kept across devices. Sending or clearing it
+/// soft-deletes the row.</summary>
+public sealed class Draft : Entity
+{
+    public Guid UserId { get; set; }
+
+    public Guid ConversationId { get; set; }
+
+    /// <summary>jsonb: text, the message it replies to and the chosen importance.</summary>
+    public string Body { get; set; } = "{}";
+}
+
+/// <summary>chat.urgent_notifications: the reminders still due for one recipient of an urgent message. Finished rows
+/// are soft-deleted.</summary>
+public sealed class UrgentNotification : Entity
+{
+    public Guid MessageId { get; set; }
+
+    public Guid ConversationId { get; set; }
+
+    public long Sequence { get; set; }
+
+    public Guid RecipientId { get; set; }
+
+    public DateTimeOffset NextAt { get; set; }
+
+    public int Remaining { get; set; }
+}
+
 /// <summary>chat.saved_messages: a person's bookmark of a message they can read.</summary>
 public sealed class SavedMessage : Entity
 {

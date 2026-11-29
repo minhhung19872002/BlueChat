@@ -80,6 +80,12 @@ Luồng đăng nhập OIDC end-to-end với BlueID thật không thuộc các k�
 | P2-31 | Một bên tắt biên nhận rồi đọc | Cả hai bên `available=false`; danh sách đọc rỗng; không có `chat.read` | `ChatReadReceiptsTests.Turning_receipts_off…` | ✅ |
 | P2-32 | Chính sách tắt cho mọi người / bật cho mọi người (người dùng đã tắt) | Không áp / áp | `ChatReadReceiptsTests.The_messaging_policy…` | ✅ |
 | P2-33 | Nhóm 21 và 20 người | Không áp / áp | `ChatReadReceiptsTests.Receipts_stop…` | ✅ |
+| P2-34 | Nháp: lưu hai lần, thiết bị thứ hai, người kia, gửi tin, nháp trống | Một nháp mới nhất kèm tin trả lời; thiết bị khác thấy; người kia không; gửi xoá nháp; trống xoá | `ChatDraftsAndPriorityTests.A_draft…` | ✅ |
+| P2-35 | Gửi quan trọng, sửa về thường, sửa thành khẩn | Đúng mức; 400 | `ChatDraftsAndPriorityTests.Importance…` | ✅ |
+| P2-36 | Tin khẩn trong nhóm 3 người, một người đọc ở phút 2 | Không nhắc trước 2 phút; người đã đọc nhận 1 lần; người chưa đọc nhận đúng 10 lần; hết lịch | `ChatDraftsAndPriorityTests.Urgent_messages…` | ✅ |
+| P2-37 | 4 lượt worker cùng lúc trên một hàng đến hạn | Xử lý đúng 1 lần, còn 9 lần | `ChatDraftsAndPriorityTests.Two_workers…` | ✅ |
+| P2-38 | Chính sách tắt tin khẩn | 403 | `ChatDraftsAndPriorityTests.The_messaging_policy…` | ✅ |
+| P2-39 | Giao diện: mở với nháp, lưu sau khi ngừng gõ, gửi kèm mức ưu tiên | Lưu một lần sau 0,8 s với chữ và mức mới; gửi đúng mức | Vitest `ChatComposer.test.tsx` | ✅ |
 | P2-29 | Giao diện: trích dẫn, chuyển tiếp, ghim, lưu | Trả lời/ghim/lưu gọi đúng; menu chuyển tiếp không có chat hiện tại; thanh ghim và mục Đã lưu hiển thị, bỏ lưu đúng | Vitest `chatMessages.test.tsx` | ✅ |
 
 ## Phase 5 (thư viện media, làm trước Phase 1–4 theo đồng ý của chủ sản phẩm)

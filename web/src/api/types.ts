@@ -116,6 +116,18 @@ export interface ForwardedMessage {
   bodyText: string;
 }
 
+/** Message importance as numbered by the server. */
+export const Importance = { Normal: 0, Important: 1, Urgent: 2 } as const;
+
+/** The signed-in user's unsent text in one chat, shared across their devices. */
+export interface Draft {
+  conversationId: string;
+  text: string;
+  replyToMessageId: string | null;
+  importance: number;
+  updatedAt: string;
+}
+
 /** Read receipts of a chat for the signed-in user; seenUpTo is the last sequence every other member has read. */
 export interface ReadReceipts {
   available: boolean;

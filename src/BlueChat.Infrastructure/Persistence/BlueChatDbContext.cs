@@ -33,6 +33,10 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<SavedMessage> SavedMessages => Set<SavedMessage>();
 
+    public DbSet<Draft> Drafts => Set<Draft>();
+
+    public DbSet<UrgentNotification> UrgentNotifications => Set<UrgentNotification>();
+
     public DbSet<Policy> Policies => Set<Policy>();
 
     public DbSet<PolicyAssignment> PolicyAssignments => Set<PolicyAssignment>();
@@ -158,6 +162,23 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.ToTable("pins", "chat");
             // One pinned message per chat (Microsoft: "Only one message can be pinned at a time").
             e.HasIndex(x => new { x.TenantId, x.ConversationId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<Draft>(e =>
+        {
+            e.ToTable("drafts", "chat");
+            e.Property(x => x.Body).HasColumnType("jsonb");
+            e.HasIndex(x => new { x.TenantId, x.UserId, x.ConversationId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<UrgentNotification>(e =>
+        {
+            e.ToTable("urgent_notifications", "chat");
+            // The reminder worker scans due rows of every tenant.
+            e.HasIndex(x => x.NextAt).HasFilter("deleted_at IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.MessageId, x.RecipientId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

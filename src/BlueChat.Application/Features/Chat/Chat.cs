@@ -358,12 +358,14 @@ public sealed class GetMessagesHandler(BlueChatDbContext db, ICurrentUser curren
             .Select(conversation => conversation.NextChangeSequence - 1).SingleAsync(ct);
 }
 
-public sealed class SendMessageHandler(IMessageStore store) : IRequestHandler<SendMessage, MessageDto>
+public sealed class SendMessageHandler(IMessageStore store, BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock)
+    : IRequestHandler<SendMessage, MessageDto>
 {
     public async Task<MessageDto> Handle(SendMessage request, CancellationToken ct)
     {
         var stored = await store.StoreAsync(new StoreMessageRequest(request.ConversationId, request.ClientMessageId, request.Text,
             request.Importance, request.ReplyToMessageId, request.Forward), ct);
+        await Drafts.ClearAsync(db, currentUser.UserId, request.ConversationId, clock.GetUtcNow(), ct);
         return ToDto(stored);
     }
 

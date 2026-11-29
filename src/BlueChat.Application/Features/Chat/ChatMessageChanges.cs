@@ -16,7 +16,8 @@ public sealed record GetMessageChanges(Guid ConversationId, long AfterChange, in
 
 public sealed record MessageChangesDto(IReadOnlyList<MessageDto> Messages, bool HasMore, long ChangeCursor);
 
-public sealed record EditMessage(Guid ConversationId, Guid MessageId, string Text) : IRequest<MessageDto>;
+public sealed record EditMessage(Guid ConversationId, Guid MessageId, string Text, BlueChat.Domain.MessageImportance? Importance = null)
+    : IRequest<MessageDto>;
 
 /// <summary>Deletes (<c>Deleted</c> true) or restores ("Undo") the caller's own message.</summary>
 public sealed record SetMessageDeleted(Guid ConversationId, Guid MessageId, bool Deleted) : IRequest<MessageDto>;
@@ -41,6 +42,7 @@ public sealed class EditMessageValidator : AbstractValidator<EditMessage>
         RuleFor(request => request.MessageId).NotEmpty();
         RuleFor(request => request.Text).NotEmpty().MaximumLength(20_000)
             .Must(text => !text.Contains('\0') && !string.IsNullOrWhiteSpace(text)).WithErrorCode("message_invalid");
+        RuleFor(request => request.Importance).IsInEnum().When(request => request.Importance is not null).WithErrorCode("message_invalid");
     }
 }
 
@@ -131,7 +133,7 @@ public sealed class GetMessageChangesHandler(BlueChatDbContext db, ICurrentUser 
 public sealed class EditMessageHandler(IMessageStore store) : IRequestHandler<EditMessage, MessageDto>
 {
     public async Task<MessageDto> Handle(EditMessage request, CancellationToken ct) =>
-        SendMessageHandler.ToDto(await store.EditAsync(request.ConversationId, request.MessageId, request.Text, ct));
+        SendMessageHandler.ToDto(await store.EditAsync(request.ConversationId, request.MessageId, request.Text, request.Importance, ct));
 }
 
 public sealed class SetMessageDeletedHandler(IMessageStore store) : IRequestHandler<SetMessageDeleted, MessageDto>

@@ -262,7 +262,11 @@
     "savedDeleted": "The author deleted this message.",
     "unsave": "Unsave",
     "sent": "Sent",
-    "seen": "Seen"
+    "seen": "Seen",
+    "importantLabel": "IMPORTANT!",
+    "urgentLabel": "URGENT!",
+    "open": "Open",
+    "urgentFrom": "Urgent message from {author}"
   },
   "composer": {
     "label": "Compose message",
@@ -273,7 +277,11 @@
     "files": "Files to attach",
     "removeFile": "Remove {name}",
     "send": "Send",
-    "sendFailed": "Message was not sent. Your draft is still here."
+    "sendFailed": "Message was not sent. Your draft is still here.",
+    "importance": "Delivery option",
+    "standard": "Standard",
+    "important": "Important",
+    "urgent": "Urgent"
   },
   "languageName": {
     "en": "English",

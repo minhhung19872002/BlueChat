@@ -127,7 +127,15 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
     [HttpPut("{conversationId:guid}/messages/{messageId:guid}")]
     public async Task<ApiResponse<MessageDto>> Edit(Guid conversationId, Guid messageId, EditChatMessageRequest request,
         CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new EditMessage(conversationId, messageId, request.Text), ct));
+        ApiResponse.Ok(await mediator.Send(new EditMessage(conversationId, messageId, request.Text, request.Importance), ct));
+
+    [HttpGet("drafts")]
+    public async Task<ApiResponse<IReadOnlyList<DraftDto>>> Drafts(CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetMyDrafts(), ct));
+
+    [HttpPut("{conversationId:guid}/draft")]
+    public async Task<ApiResponse<DraftDto?>> SaveDraft(Guid conversationId, SaveDraftRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SaveDraft(conversationId, request.Text, request.ReplyToMessageId, request.Importance), ct));
 
     [HttpDelete("{conversationId:guid}/messages/{messageId:guid}")]
     public async Task<ApiResponse<MessageDto>> Delete(Guid conversationId, Guid messageId, CancellationToken ct) =>
@@ -183,7 +191,9 @@ public sealed record SendChatMessageRequest(
 
 public sealed record PinMessageRequest(Guid MessageId);
 
-public sealed record EditChatMessageRequest(string Text);
+public sealed record EditChatMessageRequest(string Text, MessageImportance? Importance = null);
+
+public sealed record SaveDraftRequest(string Text, Guid? ReplyToMessageId = null, MessageImportance Importance = MessageImportance.Normal);
 
 public sealed record ReorderPinsRequest(IReadOnlyList<Guid> ConversationIds);
 

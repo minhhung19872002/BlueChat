@@ -1,11 +1,13 @@
 import { PaperClipOutlined, SendOutlined, SmileOutlined } from "@ant-design/icons";
-import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import "./ChatComposer.css";
 
 export interface ComposedMessage {
   text: string;
   files: File[];
+  /** 0 standard, 1 important, 2 urgent (server numbering). */
+  importance: number;
 }
 
 interface ChatComposerProps {
@@ -13,15 +15,26 @@ interface ChatComposerProps {
   onTyping?: () => void | Promise<void>;
   hint?: string;
   attachmentsEnabled?: boolean;
+  /** Text and importance restored from the saved draft of this chat. */
+  initialText?: string;
+  initialImportance?: number;
+  /** Called a moment after typing stops, so the draft can be saved for the user's other devices. */
+  onDraftChange?: (text: string, importance: number) => void;
+  /** Offer the importance choice (standard, important, urgent). */
+  importanceEnabled?: boolean;
 }
+
+const DRAFT_SAVE_DELAY_MS = 800;
 
 const emojis = ["😀", "😊", "👍", "❤️", "🎉", "👀"];
 
 /** Reusable composer. The caller owns delivery; a failed delivery leaves the draft intact. */
-export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true }: ChatComposerProps) {
+export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true, initialText = "", initialImportance = 0, onDraftChange, importanceEnabled = false }: ChatComposerProps) {
   const { t } = useTranslation();
   const draftId = useId();
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(initialText);
+  const [importance, setImportance] = useState(initialImportance);
+  const draftTimer = useRef<number>();
   const [files, setFiles] = useState<File[]>([]);
   const [showEmoji, setShowEmoji] = useState(false);
   const [sending, setSending] = useState(false);
@@ -31,6 +44,14 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
   const fileInput = useRef<HTMLInputElement>(null);
   const draftInput = useRef<HTMLTextAreaElement>(null);
 
+  useEffect(() => () => { if (draftTimer.current) window.clearTimeout(draftTimer.current); }, []);
+
+  function scheduleDraftSave(text: string, level: number) {
+    if (!onDraftChange) return;
+    if (draftTimer.current) window.clearTimeout(draftTimer.current);
+    draftTimer.current = window.setTimeout(() => onDraftChange(text, level), DRAFT_SAVE_DELAY_MS);
+  }
+
   async function send() {
     const text = draft.trim();
     if (inFlight.current || (!text && (!attachmentsEnabled || files.length === 0))) return;
@@ -38,8 +59,10 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
     setSending(true);
     setFailed(false);
     try {
-      await onSend({ text, files });
+      if (draftTimer.current) window.clearTimeout(draftTimer.current);
+      await onSend({ text, files, importance });
       setDraft("");
+      setImportance(0);
       setFiles([]);
       setShowEmoji(false);
     } catch {
@@ -68,6 +91,7 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
 
   function changeDraft(value: string) {
     setDraft(value);
+    scheduleDraftSave(value, importance);
     const now = Date.now();
     if (!value.trim() || !onTyping || now - lastTypingAt.current < 2_000) return;
     lastTypingAt.current = now;
@@ -86,6 +110,12 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
           <button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("composer.chooseEmoji")} aria-expanded={showEmoji} onClick={() => setShowEmoji((value) => !value)}><SmileOutlined aria-hidden="true" /></button>
           {attachmentsEnabled && <><button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("composer.chooseFile")} onClick={() => fileInput.current?.click()}><PaperClipOutlined aria-hidden="true" /></button>
           <input ref={fileInput} type="file" multiple className="bc-visually-hidden" aria-label={t("composer.files")} disabled={sending} onChange={(event) => { const chosen = Array.from(event.currentTarget.files ?? []); setFiles((current) => [...current, ...chosen]); event.currentTarget.value = ""; }} /></>}
+          {importanceEnabled && <select className="bc-composer-importance" aria-label={t("composer.importance")} value={importance} disabled={sending}
+            onChange={(event) => { const level = Number(event.target.value); setImportance(level); scheduleDraftSave(draft, level); }}>
+            <option value={0}>{t("composer.standard")}</option>
+            <option value={1}>{t("composer.important")}</option>
+            <option value={2}>{t("composer.urgent")}</option>
+          </select>}
           {hint && <span>{hint}</span>}
         </div>
         <button className="bc-composer-send" type="submit" disabled={sending || (!draft.trim() && (!attachmentsEnabled || files.length === 0))}><SendOutlined aria-hidden="true" /> {t("composer.send")}</button>
