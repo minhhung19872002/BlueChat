@@ -181,7 +181,7 @@ Cột "Hành vi" và "Nguồn" điền khi làm chức năng đó (không ghi th
 | T-078 | Bố cục luồng (threads) | 8.3 | | | Chưa làm | | |
 | T-079 | Thông báo (announcement) có ảnh nền tiêu đề | 8.3 | | | Chưa làm | | |
 | T-080 | Đăng chéo một bài sang nhiều kênh | 8.3 | | | Chưa làm | | |
-| T-081 | Điều tiết kênh (ai bắt đầu bài, ai trả lời, bot) | 8.3 | | | Chưa làm | | |
+| T-081 | Điều tiết kênh (ai bắt đầu bài, ai trả lời, bot) | 8.3 | Mặc định không điều tiết: "anyone can post, react, and reply"; bật thì "only moderators can start new posts" hoặc "Everyone except guests can start a new post"; người điều tiết "Control whether team members can reply"; cho kênh chuẩn, không cho kênh chung và kênh riêng tư | [support.microsoft.com, đọc 2026-11-29](https://support.microsoft.com/office/change-moderator-roles-and-settings-in-a-channel-6ac54758-3440-4f6a-9bd5-cebf97cb7ea6) | Đang làm — chủ nhóm bật/tắt, chọn ai bắt đầu bài (chỉ người điều tiết / mọi người trừ khách), có cho trả lời không, chọn người điều tiết trong nhóm; chủ nhóm luôn điều tiết; máy chủ chặn bài và trả lời theo luật; web: "Điều tiết kênh" ở đầu kênh, ẩn ô soạn và nút trả lời khi không được phép | Chưa có tuỳ chọn cho bot (chờ Bot API, Phase 10); chưa đối chiếu trên Teams desktop | `ChannelPostsTests.Moderated_channels_let…`, `TeamPanels.test.tsx`, `ChannelPosts.test.tsx` |
 | T-082 | Theo dõi kênh/luồng; mức thông báo theo kênh | 8.3 | | | Chưa làm | | |
 | T-083 | Tab kênh: Tệp | 8.3 | | | Chưa làm | | |
 | T-084 | Tab kênh: Ghi chú (soạn chung) | 8.3 | | | Chưa làm | | |

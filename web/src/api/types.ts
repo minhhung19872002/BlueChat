@@ -355,3 +355,12 @@ export interface PrivateChannelSummary {
   memberCount: number;
   myRole: number | null;
 }
+
+/** Channel moderation: with it on, moderators (team owners and the chosen people) start posts, or everyone except guests. */
+export interface ChannelModeration {
+  enabled: boolean;
+  everyoneExceptGuestsCanPost: boolean;
+  membersCanReply: boolean;
+  moderators: string[];
+  youModerate: boolean;
+}

@@ -136,6 +136,36 @@ public sealed class ChannelPostsTests(StackFixture stack)
         opened.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task Moderated_channels_let_only_moderators_start_posts_and_can_close_replies()
+    {
+        var (ann, ben, _, team, general) = await TeamAsync();
+        var channel = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels", new { name = "Thông báo" }))).GetProperty("id").GetGuid();
+        var open = await PostAsync(ben, team, channel, null, "trước khi điều tiết");
+        string Moderation(Guid id) => $"/api/v1/teams/{team}/channels/{id}/moderation";
+
+        await Expect(await ben.Client.PutAsJsonAsync(Moderation(channel), new { enabled = true, everyoneExceptGuestsCanPost = false }), HttpStatusCode.Forbidden, "team_owner_required");
+        await Expect(await ann.Client.PutAsJsonAsync(Moderation(general), new { enabled = true, everyoneExceptGuestsCanPost = false }), HttpStatusCode.BadRequest, "channel_moderation_unavailable");
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync(Moderation(channel), new { enabled = true, everyoneExceptGuestsCanPost = false, membersCanReply = true }));
+
+        await Expect(await ben.Client.PostAsJsonAsync($"{Base(team, channel)}/posts", new { clientMessageId = Guid.CreateVersion7(), text = "không được" }),
+            HttpStatusCode.Forbidden, "channel_posts_moderated");
+        await PostAsync(ann, team, channel, "Từ chủ nhóm", "chủ nhóm luôn là người điều tiết");
+        await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"{Base(team, channel)}/posts/{open.GetProperty("postId").GetGuid()}/replies",
+            new { clientMessageId = Guid.CreateVersion7(), text = "trả lời vẫn được" }));
+        (await StackFixture.DataAsync(await ben.Client.GetAsync(Moderation(channel)))).GetProperty("youModerate").GetBoolean().Should().BeFalse();
+
+        // Ben made a moderator; replies closed for everyone else.
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync(Moderation(channel),
+            new { enabled = true, everyoneExceptGuestsCanPost = false, membersCanReply = false, moderators = new[] { ben.Id } }));
+        await PostAsync(ben, team, channel, null, "giờ tôi điều tiết");
+        (await StackFixture.DataAsync(await ben.Client.GetAsync(Moderation(channel)))).GetProperty("youModerate").GetBoolean().Should().BeTrue();
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync(Moderation(channel), new { enabled = true, everyoneExceptGuestsCanPost = true, membersCanReply = false }));
+        await PostAsync(ben, team, channel, null, "mọi người trừ khách");
+        await Expect(await ben.Client.PostAsJsonAsync($"{Base(team, channel)}/posts/{open.GetProperty("postId").GetGuid()}/replies",
+            new { clientMessageId = Guid.CreateVersion7(), text = "đã đóng" }), HttpStatusCode.Forbidden, "channel_replies_moderated");
+    }
+
     private sealed record Person(HttpClient Client, Guid Id);
 
     private static string Base(Guid team, Guid channel) => $"/api/v1/teams/{team}/channels/{channel}";

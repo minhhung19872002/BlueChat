@@ -87,6 +87,12 @@ describe("channel posts", () => {
     expect(onReact).toHaveBeenCalledWith("p2", "m2", "👍", false);
   });
 
+  it("hides replying when moderation closes replies while posting stays", () => {
+    render(<ChannelPosts {...base} posts={posts} newestFirst canReply={false} onPost={vi.fn()} onReply={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "posts.start" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "posts.reply" })).toBeNull();
+  });
+
   it("keeps the text and shows the failure when posting is refused, and hides writing for readers", async () => {
     const onPost = vi.fn().mockRejectedValue(new Error("no"));
     const { rerender } = render(<ChannelPosts {...base} posts={[]} newestFirst onPost={onPost} onReply={vi.fn()} />);

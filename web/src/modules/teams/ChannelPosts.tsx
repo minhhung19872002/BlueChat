@@ -21,6 +21,8 @@ interface ChannelPostsProps {
   nameOf: (userId: string) => string;
   formatTime: (iso: string) => string;
   canPost: boolean;
+  /** Whether the user may reply (moderation can close replies); defaults to `canPost`. */
+  canReply?: boolean;
   onPost: (subject: string | null, text: string) => Promise<void>;
   onReply: (postId: string, text: string) => Promise<void>;
   /** Loads every reply of a post; the post's view then lists them all. */
@@ -104,7 +106,7 @@ function ReplyBox({ postId, onReply }: { postId: string; onReply: (postId: strin
 }
 
 /** A channel in the posts layout: start a post with an optional subject, read posts with their newest replies, reply. */
-export function ChannelPosts({ posts, loading, nameOf, formatTime, canPost, onPost, onReply, onShowAllReplies, newestFirst, onOrderChange, currentUserId,
+export function ChannelPosts({ posts, loading, nameOf, formatTime, canPost, canReply = canPost, onPost, onReply, onShowAllReplies, newestFirst, onOrderChange, currentUserId,
   onEdit, onDelete, onReact }: ChannelPostsProps) {
   const { t } = useTranslation();
   const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, nameOf, formatTime };
@@ -145,7 +147,7 @@ export function ChannelPosts({ posts, loading, nameOf, formatTime, canPost, onPo
           {item.replies.length > 0 && <ul className="bc-post-replies" aria-label={t("posts.replies")}>{item.replies.map((reply) => <li key={reply.id}>
             <MessageBlock postId={item.postId} message={reply} actions={actions} />
           </li>)}</ul>}
-          {canPost && <ReplyBox postId={item.postId} onReply={onReply} />}
+          {canReply && <ReplyBox postId={item.postId} onReply={onReply} />}
         </article>
       </li>)}</ol>}
     {!newestFirst && composer}

@@ -139,6 +139,13 @@ public sealed class ReactToChannelMessageValidator : AbstractValidator<ReactToCh
 public sealed class ChannelPostAccess(BlueChatDbContext db, ICurrentUser currentUser, TeamAccess teams, IUserEventPublisher events, TimeProvider clock)
 {
     /// <summary>Standard channels: every team member reads; members and owners write while the team is not archived.</summary>
+    /// <summary>Moderation (T-081): may the caller start a post (<paramref name="reply"/> false) or reply here?</summary>
+    public async Task RequireMayWriteAsync(Guid teamId, Channel channel, bool reply, CancellationToken ct)
+    {
+        var (_, member) = await teams.RequireMemberAsync(teamId, ct);
+        ChannelModeration.Parse(channel.Moderation).RequireMayWrite(member.Role, currentUser.UserId, reply);
+    }
+
     public async Task<(Team Team, Channel Channel)> RequireChannelAsync(Guid teamId, Guid channelId, bool write, CancellationToken ct)
     {
         var (team, _) = await teams.RequireMemberAsync(teamId, ct);
@@ -271,7 +278,8 @@ public sealed class CreateChannelPostHandler(BlueChatDbContext db, ICurrentUser 
 {
     public async Task<ChannelPostDto> Handle(CreateChannelPost request, CancellationToken ct)
     {
-        await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
+        var (_, channel) = await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
+        await access.RequireMayWriteAsync(request.TeamId, channel, reply: false, ct);
         // A repeated request (lost answer, retry) returns the post the first one made.
         var earlier = await db.Messages.AsNoTracking().Where(message => message.SenderId == currentUser.UserId && message.ClientMessageId == request.ClientMessageId)
             .Select(message => message.ConversationId).FirstOrDefaultAsync(ct);
@@ -314,7 +322,8 @@ public sealed class ReplyToChannelPostHandler(IMessageStore store, ChannelPostAc
 {
     public async Task<MessageDto> Handle(ReplyToChannelPost request, CancellationToken ct)
     {
-        await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
+        var (_, channel) = await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
+        await access.RequireMayWriteAsync(request.TeamId, channel, reply: true, ct);
         await access.RequirePostAsync(request.TeamId, request.ChannelId, request.PostId, ct);
         await access.EnsureMemberAsync(request.PostId, ct);
         var stored = await store.StoreAsync(new StoreMessageRequest(request.PostId, request.ClientMessageId, request.Text, MessageImportance.Normal,

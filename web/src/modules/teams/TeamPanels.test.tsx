@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TeamRole, TeamVisibility, type Team } from "../../api/types";
-import { ChannelMembersPanel, ChannelPanel, CreateTeamPanel, JoinTeamPanel, TeamManagePanel } from "./TeamPanels";
+import { ChannelMembersPanel, ChannelPanel, CreateTeamPanel, JoinTeamPanel, ModerationPanel, TeamManagePanel } from "./TeamPanels";
 
 vi.mock("../../api/client", () => ({
   ApiError: class ApiError extends Error {
@@ -124,6 +124,19 @@ describe("team panels", () => {
     expect(screen.queryByRole("checkbox")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "teams.leaveChannel" }));
     await waitFor(() => expect(handlers.onRemove).toHaveBeenLastCalledWith("u2"));
+  });
+
+  it("turns moderation on with who starts posts, replies and moderators", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(<ModerationPanel channelName="News" moderation={{ enabled: false, everyoneExceptGuestsCanPost: false, membersCanReply: true, moderators: [], youModerate: true }}
+      teamMembers={members} onSave={onSave} onClose={vi.fn()} />);
+    expect(screen.queryByRole("radio")).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: "teams.moderationOn" }));
+    expect(screen.queryByRole("checkbox", { name: "Me" })).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Lan" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "teams.membersCanReply" }));
+    fireEvent.click(screen.getByRole("button", { name: "teams.save" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ enabled: true, everyoneExceptGuestsCanPost: false, membersCanReply: false, moderators: ["u2"] }));
   });
 
   it("saves a channel name and description", async () => {

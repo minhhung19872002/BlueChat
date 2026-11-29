@@ -272,6 +272,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Description).HasMaxLength(1024);
             e.Property(x => x.Type).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.Layout).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Moderation).HasColumnType("jsonb").HasDefaultValueSql("'{}'::jsonb");
             e.HasIndex(x => new { x.TenantId, x.TeamId, x.SortOrder });
             e.HasIndex(x => new { x.TeamId }).IsUnique().HasFilter("is_general AND deleted_at IS NULL").HasDatabaseName("ux_channels_team_general");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);

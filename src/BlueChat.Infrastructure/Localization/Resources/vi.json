@@ -100,5 +100,8 @@
   "error.already_channel_member": "Người này đã ở trong kênh.",
   "error.channel_full": "Kênh riêng tư có tối đa 5.000 người.",
   "error.channel_member_not_found": "Người này không ở trong kênh.",
-  "error.channel_last_owner": "Hãy đặt người khác làm chủ kênh riêng tư trước."
+  "error.channel_last_owner": "Hãy đặt người khác làm chủ kênh riêng tư trước.",
+  "error.channel_posts_moderated": "Chỉ người điều tiết được bắt đầu bài trong kênh này.",
+  "error.channel_replies_moderated": "Chỉ người điều tiết được trả lời trong kênh này.",
+  "error.channel_moderation_unavailable": "Điều tiết chỉ dùng cho kênh chuẩn, trừ kênh đầu tiên."
 }

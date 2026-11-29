@@ -137,8 +137,8 @@ export function TeamsPreview() {
     }}
     onChannelAction={(selection, action) => {
       if (action === "edit") { setPanel({ kind: "editChannel", ...selection }); return; }
-      // The sample data has no channel people to manage.
-      if (action === "members") return;
+      // The sample data has no channel people or moderation to manage.
+      if (action === "members" || action === "moderation") return;
       if (action !== "delete") {
         const pinnedCount = teams.flatMap((team) => team.channels).filter((channel) => channel.pinnedOrder != null).length;
         update(selection.teamId, (team) => ({ ...team, channels: team.channels.map((channel) => channel.id !== selection.channelId ? channel

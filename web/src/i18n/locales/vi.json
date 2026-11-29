@@ -290,7 +290,16 @@
     "addToChannel": "Thêm người trong nhóm",
     "leaveChannel": "Rời kênh",
     "membersCanCreatePrivate": "Tạo kênh riêng tư",
-    "privateChannels": "Kênh riêng tư"
+    "privateChannels": "Kênh riêng tư",
+    "moderation": "Điều tiết kênh {name}",
+    "moderationHint": "Khi không điều tiết, mọi người trong nhóm đều đăng bài và trả lời được.",
+    "moderationOn": "Điều tiết kênh này",
+    "whoStartsPosts": "Ai được bắt đầu bài",
+    "onlyModerators": "Chỉ người điều tiết",
+    "everyoneButGuests": "Mọi người trừ khách",
+    "membersCanReply": "Mọi người được trả lời",
+    "moderators": "Người điều tiết",
+    "ownersModerate": "Chủ nhóm luôn là người điều tiết."
   },
   "calendar": {
     "workspace": "KHÔNG GIAN CỦA BẠN",

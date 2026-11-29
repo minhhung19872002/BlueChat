@@ -132,6 +132,15 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<ChannelDto>> CreateChannel(Guid teamId, ChannelRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new CreateChannel(teamId, request.Name, request.Description, request.Type ?? ChannelType.Standard, request.MemberIds), ct));
 
+    [HttpGet("{teamId:guid}/channels/{channelId:guid}/moderation")]
+    public async Task<ApiResponse<ChannelModerationDto>> Moderation(Guid teamId, Guid channelId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetChannelModeration(teamId, channelId), ct));
+
+    [HttpPut("{teamId:guid}/channels/{channelId:guid}/moderation")]
+    public async Task<ApiResponse<ChannelModerationDto>> SetModeration(Guid teamId, Guid channelId, ChannelModerationRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetChannelModeration(teamId, channelId, request.Enabled, request.EveryoneExceptGuestsCanPost,
+            request.MembersCanReply ?? true, request.Moderators ?? []), ct));
+
     [HttpGet("{teamId:guid}/private-channels")]
     public async Task<ApiResponse<IReadOnlyList<PrivateChannelSummaryDto>>> PrivateChannelList(Guid teamId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetPrivateChannels(teamId), ct));
@@ -229,6 +238,8 @@ public sealed record ChannelRequest(string Name, string? Description, ChannelTyp
 public sealed record TeamCodeRequest(string? Code);
 
 public sealed record ChannelRoleRequest(ChannelMemberRole Role);
+
+public sealed record ChannelModerationRequest(bool Enabled, bool EveryoneExceptGuestsCanPost, bool? MembersCanReply, IReadOnlyList<Guid>? Moderators);
 
 public sealed record OrderRequest(IReadOnlyList<Guid>? Ids);
 

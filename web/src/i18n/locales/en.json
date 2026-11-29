@@ -290,7 +290,16 @@
     "addToChannel": "Add people from the team",
     "leaveChannel": "Leave the channel",
     "membersCanCreatePrivate": "Create private channels",
-    "privateChannels": "Private channels"
+    "privateChannels": "Private channels",
+    "moderation": "Moderate {name}",
+    "moderationHint": "Without moderation anyone in the team posts and replies.",
+    "moderationOn": "Moderate this channel",
+    "whoStartsPosts": "Who starts posts",
+    "onlyModerators": "Only moderators",
+    "everyoneButGuests": "Everyone except guests",
+    "membersCanReply": "Everyone can reply",
+    "moderators": "Moderators",
+    "ownersModerate": "Team owners always moderate."
   },
   "calendar": {
     "workspace": "YOUR WORKSPACE",

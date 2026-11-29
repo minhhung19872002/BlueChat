@@ -7,7 +7,7 @@ import { ChannelRole, ChannelType, TeamRole, type ChannelPost, type Team, type U
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { ChannelPosts } from "./ChannelPosts";
-import { ChannelMembersPanel, ChannelPanel, CreateTeamPanel, JoinTeamPanel, TeamManagePanel } from "./TeamPanels";
+import { ChannelMembersPanel, ChannelPanel, CreateTeamPanel, JoinTeamPanel, ModerationPanel, TeamManagePanel } from "./TeamPanels";
 import { TeamsWorkspace, type ChannelAction, type ChannelSelection, type TeamAction, type TeamSummary } from "./TeamsWorkspace";
 
 const teamsKey = ["teams"] as const;
@@ -18,7 +18,8 @@ type Panel =
   | { kind: "manage"; teamId: string }
   | { kind: "addChannel"; teamId: string }
   | { kind: "editChannel"; teamId: string; channelId: string }
-  | { kind: "channelMembers"; teamId: string; channelId: string };
+  | { kind: "channelMembers"; teamId: string; channelId: string }
+  | { kind: "moderation"; teamId: string; channelId: string };
 
 /** What the user may do with a team's channels: owners always; members when the owners allow it; guests never. */
 function channelRights(team: Team) {
@@ -53,6 +54,8 @@ export default function TeamsPage() {
     queryFn: () => api.channelMembers(channelMembersId!.teamId, channelMembersId!.channelId), enabled: channelMembersId !== null });
   const postsKey = ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "posts"] as const;
   const posts = useQuery({ queryKey: postsKey, queryFn: () => api.channelPosts(selected!.teamId, selected!.channelId), enabled: selected !== null });
+  const moderation = useQuery({ queryKey: ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "moderation"],
+    queryFn: () => api.channelModeration(selected!.teamId, selected!.channelId), enabled: selected !== null });
   const people = useQuery({ queryKey: ["teams", selected?.teamId ?? "none", "members"], queryFn: () => api.teamMembers(selected!.teamId), enabled: selected !== null });
   // Posts whose every reply the user asked to see, as last loaded.
   const [fullPosts, setFullPosts] = useState<Record<string, ChannelPost>>({});
@@ -94,6 +97,7 @@ export default function TeamsPage() {
   const onChannelAction = (selection: ChannelSelection, action: ChannelAction) => {
     if (action === "edit") { setPanel({ kind: "editChannel", ...selection }); return; }
     if (action === "members") { setPanel({ kind: "channelMembers", ...selection }); return; }
+    if (action === "moderation") { setPanel({ kind: "moderation", ...selection }); return; }
     if (action !== "delete") {
       const change = action === "pin" || action === "unpin" ? { pinned: action === "pin" } : { hidden: action === "hide" };
       void api.setChannelPreference(selection.teamId, selection.channelId, change).then(refresh);
@@ -150,6 +154,16 @@ export default function TeamsPage() {
       panelView = <ChannelPanel key={`edit-${channelId}`} title={t("teams.editChannel", { name: channel.name })} initial={channel} onClose={() => setPanel(null)}
         onSave={async (name, description) => { await api.updateChannel(teamId, channelId, name, description); await refresh(); setPanel(null); }} />;
     }
+  } else if (panel?.kind === "moderation") {
+    const { teamId, channelId } = panel;
+    const channel = find(teamId)?.channels.find((item) => item.id === channelId);
+    if (channel && moderation.data && selected?.channelId === channelId) panelView = <ModerationPanel key={channelId} channelName={channel.name} moderation={moderation.data}
+      teamMembers={panelPeople.data ?? []} onClose={() => setPanel(null)}
+      onSave={async (value) => {
+        await api.setChannelModeration(teamId, channelId, value);
+        await queryClient.invalidateQueries({ queryKey: ["teams", teamId, "channel", channelId, "moderation"] });
+        setPanel(null);
+      }} />;
   } else if (panel?.kind === "channelMembers") {
     const { teamId, channelId } = panel;
     const channel = find(teamId)?.channels.find((item) => item.id === channelId);
@@ -200,7 +214,9 @@ export default function TeamsPage() {
   const channelContent = selected && selectedTeam ? <ChannelPosts loading={posts.isLoading} nameOf={nameOf} formatTime={formatTime}
     posts={(posts.data ?? []).map((post) => fullPosts[post.postId] && fullPosts[post.postId]!.replyCount >= post.replyCount ? fullPosts[post.postId]! : post)}
     // Standard channels without moderation: "anyone can post, react, and reply" (moderation is T-081).
-    canPost={!selectedTeam.archived}
+    canPost={!selectedTeam.archived && (!moderation.data?.enabled || moderation.data.youModerate
+      || (moderation.data.everyoneExceptGuestsCanPost && selectedTeam.myRole !== TeamRole.Guest))}
+    canReply={!selectedTeam.archived && (!moderation.data?.enabled || moderation.data.youModerate || moderation.data.membersCanReply)}
     newestFirst={newestFirst} onOrderChange={(value) => { setNewestFirst(value); localStorage.setItem("bc.posts.newestFirst", String(value)); }}
     onShowAllReplies={(postId) => void loadFull(postId)}
     onPost={async (subject, text) => {

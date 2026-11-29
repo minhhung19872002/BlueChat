@@ -1,4 +1,4 @@
-import { ArrowDownOutlined, ArrowLeftOutlined, ArrowUpOutlined, DeleteOutlined, DownOutlined, EditOutlined, EyeInvisibleOutlined, EyeOutlined, LockOutlined, PlusOutlined, PushpinOutlined, RightOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UserOutlined } from "@ant-design/icons";
+import { ArrowDownOutlined, ArrowLeftOutlined, ArrowUpOutlined, AuditOutlined, DeleteOutlined, DownOutlined, EditOutlined, EyeInvisibleOutlined, EyeOutlined, LockOutlined, PlusOutlined, PushpinOutlined, RightOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UserOutlined } from "@ant-design/icons";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import "./TeamsWorkspace.css";
@@ -10,7 +10,7 @@ export interface TeamSummary { id: string; name: string; channels: ChannelSummar
   /** May create private channels; and is a team owner (who may delete private channels). */
   canCreatePrivate?: boolean; isOwner?: boolean }
 export type TeamAction = "manage" | "addChannel" | "moveUp" | "moveDown";
-export type ChannelAction = "edit" | "delete" | "pin" | "unpin" | "hide" | "show" | "members";
+export type ChannelAction = "edit" | "delete" | "pin" | "unpin" | "hide" | "show" | "members" | "moderation";
 export interface ChannelSelection { teamId: string; channelId: string }
 
 interface TeamsWorkspaceProps {
@@ -105,6 +105,8 @@ export function TeamsWorkspace({ teams, selected, onSelect, unavailable = false,
               onClick={() => onChannelAction({ teamId: selectedTeam.id, channelId: selectedChannel.id }, selectedChannel.pinnedOrder != null ? "unpin" : "pin")}><PushpinOutlined aria-hidden="true" /></button>}
             {onChannelAction && !selectedChannel.isGeneral && <button type="button" className="bc-team-tool" aria-label={t(selectedChannel.hidden ? "teams.showChannel" : "teams.hideChannel", { name: selectedChannel.name })}
               onClick={() => onChannelAction({ teamId: selectedTeam.id, channelId: selectedChannel.id }, selectedChannel.hidden ? "show" : "hide")}>{selectedChannel.hidden ? <EyeOutlined aria-hidden="true" /> : <EyeInvisibleOutlined aria-hidden="true" />}</button>}
+            {onChannelAction && selectedTeam.isOwner && !selectedTeam.archived && !selectedChannel.isPrivate && !selectedChannel.isGeneral && <button type="button" className="bc-team-tool"
+              aria-label={t("teams.moderation", { name: selectedChannel.name })} onClick={() => onChannelAction({ teamId: selectedTeam.id, channelId: selectedChannel.id }, "moderation")}><AuditOutlined aria-hidden="true" /></button>}
             {onChannelAction && selectedChannel.isPrivate && <button type="button" className="bc-team-tool" aria-label={t("teams.channelPeople", { name: selectedChannel.name })}
               onClick={() => onChannelAction({ teamId: selectedTeam.id, channelId: selectedChannel.id }, "members")}><UserOutlined aria-hidden="true" /></button>}
             {onChannelAction && canEditSelected && <button type="button" className="bc-team-tool" aria-label={t("teams.editChannel", { name: selectedChannel.name })} onClick={() => onChannelAction({ teamId: selectedTeam.id, channelId: selectedChannel.id }, "edit")}><EditOutlined aria-hidden="true" /></button>}

@@ -2,7 +2,7 @@ import { CloseOutlined } from "@ant-design/icons";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../../api/client";
-import { ChannelRole, ChannelType, TeamRole, TeamVisibility, type DeletedChannel, type Person, type PrivateChannelMember, type PrivateChannelSummary, type PublicTeam, type Team, type TeamJoinRequest, type TeamMember, type TeamSettings } from "../../api/types";
+import { ChannelRole, ChannelType, TeamRole, TeamVisibility, type DeletedChannel, type Person, type ChannelModeration, type PrivateChannelMember, type PrivateChannelSummary, type PublicTeam, type Team, type TeamJoinRequest, type TeamMember, type TeamSettings } from "../../api/types";
 import { PeoplePicker } from "../chat/ChatPeople";
 import "../chat/ChatWorkspace.css";
 
@@ -124,6 +124,41 @@ export function ChannelPanel({ title, initial, onSave, onClose, allowStandard = 
     </fieldset>}
     {error && <p className="bc-composer-error" role="alert">{error}</p>}
     <button type="button" className="bc-people-primary" disabled={busy || !name.trim()} onClick={() => void run(() => onSave(name.trim(), description.trim() || null, type, [...chosen]))}>{t("teams.save")}</button>
+  </Panel>;
+}
+
+/** Moderation of a standard channel, for team owners: on or off, who starts posts, whether others reply, moderators. */
+export function ModerationPanel({ channelName, moderation, teamMembers, onSave, onClose }: {
+  channelName: string;
+  moderation: ChannelModeration;
+  teamMembers: TeamMember[];
+  onSave: (moderation: Omit<ChannelModeration, "youModerate">) => Promise<void>;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const { error, busy, run } = useAction();
+  const [enabled, setEnabled] = useState(moderation.enabled);
+  const [everyone, setEveryone] = useState(moderation.everyoneExceptGuestsCanPost);
+  const [reply, setReply] = useState(moderation.membersCanReply);
+  const [moderators, setModerators] = useState<Set<string>>(() => new Set(moderation.moderators));
+  return <Panel title={t("teams.moderation", { name: channelName })} onClose={onClose}>
+    <p className="bc-teams-status">{t("teams.moderationHint")}</p>
+    <label className="bc-team-toggle"><input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />{t("teams.moderationOn")}</label>
+    {enabled && <>
+      <fieldset className="bc-team-choice"><legend>{t("teams.whoStartsPosts")}</legend>
+        <label><input type="radio" name="bc-moderation-post" checked={!everyone} onChange={() => setEveryone(false)} />{t("teams.onlyModerators")}</label>
+        <label><input type="radio" name="bc-moderation-post" checked={everyone} onChange={() => setEveryone(true)} />{t("teams.everyoneButGuests")}</label>
+      </fieldset>
+      <label className="bc-team-toggle"><input type="checkbox" checked={reply} onChange={(event) => setReply(event.target.checked)} />{t("teams.membersCanReply")}</label>
+      <fieldset className="bc-team-choice"><legend>{t("teams.moderators")}</legend>
+        {teamMembers.filter((member) => member.role !== TeamRole.Owner).map((member) => <label key={member.userId}><input type="checkbox" checked={moderators.has(member.userId)}
+          onChange={(event) => setModerators((current) => { const next = new Set(current); if (event.target.checked) next.add(member.userId); else next.delete(member.userId); return next; })} />{member.displayName}</label>)}
+        <small>{t("teams.ownersModerate")}</small>
+      </fieldset>
+    </>}
+    {error && <p className="bc-composer-error" role="alert">{error}</p>}
+    <button type="button" className="bc-people-primary" disabled={busy}
+      onClick={() => void run(() => onSave({ enabled, everyoneExceptGuestsCanPost: everyone, membersCanReply: reply, moderators: [...moderators] }))}>{t("teams.save")}</button>
   </Panel>;
 }
 

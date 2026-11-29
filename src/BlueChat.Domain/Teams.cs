@@ -80,6 +80,9 @@ public sealed class Channel : Entity
     public int SortOrder { get; set; }
 
     public DateTimeOffset? ArchivedAt { get; set; }
+
+    /// <summary>jsonb: channel moderation (T-081) — on or off, who starts posts, whether members reply, the moderators.</summary>
+    public string Moderation { get; set; } = "{}";
 }
 
 /// <summary>team.join_requests: a member asked the owners to add someone (T-056). Answered requests are soft deleted.</summary>
