@@ -71,6 +71,8 @@ test("on a narrow screen a pinned chat moves up from its menu", async ({ page },
 
 test("the chat list works from the keyboard alone", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === "mobile", "keyboard use is checked on the desktop layouts");
+  // Dozens of Tab presses with a focus check after each are slow in Firefox when the suite runs in parallel.
+  test.setTimeout(120_000);
   await page.goto("/preview.html");
   const target = page.getByRole("button", { name: "Tuỳ chọn khác cho Nhóm ra mắt" });
   // Tab through the page until the chat's options button has focus, as a keyboard user would.
