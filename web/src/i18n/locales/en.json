@@ -416,7 +416,8 @@
     "leaveFailed": "You could not leave the chat.",
     "image": "Change group image",
     "imageRemove": "Remove image",
-    "imageFailed": "The group image could not be changed."
+    "imageFailed": "The group image could not be changed.",
+    "imageEmoji": "Use an emoji"
   },
   "emoji": {
     "search": "Search emoji",

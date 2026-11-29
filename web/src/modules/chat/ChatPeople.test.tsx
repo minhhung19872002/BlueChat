@@ -7,7 +7,9 @@ vi.mock("../../api/client", () => ({
     constructor(public readonly status: number, public readonly code: string, public readonly title: string) { super(code); }
   },
 }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
+const { emojiImage } = vi.hoisted(() => ({ emojiImage: vi.fn() }));
+vi.mock("./emojiImage", () => ({ emojiImage }));
 afterEach(cleanup);
 
 const { ApiError } = await import("../../api/client");
@@ -51,5 +53,17 @@ describe("people panels", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "people.removeMember" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Not allowed by policy");
+  });
+
+  it("uses a chosen emoji as the group image", async () => {
+    const file = new File(["png"], "chat-emoji.png", { type: "image/png" });
+    emojiImage.mockResolvedValue(file);
+    const onImage = vi.fn().mockResolvedValue(undefined);
+    render(<MembersPanel title="Team" members={[]} search={vi.fn().mockResolvedValue([])} onAdd={vi.fn()} onRemove={vi.fn()} onRename={vi.fn()}
+      onLeave={vi.fn()} onClose={vi.fn()} onImage={onImage} />);
+    fireEvent.click(screen.getByRole("button", { name: "people.imageEmoji" }));
+    fireEvent.click(await screen.findByRole("button", { name: "grinning face" }));
+    await waitFor(() => expect(onImage).toHaveBeenCalledWith(file));
+    expect(emojiImage.mock.calls[0]![0]).toBe("😀");
   });
 });

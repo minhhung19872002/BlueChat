@@ -416,7 +416,8 @@
     "leaveFailed": "Không rời được chat.",
     "image": "Đổi ảnh nhóm",
     "imageRemove": "Bỏ ảnh",
-    "imageFailed": "Không đổi được ảnh nhóm."
+    "imageFailed": "Không đổi được ảnh nhóm.",
+    "imageEmoji": "Dùng emoji"
   },
   "emoji": {
     "search": "Tìm emoji",

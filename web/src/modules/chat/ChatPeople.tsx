@@ -1,6 +1,9 @@
 import { CloseOutlined, UserAddOutlined } from "@ant-design/icons";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { EmojiPicker } from "./EmojiPicker";
+import { emojiImage } from "./emojiImage";
+import { palettes } from "../../theme/tokens";
 import { ApiError } from "../../api/client";
 import type { Person } from "../../api/types";
 
@@ -86,6 +89,7 @@ export function MembersPanel({ title, members, search, onAdd, onRemove, onRename
   onLeave: () => Promise<void>;
   onClose: () => void;
 }) {
+  const [choosingEmoji, setChoosingEmoji] = useState(false);
   const { t } = useTranslation();
   const [adding, setAdding] = useState<Person[]>([]);
   const [history, setHistory] = useState<"none" | "days" | "all">("all");
@@ -109,8 +113,15 @@ export function MembersPanel({ title, members, search, onAdd, onRemove, onRename
           <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" className="bc-visually-hidden"
             onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (file) void run(() => onImage(file), "people.imageFailed"); }} />
         </label>
+        <button type="button" className="bc-chat-action" aria-expanded={choosingEmoji} onClick={() => setChoosingEmoji((open) => !open)}>{t("people.imageEmoji")}</button>
         <button type="button" className="bc-chat-action" onClick={() => void run(() => onImage(null), "people.imageFailed")}>{t("people.imageRemove")}</button>
       </div>}
+      {onImage && choosingEmoji && <EmojiPicker label={t("people.imageEmoji")} onClose={() => setChoosingEmoji(false)} onPick={(emoji) => {
+        setChoosingEmoji(false);
+        // The theme's soft surface colour behind the emoji, read once at the moment of choosing.
+        const background = getComputedStyle(document.documentElement).getPropertyValue("--bc-surfaceRaised").trim() || palettes.light.surfaceRaised;
+        void run(async () => onImage(await emojiImage(emoji, background)), "people.imageFailed");
+      }} />}
       <ul className="bc-people-members">
         {members.map((member) => <li key={member.userId}><span>{member.displayName}</span>
           {!member.self && <button type="button" className="bc-chat-action" onClick={() => void run(() => onRemove(member.userId), "people.removeFailed")}>{t("people.removeMember")}</button>}
