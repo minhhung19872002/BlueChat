@@ -21,10 +21,12 @@ interface TeamsWorkspaceProps {
   panel?: ReactNode;
   onTeamAction?: (teamId: string, action: TeamAction) => void;
   onChannelAction?: (selection: ChannelSelection, action: ChannelAction) => void;
+  /** What the selected channel shows (its posts); without it the channel shows that its content is not ready. */
+  channelContent?: ReactNode;
 }
 
 /** Groups and channels supplied by the caller; no local representation of server state. */
-export function TeamsWorkspace({ teams, selected, onSelect, unavailable = false, actions, panel, onTeamAction, onChannelAction }: TeamsWorkspaceProps) {
+export function TeamsWorkspace({ teams, selected, onSelect, unavailable = false, actions, panel, onTeamAction, onChannelAction, channelContent }: TeamsWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
@@ -74,7 +76,7 @@ export function TeamsWorkspace({ teams, selected, onSelect, unavailable = false,
             {onChannelAction && selectedTeam.canDeleteChannels && !selectedChannel.isGeneral && <button type="button" className="bc-team-tool" aria-label={t("teams.deleteChannel", { name: selectedChannel.name })} onClick={() => onChannelAction({ teamId: selectedTeam.id, channelId: selectedChannel.id }, "delete")}><DeleteOutlined aria-hidden="true" /></button>}
           </header>
           {selectedChannel.description && <p className="bc-teams-channel-about">{selectedChannel.description}</p>}
-          <div className="bc-teams-empty"><span className="bc-teams-empty-icon"><TeamOutlined aria-hidden="true" /></span><h3>{t("teams.channelUnavailableTitle")}</h3><p>{t("teams.channelUnavailableBody")}</p></div>
+          {channelContent ?? <div className="bc-teams-empty"><span className="bc-teams-empty-icon"><TeamOutlined aria-hidden="true" /></span><h3>{t("teams.channelUnavailableTitle")}</h3><p>{t("teams.channelUnavailableBody")}</p></div>}
         </> : <div className="bc-teams-empty"><span className="bc-teams-empty-icon"><TeamOutlined aria-hidden="true" /></span><h2>{unavailable ? t("teams.unavailableTitle") : t("teams.selectTitle")}</h2><p>{unavailable ? t("teams.unavailable") : t("teams.selectBody")}</p></div>}
       </section>
     </div>

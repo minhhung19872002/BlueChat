@@ -491,5 +491,26 @@
       "4": "Medium-dark skin tone",
       "5": "Dark skin tone"
     }
+  },
+  "posts": {
+    "start": "Start a post",
+    "new": "New post",
+    "subject": "Subject (optional)",
+    "message": "Write your post",
+    "publish": "Post",
+    "cancel": "Cancel",
+    "reply": "Reply",
+    "replyLabel": "Write a reply",
+    "sendReply": "Send reply",
+    "replies": "Replies",
+    "showReplies": "See all {count} replies",
+    "deleted": "This message was deleted.",
+    "untitled": "Post by {name}",
+    "emptyTitle": "No posts yet",
+    "emptyBody": "Start the first post of this channel.",
+    "order": "Newest posts",
+    "newestTop": "at the top",
+    "newestBottom": "at the bottom",
+    "someone": "Former member"
   }
 }

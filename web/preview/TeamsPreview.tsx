@@ -1,6 +1,7 @@
 import { PlusOutlined, UsergroupAddOutlined } from "@ant-design/icons";
 import { useState } from "react";
-import { TeamRole, TeamVisibility, type DeletedChannel, type Team, type TeamMember } from "../src/api/types";
+import { TeamRole, TeamVisibility, type ChatMessage, type DeletedChannel, type Team, type TeamMember } from "../src/api/types";
+import { ChannelPosts, type ChannelPostView } from "../src/modules/teams/ChannelPosts";
 import { ChannelPanel, CreateTeamPanel, JoinTeamPanel, TeamManagePanel } from "../src/modules/teams/TeamPanels";
 import { TeamsWorkspace, type ChannelSelection } from "../src/modules/teams/TeamsWorkspace";
 
@@ -15,6 +16,12 @@ const initialTeams: Team[] = [
 const people = [{ userId: "minh", displayName: "Minh", email: "minh@example.test", isGuest: false }, { userId: "lan", displayName: "Lan", email: "lan@example.test", isGuest: false }];
 const publicTeams = [{ id: "readers", name: "Câu lạc bộ đọc sách", description: "Mỗi tháng một cuốn", memberCount: 12 }];
 
+const sample = (id: string, senderId: string, bodyText: string): ChatMessage => ({
+  id, conversationId: id, sequence: 1, changeSequence: 1, senderId, clientMessageId: id, kind: 0, bodyHtml: "", bodyText, importance: 0, event: null,
+  reactions: [], sentAt: new Date().toISOString(), editedAt: null, isDeleted: false, replyTo: null, forwarded: null, mentions: [], attachments: [],
+});
+const names: Record<string, string> = { me: "Bạn", minh: "Minh", lan: "Lan" };
+
 type Panel = { kind: "create" } | { kind: "join" } | { kind: "manage" | "addChannel"; teamId: string } | { kind: "editChannel"; teamId: string; channelId: string };
 
 // A local, labelled prototype: every action changes sample data in memory; nothing is sent to a server.
@@ -24,6 +31,10 @@ export function TeamsPreview() {
   const [panel, setPanel] = useState<Panel | null>(null);
   const [members, setMembers] = useState<TeamMember[]>([{ userId: "me", displayName: "Bạn", email: null, role: TeamRole.Owner }]);
   const [deleted, setDeleted] = useState<DeletedChannel[]>([]);
+  const [posts, setPosts] = useState<Record<string, ChannelPostView[]>>({
+    general: [{ postId: "welcome", subject: "Chào mừng", post: sample("welcome", "minh", "Đây là kênh chung của dự án mẫu."), replyCount: 1, replies: [sample("hi", "lan", "Chào cả nhóm!")] }],
+  });
+  const [newestFirst, setNewestFirst] = useState(true);
   const update = (teamId: string, change: (team: Team) => Team) => setTeams((current) => current.map((team) => team.id === teamId ? change(team) : team));
   const find = (teamId: string) => teams.find((team) => team.id === teamId);
 
@@ -77,7 +88,17 @@ export function TeamsPreview() {
       onLeave={async () => { setTeams((current) => current.filter((item) => item.id !== team.id)); setPanel(null); }} />;
   }
 
-  return <TeamsWorkspace selected={selected} panel={view}
+  const channelPosts = selected ? posts[selected.channelId] ?? [] : [];
+  const content = selected ? <ChannelPosts posts={channelPosts} loading={false} nameOf={(id) => names[id] ?? id} formatTime={() => "Vừa xong"} canPost
+    newestFirst={newestFirst} onOrderChange={setNewestFirst} onShowAllReplies={() => undefined}
+    onPost={async (subject, text) => {
+      const id = crypto.randomUUID();
+      setPosts((current) => ({ ...current, [selected.channelId]: [{ postId: id, subject, post: sample(id, "me", text), replyCount: 0, replies: [] }, ...(current[selected.channelId] ?? [])] }));
+    }}
+    onReply={async (postId, text) => setPosts((current) => ({ ...current, [selected.channelId]: (current[selected.channelId] ?? []).map((post) => post.postId === postId
+      ? { ...post, replyCount: post.replyCount + 1, replies: [...post.replies, sample(crypto.randomUUID(), "me", text)] } : post) }))} /> : undefined;
+
+  return <TeamsWorkspace selected={selected} panel={view} channelContent={content}
     teams={teams.map((team) => ({
       id: team.id, name: team.name, channels: team.channels,
       canEditChannels: team.myRole === TeamRole.Owner || team.settings.membersCanCreateUpdateChannels,

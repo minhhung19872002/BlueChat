@@ -303,3 +303,13 @@ export interface DeletedChannel {
   deletedAt: string;
   restoreUntil: string;
 }
+
+/** A channel post with its newest replies (or all of them when one post is asked for). */
+export interface ChannelPost {
+  postId: string;
+  subject: string | null;
+  post: ChatMessage;
+  replyCount: number;
+  lastActivityAt: string;
+  replies: ChatMessage[];
+}

@@ -47,6 +47,27 @@ test("a team is created, gets a channel that is renamed, deleted and restored", 
   await page.screenshot({ path: testInfo.outputPath("teams-manage.png"), fullPage: true });
 });
 
+test("a post is started with a subject and answered", async ({ page }, testInfo) => {
+  await page.goto("/preview.html");
+  await page.getByRole("link", { name: "Nhóm" }).click();
+  await page.getByRole("button", { name: "Chung" }).first().click();
+  await expect(page.getByRole("article", { name: "Chào mừng" })).toContainText("Chào cả nhóm!");
+
+  await page.getByRole("button", { name: "Bắt đầu bài đăng" }).click();
+  await page.getByRole("textbox", { name: "Tiêu đề (không bắt buộc)" }).fill("Lịch họp tuần");
+  await page.getByRole("textbox", { name: "Viết nội dung bài" }).fill("Họp thứ Hai lúc 9 giờ.");
+  await page.getByRole("button", { name: "Đăng", exact: true }).click();
+  const post = page.getByRole("article", { name: "Lịch họp tuần" });
+  await expect(post).toContainText("Họp thứ Hai lúc 9 giờ.");
+  await expect(page.getByRole("article").first()).toHaveAttribute("aria-label", "Lịch họp tuần");
+
+  await post.getByRole("button", { name: "Trả lời" }).click();
+  await post.getByRole("textbox", { name: "Viết trả lời" }).fill("Tôi sẽ có mặt");
+  await post.getByRole("textbox", { name: "Viết trả lời" }).press("Control+Enter");
+  await expect(post.getByRole("list", { name: "Trả lời" })).toContainText("Tôi sẽ có mặt");
+  await page.screenshot({ path: testInfo.outputPath("channel-posts.png"), fullPage: true });
+});
+
 test("a public team is found and joined", async ({ page }) => {
   await page.goto("/preview.html");
   await page.getByRole("link", { name: "Nhóm" }).click();

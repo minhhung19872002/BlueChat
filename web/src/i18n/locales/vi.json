@@ -491,5 +491,26 @@
       "4": "Da ngăm vừa",
       "5": "Da ngăm"
     }
+  },
+  "posts": {
+    "start": "Bắt đầu bài đăng",
+    "new": "Bài đăng mới",
+    "subject": "Tiêu đề (không bắt buộc)",
+    "message": "Viết nội dung bài",
+    "publish": "Đăng",
+    "cancel": "Huỷ",
+    "reply": "Trả lời",
+    "replyLabel": "Viết trả lời",
+    "sendReply": "Gửi trả lời",
+    "replies": "Trả lời",
+    "showReplies": "Xem cả {count} trả lời",
+    "deleted": "Tin này đã bị xoá.",
+    "untitled": "Bài của {name}",
+    "emptyTitle": "Chưa có bài đăng",
+    "emptyBody": "Hãy bắt đầu bài đăng đầu tiên của kênh này.",
+    "order": "Bài mới nhất",
+    "newestTop": "ở trên cùng",
+    "newestBottom": "ở dưới cùng",
+    "someone": "Người đã rời nhóm"
   }
 }

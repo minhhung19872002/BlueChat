@@ -3,9 +3,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
-import { TeamRole, type Team, type UserEvent } from "../../api/types";
+import { TeamRole, type ChannelPost, type Team, type UserEvent } from "../../api/types";
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
+import { ChannelPosts } from "./ChannelPosts";
 import { ChannelPanel, CreateTeamPanel, JoinTeamPanel, TeamManagePanel } from "./TeamPanels";
 import { TeamsWorkspace, type ChannelAction, type ChannelSelection, type TeamAction, type TeamSummary } from "./TeamsWorkspace";
 
@@ -30,7 +31,7 @@ function channelRights(team: Team) {
 
 /** Teams and channels of the signed-in user, with creating, joining and managing teams and channels. */
 export default function TeamsPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const currentUserId = useSession((state) => state.me?.userId) ?? null;
   const [selected, setSelected] = useState<ChannelSelection | null>(null);
@@ -39,9 +40,19 @@ export default function TeamsPage() {
   const manageId = panel?.kind === "manage" ? panel.teamId : null;
   const members = useQuery({ queryKey: ["teams", manageId ?? "none", "members"], queryFn: () => api.teamMembers(manageId!), enabled: manageId !== null });
   const deleted = useQuery({ queryKey: ["teams", manageId ?? "none", "deleted"], queryFn: () => api.deletedChannels(manageId!), enabled: manageId !== null });
+  const postsKey = ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "posts"] as const;
+  const posts = useQuery({ queryKey: postsKey, queryFn: () => api.channelPosts(selected!.teamId, selected!.channelId), enabled: selected !== null });
+  const people = useQuery({ queryKey: ["teams", selected?.teamId ?? "none", "members"], queryFn: () => api.teamMembers(selected!.teamId), enabled: selected !== null });
+  // Posts whose every reply the user asked to see, as last loaded.
+  const [fullPosts, setFullPosts] = useState<Record<string, ChannelPost>>({});
+  const [newestFirst, setNewestFirst] = useState(() => localStorage.getItem("bc.posts.newestFirst") !== "false");
 
   const refresh = useCallback(async () => { await queryClient.invalidateQueries({ queryKey: teamsKey }); }, [queryClient]);
-  useEffect(() => onEvent((event: UserEvent) => { if (event.type === "team.changed") void refresh(); }), [refresh]);
+  useEffect(() => onEvent((event: UserEvent) => {
+    if (event.type === "team.changed") void refresh();
+    if (event.type === "channel.activity") void queryClient.invalidateQueries({ queryKey: ["teams", (event.payload as { teamId?: string }).teamId ?? "none", "channel"] });
+  }), [queryClient, refresh]);
+  useEffect(() => setFullPosts({}), [selected?.teamId, selected?.channelId]);
 
   const list = teams.data ?? [];
   const summaries: TeamSummary[] = useMemo(() => list.map((team) => ({
@@ -114,7 +125,31 @@ export default function TeamsPage() {
     }
   }
 
-  return <TeamsWorkspace teams={summaries} selected={selected} onSelect={(selection) => { setPanel(null); setSelected(selection); }}
+  const formatTime = (iso: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+  const nameOf = (userId: string) => people.data?.find((person) => person.userId === userId)?.displayName ?? t("posts.someone");
+  const selectedTeam = selected ? find(selected.teamId) : undefined;
+  const loadFull = async (postId: string) => {
+    if (!selected) return;
+    const full = await api.channelPost(selected.teamId, selected.channelId, postId);
+    setFullPosts((current) => ({ ...current, [postId]: full }));
+  };
+  const channelContent = selected && selectedTeam ? <ChannelPosts loading={posts.isLoading} nameOf={nameOf} formatTime={formatTime}
+    posts={(posts.data ?? []).map((post) => fullPosts[post.postId] && fullPosts[post.postId]!.replyCount >= post.replyCount ? fullPosts[post.postId]! : post)}
+    // Standard channels without moderation: "anyone can post, react, and reply" (moderation is T-081).
+    canPost
+    newestFirst={newestFirst} onOrderChange={(value) => { setNewestFirst(value); localStorage.setItem("bc.posts.newestFirst", String(value)); }}
+    onShowAllReplies={(postId) => void loadFull(postId)}
+    onPost={async (subject, text) => {
+      await api.createPost(selected.teamId, selected.channelId, crypto.randomUUID(), subject, text);
+      await queryClient.invalidateQueries({ queryKey: postsKey });
+    }}
+    onReply={async (postId, text) => {
+      await api.replyToPost(selected.teamId, selected.channelId, postId, crypto.randomUUID(), text);
+      if (fullPosts[postId]) await loadFull(postId);
+      await queryClient.invalidateQueries({ queryKey: postsKey });
+    }} /> : undefined;
+
+  return <TeamsWorkspace teams={summaries} channelContent={channelContent} selected={selected} onSelect={(selection) => { setPanel(null); setSelected(selection); }}
     unavailable={teams.isError} panel={panelView} onTeamAction={onTeamAction} onChannelAction={onChannelAction}
     actions={<>
       <button type="button" onClick={() => setPanel({ kind: "create" })}><PlusOutlined aria-hidden="true" />{t("teams.create")}</button>

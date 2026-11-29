@@ -1,0 +1,73 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ChatMessage } from "../../api/types";
+import { ChannelPosts, type ChannelPostView } from "./ChannelPosts";
+
+vi.mock("../../api/client", () => ({
+  ApiError: class ApiError extends Error {
+    constructor(public readonly status: number, public readonly code: string, public readonly title: string) { super(code); }
+  },
+}));
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string, values?: Record<string, unknown>) => values?.count !== undefined ? `${key}:${String(values.count)}` : key, i18n: { language: "en" } }) }));
+afterEach(cleanup);
+
+const message = (id: string, senderId: string, bodyText: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({
+  id, conversationId: "p", sequence: 1, changeSequence: 1, senderId, clientMessageId: id, kind: 0, bodyHtml: "", bodyText, importance: 0, event: null,
+  reactions: [], sentAt: "2026-11-29T08:00:00Z", editedAt: null, isDeleted: false, replyTo: null, forwarded: null, mentions: [], attachments: [], ...extra,
+});
+const posts: ChannelPostView[] = [
+  { postId: "p1", subject: "Plan", post: message("m1", "ann", "First post"), replyCount: 3, replies: [message("r2", "ben", "Second reply"), message("r3", "ann", "", { isDeleted: true })] },
+  { postId: "p2", subject: null, post: message("m2", "ben", "Older post"), replyCount: 0, replies: [] },
+];
+const base = { loading: false, nameOf: (id: string) => id.toUpperCase(), formatTime: () => "today", canPost: true, onShowAllReplies: vi.fn(), onOrderChange: vi.fn() };
+
+describe("channel posts", () => {
+  it("shows posts with subject, author, newest replies, deleted replies and a link to every reply", () => {
+    const onShowAllReplies = vi.fn();
+    render(<ChannelPosts {...base} posts={posts} newestFirst onPost={vi.fn()} onReply={vi.fn()} onShowAllReplies={onShowAllReplies} />);
+    const first = screen.getByRole("article", { name: "Plan" });
+    expect(within(first).getByText("First post")).toBeTruthy();
+    expect(within(first).getByText("Second reply")).toBeTruthy();
+    expect(within(first).getByText("posts.deleted")).toBeTruthy();
+    fireEvent.click(within(first).getByRole("button", { name: "posts.showReplies:3" }));
+    expect(onShowAllReplies).toHaveBeenCalledWith("p1");
+    expect(screen.getAllByRole("article").map((item) => item.getAttribute("aria-label"))).toEqual(["Plan", "posts.untitled"]);
+  });
+
+  it("puts newest posts at the bottom when asked, with the composer below them", () => {
+    render(<ChannelPosts {...base} posts={posts} newestFirst={false} onPost={vi.fn()} onReply={vi.fn()} />);
+    expect(screen.getAllByRole("article").map((item) => item.getAttribute("aria-label"))).toEqual(["posts.untitled", "Plan"]);
+  });
+
+  it("starts a post with an optional subject and replies with Ctrl+Enter", async () => {
+    const onPost = vi.fn().mockResolvedValue(undefined);
+    const onReply = vi.fn().mockResolvedValue(undefined);
+    render(<ChannelPosts {...base} posts={posts} newestFirst onPost={onPost} onReply={onReply} />);
+    fireEvent.click(screen.getByRole("button", { name: "posts.start" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "posts.message" }), { target: { value: "  Hello team  " } });
+    fireEvent.click(screen.getByRole("button", { name: "posts.publish" }));
+    await waitFor(() => expect(onPost).toHaveBeenCalledWith(null, "Hello team"));
+    expect(screen.queryByRole("textbox", { name: "posts.message" })).toBeNull();
+
+    const second = screen.getByRole("article", { name: "posts.untitled" });
+    fireEvent.click(within(second).getByRole("button", { name: "posts.reply" }));
+    const reply = within(second).getByRole("textbox", { name: "posts.replyLabel" });
+    fireEvent.change(reply, { target: { value: "Thanks" } });
+    fireEvent.keyDown(reply, { key: "Enter", ctrlKey: true });
+    await waitFor(() => expect(onReply).toHaveBeenCalledWith("p2", "Thanks"));
+  });
+
+  it("keeps the text and shows the failure when posting is refused, and hides writing for readers", async () => {
+    const onPost = vi.fn().mockRejectedValue(new Error("no"));
+    const { rerender } = render(<ChannelPosts {...base} posts={[]} newestFirst onPost={onPost} onReply={vi.fn()} />);
+    expect(screen.getByRole("heading", { name: "posts.emptyTitle" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "posts.start" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "posts.message" }), { target: { value: "Kept" } });
+    fireEvent.click(screen.getByRole("button", { name: "posts.publish" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect((screen.getByRole("textbox", { name: "posts.message" }) as HTMLTextAreaElement).value).toBe("Kept");
+    rerender(<ChannelPosts {...base} canPost={false} posts={posts} newestFirst onPost={onPost} onReply={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "posts.start" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "posts.reply" })).toBeNull();
+  });
+});
