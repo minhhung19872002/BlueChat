@@ -201,6 +201,60 @@ public sealed class TeamsTests(StackFixture stack)
         await ExpectAsync(await ben.Client.PostAsync($"/api/v1/teams/{id}/channels/{mine}/restore", null), HttpStatusCode.Forbidden, "team_permission_denied");
     }
 
+    [Fact]
+    public async Task An_archived_team_is_read_only_except_for_membership_and_can_be_reactivated()
+    {
+        var (ann, others) = await PeopleAsync("Ann", "Ben", "Cat");
+        var (ben, cat) = (others[0], others[1]);
+        var team = await CreateTeamAsync(ann, "Dự án cũ", "Chung", ben.Id, TeamVisibility.Public);
+        var id = team.GetProperty("id").GetGuid();
+        var channel = team.GetProperty("channels")[0].GetProperty("id").GetGuid();
+        var post = (await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"/api/v1/teams/{id}/channels/{channel}/posts",
+            new { clientMessageId = Guid.CreateVersion7(), text = "trước khi lưu trữ" }))).GetProperty("postId").GetGuid();
+
+        await ExpectAsync(await ben.Client.PostAsync($"/api/v1/teams/{id}/archive", null), HttpStatusCode.Forbidden, "team_owner_required");
+        (await StackFixture.DataAsync(await ann.Client.PostAsync($"/api/v1/teams/{id}/archive", null))).GetProperty("archived").GetBoolean().Should().BeTrue();
+
+        // Still readable.
+        (await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/teams/{id}/channels/{channel}/posts"))).GetArrayLength().Should().Be(1);
+        // Frozen: no posts, replies, reactions, channel or settings changes.
+        await ExpectAsync(await ben.Client.PostAsJsonAsync($"/api/v1/teams/{id}/channels/{channel}/posts", new { clientMessageId = Guid.CreateVersion7(), text = "x" }),
+            HttpStatusCode.BadRequest, "team_archived");
+        await ExpectAsync(await ben.Client.PostAsJsonAsync($"/api/v1/teams/{id}/channels/{channel}/posts/{post}/replies", new { clientMessageId = Guid.CreateVersion7(), text = "x" }),
+            HttpStatusCode.BadRequest, "team_archived");
+        await ExpectAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{id}/channels", new { name = "Mới" }), HttpStatusCode.BadRequest, "team_archived");
+        await ExpectAsync(await ann.Client.PutAsJsonAsync($"/api/v1/teams/{id}", new { name = "Đổi" }), HttpStatusCode.BadRequest, "team_archived");
+        await ExpectAsync(await ann.Client.PutAsJsonAsync($"/api/v1/teams/{id}/settings", new { membersCanCreateUpdateChannels = false, membersCanDeleteRestoreChannels = false }),
+            HttpStatusCode.BadRequest, "team_archived");
+        // Owners still manage people; an archived public team is neither listed nor joinable.
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/teams/{id}/members/{ben.Id}", new { role = (int)TeamMemberRole.Owner }));
+        (await StackFixture.DataAsync(await cat.Client.GetAsync("/api/v1/teams/public"))).EnumerateArray().Should().BeEmpty();
+        await ExpectAsync(await cat.Client.PostAsync($"/api/v1/teams/{id}/join", null), HttpStatusCode.NotFound, "team_not_found");
+
+        (await StackFixture.DataAsync(await ben.Client.PostAsync($"/api/v1/teams/{id}/unarchive", null))).GetProperty("archived").GetBoolean().Should().BeFalse();
+        await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"/api/v1/teams/{id}/channels/{channel}/posts/{post}/replies",
+            new { clientMessageId = Guid.CreateVersion7(), text = "đã mở lại" }));
+    }
+
+    [Fact]
+    public async Task A_deleted_team_disappears_for_everyone_with_its_channels_and_posts()
+    {
+        var (ann, others) = await PeopleAsync("Ann", "Ben");
+        var ben = others[0];
+        var team = await CreateTeamAsync(ann, "Sắp xoá", "Chung", ben.Id);
+        var id = team.GetProperty("id").GetGuid();
+        var channel = team.GetProperty("channels")[0].GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"/api/v1/teams/{id}/channels/{channel}/posts", new { clientMessageId = Guid.CreateVersion7(), text = "bài" }));
+
+        await ExpectAsync(await ben.Client.DeleteAsync($"/api/v1/teams/{id}"), HttpStatusCode.Forbidden, "team_owner_required");
+        await StackFixture.DataAsync(await ann.Client.DeleteAsync($"/api/v1/teams/{id}"));
+        foreach (var person in new[] { ann, ben })
+        {
+            (await StackFixture.DataAsync(await person.Client.GetAsync("/api/v1/teams"))).EnumerateArray().Should().BeEmpty();
+            await ExpectAsync(await person.Client.GetAsync($"/api/v1/teams/{id}/channels/{channel}/posts"), HttpStatusCode.NotFound, "team_not_found");
+        }
+    }
+
     private sealed record Person(HttpClient Client, Guid Id);
 
     private async Task<(Person First, List<Person> Others)> PeopleAsync(params string[] names)

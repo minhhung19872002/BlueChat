@@ -16,6 +16,7 @@ const team: Team = {
   id: "t1", name: "Project", description: null, visibility: TeamVisibility.Private, myRole: TeamRole.Owner,
   settings: { membersCanCreateUpdateChannels: true, membersCanDeleteRestoreChannels: true },
   channels: [{ id: "c1", name: "General", description: null, isGeneral: true, sortOrder: 0 }],
+  archived: false,
 };
 const members = [
   { userId: "me", displayName: "Me", email: null, role: TeamRole.Owner },
@@ -78,5 +79,26 @@ describe("team panels", () => {
     expect(screen.queryByRole("button", { name: "teams.restoreChannel" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "teams.leave" }));
     await waitFor(() => expect(handlers.onLeave).toHaveBeenCalled());
+  });
+
+  it("lets owners archive, restore and delete; an archived team hides its editing", async () => {
+    const onArchive = vi.fn().mockResolvedValue(undefined);
+    const onDelete = vi.fn().mockResolvedValue(undefined);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const props = { members, currentUserId: "me", deleted: [], search: vi.fn().mockResolvedValue([]), onRename: vi.fn(), onSettings: vi.fn(), onAdd: vi.fn(),
+      onRole: vi.fn(), onRemove: vi.fn(), onRestore: vi.fn(), onLeave: vi.fn(), onClose: vi.fn(), onArchive, onDelete };
+    const { rerender } = render(<TeamManagePanel team={team} {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "teams.archive" }));
+    await waitFor(() => expect(onArchive).toHaveBeenCalledWith(true));
+    rerender(<TeamManagePanel team={{ ...team, archived: true }} {...props} />);
+    expect(screen.getByRole("status").textContent).toBe("teams.archivedNotice");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.getAllByRole("button", { name: "teams.makeOwner" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "teams.unarchive" }));
+    await waitFor(() => expect(onArchive).toHaveBeenCalledWith(false));
+    fireEvent.click(screen.getByRole("button", { name: "teams.deleteTeam" }));
+    await waitFor(() => expect(onDelete).toHaveBeenCalled());
+    expect(confirm).toHaveBeenCalled();
+    confirm.mockRestore();
   });
 });

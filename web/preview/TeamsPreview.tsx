@@ -7,9 +7,9 @@ import { TeamsWorkspace, type ChannelSelection } from "../src/modules/teams/Team
 
 const settings = { membersCanCreateUpdateChannels: true, membersCanDeleteRestoreChannels: true };
 const initialTeams: Team[] = [
-  { id: "project", name: "Dự án mẫu", description: "Nhóm dự án dùng để xem thử", visibility: TeamVisibility.Private, myRole: TeamRole.Owner, settings,
+  { id: "project", name: "Dự án mẫu", description: "Nhóm dự án dùng để xem thử", visibility: TeamVisibility.Private, myRole: TeamRole.Owner, settings, archived: false,
     channels: [{ id: "general", name: "Chung", description: null, isGeneral: true, sortOrder: 0 }, { id: "ideas", name: "Ý tưởng", description: "Gom ý tưởng mới", isGeneral: false, sortOrder: 1 }] },
-  { id: "community", name: "Cộng đồng mẫu", description: null, visibility: TeamVisibility.Public, myRole: TeamRole.Member,
+  { id: "community", name: "Cộng đồng mẫu", description: null, visibility: TeamVisibility.Public, myRole: TeamRole.Member, archived: false,
     settings: { membersCanCreateUpdateChannels: false, membersCanDeleteRestoreChannels: false },
     channels: [{ id: "news", name: "Thông báo", description: null, isGeneral: true, sortOrder: 0 }] },
 ];
@@ -43,7 +43,7 @@ export function TeamsPreview() {
     view = <CreateTeamPanel search={async (q) => people.filter((person) => person.displayName.toLowerCase().includes(q.toLowerCase()))} onClose={() => setPanel(null)}
       onCreate={async (body) => {
         const id = crypto.randomUUID();
-        setTeams((current) => [...current, { id, name: body.name, description: body.description, visibility: body.visibility, myRole: TeamRole.Owner, settings,
+        setTeams((current) => [...current, { id, name: body.name, description: body.description, visibility: body.visibility, myRole: TeamRole.Owner, settings, archived: false,
           channels: [{ id: `${id}-general`, name: body.firstChannelName, description: null, isGeneral: true, sortOrder: 0 }] }]);
         setPanel(null);
         setSelected({ teamId: id, channelId: `${id}-general` });
@@ -52,7 +52,7 @@ export function TeamsPreview() {
     view = <JoinTeamPanel search={async () => publicTeams.filter((team) => !teams.some((mine) => mine.id === team.id))} onClose={() => setPanel(null)}
       onJoin={async (teamId) => {
         const team = publicTeams.find((item) => item.id === teamId)!;
-        setTeams((current) => [...current, { id: team.id, name: team.name, description: team.description, visibility: TeamVisibility.Public, myRole: TeamRole.Member, settings,
+        setTeams((current) => [...current, { id: team.id, name: team.name, description: team.description, visibility: TeamVisibility.Public, myRole: TeamRole.Member, settings, archived: false,
           channels: [{ id: `${team.id}-general`, name: "Chung", description: null, isGeneral: true, sortOrder: 0 }] }]);
         setPanel(null);
       }} />;
@@ -85,7 +85,9 @@ export function TeamsPreview() {
         setDeleted((current) => current.filter((entry) => entry.id !== id));
         update(team.id, (current) => ({ ...current, channels: [...current.channels, { id: id.slice(team.id.length + 1), name: item.name, description: null, isGeneral: false, sortOrder: current.channels.length }] }));
       }}
-      onLeave={async () => { setTeams((current) => current.filter((item) => item.id !== team.id)); setPanel(null); }} />;
+      onLeave={async () => { setTeams((current) => current.filter((item) => item.id !== team.id)); setPanel(null); }}
+      onArchive={async (archived) => update(team.id, (item) => ({ ...item, archived }))}
+      onDelete={async () => { setTeams((current) => current.filter((item) => item.id !== team.id)); setPanel(null); setSelected(null); }} />;
   }
 
   // Changes one message (the post or a reply) of a sample post.
@@ -95,7 +97,7 @@ export function TeamsPreview() {
       ...post, post: post.post.id === messageId ? update(post.post) : post.post, replies: post.replies.map((reply) => reply.id === messageId ? update(reply) : reply) }) }));
   };
   const channelPosts = selected ? posts[selected.channelId] ?? [] : [];
-  const content = selected ? <ChannelPosts posts={channelPosts} loading={false} nameOf={(id) => names[id] ?? id} formatTime={() => "Vừa xong"} canPost
+  const content = selected ? <ChannelPosts posts={channelPosts} loading={false} nameOf={(id) => names[id] ?? id} formatTime={() => "Vừa xong"} canPost={!find(selected.teamId)?.archived}
     newestFirst={newestFirst} onOrderChange={setNewestFirst} onShowAllReplies={() => undefined}
     onPost={async (subject, text) => {
       const id = crypto.randomUUID();
@@ -111,9 +113,9 @@ export function TeamsPreview() {
 
   return <TeamsWorkspace selected={selected} panel={view} channelContent={content}
     teams={teams.map((team) => ({
-      id: team.id, name: team.name, channels: team.channels,
-      canEditChannels: team.myRole === TeamRole.Owner || team.settings.membersCanCreateUpdateChannels,
-      canDeleteChannels: team.myRole === TeamRole.Owner || team.settings.membersCanDeleteRestoreChannels,
+      id: team.id, name: team.name, channels: team.channels, archived: team.archived,
+      canEditChannels: !team.archived && (team.myRole === TeamRole.Owner || team.settings.membersCanCreateUpdateChannels),
+      canDeleteChannels: !team.archived && (team.myRole === TeamRole.Owner || team.settings.membersCanDeleteRestoreChannels),
     }))}
     onSelect={(selection) => { setPanel(null); setSelected(selection); }}
     onTeamAction={(teamId, action) => setPanel({ kind: action, teamId })}

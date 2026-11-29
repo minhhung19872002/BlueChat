@@ -36,6 +36,21 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<TeamDto>> UpdateSettings(Guid teamId, TeamSettingsRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new UpdateTeamSettings(teamId, request.MembersCanCreateUpdateChannels, request.MembersCanDeleteRestoreChannels), ct));
 
+    [HttpPost("{teamId:guid}/archive")]
+    public async Task<ApiResponse<TeamDto>> Archive(Guid teamId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetTeamArchived(teamId, true), ct));
+
+    [HttpPost("{teamId:guid}/unarchive")]
+    public async Task<ApiResponse<TeamDto>> Unarchive(Guid teamId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetTeamArchived(teamId, false), ct));
+
+    [HttpDelete("{teamId:guid}")]
+    public async Task<ApiResponse<object>> Delete(Guid teamId, CancellationToken ct)
+    {
+        await mediator.Send(new DeleteTeam(teamId), ct);
+        return ApiResponse.Ok<object>(new { deleted = true });
+    }
+
     [HttpPost("{teamId:guid}/join")]
     public async Task<ApiResponse<TeamDto>> Join(Guid teamId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new JoinPublicTeam(teamId), ct));

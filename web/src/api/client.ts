@@ -112,6 +112,8 @@ export const api = {
   updateTeam: (teamId: string, name: string, description: string | null) => request<Team>("PUT", `/api/v1/teams/${teamId}`, { name, description }),
   updateTeamSettings: (teamId: string, settings: TeamSettings) => request<Team>("PUT", `/api/v1/teams/${teamId}/settings`, settings),
   publicTeams: (q: string) => request<PublicTeam[]>("GET", `/api/v1/teams/public?q=${encodeURIComponent(q)}`),
+  archiveTeam: (teamId: string, archived: boolean) => request<Team>("POST", `/api/v1/teams/${teamId}/${archived ? "archive" : "unarchive"}`),
+  deleteTeam: (teamId: string) => request<unknown>("DELETE", `/api/v1/teams/${teamId}`),
   joinTeam: (teamId: string) => request<Team>("POST", `/api/v1/teams/${teamId}/join`),
   leaveTeam: (teamId: string) => request<unknown>("POST", `/api/v1/teams/${teamId}/leave`),
   teamMembers: (teamId: string) => request<TeamMember[]>("GET", `/api/v1/teams/${teamId}/members`),

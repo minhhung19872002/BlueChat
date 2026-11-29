@@ -38,3 +38,7 @@
 .bc-team-public span, .bc-team-public small { color: var(--bc-textMuted); }
 .bc-team-leave { justify-self: start; color: var(--bc-danger); }
 @media (max-width: 720px) { .bc-teams-panel { padding: 0.75rem 1rem; } .bc-teams-panel > .bc-teams-back { display: inline-grid; } }
+.bc-team-badge { margin-inline-start: 0.4rem; padding: 0.05rem 0.4rem; border-radius: 999px; background: var(--bc-surfaceRaised); color: var(--bc-textMuted); font-size: 0.75rem; font-weight: 600; }
+.bc-teams-archived { margin: 0; padding: 0.6rem 1.75rem; background: var(--bc-surfaceRaised); color: var(--bc-text); border-block-end: 1px solid var(--bc-border); }
+.bc-team-panel .bc-teams-archived { padding: 0.5rem 0.7rem; border-radius: 0.5rem; border: 0; }
+.bc-team-danger { display: flex; flex-wrap: wrap; gap: 0.5rem; }

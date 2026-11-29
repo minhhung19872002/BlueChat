@@ -281,6 +281,8 @@ export interface Team {
   myRole: number;
   settings: TeamSettings;
   channels: TeamChannel[];
+  /** Read only: no posts, replies or channel and settings changes; owners still manage people. */
+  archived: boolean;
 }
 
 export interface TeamMember {

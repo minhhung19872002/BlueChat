@@ -50,8 +50,9 @@ public sealed record TeamSettings
 
 public sealed record ChannelDto(Guid Id, string Name, string? Description, bool IsGeneral, int SortOrder);
 
+/// <summary><c>Archived</c>: the team is read only (T-066).</summary>
 public sealed record TeamDto(Guid Id, string Name, string? Description, TeamVisibility Visibility, TeamMemberRole MyRole,
-    TeamSettings Settings, IReadOnlyList<ChannelDto> Channels);
+    TeamSettings Settings, IReadOnlyList<ChannelDto> Channels, bool Archived);
 
 public sealed record TeamMemberDto(Guid UserId, string DisplayName, string? Email, TeamMemberRole Role);
 
@@ -81,6 +82,18 @@ public sealed record RemoveTeamMember(Guid TeamId, Guid UserId) : IRequest;
 
 /// <summary>Leaves a team. The last owner cannot leave: they first make someone else an owner.</summary>
 public sealed record LeaveTeam(Guid TeamId) : IRequest;
+
+/// <summary>Archives (read only) or reactivates a team. Microsoft: "Team owners can archive a team"; "All of the team
+/// activity is frozen once the team is archived" — no new posts or replies, no channel changes, no settings changes — while
+/// owners "can still add or remove members, update roles, and … restore an archived team"
+/// (support.microsoft.com/en-us/office/archive-or-restore-a-team-in-microsoft-teams-dc161cfd-b328-440f-974b-5da5bd98b5a7,
+/// read 2026-11-29).</summary>
+public sealed record SetTeamArchived(Guid TeamId, bool Archived) : IRequest<TeamDto>;
+
+/// <summary>Deletes a team (soft delete): it disappears for everyone with its channels and posts. Microsoft keeps a deleted
+/// team restorable by an administrator for 30 days (learn.microsoft.com/en-us/microsoftteams/archive-or-delete-a-team,
+/// updated 2026-10-07, read 2026-11-29); BlueChat's administrator restore comes with the admin centre (Phase 11).</summary>
+public sealed record DeleteTeam(Guid TeamId) : IRequest;
 
 /// <summary>Public teams of the tenant the caller is not in, optionally filtered by name (accents and case ignored).</summary>
 public sealed record SearchPublicTeams(string? Query) : IRequest<IReadOnlyList<PublicTeamDto>>;
@@ -175,6 +188,16 @@ public sealed class RemoveTeamMemberValidator : AbstractValidator<RemoveTeamMemb
     }
 }
 
+public sealed class SetTeamArchivedValidator : AbstractValidator<SetTeamArchived>
+{
+    public SetTeamArchivedValidator() => RuleFor(request => request.TeamId).NotEmpty();
+}
+
+public sealed class DeleteTeamValidator : AbstractValidator<DeleteTeam>
+{
+    public DeleteTeamValidator() => RuleFor(request => request.TeamId).NotEmpty();
+}
+
 public sealed class LeaveTeamValidator : AbstractValidator<LeaveTeam>
 {
     public LeaveTeamValidator() => RuleFor(request => request.TeamId).NotEmpty();
@@ -233,7 +256,7 @@ public sealed class TeamAccess(BlueChatDbContext db, ICurrentUser currentUser, I
         var channels = await db.Channels.AsNoTracking().Where(channel => channel.TeamId == team.Id)
             .OrderByDescending(channel => channel.IsGeneral).ThenBy(channel => channel.SortOrder)
             .Select(channel => new ChannelDto(channel.Id, channel.Name, channel.Description, channel.IsGeneral, channel.SortOrder)).ToListAsync(ct);
-        return new TeamDto(team.Id, team.Name, team.Description, team.Visibility, myRole, TeamSettings.Parse(team.Settings), channels);
+        return new TeamDto(team.Id, team.Name, team.Description, team.Visibility, myRole, TeamSettings.Parse(team.Settings), channels, team.ArchivedAt is not null);
     }
 
     public async Task<IReadOnlyList<TeamMemberDto>> MembersAsync(Guid teamId, CancellationToken ct) =>
@@ -242,6 +265,15 @@ public sealed class TeamAccess(BlueChatDbContext db, ICurrentUser currentUser, I
                where member.TeamId == teamId
                orderby member.Role, user.DisplayName, user.Id
                select new TeamMemberDto(user.Id, user.DisplayName, user.Email, member.Role)).ToListAsync(ct);
+
+    /// <summary>An archived team is read only (T-066).</summary>
+    public static void RequireActive(Team team)
+    {
+        if (team.ArchivedAt is not null)
+        {
+            throw AppException.BadRequest("team_archived");
+        }
+    }
 
     /// <summary>Closes the person's member rows in the team's channel posts (docs/00 D19); the caller saves.</summary>
     public Task CloseChannelPostsAsync(Guid teamId, Guid userId, DateTimeOffset now, CancellationToken ct) =>
@@ -273,7 +305,8 @@ public sealed class GetMyTeamsHandler(BlueChatDbContext db, ICurrentUser current
             .ToLookup(channel => channel.TeamId);
         return mine.Select(item => new TeamDto(item.team.Id, item.team.Name, item.team.Description, item.team.Visibility, item.Role,
             TeamSettings.Parse(item.team.Settings), channels[item.team.Id].OrderByDescending(channel => channel.IsGeneral).ThenBy(channel => channel.SortOrder)
-                .Select(channel => new ChannelDto(channel.Id, channel.Name, channel.Description, channel.IsGeneral, channel.SortOrder)).ToList())).ToList();
+                .Select(channel => new ChannelDto(channel.Id, channel.Name, channel.Description, channel.IsGeneral, channel.SortOrder)).ToList(),
+            item.team.ArchivedAt is not null)).ToList();
     }
 }
 
@@ -337,6 +370,7 @@ public sealed class UpdateTeamHandler(BlueChatDbContext db, TeamAccess access) :
     public async Task<TeamDto> Handle(UpdateTeam request, CancellationToken ct)
     {
         var (team, member) = await access.RequireOwnerAsync(request.TeamId, ct);
+        TeamAccess.RequireActive(team);
         team.Name = request.Name.Trim();
         team.Description = CreateTeamHandler.Clean(request.Description);
         await db.SaveChangesAsync(ct);
@@ -350,6 +384,7 @@ public sealed class UpdateTeamSettingsHandler(BlueChatDbContext db, TeamAccess a
     public async Task<TeamDto> Handle(UpdateTeamSettings request, CancellationToken ct)
     {
         var (team, member) = await access.RequireOwnerAsync(request.TeamId, ct);
+        TeamAccess.RequireActive(team);
         team.Settings = (TeamSettings.Parse(team.Settings) with
         {
             MembersCanCreateUpdateChannels = request.MembersCanCreateUpdateChannels,
@@ -485,11 +520,43 @@ public sealed class LeaveTeamHandler(BlueChatDbContext db, ICurrentUser currentU
     }
 }
 
+public sealed class SetTeamArchivedHandler(BlueChatDbContext db, TeamAccess access, TimeProvider clock) : IRequestHandler<SetTeamArchived, TeamDto>
+{
+    public async Task<TeamDto> Handle(SetTeamArchived request, CancellationToken ct)
+    {
+        var (team, member) = await access.RequireOwnerAsync(request.TeamId, ct);
+        if ((team.ArchivedAt is not null) != request.Archived)
+        {
+            team.ArchivedAt = request.Archived ? clock.GetUtcNow() : null;
+            await db.SaveChangesAsync(ct);
+            await access.PublishAsync(team.Id, null, ct);
+        }
+
+        return await access.ToDtoAsync(team, member.Role, ct);
+    }
+}
+
+public sealed class DeleteTeamHandler(BlueChatDbContext db, TeamAccess access, TimeProvider clock) : IRequestHandler<DeleteTeam>
+{
+    public async Task Handle(DeleteTeam request, CancellationToken ct)
+    {
+        var (team, _) = await access.RequireOwnerAsync(request.TeamId, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await access.LockAsync(team.Id, ct);
+        // Everyone who was in the team hears of it, before the rows that list them disappear from view.
+        var members = await db.TeamMembers.Where(member => member.TeamId == team.Id).Select(member => member.UserId).ToListAsync(ct);
+        team.DeletedAt = clock.GetUtcNow();
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        await access.PublishAsync(team.Id, members, ct);
+    }
+}
+
 public sealed class SearchPublicTeamsHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<SearchPublicTeams, IReadOnlyList<PublicTeamDto>>
 {
     public async Task<IReadOnlyList<PublicTeamDto>> Handle(SearchPublicTeams request, CancellationToken ct)
     {
-        var teams = db.Teams.AsNoTracking().Where(team => team.Visibility == TeamVisibility.Public
+        var teams = db.Teams.AsNoTracking().Where(team => team.Visibility == TeamVisibility.Public && team.ArchivedAt == null
             && !db.TeamMembers.Any(member => member.TeamId == team.Id && member.UserId == currentUser.UserId));
         var query = request.Query?.Trim() ?? "";
         if (query.Length > 0)
@@ -509,7 +576,7 @@ public sealed class JoinPublicTeamHandler(BlueChatDbContext db, ICurrentUser cur
     public async Task<TeamDto> Handle(JoinPublicTeam request, CancellationToken ct)
     {
         // Private teams are reported as missing to people outside them.
-        var team = await db.Teams.FirstOrDefaultAsync(item => item.Id == request.TeamId && item.Visibility == TeamVisibility.Public, ct)
+        var team = await db.Teams.FirstOrDefaultAsync(item => item.Id == request.TeamId && item.Visibility == TeamVisibility.Public && item.ArchivedAt == null, ct)
             ?? throw AppException.NotFound("team_not_found");
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await access.LockAsync(team.Id, ct);

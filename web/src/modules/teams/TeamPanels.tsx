@@ -106,7 +106,7 @@ export function ChannelPanel({ title, initial, onSave, onClose }: {
 }
 
 /** Team management: name and description, member permissions, members and roles, deleted channels, leaving. */
-export function TeamManagePanel({ team, members, currentUserId, deleted, search, onRename, onSettings, onAdd, onRole, onRemove, onRestore, onLeave, onClose }: {
+export function TeamManagePanel({ team, members, currentUserId, deleted, search, onRename, onSettings, onAdd, onRole, onRemove, onRestore, onLeave, onArchive, onDelete, onClose }: {
   team: Team;
   members: TeamMember[];
   currentUserId: string | null;
@@ -119,6 +119,8 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
   onRemove: (userId: string) => Promise<void>;
   onRestore: (channelId: string) => Promise<void>;
   onLeave: () => Promise<void>;
+  onArchive?: (archived: boolean) => Promise<void>;
+  onDelete?: () => Promise<void>;
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -127,10 +129,12 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
   const [description, setDescription] = useState(team.description ?? "");
   const [people, setPeople] = useState<Person[]>([]);
   const { error, busy, run } = useAction();
-  const canRestore = owner || (team.myRole === TeamRole.Member && team.settings.membersCanDeleteRestoreChannels);
+  const canRestore = !team.archived && (owner || (team.myRole === TeamRole.Member && team.settings.membersCanDeleteRestoreChannels));
+  const editable = owner && !team.archived;
   const day = (iso: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" }).format(new Date(iso));
   return <Panel title={t("teams.manage", { name: team.name })} onClose={onClose}>
-    {owner && <>
+    {team.archived && <p className="bc-teams-archived" role="status">{t("teams.archivedNotice")}</p>}
+    {editable && <>
       <h3>{t("teams.about")}</h3>
       <input aria-label={t("teams.name")} value={name} maxLength={256} onChange={(event) => setName(event.target.value)} />
       <textarea className="bc-team-textarea" aria-label={t("teams.description")} placeholder={t("teams.description")} value={description} maxLength={1024} onChange={(event) => setDescription(event.target.value)} />
@@ -162,6 +166,12 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
       </li>)}</ul>
     </>}
     {error && <p className="bc-composer-error" role="alert">{error}</p>}
-    <button type="button" className="bc-chat-action bc-team-leave" disabled={busy} onClick={() => void run(onLeave)}>{t("teams.leave")}</button>
+    <div className="bc-team-danger">
+      {owner && onArchive && <button type="button" className="bc-chat-action" disabled={busy} onClick={() => void run(() => onArchive(!team.archived))}>
+        {t(team.archived ? "teams.unarchive" : "teams.archive")}</button>}
+      {owner && onDelete && <button type="button" className="bc-chat-action bc-team-leave" disabled={busy}
+        onClick={() => { if (window.confirm(t("teams.deleteTeamConfirm", { name: team.name }))) void run(onDelete); }}>{t("teams.deleteTeam")}</button>}
+      <button type="button" className="bc-chat-action bc-team-leave" disabled={busy} onClick={() => void run(onLeave)}>{t("teams.leave")}</button>
+    </div>
   </Panel>;
 }

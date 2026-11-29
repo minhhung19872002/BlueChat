@@ -242,7 +242,14 @@
     "newChannel": "Kênh mới",
     "editChannel": "Sửa kênh {name}",
     "deleteChannel": "Xoá kênh {name}",
-    "deleteConfirm": "Xoá kênh {name}? Có thể khôi phục trong 30 ngày."
+    "deleteConfirm": "Xoá kênh {name}? Có thể khôi phục trong 30 ngày.",
+    "archivedSection": "NHÓM ĐÃ LƯU TRỮ",
+    "archivedBadge": "Đã lưu trữ",
+    "archivedNotice": "Nhóm đã lưu trữ: vẫn đọc được nhưng không đăng thêm được.",
+    "archive": "Lưu trữ nhóm",
+    "unarchive": "Khôi phục nhóm",
+    "deleteTeam": "Xoá nhóm",
+    "deleteTeamConfirm": "Xoá nhóm {name} với mọi người, cùng các kênh và bài đăng?"
   },
   "calendar": {
     "workspace": "KHÔNG GIAN CỦA BẠN",

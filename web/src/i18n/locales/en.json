@@ -242,7 +242,14 @@
     "newChannel": "New channel",
     "editChannel": "Edit {name}",
     "deleteChannel": "Delete {name}",
-    "deleteConfirm": "Delete the channel {name}? It can be restored for 30 days."
+    "deleteConfirm": "Delete the channel {name}? It can be restored for 30 days.",
+    "archivedSection": "ARCHIVED TEAMS",
+    "archivedBadge": "Archived",
+    "archivedNotice": "This team is archived: you can read it, but nothing new can be posted.",
+    "archive": "Archive the team",
+    "unarchive": "Restore the team",
+    "deleteTeam": "Delete the team",
+    "deleteTeamConfirm": "Delete {name} for everyone, with its channels and posts?"
   },
   "calendar": {
     "workspace": "YOUR WORKSPACE",

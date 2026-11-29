@@ -84,6 +84,23 @@ test("a post is started with a subject and answered", async ({ page }, testInfo)
   await page.screenshot({ path: testInfo.outputPath("channel-posts.png"), fullPage: true });
 });
 
+test("an archived team can be read but not posted to, and is restored", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "the list and detail flow on phones is covered by the first test");
+  await page.goto("/preview.html");
+  await page.getByRole("link", { name: "Nhóm" }).click();
+  await page.getByRole("button", { name: "Quản lý Dự án mẫu" }).click();
+  await page.getByRole("button", { name: "Lưu trữ nhóm" }).click();
+  await page.getByRole("button", { name: "Chung" }).first().click();
+  await expect(page.getByRole("status")).toContainText("Nhóm đã lưu trữ");
+  await expect(page.getByRole("article", { name: "Chào mừng" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Bắt đầu bài đăng" })).toHaveCount(0);
+  await expect(page.getByText("NHÓM ĐÃ LƯU TRỮ", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Quản lý Dự án mẫu" }).click();
+  await page.getByRole("button", { name: "Khôi phục nhóm" }).click();
+  await page.getByRole("button", { name: "Chung" }).first().click();
+  await expect(page.getByRole("button", { name: "Bắt đầu bài đăng" })).toBeVisible();
+});
+
 test("a public team is found and joined", async ({ page }) => {
   await page.goto("/preview.html");
   await page.getByRole("link", { name: "Nhóm" }).click();

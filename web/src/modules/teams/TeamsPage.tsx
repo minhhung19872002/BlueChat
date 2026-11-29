@@ -21,8 +21,8 @@ type Panel =
 
 /** What the user may do with a team's channels: owners always; members when the owners allow it; guests never. */
 function channelRights(team: Team) {
-  const owner = team.myRole === TeamRole.Owner;
-  const member = team.myRole === TeamRole.Member;
+  const owner = team.myRole === TeamRole.Owner && !team.archived;
+  const member = team.myRole === TeamRole.Member && !team.archived;
   return {
     canEditChannels: owner || (member && team.settings.membersCanCreateUpdateChannels),
     canDeleteChannels: owner || (member && team.settings.membersCanDeleteRestoreChannels),
@@ -56,7 +56,7 @@ export default function TeamsPage() {
 
   const list = teams.data ?? [];
   const summaries: TeamSummary[] = useMemo(() => list.map((team) => ({
-    id: team.id, name: team.name, ...channelRights(team),
+    id: team.id, name: team.name, archived: team.archived, ...channelRights(team),
     channels: team.channels.map((channel) => ({ id: channel.id, name: channel.name, description: channel.description, isGeneral: channel.isGeneral })),
   })), [list]);
   // A channel or team that disappeared (deleted, left, removed) is no longer selected.
@@ -121,7 +121,9 @@ export default function TeamsPage() {
         onRole={async (userId, role) => { await api.setTeamRole(team.id, userId, role); await reloadManaged(team.id); }}
         onRemove={async (userId) => { await api.removeTeamMember(team.id, userId); await reloadManaged(team.id); }}
         onRestore={async (channelId) => { await api.restoreChannel(team.id, channelId); await reloadManaged(team.id); }}
-        onLeave={async () => { await api.leaveTeam(team.id); setPanel(null); await refresh(); }} />;
+        onLeave={async () => { await api.leaveTeam(team.id); setPanel(null); await refresh(); }}
+        onArchive={async (archived) => { await api.archiveTeam(team.id, archived); await refresh(); }}
+        onDelete={async () => { await api.deleteTeam(team.id); setPanel(null); await refresh(); }} />;
     }
   }
 
@@ -140,7 +142,7 @@ export default function TeamsPage() {
   const channelContent = selected && selectedTeam ? <ChannelPosts loading={posts.isLoading} nameOf={nameOf} formatTime={formatTime}
     posts={(posts.data ?? []).map((post) => fullPosts[post.postId] && fullPosts[post.postId]!.replyCount >= post.replyCount ? fullPosts[post.postId]! : post)}
     // Standard channels without moderation: "anyone can post, react, and reply" (moderation is T-081).
-    canPost
+    canPost={!selectedTeam.archived}
     newestFirst={newestFirst} onOrderChange={(value) => { setNewestFirst(value); localStorage.setItem("bc.posts.newestFirst", String(value)); }}
     onShowAllReplies={(postId) => void loadFull(postId)}
     onPost={async (subject, text) => {

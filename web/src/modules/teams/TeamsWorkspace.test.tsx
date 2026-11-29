@@ -56,6 +56,15 @@ describe("teams workspace actions", () => {
     expect(screen.queryByRole("button", { name: "teams.editChannel" })).toBeNull();
   });
 
+  it("lists archived teams last under their own heading and marks their channels read only", () => {
+    const withArchived = [{ id: "old", name: "Old", archived: true, channels: [{ id: "o1", name: "Past", isGeneral: true }] }, ...teams];
+    render(<TeamsWorkspace teams={withArchived} selected={{ teamId: "old", channelId: "o1" }} />);
+    const headings = screen.getAllByRole("button", { expanded: true }).map((button) => button.textContent);
+    expect(headings).toEqual(["Project", "Readers", "Oldteams.archivedBadge"]);
+    expect(screen.getByText("teams.archivedSection")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("teams.archivedNotice");
+  });
+
   it("shows a panel in place of the channel", () => {
     render(<TeamsWorkspace teams={teams} selected={{ teamId: "t1", channelId: "c2" }} panel={<p>form here</p>} />);
     expect(screen.getByText("form here")).toBeTruthy();
