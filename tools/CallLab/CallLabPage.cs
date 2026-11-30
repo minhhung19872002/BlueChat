@@ -52,6 +52,13 @@ internal static class CallLabPage
           if (m.type === 'answer') await pc.setRemoteDescription({ type: 'answer', sdp: m.sdp });
           else if (m.type === 'roster') { state.roster = m.participants; watch(); }
           else if (m.type === 'screens') { state.screens = m.participants.filter(id => id !== participant); watch(); }
+          else if (m.type === 'layers') {
+            // Simulcast layers nobody watches stop (spec 6.5): encodings in the node's order, smallest first.
+            state.layers = m.active;
+            const p = camera.sender.getParameters();
+            p.encodings.forEach((e, i) => { e.active = m.active[i] !== false; });
+            camera.sender.setParameters(p).catch(() => {});
+          }
           else if (m.type === 'slots') state.slots = m;
           else if (m.type === 'speaker') state.speaker = m.participant;
           else if (m.type === 'error') state.errors.push(m.code);
@@ -89,7 +96,7 @@ internal static class CallLabPage
           const minus = (a, b) => a.map(x => { const y = b.find(z => z.kind === x.kind && z.ssrc === x.ssrc);
             if (!y || x.kind.startsWith('remote')) return x;
             const d = { ...x }; for (const k of ['packets', 'lost', 'frames', 'freezes', 'freezeSeconds', 'concealed', 'samples', 'fec']) d[k] = (x[k] ?? 0) - (y[k] ?? 0); return d; });
-          return { participant, name, connection: pc.connectionState, roster: state.roster.map(p => p.name), slots: state.slots, screens: state.screens ?? [],
+          return { participant, name, connection: pc.connectionState, roster: state.roster.map(p => p.name), slots: state.slots, screens: state.screens ?? [], layers: state.layers ?? null,
                    speaker: state.speaker, errors: state.errors, inbound: minus(after, before), messages: log };
         };
         window.hangUp = () => { ws.close(); pc.close(); media.getTracks().forEach(t => t.stop()); };
