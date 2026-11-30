@@ -64,6 +64,15 @@ public sealed class DownstreamBwe
     private readonly Queue<(long ArrivalUs, int Size)> _acked = new();
     private long _ackedBytes;
 
+    // Queue check (as LEDBAT and BBR do): the least one-way delay in each 250 ms, over the last 10 s. A real queue lifts the
+    // recent minimum above the base; random jitter (zero mean, netem's "delay 150ms 20ms") does not, so an overuse
+    // verdict without a queue behind it is noise and does not cut.
+    private const long BucketUs = 250_000;
+    private const int Buckets = 40;
+    private const double QueueMs = 15;
+    private const double ProbeQueueMs = 10;
+    private readonly List<(long Start, long MinDelay)> _delayBuckets = [];
+
     // Loss over feedback since the last loss decision.
     private int _lossTotal;
     private int _lossLost;
@@ -195,6 +204,7 @@ public sealed class DownstreamBwe
                 }
 
                 Group(entry.Packet.SentMicroseconds, arrival);
+                NoteDelay(arrival, arrival - entry.Packet.SentMicroseconds);
             }
 
             UpdateAcked();
@@ -202,6 +212,49 @@ public sealed class DownstreamBwe
             Loss(nowMicroseconds);
             Probes(nowMicroseconds);
         }
+    }
+
+    /// <summary>How much the recent least one-way delay stands above the base one (ms): the queue the receiver's link holds (−1: too little history).</summary>
+    public double QueueDelayMs
+    {
+        get
+        {
+            lock (_sync)
+            {
+                var queue = QueueDelay();
+                return double.IsInfinity(queue) ? -1 : queue; // −1: not enough history yet
+            }
+        }
+    }
+
+    /// <summary>Overuse verdicts the queue check found to be jitter (no cut).</summary>
+    public int JitterIgnored { get; private set; }
+
+    private void NoteDelay(long arrivalUs, long delayUs)
+    {
+        if (_delayBuckets.Count > 0 && arrivalUs - _delayBuckets[^1].Start < BucketUs)
+        {
+            _delayBuckets[^1] = (_delayBuckets[^1].Start, Math.Min(_delayBuckets[^1].MinDelay, delayUs));
+            return;
+        }
+
+        _delayBuckets.Add((arrivalUs, delayUs));
+        if (_delayBuckets.Count > Buckets)
+        {
+            _delayBuckets.RemoveAt(0);
+        }
+    }
+
+    private double QueueDelay()
+    {
+        if (_delayBuckets.Count < 4)
+        {
+            return double.PositiveInfinity; // too little history to tell: trust the detector
+        }
+
+        var baseDelay = _delayBuckets.Min(b => b.MinDelay);
+        var recent = Math.Min(_delayBuckets[^1].MinDelay, _delayBuckets[^2].MinDelay);
+        return (recent - baseDelay) / 1000.0;
     }
 
     // §5.2: packets sent within a burst form one group; a group is complete when the next one starts.
@@ -357,6 +410,12 @@ public sealed class DownstreamBwe
             return;
         }
 
+        if (Usage == BandwidthUsage.Overusing && QueueDelay() < QueueMs)
+        {
+            Usage = BandwidthUsage.Normal; // the trend rose, but no queue stands behind it: jitter
+            JitterIgnored++;
+        }
+
         _control = Usage switch
         {
             BandwidthUsage.Overusing => Control.Decrease,
@@ -497,7 +556,15 @@ public sealed class DownstreamBwe
 
             var sendRate = got.Take(got.Count - 1).Sum(g => (long)g.Sent.Size) * 8 * 1_000_000.0 / sendSpan;
             var receiveRate = arrivals.Skip(1).Sum(g => (long)g.Sent.Size) * 8 * 1_000_000.0 / arrivalSpan;
-            var result = receiveRate < 0.9 * sendRate ? receiveRate * 0.95 : Math.Min(sendRate, receiveRate);
+            // Nearly all of it arrived and the cluster's tail was not delayed more than its head (least one-way delay of
+            // the last third against the first: random jitter does not move a minimum, a queue the probe built does):
+            // the link carried the send rate. Jitter only stretches the arrival span, which would make the receive rate
+            // read low.
+            var third = Math.Max(1, got.Count / 3);
+            var growthMs = (got.TakeLast(third).Min(g => g.ArrivalUs - g.Sent.SentMicroseconds)
+                - got.Take(third).Min(g => g.ArrivalUs - g.Sent.SentMicroseconds)) / 1000.0;
+            var result = got.Count >= count * 0.9 && growthMs < ProbeQueueMs ? sendRate
+                : receiveRate < 0.9 * sendRate ? receiveRate * 0.95 : Math.Min(sendRate, receiveRate);
             ProbesJudged++;
             LastProbeRaised = result > DelayBitrate * 1.05;
             if (LastProbeRaised)

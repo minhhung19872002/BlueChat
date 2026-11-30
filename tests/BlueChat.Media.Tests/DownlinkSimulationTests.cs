@@ -26,6 +26,9 @@ public sealed class DownlinkSimulationTests
 
         /// <summary>The browser reads its socket in batches: arrival times land on this grid (µs; 0 = exact).</summary>
         public long ReceiveBatchUs { get; init; }
+
+        /// <summary>Random extra delay per packet, uniform in [0, this) µs, as netem "delay 150ms 20ms" adds (and reorders).</summary>
+        public long JitterUs { get; init; }
     }
 
     private sealed class ManualClock : TimeProvider
@@ -75,6 +78,7 @@ public sealed class DownlinkSimulationTests
         var controllers = rx.ToDictionary(r => r, r => new DownlinkController(r.Bwe, clock));
         long nowUs = 0, linkFreeUs = 0, deliveredBits = 0, queueSamples = 0;
         double queueMsSum = 0;
+        var jitter = new Random(7);
         var estimates = new List<long[]>();
         var allocations = new List<int[][]>();
 
@@ -91,7 +95,7 @@ public sealed class DownlinkSimulationTests
                 if (queuedBits + size * 8 <= bufferBits)
                 {
                     linkFreeUs = Math.Max(nowUs, linkFreeUs) + size * 8L * 1_000_000 / capacity;
-                    arrival = linkFreeUs + 20_000;
+                    arrival = linkFreeUs + 20_000 + (sim.JitterUs > 0 ? jitter.NextInt64(sim.JitterUs) : 0);
                     if (sim.ReceiveBatchUs > 0)
                     {
                         arrival = (arrival / sim.ReceiveBatchUs + 1) * sim.ReceiveBatchUs;
@@ -273,5 +277,25 @@ public sealed class DownlinkSimulationTests
         // a moment, but the early probe finds the link and the start-up guess must not hold it down for seconds.
         var result = Run(new Sim { People = 1, CapacityBps = 20_000_000, Seconds = 15, Layers = [400_000] });
         result.Allocations.Skip(2).Should().AllSatisfy(a => a[0].Should().NotContain(-1), result.Trace(0));
+    }
+
+    [Fact]
+    public void Random_delay_jitter_on_a_wide_link_is_not_congestion()
+    {
+        // netem "delay 150ms 20ms" on a link with room for everything: the delay varies by 40 ms packet to packet (and
+        // reorders), but no queue builds. Nine people's worth of tiles must stay on.
+        var result = Run(new Sim { People = 3, CapacityBps = 50_000_000, Seconds = 40, JitterUs = 40_000, Layers = [300_000] });
+        foreach (var receiver in Enumerable.Range(0, 3))
+        {
+            result.Allocations.Skip(10).Should().AllSatisfy(a => a[receiver].Should().NotContain(-1), result.Trace(receiver));
+        }
+    }
+
+    [Fact]
+    public void Probes_on_a_jittery_wide_link_still_find_room_for_full_size_tiles()
+    {
+        var result = Run(new Sim { People = 1, CapacityBps = 20_000_000, Seconds = 25, JitterUs = 40_000 });
+        result.Allocations[^1][0].Should().Equal(new[] { 2, 2 }, result.Trace(0));
+        result.Allocations.Skip(12).Should().AllSatisfy(a => a[0].Should().NotContain(-1), result.Trace(0));
     }
 }

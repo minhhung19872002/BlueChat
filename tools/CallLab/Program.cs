@@ -56,6 +56,8 @@ app.MapGet("/status", (MediaNodeHost host) => Results.Json(host.Rooms.Select(r =
         videoSlotSwitches = s.Participant.VideoSlotList.Select(v => v.Switches),
         estimate = s.Bwe.Estimate,
         overuses = s.Bwe.Overuses,
+        jitterIgnored = s.Bwe.JitterIgnored,
+        queueMs = s.Bwe.QueueDelayMs,
         delayBitrate = s.Bwe.DelayBitrate,
         lossBitrate = s.Bwe.LossBitrate,
         acked = s.Bwe.AckedBitrate,

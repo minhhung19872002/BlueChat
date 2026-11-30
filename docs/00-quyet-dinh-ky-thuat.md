@@ -1125,6 +1125,12 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   3,9 GB RAM trống): âm thanh che lấp đạt mọi hồ sơ (sạch ≤ 0,001; mất 5 % ≤ 0,012; 10 % ≤ 0,013; 20 % 0,044–0,053; trễ ≤ 0,004);
   video đóng băng trượt rải rác (sạch: một người 0,09; mất 20 %: 0,13–0,38; trễ 150 ms: tới 0,18). Ở hồ sơ sạch bộ ước lượng
   không can thiệp (0 lần quá tải, 0 lần cắt, ô giữ lớp 0 — lớp duy nhất ở 320 px) nên đóng băng là do máy, như lần đối chứng mã cũ.
+- Rung trễ không phải nghẽn (cùng ngày): bộ phát hiện quá tải chỉ được cắt khi hàng đợi thật sự đầy (trễ một chiều tối thiểu
+  theo ô 250 ms trong 10 s, vượt 15 ms mới tính); đợt dò chỉ tin tốc độ gửi khi trễ trong cụm không tăng (phần ba cuối so với
+  phần ba đầu dưới 10 ms). Đo trên rig netshoot mới (không apt, 9 người, simulcast): âm thanh che lấp đạt mọi hồ sơ (sạch ≤ 0,01;
+  mất 5 % ≤ 0,008; 10 % ≤ 0,013; 20 % 0,048–0,058; trễ 150/300 ms ≤ 0,005); video đóng băng: sạch đạt khi chạy riêng (0 lần đơ),
+  trễ 150/300 ms phần lớn 0, rải rác tới 0,09; mất 5 % ≤ 0,056; 10 % tới 0,195; 20 % 0,10–0,17. Mất 10–20 % còn trượt ngưỡng 0,02
+  (cần FEC/NACK tốt hơn ở chiều xuống), chưa đóng Phase 6.
 - BUG-065 (sửa cùng lúc): đổi đơn vị đồng hồ tràn `long` trên Linux sau 2,56 giờ (phản hồi transport-cc chiều lên sai).
 - Chưa làm: giới hạn băng thông theo từng người trong cuộc gọi nhóm (mỗi trình duyệt một container).
 
