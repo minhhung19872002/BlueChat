@@ -65,6 +65,23 @@ describe("chat page", () => {
     await waitFor(() => expect(api.sendMessage).toHaveBeenCalledWith("self", expect.any(String), "A note", { html: "A note", draftRevision: expect.any(Number) }));
   });
 
+  it("opens the chat a link names, even when the list loads after the page", async () => {
+    window.history.replaceState(null, "", "/chat?c=ana");
+    api.selfConversation.mockResolvedValue({ id: "self", title: null });
+    const row = { type: 0, unreadCount: 0, lastReadSequence: 0, hasLeft: false, pinnedOrder: null, hidden: false, mutedUntil: null,
+      markedUnread: false, imageVersion: null };
+    let loaded: (rows: unknown[]) => void = () => undefined;
+    api.conversations.mockReturnValue(new Promise((resolve) => { loaded = resolve; }));
+    api.messages.mockResolvedValue({ messages: [], hasMore: false, lastSequence: 0, changeCursor: 0, newestSequence: 0 });
+    api.markConversationRead.mockResolvedValue({ lastReadSequence: 0 });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={queryClient}><ChatPage /></QueryClientProvider>);
+    await waitFor(() => expect(api.conversations).toHaveBeenCalled());
+    loaded([{ ...row, id: "self", type: 2, title: null }, { ...row, id: "ana", title: "Ana" }]);
+    expect(await screen.findByRole("heading", { name: "Ana" })).toBeTruthy();
+    expect(window.location.search).toBe("");
+  });
+
   it("labels a chat that has a saved draft", async () => {
     api.selfConversation.mockResolvedValue({ id: "self", title: null });
     api.conversations.mockResolvedValue([{ id: "self", type: 2, title: null, unreadCount: 3, lastReadSequence: 0, hasLeft: false,

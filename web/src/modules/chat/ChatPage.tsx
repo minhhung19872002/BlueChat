@@ -209,9 +209,11 @@ export default function ChatPage() {
   }, [replyingTo, selectedId]);
 
   useEffect(() => {
+    // Only once the list has loaded: before that it is empty, and a chat opened from a link would be dropped.
+    if (!chats.isSuccess) return;
     if (selectedId && conversations.some((conversation) => conversation.id === selectedId)) return;
     setSelectedId(conversations[0]?.id ?? null);
-  }, [conversations, selectedId]);
+  }, [chats.isSuccess, conversations, selectedId]);
 
   useEffect(() => {
     const unsubscribe = onEvent((event: UserEvent) => {
