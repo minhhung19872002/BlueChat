@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
-import { slotSsrcsByMid } from "./callConnection";
+import { mixAudio, slotSsrcsByMid } from "./callConnection";
 import { callDuration } from "./duration";
 
 const handlers = new Set<(event: { type: string; payload: unknown }) => void>();
@@ -52,6 +52,27 @@ describe("calls on the web", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: "  Five minutes  " } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(sendMessage).toHaveBeenLastCalledWith("chat1", expect.any(String), "Five minutes"));
+  });
+
+  it("mixes the shared screen's sound with the microphone into one track and closes the mix", () => {
+    const connected: unknown[] = [];
+    const out = { stop: vi.fn() } as unknown as MediaStreamTrack;
+    const close = vi.fn(() => Promise.resolve());
+    class FakeContext {
+      createMediaStreamDestination() { return { stream: { getAudioTracks: () => [out] } }; }
+      createMediaStreamSource(stream: MediaStream) { return { connect: (to: unknown) => connected.push([stream, to]) }; }
+      close = close;
+    }
+    vi.stubGlobal("MediaStream", class { constructor(public tracks: MediaStreamTrack[]) {} });
+    const mic = { kind: "audio" } as MediaStreamTrack;
+    const system = { kind: "audio" } as MediaStreamTrack;
+    const mix = mixAudio([mic, system], FakeContext as unknown as typeof AudioContext);
+    expect(mix.track).toBe(out);
+    expect(connected).toHaveLength(2);
+    mix.close();
+    expect(out.stop).toHaveBeenCalled();
+    expect(close).toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 
   it("writes call lengths as m:ss or h:mm:ss", () => {

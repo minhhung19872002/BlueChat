@@ -15,7 +15,7 @@ const { CallView } = await import("./CallView");
 
 const snapshot: CallSnapshot = {
   state: "connected", participants: [{ id: "bob", name: "Bob" }], video: new Map(), audio: [], speaker: null, micOn: true,
-  cameraOn: false, error: null, sharing: [], sharingScreen: false, onHold: false, held: [],
+  cameraOn: false, error: null, sharing: [], sharingScreen: false, sharingSound: false, onHold: false, held: [],
 };
 const connection = { localStream: null, setHold: vi.fn(), setMic: vi.fn(), setCamera: vi.fn(() => Promise.resolve()), shareScreen: vi.fn(), stopSharing: vi.fn() } as unknown as CallConnection;
 

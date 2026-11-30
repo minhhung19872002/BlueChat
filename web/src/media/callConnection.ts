@@ -18,6 +18,8 @@ export interface CallSnapshot {
   sharing: string[];
   /** My own screen is being shared. */
   sharingScreen: boolean;
+  /** ...with its sound, mixed into my microphone's track. */
+  sharingSound: boolean;
   /** I put the call on hold (T-137). */
   onHold: boolean;
   /** Others who put the call on hold. */
@@ -56,11 +58,13 @@ export class CallConnection {
   private screenTransceiver: RTCRtpTransceiver | null = null;
   private camera: MediaStreamTrack | null = null;
   private screen: MediaStreamTrack | null = null;
+  private audioSender: RTCRtpSender | null = null;
+  private screenSound: { system: MediaStreamTrack; mix: AudioMix } | null = null;
 
   constructor(private readonly self: string, private readonly tiles: number, video: boolean) {
     this.pc = new RTCPeerConnection({ bundlePolicy: "max-bundle", rtcpMuxPolicy: "require" });
     this.snapshot = { state: "connecting", participants: [], video: new Map(), audio: [], speaker: null, micOn: true, cameraOn: video, error: null,
-      sharing: [], sharingScreen: false, onHold: false, held: [] };
+      sharing: [], sharingScreen: false, sharingSound: false, onHold: false, held: [] };
     this.pc.onconnectionstatechange = () => {
       const s = this.pc.connectionState;
       if (s === "connected") this.update({ state: "connected" });
@@ -84,7 +88,7 @@ export class CallConnection {
     });
     const audio = this.media.getAudioTracks()[0];
     this.camera = this.media.getVideoTracks()[0] ?? null;
-    this.pc.addTransceiver(audio ?? "audio", { direction: audio ? "sendrecv" : "recvonly", streams: [this.media] });
+    this.audioSender = this.pc.addTransceiver(audio ?? "audio", { direction: audio ? "sendrecv" : "recvonly", streams: [this.media] }).sender;
     this.pc.addTransceiver("audio", { direction: "recvonly" });
     this.pc.addTransceiver("audio", { direction: "recvonly" });
     // Simulcast (RFC 8853): quarter, half and full size, smallest first; each tile receives the layer its size needs. The
@@ -135,17 +139,31 @@ export class CallConnection {
     this.update({ cameraOn: this.camera !== null });
   }
 
-  /** Shares a screen or window (T-136), sharp rather than smooth ("detail"); ends when the browser's own "stop" is used. */
+  /**
+   * Shares a screen or window (T-136), sharp rather than smooth ("detail"); ends when the browser's own "stop" is used.
+   * When the person lets the browser share the sound too, it goes out mixed with their microphone on the same audio track
+   * (no new stream for the node to route); muting then silences only the microphone.
+   */
   async shareScreen(): Promise<void> {
     if (this.screen || !this.screenTransceiver) return;
-    const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15 } }, audio: false });
+    const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15 } }, audio: true });
     const track = stream.getVideoTracks()[0];
     if (!track) return;
     track.contentHint = "detail";
     track.onended = () => void this.stopSharing();
     this.screen = track;
     await this.screenTransceiver.sender.replaceTrack(track);
-    this.update({ sharingScreen: true });
+    const system = stream.getAudioTracks()[0];
+    const mic = this.media?.getAudioTracks()[0];
+    const AudioContextClass = window.AudioContext as typeof AudioContext | undefined;
+    if (system && mic && this.audioSender && AudioContextClass) {
+      const mix = mixAudio([mic, system], AudioContextClass);
+      this.screenSound = { system, mix };
+      await this.audioSender.replaceTrack(mix.track);
+    } else {
+      system?.stop();
+    }
+    this.update({ sharingScreen: true, sharingSound: this.screenSound !== null });
   }
 
   /** Hold (T-137): the node stops my media both ways until I resume. */
@@ -158,7 +176,13 @@ export class CallConnection {
     this.screen?.stop();
     this.screen = null;
     await this.screenTransceiver?.sender.replaceTrack(null);
-    this.update({ sharingScreen: false });
+    if (this.screenSound) {
+      this.screenSound.system.stop();
+      this.screenSound.mix.close();
+      this.screenSound = null;
+      await this.audioSender?.replaceTrack(this.media?.getAudioTracks()[0] ?? null);
+    }
+    this.update({ sharingScreen: false, sharingSound: false });
   }
 
   leave(): void {
@@ -166,6 +190,8 @@ export class CallConnection {
     this.pc.close();
     this.media?.getTracks().forEach((track) => track.stop());
     this.screen?.stop();
+    this.screenSound?.system.stop();
+    this.screenSound?.mix.close();
     this.update({ state: "closed" });
   }
 
@@ -238,4 +264,18 @@ export class CallConnection {
     this.snapshot = { ...this.snapshot, ...change };
     this.listeners.forEach((listener) => listener(this.snapshot));
   }
+}
+
+/** Several audio tracks mixed into one (WebAudio); the sources keep their own `enabled`, so a muted mic stays silent. */
+export interface AudioMix {
+  track: MediaStreamTrack;
+  close(): void;
+}
+
+export function mixAudio(tracks: MediaStreamTrack[], AudioContextClass: typeof AudioContext): AudioMix {
+  const context = new AudioContextClass();
+  const destination = context.createMediaStreamDestination();
+  for (const track of tracks) context.createMediaStreamSource(new MediaStream([track])).connect(destination);
+  const track = destination.stream.getAudioTracks()[0]!;
+  return { track, close: () => { track.stop(); void context.close().catch(() => undefined); } };
 }
