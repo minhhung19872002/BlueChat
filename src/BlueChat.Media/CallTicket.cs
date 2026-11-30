@@ -1,0 +1,127 @@
+using System.Buffers.Text;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace BlueChat.Media;
+
+/// <summary>What a participant may send in a call (spec §6.5: a locked mic or camera is not forwarded at all).</summary>
+[Flags]
+public enum CallPermissions
+{
+    None = 0,
+    Microphone = 1,
+    Camera = 2,
+    ScreenShare = 4,
+
+    /// <summary>Mute others, lock their mic/camera, remove them (organiser, spec §6.5).</summary>
+    Moderate = 8,
+}
+
+/// <summary>The claims of a call ticket (docs/00 D33): short-lived, for one call session on one media node.</summary>
+public sealed record CallTicketClaims(
+    [property: JsonPropertyName("call")] Guid CallId,
+    [property: JsonPropertyName("tid")] Guid TenantId,
+    [property: JsonPropertyName("sub")] Guid UserId,
+    [property: JsonPropertyName("name")] string DisplayName,
+    [property: JsonPropertyName("perm")] CallPermissions Permissions,
+    [property: JsonPropertyName("node")] string Node,
+    [property: JsonPropertyName("iat")] long IssuedAt,
+    [property: JsonPropertyName("exp")] long Expires,
+    [property: JsonPropertyName("jti")] string Id);
+
+/// <summary>
+/// Call tickets: a compact JWS (RFC 7515) signed with ES256 (RFC 7518 §3.4) by the API, checked by the media node with the
+/// API's public key. Written on the BCL (spec: crypto only from .NET), typ <c>bluechat-call+jwt</c> so it can never be taken
+/// for any other token. The node checks signature, type, algorithm, key id, lifetime and that it is the named node.
+/// </summary>
+public static class CallTicket
+{
+    public const string Type = "bluechat-call+jwt";
+    public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(2);
+    public static readonly TimeSpan ClockSkew = TimeSpan.FromSeconds(30);
+
+    private static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.Never };
+
+    private sealed record Header(
+        [property: JsonPropertyName("alg")] string Alg,
+        [property: JsonPropertyName("typ")] string Typ,
+        [property: JsonPropertyName("kid")] string Kid);
+
+    public static string Sign(CallTicketClaims claims, ECDsa key, string keyId)
+    {
+        if (key.KeySize != 256)
+        {
+            throw new ArgumentException("ES256 needs a P-256 key", nameof(key));
+        }
+
+        var head = Encode(JsonSerializer.SerializeToUtf8Bytes(new Header("ES256", Type, keyId), Json));
+        var body = Encode(JsonSerializer.SerializeToUtf8Bytes(claims, Json));
+        var input = head + "." + body;
+        // RFC 7518 §3.4: R || S, 64 bytes (IEEE P1363), not DER.
+        var signature = key.SignData(Encoding.ASCII.GetBytes(input), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+        return input + "." + Encode(signature);
+    }
+
+    /// <summary>The claims when the ticket is valid for <paramref name="node"/> at <paramref name="now"/>; otherwise null and why.</summary>
+    public static CallTicketClaims? Verify(string ticket, IReadOnlyDictionary<string, ECDsa> keys, string node, DateTimeOffset now, out string? error)
+    {
+        error = null;
+        var parts = ticket.Split('.');
+        if (parts.Length != 3 || ticket.Length > 4096)
+        {
+            error = "malformed";
+            return null;
+        }
+
+        Header? header;
+        CallTicketClaims? claims;
+        byte[] signature;
+        try
+        {
+            header = JsonSerializer.Deserialize<Header>(Decode(parts[0]), Json);
+            claims = JsonSerializer.Deserialize<CallTicketClaims>(Decode(parts[1]), Json);
+            signature = Decode(parts[2]);
+        }
+        catch (Exception e) when (e is JsonException or FormatException)
+        {
+            error = "malformed";
+            return null;
+        }
+
+        if (header is null || claims is null || header.Alg != "ES256" || header.Typ != Type)
+        {
+            error = "wrong_type";
+            return null;
+        }
+
+        if (!keys.TryGetValue(header.Kid ?? "", out var key)
+            || !key.VerifyData(Encoding.ASCII.GetBytes(parts[0] + "." + parts[1]), signature, HashAlgorithmName.SHA256,
+                DSASignatureFormat.IeeeP1363FixedFieldConcatenation))
+        {
+            error = "bad_signature";
+            return null;
+        }
+
+        var nowSeconds = now.ToUnixTimeSeconds();
+        if (claims.Expires + (long)ClockSkew.TotalSeconds < nowSeconds || claims.IssuedAt - (long)ClockSkew.TotalSeconds > nowSeconds
+            || claims.Expires - claims.IssuedAt > (long)Lifetime.TotalSeconds)
+        {
+            error = "expired";
+            return null;
+        }
+
+        if (!string.Equals(claims.Node, node, StringComparison.Ordinal))
+        {
+            error = "wrong_node";
+            return null;
+        }
+
+        return claims;
+    }
+
+    private static string Encode(ReadOnlySpan<byte> data) => Base64Url.EncodeToString(data);
+
+    private static byte[] Decode(string text) => Base64Url.DecodeFromChars(text);
+}
