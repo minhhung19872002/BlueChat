@@ -1,6 +1,7 @@
 #!/bin/sh
 # Runs the group call (PEOPLE, default 9) on the media node under each bad-network profile of spec §12 and prints the
-# measured freeze and concealment shares. netem is applied on both containers' eth0, so both directions suffer.
+# measured freeze and concealment shares. netem is applied on both containers' eth0 (through their netshoot sidecars), so
+# both directions suffer.
 #   PROFILES="clean loss5 loss10 loss20 delay150 delay300 rate500" PEOPLE=9 sh tests/interop/run-call-netem.sh
 set -eu
 export MSYS_NO_PATHCONV=1
@@ -45,7 +46,7 @@ limits() {
 }
 
 for c in lab browsers; do
-  until $compose exec -T $c sh -c "command -v tc" >/dev/null 2>&1; do sleep 2; done
+  until $compose exec -T $c-net sh -c "command -v tc" >/dev/null 2>&1; do sleep 2; done
 done
 until $compose exec -T browsers sh -c "node -e \"fetch('http://localhost:5298/health/live').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))\"" 2>/dev/null; do sleep 3; done
 
@@ -53,11 +54,11 @@ status=0
 for p in $PROFILES; do
   rule=$(netem "$p")
   for c in lab browsers; do
-    $compose exec -T $c tc qdisc del dev eth0 root 2>/dev/null || true
+    $compose exec -T $c-net tc qdisc del dev eth0 root 2>/dev/null || true
   done
   # NETEM_ON (default both): "lab" limits only what the node sends, "browsers" only what the browsers send.
   for c in ${NETEM_ON:-lab browsers}; do
-    [ -n "$rule" ] && $compose exec -T $c sh -c "tc qdisc add dev eth0 root netem $rule"
+    [ -n "$rule" ] && $compose exec -T $c-net sh -c "tc qdisc add dev eth0 root netem $rule"
   done
   set -- $(limits "$p")
   freeze=${MAX_FREEZE:-$1}
@@ -69,7 +70,7 @@ for p in $PROFILES; do
     -e SIMULCAST="${SIMULCAST:-0}" -e LAYER="${LAYER:-}" \
     -e EXPECT_LOSS="$(case $p in loss*) echo 1 ;; *) echo 0 ;; esac)" browsers node call-browsers.mjs || status=1
 done
-for c in lab browsers; do $compose exec -T $c tc qdisc del dev eth0 root 2>/dev/null || true; done
+for c in lab browsers; do $compose exec -T $c-net tc qdisc del dev eth0 root 2>/dev/null || true; done
 mkdir -p tests/phase0/out
 $compose cp browsers:/w/out/. tests/phase0/out/ >/dev/null 2>&1 || true
 exit $status

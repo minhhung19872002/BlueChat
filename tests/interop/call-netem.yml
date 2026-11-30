@@ -1,6 +1,8 @@
 # Phase 6 acceptance under a bad network (spec §12, §14; docs/00 D35): the real media node (tools/CallLab) and real
 # browsers, each in a Linux container on one private network so `tc netem` can spoil both directions. The browsers open
 # the page as http://localhost:5298 (socat to the lab: getUserMedia needs a secure context); media goes to 10.78.1.10.
+# tc and socat run in netshoot sidecars that share the lab's and the browsers' network namespaces, so nothing is installed
+# when the rig starts (no apt, no package mirror needed).
 #   docker compose -f tests/interop/call-netem.yml up -d
 #   sh tests/interop/run-call-netem.sh
 #   docker compose -f tests/interop/call-netem.yml down
@@ -14,30 +16,34 @@ services:
   lab:
     image: mcr.microsoft.com/dotnet/sdk:10.0
     working_dir: /w
-    cap_add: [NET_ADMIN] # tc netem
     volumes:
       - ../..:/src:ro
     environment:
       GITHUB_PACKAGES_TOKEN: ${GITHUB_PACKAGES_TOKEN:-}
     command: >
-      sh -c "apt-get update -qq && apt-get install -y -qq iproute2 >/dev/null
-      && cd /src && tar --exclude='*/bin' --exclude='*/obj' --exclude='*/node_modules' --exclude='./.git' -cf - src tools tests/BlueChat.TestSupport
+      sh -c "cd /src && tar --exclude='*/bin' --exclude='*/obj' --exclude='*/node_modules' --exclude='./.git' -cf - src tools tests/BlueChat.TestSupport
       Directory.Build.props Directory.Packages.props nuget.config .editorconfig BlueChat.slnx | tar -C /w -xf - && cd /w
       && dotnet run --project tools/CallLab -- --ip 10.78.1.10 --listen 0.0.0.0 --http 5298 --udp 50010 --tcp 50011 --bwe-trace /w/bwe"
     networks:
       callnet:
         ipv4_address: 10.78.1.10
+  lab-net:
+    image: nicolaka/netshoot:v0.13
+    network_mode: "service:lab"
+    cap_add: [NET_ADMIN] # tc netem on the lab's eth0
+    command: ["sleep", "infinity"]
   browsers:
     image: mcr.microsoft.com/playwright:v1.65.1-noble
     working_dir: /w
-    cap_add: [NET_ADMIN]
     shm_size: 2gb
     volumes:
       - ../phase0:/src:ro
-    command: >
-      sh -c "apt-get update -qq && apt-get install -y -qq iproute2 socat >/dev/null
-      && cp -r /src/. /w
-      && exec socat TCP-LISTEN:5298,fork,reuseaddr TCP:10.78.1.10:5298"
+    command: ["sh", "-c", "cp -r /src/. /w && exec sleep infinity"]
     networks:
       callnet:
         ipv4_address: 10.78.1.20
+  browsers-net:
+    image: nicolaka/netshoot:v0.13
+    network_mode: "service:browsers"
+    cap_add: [NET_ADMIN] # tc netem on the browsers' eth0
+    command: ["socat", "TCP-LISTEN:5298,fork,reuseaddr", "TCP:10.78.1.10:5298"]
