@@ -82,6 +82,11 @@ public sealed class CallSession : IDisposable
 
     public byte RepairedRidExtensionId { get; private set; }
 
+    public byte TransportCcExtensionId { get; private set; }
+
+    // Transport-wide feedback for everything this browser sends (its congestion control sets its send rate from it).
+    private readonly TwccRecorder _twcc = new();
+
     // Simulcast (RFC 8853): layer of each RID per section (order of a=simulcast send, smallest first), and its SSRC once seen.
     private readonly Dictionary<string, Dictionary<string, int>> _ridLayers = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Mid, string Rid), uint> _ridSsrcs = [];
@@ -146,8 +151,9 @@ public sealed class CallSession : IDisposable
             HeaderExtensions = new HashSet<string>(StringComparer.Ordinal)
             {
                 RtpExtensions.MidUri, RtpExtensions.AudioLevelUri, RtpExtensions.RidUri, RtpExtensions.RepairedRidUri,
+                RtpExtensions.TransportWideCcUri,
             },
-            RtcpFeedback = new HashSet<string>(StringComparer.Ordinal) { "nack", "nack pli", "ccm fir" },
+            RtcpFeedback = new HashSet<string>(StringComparer.Ordinal) { "nack", "nack pli", "ccm fir", "transport-cc" },
             SendStreams = sendStreams,
         });
         Learn(answer);
@@ -164,6 +170,10 @@ public sealed class CallSession : IDisposable
                 if (ext.Uri == RtpExtensions.MidUri)
                 {
                     MidExtensionId = (byte)ext.Id;
+                }
+                else if (ext.Uri == RtpExtensions.TransportWideCcUri)
+                {
+                    TransportCcExtensionId = (byte)ext.Id;
                 }
                 else if (ext.Uri == RtpExtensions.RidUri)
                 {
@@ -235,6 +245,15 @@ public sealed class CallSession : IDisposable
 
         Received++;
         var now = Room.Clock.GetTimestamp();
+        if (TransportCcExtensionId != 0 && HeaderExtensionReader.TryFind(packet, header, TransportCcExtensionId, out var tcc))
+        {
+            lock (_up)
+            {
+                _twcc.Record(RtpExtensions.ReadTransportSequenceNumber(packet.Slice(tcc.Offset, tcc.Length)),
+                    now * 1_000_000 / Room.Clock.TimestampFrequency);
+            }
+        }
+
         var retransmission = false;
         if (header.PayloadType == RtxPt)
         {
@@ -581,7 +600,14 @@ public sealed class CallSession : IDisposable
                 }
             }
 
-            if (blockCount > 0 || nacks > 0)
+            var feedback = 0;
+            if (_upstream.Count > 0 && length + 512 <= _rtcpOut.Length)
+            {
+                feedback = _twcc.Build(_rtcpOut.AsSpan(length), reporter, _upstream.Keys.First());
+                length += feedback;
+            }
+
+            if (blockCount > 0 || nacks > 0 || feedback > 0)
             {
                 Transport.SendRtcp(_rtcpOut, length);
             }
