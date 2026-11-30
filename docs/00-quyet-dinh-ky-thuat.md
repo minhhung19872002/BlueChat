@@ -802,3 +802,28 @@ Chủ sản phẩm cho bắt đầu Phase 4 trước BlueID (2026-11-30); như P
   - Nhắc tên và trả lời bài của mình luôn có cửa sổ thông báo; thông báo riêng của kênh theo `NotifyBanner`.
 - Tắt thông báo theo chat đã có từ trước (tắt tiếng chat; Web Push bỏ qua chat bị tắt tiếng). Phía kênh, cài "chỉ Activity"
   và tắt "mọi bài mới" thì thôi nhận thông báo của kênh.
+
+## D28. Thư báo hoạt động bị bỏ lỡ và máy khách SMTP (T-097)
+
+- Nguồn: Microsoft Support "Change how often you receive missed activity emails in Microsoft Teams" và "Learn more about
+  missed activity emails in Microsoft Teams for personal use" (đọc 2026-11-30, không ghi ngày). Thư "summarizing your
+  missed activity", gửi khi "you've been away"; "By default, you'll receive a missed activity email once every hour"; các
+  lựa chọn là mỗi giờ, hằng ngày, tắt. Microsoft không định nghĩa thế nào là "bỏ lỡ".
+- BlueChat coi là bỏ lỡ khi một mục hoạt động thoả cả bốn điều:
+  - chưa đọc;
+  - mới hơn thư trước và mới hơn lần mở trang Hoạt động gần nhất;
+  - đã cũ ít nhất 15 phút;
+  - người nhận không có thiết bị nào đang dùng.
+- Mỗi thư liệt kê tối đa 20 mục, mỗi mục có đường dẫn tới đúng chỗ, viết theo ngôn ngữ của người nhận. Mỗi người tối đa
+  một thư mỗi khoảng thời gian đã chọn; khoá theo người nên nhiều nút chạy cùng lúc vẫn không gửi trùng. Bảng
+  `activity.digests` ghi lần gửi gần nhất.
+- Máy khách SMTP tự viết (`SmtpSender`):
+  - RFC 5321, có STARTTLS (RFC 3207), TLS ngay từ đầu (RFC 8314, cổng 465) và AUTH PLAIN (RFC 4954).
+  - Thư theo RFC 5322 và MIME (RFC 2045–2047): multipart/alternative gồm text và HTML, UTF-8 base64, tiêu đề non-ASCII
+    dùng encoded word, có `Auto-Submitted: auto-generated`.
+  - Luôn kiểm chứng chỉ của máy chủ; không có tuỳ chọn nào bỏ qua bước này.
+  - Địa chỉ chứa ký tự xuống dòng hoặc `<`, `>` thì bị từ chối, để không chèn lệnh SMTP được.
+- Cấu hình: `BC_SMTP_HOST`, `BC_SMTP_PORT`, `BC_SMTP_SECURITY` (None, StartTls, Implicit), `BC_SMTP_USER`,
+  `BC_SMTP_PASSWORD`, `BC_MAIL_FROM`. Thiếu `BC_SMTP_HOST` thì không gửi thư.
+- Kiểm chứng: Mailpit (axllent/mailpit v1.27.0) làm máy chủ SMTP độc lập trong phép thử, đi qua AUTH PLAIN. STARTTLS và
+  TLS ngay từ đầu chưa được thử với máy chủ thật (cần chứng chỉ mà phép thử tin được).

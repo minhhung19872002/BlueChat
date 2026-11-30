@@ -703,3 +703,11 @@ public sealed class PushMessage : Entity
 
     public int Attempts { get; set; }
 }
+
+/// <summary>activity.digests: when a person was last sent a missed activity email.</summary>
+public sealed class ActivityDigest : Entity
+{
+    public Guid UserId { get; set; }
+
+    public DateTimeOffset LastSentAt { get; set; }
+}

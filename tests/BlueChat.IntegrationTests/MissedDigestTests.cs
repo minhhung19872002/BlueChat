@@ -1,0 +1,75 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using BlueChat.Infrastructure.Activity;
+using BlueChat.TestSupport;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace BlueChat.IntegrationTests;
+
+/// <summary>Missed activity emails (T-097, docs/00 D28) through BlueChat's own SMTP client into Mailpit.</summary>
+[Collection(StackCollection.Name)]
+public sealed class MissedDigestTests(StackFixture stack)
+{
+    [Fact]
+    public async Task Someone_away_gets_one_email_per_interval_with_what_they_missed()
+    {
+        var tenant = "md-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann", null);
+        var benEmail = $"ben.{Guid.NewGuid():N}@acme.test";
+        var ben = await PersonAsync(tenant, "Bến Thành", benEmail);
+        var chat = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = ben.Id }))).GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new
+        {
+            clientMessageId = Guid.CreateVersion7(), text = "x", html = $"""<p><span data-type="mention" data-id="{ben.Id}">@Ben</span> .dòng bắt đầu bằng dấu chấm</p>""",
+        }));
+
+        // Too fresh at first (15 minutes' grace); later it goes, once per hour.
+        await RunAsync(DateTimeOffset.UtcNow);
+        (await InboxAsync(benEmail)).Should().BeEmpty();
+        await RunAsync(DateTimeOffset.UtcNow.AddMinutes(20));
+        var mail = (await InboxAsync(benEmail)).Should().ContainSingle().Subject;
+        mail.GetProperty("Subject").GetString().Should().Be("You have 1 new activities in BlueChat");
+        var full = await MessageAsync(mail.GetProperty("ID").GetString()!);
+        full.GetProperty("Text").GetString().Should().Contain("Ann mentioned you").And.Contain("@Bến Thành .dòng bắt đầu bằng dấu chấm")
+            .And.Contain($"https://bluechat.test/chat?c={chat}");
+        full.GetProperty("HTML").GetString().Should().Contain("Ann mentioned you");
+        full.GetProperty("From").GetProperty("Address").GetString().Should().Be("no-reply@bluechat.test");
+        full.GetProperty("To")[0].GetProperty("Name").GetString().Should().BeEmpty();
+        await RunAsync(DateTimeOffset.UtcNow.AddMinutes(40));
+        (await InboxAsync(benEmail)).Should().ContainSingle();
+
+        // "Off" stops them.
+        await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync("/api/v1/me/settings", new { missedActivityEmail = "off" }));
+        await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new
+        {
+            clientMessageId = Guid.CreateVersion7(), text = "x", html = $"""<p><span data-type="mention" data-id="{ben.Id}">@Ben</span> lần hai</p>""",
+        }));
+        await RunAsync(DateTimeOffset.UtcNow.AddHours(2));
+        (await InboxAsync(benEmail)).Should().ContainSingle();
+        (await ben.Client.PutAsJsonAsync("/api/v1/me/settings", new { missedActivityEmail = "weekly" })).StatusCode.Should().Be(System.Net.HttpStatusCode.BadRequest);
+    }
+
+    private sealed record Person(HttpClient Client, Guid Id);
+
+    private async Task<Person> PersonAsync(string tenant, string name, string? email)
+    {
+        var client = stack.Client(stack.BlueId.Token(TestUser.New(tenant, name, email)), "en");
+        return new Person(client, (await StackFixture.DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid());
+    }
+
+    private async Task RunAsync(DateTimeOffset now) =>
+        await stack.Api.Services.GetRequiredService<MissedDigest>().RunAsync(now, CancellationToken.None);
+
+    private async Task<List<JsonElement>> InboxAsync(string address)
+    {
+        using var http = new HttpClient { BaseAddress = stack.MailApi };
+        var search = await http.GetFromJsonAsync<JsonElement>($"/api/v1/search?query={Uri.EscapeDataString("to:" + address)}");
+        return search.GetProperty("messages").EnumerateArray().ToList();
+    }
+
+    private async Task<JsonElement> MessageAsync(string id)
+    {
+        using var http = new HttpClient { BaseAddress = stack.MailApi };
+        return await http.GetFromJsonAsync<JsonElement>($"/api/v1/message/{id}");
+    }
+}

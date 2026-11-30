@@ -40,6 +40,9 @@ public sealed record UserSettingsDto
     /// <summary>Quiet time (T-095): no pushes in these hours or on these days, in <see cref="TimeZone"/>.</summary>
     public QuietHoursDto QuietHours { get; init; } = new();
 
+    /// <summary>Missed activity emails (T-097): "hourly" (Microsoft's default), "daily" or "off".</summary>
+    public string MissedActivityEmail { get; init; } = "hourly";
+
     public static readonly UserSettingsDto Default = new();
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -86,6 +89,7 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
         RuleFor(x => x.Settings.QuietHours).NotNull().Must(q => q is not null && IsTime(q.Start) && IsTime(q.End)
                 && q.Days is not null && q.Days.All(day => day is >= 0 and <= 6) && q.Days.Distinct().Count() == q.Days.Count)
             .WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.MissedActivityEmail).Must(value => value is "hourly" or "daily" or "off").WithErrorCode("settings_invalid");
     }
 }
 

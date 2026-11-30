@@ -22,6 +22,8 @@ export interface UserSettings {
   notificationSound: boolean;
   /** Quiet time (T-095): no pushes in these hours ("HH:mm", may pass midnight) or on these days (0 = Sunday). */
   quietHours: { enabled: boolean; start: string; end: string; days: number[] };
+  /** Missed activity emails (T-097). */
+  missedActivityEmail: "hourly" | "daily" | "off";
 }
 
 export const defaultSettings: UserSettings = {
@@ -35,6 +37,7 @@ export const defaultSettings: UserSettings = {
   readReceiptsEnabled: true,
   notificationSound: true,
   quietHours: { enabled: false, start: "22:00", end: "07:00", days: [] },
+  missedActivityEmail: "hourly",
 };
 
 export interface Me {

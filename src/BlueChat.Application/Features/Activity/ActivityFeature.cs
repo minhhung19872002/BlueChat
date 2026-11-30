@@ -58,21 +58,8 @@ internal static class ActivityQueries
     private static readonly ActivityKind[] MentionKinds =
         [ActivityKind.Mention, ActivityKind.TeamMention, ActivityKind.ChannelMention, ActivityKind.TagMention, ActivityKind.EveryoneMention];
 
-    /// <summary>The caller's live entries whose subject they may still read: a channel they read, a chat they are in (from
-    /// where their history starts), a team they are in; the message not deleted. Checked in the query, not afterwards.</summary>
-    public static IQueryable<ActivityItem> Visible(BlueChatDbContext db, Guid userId, DateTimeOffset now)
-    {
-        var from = now - ActivityFeed.Retention;
-        var channels = ChannelReaders.Readable(db, userId);
-        return db.ActivityItems.Where(item => item.UserId == userId && item.CreatedAt > from
-            && (item.MessageId == null || db.Messages.Any(message => message.Id == item.MessageId && message.DeletedAt == null))
-            && (item.ChannelId != null
-                ? channels.Any(channel => channel.Id == item.ChannelId)
-                : item.ConversationId != null
-                    ? db.ConversationMembers.Any(member => member.ConversationId == item.ConversationId && member.UserId == userId && member.LeftAt == null
-                        && db.Messages.Any(message => message.Id == item.MessageId && message.Sequence >= member.HistoryFromSequence))
-                    : db.TeamMembers.Any(member => member.TeamId == item.TeamId && member.UserId == userId) && db.Teams.Any(team => team.Id == item.TeamId)));
-    }
+    /// <summary>The caller's entries they may still read (one rule with the missed activity email).</summary>
+    public static IQueryable<ActivityItem> Visible(BlueChatDbContext db, Guid userId, DateTimeOffset now) => ActivityVisibility.Visible(db, userId, now);
 
     public static IQueryable<ActivityItem> Filtered(IQueryable<ActivityItem> items, ActivityFilter filter) => filter switch
     {

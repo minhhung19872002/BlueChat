@@ -183,5 +183,8 @@
   "push.madeteamowner": "{0} đã đặt bạn làm chủ nhóm",
   "push.message": "{0}",
   "push.newpost": "{0} đã đăng bài trong kênh",
-  "push.threadreply": "{0} đã trả lời trong bài bạn theo dõi"
+  "push.threadreply": "{0} đã trả lời trong bài bạn theo dõi",
+  "digest.subject": "Bạn có {0} hoạt động mới trong BlueChat",
+  "digest.intro": "Đây là những gì đã diễn ra khi bạn vắng mặt.",
+  "digest.footer": "Đổi tần suất nhận thư này: {0}"
 }

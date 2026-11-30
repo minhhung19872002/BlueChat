@@ -70,6 +70,7 @@ public static class InfrastructureServices
         services.AddScoped<Activity.ActivityCleanup>();
         services.AddSingleton<Presence.PresenceStore>();
         services.AddScoped<Push.PushOutbox>();
+        services.AddSingleton<Activity.MissedDigest>();
         services.AddHttpClient<Push.PushSender>(client => client.Timeout = TimeSpan.FromSeconds(10));
         services.AddScoped<UrgentReminders>();
         services.AddScoped<ScheduledSender>();

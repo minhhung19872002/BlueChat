@@ -129,7 +129,12 @@
     "quietHelp": "No push notifications in these hours or on these days. BlueChat still shows everything when you open it, and your status does not change.",
     "quietFrom": "Daily from",
     "quietTo": "to",
-    "quietDays": "Quiet all day on"
+    "quietDays": "Quiet all day on",
+    "missedEmail": "Missed activity emails",
+    "missedEmailHelp": "A summary of unread activity, sent while you are away from BlueChat.",
+    "missedEmail_hourly": "Once every hour",
+    "missedEmail_daily": "Daily",
+    "missedEmail_off": "Off"
   },
   "files": {
     "workspace": "YOUR WORKSPACE",

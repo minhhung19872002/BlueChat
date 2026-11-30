@@ -48,6 +48,9 @@ public sealed class BcSettings
     /// <summary>Web Push (docs/00 D26); null (no BC_VAPID_PRIVATE_KEY) turns push off.</summary>
     public Push.PushOptions? Push { get; init; }
 
+    /// <summary>Outgoing mail (missed activity emails, docs/00 D28); null (no BC_SMTP_HOST) sends none.</summary>
+    public Mail.SmtpOptions? Smtp { get; init; }
+
     public Storage.S3Options RequireS3() => S3 ?? throw new InvalidOperationException(
         "Required environment variable BC_S3_ENDPOINT (with BC_S3_ACCESS_KEY and BC_S3_SECRET_KEY) is not set. See deploy/.env.example.");
 
@@ -89,6 +92,15 @@ public sealed class BcSettings
                 VapidPrivateKey = config["BC_VAPID_PRIVATE_KEY"]!,
                 Subject = config["BC_VAPID_SUBJECT"] ?? Required("BC_WEB_URL").TrimEnd('/'),
                 AllowedOrigins = List(config["BC_PUSH_ALLOWED_ORIGINS"]),
+            },
+            Smtp = string.IsNullOrWhiteSpace(config["BC_SMTP_HOST"]) ? null : new Mail.SmtpOptions
+            {
+                Host = config["BC_SMTP_HOST"]!,
+                Port = int.TryParse(config["BC_SMTP_PORT"], out var smtpPort) ? smtpPort : 587,
+                Security = Enum.TryParse<Mail.SmtpSecurity>(config["BC_SMTP_SECURITY"], ignoreCase: true, out var security) ? security : Mail.SmtpSecurity.StartTls,
+                User = string.IsNullOrWhiteSpace(config["BC_SMTP_USER"]) ? null : config["BC_SMTP_USER"],
+                Password = config["BC_SMTP_PASSWORD"],
+                From = Required("BC_MAIL_FROM"),
             },
         };
     }

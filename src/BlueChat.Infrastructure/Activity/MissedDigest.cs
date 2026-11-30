@@ -1,0 +1,219 @@
+using System.Globalization;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Configuration;
+using BlueChat.Infrastructure.Localization;
+using BlueChat.Infrastructure.Mail;
+using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Presence;
+using BlueChat.Infrastructure.Tenancy;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace BlueChat.Infrastructure.Activity;
+
+/// <summary>Which feed entries a person may still see (shared by the feed and the digest, docs/00 D24).</summary>
+public static class ActivityVisibility
+{
+    public static IQueryable<ActivityItem> Visible(BlueChatDbContext db, Guid userId, DateTimeOffset now)
+    {
+        var from = now - ActivityFeed.Retention;
+        var channels = ChannelReaders.Readable(db, userId);
+        return db.ActivityItems.Where(item => item.UserId == userId && item.CreatedAt > from
+            && (item.MessageId == null || db.Messages.Any(message => message.Id == item.MessageId && message.DeletedAt == null))
+            && (item.ChannelId != null
+                ? channels.Any(channel => channel.Id == item.ChannelId)
+                : item.ConversationId != null
+                    ? db.ConversationMembers.Any(member => member.ConversationId == item.ConversationId && member.UserId == userId && member.LeftAt == null
+                        && db.Messages.Any(message => message.Id == item.MessageId && message.Sequence >= member.HistoryFromSequence))
+                    : db.TeamMembers.Any(member => member.TeamId == item.TeamId && member.UserId == userId) && db.Teams.Any(team => team.Id == item.TeamId)));
+    }
+}
+
+/// <summary>"Missed activity emails" (T-097). Microsoft Support (change-how-often-you-receive-missed-activity-emails,
+/// read 2026-11-30): an email "summarizing your missed activity" for when "you've been away"; "By default, you'll receive
+/// a missed activity email once every hour"; the options are once every hour, daily and off. Missed here: feed entries
+/// not read, newer than the last email and the last visit to the feed, at least <see cref="Grace"/> old, while the person
+/// has no device in use.</summary>
+public sealed class MissedDigest(IServiceScopeFactory scopes, BcSettings settings, PresenceStore presence, TimeProvider clock, ILogger<MissedDigest> log)
+{
+    public static readonly TimeSpan Grace = TimeSpan.FromMinutes(15);
+    public const int MaxEntries = 20;
+    public const int BatchSize = 200;
+
+    public async Task<int> RunAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        if (settings.Smtp is null)
+        {
+            return 0;
+        }
+
+        List<(Guid TenantId, Guid UserId)> candidates;
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BlueChatDbContext>();
+            var recent = now - TimeSpan.FromDays(1);
+            candidates = (await db.ActivityItems.IgnoreQueryFilters()
+                    .Where(item => item.DeletedAt == null && item.ReadAt == null && item.CreatedAt > recent && item.CreatedAt <= now - Grace)
+                    .Select(item => new { item.TenantId, item.UserId }).Distinct().Take(BatchSize).ToListAsync(ct))
+                .Select(item => (item.TenantId, item.UserId)).ToList();
+        }
+
+        var sent = 0;
+        foreach (var (tenantId, userId) in candidates)
+        {
+            try
+            {
+                if (await SendOneAsync(tenantId, userId, now, ct))
+                {
+                    sent++;
+                }
+            }
+            catch (Exception error) when (error is SmtpException or IOException or System.Net.Sockets.SocketException or System.Security.Authentication.AuthenticationException)
+            {
+                log.LogWarning(error, "Missed activity email to {User} failed", userId);
+            }
+        }
+
+        return sent;
+    }
+
+    private async Task<bool> SendOneAsync(Guid tenantId, Guid userId, DateTimeOffset now, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<ITenantContext>().Set(tenantId, null);
+        var db = scope.ServiceProvider.GetRequiredService<BlueChatDbContext>();
+        var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(item => item.Id == userId && item.Status == UserStatus.Active, ct);
+        if (user?.Email is not { } email)
+        {
+            return false;
+        }
+
+        var personal = await db.UserSettings.AsNoTracking().Where(item => item.UserId == userId).Select(item => item.Settings).FirstOrDefaultAsync(ct);
+        var interval = Frequency(personal);
+        if (interval is null || (await presence.DevicesAsync(tenantId, userId, now)).Any(device => device.Active))
+        {
+            return false;
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // One email per person at a time, whichever node runs this.
+        await UserLock.AcquireAsync(db, tenantId, userId, "missed-digest", ct);
+        var digest = await db.ActivityDigests.FirstOrDefaultAsync(item => item.UserId == userId, ct);
+        if (digest is not null && digest.LastSentAt + interval > now)
+        {
+            return false;
+        }
+
+        var seen = await db.ActivitySeen.Where(item => item.UserId == userId).Select(item => (DateTimeOffset?)item.SeenAt).FirstOrDefaultAsync(ct);
+        var since = new[] { digest?.LastSentAt, seen, now - TimeSpan.FromDays(1) }.Max()!.Value;
+        var items = await (from item in ActivityVisibility.Visible(db, userId, now).AsNoTracking()
+                           where item.ReadAt == null && item.CreatedAt > since && item.CreatedAt <= now - Grace
+                           orderby item.CreatedAt descending
+                           select new
+                           {
+                               item.Kind, item.CreatedAt, item.ConversationId, item.TeamId, item.ChannelId, item.MessageId,
+                               Actor = db.Users.Where(person => person.Id == item.ActorId).Select(person => person.DisplayName).FirstOrDefault(),
+                               Text = db.Messages.Where(message => message.Id == item.MessageId).Select(message => message.BodyText).FirstOrDefault(),
+                               Team = db.Teams.Where(team => team.Id == item.TeamId).Select(team => team.Name).FirstOrDefault(),
+                               Channel = db.Channels.Where(channel => channel.Id == item.ChannelId).Select(channel => channel.Name).FirstOrDefault(),
+                               Chat = db.Conversations.Where(conversation => conversation.Id == item.ConversationId && conversation.ChannelId == null).Select(conversation => conversation.Title).FirstOrDefault(),
+                           }).Take(MaxEntries + 1).ToListAsync(ct);
+        if (items.Count == 0)
+        {
+            return false;
+        }
+
+        var language = Language(personal) ?? await db.Tenants.Where(tenant => tenant.Id == tenantId).Select(tenant => tenant.DefaultLocale).FirstOrDefaultAsync(ct) ?? "en";
+        var culture = CultureInfo.GetCultureInfo(language);
+        string T(string key) => JsonStringLocalizerFactory.Get(key, culture);
+        var shown = items.Take(MaxEntries).ToList();
+        var subject = string.Format(culture, T("digest.subject"), items.Count > MaxEntries ? $"{MaxEntries}+" : items.Count.ToString(culture));
+        var text = new StringBuilder(T("digest.intro")).Append("\r\n\r\n");
+        var html = new StringBuilder("<!doctype html><html><body style=\"font-family:system-ui,sans-serif\"><p>")
+            .Append(WebUtility.HtmlEncode(T("digest.intro"))).Append("</p><ul>");
+        foreach (var item in shown)
+        {
+            var line = string.Format(culture, T($"push.{item.Kind.ToString().ToLowerInvariant()}"), item.Actor ?? "");
+            var place = item.Channel is not null ? $"{item.Team} · {item.Channel}" : item.Chat ?? item.Team;
+            var preview = item.Text is null ? null : item.Text.Length > 160 ? item.Text[..160] + "…" : item.Text;
+            var url = settings.WebUrl + (item.ChannelId is not null ? $"/teams?team={item.TeamId}&channel={item.ChannelId}&post={item.ConversationId}"
+                : item.ConversationId is not null ? $"/chat?c={item.ConversationId}&m={item.MessageId}" : $"/teams?team={item.TeamId}");
+            text.Append("- ").Append(line).Append(place is null ? "" : $" ({place})").Append(preview is null ? "" : $": {preview}").Append("\r\n  ").Append(url).Append("\r\n");
+            html.Append("<li><a href=\"").Append(WebUtility.HtmlEncode(url)).Append("\">").Append(WebUtility.HtmlEncode(line)).Append("</a>")
+                .Append(place is null ? "" : $" <small>({WebUtility.HtmlEncode(place)})</small>")
+                .Append(preview is null ? "" : $"<br><span>{WebUtility.HtmlEncode(preview)}</span>").Append("</li>");
+        }
+
+        var settingsUrl = settings.WebUrl + "/settings";
+        text.Append("\r\n").Append(string.Format(culture, T("digest.footer"), settingsUrl)).Append("\r\n");
+        html.Append("</ul><p><small>").Append(WebUtility.HtmlEncode(string.Format(culture, T("digest.footer"), settingsUrl))).Append("</small></p></body></html>");
+        await new SmtpSender(settings.Smtp!, clock).SendAsync(new MailMessage(email, subject, text.ToString(), html.ToString()), ct);
+
+        if (digest is null)
+        {
+            db.ActivityDigests.Add(new ActivityDigest { UserId = userId, LastSentAt = now });
+        }
+        else
+        {
+            digest.LastSentAt = now;
+        }
+
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return true;
+    }
+
+    /// <summary>"hourly" (the default), "daily" or "off" in the person's settings.</summary>
+    public static TimeSpan? Frequency(string? settingsJson)
+    {
+        var value = Property(settingsJson, "missedActivityEmail") ?? "hourly";
+        return value switch { "off" => null, "daily" => TimeSpan.FromDays(1), _ => TimeSpan.FromHours(1) };
+    }
+
+    private static string? Language(string? settingsJson) => Property(settingsJson, "language");
+
+    private static string? Property(string? json, string name)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return document.RootElement.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+}
+
+public sealed class MissedDigestWorker(MissedDigest digest, TimeProvider clock, ILogger<MissedDigestWorker> log) : BackgroundService
+{
+    public static readonly TimeSpan PollInterval = TimeSpan.FromMinutes(5);
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(PollInterval, clock);
+        do
+        {
+            try
+            {
+                await digest.RunAsync(clock.GetUtcNow(), stoppingToken);
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                log.LogError(error, "Missed activity pass failed");
+            }
+        }
+        while (await timer.WaitForNextTickAsync(stoppingToken));
+    }
+}

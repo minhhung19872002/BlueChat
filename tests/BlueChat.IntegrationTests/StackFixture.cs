@@ -22,6 +22,14 @@ public sealed class StackFixture : IAsyncLifetime
         .WithPortBinding(6379, true)
         .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("Ready to accept connections")).Build();
 
+    /// <summary>Mailpit: an independent SMTP server for the missed activity emails, read back through its API.</summary>
+    private readonly IContainer _mail = new ContainerBuilder("axllent/mailpit:v1.27.0")
+        .WithPortBinding(1025, true).WithPortBinding(8025, true)
+        .WithEnvironment("MP_SMTP_AUTH_ACCEPT_ANY", "1").WithEnvironment("MP_SMTP_AUTH_ALLOW_INSECURE", "1")
+        .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(request => request.ForPort(8025).ForPath("/livez"))).Build();
+
+    public Uri MailApi => new($"http://127.0.0.1:{_mail.GetMappedPublicPort(8025)}");
+
     public GarageFixture Garage { get; } = new();
 
     public TestBlueId BlueId { get; private set; } = null!;
@@ -41,12 +49,18 @@ public sealed class StackFixture : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        await Task.WhenAll(_postgres.StartAsync(), _valkey.StartAsync(), Garage.InitializeAsync());
+        await Task.WhenAll(_postgres.StartAsync(), _valkey.StartAsync(), _mail.StartAsync(), Garage.InitializeAsync());
         BlueId = await TestBlueId.StartAsync();
         Push = await FakePushService.StartAsync();
         Environment.SetEnvironmentVariable("BC_VAPID_PRIVATE_KEY", VapidKey);
         Environment.SetEnvironmentVariable("BC_VAPID_SUBJECT", "mailto:ops@bluechat.test");
         Environment.SetEnvironmentVariable("BC_PUSH_ALLOWED_ORIGINS", Push.Origin);
+        Environment.SetEnvironmentVariable("BC_SMTP_HOST", "127.0.0.1");
+        Environment.SetEnvironmentVariable("BC_SMTP_PORT", _mail.GetMappedPublicPort(1025).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Environment.SetEnvironmentVariable("BC_SMTP_SECURITY", "None");
+        Environment.SetEnvironmentVariable("BC_SMTP_USER", "bluechat");
+        Environment.SetEnvironmentVariable("BC_SMTP_PASSWORD", "secret");
+        Environment.SetEnvironmentVariable("BC_MAIL_FROM", "no-reply@bluechat.test");
         // Program reads BC_* at the top of Main: environment variables are visible there.
         Environment.SetEnvironmentVariable("BC_DB_CONNECTION", _postgres.GetConnectionString());
         Environment.SetEnvironmentVariable("BC_VALKEY", ValkeyConnection);
@@ -103,7 +117,7 @@ public sealed class StackFixture : IAsyncLifetime
         await Api.DisposeAsync();
         await BlueId.DisposeAsync();
         await Push.DisposeAsync();
-        await Task.WhenAll(_postgres.DisposeAsync().AsTask(), _valkey.DisposeAsync().AsTask(), Garage.DisposeAsync());
+        await Task.WhenAll(_postgres.DisposeAsync().AsTask(), _valkey.DisposeAsync().AsTask(), _mail.DisposeAsync().AsTask(), Garage.DisposeAsync());
     }
 }
 

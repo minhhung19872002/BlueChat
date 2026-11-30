@@ -129,7 +129,12 @@
     "quietHelp": "Không gửi thông báo đẩy trong các giờ hoặc ngày này. Mở BlueChat vẫn thấy đủ, trạng thái của bạn không đổi.",
     "quietFrom": "Hằng ngày từ",
     "quietTo": "đến",
-    "quietDays": "Yên lặng cả ngày vào"
+    "quietDays": "Yên lặng cả ngày vào",
+    "missedEmail": "Thư báo hoạt động bị bỏ lỡ",
+    "missedEmailHelp": "Bản tóm tắt hoạt động chưa đọc, gửi khi bạn không dùng BlueChat.",
+    "missedEmail_hourly": "Mỗi giờ một lần",
+    "missedEmail_daily": "Hằng ngày",
+    "missedEmail_off": "Tắt"
   },
   "files": {
     "workspace": "KHÔNG GIAN CỦA BẠN",
