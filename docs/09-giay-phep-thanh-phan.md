@@ -42,7 +42,7 @@ Mọi gói NuGet/npm và image chạy thật phải có trong bảng này trư�
 | FluentValidation, FluentValidation.DependencyInjectionExtensions | 12.2.0 | Apache-2.0 | Kiểm dữ liệu vào |
 | Serilog.AspNetCore, Serilog.Sinks.File | 10.0.0 / 7.0.0 | Apache-2.0 | Log JSON |
 | StackExchange.Redis | 3.4.35 | MIT | Máy khách Valkey |
-| BlueID.AspNetCore | 1.18.0 | Nội bộ (sản phẩm Blue, cùng chủ sở hữu; không phát hành công khai) | Kiểm thẻ BlueID theo hợp đồng 1.18, sự kiện thu hồi, danh bạ. Lấy từ GitHub Packages của chủ kho (`nuget.config`, token `GITHUB_PACKAGES_TOKEN`) |
+| BlueID.AspNetCore | 1.18.1 | Nội bộ (sản phẩm Blue, cùng chủ sở hữu; không phát hành công khai) | Kiểm thẻ BlueID theo hợp đồng 1.18, sự kiện thu hồi, danh bạ. Lấy từ GitHub Packages của chủ kho (`nuget.config`, token `GITHUB_PACKAGES_TOKEN`) |
 | Microsoft.AspNetCore.Authentication.JwtBearer | 10.0.15 | MIT | Kiểm token BlueID |
 | Microsoft.AspNetCore.Authentication.OpenIdConnect | 10.0.15 | MIT | Đăng nhập web qua API (BFF, docs/00 D32) |
 | Microsoft.AspNetCore.DataProtection.StackExchangeRedis | 10.0.15 | MIT | Khoá Data Protection dùng chung giữa các nút API/Gateway (cookie phiên) |

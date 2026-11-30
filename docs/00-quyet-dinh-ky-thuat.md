@@ -21,7 +21,7 @@ Ngày lập: 2026-11-25 (Phase 0). Đặc tả: `PROMPT_BlueChat_ClaudeCode.md`.
 
 ---
 
-## Z1. BlueID — đang tích hợp (hợp đồng 1.18, gói `BlueID.AspNetCore` 1.18.0; xem D32)
+## Z1. BlueID — đang tích hợp (hợp đồng 1.18, gói `BlueID.AspNetCore` 1.18.1; xem D32)
 
 **Bối cảnh.** Đặc tả (mục 2.1) yêu cầu BlueChat không tự quản người dùng. Trên máy dev, BlueID đang nằm trong
 BlueMail (`BlueMail.Identity`, OpenIddict, chung CSDL với BlueMail, chỉ có client `bluemail-web`).
@@ -896,16 +896,10 @@ và tab trang web.
 
 ## D32. Tích hợp BlueID theo hợp đồng 1.18 (2026-11-30)
 
-Chủ sản phẩm (2026-11-30): BlueID đã gắn thẻ `v1.18.0`, gói phát hành lên GitHub Packages. Web dùng mô hình **BFF** như hợp
+Chủ sản phẩm (2026-11-30): gói phát hành lên GitHub Packages là **1.18.1** (thẻ `v1.18.0` hỏng trước khi đẩy gói, BlueID BUG-120; không có gói 1.18.0). Web dùng mô hình **BFF** như hợp
 đồng khuyến nghị (BlueID docs/11 mục 1). Không cần `@blueid/client` (câu "dùng `@blueid/client` cho web" ở Z1 hết hiệu lực).
 
-**Lấy gói.** `nuget.config` ở gốc kho: chỉ `BlueID.*` lấy từ `https://nuget.pkg.github.com/minhhung19872002/index.json`,
-mật khẩu `%GITHUB_PACKAGES_TOKEN%`. Không có token trong kho; CI đọc secret của kho. **Tạm thời** (máy dev chưa có token):
-gói được đóng từ bản clone BlueID đúng thẻ `v1.18.0` vào feed `D:\Source\blueid-feed` ngoài kho và restore bằng
-`dotnet restore --configfile D:\Source\blueid-feed
-uget.local.config`. **Phải đổi lại**: khi có
-`GITHUB_PACKAGES_TOKEN`, xoá `BlueID.AspNetCore` khỏi `~/.nuget/packages`, restore bằng `nuget.config` của kho, kiểm hash
-gói giống bản trên GitHub Packages, rồi bỏ feed cục bộ.
+**Lấy gói.** `nuget.config` ở gốc kho (BlueID docs/11 mục 6): chỉ `BlueID.*` lấy từ `https://nuget.pkg.github.com/minhhung19872002/index.json`, mật khẩu `%GITHUB_PACKAGES_TOKEN%`, `<clear />` ở `packageSources`, `disabledPackageSources` và `packageSourceMapping` (nguồn trùng tên ở cấu hình máy không che được, NU1100). Không có token trong kho. Máy dev: biến môi trường `GITHUB_PACKAGES_TOKEN` (token `read:packages`). CI (khi có): secret `BLUEID_PACKAGES_TOKEN` (GitHub cấm tên secret bắt đầu bằng `GITHUB_`) đưa vào biến khi restore, `GITHUB_PACKAGES_TOKEN: ${{ secrets.BLUEID_PACKAGES_TOKEN }}`; ảnh Docker nhận nó qua BuildKit secret `github_packages_token`. Feed cục bộ tạm dùng lúc chưa có token đã bỏ (2026-11-30): gói 1.18.1 restore từ GitHub Packages, `.nupkg.metadata` ghi đúng nguồn đó.
 
 **Đối chiếu B1–B9 với 1.18** (thay bảng 1.15 ở trên ở những chỗ khác):
 
@@ -986,3 +980,33 @@ phát đúng khuôn 1.18 (`typ at+jwt`, `iss` có `/`, `aud` là tài nguyên, `
 **Ngoài phạm vi "chỉ sửa `BlueId.cs`"** (CLAUDE.md cũ): gói không có phần đăng nhập BFF, không có đăng xuất kênh sau, và web phải
 bỏ `oidc-client-ts`, nên bước 2–3 chạm thêm API, Gateway và web. Đây là hệ quả của mô hình BFF chủ sản phẩm chọn.
 
+
+## D33. Phase 6: SFU, media-client, cuộc gọi trong chat (bắt đầu 2026-11-30)
+
+Chủ sản phẩm (2026-11-30) cho bắt đầu Phase 6 sau khi có BlueID. Nghiệm thu (mục 14): gọi 1-1 và nhóm 9 người ổn định trên
+mạng xấu theo ngưỡng.
+
+**Mô hình chuyển tiếp: "ô" (slot) phía nhận.**
+- Mỗi người có **một** `RTCPeerConnection` (6.8). Chiều lên: các track của người đó (mic, camera có simulcast, màn hình).
+- Chiều xuống không theo từng người gửi mà theo **ô**: một số ô âm thanh cố định (3 người to tiếng nhất, như Last-N âm thanh)
+  và các ô video máy khách xin theo những gì đang hiện trên màn hình (6.5 "Last-N và phân trang ô video"). Mỗi ô có SSRC
+  riêng do SFU khai trong SDP; nguồn của ô đổi thì SFU **viết lại SSRC, số thứ tự, dấu thời gian, PictureID/TL0PICIDX**
+  để luồng của ô liền mạch với bộ giải mã của trình duyệt.
+- Người vào, người ra không cần đàm phán lại SDP; chỉ khi máy khách cần **thêm** ô (lưới lớn hơn) thì máy khách đề nghị lại
+  (máy khách luôn là bên offer, SFU luôn answer).
+- Đổi nguồn hoặc lên lớp simulcast chỉ ở **khung khoá**; xuống lớp thời gian ở ranh giới lớp. Chờ khung khoá thì SFU xin
+  PLI người gửi (gộp, tối đa một lần mỗi 500 ms mỗi track).
+- NACK từ người nhận được trả bằng RTX từ bộ đệm gói của ô (gói đã viết lại); không có trong bộ đệm thì bỏ qua.
+
+**Thành phần.**
+- `src/BlueChat.Media` (thư viện, không EF/MediatR, không I/O): phòng, người tham gia, track, ô, bộ viết lại, bộ đệm gói,
+  người đang nói, ước lượng băng thông chiều xuống, phân bổ ô.
+- `src/BlueChat.MediaNode` (tiến trình): `MediaNode` của Phase 5 + WebSocket báo hiệu + đăng ký sức chứa vào Valkey.
+- Vé vào cuộc gọi: Api ký (ES256, khoá của BlueChat, BCL), vài phút, chứa phiên gọi, người, vai trò, quyền (mic, camera,
+  chia sẻ); nút media kiểm bằng khoá công khai Api công bố. Người dùng lấy vé bằng phiên web (D32).
+- `web/src/media` (`@bluechat/media-client`): một PeerConnection, simulcast, đăng ký ô theo ô hiển thị, getStats, ICE restart.
+
+**Lát thực hiện.** (1) lõi chuyển tiếp: viết lại, đổi nguồn ở khung khoá, bộ đệm NACK/RTX, gộp PLI — kiểm bằng gói tổng hợp;
+(2) phòng, ô âm thanh theo mức âm, người đang nói; (3) tiến trình nút media + báo hiệu + vé; (4) media-client + gọi 1-1 trên
+web (thử bằng trình duyệt thật như vòng lặp Phase 5); (5) simulcast, transport-cc và ước lượng băng thông; (6) cuộc gọi trong
+chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nhỡ, lịch sử; (7) nghiệm thu 9 người dưới `tc netem`.

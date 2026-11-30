@@ -14,13 +14,11 @@ Remote: https://github.com/minhhung19872002/BlueChat (branch `main`). Commit per
 ## BlueID
 - BlueID is a **separate service** (https://github.com/minhhung19872002/BlueID, contract `docs/05` **1.18**). Do **not** use
   `BlueMail.Identity`, never edit the BlueID repo (requests go to the owner, docs/00 Z1/D32).
-- Integrated through `BlueID.AspNetCore` 1.18.0 (GitHub Packages, `nuget.config`, token in `GITHUB_PACKAGES_TOKEN`, never in
+- Integrated through `BlueID.AspNetCore` 1.18.1 (GitHub Packages, `nuget.config`, token in `GITHUB_PACKAGES_TOKEN`, never in
   the repo). Web = **BFF** (docs/00 D32): the API signs in and keeps tokens; the browser has only `__Host-bc.session`.
   Identity code: `src/BlueChat.Infrastructure/Identity/BlueId.cs`, `BlueIdSessions.cs`, `src/BlueChat.Api/Web/AuthEndpoints.cs`.
 - Test issuer: `tests/BlueChat.TestSupport/TestBlueId.cs` (mints contract 1.18 tokens and runs the BFF flow).
-- Until the token exists on this machine: restore with `--configfile D:\Source\blueid-feed
-uget.local.config` (package
-  packed from tag v1.18.0, outside the repo); switch back as docs/00 D32 says.
+- Token: `GITHUB_PACKAGES_TOKEN` is set at user scope; a shell started earlier may not have it — load it into the process for `dotnet restore` (never print or write it). CI secret name: `BLUEID_PACKAGES_TOKEN`.
 - BlueID dev (BlueID docs/12): `https://id.blue.test:54443`, CA `BC_BLUEID_CA_FILE`; resource `https://api.chat.blue.test`.
 
 ## Teams parity (docs/00 Z9)
