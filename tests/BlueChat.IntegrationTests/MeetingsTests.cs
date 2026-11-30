@@ -3,8 +3,10 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using BlueChat.Application.Features.Meetings;
 using BlueChat.Domain;
+using BlueChat.Infrastructure.Meetings;
 using BlueChat.TestSupport;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BlueChat.IntegrationTests;
 
@@ -78,6 +80,74 @@ public sealed class MeetingsTests(StackFixture stack)
             MeetingRules.PasscodeMatches(passcode, row.PasscodeHash).Should().BeTrue();
             MeetingRules.PasscodeMatches("wrong1", row.PasscodeHash).Should().BeFalse();
             (await db.Conversations.IgnoreQueryFilters().SingleAsync(c => c.Id == chat)).Type.Should().Be(ConversationType.Meeting);
+        }
+    }
+
+    private async Task<List<string>> CalendarsTo(string address, int count)
+    {
+        using var http = new HttpClient { BaseAddress = stack.MailApi };
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        while (true)
+        {
+            await stack.Api.Services.GetRequiredService<MeetingMails>().RunAsync(CancellationToken.None);
+            var search = await http.GetFromJsonAsync<JsonElement>($"/api/v1/search?query={Uri.EscapeDataString("to:" + address)}");
+            var ids = search.GetProperty("messages").EnumerateArray().Select(m => m.GetProperty("ID").GetString()!).ToList();
+            if (ids.Count >= count || DateTime.UtcNow > deadline)
+            {
+                var raws = new List<string>();
+                foreach (var id in ids)
+                {
+                    raws.Add(await http.GetStringAsync($"/api/v1/message/{id}/raw"));
+                }
+
+                return raws;
+            }
+
+            await Task.Delay(200);
+        }
+    }
+
+    /// <summary>The text/calendar part of a raw message, decoded.</summary>
+    private static string Calendar(string raw)
+    {
+        var at = raw.IndexOf("Content-Type: text/calendar", StringComparison.Ordinal);
+        at.Should().BeGreaterThan(0, "an iMIP mail carries a text/calendar part");
+        var body = raw[(raw.IndexOf("\r\n\r\n", at, StringComparison.Ordinal) + 4)..];
+        body = body[..body.IndexOf("--", StringComparison.Ordinal)];
+        return System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(body.Replace("\r\n", "", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task Invitees_get_icalendar_requests_and_cancellations_by_mail_with_the_passcode_only_once()
+    {
+        var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var guest = $"guest-{Guid.NewGuid():N}@example.com";
+        var start = DateTimeOffset.UtcNow.AddDays(3);
+        var created = await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", Body("Design review", start, [new { email = guest, required = true }])));
+        var id = created.GetProperty("meeting").GetProperty("id").GetGuid();
+        var passcode = created.GetProperty("passcode").GetString()!;
+        var code = created.GetProperty("meeting").GetProperty("joinCode").GetString()!;
+
+        var first = Calendar((await CalendarsTo(guest, 1)).Single());
+        first.Should().Contain("METHOD:REQUEST").And.Contain("SEQUENCE:0").And.Contain($"mailto:{guest}").And.Contain("SUMMARY:Design review");
+        first.Replace("\r\n ", "", StringComparison.Ordinal).Should().Contain(passcode).And.Contain(code[..3]);
+
+        await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}", Body("Design review", start.AddHours(1), [new { email = guest, required = true }])));
+        var raws = await CalendarsTo(guest, 2);
+        var update = raws.Select(Calendar).Single(c => c.Contains("SEQUENCE:1", StringComparison.Ordinal));
+        update.Should().Contain("METHOD:REQUEST");
+        update.Replace("\r\n ", "", StringComparison.Ordinal).Should().NotContain(passcode, "the passcode went out once and left the database");
+
+        await StackFixture.DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{id}/cancel", null));
+        var cancel = (await CalendarsTo(guest, 3)).Select(Calendar).Single(c => c.Contains("METHOD:CANCEL", StringComparison.Ordinal));
+        cancel.Should().Contain("SEQUENCE:2").And.Contain("STATUS:CANCELLED");
+
+        var (scope, db) = stack.Db();
+        await using (scope)
+        {
+            (await db.MeetingMails.IgnoreQueryFilters().Where(m => m.MeetingId == id).ToListAsync())
+                .Should().HaveCount(3).And.OnlyContain(m => m.SentAt != null && m.Passcode == null);
         }
     }
 

@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Identity;
+using BlueChat.Infrastructure.Meetings;
 using BlueChat.Infrastructure.Persistence;
 using FluentValidation;
 using MediatR;
@@ -257,16 +258,15 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
                 IcsUid = $"{Guid.CreateVersion7():N}@bluechat",
             };
             db.Meetings.Add(meeting);
-            foreach (var invitee in request.Invitees)
+            var invitees = request.Invitees.Select(invitee => new MeetingInvitee
             {
-                db.MeetingInvitees.Add(new MeetingInvitee
-                {
-                    MeetingId = meeting.Id,
-                    UserId = invitee.UserId,
-                    Email = invitee.Email?.Trim().ToLowerInvariant(),
-                    Required = invitee.Required,
-                });
-            }
+                MeetingId = meeting.Id,
+                UserId = invitee.UserId,
+                Email = invitee.Email?.Trim().ToLowerInvariant(),
+                Required = invitee.Required,
+            }).ToList();
+            db.MeetingInvitees.AddRange(invitees);
+            await MeetingMails.EnqueueAsync(db, meeting, "REQUEST", invitees, passcode, now, ct);
 
             try
             {
@@ -306,10 +306,13 @@ public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess acc
         string Key(Guid? userId, string? email) => userId?.ToString() ?? email!.Trim().ToLowerInvariant();
         var wanted = request.Invitees.ToDictionary(i => Key(i.UserId, i.Email));
         var now = clock.GetUtcNow();
-        foreach (var gone in current.Where(i => !wanted.ContainsKey(Key(i.UserId, i.Email))))
+        var dropped = current.Where(i => !wanted.ContainsKey(Key(i.UserId, i.Email))).ToList();
+        foreach (var gone in dropped)
         {
             gone.DeletedAt = now; // rows are never hard-deleted (audit)
         }
+
+        var invited = new List<MeetingInvitee>();
 
         var chatMembers = await db.ConversationMembers.Where(m => m.ConversationId == meeting.ConversationId).Select(m => m.UserId).ToListAsync(ct);
         foreach (var (key, input) in wanted)
@@ -318,13 +321,16 @@ public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess acc
             if (existing is not null)
             {
                 existing.Required = input.Required;
+                invited.Add(existing);
                 continue;
             }
 
-            db.MeetingInvitees.Add(new MeetingInvitee
+            var added = new MeetingInvitee
             {
                 MeetingId = meeting.Id, UserId = input.UserId, Email = input.Email?.Trim().ToLowerInvariant(), Required = input.Required,
-            });
+            };
+            db.MeetingInvitees.Add(added);
+            invited.Add(added);
             if (input.UserId is { } userId && !chatMembers.Contains(userId))
             {
                 db.ConversationMembers.Add(new ConversationMember
@@ -336,6 +342,9 @@ public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess acc
 
         var chat = await db.Conversations.FirstAsync(c => c.Id == meeting.ConversationId, ct);
         chat.Title = meeting.Title;
+        // The changed meeting to everyone invited now; a cancellation to those no longer invited.
+        await MeetingMails.EnqueueAsync(db, meeting, "REQUEST", invited, null, now, ct);
+        await MeetingMails.EnqueueAsync(db, meeting, "CANCEL", dropped, null, now, ct);
         await db.SaveChangesAsync(ct);
         return await access.DtoAsync(meeting, ct);
     }
@@ -377,6 +386,8 @@ public sealed class CancelMeetingHandler(BlueChatDbContext db, MeetingAccess acc
         {
             meeting.CancelledAt = clock.GetUtcNow();
             meeting.IcsSequence++; // iTIP CANCEL carries a higher SEQUENCE than the last REQUEST
+            var invitees = await db.MeetingInvitees.Where(i => i.MeetingId == meeting.Id).ToListAsync(ct);
+            await MeetingMails.EnqueueAsync(db, meeting, "CANCEL", invitees, null, meeting.CancelledAt.Value, ct);
             await db.SaveChangesAsync(ct);
         }
 

@@ -71,6 +71,7 @@ public static class InfrastructureServices
         services.AddSingleton<Presence.PresenceStore>();
         services.AddScoped<Push.PushOutbox>();
         services.AddSingleton<Activity.MissedDigest>();
+        services.AddSingleton<Meetings.MeetingMails>();
         services.AddHttpClient<Push.PushSender>(client => client.Timeout = TimeSpan.FromSeconds(10));
         services.AddScoped<UrgentReminders>();
         services.AddSingleton<Calls.CallTicketKeys>();

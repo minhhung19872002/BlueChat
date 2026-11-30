@@ -869,6 +869,34 @@ public sealed class MeetingInvitee : Entity
     public MeetingResponse Response { get; set; } = MeetingResponse.None;
 }
 
+/// <summary>
+/// meeting.invitation_mails: an iCalendar invitation (iTIP REQUEST) or cancellation (CANCEL) waiting to go to one address,
+/// sent with retries (outbox). The passcode rides only on a meeting's first request and is cleared once sent (docs/00 D36).
+/// </summary>
+public sealed class MeetingMail : Entity
+{
+    public Guid MeetingId { get; set; }
+
+    public required string Email { get; set; }
+
+    public string? Name { get; set; }
+
+    /// <summary>"REQUEST" or "CANCEL".</summary>
+    public required string Method { get; set; }
+
+    public int Sequence { get; set; }
+
+    public string? Passcode { get; set; }
+
+    public int Attempts { get; set; }
+
+    public DateTimeOffset NextAttemptAt { get; set; }
+
+    public DateTimeOffset? SentAt { get; set; }
+
+    public string? LastError { get; set; }
+}
+
 /// <summary>chat.call_participants: one row per person invited to a call (the caller included, as joined).</summary>
 public sealed class CallParticipant : Entity
 {

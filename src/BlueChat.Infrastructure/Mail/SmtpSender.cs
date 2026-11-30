@@ -34,8 +34,11 @@ public sealed record SmtpOptions
     public string FromName { get; init; } = "BlueChat";
 }
 
-/// <summary>One message: plain text and HTML alternatives, UTF-8.</summary>
-public sealed record MailMessage(string To, string Subject, string Text, string Html);
+/// <summary>
+/// One message: plain text and HTML alternatives, UTF-8; an iCalendar invitation adds a third alternative,
+/// text/calendar with its iTIP method (iMIP, RFC 6047 §2.4), which calendar apps show with Accept/Decline.
+/// </summary>
+public sealed record MailMessage(string To, string Subject, string Text, string Html, string? Calendar = null, string? CalendarMethod = null);
 
 public sealed class SmtpException(string message) : Exception(message);
 
@@ -140,10 +143,16 @@ public sealed class SmtpSender(SmtpOptions options, TimeProvider clock)
         text.Append("MIME-Version: 1.0\r\n");
         text.Append("Auto-Submitted: auto-generated\r\n");
         text.Append("Content-Type: multipart/alternative; boundary=\"").Append(boundary).Append("\"\r\n\r\n");
-        foreach (var (type, body) in new[] { ("text/plain", message.Text), ("text/html", message.Html) })
+        var parts = new List<(string Type, string Body)> { ("text/plain; charset=utf-8", message.Text), ("text/html; charset=utf-8", message.Html) };
+        if (message.Calendar is { } calendar && message.CalendarMethod is { } method && method.All(char.IsAsciiLetterUpper))
+        {
+            parts.Add(($"text/calendar; charset=utf-8; method={method}", calendar));
+        }
+
+        foreach (var (type, body) in parts)
         {
             text.Append("--").Append(boundary).Append("\r\n");
-            text.Append("Content-Type: ").Append(type).Append("; charset=utf-8\r\n");
+            text.Append("Content-Type: ").Append(type).Append("\r\n");
             text.Append("Content-Transfer-Encoding: base64\r\n\r\n");
             var encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes(body));
             for (var i = 0; i < encoded.Length; i += 76)

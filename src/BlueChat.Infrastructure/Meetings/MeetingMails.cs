@@ -1,0 +1,174 @@
+using System.Globalization;
+using System.Net;
+using System.Text;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Configuration;
+using BlueChat.Infrastructure.Localization;
+using BlueChat.Infrastructure.Mail;
+using BlueChat.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace BlueChat.Infrastructure.Meetings;
+
+/// <summary>
+/// Invitations by e-mail (spec §9.2, iMIP RFC 6047): every invitee with an address gets the meeting as an iCalendar
+/// REQUEST when it is created or changed and a CANCEL when it is cancelled, with the meeting's current SEQUENCE. Mails go
+/// through an outbox and are retried (1, 2, 4… minutes, eight tries); nothing is sent without SMTP configured.
+/// </summary>
+public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings settings, TimeProvider clock, ILogger<MeetingMails> log)
+{
+    public const int MaxAttempts = 8;
+    public const int BatchSize = 50;
+
+    /// <summary>
+    /// Queues one mail per invitee in <paramref name="to"/> that has an address (call before SaveChanges, in the same unit
+    /// of work): REQUEST to those invited now, CANCEL to those dropped or to everyone when the meeting is cancelled.
+    /// <paramref name="passcode"/> only with a new meeting's first request.
+    /// </summary>
+    public static async Task EnqueueAsync(BlueChatDbContext db, Meeting meeting, string method, IReadOnlyList<MeetingInvitee> to,
+        string? passcode, DateTimeOffset now, CancellationToken ct)
+    {
+        var userIds = to.Where(i => i.UserId is not null).Select(i => i.UserId!.Value).ToList();
+        var users = await db.Users.Where(u => userIds.Contains(u.Id) && u.Email != null).ToDictionaryAsync(u => u.Id, u => (u.Email!, u.DisplayName), ct);
+        foreach (var invitee in to)
+        {
+            var (email, name) = invitee.UserId is { } id ? users.GetValueOrDefault(id) : (invitee.Email, null);
+            if (string.IsNullOrWhiteSpace(email))
+            {
+                continue;
+            }
+
+            db.MeetingMails.Add(new MeetingMail
+            {
+                MeetingId = meeting.Id, Email = email, Name = name, Method = method, Sequence = meeting.IcsSequence, Passcode = passcode,
+                NextAttemptAt = now,
+            });
+        }
+    }
+
+    /// <summary>Sends what is due; returns how many went out.</summary>
+    public async Task<int> RunAsync(CancellationToken ct)
+    {
+        if (settings.Smtp is null)
+        {
+            return 0;
+        }
+
+        var now = clock.GetUtcNow();
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<BlueChatDbContext>();
+        var due = await db.MeetingMails.IgnoreQueryFilters()
+            .Where(m => m.SentAt == null && m.DeletedAt == null && m.Attempts < MaxAttempts && m.NextAttemptAt <= now)
+            .OrderBy(m => m.NextAttemptAt).Take(BatchSize).ToListAsync(ct);
+        var sent = 0;
+        foreach (var mail in due)
+        {
+            try
+            {
+                await SendAsync(db, mail, now, ct);
+                mail.SentAt = now;
+                mail.Passcode = null; // the passcode leaves the database once it is in the invitee's mail
+                sent++;
+            }
+            catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                mail.Attempts++;
+                mail.NextAttemptAt = now + TimeSpan.FromMinutes(1 << Math.Min(mail.Attempts - 1, 6));
+                mail.LastError = error.Message.Length > 500 ? error.Message[..500] : error.Message;
+                log.LogWarning(error, "Meeting invitation to {Domain} failed (attempt {Attempts})", mail.Email[(mail.Email.IndexOf('@') + 1)..], mail.Attempts);
+            }
+
+            await db.SaveChangesAsync(ct);
+        }
+
+        return sent;
+    }
+
+    private async Task SendAsync(BlueChatDbContext db, MeetingMail mail, DateTimeOffset now, CancellationToken ct)
+    {
+        var meeting = await db.Meetings.IgnoreQueryFilters().FirstAsync(m => m.Id == mail.MeetingId, ct);
+        var invitees = await db.MeetingInvitees.IgnoreQueryFilters()
+            .Where(i => i.MeetingId == meeting.Id && i.DeletedAt == null).ToListAsync(ct);
+        var people = invitees.Select(i => i.UserId).Append(meeting.OrganizerId).OfType<Guid>().ToList();
+        var users = await db.Users.IgnoreQueryFilters().Where(u => people.Contains(u.Id)).ToDictionaryAsync(u => u.Id, ct);
+        var organizer = users.GetValueOrDefault(meeting.OrganizerId);
+        var language = await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == meeting.TenantId).Select(t => t.DefaultLocale).FirstOrDefaultAsync(ct);
+        var culture = CultureInfo.GetCultureInfo(language ?? "en");
+        string L(string key, params object[] args) => string.Format(culture, JsonStringLocalizerFactory.Get(key, culture), args);
+
+        var joinUrl = $"{settings.WebUrl}/meet/{meeting.JoinCode}";
+        var attendees = invitees.Select(i => i.UserId is { } id && users.TryGetValue(id, out var u)
+                ? (u.Email is { } e ? new ICalendarAttendee(e, u.DisplayName, i.Required, PartStat(i.Response)) : null)
+                : i.Email is { } email ? new ICalendarAttendee(email, null, i.Required, PartStat(i.Response)) : null)
+            .OfType<ICalendarAttendee>().ToList();
+        var code = string.Join(' ', Enumerable.Range(0, 4).Select(k => meeting.JoinCode.Substring(k * 3, 3)));
+        var description = new StringBuilder()
+            .AppendLine(L("meetingMail.join", joinUrl))
+            .AppendLine(L("meetingMail.code", code));
+        if (mail.Passcode is { } passcode)
+        {
+            description.AppendLine(L("meetingMail.passcode", passcode));
+        }
+
+        var e = new ICalendarEvent(meeting.IcsUid, mail.Sequence, meeting.StartAt, meeting.EndAt, meeting.TimeZone, meeting.Recurrence,
+            meeting.Title, description.ToString().TrimEnd(), joinUrl, organizer?.Email ?? settings.Smtp!.From, organizer?.DisplayName, attendees);
+        var cancel = mail.Method == "CANCEL";
+        var calendar = cancel ? ICalendar.Cancel(e, now) : ICalendar.Request(e, now);
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(meeting.TimeZone);
+        var when = TimeZoneInfo.ConvertTime(meeting.StartAt, zone).ToString("f", culture) + " (" + meeting.TimeZone + ")";
+        var subject = L(cancel ? "meetingMail.cancelSubject" : mail.Sequence == 0 ? "meetingMail.subject" : "meetingMail.updateSubject", meeting.Title);
+        var text = new StringBuilder().AppendLine(subject).AppendLine(when).AppendLine();
+        if (!cancel)
+        {
+            text.Append(description);
+        }
+
+        var html = new StringBuilder("<p><strong>").Append(WebUtility.HtmlEncode(subject)).Append("</strong><br>").Append(WebUtility.HtmlEncode(when)).Append("</p>");
+        if (!cancel)
+        {
+            html.Append("<p><a href=\"").Append(WebUtility.HtmlEncode(joinUrl)).Append("\">").Append(WebUtility.HtmlEncode(L("meetingMail.joinButton"))).Append("</a></p>")
+                .Append("<p>").Append(WebUtility.HtmlEncode(L("meetingMail.code", code)));
+            if (mail.Passcode is { } p)
+            {
+                html.Append("<br>").Append(WebUtility.HtmlEncode(L("meetingMail.passcode", p)));
+            }
+
+            html.Append("</p>");
+        }
+
+        await new SmtpSender(settings.Smtp!, clock).SendAsync(new MailMessage(mail.Email, subject, text.ToString(), html.ToString(), calendar, mail.Method), ct);
+    }
+
+    private static string PartStat(MeetingResponse response) => response switch
+    {
+        MeetingResponse.Accepted => "ACCEPTED",
+        MeetingResponse.Tentative => "TENTATIVE",
+        MeetingResponse.Declined => "DECLINED",
+        _ => "NEEDS-ACTION",
+    };
+}
+
+public sealed class MeetingMailWorker(MeetingMails mails, TimeProvider clock, ILogger<MeetingMailWorker> log) : BackgroundService
+{
+    public static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(15);
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(PollInterval, clock);
+        do
+        {
+            try
+            {
+                await mails.RunAsync(stoppingToken);
+            }
+            catch (Exception error) when (error is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+            {
+                log.LogError(error, "Meeting invitation pass failed");
+            }
+        }
+        while (await timer.WaitForNextTickAsync(stoppingToken));
+    }
+}

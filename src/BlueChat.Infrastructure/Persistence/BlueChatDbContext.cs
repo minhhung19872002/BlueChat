@@ -103,6 +103,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<MeetingInvitee> MeetingInvitees => Set<MeetingInvitee>();
 
+    public DbSet<MeetingMail> MeetingMails => Set<MeetingMail>();
+
     public DbSet<PollVote> PollVotes => Set<PollVote>();
 
     public DbSet<TeamTagMember> TeamTagMembers => Set<TeamTagMember>();
@@ -324,6 +326,20 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.HasIndex(x => x.JoinCode).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.StartAt });
             e.HasIndex(x => new { x.TenantId, x.ConversationId });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<MeetingMail>(e =>
+        {
+            e.ToTable("invitation_mails", "meeting");
+            e.Property(x => x.Email).HasMaxLength(320);
+            e.Property(x => x.Name).HasMaxLength(256);
+            e.Property(x => x.Method).HasMaxLength(10);
+            e.Property(x => x.Passcode).HasMaxLength(16);
+            e.Property(x => x.LastError).HasMaxLength(500);
+            // The sender looks across tenants for what is due.
+            e.HasIndex(x => x.NextAttemptAt).HasFilter("sent_at IS NULL AND deleted_at IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.MeetingId });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

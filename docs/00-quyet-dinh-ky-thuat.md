@@ -1127,3 +1127,17 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   không can thiệp (0 lần quá tải, 0 lần cắt, ô giữ lớp 0 — lớp duy nhất ở 320 px) nên đóng băng là do máy, như lần đối chứng mã cũ.
 - BUG-065 (sửa cùng lúc): đổi đơn vị đồng hồ tràn `long` trên Linux sau 2,56 giờ (phản hồi transport-cc chiều lên sai).
 - Chưa làm: giới hạn băng thông theo từng người trong cuộc gọi nhóm (mỗi trình duyệt một container).
+
+## D36. Cuộc họp: lưu trữ, mã tham gia, mật mã và lời mời email (Phase 7, 2026-11-30)
+
+- Bảng `meeting.meetings`, `meeting.invitees`, `meeting.invitation_mails` theo §5; giờ lưu UTC (`timestamptz`), múi giờ IANA
+  lưu riêng để lặp lại giữ đúng giờ địa phương qua DST. RRULE: tập con RFC 5545 mà Teams cho chọn (FREQ, INTERVAL, COUNT/UNTIL,
+  BYDAY có thứ tự, BYMONTHDAY, BYSETPOS); chưa trải thành các lần họp (lát sau, `meeting.occurrences`).
+- Mã tham gia 12 chữ số (chữ số đầu khác 0), duy nhất toàn hệ thống (index unique, sinh lại khi trùng). Mật mã 6 ký tự không
+  có ký tự dễ nhầm, **chỉ lưu băm PBKDF2-SHA256** (100 000 vòng, muối 16 byte) như §5 (`passcode_hash`).
+- Hệ quả của việc chỉ giữ băm: mật mã chỉ có lúc tạo — trả cho người tổ chức một lần và đi trong thư mời **đầu tiên**. Thư đó
+  nằm trong hàng đợi (`invitation_mails.passcode`) cho tới khi gửi xong rồi bị xoá ngay; thư cập nhật/huỷ không mang mật mã
+  (người dự dùng liên kết tham gia). Lựa chọn khác (mã hoá thay vì băm) trái §5 nên không dùng.
+- Lời mời: iCalendar REQUEST/CANCEL (RFC 5545, iTIP 5546) trong thư iMIP (RFC 6047, phần `text/calendar; method=…` của
+  multipart/alternative), SEQUENCE tăng mỗi lần sửa/huỷ; ai bị bỏ khỏi danh sách nhận CANCEL. Hàng đợi gửi lại 1, 2, 4… phút,
+  tối đa 8 lần; không có SMTP thì không gửi. VTIMEZONE dựng từ quy tắc của .NET (DTSTART 1970 khớp quy tắc) cho Outlook.
