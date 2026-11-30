@@ -158,7 +158,7 @@ public sealed class GetMyConversationsHandler(BlueChatDbContext db, ICurrentUser
 {
     public async Task<IReadOnlyList<ConversationDto>> Handle(GetMyConversations request, CancellationToken ct)
     {
-        return await (
+        var list = await (
             from member in db.ConversationMembers
             join conversation in db.Conversations on member.ConversationId equals conversation.Id
             where member.UserId == currentUser.UserId && (request.IncludeHidden || !member.Hidden)
@@ -176,6 +176,29 @@ public sealed class GetMyConversationsHandler(BlueChatDbContext db, ICurrentUser
                 conversation.DirectUserTwoId, member.LastReadSequence, unread, conversation.LastMessageAt, member.LeftAt != null,
                 member.PinnedOrder, member.Hidden, member.MutedUntil, member.MarkedUnread, conversation.AvatarKey))
             .ToListAsync(ct);
+        return await ConversationNames.FillAsync(db, currentUser.UserId, list, ct);
+    }
+}
+
+/// <summary>A one-on-one chat has no title of its own: it is named after the other person (groups need a title).</summary>
+public static class ConversationNames
+{
+    public static async Task<List<ConversationDto>> FillAsync(BlueChatDbContext db, Guid me, List<ConversationDto> list, CancellationToken ct)
+    {
+        var untitled = list.Where(c => c.Title is null && c.Type == ConversationType.OneOnOne).Select(c => c.Id).ToList();
+        if (untitled.Count == 0)
+        {
+            return list;
+        }
+
+        var people = await (
+            from member in db.ConversationMembers.AsNoTracking()
+            join user in db.Users.AsNoTracking() on member.UserId equals user.Id
+            where untitled.Contains(member.ConversationId) && member.UserId != me && member.LeftAt == null
+            select new { member.ConversationId, user.DisplayName })
+            .ToListAsync(ct);
+        var names = people.GroupBy(p => p.ConversationId).ToDictionary(g => g.Key, g => g.First().DisplayName);
+        return list.Select(c => c.Title is null && names.TryGetValue(c.Id, out var name) ? c with { Title = name } : c).ToList();
     }
 }
 

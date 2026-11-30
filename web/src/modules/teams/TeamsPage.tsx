@@ -9,7 +9,7 @@ import { useSession } from "../../store/session";
 import { ChannelPosts } from "./ChannelPosts";
 import { PollDialog } from "../chat/PollDialog";
 import { pollsApi } from "../../api/polls";
-import { takeLinkParams } from "../deepLink";
+import { useLinkParams } from "../deepLink";
 import { ChannelView } from "./ChannelView";
 import { ChannelNotePanel } from "./ChannelNotePanel";
 import { FilesPanel } from "../chat/FilesPanel";
@@ -48,8 +48,9 @@ export default function TeamsPage() {
   const currentUserId = useSession((state) => state.me?.userId) ?? null;
   const [selected, setSelected] = useState<ChannelSelection | null>(null);
   // A link (from the activity feed): ?team=<id>&channel=<id>&post=<id>, or a team alone (its first channel).
+  const linkParams = useLinkParams();
   const [link, setLink] = useState(() => {
-    const params = takeLinkParams();
+    const params = linkParams;
     return params?.get("team") ? { team: params.get("team")!, channel: params.get("channel"), post: params.get("post") } : null;
   });
   const [openPost, setOpenPost] = useState<string | null>(null);

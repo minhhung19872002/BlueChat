@@ -6,6 +6,7 @@ import type { Plugin } from "vite";
 // its own origin (config.json leaves apiUrl/gatewayUrl empty in that case).
 const api = process.env.BC_DEV_API ?? "http://127.0.0.1:5180";
 const gateway = process.env.BC_DEV_GATEWAY ?? "http://127.0.0.1:5181";
+const media = process.env.BC_DEV_MEDIA ?? "http://127.0.0.1:5182";
 // BC_DEV_BLUEID_AUTHORITY (e.g. https://id.blue.test:54443, BlueID docs/12) is served as blueIdAuthority of /config.json,
 // so the dev server signs in through a BlueID without editing public/config.json.
 const devConfig = (): Plugin => ({
@@ -34,6 +35,8 @@ export default defineConfig({
       "/signin-oidc": { target: api },
       "/signout-callback-oidc": { target: api },
       "/hubs": { target: gateway, changeOrigin: true, ws: true },
+      // Call signalling of a media node run on the host (BC_MEDIA_SIGNAL_URL=ws://localhost:5173/media/ws).
+      "/media": { target: media, ws: true },
     },
   },
   build: { sourcemap: true, target: "es2022" },

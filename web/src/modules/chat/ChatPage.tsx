@@ -9,7 +9,7 @@ import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { ChatWorkspace, type ChatTab, type ChatMessageView, type ConversationSummary, type ListAction, type SectionAction } from "./ChatWorkspace";
 import { useMessageThread } from "./useMessageThread";
-import { takeLinkParams } from "../deepLink";
+import { useLinkParams } from "../deepLink";
 import { uploadFile } from "../../api/tus";
 import { MembersPanel, NewChatPanel } from "./ChatPeople";
 import { FilesPanel } from "./FilesPanel";
@@ -32,8 +32,8 @@ export default function ChatPage() {
   const queryClient = useQueryClient();
   const currentUserId = useSession((state) => state.me?.userId);
   // A link (from the activity feed) opens a chat at a message: ?c=<chat>&s=<sequence>&m=<message>.
+  const params = useLinkParams();
   const [link] = useState(() => {
-    const params = takeLinkParams();
     const chat = params?.get("c");
     return chat ? { chat, sequence: params?.get("s") ? Number(params.get("s")) : null, message: params?.get("m") ?? null } : null;
   });

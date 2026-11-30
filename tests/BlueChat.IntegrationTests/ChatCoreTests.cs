@@ -84,6 +84,26 @@ public sealed class ChatCoreTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_one_on_one_chat_is_named_after_the_other_person()
+    {
+        var tenant = NewTenant();
+        var me = TestUser.New(tenant, "Minh");
+        var ana = TestUser.New(tenant, "Ana");
+        await ProvisionAsync(me);
+        var anaId = await ProvisionAsync(ana);
+        using var client = stack.Client(stack.BlueId.Token(me));
+        var direct = (await StackFixture.DataAsync(await client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = anaId }))).GetProperty("id").GetGuid();
+
+        var list = (await StackFixture.DataAsync(await client.GetAsync("/api/v1/chats"))).EnumerateArray()
+            .ToDictionary(c => c.GetProperty("id").GetGuid(), c => c.GetProperty("title").GetString());
+        list[direct].Should().Be("Ana", "a one-on-one chat shows the other person");
+
+        using var anaClient = stack.Client(stack.BlueId.Token(ana));
+        (await StackFixture.DataAsync(await anaClient.GetAsync("/api/v1/chats"))).EnumerateArray()
+            .Single(c => c.GetProperty("id").GetGuid() == direct).GetProperty("title").GetString().Should().Be("Minh");
+    }
+
+    [Fact]
     public async Task A_named_group_chat_contains_only_the_requested_active_tenant_members()
     {
         var tenant = NewTenant();
