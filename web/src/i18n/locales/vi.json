@@ -848,7 +848,11 @@
     "dismiss": "Đóng",
     "screenOf": "Màn hình của {name}",
     "shareScreen": "Chia sẻ màn hình",
-    "stopSharing": "Dừng chia sẻ"
+    "stopSharing": "Dừng chia sẻ",
+    "addPeople": "Thêm người",
+    "searchPeople": "Tìm người",
+    "add": "Thêm",
+    "ringing": "Đang đổ chuông…"
   },
   "calls": {
     "history": "Lịch sử cuộc gọi",

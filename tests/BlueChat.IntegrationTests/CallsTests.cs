@@ -117,6 +117,33 @@ public sealed class CallsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Someone_outside_the_chat_is_added_to_the_call_rings_and_may_join()
+    {
+        var (alice, bob, chat) = await DirectChatAsync();
+        await NodeUpAsync("node-e");
+        var carol = await PersonAsync(alice.User.Tenant, "Carol");
+        var dan = await PersonAsync(alice.User.Tenant, "Dan");
+        var callId = (await DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+
+        (await dan.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/participants", new { userId = dan.Id })).StatusCode
+            .Should().Be(HttpStatusCode.NotFound, "only people in the call may add someone");
+        var call = await DataAsync(await bob.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/participants", new { userId = carol.Id }));
+        call.GetProperty("participants").EnumerateArray().Single(p => p.GetProperty("userId").GetGuid() == carol.Id)
+            .GetProperty("response").GetInt32().Should().Be((int)CallResponse.Pending);
+
+        var ticket = await DataAsync(await carol.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        ticket.GetProperty("ticket").GetString().Should().NotBeNullOrEmpty("Carol joins although she is not in the chat");
+        (await dan.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        var (scope, db) = stack.Db();
+        await using (scope)
+        {
+            (await db.PushMessages.IgnoreQueryFilters().CountAsync(m => m.UserId == carol.Id && m.Kind == PushKind.Call)).Should().Be(1);
+        }
+    }
+
+    [Fact]
     public async Task Pressing_call_at_the_same_time_gives_one_call_and_no_node_means_media_unavailable()
     {
         var (alice, bob, chat) = await DirectChatAsync();

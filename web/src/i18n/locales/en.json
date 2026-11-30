@@ -848,7 +848,11 @@
     "dismiss": "Close",
     "screenOf": "{name}'s screen",
     "shareScreen": "Share screen",
-    "stopSharing": "Stop sharing"
+    "stopSharing": "Stop sharing",
+    "addPeople": "Add people",
+    "searchPeople": "Search people",
+    "add": "Add",
+    "ringing": "Ringing…"
   },
   "calls": {
     "history": "Call history",

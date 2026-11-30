@@ -55,7 +55,9 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
     public async Task<Call> RequireAsync(Guid callId, CancellationToken ct)
     {
         var call = await db.Calls.FirstOrDefaultAsync(c => c.Id == callId, ct) ?? throw AppException.NotFound("call_not_found");
-        if (!await IsMemberAsync(call.ConversationId, currentUser.UserId, ct))
+        // The chat's members, and people added to this call who are not in the chat (T-134).
+        if (!await IsMemberAsync(call.ConversationId, currentUser.UserId, ct)
+            && !await db.CallParticipants.AnyAsync(p => p.CallId == call.Id && p.UserId == currentUser.UserId, ct))
         {
             throw AppException.NotFound("call_not_found");
         }
@@ -78,7 +80,9 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
     {
         var dto = await DtoAsync(call, ct);
         var members = await db.ConversationMembers.AsNoTracking().Where(m => m.ConversationId == call.ConversationId && m.LeftAt == null)
-            .Select(m => m.UserId).ToListAsync(ct);
+            .Select(m => m.UserId)
+            .Union(db.CallParticipants.AsNoTracking().Where(p => p.CallId == call.Id).Select(p => p.UserId))
+            .ToListAsync(ct);
         var caller = await db.Users.AsNoTracking().Where(u => u.Id == call.StartedBy).Select(u => u.DisplayName).FirstOrDefaultAsync(ct);
         var payload = JsonSerializer.SerializeToElement(new { call = dto, callerName = caller }, ValkeyUserEventPublisher.Json);
         await events.PublishManyAsync(members.Select(userId => new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, userId, type, payload,
@@ -257,5 +261,65 @@ public sealed class GetCallHistoryHandler(BlueChatDbContext db, ICurrentUser cur
             x.Call.State, x.Call.CreatedAt,
             x.Call.AnsweredAt is { } answered && x.Call.EndedAt is { } ended ? (int)(ended - answered).TotalSeconds : null,
             others.GetValueOrDefault(x.Call.Id, []))).ToList();
+    }
+}
+
+/// <summary>Adds someone to a call that is going on (T-134): they ring like the others and may join, even from outside the chat.</summary>
+public sealed record InviteToCall(Guid CallId, Guid UserId) : IRequest<CallDto>;
+
+public sealed class InviteToCallValidator : AbstractValidator<InviteToCall>
+{
+    public InviteToCallValidator()
+    {
+        RuleFor(r => r.CallId).NotEmpty();
+        RuleFor(r => r.UserId).NotEmpty();
+    }
+}
+
+public sealed class InviteToCallHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, BlueChat.Infrastructure.Push.PushOutbox push)
+    : IRequestHandler<InviteToCall, CallDto>
+{
+    public async Task<CallDto> Handle(InviteToCall request, CancellationToken ct)
+    {
+        var call = await access.RequireAsync(request.CallId, ct);
+        if (call.State == CallState.Ended)
+        {
+            throw AppException.Conflict("call_ended");
+        }
+
+        // Someone in this organisation with an active account (the tenant filter keeps it to this tenant).
+        if (!await db.Users.AnyAsync(u => u.Id == request.UserId && u.Status == UserStatus.Active, ct))
+        {
+            throw AppException.NotFound("user_not_found");
+        }
+
+        var row = await db.CallParticipants.FirstOrDefaultAsync(p => p.CallId == call.Id && p.UserId == request.UserId, ct);
+        if (row is { Response: CallResponse.Joined })
+        {
+            return await access.DtoAsync(call, ct);
+        }
+
+        if (row is null)
+        {
+            db.CallParticipants.Add(new CallParticipant { CallId = call.Id, UserId = request.UserId });
+        }
+        else
+        {
+            row.Response = CallResponse.Pending; // rung again after declining or missing it
+        }
+
+        push.Enqueue(currentUser.TenantId, request.UserId, PushKind.Call, currentUser.UserId, null, null, call.ConversationId);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException error) when (IdentityResolver.IsUniqueViolation(error))
+        {
+            // Two people added the same person at once: one row, already ringing.
+            db.ChangeTracker.Clear();
+        }
+
+        await access.PublishAsync(call, "call.ringing", ct);
+        return await access.DtoAsync(call, ct);
     }
 }

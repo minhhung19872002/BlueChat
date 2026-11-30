@@ -1,5 +1,6 @@
-import { AudioMutedOutlined, AudioOutlined, DesktopOutlined, PhoneOutlined, VideoCameraOutlined } from "@ant-design/icons";
-import { useEffect, useRef } from "react";
+import { AudioMutedOutlined, AudioOutlined, DesktopOutlined, PhoneOutlined, UserAddOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { useEffect, useRef, useState } from "react";
+import { callsApi } from "../api/calls";
 import { useTranslation } from "react-i18next";
 import type { CallConnection, CallSnapshot } from "./callConnection";
 
@@ -19,9 +20,42 @@ function TrackAudio({ track }: { track: MediaStreamTrack }) {
   return <audio ref={ref} autoPlay />;
 }
 
-/** The call over the app (T-130, T-131): one tile per other participant, my own picture small, controls at the bottom. */
-export function CallView({ snapshot, connection, onHangUp }: { snapshot: CallSnapshot; connection: CallConnection; onHangUp: () => void }) {
+/** Adds people to the call (T-134): search the organisation, pick someone; they ring. */
+function AddPeople({ callId, inCall, onClose }: { callId: string; inCall: string[]; onClose: () => void }) {
   const { t } = useTranslation();
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState<{ userId: string; displayName: string }[]>([]);
+  const [added, setAdded] = useState<string[]>([]);
+  useEffect(() => {
+    if (query.trim().length < 2) { setFound([]); return; }
+    let live = true;
+    const timer = window.setTimeout(() => void callsApi.people(query.trim()).then((people) => { if (live) setFound(people); }).catch(() => undefined), 250);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [query]);
+  return (
+    <div className="bc-call-add" role="dialog" aria-label={t("call.addPeople")}>
+      <input autoFocus aria-label={t("call.searchPeople")} placeholder={t("call.searchPeople")} value={query} onChange={(event) => setQuery(event.target.value)} />
+      <ul>
+        {found.filter((p) => !inCall.includes(p.userId)).map((p) => (
+          <li key={p.userId}>
+            <span>{p.displayName}</span>
+            <button type="button" disabled={added.includes(p.userId)} onClick={() => void callsApi.invite(callId, p.userId).then(() => setAdded((a) => [...a, p.userId]))}>
+              {added.includes(p.userId) ? t("call.ringing") : t("call.add")}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <button type="button" onClick={onClose}>{t("call.dismiss")}</button>
+    </div>
+  );
+}
+
+/** The call over the app (T-130, T-131): one tile per other participant, my own picture small, controls at the bottom. */
+export function CallView({ snapshot, connection, callId, onHangUp }: {
+  snapshot: CallSnapshot; connection: CallConnection; callId: string; onHangUp: () => void;
+}) {
+  const { t } = useTranslation();
+  const [adding, setAdding] = useState(false);
   const local = connection.localStream;
   return (
     <section className="bc-call" aria-label={t("call.title")}>
@@ -62,8 +96,10 @@ export function CallView({ snapshot, connection, onHangUp }: { snapshot: CallSna
           onClick={() => void (snapshot.sharingScreen ? connection.stopSharing() : connection.shareScreen()).catch(() => undefined)}>
           <DesktopOutlined aria-hidden="true" />
         </button>}
+        <button type="button" aria-pressed={adding} aria-label={t("call.addPeople")} onClick={() => setAdding((open) => !open)}><UserAddOutlined aria-hidden="true" /></button>
         <button type="button" className="bc-call-hangup" aria-label={t("call.hangUp")} onClick={onHangUp}><PhoneOutlined aria-hidden="true" /></button>
       </div>
+      {adding && <AddPeople callId={callId} inCall={snapshot.participants.map((p) => p.id)} onClose={() => setAdding(false)} />}
       {snapshot.error && <p className="bc-call-error-inline" role="alert">{snapshot.error}</p>}
     </section>
   );

@@ -93,7 +93,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       {ringing && !active && <IncomingCall callerName={ringing.callerName} video={ringing.call.video}
         onAccept={(video) => void join(ringing.call, video)}
         onDecline={() => { void callsApi.decline(ringing.call.id).catch(() => undefined); setRinging(null); }} />}
-      {active && snapshot && snapshot.state !== "closed" && <CallView snapshot={snapshot} connection={active.connection} onHangUp={hangUp} />}
+      {active && snapshot && snapshot.state !== "closed" && <CallView snapshot={snapshot} connection={active.connection} callId={active.call.id} onHangUp={hangUp} />}
       {error && <div className="bc-call-error" role="alert">{error}<button type="button" onClick={() => setError(null)}>{t("call.dismiss")}</button></div>}
     </CallContext.Provider>
   );

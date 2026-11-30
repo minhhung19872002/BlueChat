@@ -59,4 +59,8 @@ export const callsApi = {
   get: (callId: string) => request<CallInfo>("GET", `/api/v1/calls/${callId}`),
   ticket: (callId: string) => request<CallTicket>("POST", `/api/v1/calls/${callId}/ticket`),
   decline: (callId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/decline`),
+  /** Adds someone to the call (T-134): they ring and may join. */
+  invite: (callId: string, userId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/participants`, { userId }),
+  /** People of the organisation, for adding to a call. */
+  people: (q: string) => request<{ userId: string; displayName: string; email: string | null }[]>("GET", `/api/v1/people?q=${encodeURIComponent(q)}`),
 };

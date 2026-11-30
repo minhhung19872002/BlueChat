@@ -31,6 +31,12 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<CallTicketDto>> Ticket(Guid callId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetCallTicket(callId), ct));
 
+    public sealed record InviteBody(Guid UserId);
+
+    [HttpPost("calls/{callId:guid}/participants")]
+    public async Task<ApiResponse<CallDto>> Invite(Guid callId, InviteBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new InviteToCall(callId, body.UserId), ct));
+
     [HttpPost("calls/{callId:guid}/decline")]
     public async Task<ApiResponse<CallDto>> Decline(Guid callId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new DeclineCall(callId), ct));
 
