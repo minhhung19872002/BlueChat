@@ -11,6 +11,7 @@ internal static class CallLabPage
         const q = new URLSearchParams(location.search);
         const call = q.get('call'), name = q.get('name') ?? 'tester', tiles = Number(q.get('tiles') ?? 2);
         const width = Number(q.get('w') ?? 640), height = Math.round(width * 9 / 16);
+        const simulcast = q.get('simulcast') === '1', layer = q.has('layer') ? Number(q.get('layer')) : null;
         const log = [];
         const state = { roster: [], slots: null, speaker: null, errors: [] };
 
@@ -21,7 +22,10 @@ internal static class CallLabPage
         pc.addTransceiver(media.getAudioTracks()[0], { direction: 'sendrecv', streams: [media] });
         pc.addTransceiver('audio', { direction: 'recvonly' });
         pc.addTransceiver('audio', { direction: 'recvonly' });
-        pc.addTransceiver(media.getVideoTracks()[0], { direction: 'sendrecv', streams: [media] });
+        // Simulcast (RFC 8853): quarter, half and full resolution, smallest first (the order the node reads layers in).
+        pc.addTransceiver(media.getVideoTracks()[0], { direction: 'sendrecv', streams: [media], sendEncodings: simulcast
+          ? [{ rid: 'q', scaleResolutionDownBy: 4, maxBitrate: 150000 }, { rid: 'h', scaleResolutionDownBy: 2, maxBitrate: 500000 }, { rid: 'f', maxBitrate: 1200000 }]
+          : undefined });
         for (let i = 1; i < tiles; i++) pc.addTransceiver('video', { direction: 'recvonly' });
         pc.ontrack = e => { const v = document.createElement(e.track.kind === 'video' ? 'video' : 'audio');
           v.autoplay = true; v.muted = true; v.srcObject = new MediaStream([e.track]); document.getElementById('tiles').appendChild(v); };
@@ -34,7 +38,8 @@ internal static class CallLabPage
           if (m.type === 'answer') await pc.setRemoteDescription({ type: 'answer', sdp: m.sdp });
           else if (m.type === 'roster') {
             state.roster = m.participants;
-            send({ type: 'watch', participants: m.participants.map(p => p.id).filter(id => id !== participant) });
+            const others = m.participants.map(p => p.id).filter(id => id !== participant);
+            send({ type: 'watch', participants: others, ...(layer === null ? {} : { layers: others.map(() => layer) }) });
           }
           else if (m.type === 'slots') state.slots = m;
           else if (m.type === 'speaker') state.speaker = m.participant;

@@ -2,7 +2,7 @@
 // must decode the other two people's video and receive their audio, never their own.
 // Start: dotnet run --project tools/CallLab   then: node call-browsers.mjs   → out/call-<browser>.json, exit 1 on failure.
 // BROWSERS=chromium,firefox (default both); MIX=1 puts one Firefox among Chromium peers; PEOPLE=9 TILES=4 W=320 for the
-// group-call acceptance (spec §14: nine people).
+// group-call acceptance (spec §14: nine people). SIMULCAST=1 sends three layers; LAYER=0|1|2 asks every tile for one.
 import { chromium, firefox } from 'playwright';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -66,7 +66,8 @@ for (const bname of names) {
     for (const [i, k] of kinds.entries()) {
       const page = await browsers[k].newPage();
       page.on('console', m => { if (m.type() === 'error') console.log(`[${k}#${i}] ${m.text()}`); });
-      await page.goto(`${base}?call=${call}&name=${k}-${i}&tiles=${TILES}&w=${WIDTH}`);
+      const extra = (process.env.SIMULCAST === '1' ? '&simulcast=1' : '') + (process.env.LAYER ? `&layer=${process.env.LAYER}` : '');
+      await page.goto(`${base}?call=${call}&name=${k}-${i}&tiles=${TILES}&w=${WIDTH}${extra}`);
       await page.waitForFunction(() => typeof window.callResult === 'function', null, { timeout: 30000 });
       pages.push(page);
     }

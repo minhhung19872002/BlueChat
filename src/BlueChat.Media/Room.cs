@@ -3,7 +3,8 @@ using BlueChat.Media.Rtp;
 namespace BlueChat.Media;
 
 /// <summary>One stream a participant sends (an RTP SSRC of their microphone, camera or screen).</summary>
-public sealed record Publication(string Participant, uint Ssrc, MediaKind Kind, bool IsScreen);
+/// <summary>One stream a participant sends. <see cref="Layer"/>: simulcast layer, 0 the smallest (−1: not simulcast).</summary>
+public sealed record Publication(string Participant, uint Ssrc, MediaKind Kind, bool IsScreen, int Layer = -1);
 
 /// <summary>A participant of a room: what they may send and the slots they receive on.</summary>
 public sealed class Participant
@@ -31,6 +32,9 @@ public sealed class Participant
 
     /// <summary>Whose video this participant wants, one per video slot, in tile order (spec §6.5 "Last-N, phân trang ô").</summary>
     public IReadOnlyList<string> Watching { get; internal set; } = [];
+
+    /// <summary>The simulcast layer wanted for each watched tile (from its size on screen), same order as <see cref="Watching"/>.</summary>
+    public IReadOnlyList<int> WatchLayers { get; internal set; } = [];
 }
 
 /// <summary>
@@ -124,14 +128,15 @@ public sealed class Room
 
                 if (other.Watching.Contains(participantId))
                 {
-                    Watch(other, other.Watching.Where(p => p != participantId).ToList());
+                    var keep = other.Watching.Select((p, i) => (p, i)).Where(x => x.p != participantId).ToList();
+                    Watch(other, keep.Select(x => x.p).ToList(), keep.Select(x => x.i < other.WatchLayers.Count ? other.WatchLayers[x.i] : MaxLayer).ToList());
                 }
             }
         }
     }
 
     /// <summary>Declares a stream; refused (false) when the participant may not send that kind.</summary>
-    public bool Publish(string participantId, uint ssrc, MediaKind kind, bool isScreen = false)
+    public bool Publish(string participantId, uint ssrc, MediaKind kind, bool isScreen = false, int layer = -1)
     {
         lock (_sync)
         {
@@ -141,10 +146,10 @@ public sealed class Room
                 return false;
             }
 
-            _bySsrc[ssrc] = new Publication(participantId, ssrc, kind, isScreen);
+            _bySsrc[ssrc] = new Publication(participantId, ssrc, kind, isScreen, layer);
             foreach (var other in _participants.Values.Where(p => p.Watching.Contains(participantId)))
             {
-                Watch(other, other.Watching);
+                Watch(other, other.Watching, other.WatchLayers);
             }
 
             return true;
@@ -232,7 +237,14 @@ public sealed class Room
     }
 
     /// <summary>The receiver's visible tiles, in order; one video slot each, created as needed (the client adds transceivers).</summary>
-    public IReadOnlyList<SlotForwarder> Subscribe(string receiverId, IReadOnlyList<string> watching)
+    /// <summary>Highest simulcast layer a tile can ask for (browsers send three: quarter, half, full resolution).</summary>
+    public const int MaxLayer = 2;
+
+    /// <summary>
+    /// The receiver's visible tiles, in order, each with the layer it wants (<paramref name="layers"/>, default the highest;
+    /// a small tile asks for a small layer, spec §6.5 "Last-N, phân trang ô").
+    /// </summary>
+    public IReadOnlyList<SlotForwarder> Subscribe(string receiverId, IReadOnlyList<string> watching, IReadOnlyList<int>? layers = null)
     {
         lock (_sync)
         {
@@ -241,7 +253,9 @@ public sealed class Room
                 return [];
             }
 
-            Watch(receiver, watching.Where(p => p != receiverId && _participants.ContainsKey(p)).Distinct(StringComparer.Ordinal).ToList());
+            var tiles = watching.Select((p, i) => (p, Layer: layers is not null && i < layers.Count ? Math.Clamp(layers[i], 0, MaxLayer) : MaxLayer))
+                .Where(t => t.p != receiverId && _participants.ContainsKey(t.p)).DistinctBy(t => t.p, StringComparer.Ordinal).ToList();
+            Watch(receiver, tiles.Select(t => t.p).ToList(), tiles.Select(t => t.Layer).ToList());
             return receiver.VideoSlots.ToList();
         }
     }
@@ -357,12 +371,18 @@ public sealed class Room
     private uint MicrophoneOf(string participantId) =>
         _bySsrc.Values.FirstOrDefault(p => p.Participant == participantId && p.Kind == MediaKind.Audio)?.Ssrc ?? 0;
 
-    private uint CameraOf(string participantId) =>
-        _bySsrc.Values.FirstOrDefault(p => p.Participant == participantId && p.Kind == MediaKind.Video && !p.IsScreen)?.Ssrc ?? 0;
+    /// <summary>The camera stream for a tile: the highest layer not above <paramref name="layer"/>, else the smallest there is.</summary>
+    private uint CameraOf(string participantId, int layer)
+    {
+        var cameras = _bySsrc.Values.Where(p => p.Participant == participantId && p.Kind == MediaKind.Video && !p.IsScreen).ToList();
+        return (cameras.Where(p => p.Layer <= layer).OrderByDescending(p => p.Layer).FirstOrDefault()
+                ?? cameras.OrderBy(p => p.Layer).FirstOrDefault())?.Ssrc ?? 0;
+    }
 
-    private void Watch(Participant receiver, IReadOnlyList<string> watching)
+    private void Watch(Participant receiver, IReadOnlyList<string> watching, IReadOnlyList<int> layers)
     {
         receiver.Watching = watching;
+        receiver.WatchLayers = layers;
         if (AutoCreateVideoSlots)
         {
             while (receiver.VideoSlots.Count < watching.Count)
@@ -373,7 +393,7 @@ public sealed class Room
 
         for (var i = 0; i < receiver.VideoSlots.Count; i++)
         {
-            receiver.VideoSlots[i].SetSource(i < watching.Count ? CameraOf(watching[i]) : 0);
+            receiver.VideoSlots[i].SetSource(i < watching.Count ? CameraOf(watching[i], i < layers.Count ? layers[i] : MaxLayer) : 0);
         }
     }
 

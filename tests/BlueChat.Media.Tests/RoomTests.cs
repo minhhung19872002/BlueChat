@@ -126,6 +126,36 @@ public sealed class RoomTests
     }
 
     [Fact]
+    public void A_tile_gets_the_simulcast_layer_its_size_asks_for_and_switches_at_a_key_frame()
+    {
+        var room = NewRoom();
+        var inbox = new Inbox();
+        room.Join("an", Everything);
+        room.Join("binh", Everything);
+        room.Publish("an", 0xA0, MediaKind.Video, layer: 0).Should().BeTrue();
+        room.Publish("an", 0xA1, MediaKind.Video, layer: 1);
+        room.Publish("an", 0xA2, MediaKind.Video, layer: 2);
+
+        var slot = room.Subscribe("binh", ["an"], [0])[0];
+        slot.PendingSource.Should().Be(0xA0u, "a small tile takes the quarter-size layer");
+        room.OnRtp("an", Packet(0xA0, 1, 1, vp8Key: true), true, true, -1, inbox.Deliver);
+        slot.Source.Should().Be(0xA0u);
+
+        // The tile grows: the full layer once it sends a key frame; until then the small one keeps playing.
+        room.Subscribe("binh", ["an"], [2]);
+        slot.PendingSource.Should().Be(0xA2u);
+        room.OnRtp("an", Packet(0xA0, 2, 2), false, true, -1, inbox.Deliver);
+        room.OnRtp("an", Packet(0xA2, 1, 2), false, true, -1, inbox.Deliver).Should().BeTrue("asks the full layer for a key frame");
+        room.OnRtp("an", Packet(0xA2, 2, 3, vp8Key: true), true, true, -1, inbox.Deliver);
+        slot.Source.Should().Be(0xA2u);
+        inbox.Got.Select(g => g.Seq).Should().BeInAscendingOrder("one continuous stream for the receiver");
+
+        // A layer the sender does not have: the best one below it, else the smallest.
+        room.Subscribe("binh", ["an"], [1]);
+        slot.PendingSource.Should().Be(0xA1u);
+    }
+
+    [Fact]
     public void Leaving_frees_the_slots_that_carried_the_participant()
     {
         var room = NewRoom();

@@ -19,7 +19,7 @@ public sealed record RosterEntry([property: JsonPropertyName("id")] string Id, [
 /// Media signalling, version 1 (spec §6.5: "giao thức JSON riêng có phiên bản, mọi thông điệp có kiểm lược đồ"). One JSON
 /// object per WebSocket text message, at most <see cref="MaxMessageBytes"/>.
 /// Client → node: <c>{"v":1,"type":"offer","sdp":"…"}</c> (first join, more tiles, ICE restart);
-/// <c>{"v":1,"type":"watch","participants":["…"]}</c> (visible tiles in order).
+/// <c>{"v":1,"type":"watch","participants":["…"],"layers":[0]}</c> (visible tiles in order; layers optional, 0 smallest … 2 full).
 /// Node → client: <c>answer</c> {sdp}, <c>roster</c> {participants:[{id,name}]}, <c>slots</c> {audio,video:[{ssrc,participant}]},
 /// <c>speaker</c> {participant}, <c>error</c> {code}.
 /// </summary>
@@ -33,7 +33,7 @@ public static class Signals
     private static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
     /// <summary>A validated client message, or an error code (<c>bad_message</c>, <c>bad_version</c>, <c>unknown_type</c>).</summary>
-    public sealed record ClientMessage(string Type, string? Sdp, IReadOnlyList<string>? Participants);
+    public sealed record ClientMessage(string Type, string? Sdp, IReadOnlyList<string>? Participants, IReadOnlyList<int>? Layers = null);
 
     public static ClientMessage? Parse(ReadOnlySpan<byte> utf8, out string? error)
     {
@@ -82,7 +82,21 @@ public static class Signals
                         return null;
                     }
 
-                    return new ClientMessage("watch", null, list.EnumerateArray().Select(p => p.GetString()!).ToList());
+                    // Optional: the simulcast layer each tile wants (0 smallest … 2 full), one per participant.
+                    IReadOnlyList<int>? layers = null;
+                    if (root.TryGetProperty("layers", out var layerList))
+                    {
+                        if (layerList.ValueKind != JsonValueKind.Array || layerList.GetArrayLength() != list.GetArrayLength()
+                            || layerList.EnumerateArray().Any(l => l.ValueKind != JsonValueKind.Number || !l.TryGetInt32(out var n) || n is < 0 or > 2))
+                        {
+                            error = "bad_message";
+                            return null;
+                        }
+
+                        layers = layerList.EnumerateArray().Select(l => l.GetInt32()).ToList();
+                    }
+
+                    return new ClientMessage("watch", null, list.EnumerateArray().Select(p => p.GetString()!).ToList(), layers);
                 default:
                     error = "unknown_type";
                     return null;

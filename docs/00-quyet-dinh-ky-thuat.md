@@ -1058,8 +1058,15 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   | mất 10 % mỗi chiều, chưa phục hồi chiều lên | 0,70–0,93 | ~0,19 | trước lát này |
   | mất 10 % mỗi chiều, có NACK/RTX chiều lên | 0,11–0,18 | ~0,20 | BUG-063: FEC Opus chưa bật |
   | mất 10 % mỗi chiều, RR audio đúng (BUG-063 sửa) | 0,10–0,13 | ~0,18 | FEC Opus chạy (140–220 gói FEC/luồng); cần RED |
+  | mất 5 % mỗi chiều, có RED | 0,02–0,03 | ~0,04 | RED (RFC 2198) qua SFU |
+  | mất 10 % mỗi chiều, có RED | 0,13–0,16 | ~0,05 | |
+  | mất 20 % mỗi chiều, có RED | 0,30–0,56 | ~0,12 | một người không vào kịp (báo hiệu qua TCP chậm khi mất 20 %) |
+  | trễ 150 ms (thêm vào vòng) | 0–0,02 | ~0,01 | trước RED |
+  | trễ 300 ms | 0–0,04 | ~0,03 | trước RED |
+  | 1-1, 500 kbps | 0 | ~0,12 | chưa có ước lượng băng thông; `rate` giới hạn chung cả container nên chỉ đo 1-1 |
 
 - **Ngưỡng đề xuất** (chờ chủ sản phẩm duyệt; đo lại sau BUG-063, ước lượng băng thông và simulcast): mất 5 %: video đóng
   băng ≤ 5 %, âm thanh che lấp ≤ 3 %; mất 10 %: ≤ 10 % và ≤ 5 %; mất 20 %: ≤ 25 % và ≤ 10 %; trễ 150/300 ms: như mạng sạch
   cộng 2 %; 500 kbps: âm thanh che lấp ≤ 3 % (video được hạ chất lượng, không cần đủ khung).
-- Chưa làm (lát 5): transport-cc và ước lượng băng thông chiều xuống, simulcast; RED cho âm thanh.
+- Simulcast (xong 2026-11-30): máy khách gửi 3 lớp (¼, ½, đầy đủ; Chrome chỉ gửi 2 lớp với nguồn 640×360), nút học lớp qua MID + RID (RTX qua repaired-RID), mỗi ô nhận lớp theo kích thước (`watch` có `layers`), đổi lớp ở khung khoá.
+- Chưa làm (lát 5): phản hồi transport-cc chiều lên, ước lượng băng thông chiều xuống.

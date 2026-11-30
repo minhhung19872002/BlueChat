@@ -31,6 +31,11 @@ export function slotSsrcsByMid(sdp: string): Map<string, number> {
   return result;
 }
 
+/** The simulcast layer a tile needs: one tile fills the screen (full), up to four share it (half), more are small (quarter). */
+export function layerFor(tilesShown: number): number {
+  return tilesShown <= 1 ? 2 : tilesShown <= 4 ? 1 : 0;
+}
+
 export class CallConnection {
   private readonly pc: RTCPeerConnection;
   private ws: WebSocket | null = null;
@@ -69,7 +74,15 @@ export class CallConnection {
     this.pc.addTransceiver(audio ?? "audio", { direction: audio ? "sendrecv" : "recvonly", streams: [this.media] });
     this.pc.addTransceiver("audio", { direction: "recvonly" });
     this.pc.addTransceiver("audio", { direction: "recvonly" });
-    this.pc.addTransceiver(camera ?? "video", { direction: camera ? "sendrecv" : "recvonly", streams: [this.media] });
+    // Simulcast (RFC 8853): quarter, half and full size, smallest first; each tile receives the layer its size needs.
+    this.pc.addTransceiver(camera ?? "video", {
+      direction: camera ? "sendrecv" : "recvonly", streams: [this.media],
+      sendEncodings: camera ? [
+        { rid: "q", scaleResolutionDownBy: 4, maxBitrate: 150_000 },
+        { rid: "h", scaleResolutionDownBy: 2, maxBitrate: 500_000 },
+        { rid: "f", maxBitrate: 1_200_000 },
+      ] : undefined,
+    });
     for (let i = 1; i < this.tiles; i++) this.pc.addTransceiver("video", { direction: "recvonly" });
 
     const ws = new WebSocket(`${signalUrl}?ticket=${encodeURIComponent(ticket)}`);
@@ -114,7 +127,8 @@ export class CallConnection {
         const participants = (message.participants as CallParticipant[]).filter((p) => p.id !== this.self);
         this.update({ participants });
         // The first tiles show the others in roster order (pagination comes with the meeting layouts, Phase 7).
-        this.send({ type: "watch", participants: participants.slice(0, this.tiles).map((p) => p.id) });
+        const shown = participants.slice(0, this.tiles).map((p) => p.id);
+        this.send({ type: "watch", participants: shown, layers: shown.map(() => layerFor(shown.length)) });
         break;
       }
       case "slots":

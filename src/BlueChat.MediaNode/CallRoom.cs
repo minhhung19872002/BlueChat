@@ -85,9 +85,9 @@ public sealed class CallRoom : IDisposable
         }
     }
 
-    internal void Watch(CallSession session, IReadOnlyList<string> participants)
+    internal void Watch(CallSession session, IReadOnlyList<string> participants, IReadOnlyList<int>? layers = null)
     {
-        Room.Subscribe(session.Participant.Id, participants);
+        Room.Subscribe(session.Participant.Id, participants, layers);
         SendSlots(session.Participant.Id, force: true);
     }
 

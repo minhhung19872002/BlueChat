@@ -78,6 +78,14 @@ public sealed class CallSession : IDisposable
 
     public byte AudioLevelExtensionId { get; private set; }
 
+    public byte RidExtensionId { get; private set; }
+
+    public byte RepairedRidExtensionId { get; private set; }
+
+    // Simulcast (RFC 8853): layer of each RID per section (order of a=simulcast send, smallest first), and its SSRC once seen.
+    private readonly Dictionary<string, Dictionary<string, int>> _ridLayers = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Mid, string Rid), uint> _ridSsrcs = [];
+
     public long Received { get; private set; }
 
     public long Sent { get; private set; }
@@ -135,7 +143,10 @@ public sealed class CallSession : IDisposable
             Candidates = candidates,
             // One codec per kind for everyone: the SFU forwards, it never transcodes (VP8 has the rewrite support, D33).
             Codecs = [Red, SdpCodecPreference.Opus, SdpCodecPreference.Vp8],
-            HeaderExtensions = new HashSet<string>(StringComparer.Ordinal) { RtpExtensions.MidUri, RtpExtensions.AudioLevelUri },
+            HeaderExtensions = new HashSet<string>(StringComparer.Ordinal)
+            {
+                RtpExtensions.MidUri, RtpExtensions.AudioLevelUri, RtpExtensions.RidUri, RtpExtensions.RepairedRidUri,
+            },
             RtcpFeedback = new HashSet<string>(StringComparer.Ordinal) { "nack", "nack pli", "ccm fir" },
             SendStreams = sendStreams,
         });
@@ -153,6 +164,14 @@ public sealed class CallSession : IDisposable
                 if (ext.Uri == RtpExtensions.MidUri)
                 {
                     MidExtensionId = (byte)ext.Id;
+                }
+                else if (ext.Uri == RtpExtensions.RidUri)
+                {
+                    RidExtensionId = (byte)ext.Id;
+                }
+                else if (ext.Uri == RtpExtensions.RepairedRidUri)
+                {
+                    RepairedRidExtensionId = (byte)ext.Id;
                 }
                 else if (ext.Uri == RtpExtensions.AudioLevelUri && m.Kind == "audio")
                 {
@@ -180,6 +199,16 @@ public sealed class CallSession : IDisposable
     {
         foreach (var m in offer.Media.Where(m => !m.IsRejected && m.EffectiveDirection is SdpDirection.SendRecv or SdpDirection.SendOnly))
         {
+            if (m.Mid is not null && m.Simulcast is { Send.Count: > 0 } simulcast)
+            {
+                // Layers in the order the browser lists them: our client sends quarter, half, full (smallest first).
+                var layers = simulcast.Send.Select((alternatives, i) => (Rid: alternatives[0].Id, Layer: i)).ToDictionary(x => x.Rid, x => x.Layer, StringComparer.Ordinal);
+                lock (_send)
+                {
+                    _ridLayers[m.Mid] = layers;
+                }
+            }
+
             var kind = m.Kind == "audio" ? MediaKind.Audio : MediaKind.Video;
             var repair = m.SsrcGroups.Where(g => g.Semantics == "FID" && g.Ssrcs.Count == 2).Select(g => g.Ssrcs[1]).ToHashSet();
             lock (_up)
@@ -213,7 +242,8 @@ public sealed class CallSession : IDisposable
             uint primary;
             lock (_up)
             {
-                if (!_rtxToPrimary.TryGetValue(header.Ssrc, out primary) || header.PayloadLength < 2 || packet.Length > _unwrapped.Length)
+                if (!_rtxToPrimary.TryGetValue(header.Ssrc, out primary) && !LearnRepair(packet, header, out primary)
+                    || header.PayloadLength < 2 || packet.Length > _unwrapped.Length)
                 {
                     return;
                 }
@@ -304,7 +334,46 @@ public sealed class CallSession : IDisposable
             }
         }
 
-        Room.Room.Publish(Participant.Id, header.Ssrc, section.Kind);
+        var layer = -1;
+        if (section.Kind == MediaKind.Video && RidExtensionId != 0 && HeaderExtensionReader.TryFind(packet, header, RidExtensionId, out var ridElement))
+        {
+            var rid = Encoding.ASCII.GetString(packet.Slice(ridElement.Offset, ridElement.Length));
+            lock (_send)
+            {
+                if (_ridLayers.TryGetValue(mid, out var layers) && layers.TryGetValue(rid, out var found))
+                {
+                    layer = found;
+                    _ridSsrcs[(mid, rid)] = header.Ssrc;
+                }
+            }
+        }
+
+        Room.Room.Publish(Participant.Id, header.Ssrc, section.Kind, layer: layer);
+    }
+
+    /// <summary>A simulcast layer's RTX stream names its layer with repaired-rid (RFC 8852): remember RTX → layer SSRC. Called under _up.</summary>
+    private bool LearnRepair(ReadOnlySpan<byte> packet, in RtpHeader header, out uint primary)
+    {
+        primary = 0;
+        if (RepairedRidExtensionId == 0 || MidExtensionId == 0
+            || !HeaderExtensionReader.TryFind(packet, header, RepairedRidExtensionId, out var ridElement)
+            || !HeaderExtensionReader.TryFind(packet, header, MidExtensionId, out var midElement))
+        {
+            return false;
+        }
+
+        var rid = Encoding.ASCII.GetString(packet.Slice(ridElement.Offset, ridElement.Length));
+        var mid = Encoding.ASCII.GetString(packet.Slice(midElement.Offset, midElement.Length));
+        lock (_send)
+        {
+            if (!_ridSsrcs.TryGetValue((mid, rid), out primary))
+            {
+                return false;
+            }
+        }
+
+        _rtxToPrimary[header.Ssrc] = primary;
+        return true;
     }
 
     /// <summary>A rewritten packet for this receiver on one of its slots.</summary>

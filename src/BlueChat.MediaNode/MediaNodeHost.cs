@@ -204,7 +204,7 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
                 }
                 else if (message.Type == "watch" && session is not null)
                 {
-                    room.Watch(session, message.Participants!);
+                    room.Watch(session, message.Participants!, message.Layers);
                 }
             }
         }
