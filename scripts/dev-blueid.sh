@@ -3,14 +3,17 @@
 # http://localhost:5173/signin-oidc: web (Vite) 5173, API 5180, Gateway 5181, media node 5182 (UDP/TCP 50000).
 # Data: the dev stack's Postgres/Valkey/Garage (scripts/dev-up.sh). One process per call, each in its own terminal:
 #   scripts/dev-blueid.sh api | gateway | media | web
+# Start api first and the others once it answers: each `dotnet run` builds, and parallel builds lock each other's files.
 # Needs: hosts line "127.0.0.1 id.blue.test", BlueID dev running, a BlueID clone at BC_BLUEID_REPO (default ../BlueID)
 # holding deploy/dev/products/bluechat.key.pem (kid bluechat-1). Accounts: BlueID docs/12 section 5.
 set -eu
 
 main() {
   cd "$(dirname "$0")/.."
-  repo=${BC_BLUEID_REPO:-../BlueID}
   mkdir -p .dev
+  # Absolute paths in the OS's own form: dotnet run works in the project folder, and .NET on Windows reads D:/…, not /d/….
+  here=$(pwd -W 2>/dev/null || pwd)
+  repo=$(cd "${BC_BLUEID_REPO:-../BlueID}" && (pwd -W 2>/dev/null || pwd))
   # BlueID dev's Caddy CA, trusted only for BlueID (no certificate checks are turned off).
   if [ ! -s .dev/blueid-dev-root.crt ]; then
     MSYS_NO_PATHCONV=1 docker exec blueid-dev-caddy-1 cat /data/caddy/pki/authorities/local/root.crt > .dev/blueid-dev-root.crt
@@ -25,7 +28,7 @@ main() {
   export BC_BLUEID_AUTHORITY=https://id.blue.test:54443
   export BC_BLUEID_KEY_FILE="$repo/deploy/dev/products/bluechat.key.pem"
   export BC_BLUEID_KEY_ID=bluechat-1
-  export BC_BLUEID_CA_FILE="$PWD/.dev/blueid-dev-root.crt"
+  export BC_BLUEID_CA_FILE="$here/.dev/blueid-dev-root.crt"
   export BC_WEB_URL=http://localhost:5173
   export ASPNETCORE_ENVIRONMENT=Development
 
