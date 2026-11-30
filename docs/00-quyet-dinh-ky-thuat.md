@@ -1112,6 +1112,9 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   chai riêng từng người (mỗi trình duyệt một container).
 - Đo lại các hồ sơ đã duyệt cùng ngày, máy đang thiếu RAM: cả mã mới lẫn mã trước đó (fd027ef, chạy đối chứng cùng lúc) đều
   trượt mất 5 % và trễ 150 ms (mã cũ: video đóng băng tới 0,108 / 0,218; mã mới: tới 0,056). Số đo trong bảng trên giữ nguyên
-  (đo khi máy rảnh); phải đo lại các hồ sơ khi máy rảnh trước khi đóng Phase 6.
+  (đo khi máy rảnh); phải đo lại các hồ sơ khi máy rảnh trước khi đóng Phase 6. Đo lại lần nữa (3538c7d, 9 người, máy còn
+  3,9 GB RAM trống): âm thanh che lấp đạt mọi hồ sơ (sạch ≤ 0,001; mất 5 % ≤ 0,012; 10 % ≤ 0,013; 20 % 0,044–0,053; trễ ≤ 0,004);
+  video đóng băng trượt rải rác (sạch: một người 0,09; mất 20 %: 0,13–0,38; trễ 150 ms: tới 0,18). Ở hồ sơ sạch bộ ước lượng
+  không can thiệp (0 lần quá tải, 0 lần cắt, ô giữ lớp 0 — lớp duy nhất ở 320 px) nên đóng băng là do máy, như lần đối chứng mã cũ.
 - BUG-065 (sửa cùng lúc): đổi đơn vị đồng hồ tràn `long` trên Linux sau 2,56 giờ (phản hồi transport-cc chiều lên sai).
 - Chưa làm: giới hạn băng thông theo từng người trong cuộc gọi nhóm (mỗi trình duyệt một container).
