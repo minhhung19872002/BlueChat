@@ -248,7 +248,7 @@ Cột "Hành vi" và "Nguồn" điền khi làm chức năng đó (không ghi th
 | T-135 | Chuyển thoại sang video | 9.1 | | | Chưa làm | | |
 | T-136 | Chia sẻ màn hình, chat trong cuộc gọi | 9.1 | | | Chưa làm | | |
 | T-137 | Giữ máy (hold) có âm báo | 9.1 | | | Chưa làm | | |
-| T-138 | Lịch sử cuộc gọi, quay số nhanh | 9.1 | | | Chưa làm | | |
+| T-138 | Lịch sử cuộc gọi, quay số nhanh | 9.1 | Spec 9.1 | | Đang làm — màn hình Cuộc gọi: lịch sử mới nhất trước (gọi đi/đến, nhỡ, từ chối, thời lượng, những người khác), gọi lại thoại/video; chỉ cuộc gọi trong chat mình còn đọc được | Chưa có quay số nhanh (danh bạ ưu tiên); chưa đối chiếu Teams | `CallsTests.An_unanswered_call…`, `CallsPage.test.tsx` |
 | T-139 | PSTN, hộp thư thoại, chuyển cuộc gọi kiểu tổng đài | 9.1 | | | Ngoài phạm vi | Đặc tả 9.1, 11 | |
 
 ### 9.2 Lên lịch họp

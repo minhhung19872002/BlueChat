@@ -846,5 +846,17 @@
     "deviceFailed": "The microphone or camera could not be opened.",
     "failed": "The call could not start.",
     "dismiss": "Close"
+  },
+  "calls": {
+    "history": "Call history",
+    "nobody": "Nobody else",
+    "missed": "Missed call",
+    "declined": "Declined",
+    "outgoing": "Outgoing · {duration}",
+    "incoming": "Incoming · {duration}",
+    "outgoingUnanswered": "Outgoing · not answered",
+    "incomingUnanswered": "Incoming · not answered",
+    "callBackAudio": "Call {name}",
+    "callBackVideo": "Video call {name}"
   }
 }

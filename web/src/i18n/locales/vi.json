@@ -846,5 +846,17 @@
     "deviceFailed": "Không mở được micro hoặc camera.",
     "failed": "Không bắt đầu được cuộc gọi.",
     "dismiss": "Đóng"
+  },
+  "calls": {
+    "history": "Lịch sử cuộc gọi",
+    "nobody": "Không có ai khác",
+    "missed": "Cuộc gọi nhỡ",
+    "declined": "Đã từ chối",
+    "outgoing": "Gọi đi · {duration}",
+    "incoming": "Gọi đến · {duration}",
+    "outgoingUnanswered": "Gọi đi · không ai nghe",
+    "incomingUnanswered": "Gọi đến · không nghe",
+    "callBackAudio": "Gọi {name}",
+    "callBackVideo": "Gọi video {name}"
   }
 }

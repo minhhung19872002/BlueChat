@@ -175,6 +175,16 @@ public sealed class CallsTests(StackFixture stack)
         await SweepAsync(started.AddSeconds(60));
         (await CallMessagesAsync(bob, chat)).Should().ContainSingle();
         (await bob.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        // Call history (T-138): Bob sees a missed incoming call from Alice; Alice an outgoing one.
+        var bobs = (await DataAsync(await bob.Client.GetAsync("/api/v1/calls"))).EnumerateArray().ToList();
+        bobs.Should().ContainSingle();
+        bobs[0].GetProperty("outgoing").GetBoolean().Should().BeFalse();
+        bobs[0].GetProperty("myResponse").GetInt32().Should().Be((int)CallResponse.Missed);
+        bobs[0].GetProperty("others").EnumerateArray().Single().GetProperty("displayName").GetString().Should().Be("Alice");
+        var alices = (await DataAsync(await alice.Client.GetAsync("/api/v1/calls"))).EnumerateArray().Single();
+        alices.GetProperty("outgoing").GetBoolean().Should().BeTrue();
+        alices.GetProperty("durationSeconds").ValueKind.Should().Be(JsonValueKind.Null, "never answered");
     }
 
     [Fact]

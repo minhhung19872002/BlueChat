@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
 import { slotSsrcsByMid } from "./callConnection";
-import { callDuration } from "../modules/chat/ChatPage";
+import { callDuration } from "./duration";
 
 const handlers = new Set<(event: { type: string; payload: unknown }) => void>();
 vi.mock("../realtime/gateway", () => ({

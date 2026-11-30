@@ -16,6 +16,7 @@ import { FilesPanel } from "./FilesPanel";
 import { PollDialog } from "./PollDialog";
 import { pollsApi } from "../../api/polls";
 import { useCalls } from "../../media/CallProvider";
+import { callDuration } from "../../media/duration";
 
 const chatsKey = ["chats"] as const;
 const LINK = /https?:\/\//i;
@@ -522,14 +523,6 @@ export function toMessageView(message: ChatMessage, currentUserId: string | unde
       mine: currentUserId !== undefined && reaction.userIds.includes(currentUserId),
     })),
   };
-}
-
-/** A call's length as m:ss or h:mm:ss. */
-export function callDuration(seconds: number): string {
-  const s = Math.max(0, Math.floor(seconds));
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return h > 0 ? `${h}:${pad(m)}:${pad(r)}` : `${m}:${pad(r)}`;
 }
 
 function systemText(event: SystemEvent, person: (userId: string) => string, t: Translate): string {

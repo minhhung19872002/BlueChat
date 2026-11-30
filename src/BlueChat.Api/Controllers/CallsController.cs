@@ -19,6 +19,11 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<CallDto>> Start(Guid conversationId, StartBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new StartCall(conversationId, body.Video), ct));
 
+    /// <summary>Call history (T-138), newest first; page with <c>before</c> (the last row's startedAt).</summary>
+    [HttpGet("calls")]
+    public async Task<ApiResponse<IReadOnlyList<CallHistoryEntry>>> History([FromQuery] DateTimeOffset? before, [FromQuery] int limit = 50,
+        CancellationToken ct = default) => ApiResponse.Ok(await mediator.Send(new GetCallHistory(before, limit), ct));
+
     [HttpGet("calls/{callId:guid}")]
     public async Task<ApiResponse<CallDto>> Get(Guid callId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetCall(callId), ct));
 

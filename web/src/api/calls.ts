@@ -40,7 +40,21 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return ((await response.json()) as { data: T }).data;
 }
 
+/** One row of the call history (T-138). */
+export interface CallHistoryEntry {
+  callId: string;
+  conversationId: string;
+  video: boolean;
+  outgoing: boolean;
+  myResponse: number;
+  state: number;
+  startedAt: string;
+  durationSeconds: number | null;
+  others: { userId: string; displayName: string }[];
+}
+
 export const callsApi = {
+  history: (before?: string) => request<CallHistoryEntry[]>("GET", `/api/v1/calls?limit=50${before ? `&before=${encodeURIComponent(before)}` : ""}`),
   start: (conversationId: string, video: boolean) => request<CallInfo>("POST", `/api/v1/chats/${conversationId}/calls`, { video }),
   get: (callId: string) => request<CallInfo>("GET", `/api/v1/calls/${callId}`),
   ticket: (callId: string) => request<CallTicket>("POST", `/api/v1/calls/${callId}/ticket`),

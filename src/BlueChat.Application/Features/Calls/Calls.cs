@@ -225,3 +225,37 @@ public sealed class DeclineCallHandler(BlueChatDbContext db, ICurrentUser curren
         return await access.DtoAsync(call, ct);
     }
 }
+
+/// <summary>One row of the call history (T-138): the chat, who else was in it, how it went for me.</summary>
+public sealed record CallHistoryEntry(Guid CallId, Guid ConversationId, bool Video, bool Outgoing, CallResponse MyResponse, CallState State,
+    DateTimeOffset StartedAt, int? DurationSeconds, IReadOnlyList<CallPersonDto> Others);
+
+public sealed record CallPersonDto(Guid UserId, string DisplayName);
+
+public sealed record GetCallHistory(DateTimeOffset? Before, int Limit) : IRequest<IReadOnlyList<CallHistoryEntry>>;
+
+public sealed class GetCallHistoryValidator : AbstractValidator<GetCallHistory>
+{
+    public GetCallHistoryValidator() => RuleFor(r => r.Limit).InclusiveBetween(1, 100);
+}
+
+public sealed class GetCallHistoryHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<GetCallHistory, IReadOnlyList<CallHistoryEntry>>
+{
+    public async Task<IReadOnlyList<CallHistoryEntry>> Handle(GetCallHistory request, CancellationToken ct)
+    {
+        // Calls I was rung for or took part in, in chats I can still read.
+        var mine = await db.CallParticipants.AsNoTracking().Where(p => p.UserId == currentUser.UserId)
+            .Join(db.Calls.AsNoTracking(), p => p.CallId, c => c.Id, (p, c) => new { Call = c, p.Response })
+            .Where(x => request.Before == null || x.Call.CreatedAt < request.Before)
+            .Where(x => db.ConversationMembers.Any(m => m.ConversationId == x.Call.ConversationId && m.UserId == currentUser.UserId && m.LeftAt == null))
+            .OrderByDescending(x => x.Call.CreatedAt).Take(request.Limit).ToListAsync(ct);
+        var callIds = mine.Select(x => x.Call.Id).ToList();
+        var others = (await db.CallParticipants.AsNoTracking().Where(p => callIds.Contains(p.CallId) && p.UserId != currentUser.UserId)
+                .Join(db.Users.AsNoTracking(), p => p.UserId, u => u.Id, (p, u) => new { p.CallId, u.Id, u.DisplayName }).ToListAsync(ct))
+            .GroupBy(x => x.CallId).ToDictionary(g => g.Key, g => (IReadOnlyList<CallPersonDto>)g.Select(x => new CallPersonDto(x.Id, x.DisplayName)).ToList());
+        return mine.Select(x => new CallHistoryEntry(x.Call.Id, x.Call.ConversationId, x.Call.Video, x.Call.StartedBy == currentUser.UserId, x.Response,
+            x.Call.State, x.Call.CreatedAt,
+            x.Call.AnsweredAt is { } answered && x.Call.EndedAt is { } ended ? (int)(ended - answered).TotalSeconds : null,
+            others.GetValueOrDefault(x.Call.Id, []))).ToList();
+    }
+}
