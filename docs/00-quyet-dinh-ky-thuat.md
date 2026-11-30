@@ -1010,3 +1010,16 @@ mạng xấu theo ngưỡng.
 (2) phòng, ô âm thanh theo mức âm, người đang nói; (3) tiến trình nút media + báo hiệu + vé; (4) media-client + gọi 1-1 trên
 web (thử bằng trình duyệt thật như vòng lặp Phase 5); (5) simulcast, transport-cc và ước lượng băng thông; (6) cuộc gọi trong
 chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nhỡ, lịch sử; (7) nghiệm thu 9 người dưới `tc netem`.
+
+**Tiến độ D33 (2026-11-30).**
+- Lát 1–2 xong: `BlueChat.Media` (`SlotForwarder`, `PacketCache`/`Rtx`, `KeyFrameRequests`, `ActiveSpeakers`,
+  `AudioSlotAssignment`, `Room`, `CallTicket`), 16 test.
+- Lát 3 xong: `src/BlueChat.MediaNode` (WebSocket `/media/ws?ticket=…`, giao thức v1 ở `Signals.cs`, kiểm vé bằng JWKS của
+  Api `BC_MEDIA_TICKET_KEYS_URL`, `CallSession` trả NACK bằng RTX và chuyển PLI/FIR tới người gửi). Phần mở rộng tiêu đề
+  RTP bị xoá trắng trước khi chuyển (id theo từng kết nối), PT viết lại theo SDP của người nhận.
+- Ô âm thanh: im lặng xét theo **đỉnh** 100 ms trong cửa sổ (tiếng người và mic giả đều ngắt quãng); còn chỗ (≤ 3 người khác)
+  thì ai có mic cũng được nghe, Last-N chỉ có tác dụng khi đông hơn.
+- Bằng chứng: `dotnet run --project tools/CallLab` rồi `cd tests/phase0 && node call-browsers.mjs` — 3 Chromium, 3 Firefox,
+  và 2 Chromium + 1 Firefox (`MIX=1`) cùng một cuộc gọi: mỗi người giải mã video và nhận tiếng của hai người kia, không nhận
+  của chính mình (2026-11-30: PASS cả ba).
+- Còn lại của lát 3: Api phát vé và JWKS, chọn nút theo tải trong Valkey (cùng lát 6 cuộc gọi trong chat).

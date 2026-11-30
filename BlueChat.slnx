@@ -13,9 +13,11 @@
     <Project Path="src/BlueChat.Media.Stun/BlueChat.Media.Stun.csproj" />
     <Project Path="src/BlueChat.Media.Transport/BlueChat.Media.Transport.csproj" />
     <Project Path="src/BlueChat.Media/BlueChat.Media.csproj" />
+    <Project Path="src/BlueChat.MediaNode/BlueChat.MediaNode.csproj" />
     <Project Path="src/BlueChat.Turn/BlueChat.Turn.csproj" />
   </Folder>
   <Folder Name="/tools/">
+    <Project Path="tools/CallLab/CallLab.csproj" />
     <Project Path="tools/DtlsProbe/DtlsProbe.csproj" />
     <Project Path="tools/MediaLoopback/MediaLoopback.csproj" />
     <Project Path="tools/TurnRunner/TurnRunner.csproj" />

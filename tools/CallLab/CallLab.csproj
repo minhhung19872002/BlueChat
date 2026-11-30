@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- Phase 6 browser test (docs/00 D33 lát 3): the real media node with a test ticket key and a bare call page. Not shipped. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\BlueChat.MediaNode\BlueChat.MediaNode.csproj" />
+  </ItemGroup>
+</Project>

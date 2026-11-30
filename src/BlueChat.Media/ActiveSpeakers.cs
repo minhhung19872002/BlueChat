@@ -17,8 +17,8 @@ public sealed class ActiveSpeakers(TimeProvider clock)
     /// <summary>Louder by this much (score points, 0–127 scale) to count as "clearly louder".</summary>
     public const double Margin = 6;
 
-    /// <summary>Below this score a participant is silent (about −70 dBov average).</summary>
-    public const double SilenceScore = 57;
+    /// <summary>A participant whose loudest 100 ms in the window stays below this is silent (quieter than about −70 dBov).</summary>
+    public const double SilencePeak = 57;
 
     private const int Buckets = 15; // 100 ms each
     private readonly object _sync = new();
@@ -78,9 +78,10 @@ public sealed class ActiveSpeakers(TimeProvider clock)
         lock (_sync)
         {
             var bucket = BucketOf(now);
-            var (loudest, score) = _meters.Select(kv => (kv.Key, Score: kv.Value.Score(bucket)))
+            var (loudest, score) = _meters.Where(kv => kv.Value.Peak(bucket) >= SilencePeak)
+                .Select(kv => (kv.Key, Score: kv.Value.Score(bucket)))
                 .OrderByDescending(x => x.Score).ThenBy(x => x.Key, StringComparer.Ordinal).FirstOrDefault();
-            if (loudest is null || score < SilenceScore)
+            if (loudest is null)
             {
                 _challenger = null;
                 return false; // silence keeps the last speaker on screen
@@ -124,9 +125,8 @@ public sealed class ActiveSpeakers(TimeProvider clock)
         var bucket = BucketOf(clock.GetTimestamp());
         lock (_sync)
         {
-            return _meters.Where(kv => kv.Key != except)
+            return _meters.Where(kv => kv.Key != except && kv.Value.Peak(bucket) >= SilencePeak)
                 .Select(kv => (kv.Key, Score: kv.Value.Score(bucket)))
-                .Where(x => x.Score >= SilenceScore)
                 .OrderByDescending(x => x.Score).ThenBy(x => x.Key, StringComparer.Ordinal)
                 .Take(count).Select(x => x.Key).ToList();
         }
@@ -153,6 +153,21 @@ public sealed class ActiveSpeakers(TimeProvider clock)
 
             _sum[i] += loudness;
             _count[i]++;
+        }
+
+        /// <summary>The loudest 100 ms bucket of the window.</summary>
+        public double Peak(long nowBucket)
+        {
+            double peak = 0;
+            for (var i = 0; i < Buckets; i++)
+            {
+                if (_count[i] > 0 && nowBucket - _bucket[i] < Buckets)
+                {
+                    peak = Math.Max(peak, _sum[i] / _count[i]);
+                }
+            }
+
+            return peak;
         }
 
         public double Score(long nowBucket)

@@ -1,0 +1,340 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
+using System.Net.WebSockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Threading.Channels;
+using BlueChat.Media;
+using BlueChat.Media.Ice;
+using BlueChat.Media.Sdp;
+using BlueChat.Media.Transport;
+
+namespace BlueChat.MediaNode;
+
+/// <summary>Configuration of a media node from BC_MEDIA_* variables.</summary>
+public sealed record MediaNodeSettings
+{
+    /// <summary>Name in call tickets ("node" claim) and in Valkey registration.</summary>
+    public required string NodeId { get; init; }
+
+    public required IPAddress AdvertisedAddress { get; init; }
+
+    public int UdpPort { get; init; } = 50000;
+
+    public int TcpPort { get; init; } = 50000;
+
+    /// <summary>Where the API publishes the call ticket keys (JWKS), e.g. http://api:8080/api/v1/calls/ticket-keys.</summary>
+    public string? TicketKeysUrl { get; init; }
+
+    /// <summary>Origin allowed to open the signalling WebSocket (the web app), e.g. https://chat.example.com.</summary>
+    public string? WebOrigin { get; init; }
+
+    public static MediaNodeSettings Load(IConfiguration config)
+    {
+        string Required(string key) => string.IsNullOrWhiteSpace(config[key])
+            ? throw new InvalidOperationException($"Required environment variable {key} is not set. See deploy/.env.example.")
+            : config[key]!;
+
+        int Port(string key, int fallback) => int.TryParse(config[key], NumberStyles.None, CultureInfo.InvariantCulture, out var p) ? p : fallback;
+        return new MediaNodeSettings
+        {
+            NodeId = Required("BC_MEDIA_NODE_ID"),
+            AdvertisedAddress = IPAddress.Parse(Required("BC_MEDIA_PUBLIC_IP")),
+            UdpPort = Port("BC_MEDIA_UDP_PORT", 50000),
+            TcpPort = Port("BC_MEDIA_TCP_PORT", 50000),
+            TicketKeysUrl = Required("BC_MEDIA_TICKET_KEYS_URL"),
+            WebOrigin = config["BC_WEB_URL"]?.TrimEnd('/'),
+        };
+    }
+}
+
+/// <summary>The public keys call tickets are checked with.</summary>
+public interface ITicketKeys
+{
+    /// <summary>Current keys by id; <paramref name="refresh"/> after an unknown key id (rotation).</summary>
+    Task<IReadOnlyDictionary<string, ECDsa>> GetAsync(bool refresh, CancellationToken ct);
+}
+
+/// <summary>Keys from the API's JWKS (RFC 7517, EC P-256), cached five minutes, refetched on an unknown kid at most every 10 s.</summary>
+public sealed class HttpTicketKeys(HttpClient http, string url, TimeProvider clock) : ITicketKeys, IDisposable
+{
+    public void Dispose() => _lock.Dispose();
+
+    private static readonly TimeSpan CacheFor = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan MinRefresh = TimeSpan.FromSeconds(10);
+    private readonly SemaphoreSlim _lock = new(1, 1);
+    private IReadOnlyDictionary<string, ECDsa> _keys = new Dictionary<string, ECDsa>();
+    private DateTimeOffset _fetched = DateTimeOffset.MinValue;
+
+    public async Task<IReadOnlyDictionary<string, ECDsa>> GetAsync(bool refresh, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        if (now - _fetched < (refresh ? MinRefresh : CacheFor))
+        {
+            return _keys;
+        }
+
+        await _lock.WaitAsync(ct);
+        try
+        {
+            if (clock.GetUtcNow() - _fetched < (refresh ? MinRefresh : CacheFor))
+            {
+                return _keys;
+            }
+
+            using var doc = JsonDocument.Parse(await http.GetStringAsync(url, ct));
+            var keys = new Dictionary<string, ECDsa>(StringComparer.Ordinal);
+            foreach (var key in doc.RootElement.GetProperty("keys").EnumerateArray())
+            {
+                if (key.GetProperty("kty").GetString() != "EC" || key.GetProperty("crv").GetString() != "P-256")
+                {
+                    continue;
+                }
+
+                keys[key.GetProperty("kid").GetString()!] = ECDsa.Create(new ECParameters
+                {
+                    Curve = ECCurve.NamedCurves.nistP256,
+                    Q = new ECPoint
+                    {
+                        X = System.Buffers.Text.Base64Url.DecodeFromChars(key.GetProperty("x").GetString()),
+                        Y = System.Buffers.Text.Base64Url.DecodeFromChars(key.GetProperty("y").GetString()),
+                    },
+                });
+            }
+
+            _keys = keys;
+            _fetched = clock.GetUtcNow();
+            return _keys;
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+}
+
+/// <summary>Holds the media node, its call rooms and the signalling endpoint.</summary>
+public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Transport.MediaNode node, ITicketKeys keys, TimeProvider clock, ILogger<MediaNodeHost> log)
+{
+    public const string SignalPath = "/media/ws";
+
+    private readonly ConcurrentDictionary<Guid, CallRoom> _rooms = new();
+
+    public BlueChat.Media.Transport.MediaNode Node => node;
+
+    public MediaNodeSettings Settings => settings;
+
+    public int RoomCount => _rooms.Count;
+
+    public int ParticipantCount => _rooms.Values.Sum(r => r.Count);
+
+    public IReadOnlyCollection<CallRoom> Rooms => _rooms.Values.ToList();
+
+    /// <summary>GET /media/ws?ticket=… upgraded to a WebSocket: one participant's signalling for the whole call.</summary>
+    public async Task HandleAsync(HttpContext http)
+    {
+        if (!http.WebSockets.IsWebSocketRequest)
+        {
+            http.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return;
+        }
+
+        if (settings.WebOrigin is { } allowed && http.Request.Headers.Origin.FirstOrDefault() is { } origin
+            && !string.Equals(origin.TrimEnd('/'), allowed, StringComparison.OrdinalIgnoreCase))
+        {
+            http.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+
+        var ticket = http.Request.Query["ticket"].FirstOrDefault() ?? "";
+        var claims = CallTicket.Verify(ticket, await keys.GetAsync(false, http.RequestAborted), settings.NodeId, clock.GetUtcNow(), out var error);
+        if (claims is null && error == "bad_signature")
+        {
+            claims = CallTicket.Verify(ticket, await keys.GetAsync(true, http.RequestAborted), settings.NodeId, clock.GetUtcNow(), out error);
+        }
+
+        if (claims is null)
+        {
+            log.LogInformation("Refused a call ticket: {Error}", error);
+            http.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
+
+        using var socket = await http.WebSockets.AcceptWebSocketAsync();
+        var channel = new SocketChannel(socket);
+        var room = _rooms.GetOrAdd(claims.CallId, id => new CallRoom(id, clock));
+        CallSession? session = null;
+        var sender = channel.PumpAsync(http.RequestAborted);
+        try
+        {
+            var buffer = new byte[Signals.MaxMessageBytes];
+            while (socket.State == WebSocketState.Open)
+            {
+                var (length, kind) = await ReceiveAsync(socket, buffer, http.RequestAborted);
+                if (kind == WebSocketMessageType.Close || length < 0)
+                {
+                    break;
+                }
+
+                var message = Signals.Parse(buffer.AsSpan(0, length), out var parseError);
+                if (message is null)
+                {
+                    channel.Send(Signals.Error(parseError!));
+                    continue;
+                }
+
+                if (message.Type == "offer")
+                {
+                    session = Offer(room, claims, session, message.Sdp!, channel);
+                }
+                else if (message.Type == "watch" && session is not null)
+                {
+                    room.Watch(session, message.Participants!);
+                }
+            }
+        }
+        catch (Exception e) when (e is WebSocketException or OperationCanceledException)
+        {
+            // The browser went away: same as a close.
+        }
+        finally
+        {
+            if (session is not null)
+            {
+                room.Remove(session);
+            }
+
+            if (room.Count == 0 && _rooms.TryRemove(room.CallId, out var empty))
+            {
+                empty.Dispose();
+            }
+
+            channel.Complete();
+            await sender;
+        }
+    }
+
+    private CallSession? Offer(CallRoom room, CallTicketClaims claims, CallSession? session, string sdp, SocketChannel channel)
+    {
+        SdpSession offer;
+        try
+        {
+            offer = SdpParser.Parse(sdp);
+        }
+        catch (SdpParseException)
+        {
+            channel.Send(Signals.Error("bad_sdp"));
+            return session;
+        }
+
+        var first = offer.Media.FirstOrDefault(m => !m.IsRejected);
+        var ufrag = first?.IceUfrag ?? offer.IceUfrag;
+        var pwd = first?.IcePwd ?? offer.IcePwd;
+        var fingerprint = first?.Fingerprint ?? offer.Fingerprint;
+        if (ufrag is null || pwd is null || fingerprint is null || fingerprint.HashFunction != "sha-256")
+        {
+            channel.Send(Signals.Error("bad_sdp"));
+            return session;
+        }
+
+        var remoteIce = new IceCredentials(ufrag, pwd);
+        IceCredentials localIce;
+        if (session is null)
+        {
+            var participant = room.Room.Join(claims.UserId.ToString("N"), claims.Permissions);
+            var transport = node.CreateTransport(remoteIce, fingerprint.Value);
+            session = new CallSession(room, participant, transport, claims.DisplayName);
+            room.Add(session, channel);
+            localIce = transport.LocalIce;
+        }
+        else
+        {
+            // Same connection: more tiles, or an ICE restart after a network change (RFC 8445 §9).
+            localIce = session.Transport.LocalIce.Ufrag == ufrag ? session.Transport.LocalIce : session.Transport.RestartIce(remoteIce);
+        }
+
+        try
+        {
+            var candidates = node.Candidates.Select(c => SdpParser.ParseCandidate(c)).ToList();
+            channel.Send(Signals.Answer(session.Answer(offer, localIce, this, candidates).Write()));
+        }
+        catch (SdpNegotiationException e)
+        {
+            channel.Send(Signals.Error(e.Code));
+        }
+
+        return session;
+    }
+
+    private static async Task<(int Length, WebSocketMessageType Kind)> ReceiveAsync(WebSocket socket, byte[] buffer, CancellationToken ct)
+    {
+        var length = 0;
+        while (true)
+        {
+            if (length == buffer.Length)
+            {
+                await socket.CloseAsync(WebSocketCloseStatus.MessageTooBig, "too big", ct);
+                return (-1, WebSocketMessageType.Close);
+            }
+
+            var result = await socket.ReceiveAsync(buffer.AsMemory(length), ct);
+            if (result.MessageType == WebSocketMessageType.Close)
+            {
+                return (0, WebSocketMessageType.Close);
+            }
+
+            length += result.Count;
+            if (result.EndOfMessage)
+            {
+                return result.MessageType == WebSocketMessageType.Text ? (length, WebSocketMessageType.Text) : (-1, WebSocketMessageType.Close);
+            }
+        }
+    }
+
+    /// <summary>Messages to one browser go through a queue: one writer at a time on the socket.</summary>
+    private sealed class SocketChannel(WebSocket socket) : ISignalChannel
+    {
+        private readonly Channel<string> _queue = Channel.CreateBounded<string>(new BoundedChannelOptions(256) { FullMode = BoundedChannelFullMode.DropOldest });
+        private string? _closeReason;
+
+        public void Send(string json) => _queue.Writer.TryWrite(json);
+
+        public void Close(string reason)
+        {
+            _closeReason = reason;
+            _queue.Writer.TryComplete();
+        }
+
+        public void Complete() => _queue.Writer.TryComplete();
+
+        public async Task PumpAsync(CancellationToken ct)
+        {
+            try
+            {
+                await foreach (var json in _queue.Reader.ReadAllAsync(ct))
+                {
+                    await socket.SendAsync(Encoding.UTF8.GetBytes(json), WebSocketMessageType.Text, true, ct);
+                }
+
+                if (_closeReason is not null && socket.State == WebSocketState.Open)
+                {
+                    await socket.CloseAsync(WebSocketCloseStatus.PolicyViolation, _closeReason, ct);
+                }
+            }
+            catch (Exception e) when (e is WebSocketException or OperationCanceledException)
+            {
+                // Closed under us.
+            }
+        }
+    }
+
+    public static IPAddress PrimaryAddress()
+    {
+        using var s = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        s.Connect("192.0.2.1", 9); // no packet is sent
+        return ((IPEndPoint)s.LocalEndPoint!).Address;
+    }
+}

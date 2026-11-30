@@ -64,6 +64,10 @@ public sealed class Room
 
     public ActiveSpeakers Speakers => _speakers;
 
+    /// <summary>True: <see cref="Subscribe"/> creates missing video slots. A media node sets false, because a slot needs a
+    /// video section in the receiver's SDP first (<see cref="EnsureVideoSlots"/>); extra tiles then wait for renegotiation.</summary>
+    public bool AutoCreateVideoSlots { get; init; } = true;
+
     /// <summary>Called for every rewritten packet that should go to <c>receiver</c> on <c>slot</c>.</summary>
     public delegate void Deliver(Participant receiver, SlotForwarder slot, ReadOnlySpan<byte> packet);
 
@@ -182,6 +186,51 @@ public sealed class Room
         }
     }
 
+    /// <summary>Makes sure the receiver has at least <paramref name="count"/> video slots (one per video section of its SDP).</summary>
+    public IReadOnlyList<SlotForwarder> EnsureVideoSlots(string receiverId, int count)
+    {
+        lock (_sync)
+        {
+            if (!_participants.TryGetValue(receiverId, out var receiver))
+            {
+                return [];
+            }
+
+            while (receiver.VideoSlots.Count < count)
+            {
+                receiver.VideoSlots.Add(new SlotForwarder(_newSsrc(), MediaKind.Video, 90_000));
+            }
+
+            return receiver.VideoSlots.ToList();
+        }
+    }
+
+    /// <summary>The participant whose stream a slot carries now (or is switching to), or null.</summary>
+    public string? CarriedBy(SlotForwarder slot)
+    {
+        lock (_sync)
+        {
+            return SourceParticipant(slot);
+        }
+    }
+
+    /// <summary>The publication of an SSRC, or null.</summary>
+    public Publication? PublicationOf(uint ssrc)
+    {
+        lock (_sync)
+        {
+            return _bySsrc.GetValueOrDefault(ssrc);
+        }
+    }
+
+    public IReadOnlyList<string> ParticipantIds()
+    {
+        lock (_sync)
+        {
+            return _participants.Keys.ToList();
+        }
+    }
+
     /// <summary>The receiver's visible tiles, in order; one video slot each, created as needed (the client adds transceivers).</summary>
     public IReadOnlyList<SlotForwarder> Subscribe(string receiverId, IReadOnlyList<string> watching)
     {
@@ -267,7 +316,23 @@ public sealed class Room
             var changed = _speakers.Update();
             foreach (var receiver in _participants.Values)
             {
-                var loudest = _speakers.Loudest(AudioSlotCount, except: receiver.Id);
+                var loudest = _speakers.Loudest(AudioSlotCount, except: receiver.Id).ToList();
+                // Room to spare: everyone else with a microphone is heard (Last-N only matters in bigger calls).
+                foreach (var other in _bySsrc.Values.Where(p => p.Kind == MediaKind.Audio && p.Participant != receiver.Id
+                             && _participants.TryGetValue(p.Participant, out var who) && Allowed(who, MediaKind.Audio, false) && !who.ForceMuted)
+                             .Select(p => p.Participant).Distinct().OrderBy(p => p, StringComparer.Ordinal))
+                {
+                    if (loudest.Count >= AudioSlotCount)
+                    {
+                        break;
+                    }
+
+                    if (!loudest.Contains(other))
+                    {
+                        loudest.Add(other);
+                    }
+                }
+
                 var current = receiver.AudioSlots.Select(slot => SourceParticipant(slot)).ToList();
                 var next = AudioSlotAssignment.Assign(current, loudest);
                 for (var i = 0; i < next.Length; i++)
@@ -298,9 +363,12 @@ public sealed class Room
     private void Watch(Participant receiver, IReadOnlyList<string> watching)
     {
         receiver.Watching = watching;
-        while (receiver.VideoSlots.Count < watching.Count)
+        if (AutoCreateVideoSlots)
         {
-            receiver.VideoSlots.Add(new SlotForwarder(_newSsrc(), MediaKind.Video, 90_000));
+            while (receiver.VideoSlots.Count < watching.Count)
+            {
+                receiver.VideoSlots.Add(new SlotForwarder(_newSsrc(), MediaKind.Video, 90_000));
+            }
         }
 
         for (var i = 0; i < receiver.VideoSlots.Count; i++)

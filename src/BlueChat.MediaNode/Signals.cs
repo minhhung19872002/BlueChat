@@ -1,0 +1,104 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace BlueChat.MediaNode;
+
+/// <summary>Where a call room sends signalling messages for one participant (the WebSocket, serialised).</summary>
+public interface ISignalChannel
+{
+    void Send(string json);
+
+    void Close(string reason);
+}
+
+public sealed record SlotInfo([property: JsonPropertyName("ssrc")] uint Ssrc, [property: JsonPropertyName("participant")] string? Participant);
+
+public sealed record RosterEntry([property: JsonPropertyName("id")] string Id, [property: JsonPropertyName("name")] string Name);
+
+/// <summary>
+/// Media signalling, version 1 (spec §6.5: "giao thức JSON riêng có phiên bản, mọi thông điệp có kiểm lược đồ"). One JSON
+/// object per WebSocket text message, at most <see cref="MaxMessageBytes"/>.
+/// Client → node: <c>{"v":1,"type":"offer","sdp":"…"}</c> (first join, more tiles, ICE restart);
+/// <c>{"v":1,"type":"watch","participants":["…"]}</c> (visible tiles in order).
+/// Node → client: <c>answer</c> {sdp}, <c>roster</c> {participants:[{id,name}]}, <c>slots</c> {audio,video:[{ssrc,participant}]},
+/// <c>speaker</c> {participant}, <c>error</c> {code}.
+/// </summary>
+public static class Signals
+{
+    public const int Version = 1;
+    public const int MaxMessageBytes = 64 * 1024;
+    public const int MaxSdpLength = 32 * 1024;
+    public const int MaxWatching = 49;
+
+    private static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
+
+    /// <summary>A validated client message, or an error code (<c>bad_message</c>, <c>bad_version</c>, <c>unknown_type</c>).</summary>
+    public sealed record ClientMessage(string Type, string? Sdp, IReadOnlyList<string>? Participants);
+
+    public static ClientMessage? Parse(ReadOnlySpan<byte> utf8, out string? error)
+    {
+        error = null;
+        JsonDocument doc;
+        try
+        {
+            doc = JsonDocument.Parse(utf8.ToArray(), new JsonDocumentOptions { MaxDepth = 4 });
+        }
+        catch (JsonException)
+        {
+            error = "bad_message";
+            return null;
+        }
+
+        using (doc)
+        {
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("type", out var type) || type.ValueKind != JsonValueKind.String)
+            {
+                error = "bad_message";
+                return null;
+            }
+
+            if (!root.TryGetProperty("v", out var v) || v.ValueKind != JsonValueKind.Number || !v.TryGetInt32(out var version) || version != Version)
+            {
+                error = "bad_version";
+                return null;
+            }
+
+            switch (type.GetString())
+            {
+                case "offer":
+                    if (!root.TryGetProperty("sdp", out var sdp) || sdp.ValueKind != JsonValueKind.String || sdp.GetString()!.Length is 0 or > MaxSdpLength)
+                    {
+                        error = "bad_message";
+                        return null;
+                    }
+
+                    return new ClientMessage("offer", sdp.GetString(), null);
+                case "watch":
+                    if (!root.TryGetProperty("participants", out var list) || list.ValueKind != JsonValueKind.Array || list.GetArrayLength() > MaxWatching
+                        || list.EnumerateArray().Any(p => p.ValueKind != JsonValueKind.String || p.GetString()!.Length is 0 or > 64))
+                    {
+                        error = "bad_message";
+                        return null;
+                    }
+
+                    return new ClientMessage("watch", null, list.EnumerateArray().Select(p => p.GetString()!).ToList());
+                default:
+                    error = "unknown_type";
+                    return null;
+            }
+        }
+    }
+
+    public static string Answer(string sdp) => Write(new { v = Version, type = "answer", sdp });
+
+    public static string Roster(IReadOnlyList<RosterEntry> participants) => Write(new { v = Version, type = "roster", participants });
+
+    public static string Slots(IReadOnlyList<SlotInfo> audio, IReadOnlyList<SlotInfo> video) => Write(new { v = Version, type = "slots", audio, video });
+
+    public static string Speaker(string participant) => Write(new { v = Version, type = "speaker", participant });
+
+    public static string Error(string code) => Write(new { v = Version, type = "error", code });
+
+    private static string Write<T>(T value) => JsonSerializer.Serialize(value, Json);
+}

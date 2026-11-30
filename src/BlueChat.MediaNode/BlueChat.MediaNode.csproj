@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- The media node process (spec §6.5, docs/00 D33): transport (Phase 5) + SFU rooms + WebSocket signalling with call tickets. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>BlueChat.MediaNode</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="BlueChat.Media.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\BlueChat.Media\BlueChat.Media.csproj" />
+    <ProjectReference Include="..\BlueChat.Media.Transport\BlueChat.Media.Transport.csproj" />
+    <ProjectReference Include="..\BlueChat.Media.Sdp\BlueChat.Media.Sdp.csproj" />
+  </ItemGroup>
+</Project>
