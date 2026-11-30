@@ -7,6 +7,9 @@ import { signOut } from "../auth/auth";
 import { disconnectGateway } from "../realtime/gateway";
 import { useSession } from "../store/session";
 import { ActivityBadge } from "./ActivityBadge";
+import { PresenceDot } from "../presence/PresenceDot";
+import { PresenceHeartbeat } from "../presence/PresenceHeartbeat";
+import { SETTABLE, StatusMessageDialog, chooseStatus, statusLabelKey } from "../presence/StatusMenu";
 import { Logo } from "./Logo";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { appForShortcut, railApps } from "./apps";
@@ -20,6 +23,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
   const me = useSession((s) => s.me);
   const navigate = useNavigate();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [messageOpen, setMessageOpen] = useState(false);
   const isAdmin = me?.permissions.some((p) => p.startsWith("chat.admin.") || p.startsWith("chat.platform.")) ?? false;
 
   useEffect(() => {
@@ -46,6 +50,15 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
   }, [navigate]);
 
   const menu: MenuProps["items"] = [
+    {
+      key: "status", label: t("presence.status"),
+      children: [
+        ...SETTABLE.map((status) => ({ key: `status-${status}`, label: t(statusLabelKey(status)), onClick: () => void chooseStatus(status) })),
+        { key: "status-reset", label: t("presence.reset"), onClick: () => void chooseStatus(null) },
+      ],
+    },
+    { key: "status-message", label: t("presence.setMessage"), onClick: () => setMessageOpen(true) },
+    { type: "divider" },
     { key: "settings", icon: <SettingOutlined />, label: t("shell.settings"), onClick: () => navigate("/settings") },
     ...(isAdmin ? [{ key: "admin", icon: <SafetyOutlined />, label: t("nav.admin"), onClick: () => navigate("/admin") }] : []),
     { key: "shortcuts", label: t("shell.shortcuts"), onClick: () => setShortcutsOpen(true) },
@@ -63,7 +76,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
   const userButton = (
     <Dropdown menu={{ items: menu }} trigger={["click"]} placement="topLeft">
       <button type="button" className="bc-user-button" aria-label={t("shell.userMenu", { name: me?.displayName ?? "" })}>
-        <Avatar size={32} icon={<UserOutlined />} className="bc-avatar" />
+        <span className="bc-presence-anchor"><Avatar size={32} icon={<UserOutlined />} className="bc-avatar" /><PresenceDot userId={me?.userId} /></span>
         <span className="bc-user-name">{me?.displayName}</span>
       </button>
     </Dropdown>
@@ -77,6 +90,8 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
       <header className="bc-topbar">
         <Logo />
         {!preview && userButton}
+        {!preview && me && <PresenceHeartbeat />}
+        {!preview && <StatusMessageDialog open={messageOpen} onClose={() => setMessageOpen(false)} />}
       </header>
       <nav className="bc-rail" aria-label={t("nav.label")}>
         <div className="bc-rail-logo">

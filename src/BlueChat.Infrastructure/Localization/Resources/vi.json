@@ -164,5 +164,10 @@
   "error.custom_emoji_image_invalid": "Hãy chọn ảnh PNG, GIF, JPEG hoặc WebP, tối đa 256 KB.",
   "error.custom_emojis_full": "Tổ chức đã có 5 000 emoji riêng, mức tối đa.",
   "error.custom_emoji_not_found": "Emoji này không còn nữa.",
-  "error.activity_not_found": "Hoạt động này không còn trong dòng hoạt động của bạn."
+  "error.activity_not_found": "Hoạt động này không còn trong dòng hoạt động của bạn.",
+  "error.presence_ids_invalid": "Mỗi lần hỏi từ 1 đến 200 người.",
+  "error.presence_device_invalid": "Mã thiết bị không hợp lệ.",
+  "error.presence_message_invalid": "Lời nhắn trạng thái tối đa 280 ký tự.",
+  "error.presence_until_invalid": "Hãy chọn một thời điểm trong tương lai.",
+  "error.out_of_office_invalid": "Thời gian vắng mặt phải kết thúc sau khi bắt đầu."
 }

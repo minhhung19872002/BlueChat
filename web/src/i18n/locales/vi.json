@@ -691,5 +691,31 @@
     "empty": "Chưa có ghi chú.",
     "reload": "Tải bản mới nhất",
     "lastEdit": "Lưu lần cuối bởi {name}, {time}"
+  },
+  "presence": {
+    "status": "Trạng thái",
+    "available": "Sẵn sàng",
+    "busy": "Bận",
+    "dnd": "Không làm phiền",
+    "brb": "Sẽ quay lại ngay",
+    "away": "Đi vắng",
+    "offline": "Ngoại tuyến",
+    "appearAway": "Hiện là đi vắng",
+    "appearOffline": "Hiện là ngoại tuyến",
+    "reset": "Đặt lại trạng thái",
+    "outOfOffice": "Vắng mặt",
+    "setMessage": "Đặt lời nhắn trạng thái",
+    "messageLabel": "Lời nhắn trạng thái",
+    "showWhenMessaging": "Hiện khi người khác nhắn cho tôi",
+    "clearAfter": "Xoá lời nhắn sau",
+    "done": "Xong",
+    "clearMessage": "Xoá lời nhắn",
+    "clear": {
+      "never": "Không bao giờ",
+      "1h": "1 giờ",
+      "4h": "4 giờ",
+      "today": "Hôm nay",
+      "week": "1 tuần"
+    }
   }
 }

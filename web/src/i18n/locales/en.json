@@ -691,5 +691,31 @@
     "empty": "Nothing written yet.",
     "reload": "Load the latest version",
     "lastEdit": "Last saved by {name}, {time}"
+  },
+  "presence": {
+    "status": "Status",
+    "available": "Available",
+    "busy": "Busy",
+    "dnd": "Do not disturb",
+    "brb": "Be right back",
+    "away": "Away",
+    "offline": "Offline",
+    "appearAway": "Appear away",
+    "appearOffline": "Appear offline",
+    "reset": "Reset status",
+    "outOfOffice": "Out of office",
+    "setMessage": "Set status message",
+    "messageLabel": "Status message",
+    "showWhenMessaging": "Show when people message me",
+    "clearAfter": "Clear status message after",
+    "done": "Done",
+    "clearMessage": "Clear message",
+    "clear": {
+      "never": "Never",
+      "1h": "1 hour",
+      "4h": "4 hours",
+      "today": "Today",
+      "week": "1 week"
+    }
   }
 }

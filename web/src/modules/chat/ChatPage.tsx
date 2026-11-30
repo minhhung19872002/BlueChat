@@ -98,7 +98,10 @@ export default function ChatPage() {
     meeting: conversation.type === ConversationType.Meeting,
     group: conversation.type === ConversationType.Group,
     imageVersion: conversation.imageVersion,
-  })), [chats.data, draftOf, self.data?.id, t]);
+    // A one-on-one chat shows the other person's presence.
+    presenceUserId: conversation.type === ConversationType.OneOnOne
+      ? (conversation.directUserOneId === currentUserId ? conversation.directUserTwoId : conversation.directUserOneId) : null,
+  })), [chats.data, currentUserId, draftOf, self.data?.id, t]);
   const names = useMemo(() => new Map((members.data ?? []).map((member) => [member.userId, member.displayName])), [members.data]);
   const seenUpTo = receipts.data?.available ? receipts.data.seenUpTo ?? 0 : null;
   // Previews load lazily per message that contains a web link; the server caches pages for a day.

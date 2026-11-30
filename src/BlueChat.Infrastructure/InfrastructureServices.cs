@@ -68,6 +68,7 @@ public static class InfrastructureServices
         services.AddScoped<IMessageStore, MessageStore>();
         services.AddScoped<Activity.ActivityFeed>();
         services.AddScoped<Activity.ActivityCleanup>();
+        services.AddSingleton<Presence.PresenceStore>();
         services.AddScoped<UrgentReminders>();
         services.AddScoped<ScheduledSender>();
         services.AddSingleton(new LinkPreviewOptions());

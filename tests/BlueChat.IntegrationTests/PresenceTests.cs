@@ -1,0 +1,108 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Realtime;
+using BlueChat.TestSupport;
+using StackExchange.Redis;
+
+namespace BlueChat.IntegrationTests;
+
+/// <summary>Presence (spec 8.5, docs/00 D25).</summary>
+[Collection(StackCollection.Name)]
+public sealed class PresenceTests(StackFixture stack)
+{
+    [Fact]
+    public async Task The_most_recently_active_device_decides_and_a_set_status_only_lowers_it()
+    {
+        var (ann, ben) = await PeopleAsync();
+        (await AvailabilityAsync(ben, ann)).Should().Be(PresenceAvailability.Offline);
+        await BeatAsync(ann, "laptop", true);
+        (await AvailabilityAsync(ben, ann)).Should().Be(PresenceAvailability.Available);
+        await BeatAsync(ann, "laptop", false);
+        (await AvailabilityAsync(ben, ann)).Should().Be(PresenceAvailability.Away);
+        await BeatAsync(ann, "phone", true);
+        (await AvailabilityAsync(ben, ann)).Should().Be(PresenceAvailability.Available);
+
+        // A status lowers what was worked out; it never raises it. "Appear offline" always shows Offline.
+        var busy = await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/status", new { status = (int)PresenceAvailability.DoNotDisturb }));
+        busy.GetProperty("setStatusUntil").GetDateTimeOffset().Should().BeCloseTo(DateTimeOffset.UtcNow.AddDays(1), TimeSpan.FromMinutes(1));
+        (await AvailabilityAsync(ben, ann)).Should().Be(PresenceAvailability.DoNotDisturb);
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/status", new { status = (int)PresenceAvailability.Available }));
+        await BeatAsync(ann, "phone", false);
+        await BeatAsync(ann, "laptop", false);
+        (await AvailabilityAsync(ben, ann)).Should().Be(PresenceAvailability.Away);
+        var hidden = await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/status", new { status = (int)PresenceAvailability.Offline }));
+        hidden.GetProperty("setStatusUntil").ValueKind.Should().Be(JsonValueKind.Null);
+        await BeatAsync(ann, "laptop", true);
+        (await AvailabilityAsync(ben, ann)).Should().Be(PresenceAvailability.Offline);
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/status", new { status = (int?)null }));
+        (await AvailabilityAsync(ben, ann)).Should().Be(PresenceAvailability.Available);
+        (await ann.Client.PutAsJsonAsync("/api/v1/presence/status", new { status = (int)PresenceAvailability.Busy, until = DateTimeOffset.UtcNow.AddMinutes(-1) }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Messages_out_of_office_and_priority_access_and_watchers_are_told()
+    {
+        var (ann, ben) = await PeopleAsync();
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/message",
+            new { message = "Đang ở công trường", until = DateTimeOffset.UtcNow.AddHours(3), showWhenMessaging = true }));
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/out-of-office",
+            new { start = DateTimeOffset.UtcNow.AddMinutes(-1), end = DateTimeOffset.UtcNow.AddDays(2), message = "Nghỉ phép" }));
+        var seen = (await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/presence?ids={ann.Id}"))).EnumerateArray().Single();
+        seen.GetProperty("message").GetString().Should().Be("Đang ở công trường");
+        seen.GetProperty("showMessageWhenMessaging").GetBoolean().Should().BeTrue();
+        seen.GetProperty("outOfOffice").GetBoolean().Should().BeTrue();
+        seen.GetProperty("outOfOfficeMessage").GetString().Should().Be("Nghỉ phép");
+        (await ann.Client.PutAsJsonAsync("/api/v1/presence/message", new { message = new string('x', 281), showWhenMessaging = false }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ann.Client.PutAsJsonAsync("/api/v1/presence/out-of-office", new { start = DateTimeOffset.UtcNow, end = DateTimeOffset.UtcNow.AddDays(-1) }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        (await ann.Client.PutAsJsonAsync("/api/v1/presence/priority", new { userIds = new[] { Guid.NewGuid() } })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/priority", new { userIds = new[] { ben.Id } })))
+            .GetProperty("priorityAccess").EnumerateArray().Select(item => item.GetGuid()).Should().Equal(ben.Id);
+
+        // Ben asked for Ann's presence a moment ago, so he is told when it changes.
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        var told = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await valkey.GetSubscriber().SubscribeAsync(ValkeyUserEventPublisher.ChannelFor(ben.Id), (_, value) =>
+        {
+            var userEvent = JsonSerializer.Deserialize<UserEvent>((byte[])value!, ValkeyUserEventPublisher.Json)!;
+            if (userEvent.Type == "presence.changed")
+            {
+                told.TrySetResult(userEvent.Payload);
+            }
+        });
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync("/api/v1/presence/status", new { status = (int)PresenceAvailability.Busy }));
+        await BeatAsync(ann, "laptop", true);
+        var changed = await told.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        changed.GetProperty("userId").GetGuid().Should().Be(ann.Id);
+
+        // Someone of another organisation is not found.
+        var stranger = await PersonAsync("pr-" + Guid.NewGuid().ToString("N")[..10], "Stranger");
+        (await StackFixture.DataAsync(await stranger.Client.GetAsync($"/api/v1/presence?ids={ann.Id}"))).GetArrayLength().Should().Be(0);
+    }
+
+    private sealed record Person(HttpClient Client, Guid Id);
+
+    private async Task<(Person Ann, Person Ben)> PeopleAsync()
+    {
+        var tenant = "pr-" + Guid.NewGuid().ToString("N")[..10];
+        return (await PersonAsync(tenant, "Ann"), await PersonAsync(tenant, "Ben"));
+    }
+
+    private async Task<Person> PersonAsync(string tenant, string name)
+    {
+        var client = stack.Client(stack.BlueId.Token(TestUser.New(tenant, name)));
+        return new Person(client, (await StackFixture.DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid());
+    }
+
+    private static async Task BeatAsync(Person person, string device, bool active) =>
+        await StackFixture.DataAsync(await person.Client.PostAsJsonAsync("/api/v1/presence/heartbeat", new { deviceId = device, active }));
+
+    private static async Task<PresenceAvailability> AvailabilityAsync(Person viewer, Person target) =>
+        (PresenceAvailability)(await StackFixture.DataAsync(await viewer.Client.GetAsync($"/api/v1/presence?ids={target.Id}"))).EnumerateArray().Single()
+            .GetProperty("availability").GetInt32();
+}

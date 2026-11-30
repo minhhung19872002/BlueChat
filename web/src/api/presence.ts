@@ -1,0 +1,44 @@
+import { accessToken } from "../auth/auth";
+import { config } from "../config";
+
+/** Availability as the API numbers it (spec 8.5). Offline as a chosen status is "Appear offline". */
+export const Availability = { Available: 0, Busy: 1, DoNotDisturb: 2, BeRightBack: 3, Away: 4, Offline: 5 } as const;
+
+export interface Presence {
+  userId: string;
+  availability: number;
+  message: string | null;
+  showMessageWhenMessaging: boolean;
+  outOfOffice: boolean;
+  outOfOfficeMessage: string | null;
+}
+
+export interface MyPresence {
+  presence: Presence;
+  setStatus: number | null;
+  setStatusUntil: string | null;
+  messageUntil: string | null;
+  outOfOfficeStart: string | null;
+  outOfOfficeEnd: string | null;
+  priorityAccess: string[];
+}
+
+// Presence calls go out without the full API client: the shell and its heartbeat load early and on every page.
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const token = await accessToken();
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const response = await fetch(config().apiUrl + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (!response.ok) throw new Error(`http_${response.status}`);
+  return ((await response.json()) as { data: T }).data;
+}
+
+export const presenceApi = {
+  get: (ids: string[]) => call<Presence[]>("GET", `/api/v1/presence?ids=${ids.join(",")}`),
+  me: () => call<MyPresence>("GET", "/api/v1/presence/me"),
+  heartbeat: (deviceId: string, active: boolean) => call<Presence>("POST", "/api/v1/presence/heartbeat", { deviceId, active }),
+  setStatus: (status: number | null, until: string | null = null) => call<MyPresence>("PUT", "/api/v1/presence/status", { status, until }),
+  setMessage: (message: string | null, until: string | null, showWhenMessaging: boolean) =>
+    call<MyPresence>("PUT", "/api/v1/presence/message", { message, until, showWhenMessaging }),
+};

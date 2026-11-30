@@ -1698,6 +1698,93 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.ToTable("policy_assignments", "admin");
                 });
 
+            modelBuilder.Entity("BlueChat.Domain.PresenceSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Message")
+                        .HasMaxLength(280)
+                        .HasColumnType("character varying(280)")
+                        .HasColumnName("message");
+
+                    b.Property<DateTimeOffset?>("MessageUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("message_until");
+
+                    b.Property<DateTimeOffset?>("OutOfOfficeEnd")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("out_of_office_end");
+
+                    b.Property<string>("OutOfOfficeMessage")
+                        .HasMaxLength(280)
+                        .HasColumnType("character varying(280)")
+                        .HasColumnName("out_of_office_message");
+
+                    b.Property<DateTimeOffset?>("OutOfOfficeStart")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("out_of_office_start");
+
+                    b.Property<string>("PriorityAccess")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("priority_access");
+
+                    b.Property<bool>("ShowMessageWhenMessaging")
+                        .HasColumnType("boolean")
+                        .HasColumnName("show_message_when_messaging");
+
+                    b.Property<int?>("Status")
+                        .HasColumnType("integer")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset?>("StatusUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("status_until");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_settings");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_settings_tenant_id");
+
+                    b.HasIndex("TenantId", "UserId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_settings_tenant_id_user_id")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("settings", "presence");
+                });
+
             modelBuilder.Entity("BlueChat.Domain.Reaction", b =>
                 {
                     b.Property<Guid>("Id")

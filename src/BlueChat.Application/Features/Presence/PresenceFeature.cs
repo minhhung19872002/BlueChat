@@ -1,0 +1,294 @@
+using System.Text.Json;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Common;
+using BlueChat.Infrastructure.Identity;
+using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Presence;
+using BlueChat.Infrastructure.Realtime;
+using FluentValidation;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueChat.Application.Features.Presence;
+
+/// <summary>Presence as others see it (spec 8.5, docs/00 D25). <c>Message</c> is the status message while it lasts;
+/// <c>OutOfOffice</c> while the out-of-office period runs.</summary>
+public sealed record PresenceDto(Guid UserId, PresenceAvailability Availability, string? Message, bool ShowMessageWhenMessaging,
+    bool OutOfOffice, string? OutOfOfficeMessage);
+
+/// <summary>The caller's own presence and what they set.</summary>
+public sealed record MyPresenceDto(PresenceDto Presence, PresenceAvailability? SetStatus, DateTimeOffset? SetStatusUntil, DateTimeOffset? MessageUntil,
+    DateTimeOffset? OutOfOfficeStart, DateTimeOffset? OutOfOfficeEnd, IReadOnlyList<Guid> PriorityAccess);
+
+public static class PresenceRules
+{
+    public const int MaxMessage = 280;
+    public const int MaxIds = 200;
+    public const int MaxPriority = 100;
+
+    /// <summary>Microsoft Learn presence-admins (updated 2026-07-28, read 2026-11-30), "from most to least available":
+    /// Available, Busy, In a meeting, In a call, Do not disturb, Be right back, Away, Offline.</summary>
+    public static int Rank(PresenceAvailability availability) => availability switch
+    {
+        PresenceAvailability.Available => 0,
+        PresenceAvailability.Busy => 1,
+        PresenceAvailability.DoNotDisturb => 4,
+        PresenceAvailability.BeRightBack => 5,
+        PresenceAvailability.Away => 6,
+        _ => 7,
+    };
+
+    /// <summary>When no duration is chosen: "Appear offline" indefinitely, Busy or Do not disturb "For 1 day", any other
+    /// status "For 7 days" (same source).</summary>
+    public static DateTimeOffset? DefaultUntil(PresenceAvailability status, DateTimeOffset now) => status switch
+    {
+        PresenceAvailability.Offline => null,
+        PresenceAvailability.Busy or PresenceAvailability.DoNotDisturb => now.AddDays(1),
+        _ => now.AddDays(7),
+    };
+
+    /// <summary>"The device where they were active most recently determines their presence": in use → Available, idle →
+    /// Away, nothing open → Offline. A status the person set can only make them less available ("a more available status
+    /// will not override a less available status"); "Appear offline" always shows Offline.</summary>
+    public static PresenceAvailability Effective(PresenceSettings? settings, IReadOnlyList<DevicePresence> devices, DateTimeOffset now)
+    {
+        var latest = devices.OrderByDescending(device => device.LastActiveAt).FirstOrDefault();
+        var auto = latest is null ? PresenceAvailability.Offline : latest.Active ? PresenceAvailability.Available : PresenceAvailability.Away;
+        if (settings?.Status is not { } set || settings.StatusUntil is { } until && until <= now)
+        {
+            return auto;
+        }
+
+        return set == PresenceAvailability.Offline || Rank(set) > Rank(auto) ? set : auto;
+    }
+
+    public static PresenceDto ToDto(Guid userId, PresenceSettings? settings, IReadOnlyList<DevicePresence> devices, DateTimeOffset now)
+    {
+        var messageLive = settings?.Message is not null && (settings.MessageUntil is null || settings.MessageUntil > now);
+        var outOfOffice = settings?.OutOfOfficeStart is { } start && start <= now && (settings.OutOfOfficeEnd is null || settings.OutOfOfficeEnd > now);
+        return new PresenceDto(userId, Effective(settings, devices, now), messageLive ? settings!.Message : null,
+            messageLive && settings!.ShowMessageWhenMessaging, outOfOffice, outOfOffice ? settings!.OutOfOfficeMessage : null);
+    }
+}
+
+/// <summary>Reads presence and tells watchers of changes.</summary>
+public sealed class PresenceService(BlueChatDbContext db, ICurrentUser currentUser, PresenceStore store, IUserEventPublisher events, TimeProvider clock)
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public async Task<PresenceDto> OfAsync(Guid userId, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var settings = await db.PresenceSettings.AsNoTracking().FirstOrDefaultAsync(item => item.UserId == userId, ct);
+        return PresenceRules.ToDto(userId, settings, await store.DevicesAsync(currentUser.TenantId, userId, now), now);
+    }
+
+    /// <summary>Runs a change of the caller's presence and tells their watchers (and their own sessions) if what others
+    /// see changed.</summary>
+    public async Task<PresenceDto> ChangeAsync(Func<Task> change, CancellationToken ct)
+    {
+        var before = await OfAsync(currentUser.UserId, ct);
+        await change();
+        var after = await OfAsync(currentUser.UserId, ct);
+        if (after != before)
+        {
+            var now = clock.GetUtcNow();
+            var payload = JsonSerializer.SerializeToElement(after, Json);
+            var recipients = (await store.WatchersAsync(currentUser.TenantId, currentUser.UserId, now)).Append(currentUser.UserId).Distinct();
+            await events.PublishManyAsync(recipients.Select(user => new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, user, "presence.changed", payload, now)).ToList(), ct);
+        }
+
+        return after;
+    }
+
+    public async Task<PresenceSettings> SettingsForUpdateAsync(CancellationToken ct)
+    {
+        var settings = await db.PresenceSettings.FirstOrDefaultAsync(item => item.UserId == currentUser.UserId, ct);
+        if (settings is null)
+        {
+            settings = new PresenceSettings { UserId = currentUser.UserId };
+            db.PresenceSettings.Add(settings);
+        }
+
+        return settings;
+    }
+}
+
+public sealed record GetPresence(IReadOnlyList<Guid> UserIds) : IRequest<IReadOnlyList<PresenceDto>>;
+
+public sealed record GetMyPresence : IRequest<MyPresenceDto>;
+
+/// <summary>A client's heartbeat: every 30 seconds, and at once when its user becomes active or idle.</summary>
+public sealed record PresenceHeartbeat(string DeviceId, bool Active) : IRequest<PresenceDto>;
+
+/// <summary>Sets (or with null resets) the caller's status; <c>Until</c> null takes Microsoft's default duration.</summary>
+public sealed record SetPresenceStatus(PresenceAvailability? Status, DateTimeOffset? Until) : IRequest<MyPresenceDto>;
+
+/// <summary>Sets (or with an empty text clears) the status message.</summary>
+public sealed record SetPresenceMessage(string? Message, DateTimeOffset? Until, bool ShowWhenMessaging) : IRequest<MyPresenceDto>;
+
+public sealed record SetOutOfOffice(DateTimeOffset? Start, DateTimeOffset? End, string? Message) : IRequest<MyPresenceDto>;
+
+/// <summary>People whose messages and calls still come through while the caller is in Do not disturb.</summary>
+public sealed record SetPriorityAccess(IReadOnlyList<Guid> UserIds) : IRequest<MyPresenceDto>;
+
+public sealed class GetPresenceValidator : AbstractValidator<GetPresence>
+{
+    public GetPresenceValidator() => RuleFor(request => request.UserIds).NotNull().Must(ids => ids.Count is > 0 and <= PresenceRules.MaxIds)
+        .WithErrorCode("presence_ids_invalid");
+}
+
+public sealed class PresenceHeartbeatValidator : AbstractValidator<PresenceHeartbeat>
+{
+    public PresenceHeartbeatValidator() => RuleFor(request => request.DeviceId).NotEmpty().MaximumLength(64)
+        .Matches("^[A-Za-z0-9_-]+$").WithErrorCode("presence_device_invalid");
+}
+
+public sealed class SetPresenceStatusValidator : AbstractValidator<SetPresenceStatus>
+{
+    public SetPresenceStatusValidator() => RuleFor(request => request.Status).IsInEnum();
+}
+
+public sealed class SetPresenceMessageValidator : AbstractValidator<SetPresenceMessage>
+{
+    public SetPresenceMessageValidator() => RuleFor(request => request.Message).MaximumLength(PresenceRules.MaxMessage).WithErrorCode("presence_message_invalid");
+}
+
+public sealed class SetOutOfOfficeValidator : AbstractValidator<SetOutOfOffice>
+{
+    public SetOutOfOfficeValidator()
+    {
+        RuleFor(request => request.Message).MaximumLength(PresenceRules.MaxMessage).WithErrorCode("presence_message_invalid");
+        RuleFor(request => request).Must(request => request.Start is null ? request.End is null && request.Message is null
+                : request.End is null || request.End > request.Start)
+            .WithErrorCode("out_of_office_invalid");
+    }
+}
+
+public sealed class SetPriorityAccessValidator : AbstractValidator<SetPriorityAccess>
+{
+    public SetPriorityAccessValidator() => RuleFor(request => request.UserIds).NotNull().Must(ids => ids.Count <= PresenceRules.MaxPriority)
+        .WithErrorCode("presence_ids_invalid");
+}
+
+public sealed class GetPresenceHandler(BlueChatDbContext db, ICurrentUser currentUser, PresenceStore store, TimeProvider clock)
+    : IRequestHandler<GetPresence, IReadOnlyList<PresenceDto>>
+{
+    public async Task<IReadOnlyList<PresenceDto>> Handle(GetPresence request, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var ids = request.UserIds.Distinct().ToList();
+        // People of the caller's organisation only (the tenant filter); others are simply left out.
+        var known = await db.Users.AsNoTracking().Where(user => ids.Contains(user.Id)).Select(user => user.Id).ToListAsync(ct);
+        var settings = await db.PresenceSettings.AsNoTracking().Where(item => known.Contains(item.UserId)).ToDictionaryAsync(item => item.UserId, ct);
+        await store.WatchAsync(currentUser.TenantId, currentUser.UserId, known, now);
+        var result = new List<PresenceDto>();
+        foreach (var id in known)
+        {
+            result.Add(PresenceRules.ToDto(id, settings.GetValueOrDefault(id), await store.DevicesAsync(currentUser.TenantId, id, now), now));
+        }
+
+        return result;
+    }
+}
+
+internal static class MyPresence
+{
+    public static async Task<MyPresenceDto> LoadAsync(BlueChatDbContext db, ICurrentUser currentUser, PresenceService presence, CancellationToken ct)
+    {
+        var settings = await db.PresenceSettings.AsNoTracking().FirstOrDefaultAsync(item => item.UserId == currentUser.UserId, ct);
+        return new MyPresenceDto(await presence.OfAsync(currentUser.UserId, ct), settings?.Status, settings?.StatusUntil, settings?.MessageUntil,
+            settings?.OutOfOfficeStart, settings?.OutOfOfficeEnd,
+            settings is null ? [] : JsonSerializer.Deserialize<List<Guid>>(settings.PriorityAccess) ?? []);
+    }
+}
+
+public sealed class GetMyPresenceHandler(BlueChatDbContext db, ICurrentUser currentUser, PresenceService presence) : IRequestHandler<GetMyPresence, MyPresenceDto>
+{
+    public Task<MyPresenceDto> Handle(GetMyPresence request, CancellationToken ct) => MyPresence.LoadAsync(db, currentUser, presence, ct);
+}
+
+public sealed class PresenceHeartbeatHandler(ICurrentUser currentUser, PresenceStore store, PresenceService presence, TimeProvider clock)
+    : IRequestHandler<PresenceHeartbeat, PresenceDto>
+{
+    public Task<PresenceDto> Handle(PresenceHeartbeat request, CancellationToken ct) =>
+        presence.ChangeAsync(() => store.BeatAsync(currentUser.TenantId, currentUser.UserId, request.DeviceId, request.Active, clock.GetUtcNow()), ct);
+}
+
+public sealed class SetPresenceStatusHandler(BlueChatDbContext db, ICurrentUser currentUser, PresenceService presence, TimeProvider clock)
+    : IRequestHandler<SetPresenceStatus, MyPresenceDto>
+{
+    public async Task<MyPresenceDto> Handle(SetPresenceStatus request, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        if (request.Until is { } until && until <= now)
+        {
+            throw AppException.BadRequest("presence_until_invalid");
+        }
+
+        await presence.ChangeAsync(async () =>
+        {
+            var settings = await presence.SettingsForUpdateAsync(ct);
+            settings.Status = request.Status;
+            settings.StatusUntil = request.Status is { } status ? request.Until ?? PresenceRules.DefaultUntil(status, now) : null;
+            await db.SaveChangesAsync(ct);
+        }, ct);
+        return await MyPresence.LoadAsync(db, currentUser, presence, ct);
+    }
+}
+
+public sealed class SetPresenceMessageHandler(BlueChatDbContext db, ICurrentUser currentUser, PresenceService presence, TimeProvider clock)
+    : IRequestHandler<SetPresenceMessage, MyPresenceDto>
+{
+    public async Task<MyPresenceDto> Handle(SetPresenceMessage request, CancellationToken ct)
+    {
+        if (request.Until is { } until && until <= clock.GetUtcNow())
+        {
+            throw AppException.BadRequest("presence_until_invalid");
+        }
+
+        await presence.ChangeAsync(async () =>
+        {
+            var settings = await presence.SettingsForUpdateAsync(ct);
+            var text = string.IsNullOrWhiteSpace(request.Message) ? null : request.Message.Trim();
+            settings.Message = text;
+            settings.MessageUntil = text is null ? null : request.Until;
+            settings.ShowMessageWhenMessaging = text is not null && request.ShowWhenMessaging;
+            await db.SaveChangesAsync(ct);
+        }, ct);
+        return await MyPresence.LoadAsync(db, currentUser, presence, ct);
+    }
+}
+
+public sealed class SetOutOfOfficeHandler(BlueChatDbContext db, ICurrentUser currentUser, PresenceService presence) : IRequestHandler<SetOutOfOffice, MyPresenceDto>
+{
+    public async Task<MyPresenceDto> Handle(SetOutOfOffice request, CancellationToken ct)
+    {
+        await presence.ChangeAsync(async () =>
+        {
+            var settings = await presence.SettingsForUpdateAsync(ct);
+            settings.OutOfOfficeStart = request.Start;
+            settings.OutOfOfficeEnd = request.End;
+            settings.OutOfOfficeMessage = string.IsNullOrWhiteSpace(request.Message) ? null : request.Message.Trim();
+            await db.SaveChangesAsync(ct);
+        }, ct);
+        return await MyPresence.LoadAsync(db, currentUser, presence, ct);
+    }
+}
+
+public sealed class SetPriorityAccessHandler(BlueChatDbContext db, ICurrentUser currentUser, PresenceService presence) : IRequestHandler<SetPriorityAccess, MyPresenceDto>
+{
+    public async Task<MyPresenceDto> Handle(SetPriorityAccess request, CancellationToken ct)
+    {
+        var ids = request.UserIds.Where(id => id != currentUser.UserId).Distinct().ToList();
+        if (await db.Users.CountAsync(user => ids.Contains(user.Id) && user.Status == UserStatus.Active, ct) != ids.Count)
+        {
+            throw AppException.BadRequest("user_not_found");
+        }
+
+        var settings = await presence.SettingsForUpdateAsync(ct);
+        settings.PriorityAccess = JsonSerializer.Serialize(ids);
+        await db.SaveChangesAsync(ct);
+        return await MyPresence.LoadAsync(db, currentUser, presence, ct);
+    }
+}

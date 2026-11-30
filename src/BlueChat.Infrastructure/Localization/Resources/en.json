@@ -164,5 +164,10 @@
   "error.custom_emoji_image_invalid": "Choose a PNG, GIF, JPEG or WebP image of at most 256 KB.",
   "error.custom_emojis_full": "Your organisation has 5,000 custom emojis, the most it can have.",
   "error.custom_emoji_not_found": "This emoji no longer exists.",
-  "error.activity_not_found": "This activity is no longer in your feed."
+  "error.activity_not_found": "This activity is no longer in your feed.",
+  "error.presence_ids_invalid": "Ask for 1 to 200 people at a time.",
+  "error.presence_device_invalid": "The device id is not valid.",
+  "error.presence_message_invalid": "A status message has at most 280 characters.",
+  "error.presence_until_invalid": "Choose a time in the future.",
+  "error.out_of_office_invalid": "The out-of-office period must end after it starts."
 }

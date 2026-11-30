@@ -1,3 +1,4 @@
+import { PresenceDot } from "../../presence/PresenceDot";
 import { ArrowLeftOutlined, CloseOutlined, EditOutlined, FolderOutlined, MessageOutlined, TeamOutlined, MutedOutlined, MoreOutlined, PaperClipOutlined, PushpinOutlined, SearchOutlined } from "@ant-design/icons";
 import { type DragEvent, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -16,6 +17,8 @@ export interface ConversationSummary {
   /** A group chat, which has a member list. */
   group?: boolean;
   imageVersion?: string | null;
+  /** The other person of a one-on-one chat, whose presence shows by the avatar. */
+  presenceUserId?: string | null;
 }
 export type ListAction = "pin" | "unpin" | "hide" | "mute" | "unmute" | "markUnread";
 /** Changes to the user's own sections of the chat list. */
@@ -236,7 +239,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
         : sameSection(conversation.id) ? (event) => { event.preventDefault(); event.stopPropagation(); dropInSection(conversation.id); } : undefined}
       onDragEnd={() => setDragging(null)}>
       <button type="button" className={`bc-chat-conversation ${selectedId === conversation.id ? "is-selected" : ""} ${conversation.unread ? "is-unread" : ""}`} onClick={() => { onSelect?.(conversation.id); setMobileThread(true); }} aria-current={selectedId === conversation.id ? "true" : undefined}>
-        <ChatAvatar conversationId={conversation.id} imageVersion={conversation.imageVersion} muted={conversation.muted} /><span className="bc-chat-conversation-copy"><strong>{conversation.title}</strong>{conversation.subtitle && <span>{conversation.subtitle}</span>}</span>
+        <span className="bc-presence-anchor"><ChatAvatar conversationId={conversation.id} imageVersion={conversation.imageVersion} muted={conversation.muted} />{conversation.presenceUserId && <PresenceDot userId={conversation.presenceUserId} />}</span><span className="bc-chat-conversation-copy"><strong>{conversation.title}</strong>{conversation.subtitle && <span>{conversation.subtitle}</span>}</span>
         {conversation.muted && <MutedOutlined className="bc-chat-muted" aria-label={t("chat.mutedMark")} />}
       </button>
       {onListAction && <>

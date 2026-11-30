@@ -713,3 +713,32 @@ Chủ sản phẩm cho bắt đầu Phase 4 trước BlueID (2026-11-30); như P
   - Kênh theo dõi và mức thông báo (T-082/T-096).
   - Gộp nhiều cảm xúc thành một mục.
   - Web Push, giờ yên lặng, thư tóm tắt (các lát sau của Phase 4).
+
+## D25. Trạng thái hiện diện (Phase 4, lát 2: T-100–T-106)
+
+- Nguồn: Microsoft Learn "User presence in Teams" (presence-admins, cập nhật 2026-07-28, đọc 2026-11-30) và Microsoft
+  Support "Change your status in Microsoft Teams", "Set your status message in Microsoft Teams" (đọc 2026-11-30).
+- Trạng thái người dùng tự chọn: Available, Busy, Do not disturb, Be right back, Appear away, Appear offline. Thời hạn mặc
+  định khi không chọn: Appear offline là "Indefinitely", Busy/DND "For 1 day", các trạng thái khác "For 7 days".
+- Cách tính:
+  - Nhiều thiết bị: "the device where they were active most recently determines their presence".
+  - Thiết bị đang được dùng thì Sẵn sàng; thiết bị nhàn rỗi thì Đi vắng; không thiết bị nào mở thì Ngoại tuyến.
+  - Trạng thái tự chọn chỉ được hạ mức sẵn sàng, không được nâng ("a more available status will not override a less
+    available status"). Thứ tự từ sẵn sàng nhất của Microsoft: Available, Busy, In a meeting, In a call, Do not disturb,
+    Be right back, Away, Offline.
+  - "Appear offline" luôn hiện là Ngoại tuyến.
+- Lưu trữ:
+  - Hoạt động sống của từng thiết bị nằm trong Valkey (hash theo người, TTL 90 giây). Nhịp tim 30 giây một lần, và gửi
+    ngay khi người dùng chuyển giữa đang dùng và nhàn rỗi.
+  - Những gì người dùng tự đặt (trạng thái kèm hạn, lời nhắn, vắng mặt, danh sách ưu tiên) ít khi đổi, nên nằm ở
+    `presence.settings` trong PostgreSQL. Như vậy đúng yêu cầu "không ghi PostgreSQL mỗi lần đổi" cho phần tự động.
+- Giá trị BlueChat tự đặt vì Microsoft không ghi:
+  - Nhàn rỗi sau 5 phút không có thao tác, hoặc khi tab bị ẩn (Microsoft chỉ viết "a few minutes").
+  - Lời nhắn trạng thái và lời nhắn vắng mặt tối đa 280 ký tự.
+  - Danh sách ưu tiên tối đa 100 người.
+- Thời gian thực:
+  - Ai hỏi trạng thái của một người thì được báo thay đổi trong 2 phút (sorted set trong Valkey).
+  - Web hỏi lại mỗi 60 giây, vì khi một thiết bị đóng thì không có sự kiện nào phát ra.
+  - Chỉ trả về người cùng tổ chức.
+- Danh sách ưu tiên mới được lưu. Tác dụng của nó (thông báo và cuộc gọi vẫn qua được khi đang Không làm phiền) sẽ có cùng
+  Web Push (lát sau) và cuộc gọi (Phase 6). Trạng thái tự động Đang gọi, Đang họp, Đang trình bày đến ở Phase 6–7.

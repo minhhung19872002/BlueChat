@@ -621,3 +621,41 @@ public sealed class ActivitySeen : Entity
 
     public DateTimeOffset SeenAt { get; set; }
 }
+
+/// <summary>The availability people see (spec 8.5). Automatic call, meeting and presenting states come with Phases 6–7.</summary>
+public enum PresenceAvailability
+{
+    Available,
+    Busy,
+    DoNotDisturb,
+    BeRightBack,
+    Away,
+    /// <summary>Offline; as a status a person sets, "Appear offline".</summary>
+    Offline,
+}
+
+/// <summary>presence.settings: what a person set about their presence. Live device activity is in Valkey, not here.</summary>
+public sealed class PresenceSettings : Entity
+{
+    public Guid UserId { get; set; }
+
+    public PresenceAvailability? Status { get; set; }
+
+    /// <summary>Null with a status: until the person changes it ("Appear offline" lasts "Indefinitely").</summary>
+    public DateTimeOffset? StatusUntil { get; set; }
+
+    public string? Message { get; set; }
+
+    public DateTimeOffset? MessageUntil { get; set; }
+
+    public bool ShowMessageWhenMessaging { get; set; }
+
+    public DateTimeOffset? OutOfOfficeStart { get; set; }
+
+    public DateTimeOffset? OutOfOfficeEnd { get; set; }
+
+    public string? OutOfOfficeMessage { get; set; }
+
+    /// <summary>jsonb array of user ids who get through Do not disturb.</summary>
+    public string PriorityAccess { get; set; } = "[]";
+}

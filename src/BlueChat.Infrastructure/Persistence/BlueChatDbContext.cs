@@ -81,6 +81,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<ActivitySeen> ActivitySeen => Set<ActivitySeen>();
 
+    public DbSet<PresenceSettings> PresenceSettings => Set<PresenceSettings>();
+
     public DbSet<TeamTagMember> TeamTagMembers => Set<TeamTagMember>();
 
     /// <summary>chat.bc_fold: lower case without accents ("Đặng" → "dang"), immutable so it can back a trigram index.</summary>
@@ -261,6 +263,16 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Detail).HasMaxLength(64);
             e.HasIndex(x => new { x.TenantId, x.UserId, x.CreatedAt });
             e.HasIndex(x => x.CreatedAt);
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<PresenceSettings>(e =>
+        {
+            e.ToTable("settings", "presence");
+            e.Property(x => x.Message).HasMaxLength(280);
+            e.Property(x => x.OutOfOfficeMessage).HasMaxLength(280);
+            e.Property(x => x.PriorityAccess).HasColumnType("jsonb");
+            e.HasIndex(x => new { x.TenantId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 
