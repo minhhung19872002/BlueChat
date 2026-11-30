@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The SFU (spec §6.5): rooms, slots and packet forwarding. No EF, no MediatR, no I/O. -->
+  <PropertyGroup>
+    <RootNamespace>BlueChat.Media</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="BlueChat.Media.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\BlueChat.Media.Rtp\BlueChat.Media.Rtp.csproj" />
+  </ItemGroup>
+</Project>
