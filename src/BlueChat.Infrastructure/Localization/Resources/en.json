@@ -205,5 +205,7 @@
   "error.call_nobody": "There is nobody else in this chat to call.",
   "error.media_unavailable": "Calls are not available right now. Try again in a moment.",
   "push.call": "{0} is calling you",
+  "push.callAnswer": "Answer",
+  "push.callDecline": "Decline",
   "push.missedcall": "Missed call from {0}"
 }

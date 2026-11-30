@@ -205,5 +205,7 @@
   "error.call_nobody": "Chat này không có ai khác để gọi.",
   "error.media_unavailable": "Hiện chưa gọi được. Hãy thử lại sau ít phút.",
   "push.call": "{0} đang gọi cho bạn",
+  "push.callAnswer": "Nghe",
+  "push.callDecline": "Từ chối",
   "push.missedcall": "Cuộc gọi nhỡ từ {0}"
 }

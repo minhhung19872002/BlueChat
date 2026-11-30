@@ -865,7 +865,8 @@
     "replySend": "Send",
     "replyFailed": "The message could not be sent.",
     "chat": "Chat",
-    "chatWrite": "Write a message"
+    "chatWrite": "Write a message",
+    "over": "That call has ended."
   },
   "calls": {
     "history": "Call history",

@@ -70,6 +70,32 @@ public sealed class WebPushTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task An_incoming_call_push_names_the_call_and_its_answer_and_decline_buttons()
+    {
+        var (ann, ben, _) = await PeopleAsync();
+        var browser = await SubscribeAsync(ben, $"ben/{Guid.NewGuid():N}");
+        await using (var valkey = await StackExchange.Redis.ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
+        {
+            await BlueChat.Infrastructure.Calls.MediaNodes.ReportAsync(valkey.GetDatabase(),
+                new BlueChat.Infrastructure.Calls.MediaNodeInfo("node-push", "wss://node-push.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
+                new Dictionary<Guid, int>());
+        }
+
+        var chat = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = ben.Id }))).GetProperty("id").GetGuid();
+        var callId = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false })))
+            .GetProperty("id").GetGuid();
+        var push = await NextPushAsync(browser.Path, 1);
+        push.Urgency.Should().Be("high");
+        var payload = Decrypt(push.Body, browser.Key, browser.Auth);
+        payload.GetProperty("title").GetString().Should().Be("Ann is calling you");
+        payload.GetProperty("tag").GetString().Should().Be($"call-{callId}");
+        var call = payload.GetProperty("call");
+        call.GetProperty("id").GetGuid().Should().Be(callId);
+        call.GetProperty("answer").GetString().Should().Be("Answer");
+        call.GetProperty("decline").GetString().Should().Be("Decline");
+    }
+
+    [Fact]
     public async Task Quiet_time_holds_pushes_and_bad_quiet_hours_are_refused()
     {
         var (ann, ben, _) = await PeopleAsync();

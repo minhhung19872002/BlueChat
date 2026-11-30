@@ -223,6 +223,27 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
             : text is not null ? $"/chat?c={text.ConversationId}&s={text.Sequence}&m={message.MessageId}"
             : activity?.TeamId is { } teamOnly ? $"/teams?team={teamOnly}" : "/activity";
         var body = text?.BodyText is { } bodyText ? bodyText.Length > 120 ? bodyText[..120] + "…" : bodyText : "";
+        if (message.Kind == PushKind.Call && message.ConversationId is { } ringingChat)
+        {
+            // The call still ringing in that chat: the notification answers or declines it from its own buttons (T-132).
+            var callId = await db.Calls.IgnoreQueryFilters()
+                .Where(c => c.TenantId == message.TenantId && c.ConversationId == ringingChat && c.State != CallState.Ended)
+                .OrderByDescending(c => c.CreatedAt).Select(c => (Guid?)c.Id).FirstOrDefaultAsync(ct);
+            if (callId is { } ringingCall)
+            {
+                return new
+                {
+                    title, body, url, tag = $"call-{ringingCall}",
+                    call = new
+                    {
+                        id = ringingCall,
+                        answer = JsonStringLocalizerFactory.Get("push.callAnswer", culture),
+                        decline = JsonStringLocalizerFactory.Get("push.callDecline", culture),
+                    },
+                };
+            }
+        }
+
         return new { title, body, url, tag = message.MessageId?.ToString() ?? message.ActivityId?.ToString() ?? message.ConversationId?.ToString() };
     }
 

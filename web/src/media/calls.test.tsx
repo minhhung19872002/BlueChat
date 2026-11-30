@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
 import { mixAudio, slotSsrcsByMid } from "./callConnection";
@@ -9,9 +9,11 @@ vi.mock("../realtime/gateway", () => ({
   onEvent: (handler: (event: { type: string; payload: unknown }) => void) => { handlers.add(handler); return () => handlers.delete(handler); },
 }));
 const decline = vi.fn((_callId: string) => Promise.resolve({}));
+const ticket = vi.fn((_callId: string) => Promise.reject(new Error("no node in this test")));
+const getCall = vi.fn();
 vi.mock("../api/calls", async (original) => ({
   ...(await original<typeof import("../api/calls")>()),
-  callsApi: { decline: (id: string) => decline(id), start: vi.fn(), ticket: vi.fn(), get: vi.fn() },
+  callsApi: { decline: (id: string) => decline(id), start: vi.fn(), ticket: (id: string) => ticket(id), get: (id: string) => getCall(id) },
 }));
 vi.mock("./ringtone", () => ({ startRing: () => () => undefined }));
 const sendMessage = vi.fn((_chat: string, _clientId: string, _text: string) => Promise.resolve({}));
@@ -73,6 +75,22 @@ describe("calls on the web", () => {
     expect(out.stop).toHaveBeenCalled();
     expect(close).toHaveBeenCalled();
     vi.unstubAllGlobals();
+  });
+
+  it("joins the call a notification's Answer opened, and says when it has already ended", async () => {
+    const id = "01a22bc0-afb8-7626-8d95-922fc7a85dbf";
+    window.history.replaceState(null, "", `/calls?answer=${id}`);
+    getCall.mockResolvedValueOnce(call(0));
+    render(<CallProvider me="me"><p>app</p></CallProvider>);
+    await waitFor(() => expect(ticket).toHaveBeenCalledWith("c1"));
+    expect(getCall).toHaveBeenCalledWith(id);
+    expect(window.location.search).toBe("");
+    cleanup();
+
+    window.history.replaceState(null, "", `/calls?answer=${id}`);
+    getCall.mockResolvedValueOnce(call(2));
+    render(<CallProvider me="me"><p>app</p></CallProvider>);
+    expect(await screen.findByText("That call has ended.")).toBeTruthy();
   });
 
   it("writes call lengths as m:ss or h:mm:ss", () => {

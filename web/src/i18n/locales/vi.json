@@ -865,7 +865,8 @@
     "replySend": "Gửi",
     "replyFailed": "Không gửi được tin nhắn.",
     "chat": "Trò chuyện",
-    "chatWrite": "Viết tin nhắn"
+    "chatWrite": "Viết tin nhắn",
+    "over": "Cuộc gọi đó đã kết thúc."
   },
   "calls": {
     "history": "Lịch sử cuộc gọi",

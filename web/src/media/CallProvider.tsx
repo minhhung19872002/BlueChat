@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
-import { callsApi, CallResponse, type CallInfo } from "../api/calls";
+import { callsApi, CallResponse, CallState, type CallInfo } from "../api/calls";
 import { onEvent } from "../realtime/gateway";
 import { CallConnection, type CallSnapshot } from "./callConnection";
 import { CallView } from "./CallView";
@@ -54,6 +54,21 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       setError(failure instanceof Error && failure.message === "signal_unreachable" ? t("call.unreachable") : t("call.deviceFailed"));
     }
   }, [me, t]);
+
+  // Answered from a call notification (T-132): the app opens at /calls?answer=<call id> and joins it, by voice.
+  const [answerFromLink] = useState(() => {
+    const id = window.location.pathname === "/calls" ? new URLSearchParams(window.location.search).get("answer") : null;
+    return id && /^[0-9a-f-]{36}$/i.test(id) ? id : null;
+  });
+  const answered = useRef(false);
+  useEffect(() => {
+    if (!answerFromLink || !me || answered.current) return;
+    answered.current = true;
+    window.history.replaceState(window.history.state, "", window.location.pathname);
+    void callsApi.get(answerFromLink)
+      .then((call) => (call.state === CallState.Ended ? setError(t("call.over")) : join(call, false)))
+      .catch(() => setError(t("call.failed")));
+  }, [answerFromLink, me, join, t]);
 
   const start = useCallback(async (conversationId: string, video: boolean) => {
     try {
