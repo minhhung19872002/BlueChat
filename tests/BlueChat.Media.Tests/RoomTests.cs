@@ -1,0 +1,158 @@
+using BlueChat.Media.Rtp;
+
+namespace BlueChat.Media.Tests;
+
+public sealed class RoomTests
+{
+    private const CallPermissions Everything = CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare;
+
+    private readonly ManualClock _clock = new();
+    private uint _next = 0x5000;
+
+    private Room NewRoom() => new("call-1", _clock, () => ++_next);
+
+    private static byte[] Packet(uint ssrc, ushort seq, uint ts, bool vp8Key = false, byte pt = 96)
+    {
+        var buffer = new byte[64];
+        var writer = new RtpPacketWriter(buffer, new RtpHeaderFields(false, pt, seq, ts, ssrc));
+        // VP8 descriptor with a 15-bit PictureID (key frame when the P bit of the next byte is 0).
+        byte[] payload = [0x90, 0x80, 0x80, (byte)seq, (byte)(vp8Key ? 0x00 : 0x01), 0xAA];
+        writer.WritePayload(payload);
+        return buffer[..writer.Finish()];
+    }
+
+    private sealed class Inbox
+    {
+        public List<(string To, uint Slot, ushort Seq)> Got { get; } = [];
+
+        public void Deliver(Participant receiver, SlotForwarder slot, ReadOnlySpan<byte> packet)
+        {
+            var header = RtpHeader.Parse(packet);
+            header.Ssrc.Should().Be(slot.Ssrc, "every delivered packet carries its slot's SSRC");
+            Got.Add((receiver.Id, slot.Ssrc, header.SequenceNumber));
+        }
+    }
+
+    private void Speak(Room room, Inbox inbox, string who, uint ssrc, int level, int packets = 75)
+    {
+        for (var i = 0; i < packets; i++)
+        {
+            room.OnRtp(who, Packet(ssrc, (ushort)i, (uint)(i * 960), pt: 111), false, false, level, inbox.Deliver);
+            _clock.Advance(TimeSpan.FromMilliseconds(20));
+            room.RefreshAudio();
+        }
+    }
+
+    [Fact]
+    public void The_loudest_others_are_heard_on_the_audio_slots_and_nobody_hears_themselves()
+    {
+        var room = NewRoom();
+        var inbox = new Inbox();
+        foreach (var who in new[] { "an", "binh", "chi" })
+        {
+            room.Join(who, Everything);
+        }
+
+        room.Publish("an", 0xA1, MediaKind.Audio).Should().BeTrue();
+        room.Publish("binh", 0xB1, MediaKind.Audio).Should().BeTrue();
+        Speak(room, inbox, "an", 0xA1, level: 20);
+
+        inbox.Got.Should().Contain(g => g.To == "binh").And.Contain(g => g.To == "chi");
+        inbox.Got.Should().NotContain(g => g.To == "an");
+        room.Speakers.Dominant.Should().Be("an");
+    }
+
+    [Fact]
+    public void A_locked_or_muted_microphone_and_an_undeclared_stream_are_never_forwarded()
+    {
+        var room = NewRoom();
+        var inbox = new Inbox();
+        room.Join("an", Everything);
+        room.Join("binh", Everything);
+        room.Publish("an", 0xA1, MediaKind.Audio);
+        Speak(room, inbox, "an", 0xA1, level: 20, packets: 40);
+        inbox.Got.Should().NotBeEmpty();
+
+        room.SetPermissions("an", CallPermissions.Camera);
+        inbox.Got.Clear();
+        Speak(room, inbox, "an", 0xA1, level: 20, packets: 10);
+        inbox.Got.Should().BeEmpty("the organiser locked the microphone: the server does not forward it");
+
+        room.SetPermissions("an", Everything);
+        room.ForceMute("an");
+        Speak(room, inbox, "an", 0xA1, level: 20, packets: 10);
+        inbox.Got.Should().BeEmpty();
+        room.Unmute("an");
+        // Long enough to rise above silence in the 1.5 s window again.
+        Speak(room, inbox, "an", 0xA1, level: 20, packets: 75);
+        inbox.Got.Should().NotBeEmpty();
+
+        inbox.Got.Clear();
+        room.OnRtp("an", Packet(0xDEAD, 1, 1, pt: 111), false, false, 10, inbox.Deliver);
+        room.OnRtp("binh", Packet(0xA1, 99, 1, pt: 111), false, false, 10, inbox.Deliver);
+        inbox.Got.Should().BeEmpty("an SSRC nobody declared, or someone else's SSRC, goes nowhere");
+
+        room.Join("chi", CallPermissions.Microphone);
+        room.Publish("chi", 0xC2, MediaKind.Video).Should().BeFalse("no camera right");
+        room.Publish("binh", 0xA1, MediaKind.Audio).Should().BeFalse("SSRC already taken by someone else");
+    }
+
+    [Fact]
+    public void Video_goes_only_to_receivers_watching_that_tile_and_starts_at_a_key_frame()
+    {
+        var room = NewRoom();
+        var inbox = new Inbox();
+        room.Join("an", Everything);
+        room.Join("binh", Everything);
+        room.Join("chi", Everything);
+        room.Publish("an", 0xA2, MediaKind.Video);
+        var slots = room.Subscribe("binh", ["an"]);
+        slots.Should().HaveCount(1);
+        room.Subscribe("chi", []);
+
+        room.OnRtp("an", Packet(0xA2, 1, 3000), false, true, -1, inbox.Deliver).Should().BeTrue("Bình waits for a key frame");
+        inbox.Got.Should().BeEmpty();
+        room.OnRtp("an", Packet(0xA2, 2, 6000, vp8Key: true), true, true, -1, inbox.Deliver).Should().BeFalse();
+        room.OnRtp("an", Packet(0xA2, 3, 9000), false, true, -1, inbox.Deliver);
+        inbox.Got.Should().Equal(("binh", slots[0].Ssrc, (ushort)2), ("binh", slots[0].Ssrc, (ushort)3));
+
+        // Tiles change: Bình now watches Chi in the same slot; Chi's camera arrives later.
+        room.Subscribe("binh", ["chi"]);
+        room.Publish("chi", 0xC2, MediaKind.Video);
+        inbox.Got.Clear();
+        room.OnRtp("an", Packet(0xA2, 4, 12000), false, true, -1, inbox.Deliver);
+        room.OnRtp("chi", Packet(0xC2, 500, 1, vp8Key: true), true, true, -1, inbox.Deliver);
+        inbox.Got.Should().ContainSingle().Which.Should().Be(("binh", slots[0].Ssrc, (ushort)4));
+    }
+
+    [Fact]
+    public void Leaving_frees_the_slots_that_carried_the_participant()
+    {
+        var room = NewRoom();
+        var inbox = new Inbox();
+        room.Join("an", Everything);
+        room.Join("binh", Everything);
+        room.Publish("an", 0xA1, MediaKind.Audio);
+        room.Publish("an", 0xA2, MediaKind.Video);
+        room.Subscribe("binh", ["an"]);
+        Speak(room, inbox, "an", 0xA1, level: 20, packets: 20);
+
+        room.Leave("an");
+        room.Count.Should().Be(1);
+        var binh = room.Join("binh", Everything);
+        binh.AudioSlots.Should().OnlyContain(slot => slot.Source == 0 && slot.PendingSource == 0);
+        binh.Watching.Should().BeEmpty();
+        room.Publish("binh", 0xA1, MediaKind.Audio).Should().BeTrue("the SSRC is free again");
+    }
+
+    private sealed class ManualClock : TimeProvider
+    {
+        private long _ticks = TimeSpan.TicksPerSecond;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => _ticks;
+
+        public void Advance(TimeSpan by) => _ticks += by.Ticks;
+    }
+}

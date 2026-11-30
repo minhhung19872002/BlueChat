@@ -11,6 +11,9 @@ are `BlueChat.Media.Transport`; this library decides what each receiver gets and
 | PLI/FIR merged and rate-limited towards the sender | `KeyFrameRequests` (one per 500 ms) | done |
 | Active speaker from levels, sliding window, no flapping | `ActiveSpeakers` (RFC 6464 levels, 1.5 s window, 800 ms to switch, 6-point margin) | done |
 | Audio Last-N (three audio slots) | `AudioSlotAssignment` (keeps people on their slot) | done |
-| Rooms, video slots per visible tile, simulcast layers, transport-cc BWE, organiser controls | — | lát 2–5 (D33) |
+| Rooms: three audio slots per receiver (loudest others), one video slot per visible tile, never your own media | `Room` | done |
+| Organiser controls: lock mic/camera/screen (not forwarded at all), mute, remove (`Leave`) | `Room.SetPermissions`, `ForceMute` | done |
+| Call tickets signed by the API (ES256 on the BCL) | `CallTicket` | done |
+| Simulcast layers, transport-cc BWE, screen-share priority | — | lát 5 (D33) |
 
 Tests: `tests/BlueChat.Media.Tests` (synthetic packets; the browser test comes with the media node, lát 4).

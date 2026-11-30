@@ -1,0 +1,316 @@
+using BlueChat.Media.Rtp;
+
+namespace BlueChat.Media;
+
+/// <summary>One stream a participant sends (an RTP SSRC of their microphone, camera or screen).</summary>
+public sealed record Publication(string Participant, uint Ssrc, MediaKind Kind, bool IsScreen);
+
+/// <summary>A participant of a room: what they may send and the slots they receive on.</summary>
+public sealed class Participant
+{
+    internal Participant(string id, CallPermissions permissions, uint[] audioSlotSsrcs)
+    {
+        Id = id;
+        Permissions = permissions;
+        AudioSlots = audioSlotSsrcs.Select(ssrc => new SlotForwarder(ssrc, MediaKind.Audio, 48_000)).ToArray();
+    }
+
+    public string Id { get; }
+
+    /// <summary>Granted by the ticket; an organiser can take mic/camera away (spec §6.5).</summary>
+    public CallPermissions Permissions { get; internal set; }
+
+    /// <summary>Muted by an organiser: allowed to send, but nothing is forwarded until they unmute themselves.</summary>
+    public bool ForceMuted { get; internal set; }
+
+    public IReadOnlyList<SlotForwarder> AudioSlots { get; }
+
+    internal List<SlotForwarder> VideoSlots { get; } = [];
+
+    public IReadOnlyList<SlotForwarder> VideoSlotList => VideoSlots;
+
+    /// <summary>Whose video this participant wants, one per video slot, in tile order (spec §6.5 "Last-N, phân trang ô").</summary>
+    public IReadOnlyList<string> Watching { get; internal set; } = [];
+}
+
+/// <summary>
+/// A call session on one media node (spec §6.5, docs/00 D33): participants publish streams, each receiver has three
+/// audio slots (the loudest others) and as many video slots as tiles on their screen. A packet is forwarded only from a
+/// publication its sender may send; a locked microphone or camera is not forwarded at all. Thread-safe: every entry
+/// point takes the room lock (one room is small; the hot path does no allocation).
+/// </summary>
+public sealed class Room
+{
+    public const int AudioSlotCount = 3;
+
+    private readonly object _sync = new();
+    private readonly Dictionary<string, Participant> _participants = new(StringComparer.Ordinal);
+    private readonly Dictionary<uint, Publication> _bySsrc = [];
+    private readonly ActiveSpeakers _speakers;
+    private readonly Func<uint> _newSsrc;
+    private readonly byte[] _scratch = new byte[PacketCache.MaxPacket];
+
+    public Room(string id, TimeProvider clock, Func<uint> newSsrc)
+    {
+        Id = id;
+        Clock = clock;
+        _speakers = new ActiveSpeakers(clock);
+        _newSsrc = newSsrc;
+    }
+
+    public string Id { get; }
+
+    public TimeProvider Clock { get; }
+
+    public ActiveSpeakers Speakers => _speakers;
+
+    /// <summary>Called for every rewritten packet that should go to <c>receiver</c> on <c>slot</c>.</summary>
+    public delegate void Deliver(Participant receiver, SlotForwarder slot, ReadOnlySpan<byte> packet);
+
+    public int Count
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _participants.Count;
+            }
+        }
+    }
+
+    public Participant Join(string participantId, CallPermissions permissions)
+    {
+        lock (_sync)
+        {
+            if (_participants.TryGetValue(participantId, out var existing))
+            {
+                // Reconnecting with the same identity (spec §6.5, two minutes): same participant, new permissions.
+                existing.Permissions = permissions;
+                return existing;
+            }
+
+            var participant = new Participant(participantId, permissions, Enumerable.Range(0, AudioSlotCount).Select(_ => _newSsrc()).ToArray());
+            _participants[participantId] = participant;
+            return participant;
+        }
+    }
+
+    public void Leave(string participantId)
+    {
+        lock (_sync)
+        {
+            if (!_participants.Remove(participantId))
+            {
+                return;
+            }
+
+            var gone = _bySsrc.Where(kv => kv.Value.Participant == participantId).Select(kv => kv.Key).ToList();
+            foreach (var ssrc in gone)
+            {
+                _bySsrc.Remove(ssrc);
+            }
+
+            _speakers.Remove(participantId);
+            foreach (var other in _participants.Values)
+            {
+                foreach (var slot in other.AudioSlots.Concat(other.VideoSlots).Where(slot => gone.Contains(slot.Source) || gone.Contains(slot.PendingSource)))
+                {
+                    slot.SetSource(0);
+                }
+
+                if (other.Watching.Contains(participantId))
+                {
+                    Watch(other, other.Watching.Where(p => p != participantId).ToList());
+                }
+            }
+        }
+    }
+
+    /// <summary>Declares a stream; refused (false) when the participant may not send that kind.</summary>
+    public bool Publish(string participantId, uint ssrc, MediaKind kind, bool isScreen = false)
+    {
+        lock (_sync)
+        {
+            if (!_participants.TryGetValue(participantId, out var participant) || !Allowed(participant, kind, isScreen)
+                || (_bySsrc.TryGetValue(ssrc, out var taken) && taken.Participant != participantId))
+            {
+                return false;
+            }
+
+            _bySsrc[ssrc] = new Publication(participantId, ssrc, kind, isScreen);
+            foreach (var other in _participants.Values.Where(p => p.Watching.Contains(participantId)))
+            {
+                Watch(other, other.Watching);
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>The organiser takes a right away (lock mic/camera/screen) or gives it back.</summary>
+    public void SetPermissions(string participantId, CallPermissions permissions)
+    {
+        lock (_sync)
+        {
+            if (_participants.TryGetValue(participantId, out var participant))
+            {
+                participant.Permissions = permissions;
+            }
+        }
+    }
+
+    /// <summary>"Mute" by an organiser (the participant may unmute: <see cref="Unmute"/>); nothing of their mic is forwarded meanwhile.</summary>
+    public void ForceMute(string participantId)
+    {
+        lock (_sync)
+        {
+            if (_participants.TryGetValue(participantId, out var participant))
+            {
+                participant.ForceMuted = true;
+            }
+        }
+    }
+
+    public void Unmute(string participantId)
+    {
+        lock (_sync)
+        {
+            if (_participants.TryGetValue(participantId, out var participant))
+            {
+                participant.ForceMuted = false;
+            }
+        }
+    }
+
+    /// <summary>The receiver's visible tiles, in order; one video slot each, created as needed (the client adds transceivers).</summary>
+    public IReadOnlyList<SlotForwarder> Subscribe(string receiverId, IReadOnlyList<string> watching)
+    {
+        lock (_sync)
+        {
+            if (!_participants.TryGetValue(receiverId, out var receiver))
+            {
+                return [];
+            }
+
+            Watch(receiver, watching.Where(p => p != receiverId && _participants.ContainsKey(p)).Distinct(StringComparer.Ordinal).ToList());
+            return receiver.VideoSlots.ToList();
+        }
+    }
+
+    /// <summary>
+    /// One decrypted RTP packet from <paramref name="senderId"/>. Returns true when the sender should be asked for a key
+    /// frame (a slot is waiting to switch to it). <paramref name="audioLevel"/> is the RFC 6464 level (−1 when absent).
+    /// </summary>
+    public bool OnRtp(string senderId, ReadOnlySpan<byte> packet, bool isKeyFrame, bool isVp8, int audioLevel, Deliver deliver)
+    {
+        if (packet.Length > _scratch.Length || !RtpHeader.TryParse(packet, out var header, out _))
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            if (!_bySsrc.TryGetValue(header.Ssrc, out var publication) || publication.Participant != senderId
+                || !_participants.TryGetValue(senderId, out var sender) || !Allowed(sender, publication.Kind, publication.IsScreen)
+                || (publication.Kind == MediaKind.Audio && sender.ForceMuted))
+            {
+                return false; // never forwarded: not declared, not theirs, or locked (spec §15 lesson 3)
+            }
+
+            if (publication.Kind == MediaKind.Audio && audioLevel >= 0)
+            {
+                _speakers.Report(senderId, audioLevel);
+            }
+
+            var now = Clock.GetTimestamp();
+            var wantKeyFrame = false;
+            foreach (var receiver in _participants.Values)
+            {
+                if (receiver.Id == senderId)
+                {
+                    continue;
+                }
+
+                var slots = publication.Kind == MediaKind.Audio ? (IReadOnlyList<SlotForwarder>)receiver.AudioSlots : receiver.VideoSlots;
+                for (var i = 0; i < slots.Count; i++)
+                {
+                    var slot = slots[i];
+                    if (slot.Source != header.Ssrc && slot.PendingSource != header.Ssrc)
+                    {
+                        continue;
+                    }
+
+                    // Each receiver gets its own rewrite of the packet.
+                    var copy = _scratch.AsSpan(0, packet.Length);
+                    packet.CopyTo(copy);
+                    switch (slot.Forward(copy, header, isKeyFrame, isVp8, now, Clock.TimestampFrequency))
+                    {
+                        case ForwardResult.Send:
+                            deliver(receiver, slot, copy);
+                            break;
+                        case ForwardResult.NeedKeyFrame:
+                            wantKeyFrame = true;
+                            break;
+                    }
+                }
+            }
+
+            return wantKeyFrame;
+        }
+    }
+
+    /// <summary>Re-points every receiver's audio slots at the loudest others; returns true when the dominant speaker changed.</summary>
+    public bool RefreshAudio()
+    {
+        lock (_sync)
+        {
+            var changed = _speakers.Update();
+            foreach (var receiver in _participants.Values)
+            {
+                var loudest = _speakers.Loudest(AudioSlotCount, except: receiver.Id);
+                var current = receiver.AudioSlots.Select(slot => SourceParticipant(slot)).ToList();
+                var next = AudioSlotAssignment.Assign(current, loudest);
+                for (var i = 0; i < next.Length; i++)
+                {
+                    if (next[i] != current[i])
+                    {
+                        receiver.AudioSlots[i].SetSource(next[i] is { } who ? MicrophoneOf(who) : 0);
+                    }
+                }
+            }
+
+            return changed;
+        }
+    }
+
+    private string? SourceParticipant(SlotForwarder slot)
+    {
+        var ssrc = slot.PendingSource != 0 ? slot.PendingSource : slot.Source;
+        return ssrc != 0 && _bySsrc.TryGetValue(ssrc, out var publication) ? publication.Participant : null;
+    }
+
+    private uint MicrophoneOf(string participantId) =>
+        _bySsrc.Values.FirstOrDefault(p => p.Participant == participantId && p.Kind == MediaKind.Audio)?.Ssrc ?? 0;
+
+    private uint CameraOf(string participantId) =>
+        _bySsrc.Values.FirstOrDefault(p => p.Participant == participantId && p.Kind == MediaKind.Video && !p.IsScreen)?.Ssrc ?? 0;
+
+    private void Watch(Participant receiver, IReadOnlyList<string> watching)
+    {
+        receiver.Watching = watching;
+        while (receiver.VideoSlots.Count < watching.Count)
+        {
+            receiver.VideoSlots.Add(new SlotForwarder(_newSsrc(), MediaKind.Video, 90_000));
+        }
+
+        for (var i = 0; i < receiver.VideoSlots.Count; i++)
+        {
+            receiver.VideoSlots[i].SetSource(i < watching.Count ? CameraOf(watching[i]) : 0);
+        }
+    }
+
+    private static bool Allowed(Participant participant, MediaKind kind, bool isScreen) =>
+        kind == MediaKind.Audio ? participant.Permissions.HasFlag(CallPermissions.Microphone)
+        : isScreen ? participant.Permissions.HasFlag(CallPermissions.ScreenShare)
+        : participant.Permissions.HasFlag(CallPermissions.Camera);
+}
