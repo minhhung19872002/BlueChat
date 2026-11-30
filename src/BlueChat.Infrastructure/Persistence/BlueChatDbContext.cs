@@ -93,6 +93,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<Poll> Polls => Set<Poll>();
 
+    public DbSet<ChannelTab> ChannelTabs => Set<ChannelTab>();
+
     public DbSet<PollVote> PollVotes => Set<PollVote>();
 
     public DbSet<TeamTagMember> TeamTagMembers => Set<TeamTagMember>();
@@ -275,6 +277,15 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Detail).HasMaxLength(64);
             e.HasIndex(x => new { x.TenantId, x.UserId, x.CreatedAt });
             e.HasIndex(x => x.CreatedAt);
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<ChannelTab>(e =>
+        {
+            e.ToTable("channel_tabs", "team");
+            e.Property(x => x.Name).HasMaxLength(64);
+            e.Property(x => x.Url).HasMaxLength(2048);
+            e.HasIndex(x => new { x.TenantId, x.ChannelId });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

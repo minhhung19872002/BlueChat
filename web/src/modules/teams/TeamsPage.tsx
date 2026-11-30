@@ -318,7 +318,18 @@ export default function TeamsPage() {
   ], [mentions.data, currentUserId]);
   const channelFiles = useQuery({ queryKey: ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "files"],
     queryFn: () => api.channelFiles(selected!.teamId, selected!.channelId), enabled: selected !== null && showFiles });
+  const channelTabs = useQuery({ queryKey: ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "tabs"],
+    queryFn: () => api.channelTabs(selected!.teamId, selected!.channelId), enabled: selected !== null });
+  const selectedChannelInfo = selected ? locate(selected.teamId, selected.channelId)?.channel : undefined;
+  // Team owners, the channel's owners, and members when the team allows it (T-085).
+  const mayManageTabs = selectedTeam !== undefined && !selectedTeam.archived && (selectedTeam.myRole === TeamRole.Owner
+    || selectedChannelInfo?.myChannelRole === ChannelRole.Owner
+    || (selectedTeam.myRole === TeamRole.Member && (selectedTeam.settings.membersCanManageTabs ?? true)));
+  const tabsKey = ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "tabs"] as const;
   const channelContent = selected && selectedTeam ? <ChannelView key={selected.channelId} onFilesShown={() => setShowFiles(true)} onNotesShown={() => setShowNotes(true)}
+    websiteTabs={channelTabs.data ?? []}
+    onAddTab={mayManageTabs ? async (name, url) => { await api.addChannelTab(selected.teamId, selected.channelId, name, url); await queryClient.invalidateQueries({ queryKey: tabsKey }); } : undefined}
+    onRemoveTab={mayManageTabs ? async (id) => { await api.removeChannelTab(selected.teamId, selected.channelId, id); await queryClient.invalidateQueries({ queryKey: tabsKey }); } : undefined}
     notes={<ChannelNotePanel note={channelNote.data} loading={channelNote.isLoading} canEdit={!selectedTeam.archived} nameOf={nameOf} formatTime={formatTime}
       onReload={() => void channelNote.refetch()}
       onSave={async (html, baseVersion) => {

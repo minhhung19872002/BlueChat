@@ -78,7 +78,8 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     [HttpPut("{teamId:guid}/settings")]
     public async Task<ApiResponse<TeamDto>> UpdateSettings(Guid teamId, TeamSettingsRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new UpdateTeamSettings(teamId, request.MembersCanCreateUpdateChannels, request.MembersCanDeleteRestoreChannels,
-            request.MembersCanCreatePrivateChannels, request.MembersCanManageTags, request.MembersCanMentionTeam, request.MembersCanMentionChannel), ct));
+            request.MembersCanCreatePrivateChannels, request.MembersCanManageTags, request.MembersCanMentionTeam, request.MembersCanMentionChannel,
+            request.MembersCanManageTabs), ct));
 
     [HttpPut("{teamId:guid}/image")]
     public async Task<ApiResponse<TeamDto>> SetImage(Guid teamId, TeamImageRequest request, CancellationToken ct) =>
@@ -295,6 +296,23 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         return ApiResponse.Ok<object>(new { deleted = true });
     }
 
+    public sealed record TabBody(string Name, string Url);
+
+    [HttpGet("{teamId:guid}/channels/{channelId:guid}/tabs")]
+    public async Task<ApiResponse<IReadOnlyList<ChannelTabDto>>> Tabs(Guid teamId, Guid channelId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetChannelTabs(teamId, channelId), ct));
+
+    [HttpPost("{teamId:guid}/channels/{channelId:guid}/tabs")]
+    public async Task<ApiResponse<ChannelTabDto>> AddTab(Guid teamId, Guid channelId, TabBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new AddChannelTab(teamId, channelId, body.Name ?? "", body.Url ?? ""), ct));
+
+    [HttpDelete("{teamId:guid}/channels/{channelId:guid}/tabs/{tabId:guid}")]
+    public async Task<ApiResponse<object>> RemoveTab(Guid teamId, Guid channelId, Guid tabId, CancellationToken ct)
+    {
+        await mediator.Send(new RemoveChannelTab(teamId, channelId, tabId), ct);
+        return ApiResponse.Ok<object>(new { removed = true });
+    }
+
     [HttpGet("{teamId:guid}/channels/{channelId:guid}/mentions")]
     public async Task<ApiResponse<ChannelMentionsDto>> Mentions(Guid teamId, Guid channelId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetChannelMentions(teamId, channelId), ct));
@@ -353,7 +371,7 @@ public sealed record CreateTeamRequest(string Name, string? Description, TeamVis
 public sealed record UpdateTeamRequest(string Name, string? Description);
 
 public sealed record TeamSettingsRequest(bool MembersCanCreateUpdateChannels, bool MembersCanDeleteRestoreChannels, bool? MembersCanCreatePrivateChannels = null,
-    bool? MembersCanManageTags = null, bool? MembersCanMentionTeam = null, bool? MembersCanMentionChannel = null);
+    bool? MembersCanManageTags = null, bool? MembersCanMentionTeam = null, bool? MembersCanMentionChannel = null, bool? MembersCanManageTabs = null);
 
 public sealed record TagRequest(string Name, IReadOnlyList<Guid>? UserIds);
 

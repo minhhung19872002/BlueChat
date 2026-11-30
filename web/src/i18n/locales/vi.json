@@ -414,7 +414,8 @@
     "notifyWhere": "Hiện ở",
     "notifyBanner": "Hoạt động và cửa sổ thông báo",
     "notifyFeedOnly": "Chỉ trong Hoạt động",
-    "notifyHint": "Bạn luôn được báo khi có người nhắc tới bạn hoặc trả lời bài của bạn. Bạn theo dõi một bài khi viết, trả lời hoặc được nhắc trong bài đó."
+    "notifyHint": "Bạn luôn được báo khi có người nhắc tới bạn hoặc trả lời bài của bạn. Bạn theo dõi một bài khi viết, trả lời hoặc được nhắc trong bài đó.",
+    "membersCanManageTabs": "Thêm và bỏ tab"
   },
   "calendar": {
     "workspace": "KHÔNG GIAN CỦA BẠN",
@@ -726,7 +727,12 @@
     "thread": "Luồng",
     "tabNotes": "Ghi chú",
     "follow": "Theo dõi",
-    "following": "Đang theo dõi"
+    "following": "Đang theo dõi",
+    "addTab": "Thêm tab trang web",
+    "removeTab": "Bỏ tab {name}",
+    "tabName": "Tên tab",
+    "tabUrl": "Địa chỉ trang web",
+    "saveTab": "Thêm tab"
   },
   "notes": {
     "edit": "Sửa ghi chú",

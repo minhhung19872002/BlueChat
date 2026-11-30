@@ -875,3 +875,21 @@ và tab trang web.
   quyền và điều tiết của kênh; đường tạo thăm dò của chat từ chối bài kênh.
 - Chưa có: hạn chót tự đóng, xuất kết quả ra tệp, các loại thăm dò khác (quiz, word cloud, xếp hạng; thuộc thăm dò trong
   họp ở Phase 8).
+
+## D31. Tab trang web trong kênh (T-085, Phase 9 làm trước)
+
+- Spec: "Tab kênh: Trang web (danh sách miền được phép)". Microsoft không còn trang hướng dẫn chính thức cho tab Website.
+  Microsoft Q&A (đọc 2026-11-30) mô tả các bước "Add a tab (+)", chọn "Website", dán URL, đặt tên; và ghi rằng từ tháng
+  7/2024 "Website tabs … now opening links in a new browser tab for enhanced security". Nguồn này là của cộng đồng, cần đối
+  chiếu lại trên Teams desktop.
+- Cách làm của BlueChat:
+  - Tab gồm tên (tối đa 64 ký tự) và địa chỉ https có host, không chứa tên người dùng hay mật khẩu.
+  - Mở ở tab trình duyệt mới với `noopener noreferrer`, không bao giờ nhúng iframe. Nhờ vậy BlueChat không phải cho phép
+    framing hay nới chính sách nội dung, và trang ngoài không đọc được gì của BlueChat.
+  - Mỗi kênh tối đa 25 tab.
+- Miền được phép nằm ở `WebsiteTabDomains` trong chính sách nhóm của tổ chức (Global hoặc theo người). Danh sách trống thì
+  nhận mọi trang https; mỗi miền trong danh sách cũng gồm cả các miền con của nó. Giao diện quản trị để đặt danh sách này
+  thuộc Phase 11.
+- Quyền thêm/bỏ tab: chủ nhóm, chủ kênh, và thành viên khi nhóm bật "Thêm và bỏ tab" (`MembersCanManageTabs`, mặc định
+  bật như các quyền thành viên khác). Nhóm đã lưu trữ thì không ai đổi được. Người đọc kênh thì thấy tab.
+- Chưa có: tab ứng dụng (Phase 10), tab trong chat, đổi thứ tự tab.

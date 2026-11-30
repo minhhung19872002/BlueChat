@@ -193,5 +193,9 @@
   "error.poll_vote_invalid": "Hãy chọn câu trả lời của thăm dò (chọn nhiều chỉ khi thăm dò cho phép).",
   "error.poll_not_found": "Không xem được thăm dò này.",
   "error.poll_closed": "Thăm dò này đã đóng.",
-  "error.poll_not_creator": "Chỉ người tạo thăm dò mới làm được việc này."
+  "error.poll_not_creator": "Chỉ người tạo thăm dò mới làm được việc này.",
+  "error.tab_invalid": "Tab cần tên tối đa 64 ký tự.",
+  "error.tab_url_invalid": "Hãy dùng địa chỉ https trên trang tổ chức cho phép.",
+  "error.tabs_full": "Mỗi kênh có tối đa 25 tab.",
+  "error.tab_not_found": "Tab này không còn nữa."
 }

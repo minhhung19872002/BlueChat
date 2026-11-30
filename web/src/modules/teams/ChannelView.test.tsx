@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChannelView } from "./ChannelView";
 
@@ -16,5 +16,21 @@ describe("channel view", () => {
     fireEvent.keyDown(screen.getByRole("tab", { name: "posts.tabFiles" }), { key: "ArrowLeft" });
     expect(screen.getByRole("tab", { name: "posts.tabPosts" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByRole("tabpanel").textContent).toBe("the posts");
+  });
+
+  it("lists website tabs as links that open elsewhere, and adds and removes them", async () => {
+    const onAddTab = vi.fn().mockResolvedValue(undefined);
+    const onRemoveTab = vi.fn().mockResolvedValue(undefined);
+    render(<ChannelView posts={<p>posts</p>} files={<p>files</p>} websiteTabs={[{ id: "w1", name: "Docs", url: "https://docs.example.com/" }]} onAddTab={onAddTab} onRemoveTab={onRemoveTab} />);
+    const link = screen.getByRole("link", { name: "Docs" });
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    fireEvent.click(screen.getByRole("button", { name: "posts.removeTab" }));
+    expect(onRemoveTab).toHaveBeenCalledWith("w1");
+    fireEvent.click(screen.getByRole("button", { name: "posts.addTab" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "posts.tabName" }), { target: { value: "Wiki" } });
+    fireEvent.change(screen.getByLabelText("posts.tabUrl"), { target: { value: "https://wiki.example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "posts.saveTab" }));
+    await waitFor(() => expect(onAddTab).toHaveBeenCalledWith("Wiki", "https://wiki.example.com"));
   });
 });

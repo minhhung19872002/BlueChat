@@ -57,6 +57,9 @@ public sealed record MessagingPolicySettings
 public sealed record TeamsPolicySettings
 {
     public bool AllowCreateTeams { get; init; } = true;
+
+    /// <summary>Domains website tabs may open (T-085; "example.com" covers its subdomains). Empty: any https site.</summary>
+    public IReadOnlyList<string> WebsiteTabDomains { get; init; } = [];
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<ReadReceiptsMode>))]

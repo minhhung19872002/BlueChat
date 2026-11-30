@@ -148,6 +148,10 @@ export const api = {
   renameFile: (fileId: string, name: string) => request<unknown>("PUT", `/api/v1/files/${fileId}/name`, { name }),
   deleteFile: (fileId: string) => request<unknown>("DELETE", `/api/v1/files/${fileId}`),
   filesOverview: (view: "recent" | "sharedByMe" | "inTeams") => request<FileHit[]>("GET", `/api/v1/files/overview?view=${view}`),
+  channelTabs: (teamId: string, channelId: string) => request<{ id: string; name: string; url: string }[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/tabs`),
+  addChannelTab: (teamId: string, channelId: string, name: string, url: string) =>
+    request<unknown>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/tabs`, { name, url }),
+  removeChannelTab: (teamId: string, channelId: string, tabId: string) => request<unknown>("DELETE", `/api/v1/teams/${teamId}/channels/${channelId}/tabs/${tabId}`),
   activity: () => request<ActivityEntry[]>("GET", "/api/v1/activity?limit=100"),
   activitySeen: () => request<unknown>("POST", "/api/v1/activity/seen"),
   activityRead: (id: string, read: boolean) => request<unknown>("POST", `/api/v1/activity/${id}/${read ? "read" : "unread"}`),

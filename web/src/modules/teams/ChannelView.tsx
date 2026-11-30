@@ -5,10 +5,18 @@ import "./ChannelPosts.css";
 /** A channel's tabs: its posts and the files sent in them (T-083). Arrow keys move between tabs. */
 type ChannelTab = "posts" | "files" | "notes";
 
-export function ChannelView({ posts, files, notes, onFilesShown, onNotesShown }: {
+export function ChannelView({ posts, files, notes, onFilesShown, onNotesShown, websiteTabs = [], onAddTab, onRemoveTab }: {
   posts: ReactNode; files: ReactNode; notes?: ReactNode; onFilesShown?: () => void; onNotesShown?: () => void;
+  /** Website tabs (T-085): each opens its page in a new browser tab, never inside BlueChat. */
+  websiteTabs?: { id: string; name: string; url: string }[];
+  onAddTab?: (name: string, url: string) => Promise<void>;
+  onRemoveTab?: (id: string) => Promise<void>;
 }) {
   const { t } = useTranslation();
+  const [adding, setAdding] = useState(false);
+  const [tabName, setTabName] = useState("");
+  const [tabUrl, setTabUrl] = useState("");
+  const [tabError, setTabError] = useState<string | null>(null);
   const [tab, setTab] = useState<ChannelTab>("posts");
   const tabs: [ChannelTab, string][] = [["posts", t("posts.tabPosts")], ["files", t("posts.tabFiles")], ...(notes ? [["notes", t("posts.tabNotes")] as [ChannelTab, string]] : [])];
   const choose = (next: ChannelTab) => { setTab(next); if (next === "files") onFilesShown?.(); if (next === "notes") onNotesShown?.(); };
@@ -23,7 +31,23 @@ export function ChannelView({ posts, files, notes, onFilesShown, onNotesShown }:
           choose(next);
           document.getElementById(`bc-channel-tab-${next}`)?.focus();
         }}>{label}</button>)}
+      {websiteTabs.map((site) => <span key={site.id} className="bc-channel-site">
+        <a href={site.url} target="_blank" rel="noopener noreferrer">{site.name}</a>
+        {onRemoveTab && <button type="button" className="bc-chat-action" aria-label={t("posts.removeTab", { name: site.name })} onClick={() => void onRemoveTab(site.id)}>×</button>}
+      </span>)}
+      {onAddTab && <button type="button" className="bc-chat-action" aria-label={t("posts.addTab")} aria-expanded={adding} onClick={() => setAdding((open) => !open)}>+</button>}
     </div>
+    {adding && onAddTab && <form className="bc-channel-addtab" onSubmit={(event) => {
+      event.preventDefault();
+      setTabError(null);
+      void onAddTab(tabName.trim(), tabUrl.trim()).then(() => { setAdding(false); setTabName(""); setTabUrl(""); })
+        .catch((failure: unknown) => setTabError(failure instanceof Error ? failure.message : t("people.failed")));
+    }}>
+      <input aria-label={t("posts.tabName")} placeholder={t("posts.tabName")} value={tabName} maxLength={64} onChange={(event) => setTabName(event.target.value)} />
+      <input aria-label={t("posts.tabUrl")} placeholder="https://" type="url" value={tabUrl} onChange={(event) => setTabUrl(event.target.value)} />
+      <button type="submit" className="bc-people-primary" disabled={!tabName.trim() || !tabUrl.trim().startsWith("https://")}>{t("posts.saveTab")}</button>
+      {tabError && <p className="bc-composer-error" role="alert">{tabError}</p>}
+    </form>}
     <div role="tabpanel" id={`bc-channel-panel-${tab}`} aria-labelledby={`bc-channel-tab-${tab}`} className={tab === "posts" ? "bc-channel-panel" : "bc-channel-files"}>
       {tab === "posts" ? posts : tab === "files" ? files : notes}
     </div>

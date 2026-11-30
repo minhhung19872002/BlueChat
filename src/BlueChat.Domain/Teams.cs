@@ -229,3 +229,17 @@ public sealed class TeamTemplate : Entity
 
     public string Channels { get; set; } = "[]";
 }
+
+/// <summary>team.channel_tabs: a website tab of a channel (T-085): a name and an https address opened in a new browser tab.</summary>
+public sealed class ChannelTab : Entity
+{
+    public Guid TeamId { get; set; }
+
+    public Guid ChannelId { get; set; }
+
+    public required string Name { get; set; }
+
+    public required string Url { get; set; }
+
+    public int SortOrder { get; set; }
+}

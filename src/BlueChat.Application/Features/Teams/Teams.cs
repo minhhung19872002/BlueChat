@@ -50,6 +50,9 @@ public sealed record TeamSettings
     /// 2026-10-07, read 2026-11-29).</summary>
     public bool MembersCanManageTags { get; init; } = true;
 
+    /// <summary>Members "create, update, and remove tabs" (T-085); on by default like the other member rights.</summary>
+    public bool MembersCanManageTabs { get; init; } = true;
+
     /// <summary>@team and @channel in channel posts (T-061). Microsoft Support: "A team owner must first enable these
     /// features" (support.microsoft.com/en-us/teams/notifications-settings/use-mentions-to-get-someone-s-attention-in-microsoft-teams,
     /// read 2026-11-30), so members may not until an owner allows it; owners always may (docs/00 D22).</summary>
@@ -98,7 +101,7 @@ public sealed record UpdateTeam(Guid TeamId, string Name, string? Description) :
 
 public sealed record UpdateTeamSettings(Guid TeamId, bool MembersCanCreateUpdateChannels, bool MembersCanDeleteRestoreChannels,
     bool? MembersCanCreatePrivateChannels = null, bool? MembersCanManageTags = null, bool? MembersCanMentionTeam = null,
-    bool? MembersCanMentionChannel = null) : IRequest<TeamDto>;
+    bool? MembersCanMentionChannel = null, bool? MembersCanManageTabs = null) : IRequest<TeamDto>;
 
 public sealed record GetTeamMembers(Guid TeamId) : IRequest<IReadOnlyList<TeamMemberDto>>;
 
@@ -530,6 +533,7 @@ public sealed class UpdateTeamSettingsHandler(BlueChatDbContext db, TeamAccess a
             MembersCanManageTags = request.MembersCanManageTags ?? TeamSettings.Parse(team.Settings).MembersCanManageTags,
             MembersCanMentionTeam = request.MembersCanMentionTeam ?? TeamSettings.Parse(team.Settings).MembersCanMentionTeam,
             MembersCanMentionChannel = request.MembersCanMentionChannel ?? TeamSettings.Parse(team.Settings).MembersCanMentionChannel,
+            MembersCanManageTabs = request.MembersCanManageTabs ?? TeamSettings.Parse(team.Settings).MembersCanManageTabs,
         }).Serialize();
         await db.SaveChangesAsync(ct);
         await access.PublishAsync(team.Id, null, ct);

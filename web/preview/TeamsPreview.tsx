@@ -5,12 +5,12 @@ import { ChannelPosts, type ChannelPostView } from "../src/modules/teams/Channel
 import { ChannelPanel, CreateTeamPanel, JoinTeamPanel, TeamManagePanel } from "../src/modules/teams/TeamPanels";
 import { TeamsWorkspace, type ChannelSelection } from "../src/modules/teams/TeamsWorkspace";
 
-const settings = { membersCanCreateUpdateChannels: true, membersCanDeleteRestoreChannels: true, membersCanCreatePrivateChannels: true, membersCanManageTags: true, membersCanMentionTeam: true, membersCanMentionChannel: true };
+const settings = { membersCanCreateUpdateChannels: true, membersCanDeleteRestoreChannels: true, membersCanCreatePrivateChannels: true, membersCanManageTags: true, membersCanMentionTeam: true, membersCanMentionChannel: true, membersCanManageTabs: true };
 const initialTeams: Team[] = [
   { id: "project", name: "Dự án mẫu", description: "Nhóm dự án dùng để xem thử", visibility: TeamVisibility.Private, myRole: TeamRole.Owner, settings, archived: false,
     channels: [{ id: "general", name: "Chung", description: null, isGeneral: true, sortOrder: 0, hidden: false, pinnedOrder: null, type: 0, myChannelRole: null, layout: 0 }, { id: "ideas", name: "Ý tưởng", description: "Gom ý tưởng mới", isGeneral: false, sortOrder: 1, hidden: false, pinnedOrder: null, type: 0, myChannelRole: null, layout: 0 }] },
   { id: "community", name: "Cộng đồng mẫu", description: null, visibility: TeamVisibility.Public, myRole: TeamRole.Member, archived: false,
-    settings: { membersCanCreateUpdateChannels: false, membersCanDeleteRestoreChannels: false, membersCanCreatePrivateChannels: false, membersCanManageTags: false, membersCanMentionTeam: false, membersCanMentionChannel: false },
+    settings: { membersCanCreateUpdateChannels: false, membersCanDeleteRestoreChannels: false, membersCanCreatePrivateChannels: false, membersCanManageTags: false, membersCanMentionTeam: false, membersCanMentionChannel: false, membersCanManageTabs: true },
     channels: [{ id: "news", name: "Thông báo", description: null, isGeneral: true, sortOrder: 0, hidden: false, pinnedOrder: null, type: 0, myChannelRole: null, layout: 0 }] },
 ];
 const people = [{ userId: "minh", displayName: "Minh", email: "minh@example.test", isGuest: false }, { userId: "lan", displayName: "Lan", email: "lan@example.test", isGuest: false }];

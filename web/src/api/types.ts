@@ -302,6 +302,8 @@ export interface TeamSettings {
   membersCanDeleteRestoreChannels: boolean;
   membersCanCreatePrivateChannels: boolean;
   membersCanManageTags: boolean;
+  /** Members add and remove channel tabs (T-085). */
+  membersCanManageTabs?: boolean;
   /** Members may use @team / @channel in posts (owners always may). */
   membersCanMentionTeam: boolean;
   membersCanMentionChannel: boolean;
