@@ -1057,6 +1057,7 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   | sạch | 0 | ~0,04 | mốc (khởi động, 9 trình duyệt trên một máy) |
   | mất 10 % mỗi chiều, chưa phục hồi chiều lên | 0,70–0,93 | ~0,19 | trước lát này |
   | mất 10 % mỗi chiều, có NACK/RTX chiều lên | 0,11–0,18 | ~0,20 | BUG-063: FEC Opus chưa bật |
+  | mất 10 % mỗi chiều, RR audio đúng (BUG-063 sửa) | 0,10–0,13 | ~0,18 | FEC Opus chạy (140–220 gói FEC/luồng); cần RED |
 
 - **Ngưỡng đề xuất** (chờ chủ sản phẩm duyệt; đo lại sau BUG-063, ước lượng băng thông và simulcast): mất 5 %: video đóng
   băng ≤ 5 %, âm thanh che lấp ≤ 3 %; mất 10 %: ≤ 10 % và ≤ 5 %; mất 20 %: ≤ 25 % và ≤ 10 %; trễ 150/300 ms: như mạng sạch

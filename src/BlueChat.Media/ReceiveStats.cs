@@ -55,6 +55,10 @@ public sealed class ReceiveStats(uint ssrc, int clockRate)
         _lastSrAtTicks = arrivalTicks;
     }
 
+    /// <summary>Cumulative loss so far without starting a new reporting interval (diagnostics).</summary>
+    public ReportBlock Peek() => _base < 0 ? new ReportBlock(Ssrc, 0, 0, 0, 0, 0, 0)
+        : new ReportBlock(Ssrc, 0, (int)Math.Clamp(_max - _base + 1 - _received, -0x800000, 0x7FFFFF), (uint)_max, (uint)_jitter, _lastSr, 0);
+
     /// <summary>The report block for now (RFC 3550 §A.3): fraction lost since the last report, cumulative lost, jitter, LSR/DLSR.</summary>
     public ReportBlock Report(long nowTicks, long ticksPerSecond)
     {

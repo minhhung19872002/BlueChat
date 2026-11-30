@@ -73,6 +73,15 @@ public sealed class CallSession : IDisposable
 
     public long Retransmitted { get; private set; }
 
+    /// <summary>What this sender's streams look like on arrival (for diagnostics): ssrc, packets, expected-minus-received.</summary>
+    public IReadOnlyList<(uint Ssrc, long Received, int Lost, int MissingNow)> UpstreamStats()
+    {
+        lock (_up)
+        {
+            return _upstream.Values.Select(u => (u.Stats.Ssrc, u.Stats.Received, u.Stats.Peek().CumulativeLost, u.Nacks?.Missing ?? 0)).ToList();
+        }
+    }
+
     /// <summary>Answers an offer (first one or a renegotiation): every audio section carries an audio slot, every video section a video slot.</summary>
     public SdpSession Answer(SdpSession offer, IceCredentials localIce, MediaNodeHost host, IReadOnlyList<SdpCandidate> candidates)
     {
@@ -234,7 +243,9 @@ public sealed class CallSession : IDisposable
                 }
                 else
                 {
-                    up.Nacks?.Arrived(up.Stats.Record(header.SequenceNumber, header.Timestamp, now, Room.Clock.TimestampFrequency), now);
+                    // BUG-063: recorded for every stream; "Nacks?.Arrived(Stats.Record(…))" skipped the record for audio.
+                    var extended = up.Stats.Record(header.SequenceNumber, header.Timestamp, now, Room.Clock.TimestampFrequency);
+                    up.Nacks?.Arrived(extended, now);
                 }
             }
         }

@@ -42,6 +42,13 @@ function judge(r, peers) {
   if (audio.length < Math.min(peers - 1, 3)) problems.push(`audio from ${audio.length} of ${peers - 1} others`);
   const carried = [...(r.slots?.audio ?? []), ...(r.slots?.video ?? [])].map(s => s.participant);
   if (carried.includes(r.participant)) problems.push('receives its own media');
+  // BUG-063: under loss the node's receiver reports must say so for audio and video (or Opus FEC never starts).
+  if (process.env.EXPECT_LOSS === '1') {
+    for (const kind of ['remote-audio', 'remote-video']) {
+      const reported = r.inbound.filter(s => s.kind === kind);
+      if (!reported.some(s => s.lost > 0)) problems.push(`no loss reported for ${kind}`);
+    }
+  }
   const q = quality(r);
   if (q.freeze > MAX_FREEZE) problems.push(`video frozen ${q.freeze}`);
   if (q.conceal > MAX_CONCEAL) problems.push(`audio concealed ${q.conceal}`);
