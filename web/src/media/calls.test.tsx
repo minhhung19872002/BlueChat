@@ -8,7 +8,7 @@ const handlers = new Set<(event: { type: string; payload: unknown }) => void>();
 vi.mock("../realtime/gateway", () => ({
   onEvent: (handler: (event: { type: string; payload: unknown }) => void) => { handlers.add(handler); return () => handlers.delete(handler); },
 }));
-const decline = vi.fn(() => Promise.resolve({}));
+const decline = vi.fn((_callId: string) => Promise.resolve({}));
 vi.mock("../api/calls", async (original) => ({
   ...(await original<typeof import("../api/calls")>()),
   callsApi: { decline: (id: string) => decline(id), start: vi.fn(), ticket: vi.fn(), get: vi.fn() },
