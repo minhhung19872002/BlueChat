@@ -1067,7 +1067,7 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   | 1-1, 500 kbps, có transport-cc chiều lên | 0 | ~0,003 | GCC của trình duyệt hạ bitrate gửi theo phản hồi của nút |
   | 9 người, mất 10 %, có transport-cc | 0,08–0,11 | ~0,04 | |
 
-- **Ngưỡng đề xuất** (chờ chủ sản phẩm duyệt; đo lại sau BUG-063, ước lượng băng thông và simulcast): mất 5 %: video đóng
+- **Ngưỡng** (chủ sản phẩm duyệt 2026-11-30; đo ở cửa sổ ổn định sau 5 giây khởi động): mất 5 %: video đóng
   băng ≤ 5 %, âm thanh che lấp ≤ 3 %; mất 10 %: ≤ 10 % và ≤ 5 %; mất 20 %: ≤ 25 % và ≤ 10 %; trễ 150/300 ms: như mạng sạch
   cộng 2 %; 500 kbps: âm thanh che lấp ≤ 3 % (video được hạ chất lượng, không cần đủ khung).
 - Simulcast (xong 2026-11-30): máy khách gửi 3 lớp (¼, ½, đầy đủ; Chrome chỉ gửi 2 lớp với nguồn 640×360), nút học lớp qua MID + RID (RTX qua repaired-RID), mỗi ô nhận lớp theo kích thước (`watch` có `layers`), đổi lớp ở khung khoá.

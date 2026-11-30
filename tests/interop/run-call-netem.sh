@@ -24,6 +24,18 @@ netem() {
   esac
 }
 
+# Thresholds approved by the owner (docs/00 D35): "video-frozen-share audio-concealed-share" over the steady window.
+limits() {
+  case "$1" in
+    clean) echo "0.02 0.02" ;;
+    loss5) echo "0.05 0.03" ;;
+    loss10) echo "0.10 0.05" ;;
+    loss20) echo "0.25 0.10" ;;
+    delay150|delay300) echo "0.04 0.04" ;;
+    rate500) echo "1 0.03" ;;   # video may be degraded at 500 kbps; speech must stay clear
+  esac
+}
+
 for c in lab browsers; do
   until $compose exec -T $c sh -c "command -v tc" >/dev/null 2>&1; do sleep 2; done
 done
@@ -36,10 +48,13 @@ for p in $PROFILES; do
     $compose exec -T $c tc qdisc del dev eth0 root 2>/dev/null || true
     [ -n "$rule" ] && $compose exec -T $c sh -c "tc qdisc add dev eth0 root netem $rule"
   done
-  echo "== $p ($rule)"
+  set -- $(limits "$p")
+  freeze=${MAX_FREEZE:-$1}
+  conceal=${MAX_CONCEAL:-$2}
+  echo "== $p ($rule) limits: frozen <= $freeze, concealed <= $conceal"
   $compose exec -T -e CALL_URL=http://localhost:5298/ -e BROWSERS=chromium -e PEOPLE="$PEOPLE" -e TILES="$TILES" -e W="$WIDTH" \
     -e DURATION="$DURATION" -e MIN_FRAMES="${MIN_FRAMES:-30}" -e MIN_AUDIO="${MIN_AUDIO:-150}" -e OUT="-$p" \
-    -e MAX_FREEZE="${MAX_FREEZE:-1}" -e MAX_CONCEAL="${MAX_CONCEAL:-1}" \
+    -e MAX_FREEZE="$freeze" -e MAX_CONCEAL="$conceal" -e WARMUP="${WARMUP:-5000}" \
     -e SIMULCAST="${SIMULCAST:-0}" -e LAYER="${LAYER:-}" \
     -e EXPECT_LOSS="$(case $p in loss*) echo 1 ;; *) echo 0 ;; esac)" browsers node call-browsers.mjs || status=1
 done

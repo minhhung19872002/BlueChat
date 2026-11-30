@@ -63,10 +63,17 @@ internal static class CallLabPage
           return inbound;
         }
 
-        window.callResult = async (ms) => {
+        // Measured over a steady window: a first snapshot after the warm-up, the difference to the second (spec §12).
+        window.callResult = async (ms, warmup = 0) => {
+          if (warmup) await new Promise(r => setTimeout(r, warmup));
+          const before = await stats();
           await new Promise(r => setTimeout(r, ms));
+          const after = await stats();
+          const minus = (a, b) => a.map(x => { const y = b.find(z => z.kind === x.kind && z.ssrc === x.ssrc);
+            if (!y || x.kind.startsWith('remote')) return x;
+            const d = { ...x }; for (const k of ['packets', 'lost', 'frames', 'freezes', 'freezeSeconds', 'concealed', 'samples', 'fec']) d[k] = (x[k] ?? 0) - (y[k] ?? 0); return d; });
           return { participant, name, connection: pc.connectionState, roster: state.roster.map(p => p.name), slots: state.slots,
-                   speaker: state.speaker, errors: state.errors, inbound: await stats(), messages: log };
+                   speaker: state.speaker, errors: state.errors, inbound: minus(after, before), messages: log };
         };
         window.hangUp = () => { ws.close(); pc.close(); media.getTracks().forEach(t => t.stop()); };
         document.getElementById('out').textContent = 'joined as ' + name;

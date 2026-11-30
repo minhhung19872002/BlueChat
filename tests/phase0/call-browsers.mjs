@@ -71,7 +71,8 @@ for (const bname of names) {
       await page.waitForFunction(() => typeof window.callResult === 'function', null, { timeout: 30000 });
       pages.push(page);
     }
-    const results = await Promise.all(pages.map(p => p.evaluate(ms => window.callResult(ms), DURATION)));
+    const WARMUP = Number(process.env.WARMUP ?? 0);
+    const results = await Promise.all(pages.map(p => p.evaluate(([ms, w]) => window.callResult(ms, w), [DURATION, WARMUP])));
     const server = await (await fetch(new URL('status', base))).json();
     const verdicts = results.map((r, i) => ({ who: `${kinds[i]}#${i}`, problems: judge(r, kinds.length) }));
     writeFileSync(`out/call-${bname}-${PEOPLE}${process.env.MIX === '1' ? '-mix' : ''}${outName}.json`, JSON.stringify({ results, server, verdicts }, null, 2));
