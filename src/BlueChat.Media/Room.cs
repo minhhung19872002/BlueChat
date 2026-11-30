@@ -54,6 +54,12 @@ public sealed class Room
     private readonly Func<uint> _newSsrc;
     private readonly byte[] _scratch = new byte[PacketCache.MaxPacket];
 
+    // When each stream last sent a packet: a simulcast layer the sender paused (its congestion control) is not waited for.
+    private readonly Dictionary<uint, long> _lastPacket = [];
+
+    /// <summary>A stream silent this long counts as stopped (layer choice falls back to one that flows).</summary>
+    public static readonly TimeSpan StoppedAfter = TimeSpan.FromSeconds(1);
+
     public Room(string id, TimeProvider clock, Func<uint> newSsrc)
     {
         Id = id;
@@ -116,6 +122,7 @@ public sealed class Room
             foreach (var ssrc in gone)
             {
                 _bySsrc.Remove(ssrc);
+                _lastPacket.Remove(ssrc);
             }
 
             _speakers.Remove(participantId);
@@ -280,6 +287,7 @@ public sealed class Room
                 return false; // never forwarded: not declared, not theirs, or locked (spec §15 lesson 3)
             }
 
+            _lastPacket[header.Ssrc] = Clock.GetTimestamp();
             if (publication.Kind == MediaKind.Audio && audioLevel >= 0)
             {
                 _speakers.Report(senderId, audioLevel);
@@ -327,10 +335,18 @@ public sealed class Room
     {
         lock (_sync)
         {
+            // Senders pause and resume simulcast layers as their bandwidth changes: re-pick every tile's layer from what flows.
+            foreach (var receiver in _participants.Values)
+            {
+                Watch(receiver, receiver.Watching, receiver.WatchLayers);
+            }
+
             var changed = _speakers.Update();
             foreach (var receiver in _participants.Values)
             {
-                var loudest = _speakers.Loudest(AudioSlotCount, except: receiver.Id).ToList();
+                // All heard others: a receiver outside the heard set has four candidates for three slots, and Assign keeps
+                // whoever already holds a slot, so the loudness order shifting among them moves nobody.
+                var loudest = _speakers.Heard().Where(p => p != receiver.Id).ToList();
                 // Room to spare: everyone else with a microphone is heard (Last-N only matters in bigger calls).
                 foreach (var other in _bySsrc.Values.Where(p => p.Kind == MediaKind.Audio && p.Participant != receiver.Id
                              && _participants.TryGetValue(p.Participant, out var who) && Allowed(who, MediaKind.Audio, false) && !who.ForceMuted)
@@ -374,7 +390,11 @@ public sealed class Room
     /// <summary>The camera stream for a tile: the highest layer not above <paramref name="layer"/>, else the smallest there is.</summary>
     private uint CameraOf(string participantId, int layer)
     {
-        var cameras = _bySsrc.Values.Where(p => p.Participant == participantId && p.Kind == MediaKind.Video && !p.IsScreen).ToList();
+        var all = _bySsrc.Values.Where(p => p.Participant == participantId && p.Kind == MediaKind.Video && !p.IsScreen).ToList();
+        // Only streams that flow, when any does (a new stream that has not sent yet still counts while nothing flows).
+        var now = Clock.GetTimestamp();
+        var flowing = all.Where(p => _lastPacket.TryGetValue(p.Ssrc, out var at) && Clock.GetElapsedTime(at, now) < StoppedAfter).ToList();
+        var cameras = flowing.Count > 0 ? flowing : all;
         return (cameras.Where(p => p.Layer <= layer).OrderByDescending(p => p.Layer).FirstOrDefault()
                 ?? cameras.OrderBy(p => p.Layer).FirstOrDefault())?.Ssrc ?? 0;
     }

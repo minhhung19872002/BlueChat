@@ -63,6 +63,22 @@ public sealed class ActiveSpeakersTests
     }
 
     [Fact]
+    public void Who_is_heard_changes_only_after_a_lasting_change_in_loudness()
+    {
+        var speakers = new ActiveSpeakers(_clock);
+        Talk(speakers, TimeSpan.FromSeconds(2), ("an", 20), ("binh", 25), ("chi", 30), ("dung", 35), ("em", 127));
+        speakers.Heard().Should().BeEquivalentTo(["an", "binh", "chi", "dung"]);
+
+        // Em speaks up for 200 ms while Dung pauses: nobody is swapped yet.
+        Talk(speakers, TimeSpan.FromMilliseconds(200), ("an", 20), ("binh", 25), ("chi", 30), ("dung", 127), ("em", 5));
+        speakers.Heard().Should().NotContain("em");
+
+        // Em keeps talking and Dung stays quiet: Em takes Dung's place.
+        Talk(speakers, TimeSpan.FromSeconds(2), ("an", 20), ("binh", 25), ("chi", 30), ("dung", 127), ("em", 5));
+        speakers.Heard().Should().Contain("em").And.NotContain("dung").And.HaveCount(ActiveSpeakers.HeardCount);
+    }
+
+    [Fact]
     public void Audio_slots_keep_people_where_they_are_and_fill_free_slots()
     {
         AudioSlotAssignment.Assign([null, null, null], ["an", "binh"]).Should().Equal("an", "binh", null);

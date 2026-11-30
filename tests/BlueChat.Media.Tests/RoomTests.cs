@@ -142,6 +142,8 @@ public sealed class RoomTests
         slot.Source.Should().Be(0xA0u);
 
         // The tile grows: the full layer once it sends a key frame; until then the small one keeps playing.
+        room.OnRtp("an", Packet(0xA1, 1, 1), false, true, -1, inbox.Deliver); // every layer flows
+        room.OnRtp("an", Packet(0xA2, 0, 1), false, true, -1, inbox.Deliver);
         room.Subscribe("binh", ["an"], [2]);
         slot.PendingSource.Should().Be(0xA2u);
         room.OnRtp("an", Packet(0xA0, 2, 2), false, true, -1, inbox.Deliver);
@@ -152,6 +154,36 @@ public sealed class RoomTests
 
         // A layer the sender does not have: the best one below it, else the smallest.
         room.Subscribe("binh", ["an"], [1]);
+        slot.PendingSource.Should().Be(0xA1u);
+    }
+
+    [Fact]
+    public void A_layer_the_sender_paused_is_not_waited_for_and_comes_back_when_it_flows_again()
+    {
+        var room = NewRoom();
+        var inbox = new Inbox();
+        room.Join("an", Everything);
+        room.Join("binh", Everything);
+        room.Publish("an", 0xA0, MediaKind.Video, layer: 0);
+        room.Publish("an", 0xA1, MediaKind.Video, layer: 1);
+        var slot = room.Subscribe("binh", ["an"], [1])[0];
+        room.OnRtp("an", Packet(0xA1, 1, 1, vp8Key: true), true, true, -1, inbox.Deliver);
+        room.OnRtp("an", Packet(0xA0, 1, 1, vp8Key: true), true, true, -1, inbox.Deliver);
+        slot.Source.Should().Be(0xA1u);
+
+        // The sender's congestion control pauses the half layer; only the quarter layer keeps flowing.
+        for (var i = 0; i < 15; i++)
+        {
+            _clock.Advance(TimeSpan.FromMilliseconds(100));
+            room.OnRtp("an", Packet(0xA0, (ushort)(2 + i), 1, vp8Key: i == 14), i == 14, true, -1, inbox.Deliver);
+            room.RefreshAudio();
+        }
+
+        slot.Source.Should().Be(0xA0u, "the tile falls back to the layer that flows");
+
+        // The half layer comes back: the tile returns to it at its next key frame.
+        room.OnRtp("an", Packet(0xA1, 50, 1), false, true, -1, inbox.Deliver);
+        room.RefreshAudio();
         slot.PendingSource.Should().Be(0xA1u);
     }
 

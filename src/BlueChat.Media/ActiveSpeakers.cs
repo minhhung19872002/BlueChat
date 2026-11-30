@@ -20,7 +20,19 @@ public sealed class ActiveSpeakers(TimeProvider clock)
     /// <summary>A participant whose loudest 100 ms in the window stays below this is silent (quieter than about −70 dBov).</summary>
     public const double SilencePeak = 57;
 
+    /// <summary>How many people the room keeps audible (D35: three audio slots each, plus the receiver themself).</summary>
+    public const int HeardCount = 4;
+
+    /// <summary>A newcomer joins the heard set after being among the loudest this long (when the set is full).</summary>
+    public static readonly TimeSpan JoinAfter = TimeSpan.FromMilliseconds(300);
+
+    /// <summary>A member leaves the heard set after being out of the loudest this long.</summary>
+    public static readonly TimeSpan LeaveAfter = TimeSpan.FromMilliseconds(500);
+
     private const int Buckets = 15; // 100 ms each
+    private readonly List<string> _heard = [];
+    private readonly Dictionary<string, long> _inTopSince = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _outOfTopSince = new(StringComparer.Ordinal);
     private readonly object _sync = new();
     private readonly Dictionary<string, Meter> _meters = new(StringComparer.Ordinal);
     private string? _dominant;
@@ -68,6 +80,10 @@ public sealed class ActiveSpeakers(TimeProvider clock)
             {
                 _challenger = null;
             }
+
+            _heard.Remove(participant);
+            _inTopSince.Remove(participant);
+            _outOfTopSince.Remove(participant);
         }
     }
 
@@ -78,6 +94,7 @@ public sealed class ActiveSpeakers(TimeProvider clock)
         lock (_sync)
         {
             var bucket = BucketOf(now);
+            UpdateHeard(now, bucket);
             var (loudest, score) = _meters.Where(kv => kv.Value.Peak(bucket) >= SilencePeak)
                 .Select(kv => (kv.Key, Score: kv.Value.Score(bucket)))
                 .OrderByDescending(x => x.Score).ThenBy(x => x.Key, StringComparer.Ordinal).FirstOrDefault();
@@ -129,6 +146,56 @@ public sealed class ActiveSpeakers(TimeProvider clock)
                 .Select(kv => (kv.Key, Score: kv.Value.Score(bucket)))
                 .OrderByDescending(x => x.Score).ThenBy(x => x.Key, StringComparer.Ordinal)
                 .Take(count).Select(x => x.Key).ToList();
+        }
+    }
+
+    /// <summary>
+    /// The people whose audio the room forwards, with hysteresis (D35): changing who is heard every time the loudness order
+    /// shifts makes receivers conceal audio at every switch. Loudest first among the members.
+    /// </summary>
+    public IReadOnlyList<string> Heard()
+    {
+        lock (_sync)
+        {
+            var bucket = BucketOf(clock.GetTimestamp());
+            return _heard.OrderByDescending(p => _meters.TryGetValue(p, out var m) ? m.Score(bucket) : 0).ThenBy(p => p, StringComparer.Ordinal).ToList();
+        }
+    }
+
+    private void UpdateHeard(long now, long bucket)
+    {
+        var top = _meters.Where(kv => kv.Value.Peak(bucket) >= SilencePeak)
+            .Select(kv => (kv.Key, Score: kv.Value.Score(bucket)))
+            .OrderByDescending(x => x.Score).ThenBy(x => x.Key, StringComparer.Ordinal)
+            .Take(HeardCount).Select(x => x.Key).ToHashSet(StringComparer.Ordinal);
+        foreach (var who in _meters.Keys)
+        {
+            if (top.Contains(who))
+            {
+                _inTopSince.TryAdd(who, now);
+                _outOfTopSince.Remove(who);
+            }
+            else
+            {
+                _outOfTopSince.TryAdd(who, now);
+                _inTopSince.Remove(who);
+            }
+        }
+
+        // Members out of the top long enough leave.
+        _heard.RemoveAll(who => _outOfTopSince.TryGetValue(who, out var since) && clock.GetElapsedTime(since, now) >= LeaveAfter);
+        // Newcomers: at once while there is room, otherwise after JoinAfter in place of a member out of the top.
+        foreach (var who in top.Where(w => !_heard.Contains(w)).OrderBy(w => _inTopSince[w]))
+        {
+            if (_heard.Count < HeardCount)
+            {
+                _heard.Add(who);
+            }
+            else if (clock.GetElapsedTime(_inTopSince[who], now) >= JoinAfter
+                     && _heard.Where(h => _outOfTopSince.ContainsKey(h)).OrderBy(h => _outOfTopSince[h]).FirstOrDefault() is { } replaced)
+            {
+                _heard[_heard.IndexOf(replaced)] = who;
+            }
         }
     }
 
