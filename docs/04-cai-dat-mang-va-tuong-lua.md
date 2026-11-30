@@ -30,8 +30,16 @@ Caddy chuyển tiếp nội bộ đến hai dịch vụ này.
 ## BlueID và trạng thái chưa cấu hình
 
 API và Gateway yêu cầu `BC_BLUEID_AUTHORITY`; không có biến này, hai service dừng có chủ ý và web chỉ hiện hướng dẫn
-cấu hình. Đây không phải lỗi health hay lý do để thêm tài khoản cục bộ. Sau khi BlueID có hợp đồng tích hợp, cấu hình
-issuer HTTPS, audience và client id theo `docs/00-quyet-dinh-ky-thuat.md` mục Z1.
+cấu hình. Đây không phải lỗi health hay lý do để thêm tài khoản cục bộ. Cấu hình theo `docs/00-quyet-dinh-ky-thuat.md` D32:
+
+- `BC_BLUEID_AUTHORITY` (issuer HTTPS), `BC_BLUEID_RESOURCE` (tài nguyên của BlueChat, ví dụ `https://api.chat.example.com`).
+- API đăng nhập người dùng web bằng client của BlueChat: `BC_BLUEID_CLIENT_ID`, `BC_BLUEID_KEY_FILE` (khoá riêng PEM, gắn
+  vào container như một secret), `BC_BLUEID_KEY_ID`. BlueID chỉ giữ JWKS công khai.
+- Ở BlueID khai: redirect `https://<web>/signin-oidc`, sau đăng xuất `https://<web>/signout-callback-oidc`, back-channel
+  `https://<web>/blueid/backchannel-logout`, sự kiện `https://<web>/blueid/events`. Caddy phải chuyển `/auth/*`,
+  `/signin-oidc`, `/signout-callback-oidc`, `/blueid/*` tới API.
+- Web, API và Gateway **cùng một origin** (cookie `__Host-` của phiên chỉ gửi tới đúng host đó).
+- BlueID có chứng chỉ từ CA riêng (BlueID dev): `BC_BLUEID_CA_FILE` trỏ vào gốc CA, chỉ tin cho BlueID.
 
 `deploy/docker-compose.test.yml` thêm một issuer **chỉ cho kiểm thử/CI**. Không dùng overlay này, `BC_BLUEID_ALLOW_HTTP=true`
 hay `TestBlueIdRunner` trong môi trường thật.

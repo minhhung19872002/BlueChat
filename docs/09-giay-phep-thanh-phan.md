@@ -44,6 +44,8 @@ Mọi gói NuGet/npm và image chạy thật phải có trong bảng này trư�
 | StackExchange.Redis | 3.4.35 | MIT | Máy khách Valkey |
 | BlueID.AspNetCore | 1.18.0 | Nội bộ (sản phẩm Blue, cùng chủ sở hữu; không phát hành công khai) | Kiểm thẻ BlueID theo hợp đồng 1.18, sự kiện thu hồi, danh bạ. Lấy từ GitHub Packages của chủ kho (`nuget.config`, token `GITHUB_PACKAGES_TOKEN`) |
 | Microsoft.AspNetCore.Authentication.JwtBearer | 10.0.15 | MIT | Kiểm token BlueID |
+| Microsoft.AspNetCore.Authentication.OpenIdConnect | 10.0.15 | MIT | Đăng nhập web qua API (BFF, docs/00 D32) |
+| Microsoft.AspNetCore.DataProtection.StackExchangeRedis | 10.0.15 | MIT | Khoá Data Protection dùng chung giữa các nút API/Gateway (cookie phiên) |
 | Microsoft.AspNetCore.SignalR.StackExchangeRedis | 10.0.15 | MIT | Backplane SignalR qua Valkey |
 | Swashbuckle.AspNetCore | 10.3.1 | MIT | OpenAPI (chỉ môi trường phát triển) |
 | HtmlSanitizer | 11.0.74 | MIT | Lọc HTML thân tin nhắn trên máy chủ (spec §1, thư viện bảo mật) |
@@ -67,7 +69,6 @@ Mọi gói NuGet/npm và image chạy thật phải có trong bảng này trư�
 | lowlight | 3.3.0 | MIT | Tô màu cú pháp khi soạn |
 | highlight.js | 11.12.0 | BSD-3-Clause | Tô màu cú pháp khi hiển thị |
 | dompurify | 3.5.0 | MPL-2.0 OR Apache-2.0 (dùng theo Apache-2.0) | Lọc HTML trong trình duyệt (spec §1) |
-| oidc-client-ts | 3.5.0 | Apache-2.0 | Đăng nhập OIDC với BlueID |
 | vite, @vitejs/plugin-react | 8.3.8 / 6.3.0 | MIT | Dựng (chỉ lúc build) |
 | typescript | 5.9.3 | Apache-2.0 | Biên dịch (chỉ lúc build) |
 | vitest, @testing-library/react, jsdom, @playwright/test | 5.1.1 / 16.3.3 / 31.0.1 / 1.65.1 | MIT / MIT / MIT / Apache-2.0 | kiểm thử |

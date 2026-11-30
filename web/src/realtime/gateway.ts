@@ -1,5 +1,5 @@
 import { HubConnectionBuilder, HubConnectionState, LogLevel, type HubConnection } from "@microsoft/signalr";
-import { accessToken } from "../auth/auth";
+import { sessionHeaders } from "../auth/auth";
 import { config } from "../config";
 import type { UserEvent } from "../api/types";
 
@@ -29,7 +29,7 @@ function dispatch(e: UserEvent): void {
 export async function connectGateway(): Promise<void> {
   if (connection && connection.state !== HubConnectionState.Disconnected) return;
   connection = new HubConnectionBuilder()
-    .withUrl(`${config().gatewayUrl}/hubs/events`, { accessTokenFactory: async () => (await accessToken()) ?? "" })
+    .withUrl(`${config().gatewayUrl}/hubs/events`, { headers: sessionHeaders(), withCredentials: true })
     .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
     .configureLogging(LogLevel.Warning)
     .build();

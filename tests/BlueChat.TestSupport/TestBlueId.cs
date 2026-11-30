@@ -1,71 +1,174 @@
+using System.Collections.Concurrent;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Security.Claims;
 using System.Security.Cryptography;
+using System.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
 namespace BlueChat.TestSupport;
 
 /// <summary>
-/// TEST ONLY. A minimal OIDC issuer that serves discovery and JWKS on a loopback port and mints RS256 access tokens
-/// with the claims BlueChat expects from BlueID (docs/00 Z1, B1). Lets integration and E2E tests exercise the real
-/// JwtBearer validation path (discovery, key fetch, signature, issuer, audience, lifetime) without BlueID.
+/// TEST ONLY. A small issuer standing in for BlueID (contract 1.18) in integration tests, the Gateway tests and the
+/// manual E2E stack (tools/TestBlueIdRunner): discovery and JWKS; access tokens minted directly (<see cref="Token"/>); and
+/// the web's sign-in as BlueChat's BFF does it — authorization code + PKCE S256, private_key_jwt of the client
+/// <see cref="ClientId"/>, resource at authorize and token, rotating refresh tokens (a reused one is counted and refused,
+/// like BlueID), a directory token for GET /directory/v1/tenant, end-session, and logout tokens for back-channel logout.
+/// The user is chosen by <c>login_hint</c> or the <c>test_login</c> cookie on the issuer; there is no login form.
 /// </summary>
 public sealed class TestBlueId : IAsyncDisposable
 {
-    private readonly RSA _rsa = RSA.Create(2048);
-    private readonly RsaSecurityKey _key;
-    private readonly WebApplication _app;
-
-    private TestBlueId(WebApplication app, string authority)
-    {
-        _app = app;
-        Authority = authority;
-        _key = new RsaSecurityKey(_rsa) { KeyId = Convert.ToHexString(RandomNumberGenerator.GetBytes(8)) };
-    }
-
-    /// <summary>Issuer URL without a trailing slash, e.g. http://127.0.0.1:51234.</summary>
-    public string Authority { get; }
+    public const string LoginCookie = "test_login";
 
     /// <summary>BlueChat's resource in BlueID dev (contract 3.1): the aud of its access tokens.</summary>
     public const string Audience = "https://api.chat.blue.test";
 
-    public static async Task<TestBlueId> StartAsync(int port = 0)
+    /// <summary>BlueChat's first-party client (contract 3.1).</summary>
+    public const string ClientId = "bluechat";
+
+    public const string ClientKeyId = "bluechat-test";
+
+    private readonly RSA _rsa = RSA.Create(2048);
+    private readonly RsaSecurityKey _key;
+    private readonly RSA _clientRsa = RSA.Create(2048);
+    private readonly WebApplication _app;
+    private readonly ConcurrentDictionary<string, TestUser> _users = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, PendingCode> _codes = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, RefreshGrant> _refreshTokens = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, byte> _usedRefreshTokens = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, string> _tenantNames = new(StringComparer.Ordinal);
+    private readonly ConcurrentQueue<string> _endSessionHints = new();
+    private int _refreshCount;
+    private int _refreshReuseCount;
+
+    private TestBlueId(WebApplication app)
+    {
+        _app = app;
+        _key = new RsaSecurityKey(_rsa) { KeyId = Convert.ToHexString(RandomNumberGenerator.GetBytes(8)) };
+        ClientKeyFile = Path.Combine(Path.GetTempPath(), $"bluechat-test-client-{Guid.NewGuid():N}.pem");
+        File.WriteAllText(ClientKeyFile, _clientRsa.ExportPkcs8PrivateKeyPem());
+    }
+
+    /// <summary>Issuer URL without a trailing slash, e.g. http://127.0.0.1:51234.</summary>
+    public string Authority { get; private set; } = "";
+
+    public string Issuer => Authority + "/";
+
+    /// <summary>PEM file of BlueChat's client key (BC_BLUEID_KEY_FILE); this issuer knows its public half.</summary>
+    public string ClientKeyFile { get; }
+
+    /// <summary>Lifetime of access tokens issued by the sign-in flow (refresh tests shorten it).</summary>
+    public TimeSpan AccessTokenLifetime { get; set; } = TimeSpan.FromMinutes(15);
+
+    /// <summary>Refresh-token grants served.</summary>
+    public int RefreshCount => Volatile.Read(ref _refreshCount);
+
+    /// <summary>Refresh tokens presented a second time (BlueID would revoke the whole chain): must stay 0.</summary>
+    public int RefreshReuseCount => Volatile.Read(ref _refreshReuseCount);
+
+    /// <summary>id_token_hint values received at end-session.</summary>
+    public IReadOnlyCollection<string> EndSessionHints => _endSessionHints;
+
+    public void AddUser(string login, TestUser user) => _users[login] = user;
+
+    /// <summary>The name GET /directory/v1/tenant answers for <paramref name="tid"/>.</summary>
+    public void SetTenantName(string tid, string name) => _tenantNames[tid] = name;
+
+    public static async Task<TestBlueId> StartAsync(int port = 0, string listenHost = "127.0.0.1", string? publicAuthority = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
-        builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
+        builder.WebHost.UseUrls($"http://{listenHost}:{port}");
         builder.Logging.ClearProviders();
         var app = builder.Build();
-        TestBlueId? self = null;
+        var self = new TestBlueId(app);
         app.MapGet("/.well-known/openid-configuration", () => Results.Json(new Dictionary<string, object>
         {
-            ["issuer"] = self!.Authority + "/",
+            ["issuer"] = self.Issuer,
+            ["authorization_endpoint"] = self.Authority + "/connect/authorize",
+            ["token_endpoint"] = self.Authority + "/connect/token",
+            ["end_session_endpoint"] = self.Authority + "/connect/endsession",
             ["jwks_uri"] = self.Authority + "/jwks",
-            ["id_token_signing_alg_values_supported"] = new[] { "RS256" },
             ["response_types_supported"] = new[] { "code" },
+            ["response_modes_supported"] = new[] { "query", "form_post" },
+            ["grant_types_supported"] = new[] { "authorization_code", "refresh_token", "client_credentials" },
+            ["code_challenge_methods_supported"] = new[] { "S256" },
+            ["token_endpoint_auth_methods_supported"] = new[] { "private_key_jwt" },
             ["subject_types_supported"] = new[] { "public" },
+            ["id_token_signing_alg_values_supported"] = new[] { "RS256" },
+            ["scopes_supported"] = new[] { "openid", "profile", "email", "offline_access", "chat.read", "chat.write" },
+            ["backchannel_logout_supported"] = true,
+            ["backchannel_logout_session_supported"] = true,
         }));
         app.MapGet("/jwks", () =>
         {
-            var jwk = JsonWebKeyConverter.ConvertFromRSASecurityKey(new RsaSecurityKey(self!._rsa.ExportParameters(false)) { KeyId = self._key.KeyId });
+            var jwk = JsonWebKeyConverter.ConvertFromRSASecurityKey(new RsaSecurityKey(self._rsa.ExportParameters(false)) { KeyId = self._key.KeyId });
             return Results.Json(new { keys = new[] { new { kty = jwk.Kty, use = "sig", alg = "RS256", kid = jwk.Kid, n = jwk.N, e = jwk.E } } });
         });
+        app.MapGet("/connect/authorize", (HttpContext ctx) => self.Authorize(ctx));
+        // A lambda taking only HttpContext binds as a RequestDelegate, which would drop the IResult: execute it.
+        app.MapPost("/connect/token", async ctx => await (await self.TokenAsync(ctx)).ExecuteAsync(ctx));
+        app.MapGet("/connect/endsession", (HttpContext ctx) =>
+        {
+            if (ctx.Request.Query["id_token_hint"].FirstOrDefault() is { Length: > 0 } hint)
+            {
+                self._endSessionHints.Enqueue(hint);
+            }
+
+            var to = ctx.Request.Query["post_logout_redirect_uri"].FirstOrDefault();
+            return to is not null && IsLoopback(to) ? Results.Redirect(to) : Results.Text("signed out");
+        });
+        app.MapGet("/directory/v1/tenant", (HttpContext ctx) => self.DirectoryTenant(ctx));
         await app.StartAsync();
-        var address = app.Urls.First().Replace("[::]", "127.0.0.1", StringComparison.Ordinal);
-        self = new TestBlueId(app, address.TrimEnd('/'));
+        self.Authority = (publicAuthority ?? app.Urls.First().Replace("[::]", "127.0.0.1", StringComparison.Ordinal)).TrimEnd('/');
         return self;
     }
 
-    /// <summary>Mints an access token for <paramref name="user"/>. Expired or foreign tokens can be made for negative tests.</summary>
+    /// <summary>Mints an access token for <paramref name="user"/>. Expired, foreign or wrongly typed tokens can be made for negative tests.</summary>
     public string Token(TestUser user, TimeSpan? lifetime = null, string? audience = null, bool signWithForeignKey = false,
         string type = "at+jwt")
     {
         var now = DateTime.UtcNow;
-        // The access token shape of contract 1.18 (5.3): acct, idtyp, scp, jti, iat, client_id, ver.
+        var expires = now + (lifetime ?? TimeSpan.FromMinutes(15));
+        var notBefore = expires.AddMinutes(-16) < now.AddMinutes(-1) ? expires.AddMinutes(-16) : now.AddMinutes(-1);
+        var signing = signWithForeignKey ? new RsaSecurityKey(RSA.Create(2048)) { KeyId = _key.KeyId } : _key;
+        var token = new JwtSecurityToken(Issuer, audience ?? Audience, AccessClaims(user, user.Scopes, now), notBefore, expires,
+            new SigningCredentials(signing, SecurityAlgorithms.RsaSha256));
+        token.Header["typ"] = type;
+        return new JwtSecurityTokenHandler().WriteToken(token);
+    }
+
+    /// <summary>A logout token for <paramref name="user"/>'s BlueID session (OIDC Back-Channel Logout 1.0, contract 6).</summary>
+    public string LogoutToken(TestUser user, bool withNonce = false, bool signWithForeignKey = false)
+    {
+        var now = DateTime.UtcNow;
+        var claims = new List<Claim>
+        {
+            new("sub", user.Subject),
+            new("sid", user.Session),
+            new("jti", Guid.NewGuid().ToString("N")),
+            new("iat", EpochTime.GetIntDate(now).ToString(System.Globalization.CultureInfo.InvariantCulture), ClaimValueTypes.Integer64),
+            new("events", "{\"http://schemas.openid.net/event/backchannel-logout\":{}}", System.IdentityModel.Tokens.Jwt.JsonClaimValueTypes.Json),
+        };
+        if (withNonce)
+        {
+            claims.Add(new Claim("nonce", "n"));
+        }
+
+        var signing = signWithForeignKey ? new RsaSecurityKey(RSA.Create(2048)) { KeyId = _key.KeyId } : _key;
+        var token = new JwtSecurityToken(Issuer, ClientId, claims, now.AddSeconds(-5), now.AddMinutes(2),
+            new SigningCredentials(signing, SecurityAlgorithms.RsaSha256));
+        token.Header["typ"] = "logout+jwt";
+        return new JwtSecurityTokenHandler().WriteToken(token);
+    }
+
+    // The access token shape of contract 1.18 (5.3): acct, idtyp, scp, jti, iat, client_id, ver.
+    private static List<Claim> AccessClaims(TestUser user, string scopes, DateTime now)
+    {
         var claims = new List<Claim>
         {
             new("sub", user.Subject),
@@ -74,8 +177,8 @@ public sealed class TestBlueId : IAsyncDisposable
             new("name", user.Name),
             new("acct", user.Guest ? "guest" : "member"),
             new("idtyp", user.TokenType),
-            new("scp", user.Scopes),
-            new("client_id", "bluechat"),
+            new("scp", scopes),
+            new("client_id", ClientId),
             new("jti", Guid.NewGuid().ToString("N")),
             new("iat", EpochTime.GetIntDate(now).ToString(System.Globalization.CultureInfo.InvariantCulture), ClaimValueTypes.Integer64),
             new("ver", "1.0"),
@@ -85,29 +188,212 @@ public sealed class TestBlueId : IAsyncDisposable
             claims.Add(new Claim("email", user.Email));
         }
 
-        var expires = now + (lifetime ?? TimeSpan.FromMinutes(15));
-        var notBefore = expires.AddMinutes(-16) < now.AddMinutes(-1) ? expires.AddMinutes(-16) : now.AddMinutes(-1);
-        var signing = signWithForeignKey ? new RsaSecurityKey(RSA.Create(2048)) { KeyId = _key.KeyId } : _key;
-        var token = new JwtSecurityToken(
-            issuer: Authority + "/",
-            audience: audience ?? Audience,
-            claims: claims,
-            notBefore: notBefore,
-            expires: expires,
-            signingCredentials: new SigningCredentials(signing, SecurityAlgorithms.RsaSha256));
-        token.Header["typ"] = type;
-        return new JwtSecurityTokenHandler().WriteToken(token);
+        return claims;
     }
+
+    private IResult Authorize(HttpContext ctx)
+    {
+        var q = ctx.Request.Query;
+        string? P(string name) => q[name].FirstOrDefault();
+        var redirect = P("redirect_uri");
+        if (P("client_id") != ClientId || redirect is null || !IsLoopback(redirect) || !redirect.EndsWith("/signin-oidc", StringComparison.Ordinal))
+        {
+            return Results.BadRequest("invalid client_id or redirect_uri");
+        }
+
+        string Fail(string error) => $"{redirect}?error={error}&state={Uri.EscapeDataString(P("state") ?? "")}";
+        if (P("response_type") != "code")
+        {
+            return Results.Redirect(Fail("unsupported_response_type"));
+        }
+
+        if (P("code_challenge_method") != "S256" || string.IsNullOrEmpty(P("code_challenge")))
+        {
+            return Results.Redirect(Fail("invalid_request"));
+        }
+
+        // Contract 3.2: a resource's scopes need resource=.
+        if (P("resource") != Audience)
+        {
+            return Results.Redirect(Fail("invalid_target"));
+        }
+
+        var login = P("login_hint") ?? ctx.Request.Cookies[LoginCookie];
+        if (login is null || !_users.ContainsKey(login))
+        {
+            return Results.Redirect(Fail("login_required"));
+        }
+
+        var code = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
+        _codes[code] = new PendingCode(login, P("code_challenge")!, redirect, P("nonce"), P("scope") ?? "openid", DateTimeOffset.UtcNow.AddSeconds(60));
+        var state = P("state");
+        return Results.Redirect($"{redirect}?code={code}" + (state is null ? "" : $"&state={Uri.EscapeDataString(state)}")
+                                + $"&iss={Uri.EscapeDataString(Issuer)}");
+    }
+
+    private async Task<IResult> TokenAsync(HttpContext ctx)
+    {
+        var form = await ctx.Request.ReadFormAsync();
+        string? F(string name) => form[name].FirstOrDefault();
+        if (F("client_id") != ClientId || !await ClientAuthenticatedAsync(F("client_assertion_type"), F("client_assertion")))
+        {
+            return Error("invalid_client", HttpStatusCode.Unauthorized);
+        }
+
+        var resource = F("resource");
+        switch (F("grant_type"))
+        {
+            case "authorization_code":
+                if (F("code") is not { } code || !_codes.TryRemove(code, out var pending) || pending.Expires < DateTimeOffset.UtcNow)
+                {
+                    return Error("invalid_grant");
+                }
+
+                var challenge = Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(F("code_verifier") ?? "")));
+                if (pending.RedirectUri != F("redirect_uri") || !CryptographicOperations.FixedTimeEquals(
+                        Encoding.ASCII.GetBytes(challenge), Encoding.ASCII.GetBytes(pending.CodeChallenge)))
+                {
+                    return Error("invalid_grant");
+                }
+
+                return resource != Audience
+                    ? Error("invalid_target")
+                    : Results.Json(Tokens(pending.Login, Audience, ResourceScopes(pending.Scope), ResourceScopes(pending.Scope), pending.Nonce));
+            case "refresh_token":
+                if (F("refresh_token") is not { } presented)
+                {
+                    return Error("invalid_grant");
+                }
+
+                if (!_refreshTokens.TryRemove(presented, out var grant))
+                {
+                    if (_usedRefreshTokens.ContainsKey(presented))
+                    {
+                        Interlocked.Increment(ref _refreshReuseCount);
+                    }
+
+                    return Error("invalid_grant");
+                }
+
+                _usedRefreshTokens[presented] = 0;
+                Interlocked.Increment(ref _refreshCount);
+                if (resource == Audience)
+                {
+                    return Results.Json(Tokens(grant.Login, Audience, grant.ChatScopes, grant.ChatScopes, nonce: null));
+                }
+
+                // Contract 3.2: another resource with the same refresh token (BlueID's directory).
+                if (resource == Issuer + "directory" && F("scope") == "directory.read")
+                {
+                    return Results.Json(Tokens(grant.Login, Issuer + "directory", "directory.read", grant.ChatScopes, nonce: null));
+                }
+
+                return Error("invalid_target");
+            default:
+                return Error("unsupported_grant_type");
+        }
+    }
+
+    /// <summary>private_key_jwt (RFC 7523, contract 4): typ client-authentication+jwt, iss = sub = client, aud = issuer.</summary>
+    private async Task<bool> ClientAuthenticatedAsync(string? type, string? assertion)
+    {
+        if (type != "urn:ietf:params:oauth:client-assertion-type:jwt-bearer" || string.IsNullOrEmpty(assertion))
+        {
+            return false;
+        }
+
+        var result = await new JsonWebTokenHandler().ValidateTokenAsync(assertion, new TokenValidationParameters
+        {
+            ValidIssuer = ClientId,
+            ValidAudience = Issuer,
+            IssuerSigningKey = new RsaSecurityKey(_clientRsa.ExportParameters(false)),
+            ValidTypes = ["client-authentication+jwt"],
+            ClockSkew = TimeSpan.FromSeconds(30),
+        });
+        return result.IsValid && result.SecurityToken is JsonWebToken jwt && jwt.Subject == ClientId;
+    }
+
+    private IResult DirectoryTenant(HttpContext ctx)
+    {
+        var auth = ctx.Request.Headers.Authorization.FirstOrDefault();
+        if (auth is null || !auth.StartsWith("Bearer ", StringComparison.Ordinal))
+        {
+            return Results.Unauthorized();
+        }
+
+        var jwt = new JsonWebToken(auth["Bearer ".Length..]);
+        if (!jwt.Audiences.Contains(Issuer + "directory") || !jwt.TryGetPayloadValue<string>("tid", out var tid))
+        {
+            return Results.Unauthorized();
+        }
+
+        return Results.Json(new
+        {
+            data = new { id = tid, name = _tenantNames.GetValueOrDefault(tid, tid), defaultLocale = "vi", defaultTimeZone = "Asia/Ho_Chi_Minh", status = "active" },
+        });
+    }
+
+    private static string ResourceScopes(string requested) =>
+        string.Join(' ', requested.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(s => s.StartsWith("chat.", StringComparison.Ordinal)));
+
+    private Dictionary<string, object> Tokens(string login, string audience, string scopes, string chatScopes, string? nonce)
+    {
+        var user = _users[login];
+        var now = DateTime.UtcNow;
+        var refresh = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
+        _refreshTokens[refresh] = new RefreshGrant(login, chatScopes);
+        var access = new JwtSecurityToken(Issuer, audience, AccessClaims(user, scopes, now), now.AddSeconds(-5), now + AccessTokenLifetime,
+            new SigningCredentials(_key, SecurityAlgorithms.RsaSha256));
+        access.Header["typ"] = "at+jwt";
+        var idClaims = new List<Claim>
+        {
+            new("sub", user.Subject),
+            new("tid", user.Tenant),
+            new("sid", user.Session),
+            new("name", user.Name),
+            new("acct", user.Guest ? "guest" : "member"),
+            new("ver", "1.0"),
+            new("iat", EpochTime.GetIntDate(now).ToString(System.Globalization.CultureInfo.InvariantCulture), ClaimValueTypes.Integer64),
+        };
+        if (nonce is not null)
+        {
+            idClaims.Add(new Claim("nonce", nonce));
+        }
+
+        var id = new JwtSecurityToken(Issuer, ClientId, idClaims, now.AddSeconds(-5), now.AddMinutes(5),
+            new SigningCredentials(_key, SecurityAlgorithms.RsaSha256));
+        var handler = new JwtSecurityTokenHandler();
+        return new Dictionary<string, object>
+        {
+            ["access_token"] = handler.WriteToken(access),
+            ["id_token"] = handler.WriteToken(id),
+            ["refresh_token"] = refresh,
+            ["token_type"] = "Bearer",
+            ["expires_in"] = (int)AccessTokenLifetime.TotalSeconds,
+            ["scope"] = scopes,
+        };
+    }
+
+    private static bool IsLoopback(string uri) =>
+        Uri.TryCreate(uri, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" && (u.IsLoopback || u.Host == "localhost");
+
+    private static IResult Error(string error, HttpStatusCode status = HttpStatusCode.BadRequest) =>
+        Results.Json(new { error }, statusCode: (int)status);
 
     public async ValueTask DisposeAsync()
     {
         await _app.DisposeAsync();
         _rsa.Dispose();
+        _clientRsa.Dispose();
+        File.Delete(ClientKeyFile);
     }
+
+    private sealed record PendingCode(string Login, string CodeChallenge, string RedirectUri, string? Nonce, string Scope, DateTimeOffset Expires);
+
+    private sealed record RefreshGrant(string Login, string ChatScopes);
 }
 
-public sealed record TestUser(string Subject, string Tenant, string Name, string? Email = null,
-    bool Guest = false)
+public sealed record TestUser(string Subject, string Tenant, string Name, string? Email = null, bool Guest = false)
 {
     public string Session { get; init; } = Guid.NewGuid().ToString("N");
 

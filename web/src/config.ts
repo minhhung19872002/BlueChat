@@ -1,11 +1,11 @@
 // Runtime configuration, served as /config.json by the web container so one build fits every install.
 export interface RuntimeConfig {
-  /** BlueID issuer URL. Empty when BlueID is not set up yet: sign-in is then unavailable (spec §2.1). */
+  /** BlueID issuer URL. Empty when BlueID is not set up yet: sign-in is then unavailable (spec §2.1). The browser never
+   * talks to BlueID itself: the API signs in (BFF, docs/00 D32). */
   blueIdAuthority: string;
-  clientId: string;
-  /** Base URL of the API ("" = same origin). */
+  /** Base URL of the API: "" (same origin). The session cookie is host-only, so another origin cannot work. */
   apiUrl: string;
-  /** Base URL of the Gateway ("" = same origin). */
+  /** Base URL of the Gateway: "" (same origin), for the same reason. */
   gatewayUrl: string;
 }
 
@@ -18,7 +18,6 @@ export async function loadConfig(): Promise<RuntimeConfig> {
   const raw = (await res.json()) as Partial<RuntimeConfig>;
   current = {
     blueIdAuthority: (raw.blueIdAuthority ?? "").trim().replace(/\/+$/, ""),
-    clientId: raw.clientId?.trim() || "bluechat-web",
     apiUrl: (raw.apiUrl ?? "").trim().replace(/\/+$/, ""),
     gatewayUrl: (raw.gatewayUrl ?? "").trim().replace(/\/+$/, ""),
   };

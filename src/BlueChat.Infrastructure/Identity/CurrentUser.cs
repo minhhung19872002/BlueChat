@@ -162,6 +162,16 @@ public sealed class IdentityResolver(
             new ResolvedIdentity(tenant.Id, user.Id, sub, user.DisplayName, user.Email, permissions));
     }
 
+    /// <summary>The tenant's name from BlueID's directory (read at sign-in, docs/00 D32); tokens do not carry it.</summary>
+    public async Task RememberTenantNameAsync(string tid, string name, CancellationToken ct)
+    {
+        var tenant = await FindOrCreateTenantAsync(tid, name, ct);
+        if (tenant.Name != name)
+        {
+            await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == tenant.Id).ExecuteUpdateAsync(t => t.SetProperty(x => x.Name, name), ct);
+        }
+    }
+
     private async Task<Tenant> FindOrCreateTenantAsync(string tid, string name, CancellationToken ct)
     {
         var existing = await db.Tenants.IgnoreQueryFilters().AsNoTracking()

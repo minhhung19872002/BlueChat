@@ -13,6 +13,11 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       "/api": { target: api, changeOrigin: true },
+      // Sign-in through the API (BFF, docs/00 D32). Host is kept so the API builds its redirect_uri on this origin
+      // (http://localhost:5173/signin-oidc, as registered at BlueID).
+      "/auth": { target: api },
+      "/signin-oidc": { target: api },
+      "/signout-callback-oidc": { target: api },
       "/hubs": { target: gateway, changeOrigin: true, ws: true },
     },
   },

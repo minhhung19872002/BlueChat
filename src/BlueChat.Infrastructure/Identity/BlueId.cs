@@ -75,7 +75,7 @@ public static class BlueIdAuthentication
             o.EventBearerToken = settings.BlueIdEventToken;
             o.BackchannelHandler = TrustedHandler(settings.BlueIdCaFile);
         });
-        services.AddAuthentication(BlueIdDefaults.Scheme);
+        BlueChatSessions.AddSessionCore(services);
         services.PostConfigure<JwtBearerOptions>(BlueIdDefaults.Scheme, o =>
         {
             // AddBlueId's events stay (revocation check, insufficient_claims); only where the token comes from is added.
@@ -96,7 +96,7 @@ public static class BlueIdAuthentication
     }
 
     /// <summary>A handler that trusts only the given root (BlueID dev's Caddy CA, BlueID docs/12 3); null: the OS store.</summary>
-    private static SocketsHttpHandler? TrustedHandler(string? caFile)
+    internal static SocketsHttpHandler? TrustedHandler(string? caFile)
     {
         if (string.IsNullOrEmpty(caFile))
         {

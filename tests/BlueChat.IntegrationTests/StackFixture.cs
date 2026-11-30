@@ -67,6 +67,9 @@ public sealed class StackFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("BC_BLUEID_AUTHORITY", BlueId.Authority);
         Environment.SetEnvironmentVariable("BC_BLUEID_ALLOW_HTTP", "true");
         Environment.SetEnvironmentVariable("BC_BLUEID_RESOURCE", TestBlueId.Audience);
+        Environment.SetEnvironmentVariable("BC_BLUEID_CLIENT_ID", TestBlueId.ClientId);
+        Environment.SetEnvironmentVariable("BC_BLUEID_KEY_FILE", BlueId.ClientKeyFile);
+        Environment.SetEnvironmentVariable("BC_BLUEID_KEY_ID", TestBlueId.ClientKeyId);
         Environment.SetEnvironmentVariable("BC_WEB_URL", "https://bluechat.test");
         Environment.SetEnvironmentVariable("BC_BOOTSTRAP_ADMINS", BootstrapAdmin);
         Environment.SetEnvironmentVariable("BC_S3_ENDPOINT", Garage.Options.Endpoint.ToString());

@@ -929,29 +929,45 @@ Yêu cầu tới BlueID: R3 đã xong ở 1.16 (`BID_PRODUCT_CLIENTS_FILE`, D36 
 phát đúng khuôn 1.18 (`typ at+jwt`, `iss` có `/`, `aud` là tài nguyên, `acct`, `idtyp`, `scp`, `jti`, `iat`, `client_id`,
 `ver`).
 
-**Bước 2 — BFF (chưa làm).**
-- API giữ đăng nhập: cookie `__Host-bc.session` (`Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`) cùng OpenID Connect code +
-  PKCE, `resource` = tài nguyên ở cả authorize và token, `private_key_jwt` (client `bluechat`), luôn gửi
-  `claims={"access_token":{"xms_cc":{"values":["cp1"]}}}`, đăng xuất gửi `id_token_hint`.
-- Phiên nằm ở máy chủ (`ITicketStore` trên Valkey, cookie chỉ mang mã phiên), có chỉ mục theo `sid` của BlueID để đăng xuất kênh
-  sau (`/blueid/backchannel-logout`) và sự kiện `user.sessions_revoked` huỷ đúng phiên. Khoá Data Protection dùng chung
-  giữa API và Gateway (PostgreSQL).
-- Quyền của phiên là claims của **access token** (đã kiểm như bước 1), không phải ID token (`scp`, `idtyp` chỉ có trong
-  access token). Máy chủ tự làm mới trước khi hết hạn; `invalid_grant` thì kết thúc phiên.
-- Gateway cùng origin (Caddy `/hubs/*`, Vite proxy khi dev) nên đọc được cùng cookie. Trình duyệt không bao giờ cầm thẻ;
-  bỏ `access_token` trong query string của hub.
-- Chống CSRF: `SameSite=Lax`, CORS chỉ `BC_WEB_URL`, và mọi yêu cầu ghi bằng cookie phải có header riêng của BlueChat.
-- Gọi bằng bearer (ứng dụng, công cụ, kiểm thử) vẫn đi scheme `BlueID`.
+**Bước 2 — BFF (xong).**
+- API giữ đăng nhập (`BlueIdSessions.cs`, `AuthEndpoints.cs`): `GET /auth/signin?returnTo=&lang=&claims=`,
+  `POST /auth/signout` (form, gửi `id_token_hint`), `GET /auth/session`, callback `/signin-oidc`. OpenID Connect code + PKCE,
+  `response_mode=query`, `resource` ở cả authorize và token, `private_key_jwt` (client `bluechat`), luôn gửi
+  `claims={"access_token":{"xms_cc":{"values":["cp1"]}}}` (cộng `nbf` khi đăng nhập lại sau `insufficient_claims`), PAR khi
+  discovery có.
+- Cookie `__Host-bc.session` (`Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, 12 giờ trượt) chỉ mang claims của **access
+  token** (đã kiểm như bước 1) và mã phiên. Thẻ (access, refresh, ID) nằm trong Valkey, mã hoá bằng Data Protection; khoá Data
+  Protection dùng chung giữa các nút ở Valkey (`bc:dataprotection:keys`). Không có thẻ nào tới trình duyệt.
+- Mỗi yêu cầu: bản ghi phiên phải còn, `IBlueIdRevocations` không thu hồi (thu hồi → 401 cùng
+  `WWW-Authenticate: Bearer error="insufficient_claims", claims="…"`, web đăng nhập lại ngay với `claims` đó). Còn dưới 2 phút
+  thì API làm mới dưới khoá Valkey theo phiên; yêu cầu khác (cả nút khác) chờ kết quả thay vì dùng lại refresh token cũ.
+  `invalid_grant` → hết phiên. BlueID không trả lời và thẻ đã hết hạn quá 5 phút → 401, phiên vẫn giữ.
+- Tên tenant: lúc đăng nhập, refresh token của phiên xin thẻ `resource = {issuer}/directory`, `scope = directory.read` và đọc
+  `GET /directory/v1/tenant` (contract 3.2: "dùng refresh token xin thẻ mới với resource khác"). Chưa kiểm với BlueID thật;
+  nếu BlueID từ chối, tên vẫn là `tid` và có log cảnh báo.
+- Đăng xuất kênh sau `POST /blueid/backchannel-logout`: kiểm `typ logout+jwt`, `iss`, `aud = client_id`, chữ ký, sự kiện
+  back-channel, có `sid`, không có `nonce`; mọi phiên web của `sid` đó kết thúc.
+- CSRF: yêu cầu ghi tới `/api` bằng cookie phải có `X-BlueChat-Csrf: 1` (`csrf_required`); kết nối hub bằng cookie phải có
+  `Origin` = `BC_WEB_URL`. Web, API, Gateway cùng origin (Caddy chuyển `/auth/*`, `/signin-oidc`, `/signout-callback-oidc`,
+  `/blueid/*` tới API; Vite proxy giữ nguyên Host để `redirect_uri` là `http://localhost:5173/signin-oidc`).
+- Bearer (công cụ, kiểm thử, ứng dụng Phase 10) vẫn đi scheme `BlueID`; hub vẫn nhận `access_token` trong query cho máy
+  khách bearer (trình duyệt không dùng).
+- Web bỏ `oidc-client-ts`; `config.json` không còn `clientId`.
+- Bộ phát thẻ thử nghiệm: `TestBlueIdOidcServer` gộp vào `TestBlueId` (authorize, token với `private_key_jwt`, refresh xoay
+  vòng và đếm lần dùng lại, `/directory/v1/tenant`, end-session, logout token). `TestBlueIdRunner --client-key-out` ghi khoá
+  client cho API trong `docker-compose.test.yml`.
 - Đăng ký ở BlueID dev: `clientId` `bluechat`, `resource` `https://api.chat.blue.test`, redirect
-  `http://localhost:5173/signin-oidc`, back-channel `http://localhost:5180/blueid/backchannel-logout`, sự kiện
-  `http://localhost:5180/blueid/events`, khoá `bluechat-1` (`scripts/dev-product-key.py bluechat` của BlueID; khoá riêng ở lại
-  với BlueChat, không vào kho).
+  `http://localhost:5173/signin-oidc`, sau đăng xuất `http://localhost:5173/signout-callback-oidc`, back-channel
+  `http://localhost:5180/blueid/backchannel-logout`, sự kiện `http://localhost:5180/blueid/events`, khoá `bluechat-1`
+  (`scripts/dev-product-key.py bluechat` của BlueID; khoá riêng ở lại với BlueChat, không vào kho).
+- Còn thiếu (bước 3): thu hồi và bản ghi phiên đang ở bộ nhớ của từng tiến trình cho `IBlueIdRevocations` (API và Gateway
+  không chia sẻ); kết nối WebSocket đang mở không bị đóng khi phiên kết thúc.
 
 **Bước 3 — sự kiện và tình trạng tenant (chưa làm).** `user.disabled`/`deleted`/`enabled`/`restored`/`updated`,
 `user.sessions_revoked`, `user.credentials_changed`, `tenant.suspended`/`resumed`/`deleted`, `role.assignment_changed`;
 ngắt WebSocket và rời cuộc họp khi bị thu hồi; vai trò `Chat.Admin`/`Chat.ComplianceReader` của thẻ ánh xạ vào vai trò quản
 trị của BlueChat; `PollEvents` làm đường dự phòng.
 
-**Ngoài phạm vi "chỉ sửa `BlueId.cs`"** (CLAUDE.md): gói không có phần đăng nhập BFF, không có đăng xuất kênh sau, và web phải
+**Ngoài phạm vi "chỉ sửa `BlueId.cs`"** (CLAUDE.md cũ): gói không có phần đăng nhập BFF, không có đăng xuất kênh sau, và web phải
 bỏ `oidc-client-ts`, nên bước 2–3 chạm thêm API, Gateway và web. Đây là hệ quả của mô hình BFF chủ sản phẩm chọn.
 

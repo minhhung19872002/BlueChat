@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../auth/auth", () => ({ accessToken: () => Promise.resolve("token") }));
+vi.mock("../auth/auth", () => ({ sessionHeaders: () => ({ "X-BlueChat-Csrf": "1" }) }));
 vi.mock("../config", () => ({ config: () => ({ apiUrl: "https://api.test" }) }));
 vi.mock("./client", () => ({
   ApiError: class ApiError extends Error {

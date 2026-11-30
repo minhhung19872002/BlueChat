@@ -134,4 +134,11 @@ describe("auth", () => {
     expect(safeReturnPath("/auth/callback")).toBe("/");
     expect(safeReturnPath(undefined)).toBe("/");
   });
+  it("reads the claims of an insufficient_claims answer and sends the CSRF header, never a token", async () => {
+    const { insufficientClaims, sessionHeaders } = await import("./auth/auth");
+    expect(insufficientClaims('Bearer error="insufficient_claims", error_description="token revoked: x", claims="eyJhIjoxfQ"')).toBe("eyJhIjoxfQ");
+    expect(insufficientClaims('Bearer error="invalid_token"')).toBeNull();
+    expect(insufficientClaims(null)).toBeNull();
+    expect(sessionHeaders()).toEqual({ "X-BlueChat-Csrf": "1" });
+  });
 });

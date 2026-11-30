@@ -69,6 +69,16 @@ public sealed class BcSettings
     public Storage.S3Options RequireS3() => S3 ?? throw new InvalidOperationException(
         "Required environment variable BC_S3_ENDPOINT (with BC_S3_ACCESS_KEY and BC_S3_SECRET_KEY) is not set. See deploy/.env.example.");
 
+    /// <summary>The API signs web users in at BlueID with its own client (docs/00 D32): client id and private key.</summary>
+    public void RequireBlueIdClient()
+    {
+        if (string.IsNullOrEmpty(BlueIdClientId) || string.IsNullOrEmpty(BlueIdPrivateKeyPem))
+        {
+            throw new InvalidOperationException(
+                "Required environment variables BC_BLUEID_CLIENT_ID and BC_BLUEID_KEY_FILE (with BC_BLUEID_KEY_ID) are not set. See deploy/.env.example.");
+        }
+    }
+
     public static BcSettings Load(IConfiguration config)
     {
         string Required(string key)

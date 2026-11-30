@@ -1,65 +1,28 @@
-import { UserManager, WebStorageStateStore, type User } from "oidc-client-ts";
-import { config } from "../config";
+// Sign-in through BlueChat's server (BFF, docs/00 D32): the API signs in at BlueID and keeps the tokens; the browser only
+// has the HttpOnly session cookie, sent automatically to the same origin. No token ever reaches page code.
 
-// Sign-in through BlueID: authorization code + PKCE (S256) with oidc-client-ts, as in the other Blue products.
-// Tokens live in sessionStorage (closing the browser signs out; never in a cookie readable by page content).
-// The API and the Gateway receive the access token as a bearer token.
-let manager: UserManager | null = null;
+/** Header the API requires on every cookie request that changes something (cross-site request forgery guard). */
+export const CSRF_HEADER = "X-BlueChat-Csrf";
 
-export const scopes = "openid profile email offline_access bluechat-api";
-
-function userManager(): UserManager {
-  if (!manager) {
-    const origin = window.location.origin;
-    const c = config();
-    manager = new UserManager({
-      authority: c.blueIdAuthority,
-      client_id: c.clientId,
-      redirect_uri: `${origin}/auth/callback`,
-      post_logout_redirect_uri: `${origin}/`,
-      response_type: "code",
-      scope: scopes,
-      // Refresh with the refresh token shortly before the access token expires.
-      automaticSilentRenew: true,
-      accessTokenExpiringNotificationTimeInSeconds: 60,
-      userStore: new WebStorageStateStore({ store: window.sessionStorage }),
-    });
-  }
-  return manager;
+/** Headers for API and Gateway calls made with the session cookie. */
+export function sessionHeaders(): Record<string, string> {
+  return { [CSRF_HEADER]: "1" };
 }
 
-export async function currentUser(): Promise<User | null> {
-  const user = await userManager().getUser();
-  return user && !user.expired ? user : null;
+/** Goes to BlueID through the API; comes back to the current page. `claims` repeats an insufficient_claims demand (7.6). */
+export function signIn(uiLocale?: string, claims?: string): Promise<void> {
+  const query = new URLSearchParams({ returnTo: safeReturnPath(window.location.pathname + window.location.search) });
+  if (uiLocale) query.set("lang", uiLocale);
+  if (claims) query.set("claims", claims);
+  window.location.assign(`/auth/signin?${query.toString()}`);
+  return Promise.resolve();
 }
 
-/** A valid access token, renewing it with the refresh token when it has expired. */
-export async function accessToken(): Promise<string | null> {
-  const user = await userManager().getUser();
-  if (!user) return null;
-  if (user.expired) {
-    try {
-      const renewed = await userManager().signinSilent();
-      return renewed?.access_token ?? null;
-    } catch {
-      return null;
-    }
-  }
-  return user.access_token;
-}
-
-export function signIn(uiLocale?: string): Promise<void> {
-  const returnTo = window.location.pathname + window.location.search;
-  return userManager().signinRedirect({
-    state: { returnTo },
-    extraQueryParams: uiLocale ? { ui_locales: uiLocale } : undefined,
-  });
-}
-
-/** Finishes the redirect from BlueID; returns where the user was going (same-origin paths only). */
-export async function completeSignIn(): Promise<string> {
-  const user = await userManager().signinRedirectCallback();
-  return safeReturnPath((user.state as { returnTo?: string } | undefined)?.returnTo);
+/** The claims of a `WWW-Authenticate: Bearer error="insufficient_claims", claims="…"` answer (contract 7.6), if any. */
+export function insufficientClaims(header: string | null): string | null {
+  if (!header || !/error="insufficient_claims"/.test(header)) return null;
+  const match = /claims="([A-Za-z0-9_-]+)"/.exec(header);
+  return match?.[1] ?? null;
 }
 
 export function safeReturnPath(path: string | undefined): string {
@@ -68,10 +31,13 @@ export function safeReturnPath(path: string | undefined): string {
     : "/";
 }
 
+/** Signs out at BlueChat and at BlueID: a top-level form POST, so the browser follows BlueID's end-session redirect. */
 export function signOut(): Promise<void> {
-  return userManager().signoutRedirect();
-}
-
-export async function dropLocalSession(): Promise<void> {
-  await userManager().removeUser();
+  const form = document.createElement("form");
+  form.method = "POST";
+  form.action = "/auth/signout";
+  form.style.display = "none";
+  document.body.appendChild(form);
+  form.submit();
+  return Promise.resolve();
 }

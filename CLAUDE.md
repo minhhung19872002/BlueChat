@@ -12,11 +12,16 @@ Remote: https://github.com/minhhung19872002/BlueChat (branch `main`). Commit per
   code or traffic. Teams behaviour comes only from current Microsoft docs (URL + date) or using Teams as a user.
 
 ## BlueID
-- BlueID is a **separate service** (https://github.com/minhhung19872002/BlueID, contract `docs/05` 1.15). Do **not** use
-  `BlueMail.Identity` and do not build a temporary login in BlueChat. docs/00 Z1 compares B1–B9 with the contract and
-  lists requests R1–R6 for BlueID (the owner forwards them; never edit the BlueID repo).
-- **Do not integrate until the `BlueID.AspNetCore` package is published** (owner, 2026-11-29). Then change only
-  `src/BlueChat.Infrastructure/Identity/BlueId.cs` and the CI test issuer as listed in docs/00 Z1.
+- BlueID is a **separate service** (https://github.com/minhhung19872002/BlueID, contract `docs/05` **1.18**). Do **not** use
+  `BlueMail.Identity`, never edit the BlueID repo (requests go to the owner, docs/00 Z1/D32).
+- Integrated through `BlueID.AspNetCore` 1.18.0 (GitHub Packages, `nuget.config`, token in `GITHUB_PACKAGES_TOKEN`, never in
+  the repo). Web = **BFF** (docs/00 D32): the API signs in and keeps tokens; the browser has only `__Host-bc.session`.
+  Identity code: `src/BlueChat.Infrastructure/Identity/BlueId.cs`, `BlueIdSessions.cs`, `src/BlueChat.Api/Web/AuthEndpoints.cs`.
+- Test issuer: `tests/BlueChat.TestSupport/TestBlueId.cs` (mints contract 1.18 tokens and runs the BFF flow).
+- Until the token exists on this machine: restore with `--configfile D:\Source\blueid-feed
+uget.local.config` (package
+  packed from tag v1.18.0, outside the repo); switch back as docs/00 D32 says.
+- BlueID dev (BlueID docs/12): `https://id.blue.test:54443`, CA `BC_BLUEID_CA_FILE`; resource `https://api.chat.blue.test`.
 
 ## Teams parity (docs/00 Z9)
 - Manual comparison in the **Teams desktop app** through agent-desktop, on the account the owner provided, **only in
@@ -28,8 +33,7 @@ Remote: https://github.com/minhhung19872002/BlueChat (branch `main`). Commit per
 ## Phase order
 - Phase 3–4 were done before BlueID with the test token issuer (owner's approval 2026-11-29/30). Phase 9 parts that need no
   SFU (chat polls, Adaptive Cards subset, website tab) go ahead too (owner's approval 2026-11-30).
-- Phase 1–4 wait for BlueID. Phase 5 media libraries are done ahead (owner's approval 2026-11-25) up to the browser
-  loopback test. No SFU and no ticket-based signalling until BlueID exists.
+- BlueID exists (2026-11-30): SFU and ticket-based signalling (Phase 6) may now use the web session.
 
 ## Dev environment (Windows)
 - OpenSSL for tests on Windows: `BC_OPENSSL_DIR="C:/Program Files/Git/mingw64/bin"` (Git for Windows ships 3.2.x).

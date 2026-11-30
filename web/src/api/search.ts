@@ -1,4 +1,4 @@
-import { accessToken } from "../auth/auth";
+import { sessionHeaders } from "../auth/auth";
 import { config } from "../config";
 
 /** Results of the search across BlueChat (spec 8.6). */
@@ -15,9 +15,8 @@ export interface SearchFilters { scope?: "all" | "messages" | "people" | "teams"
 
 // The shell's search box loads with every page, so it calls the API without the full client.
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const token = await accessToken();
   const headers: Record<string, string> = { Accept: "application/json", "Accept-Language": document.documentElement.lang || "en" };
-  if (token) headers.Authorization = `Bearer ${token}`;
+  Object.assign(headers, sessionHeaders());
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const response = await fetch(config().apiUrl + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   if (!response.ok) throw new Error(`http_${response.status}`);

@@ -1,4 +1,4 @@
-import { accessToken } from "../auth/auth";
+import { sessionHeaders } from "../auth/auth";
 import { config } from "../config";
 import { ApiError } from "./errors";
 
@@ -29,9 +29,8 @@ export interface NewPoll { question: string; options: string[]; multipleSelectio
 
 // Polls show inside messages everywhere, so they call the API without the full client.
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const token = await accessToken();
   const headers: Record<string, string> = { Accept: "application/json", "Accept-Language": document.documentElement.lang || "en" };
-  if (token) headers.Authorization = `Bearer ${token}`;
+  Object.assign(headers, sessionHeaders());
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const response = await fetch(config().apiUrl + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   if (!response.ok) {

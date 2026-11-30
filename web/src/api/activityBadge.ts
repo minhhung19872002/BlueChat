@@ -1,26 +1,23 @@
-import { accessToken } from "../auth/auth";
+import { sessionHeaders } from "../auth/auth";
 import { config } from "../config";
 
 /** The activity badge count. Kept apart from client.ts so the app shell does not load the whole client. */
 export async function activityBadgeCount(): Promise<number> {
-  const token = await accessToken();
-  const response = await fetch(`${config().apiUrl}/api/v1/activity/badge`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  const response = await fetch(`${config().apiUrl}/api/v1/activity/badge`, { headers: sessionHeaders() });
   if (!response.ok) throw new Error(`http_${response.status}`);
   return ((await response.json()) as { data: { count: number } }).data.count;
 }
 
 /** One new activity entry, for a notification inside the app; null when it is not (or no longer) in the feed. */
 export async function latestActivity(id: string): Promise<{ id: string; kind: number; actorName: string | null; place: string | null; preview: string | null; detail: string | null } | null> {
-  const token = await accessToken();
-  const response = await fetch(`${config().apiUrl}/api/v1/activity?limit=10`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  const response = await fetch(`${config().apiUrl}/api/v1/activity?limit=10`, { headers: sessionHeaders() });
   if (!response.ok) throw new Error(`http_${response.status}`);
   const entries = ((await response.json()) as { data: { id: string; kind: number; actorName: string | null; place: string | null; preview: string | null; detail: string | null }[] }).data;
   return entries.find((entry) => entry.id === id) ?? null;
 }
 
 async function getJson<T>(path: string): Promise<T> {
-  const token = await accessToken();
-  const response = await fetch(`${config().apiUrl}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  const response = await fetch(`${config().apiUrl}${path}`, { headers: sessionHeaders() });
   if (!response.ok) throw new Error(`http_${response.status}`);
   return ((await response.json()) as { data: T }).data;
 }

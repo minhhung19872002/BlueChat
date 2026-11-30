@@ -112,6 +112,35 @@ public static class InfrastructureServices
     }
 
     /// <summary>
+    /// Cross-site request forgery (docs/00 D32): a request that uses the session cookie and changes something must carry
+    /// <see cref="BlueChatSessions.CsrfHeader"/>, and a hub connection made with the cookie must come from the web's origin.
+    /// Bearer requests are not affected (browsers never add an Authorization header on their own).
+    /// </summary>
+    public static IApplicationBuilder UseBlueChatCsrf(this IApplicationBuilder app, BcSettings settings) =>
+        app.Use(async (ctx, next) =>
+        {
+            var request = ctx.Request;
+            if (request.Headers.Authorization.Count == 0 && request.Cookies.ContainsKey(BlueChatSessions.CookieName))
+            {
+                var safe = HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method) || HttpMethods.IsOptions(request.Method);
+                var hub = request.Path.StartsWithSegments(BlueIdAuthentication.HubPathPrefix, StringComparison.Ordinal);
+                var origin = request.Headers.Origin.FirstOrDefault();
+                var forged = (!safe && request.Path.StartsWithSegments("/api", StringComparison.Ordinal)
+                                 && request.Headers[BlueChatSessions.CsrfHeader] != "1")
+                             || (hub && origin is not null && !string.Equals(origin, settings.WebUrl, StringComparison.OrdinalIgnoreCase));
+                if (forged)
+                {
+                    ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    ctx.Response.ContentType = "application/problem+json; charset=utf-8";
+                    await ctx.Response.WriteAsJsonAsync(new { success = false, status = 403, code = "csrf_required" });
+                    return;
+                }
+            }
+
+            await next(ctx);
+        });
+
+    /// <summary>
     /// After authentication: map the BlueID principal to tenant + user (provisioning on first sign-in). Anonymous
     /// requests pass through untouched; endpoints that need a user are guarded by authorization.
     /// </summary>

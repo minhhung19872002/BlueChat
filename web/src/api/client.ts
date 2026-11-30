@@ -1,10 +1,10 @@
-import { accessToken, dropLocalSession } from "../auth/auth";
+import { insufficientClaims, sessionHeaders, signIn } from "../auth/auth";
 import { config } from "../config";
 import i18n from "../i18n";
 import type { ChatMessage, ChatSection, SharedFile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, ScheduledMessage, UserSettings, Team, TeamChannel, TeamMember, TeamSettings, PublicTeam, DeletedChannel, ChannelPost, TeamJoinRequest, PrivateChannelMember, PrivateChannelSummary, ChannelModeration, TeamTag, ChannelNote, ChannelShare, ChannelInvite, TeamTemplate, ChannelMentions, ActivityEntry, FileHit } from "./types";
 import { DRAFT_DEVICE } from "./draftRevision";
 
-// All HTTP calls go through this module (spec §13): it adds the bearer token and the UI language, unwraps the
+// All HTTP calls go through this module (spec §13): it adds the session's CSRF header and the UI language, unwraps the
 // { success, data } envelope and turns RFC 7807 problems into ApiError with a stable code.
 
 import { ApiError, type ApiFieldError } from "./errors";
@@ -29,9 +29,8 @@ export function setUnauthenticatedHandler(handler: () => void): void {
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const token = await accessToken();
   const headers: Record<string, string> = { Accept: "application/json", "Accept-Language": i18n.language || "en" };
-  if (token) headers.Authorization = `Bearer ${token}`;
+  Object.assign(headers, sessionHeaders());
   if (body !== undefined) headers["Content-Type"] = "application/json";
 
   const res = await fetch(config().apiUrl + path, {
@@ -41,8 +40,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   });
 
   if (res.status === 401) {
-    await dropLocalSession();
-    onUnauthenticated();
+    // BlueID revoked the session's tokens (contract 7.6): sign in again at once with the claims the API asked for.
+    const claims = insufficientClaims(res.headers.get("WWW-Authenticate"));
+    if (claims) void signIn(i18n.language, claims);
+    else onUnauthenticated();
     throw new ApiError(401, "unauthenticated", "");
   }
 

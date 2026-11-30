@@ -1,4 +1,4 @@
-import { accessToken } from "../auth/auth";
+import { sessionHeaders } from "../auth/auth";
 import { config } from "../config";
 import { ApiError } from "./client";
 
@@ -56,9 +56,8 @@ export async function uploadFile(target: string | { teamId: string; channelId: s
 }
 
 async function send(url: string, method: string, extra: Record<string, string>, body: Blob | undefined, signal?: AbortSignal): Promise<Response> {
-  const token = await accessToken();
   const headers: Record<string, string> = { "Tus-Resumable": TUS, "Accept-Language": document.documentElement.lang || "en", ...extra };
-  if (token) headers.Authorization = `Bearer ${token}`;
+  Object.assign(headers, sessionHeaders());
   const response = await fetch(url, { method, headers, body, signal });
   if (!response.ok) {
     let code = `http_${response.status}`;
@@ -78,8 +77,7 @@ async function send(url: string, method: string, extra: Record<string, string>, 
 
 /** A file's bytes as an object URL, for images and downloads (an <img> cannot send the bearer token). */
 export async function fileObjectUrl(fileId: string): Promise<string> {
-  const token = await accessToken();
-  const response = await fetch(`${config().apiUrl}/api/v1/files/${fileId}/content`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  const response = await fetch(`${config().apiUrl}/api/v1/files/${fileId}/content`, { headers: sessionHeaders() });
   if (!response.ok) throw new ApiError(response.status, `http_${response.status}`, response.statusText);
   return URL.createObjectURL(await response.blob());
 }
@@ -100,8 +98,7 @@ export function linkPreviewImageUrl(conversationId: string, messageId: string): 
 }
 
 async function imageObjectUrl(path: string): Promise<string> {
-  const token = await accessToken();
-  const response = await fetch(`${config().apiUrl}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  const response = await fetch(`${config().apiUrl}${path}`, { headers: sessionHeaders() });
   if (!response.ok) throw new ApiError(response.status, `http_${response.status}`, response.statusText);
   return URL.createObjectURL(await response.blob());
 }
@@ -116,8 +113,7 @@ function delay(ms: number): Promise<void> {
 
 /** The start of a text file, decoded as UTF-8, for a preview shown as plain text (never as HTML). */
 export async function fileText(fileId: string, maxBytes = 256 * 1024): Promise<string> {
-  const token = await accessToken();
-  const response = await fetch(`${config().apiUrl}/api/v1/files/${fileId}/content`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  const response = await fetch(`${config().apiUrl}/api/v1/files/${fileId}/content`, { headers: sessionHeaders() });
   if (!response.ok) throw new ApiError(response.status, `http_${response.status}`, response.statusText);
   const bytes = new Uint8Array(await response.arrayBuffer());
   return new TextDecoder("utf-8", { fatal: false }).decode(bytes.subarray(0, maxBytes));

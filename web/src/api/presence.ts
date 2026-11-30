@@ -1,4 +1,4 @@
-import { accessToken } from "../auth/auth";
+import { sessionHeaders } from "../auth/auth";
 import { config } from "../config";
 
 /** Availability as the API numbers it (spec 8.5). Offline as a chosen status is "Appear offline". */
@@ -25,9 +25,8 @@ export interface MyPresence {
 
 // Presence calls go out without the full API client: the shell and its heartbeat load early and on every page.
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const token = await accessToken();
   const headers: Record<string, string> = { Accept: "application/json" };
-  if (token) headers.Authorization = `Bearer ${token}`;
+  Object.assign(headers, sessionHeaders());
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const response = await fetch(config().apiUrl + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   if (!response.ok) throw new Error(`http_${response.status}`);

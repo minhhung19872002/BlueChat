@@ -51,6 +51,7 @@ public static class GatewayApp
         app.UseForwardedHeaders();
         app.UseCors(CorsPolicy);
         app.UseAuthentication();
+        app.UseBlueChatCsrf(settings);
         app.UseBlueChatIdentity((ctx, failure) =>
         {
             ctx.Response.StatusCode = failure == ResolveFailure.MissingClaims ? 401 : 403;

@@ -100,7 +100,8 @@ public sealed class ChatDraftsAndPriorityTests(StackFixture stack)
         // extra reminders made by the server (new ids).
         await WaitForAsync(() => Count(bobReminders) == MessageLimits.UrgentReminderCount,
             () => $"bob {Count(bobReminders)} events, {Distinct(bobReminders)} distinct ids, remaining {Remaining(bobReminders)}, passes {string.Join(" ", passes)}");
-        Count(carolReminders).Should().Be(1);
+        Count(carolReminders).Should().Be(1,
+            $"carol read after the first reminder (BUG-060): {Distinct(carolReminders)} distinct ids, remaining {Remaining(carolReminders)}, passes {string.Join(" ", passes)}");
         var (scope, db) = stack.Db();
         await using (scope)
         {

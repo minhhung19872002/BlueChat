@@ -21,6 +21,12 @@ x-server-env: &server-env
   # BlueChat's resource at BlueID (the aud of its tokens), e.g. https://api.chat.example.com (BlueID docs/05 3.1).
   BC_BLUEID_RESOURCE: ${BC_BLUEID_RESOURCE:-}
   BC_BLUEID_CA_FILE: ${BC_BLUEID_CA_FILE:-}
+  # The API signs web users in as BlueChat's client (private_key_jwt, docs/00 D32). The key file is mounted by the operator
+  # (for example a Docker secret); only its public JWKS is registered at BlueID.
+  BC_BLUEID_CLIENT_ID: ${BC_BLUEID_CLIENT_ID:-bluechat}
+  BC_BLUEID_KEY_FILE: ${BC_BLUEID_KEY_FILE:-}
+  BC_BLUEID_KEY_ID: ${BC_BLUEID_KEY_ID:-}
+  BC_BLUEID_EVENT_TOKEN: ${BC_BLUEID_EVENT_TOKEN:-}
   BC_BLUEID_ALLOW_HTTP: ${BC_BLUEID_ALLOW_HTTP:-false}
   BC_WEB_URL: https://${BC_WEB_HOST:?BC_WEB_HOST is required}${BC_PUBLIC_PORT_SUFFIX:-}
   BC_TRUSTED_PROXIES: ${BC_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
@@ -108,7 +114,6 @@ services:
     build: { context: .., dockerfile: deploy/docker/web.Dockerfile }
     environment:
       BC_BLUEID_AUTHORITY: ${BC_BLUEID_AUTHORITY:-}
-      BC_BLUEID_CLIENT_ID: ${BC_BLUEID_CLIENT_ID:-bluechat-web}
       BC_WEB_API_URL: ${BC_WEB_API_URL:-}
       BC_WEB_GATEWAY_URL: ${BC_WEB_GATEWAY_URL:-}
     read_only: true

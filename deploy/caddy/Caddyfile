@@ -35,6 +35,11 @@ http:// {
 	handle /health/* {
 		reverse_proxy api:8080
 	}
+	# Web sign-in through the API (BFF, docs/00 D32) and the endpoints BlueID calls.
+	@auth path /auth/* /signin-oidc /signout-callback-oidc /blueid/*
+	handle @auth {
+		reverse_proxy api:8080
+	}
 	# SignalR: WebSocket with long polling as fallback; Caddy proxies the upgrade as is.
 	handle /hubs/* {
 		reverse_proxy gateway:8080

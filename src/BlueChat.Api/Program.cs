@@ -26,6 +26,7 @@ builder.Services.AddHostedService<BlueChat.Infrastructure.Activity.ActivityClean
 builder.Services.AddHostedService<BlueChat.Infrastructure.Push.PushWorker>();
 builder.Services.AddHostedService<BlueChat.Infrastructure.Activity.MissedDigestWorker>();
 builder.Services.AddBlueIdAuthentication(settings);
+builder.Services.AddBlueIdSignIn(settings);
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
 builder.Services.Configure<Microsoft.AspNetCore.Mvc.ApiBehaviorOptions>(o =>
@@ -34,7 +35,7 @@ builder.Services.Configure<Microsoft.AspNetCore.Mvc.ApiBehaviorOptions>(o =>
             .ToDictionary(kv => kv.Key, _ => BadRequestCode)));
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(settings.WebUrl)
     .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD")
-    .WithHeaders("Content-Type", "Authorization", "Accept-Language", "Tus-Resumable", "Upload-Length", "Upload-Metadata", "Upload-Offset")
+    .WithHeaders("Content-Type", "Authorization", "Accept-Language", BlueChatSessions.CsrfHeader, "Tus-Resumable", "Upload-Length", "Upload-Metadata", "Upload-Offset")
     .WithExposedHeaders("Location", "Upload-Offset", "Upload-Length", "Tus-Resumable")
     .SetPreflightMaxAge(TimeSpan.FromHours(1))));
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
@@ -105,6 +106,7 @@ app.Use((ctx, next) =>
 });
 app.UseCors();
 app.UseAuthentication();
+app.UseBlueChatCsrf(settings);
 app.UseBlueChatIdentity((ctx, failure) => Problems.WriteAsync(ctx, HttpStatusCode.Forbidden, failure switch
 {
     ResolveFailure.TenantSuspended => "tenant_suspended",
@@ -121,6 +123,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapBlueChatHealth();
+app.MapBlueChatAuth(settings);
 app.MapControllers();
 await app.RunAsync();
 

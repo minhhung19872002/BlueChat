@@ -1,8 +1,7 @@
 import { Alert, Button, Result, Spin, Typography } from "antd";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
-import { completeSignIn, signIn } from "../auth/auth";
+import { signIn } from "../auth/auth";
 import i18n from "../i18n";
 import { Logo } from "../layout/Logo";
 
@@ -22,7 +21,7 @@ export function NotConfiguredPage() {
   );
 }
 
-export function SignInPage({ sessionEnded = false }: { sessionEnded?: boolean }) {
+export function SignInPage({ sessionEnded = false, failed = false }: { sessionEnded?: boolean; failed?: boolean }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   return (
@@ -31,6 +30,7 @@ export function SignInPage({ sessionEnded = false }: { sessionEnded?: boolean })
       <Typography.Title level={1}>{t("signIn.title")}</Typography.Title>
       <Typography.Paragraph className="bc-center-text">{t("signIn.body")}</Typography.Paragraph>
       {sessionEnded && <Alert type="info" showIcon message={t("signIn.sessionEnded")} />}
+      {failed && <Alert type="error" showIcon message={t("callback.failed")} />}
       <Button
         type="primary"
         size="large"
@@ -44,41 +44,6 @@ export function SignInPage({ sessionEnded = false }: { sessionEnded?: boolean })
       </Button>
     </main>
   );
-}
-
-export function AuthCallbackPage({ onSignedIn }: { onSignedIn: () => void }) {
-  const { t } = useTranslation();
-  const navigate = useNavigate();
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let cancelled = false;
-    completeSignIn()
-      .then((to) => {
-        if (cancelled) return;
-        onSignedIn();
-        navigate(to, { replace: true });
-      })
-      .catch(() => !cancelled && setFailed(true));
-    return () => {
-      cancelled = true;
-    };
-  }, [navigate, onSignedIn]);
-  if (failed) {
-    return (
-      <main className="bc-center" id="bc-main">
-        <Result
-          status="error"
-          title={<h1 className="bc-result-title">{t("callback.failed")}</h1>}
-          extra={
-            <Button type="primary" onClick={() => void signIn(i18n.language)}>
-              {t("callback.retry")}
-            </Button>
-          }
-        />
-      </main>
-    );
-  }
-  return <Loading label={t("callback.working")} />;
 }
 
 export function Loading({ label }: { label?: string }) {

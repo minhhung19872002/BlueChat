@@ -7,11 +7,11 @@ import { useTranslation } from "react-i18next";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { ApiError, api, setUnauthenticatedHandler } from "./api/client";
 import type { UserSettings } from "./api/types";
-import { currentUser } from "./auth/auth";
+import { currentUser } from "./api/session";
 import { isBlueIdConfigured, loadConfig, type RuntimeConfig } from "./config";
 import { applyLanguage, directionOf } from "./i18n";
 import { AppShell } from "./layout/AppShell";
-import { AuthCallbackPage, ErrorPage, Loading, NotConfiguredPage, SignInPage } from "./pages/Pages";
+import { ErrorPage, Loading, NotConfiguredPage, SignInPage } from "./pages/Pages";
 import { connectGateway, onEvent } from "./realtime/gateway";
 import { useSession } from "./store/session";
 import { antdTheme, applyAppearance } from "./theme/tokens";
@@ -32,8 +32,7 @@ type Phase =
   | { kind: "loading" }
   | { kind: "configError" }
   | { kind: "notConfigured" }
-  | { kind: "signedOut"; sessionEnded: boolean }
-  | { kind: "callback" }
+  | { kind: "signedOut"; sessionEnded: boolean; failed?: boolean }
   | { kind: "ready" }
   | { kind: "error"; message: string };
 
@@ -73,15 +72,18 @@ export default function App() {
         setPhase({ kind: "notConfigured" });
         return;
       }
-      if (window.location.pathname === "/auth/callback") {
-        setPhase({ kind: "callback" });
-        return;
+      // The API sends the browser back here with ?signin=failed when BlueID's answer was refused.
+      const failed = new URLSearchParams(window.location.search).get("signin") === "failed";
+      if (failed) window.history.replaceState(null, "", "/");
+      try {
+        if (await currentUser()) await enterApp();
+        else setPhase({ kind: "signedOut", sessionEnded: false, failed });
+      } catch {
+        setPhase({ kind: "error", message: t("error.generic") });
       }
-      if (await currentUser()) await enterApp();
-      else setPhase({ kind: "signedOut", sessionEnded: false });
     })();
     return off;
-  }, [enterApp, setSettings]);
+  }, [enterApp, setSettings, t]);
 
   // Appearance and language follow the settings everywhere, including live updates from other sessions.
   useEffect(() => {
@@ -99,7 +101,7 @@ export default function App() {
       <AntApp>
         <QueryClientProvider client={queryClient}>
           <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-            <Body phase={phase} onSignedIn={enterApp} />
+            <Body phase={phase} />
           </BrowserRouter>
         </QueryClientProvider>
       </AntApp>
@@ -107,9 +109,8 @@ export default function App() {
   );
 }
 
-function Body({ phase, onSignedIn }: { phase: Phase; onSignedIn: () => Promise<void> }) {
+function Body({ phase }: { phase: Phase }) {
   const { t } = useTranslation();
-  const handleSignedIn = useCallback(() => void onSignedIn(), [onSignedIn]);
   switch (phase.kind) {
     case "loading":
       return <Loading />;
@@ -118,14 +119,7 @@ function Body({ phase, onSignedIn }: { phase: Phase; onSignedIn: () => Promise<v
     case "notConfigured":
       return <NotConfiguredPage />;
     case "signedOut":
-      return <SignInPage sessionEnded={phase.sessionEnded} />;
-    case "callback":
-      return (
-        <Routes>
-          <Route path="/auth/callback" element={<AuthCallbackPage onSignedIn={handleSignedIn} />} />
-          <Route path="*" element={<Loading />} />
-        </Routes>
-      );
+      return <SignInPage sessionEnded={phase.sessionEnded} failed={phase.failed} />;
     case "error":
       return <ErrorPage message={phase.message} onRetry={() => window.location.reload()} />;
     case "ready":
@@ -134,7 +128,6 @@ function Body({ phase, onSignedIn }: { phase: Phase; onSignedIn: () => Promise<v
           <Suspense fallback={<Loading />}>
             <Routes>
               <Route path="/" element={<Navigate to="/activity" replace />} />
-              <Route path="/auth/callback" element={<Navigate to="/activity" replace />} />
               <Route path="/activity" element={<ActivityPage />} />
               <Route path="/chat" element={<ChatPage />} />
               <Route path="/teams" element={<TeamsPage />} />

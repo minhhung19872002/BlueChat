@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { accessToken } from "../auth/auth";
+import { sessionHeaders } from "../auth/auth";
 import { config } from "../config";
 import { ApiError } from "./errors";
 
@@ -27,9 +27,8 @@ const images = new Map<string, Promise<string>>();
 const listeners = new Set<() => void>();
 
 async function call(method: string, path: string, body?: BodyInit): Promise<Response> {
-  const token = await accessToken();
   const headers: Record<string, string> = { Accept: "application/json", "Accept-Language": document.documentElement.lang || "en" };
-  if (token) headers.Authorization = `Bearer ${token}`;
+  Object.assign(headers, sessionHeaders());
   if (body !== undefined) headers["Content-Type"] = "application/octet-stream";
   const response = await fetch(config().apiUrl + path, { method, headers, body });
   if (!response.ok) {
