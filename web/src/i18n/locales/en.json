@@ -775,6 +775,18 @@
       "none": "All",
       "files": "Has a file",
       "mentions": "Mentions me"
+    },
+    "commands": "Commands",
+    "command": {
+      "available": "Set your status to Available",
+      "away": "Set your status to Appear away",
+      "brb": "Set your status to Be right back",
+      "busy": "Set your status to Busy",
+      "dnd": "Set your status to Do not disturb",
+      "offline": "Set your status to Appear offline",
+      "goto": "Go to a channel, team or person",
+      "chat": "Chat with someone",
+      "chatWith": "Open the chat"
     }
   },
   "notify": {

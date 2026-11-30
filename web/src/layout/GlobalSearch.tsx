@@ -2,7 +2,23 @@ import { SearchOutlined } from "@ant-design/icons";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
+import { Availability } from "../api/presence";
 import { searchApi, type SearchResults } from "../api/search";
+import { chooseStatus } from "../presence/StatusMenu";
+
+/** The commands of the search box (T-114), as Microsoft lists those that work in the search bar ("Use commands in
+ * Microsoft Teams", read 2026-11-30): the status ones, /goto and /chat. */
+const COMMANDS = [
+  { name: "available", status: Availability.Available }, { name: "away", status: Availability.Away }, { name: "brb", status: Availability.BeRightBack },
+  { name: "busy", status: Availability.Busy }, { name: "dnd", status: Availability.DoNotDisturb }, { name: "offline", status: Availability.Offline },
+  { name: "goto" }, { name: "chat" },
+] as const;
+
+/** "/goto sales" → { command: "goto", rest: "sales" }; null when the text is not a command. */
+export function parseCommand(text: string): { command: string; rest: string } | null {
+  const match = /^\/(\w*)\s?(.*)$/s.exec(text.trimStart());
+  return match ? { command: match[1]!.toLowerCase(), rest: match[2]!.trim() } : null;
+}
 
 export interface GlobalSearchHandle { focus: () => void }
 
@@ -19,8 +35,14 @@ export const GlobalSearch = forwardRef<GlobalSearchHandle>(function GlobalSearch
   const [filter, setFilter] = useState<"none" | "files" | "mentions">("none");
   const [results, setResults] = useState<SearchResults>(empty);
   useImperativeHandle(ref, () => ({ focus: () => { input.current?.focus(); setOpen(true); } }));
+  const command = parseCommand(query);
+  const known = command ? COMMANDS.find((item) => item.name === command.command) : undefined;
+  // /goto and /chat look for what follows them; other commands search nothing.
+  const searchText = command ? (known && (known.name === "goto" || known.name === "chat") ? command.rest : "") : query.trim();
+  const isCommand = command !== null;
   useEffect(() => {
-    const text = query.trim();
+    const text = searchText;
+    if (isCommand && text.length < 2) { setResults(empty); return; }
     if (text.length < 2 && filter === "none") { setResults(empty); return; }
     let live = true;
     const timer = window.setTimeout(() => {
@@ -28,7 +50,8 @@ export const GlobalSearch = forwardRef<GlobalSearchHandle>(function GlobalSearch
         .then((found) => { if (live) setResults(found); }).catch(() => { if (live) setResults(empty); });
     }, 250);
     return () => { live = false; window.clearTimeout(timer); };
-  }, [filter, query]);
+  }, [isCommand, filter, searchText]);
+  const runStatus = (status: number) => { void chooseStatus(status); setOpen(false); setQuery(""); };
   const go = (path: string) => { setOpen(false); setQuery(""); navigate(path); };
   const chat = (conversationId: string, sequence: number, messageId: string) => `/chat?c=${conversationId}&s=${sequence}&m=${messageId}`;
   const post = (teamId: string, channelId: string, postId: string) => `/teams?team=${teamId}&channel=${channelId}&post=${postId}`;
@@ -38,7 +61,22 @@ export const GlobalSearch = forwardRef<GlobalSearchHandle>(function GlobalSearch
       <input ref={input} type="search" aria-label={t("search.label")} placeholder={t("search.placeholder")} value={query}
         onFocus={() => setOpen(true)} onChange={(event) => { setQuery(event.target.value); setOpen(true); }} />
     </label>
-    {open && (query.trim().length >= 2 || filter !== "none") && <div className="bc-search-results" role="region" aria-label={t("search.results")}>
+    {open && command && <div className="bc-search-results" role="region" aria-label={t("search.commands")}>
+      {!known && <ul>{COMMANDS.filter((item) => item.name.startsWith(command.command)).map((item) => <li key={item.name}>
+        <button type="button" onClick={() => "status" in item ? runStatus(item.status) : (setQuery(`/${item.name} `), input.current?.focus())}>
+          <strong>/{item.name}</strong><span>{t(`search.command.${item.name}`)}</span></button></li>)}</ul>}
+      {known && "status" in known && <ul><li><button type="button" onClick={() => runStatus(known.status)}>
+        <strong>/{known.name}</strong><span>{t(`search.command.${known.name}`)}</span></button></li></ul>}
+      {known?.name === "goto" && <ul>{results.teams.map((hit) => <li key={`${hit.teamId}-${hit.channelId ?? ""}`}>
+        <button type="button" onClick={() => go(hit.channelId ? `/teams?team=${hit.teamId}&channel=${hit.channelId}` : `/teams?team=${hit.teamId}`)}>
+          <strong>{hit.channelName ?? hit.teamName}</strong>{hit.channelName && <small> · {hit.teamName}</small>}</button></li>)}
+        {results.people.map((hit) => <li key={hit.userId}><button type="button" onClick={() => void searchApi.chatWith(hit.userId).then((found) => go(`/chat?c=${found.id}`))}>
+          <strong>{hit.displayName}</strong></button></li>)}</ul>}
+      {known?.name === "chat" && <ul>{results.people.map((hit) => <li key={hit.userId}>
+        <button type="button" onClick={() => void searchApi.chatWith(hit.userId).then((found) => go(`/chat?c=${found.id}`))}>
+          <strong>{hit.displayName}</strong><span>{t("search.command.chatWith")}</span></button></li>)}</ul>}
+    </div>}
+    {open && !command && (query.trim().length >= 2 || filter !== "none") && <div className="bc-search-results" role="region" aria-label={t("search.results")}>
       <div className="bc-search-filters" role="group" aria-label={t("search.filters")}>
         {(["none", "files", "mentions"] as const).map((value) => <button key={value} type="button" aria-pressed={filter === value}
           onClick={() => setFilter(value)}>{t(`search.filter.${value}`)}</button>)}

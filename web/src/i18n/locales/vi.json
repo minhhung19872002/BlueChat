@@ -775,6 +775,18 @@
       "none": "Tất cả",
       "files": "Có tệp",
       "mentions": "Nhắc tới tôi"
+    },
+    "commands": "Lệnh",
+    "command": {
+      "available": "Đặt trạng thái Sẵn sàng",
+      "away": "Đặt trạng thái Đi vắng",
+      "brb": "Đặt trạng thái Sẽ quay lại ngay",
+      "busy": "Đặt trạng thái Bận",
+      "dnd": "Đặt trạng thái Không làm phiền",
+      "offline": "Đặt trạng thái Hiện là ngoại tuyến",
+      "goto": "Tới một kênh, nhóm hoặc người",
+      "chat": "Trò chuyện với một người",
+      "chatWith": "Mở chat"
     }
   },
   "notify": {

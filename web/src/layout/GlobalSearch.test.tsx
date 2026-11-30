@@ -6,6 +6,9 @@ import { GlobalSearch } from "./GlobalSearch";
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 const { searchApi } = vi.hoisted(() => ({ searchApi: { search: vi.fn(), chatWith: vi.fn() } }));
 vi.mock("../api/search", () => ({ searchApi }));
+const { chooseStatus } = vi.hoisted(() => ({ chooseStatus: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("../presence/StatusMenu", () => ({ chooseStatus }));
+vi.mock("../api/presence", () => ({ Availability: { Available: 0, Busy: 1, DoNotDisturb: 2, BeRightBack: 3, Away: 4, Offline: 5 } }));
 afterEach(cleanup);
 
 function Where() { const location = useLocation(); return <p>at {location.pathname + location.search}</p>; }
@@ -31,5 +34,20 @@ describe("global search", () => {
     fireEvent.click(await screen.findByRole("button", { name: "search.filter.mentions" }));
     fireEvent.change(screen.getByRole("searchbox", { name: "search.label" }), { target: { value: "" } });
     await waitFor(() => expect(searchApi.search).toHaveBeenLastCalledWith("", { mentionsMe: true, scope: "messages" }));
+  });
+
+  it("runs the search box commands: a status, and /goto a channel", async () => {
+    searchApi.search.mockResolvedValue({ messages: [], people: [], files: [], teams: [{ teamId: "t1", teamName: "Sales", channelId: "c1", channelName: "Leads" }] });
+    render(<MemoryRouter initialEntries={["/activity"]}><GlobalSearch /><Routes><Route path="*" element={<Where />} /></Routes></MemoryRouter>);
+    const box = screen.getByRole("searchbox", { name: "search.label" });
+    fireEvent.change(box, { target: { value: "/b" } });
+    expect(screen.getByRole("button", { name: /\/busy/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /\/brb/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /\/busy/ }));
+    expect(chooseStatus).toHaveBeenCalledWith(1);
+    fireEvent.change(box, { target: { value: "/goto lead" } });
+    await waitFor(() => expect(searchApi.search).toHaveBeenCalledWith("lead", {}));
+    fireEvent.click(await screen.findByRole("button", { name: /Leads/ }));
+    expect(await screen.findByText("at /teams?team=t1&channel=c1")).toBeTruthy();
   });
 });
