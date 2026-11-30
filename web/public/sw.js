@@ -1,5 +1,12 @@
 /* BlueChat service worker: shows Web Push notifications (spec 8.4) and opens the place they are about. The server sends
    { title, body, url, tag } encrypted for this browser (RFC 8291); the browser decrypts it before this runs. */
+// Take over open pages at once, so a click can navigate them (WindowClient.navigate needs a controlled page).
+self.addEventListener("install", () => { self.skipWaiting(); });
+self.addEventListener("activate", (event) => { event.waitUntil(self.clients.claim()); });
+
+/** Only BlueChat's own paths ("/chat…"), never another site ("//elsewhere"). */
+const ownPath = (url) => typeof url === "string" && url.startsWith("/") && !url.startsWith("//") && !url.startsWith("/\\");
+
 self.addEventListener("push", (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = {}; }
@@ -9,7 +16,7 @@ self.addEventListener("push", (event) => {
     tag: typeof data.tag === "string" ? data.tag : undefined,
     icon: "/icons/bluechat-192.png",
     badge: "/icons/bluechat-192.png",
-    data: { url: typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/activity" },
+    data: { url: ownPath(data.url) ? data.url : "/activity" },
   }));
 });
 
@@ -21,8 +28,11 @@ self.addEventListener("notificationclick", (event) => {
     const open = windows.find((client) => new URL(client.url).origin === self.location.origin);
     if (open) {
       await open.focus();
-      if ("navigate" in open) await open.navigate(url);
-      return;
+      try {
+        if ("navigate" in open) { await open.navigate(url); return; }
+      } catch {
+        // The page is not controlled yet: open the place in a new window instead.
+      }
     }
     await self.clients.openWindow(url);
   })());

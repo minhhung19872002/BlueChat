@@ -7,12 +7,14 @@ const BEAT_MS = 30_000;
 /** BlueChat's own idle time: Microsoft says "inactive for a few minutes" (docs/00 D25). */
 export const IDLE_MS = 5 * 60_000;
 
+/** One id per tab (sessionStorage): tabs of one browser are separate devices, or an idle hidden tab would keep
+ * overwriting the active one's state (review 2026-11-30). */
 function deviceId(): string {
   const key = "bc.presence.device";
-  let id = localStorage.getItem(key);
+  let id = sessionStorage.getItem(key);
   if (!id) {
     id = crypto.randomUUID().replace(/-/g, "");
-    localStorage.setItem(key, id);
+    sessionStorage.setItem(key, id);
   }
   return id;
 }

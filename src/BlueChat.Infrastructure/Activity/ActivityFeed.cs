@@ -22,6 +22,9 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
 
     private readonly List<ActivityItem> pending = [];
 
+    /// <summary>Entries of channels set to "Activity" only: no push, and no pop-up in the app either.</summary>
+    private readonly HashSet<Guid> quiet = [];
+
     /// <summary>Mentions in a new or edited message. <paramref name="before"/>: the mentions the message had already (an edit
     /// notifies only who it newly mentions).</summary>
     public async Task MentionsAsync(ChatMessage message, IReadOnlyList<MessageMention> mentions, IReadOnlyList<MessageMention>? before,
@@ -91,15 +94,11 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
         || await db.ChannelPreferences.Where(item => item.UserId == userId && item.ChannelId == channelId)
             .Select(item => (bool?)item.NotifyBanner).FirstOrDefaultAsync(ct) != false;
 
-    /// <summary>Starts following a post unless the person already does or chose to stop.</summary>
-    public async Task FollowAsync(Guid postId, Guid channelId, Guid userId, CancellationToken ct)
-    {
-        if (!await db.PostFollows.AnyAsync(item => item.PostId == postId && item.UserId == userId, ct)
-            && !db.PostFollows.Local.Any(item => item.PostId == postId && item.UserId == userId))
-        {
-            db.PostFollows.Add(new PostFollow { TenantId = currentUser.TenantId, PostId = postId, ChannelId = channelId, UserId = userId });
-        }
-    }
+    /// <summary>Starts following a post unless the person already does or chose to stop. One statement that leaves an
+    /// existing row alone, so a "Follow" pressed at the same moment never makes the message itself fail.</summary>
+    public Task FollowAsync(Guid postId, Guid channelId, Guid userId, CancellationToken ct) => PostFollows.UpsertAsync(db, currentUser.TenantId,
+        postId, channelId, userId, following: true, overwrite: false, clock.GetUtcNow(), currentUser.UserId, ct);
+
 
     /// <summary>A new channel post: its author follows it; people who get all new posts of the channel hear of it.</summary>
     public async Task NewPostAsync(ChatMessage post, CancellationToken ct)
@@ -134,7 +133,8 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
         var author = await db.Messages.AsNoTracking().Where(message => message.ConversationId == conversation.Id && message.Sequence == 1)
             .Select(message => (Guid?)message.SenderId).FirstOrDefaultAsync(ct);
         if (author is { } user && user != currentUser.UserId && !pending.Any(item => item.UserId == user && item.MessageId == reply.Id)
-            && !await db.PostFollows.AnyAsync(item => item.PostId == conversation.Id && item.UserId == user && !item.Following, ct))
+            && !await db.PostFollows.AnyAsync(item => item.PostId == conversation.Id && item.UserId == user && !item.Following, ct)
+            && await ReadsAsync(user, conversation, reply, ct))
         {
             Add(new ActivityItem { UserId = user, Kind = ActivityKind.Reply, ActorId = currentUser.UserId, ConversationId = conversation.Id,
                 MessageId = reply.Id, TeamId = conversation.TeamId, ChannelId = conversation.ChannelId });
@@ -174,8 +174,27 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
         }
 
         var conversation = await db.Conversations.AsNoTracking().SingleAsync(item => item.Id == message.ConversationId, ct);
+        if (!await ReadsAsync(message.SenderId, conversation, message, ct))
+        {
+            return;
+        }
+
         Add(new ActivityItem { UserId = message.SenderId, Kind = ActivityKind.Reaction, ActorId = currentUser.UserId, ConversationId = conversation.Id,
             MessageId = message.Id, TeamId = conversation.TeamId, ChannelId = conversation.ChannelId, Detail = emoji });
+    }
+
+    /// <summary>Whether <paramref name="userId"/> still reads <paramref name="message"/>: nobody hears (by feed, push or email)
+    /// of a place they left.</summary>
+    private async Task<bool> ReadsAsync(Guid userId, Conversation conversation, ChatMessage message, CancellationToken ct)
+    {
+        if (conversation.ChannelId is { } channelId)
+        {
+            var channel = await db.Channels.AsNoTracking().FirstOrDefaultAsync(item => item.Id == channelId, ct);
+            return channel is not null && await ChannelReaders.UserIds(db, channel).AnyAsync(id => id == userId, ct);
+        }
+
+        return await db.ConversationMembers.AnyAsync(member => member.ConversationId == conversation.Id && member.UserId == userId && member.LeftAt == null
+            && member.HistoryFromSequence <= message.Sequence, ct);
     }
 
     /// <summary>Someone was added to a team, or made one of its owners.</summary>
@@ -196,13 +215,21 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
         {
             push.Enqueue(item.TenantId, item.UserId, PushKind.Activity, item.ActorId, item.Id, item.MessageId);
         }
+        else
+        {
+            quiet.Add(item.Id);
+        }
     }
 
     /// <summary>People this unit of work already tells about <paramref name="messageId"/> through their feed.</summary>
     public IReadOnlySet<Guid> Reached(Guid messageId) => pending.Where(item => item.MessageId == messageId).Select(item => item.UserId).ToHashSet();
 
     /// <summary>Forgets what was added when the unit of work is thrown away (a retried or failed save).</summary>
-    public void Discard() => pending.Clear();
+    public void Discard()
+    {
+        pending.Clear();
+        quiet.Clear();
+    }
 
     /// <summary>After the commit: each recipient's open sessions learn that their feed has something new.</summary>
     public async Task PublishAsync(CancellationToken ct)
@@ -214,8 +241,27 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
 
         var now = clock.GetUtcNow();
         var batch = pending.Select(item => new UserEvent(Guid.CreateVersion7(), item.TenantId, item.UserId, "activity.new",
-            JsonSerializer.SerializeToElement(new { id = item.Id, kind = item.Kind }), now)).ToList();
+            JsonSerializer.SerializeToElement(new { id = item.Id, kind = item.Kind, banner = !quiet.Contains(item.Id) }), now)).ToList();
         pending.Clear();
+        quiet.Clear();
         await events.PublishManyAsync(batch, ct);
     }
+}
+
+/// <summary>Writes a post follow without racing: INSERT … ON CONFLICT on the unique (tenant, post, user) of live rows.</summary>
+public static class PostFollows
+{
+    public static Task UpsertAsync(BlueChatDbContext db, Guid tenantId, Guid postId, Guid channelId, Guid userId, bool following, bool overwrite,
+        DateTimeOffset now, Guid actor, CancellationToken ct) => overwrite
+        ? db.Database.ExecuteSqlAsync($"""
+            INSERT INTO team.post_follows (id, tenant_id, post_id, channel_id, user_id, following, created_at, created_by, updated_at, updated_by)
+            VALUES ({Guid.CreateVersion7()}, {tenantId}, {postId}, {channelId}, {userId}, {following}, {now}, {actor}, {now}, {actor})
+            ON CONFLICT (tenant_id, post_id, user_id) WHERE deleted_at IS NULL
+            DO UPDATE SET following = EXCLUDED.following, updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by
+            """, ct)
+        : db.Database.ExecuteSqlAsync($"""
+            INSERT INTO team.post_follows (id, tenant_id, post_id, channel_id, user_id, following, created_at, created_by, updated_at, updated_by)
+            VALUES ({Guid.CreateVersion7()}, {tenantId}, {postId}, {channelId}, {userId}, {following}, {now}, {actor}, {now}, {actor})
+            ON CONFLICT (tenant_id, post_id, user_id) WHERE deleted_at IS NULL DO NOTHING
+            """, ct);
 }

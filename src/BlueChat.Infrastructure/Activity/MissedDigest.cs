@@ -39,7 +39,8 @@ public static class ActivityVisibility
 /// a missed activity email once every hour"; the options are once every hour, daily and off. Missed here: feed entries
 /// not read, newer than the last email and the last visit to the feed, at least <see cref="Grace"/> old, while the person
 /// has no device in use.</summary>
-public sealed class MissedDigest(IServiceScopeFactory scopes, BcSettings settings, PresenceStore presence, TimeProvider clock, ILogger<MissedDigest> log)
+public sealed class MissedDigest(IServiceScopeFactory scopes, BcSettings settings, PresenceStore presence, TimeProvider clock, ILogger<MissedDigest> log,
+    int pageSize = MissedDigest.BatchSize)
 {
     public static readonly TimeSpan Grace = TimeSpan.FromMinutes(15);
     public const int MaxEntries = 20;
@@ -52,34 +53,52 @@ public sealed class MissedDigest(IServiceScopeFactory scopes, BcSettings setting
             return 0;
         }
 
-        List<(Guid TenantId, Guid UserId)> candidates;
-        await using (var scope = scopes.CreateAsyncScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<BlueChatDbContext>();
-            var recent = now - TimeSpan.FromDays(1);
-            candidates = (await db.ActivityItems.IgnoreQueryFilters()
-                    .Where(item => item.DeletedAt == null && item.ReadAt == null && item.CreatedAt > recent && item.CreatedAt <= now - Grace)
-                    .Select(item => new { item.TenantId, item.UserId }).Distinct().Take(BatchSize).ToListAsync(ct))
-                .Select(item => (item.TenantId, item.UserId)).ToList();
-        }
-
+        // Everyone with something unread is looked at, page by page (keyset on tenant and user), so people who get nothing
+        // this time (email off, in the app, sent recently) never keep others from their turn.
         var sent = 0;
-        foreach (var (tenantId, userId) in candidates)
+        (Guid TenantId, Guid UserId)? after = null;
+        while (true)
         {
-            try
+            List<(Guid TenantId, Guid UserId)> candidates;
+            await using (var scope = scopes.CreateAsyncScope())
             {
-                if (await SendOneAsync(tenantId, userId, now, ct))
+                var db = scope.ServiceProvider.GetRequiredService<BlueChatDbContext>();
+                var recent = now - TimeSpan.FromDays(1);
+                var rows = db.ActivityItems.IgnoreQueryFilters()
+                    .Where(item => item.DeletedAt == null && item.ReadAt == null && item.CreatedAt > recent && item.CreatedAt <= now - Grace);
+                if (after is { } last)
                 {
-                    sent++;
+                    rows = rows.Where(item => item.TenantId.CompareTo(last.TenantId) > 0 || (item.TenantId == last.TenantId && item.UserId.CompareTo(last.UserId) > 0));
+                }
+
+                candidates = (await rows.Select(item => new { item.TenantId, item.UserId }).Distinct()
+                        .OrderBy(item => item.TenantId).ThenBy(item => item.UserId).Take(pageSize).ToListAsync(ct))
+                    .Select(item => (item.TenantId, item.UserId)).ToList();
+            }
+
+            foreach (var (tenantId, userId) in candidates)
+            {
+                try
+                {
+                    if (await SendOneAsync(tenantId, userId, now, ct))
+                    {
+                        sent++;
+                    }
+                }
+                catch (Exception error) when (error is SmtpException or IOException or System.Net.Sockets.SocketException
+                    or System.Security.Authentication.AuthenticationException || (error is OperationCanceledException && !ct.IsCancellationRequested))
+                {
+                    log.LogWarning(error, "Missed activity email to {User} failed", userId);
                 }
             }
-            catch (Exception error) when (error is SmtpException or IOException or System.Net.Sockets.SocketException or System.Security.Authentication.AuthenticationException)
-            {
-                log.LogWarning(error, "Missed activity email to {User} failed", userId);
-            }
-        }
 
-        return sent;
+            if (candidates.Count < pageSize)
+            {
+                return sent;
+            }
+
+            after = candidates[^1];
+        }
     }
 
     private async Task<bool> SendOneAsync(Guid tenantId, Guid userId, DateTimeOffset now, CancellationToken ct)
@@ -209,7 +228,7 @@ public sealed class MissedDigestWorker(MissedDigest digest, TimeProvider clock, 
             {
                 await digest.RunAsync(clock.GetUtcNow(), stoppingToken);
             }
-            catch (Exception error) when (error is not OperationCanceledException)
+            catch (Exception error) when (error is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
                 log.LogError(error, "Missed activity pass failed");
             }

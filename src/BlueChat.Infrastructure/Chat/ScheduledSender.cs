@@ -109,7 +109,7 @@ public sealed class ScheduledSender(BlueChatDbContext db, IServiceScopeFactory s
         {
             return error.Code;
         }
-        catch (Exception error) when (error is not OperationCanceledException)
+        catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             // Unexpected (database, network): try again later instead of holding up every row behind this one. A retry
             // replays with the same client message id, so it cannot send twice.
@@ -138,7 +138,7 @@ public sealed class ScheduledSendWorker(IServiceScopeFactory scopes, TimeProvide
                     // A full batch means more may be due; keep going before sleeping.
                 }
             }
-            catch (Exception error) when (error is not OperationCanceledException)
+            catch (Exception error) when (error is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
                 log.LogError(error, "Scheduled send pass failed");
             }

@@ -50,6 +50,26 @@ public sealed class ChannelNotificationsTests(StackFixture stack)
         Kinds(await FeedAsync(ann)).Should().HaveCount(4);
     }
 
+    /// <summary>Review 2026-11-30: an author who left a private channel heard (by push, with the text) of replies to their post.</summary>
+    [Fact]
+    public async Task Someone_who_no_longer_reads_a_channel_hears_nothing_of_it()
+    {
+        var (ann, ben, _, _, team, _) = await SetupAsync();
+        var secret = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels",
+            new { name = "Kín", type = (int)ChannelType.Private, memberIds = new[] { ben.Id } }))).GetProperty("id").GetGuid();
+        var channel = $"/api/v1/teams/{team}/channels/{secret}";
+        var post = await PostAsync(ben, channel, "bài của Ben");
+        await StackFixture.DataAsync(await ann.Client.DeleteAsync($"{channel}/members/{ben.Id}"));
+        await ReplyAsync(ann, channel, post, "bí mật sau khi Ben rời");
+        var (scope, db) = stack.Db();
+        await using (scope)
+        {
+            (await db.ActivityItems.IgnoreQueryFilters().CountAsync(item => item.UserId == ben.Id && item.ChannelId == secret)).Should().Be(0);
+            (await db.PushMessages.IgnoreQueryFilters().CountAsync(item => item.UserId == ben.Id
+                && db.ActivityItems.IgnoreQueryFilters().Any(activity => activity.Id == item.ActivityId && activity.ChannelId == secret))).Should().Be(0);
+        }
+    }
+
     private sealed record Person(HttpClient Client, Guid Id);
 
     private static List<ActivityKind> Kinds(List<JsonElement> feed) => feed.Select(item => (ActivityKind)item.GetProperty("kind").GetInt32()).ToList();

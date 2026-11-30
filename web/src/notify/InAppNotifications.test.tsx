@@ -18,13 +18,17 @@ describe("in-app notifications", () => {
   it("show new activity with a sound outside the Activity page, and nothing on it", async () => {
     latestActivity.mockResolvedValue({ id: "a1", kind: 0, actorName: "Ann", place: "On call", preview: "xem giúp", detail: null });
     const view = render(<MemoryRouter initialEntries={["/chat"]}><InAppNotifications /></MemoryRouter>);
-    await act(async () => { handler.call({ type: "activity.new" }); await Promise.resolve(); });
+    await act(async () => { handler.call({ type: "activity.new", payload: { id: "a1", banner: true } }); await Promise.resolve(); });
     expect(await screen.findByText("activity.text.mention:Ann")).toBeTruthy();
     expect(playChime).toHaveBeenCalledTimes(1);
+    // "Activity" only: no pop-up.
+    await act(async () => { handler.call({ type: "activity.new", payload: { id: "a2", banner: false } }); await Promise.resolve(); });
+    expect(latestActivity).toHaveBeenCalledTimes(1);
+    expect(latestActivity).toHaveBeenCalledWith("a1");
     view.unmount();
     sound.on = false;
     render(<MemoryRouter initialEntries={["/activity"]}><InAppNotifications /></MemoryRouter>);
-    await act(async () => { handler.call({ type: "activity.new" }); await Promise.resolve(); });
+    await act(async () => { handler.call({ type: "activity.new", payload: { id: "a1", banner: true } }); await Promise.resolve(); });
     expect(latestActivity).toHaveBeenCalledTimes(1);
   });
 

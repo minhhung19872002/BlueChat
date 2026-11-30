@@ -76,7 +76,7 @@ public sealed class FileCleanupWorker(IServiceScopeFactory scopes, TimeProvider 
                     // Keep going while full batches come back.
                 }
             }
-            catch (Exception error) when (error is not OperationCanceledException)
+            catch (Exception error) when (error is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
                 log.LogError(error, "File cleanup pass failed");
             }

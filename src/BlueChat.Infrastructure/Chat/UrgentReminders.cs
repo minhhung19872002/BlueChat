@@ -107,7 +107,7 @@ public sealed class UrgentReminderWorker(IServiceScopeFactory scopes, TimeProvid
                     // A full batch means more may be due; keep going before sleeping.
                 }
             }
-            catch (Exception error) when (error is not OperationCanceledException)
+            catch (Exception error) when (error is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
                 log.LogError(error, "Urgent reminder pass failed");
             }

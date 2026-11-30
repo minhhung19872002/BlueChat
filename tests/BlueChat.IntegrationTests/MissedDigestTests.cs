@@ -49,6 +49,39 @@ public sealed class MissedDigestTests(StackFixture stack)
         (await ben.Client.PutAsJsonAsync("/api/v1/me/settings", new { missedActivityEmail = "weekly" })).StatusCode.Should().Be(System.Net.HttpStatusCode.BadRequest);
     }
 
+    [Fact]
+    public async Task Everyone_waiting_gets_a_turn_page_after_page()
+    {
+        var tenant = "md-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann", null);
+        var addresses = new List<string>();
+        var people = new List<Person>();
+        for (var index = 0; index < 3; index++)
+        {
+            var address = $"p{index}.{Guid.NewGuid():N}@acme.test";
+            addresses.Add(address);
+            people.Add(await PersonAsync(tenant, $"Người {index}", address));
+        }
+
+        var group = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/group",
+            new { title = "Ca", participantIds = people.Select(person => person.Id).ToArray() }))).GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{group}/messages", new
+        {
+            clientMessageId = Guid.CreateVersion7(), text = "x", html = """<p><span data-type="mention" data-id="everyone">@everyone</span> họp</p>""",
+        }));
+
+        // One person per page: all three still get their email in one pass.
+        var services = stack.Api.Services;
+        var digest = new MissedDigest(services.GetRequiredService<IServiceScopeFactory>(), services.GetRequiredService<BlueChat.Infrastructure.Configuration.BcSettings>(),
+            services.GetRequiredService<BlueChat.Infrastructure.Presence.PresenceStore>(), TimeProvider.System,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<MissedDigest>.Instance, pageSize: 1);
+        await digest.RunAsync(DateTimeOffset.UtcNow.AddMinutes(20), CancellationToken.None);
+        foreach (var address in addresses)
+        {
+            (await InboxAsync(address)).Should().ContainSingle();
+        }
+    }
+
     private sealed record Person(HttpClient Client, Guid Id);
 
     private async Task<Person> PersonAsync(string tenant, string name, string? email)

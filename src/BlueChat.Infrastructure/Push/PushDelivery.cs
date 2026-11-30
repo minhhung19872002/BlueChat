@@ -88,7 +88,19 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
         using var key = options.SigningKey();
         foreach (var message in due)
         {
-            var done = now - message.CreatedAt > Expiry || await ShouldHoldAsync(message, now) || await SendAsync(message, options, key, now, ct);
+            // One message's trouble (a database error, anything unexpected) is that message's failed attempt; it must not
+            // roll back what the batch already sent, which would send it all again.
+            bool done;
+            try
+            {
+                done = now - message.CreatedAt > Expiry || await ShouldHoldAsync(message, now) || await SendAsync(message, options, key, now, ct);
+            }
+            catch (Exception error) when (!ct.IsCancellationRequested)
+            {
+                log.LogWarning(error, "Push {Message} failed", message.Id);
+                done = false;
+            }
+
             if (done || ++message.Attempts >= MaxAttempts)
             {
                 message.DeletedAt = now;
@@ -174,8 +186,9 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
                     subscription.LastSuccessAt = now;
                 }
             }
-            catch (HttpRequestException error)
+            catch (Exception error) when (error is HttpRequestException || (error is OperationCanceledException && !ct.IsCancellationRequested))
             {
+                // Unreachable or too slow (the client's timeout): tried again later.
                 allTaken = false;
                 log.LogWarning(error, "Push to subscription {Subscription} failed", subscription.Id);
             }
@@ -237,7 +250,7 @@ public sealed class PushWorker(IServiceScopeFactory scopes, TimeProvider clock, 
                     // A full batch: more may be waiting.
                 }
             }
-            catch (Exception error) when (error is not OperationCanceledException)
+            catch (Exception error) when (error is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
                 log.LogError(error, "Push pass failed");
             }

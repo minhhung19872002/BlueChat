@@ -38,7 +38,10 @@ export function InAppNotifications() {
   }), [location.pathname, me, navigate, sound, t]);
   useEffect(() => onEvent((event) => {
     if (event.type !== "activity.new" || location.pathname.startsWith("/activity")) return;
-    void latestActivity().then((entry) => {
+    const payload = event.payload as { id?: string; banner?: boolean } | undefined;
+    // A channel set to "Activity" only stays in the feed: no pop-up.
+    if (!payload?.id || payload.banner === false) return;
+    void latestActivity(payload.id).then((entry) => {
       if (!entry) return;
       if (sound) playChime();
       notification.open({

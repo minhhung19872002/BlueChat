@@ -61,26 +61,15 @@ public sealed class FollowChannelPostValidator : AbstractValidator<FollowChannel
     }
 }
 
-public sealed class FollowChannelPostHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess access) : IRequestHandler<FollowChannelPost>
+public sealed class FollowChannelPostHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess access, TimeProvider clock) : IRequestHandler<FollowChannelPost>
 {
     public async Task Handle(FollowChannelPost request, CancellationToken ct)
     {
         await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: false, ct);
         await access.RequirePostAsync(request.TeamId, request.ChannelId, request.PostId, ct);
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await UserLock.AcquireAsync(db, currentUser.TenantId, currentUser.UserId, "post-follow", ct);
-        var row = await db.PostFollows.FirstOrDefaultAsync(item => item.PostId == request.PostId && item.UserId == currentUser.UserId, ct);
-        if (row is null)
-        {
-            db.PostFollows.Add(new PostFollow { PostId = request.PostId, ChannelId = request.ChannelId, UserId = currentUser.UserId, Following = request.Following });
-        }
-        else
-        {
-            row.Following = request.Following;
-        }
-
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+        // The same single statement as automatic following, so the two never collide.
+        await BlueChat.Infrastructure.Activity.PostFollows.UpsertAsync(db, currentUser.TenantId, request.PostId, request.ChannelId, currentUser.UserId,
+            request.Following, overwrite: true, clock.GetUtcNow(), currentUser.UserId, ct);
     }
 }
 

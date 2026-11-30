@@ -77,7 +77,9 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
       icon: <LogoutOutlined />,
       label: t("shell.signOut"),
       onClick: () => {
-        void disconnectGateway().then(() => signOut());
+        // This browser stops getting the person's notifications before they leave (a shared computer must not show them).
+        void import("../push/webPush").then((push) => push.disablePush()).catch(() => undefined)
+          .finally(() => { void disconnectGateway().then(() => signOut()); });
       },
     },
   ];

@@ -9,12 +9,13 @@ export async function activityBadgeCount(): Promise<number> {
   return ((await response.json()) as { data: { count: number } }).data.count;
 }
 
-/** The newest activity entry, for a notification inside the app. */
-export async function latestActivity(): Promise<{ id: string; kind: number; actorName: string | null; place: string | null; preview: string | null; detail: string | null } | null> {
+/** One new activity entry, for a notification inside the app; null when it is not (or no longer) in the feed. */
+export async function latestActivity(id: string): Promise<{ id: string; kind: number; actorName: string | null; place: string | null; preview: string | null; detail: string | null } | null> {
   const token = await accessToken();
-  const response = await fetch(`${config().apiUrl}/api/v1/activity?limit=1`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  const response = await fetch(`${config().apiUrl}/api/v1/activity?limit=10`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
   if (!response.ok) throw new Error(`http_${response.status}`);
-  return ((await response.json()) as { data: { id: string; kind: number; actorName: string | null; place: string | null; preview: string | null; detail: string | null }[] }).data[0] ?? null;
+  const entries = ((await response.json()) as { data: { id: string; kind: number; actorName: string | null; place: string | null; preview: string | null; detail: string | null }[] }).data;
+  return entries.find((entry) => entry.id === id) ?? null;
 }
 
 async function getJson<T>(path: string): Promise<T> {
@@ -33,6 +34,10 @@ export async function chatMessageNotice(conversationId: string, sequence: number
       `/api/v1/chats/${conversationId}/messages?afterSequence=${sequence - 1}&limit=1`);
     const message = page.messages.find((item) => item.sequence === sequence);
     if (!message) return null;
+    // A muted chat does not pop up, as it does not push.
+    const chats = await getJson<{ id: string; mutedUntil: string | null }[]>("/api/v1/chats?includeHidden=true");
+    const muted = chats.find((chat) => chat.id === conversationId)?.mutedUntil;
+    if (muted && new Date(muted) > new Date()) return null;
     const members = await getJson<{ userId: string; displayName: string }[]>(`/api/v1/chats/${conversationId}/members`);
     return {
       sender: members.find((member) => member.userId === senderId)?.displayName ?? "",
