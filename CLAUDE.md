@@ -26,6 +26,8 @@ Remote: https://github.com/minhhung19872002/BlueChat (branch `main`). Commit per
 - Multi-person features: write the step-by-step script and ask the owner to play the second person.
 
 ## Phase order
+- Phase 3–4 were done before BlueID with the test token issuer (owner's approval 2026-11-29/30). Phase 9 parts that need no
+  SFU (chat polls, Adaptive Cards subset, website tab) go ahead too (owner's approval 2026-11-30).
 - Phase 1–4 wait for BlueID. Phase 5 media libraries are done ahead (owner's approval 2026-11-25) up to the browser
   loopback test. No SFU and no ticket-based signalling until BlueID exists.
 

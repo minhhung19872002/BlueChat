@@ -7,6 +7,7 @@ import { SafeHtml } from "../chat/SafeHtml";
 import { AttachmentList } from "../chat/Attachments";
 import { RichEditor, type MentionItem, type RichEditorHandle } from "../chat/RichEditor";
 import { EmojiGlyph } from "../chat/EmojiGlyph";
+import { PollCard } from "../chat/PollCard";
 import "./ChannelPosts.css";
 
 export interface ChannelPostView {
@@ -41,6 +42,8 @@ interface ChannelPostsProps {
   /** Other channels the user is in, offered for cross-posting (id and "channel · team" label). */
   otherChannels?: { id: string; label: string }[];
   onReply: (postId: string, text: string, html?: string | null) => Promise<void>;
+  /** Offers starting a poll as a post (T-041). */
+  onCreatePoll?: () => void;
   /** Follows or stops following a post (its replies land in the feed). */
   onFollow?: (postId: string, following: boolean) => Promise<void>;
   /** Loads every reply of a post; the post's view then lists them all. */
@@ -62,6 +65,7 @@ const QUICK_REACTION = "👍";
 function Body({ message }: { message: ChatMessage }) {
   const { t } = useTranslation();
   if (message.isDeleted) return <p className="bc-post-deleted">{t("posts.deleted")}</p>;
+  if (message.poll) return <PollCard poll={message.poll} />;
   return message.bodyHtml ? <SafeHtml className="bc-post-body" html={message.bodyHtml} /> : <p className="bc-post-body">{message.bodyText}</p>;
 }
 
@@ -206,7 +210,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, canPost, canReply 
 }
 
 function ChannelPostList({ posts, loading, nameOf, formatTime, canPost, canReply = canPost, otherChannels = [], onUpload, onPost, onReply, onShowAllReplies, newestFirst, onOrderChange, currentUserId,
-  onEdit, onDelete, onReact, mentionItems, onFollow }: ChannelPostsProps) {
+  onEdit, onDelete, onReact, mentionItems, onFollow, onCreatePoll }: ChannelPostsProps) {
   const { t } = useTranslation();
   const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, nameOf, formatTime, mentionItems };
   const [composing, setComposing] = useState(false);
@@ -255,6 +259,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, canPost, canReply
           <input type="file" multiple className="bc-teams-sr" disabled={uploading} onChange={(event) => { void attach(event.target.files); event.target.value = ""; }} /></label>}
         {otherChannels.length > 0 && announcement === null && files.length === 0 && <label className="bc-team-toggle bc-post-cross"><input type="checkbox" checked={alsoIn !== null}
           onChange={(event) => setAlsoIn(event.target.checked ? new Set() : null)} />{t("posts.crossPost")}</label>}
+        {onCreatePoll && <button type="button" className="bc-chat-action" onClick={onCreatePoll}>{t("poll.new")}</button>}
         <button type="button" className="bc-chat-action" onClick={() => setComposing(false)}>{t("posts.cancel")}</button>
         <button type="submit" className="bc-people-primary" disabled={busy || uploading || (!body.text.trim() && files.length === 0) || (announcement !== null && !subject.trim())}>{t("posts.publish")}</button>
       </div>

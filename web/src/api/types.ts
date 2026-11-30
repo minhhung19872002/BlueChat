@@ -111,6 +111,8 @@ export interface ChatMessage {
   /** People (or everyone) named with @, as validated by the server. */
   mentions: { kind: "user" | "everyone"; userId: string | null }[];
   attachments: Attachment[];
+  /** A poll sent as this message (T-041). */
+  poll?: import("./polls").PollInfo | null;
 }
 
 /** A file shared in a chat, for its Files tab. */

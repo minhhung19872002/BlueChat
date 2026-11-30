@@ -7,6 +7,8 @@ import { ChannelRole, ChannelType, TeamRole, type ChannelShare, type ChannelPost
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { ChannelPosts } from "./ChannelPosts";
+import { PollDialog } from "../chat/PollDialog";
+import { pollsApi } from "../../api/polls";
 import { takeLinkParams } from "../deepLink";
 import { ChannelView } from "./ChannelView";
 import { ChannelNotePanel } from "./ChannelNotePanel";
@@ -51,6 +53,7 @@ export default function TeamsPage() {
     return params?.get("team") ? { team: params.get("team")!, channel: params.get("channel"), post: params.get("post") } : null;
   });
   const [openPost, setOpenPost] = useState<string | null>(null);
+  const [pollOpen, setPollOpen] = useState(false);
   const [panel, setPanel] = useState<Panel | null>(null);
   const teams = useQuery({ queryKey: teamsKey, queryFn: api.teams });
   const manageId = panel?.kind === "manage" ? panel.teamId : null;
@@ -354,17 +357,25 @@ export default function TeamsPage() {
     onEdit={async (postId, messageId, text, html) => { await api.editPostMessage(selected.teamId, selected.channelId, postId, messageId, text, html ?? null); await reloadPost(postId); }}
     onDelete={async (postId, messageId, deleted) => { await api.setPostMessageDeleted(selected.teamId, selected.channelId, postId, messageId, deleted); await reloadPost(postId); }}
     onReact={async (postId, messageId, emoji, present) => { await api.reactToPostMessage(selected.teamId, selected.channelId, postId, messageId, emoji, present); await reloadPost(postId); }}
+    onCreatePoll={() => setPollOpen(true)}
     onFollow={async (postId, following) => { await api.followPost(selected.teamId, selected.channelId, postId, following); await reloadPost(postId); }}
     onReply={async (postId, text, html) => {
       await api.replyToPost(selected.teamId, selected.channelId, postId, crypto.randomUUID(), text, html ?? null);
       if (fullPosts[postId]) await loadFull(postId);
       await queryClient.invalidateQueries({ queryKey: postsKey });
     }} />} /> : undefined;
+  const pollDialog = selected && <PollDialog open={pollOpen} onClose={() => setPollOpen(false)} onCreate={async (poll) => {
+    await pollsApi.createInChannel(selected.teamId, selected.channelId, poll);
+    await queryClient.invalidateQueries({ queryKey: postsKey });
+  }} />;
 
-  return <TeamsWorkspace teams={summaries} channelContent={channelContent} selected={selected} onSelect={(selection) => { setPanel(null); setSelected(selection); }}
+  return <>
+    <TeamsWorkspace teams={summaries} channelContent={channelContent} selected={selected} onSelect={(selection) => { setPanel(null); setSelected(selection); }}
     unavailable={teams.isError} panel={panelView} onTeamAction={onTeamAction} onChannelAction={onChannelAction}
     actions={<>
       <button type="button" onClick={() => setPanel({ kind: "create" })}><PlusOutlined aria-hidden="true" />{t("teams.create")}</button>
       <button type="button" onClick={() => setPanel({ kind: "join" })}><UsergroupAddOutlined aria-hidden="true" />{t("teams.join")}</button>
-    </>} />;
+    </>} />
+    {pollDialog}
+  </>;
 }

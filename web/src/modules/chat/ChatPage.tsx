@@ -13,6 +13,8 @@ import { takeLinkParams } from "../deepLink";
 import { uploadFile } from "../../api/tus";
 import { MembersPanel, NewChatPanel } from "./ChatPeople";
 import { FilesPanel } from "./FilesPanel";
+import { PollDialog } from "./PollDialog";
+import { pollsApi } from "../../api/polls";
 
 const chatsKey = ["chats"] as const;
 const LINK = /https?:\/\//i;
@@ -34,6 +36,7 @@ export default function ChatPage() {
     return chat ? { chat, sequence: params?.get("s") ? Number(params.get("s")) : null, message: params?.get("m") ?? null } : null;
   });
   const [selectedId, setSelectedId] = useState<string | null>(link?.chat ?? null);
+  const [pollOpen, setPollOpen] = useState(false);
   const pendingJump = useRef(link?.sequence != null ? { sequence: link.sequence, message: link.message } : null);
   const [typing, setTyping] = useState<{ conversationId: string; userId: string } | null>(null);
   const [anchor, setAnchor] = useState<number | null>(null);
@@ -451,12 +454,14 @@ export default function ChatPage() {
     if (selectedId) await api.notifyTyping(selectedId);
   }, [selectedId]);
 
-  return <ChatWorkspace conversations={conversations} selectedId={selectedId} messages={messageViews} onSelect={setSelectedId}
+  return <>
+    <ChatWorkspace conversations={conversations} selectedId={selectedId} messages={messageViews} onSelect={setSelectedId}
     onSend={send} onTyping={notifyTyping} onEdit={edit} onDelete={remove} onRestore={restore} onReact={react} onListAction={listAction} onMovePinned={movePinned} onReorderPinned={reorderPinned} hiddenChats={hiddenChats} onUnhide={unhide} onListSearching={setListSearching}
     onReply={setReplyingTo} onPin={(id) => pin(id)} onUnpin={() => pin(null)} onSave={saveMessage} onForward={forward}
     pinnedMessage={pinnedView} replyingTo={replyMessage ? { author: person(replyMessage.senderId), text: replyMessage.bodyText } : null}
     onCancelReply={() => setReplyingTo(null)} draft={draft ? { html: draft.html ?? escapeDraft(draft.text), importance: draft.importance } : null} draftsReady={!drafts.isLoading} mentionItems={mentionItems} onDraftChange={saveDraft} draftClearedSignal={draftClearedSignal} urgentAlert={urgentAlert}
     scheduled={scheduledViews} onSchedule={schedule} onCancelScheduled={cancelScheduled} onUpdateScheduled={updateScheduled}
+    onCreatePoll={selectedId ? () => setPollOpen(true) : undefined}
     saved={savedViews} hasMoreSaved={saved.hasNextPage} onLoadMoreSaved={() => void saved.fetchNextPage()} onToggleSaved={() => setShowSaved((open) => !open)} onUnsave={unsave} attachmentsEnabled
     typingText={typing?.conversationId === selectedId ? t("chat.typingName", { name: person(typing.userId) }) : undefined}
     hasOlder={thread.hasOlder} hasNewer={thread.hasNewer} onLoadOlder={thread.loadOlder} onLoadNewer={thread.loadNewer}
@@ -474,7 +479,9 @@ export default function ChatPage() {
     tabContent={<FilesPanel photos={photosOnly} loading={sharedFiles.isLoading}
       files={(sharedFiles.data ?? []).map((file) => ({ ...file, author: person(file.sentBy), when: formatWhen(file.sentAt) }))} />}
     threadPanel={membersPanel}
-    loading={self.isLoading || chats.isLoading || thread.loading} />;
+    loading={self.isLoading || chats.isLoading || thread.loading} />
+    {selectedId && <PollDialog open={pollOpen} onClose={() => setPollOpen(false)} onCreate={async (poll) => { await pollsApi.createInChat(selectedId, poll); }} />}
+  </>;
 }
 
 type Translate = TFunction;
@@ -495,6 +502,7 @@ export function toMessageView(message: ChatMessage, currentUserId: string | unde
     text: message.bodyText,
     html: message.bodyHtml || undefined,
     attachments: message.attachments,
+    poll: message.poll ?? null,
     files: [],
     own,
     edited: message.editedAt !== null,

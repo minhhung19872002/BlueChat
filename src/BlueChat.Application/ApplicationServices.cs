@@ -19,6 +19,7 @@ public static class ApplicationServices
         services.AddValidatorsFromAssembly(typeof(ApplicationServices).Assembly, includeInternalTypes: true);
         services.AddScoped<ChatListEvents>();
         services.AddScoped<BlueChat.Application.Features.Teams.TeamAccess>();
+        services.AddScoped<BlueChat.Application.Features.Polls.PollAccess>();
         services.AddScoped<Features.Presence.PresenceService>();
         services.AddScoped<BlueChat.Application.Features.Teams.ChannelPostAccess>();
         services.AddScoped<BlueChat.Application.Features.Teams.PrivateChannelAccess>();

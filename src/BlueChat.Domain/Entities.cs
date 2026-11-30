@@ -711,3 +711,36 @@ public sealed class ActivityDigest : Entity
 
     public DateTimeOffset LastSentAt { get; set; }
 }
+
+/// <summary>chat.polls: a poll sent as a message (T-041), in a chat or a channel post. <c>Options</c> is a JSON array of
+/// { id, text }.</summary>
+public sealed class Poll : Entity
+{
+    public Guid MessageId { get; set; }
+
+    public Guid ConversationId { get; set; }
+
+    public required string Question { get; set; }
+
+    public string Options { get; set; } = "[]";
+
+    public bool MultipleSelections { get; set; }
+
+    /// <summary>"Record names of respondents": only the creator sees who chose what.</summary>
+    public bool RecordNames { get; set; }
+
+    /// <summary>"Share aggregated results with respondents".</summary>
+    public bool ShareResults { get; set; }
+
+    public DateTimeOffset? ClosedAt { get; set; }
+}
+
+/// <summary>chat.poll_votes: one person's choice in a poll (a JSON array of option ids); changed until the poll closes.</summary>
+public sealed class PollVote : Entity
+{
+    public Guid PollId { get; set; }
+
+    public Guid UserId { get; set; }
+
+    public string Choices { get; set; } = "[]";
+}

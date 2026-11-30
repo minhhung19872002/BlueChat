@@ -80,7 +80,8 @@ public sealed record StoreMessageRequest(
     IReadOnlyList<ForwardSource>? Forward = null,
     string? BodyHtml = null,
     IReadOnlyList<Guid>? AttachmentIds = null,
-    MentionScope? Scope = null);
+    MentionScope? Scope = null,
+    PollDraft? Poll = null);
 
 public sealed record ForwardSource(Guid ConversationId, Guid MessageId);
 
@@ -116,7 +117,17 @@ public sealed record StoredMessage(
     QuotedMessage? ReplyTo = null,
     IReadOnlyList<ForwardedMessage>? Forwarded = null,
     IReadOnlyList<MessageMention>? Mentions = null,
-    IReadOnlyList<AttachmentView>? Attachments = null);
+    IReadOnlyList<AttachmentView>? Attachments = null,
+    PollView? Poll = null);
+
+/// <summary>A poll as it is sent (T-041); the application layer has checked it.</summary>
+public sealed record PollDraft(string Question, IReadOnlyList<string> Options, bool MultipleSelections, bool RecordNames, bool ShareResults);
+
+public sealed record PollOption(int Id, string Text);
+
+/// <summary>A poll as readers see it on its message; results come from the poll's own endpoint.</summary>
+public sealed record PollView(Guid Id, string Question, IReadOnlyList<PollOption> Options, bool MultipleSelections, bool RecordNames, bool ShareResults,
+    bool Closed, Guid CreatedBy);
 
 public sealed class MessageStore(
     BlueChatDbContext db,
@@ -190,6 +201,17 @@ public sealed class MessageStore(
                 if (request.Importance == MessageImportance.Urgent)
                 {
                     await ScheduleUrgentRemindersAsync(message, sentAt, ct);
+                }
+
+                if (request.Poll is { } poll)
+                {
+                    // The poll commits with its message: there is never one without the other.
+                    db.Polls.Add(new Poll
+                    {
+                        MessageId = message.Id, ConversationId = message.ConversationId, Question = poll.Question,
+                        Options = JsonSerializer.Serialize(poll.Options.Select((text, index) => new PollOption(index + 1, text)), MessageViews.EventJson),
+                        MultipleSelections = poll.MultipleSelections, RecordNames = poll.RecordNames, ShareResults = poll.ShareResults,
+                    });
                 }
 
                 await activity.MentionsAsync(message, body.Mentions, null, ct);
@@ -734,6 +756,10 @@ public static class MessageViews
                 select new { attachment.MessageId, View = new AttachmentView(file.Id, file.Name, file.Size, file.ContentType, file.Inline) })
             .ToListAsync(ct);
         var attachmentsOf = files.ToLookup(item => item.MessageId, item => item.View);
+        var polls = ids.Length == 0 ? [] : await db.Polls.AsNoTracking().Where(poll => ids.Contains(poll.MessageId)).ToListAsync(ct);
+        var pollOf = polls.ToDictionary(poll => poll.MessageId, poll => new PollView(poll.Id, poll.Question,
+            JsonSerializer.Deserialize<List<PollOption>>(poll.Options, EventJson) ?? [], poll.MultipleSelections, poll.RecordNames, poll.ShareResults,
+            poll.ClosedAt is not null, poll.CreatedBy ?? Guid.Empty));
         var quoted = replyIds.Length == 0 ? new Dictionary<Guid, ChatMessage>()
             : await db.Messages.AsNoTracking().Where(message => replyIds.Contains(message.Id)).ToDictionaryAsync(message => message.Id, ct);
         return messages.Select(message => ToStored(message, byMessage[message.Id]
@@ -742,7 +768,7 @@ public static class MessageViews
             .ToList(), message.ReplyToMessageId is { } replyTo && quoted.TryGetValue(replyTo, out var original)
                 && original.ConversationId == message.ConversationId
                 && windows is not null && windows.TryGetValue(message.ConversationId, out var window) && window.Contains(original.Sequence)
-                ? Quote(original) : null, attachmentsOf[message.Id].ToList())).ToList();
+                ? Quote(original) : null, attachmentsOf[message.Id].ToList(), pollOf.GetValueOrDefault(message.Id))).ToList();
     }
 
     private static QuotedMessage Quote(ChatMessage original)
@@ -761,7 +787,7 @@ public static class MessageViews
     }
 
     internal static StoredMessage ToStored(ChatMessage message, IReadOnlyList<ReactionSummary> reactions, QuotedMessage? replyTo = null,
-        IReadOnlyList<AttachmentView>? attachments = null)
+        IReadOnlyList<AttachmentView>? attachments = null, PollView? poll = null)
     {
         var deleted = message.DeletedAt is not null;
         var forwarded = deleted || message.ForwardedFrom is null ? null
@@ -769,6 +795,6 @@ public static class MessageViews
         return new StoredMessage(message.Id, message.ConversationId, message.Sequence, message.ChangeSequence, message.SenderId,
             message.ClientMessageId, message.Kind, deleted ? string.Empty : message.BodyHtml, deleted ? string.Empty : message.BodyText,
             message.Importance, ReadEvent(message.EventData), deleted ? [] : reactions, message.CreatedAt, message.EditedAt, deleted,
-            deleted ? null : replyTo, forwarded, deleted ? [] : ReadMentions(message.Mentions), deleted ? [] : attachments ?? []);
+            deleted ? null : replyTo, forwarded, deleted ? [] : ReadMentions(message.Mentions), deleted ? [] : attachments ?? [], deleted ? null : poll);
     }
 }

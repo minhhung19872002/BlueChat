@@ -849,3 +849,29 @@ Chủ sản phẩm cho bắt đầu Phase 4 trước BlueID (2026-11-30); như P
 - Chưa có:
   - Trang kết quả đầy đủ (bộ lọc người gửi, thời gian, kênh có ở API nhưng chưa có trên web).
   - Lệnh gõ tắt (T-114): cần đối chiếu danh sách lệnh của Teams còn hiệu lực.
+
+## D30. Thăm dò trong chat và kênh (T-041, Phase 9 làm trước)
+
+Chủ sản phẩm (2026-11-30) cho làm trước các phần của Phase 9 không cần SFU: thăm dò trong chat, tập con Adaptive Cards
+và tab trang web.
+
+- Nguồn: Microsoft Support "Create a poll in Microsoft Teams" (đọc 2026-11-30, trang không ghi ngày).
+  - Tạo được trong chat hoặc kênh, cần một câu hỏi và ít nhất hai câu trả lời. Bản di động ghi tối đa 10 lựa chọn.
+  - Các tuỳ chọn: "Multiple selections"; "Record names of respondents", với "Only you can see the respondent names and
+    individual responses"; "Share aggregated results with respondents".
+  - Trang không nói gì về hạn chót, cách đóng thăm dò, cách đổi phiếu, hay người trả lời thấy gì.
+- BlueChat tự quyết những phần Microsoft không ghi:
+  - Đổi được phiếu cho tới khi người tạo đóng thăm dò; chỉ người tạo được đóng.
+  - Người trả lời chỉ thấy số phiếu sau khi đã bỏ phiếu, và chỉ khi người tạo bật chia sẻ kết quả. Người tạo luôn thấy.
+  - Mặc định: chọn một đáp án, không ghi tên, có chia sẻ kết quả.
+  - Câu hỏi tối đa 500 ký tự, mỗi lựa chọn tối đa 200 ký tự, các lựa chọn không được trùng nhau.
+- Lưu trữ:
+  - Thăm dò là một tin nhắn có kèm dòng ở `chat.polls`, ghi cùng giao dịch với tin. Câu hỏi đồng thời là nội dung chữ của
+    tin, nên tìm kiếm và xem trước vẫn dùng được.
+  - Mỗi người có một dòng phiếu ở `chat.poll_votes`.
+- Quyền: đọc, bỏ phiếu và xem kết quả đều theo quyền đọc tin (`MessageReading`), nên thăm dò trong kênh riêng tư chỉ dành
+  cho người của kênh đó.
+- Có thay đổi thì sự kiện `poll.changed` báo cho người đọc tin. Thăm dò trong kênh được tạo qua đường của kênh, nên theo
+  quyền và điều tiết của kênh; đường tạo thăm dò của chat từ chối bài kênh.
+- Chưa có: hạn chót tự đóng, xuất kết quả ra tệp, các loại thăm dò khác (quiz, word cloud, xếp hạng; thuộc thăm dò trong
+  họp ở Phase 8).

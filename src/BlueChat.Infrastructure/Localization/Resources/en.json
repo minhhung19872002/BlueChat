@@ -188,5 +188,10 @@
   "digest.intro": "Here is what happened while you were away.",
   "digest.footer": "Change how often you get these emails: {0}",
   "error.search_query_invalid": "Type at least 2 characters, or choose a filter.",
-  "error.file_name_invalid": "Choose another file name: this one is not allowed."
+  "error.file_name_invalid": "Choose another file name: this one is not allowed.",
+  "error.poll_invalid": "A poll needs a question and 2 to 10 different answers.",
+  "error.poll_vote_invalid": "Choose one of the poll's answers (several only when it allows that).",
+  "error.poll_not_found": "This poll is unavailable.",
+  "error.poll_closed": "This poll is closed.",
+  "error.poll_not_creator": "Only the poll's creator can do this."
 }

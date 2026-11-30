@@ -188,5 +188,10 @@
   "digest.intro": "Đây là những gì đã diễn ra khi bạn vắng mặt.",
   "digest.footer": "Đổi tần suất nhận thư này: {0}",
   "error.search_query_invalid": "Gõ ít nhất 2 ký tự, hoặc chọn một bộ lọc.",
-  "error.file_name_invalid": "Hãy chọn tên tệp khác: tên này không được phép."
+  "error.file_name_invalid": "Hãy chọn tên tệp khác: tên này không được phép.",
+  "error.poll_invalid": "Thăm dò cần một câu hỏi và từ 2 đến 10 câu trả lời khác nhau.",
+  "error.poll_vote_invalid": "Hãy chọn câu trả lời của thăm dò (chọn nhiều chỉ khi thăm dò cho phép).",
+  "error.poll_not_found": "Không xem được thăm dò này.",
+  "error.poll_closed": "Thăm dò này đã đóng.",
+  "error.poll_not_creator": "Chỉ người tạo thăm dò mới làm được việc này."
 }

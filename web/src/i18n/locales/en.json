@@ -791,5 +791,26 @@
   },
   "notify": {
     "newMessage": "New message"
+  },
+  "poll": {
+    "label": "Poll: {question}",
+    "closed": "Closed",
+    "vote": "Submit vote",
+    "change": "Change vote",
+    "voted": "You voted",
+    "responses": "{count} responses",
+    "share": "{count} votes, {percent}%",
+    "whoVoted": "Who voted",
+    "close": "Close poll",
+    "new": "New poll",
+    "send": "Send",
+    "cancel": "Cancel",
+    "question": "Question",
+    "option": "Option {number}",
+    "removeOption": "Remove option {number}",
+    "addOption": "Add option",
+    "multiple": "Multiple selections",
+    "recordNames": "Record names of respondents (only you see them)",
+    "shareResults": "Share results with respondents"
   }
 }

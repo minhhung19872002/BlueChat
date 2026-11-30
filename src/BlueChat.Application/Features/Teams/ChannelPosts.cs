@@ -42,7 +42,7 @@ public sealed record GetChannelPost(Guid TeamId, Guid ChannelId, Guid PostId) : 
 
 /// <summary>Starts a post. Repeating the same <c>ClientMessageId</c> returns the post already made.</summary>
 public sealed record CreateChannelPost(Guid TeamId, Guid ChannelId, Guid ClientMessageId, string? Subject, string Text, string? Html,
-    string? AnnouncementColor = null, IReadOnlyList<Guid>? AttachmentIds = null) : IRequest<ChannelPostDto>;
+    string? AnnouncementColor = null, IReadOnlyList<Guid>? AttachmentIds = null, PollDraft? Poll = null) : IRequest<ChannelPostDto>;
 
 public sealed record ReplyToChannelPost(Guid TeamId, Guid ChannelId, Guid PostId, Guid ClientMessageId, string Text, string? Html,
     IReadOnlyList<Guid>? AttachmentIds = null) : IRequest<MessageDto>;
@@ -380,7 +380,7 @@ public sealed class CreateChannelPostHandler(BlueChatDbContext db, ICurrentUser 
         {
             await access.BindFilesAsync(request.ChannelId, post.Id, request.AttachmentIds, ct);
             await store.StoreAsync(new StoreMessageRequest(post.Id, request.ClientMessageId, request.Text, MessageImportance.Normal, BodyHtml: request.Html,
-                AttachmentIds: request.AttachmentIds, Scope: scope), ct);
+                AttachmentIds: request.AttachmentIds, Scope: scope, Poll: request.Poll), ct);
         }
         catch
         {

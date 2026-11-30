@@ -1,0 +1,13 @@
+.bc-poll { display: grid; gap: 0.5rem; max-inline-size: 28rem; padding: 0.75rem; border: 1px solid var(--bc-border); border-radius: 10px; background: var(--bc-surface); }
+.bc-poll header { display: flex; align-items: center; gap: 0.5rem; }
+.bc-poll ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+.bc-poll li { display: grid; gap: 0.2rem; }
+.bc-poll label { display: flex; align-items: center; gap: 0.5rem; }
+.bc-poll-bar { display: flex; align-items: center; gap: 0.5rem; }
+.bc-poll-bar > span { flex: 1; block-size: 0.5rem; border-radius: 999px; background: var(--bc-border); overflow: hidden; position: relative; }
+.bc-poll-bar > span > span { position: absolute; inset-block: 0; inset-inline-start: 0; background: var(--bc-primary); }
+.bc-poll-closed { margin-inline-start: auto; font-size: 0.75rem; color: var(--bc-textMuted); }
+.bc-poll-status { margin: 0; font-size: 0.8125rem; color: var(--bc-textMuted); }
+.bc-poll-form { display: grid; gap: 0.5rem; }
+.bc-poll-form .bc-poll-option { display: flex; gap: 0.5rem; }
+.bc-poll-form .bc-poll-option input { flex: 1; }

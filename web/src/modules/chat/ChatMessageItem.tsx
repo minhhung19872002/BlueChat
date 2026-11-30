@@ -8,6 +8,7 @@ import type { ChatMessageView } from "./ChatWorkspace";
 import { RichEditor, type MentionItem } from "./RichEditor";
 import { SafeHtml } from "./SafeHtml";
 import { AttachmentList } from "./Attachments";
+import { PollCard } from "./PollCard";
 
 /** Offered first when adding a reaction; any other single emoji can be added through the API. */
 export const QUICK_REACTIONS = ["👍", "❤️", "😄", "🎉", "👀", "✅"] as const;
@@ -98,6 +99,7 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
       ))}
       {message.files.map((file, index) => <p key={`${file}-${index}`}><PaperClipOutlined aria-hidden="true" /> {file}</p>)}
       {(message.attachments?.length ?? 0) > 0 && <AttachmentList attachments={message.attachments!} />}
+      {message.poll && !message.deleted && <PollCard poll={message.poll} />}
       {(message.reactions?.length ?? 0) > 0 && <div className="bc-chat-reactions">
         {message.reactions!.map((reaction) => (
           <button key={reaction.emoji} type="button" className="bc-chat-reaction" aria-pressed={reaction.mine}

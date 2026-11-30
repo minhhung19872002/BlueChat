@@ -1,4 +1,4 @@
-import { ClockCircleOutlined, FontSizeOutlined, PaperClipOutlined, SendOutlined, SmileOutlined } from "@ant-design/icons";
+import { ClockCircleOutlined, FontSizeOutlined, PaperClipOutlined, SendOutlined, SmileOutlined, BarChartOutlined } from "@ant-design/icons";
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { nextDraftRevision } from "../../api/draftRevision";
@@ -37,6 +37,8 @@ interface ChatComposerProps {
   onSchedule?: (message: ComposedMessage, sendAt: Date) => void | Promise<void>;
   /** People who can be mentioned with @. */
   mentionItems?: MentionItem[];
+  /** Offers making a poll (T-041). */
+  onCreatePoll?: () => void;
 }
 
 const DRAFT_SAVE_DELAY_MS = 800;
@@ -44,7 +46,7 @@ const DRAFT_SAVE_DELAY_MS = 800;
 const emojis = ["😀", "😊", "👍", "❤️", "🎉", "👀"];
 
 /** Reusable composer. The caller owns delivery; a failed delivery leaves the draft intact. */
-export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true, initialHtml = "", initialImportance = 0, draftClearedSignal = 0, onDraftChange, importanceEnabled = false, onSchedule, mentionItems }: ChatComposerProps) {
+export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true, initialHtml = "", initialImportance = 0, draftClearedSignal = 0, onDraftChange, importanceEnabled = false, onSchedule, mentionItems, onCreatePoll }: ChatComposerProps) {
   const { t } = useTranslation();
   const editor = useRef<RichEditorHandle>(null);
   const [body, setBody] = useState({ html: initialHtml, text: textOf(initialHtml) });
@@ -176,6 +178,7 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
             <option value={1}>{t("composer.important")}</option>
             <option value={2}>{t("composer.urgent")}</option>
           </select>}
+          {onCreatePoll && <button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("poll.new")} onClick={onCreatePoll}><BarChartOutlined aria-hidden="true" /></button>}
           {onSchedule && <button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("composer.sendLater")} aria-pressed={scheduling} onClick={() => setScheduling((value) => !value)}><ClockCircleOutlined aria-hidden="true" /></button>}
           {scheduling && <input className="bc-composer-importance" type="datetime-local" aria-label={t("composer.sendAt")} value={sendAt} disabled={sending} onChange={(event) => setSendAt(event.target.value)} />}
           {hint && <span>{hint}</span>}

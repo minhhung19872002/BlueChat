@@ -791,5 +791,26 @@
   },
   "notify": {
     "newMessage": "Tin nhắn mới"
+  },
+  "poll": {
+    "label": "Thăm dò: {question}",
+    "closed": "Đã đóng",
+    "vote": "Gửi lựa chọn",
+    "change": "Đổi lựa chọn",
+    "voted": "Bạn đã chọn",
+    "responses": "{count} lượt trả lời",
+    "share": "{count} phiếu, {percent}%",
+    "whoVoted": "Ai đã chọn",
+    "close": "Đóng thăm dò",
+    "new": "Thăm dò mới",
+    "send": "Gửi",
+    "cancel": "Huỷ",
+    "question": "Câu hỏi",
+    "option": "Lựa chọn {number}",
+    "removeOption": "Bỏ lựa chọn {number}",
+    "addOption": "Thêm lựa chọn",
+    "multiple": "Cho chọn nhiều",
+    "recordNames": "Ghi tên người trả lời (chỉ bạn thấy)",
+    "shareResults": "Chia sẻ kết quả với người trả lời"
   }
 }
