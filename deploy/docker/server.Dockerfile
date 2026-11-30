@@ -1,13 +1,15 @@
 # syntax=docker/dockerfile:1
 # One image for every BlueChat .NET process. The process is chosen by the first argument:
-#   docker run bluechat/server api|gateway
+#   docker run bluechat/server api|gateway|media
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY .editorconfig Directory.Build.props Directory.Packages.props BlueChat.slnx nuget.config ./
 COPY src/ src/
 # BlueID.AspNetCore comes from GitHub Packages (docs/00 D32): the read:packages token is a BuildKit secret, never a layer.
-RUN --mount=type=secret,id=github_packages_token,env=GITHUB_PACKAGES_TOKEN     dotnet publish src/BlueChat.Api -c Release -o /out/api --nologo \
- && dotnet publish src/BlueChat.Gateway -c Release -o /out/gateway --nologo
+RUN --mount=type=secret,id=github_packages_token,env=GITHUB_PACKAGES_TOKEN \
+    dotnet publish src/BlueChat.Api -c Release -o /out/api --nologo \
+ && dotnet publish src/BlueChat.Gateway -c Release -o /out/gateway --nologo \
+ && dotnet publish src/BlueChat.MediaNode -c Release -o /out/media --nologo
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 # libgssapi-krb5-2: loaded by Npgsql at start (GSS probing).

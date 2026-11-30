@@ -47,8 +47,11 @@ public sealed record PushOptions
 /// <summary>Queues pushes in the caller's unit of work, so they go out only if what caused them commits.</summary>
 public sealed class PushOutbox(BlueChatDbContext db)
 {
-    public void Enqueue(Guid tenantId, Guid userId, PushKind kind, Guid? actorId, Guid? activityId, Guid? messageId) =>
-        db.PushMessages.Add(new PushMessage { TenantId = tenantId, UserId = userId, Kind = kind, ActorId = actorId, ActivityId = activityId, MessageId = messageId });
+    public void Enqueue(Guid tenantId, Guid userId, PushKind kind, Guid? actorId, Guid? activityId, Guid? messageId, Guid? conversationId = null) =>
+        db.PushMessages.Add(new PushMessage
+        {
+            TenantId = tenantId, UserId = userId, Kind = kind, ActorId = actorId, ActivityId = activityId, MessageId = messageId, ConversationId = conversationId,
+        });
 }
 
 /// <summary>Sends queued pushes: rows are claimed with <c>FOR UPDATE SKIP LOCKED</c> (any number of nodes), each
@@ -166,7 +169,9 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
             using var request = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = new ByteArrayContent(body) };
             request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
             request.Content.Headers.ContentEncoding.Add("aes128gcm");
-            request.Headers.TryAddWithoutValidation("TTL", ((int)Expiry.TotalSeconds).ToString(CultureInfo.InvariantCulture));
+            // A call push is useless once the ringing is over (30 s, docs/00 D34); the rest may wait an hour.
+            var ttl = message.Kind == PushKind.Call ? Calls.CallSweep.RingFor : Expiry;
+            request.Headers.TryAddWithoutValidation("TTL", ((int)ttl.TotalSeconds).ToString(CultureInfo.InvariantCulture));
             request.Headers.TryAddWithoutValidation("Urgency", message.Kind == PushKind.Message ? "normal" : "high");
             request.Headers.TryAddWithoutValidation("Authorization", Vapid.Authorization(endpoint, key, options.Subject, now));
             try
@@ -210,12 +215,15 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
         var activity = message.ActivityId is { } id
             ? await db.ActivityItems.IgnoreQueryFilters().Where(item => item.Id == id).Select(item => new { item.Kind, item.TeamId, item.ChannelId, item.ConversationId }).FirstOrDefaultAsync(ct)
             : null;
-        var title = string.Format(culture, JsonStringLocalizerFactory.Get($"push.{(activity?.Kind.ToString() ?? "Message").ToLowerInvariant()}", culture), actor);
-        var url = activity is { ChannelId: { } channel, TeamId: { } team } ? $"/teams?team={team}&channel={channel}&post={activity.ConversationId}"
+        var kind = message.Kind == PushKind.Call ? "call" : (activity?.Kind.ToString() ?? "Message").ToLowerInvariant();
+        var title = string.Format(culture, JsonStringLocalizerFactory.Get($"push.{kind}", culture), actor);
+        var url = message.Kind == PushKind.Call && message.ConversationId is { } callChat ? $"/chat?c={callChat}"
+            : activity is { Kind: ActivityKind.MissedCall, ConversationId: { } missedChat } ? $"/chat?c={missedChat}"
+            : activity is { ChannelId: { } channel, TeamId: { } team } ? $"/teams?team={team}&channel={channel}&post={activity.ConversationId}"
             : text is not null ? $"/chat?c={text.ConversationId}&s={text.Sequence}&m={message.MessageId}"
             : activity?.TeamId is { } teamOnly ? $"/teams?team={teamOnly}" : "/activity";
         var body = text?.BodyText is { } bodyText ? bodyText.Length > 120 ? bodyText[..120] + "…" : bodyText : "";
-        return new { title, body, url, tag = message.MessageId?.ToString() ?? message.ActivityId?.ToString() };
+        return new { title, body, url, tag = message.MessageId?.ToString() ?? message.ActivityId?.ToString() ?? message.ConversationId?.ToString() };
     }
 
     private static string? Language(string json)

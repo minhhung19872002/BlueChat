@@ -690,6 +690,9 @@ public enum PushKind
 {
     Activity,
     Message,
+
+    /// <summary>An incoming call (T-132): rings on devices where BlueChat is not open; lives only as long as the ringing.</summary>
+    Call,
 }
 
 /// <summary>push.messages: a push waiting to go out (outbox), written with what caused it.</summary>
@@ -704,6 +707,9 @@ public sealed class PushMessage : Entity
     public Guid? ActivityId { get; set; }
 
     public Guid? MessageId { get; set; }
+
+    /// <summary>The chat a call push opens (<see cref="PushKind.Call"/>).</summary>
+    public Guid? ConversationId { get; set; }
 
     public DateTimeOffset NextAt { get; set; }
 

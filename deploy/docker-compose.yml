@@ -110,6 +110,28 @@ services:
     restart: on-failure:3
     <<: *logging
 
+  # SFU media node (spec §6.5, docs/00 D33/D34). Media never passes through Caddy (spec §1): one UDP and one TCP port are
+  # published as they are; only the signalling WebSocket (/media/ws) goes through Caddy.
+  media:
+    image: bluechat/server:${BC_VERSION:-dev}
+    command: ["media"]
+    environment:
+      BC_MEDIA_NODE_ID: ${BC_MEDIA_NODE_ID:-media-1}
+      BC_MEDIA_PUBLIC_IP: ${BC_MEDIA_PUBLIC_IP:?BC_MEDIA_PUBLIC_IP is required (address browsers reach the media ports on)}
+      BC_MEDIA_UDP_PORT: ${BC_MEDIA_PORT:-50000}
+      BC_MEDIA_TCP_PORT: ${BC_MEDIA_PORT:-50000}
+      BC_MEDIA_TICKET_KEYS_URL: http://api:8080/api/v1/calls/ticket-keys
+      BC_MEDIA_SIGNAL_URL: wss://${BC_WEB_HOST:?BC_WEB_HOST is required}${BC_PUBLIC_PORT_SUFFIX:-}/media/ws
+      BC_WEB_URL: https://${BC_WEB_HOST:?BC_WEB_HOST is required}${BC_PUBLIC_PORT_SUFFIX:-}
+      BC_VALKEY: valkey:6379
+    ports:
+      - "${BC_MEDIA_PORT:-50000}:${BC_MEDIA_PORT:-50000}/udp"
+      - "${BC_MEDIA_PORT:-50000}:${BC_MEDIA_PORT:-50000}/tcp"
+    depends_on: { valkey: { condition: service_healthy }, api: { condition: service_started } }
+    deploy: { resources: { limits: { memory: 1g } } }
+    restart: on-failure:3
+    <<: *logging
+
   web:
     image: bluechat/web:${BC_VERSION:-dev}
     build: { context: .., dockerfile: deploy/docker/web.Dockerfile }

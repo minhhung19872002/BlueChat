@@ -46,8 +46,18 @@ cấu hình. Đây không phải lỗi health hay lý do để thêm tài khoả
 `deploy/docker-compose.test.yml` thêm một issuer **chỉ cho kiểm thử/CI**. Không dùng overlay này, `BC_BLUEID_ALLOW_HTTP=true`
 hay `TestBlueIdRunner` trong môi trường thật.
 
-## Media và TURN (chưa triển khai trong Compose)
+## Nút media (cuộc gọi) và TURN
 
-Các thư viện media/TURN đã có nhưng SFU, signalling và port publish chưa được đưa vào Compose vì cần BlueID và quyết định
-hạ tầng Z2. Khi triển khai, cần IP công khai cố định cho media, UDP media riêng và TCP/UDP 3478 cho TURN. TURN-TLS 443
-cần IP riêng hay máy khác vì 443 trên IP web thuộc Caddy; không chuyển lưu lượng RTP, SRTP hoặc TURN qua Caddy.
+Nút media (`media` trong Compose, docs/00 D33/D34) có trong Compose từ Phase 6:
+
+- `BC_MEDIA_PUBLIC_IP`: IP trình duyệt tới được (IP công khai cố định của máy). Không có thì Compose dừng và nói rõ.
+- **Một** cổng media cho mọi cuộc gọi, `BC_MEDIA_PORT` (mặc định 50000), mở **cả UDP và TCP** ở tường lửa. TCP là đường
+  dự phòng (ICE-TCP) cho mạng chặn UDP.
+- Báo hiệu đi qua Caddy (`wss://<web>/media/ws`). RTP/SRTP **không** đi qua Caddy.
+- Nút tự đăng ký vào Valkey (`bc:media:node:*`), lấy khoá công khai của vé ở `http://api:8080/api/v1/calls/ticket-keys`.
+  Không có nút nào còn sống thì Api trả `503 media_unavailable` khi bắt đầu cuộc gọi.
+- Nhiều nút: mỗi nút một `BC_MEDIA_NODE_ID` và một IP hoặc cổng riêng; Api chọn nút ít tải nhất (Phase 12: chuyển cuộc gọi
+  giữa các nút).
+
+TURN (`BlueChat.Turn`) chưa vào Compose: khi triển khai cần TCP/UDP 3478, và TURN-TLS 443 trên IP riêng hoặc máy khác vì 443
+trên IP web thuộc Caddy; không chuyển lưu lượng RTP, SRTP hoặc TURN qua Caddy.

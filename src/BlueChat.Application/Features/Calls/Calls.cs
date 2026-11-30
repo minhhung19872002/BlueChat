@@ -86,7 +86,8 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
     }
 }
 
-public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, MediaNodes nodes, TimeProvider clock)
+public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, MediaNodes nodes, BlueChat.Infrastructure.Push.PushOutbox push,
+    TimeProvider clock)
     : IRequestHandler<StartCall, CallDto>
 {
     public async Task<CallDto> Handle(StartCall request, CancellationToken ct)
@@ -115,6 +116,12 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
         db.Calls.Add(call);
         foreach (var userId in members)
         {
+            if (userId != currentUser.UserId)
+            {
+                // Devices where BlueChat is not open ring through Web Push (T-132); open ones get call.ringing.
+                push.Enqueue(currentUser.TenantId, userId, PushKind.Call, currentUser.UserId, null, null, request.ConversationId);
+            }
+
             db.CallParticipants.Add(new CallParticipant
             {
                 CallId = call.Id, UserId = userId,

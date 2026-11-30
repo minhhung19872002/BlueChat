@@ -202,5 +202,7 @@
   "error.call_not_found": "Cuộc gọi này không còn nữa.",
   "error.call_ended": "Cuộc gọi này đã kết thúc.",
   "error.call_nobody": "Chat này không có ai khác để gọi.",
-  "error.media_unavailable": "Hiện chưa gọi được. Hãy thử lại sau ít phút."
+  "error.media_unavailable": "Hiện chưa gọi được. Hãy thử lại sau ít phút.",
+  "push.call": "{0} đang gọi cho bạn",
+  "push.missedcall": "Cuộc gọi nhỡ từ {0}"
 }

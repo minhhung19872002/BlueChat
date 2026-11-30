@@ -76,6 +76,13 @@ public sealed class CallsTests(StackFixture stack)
         var ringing = await rang.Task.WaitAsync(TimeSpan.FromSeconds(10));
         ringing.Payload.GetProperty("callerName").GetString().Should().Be("Alice");
         ringing.Payload.GetProperty("call").GetProperty("video").GetBoolean().Should().BeTrue();
+        // Devices where BlueChat is not open ring through Web Push (T-132): one call push for Bob, none for Alice.
+        var (pushScope, pushDb) = stack.Db();
+        await using (pushScope)
+        {
+            (await pushDb.PushMessages.IgnoreQueryFilters().CountAsync(m => m.UserId == bob.Id && m.Kind == PushKind.Call && m.ConversationId == chat)).Should().Be(1);
+            (await pushDb.PushMessages.IgnoreQueryFilters().CountAsync(m => m.UserId == alice.Id && m.Kind == PushKind.Call)).Should().Be(0);
+        }
 
         // Bob answers by asking for a ticket: the call is active, and the ticket verifies with the published key.
         var ticket = await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));

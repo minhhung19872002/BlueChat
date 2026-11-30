@@ -40,6 +40,10 @@ http:// {
 	handle @auth {
 		reverse_proxy api:8080
 	}
+	# Media signalling (WebSocket to the media node, docs/00 D33); the media itself goes straight to the node's ports.
+	handle /media/* {
+		reverse_proxy media:8080
+	}
 	# SignalR: WebSocket with long polling as fallback; Caddy proxies the upgrade as is.
 	handle /hubs/* {
 		reverse_proxy gateway:8080
