@@ -25,6 +25,7 @@ builder.Services.AddHostedService<BlueChat.Infrastructure.Files.FileCleanupWorke
 builder.Services.AddHostedService<BlueChat.Infrastructure.Activity.ActivityCleanupWorker>();
 builder.Services.AddHostedService<BlueChat.Infrastructure.Push.PushWorker>();
 builder.Services.AddHostedService<BlueChat.Infrastructure.Activity.MissedDigestWorker>();
+builder.Services.AddHostedService<TenantPurgeWorker>();
 builder.Services.AddBlueIdAuthentication(settings);
 builder.Services.AddBlueIdSignIn(settings);
 builder.Services.AddControllers();

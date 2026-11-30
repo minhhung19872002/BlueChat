@@ -91,6 +91,8 @@ public static class BlueChatSessions
     {
         settings.RequireBlueIdClient();
         services.AddSingleton<SessionRefresher>();
+        services.AddScoped<IBlueIdEventHandler, BlueChatEventHandler>();
+        services.AddScoped<IBlueIdTenantStatusProvider, BlueChatTenantStatus>();
         services.AddAuthentication().AddOpenIdConnect(SignInScheme, o =>
         {
             o.Authority = settings.BlueIdAuthority + "/";
@@ -221,7 +223,9 @@ public sealed record SessionTokens(
     [property: JsonPropertyName("i")] string? IdToken,
     [property: JsonPropertyName("e")] DateTimeOffset ExpiresAt,
     [property: JsonPropertyName("j")] string? Jti,
-    [property: JsonPropertyName("s")] string? BlueIdSession);
+    [property: JsonPropertyName("s")] string? BlueIdSession,
+    [property: JsonPropertyName("t")] string? Tenant = null,
+    [property: JsonPropertyName("u")] string? Subject = null);
 
 /// <summary>Server-side session records in Valkey: tokens encrypted with the shared key ring, indexed by BlueID's sid.</summary>
 public sealed class SessionRecords(IConnectionMultiplexer valkey, IDataProtectionProvider protection)
@@ -238,6 +242,8 @@ public sealed class SessionRecords(IConnectionMultiplexer valkey, IDataProtectio
 
     private static RedisKey Lock(string id) => "bc:session:lock:" + id;
 
+    private static RedisKey ByUser(string tid, string sub) => $"bc:session:user:{tid}:{sub}";
+
     public async Task<string> CreateAsync(SessionTokens tokens)
     {
         var id = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
@@ -253,6 +259,12 @@ public sealed class SessionRecords(IConnectionMultiplexer valkey, IDataProtectio
         {
             await db.SetAddAsync(BySid(sid), id);
             await db.KeyExpireAsync(BySid(sid), Lifetime);
+        }
+
+        if (tokens.Tenant is { } tid && tokens.Subject is { } sub)
+        {
+            await db.SetAddAsync(ByUser(tid, sub), id);
+            await db.KeyExpireAsync(ByUser(tid, sub), Lifetime);
         }
     }
 
@@ -287,6 +299,20 @@ public sealed class SessionRecords(IConnectionMultiplexer valkey, IDataProtectio
         }
 
         await db.KeyDeleteAsync(BySid(sid));
+        return ids.Length;
+    }
+
+    /// <summary>user.disabled, user.deleted, password change, every session revoked: all web sessions of the person end.</summary>
+    public async Task<int> EndUserSessionsAsync(string tid, string sub)
+    {
+        var db = valkey.GetDatabase();
+        var ids = await db.SetMembersAsync(ByUser(tid, sub));
+        foreach (var id in ids)
+        {
+            await db.KeyDeleteAsync(Key(id.ToString()));
+        }
+
+        await db.KeyDeleteAsync(ByUser(tid, sub));
         return ids.Length;
     }
 
@@ -336,7 +362,8 @@ public sealed class SessionCookieEvents(SessionRecords records, AccessTokenValid
         var expires = DateTimeOffset.TryParse(context.Properties.GetTokenValue("expires_at"), System.Globalization.CultureInfo.InvariantCulture,
             System.Globalization.DateTimeStyles.AssumeUniversal, out var at) ? at : clock.GetUtcNow().AddMinutes(5);
         var tokens = new SessionTokens(access!, context.Properties.GetTokenValue("refresh_token"), context.Properties.GetTokenValue("id_token"),
-            expires, AccessTokenValidator.Jti(access!), principal.FindFirstValue(BlueIdClaims.Session));
+            expires, AccessTokenValidator.Jti(access!), principal.FindFirstValue(BlueIdClaims.Session),
+            principal.FindFirstValue(BlueIdClaims.Tenant), principal.FindFirstValue(BlueIdClaims.Subject));
         if (services.GetService<SessionRefresher>() is { } refresher)
         {
             tokens = await refresher.RememberTenantAsync(context.HttpContext, principal, tokens, ct);

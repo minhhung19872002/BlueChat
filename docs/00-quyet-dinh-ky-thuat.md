@@ -960,13 +960,28 @@ phát đúng khuôn 1.18 (`typ at+jwt`, `iss` có `/`, `aud` là tài nguyên, `
   `http://localhost:5173/signin-oidc`, sau đăng xuất `http://localhost:5173/signout-callback-oidc`, back-channel
   `http://localhost:5180/blueid/backchannel-logout`, sự kiện `http://localhost:5180/blueid/events`, khoá `bluechat-1`
   (`scripts/dev-product-key.py bluechat` của BlueID; khoá riêng ở lại với BlueChat, không vào kho).
-- Còn thiếu (bước 3): thu hồi và bản ghi phiên đang ở bộ nhớ của từng tiến trình cho `IBlueIdRevocations` (API và Gateway
-  không chia sẻ); kết nối WebSocket đang mở không bị đóng khi phiên kết thúc.
-
-**Bước 3 — sự kiện và tình trạng tenant (chưa làm).** `user.disabled`/`deleted`/`enabled`/`restored`/`updated`,
-`user.sessions_revoked`, `user.credentials_changed`, `tenant.suspended`/`resumed`/`deleted`, `role.assignment_changed`;
-ngắt WebSocket và rời cuộc họp khi bị thu hồi; vai trò `Chat.Admin`/`Chat.ComplianceReader` của thẻ ánh xạ vào vai trò quản
-trị của BlueChat; `PollEvents` làm đường dự phòng.
+**Bước 3 — sự kiện, thu hồi dùng chung, tình trạng tenant (xong).**
+- Thu hồi (`ValkeyRevocations`) và chống trùng sự kiện (`ValkeyEventStore`: `jti` 7 ngày, `bid_seq` chỉ tiến) nằm ở Valkey,
+  dùng chung cho mọi nút API/Gateway (mặc định của gói là bộ nhớ một tiến trình).
+- `POST /blueid/events` (`MapBlueIdEvents`; bearer `BC_BLUEID_EVENT_TOKEN` nếu đăng ký có). `BC_BLUEID_POLL_EVENTS=true` bật
+  đường kéo (RFC 8936) khi BlueID không đẩy tới được.
+- `BlueChatEventHandler` (idempotent):
+  - `user.disabled` → bản sao người dùng `Locked`; `user.deleted` → `Deleted`; `user.enabled`/`restored` → `Active`.
+  - Ba sự kiện trên, `user.credentials_changed` (`password`) và `user.sessions_revoked` không có `sessionIds`: mọi phiên web
+    của người đó kết thúc, mọi WebSocket của người đó đóng.
+  - `user.sessions_revoked` có `sessionIds`: chỉ những phiên đó (web và WebSocket).
+  - `tenant.suspended`/`resumed` → trạng thái tenant, đóng WebSocket của cả tenant khi tạm ngừng.
+  - `tenant.deleted` → `Deleting` (không bao giờ trở lại), `TenantPurgeWorker` xoá tệp S3 rồi mọi dòng của mọi bảng có
+    `tenant_id`, dòng tenant cuối cùng.
+  - Đăng xuất kênh sau cũng đóng WebSocket của `sid` đó (lệnh `UserControl` mang `Session`).
+  - `user.updated`, `user.license_changed`, `group.*`, `role.assignment_changed`, `tenant.domain_*`: không cần làm gì lúc
+    này (vai trò và tên đi theo thẻ kế tiếp).
+- Vai trò ứng dụng trong thẻ: `Chat.Admin` → `TenantAdmin`, `Chat.ComplianceReader` → `ComplianceOfficer`, cộng thêm vào
+  vai trò gán trong trung tâm quản trị của BlueChat.
+- `GET /blueid/tenants/{tid}/status` (contract 7.7, `MapBlueIdTenantStatus`): `provisioned`, số người đang hoạt động, tổng
+  byte tệp. BlueID gọi nó dưới identifier của tài nguyên (`https://api.chat.<domain>/blueid/…`): tên miền đó phải trỏ vào
+  BlueChat (Caddy) và chuyển `/blueid/*` tới API.
+- **Chủ sản phẩm quyết**: có buộc giấy phép `chat.standard` (`lic`) để dùng BlueChat không. Hiện **không** buộc.
 
 **Ngoài phạm vi "chỉ sửa `BlueId.cs`"** (CLAUDE.md cũ): gói không có phần đăng nhập BFF, không có đăng xuất kênh sau, và web phải
 bỏ `oidc-client-ts`, nên bước 2–3 chạm thêm API, Gateway và web. Đây là hệ quả của mô hình BFF chủ sản phẩm chọn.

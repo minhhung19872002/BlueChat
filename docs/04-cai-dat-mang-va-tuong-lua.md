@@ -40,6 +40,8 @@ cấu hình. Đây không phải lỗi health hay lý do để thêm tài khoả
   `/signin-oidc`, `/signout-callback-oidc`, `/blueid/*` tới API.
 - Web, API và Gateway **cùng một origin** (cookie `__Host-` của phiên chỉ gửi tới đúng host đó).
 - BlueID có chứng chỉ từ CA riêng (BlueID dev): `BC_BLUEID_CA_FILE` trỏ vào gốc CA, chỉ tin cho BlueID.
+- BlueID hỏi tình trạng tenant ở `https://api.chat.<domain>/blueid/tenants/{tid}/status` (identifier của tài nguyên): thêm
+  tên miền đó vào `BC_WEB_HOSTS` của Caddy.
 
 `deploy/docker-compose.test.yml` thêm một issuer **chỉ cho kiểm thử/CI**. Không dùng overlay này, `BC_BLUEID_ALLOW_HTTP=true`
 hay `TestBlueIdRunner` trong môi trường thật.

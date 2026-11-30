@@ -106,11 +106,12 @@ public sealed class IdentityResolver(
         var name = principal.FindFirstValue(BlueIdClaims.Name) ?? principal.FindFirstValue(BlueIdClaims.Email) ?? sub;
         var email = principal.FindFirstValue(BlueIdClaims.Email)?.ToLowerInvariant();
         var guest = BlueIdClaims.IsGuest(principal);
-        var key = $"bc:identity:{tid}:{sub}:{name}:{email}:{guest}";
+        var appRoles = BlueIdClaims.AdminRoles(principal);
+        var key = $"bc:identity:{tid}:{sub}:{name}:{email}:{guest}:{string.Join(',', appRoles)}";
 
         if (!cache.TryGetValue(key, out CachedResolution? resolved) || resolved is null)
         {
-            resolved = await LoadAsync(sub, tid, name, email, guest, ct);
+            resolved = await LoadAsync(sub, tid, name, email, guest, appRoles, ct);
             cache.Set(key, resolved, CacheFor);
         }
 
@@ -124,7 +125,8 @@ public sealed class IdentityResolver(
         return ResolveFailure.None;
     }
 
-    private async Task<CachedResolution> LoadAsync(string sub, string tid, string name, string? email, bool guest, CancellationToken ct)
+    private async Task<CachedResolution> LoadAsync(string sub, string tid, string name, string? email, bool guest,
+        IReadOnlyList<AdminRole> appRoles, CancellationToken ct)
     {
         // Tokens do not carry the tenant's name (contract 5.3); it is the id until the directory names it (docs/00 D32).
         var tenant = await FindOrCreateTenantAsync(tid, tid, ct);
@@ -141,6 +143,8 @@ public sealed class IdentityResolver(
         }
 
         var roles = await db.RoleAssignments.Where(r => r.UserId == user.Id).Select(r => r.Role).ToListAsync(ct);
+        // BlueID's application roles of BlueChat (contract 5.3) add to the roles assigned in BlueChat's admin centre.
+        roles.AddRange(appRoles.Except(roles));
         if (roles.Count == 0 && email is not null && settings.BootstrapAdmins.Contains(email)
             && !await db.RoleAssignments.AnyAsync(r => r.Role == AdminRole.TenantAdmin, ct))
         {

@@ -41,7 +41,7 @@ public sealed class EventsHub(IdentityResolver resolver, ICurrentUser user, Conn
         }
 
         Context.Items[UserKey] = (user.TenantId, user.UserId);
-        registry.Add(new LocalConnection(Context.ConnectionId, user.TenantId, user.UserId, Context));
+        registry.Add(new LocalConnection(Context.ConnectionId, user.TenantId, user.UserId, Context, user.SessionId));
         await base.OnConnectedAsync();
     }
 

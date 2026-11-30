@@ -166,6 +166,40 @@ public sealed class TestBlueId : IAsyncDisposable
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
+    private long _eventSeq;
+
+    /// <summary>The short JWT BlueID asks the tenant status question with (contract 7.7).</summary>
+    public string StatusQuestion(string tenant, bool signWithForeignKey = false)
+    {
+        var now = DateTime.UtcNow;
+        var signing = signWithForeignKey ? new RsaSecurityKey(RSA.Create(2048)) { KeyId = _key.KeyId } : _key;
+        var token = new JwtSecurityToken(Issuer, Audience, [new Claim("tid", tenant), new Claim("jti", Guid.NewGuid().ToString("N"))],
+            now.AddSeconds(-5), now.AddMinutes(1), new SigningCredentials(signing, SecurityAlgorithms.RsaSha256));
+        token.Payload["iat"] = EpochTime.GetIntDate(now.AddSeconds(-5));
+        token.Header["typ"] = "blueid-status+jwt";
+        return new JwtSecurityTokenHandler().WriteToken(token);
+    }
+
+    /// <summary>A security event token (RFC 8417, contract 7.1) as BlueID pushes it to <c>/blueid/events</c>.</summary>
+    public string SecurityEvent(string type, string tenant, string subjectType, string subjectId, string payloadJson, DateTimeOffset? toe = null)
+    {
+        var now = DateTime.UtcNow;
+        var claims = new List<Claim>
+        {
+            new("jti", Guid.NewGuid().ToString("N")),
+            new("iat", EpochTime.GetIntDate(now).ToString(System.Globalization.CultureInfo.InvariantCulture), ClaimValueTypes.Integer64),
+            new("toe", (toe ?? DateTimeOffset.UtcNow).ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture), ClaimValueTypes.Integer64),
+            new("tid", tenant),
+            new("bid_seq", Interlocked.Increment(ref _eventSeq).ToString(System.Globalization.CultureInfo.InvariantCulture), ClaimValueTypes.Integer64),
+            new("bid_subject_type", subjectType),
+            new("sub_id", $"{{\"format\":\"opaque\",\"id\":\"{subjectId}\"}}", System.IdentityModel.Tokens.Jwt.JsonClaimValueTypes.Json),
+            new("events", $"{{\"urn:blueid:event:{type}:v1\":{payloadJson}}}", System.IdentityModel.Tokens.Jwt.JsonClaimValueTypes.Json),
+        };
+        var token = new JwtSecurityToken(Issuer, Audience, claims, null, null, new SigningCredentials(_key, SecurityAlgorithms.RsaSha256));
+        token.Header["typ"] = "secevent+jwt";
+        return new JwtSecurityTokenHandler().WriteToken(token);
+    }
+
     // The access token shape of contract 1.18 (5.3): acct, idtyp, scp, jti, iat, client_id, ver.
     private static List<Claim> AccessClaims(TestUser user, string scopes, DateTime now)
     {
@@ -188,6 +222,8 @@ public sealed class TestBlueId : IAsyncDisposable
             claims.Add(new Claim("email", user.Email));
         }
 
+        // Contract 5.3 (1.18): roles is always a JSON array.
+        claims.AddRange(user.Roles.Select(role => new Claim("roles", role)));
         return claims;
     }
 
@@ -401,6 +437,9 @@ public sealed record TestUser(string Subject, string Tenant, string Name, string
     public string TokenType { get; init; } = "user";
 
     public string Scopes { get; init; } = "chat.read chat.write";
+
+    /// <summary>BlueChat's application roles at BlueID (Chat.Admin, Chat.ComplianceReader).</summary>
+    public IReadOnlyList<string> Roles { get; init; } = [];
 
     public static TestUser New(string tenant, string name, string? email = null) =>
         new(Guid.NewGuid().ToString("N"), tenant, name, email);

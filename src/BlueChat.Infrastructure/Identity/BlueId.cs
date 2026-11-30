@@ -43,6 +43,18 @@ public static class BlueIdClaims
     public static bool IsUserToken(ClaimsPrincipal principal) =>
         string.Equals(principal.FindFirstValue(TokenSubjectType), "user", StringComparison.Ordinal);
 
+    /// <summary>BlueChat's application roles at BlueID (contract 3.1): Chat.Admin and Chat.ComplianceReader.</summary>
+    public const string Roles = "roles";
+
+    public static IReadOnlyList<BlueChat.Domain.AdminRole> AdminRoles(ClaimsPrincipal principal) =>
+        principal.FindAll(Roles).Select(c => c.Value switch
+            {
+                "Chat.Admin" => (BlueChat.Domain.AdminRole?)BlueChat.Domain.AdminRole.TenantAdmin,
+                "Chat.ComplianceReader" => BlueChat.Domain.AdminRole.ComplianceOfficer,
+                _ => null,
+            })
+            .OfType<BlueChat.Domain.AdminRole>().Distinct().Order().ToList();
+
     public static bool HasScope(ClaimsPrincipal principal, string scope) =>
         principal.FindAll(Scopes).SelectMany(c => c.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries)).Contains(scope, StringComparer.Ordinal);
 
@@ -65,6 +77,9 @@ public static class BlueIdAuthentication
             throw new InvalidOperationException("BC_BLUEID_AUTHORITY must be an https:// URL (BC_BLUEID_ALLOW_HTTP=true only in tests).");
         }
 
+        // Shared by every node (the package's defaults live in one process's memory); registered before AddBlueId.
+        services.AddSingleton<IBlueIdRevocations, ValkeyRevocations>();
+        services.AddSingleton<IBlueIdEventStore, ValkeyEventStore>();
         services.AddBlueId(o =>
         {
             o.Issuer = settings.BlueIdAuthority + "/";
@@ -73,6 +88,7 @@ public static class BlueIdAuthentication
             o.PrivateKeyPem = settings.BlueIdPrivateKeyPem;
             o.KeyId = settings.BlueIdKeyId;
             o.EventBearerToken = settings.BlueIdEventToken;
+            o.PollEvents = settings.BlueIdPollEvents;
             o.BackchannelHandler = TrustedHandler(settings.BlueIdCaFile);
         });
         BlueChatSessions.AddSessionCore(services);

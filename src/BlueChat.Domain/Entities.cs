@@ -25,6 +25,9 @@ public enum TenantStatus
 {
     Active,
     Suspended,
+
+    /// <summary>BlueID deleted the tenant (contract 7.2, tenant.deleted): no access, its data is being purged.</summary>
+    Deleting,
 }
 
 /// <summary>tenant.tenants. For this table tenant_id equals id.</summary>

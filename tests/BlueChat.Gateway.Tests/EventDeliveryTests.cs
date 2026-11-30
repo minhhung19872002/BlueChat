@@ -128,6 +128,29 @@ public sealed class EventDeliveryTests(GatewayFixture f)
     }
 
     [Fact]
+    public async Task A_session_kick_closes_only_that_BlueID_session_wherever_it_is()
+    {
+        var tenant = "ts-" + Guid.NewGuid().ToString("N")[..8];
+        var phone = TestUser.New(tenant, "An");
+        var laptop = phone with { Session = Guid.NewGuid().ToString("N") };
+        await using var p1 = await GatewayFixture.ConnectAsync(f.Url1, f.BlueId.Token(phone));
+        await using var p2 = await GatewayFixture.ConnectAsync(f.Url2, f.BlueId.Token(phone));
+        await using var l1 = await GatewayFixture.ConnectAsync(f.Url1, f.BlueId.Token(laptop));
+
+        // Back-channel logout names only the sid (docs/00 D32).
+        await ValkeyRelay.PublishKickAsync(f.Valkey, new UserControl(Guid.Empty, Guid.Empty, "signed_out", phone.Session));
+
+        await p1.Closed.WaitAsync(Wait);
+        await p2.Closed.WaitAsync(Wait);
+        (await l1.Connection.InvokeAsync<DateTimeOffset>(nameof(EventsHub.Ping))).Should().BeCloseTo(DateTimeOffset.UtcNow, TimeSpan.FromMinutes(1));
+
+        // Without a session, an empty tenant never means everyone.
+        await ValkeyRelay.PublishKickAsync(f.Valkey, new UserControl(Guid.Empty, Guid.Empty, "nonsense"));
+        await Task.Delay(300);
+        l1.Connection.State.Should().Be(HubConnectionState.Connected);
+    }
+
+    [Fact]
     public async Task Connection_cap_per_user_holds_across_nodes_and_frees_a_slot_on_disconnect()
     {
         var a = TestUser.New("tc-" + Guid.NewGuid().ToString("N")[..8], "An");

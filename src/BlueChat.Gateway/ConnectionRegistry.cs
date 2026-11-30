@@ -2,8 +2,8 @@ using Microsoft.AspNetCore.SignalR;
 
 namespace BlueChat.Gateway;
 
-/// <summary>One open hub connection on this node.</summary>
-public sealed record LocalConnection(string ConnectionId, Guid TenantId, Guid UserId, HubCallerContext Context);
+/// <summary>One open hub connection on this node; <see cref="Session"/> is BlueID's sid of the token or web session.</summary>
+public sealed record LocalConnection(string ConnectionId, Guid TenantId, Guid UserId, HubCallerContext Context, string? Session = null);
 
 /// <summary>
 /// Connections open on THIS Gateway node, by user. Events and kicks arriving from Valkey are applied to the local

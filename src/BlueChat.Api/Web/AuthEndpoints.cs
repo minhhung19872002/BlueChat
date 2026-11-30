@@ -1,5 +1,6 @@
 using BlueChat.Infrastructure.Configuration;
 using BlueChat.Infrastructure.Identity;
+using BlueID.AspNetCore;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Protocols;
@@ -46,8 +47,12 @@ public static class AuthEndpoints
             return Results.Json(new { signedIn = http.User.Identity?.IsAuthenticated == true });
         }).AllowAnonymous();
 
+        // Security events pushed by BlueID (RFC 8935, contract 7) and the tenant status question (7.7).
+        app.MapBlueIdEvents("/blueid/events");
+        app.MapBlueIdTenantStatus("/blueid/tenants/{tid}/status").AllowAnonymous();
+
         app.MapPost("/blueid/backchannel-logout", async (HttpContext http, ConfigurationManager<OpenIdConnectConfiguration> config,
-            SessionRecords records, ILogger<SessionRecords> log) =>
+            SessionRecords records, StackExchange.Redis.IConnectionMultiplexer valkey, ILogger<SessionRecords> log) =>
         {
             http.Response.Headers.CacheControl = "no-store";
             if (!http.Request.HasFormContentType)
@@ -76,6 +81,8 @@ public static class AuthEndpoints
             }
 
             var ended = await records.EndBlueIdSessionAsync(sid);
+            await BlueChat.Infrastructure.Realtime.ConnectionKicks.PublishAsync(valkey,
+                new BlueChat.Infrastructure.Realtime.UserControl(Guid.Empty, Guid.Empty, "signed_out", sid));
             log.LogInformation("Back-channel logout ended {Count} web session(s)", ended);
             return Results.Ok();
         }).AllowAnonymous().DisableAntiforgery();

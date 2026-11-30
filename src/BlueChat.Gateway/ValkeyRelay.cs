@@ -5,9 +5,6 @@ using StackExchange.Redis;
 
 namespace BlueChat.Gateway;
 
-/// <summary>Message on <see cref="ValkeyRelay.ControlChannel"/>: close every connection of a user (locked account, …).</summary>
-public sealed record UserControl(Guid TenantId, Guid UserId, string Reason);
-
 /// <summary>
 /// Valkey → local connections. Each Gateway node subscribes to all user-event shards and to the control channel, and
 /// acts only on its own connections (<see cref="ConnectionRegistry"/>). Events of one user share one shard channel and
@@ -17,9 +14,9 @@ public sealed class ValkeyRelay(
     IConnectionMultiplexer valkey, ConnectionRegistry registry, IHubContext<EventsHub> hub, UserConnectionLimiter limiter,
     TimeProvider clock, ILogger<ValkeyRelay> log) : BackgroundService
 {
-    public const string ControlChannelName = "bc:control:user";
+    public const string ControlChannelName = ConnectionKicks.ChannelName;
 
-    public static RedisChannel ControlChannel => RedisChannel.Literal(ControlChannelName);
+    public static RedisChannel ControlChannel => ConnectionKicks.Channel;
 
     private const int MaxEventBytes = 256 * 1024;
 
@@ -117,7 +114,15 @@ public sealed class ValkeyRelay(
             return Task.CompletedTask;
         }
 
-        foreach (var conn in registry.Of(c.TenantId, c.UserId))
+        if (c.TenantId == Guid.Empty && c.Session is null)
+        {
+            return Task.CompletedTask; // never "everyone everywhere"
+        }
+
+        var targets = c.TenantId == Guid.Empty ? registry.All()
+            : c.UserId == Guid.Empty ? registry.All().Where(conn => conn.TenantId == c.TenantId)
+            : registry.Of(c.TenantId, c.UserId);
+        foreach (var conn in targets.Where(conn => c.Session is null || conn.Session == c.Session))
         {
             log.LogInformation("Closing {ConnectionId} of user {UserId}: {Reason}", conn.ConnectionId, c.UserId, c.Reason);
             conn.Context.Abort();
@@ -126,9 +131,8 @@ public sealed class ValkeyRelay(
         return Task.CompletedTask;
     }
 
-    /// <summary>Publishes a kick to every Gateway node (used by the API/Worker when BlueID reports a locked account).</summary>
-    public static Task PublishKickAsync(IConnectionMultiplexer valkey, UserControl c) =>
-        valkey.GetSubscriber().PublishAsync(ControlChannel, JsonSerializer.SerializeToUtf8Bytes(c, ValkeyUserEventPublisher.Json));
+    /// <summary>Publishes a kick to every Gateway node (the API does this when BlueID ends access).</summary>
+    public static Task PublishKickAsync(IConnectionMultiplexer valkey, UserControl c) => ConnectionKicks.PublishAsync(valkey, c);
 }
 
 /// <summary>Readiness includes the Valkey subscriptions: a node that cannot receive events must not take traffic.</summary>
