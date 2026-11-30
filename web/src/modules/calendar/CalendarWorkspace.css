@@ -43,3 +43,6 @@
 .bc-meet p { margin: 0; }
 .bc-meet label { display: grid; gap: 0.25rem; }
 .bc-meet input { padding: 0.45rem 0.6rem; border: 1px solid var(--bc-border, #c9d2dd); border-radius: 0.4rem; font: inherit; color: inherit; background: none; }
+.bc-meeting-options { border: 0; padding: 0; margin: 0; display: grid; gap: 0.6rem; }
+.bc-meeting-options ul { list-style: none; margin: 0; padding: 0 0 0 0.5rem; display: grid; gap: 0.25rem; }
+.bc-meeting-switch { display: flex !important; align-items: center; gap: 0.5rem; }

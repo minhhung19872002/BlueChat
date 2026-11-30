@@ -517,3 +517,111 @@ public sealed class JoinMeetingByCodeHandler(BlueChatDbContext db, ICurrentUser 
         return await access.DtoAsync(meeting, ct);
     }
 }
+
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<LobbyBypass>))]
+public enum LobbyBypass
+{
+    Organizers,
+    Invited,
+    Organization,
+    Everyone,
+}
+
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<Presenters>))]
+public enum Presenters
+{
+    Organizers,
+    Specific,
+    Organization,
+    Everyone,
+}
+
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<MeetingChat>))]
+public enum MeetingChat
+{
+    On,
+    Off,
+    InMeetingOnly,
+}
+
+/// <summary>
+/// Meeting options (spec §9.2, T-148), as Teams offers them (support.microsoft.com "Using the lobby in Microsoft Teams
+/// meetings", learn.microsoft.com "Configure Teams meetings with … protection", read 2026-11-30): who goes straight in, who
+/// presents, attendees' mic and camera, the chat, reactions, recording, locking, hiding names, forwarding the invitation.
+/// Kept as JSON on the meeting; defaults follow Teams' (people in the organisation bypass the lobby, everyone presents).
+/// </summary>
+public sealed record MeetingOptionsDto
+{
+    public LobbyBypass LobbyBypass { get; init; } = LobbyBypass.Organization;
+
+    public Presenters Presenters { get; init; } = Presenters.Everyone;
+
+    /// <summary>With <see cref="Presenters.Specific"/>: the people of the organisation who may present.</summary>
+    public IReadOnlyList<Guid> PresenterIds { get; init; } = [];
+
+    public bool AttendeeMic { get; init; } = true;
+
+    public bool AttendeeCamera { get; init; } = true;
+
+    public MeetingChat Chat { get; init; } = MeetingChat.On;
+
+    public bool Reactions { get; init; } = true;
+
+    public bool RecordAutomatically { get; init; }
+
+    public bool Locked { get; init; }
+
+    public bool HideAttendeeNames { get; init; }
+
+    public bool AllowForwarding { get; init; } = true;
+
+    public static readonly System.Text.Json.JsonSerializerOptions Json = new(System.Text.Json.JsonSerializerDefaults.Web)
+    {
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+    };
+
+    public static MeetingOptionsDto Read(string json) =>
+        string.IsNullOrWhiteSpace(json) || json == "{}" ? new() : System.Text.Json.JsonSerializer.Deserialize<MeetingOptionsDto>(json, Json) ?? new();
+}
+
+public sealed record GetMeetingOptions(Guid MeetingId) : IRequest<MeetingOptionsDto>;
+
+public sealed record UpdateMeetingOptions(Guid MeetingId, MeetingOptionsDto Options) : IRequest<MeetingOptionsDto>;
+
+public sealed class UpdateMeetingOptionsValidator : AbstractValidator<UpdateMeetingOptions>
+{
+    public UpdateMeetingOptionsValidator()
+    {
+        RuleFor(x => x.Options).NotNull();
+        RuleFor(x => x.Options.LobbyBypass).IsInEnum().WithErrorCode("meeting_options_invalid");
+        RuleFor(x => x.Options.Presenters).IsInEnum().WithErrorCode("meeting_options_invalid");
+        RuleFor(x => x.Options.Chat).IsInEnum().WithErrorCode("meeting_options_invalid");
+        RuleFor(x => x.Options.PresenterIds).NotNull().Must(ids => ids is not null && ids.Count <= 100 && ids.Distinct().Count() == ids.Count)
+            .WithErrorCode("meeting_options_invalid");
+    }
+}
+
+public sealed class GetMeetingOptionsHandler(MeetingAccess access) : IRequestHandler<GetMeetingOptions, MeetingOptionsDto>
+{
+    public async Task<MeetingOptionsDto> Handle(GetMeetingOptions request, CancellationToken ct) =>
+        MeetingOptionsDto.Read((await access.RequireAsync(request.MeetingId, ct)).Options);
+}
+
+public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, MeetingAccess access) : IRequestHandler<UpdateMeetingOptions, MeetingOptionsDto>
+{
+    public async Task<MeetingOptionsDto> Handle(UpdateMeetingOptions request, CancellationToken ct)
+    {
+        var meeting = await access.RequireOrganizerAsync(request.MeetingId, ct);
+        var ids = request.Options.PresenterIds;
+        if (await db.Users.CountAsync(u => ids.Contains(u.Id) && u.Status == UserStatus.Active, ct) != ids.Count)
+        {
+            throw AppException.NotFound("user_not_found");
+        }
+
+        // Specific presenters only make sense with that choice; otherwise the list is dropped.
+        var options = request.Options.Presenters == Presenters.Specific ? request.Options : request.Options with { PresenterIds = [] };
+        meeting.Options = System.Text.Json.JsonSerializer.Serialize(options, MeetingOptionsDto.Json);
+        await db.SaveChangesAsync(ct);
+        return options;
+    }
+}

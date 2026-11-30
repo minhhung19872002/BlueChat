@@ -70,6 +70,7 @@
   "error.meeting_response_invalid": "Answer accept, tentative or decline.",
   "error.meeting_not_invited": "You are not invited to this meeting.",
   "error.meeting_passcode_wrong": "The passcode is not right.",
+  "error.meeting_options_invalid": "These meeting options are not valid.",
   "error.role_last_admin": "The organisation must keep at least one administrator.",
   "audit.chain_valid": "The audit log is intact ({count} entries checked).",
   "audit.chain_broken": "The audit log was altered at entry {id}.",

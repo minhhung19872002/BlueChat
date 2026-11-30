@@ -1,0 +1,73 @@
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { meetingsApi, type Meeting, type MeetingOptions } from "../../api/meetings";
+
+const BYPASS = ["Organizers", "Invited", "Organization", "Everyone"] as const;
+const PRESENTERS = ["Organizers", "Specific", "Organization", "Everyone"] as const;
+const CHAT = ["On", "InMeetingOnly", "Off"] as const;
+const SWITCHES = ["attendeeMic", "attendeeCamera", "reactions", "recordAutomatically", "locked", "hideAttendeeNames", "allowForwarding"] as const;
+
+/**
+ * Meeting options (T-148): the organiser chooses who goes straight in, who presents (specific people among the invitees),
+ * attendee mic and camera, the chat, reactions, recording, locking, hidden names and forwarding. Others read them only.
+ */
+export function MeetingOptionsDialog({ meeting, canEdit, onClose }: { meeting: Meeting; canEdit: boolean; onClose: () => void }) {
+  const { t } = useTranslation();
+  const loaded = useQuery({ queryKey: ["meeting-options", meeting.id], queryFn: () => meetingsApi.options(meeting.id) });
+  const [options, setOptions] = useState<MeetingOptions | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { if (loaded.data) setOptions(loaded.data); }, [loaded.data]);
+  const set = (change: Partial<MeetingOptions>) => setOptions((o) => (o ? { ...o, ...change } : o));
+  const members = meeting.invitees.filter((i) => i.userId);
+
+  const save = async () => {
+    if (!options) return;
+    setError(null);
+    try {
+      await meetingsApi.setOptions(meeting.id, options);
+      onClose();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : t("meeting.failed"));
+    }
+  };
+
+  return (
+    <div className="bc-meeting-dialog" role="dialog" aria-label={t("meetingOptions.title")}>
+      <h2>{t("meetingOptions.title")}</h2>
+      <p>{meeting.title}</p>
+      {options && <fieldset disabled={!canEdit} className="bc-meeting-options">
+        <label>{t("meetingOptions.lobbyBypass")}
+          <select value={options.lobbyBypass} onChange={(e) => set({ lobbyBypass: e.target.value as MeetingOptions["lobbyBypass"] })}>
+            {BYPASS.map((v) => <option key={v} value={v}>{t(`meetingOptions.bypass_${v}`)}</option>)}
+          </select>
+        </label>
+        <label>{t("meetingOptions.presenters")}
+          <select value={options.presenters} onChange={(e) => set({ presenters: e.target.value as MeetingOptions["presenters"] })}>
+            {PRESENTERS.map((v) => <option key={v} value={v}>{t(`meetingOptions.presenters_${v}`)}</option>)}
+          </select>
+        </label>
+        {options.presenters === "Specific" && <ul aria-label={t("meetingOptions.presenters")}>
+          {members.map((i) => (
+            <li key={i.userId}><label><input type="checkbox" checked={options.presenterIds.includes(i.userId!)}
+              onChange={(e) => set({ presenterIds: e.target.checked ? [...options.presenterIds, i.userId!] : options.presenterIds.filter((x) => x !== i.userId) })} />
+              {i.displayName ?? i.userId}</label></li>
+          ))}
+        </ul>}
+        <label>{t("meetingOptions.chat")}
+          <select value={options.chat} onChange={(e) => set({ chat: e.target.value as MeetingOptions["chat"] })}>
+            {CHAT.map((v) => <option key={v} value={v}>{t(`meetingOptions.chat_${v}`)}</option>)}
+          </select>
+        </label>
+        {SWITCHES.map((key) => (
+          <label key={key} className="bc-meeting-switch"><input type="checkbox" checked={options[key]} onChange={(e) => set({ [key]: e.target.checked })} />{t(`meetingOptions.${key}`)}</label>
+        ))}
+      </fieldset>}
+      {error && <p role="alert">{error}</p>}
+      <div className="bc-meeting-actions">
+        <button type="button" onClick={onClose}>{canEdit ? t("meeting.cancelEdit") : t("meeting.done")}</button>
+        {canEdit && <button type="button" className="bc-primary" disabled={!options} onClick={() => void save()}>{t("meetingOptions.save")}</button>}
+      </div>
+    </div>
+  );
+}

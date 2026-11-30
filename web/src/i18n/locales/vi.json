@@ -929,5 +929,30 @@
     "joinFailed": "Không tham gia được cuộc họp.",
     "unknownCode": "Không có cuộc họp nào mang mã này.",
     "organizedBy": "Người tổ chức: {name}"
+  },
+  "meetingOptions": {
+    "title": "Tuỳ chọn cuộc họp",
+    "save": "Lưu",
+    "lobbyBypass": "Ai được vào thẳng, không qua phòng chờ?",
+    "presenters": "Ai được trình bày?",
+    "chat": "Trò chuyện trong cuộc họp",
+    "bypass_Organizers": "Chỉ người tổ chức",
+    "bypass_Invited": "Người được mời",
+    "bypass_Organization": "Người trong tổ chức của tôi",
+    "bypass_Everyone": "Mọi người",
+    "presenters_Organizers": "Chỉ người tổ chức",
+    "presenters_Specific": "Những người cụ thể",
+    "presenters_Organization": "Người trong tổ chức của tôi",
+    "presenters_Everyone": "Mọi người",
+    "chat_On": "Bật",
+    "chat_InMeetingOnly": "Chỉ trong lúc họp",
+    "chat_Off": "Tắt",
+    "attendeeMic": "Cho người dự bật mic",
+    "attendeeCamera": "Cho người dự bật camera",
+    "reactions": "Cho phép bày tỏ cảm xúc",
+    "recordAutomatically": "Tự động ghi lại",
+    "locked": "Khoá cuộc họp (không ai vào thêm)",
+    "hideAttendeeNames": "Ẩn tên người dự",
+    "allowForwarding": "Cho phép chuyển tiếp lời mời"
   }
 }

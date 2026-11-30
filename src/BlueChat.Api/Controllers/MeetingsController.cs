@@ -47,6 +47,15 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
         ApiResponse.Ok(await mediator.Send(new UpdateMeeting(meetingId, body.Title ?? "", body.DescriptionHtml, body.StartAt, body.EndAt,
             body.TimeZone ?? "", body.Recurrence, body.Invitees ?? []), ct));
 
+    /// <summary>Meeting options (T-148): anyone who sees the meeting reads them; the organiser changes them.</summary>
+    [HttpGet("{meetingId:guid}/options")]
+    public async Task<ApiResponse<MeetingOptionsDto>> Options(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetMeetingOptions(meetingId), ct));
+
+    [HttpPut("{meetingId:guid}/options")]
+    public async Task<ApiResponse<MeetingOptionsDto>> SetOptions(Guid meetingId, MeetingOptionsDto body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new UpdateMeetingOptions(meetingId, body), ct));
+
     [HttpPost("{meetingId:guid}/cancel")]
     public async Task<ApiResponse<MeetingDto>> Cancel(Guid meetingId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new CancelMeeting(meetingId), ct));

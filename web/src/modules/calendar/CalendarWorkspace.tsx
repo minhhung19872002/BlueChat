@@ -8,6 +8,7 @@ import { MeetingResponse, meetingsApi, type Meeting } from "../../api/meetings";
 import { localeWeekStart } from "../../format";
 import { useSession } from "../../store/session";
 import { addDays, civilDayOf, civilToday, sameDay, startOfWeek, zonedInstant } from "./calendarDates";
+import { MeetingOptionsDialog } from "./MeetingOptionsDialog";
 import { NewMeetingDialog } from "./NewMeetingDialog";
 import "./CalendarWorkspace.css";
 
@@ -26,6 +27,7 @@ export function CalendarWorkspace() {
   const today = civilToday(new Date(), timeZone);
   const [selection, setSelection] = useState(() => civilToday(new Date(), timeZone));
   const [creating, setCreating] = useState(false);
+  const [optionsOf, setOptionsOf] = useState<Meeting | null>(null);
   const firstDay = configuredWeekStart ?? localeWeekStart(i18n.language);
   const week = startOfWeek(selection, firstDay);
   const format = (date: Date, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(i18n.language, { ...options, timeZone: "UTC" }).format(date);
@@ -90,6 +92,7 @@ export function CalendarWorkspace() {
                   )}
                   <button type="button" className="bc-primary" disabled={calls.inCall} onClick={() => void calls.start(m.conversationId, true)}>{t("meeting.join")}</button>
                   <button type="button" onClick={() => navigate(`/chat?c=${m.conversationId}`)}>{t("meeting.openChat")}</button>
+                  <button type="button" onClick={() => setOptionsOf(m)}>{t("meetingOptions.title")}</button>
                   {m.organizerId === me && <button type="button" onClick={() => cancel(m)}>{t("meeting.cancel")}</button>}
                 </div>}
               </li>
@@ -97,6 +100,7 @@ export function CalendarWorkspace() {
           </ul>
         </section>
       </div>
+      {optionsOf && <MeetingOptionsDialog meeting={optionsOf} canEdit={optionsOf.organizerId === me} onClose={() => setOptionsOf(null)} />}
       {creating && <NewMeetingDialog day={selection} timeZone={timeZone} onClose={() => setCreating(false)} onCreated={refresh} />}
     </div>
   );

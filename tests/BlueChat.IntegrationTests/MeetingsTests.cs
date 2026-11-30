@@ -207,6 +207,37 @@ public sealed class MeetingsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Options_start_at_the_defaults_only_the_organiser_changes_them_and_bad_values_are_refused()
+    {
+        var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var created = await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings",
+            Body("Board", DateTimeOffset.UtcNow.AddDays(1), [new { userId = an.Id, required = true }])));
+        var id = created.GetProperty("meeting").GetProperty("id").GetGuid();
+
+        var defaults = await StackFixture.DataAsync(await an.Client.GetAsync($"/api/v1/meetings/{id}/options"));
+        defaults.GetProperty("lobbyBypass").GetString().Should().Be("Organization");
+        defaults.GetProperty("presenters").GetString().Should().Be("Everyone");
+        defaults.GetProperty("attendeeMic").GetBoolean().Should().BeTrue();
+
+        var wanted = new { lobbyBypass = "Invited", presenters = "Specific", presenterIds = new[] { an.Id }, attendeeMic = false, attendeeCamera = true,
+            chat = "InMeetingOnly", reactions = false, recordAutomatically = true, locked = false, hideAttendeeNames = true, allowForwarding = false };
+        (await an.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", wanted)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var saved = await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", wanted));
+        saved.GetProperty("chat").GetString().Should().Be("InMeetingOnly");
+        var read = await StackFixture.DataAsync(await an.Client.GetAsync($"/api/v1/meetings/{id}/options"));
+        read.GetProperty("lobbyBypass").GetString().Should().Be("Invited");
+        read.GetProperty("presenterIds").EnumerateArray().Select(x => x.GetGuid()).Should().Equal(an.Id);
+        read.GetProperty("attendeeMic").GetBoolean().Should().BeFalse();
+        read.GetProperty("allowForwarding").GetBoolean().Should().BeFalse();
+
+        (await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new { lobbyBypass = "Nobody" })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new { presenters = "Specific", presenterIds = new[] { Guid.NewGuid() } }))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task Joining_by_code_needs_the_passcode_only_from_people_not_invited_and_never_crosses_organisations()
     {
         var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];

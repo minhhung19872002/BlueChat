@@ -7,9 +7,12 @@ import "../../i18n";
 const list = vi.fn();
 const respond = vi.fn((_id: string, _r: number) => Promise.resolve({}));
 const create = vi.fn();
+const options = vi.fn();
+const setOptions = vi.fn((_id: string, o: unknown) => Promise.resolve(o));
 vi.mock("../../api/meetings", async (original) => ({
   ...(await original<typeof import("../../api/meetings")>()),
-  meetingsApi: { list: (from: Date, to: Date) => list(from, to), respond: (id: string, r: number) => respond(id, r), create: (i: unknown) => create(i), cancel: vi.fn() },
+  meetingsApi: { list: (from: Date, to: Date) => list(from, to), respond: (id: string, r: number) => respond(id, r), create: (i: unknown) => create(i), cancel: vi.fn(),
+    options: () => options(), setOptions: (id: string, o: unknown) => setOptions(id, o) },
 }));
 vi.mock("../../api/client", () => ({ api: { people: () => Promise.resolve([]) } }));
 const start = vi.fn(() => Promise.resolve());
@@ -49,6 +52,23 @@ describe("calendar", () => {
     expect(screen.getAllByRole("button", { name: "Cancel meeting" })).toHaveLength(1);
     fireEvent.click(screen.getAllByRole("button", { name: "Join" })[0]!);
     expect(start).toHaveBeenCalledWith("chat-m1", true);
+    vi.useRealTimers();
+  });
+
+  it("lets the organiser choose specific presenters among the invitees and save the options", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
+    list.mockResolvedValue([meeting({ organizerId: "me", startAt: "2026-12-02T07:00:00Z", endAt: "2026-12-02T08:00:00Z",
+      invitees: [{ userId: "u-an", email: null, displayName: "An", required: true, response: 1 }] })]);
+    options.mockResolvedValue({ lobbyBypass: "Organization", presenters: "Everyone", presenterIds: [], attendeeMic: true, attendeeCamera: true, chat: "On",
+      reactions: true, recordAutomatically: false, locked: false, hideAttendeeNames: false, allowForwarding: true });
+    renderCalendar();
+    fireEvent.click(await screen.findByRole("button", { name: "Meeting options" }));
+    fireEvent.change(await screen.findByLabelText("Who can present?"), { target: { value: "Specific" } });
+    fireEvent.click(screen.getByLabelText("An"));
+    fireEvent.click(screen.getByLabelText("Allow mic for attendees"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(setOptions).toHaveBeenCalled());
+    expect(setOptions.mock.calls[0]![1]).toMatchObject({ presenters: "Specific", presenterIds: ["u-an"], attendeeMic: false });
     vi.useRealTimers();
   });
 

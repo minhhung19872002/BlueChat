@@ -929,5 +929,30 @@
     "joinFailed": "Could not join the meeting.",
     "unknownCode": "No meeting has this code.",
     "organizedBy": "Organised by {name}"
+  },
+  "meetingOptions": {
+    "title": "Meeting options",
+    "save": "Save",
+    "lobbyBypass": "Who can bypass the lobby?",
+    "presenters": "Who can present?",
+    "chat": "Meeting chat",
+    "bypass_Organizers": "Only organisers",
+    "bypass_Invited": "People who were invited",
+    "bypass_Organization": "People in my organisation",
+    "bypass_Everyone": "Everyone",
+    "presenters_Organizers": "Only organisers",
+    "presenters_Specific": "Specific people",
+    "presenters_Organization": "People in my organisation",
+    "presenters_Everyone": "Everyone",
+    "chat_On": "On",
+    "chat_InMeetingOnly": "Only during the meeting",
+    "chat_Off": "Off",
+    "attendeeMic": "Allow mic for attendees",
+    "attendeeCamera": "Allow camera for attendees",
+    "reactions": "Allow reactions",
+    "recordAutomatically": "Record automatically",
+    "locked": "Lock the meeting (no one else can join)",
+    "hideAttendeeNames": "Hide attendee names",
+    "allowForwarding": "Allow forwarding the invitation"
   }
 }
