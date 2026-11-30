@@ -26,3 +26,6 @@ tests/**/out/
 .teams-parity-state/
 web/playwright-report/
 web/test-results/
+
+# Local dev state (BlueID dev CA, scripts/dev-blueid.sh)
+/.dev/

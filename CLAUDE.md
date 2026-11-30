@@ -33,6 +33,12 @@ Remote: https://github.com/minhhung19872002/BlueChat (branch `main`). Commit per
   SFU (chat polls, Adaptive Cards subset, website tab) go ahead too (owner's approval 2026-11-30).
 - BlueID exists (2026-11-30): SFU and ticket-based signalling (Phase 6) may now use the web session.
 
+## Sign in through BlueID dev (host processes)
+- `scripts/dev-blueid.sh api|gateway|media|web` (one terminal each) on top of `scripts/dev-up.sh`; open http://localhost:5173.
+  Needs hosts `127.0.0.1 id.blue.test` and BlueID dev running; accounts in BlueID docs/12 §5 (e.g. `admin@acme.test`).
+- Port 5173 is also BlueMail's Vite port: only one of them can run. Acme's language is Vietnamese (UI labels follow the tenant).
+- Two-person call check there: `cd tests/phase0 && WEB_URL=http://localhost:5173 LOGIN_A=… LOGIN_B=… PASSWORD=… node web-call.mjs`.
+
 ## Dev environment (Windows)
 - OpenSSL for tests on Windows: `BC_OPENSSL_DIR="C:/Program Files/Git/mingw64/bin"` (Git for Windows ships 3.2.x).
 - Git Bash: prefix docker commands with container paths with `MSYS_NO_PATHCONV=1` (run-z4.sh exports it).
