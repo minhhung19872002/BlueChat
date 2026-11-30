@@ -4,25 +4,39 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { InAppNotifications } from "./InAppNotifications";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string, values?: Record<string, string>) => values?.name ? `${key}:${values.name}` : key }) }));
-let handler: ((event: { type: string }) => void) | null = null;
-vi.mock("../realtime/gateway", () => ({ onEvent: (next: typeof handler) => { handler = next; return () => undefined; } }));
-const { latestActivity, playChime, sound } = vi.hoisted(() => ({ latestActivity: vi.fn(), playChime: vi.fn(), sound: { on: true } }));
-vi.mock("../api/activityBadge", () => ({ latestActivity }));
+type Handler = (event: { type: string; payload?: unknown }) => void;
+const handlers = new Set<Handler>();
+const handler = { call: (event: Parameters<Handler>[0]) => handlers.forEach((item) => item(event)) };
+vi.mock("../realtime/gateway", () => ({ onEvent: (next: Handler) => { handlers.add(next); return () => { handlers.delete(next); }; } }));
+const { latestActivity, chatMessageNotice, playChime, sound } = vi.hoisted(() => ({ latestActivity: vi.fn(), chatMessageNotice: vi.fn(), playChime: vi.fn(), sound: { on: true } }));
+vi.mock("../api/activityBadge", () => ({ latestActivity, chatMessageNotice }));
 vi.mock("./chime", () => ({ playChime }));
-vi.mock("../store/session", () => ({ useSession: (pick: (state: { settings: { notificationSound: boolean } }) => unknown) => pick({ settings: { notificationSound: sound.on } }) }));
+vi.mock("../store/session", () => ({ useSession: (pick: (state: { me: { userId: string }; settings: { notificationSound: boolean } }) => unknown) => pick({ me: { userId: "me" }, settings: { notificationSound: sound.on } }) }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe("in-app notifications", () => {
   it("show new activity with a sound outside the Activity page, and nothing on it", async () => {
     latestActivity.mockResolvedValue({ id: "a1", kind: 0, actorName: "Ann", place: "On call", preview: "xem giúp", detail: null });
     const view = render(<MemoryRouter initialEntries={["/chat"]}><InAppNotifications /></MemoryRouter>);
-    await act(async () => { handler?.({ type: "activity.new" }); await Promise.resolve(); });
+    await act(async () => { handler.call({ type: "activity.new" }); await Promise.resolve(); });
     expect(await screen.findByText("activity.text.mention:Ann")).toBeTruthy();
     expect(playChime).toHaveBeenCalledTimes(1);
     view.unmount();
     sound.on = false;
     render(<MemoryRouter initialEntries={["/activity"]}><InAppNotifications /></MemoryRouter>);
-    await act(async () => { handler?.({ type: "activity.new" }); await Promise.resolve(); });
+    await act(async () => { handler.call({ type: "activity.new" }); await Promise.resolve(); });
     expect(latestActivity).toHaveBeenCalledTimes(1);
+  });
+
+  it("show a chat message from someone else outside Chat, but not one that mentions the user", async () => {
+    sound.on = true;
+    chatMessageNotice.mockResolvedValueOnce({ sender: "Ann", text: "xin chào", mentionsMe: false }).mockResolvedValueOnce({ sender: "Ann", text: "@me", mentionsMe: true });
+    render(<MemoryRouter initialEntries={["/teams"]}><InAppNotifications /></MemoryRouter>);
+    const created = (sequence: number) => ({ type: "chat.message.created", payload: { conversationId: "c1", message: { sequence, senderId: "ann", kind: 0, isDeleted: false } } });
+    await act(async () => { handler.call(created(5)); await Promise.resolve(); });
+    expect(await screen.findByText("xin chào")).toBeTruthy();
+    await act(async () => { handler.call(created(6)); await Promise.resolve(); await Promise.resolve(); });
+    expect(screen.queryByText("@me")).toBeNull();
+    expect(chatMessageNotice).toHaveBeenCalledWith("c1", 5, "ann", "me");
   });
 });

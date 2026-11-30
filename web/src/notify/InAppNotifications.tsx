@@ -2,7 +2,7 @@ import { notification } from "antd";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
-import { latestActivity } from "../api/activityBadge";
+import { chatMessageNotice, latestActivity } from "../api/activityBadge";
 import { onEvent } from "../realtime/gateway";
 import { useSession } from "../store/session";
 import { playChime } from "./chime";
@@ -18,6 +18,24 @@ export function InAppNotifications() {
   const navigate = useNavigate();
   const location = useLocation();
   const sound = useSession((state) => state.settings.notificationSound ?? true);
+  const me = useSession((state) => state.me?.userId ?? null);
+  // A new chat message while the person is elsewhere in BlueChat (not on Chat, where the list shows it).
+  useEffect(() => onEvent((event) => {
+    if (event.type !== "chat.message.created" || !me || location.pathname.startsWith("/chat")) return;
+    const payload = event.payload as { conversationId: string; message: { sequence: number; senderId: string; kind: number; isDeleted: boolean } };
+    if (payload.message.senderId === me || payload.message.kind !== 0 || payload.message.isDeleted) return;
+    void chatMessageNotice(payload.conversationId, payload.message.sequence, payload.message.senderId, me).then((notice) => {
+      // Mentions come through the activity feed's own notification.
+      if (!notice || notice.mentionsMe) return;
+      if (sound) playChime();
+      const key = `${payload.conversationId}:${payload.message.sequence}`;
+      notification.open({
+        key, message: notice.sender || t("notify.newMessage"), description: notice.text.length > 140 ? `${notice.text.slice(0, 140)}…` : notice.text,
+        placement: "bottomRight",
+        onClick: () => { notification.destroy(key); navigate(`/chat?c=${payload.conversationId}&s=${payload.message.sequence}`); },
+      });
+    });
+  }), [location.pathname, me, navigate, sound, t]);
   useEffect(() => onEvent((event) => {
     if (event.type !== "activity.new" || location.pathname.startsWith("/activity")) return;
     void latestActivity().then((entry) => {

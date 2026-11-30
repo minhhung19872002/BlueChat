@@ -776,5 +776,8 @@
       "files": "Has a file",
       "mentions": "Mentions me"
     }
+  },
+  "notify": {
+    "newMessage": "New message"
   }
 }

@@ -776,5 +776,8 @@
       "files": "Có tệp",
       "mentions": "Nhắc tới tôi"
     }
+  },
+  "notify": {
+    "newMessage": "Tin nhắn mới"
   }
 }
