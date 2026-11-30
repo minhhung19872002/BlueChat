@@ -3,16 +3,16 @@
   inset: 0;
   z-index: 1000;
   display: grid;
-  grid-template-rows: auto auto 1fr auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   gap: 0.75rem;
   padding: 1rem;
   background: var(--bc-call-bg, #0f1a2b);
   color: #f4f7fb;
 }
 
-.bc-call-status { margin: 0; text-align: center; }
+.bc-call-status { grid-row: 1; margin: 0; text-align: center; }
 
-.bc-call-screen { aspect-ratio: auto; max-block-size: 60vh; background: #000; }
+.bc-call-screen { grid-row: 2; aspect-ratio: auto; max-block-size: 60vh; background: #000; }
 .bc-call-screen video { object-fit: contain; }
 
 .bc-call-grid {
@@ -20,7 +20,10 @@
   gap: 0.5rem;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
   align-content: center;
+  /* Fixed rows: tiles scroll inside their row and never cover the controls (found by tests/phase0/web-call.mjs). */
+  grid-row: 3;
   min-height: 0;
+  overflow: auto;
 }
 
 .bc-call-tile {
@@ -59,7 +62,7 @@
 
 .bc-call-self video { width: 100%; display: block; transform: scaleX(-1); }
 
-.bc-call-controls { display: flex; justify-content: center; gap: 0.75rem; }
+.bc-call-controls { grid-row: 4; position: relative; z-index: 1; display: flex; justify-content: center; gap: 0.75rem; }
 
 .bc-call-controls button {
   inline-size: 3rem;
