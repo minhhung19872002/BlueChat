@@ -1,0 +1,158 @@
+using System.Globalization;
+using System.Text.Json;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Activity;
+using BlueChat.Infrastructure.Chat;
+using BlueChat.Infrastructure.Identity;
+using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Realtime;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace BlueChat.Infrastructure.Calls;
+
+/// <summary>
+/// How a call ends (T-133, docs/00 D34): the call row closes, people who never answered become "missed" (activity item and
+/// push), and the chat gets one call message: missed, declined, or ended with its duration. Runs as the caller.
+/// </summary>
+public sealed class CallEndings(BlueChatDbContext db, IMessageStore store, ActivityFeed activity, IUserEventPublisher events, TimeProvider clock)
+{
+    public const string Missed = "call.missed";
+    public const string Declined = "call.declined";
+    public const string Ended = "call.ended";
+
+    public Task EndAsync(Call call, string how, CancellationToken ct) => EndAsync(call, how, clock.GetUtcNow(), ct);
+
+    public async Task EndAsync(Call call, string how, DateTimeOffset now, CancellationToken ct)
+    {
+        // An emptied call ended when the node last saw someone in it, not when the sweep noticed.
+        var endedAt = how == Ended && call.LastOccupiedAt is { } seen && seen < now ? seen : now;
+        List<Guid> missed = [];
+        try
+        {
+            var duration = call.AnsweredAt is { } answered ? ((int)Math.Max(0, (endedAt - answered).TotalSeconds)).ToString(CultureInfo.InvariantCulture) : null;
+            await store.StoreSystemAsync(call.ConversationId, new SystemEvent(how, call.StartedBy, [], duration), async _ =>
+            {
+                // Under the conversation lock of the message sequence: a second ending of the same call sees it ended.
+                var row = await db.Calls.SingleAsync(c => c.Id == call.Id, ct);
+                if (row.State == CallState.Ended)
+                {
+                    throw new CallAlreadyEndedException();
+                }
+
+                row.State = CallState.Ended;
+                row.EndedAt = endedAt;
+                var pending = await db.CallParticipants.Where(p => p.CallId == call.Id && p.Response == CallResponse.Pending).ToListAsync(ct);
+                foreach (var participant in pending)
+                {
+                    participant.Response = CallResponse.Missed;
+                    missed.Add(participant.UserId);
+                    activity.MissedCall(participant.UserId, call.StartedBy, call.ConversationId);
+                }
+
+                call.State = CallState.Ended;
+                call.EndedAt = endedAt;
+            }, ct);
+        }
+        catch (CallAlreadyEndedException)
+        {
+            activity.Discard();
+            db.ChangeTracker.Clear();
+            return;
+        }
+
+        await activity.PublishAsync(ct);
+        var members = await db.ConversationMembers.AsNoTracking().Where(m => m.ConversationId == call.ConversationId && m.LeftAt == null)
+            .Select(m => m.UserId).ToListAsync(ct);
+        var payload = JsonSerializer.SerializeToElement(new { callId = call.Id, conversationId = call.ConversationId, how, missed }, ValkeyUserEventPublisher.Json);
+        await events.PublishManyAsync(members.Select(userId => new UserEvent(Guid.CreateVersion7(), call.TenantId, userId, "call.ended", payload, now)).ToList(), ct);
+    }
+
+    private sealed class CallAlreadyEndedException : Exception;
+}
+
+/// <summary>
+/// Ends calls nobody answered in 30 s (missed) and answered calls the media node has reported empty for 30 s (docs/00 D34).
+/// Several API nodes may sweep at once: ending takes the chat's message lock and a call ends only once (CallEndings).
+/// </summary>
+public sealed class CallSweep(BlueChatDbContext db, MediaNodes nodes, IServiceScopeFactory scopes)
+{
+    public static readonly TimeSpan RingFor = TimeSpan.FromSeconds(30);
+    public static readonly TimeSpan EmptyFor = TimeSpan.FromSeconds(30);
+
+    public async Task<int> RunAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        db.ChangeTracker.Clear();
+        var ringingBefore = now - RingFor;
+        var calls = await db.Calls.FromSql($"""
+                SELECT * FROM chat.calls WHERE deleted_at IS NULL AND state <> 'Ended'
+                ORDER BY created_at LIMIT 200
+                """).IgnoreQueryFilters().AsNoTracking().ToListAsync(ct);
+        var ended = 0;
+        foreach (var call in calls)
+        {
+            string? how = null;
+            if (call.State == CallState.Ringing && call.CreatedAt < ringingBefore)
+            {
+                how = CallEndings.Missed;
+            }
+            else if (call.State == CallState.Active)
+            {
+                if (await nodes.OccupancyAsync(call.Id) > 0)
+                {
+                    await db.Calls.IgnoreQueryFilters().Where(c => c.Id == call.Id).ExecuteUpdateAsync(c => c.SetProperty(x => x.LastOccupiedAt, now), ct);
+                    continue;
+                }
+
+                if ((call.LastOccupiedAt ?? call.AnsweredAt ?? call.CreatedAt) < now - EmptyFor)
+                {
+                    how = CallEndings.Ended;
+                }
+            }
+
+            if (how is null)
+            {
+                continue;
+            }
+
+            // Each ending runs in its own scope, acting as the caller (the call message and missed-call items are theirs).
+            await using var scope = scopes.CreateAsyncScope();
+            if (await scope.ServiceProvider.GetRequiredService<JobIdentity>().ActAsAsync(call.TenantId, call.StartedBy, ct) != ResolveFailure.None)
+            {
+                continue;
+            }
+
+            var endings = scope.ServiceProvider.GetRequiredService<CallEndings>();
+            var tracked = await scope.ServiceProvider.GetRequiredService<BlueChatDbContext>().Calls.SingleAsync(c => c.Id == call.Id, ct);
+            await endings.EndAsync(tracked, how, now, ct);
+            ended++;
+        }
+
+        return ended;
+    }
+}
+
+public sealed class CallSweepWorker(IServiceScopeFactory scopes, TimeProvider clock, ILogger<CallSweepWorker> log) : BackgroundService
+{
+    public static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(5);
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(PollInterval, clock);
+        do
+        {
+            try
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                await scope.ServiceProvider.GetRequiredService<CallSweep>().RunAsync(clock.GetUtcNow(), stoppingToken);
+            }
+            catch (Exception error) when (error is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+            {
+                log.LogError(error, "Call sweep failed");
+            }
+        }
+        while (await timer.WaitForNextTickAsync(stoppingToken));
+    }
+}

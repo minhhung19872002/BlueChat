@@ -1,0 +1,220 @@
+using System.Text.Json;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Calls;
+using BlueChat.Infrastructure.Common;
+using BlueChat.Infrastructure.Identity;
+using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Realtime;
+using BlueChat.Media;
+using FluentValidation;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueChat.Application.Features.Calls;
+
+/// <summary>An audio or video call in a chat (T-130–T-133, docs/00 D34).</summary>
+public sealed record CallDto(Guid Id, Guid ConversationId, bool Video, CallState State, Guid StartedBy, DateTimeOffset StartedAt,
+    DateTimeOffset? AnsweredAt, DateTimeOffset? EndedAt, IReadOnlyList<CallParticipantDto> Participants);
+
+public sealed record CallParticipantDto(Guid UserId, CallResponse Response, DateTimeOffset? JoinedAt);
+
+/// <summary>What a browser needs to join: the ticket and the node's signalling WebSocket.</summary>
+public sealed record CallTicketDto(Guid CallId, string Ticket, string SignalUrl, string Participant, DateTimeOffset ExpiresAt);
+
+public sealed record StartCall(Guid ConversationId, bool Video) : IRequest<CallDto>;
+
+public sealed record GetCall(Guid CallId) : IRequest<CallDto>;
+
+public sealed record GetCallTicket(Guid CallId) : IRequest<CallTicketDto>;
+
+public sealed record DeclineCall(Guid CallId) : IRequest<CallDto>;
+
+public sealed class StartCallValidator : AbstractValidator<StartCall>
+{
+    public StartCallValidator() => RuleFor(r => r.ConversationId).NotEmpty();
+}
+
+public sealed class GetCallValidator : AbstractValidator<GetCall>
+{
+    public GetCallValidator() => RuleFor(r => r.CallId).NotEmpty();
+}
+
+public sealed class GetCallTicketValidator : AbstractValidator<GetCallTicket>
+{
+    public GetCallTicketValidator() => RuleFor(r => r.CallId).NotEmpty();
+}
+
+public sealed class DeclineCallValidator : AbstractValidator<DeclineCall>
+{
+    public DeclineCallValidator() => RuleFor(r => r.CallId).NotEmpty();
+}
+
+/// <summary>Reading a call: the caller and the chat's current members.</summary>
+public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, IUserEventPublisher events, TimeProvider clock)
+{
+    public async Task<Call> RequireAsync(Guid callId, CancellationToken ct)
+    {
+        var call = await db.Calls.FirstOrDefaultAsync(c => c.Id == callId, ct) ?? throw AppException.NotFound("call_not_found");
+        if (!await IsMemberAsync(call.ConversationId, currentUser.UserId, ct))
+        {
+            throw AppException.NotFound("call_not_found");
+        }
+
+        return call;
+    }
+
+    public Task<bool> IsMemberAsync(Guid conversationId, Guid userId, CancellationToken ct) =>
+        db.ConversationMembers.AnyAsync(m => m.ConversationId == conversationId && m.UserId == userId && m.LeftAt == null, ct);
+
+    public async Task<CallDto> DtoAsync(Call call, CancellationToken ct)
+    {
+        var participants = await db.CallParticipants.AsNoTracking().Where(p => p.CallId == call.Id).OrderBy(p => p.CreatedAt)
+            .Select(p => new CallParticipantDto(p.UserId, p.Response, p.JoinedAt)).ToListAsync(ct);
+        return new CallDto(call.Id, call.ConversationId, call.Video, call.State, call.StartedBy, call.CreatedAt, call.AnsweredAt, call.EndedAt, participants);
+    }
+
+    /// <summary>Tells every device of every member (ringing starts, stops, the call changes): one event type, the call inside.</summary>
+    public async Task PublishAsync(Call call, string type, CancellationToken ct)
+    {
+        var dto = await DtoAsync(call, ct);
+        var members = await db.ConversationMembers.AsNoTracking().Where(m => m.ConversationId == call.ConversationId && m.LeftAt == null)
+            .Select(m => m.UserId).ToListAsync(ct);
+        var caller = await db.Users.AsNoTracking().Where(u => u.Id == call.StartedBy).Select(u => u.DisplayName).FirstOrDefaultAsync(ct);
+        var payload = JsonSerializer.SerializeToElement(new { call = dto, callerName = caller }, ValkeyUserEventPublisher.Json);
+        await events.PublishManyAsync(members.Select(userId => new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, userId, type, payload,
+            clock.GetUtcNow())).ToList(), ct);
+    }
+}
+
+public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, MediaNodes nodes, TimeProvider clock)
+    : IRequestHandler<StartCall, CallDto>
+{
+    public async Task<CallDto> Handle(StartCall request, CancellationToken ct)
+    {
+        if (!await access.IsMemberAsync(request.ConversationId, currentUser.UserId, ct))
+        {
+            throw AppException.NotFound("conversation_not_found");
+        }
+
+        // A call already going on in this chat: join it instead of starting a second one.
+        if (await db.Calls.FirstOrDefaultAsync(c => c.ConversationId == request.ConversationId && c.State != CallState.Ended, ct) is { } running)
+        {
+            return await access.DtoAsync(running, ct);
+        }
+
+        var node = await nodes.PickAsync() ?? throw new AppException(503, "media_unavailable");
+        var members = await db.ConversationMembers.AsNoTracking()
+            .Where(m => m.ConversationId == request.ConversationId && m.LeftAt == null).Select(m => m.UserId).ToListAsync(ct);
+        if (members.Count < 2)
+        {
+            throw AppException.BadRequest("call_nobody");
+        }
+
+        var now = clock.GetUtcNow();
+        var call = new Call { ConversationId = request.ConversationId, Video = request.Video, StartedBy = currentUser.UserId, NodeId = node.Id };
+        db.Calls.Add(call);
+        foreach (var userId in members)
+        {
+            db.CallParticipants.Add(new CallParticipant
+            {
+                CallId = call.Id, UserId = userId,
+                Response = userId == currentUser.UserId ? CallResponse.Joined : CallResponse.Pending,
+                JoinedAt = userId == currentUser.UserId ? now : null,
+            });
+        }
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException error) when (IdentityResolver.IsUniqueViolation(error))
+        {
+            // Two people pressed "call" in the same chat at once (lesson 1): both end up in the one call.
+            db.ChangeTracker.Clear();
+            var existing = await db.Calls.FirstAsync(c => c.ConversationId == request.ConversationId && c.State != CallState.Ended, ct);
+            return await access.DtoAsync(existing, ct);
+        }
+
+        await access.PublishAsync(call, "call.ringing", ct);
+        return await access.DtoAsync(call, ct);
+    }
+}
+
+public sealed class GetCallHandler(CallAccess access) : IRequestHandler<GetCall, CallDto>
+{
+    public async Task<CallDto> Handle(GetCall request, CancellationToken ct) => await access.DtoAsync(await access.RequireAsync(request.CallId, ct), ct);
+}
+
+public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, MediaNodes nodes, CallTicketKeys keys,
+    TimeProvider clock) : IRequestHandler<GetCallTicket, CallTicketDto>
+{
+    public async Task<CallTicketDto> Handle(GetCallTicket request, CancellationToken ct)
+    {
+        var call = await access.RequireAsync(request.CallId, ct);
+        if (call.State == CallState.Ended)
+        {
+            throw AppException.Conflict("call_ended");
+        }
+
+        var node = await nodes.FindAsync(call.NodeId) ?? throw new AppException(503, "media_unavailable");
+        var now = clock.GetUtcNow();
+        var participant = await db.CallParticipants.FirstOrDefaultAsync(p => p.CallId == call.Id && p.UserId == currentUser.UserId, ct);
+        if (participant is null)
+        {
+            // Joining a group call later (someone added to the chat meanwhile).
+            participant = new CallParticipant { CallId = call.Id, UserId = currentUser.UserId };
+            db.CallParticipants.Add(participant);
+        }
+
+        var answered = participant.Response != CallResponse.Joined && currentUser.UserId != call.StartedBy;
+        participant.Response = CallResponse.Joined;
+        participant.JoinedAt ??= now;
+        if (answered && call.State == CallState.Ringing)
+        {
+            call.State = CallState.Active;
+            call.AnsweredAt = now;
+        }
+
+        await db.SaveChangesAsync(ct);
+        if (answered)
+        {
+            // Other devices of this person stop ringing; everyone sees who is in.
+            await access.PublishAsync(call, "call.changed", ct);
+        }
+
+        var name = await db.Users.AsNoTracking().Where(u => u.Id == currentUser.UserId).Select(u => u.DisplayName).FirstAsync(ct);
+        var expires = now.Add(CallTicket.Lifetime);
+        var ticket = await keys.SignAsync(new CallTicketClaims(call.Id, currentUser.TenantId, currentUser.UserId, name,
+            CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare, node.Id, now.ToUnixTimeSeconds(),
+            expires.ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")));
+        return new CallTicketDto(call.Id, ticket, node.SignalUrl, currentUser.UserId.ToString("N"), expires);
+    }
+}
+
+public sealed class DeclineCallHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, CallEndings endings)
+    : IRequestHandler<DeclineCall, CallDto>
+{
+    public async Task<CallDto> Handle(DeclineCall request, CancellationToken ct)
+    {
+        var call = await access.RequireAsync(request.CallId, ct);
+        var participant = await db.CallParticipants.FirstOrDefaultAsync(p => p.CallId == call.Id && p.UserId == currentUser.UserId, ct);
+        if (call.State != CallState.Ringing || participant is null || participant.Response != CallResponse.Pending)
+        {
+            return await access.DtoAsync(call, ct);
+        }
+
+        participant.Response = CallResponse.Declined;
+        await db.SaveChangesAsync(ct);
+        // Nobody left to answer: the call ends (1-1: the caller sees it was declined).
+        if (!await db.CallParticipants.AnyAsync(p => p.CallId == call.Id && p.Response == CallResponse.Pending, ct))
+        {
+            await endings.EndAsync(call, CallEndings.Declined, ct);
+        }
+        else
+        {
+            await access.PublishAsync(call, "call.changed", ct);
+        }
+
+        return await access.DtoAsync(call, ct);
+    }
+}

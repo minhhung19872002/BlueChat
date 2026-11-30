@@ -197,6 +197,15 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
             && member.HistoryFromSequence <= message.Sequence, ct);
     }
 
+    /// <summary>A call rang for <paramref name="userId"/> and nobody answered it (T-133); the actor is the caller.</summary>
+    public void MissedCall(Guid userId, Guid callerId, Guid conversationId)
+    {
+        if (userId != callerId)
+        {
+            Add(new ActivityItem { UserId = userId, Kind = ActivityKind.MissedCall, ActorId = callerId, ConversationId = conversationId });
+        }
+    }
+
     /// <summary>Someone was added to a team, or made one of its owners.</summary>
     public void Team(Guid userId, Guid teamId, ActivityKind kind)
     {

@@ -23,6 +23,11 @@ public static class MediaNodeApp
         builder.Services.AddSingleton<ITicketKeys>(sp => sp.GetService<TicketKeysOverride>()?.Keys
             ?? new HttpTicketKeys(sp.GetRequiredService<IHttpClientFactory>().CreateClient(), settings.TicketKeysUrl!, sp.GetRequiredService<TimeProvider>()));
         builder.Services.AddSingleton<MediaNodeHost>();
+        if (settings.Valkey is { } valkey)
+        {
+            builder.Services.AddSingleton<StackExchange.Redis.IConnectionMultiplexer>(_ => StackExchange.Redis.ConnectionMultiplexer.Connect(valkey));
+            builder.Services.AddHostedService<NodeRegistration>();
+        }
 
         var app = builder.Build();
         app.Services.GetRequiredService<BlueChat.Media.Transport.MediaNode>().Start();

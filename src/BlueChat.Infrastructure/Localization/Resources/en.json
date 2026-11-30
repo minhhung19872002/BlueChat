@@ -198,5 +198,9 @@
   "error.tab_url_invalid": "Use an https address on a site your organisation allows.",
   "error.tabs_full": "A channel has at most 25 tabs.",
   "error.tab_not_found": "This tab no longer exists.",
-  "error.token_not_allowed": "This sign-in cannot use BlueChat: ask your administrator to give you BlueChat."
+  "error.token_not_allowed": "This sign-in cannot use BlueChat: ask your administrator to give you BlueChat.",
+  "error.call_not_found": "This call no longer exists.",
+  "error.call_ended": "This call has ended.",
+  "error.call_nobody": "There is nobody else in this chat to call.",
+  "error.media_unavailable": "Calls are not available right now. Try again in a moment."
 }

@@ -198,5 +198,9 @@
   "error.tab_url_invalid": "Hãy dùng địa chỉ https trên trang tổ chức cho phép.",
   "error.tabs_full": "Mỗi kênh có tối đa 25 tab.",
   "error.tab_not_found": "Tab này không còn nữa.",
-  "error.token_not_allowed": "Lần đăng nhập này không dùng được BlueChat: hãy nhờ quản trị viên cấp quyền BlueChat cho bạn."
+  "error.token_not_allowed": "Lần đăng nhập này không dùng được BlueChat: hãy nhờ quản trị viên cấp quyền BlueChat cho bạn.",
+  "error.call_not_found": "Cuộc gọi này không còn nữa.",
+  "error.call_ended": "Cuộc gọi này đã kết thúc.",
+  "error.call_nobody": "Chat này không có ai khác để gọi.",
+  "error.media_unavailable": "Hiện chưa gọi được. Hãy thử lại sau ít phút."
 }

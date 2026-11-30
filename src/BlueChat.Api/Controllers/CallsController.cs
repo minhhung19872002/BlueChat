@@ -1,0 +1,40 @@
+using BlueChat.Api.Web;
+using BlueChat.Application.Features.Calls;
+using BlueChat.Infrastructure.Calls;
+using MediatR;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace BlueChat.Api.Controllers;
+
+/// <summary>Calls in chats (T-130–T-133, docs/00 D34).</summary>
+[ApiController]
+[Route("api/v1")]
+[SelfGuarded("Every call belongs to a chat: the handlers require a current member of that chat.")]
+public sealed class CallsController(IMediator mediator) : ControllerBase
+{
+    public sealed record StartBody(bool Video);
+
+    [HttpPost("chats/{conversationId:guid}/calls")]
+    public async Task<ApiResponse<CallDto>> Start(Guid conversationId, StartBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new StartCall(conversationId, body.Video), ct));
+
+    [HttpGet("calls/{callId:guid}")]
+    public async Task<ApiResponse<CallDto>> Get(Guid callId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetCall(callId), ct));
+
+    [HttpPost("calls/{callId:guid}/ticket")]
+    public async Task<ApiResponse<CallTicketDto>> Ticket(Guid callId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetCallTicket(callId), ct));
+
+    [HttpPost("calls/{callId:guid}/decline")]
+    public async Task<ApiResponse<CallDto>> Decline(Guid callId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new DeclineCall(callId), ct));
+
+    /// <summary>The public key media nodes check call tickets with (JWKS, RFC 7517); no secret in it.</summary>
+    [AllowAnonymous]
+    [HttpGet("calls/ticket-keys")]
+    public async Task<IActionResult> TicketKeys([FromServices] CallTicketKeys keys)
+    {
+        Response.Headers.CacheControl = "public, max-age=300";
+        return new JsonResult(await keys.JwksAsync());
+    }
+}

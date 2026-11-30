@@ -595,6 +595,9 @@ public enum ActivityKind
     NewPost,
     /// <summary>A reply in a post the person follows (or a channel whose replies they all get).</summary>
     ThreadReply,
+
+    /// <summary>A call in a chat that rang and nobody answered on this person's devices (T-133).</summary>
+    MissedCall,
 }
 
 /// <summary>activity.items: one entry of a person's activity feed (spec 8.4). What it points at (conversation, message,
@@ -746,4 +749,54 @@ public sealed class PollVote : Entity
     public Guid UserId { get; set; }
 
     public string Choices { get; set; } = "[]";
+}
+
+public enum CallState
+{
+    /// <summary>Started; the others' devices ring until someone joins or 30 s pass (docs/00 D34).</summary>
+    Ringing,
+    Active,
+    Ended,
+}
+
+/// <summary>chat.calls: an audio or video call in a chat (T-130, T-131). One unfinished call per chat at a time.</summary>
+public sealed class Call : Entity
+{
+    public Guid ConversationId { get; set; }
+
+    public bool Video { get; set; }
+
+    public Guid StartedBy { get; set; }
+
+    public CallState State { get; set; } = CallState.Ringing;
+
+    /// <summary>The media node hosting the call (docs/00 D33).</summary>
+    public required string NodeId { get; set; }
+
+    public DateTimeOffset? AnsweredAt { get; set; }
+
+    public DateTimeOffset? EndedAt { get; set; }
+
+    /// <summary>The last time the node reported someone in the call; an answered call with nobody for 30 s ends.</summary>
+    public DateTimeOffset? LastOccupiedAt { get; set; }
+}
+
+public enum CallResponse
+{
+    Pending,
+    Joined,
+    Declined,
+    Missed,
+}
+
+/// <summary>chat.call_participants: one row per person invited to a call (the caller included, as joined).</summary>
+public sealed class CallParticipant : Entity
+{
+    public Guid CallId { get; set; }
+
+    public Guid UserId { get; set; }
+
+    public CallResponse Response { get; set; } = CallResponse.Pending;
+
+    public DateTimeOffset? JoinedAt { get; set; }
 }

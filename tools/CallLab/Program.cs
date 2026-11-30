@@ -25,6 +25,7 @@ var app = MediaNodeApp.Build([], builder =>
         ["BC_MEDIA_UDP_PORT"] = Opt("udp", "50010"),
         ["BC_MEDIA_TCP_PORT"] = Opt("tcp", "50011"),
         ["BC_MEDIA_TICKET_KEYS_URL"] = "http://unused.invalid/",
+        ["BC_MEDIA_SIGNAL_URL"] = $"ws://127.0.0.1:{http}/media/ws",
     });
     builder.Services.AddSingleton(new TicketKeysOverride(new StaticKeys(new Dictionary<string, ECDsa> { [KeyId] = key })));
 });

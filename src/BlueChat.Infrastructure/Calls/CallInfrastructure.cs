@@ -1,0 +1,159 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
+using BlueChat.Media;
+using Microsoft.AspNetCore.DataProtection;
+using StackExchange.Redis;
+
+namespace BlueChat.Infrastructure.Calls;
+
+/// <summary>
+/// The API's ES256 key for call tickets (docs/00 D34): one P-256 key for every API node, created by the first node that
+/// needs it, kept in Valkey encrypted with the shared Data Protection key ring. The public half is published as a JWK.
+/// </summary>
+public sealed class CallTicketKeys(IConnectionMultiplexer valkey, IDataProtectionProvider protection) : IDisposable
+{
+    private const string Key = "bc:calls:ticket-key";
+    private readonly IDataProtector _protector = protection.CreateProtector("BlueChat.CallTickets.v1");
+    private readonly SemaphoreSlim _lock = new(1, 1);
+    private (string Id, ECDsa Key)? _current;
+
+    public async Task<(string Id, ECDsa Key)> CurrentAsync()
+    {
+        if (_current is { } cached)
+        {
+            return cached;
+        }
+
+        await _lock.WaitAsync();
+        try
+        {
+            if (_current is { } again)
+            {
+                return again;
+            }
+
+            var db = valkey.GetDatabase();
+            var stored = await db.StringGetAsync(Key);
+            if (stored.IsNullOrEmpty)
+            {
+                using var fresh = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+                var record = JsonSerializer.Serialize(new StoredKey(Convert.ToHexString(RandomNumberGenerator.GetBytes(8)).ToLowerInvariant(),
+                    Convert.ToBase64String(fresh.ExportPkcs8PrivateKey())));
+                // Two nodes starting at once: the first write wins, both read it back.
+                await db.StringSetAsync(Key, _protector.Protect(record), when: When.NotExists);
+                stored = await db.StringGetAsync(Key);
+            }
+
+            var key = JsonSerializer.Deserialize<StoredKey>(_protector.Unprotect(stored.ToString()))!;
+            var ecdsa = ECDsa.Create();
+            ecdsa.ImportPkcs8PrivateKey(Convert.FromBase64String(key.Pkcs8), out _);
+            _current = (key.Id, ecdsa);
+            return _current.Value;
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    /// <summary>JWKS (RFC 7517) with the public key only.</summary>
+    public async Task<object> JwksAsync()
+    {
+        var (id, key) = await CurrentAsync();
+        var p = key.ExportParameters(includePrivateParameters: false);
+        return new
+        {
+            keys = new[]
+            {
+                new
+                {
+                    kty = "EC", crv = "P-256", use = "sig", alg = "ES256", kid = id,
+                    x = System.Buffers.Text.Base64Url.EncodeToString(p.Q.X), y = System.Buffers.Text.Base64Url.EncodeToString(p.Q.Y),
+                },
+            },
+        };
+    }
+
+    public async Task<string> SignAsync(CallTicketClaims claims)
+    {
+        var (id, key) = await CurrentAsync();
+        return CallTicket.Sign(claims, key, id);
+    }
+
+    public void Dispose()
+    {
+        _lock.Dispose();
+        _current?.Key.Dispose();
+    }
+
+    private sealed record StoredKey(string Id, string Pkcs8);
+}
+
+/// <summary>A media node as it registers itself (docs/00 D34): signalling URL for browsers, load, last report.</summary>
+public sealed record MediaNodeInfo(string Id, string SignalUrl, int Participants, int Capacity, DateTimeOffset ReportedAt);
+
+/// <summary>
+/// Media nodes in Valkey: each node writes <c>bc:media:node:{id}</c> every few seconds with a 15 s expiry, and the number of
+/// people in each of its calls under <c>bc:media:call:{callId}</c>. The API picks the live node with the most room.
+/// </summary>
+public sealed class MediaNodes(IConnectionMultiplexer valkey)
+{
+    public const string NodePrefix = "bc:media:node:";
+    public const string CallPrefix = "bc:media:call:";
+    public static readonly TimeSpan Expiry = TimeSpan.FromSeconds(15);
+
+    public async Task<IReadOnlyList<MediaNodeInfo>> LiveAsync()
+    {
+        var db = valkey.GetDatabase();
+        var ids = await db.SetMembersAsync("bc:media:nodes");
+        var nodes = new List<MediaNodeInfo>();
+        foreach (var id in ids)
+        {
+            var value = await db.StringGetAsync(NodePrefix + id);
+            if (value.IsNullOrEmpty)
+            {
+                continue;
+            }
+
+            try
+            {
+                if (JsonSerializer.Deserialize<MediaNodeInfo>(value.ToString()) is { } info)
+                {
+                    nodes.Add(info);
+                }
+            }
+            catch (JsonException)
+            {
+                // A node writing something else: not usable.
+            }
+        }
+
+        return nodes;
+    }
+
+    /// <summary>The live node with the lowest load relative to its capacity, or null when none is up.</summary>
+    public async Task<MediaNodeInfo?> PickAsync() =>
+        (await LiveAsync()).Where(n => n.Participants < n.Capacity)
+            .OrderBy(n => (double)n.Participants / Math.Max(1, n.Capacity)).ThenBy(n => n.Id, StringComparer.Ordinal).FirstOrDefault();
+
+    public async Task<MediaNodeInfo?> FindAsync(string id) => (await LiveAsync()).FirstOrDefault(n => n.Id == id);
+
+    /// <summary>How many people the node reports in a call right now (0 when it reports none).</summary>
+    public async Task<int> OccupancyAsync(Guid callId)
+    {
+        var value = await valkey.GetDatabase().StringGetAsync(CallPrefix + callId.ToString("N"));
+        return value.IsNullOrEmpty ? 0 : int.Parse(value.ToString(), CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>What a node writes (here so the API and its tests share the format).</summary>
+    public static async Task ReportAsync(IDatabase db, MediaNodeInfo node, IReadOnlyDictionary<Guid, int> calls)
+    {
+        await db.SetAddAsync("bc:media:nodes", node.Id);
+        await db.StringSetAsync(NodePrefix + node.Id, JsonSerializer.Serialize(node), Expiry);
+        foreach (var (call, count) in calls)
+        {
+            await db.StringSetAsync(CallPrefix + call.ToString("N"), count.ToString(CultureInfo.InvariantCulture), Expiry);
+        }
+    }
+}

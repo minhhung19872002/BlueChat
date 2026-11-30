@@ -38,6 +38,8 @@ Remote: https://github.com/minhhung19872002/BlueChat (branch `main`). Commit per
 - Git Bash: prefix docker commands with container paths with `MSYS_NO_PATHCONV=1` (run-z4.sh exports it).
 - Interop network `10.78.0.0/24` (BlueMail uses `10.77.0.0/24`). Probe 10.78.0.10, tools 10.78.0.20.
 - `tshark` cannot judge encrypted SRTP/SRTCP bodies; only STUN/DTLS and our own packets are checked for malformation.
+- Phase 6 call test: `dotnet run --project tools/CallLab` then `cd tests/phase0 && node call-browsers.mjs` (`MIX=1` mixes browsers).
+  Stop it (`Get-Process CallLab | Stop-Process`) before building the solution.
 - Stop host-run `DtlsProbe` before rebuilding (it locks bin/): PowerShell
   `Get-CimInstance Win32_Process | ? CommandLine -match 'DtlsProbe' | % { Stop-Process -Id $_.ProcessId -Force }`.
 

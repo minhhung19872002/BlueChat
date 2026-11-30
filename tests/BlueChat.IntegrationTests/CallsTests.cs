@@ -1,0 +1,211 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text.Json;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Calls;
+using BlueChat.Infrastructure.Realtime;
+using BlueChat.Media;
+using BlueChat.TestSupport;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using StackExchange.Redis;
+using static BlueChat.IntegrationTests.StackFixture;
+
+namespace BlueChat.IntegrationTests;
+
+/// <summary>Calls in chats (T-130–T-133, docs/00 D34): start, ring, ticket, answer, decline, missed, ended.</summary>
+[Collection(StackCollection.Name)]
+public sealed class CallsTests(StackFixture stack)
+{
+    private sealed record Person(TestUser User, HttpClient Client, Guid Id);
+
+    private async Task<Person> PersonAsync(string tenant, string name)
+    {
+        var user = TestUser.New(tenant, name);
+        var client = stack.Client(stack.BlueId.Token(user));
+        var me = await DataAsync(await client.GetAsync("/api/v1/me"));
+        return new Person(user, client, me.GetProperty("userId").GetGuid());
+    }
+
+    private async Task<(Person Alice, Person Bob, Guid Chat)> DirectChatAsync()
+    {
+        var tenant = "call-" + Guid.NewGuid().ToString("N")[..10];
+        var alice = await PersonAsync(tenant, "Alice");
+        var bob = await PersonAsync(tenant, "Bob");
+        var chat = (await DataAsync(await alice.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+        return (alice, bob, chat);
+    }
+
+    /// <summary>What a media node writes every few seconds (the node itself is tested in tests/phase0/call-browsers.mjs).</summary>
+    private async Task NodeUpAsync(string id, params (Guid Call, int People)[] calls)
+    {
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo(id, $"wss://{id}.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
+            calls.ToDictionary(c => c.Call, c => c.People));
+    }
+
+    private async Task SweepAsync(DateTimeOffset now)
+    {
+        await using var scope = stack.Api.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<CallSweep>().RunAsync(now, CancellationToken.None);
+    }
+
+    private static async Task<List<JsonElement>> CallMessagesAsync(Person person, Guid chat) =>
+        (await DataAsync(await person.Client.GetAsync($"/api/v1/chats/{chat}/messages?limit=50"))).GetProperty("messages").EnumerateArray()
+        .Where(m => m.TryGetProperty("event", out var e) && e.ValueKind == JsonValueKind.Object && e.GetProperty("type").GetString()!.StartsWith("call.", StringComparison.Ordinal))
+        .ToList();
+
+    [Fact]
+    public async Task A_call_rings_the_other_person_and_their_ticket_is_signed_for_the_chosen_node()
+    {
+        var (alice, bob, chat) = await DirectChatAsync();
+        await NodeUpAsync("node-a");
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        var rang = new TaskCompletionSource<UserEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await valkey.GetSubscriber().SubscribeAsync(ValkeyUserEventPublisher.ChannelFor(bob.Id), (_, value) =>
+        {
+            var userEvent = JsonSerializer.Deserialize<UserEvent>((byte[])value!, ValkeyUserEventPublisher.Json)!;
+            if (userEvent.UserId != bob.Id) return; // shard channel: other users' events too (BUG-060)
+            if (userEvent.Type == "call.ringing") rang.TrySetResult(userEvent);
+        });
+
+        var call = await DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }));
+        var callId = call.GetProperty("id").GetGuid();
+        call.GetProperty("state").GetInt32().Should().Be((int)CallState.Ringing);
+        var ringing = await rang.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        ringing.Payload.GetProperty("callerName").GetString().Should().Be("Alice");
+        ringing.Payload.GetProperty("call").GetProperty("video").GetBoolean().Should().BeTrue();
+
+        // Bob answers by asking for a ticket: the call is active, and the ticket verifies with the published key.
+        var ticket = await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        ticket.GetProperty("signalUrl").GetString().Should().Be("wss://node-a.media.test/media/ws");
+        using var anonymous = stack.Client();
+        var jwks = await (await anonymous.GetAsync("/api/v1/calls/ticket-keys")).Content.ReadFromJsonAsync<JsonElement>();
+        var jwk = jwks.GetProperty("keys")[0];
+        jwk.TryGetProperty("d", out _).Should().BeFalse("only the public key is published");
+        using var key = ECDsa.Create(new ECParameters
+        {
+            Curve = ECCurve.NamedCurves.nistP256,
+            Q = new ECPoint
+            {
+                X = System.Buffers.Text.Base64Url.DecodeFromChars(jwk.GetProperty("x").GetString()),
+                Y = System.Buffers.Text.Base64Url.DecodeFromChars(jwk.GetProperty("y").GetString()),
+            },
+        });
+        var claims = CallTicket.Verify(ticket.GetProperty("ticket").GetString()!, new Dictionary<string, ECDsa> { [jwk.GetProperty("kid").GetString()!] = key },
+            "node-a", DateTimeOffset.UtcNow, out var error);
+        error.Should().BeNull();
+        claims!.CallId.Should().Be(callId);
+        claims.UserId.Should().Be(bob.Id);
+        claims.Permissions.Should().HaveFlag(CallPermissions.Microphone).And.HaveFlag(CallPermissions.Camera);
+
+        var now = await DataAsync(await alice.Client.GetAsync($"/api/v1/calls/{callId}"));
+        now.GetProperty("state").GetInt32().Should().Be((int)CallState.Active);
+        now.GetProperty("participants").EnumerateArray().Select(p => p.GetProperty("response").GetInt32()).Should().AllBeEquivalentTo((int)CallResponse.Joined);
+
+        // Someone outside the chat neither sees the call nor gets a ticket.
+        var stranger = await PersonAsync(alice.User.Tenant, "Mallory");
+        (await stranger.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Pressing_call_at_the_same_time_gives_one_call_and_no_node_means_media_unavailable()
+    {
+        var (alice, bob, chat) = await DirectChatAsync();
+        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
+        {
+            foreach (var id in await valkey.GetDatabase().SetMembersAsync("bc:media:nodes"))
+            {
+                await valkey.GetDatabase().KeyDeleteAsync(MediaNodes.NodePrefix + id);
+            }
+        }
+
+        var none = await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false });
+        none.StatusCode.Should().Be((HttpStatusCode)503);
+        (await none.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("media_unavailable");
+
+        await NodeUpAsync("node-b");
+        var both = await Task.WhenAll(
+            alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }),
+            bob.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }));
+        var ids = new List<Guid>();
+        foreach (var r in both)
+        {
+            ids.Add((await DataAsync(r)).GetProperty("id").GetGuid());
+        }
+
+        ids.Distinct().Should().ContainSingle("one unfinished call per chat (lesson 1)");
+    }
+
+    [Fact]
+    public async Task An_unanswered_call_becomes_a_missed_call_in_the_chat_and_in_the_activity_feed()
+    {
+        var (alice, bob, chat) = await DirectChatAsync();
+        await NodeUpAsync("node-c");
+        var call = await DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }));
+        var callId = call.GetProperty("id").GetGuid();
+        var started = call.GetProperty("startedAt").GetDateTimeOffset();
+
+        await SweepAsync(started.AddSeconds(29));
+        (await DataAsync(await bob.Client.GetAsync($"/api/v1/calls/{callId}"))).GetProperty("state").GetInt32().Should().Be((int)CallState.Ringing);
+
+        await SweepAsync(started.AddSeconds(31));
+        var ended = await DataAsync(await bob.Client.GetAsync($"/api/v1/calls/{callId}"));
+        ended.GetProperty("state").GetInt32().Should().Be((int)CallState.Ended);
+        ended.GetProperty("participants").EnumerateArray().Single(p => p.GetProperty("userId").GetGuid() == bob.Id)
+            .GetProperty("response").GetInt32().Should().Be((int)CallResponse.Missed);
+        (await CallMessagesAsync(bob, chat)).Select(m => m.GetProperty("event").GetProperty("type").GetString()).Should().Equal("call.missed");
+
+        var (scope, db) = stack.Db();
+        await using (scope)
+        {
+            (await db.ActivityItems.IgnoreQueryFilters().CountAsync(a => a.UserId == bob.Id && a.Kind == ActivityKind.MissedCall && a.ConversationId == chat)).Should().Be(1);
+            (await db.ActivityItems.IgnoreQueryFilters().CountAsync(a => a.UserId == alice.Id && a.Kind == ActivityKind.MissedCall)).Should().Be(0);
+        }
+
+        // Sweeping again changes nothing (a call ends once).
+        await SweepAsync(started.AddSeconds(60));
+        (await CallMessagesAsync(bob, chat)).Should().ContainSingle();
+        (await bob.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+    }
+
+    [Fact]
+    public async Task Declining_a_one_to_one_call_ends_it_and_an_answered_call_ends_after_being_empty_for_30_seconds()
+    {
+        var (alice, bob, chat) = await DirectChatAsync();
+        await NodeUpAsync("node-d");
+        var first = (await DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        (await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{first}/decline", null))).GetProperty("state").GetInt32().Should().Be((int)CallState.Ended);
+
+        var second = (await DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
+        second.Should().NotBe(first);
+        await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{second}/ticket", null));
+        var answered = (await DataAsync(await alice.Client.GetAsync($"/api/v1/calls/{second}"))).GetProperty("answeredAt").GetDateTimeOffset();
+
+        // The node reports two people: the call stays up long after 30 s.
+        await NodeUpAsync("node-d", (second, 2));
+        await SweepAsync(answered.AddMinutes(5));
+        (await DataAsync(await alice.Client.GetAsync($"/api/v1/calls/{second}"))).GetProperty("state").GetInt32().Should().Be((int)CallState.Active);
+
+        // Nobody left (the report expired); 30 s later the call ends.
+        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
+        {
+            await valkey.GetDatabase().KeyDeleteAsync(MediaNodes.CallPrefix + second.ToString("N"));
+        }
+
+        var (scope, db) = stack.Db();
+        await using (scope)
+        {
+            var lastSeen = (await db.Calls.IgnoreQueryFilters().SingleAsync(c => c.Id == second)).LastOccupiedAt!.Value;
+            await SweepAsync(lastSeen.AddSeconds(10));
+            (await DataAsync(await alice.Client.GetAsync($"/api/v1/calls/{second}"))).GetProperty("state").GetInt32().Should().Be((int)CallState.Active);
+            await SweepAsync(lastSeen.AddSeconds(31));
+        }
+
+        (await DataAsync(await alice.Client.GetAsync($"/api/v1/calls/{second}"))).GetProperty("state").GetInt32().Should().Be((int)CallState.Ended);
+        var events = (await CallMessagesAsync(alice, chat)).Select(m => m.GetProperty("event")).ToList();
+        events.Select(e => e.GetProperty("type").GetString()).Should().Equal("call.declined", "call.ended");
+        int.Parse(events[1].GetProperty("title").GetString()!, System.Globalization.CultureInfo.InvariantCulture).Should().BeGreaterThan(290, "the duration in seconds");
+    }
+}

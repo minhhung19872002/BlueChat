@@ -32,6 +32,15 @@ public sealed record MediaNodeSettings
     /// <summary>Origin allowed to open the signalling WebSocket (the web app), e.g. https://chat.example.com.</summary>
     public string? WebOrigin { get; init; }
 
+    /// <summary>What browsers connect to for signalling, e.g. wss://media1.chat.example.com/media/ws.</summary>
+    public string SignalUrl { get; init; } = "";
+
+    /// <summary>People this node takes before the API sends new calls elsewhere.</summary>
+    public int Capacity { get; init; } = 300;
+
+    /// <summary>Valkey for registration (null: not registered, e.g. a lab node).</summary>
+    public string? Valkey { get; init; }
+
     public static MediaNodeSettings Load(IConfiguration config)
     {
         string Required(string key) => string.IsNullOrWhiteSpace(config[key])
@@ -47,6 +56,9 @@ public sealed record MediaNodeSettings
             TcpPort = Port("BC_MEDIA_TCP_PORT", 50000),
             TicketKeysUrl = Required("BC_MEDIA_TICKET_KEYS_URL"),
             WebOrigin = config["BC_WEB_URL"]?.TrimEnd('/'),
+            SignalUrl = Required("BC_MEDIA_SIGNAL_URL"),
+            Capacity = Port("BC_MEDIA_CAPACITY", 300),
+            Valkey = string.IsNullOrWhiteSpace(config["BC_VALKEY"]) ? null : config["BC_VALKEY"],
         };
     }
 }

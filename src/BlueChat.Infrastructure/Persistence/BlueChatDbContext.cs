@@ -95,6 +95,10 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<ChannelTab> ChannelTabs => Set<ChannelTab>();
 
+    public DbSet<Call> Calls => Set<Call>();
+
+    public DbSet<CallParticipant> CallParticipants => Set<CallParticipant>();
+
     public DbSet<PollVote> PollVotes => Set<PollVote>();
 
     public DbSet<TeamTagMember> TeamTagMembers => Set<TeamTagMember>();
@@ -277,6 +281,26 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Detail).HasMaxLength(64);
             e.HasIndex(x => new { x.TenantId, x.UserId, x.CreatedAt });
             e.HasIndex(x => x.CreatedAt);
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<Call>(e =>
+        {
+            e.ToTable("calls", "chat");
+            e.Property(x => x.State).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.NodeId).HasMaxLength(100);
+            // Lesson 1: one unfinished call per chat is a unique constraint, not a check in code.
+            e.HasIndex(x => new { x.TenantId, x.ConversationId }).IsUnique().HasFilter("state <> 'Ended' AND deleted_at IS NULL");
+            e.HasIndex(x => new { x.State, x.CreatedAt });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<CallParticipant>(e =>
+        {
+            e.ToTable("call_participants", "chat");
+            e.Property(x => x.Response).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => new { x.TenantId, x.CallId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.UserId, x.CreatedAt });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

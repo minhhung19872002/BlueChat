@@ -240,10 +240,10 @@ Cột "Hành vi" và "Nguồn" điền khi làm chức năng đó (không ghi th
 
 | Mã | Chức năng | Mục | Hành vi của Teams | Nguồn | BlueChat | Khác biệt | Bằng chứng |
 |---|---|---|---|---|---|---|---|
-| T-130 | Gọi thoại/video 1-1 từ chat | 9.1 | | | Chưa làm | | |
-| T-131 | Gọi nhóm từ chat | 9.1 | | | Chưa làm | | |
-| T-132 | Đổ chuông mọi thiết bị; nhận / từ chối / nhắn lại | 9.1 | | | Chưa làm | | |
-| T-133 | Cuộc gọi nhỡ vào chat và dòng hoạt động | 9.1 | | | Chưa làm | | |
+| T-130 | Gọi thoại/video 1-1 từ chat | 9.1 | Spec 9.1 | [Teams call settings](https://learn.microsoft.com/en-us/microsoftteams/user-call-settings) | Đang làm — máy chủ: bắt đầu cuộc gọi trong chat (một cuộc gọi chưa xong mỗi chat, ràng buộc unique), chọn nút media còn sống ít tải nhất, vé ES256 cho đúng nút; SFU riêng chuyển tiếp tiếng/hình (docs/00 D33, D34); 3 trình duyệt cùng gọi qua SFU đạt (`tests/phase0/call-browsers.mjs`) | Chưa có giao diện gọi trên web | `CallsTests` |
+| T-131 | Gọi nhóm từ chat | 9.1 | Spec 9.1 | | Đang làm — mọi thành viên chat được mời và đổ chuông; người vào sau lấy vé và vào cùng cuộc gọi; SFU: 3 ô âm thanh to nhất, mỗi ô hiển thị một ô video | Chưa có giao diện; chưa thử 9 người dưới mạng xấu | `CallsTests`, `RoomTests` |
+| T-132 | Đổ chuông mọi thiết bị; nhận / từ chối / nhắn lại | 9.1 | Spec 9.1 | | Đang làm — sự kiện `call.ringing` tới mọi thiết bị đang mở; nhận (lấy vé) làm các thiết bị khác thôi đổ chuông (`call.changed`); từ chối 1-1 kết thúc cuộc gọi | Chưa có giao diện, chưa có Web Push cho chuông, chưa có "nhắn lại" | `CallsTests` |
+| T-133 | Cuộc gọi nhỡ vào chat và dòng hoạt động | 9.1 | Spec 9.1 | [Teams call settings](https://learn.microsoft.com/en-us/microsoftteams/user-call-settings) (đọc 2026-11-30: không đổi gì thì "unanswered calls go to voicemail after 30 seconds") | Đang làm — sau 30 giây không ai nhận: tin "cuộc gọi nhỡ" trong chat, mục hoạt động (kèm thông báo đẩy) cho từng người chưa nhận; cuộc gọi đã nhận mà 30 giây không còn ai thì kết thúc, tin ghi thời lượng | Giao diện hiển thị tin cuộc gọi chưa có; cần đối chiếu trên Teams desktop | `CallsTests.An_unanswered_call…` |
 | T-134 | Thêm người vào cuộc gọi | 9.1 | | | Chưa làm | | |
 | T-135 | Chuyển thoại sang video | 9.1 | | | Chưa làm | | |
 | T-136 | Chia sẻ màn hình, chat trong cuộc gọi | 9.1 | | | Chưa làm | | |

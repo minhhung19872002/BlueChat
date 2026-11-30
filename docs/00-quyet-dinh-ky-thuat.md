@@ -1023,3 +1023,21 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   và 2 Chromium + 1 Firefox (`MIX=1`) cùng một cuộc gọi: mỗi người giải mã video và nhận tiếng của hai người kia, không nhận
   của chính mình (2026-11-30: PASS cả ba).
 - Còn lại của lát 3: Api phát vé và JWKS, chọn nút theo tải trong Valkey (cùng lát 6 cuộc gọi trong chat).
+
+## D34. Cuộc gọi trong chat: phía Api (Phase 6 lát 6, T-130–T-133)
+
+- **Hành vi Teams** (Microsoft Learn, đọc 2026-11-30): "if a user or tenant admin doesn't change their call answering rules,
+  unanswered calls go to voicemail after 30 seconds"
+  (https://learn.microsoft.com/en-us/microsoftteams/user-call-settings); thời gian chờ đặt được 5–60 giây, mặc định 20
+  (https://learn.microsoft.com/en-us/powershell/module/teams/set-csusercallingsettings). BlueChat không có hộp thư thoại
+  (đặc tả 9.1: ngoài phạm vi): sau **30 giây** không ai nhận, cuộc gọi thành **cuộc gọi nhỡ** (tin trong chat + dòng hoạt
+  động). Cần đối chiếu lại trên Teams desktop.
+- Bảng `chat.calls` (một cuộc gọi chưa kết thúc mỗi chat: chỉ mục unique có điều kiện, bài học 1) và `chat.call_participants`
+  (mỗi người một dòng: chờ / đã vào / từ chối / nhỡ).
+- `POST /api/v1/chats/{id}/calls {video}`: tạo cuộc gọi hoặc trả cuộc gọi đang có của chat, chọn nút media, đổ chuông những
+  người khác (sự kiện `call.ringing` tới mọi thiết bị đang mở + Web Push). `POST /api/v1/calls/{id}/ticket` → vé (D33) và địa
+  chỉ WebSocket của nút; người lấy vé phải đọc được chat. `POST …/decline`, `POST …/leave`.
+- Vé ký bằng khoá ES256 của Api (P-256), giữ trong Valkey, mã hoá bằng Data Protection (dùng chung giữa các nút Api, D32);
+  `GET /api/v1/calls/ticket-keys` công bố JWK công khai cho nút media.
+- Nút media ghi `bc:media:node:{id}` (địa chỉ, số người, hạn 15 giây) mỗi 5 giây; Api chọn nút còn sống ít người nhất.
+  Nút cũng ghi số người của từng cuộc gọi; cuộc gọi đã có người vào mà 30 giây không còn ai thì kết thúc.
