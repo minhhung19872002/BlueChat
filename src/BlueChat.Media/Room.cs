@@ -228,6 +228,39 @@ public sealed class Room
         }
     }
 
+    /// <summary>
+    /// The simulcast layers of a participant's camera that some slot carries or is switching to (spec §6.5 "yêu cầu trình
+    /// duyệt tắt lớp simulcast không ai xem"): index = layer. The smallest layer always counts, so a tile that comes on can
+    /// start at once. Empty when they send no simulcast.
+    /// </summary>
+    public bool[] WatchedLayers(string participantId)
+    {
+        lock (_sync)
+        {
+            var layers = _bySsrc.Values.Where(p => p.Participant == participantId && p.Kind == MediaKind.Video && !p.IsScreen && p.Layer >= 0)
+                .ToDictionary(p => p.Ssrc, p => p.Layer);
+            if (layers.Count == 0)
+            {
+                return [];
+            }
+
+            var watched = new bool[MaxLayer + 1];
+            watched[0] = true;
+            foreach (var slot in _participants.Values.SelectMany(p => p.VideoSlots))
+            {
+                foreach (var source in new[] { slot.Source, slot.PendingSource })
+                {
+                    if (layers.TryGetValue(source, out var layer))
+                    {
+                        watched[layer] = true;
+                    }
+                }
+            }
+
+            return watched;
+        }
+    }
+
     /// <summary>The smoothed incoming rate of a stream (bps), 0 before it is measured.</summary>
     public long RateOf(uint ssrc)
     {

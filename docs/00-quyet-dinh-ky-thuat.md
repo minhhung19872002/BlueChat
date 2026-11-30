@@ -1085,6 +1085,9 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   cộng 2 %; 500 kbps: âm thanh che lấp ≤ 3 % (video được hạ chất lượng, không cần đủ khung).
 - Simulcast (xong 2026-11-30): máy khách gửi 3 lớp (¼, ½, đầy đủ; Chrome chỉ gửi 2 lớp với nguồn 640×360), nút học lớp qua MID + RID (RTX qua repaired-RID), mỗi ô nhận lớp theo kích thước (`watch` có `layers`), đổi lớp ở khung khoá.
 - Phản hồi transport-cc chiều lên (xong 2026-11-30, `TwccRecorder`, mỗi 100 ms).
+- Tắt lớp simulcast không ai xem (xong 2026-11-30, spec §6.5 "chiều lên"): mỗi giây nút gửi cho từng người gửi tín hiệu
+  `layers` (`Room.WatchedLayers`: lớp nào đang được một slot mang hoặc sắp chuyển sang; lớp ¼ luôn bật để ô mới hiện ngay);
+  trình duyệt đặt `encodings[i].active` theo đó. Một cuộc gọi 1-1 với ô nhỏ chỉ còn gửi lớp ¼ thay vì cả ba.
 - RED sâu hơn ở chiều xuống (xong 2026-11-30, `RedHistory`): trình duyệt gửi RED một khung dự phòng; nút giữ hai khung gần
   nhất của mỗi slot âm thanh (kể cả khung mà RED chiều lên đã cứu) và gửi cho người nhận có RED gói với hai khung dự phòng
   (cả khi người gửi chỉ gửi Opus thường). Mất 20 % mỗi chiều: phần không cứu được ở chiều xuống từ ~4 % còn ~0,8 %; âm thanh che

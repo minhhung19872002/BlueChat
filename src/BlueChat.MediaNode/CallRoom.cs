@@ -138,6 +138,22 @@ public sealed class CallRoom : IDisposable
             SendSlots(id, force: false);
             member.Session.Tick();
         }
+
+        // Once a second, each sender learns which of their layers anyone watches (spec §6.5 "chiều lên"): the browser stops
+        // the others and saves its uplink; a layer someone switches to is turned back on before the switch needs it.
+        if (_ticks % 10 == 5)
+        {
+            foreach (var (id, member) in _members)
+            {
+                var watched = Room.WatchedLayers(id);
+                var key = string.Concat(watched.Select(w => w ? '1' : '0'));
+                if (watched.Length > 0 && key != member.LastLayers)
+                {
+                    member.LastLayers = key;
+                    member.Channel.Send(Signals.Layers(watched));
+                }
+            }
+        }
     }
 
     /// <summary>Tells a receiver which participant each of its slots carries (its tiles show the right name), when it changed.</summary>
@@ -186,5 +202,7 @@ public sealed class CallRoom : IDisposable
         public ISignalChannel Channel { get; } = channel;
 
         public string? LastSlots { get; set; }
+
+        public string? LastLayers { get; set; }
     }
 }

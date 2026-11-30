@@ -215,6 +215,9 @@ export class CallConnection {
         this.videoSlots = (message.video as SlotInfo[]) ?? [];
         this.mapTracks();
         break;
+      case "layers":
+        if (this.cameraSender && Array.isArray(message.active)) void applyActiveLayers(this.cameraSender, message.active as boolean[]);
+        break;
       case "held":
         this.update({ held: (message.participants as string[]).filter((id) => id !== this.self) });
         break;
@@ -278,4 +281,21 @@ export function mixAudio(tracks: MediaStreamTrack[], AudioContextClass: typeof A
   for (const track of tracks) context.createMediaStreamSource(new MediaStream([track])).connect(destination);
   const track = destination.stream.getAudioTracks()[0]!;
   return { track, close: () => { track.stop(); void context.close().catch(() => undefined); } };
+}
+
+/**
+ * The node's word on which simulcast layers anyone watches (spec §6.5, smallest first, as the encodings are): the browser
+ * stops encoding the others and its uplink carries only what is used. Unchanged layers are not touched.
+ */
+export async function applyActiveLayers(sender: RTCRtpSender, active: boolean[]): Promise<void> {
+  const parameters = sender.getParameters();
+  let changed = false;
+  parameters.encodings.forEach((encoding, index) => {
+    const on = index < active.length ? active[index] !== false : true;
+    if (encoding.active !== on) {
+      encoding.active = on;
+      changed = true;
+    }
+  });
+  if (changed) await sender.setParameters(parameters).catch(() => undefined);
 }

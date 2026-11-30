@@ -203,6 +203,31 @@ public sealed class RoomTests
     }
 
     [Fact]
+    public void A_sender_learns_which_of_its_layers_anyone_watches_and_the_smallest_always_counts()
+    {
+        var room = NewRoom();
+        var inbox = new Inbox();
+        room.Join("an", Everything);
+        room.Join("binh", Everything);
+        room.Join("chi", Everything);
+        room.WatchedLayers("an").Should().BeEmpty("no simulcast published yet");
+        foreach (var (ssrc, layer) in new[] { (0xA0u, 0), (0xA1u, 1), (0xA2u, 2) })
+        {
+            room.Publish("an", ssrc, MediaKind.Video, layer: layer);
+            room.OnRtp("an", Packet(ssrc, 1, 1), false, true, -1, inbox.Deliver);
+        }
+
+        room.WatchedLayers("an").Should().Equal(true, false, false);
+        room.Subscribe("binh", ["an"], [1]);
+        room.WatchedLayers("an").Should().Equal(new[] { true, true, false }, "binh is switching to the half layer");
+        room.Subscribe("chi", ["an"], [2]);
+        room.WatchedLayers("an").Should().Equal(true, true, true);
+        room.Subscribe("binh", [], []);
+        room.Subscribe("chi", [], []);
+        room.WatchedLayers("an").Should().Equal(new[] { true, false, false }, "nobody watches: only the smallest stays on");
+    }
+
+    [Fact]
     public void A_layer_the_sender_paused_is_not_waited_for_and_comes_back_when_it_flows_again()
     {
         var room = NewRoom();

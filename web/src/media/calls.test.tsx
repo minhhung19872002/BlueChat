@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
-import { mixAudio, slotSsrcsByMid } from "./callConnection";
+import { applyActiveLayers, mixAudio, slotSsrcsByMid } from "./callConnection";
 import { callDuration } from "./duration";
 
 const handlers = new Set<(event: { type: string; payload: unknown }) => void>();
@@ -91,6 +91,19 @@ describe("calls on the web", () => {
     getCall.mockResolvedValueOnce(call(2));
     render(<CallProvider me="me"><p>app</p></CallProvider>);
     expect(await screen.findByText("That call has ended.")).toBeTruthy();
+  });
+
+  it("turns off the simulcast layers nobody watches and leaves the rest", async () => {
+    const encodings = [{ rid: "q", active: true }, { rid: "h", active: true }, { rid: "f", active: true }];
+    const setParameters = vi.fn(() => Promise.resolve());
+    const sender = { getParameters: () => ({ encodings }), setParameters } as unknown as RTCRtpSender;
+    await applyActiveLayers(sender, [true, false, false]);
+    expect(encodings.map((e) => e.active)).toEqual([true, false, false]);
+    expect(setParameters).toHaveBeenCalledTimes(1);
+    await applyActiveLayers(sender, [true, false, false]);
+    expect(setParameters).toHaveBeenCalledTimes(1);
+    await applyActiveLayers(sender, [true, true, true]);
+    expect(encodings.map((e) => e.active)).toEqual([true, true, true]);
   });
 
   it("writes call lengths as m:ss or h:mm:ss", () => {

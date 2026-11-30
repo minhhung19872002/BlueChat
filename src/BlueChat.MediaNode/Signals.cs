@@ -139,6 +139,9 @@ public static class Signals
     /// <summary>Who has put the call on hold (T-137).</summary>
     public static string Held(IReadOnlyList<string> participants) => Write(new { v = Version, type = "held", participants });
 
+    /// <summary>To a sender: which of their simulcast layers (smallest first) anyone watches; the others can stop sending.</summary>
+    public static string Layers(IReadOnlyList<bool> active) => Write(new { v = Version, type = "layers", active });
+
     public static string Screens(IReadOnlyList<string> participants) => Write(new { v = Version, type = "screens", participants });
 
     public static string Error(string code) => Write(new { v = Version, type = "error", code });
