@@ -38,3 +38,8 @@
 .bc-meeting-actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
 .bc-meeting-dialog dl { display: grid; grid-template-columns: auto 1fr; gap: 0.3rem 1rem; margin: 0; }
 .bc-meeting-dialog dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bc-meet { max-inline-size: 32rem; margin: 3rem auto; padding: 1.5rem; display: grid; gap: 0.75rem; }
+.bc-meet h1 { margin: 0; font-size: 1.5rem; }
+.bc-meet p { margin: 0; }
+.bc-meet label { display: grid; gap: 0.25rem; }
+.bc-meet input { padding: 0.45rem 0.6rem; border: 1px solid var(--bc-border, #c9d2dd); border-radius: 0.4rem; font: inherit; color: inherit; background: none; }

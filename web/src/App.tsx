@@ -21,6 +21,7 @@ const ChatPage = lazy(() => import("./modules/chat/ChatPage"));
 const TeamsPage = lazy(() => import("./modules/teams/TeamsPage"));
 const CalendarPage = lazy(() => import("./modules/calendar/CalendarPage"));
 const CallsPage = lazy(() => import("./modules/calls/CallsPage"));
+const MeetPage = lazy(() => import("./modules/calendar/MeetPage"));
 const FilesPage = lazy(() => import("./modules/files/FilesPage"));
 const AppsPage = lazy(() => import("./modules/apps/AppsPage"));
 const SettingsPage = lazy(() => import("./modules/settings/SettingsPage"));
@@ -132,6 +133,7 @@ function Body({ phase }: { phase: Phase }) {
               <Route path="/chat" element={<ChatPage />} />
               <Route path="/teams" element={<TeamsPage />} />
               <Route path="/calendar" element={<CalendarPage />} />
+              <Route path="/meet/:code" element={<MeetPage />} />
               <Route path="/calls" element={<CallsPage />} />
               <Route path="/files" element={<FilesPage />} />
               <Route path="/apps" element={<AppsPage />} />

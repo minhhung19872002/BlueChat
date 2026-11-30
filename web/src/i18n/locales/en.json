@@ -923,6 +923,11 @@
     "repeat_weekdays": "Every weekday",
     "repeat_weekly": "Weekly",
     "repeat_biweekly": "Every two weeks",
-    "repeat_monthly": "Monthly"
+    "repeat_monthly": "Monthly",
+    "join": "Join",
+    "joinAudio": "Join with audio only",
+    "joinFailed": "Could not join the meeting.",
+    "unknownCode": "No meeting has this code.",
+    "organizedBy": "Organised by {name}"
   }
 }

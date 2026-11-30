@@ -12,6 +12,8 @@ vi.mock("../../api/meetings", async (original) => ({
   meetingsApi: { list: (from: Date, to: Date) => list(from, to), respond: (id: string, r: number) => respond(id, r), create: (i: unknown) => create(i), cancel: vi.fn() },
 }));
 vi.mock("../../api/client", () => ({ api: { people: () => Promise.resolve([]) } }));
+const start = vi.fn(() => Promise.resolve());
+vi.mock("../../media/CallProvider", () => ({ useCalls: () => ({ start, inCall: false }) }));
 vi.mock("../../store/session", () => ({
   useSession: (select: (s: unknown) => unknown) => select({ me: { userId: "me" }, settings: { timeZone: "Asia/Ho_Chi_Minh", weekStart: 1 } }),
 }));
@@ -45,6 +47,8 @@ describe("calendar", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Accept" })[0]!);
     await waitFor(() => expect(respond).toHaveBeenCalledWith("m1", 1));
     expect(screen.getAllByRole("button", { name: "Cancel meeting" })).toHaveLength(1);
+    fireEvent.click(screen.getAllByRole("button", { name: "Join" })[0]!);
+    expect(start).toHaveBeenCalledWith("chat-m1", true);
     vi.useRealTimers();
   });
 

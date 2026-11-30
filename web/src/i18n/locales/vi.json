@@ -923,6 +923,11 @@
     "repeat_weekdays": "Mỗi ngày làm việc",
     "repeat_weekly": "Hằng tuần",
     "repeat_biweekly": "Hai tuần một lần",
-    "repeat_monthly": "Hằng tháng"
+    "repeat_monthly": "Hằng tháng",
+    "join": "Tham gia",
+    "joinAudio": "Chỉ tham gia bằng tiếng",
+    "joinFailed": "Không tham gia được cuộc họp.",
+    "unknownCode": "Không có cuộc họp nào mang mã này.",
+    "organizedBy": "Người tổ chức: {name}"
   }
 }

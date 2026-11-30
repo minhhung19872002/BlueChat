@@ -437,3 +437,83 @@ public sealed class RespondToMeetingHandler(BlueChatDbContext db, ICurrentUser c
         return await access.DtoAsync(meeting, ct);
     }
 }
+
+/// <summary>What someone holding a meeting's join code sees before joining (T-147).</summary>
+public sealed record MeetingLobbyDto(Guid Id, string Title, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone, string OrganizerName,
+    bool Cancelled, bool NeedsPasscode, Guid? ConversationId);
+
+public sealed record GetMeetingByCode(string Code) : IRequest<MeetingLobbyDto>;
+
+/// <summary>Joins a meeting by its code: invitees and its chat's members at once, others of the organisation with the passcode.</summary>
+public sealed record JoinMeetingByCode(string Code, string? Passcode) : IRequest<MeetingDto>;
+
+public sealed class MeetingCodes(BlueChatDbContext db, ICurrentUser currentUser)
+{
+    public static string Normalize(string code) => new(code.Where(char.IsAsciiDigit).ToArray());
+
+    /// <summary>The meeting with this code in my organisation (a code from another organisation reads as unknown).</summary>
+    public async Task<Meeting> FindAsync(string code, CancellationToken ct)
+    {
+        var digits = Normalize(code);
+        return digits.Length == 12
+            ? await db.Meetings.FirstOrDefaultAsync(m => m.JoinCode == digits, ct) ?? throw AppException.NotFound("meeting_not_found")
+            : throw AppException.NotFound("meeting_not_found");
+    }
+
+    public async Task<bool> IsInsiderAsync(Meeting meeting, CancellationToken ct)
+    {
+        var me = currentUser.UserId;
+        return meeting.OrganizerId == me
+            || await db.MeetingInvitees.AnyAsync(i => i.MeetingId == meeting.Id && i.UserId == me, ct)
+            || await db.ConversationMembers.AnyAsync(m => m.ConversationId == meeting.ConversationId && m.UserId == me && m.LeftAt == null, ct);
+    }
+}
+
+public sealed class GetMeetingByCodeHandler(BlueChatDbContext db, MeetingCodes codes) : IRequestHandler<GetMeetingByCode, MeetingLobbyDto>
+{
+    public async Task<MeetingLobbyDto> Handle(GetMeetingByCode request, CancellationToken ct)
+    {
+        var meeting = await codes.FindAsync(request.Code, ct);
+        var insider = await codes.IsInsiderAsync(meeting, ct);
+        var organizer = await db.Users.Where(u => u.Id == meeting.OrganizerId).Select(u => u.DisplayName).FirstOrDefaultAsync(ct) ?? "";
+        return new MeetingLobbyDto(meeting.Id, meeting.Title, meeting.StartAt, meeting.EndAt, meeting.TimeZone, organizer, meeting.CancelledAt is not null,
+            !insider, insider ? meeting.ConversationId : null);
+    }
+}
+
+public sealed class JoinMeetingByCodeHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingCodes codes, MeetingAccess access, TimeProvider clock)
+    : IRequestHandler<JoinMeetingByCode, MeetingDto>
+{
+    public async Task<MeetingDto> Handle(JoinMeetingByCode request, CancellationToken ct)
+    {
+        var meeting = await codes.FindAsync(request.Code, ct);
+        if (meeting.CancelledAt is not null)
+        {
+            throw AppException.Conflict("meeting_cancelled");
+        }
+
+        if (!await codes.IsInsiderAsync(meeting, ct))
+        {
+            if (request.Passcode is not { Length: > 0 and <= 32 } passcode || !MeetingRules.PasscodeMatches(passcode.Trim(), meeting.PasscodeHash))
+            {
+                throw AppException.Forbidden("meeting_passcode_wrong");
+            }
+
+            // In with the passcode: a member of the meeting's chat from now on (its call is the meeting room).
+            db.ConversationMembers.Add(new ConversationMember
+            {
+                ConversationId = meeting.ConversationId, UserId = currentUser.UserId, Role = ConversationMemberRole.Member, JoinedAt = clock.GetUtcNow(),
+            });
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException error) when (IdentityResolver.IsUniqueViolation(error))
+            {
+                db.ChangeTracker.Clear(); // joined twice at once
+            }
+        }
+
+        return await access.DtoAsync(meeting, ct);
+    }
+}

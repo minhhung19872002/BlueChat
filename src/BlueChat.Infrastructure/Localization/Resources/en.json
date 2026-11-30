@@ -69,6 +69,7 @@
   "error.meeting_range_invalid": "Choose a range of at most 62 days.",
   "error.meeting_response_invalid": "Answer accept, tentative or decline.",
   "error.meeting_not_invited": "You are not invited to this meeting.",
+  "error.meeting_passcode_wrong": "The passcode is not right.",
   "error.role_last_admin": "The organisation must keep at least one administrator.",
   "audit.chain_valid": "The audit log is intact ({count} entries checked).",
   "audit.chain_broken": "The audit log was altered at entry {id}.",

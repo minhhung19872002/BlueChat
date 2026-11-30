@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
+import { useCalls } from "../../media/CallProvider";
 import { MeetingResponse, meetingsApi, type Meeting } from "../../api/meetings";
 import { localeWeekStart } from "../../format";
 import { useSession } from "../../store/session";
@@ -18,6 +19,7 @@ export function CalendarWorkspace() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const calls = useCalls();
   const me = useSession((s) => s.me?.userId);
   const timeZone = useSession((s) => s.settings.timeZone) ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const configuredWeekStart = useSession((s) => s.settings.weekStart);
@@ -86,6 +88,7 @@ export function CalendarWorkspace() {
                       <button type="button" aria-pressed={m.myResponse === MeetingResponse.Declined} onClick={() => answer(m, MeetingResponse.Declined)}>{t("meeting.decline")}</button>
                     </>
                   )}
+                  <button type="button" className="bc-primary" disabled={calls.inCall} onClick={() => void calls.start(m.conversationId, true)}>{t("meeting.join")}</button>
                   <button type="button" onClick={() => navigate(`/chat?c=${m.conversationId}`)}>{t("meeting.openChat")}</button>
                   {m.organizerId === me && <button type="button" onClick={() => cancel(m)}>{t("meeting.cancel")}</button>}
                 </div>}

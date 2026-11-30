@@ -206,6 +206,37 @@ public sealed class MeetingsTests(StackFixture stack)
             .StatusCode.Should().Be(HttpStatusCode.Conflict);
     }
 
+    [Fact]
+    public async Task Joining_by_code_needs_the_passcode_only_from_people_not_invited_and_never_crosses_organisations()
+    {
+        var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var carol = await PersonAsync(tenant, "Carol");
+        var stranger = await PersonAsync("meet-" + Guid.NewGuid().ToString("N")[..10], "Elsewhere");
+        var created = await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings",
+            Body("All hands", DateTimeOffset.UtcNow.AddDays(1), [new { userId = an.Id, required = true }])));
+        var code = created.GetProperty("meeting").GetProperty("joinCode").GetString()!;
+        var passcode = created.GetProperty("passcode").GetString()!;
+        var spaced = string.Join(' ', code.Chunk(3).Select(c => new string(c)));
+
+        var forAn = await StackFixture.DataAsync(await an.Client.GetAsync($"/api/v1/meetings/by-code/{Uri.EscapeDataString(spaced)}"));
+        forAn.GetProperty("needsPasscode").GetBoolean().Should().BeFalse("An is invited");
+        forAn.GetProperty("organizerName").GetString().Should().Be("Organiser");
+
+        var forCarol = await StackFixture.DataAsync(await carol.Client.GetAsync($"/api/v1/meetings/by-code/{code}"));
+        forCarol.GetProperty("needsPasscode").GetBoolean().Should().BeTrue();
+        forCarol.GetProperty("conversationId").ValueKind.Should().Be(JsonValueKind.Null, "the chat is not shown before the passcode");
+        (await carol.Client.PostAsJsonAsync($"/api/v1/meetings/by-code/{code}/join", new { passcode = "wrong1" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var joined = await StackFixture.DataAsync(await carol.Client.PostAsJsonAsync($"/api/v1/meetings/by-code/{code}/join", new { passcode }));
+        var chat = joined.GetProperty("conversationId").GetGuid();
+        (await carol.Client.GetAsync($"/api/v1/chats/{chat}/messages?limit=5")).StatusCode.Should().Be(HttpStatusCode.OK, "she is in the meeting's chat now");
+        (await StackFixture.DataAsync(await carol.Client.GetAsync($"/api/v1/meetings/by-code/{code}"))).GetProperty("needsPasscode").GetBoolean().Should().BeFalse();
+
+        (await stranger.Client.GetAsync($"/api/v1/meetings/by-code/{code}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await stranger.Client.PostAsJsonAsync($"/api/v1/meetings/by-code/{code}/join", new { passcode })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
     [Theory]
     [InlineData("end", "endAt")]
     [InlineData("zone", "timeZone")]

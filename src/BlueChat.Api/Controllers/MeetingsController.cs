@@ -27,6 +27,17 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<MeetingDto>>> List([FromQuery] DateTimeOffset from, [FromQuery] DateTimeOffset to, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetMyMeetings(from, to), ct));
 
+    public sealed record JoinBody(string? Passcode);
+
+    /// <summary>A meeting by its join code (T-147): what it is and whether a passcode is needed.</summary>
+    [HttpGet("by-code/{code}")]
+    public async Task<ApiResponse<MeetingLobbyDto>> ByCode(string code, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetMeetingByCode(code), ct));
+
+    [HttpPost("by-code/{code}/join")]
+    public async Task<ApiResponse<MeetingDto>> Join(string code, JoinBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new JoinMeetingByCode(code, body.Passcode), ct));
+
     [HttpGet("{meetingId:guid}")]
     public async Task<ApiResponse<MeetingDto>> Get(Guid meetingId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetMeeting(meetingId), ct));

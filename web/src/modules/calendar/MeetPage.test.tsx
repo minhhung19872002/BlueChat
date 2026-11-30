@@ -1,0 +1,44 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import "../../i18n";
+
+const byCode = vi.fn();
+const join = vi.fn();
+vi.mock("../../api/meetings", async (original) => ({
+  ...(await original<typeof import("../../api/meetings")>()),
+  meetingsApi: { byCode: (c: string) => byCode(c), join: (c: string, p: string | null) => join(c, p) },
+}));
+const start = vi.fn(() => Promise.resolve());
+vi.mock("../../media/CallProvider", () => ({ useCalls: () => ({ start, inCall: false }) }));
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+const { default: MeetPage } = await import("./MeetPage");
+
+const show = () => render(
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <MemoryRouter initialEntries={["/meet/123456789012"]}><Routes><Route path="/meet/:code" element={<MeetPage />} /></Routes></MemoryRouter>
+  </QueryClientProvider>);
+
+describe("joining a meeting by its link", () => {
+  it("asks someone not invited for the passcode, then joins the meeting's call with video", async () => {
+    byCode.mockResolvedValue({ id: "m1", title: "All hands", startAt: "2026-12-10T07:30:00Z", endAt: "2026-12-10T08:00:00Z", timeZone: "UTC",
+      organizerName: "Boss", cancelled: false, needsPasscode: true, conversationId: null });
+    join.mockResolvedValue({ id: "m1", conversationId: "chat-m1" });
+    show();
+    expect(await screen.findByRole("heading", { name: "All hands" })).toBeTruthy();
+    const button = screen.getByRole("button", { name: "Join" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Passcode"), { target: { value: " Ab3dEf " } });
+    fireEvent.click(button);
+    await waitFor(() => expect(start).toHaveBeenCalledWith("chat-m1", true));
+    expect(join).toHaveBeenCalledWith("123456789012", "Ab3dEf");
+  });
+
+  it("says so when no meeting has the code", async () => {
+    byCode.mockRejectedValue(new Error("meeting_not_found"));
+    show();
+    expect(await screen.findByText("No meeting has this code.")).toBeTruthy();
+  });
+});
