@@ -11,6 +11,8 @@
 | Web unit + build | `cd web && npm test && npm run build` |
 | Web E2E không có BlueID | `cd web && npm run e2e` |
 | Stack Compose kiểm thử | `docker compose -p bluechat-verify -f deploy/docker-compose.yml -f deploy/docker-compose.test.yml --env-file deploy/.env.dev up -d --build --wait` |
+| Cuộc gọi qua SFU, trình duyệt thật (Phase 6) | `dotnet run --project tools/CallLab` rồi `cd tests/phase0 && node call-browsers.mjs` (3 người, Chromium rồi Firefox); `MIX=1 BROWSERS=chromium` trộn trình duyệt; `PEOPLE=9 TILES=4 W=320 BROWSERS=chromium` cho 9 người |
+| Cuộc gọi dưới mạng xấu (Phase 6, D35) | `docker compose -f tests/interop/call-netem.yml up -d` rồi `sh tests/interop/run-call-netem.sh` (`PROFILES="clean loss5 loss10 loss20 delay150 delay300 rate500"`, `PEOPLE=9`); dọn: `docker compose -f tests/interop/call-netem.yml down`. Hồ sơ băng thông giới hạn chung cả container trình duyệt: đo với `PEOPLE=2` |
 
 Thiết bị giả cho trình duyệt: Chromium `--use-fake-device-for-media-stream --use-fake-ui-for-media-stream`
 (video từ tệp: `--use-file-for-fake-video-capture=<tệp .y4m>`); Firefox `media.navigator.streams.fake = true`,
