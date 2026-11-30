@@ -64,6 +64,9 @@ public sealed class SlotForwarder(uint ssrc, MediaKind kind, int clockRate)
 
     public long Forwarded { get; private set; }
 
+    /// <summary>How many times the slot changed source (another person or another layer).</summary>
+    public long Switches { get; private set; }
+
     /// <summary>Asks the slot to carry <paramref name="source"/> from now on (0 = stop). Video waits for its key frame.</summary>
     public void SetSource(uint source)
     {
@@ -112,6 +115,7 @@ public sealed class SlotForwarder(uint ssrc, MediaKind kind, int clockRate)
     {
         _source = _pending;
         _pending = NoSource;
+        Switches++;
         if (!_started)
         {
             // The first source keeps its own numbering shifted to the slot's (random) start: offsets 0.

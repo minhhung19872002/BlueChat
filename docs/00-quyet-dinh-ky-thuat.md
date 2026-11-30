@@ -1067,6 +1067,18 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   | 1-1, 500 kbps, có transport-cc chiều lên | 0 | ~0,003 | GCC của trình duyệt hạ bitrate gửi theo phản hồi của nút |
   | 9 người, mất 10 %, có transport-cc | 0,08–0,11 | ~0,04 | |
 
+  Đo theo ngưỡng (cửa sổ ổn định 30 giây sau 5 giây khởi động; 9 người; simulcast, ô lớp ½; RED; transport-cc; lớp bị tạm dừng
+  không bị chờ; tập "người được nghe" có độ trễ chống nhảy), 2026-11-30:
+
+  | Hồ sơ | Video đóng băng | Âm thanh che lấp | Ngưỡng | |
+  |---|---|---|---|---|
+  | sạch | 0 (một lần chạy khác 0,04, tải CPU) | 0,001–0,004 | 0,02 / 0,02 | đạt |
+  | mất 5 % | 0,014–0,019 | 0,009–0,011 | 0,05 / 0,03 | đạt |
+  | mất 10 % | 0,048–0,052 | 0,024–0,027 | 0,10 / 0,05 | đạt |
+  | mất 20 % | 0,07–0,15 | 0,098–0,104 | 0,25 / 0,10 | video đạt; âm thanh sát ngưỡng, chưa đạt |
+  | trễ 150 / 300 ms | ≤ 0,008 | ≤ 0,016 | 0,04 / 0,04 | đạt |
+  | 1-1, 500 kbps | 0 | 0 | 1 / 0,03 | đạt |
+
 - **Ngưỡng** (chủ sản phẩm duyệt 2026-11-30; đo ở cửa sổ ổn định sau 5 giây khởi động): mất 5 %: video đóng
   băng ≤ 5 %, âm thanh che lấp ≤ 3 %; mất 10 %: ≤ 10 % và ≤ 5 %; mất 20 %: ≤ 25 % và ≤ 10 %; trễ 150/300 ms: như mạng sạch
   cộng 2 %; 500 kbps: âm thanh che lấp ≤ 3 % (video được hạ chất lượng, không cần đủ khung).
