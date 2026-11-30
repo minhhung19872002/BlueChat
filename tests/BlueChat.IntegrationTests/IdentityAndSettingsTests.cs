@@ -157,6 +157,37 @@ public sealed class IdentityAndSettingsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Speed_dial_keeps_my_order_survives_saving_settings_and_takes_only_people_of_my_organisation()
+    {
+        var tenant = NewTenant();
+        async Task<(HttpClient Client, Guid Id)> Person(string name)
+        {
+            var client = stack.Client(stack.BlueId.Token(TestUser.New(tenant, name)));
+            return (client, (await StackFixture.DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid());
+        }
+
+        var (me, meId) = await Person("Speed Minh");
+        var (_, an) = await Person("Speed An");
+        var (_, binh) = await Person("Speed Binh");
+        using var outsider = stack.Client(stack.BlueId.Token(TestUser.New(NewTenant(), "Elsewhere")));
+        var stranger = (await StackFixture.DataAsync(await outsider.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+
+        (await StackFixture.DataAsync(await me.GetAsync("/api/v1/me/speed-dial"))).GetArrayLength().Should().Be(0);
+        var set = await StackFixture.DataAsync(await me.PutAsJsonAsync("/api/v1/me/speed-dial", new { userIds = new[] { binh, an } }));
+        set.EnumerateArray().Select(e => e.GetProperty("displayName").GetString()).Should().Equal("Speed Binh", "Speed An");
+
+        // The settings screen sends its own fields only: the speed dial stays.
+        await StackFixture.DataAsync(await me.PutAsJsonAsync("/api/v1/me/settings", new { theme = "dark", density = "compact", fontScale = 1 }));
+        (await StackFixture.DataAsync(await me.GetAsync("/api/v1/me/speed-dial"))).EnumerateArray()
+            .Select(e => e.GetProperty("userId").GetGuid()).Should().Equal(binh, an);
+
+        (await me.PutAsJsonAsync("/api/v1/me/speed-dial", new { userIds = new[] { an, stranger } })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await me.PutAsJsonAsync("/api/v1/me/speed-dial", new { userIds = new[] { meId } })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await me.PutAsJsonAsync("/api/v1/me/speed-dial", new { userIds = new[] { an, an } })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await StackFixture.DataAsync(await me.GetAsync("/api/v1/me/speed-dial"))).GetArrayLength().Should().Be(2, "refused changes keep the list");
+    }
+
+    [Fact]
     public async Task Parallel_first_settings_saves_keep_one_row_per_user()
     {
         var user = TestUser.New(NewTenant(), "Race Ruth");

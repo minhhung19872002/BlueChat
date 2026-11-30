@@ -875,6 +875,10 @@
     "outgoingUnanswered": "Outgoing · not answered",
     "incomingUnanswered": "Incoming · not answered",
     "callBackAudio": "Call {name}",
-    "callBackVideo": "Video call {name}"
+    "callBackVideo": "Video call {name}",
+    "speedDial": "Speed dial",
+    "speedDialEmpty": "Add the people you call most, to call them in one click.",
+    "speedDialAdd": "Add someone to speed dial",
+    "speedDialRemove": "Remove {name} from speed dial"
   }
 }

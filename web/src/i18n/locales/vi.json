@@ -875,6 +875,10 @@
     "outgoingUnanswered": "Gọi đi · không ai nghe",
     "incomingUnanswered": "Gọi đến · không nghe",
     "callBackAudio": "Gọi {name}",
-    "callBackVideo": "Gọi video {name}"
+    "callBackVideo": "Gọi video {name}",
+    "speedDial": "Quay số nhanh",
+    "speedDialEmpty": "Thêm những người bạn hay gọi để gọi họ chỉ với một lần bấm.",
+    "speedDialAdd": "Thêm người vào quay số nhanh",
+    "speedDialRemove": "Bỏ {name} khỏi quay số nhanh"
   }
 }

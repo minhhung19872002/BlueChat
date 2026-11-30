@@ -1,8 +1,8 @@
-import { PhoneOutlined, VideoCameraOutlined } from "@ant-design/icons";
-import { useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { CloseOutlined, PhoneOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { callsApi, CallResponse, type CallHistoryEntry } from "../../api/calls";
+import { callsApi, CallResponse, type CallHistoryEntry, type SpeedDialEntry } from "../../api/calls";
 import { EmptyModule } from "../../layout/EmptyModule";
 import { useCalls } from "../../media/CallProvider";
 import { callDuration } from "../../media/duration";
@@ -10,8 +10,62 @@ import { onEvent } from "../../realtime/gateway";
 import "./CallsPage.css";
 
 const historyKey = ["calls", "history"] as const;
+const speedDialKey = ["calls", "speedDial"] as const;
 
-/** Calls (T-138): the history of calls I was in or rung for, newest first, with "call back". */
+/** Speed dial (T-138): my people to call in one click; add from the organisation, remove, call by voice or video. */
+function SpeedDial() {
+  const { t } = useTranslation();
+  const calls = useCalls();
+  const queryClient = useQueryClient();
+  const list = useQuery({ queryKey: speedDialKey, queryFn: callsApi.speedDial });
+  const save = useMutation({
+    mutationFn: (ids: string[]) => callsApi.setSpeedDial(ids),
+    onSuccess: (saved) => queryClient.setQueryData(speedDialKey, saved),
+  });
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState<SpeedDialEntry[]>([]);
+  useEffect(() => {
+    if (query.trim().length < 2) { setFound([]); return; }
+    let live = true;
+    const timer = window.setTimeout(() => void callsApi.people(query.trim())
+      .then((people) => { if (live) setFound(people.map((p) => ({ userId: p.userId, displayName: p.displayName }))); }).catch(() => undefined), 250);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [query]);
+  const people = list.data ?? [];
+  const ids = people.map((p) => p.userId);
+  const call = (userId: string, video: boolean) => void callsApi.direct(userId).then((chat) => calls.start(chat.id, video)).catch(() => undefined);
+  return (
+    <section className="bc-calls-speed" aria-labelledby="bc-calls-speed-title">
+      <h2 id="bc-calls-speed-title">{t("calls.speedDial")}</h2>
+      {people.length === 0 && list.isSuccess && <p className="bc-calls-hint">{t("calls.speedDialEmpty")}</p>}
+      <ul className="bc-calls-list">
+        {people.map((p) => (
+          <li key={p.userId}>
+            <div className="bc-calls-who"><strong>{p.displayName}</strong></div>
+            <div className="bc-calls-actions">
+              {!calls.inCall && <>
+                <button type="button" aria-label={t("calls.callBackAudio", { name: p.displayName })} onClick={() => call(p.userId, false)}><PhoneOutlined aria-hidden="true" /></button>
+                <button type="button" aria-label={t("calls.callBackVideo", { name: p.displayName })} onClick={() => call(p.userId, true)}><VideoCameraOutlined aria-hidden="true" /></button>
+              </>}
+              <button type="button" aria-label={t("calls.speedDialRemove", { name: p.displayName })}
+                onClick={() => save.mutate(ids.filter((id) => id !== p.userId))}><CloseOutlined aria-hidden="true" /></button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {people.length < 20 && <div className="bc-calls-add">
+        <input aria-label={t("calls.speedDialAdd")} placeholder={t("calls.speedDialAdd")} value={query} onChange={(event) => setQuery(event.target.value)} />
+        {found.filter((p) => !ids.includes(p.userId)).length > 0 && <ul>
+          {found.filter((p) => !ids.includes(p.userId)).map((p) => (
+            <li key={p.userId}><button type="button" onClick={() => { save.mutate([...ids, p.userId]); setQuery(""); }}>{p.displayName}</button></li>
+          ))}
+        </ul>}
+      </div>}
+    </section>
+  );
+}
+
+/** Calls (T-138): speed dial, then the history of calls I was in or rung for, newest first, with "call back". */
 export default function CallsPage() {
   const { t, i18n } = useTranslation();
   const calls = useCalls();
@@ -21,11 +75,13 @@ export default function CallsPage() {
     if (event.type === "call.ended" || event.type === "call.ringing") void refetch();
   }), [refetch]);
 
-  if (history.isSuccess && history.data.length === 0) return <EmptyModule module="calls" />;
   const time = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
   return (
     <section className="bc-calls" aria-labelledby="bc-calls-title">
-      <h1 id="bc-calls-title">{t("calls.history")}</h1>
+      <h1 id="bc-calls-title">{t("nav.calls")}</h1>
+      <SpeedDial />
+      <h2>{t("calls.history")}</h2>
+      {history.isSuccess && history.data.length === 0 && <EmptyModule module="calls" />}
       <ul className="bc-calls-list">
         {(history.data ?? []).map((entry) => (
           <li key={entry.callId} className={entry.myResponse === CallResponse.Missed ? "bc-calls-missed" : undefined}>

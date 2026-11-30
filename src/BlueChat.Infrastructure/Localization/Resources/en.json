@@ -57,6 +57,7 @@
   "error.rate_limited": "Too many requests. Try again in a moment.",
   "error.internal_error": "Something went wrong on our side. Try again.",
   "error.settings_invalid": "These settings are not valid.",
+  "error.speed_dial_invalid": "A speed dial holds up to 20 different people.",
   "error.unknown_language": "This language is not available.",
   "error.unknown_time_zone": "This time zone is not known.",
   "error.role_last_admin": "The organisation must keep at least one administrator.",

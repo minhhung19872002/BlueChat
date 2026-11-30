@@ -53,6 +53,11 @@ export interface CallHistoryEntry {
   others: { userId: string; displayName: string }[];
 }
 
+export interface SpeedDialEntry {
+  userId: string;
+  displayName: string;
+}
+
 export const callsApi = {
   history: (before?: string) => request<CallHistoryEntry[]>("GET", `/api/v1/calls?limit=50${before ? `&before=${encodeURIComponent(before)}` : ""}`),
   start: (conversationId: string, video: boolean) => request<CallInfo>("POST", `/api/v1/chats/${conversationId}/calls`, { video }),
@@ -61,6 +66,11 @@ export const callsApi = {
   decline: (callId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/decline`),
   /** Adds someone to the call (T-134): they ring and may join. */
   invite: (callId: string, userId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/participants`, { userId }),
+  /** Speed dial (T-138): people to call in one click, in my order. */
+  speedDial: () => request<SpeedDialEntry[]>("GET", "/api/v1/me/speed-dial"),
+  setSpeedDial: (userIds: string[]) => request<SpeedDialEntry[]>("PUT", "/api/v1/me/speed-dial", { userIds }),
+  /** The one-on-one chat with someone (created on first use): a speed-dial call rings there. */
+  direct: (userId: string) => request<{ id: string }>("POST", "/api/v1/chats/direct", { userId }),
   /** People of the organisation, for adding to a call. */
   people: (q: string) => request<{ userId: string; displayName: string; email: string | null }[]>("GET", `/api/v1/people?q=${encodeURIComponent(q)}`),
 };

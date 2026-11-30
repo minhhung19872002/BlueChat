@@ -20,4 +20,14 @@ public sealed class MeController(IMediator mediator) : ControllerBase
     [HttpPut("settings")]
     public async Task<ApiResponse<UserSettingsDto>> PutSettings(UserSettingsDto settings, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new UpdateMySettings(settings), ct));
+
+    public sealed record SpeedDialBody(IReadOnlyList<Guid> UserIds);
+
+    [HttpGet("speed-dial")]
+    public async Task<ApiResponse<IReadOnlyList<SpeedDialEntry>>> GetSpeedDial(CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetSpeedDial(), ct));
+
+    [HttpPut("speed-dial")]
+    public async Task<ApiResponse<IReadOnlyList<SpeedDialEntry>>> PutSpeedDial(SpeedDialBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetSpeedDial(body.UserIds ?? []), ct));
 }

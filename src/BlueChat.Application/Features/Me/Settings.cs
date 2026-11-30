@@ -1,5 +1,6 @@
 using System.Text.Json;
 using BlueChat.Domain;
+using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Localization;
 using BlueChat.Infrastructure.Persistence;
@@ -42,6 +43,12 @@ public sealed record UserSettingsDto
 
     /// <summary>Missed activity emails (T-097): "hourly" (Microsoft's default), "daily" or "off".</summary>
     public string MissedActivityEmail { get; init; } = "hourly";
+
+    /// <summary>
+    /// Speed dial (T-138): people to call in one click, in my order. Changed only through /me/speed-dial
+    /// (<see cref="SetSpeedDial"/>); saving the other settings keeps it as stored.
+    /// </summary>
+    public IReadOnlyList<Guid> SpeedDial { get; init; } = [];
 
     public static readonly UserSettingsDto Default = new();
 
@@ -108,8 +115,10 @@ public sealed class UpdateMySettingsHandler(BlueChatDbContext db, ICurrentUser m
 {
     public async Task<UserSettingsDto> Handle(UpdateMySettings request, CancellationToken ct)
     {
-        var json = JsonSerializer.Serialize(request.Settings, UserSettingsDto.Json);
         var row = await db.UserSettings.FirstOrDefaultAsync(s => s.UserId == me.UserId, ct);
+        var stored = row is null ? UserSettingsDto.Default : JsonSerializer.Deserialize<UserSettingsDto>(row.Settings, UserSettingsDto.Json)!;
+        var settings = request.Settings with { SpeedDial = stored.SpeedDial };
+        var json = JsonSerializer.Serialize(settings, UserSettingsDto.Json);
         if (row is null)
         {
             db.UserSettings.Add(new UserSettings { UserId = me.UserId, Settings = json });
@@ -133,7 +142,92 @@ public sealed class UpdateMySettingsHandler(BlueChatDbContext db, ICurrentUser m
         }
 
         await events.PublishAsync(new UserEvent(Guid.CreateVersion7(), me.TenantId, me.UserId, "settings.changed",
-            JsonSerializer.SerializeToElement(request.Settings, UserSettingsDto.Json), clock.GetUtcNow()), ct);
-        return request.Settings;
+            JsonSerializer.SerializeToElement(settings, UserSettingsDto.Json), clock.GetUtcNow()), ct);
+        return settings;
+    }
+}
+
+/// <summary>Someone on my speed dial, with the name the directory gives them now.</summary>
+public sealed record SpeedDialEntry(Guid UserId, string DisplayName);
+
+public sealed record GetSpeedDial : IRequest<IReadOnlyList<SpeedDialEntry>>;
+
+/// <summary>Replaces my speed dial (T-138) with these people, in this order.</summary>
+public sealed record SetSpeedDial(IReadOnlyList<Guid> UserIds) : IRequest<IReadOnlyList<SpeedDialEntry>>;
+
+public sealed class SetSpeedDialValidator : AbstractValidator<SetSpeedDial>
+{
+    public const int Max = 20;
+
+    public SetSpeedDialValidator()
+    {
+        RuleFor(x => x.UserIds).NotNull()
+            .Must(ids => ids is not null && ids.Count <= Max && ids.All(id => id != Guid.Empty) && ids.Distinct().Count() == ids.Count)
+            .WithErrorCode("speed_dial_invalid");
+    }
+}
+
+public sealed class GetSpeedDialHandler(BlueChatDbContext db, ICurrentUser me) : IRequestHandler<GetSpeedDial, IReadOnlyList<SpeedDialEntry>>
+{
+    public async Task<IReadOnlyList<SpeedDialEntry>> Handle(GetSpeedDial request, CancellationToken ct)
+    {
+        var json = await db.UserSettings.Where(s => s.UserId == me.UserId).Select(s => s.Settings).FirstOrDefaultAsync(ct);
+        var ids = json is null ? [] : JsonSerializer.Deserialize<UserSettingsDto>(json, UserSettingsDto.Json)!.SpeedDial;
+        return await SpeedDialPeople.ResolveAsync(db, ids, ct);
+    }
+}
+
+public sealed class SetSpeedDialHandler(BlueChatDbContext db, ICurrentUser me, IMediator mediator) : IRequestHandler<SetSpeedDial, IReadOnlyList<SpeedDialEntry>>
+{
+    public async Task<IReadOnlyList<SpeedDialEntry>> Handle(SetSpeedDial request, CancellationToken ct)
+    {
+        // Only active people of my organisation (the tenant filter keeps it to mine), and never myself.
+        var known = await db.Users.Where(u => request.UserIds.Contains(u.Id) && u.Status == UserStatus.Active && u.Id != me.UserId)
+            .Select(u => u.Id).ToListAsync(ct);
+        if (known.Count != request.UserIds.Count)
+        {
+            throw AppException.NotFound("user_not_found");
+        }
+
+        var row = await db.UserSettings.FirstOrDefaultAsync(s => s.UserId == me.UserId, ct);
+        var stored = row is null ? UserSettingsDto.Default : JsonSerializer.Deserialize<UserSettingsDto>(row.Settings, UserSettingsDto.Json)!;
+        var json = JsonSerializer.Serialize(stored with { SpeedDial = request.UserIds.ToList() }, UserSettingsDto.Json);
+        if (row is null)
+        {
+            db.UserSettings.Add(new UserSettings { UserId = me.UserId, Settings = json });
+        }
+        else
+        {
+            row.Settings = json;
+        }
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException e) when (IdentityResolver.IsUniqueViolation(e))
+        {
+            // A parallel first save created the row: write into it (one settings row per user).
+            db.ChangeTracker.Clear();
+            return await mediator.Send(request, ct);
+        }
+
+        return await SpeedDialPeople.ResolveAsync(db, request.UserIds, ct);
+    }
+}
+
+internal static class SpeedDialPeople
+{
+    /// <summary>In my order; people who have since left the organisation drop out.</summary>
+    public static async Task<IReadOnlyList<SpeedDialEntry>> ResolveAsync(BlueChatDbContext db, IReadOnlyList<Guid> ids, CancellationToken ct)
+    {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        var names = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id) && u.Status == UserStatus.Active)
+            .ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
+        return ids.Where(names.ContainsKey).Select(id => new SpeedDialEntry(id, names[id])).ToList();
     }
 }

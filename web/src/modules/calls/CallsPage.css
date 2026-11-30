@@ -8,3 +8,10 @@
 .bc-calls-missed .bc-calls-who strong, .bc-calls-missed .bc-calls-who span { color: var(--bc-danger, #c62828); }
 .bc-calls-actions { display: flex; gap: 0.5rem; }
 .bc-calls-actions button { inline-size: 2.25rem; block-size: 2.25rem; border-radius: 50%; border: 1px solid currentColor; background: none; cursor: pointer; }
+.bc-calls h2 { font-size: 1.05rem; margin: 1.25rem 0 0.5rem; }
+.bc-calls-hint { margin: 0 0 0.5rem; opacity: 0.75; }
+.bc-calls-add { position: relative; max-inline-size: 22rem; margin-block-start: 0.5rem; }
+.bc-calls-add input { inline-size: 100%; padding: 0.45rem 0.6rem; border: 1px solid var(--bc-border, #c9d2dd); border-radius: 0.5rem; background: none; color: inherit; }
+.bc-calls-add ul { list-style: none; margin: 0.25rem 0 0; padding: 0.25rem; border: 1px solid var(--bc-border, #c9d2dd); border-radius: 0.5rem; }
+.bc-calls-add li button { inline-size: 100%; text-align: start; padding: 0.4rem 0.5rem; border: 0; border-radius: 0.4rem; background: none; color: inherit; cursor: pointer; }
+.bc-calls-add li button:hover { background: var(--bc-hover, rgb(0 0 0 / 4%)); }

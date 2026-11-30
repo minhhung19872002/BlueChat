@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 
@@ -7,9 +7,14 @@ vi.mock("../../realtime/gateway", () => ({ onEvent: () => () => undefined }));
 const start = vi.fn(() => Promise.resolve());
 vi.mock("../../media/CallProvider", () => ({ useCalls: () => ({ start, inCall: false }) }));
 const history = vi.fn();
+const speedDial = vi.fn(() => Promise.resolve([] as { userId: string; displayName: string }[]));
+const setSpeedDial = vi.fn((ids: string[]) => Promise.resolve(ids.map((id) => ({ userId: id, displayName: id === "b" ? "Binh" : "An" }))));
+const people = vi.fn((_q: string) => Promise.resolve([{ userId: "a", displayName: "An", email: null }, { userId: "b", displayName: "Binh", email: null }]));
+const direct = vi.fn((userId: string) => Promise.resolve({ id: `direct-${userId}` }));
 vi.mock("../../api/calls", async (original) => ({
   ...(await original<typeof import("../../api/calls")>()),
-  callsApi: { history: () => history() },
+  callsApi: { history: () => history(), speedDial: () => speedDial(), setSpeedDial: (ids: string[]) => setSpeedDial(ids),
+    people: (q: string) => people(q), direct: (id: string) => direct(id) },
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -34,6 +39,25 @@ describe("calls page", () => {
     expect(screen.getByText("Outgoing · 1:05")).toBeTruthy();
     fireEvent.click(screen.getAllByRole("button", { name: "Video call Alice" })[1]!);
     expect(start).toHaveBeenCalledWith("chat2", true);
+  });
+
+  it("adds people to speed dial, calls them in their one-on-one chat and removes them", async () => {
+    history.mockResolvedValue([]);
+    speedDial.mockResolvedValue([{ userId: "a", displayName: "An" }]);
+    render(<QueryClientProvider client={new QueryClient()}><CallsPage /></QueryClientProvider>);
+    expect(await screen.findByText("An")).toBeTruthy();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Add someone to speed dial" }), { target: { value: "bi" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Binh" }));
+    await waitFor(() => expect(setSpeedDial).toHaveBeenCalledWith(["a", "b"]));
+    expect(await screen.findByRole("button", { name: "Video call Binh" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Video call Binh" }));
+    await waitFor(() => expect(start).toHaveBeenCalledWith("direct-b", true));
+    expect(direct).toHaveBeenCalledWith("b");
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove An from speed dial" }));
+    await waitFor(() => expect(setSpeedDial).toHaveBeenLastCalledWith(["b"]));
   });
 
   it("shows the empty state without calls", async () => {

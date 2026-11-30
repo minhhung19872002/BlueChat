@@ -46,6 +46,13 @@ describe("translations", () => {
     expect(missing).toEqual([]);
   });
 
+  it("variables are written {name}, the syntax i18n is set up for, never {{name}}", () => {
+    for (const [lang, strings] of Object.entries(locales)) {
+      const doubled = Object.entries(flatten(strings)).filter(([, text]) => text.includes("{{")).map(([key]) => `${lang}:${key}`);
+      expect(doubled).toEqual([]);
+    }
+  });
+
   it("interpolation variables match across languages", () => {
     // ICU arguments are "{name}" or "{name, type...}"; plural branches like "{Inbox (#)}" are not arguments.
     const vars = (s: string) => [...s.matchAll(/\{(\w+)\s*[,}]/g)].map((m) => m[1]).sort();

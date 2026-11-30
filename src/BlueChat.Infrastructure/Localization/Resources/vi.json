@@ -57,6 +57,7 @@
   "error.rate_limited": "Bạn gửi quá nhiều yêu cầu. Hãy thử lại sau ít phút.",
   "error.internal_error": "Hệ thống gặp sự cố. Hãy thử lại.",
   "error.settings_invalid": "Các cài đặt này không hợp lệ.",
+  "error.speed_dial_invalid": "Quay số nhanh chứa tối đa 20 người khác nhau.",
   "error.unknown_language": "Ngôn ngữ này chưa có.",
   "error.unknown_time_zone": "Không nhận ra múi giờ này.",
   "error.role_last_admin": "Tổ chức phải còn ít nhất một quản trị viên.",
