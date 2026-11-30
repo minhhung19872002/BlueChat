@@ -25,6 +25,9 @@ async function signIn(login) {
   await page.getByRole('button', { name: 'Sign in with BlueID' }).click();
   await page.waitForURL((url) => url.origin === new URL(base).origin && !url.pathname.startsWith('/signin'), { timeout: 30000 });
   await page.getByRole('navigation').first().waitFor({ timeout: 30000 });
+  // The shell fills the window (the Ant Design App wrapper once left it at its content height).
+  const [shell, window] = await page.evaluate(() => [document.querySelector('.bc-shell').getBoundingClientRect().height, innerHeight]);
+  if (Math.abs(shell - window) > 1) throw new Error(`shell ${shell}px high in a ${window}px window`);
   return page;
 }
 

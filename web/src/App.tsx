@@ -98,7 +98,7 @@ export default function App() {
       direction={direction}
       locale={i18n.language === "vi" ? viVN : enUS}
     >
-      <AntApp>
+      <AntApp className="bc-root">
         <QueryClientProvider client={queryClient}>
           <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
             <Body phase={phase} />
