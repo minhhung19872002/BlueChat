@@ -1064,9 +1064,12 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   | trễ 150 ms (thêm vào vòng) | 0–0,02 | ~0,01 | trước RED |
   | trễ 300 ms | 0–0,04 | ~0,03 | trước RED |
   | 1-1, 500 kbps | 0 | ~0,12 | chưa có ước lượng băng thông; `rate` giới hạn chung cả container nên chỉ đo 1-1 |
+  | 1-1, 500 kbps, có transport-cc chiều lên | 0 | ~0,003 | GCC của trình duyệt hạ bitrate gửi theo phản hồi của nút |
+  | 9 người, mất 10 %, có transport-cc | 0,08–0,11 | ~0,04 | |
 
 - **Ngưỡng đề xuất** (chờ chủ sản phẩm duyệt; đo lại sau BUG-063, ước lượng băng thông và simulcast): mất 5 %: video đóng
   băng ≤ 5 %, âm thanh che lấp ≤ 3 %; mất 10 %: ≤ 10 % và ≤ 5 %; mất 20 %: ≤ 25 % và ≤ 10 %; trễ 150/300 ms: như mạng sạch
   cộng 2 %; 500 kbps: âm thanh che lấp ≤ 3 % (video được hạ chất lượng, không cần đủ khung).
 - Simulcast (xong 2026-11-30): máy khách gửi 3 lớp (¼, ½, đầy đủ; Chrome chỉ gửi 2 lớp với nguồn 640×360), nút học lớp qua MID + RID (RTX qua repaired-RID), mỗi ô nhận lớp theo kích thước (`watch` có `layers`), đổi lớp ở khung khoá.
-- Chưa làm (lát 5): phản hồi transport-cc chiều lên, ước lượng băng thông chiều xuống.
+- Phản hồi transport-cc chiều lên (xong 2026-11-30, `TwccRecorder`, mỗi 100 ms).
+- Chưa làm: ước lượng băng thông chiều xuống (nút tự chọn lớp simulcast theo băng thông của người nhận); giới hạn băng thông theo từng người trong cuộc gọi nhóm (mỗi trình duyệt một container).

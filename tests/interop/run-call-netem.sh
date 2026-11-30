@@ -40,6 +40,7 @@ for p in $PROFILES; do
   $compose exec -T -e CALL_URL=http://localhost:5298/ -e BROWSERS=chromium -e PEOPLE="$PEOPLE" -e TILES="$TILES" -e W="$WIDTH" \
     -e DURATION="$DURATION" -e MIN_FRAMES="${MIN_FRAMES:-30}" -e MIN_AUDIO="${MIN_AUDIO:-150}" -e OUT="-$p" \
     -e MAX_FREEZE="${MAX_FREEZE:-1}" -e MAX_CONCEAL="${MAX_CONCEAL:-1}" \
+    -e SIMULCAST="${SIMULCAST:-0}" -e LAYER="${LAYER:-}" \
     -e EXPECT_LOSS="$(case $p in loss*) echo 1 ;; *) echo 0 ;; esac)" browsers node call-browsers.mjs || status=1
 done
 for c in lab browsers; do $compose exec -T $c tc qdisc del dev eth0 root 2>/dev/null || true; done
