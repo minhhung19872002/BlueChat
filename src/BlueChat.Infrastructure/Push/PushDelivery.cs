@@ -114,6 +114,13 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
             return true;
         }
 
+        var personal = await db.UserSettings.IgnoreQueryFilters().AsNoTracking()
+            .Where(item => item.TenantId == message.TenantId && item.UserId == message.UserId).Select(item => item.Settings).FirstOrDefaultAsync();
+        if (QuietTime.IsQuiet(personal, now))
+        {
+            return true;
+        }
+
         var set = await db.PresenceSettings.IgnoreQueryFilters().AsNoTracking()
             .FirstOrDefaultAsync(item => item.TenantId == message.TenantId && item.UserId == message.UserId && item.DeletedAt == null);
         var dnd = set?.Status == PresenceAvailability.DoNotDisturb && (set.StatusUntil is null || set.StatusUntil > now);

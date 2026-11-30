@@ -123,7 +123,13 @@
     "pushHelp": "Shows mentions, replies and new chat messages when BlueChat is not in use, even with the tab closed.",
     "pushUnsupported": "This browser cannot show push notifications.",
     "pushRefused": "Notifications were not allowed for BlueChat.",
-    "pushFailed": "Could not change notifications."
+    "pushFailed": "Could not change notifications.",
+    "sound": "Play a sound with notifications",
+    "quiet": "Quiet time",
+    "quietHelp": "No push notifications in these hours or on these days. BlueChat still shows everything when you open it, and your status does not change.",
+    "quietFrom": "Daily from",
+    "quietTo": "to",
+    "quietDays": "Quiet all day on"
   },
   "files": {
     "workspace": "YOUR WORKSPACE",

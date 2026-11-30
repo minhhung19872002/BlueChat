@@ -34,9 +34,27 @@ public sealed record UserSettingsDto
 
     public bool ReadReceiptsEnabled { get; init; } = true;
 
+    /// <summary>A sound with notifications shown inside the app (T-094).</summary>
+    public bool NotificationSound { get; init; } = true;
+
+    /// <summary>Quiet time (T-095): no pushes in these hours or on these days, in <see cref="TimeZone"/>.</summary>
+    public QuietHoursDto QuietHours { get; init; } = new();
+
     public static readonly UserSettingsDto Default = new();
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+}
+
+/// <summary><c>Start</c>/<c>End</c> "HH:mm" (a window may pass midnight); <c>Days</c> whole quiet days, 0 = Sunday.</summary>
+public sealed record QuietHoursDto
+{
+    public bool Enabled { get; init; }
+
+    public string Start { get; init; } = "22:00";
+
+    public string End { get; init; } = "07:00";
+
+    public IReadOnlyList<int> Days { get; init; } = [];
 }
 
 public sealed record GetMySettings : IRequest<UserSettingsDto>;
@@ -45,6 +63,9 @@ public sealed record UpdateMySettings(UserSettingsDto Settings) : IRequest<UserS
 
 public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettings>
 {
+    private static bool IsTime(string? value) =>
+        value is { Length: 5 } && TimeOnly.TryParseExact(value, "HH:mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _);
+
     public static readonly decimal[] FontScales = [0.875m, 1m, 1.125m, 1.25m, 1.5m];
 
     public UpdateMySettingsValidator()
@@ -61,6 +82,9 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
             .WithErrorCode("unknown_time_zone");
         RuleFor(x => x.Settings.HourCycle).Must(h => h is null or "h12" or "h23").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.WeekStart).InclusiveBetween(0, 6).When(x => x.Settings.WeekStart is not null)
+            .WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.QuietHours).NotNull().Must(q => q is not null && IsTime(q.Start) && IsTime(q.End)
+                && q.Days is not null && q.Days.All(day => day is >= 0 and <= 6) && q.Days.Distinct().Count() == q.Days.Count)
             .WithErrorCode("settings_invalid");
     }
 }

@@ -70,6 +70,21 @@ public sealed class WebPushTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Quiet_time_holds_pushes_and_bad_quiet_hours_are_refused()
+    {
+        var (ann, ben, _) = await PeopleAsync();
+        var browser = await SubscribeAsync(ben, $"quiet/{Guid.NewGuid():N}");
+        (await ben.Client.PutAsJsonAsync("/api/v1/me/settings", new { quietHours = new { enabled = true, start = "25:00", end = "07:00", days = Array.Empty<int>() } }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync("/api/v1/me/settings",
+            new { quietHours = new { enabled = true, start = "00:00", end = "00:00", days = new[] { 0, 1, 2, 3, 4, 5, 6 } } }));
+        var chat = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = ben.Id }))).GetProperty("id").GetGuid();
+        await SendAsync(ann, chat, "khuya rồi");
+        await DrainAsync(ben.Id);
+        stack.Push.Received.Count(item => item.Path == browser.Path).Should().Be(0);
+    }
+
+    [Fact]
     public async Task A_subscription_the_push_service_dropped_is_dropped_too()
     {
         var (ann, ben, _) = await PeopleAsync();

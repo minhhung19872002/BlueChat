@@ -18,6 +18,10 @@ export interface UserSettings {
   /** 0 = Sunday … 6 = Saturday; null = locale default. */
   weekStart: number | null;
   readReceiptsEnabled: boolean;
+  /** A sound with notifications shown inside the app (T-094). */
+  notificationSound: boolean;
+  /** Quiet time (T-095): no pushes in these hours ("HH:mm", may pass midnight) or on these days (0 = Sunday). */
+  quietHours: { enabled: boolean; start: string; end: string; days: number[] };
 }
 
 export const defaultSettings: UserSettings = {
@@ -29,6 +33,8 @@ export const defaultSettings: UserSettings = {
   hourCycle: null,
   weekStart: null,
   readReceiptsEnabled: true,
+  notificationSound: true,
+  quietHours: { enabled: false, start: "22:00", end: "07:00", days: [] },
 };
 
 export interface Me {

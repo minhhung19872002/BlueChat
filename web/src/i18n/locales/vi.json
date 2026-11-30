@@ -123,7 +123,13 @@
     "pushHelp": "Hiện nhắc tên, trả lời và tin chat mới khi bạn không dùng BlueChat, kể cả khi đã đóng tab.",
     "pushUnsupported": "Trình duyệt này không hiện được thông báo đẩy.",
     "pushRefused": "BlueChat chưa được phép hiện thông báo.",
-    "pushFailed": "Không đổi được cài đặt thông báo."
+    "pushFailed": "Không đổi được cài đặt thông báo.",
+    "sound": "Phát âm báo khi có thông báo",
+    "quiet": "Giờ yên lặng",
+    "quietHelp": "Không gửi thông báo đẩy trong các giờ hoặc ngày này. Mở BlueChat vẫn thấy đủ, trạng thái của bạn không đổi.",
+    "quietFrom": "Hằng ngày từ",
+    "quietTo": "đến",
+    "quietDays": "Yên lặng cả ngày vào"
   },
   "files": {
     "workspace": "KHÔNG GIAN CỦA BẠN",

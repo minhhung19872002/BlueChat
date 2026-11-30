@@ -141,7 +141,7 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
           </Typography.Text>
         </Card>
 
-        <NotificationsCard />
+        <NotificationsCard settings={settings} change={change} />
 
         <Card title={<h2 className="bc-card-title">{t("settings.privacy")}</h2>}>
           <Form.Item label={t("settings.readReceipts")} extra={t("settings.readReceiptsHelp")} htmlFor="bc-receipts">
@@ -154,9 +154,10 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
 }
 
 /** Web Push for this browser (spec 8.4): on asks the browser's permission and subscribes, off unsubscribes. */
-function NotificationsCard() {
-  const { t } = useTranslation();
+function NotificationsCard({ settings, change }: { settings: UserSettings; change: <K extends keyof UserSettings>(key: K, value: UserSettings[K]) => void }) {
+  const { t, i18n } = useTranslation();
   const { message } = AntApp.useApp();
+  const quiet = settings.quietHours ?? { enabled: false, start: "22:00", end: "07:00", days: [] };
   const [enabled, setEnabled] = useState(false);
   const [busy, setBusy] = useState(false);
   const supported = pushSupported();
@@ -180,5 +181,22 @@ function NotificationsCard() {
     <Form.Item label={t("settings.push")} extra={supported ? t("settings.pushHelp") : t("settings.pushUnsupported")} htmlFor="bc-push">
       <Switch id="bc-push" checked={enabled} disabled={!supported || busy} onChange={(value) => void toggle(value)} />
     </Form.Item>
+    <Form.Item label={t("settings.sound")} htmlFor="bc-sound">
+      <Switch id="bc-sound" checked={settings.notificationSound} onChange={(value) => change("notificationSound", value)} />
+    </Form.Item>
+    <Form.Item label={t("settings.quiet")} extra={t("settings.quietHelp")} htmlFor="bc-quiet">
+      <Switch id="bc-quiet" checked={quiet.enabled} onChange={(value) => change("quietHours", { ...quiet, enabled: value })} />
+    </Form.Item>
+    {quiet.enabled && <>
+      <div className="bc-quiet-hours">
+        <label>{t("settings.quietFrom")}<input type="time" value={quiet.start} onChange={(event) => event.target.value && change("quietHours", { ...quiet, start: event.target.value })} /></label>
+        <label>{t("settings.quietTo")}<input type="time" value={quiet.end} onChange={(event) => event.target.value && change("quietHours", { ...quiet, end: event.target.value })} /></label>
+      </div>
+      <fieldset className="bc-quiet-days"><legend>{t("settings.quietDays")}</legend>
+        {[0, 1, 2, 3, 4, 5, 6].map((day) => <label key={day}><input type="checkbox" checked={quiet.days.includes(day)}
+          onChange={(event) => change("quietHours", { ...quiet, days: event.target.checked ? [...quiet.days, day].sort() : quiet.days.filter((item) => item !== day) })} />
+          {weekdayName(day, i18n.language)}</label>)}
+      </fieldset>
+    </>}
   </Card>;
 }

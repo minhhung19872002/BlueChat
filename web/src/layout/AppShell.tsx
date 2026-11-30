@@ -9,6 +9,7 @@ import { useSession } from "../store/session";
 import { ActivityBadge } from "./ActivityBadge";
 import { PresenceDot } from "../presence/PresenceDot";
 import { PresenceHeartbeat } from "../presence/PresenceHeartbeat";
+import { InAppNotifications } from "../notify/InAppNotifications";
 import { SETTABLE, StatusMessageDialog, chooseStatus, statusLabelKey } from "../presence/StatusMenu";
 import { Logo } from "./Logo";
 import { ShortcutsDialog } from "./ShortcutsDialog";
@@ -91,6 +92,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
         <Logo />
         {!preview && userButton}
         {!preview && me && <PresenceHeartbeat />}
+        {!preview && me && <InAppNotifications />}
         {!preview && <StatusMessageDialog open={messageOpen} onClose={() => setMessageOpen(false)} />}
       </header>
       <nav className="bc-rail" aria-label={t("nav.label")}>
