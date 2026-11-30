@@ -981,7 +981,7 @@ phát đúng khuôn 1.18 (`typ at+jwt`, `iss` có `/`, `aud` là tài nguyên, `
 - `GET /blueid/tenants/{tid}/status` (contract 7.7, `MapBlueIdTenantStatus`): `provisioned`, số người đang hoạt động, tổng
   byte tệp. BlueID gọi nó dưới identifier của tài nguyên (`https://api.chat.<domain>/blueid/…`): tên miền đó phải trỏ vào
   BlueChat (Caddy) và chuyển `/blueid/*` tới API.
-- **Chủ sản phẩm quyết**: có buộc giấy phép `chat.standard` (`lic`) để dùng BlueChat không. Hiện **không** buộc.
+- Giấy phép `chat.standard` (`lic`): chủ sản phẩm (2026-11-30) chọn **chưa buộc**; đổi khi có kế hoạch bán gói.
 
 **Ngoài phạm vi "chỉ sửa `BlueId.cs`"** (CLAUDE.md cũ): gói không có phần đăng nhập BFF, không có đăng xuất kênh sau, và web phải
 bỏ `oidc-client-ts`, nên bước 2–3 chạm thêm API, Gateway và web. Đây là hệ quả của mô hình BFF chủ sản phẩm chọn.
