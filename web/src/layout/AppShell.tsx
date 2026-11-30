@@ -1,12 +1,13 @@
 import { LogoutOutlined, SettingOutlined, SafetyOutlined, UserOutlined } from "@ant-design/icons";
 import { Avatar, Dropdown, Tooltip, type MenuProps } from "antd";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink, useNavigate } from "react-router-dom";
 import { signOut } from "../auth/auth";
 import { disconnectGateway } from "../realtime/gateway";
 import { useSession } from "../store/session";
 import { ActivityBadge } from "./ActivityBadge";
+import { GlobalSearch, type GlobalSearchHandle } from "./GlobalSearch";
 import { PresenceDot } from "../presence/PresenceDot";
 import { PresenceHeartbeat } from "../presence/PresenceHeartbeat";
 import { InAppNotifications } from "../notify/InAppNotifications";
@@ -25,6 +26,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
   const navigate = useNavigate();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [messageOpen, setMessageOpen] = useState(false);
+  const search = useRef<GlobalSearchHandle>(null);
   const isAdmin = me?.permissions.some((p) => p.startsWith("chat.admin.") || p.startsWith("chat.platform.")) ?? false;
 
   useEffect(() => {
@@ -33,6 +35,12 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
       if (mod && !e.shiftKey && !e.altKey && e.key === ".") {
         e.preventDefault();
         setShortcutsOpen(true);
+        return;
+      }
+      // Ctrl+E: the search box (spec 8.6).
+      if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "e") {
+        e.preventDefault();
+        search.current?.focus();
         return;
       }
       if (mod && !e.shiftKey && !e.altKey && e.key === ",") {
@@ -90,6 +98,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
       </a>
       <header className="bc-topbar">
         <Logo />
+        {!preview && <GlobalSearch ref={search} />}
         {!preview && userButton}
         {!preview && me && <PresenceHeartbeat />}
         {!preview && me && <InAppNotifications />}

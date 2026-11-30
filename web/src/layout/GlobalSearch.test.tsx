@@ -1,0 +1,35 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { GlobalSearch } from "./GlobalSearch";
+
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+const { searchApi } = vi.hoisted(() => ({ searchApi: { search: vi.fn(), chatWith: vi.fn() } }));
+vi.mock("../api/search", () => ({ searchApi }));
+afterEach(cleanup);
+
+function Where() { const location = useLocation(); return <p>at {location.pathname + location.search}</p>; }
+
+describe("global search", () => {
+  it("suggests each kind while typing and opens a message in its chat", async () => {
+    searchApi.search.mockResolvedValue({
+      messages: [{ messageId: "m1", conversationId: "c1", sequence: 4, teamId: null, channelId: null, postId: null, senderId: "u1", senderName: "Ann", text: "kế hoạch", sentAt: "2026-11-30T00:00:00Z", place: "Kế toán" }],
+      people: [{ userId: "u2", displayName: "Ben", email: null }], teams: [], files: [],
+    });
+    render(<MemoryRouter initialEntries={["/activity"]}><GlobalSearch /><Routes><Route path="*" element={<Where />} /></Routes></MemoryRouter>);
+    fireEvent.change(screen.getByRole("searchbox", { name: "search.label" }), { target: { value: "ke hoach" } });
+    await waitFor(() => expect(searchApi.search).toHaveBeenCalledWith("ke hoach", {}));
+    expect(await screen.findByText("Ben")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Ann/ }));
+    expect(await screen.findByText("at /chat?c=c1&s=4&m=m1")).toBeTruthy();
+  });
+
+  it("searches mentions of the user with no words", async () => {
+    searchApi.search.mockResolvedValue({ messages: [], people: [], teams: [], files: [] });
+    render(<MemoryRouter><GlobalSearch /></MemoryRouter>);
+    fireEvent.change(screen.getByRole("searchbox", { name: "search.label" }), { target: { value: "ab" } });
+    fireEvent.click(await screen.findByRole("button", { name: "search.filter.mentions" }));
+    fireEvent.change(screen.getByRole("searchbox", { name: "search.label" }), { target: { value: "" } });
+    await waitFor(() => expect(searchApi.search).toHaveBeenLastCalledWith("", { mentionsMe: true, scope: "messages" }));
+  });
+});

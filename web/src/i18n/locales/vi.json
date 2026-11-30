@@ -87,7 +87,8 @@
     "open": "Hiện danh sách phím tắt",
     "goTo": "Mở {app}",
     "settings": "Mở cài đặt",
-    "close": "Đóng"
+    "close": "Đóng",
+    "search": "Tới ô tìm kiếm"
   },
   "settings": {
     "title": "Cài đặt",
@@ -744,6 +745,22 @@
       "4h": "4 giờ",
       "today": "Hôm nay",
       "week": "1 tuần"
+    }
+  },
+  "search": {
+    "label": "Tìm tin nhắn, người, nhóm và tệp",
+    "placeholder": "Tìm kiếm (Ctrl+E)",
+    "results": "Kết quả tìm kiếm",
+    "filters": "Bộ lọc",
+    "none": "Không tìm thấy gì.",
+    "messages": "Tin nhắn",
+    "people": "Người",
+    "teams": "Nhóm và kênh",
+    "files": "Tệp",
+    "filter": {
+      "none": "Tất cả",
+      "files": "Có tệp",
+      "mentions": "Nhắc tới tôi"
     }
   }
 }

@@ -186,5 +186,6 @@
   "push.threadreply": "{0} đã trả lời trong bài bạn theo dõi",
   "digest.subject": "Bạn có {0} hoạt động mới trong BlueChat",
   "digest.intro": "Đây là những gì đã diễn ra khi bạn vắng mặt.",
-  "digest.footer": "Đổi tần suất nhận thư này: {0}"
+  "digest.footer": "Đổi tần suất nhận thư này: {0}",
+  "error.search_query_invalid": "Gõ ít nhất 2 ký tự, hoặc chọn một bộ lọc."
 }

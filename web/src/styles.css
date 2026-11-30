@@ -391,3 +391,19 @@ html[data-density="compact"] .bc-page {
 .bc-quiet-hours label { display: grid; gap: 0.25rem; }
 .bc-quiet-days { display: flex; flex-wrap: wrap; gap: 0.75rem; border: 0; padding: 0; margin: 0; }
 .bc-quiet-days legend { margin-block-end: 0.25rem; }
+
+/* The search across BlueChat (spec 8.6). */
+.bc-search { position: relative; flex: 1; max-inline-size: 34rem; margin-inline: 1rem; }
+.bc-search-box { display: flex; align-items: center; gap: 0.5rem; padding: 0.35rem 0.75rem; border-radius: 8px; background: var(--bc-surface); border: 1px solid var(--bc-border); }
+.bc-search-box input { flex: 1; border: 0; background: transparent; color: var(--bc-text); outline: none; min-inline-size: 0; }
+.bc-search-results { position: absolute; inset-inline: 0; inset-block-start: calc(100% + 4px); z-index: 50; max-block-size: 70vh; overflow: auto; padding: 0.5rem;
+  background: var(--bc-surfaceRaised); border: 1px solid var(--bc-border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); }
+.bc-search-results h3 { margin: 0.5rem 0.25rem 0.25rem; font-size: 0.75rem; color: var(--bc-textMuted); text-transform: uppercase; letter-spacing: 0.06em; }
+.bc-search-results ul { list-style: none; margin: 0; padding: 0; }
+.bc-search-results li button { display: grid; inline-size: 100%; gap: 0.1rem; padding: 0.4rem 0.5rem; border: 0; border-radius: 6px; background: transparent; color: var(--bc-text); text-align: start; cursor: pointer; }
+.bc-search-results li button:hover, .bc-search-results li button:focus-visible { background: var(--bc-selected); color: var(--bc-onSelected); }
+.bc-search-results li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bc-textMuted); }
+.bc-search-filters { display: flex; gap: 0.5rem; padding: 0.25rem; }
+.bc-search-filters button { border: 1px solid var(--bc-border); border-radius: 999px; padding: 0.15rem 0.6rem; background: transparent; color: var(--bc-text); cursor: pointer; }
+.bc-search-filters button[aria-pressed="true"] { background: var(--bc-primary); color: var(--bc-onPrimary); border-color: var(--bc-primary); }
+.bc-search-empty { margin: 0.5rem; color: var(--bc-textMuted); }

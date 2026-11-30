@@ -827,3 +827,24 @@ Chủ sản phẩm cho bắt đầu Phase 4 trước BlueID (2026-11-30); như P
   `BC_SMTP_PASSWORD`, `BC_MAIL_FROM`. Thiếu `BC_SMTP_HOST` thì không gửi thư.
 - Kiểm chứng: Mailpit (axllent/mailpit v1.27.0) làm máy chủ SMTP độc lập trong phép thử, đi qua AUTH PLAIN. STARTTLS và
   TLS ngay từ đầu chưa được thử với máy chủ thật (cần chứng chỉ mà phép thử tin được).
+
+## D29. Tìm kiếm chung (T-110–T-113)
+
+- Spec 8.6 yêu cầu một ô tìm chung (`Ctrl+E`) cho tin nhắn, người, nhóm/kênh và tệp, có gợi ý khi gõ và có bộ lọc; chỉ trả
+  kết quả người tìm có quyền xem, và việc lọc quyền phải nằm trong truy vấn.
+- API `GET /api/v1/search` gồm `q`, `scope` (all, messages, people, teams, files), `from`, `after`, `before`, `hasFile`,
+  `mentionsMe`. Với `all`, mỗi nhóm kết quả trả 5 mục để làm gợi ý; với một nhóm cụ thể thì trả tối đa 50 mục.
+- Khớp chữ không phân biệt dấu và hoa thường, dùng `Fold` (unaccent và lower) cùng chỉ mục trigram như tìm trong một chat.
+  Từ khoá dài 2–200 ký tự; được bỏ trống khi đã chọn một bộ lọc.
+- Quyền xem:
+  - Tin chat: còn là thành viên và tin nằm trong cửa sổ lịch sử của mình, tức từ `HistoryFromSequence` tới
+    `HistoryToSequence` nếu đã rời chat.
+  - Tin kênh: qua `ChannelReaders`.
+  - Tệp: phải gắn vào một tin mình đọc được.
+  - Nhóm: chỉ nhóm mình là thành viên; kênh: chỉ kênh mình đọc được; người: người đang hoạt động trong cùng tổ chức.
+- Bộ lọc "nhắc tới tôi" là nhắc trực tiếp, dùng `jsonb @>` trên cột `mentions`.
+- Web: ô tìm ở thanh trên cùng, `Ctrl+E` để vào ô. Gợi ý chia theo nhóm và có lọc nhanh "Có tệp", "Nhắc tới tôi". Bấm vào
+  kết quả thì mở đúng tin trong chat, bài kênh, nhóm hoặc kênh; bấm vào một người thì mở chat 1-1 với người đó.
+- Chưa có:
+  - Trang kết quả đầy đủ (bộ lọc người gửi, thời gian, kênh có ở API nhưng chưa có trên web).
+  - Lệnh gõ tắt (T-114): cần đối chiếu danh sách lệnh của Teams còn hiệu lực.

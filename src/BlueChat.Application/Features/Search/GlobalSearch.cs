@@ -1,0 +1,192 @@
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Identity;
+using BlueChat.Infrastructure.Persistence;
+using FluentValidation;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueChat.Application.Features.Search;
+
+/// <summary>What to look for (spec 8.6). <c>All</c> returns a few of each kind for the suggestions while typing.</summary>
+public enum SearchScope
+{
+    All,
+    Messages,
+    People,
+    Teams,
+    Files,
+}
+
+/// <summary>One search across BlueChat (spec 8.6, docs/00 D29): messages, people, teams and channels, files, with filters.
+/// Words match without accents or case, in any language BlueChat speaks. Only what the caller may read is returned, and
+/// that is decided inside the query.</summary>
+public sealed record GlobalSearch(string Query, SearchScope Scope = SearchScope.All, Guid? From = null, DateTimeOffset? After = null,
+    DateTimeOffset? Before = null, bool HasFile = false, bool MentionsMe = false, int Limit = 20) : IRequest<SearchResultsDto>;
+
+/// <summary>A message hit: a chat (<c>ConversationId</c>, <c>Sequence</c>) or a channel post (<c>TeamId</c>, <c>ChannelId</c>,
+/// <c>PostId</c>), to open in context.</summary>
+public sealed record MessageHitDto(Guid MessageId, Guid ConversationId, long Sequence, Guid? TeamId, Guid? ChannelId, Guid? PostId,
+    Guid SenderId, string? SenderName, string Text, DateTimeOffset SentAt, string? Place);
+
+public sealed record PersonHitDto(Guid UserId, string DisplayName, string? Email);
+
+public sealed record ChannelHitDto(Guid TeamId, string TeamName, Guid? ChannelId, string? ChannelName);
+
+public sealed record FileHitDto(Guid FileId, string Name, long Size, Guid MessageId, Guid ConversationId, long Sequence, Guid? TeamId, Guid? ChannelId,
+    DateTimeOffset SentAt, string? Place);
+
+public sealed record SearchResultsDto(IReadOnlyList<MessageHitDto> Messages, IReadOnlyList<PersonHitDto> People, IReadOnlyList<ChannelHitDto> Teams,
+    IReadOnlyList<FileHitDto> Files);
+
+public sealed class GlobalSearchValidator : AbstractValidator<GlobalSearch>
+{
+    public GlobalSearchValidator()
+    {
+        RuleFor(request => request.Query).NotNull().Must((request, query) =>
+        {
+            var length = query.Trim().Length;
+            // A filter alone may search with no words (all files, all mentions of me…).
+            return length <= 200 && (length >= 2 || (length == 0 && (request.HasFile || request.MentionsMe || request.From is not null)));
+        }).WithErrorCode("search_query_invalid");
+        RuleFor(request => request.Scope).IsInEnum();
+        RuleFor(request => request.Limit).InclusiveBetween(1, 50);
+        RuleFor(request => request).Must(request => request.After is null || request.Before is null || request.After < request.Before)
+            .WithErrorCode("search_query_invalid");
+    }
+}
+
+public sealed class GlobalSearchHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<GlobalSearch, SearchResultsDto>
+{
+    /// <summary>In "all", each kind gives this many: suggestions, not the full list.</summary>
+    public const int SuggestionCount = 5;
+
+    public async Task<SearchResultsDto> Handle(GlobalSearch request, CancellationToken ct)
+    {
+        var query = request.Query.Trim();
+        var pattern = LikePattern.Contains(query);
+        var take = request.Scope == SearchScope.All ? SuggestionCount : request.Limit;
+        bool Wants(SearchScope scope) => request.Scope == SearchScope.All || request.Scope == scope;
+
+        var messages = Wants(SearchScope.Messages) ? await MessagesAsync(request, query, pattern, take, ct) : [];
+        var files = Wants(SearchScope.Files) ? await FilesAsync(request, query, pattern, take, ct) : [];
+        var people = Wants(SearchScope.People) && query.Length > 0 && !request.HasFile && !request.MentionsMe
+            ? await db.Users.AsNoTracking().Where(user => user.Status == UserStatus.Active
+                    && (EF.Functions.Like(BlueChatDbContext.Fold(user.DisplayName), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter)
+                        || (user.Email != null && EF.Functions.Like(BlueChatDbContext.Fold(user.Email), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter))))
+                .OrderBy(user => user.DisplayName).ThenBy(user => user.Id).Take(take)
+                .Select(user => new PersonHitDto(user.Id, user.DisplayName, user.Email)).ToListAsync(ct)
+            : [];
+        var teams = Wants(SearchScope.Teams) && query.Length > 0 && !request.HasFile && !request.MentionsMe
+            ? await TeamsAsync(pattern, take, ct)
+            : [];
+        return new SearchResultsDto(messages, people, teams, files);
+    }
+
+    /// <summary>Text messages the caller may read: chats from where their history starts (and until it ends, after
+    /// leaving), channel posts and replies of channels they read.</summary>
+    private IQueryable<ChatMessage> Readable()
+    {
+        var channels = ChannelReaders.Readable(db, currentUser.UserId);
+        return db.Messages.Where(message => message.DeletedAt == null && message.Kind == MessageKind.Text
+            && db.Conversations.Any(conversation => conversation.Id == message.ConversationId
+                && (conversation.Type == ConversationType.ChannelThread
+                    ? channels.Any(channel => channel.Id == conversation.ChannelId)
+                    : db.ConversationMembers.Any(member => member.ConversationId == conversation.Id && member.UserId == currentUser.UserId
+                        && message.Sequence >= member.HistoryFromSequence
+                        && (member.HistoryToSequence == null || message.Sequence <= member.HistoryToSequence)))));
+    }
+
+    private IQueryable<ChatMessage> Filtered(GlobalSearch request)
+    {
+        var messages = Readable();
+        if (request.From is { } from)
+        {
+            messages = messages.Where(message => message.SenderId == from);
+        }
+
+        if (request.After is { } after)
+        {
+            messages = messages.Where(message => message.CreatedAt >= after);
+        }
+
+        if (request.Before is { } before)
+        {
+            messages = messages.Where(message => message.CreatedAt < before);
+        }
+
+        if (request.MentionsMe)
+        {
+            var mention = $"[{{\"kind\":\"user\",\"userId\":\"{currentUser.UserId}\"}}]";
+            messages = messages.Where(message => message.Mentions != null && EF.Functions.JsonContains(message.Mentions, mention));
+        }
+
+        if (request.HasFile)
+        {
+            messages = messages.Where(message => db.Attachments.Any(attachment => attachment.MessageId == message.Id));
+        }
+
+        return messages;
+    }
+
+    private async Task<IReadOnlyList<MessageHitDto>> MessagesAsync(GlobalSearch request, string query, string pattern, int take, CancellationToken ct)
+    {
+        var messages = Filtered(request);
+        if (query.Length > 0)
+        {
+            messages = messages.Where(message => EF.Functions.Like(BlueChatDbContext.Fold(message.BodyText), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter));
+        }
+
+        var rows = await (from message in messages.AsNoTracking()
+                          join conversation in db.Conversations.AsNoTracking() on message.ConversationId equals conversation.Id
+                          orderby message.CreatedAt descending, message.Id descending
+                          select new
+                          {
+                              message.Id, message.ConversationId, message.Sequence, conversation.TeamId, conversation.ChannelId, message.SenderId, message.BodyText, message.CreatedAt,
+                              Sender = db.Users.Where(user => user.Id == message.SenderId).Select(user => user.DisplayName).FirstOrDefault(),
+                              Team = db.Teams.Where(team => team.Id == conversation.TeamId).Select(team => team.Name).FirstOrDefault(),
+                              Channel = db.Channels.Where(channel => channel.Id == conversation.ChannelId).Select(channel => channel.Name).FirstOrDefault(),
+                              conversation.Title,
+                          }).Take(take).ToListAsync(ct);
+        return rows.Select(row => new MessageHitDto(row.Id, row.ConversationId, row.Sequence, row.TeamId, row.ChannelId,
+            row.ChannelId is null ? null : row.ConversationId, row.SenderId, row.Sender,
+            row.BodyText.Length > 300 ? row.BodyText[..300] + "…" : row.BodyText, row.CreatedAt,
+            row.ChannelId is not null ? $"{row.Team} · {row.Channel}" : row.Title)).ToList();
+    }
+
+    private async Task<IReadOnlyList<FileHitDto>> FilesAsync(GlobalSearch request, string query, string pattern, int take, CancellationToken ct)
+    {
+        var messages = Filtered(request with { HasFile = false });
+        var rows = await (from attachment in db.Attachments.AsNoTracking()
+                          join file in db.Files.AsNoTracking() on attachment.FileId equals file.Id
+                          join message in messages on attachment.MessageId equals message.Id
+                          join conversation in db.Conversations.AsNoTracking() on message.ConversationId equals conversation.Id
+                          where query.Length == 0 || EF.Functions.Like(BlueChatDbContext.Fold(file.Name), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter)
+                          orderby message.CreatedAt descending, file.Id
+                          select new
+                          {
+                              file.Id, file.Name, file.Size, MessageId = message.Id, message.ConversationId, message.Sequence, conversation.TeamId, conversation.ChannelId, message.CreatedAt,
+                              Team = db.Teams.Where(team => team.Id == conversation.TeamId).Select(team => team.Name).FirstOrDefault(),
+                              Channel = db.Channels.Where(channel => channel.Id == conversation.ChannelId).Select(channel => channel.Name).FirstOrDefault(),
+                              conversation.Title,
+                          }).Take(take).ToListAsync(ct);
+        return rows.Select(row => new FileHitDto(row.Id, row.Name, row.Size, row.MessageId, row.ConversationId, row.Sequence, row.TeamId, row.ChannelId,
+            row.CreatedAt, row.ChannelId is not null ? $"{row.Team} · {row.Channel}" : row.Title)).ToList();
+    }
+
+    /// <summary>Teams the caller is in, and channels they read, by name.</summary>
+    private async Task<IReadOnlyList<ChannelHitDto>> TeamsAsync(string pattern, int take, CancellationToken ct)
+    {
+        var teams = await (from member in db.TeamMembers.AsNoTracking()
+                           join team in db.Teams.AsNoTracking() on member.TeamId equals team.Id
+                           where member.UserId == currentUser.UserId
+                               && EF.Functions.Like(BlueChatDbContext.Fold(team.Name), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter)
+                           orderby team.Name, team.Id
+                           select new ChannelHitDto(team.Id, team.Name, null, null)).Take(take).ToListAsync(ct);
+        var channels = await (from channel in ChannelReaders.Readable(db, currentUser.UserId).AsNoTracking()
+                              join team in db.Teams.AsNoTracking() on channel.TeamId equals team.Id
+                              where EF.Functions.Like(BlueChatDbContext.Fold(channel.Name), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter)
+                              orderby channel.Name, channel.Id
+                              select new ChannelHitDto(team.Id, team.Name, channel.Id, channel.Name)).Take(take).ToListAsync(ct);
+        return teams.Concat(channels).Take(take).ToList();
+    }
+}

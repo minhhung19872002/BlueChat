@@ -87,7 +87,8 @@
     "open": "Show keyboard shortcuts",
     "goTo": "Go to {app}",
     "settings": "Open settings",
-    "close": "Close"
+    "close": "Close",
+    "search": "Go to search"
   },
   "settings": {
     "title": "Settings",
@@ -744,6 +745,22 @@
       "4h": "4 hours",
       "today": "Today",
       "week": "1 week"
+    }
+  },
+  "search": {
+    "label": "Search messages, people, teams and files",
+    "placeholder": "Search (Ctrl+E)",
+    "results": "Search results",
+    "filters": "Filters",
+    "none": "Nothing found.",
+    "messages": "Messages",
+    "people": "People",
+    "teams": "Teams and channels",
+    "files": "Files",
+    "filter": {
+      "none": "All",
+      "files": "Has a file",
+      "mentions": "Mentions me"
     }
   }
 }
