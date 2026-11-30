@@ -1,12 +1,16 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { startRing } from "./ringtone";
 
-/** An incoming call (T-132): who calls, answer with or without video, or decline. Rings while shown. */
-export function IncomingCall({ callerName, video, onAccept, onDecline }: {
-  callerName: string; video: boolean; onAccept: (video: boolean) => void; onDecline: () => void;
+const QUICK_REPLIES = ["call.replyLater", "call.replyBusy", "call.replyText"] as const;
+
+/** An incoming call (T-132): who calls, answer with or without video, decline, or decline with a message. Rings while shown. */
+export function IncomingCall({ callerName, video, onAccept, onDecline, onReply }: {
+  callerName: string; video: boolean; onAccept: (video: boolean) => void; onDecline: () => void; onReply: (text: string) => void;
 }) {
   const { t } = useTranslation();
+  const [replying, setReplying] = useState(false);
+  const [text, setText] = useState("");
   useEffect(() => startRing(), []);
   return (
     <div className="bc-call-incoming" role="alertdialog" aria-labelledby="bc-call-incoming-title">
@@ -15,7 +19,17 @@ export function IncomingCall({ callerName, video, onAccept, onDecline }: {
         {video && <button type="button" className="bc-call-accept" onClick={() => onAccept(true)}>{t("call.acceptVideo")}</button>}
         <button type="button" className="bc-call-accept" onClick={() => onAccept(false)}>{t("call.acceptAudio")}</button>
         <button type="button" className="bc-call-decline" onClick={onDecline}>{t("call.decline")}</button>
+        <button type="button" className="bc-call-reply" aria-expanded={replying} onClick={() => setReplying((open) => !open)}>{t("call.reply")}</button>
       </div>
+      {replying && (
+        <div className="bc-call-replies">
+          {QUICK_REPLIES.map((key) => <button key={key} type="button" onClick={() => onReply(t(key))}>{t(key)}</button>)}
+          <form onSubmit={(event) => { event.preventDefault(); if (text.trim()) onReply(text.trim()); }}>
+            <input aria-label={t("call.replyOwn")} placeholder={t("call.replyOwn")} value={text} maxLength={500} onChange={(event) => setText(event.target.value)} />
+            <button type="submit" disabled={!text.trim()}>{t("call.replySend")}</button>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

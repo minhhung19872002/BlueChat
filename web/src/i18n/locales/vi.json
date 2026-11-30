@@ -856,7 +856,14 @@
     "hold": "Giữ máy",
     "resume": "Tiếp tục",
     "youHold": "Bạn đang giữ máy",
-    "theyHold": "Cuộc gọi đang được giữ máy"
+    "theyHold": "Cuộc gọi đang được giữ máy",
+    "reply": "Nhắn lại",
+    "replyLater": "Giờ chưa nghe được, mình sẽ gọi lại sau.",
+    "replyBusy": "Mình đang họp.",
+    "replyText": "Bạn nhắn tin giúp mình nhé?",
+    "replyOwn": "Viết tin nhắn",
+    "replySend": "Gửi",
+    "replyFailed": "Không gửi được tin nhắn."
   },
   "calls": {
     "history": "Lịch sử cuộc gọi",

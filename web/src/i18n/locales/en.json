@@ -856,7 +856,14 @@
     "hold": "Hold",
     "resume": "Resume",
     "youHold": "You put the call on hold",
-    "theyHold": "The call is on hold"
+    "theyHold": "The call is on hold",
+    "reply": "Reply with a message",
+    "replyLater": "Can't talk now. I'll call you back.",
+    "replyBusy": "I'm in a meeting.",
+    "replyText": "Can you message me instead?",
+    "replyOwn": "Write a message",
+    "replySend": "Send",
+    "replyFailed": "The message could not be sent."
   },
   "calls": {
     "history": "Call history",

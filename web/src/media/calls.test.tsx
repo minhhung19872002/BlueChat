@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
 import { slotSsrcsByMid } from "./callConnection";
@@ -14,6 +14,8 @@ vi.mock("../api/calls", async (original) => ({
   callsApi: { decline: (id: string) => decline(id), start: vi.fn(), ticket: vi.fn(), get: vi.fn() },
 }));
 vi.mock("./ringtone", () => ({ startRing: () => () => undefined }));
+const sendMessage = vi.fn((_chat: string, _clientId: string, _text: string) => Promise.resolve({}));
+vi.mock("../api/client", () => ({ api: { sendMessage: (c: string, id: string, text: string) => sendMessage(c, id, text) } }));
 
 const { CallProvider } = await import("./CallProvider");
 
@@ -27,13 +29,29 @@ const call = (state = 0, myResponse = 0) => ({
 });
 
 describe("calls on the web", () => {
-  beforeEach(() => { handlers.clear(); decline.mockClear(); });
+  beforeEach(() => { handlers.clear(); decline.mockClear(); sendMessage.mockClear(); });
 
   it("finds the slot SSRC of every section of the node's answer", () => {
     const sdp = ["v=0", "m=audio 9 UDP/TLS/RTP/SAVPF 111", "a=mid:0", "a=ssrc:1111 cname:bluechat", "a=ssrc:1111 msid:x y",
       "m=video 9 UDP/TLS/RTP/SAVPF 96 97", "a=mid:1", "a=ssrc-group:FID 2222 3333", "a=ssrc:2222 cname:bluechat", "a=ssrc:3333 cname:bluechat",
       "m=video 9 UDP/TLS/RTP/SAVPF 96", "a=mid:2"].join("\r\n");
     expect([...slotSsrcsByMid(sdp)]).toEqual([["0", 1111], ["1", 2222]]);
+  });
+
+  it("declines with a message into the chat the call came from", async () => {
+    render(<CallProvider me="me"><p>app</p></CallProvider>);
+    emit("call.ringing", { call: call(), callerName: "Alice" });
+    fireEvent.click(screen.getByRole("button", { name: "Reply with a message" }));
+    fireEvent.click(screen.getByRole("button", { name: "I'm in a meeting." }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledWith("chat1", expect.any(String), "I'm in a meeting."));
+    expect(decline).toHaveBeenCalledWith("c1");
+
+    emit("call.ringing", { call: call(), callerName: "Alice" });
+    fireEvent.click(screen.getByRole("button", { name: "Reply with a message" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: "  Five minutes  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(sendMessage).toHaveBeenLastCalledWith("chat1", expect.any(String), "Five minutes"));
   });
 
   it("writes call lengths as m:ss or h:mm:ss", () => {

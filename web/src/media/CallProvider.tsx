@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { api } from "../api/client";
 import { callsApi, CallResponse, type CallInfo } from "../api/calls";
 import { onEvent } from "../realtime/gateway";
 import { CallConnection, type CallSnapshot } from "./callConnection";
@@ -92,7 +93,15 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       {children}
       {ringing && !active && <IncomingCall callerName={ringing.callerName} video={ringing.call.video}
         onAccept={(video) => void join(ringing.call, video)}
-        onDecline={() => { void callsApi.decline(ringing.call.id).catch(() => undefined); setRinging(null); }} />}
+        onDecline={() => { void callsApi.decline(ringing.call.id).catch(() => undefined); setRinging(null); }}
+        onReply={(text) => {
+          // Decline, then say why in the chat the call came from (T-132 "reply with a message").
+          const { id, conversationId } = ringing.call;
+          setRinging(null);
+          void callsApi.decline(id).catch(() => undefined)
+            .then(() => api.sendMessage(conversationId, crypto.randomUUID(), text))
+            .catch(() => setError(t("call.replyFailed")));
+        }} />}
       {active && snapshot && snapshot.state !== "closed" && <CallView snapshot={snapshot} connection={active.connection} callId={active.call.id} onHangUp={hangUp} />}
       {error && <div className="bc-call-error" role="alert">{error}<button type="button" onClick={() => setError(null)}>{t("call.dismiss")}</button></div>}
     </CallContext.Provider>

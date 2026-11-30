@@ -96,6 +96,12 @@
 .bc-call-incoming-actions button { border: 0; border-radius: 0.5rem; padding: 0.4rem 0.8rem; cursor: pointer; color: #fff; }
 .bc-call-accept { background: #2f9e5b; }
 .bc-call-decline { background: #d64545; }
+.bc-call-reply { background: #2c3d58; }
+.bc-call-replies { display: grid; gap: 0.4rem; margin-block-start: 0.75rem; }
+.bc-call-replies > button { text-align: start; border: 0; border-radius: 0.5rem; padding: 0.4rem 0.6rem; background: #1c2a40; color: inherit; cursor: pointer; }
+.bc-call-replies form { display: flex; gap: 0.4rem; }
+.bc-call-replies input { flex: 1; min-inline-size: 0; padding: 0.35rem 0.5rem; border-radius: 0.4rem; border: 0; }
+.bc-call-replies form button { border: 0; border-radius: 0.4rem; padding: 0.35rem 0.7rem; background: #2f9e5b; color: #fff; cursor: pointer; }
 
 .bc-call-error {
   position: fixed;
