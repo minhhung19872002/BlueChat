@@ -220,8 +220,14 @@ public sealed class RoomTests
         room.WatchedLayers("an").Should().Equal(true, false, false);
         room.Subscribe("binh", ["an"], [1]);
         room.WatchedLayers("an").Should().Equal(new[] { true, true, false }, "binh is switching to the half layer");
+        room.SetAllocation("binh", ["an"], [0]);
+        room.WatchedLayers("an").Should().Equal(new[] { true, true, false },
+            "kept although the allocation gives binh the quarter layer: it may raise him to the half one");
         room.Subscribe("chi", ["an"], [2]);
         room.WatchedLayers("an").Should().Equal(true, true, true);
+        room.Subscribe("chi", ["an"], [0]);
+        room.SetAllocation("binh", ["an"], [0]);
+        room.WatchedLayers("an").Should().Equal(new[] { true, true, false }, "nobody asks for the full layer any more");
         room.Subscribe("binh", [], []);
         room.Subscribe("chi", [], []);
         room.WatchedLayers("an").Should().Equal(new[] { true, false, false }, "nobody watches: only the smallest stays on");

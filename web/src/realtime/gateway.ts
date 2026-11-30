@@ -9,9 +9,21 @@ type Handler = (e: UserEvent) => void;
 
 let connection: HubConnection | null = null;
 const handlers = new Set<Handler>();
+const connectedHandlers = new Set<() => void>();
 const seen: string[] = [];
 const seenSet = new Set<string>();
 const SeenLimit = 500;
+
+/**
+ * Called each time the connection comes up (first start and every reconnect): events sent while it was down are not
+ * replayed, so state that matters at once (a call ringing now) is fetched again.
+ */
+export function onConnected(handler: () => void): () => void {
+  connectedHandlers.add(handler);
+  return () => connectedHandlers.delete(handler);
+}
+
+const connected = () => connectedHandlers.forEach((h) => h());
 
 export function onEvent(handler: Handler): () => void {
   handlers.add(handler);
@@ -34,8 +46,10 @@ export async function connectGateway(): Promise<void> {
     .configureLogging(LogLevel.Warning)
     .build();
   connection.on("event", dispatch);
+  connection.onreconnected(connected);
   try {
     await connection.start();
+    connected();
   } catch {
     // The Gateway may be restarting; retry in the background without blocking the UI.
     window.setTimeout(() => void connectGateway(), 5000);

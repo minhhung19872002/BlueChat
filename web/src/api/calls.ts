@@ -59,7 +59,8 @@ export interface SpeedDialEntry {
 }
 
 export const callsApi = {
-  history: (before?: string) => request<CallHistoryEntry[]>("GET", `/api/v1/calls?limit=50${before ? `&before=${encodeURIComponent(before)}` : ""}`),
+  history: (before?: string, limit = 50) =>
+    request<CallHistoryEntry[]>("GET", `/api/v1/calls?limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ""}`),
   start: (conversationId: string, video: boolean) => request<CallInfo>("POST", `/api/v1/chats/${conversationId}/calls`, { video }),
   get: (callId: string) => request<CallInfo>("GET", `/api/v1/calls/${callId}`),
   ticket: (callId: string) => request<CallTicket>("POST", `/api/v1/calls/${callId}/ticket`),

@@ -9,7 +9,9 @@ public sealed record TileDemand(bool IsScreen, bool IsSpeaker, int RequestedLaye
 /// <summary>
 /// Shares a receiver's downstream estimate between their tiles (spec §6.5 "phân bổ băng thông cho các ô video theo mức ưu
 /// tiên"): shared screen first, then the person speaking, then the others in tile order. Every tile first gets its
-/// smallest flowing layer while the budget lasts (a tile that does not fit is paused: −1); what is left then lifts tiles,
+/// smallest flowing layer while the budget lasts (a tile that does not fit is paused: −1) — except the first, which keeps
+/// its smallest layer even over budget: a call never loses its only or main picture to a guess or a dip in the estimate
+/// (the estimator's floor is set for it); what is left then lifts tiles,
 /// in the same order, up to the layer they asked for. A layer is only taken with 10 % to spare, so a small change in the
 /// estimate does not switch layers back and forth.
 /// </summary>
@@ -34,7 +36,7 @@ public static class LayerAllocator
         foreach (var i in order)
         {
             var lowest = Lowest(tiles[i]);
-            if (lowest >= 0 && Cost(tiles[i], lowest) * Headroom <= remaining)
+            if (lowest >= 0 && (i == order[0] || Cost(tiles[i], lowest) * Headroom <= remaining))
             {
                 layers[i] = lowest;
                 remaining -= Cost(tiles[i], lowest);

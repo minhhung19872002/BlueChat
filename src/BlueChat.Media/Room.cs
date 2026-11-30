@@ -229,9 +229,11 @@ public sealed class Room
     }
 
     /// <summary>
-    /// The simulcast layers of a participant's camera that some slot carries or is switching to (spec §6.5 "yêu cầu trình
-    /// duyệt tắt lớp simulcast không ai xem"): index = layer. The smallest layer always counts, so a tile that comes on can
-    /// start at once. Empty when they send no simulcast.
+    /// The simulcast layers of a participant's camera that anyone can use (spec §6.5 "yêu cầu trình duyệt tắt lớp simulcast
+    /// không ai xem"): index = layer. A layer counts when a slot carries it or is switching to it, and every layer up to the
+    /// largest a tile showing them asks for by its size counts too — the downstream allocation only picks layers that flow,
+    /// so any it may yet give a tile must keep flowing. Only layers above every request stop. The smallest layer always
+    /// counts, so a tile that comes on can start at once. Empty when they send no simulcast.
     /// </summary>
     public bool[] WatchedLayers(string participantId)
     {
@@ -255,6 +257,24 @@ public sealed class Room
                         watched[layer] = true;
                     }
                 }
+            }
+
+            // Every layer up to the largest a tile showing them asks for: the allocation may pick any of them.
+            var asked = -1;
+            foreach (var receiver in _participants.Values)
+            {
+                for (var i = 0; i < receiver.Watching.Count; i++)
+                {
+                    if (receiver.Watching[i] == participantId)
+                    {
+                        asked = Math.Max(asked, i < receiver.WatchLayers.Count ? receiver.WatchLayers[i] : MaxLayer);
+                    }
+                }
+            }
+
+            for (var layer = 0; layer <= asked; layer++)
+            {
+                watched[layer] = true;
             }
 
             return watched;

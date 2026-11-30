@@ -41,4 +41,12 @@ public sealed class LayerAllocatorTests
         TileDemand fresh = new(false, false, 2, [0, 0, 0]);
         LayerAllocator.Allocate([fresh], 100_000).Layers.Should().Equal(new[] { 0 }, "nothing measured yet: the smallest layer");
     }
+
+    [Fact]
+    public void The_first_tile_keeps_its_smallest_layer_even_when_the_estimate_dips_below_it()
+    {
+        LayerAllocator.Allocate([Tile(speaker: true), Tile()], 50_000).Layers.Should().Equal(new[] { 0, -1 },
+            "the main picture stays (small); the other pauses");
+        LayerAllocator.Allocate([], 50_000).Layers.Should().BeEmpty();
+    }
 }

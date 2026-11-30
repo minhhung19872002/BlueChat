@@ -5,15 +5,19 @@ import { applyActiveLayers, mixAudio, slotSsrcsByMid } from "./callConnection";
 import { callDuration } from "./duration";
 
 const handlers = new Set<(event: { type: string; payload: unknown }) => void>();
+const connectedHandlers = new Set<() => void>();
 vi.mock("../realtime/gateway", () => ({
   onEvent: (handler: (event: { type: string; payload: unknown }) => void) => { handlers.add(handler); return () => handlers.delete(handler); },
+  onConnected: (handler: () => void) => { connectedHandlers.add(handler); return () => connectedHandlers.delete(handler); },
 }));
+const history = vi.fn();
 const decline = vi.fn((_callId: string) => Promise.resolve({}));
 const ticket = vi.fn((_callId: string) => Promise.reject(new Error("no node in this test")));
 const getCall = vi.fn();
 vi.mock("../api/calls", async (original) => ({
   ...(await original<typeof import("../api/calls")>()),
-  callsApi: { decline: (id: string) => decline(id), start: vi.fn(), ticket: (id: string) => ticket(id), get: (id: string) => getCall(id) },
+  callsApi: { decline: (id: string) => decline(id), start: vi.fn(), ticket: (id: string) => ticket(id), get: (id: string) => getCall(id),
+    history: (before?: string, limit?: number) => history(before, limit) },
 }));
 vi.mock("./ringtone", () => ({ startRing: () => () => undefined }));
 const sendMessage = vi.fn((_chat: string, _clientId: string, _text: string) => Promise.resolve({}));
@@ -31,7 +35,7 @@ const call = (state = 0, myResponse = 0) => ({
 });
 
 describe("calls on the web", () => {
-  beforeEach(() => { handlers.clear(); decline.mockClear(); sendMessage.mockClear(); });
+  beforeEach(() => { cleanup(); handlers.clear(); connectedHandlers.clear(); decline.mockClear(); sendMessage.mockClear(); });
 
   it("finds the slot SSRC of every section of the node's answer", () => {
     const sdp = ["v=0", "m=audio 9 UDP/TLS/RTP/SAVPF 111", "a=mid:0", "a=ssrc:1111 cname:bluechat", "a=ssrc:1111 msid:x y",
@@ -104,6 +108,19 @@ describe("calls on the web", () => {
     expect(setParameters).toHaveBeenCalledTimes(1);
     await applyActiveLayers(sender, [true, true, true]);
     expect(encodings.map((e) => e.active)).toEqual([true, true, true]);
+  });
+
+  it("rings for a call that started while the tab was not connected, once it connects", async () => {
+    window.history.replaceState(null, "", "/chat");
+    history.mockResolvedValue([
+      { callId: "old", state: 2, outgoing: false, myResponse: 3, others: [{ userId: "alice", displayName: "Alice" }] },
+      { callId: "c1", state: 0, outgoing: false, myResponse: 0, others: [{ userId: "alice", displayName: "Alice" }] },
+    ]);
+    getCall.mockResolvedValue(call());
+    render(<CallProvider me="me"><p>app</p></CallProvider>);
+    act(() => connectedHandlers.forEach((h) => h()));
+    expect((await screen.findByRole("alertdialog")).textContent).toContain("Alice is video calling you");
+    expect(history).toHaveBeenCalledWith(undefined, 5);
   });
 
   it("writes call lengths as m:ss or h:mm:ss", () => {

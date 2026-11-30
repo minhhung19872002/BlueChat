@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
 import { callsApi, CallResponse, CallState, type CallInfo } from "../api/calls";
-import { onEvent } from "../realtime/gateway";
+import { onConnected, onEvent } from "../realtime/gateway";
 import { CallConnection, type CallSnapshot } from "./callConnection";
 import { CallView } from "./CallView";
 import { IncomingCall } from "./IncomingCall";
@@ -54,6 +54,20 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       setError(failure instanceof Error && failure.message === "signal_unreachable" ? t("call.unreachable") : t("call.deviceFailed"));
     }
   }, [me, t]);
+
+  // A call that started ringing while this tab was not connected (page just opened, network back): its one ringing event
+  // is gone, so on every (re)connect the newest calls are asked for and one still ringing for me rings here.
+  useEffect(() => onConnected(() => {
+    if (!me) return;
+    void callsApi.history(undefined, 5).then(async (entries) => {
+      const waiting = entries.find((e) => e.state === CallState.Ringing && !e.outgoing && e.myResponse === CallResponse.Pending);
+      if (!waiting || activeRef.current) return;
+      const call = await callsApi.get(waiting.callId);
+      if (call.state !== CallState.Ended) {
+        setRinging((current) => current ?? { call, callerName: waiting.others.map((o) => o.displayName).join(", ") });
+      }
+    }).catch(() => undefined);
+  }), [me]);
 
   // Answered from a call notification (T-132): the app opens at /calls?answer=<call id> and joins it, by voice.
   const [answerFromLink] = useState(() => {

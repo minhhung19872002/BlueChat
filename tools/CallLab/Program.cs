@@ -64,6 +64,7 @@ app.MapGet("/status", (MediaNodeHost host) => Results.Json(host.Rooms.Select(r =
         probesRaised = s.Bwe.ProbesRaised,
         probePackets = s.ProbePackets,
         allocated = s.Participant.Allocated,
+        allocations = s.Downlink.History,
     }),
 })));
 // --bwe-trace <dir>: every packet the downstream estimator resolves, one CSV per participant, to replay in

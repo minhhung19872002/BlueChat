@@ -3,14 +3,18 @@ namespace BlueChat.Media;
 /// <summary>
 /// What the node does with one receiver's downstream estimate (spec §6.5): once a second, share it between their tiles
 /// (<see cref="LayerAllocator"/>, after the audio they get); start a probe when their tiles want more than the estimate
-/// allows — a second after joining, again a second after a probe that found more (as browsers keep probing while it
-/// pays), else every 5 s, or 10 s while probes find nothing; and how much audio redundancy their link is worth
-/// (two frames back only where packets are being lost). Not thread-safe (the room tick).
+/// allows — a second after joining at up to three times the estimate (as browsers probe when a call starts), again a
+/// second after a probe that found more, else every 5 s, or 10 s while probes find nothing; and how much audio redundancy
+/// their link is worth (two frames back only where packets are being lost). While the call starts (until the first probe
+/// is judged, at most <see cref="StartUp"/>) lowering a tile does not hold it down: the start estimate is a guess.
+/// Not thread-safe (the room tick).
 /// </summary>
 public sealed class DownlinkController(DownstreamBwe bwe, TimeProvider clock)
 {
     public static readonly TimeSpan AllocateEvery = TimeSpan.FromSeconds(1);
     public static readonly TimeSpan FirstProbe = TimeSpan.FromSeconds(1);
+    public static readonly TimeSpan NextProbe = TimeSpan.FromSeconds(1);
+    public static readonly TimeSpan StartUp = TimeSpan.FromSeconds(3);
     public static readonly TimeSpan ProbeEvery = TimeSpan.FromSeconds(5);
     public static readonly TimeSpan ProbeAtMost = TimeSpan.FromSeconds(10);
     public const double RedLoss = 0.03;
@@ -20,7 +24,6 @@ public sealed class DownlinkController(DownstreamBwe bwe, TimeProvider clock)
 
     /// <summary>...and this long after the estimate was last cut.</summary>
     public static readonly TimeSpan UpAfterCut = TimeSpan.FromSeconds(3);
-
 
     private readonly long _startedAt = clock.GetTimestamp();
     private long _allocatedAt = -1;
@@ -42,6 +45,11 @@ public sealed class DownlinkController(DownstreamBwe bwe, TimeProvider clock)
     public long Needed { get; private set; }
 
     private const double Share = 0.95;
+
+    /// <summary>The last allocation changes (ms since the receiver joined, layers, estimate), for the node status.</summary>
+    public IReadOnlyCollection<string> History => _history;
+
+    private readonly Queue<string> _history = new();
 
     /// <summary>Audio frames of redundancy to send them: two where their link loses packets, else one.</summary>
     public int RedDepth => bwe.LossFraction >= RedLoss ? 2 : 1;
@@ -79,9 +87,19 @@ public sealed class DownlinkController(DownstreamBwe bwe, TimeProvider clock)
                 down |= layers[i] < _current[i];
             }
 
-            if (down)
+            var startingUp = bwe.ProbesJudged == 0 && clock.GetElapsedTime(_startedAt, now) < StartUp;
+            if (down && !startingUp)
             {
                 _downAt = now;
+            }
+        }
+
+        if (!_current.SequenceEqual(layers))
+        {
+            _history.Enqueue($"{(long)clock.GetElapsedTime(_startedAt, now).TotalMilliseconds}ms {string.Join(",", layers)} @{bwe.Estimate / 1000}k");
+            if (_history.Count > 20)
+            {
+                _history.Dequeue();
             }
         }
 
@@ -101,8 +119,8 @@ public sealed class DownlinkController(DownstreamBwe bwe, TimeProvider clock)
             _raisedAt = bwe.LastProbeRaised ? now : -1;
         }
 
-
-        var wait = _probedAt < 0 || (_backoff == 0 && _raisedAt >= 0) ? FirstProbe
+        var wait = _probedAt < 0 ? FirstProbe
+            : _backoff == 0 && _raisedAt >= 0 ? NextProbe
             : TimeSpan.FromTicks(Math.Min(ProbeEvery.Ticks << _backoff, ProbeAtMost.Ticks));
         if (Needed <= bwe.Estimate || bwe.Usage == BandwidthUsage.Overusing
             || clock.GetElapsedTime(_probedAt < 0 ? _startedAt : _probedAt, now) < wait)
@@ -110,9 +128,11 @@ public sealed class DownlinkController(DownstreamBwe bwe, TimeProvider clock)
             return 0;
         }
 
+        // A little above what the tiles need, at least half again the estimate (enough to tell), at most double it — three
+        // times on the first probe, when the estimate is only the start guess.
+        var most = _probedAt < 0 ? bwe.Estimate * 3 : bwe.Estimate * 2;
         _probedAt = now;
-        // A little above what the tiles need, at least half again the estimate (enough to tell), at most double it.
-        return Math.Clamp(Needed * 11 / 10, bwe.Estimate * 3 / 2, bwe.Estimate * 2);
+        return Math.Clamp(Needed * 11 / 10, bwe.Estimate * 3 / 2, most);
     }
 
     private void NoteCuts(long now)

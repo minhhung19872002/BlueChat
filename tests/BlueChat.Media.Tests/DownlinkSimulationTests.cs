@@ -152,7 +152,9 @@ public sealed class DownlinkSimulationTests
                     var due = r.Pending.Where(p => p.SentUs <= nowUs - 30_000 && (p.ArrivalUs < 0 || p.ArrivalUs <= nowUs)).ToList();
                     r.Bwe.OnFeedback(due.Select(p => (p.Seq, p.ArrivalUs)).ToArray(), nowUs);
                     r.Pending.RemoveAll(p => due.Contains(p));
-                    var tiles = r.Senders.Select((_, t) => new TileDemand(false, t == 0, 2, sim.Layers)).ToList();
+                    // Until a stream is measured (its first second) the node prices its layers at the nominal rates.
+                    var rates = nowUs < 1_000_000 ? Room.NominalLayerRates.Take(sim.Layers.Length).ToArray() : sim.Layers;
+                    var tiles = r.Senders.Select((_, t) => new TileDemand(false, t == 0, 2, rates)).ToList();
                     var controller = controllers[r];
                     if (controller.Allocate(tiles, sim.AudioBps) is { } layers)
                     {
@@ -262,5 +264,14 @@ public sealed class DownlinkSimulationTests
         var result = Run(new Sim { People = 1, CapacityBps = 20_000_000, Seconds = 30, ReceiveBatchUs = 10_000 });
         result.Overuses[0].Should().BeLessThan(5, result.Trace(0));
         result.Allocations[^1][0].Should().Equal(new[] { 2, 2 }, result.Trace(0));
+    }
+
+    [Fact]
+    public void A_call_starting_on_a_wide_link_does_not_hold_a_tile_paused()
+    {
+        // Two cameras without simulcast (~400 kbps each) against a 500 kbps start estimate: the second tile may not fit for
+        // a moment, but the early probe finds the link and the start-up guess must not hold it down for seconds.
+        var result = Run(new Sim { People = 1, CapacityBps = 20_000_000, Seconds = 15, Layers = [400_000] });
+        result.Allocations.Skip(2).Should().AllSatisfy(a => a[0].Should().NotContain(-1), result.Trace(0));
     }
 }
