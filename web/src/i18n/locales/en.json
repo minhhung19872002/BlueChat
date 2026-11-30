@@ -845,7 +845,10 @@
     "unreachable": "The call service cannot be reached.",
     "deviceFailed": "The microphone or camera could not be opened.",
     "failed": "The call could not start.",
-    "dismiss": "Close"
+    "dismiss": "Close",
+    "screenOf": "{name}'s screen",
+    "shareScreen": "Share screen",
+    "stopSharing": "Stop sharing"
   },
   "calls": {
     "history": "Call history",

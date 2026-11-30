@@ -188,6 +188,29 @@ public sealed class RoomTests
     }
 
     [Fact]
+    public void A_shared_screen_is_its_own_tile_and_only_while_it_flows()
+    {
+        var room = NewRoom();
+        var inbox = new Inbox();
+        room.Join("an", Everything);
+        room.Join("binh", Everything);
+        room.Join("chi", CallPermissions.Microphone | CallPermissions.Camera);
+        room.Publish("an", 0xA2, MediaKind.Video);
+        room.Publish("an", 0x5C, MediaKind.Video, isScreen: true).Should().BeTrue();
+        room.Publish("chi", 0xC5, MediaKind.Video, isScreen: true).Should().BeFalse("no right to share a screen");
+        room.Sharing().Should().BeEmpty("nothing sent yet");
+
+        room.OnRtp("an", Packet(0x5C, 1, 1, vp8Key: true), true, true, -1, inbox.Deliver);
+        room.Sharing().Should().Equal("an");
+        var slots = room.Subscribe("binh", ["screen:an", "an"], [2, 0]);
+        slots[0].PendingSource.Should().Be(0x5Cu, "the screen tile carries the screen");
+        slots[1].PendingSource.Should().Be(0xA2u, "the camera tile the camera");
+
+        _clock.Advance(TimeSpan.FromSeconds(2));
+        room.Sharing().Should().BeEmpty("sharing stopped (no packets for a second)");
+    }
+
+    [Fact]
     public void Leaving_frees_the_slots_that_carried_the_participant()
     {
         var room = NewRoom();

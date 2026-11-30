@@ -23,10 +23,24 @@ internal static class CallLabPage
         pc.addTransceiver('audio', { direction: 'recvonly' });
         pc.addTransceiver('audio', { direction: 'recvonly' });
         // Simulcast (RFC 8853): quarter, half and full resolution, smallest first (the order the node reads layers in).
-        pc.addTransceiver(media.getVideoTracks()[0], { direction: 'sendrecv', streams: [media], sendEncodings: simulcast
+        // late=1: join by voice, the camera comes on after 3 s by replaceTrack (T-135, no renegotiation).
+        const late = q.get('late') === '1', share = q.get('share') === '1';
+        const camera = pc.addTransceiver('video', { direction: 'sendrecv', streams: [media], sendEncodings: simulcast
           ? [{ rid: 'q', scaleResolutionDownBy: 4, maxBitrate: 150000 }, { rid: 'h', scaleResolutionDownBy: 2, maxBitrate: 500000 }, { rid: 'f', maxBitrate: 1200000 }]
           : undefined });
+        if (!late) await camera.sender.replaceTrack(media.getVideoTracks()[0]);
+        else setTimeout(() => camera.sender.replaceTrack(media.getVideoTracks()[0]), 3000);
         for (let i = 1; i < tiles; i++) pc.addTransceiver('video', { direction: 'recvonly' });
+        // The shared screen (T-136): a send-only section named in the offer; share=1 sends a drawn canvas on it.
+        const screen = pc.addTransceiver('video', { direction: 'sendonly' });
+        if (share) {
+          const canvas = Object.assign(document.createElement('canvas'), { width: 960, height: 540 });
+          const g = canvas.getContext('2d'); let n = 0;
+          setInterval(() => { g.fillStyle = `hsl(${n++ % 360} 60% 50%)`; g.fillRect(0, 0, 960, 540); g.fillStyle = '#fff'; g.font = '48px sans-serif'; g.fillText('slide ' + n, 40, 100); }, 66);
+          const track = canvas.captureStream(15).getVideoTracks()[0];
+          track.contentHint = 'detail';
+          setTimeout(() => screen.sender.replaceTrack(track), 2000);
+        }
         pc.ontrack = e => { const v = document.createElement(e.track.kind === 'video' ? 'video' : 'audio');
           v.autoplay = true; v.muted = true; v.srcObject = new MediaStream([e.track]); document.getElementById('tiles').appendChild(v); };
 
@@ -36,18 +50,21 @@ internal static class CallLabPage
           const m = JSON.parse(e.data);
           log.push(m.type);
           if (m.type === 'answer') await pc.setRemoteDescription({ type: 'answer', sdp: m.sdp });
-          else if (m.type === 'roster') {
-            state.roster = m.participants;
-            const others = m.participants.map(p => p.id).filter(id => id !== participant);
-            send({ type: 'watch', participants: others, ...(layer === null ? {} : { layers: others.map(() => layer) }) });
-          }
+          else if (m.type === 'roster') { state.roster = m.participants; watch(); }
+          else if (m.type === 'screens') { state.screens = m.participants.filter(id => id !== participant); watch(); }
           else if (m.type === 'slots') state.slots = m;
           else if (m.type === 'speaker') state.speaker = m.participant;
           else if (m.type === 'error') state.errors.push(m.code);
         };
+        // Someone's shared screen first, then the cameras of the others.
+        function watch() {
+          const tilesList = [...(state.screens ?? []).slice(0, 1).map(id => 'screen:' + id),
+            ...state.roster.map(p => p.id).filter(id => id !== participant)].slice(0, tiles);
+          send({ type: 'watch', participants: tilesList, ...(layer === null ? {} : { layers: tilesList.map(t => t.startsWith('screen:') ? 2 : layer) }) });
+        }
         await new Promise(r => ws.onopen = r);
         await pc.setLocalDescription(await pc.createOffer());
-        send({ type: 'offer', sdp: pc.localDescription.sdp });
+        send({ type: 'offer', sdp: pc.localDescription.sdp, screen: screen.mid });
 
         async function stats() {
           const inbound = [];
@@ -72,7 +89,7 @@ internal static class CallLabPage
           const minus = (a, b) => a.map(x => { const y = b.find(z => z.kind === x.kind && z.ssrc === x.ssrc);
             if (!y || x.kind.startsWith('remote')) return x;
             const d = { ...x }; for (const k of ['packets', 'lost', 'frames', 'freezes', 'freezeSeconds', 'concealed', 'samples', 'fec']) d[k] = (x[k] ?? 0) - (y[k] ?? 0); return d; });
-          return { participant, name, connection: pc.connectionState, roster: state.roster.map(p => p.name), slots: state.slots,
+          return { participant, name, connection: pc.connectionState, roster: state.roster.map(p => p.name), slots: state.slots, screens: state.screens ?? [],
                    speaker: state.speaker, errors: state.errors, inbound: minus(after, before), messages: log };
         };
         window.hangUp = () => { ws.close(); pc.close(); media.getTracks().forEach(t => t.stop()); };

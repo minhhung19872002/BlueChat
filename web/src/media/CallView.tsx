@@ -1,4 +1,4 @@
-import { AudioMutedOutlined, AudioOutlined, PhoneOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { AudioMutedOutlined, AudioOutlined, DesktopOutlined, PhoneOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { CallConnection, CallSnapshot } from "./callConnection";
@@ -29,6 +29,13 @@ export function CallView({ snapshot, connection, onHangUp }: { snapshot: CallSna
         {snapshot.state === "connecting" ? t("call.connecting") : snapshot.state === "reconnecting" ? t("call.reconnecting")
           : snapshot.participants.length === 0 ? t("call.waiting") : t("call.inCall", { count: snapshot.participants.length + 1 })}
       </p>
+      {snapshot.sharing.slice(0, 1).map((id) => {
+        const track = snapshot.video.get(`screen:${id}`);
+        const name = snapshot.participants.find((p) => p.id === id)?.name ?? "";
+        return track && <figure key={`screen-${id}`} className="bc-call-tile bc-call-screen">
+          <TrackVideo track={track} label={t("call.screenOf", { name })} muted /><figcaption>{t("call.screenOf", { name })}</figcaption>
+        </figure>;
+      })}
       <div className="bc-call-grid" data-count={Math.max(1, snapshot.participants.length)}>
         {snapshot.participants.map((p) => {
           const track = snapshot.video.get(p.id);
@@ -47,9 +54,14 @@ export function CallView({ snapshot, connection, onHangUp }: { snapshot: CallSna
           {snapshot.micOn ? <AudioOutlined aria-hidden="true" /> : <AudioMutedOutlined aria-hidden="true" />}
         </button>
         <button type="button" aria-pressed={!snapshot.cameraOn} aria-label={snapshot.cameraOn ? t("call.cameraOff") : t("call.cameraOn")}
-          disabled={!local?.getVideoTracks().length} onClick={() => connection.setCamera(!snapshot.cameraOn)}>
+          onClick={() => void connection.setCamera(!snapshot.cameraOn).catch(() => undefined)}>
           <VideoCameraOutlined aria-hidden="true" />
         </button>
+        {"getDisplayMedia" in (navigator.mediaDevices ?? {}) && <button type="button" aria-pressed={snapshot.sharingScreen}
+          aria-label={snapshot.sharingScreen ? t("call.stopSharing") : t("call.shareScreen")}
+          onClick={() => void (snapshot.sharingScreen ? connection.stopSharing() : connection.shareScreen()).catch(() => undefined)}>
+          <DesktopOutlined aria-hidden="true" />
+        </button>}
         <button type="button" className="bc-call-hangup" aria-label={t("call.hangUp")} onClick={onHangUp}><PhoneOutlined aria-hidden="true" /></button>
       </div>
       {snapshot.error && <p className="bc-call-error-inline" role="alert">{snapshot.error}</p>}

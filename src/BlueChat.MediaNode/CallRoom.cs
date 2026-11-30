@@ -15,6 +15,7 @@ public sealed class CallRoom : IDisposable
     private readonly ConcurrentDictionary<uint, KeyFrameRequests> _keyFrames = new();
     private readonly ITimer _timer;
     private string? _lastSpeaker;
+    private string _lastSharing = "";
 
     public CallRoom(Guid callId, TimeProvider clock)
     {
@@ -99,6 +100,16 @@ public sealed class CallRoom : IDisposable
             foreach (var member in _members.Values)
             {
                 member.Channel.Send(Signals.Speaker(speaker));
+            }
+        }
+
+        var sharing = Room.Sharing();
+        if (string.Join(",", sharing) is var sharingKey && sharingKey != _lastSharing)
+        {
+            _lastSharing = sharingKey;
+            foreach (var member in _members.Values)
+            {
+                member.Channel.Send(Signals.Screens(sharing));
             }
         }
 

@@ -14,6 +14,10 @@ export interface CallSnapshot {
   speaker: string | null;
   micOn: boolean;
   cameraOn: boolean;
+  /** Others sharing a screen now (from the node's "screens"). */
+  sharing: string[];
+  /** My own screen is being shared. */
+  sharingScreen: boolean;
   error: string | null;
 }
 
@@ -44,10 +48,15 @@ export class CallConnection {
   private slotTracks = new Map<number, MediaStreamTrack>(); // slot ssrc → remote track
   private videoSlots: SlotInfo[] = [];
   private snapshot: CallSnapshot;
+  private cameraSender: RTCRtpSender | null = null;
+  private screenTransceiver: RTCRtpTransceiver | null = null;
+  private camera: MediaStreamTrack | null = null;
+  private screen: MediaStreamTrack | null = null;
 
   constructor(private readonly self: string, private readonly tiles: number, video: boolean) {
     this.pc = new RTCPeerConnection({ bundlePolicy: "max-bundle", rtcpMuxPolicy: "require" });
-    this.snapshot = { state: "connecting", participants: [], video: new Map(), audio: [], speaker: null, micOn: true, cameraOn: video, error: null };
+    this.snapshot = { state: "connecting", participants: [], video: new Map(), audio: [], speaker: null, micOn: true, cameraOn: video, error: null,
+      sharing: [], sharingScreen: false };
     this.pc.onconnectionstatechange = () => {
       const s = this.pc.connectionState;
       if (s === "connected") this.update({ state: "connected" });
@@ -70,20 +79,25 @@ export class CallConnection {
       video: this.snapshot.cameraOn ? { width: { ideal: 1280 }, height: { ideal: 720 } } : false,
     });
     const audio = this.media.getAudioTracks()[0];
-    const camera = this.media.getVideoTracks()[0];
+    this.camera = this.media.getVideoTracks()[0] ?? null;
     this.pc.addTransceiver(audio ?? "audio", { direction: audio ? "sendrecv" : "recvonly", streams: [this.media] });
     this.pc.addTransceiver("audio", { direction: "recvonly" });
     this.pc.addTransceiver("audio", { direction: "recvonly" });
-    // Simulcast (RFC 8853): quarter, half and full size, smallest first; each tile receives the layer its size needs.
-    this.pc.addTransceiver(camera ?? "video", {
-      direction: camera ? "sendrecv" : "recvonly", streams: [this.media],
-      sendEncodings: camera ? [
+    // Simulcast (RFC 8853): quarter, half and full size, smallest first; each tile receives the layer its size needs. The
+    // camera section always sends, so turning the camera on in an audio call needs no renegotiation (T-135).
+    const cameraTransceiver = this.pc.addTransceiver("video", {
+      direction: "sendrecv", streams: [this.media],
+      sendEncodings: [
         { rid: "q", scaleResolutionDownBy: 4, maxBitrate: 150_000 },
         { rid: "h", scaleResolutionDownBy: 2, maxBitrate: 500_000 },
         { rid: "f", maxBitrate: 1_200_000 },
-      ] : undefined,
+      ],
     });
+    this.cameraSender = cameraTransceiver.sender;
+    if (this.camera) await this.cameraSender.replaceTrack(this.camera);
     for (let i = 1; i < this.tiles; i++) this.pc.addTransceiver("video", { direction: "recvonly" });
+    // The shared screen: its own track (spec §6.5), sent only, empty until sharing starts (T-136).
+    this.screenTransceiver = this.pc.addTransceiver("video", { direction: "sendonly" });
 
     const ws = new WebSocket(`${signalUrl}?ticket=${encodeURIComponent(ticket)}`);
     this.ws = ws;
@@ -91,7 +105,7 @@ export class CallConnection {
     ws.onclose = () => { if (this.snapshot.state !== "closed") this.update({ state: "closed" }); };
     await new Promise<void>((resolve, reject) => { ws.onopen = () => resolve(); ws.onerror = () => reject(new Error("signal_unreachable")); });
     await this.pc.setLocalDescription(await this.pc.createOffer());
-    this.send({ type: "offer", sdp: this.pc.localDescription?.sdp });
+    this.send({ type: "offer", sdp: this.pc.localDescription?.sdp, screen: this.screenTransceiver.mid ?? undefined });
   }
 
   get localStream(): MediaStream | null { return this.media; }
@@ -101,15 +115,47 @@ export class CallConnection {
     this.update({ micOn: on });
   }
 
-  setCamera(on: boolean): void {
-    this.media?.getVideoTracks().forEach((track) => { track.enabled = on; });
-    this.update({ cameraOn: on });
+  /** Camera on or off at any time in the call (T-135): off stops sending (the others see the name), on opens it again. */
+  async setCamera(on: boolean): Promise<void> {
+    if (on && !this.camera) {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } } });
+      this.camera = stream.getVideoTracks()[0] ?? null;
+      if (this.camera) this.media?.addTrack(this.camera);
+    }
+    if (!on && this.camera) {
+      this.media?.removeTrack(this.camera);
+      this.camera.stop();
+      this.camera = null;
+    }
+    await this.cameraSender?.replaceTrack(this.camera);
+    this.update({ cameraOn: this.camera !== null });
+  }
+
+  /** Shares a screen or window (T-136), sharp rather than smooth ("detail"); ends when the browser's own "stop" is used. */
+  async shareScreen(): Promise<void> {
+    if (this.screen || !this.screenTransceiver) return;
+    const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15 } }, audio: false });
+    const track = stream.getVideoTracks()[0];
+    if (!track) return;
+    track.contentHint = "detail";
+    track.onended = () => void this.stopSharing();
+    this.screen = track;
+    await this.screenTransceiver.sender.replaceTrack(track);
+    this.update({ sharingScreen: true });
+  }
+
+  async stopSharing(): Promise<void> {
+    this.screen?.stop();
+    this.screen = null;
+    await this.screenTransceiver?.sender.replaceTrack(null);
+    this.update({ sharingScreen: false });
   }
 
   leave(): void {
     this.ws?.close();
     this.pc.close();
     this.media?.getTracks().forEach((track) => track.stop());
+    this.screen?.stop();
     this.update({ state: "closed" });
   }
 
@@ -126,14 +172,16 @@ export class CallConnection {
       case "roster": {
         const participants = (message.participants as CallParticipant[]).filter((p) => p.id !== this.self);
         this.update({ participants });
-        // The first tiles show the others in roster order (pagination comes with the meeting layouts, Phase 7).
-        const shown = participants.slice(0, this.tiles).map((p) => p.id);
-        this.send({ type: "watch", participants: shown, layers: shown.map(() => layerFor(shown.length)) });
+        this.watch();
         break;
       }
       case "slots":
         this.videoSlots = (message.video as SlotInfo[]) ?? [];
         this.mapTracks();
+        break;
+      case "screens":
+        this.update({ sharing: (message.participants as string[]).filter((id) => id !== this.self) });
+        this.watch();
         break;
       case "speaker":
         this.update({ speaker: String(message.participant) });
@@ -142,6 +190,17 @@ export class CallConnection {
         this.update({ error: String(message.code) });
         break;
     }
+  }
+
+  /**
+   * What the tiles show: someone's shared screen first (full layer), then the others in roster order (pagination comes with
+   * the meeting layouts, Phase 7), each at the layer its size needs.
+   */
+  private watch(): void {
+    const screens = this.snapshot.sharing.slice(0, 1).map((id) => `screen:${id}`);
+    const people = this.snapshot.participants.map((p) => p.id).slice(0, Math.max(0, this.tiles - screens.length));
+    const layer = layerFor(people.length + (screens.length ? 4 : 0));
+    this.send({ type: "watch", participants: [...screens, ...people], layers: [...screens.map(() => 2), ...people.map(() => layer)] });
   }
 
   /** Remote tracks by slot ssrc (from the answer), then participant → track from the node's slot list. */

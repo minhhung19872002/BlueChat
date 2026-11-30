@@ -19,7 +19,8 @@ public sealed record RosterEntry([property: JsonPropertyName("id")] string Id, [
 /// Media signalling, version 1 (spec §6.5: "giao thức JSON riêng có phiên bản, mọi thông điệp có kiểm lược đồ"). One JSON
 /// object per WebSocket text message, at most <see cref="MaxMessageBytes"/>.
 /// Client → node: <c>{"v":1,"type":"offer","sdp":"…"}</c> (first join, more tiles, ICE restart);
-/// <c>{"v":1,"type":"watch","participants":["…"],"layers":[0]}</c> (visible tiles in order; layers optional, 0 smallest … 2 full).
+/// <c>{"v":1,"type":"offer","sdp":"…","screen":"4"}</c> names the screen section;
+/// <c>{"v":1,"type":"watch","participants":["…","screen:…"],"layers":[0]}</c> (visible tiles in order; layers optional, 0 smallest … 2 full).
 /// Node → client: <c>answer</c> {sdp}, <c>roster</c> {participants:[{id,name}]}, <c>slots</c> {audio,video:[{ssrc,participant}]},
 /// <c>speaker</c> {participant}, <c>error</c> {code}.
 /// </summary>
@@ -33,7 +34,8 @@ public static class Signals
     private static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
     /// <summary>A validated client message, or an error code (<c>bad_message</c>, <c>bad_version</c>, <c>unknown_type</c>).</summary>
-    public sealed record ClientMessage(string Type, string? Sdp, IReadOnlyList<string>? Participants, IReadOnlyList<int>? Layers = null);
+    public sealed record ClientMessage(string Type, string? Sdp, IReadOnlyList<string>? Participants, IReadOnlyList<int>? Layers = null,
+        string? ScreenMid = null);
 
     public static ClientMessage? Parse(ReadOnlySpan<byte> utf8, out string? error)
     {
@@ -73,7 +75,20 @@ public static class Signals
                         return null;
                     }
 
-                    return new ClientMessage("offer", sdp.GetString(), null);
+                    // Optional: the mid of the section that carries a shared screen (spec §6.5, its own track).
+                    string? screen = null;
+                    if (root.TryGetProperty("screen", out var screenMid))
+                    {
+                        if (screenMid.ValueKind != JsonValueKind.String || screenMid.GetString()!.Length is 0 or > 16)
+                        {
+                            error = "bad_message";
+                            return null;
+                        }
+
+                        screen = screenMid.GetString();
+                    }
+
+                    return new ClientMessage("offer", sdp.GetString(), null, null, screen);
                 case "watch":
                     if (!root.TryGetProperty("participants", out var list) || list.ValueKind != JsonValueKind.Array || list.GetArrayLength() > MaxWatching
                         || list.EnumerateArray().Any(p => p.ValueKind != JsonValueKind.String || p.GetString()!.Length is 0 or > 64))
@@ -111,6 +126,9 @@ public static class Signals
     public static string Slots(IReadOnlyList<SlotInfo> audio, IReadOnlyList<SlotInfo> video) => Write(new { v = Version, type = "slots", audio, video });
 
     public static string Speaker(string participant) => Write(new { v = Version, type = "speaker", participant });
+
+    /// <summary>Who shares a screen now; watch "screen:&lt;id&gt;" to see it.</summary>
+    public static string Screens(IReadOnlyList<string> participants) => Write(new { v = Version, type = "screens", participants });
 
     public static string Error(string code) => Write(new { v = Version, type = "error", code });
 

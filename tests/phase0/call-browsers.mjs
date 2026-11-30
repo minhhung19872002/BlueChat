@@ -2,7 +2,8 @@
 // must decode the other two people's video and receive their audio, never their own.
 // Start: dotnet run --project tools/CallLab   then: node call-browsers.mjs   → out/call-<browser>.json, exit 1 on failure.
 // BROWSERS=chromium,firefox (default both); MIX=1 puts one Firefox among Chromium peers; PEOPLE=9 TILES=4 W=320 for the
-// group-call acceptance (spec §14: nine people). SIMULCAST=1 sends three layers; LAYER=0|1|2 asks every tile for one.
+// group-call acceptance (spec §14: nine people). LATE=1 turns cameras on 3 s after joining; SHARE=1 has the first
+// person share a screen. SIMULCAST=1 sends three layers; LAYER=0|1|2 asks every tile for one.
 import { chromium, firefox } from 'playwright';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -36,8 +37,10 @@ function judge(r, peers) {
   if (r.connection !== 'connected') problems.push(`connection ${r.connection}`);
   if (r.errors.length) problems.push(`errors ${r.errors.join(',')}`);
   if (r.roster.length !== peers) problems.push(`roster ${r.roster.join(',')}`);
-  const video = r.inbound.filter(s => s.kind === 'video' && s.frames >= MIN_FRAMES && s.width > 0);
-  if (video.length < Math.min(peers - 1, TILES)) problems.push(`decoded video from ${video.length} of ${Math.min(peers - 1, TILES)} tiles`);
+  // Camera tiles (a shared screen has its own check below and a lower frame rate).
+  const screenSsrcs = (r.slots?.video ?? []).filter(s => (s.participant ?? '').startsWith('screen:')).map(s => s.ssrc);
+  const video = r.inbound.filter(s => s.kind === 'video' && !screenSsrcs.includes(s.ssrc) && s.frames >= MIN_FRAMES && s.width > 0);
+  if (video.length < Math.min(peers - 1, TILES - screenSsrcs.length)) problems.push(`decoded video from ${video.length} of ${Math.min(peers - 1, TILES)} tiles`);
   const audio = r.inbound.filter(s => s.kind === 'audio' && s.packets >= MIN_AUDIO);
   if (audio.length < Math.min(peers - 1, 3)) problems.push(`audio from ${audio.length} of ${peers - 1} others`);
   const carried = [...(r.slots?.audio ?? []), ...(r.slots?.video ?? [])].map(s => s.participant);
@@ -48,6 +51,12 @@ function judge(r, peers) {
       const reported = r.inbound.filter(s => s.kind === kind);
       if (!reported.some(s => s.lost > 0)) problems.push(`no loss reported for ${kind}`);
     }
+  }
+  // SHARE=1: the first person shares a screen; everyone else decodes it on a "screen:" tile (T-136).
+  if (process.env.SHARE === '1' && !r.name.endsWith('-0')) {
+    const screenSlot = (r.slots?.video ?? []).find(s => (s.participant ?? '').startsWith('screen:'));
+    const decoded = screenSlot && r.inbound.find(s => s.kind === 'video' && s.ssrc === screenSlot.ssrc);
+    if (!decoded || decoded.frames < 30) problems.push(`shared screen not decoded (${decoded?.frames ?? 'no slot'})`);
   }
   const q = quality(r);
   if (q.freeze > MAX_FREEZE) problems.push(`video frozen ${q.freeze}`);
@@ -66,7 +75,8 @@ for (const bname of names) {
     for (const [i, k] of kinds.entries()) {
       const page = await browsers[k].newPage();
       page.on('console', m => { if (m.type() === 'error') console.log(`[${k}#${i}] ${m.text()}`); });
-      const extra = (process.env.SIMULCAST === '1' ? '&simulcast=1' : '') + (process.env.LAYER ? `&layer=${process.env.LAYER}` : '');
+      const extra = (process.env.SIMULCAST === '1' ? '&simulcast=1' : '') + (process.env.LAYER ? `&layer=${process.env.LAYER}` : '')
+        + (process.env.LATE === '1' ? '&late=1' : '') + (process.env.SHARE === '1' && i === 0 ? '&share=1' : '');
       await page.goto(`${base}?call=${call}&name=${k}-${i}&tiles=${TILES}&w=${WIDTH}${extra}`);
       await page.waitForFunction(() => typeof window.callResult === 'function', null, { timeout: 30000 });
       pages.push(page);

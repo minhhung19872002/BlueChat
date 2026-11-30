@@ -23,6 +23,7 @@ public sealed class CallSession : IDisposable
     private readonly byte[] _rtx = new byte[PacketCache.MaxPacket + 64];
     private readonly Dictionary<uint, VideoSlotState> _videoSlots = [];
     private readonly Dictionary<string, (MediaKind Kind, bool Sends)> _sections = new(StringComparer.Ordinal);
+    private string? _screenMid;
 
     // Upstream (this participant as sender): receive statistics for receiver reports, NACKs for lost video, RTX → primary.
     private readonly object _up = new();
@@ -107,10 +108,13 @@ public sealed class CallSession : IDisposable
     }
 
     /// <summary>Answers an offer (first one or a renegotiation): every audio section carries an audio slot, every video section a video slot.</summary>
-    public SdpSession Answer(SdpSession offer, IceCredentials localIce, MediaNodeHost host, IReadOnlyList<SdpCandidate> candidates)
+    public SdpSession Answer(SdpSession offer, IceCredentials localIce, MediaNodeHost host, IReadOnlyList<SdpCandidate> candidates, string? screenMid = null)
     {
+        _screenMid = screenMid;
         var audioSlots = Participant.AudioSlots;
-        var videoCount = offer.Media.Count(m => m.Kind == "video" && !m.IsRejected);
+        // A section the browser only sends on (its shared screen) brings no slot down.
+        static bool Receives(SdpMedia m) => m.EffectiveDirection is SdpDirection.SendRecv or SdpDirection.RecvOnly;
+        var videoCount = offer.Media.Count(m => m.Kind == "video" && !m.IsRejected && Receives(m));
         var videoSlots = Room.Room.EnsureVideoSlots(Participant.Id, videoCount);
         var sendStreams = new Dictionary<string, SdpSendStream>(StringComparer.Ordinal);
         int audioIndex = 0, videoIndex = 0;
@@ -124,6 +128,10 @@ public sealed class CallSession : IDisposable
                 {
                     sendStreams[m.Mid!] = new SdpSendStream(audioSlots[audioIndex++].Ssrc, null, "bluechat", "bluechat", $"audio-{audioIndex}");
                     _sections[m.Mid!] = (MediaKind.Audio, sends);
+                }
+                else if (m.Kind == "video" && !Receives(m))
+                {
+                    _sections[m.Mid!] = (MediaKind.Video, sends);
                 }
                 else if (m.Kind == "video" && videoIndex < videoSlots.Count)
                 {
@@ -231,7 +239,7 @@ public sealed class CallSession : IDisposable
 
             foreach (var ssrc in m.Ssrcs.Select(s => s.Ssrc).Distinct().Where(s => !repair.Contains(s)).Take(1))
             {
-                Room.Room.Publish(Participant.Id, ssrc, kind);
+                Room.Room.Publish(Participant.Id, ssrc, kind, isScreen: m.Mid is not null && m.Mid == _screenMid);
             }
         }
     }
@@ -367,7 +375,7 @@ public sealed class CallSession : IDisposable
             }
         }
 
-        Room.Room.Publish(Participant.Id, header.Ssrc, section.Kind, layer: layer);
+        Room.Room.Publish(Participant.Id, header.Ssrc, section.Kind, isScreen: mid == _screenMid, layer: mid == _screenMid ? -1 : layer);
     }
 
     /// <summary>A simulcast layer's RTX stream names its layer with repaired-rid (RFC 8852): remember RTX → layer SSRC. Called under _up.</summary>

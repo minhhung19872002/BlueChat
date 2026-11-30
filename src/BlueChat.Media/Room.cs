@@ -133,9 +133,9 @@ public sealed class Room
                     slot.SetSource(0);
                 }
 
-                if (other.Watching.Contains(participantId))
+                if (other.Watching.Any(tile => Owner(tile) == participantId))
                 {
-                    var keep = other.Watching.Select((p, i) => (p, i)).Where(x => x.p != participantId).ToList();
+                    var keep = other.Watching.Select((p, i) => (p, i)).Where(x => Owner(x.p) != participantId).ToList();
                     Watch(other, keep.Select(x => x.p).ToList(), keep.Select(x => x.i < other.WatchLayers.Count ? other.WatchLayers[x.i] : MaxLayer).ToList());
                 }
             }
@@ -154,7 +154,7 @@ public sealed class Room
             }
 
             _bySsrc[ssrc] = new Publication(participantId, ssrc, kind, isScreen, layer);
-            foreach (var other in _participants.Values.Where(p => p.Watching.Contains(participantId)))
+            foreach (var other in _participants.Values.Where(p => p.Watching.Any(tile => Owner(tile) == participantId)))
             {
                 Watch(other, other.Watching, other.WatchLayers);
             }
@@ -261,7 +261,8 @@ public sealed class Room
             }
 
             var tiles = watching.Select((p, i) => (p, Layer: layers is not null && i < layers.Count ? Math.Clamp(layers[i], 0, MaxLayer) : MaxLayer))
-                .Where(t => t.p != receiverId && _participants.ContainsKey(t.p)).DistinctBy(t => t.p, StringComparer.Ordinal).ToList();
+                .Where(t => Owner(t.p) is var owner && owner != receiverId && _participants.ContainsKey(owner))
+                .DistinctBy(t => t.p, StringComparer.Ordinal).ToList();
             Watch(receiver, tiles.Select(t => t.p).ToList(), tiles.Select(t => t.Layer).ToList());
             return receiver.VideoSlots.ToList();
         }
@@ -381,7 +382,9 @@ public sealed class Room
     private string? SourceParticipant(SlotForwarder slot)
     {
         var ssrc = slot.PendingSource != 0 ? slot.PendingSource : slot.Source;
-        return ssrc != 0 && _bySsrc.TryGetValue(ssrc, out var publication) ? publication.Participant : null;
+        return ssrc != 0 && _bySsrc.TryGetValue(ssrc, out var publication)
+            ? publication.IsScreen ? ScreenPrefix + publication.Participant : publication.Participant
+            : null;
     }
 
     private uint MicrophoneOf(string participantId) =>
@@ -399,6 +402,30 @@ public sealed class Room
                 ?? cameras.OrderBy(p => p.Layer).FirstOrDefault())?.Ssrc ?? 0;
     }
 
+    private static string Owner(string tile) => tile.StartsWith(ScreenPrefix, StringComparison.Ordinal) ? tile[ScreenPrefix.Length..] : tile;
+
+    /// <summary>A watched tile: "&lt;id&gt;" is the person's camera, "screen:&lt;id&gt;" their shared screen.</summary>
+    public const string ScreenPrefix = "screen:";
+
+    private uint SourceFor(string tile, int layer) => tile.StartsWith(ScreenPrefix, StringComparison.Ordinal)
+        ? ScreenOf(tile[ScreenPrefix.Length..])
+        : CameraOf(tile, layer);
+
+    /// <summary>The person's shared screen (a single stream, sent for detail, not simulcast).</summary>
+    private uint ScreenOf(string participantId) =>
+        _bySsrc.Values.FirstOrDefault(p => p.Participant == participantId && p.Kind == MediaKind.Video && p.IsScreen && Flowing(p.Ssrc))?.Ssrc ?? 0;
+
+    private bool Flowing(uint ssrc) => _lastPacket.TryGetValue(ssrc, out var at) && Clock.GetElapsedTime(at) < StoppedAfter;
+
+    /// <summary>People whose shared screen is flowing now.</summary>
+    public IReadOnlyList<string> Sharing()
+    {
+        lock (_sync)
+        {
+            return _bySsrc.Values.Where(p => p.IsScreen && Flowing(p.Ssrc)).Select(p => p.Participant).Distinct().Order(StringComparer.Ordinal).ToList();
+        }
+    }
+
     private void Watch(Participant receiver, IReadOnlyList<string> watching, IReadOnlyList<int> layers)
     {
         receiver.Watching = watching;
@@ -413,7 +440,7 @@ public sealed class Room
 
         for (var i = 0; i < receiver.VideoSlots.Count; i++)
         {
-            receiver.VideoSlots[i].SetSource(i < watching.Count ? CameraOf(watching[i], i < layers.Count ? layers[i] : MaxLayer) : 0);
+            receiver.VideoSlots[i].SetSource(i < watching.Count ? SourceFor(watching[i], i < layers.Count ? layers[i] : MaxLayer) : 0);
         }
     }
 

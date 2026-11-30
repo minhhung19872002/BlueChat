@@ -200,7 +200,7 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
 
                 if (message.Type == "offer")
                 {
-                    session = Offer(room, claims, session, message.Sdp!, channel);
+                    session = Offer(room, claims, session, message.Sdp!, message.ScreenMid, channel);
                 }
                 else if (message.Type == "watch" && session is not null)
                 {
@@ -229,7 +229,7 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
         }
     }
 
-    private CallSession? Offer(CallRoom room, CallTicketClaims claims, CallSession? session, string sdp, SocketChannel channel)
+    private CallSession? Offer(CallRoom room, CallTicketClaims claims, CallSession? session, string sdp, string? screenMid, SocketChannel channel)
     {
         SdpSession offer;
         try
@@ -271,7 +271,7 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
         try
         {
             var candidates = node.Candidates.Select(c => SdpParser.ParseCandidate(c)).ToList();
-            channel.Send(Signals.Answer(session.Answer(offer, localIce, this, candidates).Write()));
+            channel.Send(Signals.Answer(session.Answer(offer, localIce, this, candidates, screenMid).Write()));
         }
         catch (SdpNegotiationException e)
         {
