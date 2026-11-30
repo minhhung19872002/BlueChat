@@ -1,0 +1,80 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { api } from "../api/client";
+import type { ChatMessage } from "../api/types";
+import { onEvent } from "../realtime/gateway";
+
+const PAGE = 30;
+
+/**
+ * The call's chat beside the call (T-136 "chat trong cuộc gọi"): the newest messages of the chat the call belongs to, new
+ * ones as they arrive, and a box to write. The full chat (replies, files, reactions) stays on the Chat screen.
+ */
+export function CallChat({ conversationId, onClose }: { conversationId: string; onClose: () => void }) {
+  const { t } = useTranslation();
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [names, setNames] = useState<Map<string, string>>(new Map());
+  const [text, setText] = useState("");
+  const [failed, setFailed] = useState(false);
+  const newest = useRef(0);
+  const list = useRef<HTMLOListElement>(null);
+
+  useEffect(() => {
+    let live = true;
+    const merge = (incoming: ChatMessage[]) => setMessages((current) => {
+      const byId = new Map(current.map((m) => [m.id, m]));
+      for (const m of incoming) byId.set(m.id, m);
+      const all = [...byId.values()].sort((a, b) => a.sequence - b.sequence).slice(-PAGE * 2);
+      newest.current = Math.max(newest.current, ...all.map((m) => m.sequence));
+      return all;
+    });
+    void api.messages(conversationId, { before: Number.MAX_SAFE_INTEGER, limit: PAGE })
+      .then((page) => { if (live) merge(page.messages); }).catch(() => undefined);
+    void api.members(conversationId)
+      .then((members) => { if (live) setNames(new Map(members.map((m) => [m.userId, m.displayName]))); }).catch(() => undefined);
+    const off = onEvent((event) => {
+      const payload = event.payload as { conversationId?: unknown } | null;
+      if (event.type === "chat.message.created" && payload?.conversationId === conversationId) {
+        void api.messages(conversationId, { after: newest.current, limit: PAGE })
+          .then((page) => { if (live) merge(page.messages); }).catch(() => undefined);
+      }
+    });
+    return () => { live = false; off(); };
+  }, [conversationId]);
+
+  // The newest message stays in view.
+  useEffect(() => { if (list.current) list.current.scrollTop = list.current.scrollHeight; }, [messages]);
+
+  const shown = useMemo(() => messages.filter((m) => m.event === null && !m.isDeleted && m.bodyText.trim()), [messages]);
+
+  const send = () => {
+    const body = text.trim();
+    if (!body) return;
+    setText("");
+    setFailed(false);
+    void api.sendMessage(conversationId, crypto.randomUUID(), body).catch(() => { setText(body); setFailed(true); });
+  };
+
+  return (
+    <aside className="bc-call-chat" aria-label={t("call.chat")}>
+      <header>
+        <h2>{t("call.chat")}</h2>
+        <button type="button" onClick={onClose}>{t("call.dismiss")}</button>
+      </header>
+      <ol ref={list}>
+        {shown.map((m) => (
+          <li key={m.id}>
+            <strong>{names.get(m.senderId) ?? ""}</strong>
+            <span>{m.bodyText}</span>
+          </li>
+        ))}
+      </ol>
+      {failed && <p role="alert">{t("call.replyFailed")}</p>}
+      <form onSubmit={(event) => { event.preventDefault(); send(); }}>
+        <input aria-label={t("call.chatWrite")} placeholder={t("call.chatWrite")} value={text} maxLength={4000}
+          onChange={(event) => setText(event.target.value)} />
+        <button type="submit" disabled={!text.trim()}>{t("call.replySend")}</button>
+      </form>
+    </aside>
+  );
+}

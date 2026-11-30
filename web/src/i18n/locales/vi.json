@@ -863,7 +863,9 @@
     "replyText": "Bạn nhắn tin giúp mình nhé?",
     "replyOwn": "Viết tin nhắn",
     "replySend": "Gửi",
-    "replyFailed": "Không gửi được tin nhắn."
+    "replyFailed": "Không gửi được tin nhắn.",
+    "chat": "Trò chuyện",
+    "chatWrite": "Viết tin nhắn"
   },
   "calls": {
     "history": "Lịch sử cuộc gọi",

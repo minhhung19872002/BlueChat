@@ -102,7 +102,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
             .then(() => api.sendMessage(conversationId, crypto.randomUUID(), text))
             .catch(() => setError(t("call.replyFailed")));
         }} />}
-      {active && snapshot && snapshot.state !== "closed" && <CallView snapshot={snapshot} connection={active.connection} callId={active.call.id} onHangUp={hangUp} />}
+      {active && snapshot && snapshot.state !== "closed" && <CallView snapshot={snapshot} connection={active.connection} callId={active.call.id} conversationId={active.call.conversationId} onHangUp={hangUp} />}
       {error && <div className="bc-call-error" role="alert">{error}<button type="button" onClick={() => setError(null)}>{t("call.dismiss")}</button></div>}
     </CallContext.Provider>
   );

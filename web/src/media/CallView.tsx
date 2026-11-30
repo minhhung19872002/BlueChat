@@ -1,4 +1,5 @@
-import { AudioMutedOutlined, AudioOutlined, DesktopOutlined, PauseCircleOutlined, PhoneOutlined, UserAddOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { AudioMutedOutlined, AudioOutlined, DesktopOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, UserAddOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { CallChat } from "./CallChat";
 import { startHoldTone } from "./ringtone";
 import { useEffect, useRef, useState } from "react";
 import { callsApi } from "../api/calls";
@@ -58,11 +59,12 @@ function AddPeople({ callId, inCall, onClose }: { callId: string; inCall: string
 }
 
 /** The call over the app (T-130, T-131): one tile per other participant, my own picture small, controls at the bottom. */
-export function CallView({ snapshot, connection, callId, onHangUp }: {
-  snapshot: CallSnapshot; connection: CallConnection; callId: string; onHangUp: () => void;
+export function CallView({ snapshot, connection, callId, conversationId, onHangUp }: {
+  snapshot: CallSnapshot; connection: CallConnection; callId: string; conversationId?: string; onHangUp: () => void;
 }) {
   const { t } = useTranslation();
   const [adding, setAdding] = useState(false);
+  const [chatting, setChatting] = useState(false);
   const local = connection.localStream;
   return (
     <section className="bc-call" aria-label={t("call.title")}>
@@ -108,9 +110,13 @@ export function CallView({ snapshot, connection, callId, onHangUp }: {
         </button>}
         <button type="button" aria-pressed={snapshot.onHold} aria-label={snapshot.onHold ? t("call.resume") : t("call.hold")}
           onClick={() => connection.setHold(!snapshot.onHold)}><PauseCircleOutlined aria-hidden="true" /></button>
+        {conversationId && <button type="button" aria-pressed={chatting} aria-label={t("call.chat")} onClick={() => setChatting((open) => !open)}>
+          <MessageOutlined aria-hidden="true" />
+        </button>}
         <button type="button" aria-pressed={adding} aria-label={t("call.addPeople")} onClick={() => setAdding((open) => !open)}><UserAddOutlined aria-hidden="true" /></button>
         <button type="button" className="bc-call-hangup" aria-label={t("call.hangUp")} onClick={onHangUp}><PhoneOutlined aria-hidden="true" /></button>
       </div>
+      {chatting && conversationId && <CallChat conversationId={conversationId} onClose={() => setChatting(false)} />}
       {adding && <AddPeople callId={callId} inCall={snapshot.participants.map((p) => p.id)} onClose={() => setAdding(false)} />}
       {snapshot.error && <p className="bc-call-error-inline" role="alert">{snapshot.error}</p>}
     </section>

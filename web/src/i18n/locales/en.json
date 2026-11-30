@@ -863,7 +863,9 @@
     "replyText": "Can you message me instead?",
     "replyOwn": "Write a message",
     "replySend": "Send",
-    "replyFailed": "The message could not be sent."
+    "replyFailed": "The message could not be sent.",
+    "chat": "Chat",
+    "chatWrite": "Write a message"
   },
   "calls": {
     "history": "Call history",

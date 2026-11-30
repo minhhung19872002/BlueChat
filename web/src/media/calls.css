@@ -135,3 +135,27 @@
 .bc-call-add ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; max-block-size: 14rem; overflow: auto; }
 .bc-call-add li { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
 .bc-call-add button { border: 0; border-radius: 0.4rem; padding: 0.3rem 0.7rem; cursor: pointer; }
+
+.bc-call-chat {
+  position: absolute;
+  inset-block: 1rem 5rem;
+  inset-inline-end: 1rem;
+  inline-size: min(22rem, 90vw);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-radius: 0.75rem;
+  background: #1c2a40;
+  z-index: 2;
+}
+
+.bc-call-chat header { display: flex; justify-content: space-between; align-items: center; }
+.bc-call-chat h2 { margin: 0; font-size: 1rem; }
+.bc-call-chat ol { list-style: none; margin: 0; padding: 0; overflow: auto; display: grid; gap: 0.5rem; align-content: start; }
+.bc-call-chat li { display: grid; gap: 0.1rem; }
+.bc-call-chat li strong { font-size: 0.8rem; opacity: 0.8; }
+.bc-call-chat li span { white-space: pre-wrap; overflow-wrap: anywhere; }
+.bc-call-chat form { display: flex; gap: 0.4rem; }
+.bc-call-chat input { flex: 1; min-inline-size: 0; padding: 0.4rem 0.5rem; border-radius: 0.4rem; border: 0; }
+.bc-call-chat button { border: 0; border-radius: 0.4rem; padding: 0.3rem 0.7rem; cursor: pointer; }
