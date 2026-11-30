@@ -24,6 +24,9 @@ public sealed class Participant
     /// <summary>Muted by an organiser: allowed to send, but nothing is forwarded until they unmute themselves.</summary>
     public bool ForceMuted { get; internal set; }
 
+    /// <summary>On hold (T-137): nothing of theirs is forwarded and nothing is sent to them until they resume.</summary>
+    public bool OnHold { get; internal set; }
+
     public IReadOnlyList<SlotForwarder> AudioSlots { get; }
 
     internal List<SlotForwarder> VideoSlots { get; } = [];
@@ -187,6 +190,26 @@ public sealed class Room
         }
     }
 
+    /// <summary>Puts a participant on hold or back (T-137).</summary>
+    public void SetHold(string participantId, bool onHold)
+    {
+        lock (_sync)
+        {
+            if (_participants.TryGetValue(participantId, out var participant))
+            {
+                participant.OnHold = onHold;
+            }
+        }
+    }
+
+    public IReadOnlyList<string> OnHold()
+    {
+        lock (_sync)
+        {
+            return _participants.Values.Where(p => p.OnHold).Select(p => p.Id).Order(StringComparer.Ordinal).ToList();
+        }
+    }
+
     public void Unmute(string participantId)
     {
         lock (_sync)
@@ -283,7 +306,7 @@ public sealed class Room
         {
             if (!_bySsrc.TryGetValue(header.Ssrc, out var publication) || publication.Participant != senderId
                 || !_participants.TryGetValue(senderId, out var sender) || !Allowed(sender, publication.Kind, publication.IsScreen)
-                || (publication.Kind == MediaKind.Audio && sender.ForceMuted))
+                || (publication.Kind == MediaKind.Audio && sender.ForceMuted) || sender.OnHold)
             {
                 return false; // never forwarded: not declared, not theirs, or locked (spec §15 lesson 3)
             }
@@ -298,7 +321,7 @@ public sealed class Room
             var wantKeyFrame = false;
             foreach (var receiver in _participants.Values)
             {
-                if (receiver.Id == senderId)
+                if (receiver.Id == senderId || receiver.OnHold)
                 {
                     continue;
                 }

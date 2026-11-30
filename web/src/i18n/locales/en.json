@@ -852,7 +852,11 @@
     "addPeople": "Add people",
     "searchPeople": "Search people",
     "add": "Add",
-    "ringing": "Ringing…"
+    "ringing": "Ringing…",
+    "hold": "Hold",
+    "resume": "Resume",
+    "youHold": "You put the call on hold",
+    "theyHold": "The call is on hold"
   },
   "calls": {
     "history": "Call history",

@@ -18,6 +18,10 @@ export interface CallSnapshot {
   sharing: string[];
   /** My own screen is being shared. */
   sharingScreen: boolean;
+  /** I put the call on hold (T-137). */
+  onHold: boolean;
+  /** Others who put the call on hold. */
+  held: string[];
   error: string | null;
 }
 
@@ -56,7 +60,7 @@ export class CallConnection {
   constructor(private readonly self: string, private readonly tiles: number, video: boolean) {
     this.pc = new RTCPeerConnection({ bundlePolicy: "max-bundle", rtcpMuxPolicy: "require" });
     this.snapshot = { state: "connecting", participants: [], video: new Map(), audio: [], speaker: null, micOn: true, cameraOn: video, error: null,
-      sharing: [], sharingScreen: false };
+      sharing: [], sharingScreen: false, onHold: false, held: [] };
     this.pc.onconnectionstatechange = () => {
       const s = this.pc.connectionState;
       if (s === "connected") this.update({ state: "connected" });
@@ -144,6 +148,12 @@ export class CallConnection {
     this.update({ sharingScreen: true });
   }
 
+  /** Hold (T-137): the node stops my media both ways until I resume. */
+  setHold(on: boolean): void {
+    this.send({ type: "hold", on });
+    this.update({ onHold: on });
+  }
+
   async stopSharing(): Promise<void> {
     this.screen?.stop();
     this.screen = null;
@@ -178,6 +188,9 @@ export class CallConnection {
       case "slots":
         this.videoSlots = (message.video as SlotInfo[]) ?? [];
         this.mapTracks();
+        break;
+      case "held":
+        this.update({ held: (message.participants as string[]).filter((id) => id !== this.self) });
         break;
       case "screens":
         this.update({ sharing: (message.participants as string[]).filter((id) => id !== this.self) });

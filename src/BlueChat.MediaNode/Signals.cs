@@ -19,7 +19,7 @@ public sealed record RosterEntry([property: JsonPropertyName("id")] string Id, [
 /// Media signalling, version 1 (spec §6.5: "giao thức JSON riêng có phiên bản, mọi thông điệp có kiểm lược đồ"). One JSON
 /// object per WebSocket text message, at most <see cref="MaxMessageBytes"/>.
 /// Client → node: <c>{"v":1,"type":"offer","sdp":"…"}</c> (first join, more tiles, ICE restart);
-/// <c>{"v":1,"type":"offer","sdp":"…","screen":"4"}</c> names the screen section;
+/// <c>{"v":1,"type":"offer","sdp":"…","screen":"4"}</c> names the screen section; <c>{"v":1,"type":"hold","on":true}</c>;
 /// <c>{"v":1,"type":"watch","participants":["…","screen:…"],"layers":[0]}</c> (visible tiles in order; layers optional, 0 smallest … 2 full).
 /// Node → client: <c>answer</c> {sdp}, <c>roster</c> {participants:[{id,name}]}, <c>slots</c> {audio,video:[{ssrc,participant}]},
 /// <c>speaker</c> {participant}, <c>error</c> {code}.
@@ -35,7 +35,7 @@ public static class Signals
 
     /// <summary>A validated client message, or an error code (<c>bad_message</c>, <c>bad_version</c>, <c>unknown_type</c>).</summary>
     public sealed record ClientMessage(string Type, string? Sdp, IReadOnlyList<string>? Participants, IReadOnlyList<int>? Layers = null,
-        string? ScreenMid = null);
+        string? ScreenMid = null, bool? On = null);
 
     public static ClientMessage? Parse(ReadOnlySpan<byte> utf8, out string? error)
     {
@@ -112,6 +112,14 @@ public static class Signals
                     }
 
                     return new ClientMessage("watch", null, list.EnumerateArray().Select(p => p.GetString()!).ToList(), layers);
+                case "hold":
+                    if (!root.TryGetProperty("on", out var on) || on.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    {
+                        error = "bad_message";
+                        return null;
+                    }
+
+                    return new ClientMessage("hold", null, null, null, null, on.GetBoolean());
                 default:
                     error = "unknown_type";
                     return null;
@@ -128,6 +136,9 @@ public static class Signals
     public static string Speaker(string participant) => Write(new { v = Version, type = "speaker", participant });
 
     /// <summary>Who shares a screen now; watch "screen:&lt;id&gt;" to see it.</summary>
+    /// <summary>Who has put the call on hold (T-137).</summary>
+    public static string Held(IReadOnlyList<string> participants) => Write(new { v = Version, type = "held", participants });
+
     public static string Screens(IReadOnlyList<string> participants) => Write(new { v = Version, type = "screens", participants });
 
     public static string Error(string code) => Write(new { v = Version, type = "error", code });

@@ -202,6 +202,10 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
                 {
                     session = Offer(room, claims, session, message.Sdp!, message.ScreenMid, channel);
                 }
+                else if (message.Type == "hold" && session is not null)
+                {
+                    room.Hold(session, message.On == true);
+                }
                 else if (message.Type == "watch" && session is not null)
                 {
                     room.Watch(session, message.Participants!, message.Layers);

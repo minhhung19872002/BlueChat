@@ -852,7 +852,11 @@
     "addPeople": "Thêm người",
     "searchPeople": "Tìm người",
     "add": "Thêm",
-    "ringing": "Đang đổ chuông…"
+    "ringing": "Đang đổ chuông…",
+    "hold": "Giữ máy",
+    "resume": "Tiếp tục",
+    "youHold": "Bạn đang giữ máy",
+    "theyHold": "Cuộc gọi đang được giữ máy"
   },
   "calls": {
     "history": "Lịch sử cuộc gọi",

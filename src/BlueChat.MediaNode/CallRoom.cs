@@ -86,6 +86,17 @@ public sealed class CallRoom : IDisposable
         }
     }
 
+    /// <summary>Hold or resume (T-137); everyone learns who is on hold.</summary>
+    internal void Hold(CallSession session, bool onHold)
+    {
+        Room.SetHold(session.Participant.Id, onHold);
+        var held = Room.OnHold();
+        foreach (var member in _members.Values)
+        {
+            member.Channel.Send(Signals.Held(held));
+        }
+    }
+
     internal void Watch(CallSession session, IReadOnlyList<string> participants, IReadOnlyList<int>? layers = null)
     {
         Room.Subscribe(session.Participant.Id, participants, layers);

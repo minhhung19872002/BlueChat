@@ -31,3 +31,34 @@ export function startRing(): () => void {
     void context.close().catch(() => undefined);
   };
 }
+
+/** BlueChat's hold tone (T-137): one soft low tone every four seconds while the other side holds the call. */
+export function startHoldTone(): () => void {
+  const AudioContextClass = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioContextClass) return () => undefined;
+  let context: AudioContext;
+  try {
+    context = new AudioContextClass();
+  } catch {
+    return () => undefined;
+  }
+
+  const tone = () => {
+    const now = context.currentTime;
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    oscillator.frequency.value = 440;
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.08, now + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.6);
+    oscillator.connect(gain).connect(context.destination);
+    oscillator.start(now);
+    oscillator.stop(now + 0.65);
+  };
+  tone();
+  const timer = window.setInterval(tone, 4000);
+  return () => {
+    window.clearInterval(timer);
+    void context.close().catch(() => undefined);
+  };
+}

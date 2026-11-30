@@ -15,11 +15,23 @@ const { CallView } = await import("./CallView");
 
 const snapshot: CallSnapshot = {
   state: "connected", participants: [{ id: "bob", name: "Bob" }], video: new Map(), audio: [], speaker: null, micOn: true,
-  cameraOn: false, error: null, sharing: [], sharingScreen: false,
+  cameraOn: false, error: null, sharing: [], sharingScreen: false, onHold: false, held: [],
 };
-const connection = { localStream: null, setMic: vi.fn(), setCamera: vi.fn(() => Promise.resolve()), shareScreen: vi.fn(), stopSharing: vi.fn() } as unknown as CallConnection;
+const connection = { localStream: null, setHold: vi.fn(), setMic: vi.fn(), setCamera: vi.fn(() => Promise.resolve()), shareScreen: vi.fn(), stopSharing: vi.fn() } as unknown as CallConnection;
+
+vi.mock("./ringtone", () => ({ startHoldTone: () => () => undefined, startRing: () => () => undefined }));
 
 describe("call view", () => {
+  it("holds and says when the others hold", () => {
+    const { rerender } = render(<CallView snapshot={snapshot} connection={connection} callId="call-1" onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "Hold" }));
+    expect(connection.setHold).toHaveBeenCalledWith(true);
+    rerender(<CallView snapshot={{ ...snapshot, held: ["bob"] }} connection={connection} callId="call-1" onHangUp={() => undefined} />);
+    expect(screen.getByRole("status").textContent).toBe("The call is on hold");
+    rerender(<CallView snapshot={{ ...snapshot, onHold: true }} connection={connection} callId="call-1" onHangUp={() => undefined} />);
+    expect(screen.getByRole("button", { name: "Resume" })).toBeTruthy();
+  });
+
   it("adds someone found in the organisation, not someone already in the call", async () => {
     people.mockResolvedValue([{ userId: "bob", displayName: "Bob", email: null }, { userId: "carol", displayName: "Carol", email: null }]);
     render(<CallView snapshot={snapshot} connection={connection} callId="call-1" onHangUp={() => undefined} />);

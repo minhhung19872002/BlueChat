@@ -1,4 +1,5 @@
-import { AudioMutedOutlined, AudioOutlined, DesktopOutlined, PhoneOutlined, UserAddOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { AudioMutedOutlined, AudioOutlined, DesktopOutlined, PauseCircleOutlined, PhoneOutlined, UserAddOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { startHoldTone } from "./ringtone";
 import { useEffect, useRef, useState } from "react";
 import { callsApi } from "../api/calls";
 import { useTranslation } from "react-i18next";
@@ -10,6 +11,12 @@ function TrackVideo({ track, muted = false, label }: { track: MediaStreamTrack |
     if (ref.current) ref.current.srcObject = track instanceof MediaStream ? track : new MediaStream([track]);
   }, [track]);
   return <video ref={ref} autoPlay playsInline muted={muted} aria-label={label} />;
+}
+
+/** Plays BlueChat's hold tone while everyone else has put me on hold (T-137). */
+function HoldTone() {
+  useEffect(() => startHoldTone(), []);
+  return null;
 }
 
 function TrackAudio({ track }: { track: MediaStreamTrack }) {
@@ -61,6 +68,8 @@ export function CallView({ snapshot, connection, callId, onHangUp }: {
     <section className="bc-call" aria-label={t("call.title")}>
       <p className="bc-call-status" role="status">
         {snapshot.state === "connecting" ? t("call.connecting") : snapshot.state === "reconnecting" ? t("call.reconnecting")
+          : snapshot.onHold ? t("call.youHold")
+          : snapshot.participants.length > 0 && snapshot.participants.every((p) => snapshot.held.includes(p.id)) ? t("call.theyHold")
           : snapshot.participants.length === 0 ? t("call.waiting") : t("call.inCall", { count: snapshot.participants.length + 1 })}
       </p>
       {snapshot.sharing.slice(0, 1).map((id) => {
@@ -82,7 +91,8 @@ export function CallView({ snapshot, connection, callId, onHangUp }: {
         })}
       </div>
       {local && snapshot.cameraOn && <div className="bc-call-self"><TrackVideo track={local} muted label={t("call.you")} /></div>}
-      {snapshot.audio.map((track) => <TrackAudio key={track.id} track={track} />)}
+      {!snapshot.onHold && snapshot.audio.map((track) => <TrackAudio key={track.id} track={track} />)}
+      {!snapshot.onHold && snapshot.participants.length > 0 && snapshot.participants.every((p) => snapshot.held.includes(p.id)) && <HoldTone />}
       <div className="bc-call-controls">
         <button type="button" aria-pressed={!snapshot.micOn} aria-label={snapshot.micOn ? t("call.mute") : t("call.unmute")} onClick={() => connection.setMic(!snapshot.micOn)}>
           {snapshot.micOn ? <AudioOutlined aria-hidden="true" /> : <AudioMutedOutlined aria-hidden="true" />}
@@ -96,6 +106,8 @@ export function CallView({ snapshot, connection, callId, onHangUp }: {
           onClick={() => void (snapshot.sharingScreen ? connection.stopSharing() : connection.shareScreen()).catch(() => undefined)}>
           <DesktopOutlined aria-hidden="true" />
         </button>}
+        <button type="button" aria-pressed={snapshot.onHold} aria-label={snapshot.onHold ? t("call.resume") : t("call.hold")}
+          onClick={() => connection.setHold(!snapshot.onHold)}><PauseCircleOutlined aria-hidden="true" /></button>
         <button type="button" aria-pressed={adding} aria-label={t("call.addPeople")} onClick={() => setAdding((open) => !open)}><UserAddOutlined aria-hidden="true" /></button>
         <button type="button" className="bc-call-hangup" aria-label={t("call.hangUp")} onClick={onHangUp}><PhoneOutlined aria-hidden="true" /></button>
       </div>

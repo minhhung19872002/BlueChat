@@ -211,6 +211,30 @@ public sealed class RoomTests
     }
 
     [Fact]
+    public void Someone_on_hold_neither_sends_nor_receives_until_they_resume()
+    {
+        var room = NewRoom();
+        var inbox = new Inbox();
+        room.Join("an", Everything);
+        room.Join("binh", Everything);
+        room.Publish("an", 0xA1, MediaKind.Audio);
+        room.Publish("binh", 0xB1, MediaKind.Audio);
+        Speak(room, inbox, "an", 0xA1, level: 20, packets: 40);
+        inbox.Got.Should().Contain(g => g.To == "binh");
+
+        room.SetHold("binh", true);
+        room.OnHold().Should().Equal("binh");
+        inbox.Got.Clear();
+        Speak(room, inbox, "an", 0xA1, level: 20, packets: 10);
+        Speak(room, inbox, "binh", 0xB1, level: 20, packets: 10);
+        inbox.Got.Should().BeEmpty("nothing goes to or comes from someone on hold");
+
+        room.SetHold("binh", false);
+        Speak(room, inbox, "an", 0xA1, level: 20, packets: 10);
+        inbox.Got.Should().Contain(g => g.To == "binh");
+    }
+
+    [Fact]
     public void Leaving_frees_the_slots_that_carried_the_participant()
     {
         var room = NewRoom();
