@@ -1102,8 +1102,14 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   trên đường rộng, ba người chung 1 Mbit vẫn giữ video với hàng đợi ngắn, đường hẹp giữa chừng thì hạ rồi lên lại.
   Trình duyệt thật (`run-call-netem.sh`, `NETEM_ON=lab` chỉ giới hạn chiều nút gửi, hồ sơ `down1000`, 3 người, camera 1280×720):
   âm thanh che lấp từ 0,07–0,12 (không ước lượng) còn 0–0,05, nhưng video phần lớn bị tạm dừng: hàng đợi chung dao động răng cưa
-  (khung khoá và probe đổ cả đợt) nên bộ phát hiện báo quá tải liên tục. **Còn mở**: bộ giãn nhịp (pacer) ở nút cho khung khoá và
-  probe; âm thanh giả của trình duyệt (âm bíp) tốn ~110 kbps/người nói với RED nên đường hẹp ít chỗ cho video.
+  (khung khoá và probe đổ cả đợt) nên bộ phát hiện báo quá tải liên tục. Phân tích tiếp (trace `--bwe-trace`, mô phỏng có khung
+  khoá dùng chung): (1) mức sàn bị làm tròn xuống đúng dưới chỗ vừa một ô → ô bật/tắt liên tục — sửa (dư 2 %); (2) 1 Mbit cho
+  3 × (âm thanh trình duyệt ~220 k + lớp nhỏ nhất ~200 k) vốn không chứa nổi; (3) với `NETEM_ON=lab` mọi người nhận chung một
+  hàng đợi, nên mỗi bộ ước lượng thấy hàng đợi do video/probe của người khác — ngoài đời nút cổ chai là đường cuối riêng của
+  từng người. Pacer đã thử trong mô phỏng: không đổi hàng đợi (36 so với 37 ms) nên không đưa vào. Kết quả sau sửa: `down1500`
+  (3 người) âm thanh che lấp 0, mỗi người 1 ô nhưng đóng băng 0,08–0,2; `down600` (1-1, hai chiều vẫn chung đường): âm thanh 0,
+  một lần đạt, một lần một người đóng băng 0,18; ước lượng mỗi người hội tụ quanh phần chia công bằng. **Còn mở**: đo với nút cổ
+  chai riêng từng người (mỗi trình duyệt một container).
 - Đo lại các hồ sơ đã duyệt cùng ngày, máy đang thiếu RAM: cả mã mới lẫn mã trước đó (fd027ef, chạy đối chứng cùng lúc) đều
   trượt mất 5 % và trễ 150 ms (mã cũ: video đóng băng tới 0,108 / 0,218; mã mới: tới 0,056). Số đo trong bảng trên giữ nguyên
   (đo khi máy rảnh); phải đo lại các hồ sơ khi máy rảnh trước khi đóng Phase 6.

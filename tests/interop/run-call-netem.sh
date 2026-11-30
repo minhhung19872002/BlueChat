@@ -22,6 +22,8 @@ netem() {
     rate500) echo "rate 500kbit" ;;
     rate2000) echo "rate 2000kbit" ;;   # a group call (PEOPLE=3) whose downlinks cannot carry every tile at full size
     down1000) echo "rate 1000kbit" ;;   # with NETEM_ON=lab: only what the node sends is limited (downstream BWE)
+    down1500) echo "rate 1500kbit" ;;   # with NETEM_ON=lab, PEOPLE=3: room for audio and one small tile each
+    down600) echo "rate 600kbit" ;;     # with NETEM_ON=lab, PEOPLE=2: one person's own slow downlink (the real case)
     *) echo "unknown profile $1" >&2; exit 2 ;;
   esac
 }
@@ -36,7 +38,9 @@ limits() {
     delay150|delay300) echo "0.04 0.04" ;;
     rate500) echo "1 0.03" ;;   # video may be degraded at 500 kbps; speech must stay clear
     rate2000) echo "1 0.03" ;;  # video is lowered by the allocation rather than frozen; speech must stay clear
-    down1000) echo "0.10 0.03" ;;
+    down1000) echo "1 0.03" ;;   # 3 × (browser audio + smallest layer) does not fit: speech must stay clear
+    down1500) echo "0.10 0.03" ;;
+    down600) echo "0.05 0.02" ;;
   esac
 }
 

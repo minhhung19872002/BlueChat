@@ -4,15 +4,29 @@ namespace BlueChat.Media.Tests;
 
 /// <summary>
 /// Receivers of one call behind one bottleneck, each with the node's own estimator, controller and allocator: a FIFO
-/// drained at the link rate with a drop-tail buffer, 20 ms of path, feedback every 100 ms as browsers send it. Each watches
-/// two tiles whose camera has three simulcast layers; the node sends what the allocation gives plus audio, and probes
-/// (RTX copies paced over ~100 ms) when the controller asks.
+/// drained at the link rate with a drop-tail buffer, 20 ms of path, feedback every 100 ms as browsers send it. In a call of
+/// N people each receiver watches the others (up to two tiles); cameras have three simulcast layers. A tile that comes on
+/// or goes up asks its sender for a key frame on that layer, and that key frame reaches everyone watching the layer (as an
+/// SFU forwards it), as fast as the node forwards it.
 /// </summary>
 public sealed class DownlinkSimulationTests
 {
-    private static readonly long[] Layers = [150_000, 500_000, 1_200_000];
-    private const long Audio = 80_000;
     private const int StepUs = 5_000;
+
+    private sealed record Sim
+    {
+        public int People { get; init; } = 2;
+        public long CapacityBps { get; init; } = 10_000_000;
+        public int Seconds { get; init; } = 30;
+        public double BufferSeconds { get; init; } = 1.0;
+        public Func<int, long>? CapacityAt { get; init; }
+        public long AudioBps { get; init; } = 80_000;
+        public long[] Layers { get; init; } = [150_000, 500_000, 1_200_000];
+        public double KeyFrameSeconds { get; init; } = 0.3;
+
+        /// <summary>The browser reads its socket in batches: arrival times land on this grid (µs; 0 = exact).</summary>
+        public long ReceiveBatchUs { get; init; }
+    }
 
     private sealed class ManualClock : TimeProvider
     {
@@ -23,46 +37,51 @@ public sealed class DownlinkSimulationTests
         public override long GetTimestamp() => Ticks;
     }
 
-    private sealed class Receiver(TimeProvider clock)
+    private sealed class Receiver(int index, Sim sim)
     {
+        public int Index { get; } = index;
         public DownstreamBwe Bwe { get; } = new();
-        public DownlinkController Controller { get; private set; } = null!;
-        public int[] Allocation { get; set; } = [-1, -1];
+        public int[] Senders { get; init; } = [];
+        public int[] Allocation { get; set; } = [];
         public ushort Seq { get; set; }
         public double Credit { get; set; }
+        public double KeyFrameBytes { get; set; }
+        public double PendingVideo { get; set; }
         public (long TargetBps, int Left, double Credit) Probe { get; set; }
         public int Cluster { get; set; } = -1;
         public List<(ushort Seq, long SentUs, long ArrivalUs)> Pending { get; } = [];
-        public List<long> SentBits { get; } = [];
 
-        /// <summary>Bytes of key frames still to go out: a tile that comes on or goes up a layer starts with one.</summary>
-        public double KeyFrameBytes { get; set; }
-
-        public Receiver Start()
-        {
-            Controller = new DownlinkController(Bwe, clock);
-            return this;
-        }
-
-        public long MediaRate() => Audio + Allocation.Sum(l => l >= 0 ? Layers[l] : 0);
+        public long VideoRate() => Allocation.Sum(l => l >= 0 ? sim.Layers[l] : 0);
     }
 
-    private sealed record Result(List<long[]> Estimates, List<int[][]> Allocations, double MeanQueueMs, double Utilisation, long[] Probes);
+    private sealed record Result(List<long[]> Estimates, List<int[][]> Allocations, double MeanQueueMs, double Utilisation, long[] Probes, long[] Overuses)
+    {
+        public double ShownShare(int receiver, int from) =>
+            Allocations.Skip(from).Count(a => a[receiver].Any(l => l >= 0)) / (double)Allocations.Skip(from).Count();
 
-    private static Result Run(int receivers, long capacityBps, int seconds, double bufferSeconds = 1.0, Func<int, long>? capacityAt = null)
+        public string Trace(int receiver) => string.Join(" ", Allocations.Select(a => string.Concat(a[receiver].Select(l => l < 0 ? "x" : l.ToString()))))
+            + " | " + string.Join(" ", Estimates.Select(e => e[receiver] / 1000));
+    }
+
+    private static Result Run(Sim sim)
     {
         var clock = new ManualClock();
-        var rx = Enumerable.Range(0, receivers).Select(_ => new Receiver(clock).Start()).ToList();
+        var rx = Enumerable.Range(0, sim.People == 1 ? 1 : sim.People).Select(i =>
+        {
+            var others = sim.People == 1 ? new[] { 1, 2 } : Enumerable.Range(0, sim.People).Where(s => s != i).Take(2).ToArray();
+            return new Receiver(i, sim) { Senders = others, Allocation = others.Select(_ => -1).ToArray() };
+        }).ToList();
+        // The controller must drive the receiver's own estimator.
+        var controllers = rx.ToDictionary(r => r, r => new DownlinkController(r.Bwe, clock));
         long nowUs = 0, linkFreeUs = 0, deliveredBits = 0, queueSamples = 0;
         double queueMsSum = 0;
         var estimates = new List<long[]>();
         var allocations = new List<int[][]>();
-        TileDemand Tile(bool speaker) => new(false, speaker, 2, Layers);
 
-        for (var step = 0; step < seconds * 1_000_000 / StepUs; step++)
+        for (var step = 0; step < sim.Seconds * 1_000_000 / StepUs; step++)
         {
-            var capacity = capacityAt?.Invoke((int)(nowUs / 1_000_000)) ?? capacityBps;
-            var bufferBits = (long)(capacity * bufferSeconds);
+            var capacity = sim.CapacityAt?.Invoke((int)(nowUs / 1_000_000)) ?? sim.CapacityBps;
+            var bufferBits = (long)(capacity * sim.BufferSeconds);
 
             void Send(Receiver r, int size, int cluster)
             {
@@ -73,6 +92,11 @@ public sealed class DownlinkSimulationTests
                 {
                     linkFreeUs = Math.Max(nowUs, linkFreeUs) + size * 8L * 1_000_000 / capacity;
                     arrival = linkFreeUs + 20_000;
+                    if (sim.ReceiveBatchUs > 0)
+                    {
+                        arrival = (arrival / sim.ReceiveBatchUs + 1) * sim.ReceiveBatchUs;
+                    }
+
                     deliveredBits += size * 8;
                 }
 
@@ -82,26 +106,27 @@ public sealed class DownlinkSimulationTests
 
             foreach (var r in rx)
             {
-                // Media, paced evenly in 1200-byte packets; a key frame goes out as fast as the node forwards it (a burst).
-                if (r.KeyFrameBytes > 0)
+                // Audio: 200-byte packets, never paced.
+                r.Credit += sim.AudioBps * StepUs / 8.0 / 1_000_000;
+                while (r.Credit >= 200)
                 {
-                    var burst = Math.Min(r.KeyFrameBytes, 12_000);
-                    r.Credit += burst;
-                    r.KeyFrameBytes -= burst;
+                    Send(r, 200, -1);
+                    r.Credit -= 200;
                 }
 
-                r.Credit += r.MediaRate() * StepUs / 8.0 / 1_000_000;
-                while (r.Credit >= 1200)
+                // Video: the steady stream plus key frames (all at once from the senders), in 1200-byte packets.
+                r.PendingVideo += r.VideoRate() * StepUs / 8.0 / 1_000_000 + r.KeyFrameBytes;
+                r.KeyFrameBytes = 0;
+                while (r.PendingVideo >= 1200)
                 {
                     Send(r, 1200, -1);
-                    r.Credit -= 1200;
+                    r.PendingVideo -= 1200;
                 }
 
                 // A probe: RTX copies paced at its target rate on top of the media, as the node sends them.
                 if (r.Probe.Left > 0)
                 {
-                    var extra = r.Probe.TargetBps;
-                    var credit = r.Probe.Credit + extra * StepUs / 8.0 / 1_000_000;
+                    var credit = r.Probe.Credit + r.Probe.TargetBps * StepUs / 8.0 / 1_000_000;
                     var left = r.Probe.Left;
                     while (credit >= 1200 && left > 0)
                     {
@@ -121,29 +146,46 @@ public sealed class DownlinkSimulationTests
 
             if (step % (100_000 / StepUs) == 0)
             {
+                var keyFrames = new HashSet<(int Sender, int Layer)>();
                 foreach (var r in rx)
                 {
-                    // Feedback for what was sent up to 30 ms ago: arrived by now, or lost.
                     var due = r.Pending.Where(p => p.SentUs <= nowUs - 30_000 && (p.ArrivalUs < 0 || p.ArrivalUs <= nowUs)).ToList();
                     r.Bwe.OnFeedback(due.Select(p => (p.Seq, p.ArrivalUs)).ToArray(), nowUs);
                     r.Pending.RemoveAll(p => due.Contains(p));
-                    if (r.Controller.Allocate([Tile(true), Tile(false)], Audio) is { } layers)
+                    var tiles = r.Senders.Select((_, t) => new TileDemand(false, t == 0, 2, sim.Layers)).ToList();
+                    var controller = controllers[r];
+                    if (controller.Allocate(tiles, sim.AudioBps) is { } layers)
                     {
                         for (var t = 0; t < layers.Length; t++)
                         {
-                            if (layers[t] > r.Allocation[t] || (layers[t] >= 0 && r.Allocation[t] < 0))
+                            if (layers[t] >= 0 && layers[t] != r.Allocation[t])
                             {
-                                r.KeyFrameBytes += Layers[layers[t]] * 0.3 / 8; // a key frame: about 0.3 s of that layer at once
+                                keyFrames.Add((r.Senders[t], layers[t]));
                             }
                         }
 
                         r.Allocation = layers;
                     }
 
-                    if (r.Probe.Left == 0 && r.Controller.ProbeTarget() is var target and > 0)
+                    if (r.Probe.Left == 0 && controller.ProbeTarget() is var target and > 0)
                     {
                         r.Cluster = r.Bwe.StartProbe(15, nowUs);
                         r.Probe = (target, 15, 0);
+                    }
+                }
+
+                // Each requested key frame reaches every receiver on that sender's layer.
+                foreach (var (sender, layer) in keyFrames)
+                {
+                    foreach (var r in rx)
+                    {
+                        for (var t = 0; t < r.Senders.Length; t++)
+                        {
+                            if (r.Senders[t] == sender && r.Allocation[t] == layer)
+                            {
+                                r.KeyFrameBytes += sim.Layers[layer] * sim.KeyFrameSeconds / 8;
+                            }
+                        }
                     }
                 }
             }
@@ -155,28 +197,26 @@ public sealed class DownlinkSimulationTests
             }
         }
 
-        return new Result(estimates, allocations, queueMsSum / queueSamples, deliveredBits / (double)seconds / capacityBps,
-            rx.Select(r => (long)r.Bwe.ProbesRaised).ToArray());
+        return new Result(estimates, allocations, queueMsSum / queueSamples, deliveredBits / (double)sim.Seconds / sim.CapacityBps,
+            rx.Select(r => (long)r.Bwe.ProbesRaised).ToArray(), rx.Select(r => (long)r.Bwe.Overuses).ToArray());
     }
 
     [Fact]
     public void One_receiver_on_a_wide_link_climbs_to_full_size_tiles_by_probing()
     {
-        var result = Run(1, 20_000_000, 20);
-        result.Allocations[^1][0].Should().Equal(new[] { 2, 2 }, string.Join(" ", result.Estimates.Select(e => e[0] / 1000)));
+        var result = Run(new Sim { People = 1, CapacityBps = 20_000_000, Seconds = 20 });
+        result.Allocations[^1][0].Should().Equal(new[] { 2, 2 }, result.Trace(0));
         result.Probes[0].Should().BeGreaterThan(0);
-        result.Allocations.Skip(10).Should().AllSatisfy(a => a[0].Should().Equal(new[] { 2, 2 }, string.Join(" ", result.Estimates.Select(e => e[0] / 1000))), "no falling back once there");
+        result.Allocations.Skip(10).Should().AllSatisfy(a => a[0].Should().Equal(new[] { 2, 2 }), "no falling back once there");
     }
 
     [Fact]
-    public void Three_receivers_sharing_a_one_megabit_link_each_keep_video_and_the_queue_stays_short()
+    public void Three_people_sharing_a_one_megabit_downlink_each_keep_video_and_the_queue_stays_short()
     {
-        var result = Run(3, 1_000_000, 60);
-        var late = result.Allocations.Skip(20).ToList();
+        var result = Run(new Sim { People = 3, CapacityBps = 1_000_000, Seconds = 60 });
         foreach (var receiver in Enumerable.Range(0, 3))
         {
-            late.Count(a => a[receiver].Any(l => l >= 0)).Should().BeGreaterThan(late.Count * 8 / 10,
-                $"receiver {receiver} sees at least one tile most of the time");
+            result.ShownShare(receiver, 20).Should().BeGreaterThan(0.8, result.Trace(receiver));
         }
 
         result.MeanQueueMs.Should().BeLessThan(400, "the estimators keep the shared queue short");
@@ -186,9 +226,41 @@ public sealed class DownlinkSimulationTests
     [Fact]
     public void When_the_link_narrows_mid_call_tiles_step_down_and_come_back_when_it_widens()
     {
-        var result = Run(1, 5_000_000, 70, capacityAt: second => second is >= 20 and < 45 ? 600_000 : 5_000_000);
-        result.Allocations[18][0].Should().Equal(new[] { 2, 2 }, string.Join(" ", result.Allocations.Select(a => string.Join("", a[0].Select(l => l < 0 ? "x" : l.ToString())))) + " | " + string.Join(" ", result.Estimates.Select(e => e[0] / 1000)));
+        var result = Run(new Sim { People = 1, CapacityBps = 5_000_000, Seconds = 70, CapacityAt = second => second is >= 20 and < 45 ? 600_000 : 5_000_000 });
+        result.Allocations[18][0].Should().Equal(new[] { 2, 2 }, result.Trace(0));
         result.Allocations.Skip(30).Take(14).Should().AllSatisfy(a => a[0].Sum().Should().BeLessThanOrEqualTo(1), "600 kbps holds a small and a paused or two small tiles");
         result.Allocations[^1][0].Should().Equal(new[] { 2, 2 }, "the link is wide again");
+    }
+
+    /// <summary>
+    /// The lab's call (docs/00 D35): three people with browser audio (~110 kbps a speaker with RED), 720p cameras, a deep netem
+    /// queue, key frames shared by everyone on a layer — on 1.5 Mbit, where audio and one small tile each fit (1 Mbit cannot
+    /// carry 3 × (220 k + 200 k) at all).
+    /// </summary>
+    [Fact]
+    public void Lab_like_shared_downlink_keeps_a_tile_for_everyone()
+    {
+        Sim lab = new()
+        {
+            People = 3, CapacityBps = 1_500_000, Seconds = 60, BufferSeconds = 5, AudioBps = 220_000,
+            Layers = [200_000, 600_000, 1_500_000], KeyFrameSeconds = 0.5,
+        };
+        var result = Run(lab);
+        foreach (var receiver in Enumerable.Range(0, 3))
+        {
+            result.ShownShare(receiver, 20).Should().BeGreaterThan(0.8, result.Trace(receiver));
+        }
+
+        result.MeanQueueMs.Should().BeLessThan(500);
+
+    }
+
+    [Fact]
+    public void Batched_receive_times_do_not_read_as_congestion()
+    {
+        // One person on a wide link: nothing queues, but the browser stamps arrivals on a 10 ms grid.
+        var result = Run(new Sim { People = 1, CapacityBps = 20_000_000, Seconds = 30, ReceiveBatchUs = 10_000 });
+        result.Overuses[0].Should().BeLessThan(5, result.Trace(0));
+        result.Allocations[^1][0].Should().Equal(new[] { 2, 2 }, result.Trace(0));
     }
 }

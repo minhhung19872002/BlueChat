@@ -60,7 +60,8 @@ public sealed class DownlinkController(DownstreamBwe bwe, TimeProvider clock)
         var (layers, desired) = LayerAllocator.Allocate(demands, Math.Max(0, (long)(bwe.Estimate * Share) - audioBps));
         Desired = desired + audioBps;
         Needed = (long)((desired * LayerAllocator.Headroom + audioBps) / Share);
-        bwe.Floor = (long)((LayerAllocator.FirstTileFloor(demands) * LayerAllocator.Headroom + audioBps) / Share);
+        // 2 % above the exact fit, so an estimate held at the floor still fits that tile after rounding.
+        bwe.Floor = (long)Math.Ceiling((LayerAllocator.FirstTileFloor(demands) * LayerAllocator.Headroom + audioBps) / Share * 1.02);
 
         // Down at once; up only once things have been quiet (the same tiles as last time, else start from this allocation).
         if (_current.Length == layers.Length)
