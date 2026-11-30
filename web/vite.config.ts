@@ -1,13 +1,28 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
+import type { Plugin } from "vite";
 
 // Dev server: Api (5180) and Gateway (5181) run as separate processes; /api and /hubs are proxied so the SPA calls
 // its own origin (config.json leaves apiUrl/gatewayUrl empty in that case).
 const api = process.env.BC_DEV_API ?? "http://127.0.0.1:5180";
 const gateway = process.env.BC_DEV_GATEWAY ?? "http://127.0.0.1:5181";
+// BC_DEV_BLUEID_AUTHORITY (e.g. https://id.blue.test:54443, BlueID docs/12) is served as blueIdAuthority of /config.json,
+// so the dev server signs in through a BlueID without editing public/config.json.
+const devConfig = (): Plugin => ({
+  name: "bluechat-dev-config",
+  configureServer(server) {
+    const authority = process.env.BC_DEV_BLUEID_AUTHORITY;
+    if (!authority) return;
+    server.middlewares.use("/config.json", (_req, res) => {
+      res.setHeader("Content-Type", "application/json");
+      res.setHeader("Cache-Control", "no-store");
+      res.end(JSON.stringify({ blueIdAuthority: authority, apiUrl: "", gatewayUrl: "" }));
+    });
+  },
+});
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), devConfig()],
   server: {
     port: 5173,
     strictPort: true,
