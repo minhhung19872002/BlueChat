@@ -56,6 +56,7 @@ public sealed class GatewayFixture : IAsyncLifetime
             ["BC_VALKEY"] = valkey,
             ["BC_BLUEID_AUTHORITY"] = BlueId.Authority,
             ["BC_BLUEID_ALLOW_HTTP"] = "true",
+            ["BC_BLUEID_RESOURCE"] = TestBlueId.Audience,
             ["BC_WEB_URL"] = "http://web.bluechat.test",
             ["BC_LOG_DIR"] = logs,
             ["BC_GATEWAY_MAX_CONNECTIONS_PER_USER"] = MaxConnectionsPerUser.ToString(System.Globalization.CultureInfo.InvariantCulture),

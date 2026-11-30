@@ -197,5 +197,6 @@
   "error.tab_invalid": "Give the tab a name of at most 64 characters.",
   "error.tab_url_invalid": "Use an https address on a site your organisation allows.",
   "error.tabs_full": "A channel has at most 25 tabs.",
-  "error.tab_not_found": "This tab no longer exists."
+  "error.tab_not_found": "This tab no longer exists.",
+  "error.token_not_allowed": "This sign-in cannot use BlueChat: ask your administrator to give you BlueChat."
 }

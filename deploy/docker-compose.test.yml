@@ -24,15 +24,18 @@ services:
   api:
     environment:
       BC_BLUEID_AUTHORITY: ${BC_TEST_BLUEID_URL:-http://test-blueid:8080}
+      BC_BLUEID_RESOURCE: https://api.chat.blue.test
       BC_BLUEID_ALLOW_HTTP: "true"
     depends_on: { test-blueid: { condition: service_healthy } }
 
   gateway:
     environment:
       BC_BLUEID_AUTHORITY: ${BC_TEST_BLUEID_URL:-http://test-blueid:8080}
+      BC_BLUEID_RESOURCE: https://api.chat.blue.test
       BC_BLUEID_ALLOW_HTTP: "true"
     depends_on: { test-blueid: { condition: service_healthy } }
 
   web:
     environment:
       BC_BLUEID_AUTHORITY: ${BC_TEST_BLUEID_URL:-http://test-blueid:8080}
+      BC_BLUEID_RESOURCE: https://api.chat.blue.test

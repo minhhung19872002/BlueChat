@@ -122,6 +122,11 @@ public static class InfrastructureServices
             {
                 var resolver = ctx.RequestServices.GetRequiredService<IdentityResolver>();
                 var failure = await resolver.ResolveAsync(ctx.User, ctx.RequestAborted);
+                if (failure == ResolveFailure.None && !BlueIdClaims.AllowsMethod(ctx.User, ctx.Request.Method))
+                {
+                    failure = ResolveFailure.NotAllowed;
+                }
+
                 if (failure != ResolveFailure.None)
                 {
                     await onFailure(ctx, failure);

@@ -21,7 +21,7 @@ Ngày lập: 2026-11-25 (Phase 0). Đặc tả: `PROMPT_BlueChat_ClaudeCode.md`.
 
 ---
 
-## Z1. BlueID — đã có (hợp đồng 1.15), chờ gói `BlueID.AspNetCore`
+## Z1. BlueID — đang tích hợp (hợp đồng 1.18, gói `BlueID.AspNetCore` 1.18.0; xem D32)
 
 **Bối cảnh.** Đặc tả (mục 2.1) yêu cầu BlueChat không tự quản người dùng. Trên máy dev, BlueID đang nằm trong
 BlueMail (`BlueMail.Identity`, OpenIddict, chung CSDL với BlueMail, chỉ có client `bluemail-web`).
@@ -893,3 +893,65 @@ và tab trang web.
 - Quyền thêm/bỏ tab: chủ nhóm, chủ kênh, và thành viên khi nhóm bật "Thêm và bỏ tab" (`MembersCanManageTabs`, mặc định
   bật như các quyền thành viên khác). Nhóm đã lưu trữ thì không ai đổi được. Người đọc kênh thì thấy tab.
 - Chưa có: tab ứng dụng (Phase 10), tab trong chat, đổi thứ tự tab.
+
+## D32. Tích hợp BlueID theo hợp đồng 1.18 (2026-11-30)
+
+Chủ sản phẩm (2026-11-30): BlueID đã gắn thẻ `v1.18.0`, gói phát hành lên GitHub Packages. Web dùng mô hình **BFF** như hợp
+đồng khuyến nghị (BlueID docs/11 mục 1). Không cần `@blueid/client` (câu "dùng `@blueid/client` cho web" ở Z1 hết hiệu lực).
+
+**Lấy gói.** `nuget.config` ở gốc kho: chỉ `BlueID.*` lấy từ `https://nuget.pkg.github.com/minhhung19872002/index.json`,
+mật khẩu `%GITHUB_PACKAGES_TOKEN%`. Không có token trong kho; CI đọc secret của kho. **Tạm thời** (máy dev chưa có token):
+gói được đóng từ bản clone BlueID đúng thẻ `v1.18.0` vào feed `D:\Source\blueid-feed` ngoài kho và restore bằng
+`dotnet restore --configfile D:\Source\blueid-feed
+uget.local.config`. **Phải đổi lại**: khi có
+`GITHUB_PACKAGES_TOKEN`, xoá `BlueID.AspNetCore` khỏi `~/.nuget/packages`, restore bằng `nuget.config` của kho, kiểm hash
+gói giống bản trên GitHub Packages, rồi bỏ feed cục bộ.
+
+**Đối chiếu B1–B9 với 1.18** (thay bảng 1.15 ở trên ở những chỗ khác):
+
+| # | 1.18 | Việc phía BlueChat |
+|---|---|---|
+| B1 | `aud` = tài nguyên `https://api.chat.<domain>` (dev `https://api.chat.blue.test`), `typ at+jwt`, `iss` có `/`, RS256/ES256, lệch 60 s (5.2). Thẻ không có `tenant_name` hay `guest`: dùng `acct` (`member`/`guest`), `idtyp`, `scp`, `ver` (5.3). `amr`, `roles`, `lic` luôn là mảng | Kiểm thẻ qua `AddBlueId` (xong); từ chối thẻ `idtyp = app`; GET cần `chat.read` hoặc `chat.write`, ghi cần `chat.write` (xong) |
+| B2 | Như cũ; thêm phiên hỗ trợ `amr = support`, `act.bid_support` (5.3) | Hiện báo phiên hỗ trợ trên web (bước 2) |
+| B3 | Như cũ. Tên tenant chỉ có ở `GET /directory/v1/tenant` (thẻ `aud = {issuer}/directory`) | Tên tenant là `tid` cho tới khi BFF lấy tên bằng refresh token của phiên với `resource = {issuer}/directory` (bước 2) |
+| B4 | Vẫn chỉ `POST /admin/v1/guests/invitations` | R1 còn mở |
+| B5 | Thêm `tenant.deleted` (PHẢI xoá dữ liệu tenant), không thử lại khi 401/403/404, `setErrs` không gửi lại | Bước 3: `MapBlueIdEvents`, handler idempotent, thu hồi và chống trùng lưu ở Valkey (nhiều nút) |
+| B6 | Như cũ | — |
+| B7 | Như cũ | Phase 10 |
+| B8 | Thêm 7.7: PHẢI có `GET {tài nguyên}/blueid/tenants/{tid}/status` | Bước 3: `MapBlueIdTenantStatus` |
+| B9 | Vẫn chỉ luật `A → B` do quản trị nền tảng đặt | R2 còn mở |
+
+Yêu cầu tới BlueID: R3 đã xong ở 1.16 (`BID_PRODUCT_CLIENTS_FILE`, D36 của BlueID). R1, R2, R4, R5, R6 còn mở.
+
+**Bước 1 — kiểm thẻ (xong).** `BlueId.cs` dùng `AddBlueId` của gói (scheme `BlueID` làm mặc định). Biến môi trường mới:
+`BC_BLUEID_RESOURCE` (bắt buộc, thay `BC_BLUEID_AUDIENCE`), `BC_BLUEID_CLIENT_ID`, `BC_BLUEID_KEY_FILE`, `BC_BLUEID_KEY_ID`,
+`BC_BLUEID_EVENT_TOKEN`, `BC_BLUEID_CA_FILE` (chỉ tin gốc CA của Caddy dev, BlueID docs/12 mục 3). Bộ phát thẻ thử nghiệm
+phát đúng khuôn 1.18 (`typ at+jwt`, `iss` có `/`, `aud` là tài nguyên, `acct`, `idtyp`, `scp`, `jti`, `iat`, `client_id`,
+`ver`).
+
+**Bước 2 — BFF (chưa làm).**
+- API giữ đăng nhập: cookie `__Host-bc.session` (`Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`) cùng OpenID Connect code +
+  PKCE, `resource` = tài nguyên ở cả authorize và token, `private_key_jwt` (client `bluechat`), luôn gửi
+  `claims={"access_token":{"xms_cc":{"values":["cp1"]}}}`, đăng xuất gửi `id_token_hint`.
+- Phiên nằm ở máy chủ (`ITicketStore` trên Valkey, cookie chỉ mang mã phiên), có chỉ mục theo `sid` của BlueID để đăng xuất kênh
+  sau (`/blueid/backchannel-logout`) và sự kiện `user.sessions_revoked` huỷ đúng phiên. Khoá Data Protection dùng chung
+  giữa API và Gateway (PostgreSQL).
+- Quyền của phiên là claims của **access token** (đã kiểm như bước 1), không phải ID token (`scp`, `idtyp` chỉ có trong
+  access token). Máy chủ tự làm mới trước khi hết hạn; `invalid_grant` thì kết thúc phiên.
+- Gateway cùng origin (Caddy `/hubs/*`, Vite proxy khi dev) nên đọc được cùng cookie. Trình duyệt không bao giờ cầm thẻ;
+  bỏ `access_token` trong query string của hub.
+- Chống CSRF: `SameSite=Lax`, CORS chỉ `BC_WEB_URL`, và mọi yêu cầu ghi bằng cookie phải có header riêng của BlueChat.
+- Gọi bằng bearer (ứng dụng, công cụ, kiểm thử) vẫn đi scheme `BlueID`.
+- Đăng ký ở BlueID dev: `clientId` `bluechat`, `resource` `https://api.chat.blue.test`, redirect
+  `http://localhost:5173/signin-oidc`, back-channel `http://localhost:5180/blueid/backchannel-logout`, sự kiện
+  `http://localhost:5180/blueid/events`, khoá `bluechat-1` (`scripts/dev-product-key.py bluechat` của BlueID; khoá riêng ở lại
+  với BlueChat, không vào kho).
+
+**Bước 3 — sự kiện và tình trạng tenant (chưa làm).** `user.disabled`/`deleted`/`enabled`/`restored`/`updated`,
+`user.sessions_revoked`, `user.credentials_changed`, `tenant.suspended`/`resumed`/`deleted`, `role.assignment_changed`;
+ngắt WebSocket và rời cuộc họp khi bị thu hồi; vai trò `Chat.Admin`/`Chat.ComplianceReader` của thẻ ánh xạ vào vai trò quản
+trị của BlueChat; `PollEvents` làm đường dự phòng.
+
+**Ngoài phạm vi "chỉ sửa `BlueId.cs`"** (CLAUDE.md): gói không có phần đăng nhập BFF, không có đăng xuất kênh sau, và web phải
+bỏ `oidc-client-ts`, nên bước 2–3 chạm thêm API, Gateway và web. Đây là hệ quả của mô hình BFF chủ sản phẩm chọn.
+

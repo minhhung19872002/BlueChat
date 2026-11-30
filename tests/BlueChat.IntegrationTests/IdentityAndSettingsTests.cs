@@ -36,6 +36,7 @@ public sealed class IdentityAndSettingsTests(StackFixture stack)
     [InlineData("expired")]
     [InlineData("foreign-key")]
     [InlineData("wrong-audience")]
+    [InlineData("not-an-access-token")]
     public async Task Invalid_tokens_are_rejected(string kind)
     {
         var user = TestUser.New(NewTenant(), "Mallory");
@@ -43,6 +44,8 @@ public sealed class IdentityAndSettingsTests(StackFixture stack)
         {
             "expired" => stack.BlueId.Token(user, lifetime: TimeSpan.FromMinutes(-5)),
             "foreign-key" => stack.BlueId.Token(user, signWithForeignKey: true),
+            // Contract 5.2: typ must be at+jwt, so an ID token (typ JWT) is never accepted as an access token.
+            "not-an-access-token" => stack.BlueId.Token(user, type: "JWT"),
             _ => stack.BlueId.Token(user, audience: "someone-else"),
         };
         using var c = stack.Client(token);
@@ -50,16 +53,41 @@ public sealed class IdentityAndSettingsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Application_tokens_and_tokens_without_chat_scopes_are_refused()
+    {
+        var tenant = NewTenant();
+        using (var app = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Robot") with { TokenType = "app" })))
+        {
+            var r = await app.GetAsync("/api/v1/me");
+            r.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("token_not_allowed");
+        }
+
+        using (var none = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Nobody") with { Scopes = "openid profile" })))
+        {
+            (await none.GetAsync("/api/v1/me")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        }
+
+        // chat.read reads but cannot change anything.
+        using var reader = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Reader") with { Scopes = "chat.read" }));
+        (await reader.GetAsync("/api/v1/me")).StatusCode.Should().Be(HttpStatusCode.OK);
+        var write = await reader.PutAsJsonAsync("/api/v1/me/settings", new { language = "vi" });
+        write.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await write.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("token_not_allowed");
+    }
+
+    [Fact]
     public async Task First_sign_in_provisions_tenant_and_user_from_blueid_claims()
     {
         var tid = NewTenant();
-        var user = new TestUser("sub-" + Guid.NewGuid().ToString("N"), tid, "Nguyễn Thị Lan", "lan@acme.test", "ACME Việt Nam");
+        var user = new TestUser("sub-" + Guid.NewGuid().ToString("N"), tid, "Nguyễn Thị Lan", "lan@acme.test");
         using var c = stack.Client(stack.BlueId.Token(user));
 
         var me = await StackFixture.DataAsync(await c.GetAsync("/api/v1/me"));
         me.GetProperty("displayName").GetString().Should().Be("Nguyễn Thị Lan");
         me.GetProperty("email").GetString().Should().Be("lan@acme.test");
-        me.GetProperty("tenantName").GetString().Should().Be("ACME Việt Nam");
+        // Access tokens do not carry the tenant's name (contract 1.18, 5.3): the id stands in until the directory names it.
+        me.GetProperty("tenantName").GetString().Should().Be(tid);
         me.GetProperty("permissions").GetArrayLength().Should().Be(0);
         me.GetProperty("settings").GetProperty("theme").GetString().Should().Be("light");
 

@@ -16,8 +16,23 @@ public sealed class BcSettings
     /// <summary>BlueID issuer URL (OIDC discovery at /.well-known/openid-configuration). docs/00 Z1.</summary>
     public required string BlueIdAuthority { get; init; }
 
-    /// <summary>Audience of BlueChat API access tokens (docs/00 Z1, B1).</summary>
-    public string BlueIdAudience { get; init; } = "bluechat-api";
+    /// <summary>BlueChat's resource identifier at BlueID: the aud of its access tokens and SETs (BlueID docs/05 3.1),
+    /// e.g. https://api.chat.example.com.</summary>
+    public required string BlueIdResource { get; init; }
+
+    /// <summary>BlueChat's first-party client at BlueID (private_key_jwt); needed for sign-in and calls to BlueID.</summary>
+    public string? BlueIdClientId { get; init; }
+
+    /// <summary>PEM of the client's private key (its public JWKS is registered at BlueID).</summary>
+    public string? BlueIdPrivateKeyPem { get; init; }
+
+    public string? BlueIdKeyId { get; init; }
+
+    /// <summary>Bearer BlueID sends with pushed security events, when the registration sets one.</summary>
+    public string? BlueIdEventToken { get; init; }
+
+    /// <summary>A root certificate to trust for BlueID only (BlueID dev's Caddy CA); unset: the OS trust store.</summary>
+    public string? BlueIdCaFile { get; init; }
 
     /// <summary>Plain-HTTP BlueID only in development and tests.</summary>
     public bool BlueIdRequireHttps { get; init; } = true;
@@ -64,6 +79,8 @@ public sealed class BcSettings
                 : v;
         }
 
+        static string? Optional(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
+
         static IReadOnlyList<string> List(string? v) =>
             (v ?? "").Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
@@ -72,7 +89,12 @@ public sealed class BcSettings
             DbConnection = WithPoolSize(Required("BC_DB_CONNECTION"), config["BC_DB_MAX_POOL"]),
             Valkey = Required("BC_VALKEY"),
             BlueIdAuthority = Required("BC_BLUEID_AUTHORITY").TrimEnd('/'),
-            BlueIdAudience = config["BC_BLUEID_AUDIENCE"] ?? "bluechat-api",
+            BlueIdResource = Required("BC_BLUEID_RESOURCE").TrimEnd('/'),
+            BlueIdClientId = Optional(config["BC_BLUEID_CLIENT_ID"]),
+            BlueIdPrivateKeyPem = Optional(config["BC_BLUEID_KEY_FILE"]) is { } keyFile ? File.ReadAllText(keyFile) : null,
+            BlueIdKeyId = Optional(config["BC_BLUEID_KEY_ID"]),
+            BlueIdEventToken = Optional(config["BC_BLUEID_EVENT_TOKEN"]),
+            BlueIdCaFile = Optional(config["BC_BLUEID_CA_FILE"]),
             BlueIdRequireHttps = !string.Equals(config["BC_BLUEID_ALLOW_HTTP"], "true", StringComparison.OrdinalIgnoreCase),
             WebUrl = Required("BC_WEB_URL").TrimEnd('/'),
             TrustedProxies = List(config["BC_TRUSTED_PROXIES"]),

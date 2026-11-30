@@ -72,6 +72,9 @@ public enum ResolveFailure
     MissingClaims,
     TenantSuspended,
     UserLocked,
+
+    /// <summary>An application token (idtyp = app) or a token without BlueChat's scopes for this kind of request.</summary>
+    NotAllowed,
 }
 
 /// <summary>
@@ -95,14 +98,19 @@ public sealed class IdentityResolver(
             return ResolveFailure.MissingClaims;
         }
 
+        if (!BlueIdClaims.IsUserToken(principal))
+        {
+            return ResolveFailure.NotAllowed;
+        }
+
         var name = principal.FindFirstValue(BlueIdClaims.Name) ?? principal.FindFirstValue(BlueIdClaims.Email) ?? sub;
         var email = principal.FindFirstValue(BlueIdClaims.Email)?.ToLowerInvariant();
-        var guest = string.Equals(principal.FindFirstValue(BlueIdClaims.Guest), "true", StringComparison.OrdinalIgnoreCase);
+        var guest = BlueIdClaims.IsGuest(principal);
         var key = $"bc:identity:{tid}:{sub}:{name}:{email}:{guest}";
 
         if (!cache.TryGetValue(key, out CachedResolution? resolved) || resolved is null)
         {
-            resolved = await LoadAsync(sub, tid, principal.FindFirstValue(BlueIdClaims.TenantName), name, email, guest, ct);
+            resolved = await LoadAsync(sub, tid, name, email, guest, ct);
             cache.Set(key, resolved, CacheFor);
         }
 
@@ -116,10 +124,10 @@ public sealed class IdentityResolver(
         return ResolveFailure.None;
     }
 
-    private async Task<CachedResolution> LoadAsync(string sub, string tid, string? tenantName, string name, string? email,
-        bool guest, CancellationToken ct)
+    private async Task<CachedResolution> LoadAsync(string sub, string tid, string name, string? email, bool guest, CancellationToken ct)
     {
-        var tenant = await FindOrCreateTenantAsync(tid, tenantName ?? tid, ct);
+        // Tokens do not carry the tenant's name (contract 5.3); it is the id until the directory names it (docs/00 D32).
+        var tenant = await FindOrCreateTenantAsync(tid, tid, ct);
         if (tenant.Status != TenantStatus.Active)
         {
             return new CachedResolution(ResolveFailure.TenantSuspended, null);

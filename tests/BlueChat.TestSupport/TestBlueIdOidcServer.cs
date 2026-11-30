@@ -86,7 +86,7 @@ public sealed class TestBlueIdOidcServer : IAsyncDisposable
             ["code_challenge_methods_supported"] = new[] { "S256" },
             ["subject_types_supported"] = new[] { "public" },
             ["id_token_signing_alg_values_supported"] = new[] { "RS256" },
-            ["scopes_supported"] = new[] { "openid", "profile", "email", "offline_access", TestBlueId.Audience },
+            ["scopes_supported"] = new[] { "openid", "profile", "email", "offline_access", "chat.read", "chat.write" },
         }));
 
         app.MapGet("/jwks", () =>
@@ -223,20 +223,21 @@ public sealed class TestBlueIdOidcServer : IAsyncDisposable
             new("tid", user.Tenant),
             new("sid", user.Session),
             new("name", user.Name),
+            new("acct", user.Guest ? "guest" : "member"),
+            new("jti", Guid.NewGuid().ToString("N")),
+            new("ver", "1.0"),
         };
+        if (accessToken)
+        {
+            // Contract 1.18, 5.3: only access tokens carry idtyp and scp.
+            claims.Add(new Claim("idtyp", user.TokenType));
+            claims.Add(new Claim("scp", user.Scopes));
+            claims.Add(new Claim("client_id", ClientId));
+        }
+
         if (user.Email is not null)
         {
             claims.Add(new Claim("email", user.Email));
-        }
-
-        if (user.TenantName is not null)
-        {
-            claims.Add(new Claim("tenant_name", user.TenantName));
-        }
-
-        if (user.Guest)
-        {
-            claims.Add(new Claim("guest", "true"));
         }
 
         if (nonce is not null)

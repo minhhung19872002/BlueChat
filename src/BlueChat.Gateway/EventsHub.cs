@@ -19,12 +19,18 @@ public sealed class EventsHub(IdentityResolver resolver, ICurrentUser user, Conn
     public override async Task OnConnectedAsync()
     {
         var failure = await resolver.ResolveAsync(Context.User!, Context.ConnectionAborted);
+        if (failure == ResolveFailure.None && !BlueIdClaims.AllowsMethod(Context.User!, "GET"))
+        {
+            failure = ResolveFailure.NotAllowed;
+        }
+
         if (failure != ResolveFailure.None)
         {
             throw new HubException(failure switch
             {
                 ResolveFailure.TenantSuspended => "tenant_suspended",
                 ResolveFailure.UserLocked => "user_locked",
+                ResolveFailure.NotAllowed => "token_not_allowed",
                 _ => "unauthenticated",
             });
         }

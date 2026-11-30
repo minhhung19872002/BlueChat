@@ -166,7 +166,7 @@ public sealed class EventDeliveryTests(GatewayFixture f)
         var u = TestUser.New("ta-" + Guid.NewGuid().ToString("N")[..8], "An");
         string? token = kind switch
         {
-            "expired" => f.BlueId.Token(u, lifetime: TimeSpan.FromSeconds(-50)), // past the 30 s clock skew
+            "expired" => f.BlueId.Token(u, lifetime: TimeSpan.FromSeconds(-90)), // past the 60 s clock skew (contract 5.2)
             "foreign-key" => f.BlueId.Token(u, signWithForeignKey: true),
             "wrong-audience" => f.BlueId.Token(u, audience: "someone-else"),
             _ => null,

@@ -18,7 +18,9 @@ x-server-env: &server-env
   BC_S3_SECRET_KEY: ${BC_S3_SECRET_KEY:?BC_S3_SECRET_KEY is required}
   # No default on purpose: without BlueID the API and Gateway refuse to start and say so (docs/00 Z1, docs/04).
   BC_BLUEID_AUTHORITY: ${BC_BLUEID_AUTHORITY:-}
-  BC_BLUEID_AUDIENCE: ${BC_BLUEID_AUDIENCE:-bluechat-api}
+  # BlueChat's resource at BlueID (the aud of its tokens), e.g. https://api.chat.example.com (BlueID docs/05 3.1).
+  BC_BLUEID_RESOURCE: ${BC_BLUEID_RESOURCE:-}
+  BC_BLUEID_CA_FILE: ${BC_BLUEID_CA_FILE:-}
   BC_BLUEID_ALLOW_HTTP: ${BC_BLUEID_ALLOW_HTTP:-false}
   BC_WEB_URL: https://${BC_WEB_HOST:?BC_WEB_HOST is required}${BC_PUBLIC_PORT_SUFFIX:-}
   BC_TRUSTED_PROXIES: ${BC_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
@@ -74,7 +76,7 @@ services:
 
   api:
     image: bluechat/server:${BC_VERSION:-dev}
-    build: { context: .., dockerfile: deploy/docker/server.Dockerfile }
+    build: { context: .., dockerfile: deploy/docker/server.Dockerfile, secrets: [github_packages_token] }
     command: ["api"]
     environment:
       <<: *server-env
@@ -148,3 +150,8 @@ volumes:
   s3data:
   caddydata:
   caddyconfig:
+
+# Read from the builder's environment (a read:packages token); docs/00 D32.
+secrets:
+  github_packages_token:
+    environment: GITHUB_PACKAGES_TOKEN

@@ -31,7 +31,8 @@ public sealed class TestBlueId : IAsyncDisposable
     /// <summary>Issuer URL without a trailing slash, e.g. http://127.0.0.1:51234.</summary>
     public string Authority { get; }
 
-    public const string Audience = "bluechat-api";
+    /// <summary>BlueChat's resource in BlueID dev (contract 3.1): the aud of its access tokens.</summary>
+    public const string Audience = "https://api.chat.blue.test";
 
     public static async Task<TestBlueId> StartAsync(int port = 0)
     {
@@ -60,29 +61,28 @@ public sealed class TestBlueId : IAsyncDisposable
     }
 
     /// <summary>Mints an access token for <paramref name="user"/>. Expired or foreign tokens can be made for negative tests.</summary>
-    public string Token(TestUser user, TimeSpan? lifetime = null, string? audience = null, bool signWithForeignKey = false)
+    public string Token(TestUser user, TimeSpan? lifetime = null, string? audience = null, bool signWithForeignKey = false,
+        string type = "at+jwt")
     {
         var now = DateTime.UtcNow;
+        // The access token shape of contract 1.18 (5.3): acct, idtyp, scp, jti, iat, client_id, ver.
         var claims = new List<Claim>
         {
             new("sub", user.Subject),
             new("tid", user.Tenant),
             new("sid", user.Session),
             new("name", user.Name),
+            new("acct", user.Guest ? "guest" : "member"),
+            new("idtyp", user.TokenType),
+            new("scp", user.Scopes),
+            new("client_id", "bluechat"),
+            new("jti", Guid.NewGuid().ToString("N")),
+            new("iat", EpochTime.GetIntDate(now).ToString(System.Globalization.CultureInfo.InvariantCulture), ClaimValueTypes.Integer64),
+            new("ver", "1.0"),
         };
         if (user.Email is not null)
         {
             claims.Add(new Claim("email", user.Email));
-        }
-
-        if (user.TenantName is not null)
-        {
-            claims.Add(new Claim("tenant_name", user.TenantName));
-        }
-
-        if (user.Guest)
-        {
-            claims.Add(new Claim("guest", "true"));
         }
 
         var expires = now + (lifetime ?? TimeSpan.FromMinutes(15));
@@ -95,7 +95,7 @@ public sealed class TestBlueId : IAsyncDisposable
             notBefore: notBefore,
             expires: expires,
             signingCredentials: new SigningCredentials(signing, SecurityAlgorithms.RsaSha256));
-        token.Header["typ"] = "at+jwt";
+        token.Header["typ"] = type;
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
@@ -106,13 +106,18 @@ public sealed class TestBlueId : IAsyncDisposable
     }
 }
 
-public sealed record TestUser(string Subject, string Tenant, string Name, string? Email = null, string? TenantName = null,
+public sealed record TestUser(string Subject, string Tenant, string Name, string? Email = null,
     bool Guest = false)
 {
     public string Session { get; init; } = Guid.NewGuid().ToString("N");
 
+    /// <summary>"user", or "app" for a client-credentials token (which BlueChat refuses).</summary>
+    public string TokenType { get; init; } = "user";
+
+    public string Scopes { get; init; } = "chat.read chat.write";
+
     public static TestUser New(string tenant, string name, string? email = null) =>
-        new(Guid.NewGuid().ToString("N"), tenant, name, email, tenant);
+        new(Guid.NewGuid().ToString("N"), tenant, name, email);
 }
 
 /// <summary>Helpers for HttpClient calls with a bearer token.</summary>
