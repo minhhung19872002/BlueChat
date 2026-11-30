@@ -18,7 +18,7 @@ namespace BlueChat.Infrastructure.Meetings;
 /// REQUEST when it is created or changed and a CANCEL when it is cancelled, with the meeting's current SEQUENCE. Mails go
 /// through an outbox and are retried (1, 2, 4… minutes, eight tries); nothing is sent without SMTP configured.
 /// </summary>
-public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings settings, TimeProvider clock, ILogger<MeetingMails> log)
+public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings settings, MeetingResponseLinks links, TimeProvider clock, ILogger<MeetingMails> log)
 {
     public const int MaxAttempts = 8;
     public const int BatchSize = 50;
@@ -134,6 +134,18 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
             if (mail.Passcode is { } p)
             {
                 html.Append("<br>").Append(WebUtility.HtmlEncode(L("meetingMail.passcode", p)));
+            }
+
+            html.Append("</p>");
+
+            // Answer links (T-144): to a confirmation page, so a mail scanner opening them changes nothing.
+            html.Append("<p>");
+            foreach (var answer in new[] { MeetingResponse.Accepted, MeetingResponse.Tentative, MeetingResponse.Declined })
+            {
+                var url = links.Url(meeting.TenantId, meeting.Id, mail.Email, answer);
+                var label = L($"meetingMail.answer.{answer.ToString().ToLowerInvariant()}");
+                html.Append("<a href=\"").Append(WebUtility.HtmlEncode(url)).Append("\">").Append(WebUtility.HtmlEncode(label)).Append("</a> &nbsp; ");
+                text.AppendLine($"{label}: {url}");
             }
 
             html.Append("</p>");

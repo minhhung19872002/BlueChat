@@ -72,6 +72,7 @@ public static class InfrastructureServices
         services.AddScoped<Push.PushOutbox>();
         services.AddSingleton<Activity.MissedDigest>();
         services.AddSingleton<Meetings.MeetingMails>();
+        services.AddSingleton<Meetings.MeetingResponseLinks>();
         services.AddHttpClient<Push.PushSender>(client => client.Timeout = TimeSpan.FromSeconds(10));
         services.AddScoped<UrgentReminders>();
         services.AddSingleton<Calls.CallTicketKeys>();

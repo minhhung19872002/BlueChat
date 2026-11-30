@@ -34,6 +34,8 @@ export default defineConfig({
       "/auth": { target: api },
       "/signin-oidc": { target: api },
       "/signout-callback-oidc": { target: api },
+      // Answering a meeting invitation from its mail (server-rendered page, T-144).
+      "/invite": { target: api },
       "/hubs": { target: gateway, changeOrigin: true, ws: true },
       // Call signalling of a media node run on the host (BC_MEDIA_SIGNAL_URL=ws://localhost:5173/media/ws).
       "/media": { target: media, ws: true },

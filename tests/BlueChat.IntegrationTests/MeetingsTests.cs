@@ -151,6 +151,56 @@ public sealed class MeetingsTests(StackFixture stack)
         }
     }
 
+    [Fact]
+    public async Task A_guest_answers_from_the_mail_link_on_a_confirmation_page_and_a_tampered_link_does_nothing()
+    {
+        var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var guest = $"guest-{Guid.NewGuid():N}@example.com";
+        var created = await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings",
+            Body("Partner sync", DateTimeOffset.UtcNow.AddDays(4), [new { email = guest, required = true }])));
+        var meeting = created.GetProperty("meeting");
+        var id = meeting.GetProperty("id").GetGuid();
+        var raw = (await CalendarsTo(guest, 1)).Single();
+        raw.Should().Contain("Content-Type: text/html");
+
+        var links = stack.Api.Services.GetRequiredService<MeetingResponseLinks>();
+        Guid tenantId;
+        var (scope, db) = stack.Db();
+        await using (scope)
+        {
+            tenantId = (await db.Meetings.IgnoreQueryFilters().SingleAsync(m => m.Id == id)).TenantId;
+        }
+
+        var url = new Uri(links.Url(tenantId, id, guest, MeetingResponse.Accepted));
+        using var anonymous = stack.Client();
+        var page = await anonymous.GetAsync(url.PathAndQuery);
+        page.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await page.Content.ReadAsStringAsync()).Should().Contain("Partner sync").And.Contain("<form method=\"post\"");
+        async Task<MeetingResponse> AnswerAsync()
+        {
+            var (s2, d2) = stack.Db();
+            await using (s2)
+            {
+                return (await d2.MeetingInvitees.IgnoreQueryFilters().SingleAsync(i => i.MeetingId == id)).Response;
+            }
+        }
+
+        (await AnswerAsync()).Should().Be(MeetingResponse.None, "opening the link (as a mail scanner does) changes nothing");
+        var token = System.Web.HttpUtility.ParseQueryString(url.Query)["t"]!;
+        var post = await anonymous.PostAsync("/invite/respond", new FormUrlEncodedContent(new Dictionary<string, string> { ["t"] = token, ["r"] = "accepted" }));
+        post.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await AnswerAsync()).Should().Be(MeetingResponse.Accepted);
+
+        var tampered = await anonymous.PostAsync("/invite/respond", new FormUrlEncodedContent(new Dictionary<string, string> { ["t"] = token[..^4] + "AAAA", ["r"] = "declined" }));
+        tampered.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await AnswerAsync()).Should().Be(MeetingResponse.Accepted);
+
+        await StackFixture.DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{id}/cancel", null));
+        (await anonymous.PostAsync("/invite/respond", new FormUrlEncodedContent(new Dictionary<string, string> { ["t"] = token, ["r"] = "declined" })))
+            .StatusCode.Should().Be(HttpStatusCode.Conflict);
+    }
+
     [Theory]
     [InlineData("end", "endAt")]
     [InlineData("zone", "timeZone")]

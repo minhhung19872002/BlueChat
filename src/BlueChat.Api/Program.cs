@@ -127,6 +127,7 @@ if (app.Environment.IsDevelopment())
 
 app.MapBlueChatHealth();
 app.MapBlueChatAuth(settings);
+app.MapMeetingResponses();
 app.MapControllers();
 await app.RunAsync();
 
