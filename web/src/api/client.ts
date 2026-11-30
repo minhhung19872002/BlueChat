@@ -1,7 +1,7 @@
 import { accessToken, dropLocalSession } from "../auth/auth";
 import { config } from "../config";
 import i18n from "../i18n";
-import type { ChatMessage, ChatSection, SharedFile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, ScheduledMessage, UserSettings, Team, TeamChannel, TeamMember, TeamSettings, PublicTeam, DeletedChannel, ChannelPost, TeamJoinRequest, PrivateChannelMember, PrivateChannelSummary, ChannelModeration, TeamTag, ChannelNote, ChannelShare, ChannelInvite, TeamTemplate, ChannelMentions, ActivityEntry } from "./types";
+import type { ChatMessage, ChatSection, SharedFile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, ScheduledMessage, UserSettings, Team, TeamChannel, TeamMember, TeamSettings, PublicTeam, DeletedChannel, ChannelPost, TeamJoinRequest, PrivateChannelMember, PrivateChannelSummary, ChannelModeration, TeamTag, ChannelNote, ChannelShare, ChannelInvite, TeamTemplate, ChannelMentions, ActivityEntry, FileHit } from "./types";
 import { DRAFT_DEVICE } from "./draftRevision";
 
 // All HTTP calls go through this module (spec §13): it adds the bearer token and the UI language, unwraps the
@@ -145,6 +145,7 @@ export const api = {
     request<TeamChannel>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/preference`, notifications),
   followPost: (teamId: string, channelId: string, postId: string, following: boolean) =>
     request<unknown>(following ? "PUT" : "DELETE", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/follow`),
+  filesOverview: (view: "recent" | "sharedByMe" | "inTeams") => request<FileHit[]>("GET", `/api/v1/files/overview?view=${view}`),
   activity: () => request<ActivityEntry[]>("GET", "/api/v1/activity?limit=100"),
   activitySeen: () => request<unknown>("POST", "/api/v1/activity/seen"),
   activityRead: (id: string, read: boolean) => request<unknown>("POST", `/api/v1/activity/${id}/${read ? "read" : "unread"}`),

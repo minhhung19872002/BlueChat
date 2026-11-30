@@ -1,0 +1,28 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import FilesPage from "./FilesPage";
+
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
+vi.mock("../../store/session", () => ({ useSession: (pick: (state: { settings: { timeZone: null; hourCycle: null } }) => unknown) => pick({ settings: { timeZone: null, hourCycle: null } }) }));
+const { api } = vi.hoisted(() => ({ api: { filesOverview: vi.fn() } }));
+vi.mock("../../api/client", () => ({ api }));
+vi.mock("../../api/tus", () => ({ fileObjectUrl: vi.fn() }));
+afterEach(cleanup);
+
+function Where() { const location = useLocation(); return <p>at {location.pathname + location.search}</p>; }
+
+describe("files page", () => {
+  it("switches between views and opens a file where it was sent", async () => {
+    api.filesOverview.mockResolvedValue([{ fileId: "f1", name: "plan.pdf", size: 2048, messageId: "m1", conversationId: "p1", sequence: 1,
+      teamId: "t1", channelId: "ch1", sentAt: "2026-11-30T00:00:00Z", place: "Legal · General" }]);
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/files"]}><Routes>
+      <Route path="/files" element={<FilesPage />} /><Route path="/teams" element={<Where />} /></Routes></MemoryRouter></QueryClientProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "files.view.inTeams" }));
+    await waitFor(() => expect(api.filesOverview).toHaveBeenLastCalledWith("inTeams"));
+    fireEvent.click(await screen.findByRole("button", { name: /plan\.pdf/ }));
+    fireEvent.click(screen.getByRole("button", { name: "files.openWhere" }));
+    expect(await screen.findByText("at /teams?team=t1&channel=ch1&post=p1")).toBeTruthy();
+  });
+});

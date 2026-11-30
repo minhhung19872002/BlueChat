@@ -84,17 +84,7 @@ public sealed class GlobalSearchHandler(BlueChatDbContext db, ICurrentUser curre
 
     /// <summary>Text messages the caller may read: chats from where their history starts (and until it ends, after
     /// leaving), channel posts and replies of channels they read.</summary>
-    private IQueryable<ChatMessage> Readable()
-    {
-        var channels = ChannelReaders.Readable(db, currentUser.UserId);
-        return db.Messages.Where(message => message.DeletedAt == null && message.Kind == MessageKind.Text
-            && db.Conversations.Any(conversation => conversation.Id == message.ConversationId
-                && (conversation.Type == ConversationType.ChannelThread
-                    ? channels.Any(channel => channel.Id == conversation.ChannelId)
-                    : db.ConversationMembers.Any(member => member.ConversationId == conversation.Id && member.UserId == currentUser.UserId
-                        && message.Sequence >= member.HistoryFromSequence
-                        && (member.HistoryToSequence == null || message.Sequence <= member.HistoryToSequence)))));
-    }
+    private IQueryable<ChatMessage> Readable() => MessageReading.Readable(db, currentUser.UserId);
 
     private IQueryable<ChatMessage> Filtered(GlobalSearch request)
     {
@@ -188,5 +178,22 @@ public sealed class GlobalSearchHandler(BlueChatDbContext db, ICurrentUser curre
                               orderby channel.Name, channel.Id
                               select new ChannelHitDto(team.Id, team.Name, channel.Id, channel.Name)).Take(take).ToListAsync(ct);
         return teams.Concat(channels).Take(take).ToList();
+    }
+}
+
+/// <summary>Text messages someone may read: chats from where their history starts (and until it ends, after leaving),
+/// channel posts and replies of channels they read. One rule for search and the Files screen.</summary>
+public static class MessageReading
+{
+    public static IQueryable<ChatMessage> Readable(BlueChatDbContext db, Guid userId)
+    {
+        var channels = ChannelReaders.Readable(db, userId);
+        return db.Messages.Where(message => message.DeletedAt == null && message.Kind == MessageKind.Text
+            && db.Conversations.Any(conversation => conversation.Id == message.ConversationId
+                && (conversation.Type == ConversationType.ChannelThread
+                    ? channels.Any(channel => channel.Id == conversation.ChannelId)
+                    : db.ConversationMembers.Any(member => member.ConversationId == conversation.Id && member.UserId == userId
+                        && message.Sequence >= member.HistoryFromSequence
+                        && (member.HistoryToSequence == null || message.Sequence <= member.HistoryToSequence)))));
     }
 }

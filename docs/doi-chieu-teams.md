@@ -229,11 +229,11 @@ Cột "Hành vi" và "Nguồn" điền khi làm chức năng đó (không ghi th
 
 | Mã | Chức năng | Mục | Hành vi của Teams | Nguồn | BlueChat | Khác biệt | Bằng chứng |
 |---|---|---|---|---|---|---|---|
-| T-120 | Tải lên (tiếp tục khi đứt mạng), tải xuống | 8.7 | | | Chưa làm | | |
-| T-121 | Xem trước ảnh, PDF, video, âm thanh, văn bản | 8.7 | | | Chưa làm | | |
-| T-122 | Phiên bản, đổi tên, xoá, sao chép liên kết | 8.7 | | | Chưa làm | | |
-| T-123 | Màn hình Tệp chung (gần đây, tôi đã chia sẻ, trong các nhóm) | 8.7 | | | Chưa làm | | |
-| T-124 | Quét tệp: chữ ký byte, chặn loại nguy hiểm, giới hạn cỡ theo chính sách | 8.7 | | | Chưa làm | | |
+| T-120 | Tải lên (tiếp tục khi đứt mạng), tải xuống | 8.7 | Spec 8.7: tus, tiếp tục khi đứt mạng | — | Đang làm — tải lên tus tự viết (tiếp tục từ offset máy chủ báo, từ chối offset sai), tải xuống theo quyền đọc tin (có từ Phase 2, xem T-020); màn hình Tệp có nút tải xuống | — | `FileUploadTests` |
+| T-121 | Xem trước ảnh, PDF, video, âm thanh, văn bản | 8.7 | Spec 8.7 | — | Đang làm — trong chat: ảnh hiện trong tin, video/âm thanh phát tại chỗ, PDF xem trong khung (T-040); chỉ loại an toàn mới mở trực tiếp | Chưa xem trước tệp văn bản; màn hình Tệp chưa có xem trước | `FileUploadTests.Programs_are_blocked…` |
+| T-122 | Phiên bản, đổi tên, xoá, sao chép liên kết | 8.7 | Spec 8.7 | — | Đang làm — "Mở nơi đã gửi" đưa tới đúng tin chứa tệp | Chưa có phiên bản, đổi tên, xoá tệp, sao chép liên kết | — |
+| T-123 | Màn hình Tệp chung (gần đây, tôi đã chia sẻ, trong các nhóm) | 8.7 | Spec 8.7 | — | Đang làm — màn hình Tệp với ba cách xem: gần đây, tôi đã chia sẻ, trong các nhóm; chỉ tệp của tin người dùng đọc được (cùng luật với tìm kiếm); lọc theo tên, sắp xếp; tải xuống; mở nơi đã gửi | Chưa đối chiếu với ứng dụng Tệp của Teams | `FilesOverviewTests`, `FilesPage.test.tsx` |
+| T-124 | Quét tệp: chữ ký byte, chặn loại nguy hiểm, giới hạn cỡ theo chính sách | 8.7 | Spec 8.7 | — | Đang làm — loại tệp lấy từ byte đầu (không tin tên hay trình duyệt), chặn chương trình/script theo phần mở rộng, chỉ loại an toàn mở trực tiếp; cỡ tối đa theo chính sách nhắn tin (`MaxChatFileMegabytes`); có từ Phase 2 | Chưa quét mã độc (không có trình quét tự viết) | `FileUploadTests.Programs_are_blocked…`, `FileUploadTests.Size_and_count_limits_apply` |
 | T-125 | Mở/sửa tài liệu Office trực tuyến | 8.7 | | | Ngoài phạm vi | Đặc tả 8.7, 11: để khi tích hợp BlueOffice/BlueDrive | |
 
 ### 9.1 Cuộc gọi

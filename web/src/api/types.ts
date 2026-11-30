@@ -471,3 +471,17 @@ export interface ActivityEntry {
   /** The message's place in its chat, to jump to it. */
   sequence: number | null;
 }
+
+/** A file of a message the user may read, with where it was sent (spec 8.7). */
+export interface FileHit {
+  fileId: string;
+  name: string;
+  size: number;
+  messageId: string;
+  conversationId: string;
+  sequence: number;
+  teamId: string | null;
+  channelId: string | null;
+  sentAt: string;
+  place: string | null;
+}

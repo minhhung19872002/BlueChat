@@ -1,5 +1,5 @@
 import { ArrowLeftOutlined, FileOutlined, SearchOutlined } from "@ant-design/icons";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../store/session";
 import "./FilesWorkspace.css";
@@ -11,10 +11,14 @@ interface FilesWorkspaceProps {
   selectedId: string | null;
   onSelect?: (id: string) => void;
   unavailable?: boolean;
+  /** Above the list: which files to show (recent, mine, in teams). */
+  views?: ReactNode;
+  /** What can be done with the selected file (download, open where it was sent). */
+  actions?: (file: FileSummary) => ReactNode;
 }
 
 /** Receives authorized file metadata from the caller; this view does not fetch or invent files. */
-export function FilesWorkspace({ files, selectedId, onSelect, unavailable = false }: FilesWorkspaceProps) {
+export function FilesWorkspace({ files, selectedId, onSelect, unavailable = false, views, actions }: FilesWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const timeZone = useSession((state) => state.settings.timeZone);
   const hourCycle = useSession((state) => state.settings.hourCycle);
@@ -44,13 +48,13 @@ export function FilesWorkspace({ files, selectedId, onSelect, unavailable = fals
         <span className="bc-files-kicker">{t("files.workspace")}</span><h1>{t("nav.files")}</h1>
         {unavailable ? <p className="bc-files-status">{t("files.unavailable")}</p> : <>
           <div className="bc-files-toolbar"><label className="bc-files-search"><SearchOutlined aria-hidden="true" /><span className="bc-files-sr">{t("files.search")}</span><input value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={t("files.search")} /></label><label><span className="bc-files-sr">{t("files.sort")}</span><select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}><option value="recent">{t("files.sortRecent")}</option><option value="name">{t("files.sortName")}</option></select></label></div>
-          {visible.length === 0 ? <p className="bc-files-status">{query ? t("files.noResults") : t("empty.files.title")}</p> : <ul className="bc-files-items">{visible.map((file) => <li key={file.id}><button type="button" className={selectedId === file.id ? "is-selected" : ""} aria-current={selectedId === file.id ? "true" : undefined} onClick={() => { onSelect?.(file.id); setMobileDetail(true); }}><span className="bc-files-icon"><FileOutlined aria-hidden="true" /></span><span className="bc-files-copy"><strong>{file.name}</strong><span>{file.location}</span></span><span className="bc-files-meta">{sizeLabel(file.sizeBytes)}<br />{dateLabel(file.updatedAt)}</span></button></li>)}</ul>}
+          {views}{visible.length === 0 ? <p className="bc-files-status">{query ? t("files.noResults") : t("empty.files.title")}</p> : <ul className="bc-files-items">{visible.map((file) => <li key={file.id}><button type="button" className={selectedId === file.id ? "is-selected" : ""} aria-current={selectedId === file.id ? "true" : undefined} onClick={() => { onSelect?.(file.id); setMobileDetail(true); }}><span className="bc-files-icon"><FileOutlined aria-hidden="true" /></span><span className="bc-files-copy"><strong>{file.name}</strong><span>{file.location}</span></span><span className="bc-files-meta">{sizeLabel(file.sizeBytes)}<br />{dateLabel(file.updatedAt)}</span></button></li>)}</ul>}
         </>}
       </section>
       <aside className="bc-files-detail" aria-label={selected?.name ?? t("files.details")}>
         {selected ? <>
           <header className="bc-files-detail-header"><button className="bc-files-back" type="button" aria-label={t("files.back")} onClick={() => setMobileDetail(false)}><ArrowLeftOutlined aria-hidden="true" /></button><h2>{t("files.details")}</h2></header>
-          <div className="bc-files-card"><span className="bc-files-large-icon"><FileOutlined aria-hidden="true" /></span><h3>{selected.name}</h3><dl><div><dt>{t("files.location")}</dt><dd>{selected.location}</dd></div><div><dt>{t("files.size")}</dt><dd>{sizeLabel(selected.sizeBytes)}</dd></div><div><dt>{t("files.updated")}</dt><dd>{dateLabel(selected.updatedAt)}</dd></div></dl></div>
+          <div className="bc-files-card"><span className="bc-files-large-icon"><FileOutlined aria-hidden="true" /></span><h3>{selected.name}</h3><dl><div><dt>{t("files.location")}</dt><dd>{selected.location}</dd></div><div><dt>{t("files.size")}</dt><dd>{sizeLabel(selected.sizeBytes)}</dd></div><div><dt>{t("files.updated")}</dt><dd>{dateLabel(selected.updatedAt)}</dd></div></dl>{actions && <div className="bc-files-actions">{actions(selected)}</div>}</div>
         </> : <div className="bc-files-empty"><span className="bc-files-large-icon"><FileOutlined aria-hidden="true" /></span><h2>{unavailable ? t("files.unavailableTitle") : t("files.selectTitle")}</h2><p>{unavailable ? t("files.unavailable") : t("files.selectBody")}</p></div>}
       </aside>
     </div>

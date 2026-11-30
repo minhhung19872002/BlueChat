@@ -174,7 +174,11 @@
     "nonePhotos": "No photos have been shared in this chat.",
     "showPreview": "Show {name} here",
     "hidePreview": "Hide preview",
-    "pdfPreview": "Preview of {name}"
+    "pdfPreview": "Preview of {name}",
+    "views": "Which files",
+    "openWhere": "Open where it was sent",
+    "chat": "Chat",
+    "downloadAction": "Download"
   },
   "activity": {
     "workspace": "YOUR WORKSPACE",

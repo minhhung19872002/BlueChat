@@ -96,6 +96,12 @@ public sealed class FilesController(IMediator mediator, FileUploads uploads) : C
         return NoContent();
     }
 
+    /// <summary>The Files screen: recent files, files the caller shared, files in their teams (spec 8.7).</summary>
+    [HttpGet("overview")]
+    public async Task<ApiResponse<IReadOnlyList<BlueChat.Application.Features.Search.FileHitDto>>> Overview(
+        [FromQuery] BlueChat.Application.Features.Files.FilesView view = BlueChat.Application.Features.Files.FilesView.Recent, CancellationToken ct = default) =>
+        ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Files.GetFilesOverview(view), ct));
+
     [HttpGet("{fileId:guid}")]
     public async Task<ApiResponse<FileDto>> Get(Guid fileId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetFile(fileId), ct));
 

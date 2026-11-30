@@ -174,7 +174,11 @@
     "nonePhotos": "Chưa có ảnh nào được chia sẻ trong chat này.",
     "showPreview": "Xem {name} tại đây",
     "hidePreview": "Ẩn bản xem",
-    "pdfPreview": "Bản xem của {name}"
+    "pdfPreview": "Bản xem của {name}",
+    "views": "Những tệp nào",
+    "openWhere": "Mở nơi đã gửi",
+    "chat": "Chat",
+    "downloadAction": "Tải xuống"
   },
   "activity": {
     "workspace": "KHÔNG GIAN CỦA BẠN",
