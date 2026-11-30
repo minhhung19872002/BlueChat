@@ -181,5 +181,7 @@
   "push.reaction": "{0} reacted to your message",
   "push.addedtoteam": "{0} added you to a team",
   "push.madeteamowner": "{0} made you a team owner",
-  "push.message": "{0}"
+  "push.message": "{0}",
+  "push.newpost": "{0} posted in a channel",
+  "push.threadreply": "{0} replied in a post you follow"
 }

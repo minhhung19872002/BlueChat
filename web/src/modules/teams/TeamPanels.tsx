@@ -96,6 +96,29 @@ export function CreateTeamPanel({ search, onCreate, onClose, ownedTeams = [], on
   </Panel>;
 }
 
+/** A channel's notifications for the user (T-082): every new post, "Activity" only or with a pop-up, every reply. */
+export function ChannelNotificationsPanel({ channelName, notifications, onChange, onClose }: {
+  channelName: string;
+  notifications: { newPosts: boolean; banner: boolean; includeThreadReplies: boolean };
+  onChange: (change: { notifyNewPosts?: boolean; notifyBanner?: boolean; includeThreadReplies?: boolean }) => Promise<void>;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const { error, busy, run } = useAction();
+  return <Panel title={t("teams.channelNotifications", { name: channelName })} onClose={onClose}>
+    <label className="bc-team-toggle"><input type="checkbox" checked={notifications.newPosts} disabled={busy}
+      onChange={(event) => void run(() => onChange({ notifyNewPosts: event.target.checked }))} />{t("teams.notifyNewPosts")}</label>
+    <label className="bc-team-toggle"><input type="checkbox" checked={notifications.includeThreadReplies} disabled={busy}
+      onChange={(event) => void run(() => onChange({ includeThreadReplies: event.target.checked }))} />{t("teams.notifyAllReplies")}</label>
+    <fieldset className="bc-team-choice"><legend>{t("teams.notifyWhere")}</legend>
+      <label><input type="radio" name="bc-channel-banner" checked={notifications.banner} disabled={busy} onChange={() => void run(() => onChange({ notifyBanner: true }))} />{t("teams.notifyBanner")}</label>
+      <label><input type="radio" name="bc-channel-banner" checked={!notifications.banner} disabled={busy} onChange={() => void run(() => onChange({ notifyBanner: false }))} />{t("teams.notifyFeedOnly")}</label>
+    </fieldset>
+    <small>{t("teams.notifyHint")}</small>
+    {error && <p className="bc-composer-error" role="alert">{error}</p>}
+  </Panel>;
+}
+
 /** Public teams of the organisation the user is not in, found as they type, and joined with one press. */
 export function JoinTeamPanel({ search, onJoin, onJoinWithCode, onClose }: {
   search: (query: string) => Promise<PublicTeam[]>;

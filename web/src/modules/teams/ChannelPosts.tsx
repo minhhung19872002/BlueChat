@@ -17,6 +17,7 @@ export interface ChannelPostView {
   replies: ChatMessage[];
   /** An announcement's banner colour; its headline is the subject. */
   announcementColor?: string | null;
+  following?: boolean;
 }
 
 /** Announcement banner colours, matching the server's palette. */
@@ -40,6 +41,8 @@ interface ChannelPostsProps {
   /** Other channels the user is in, offered for cross-posting (id and "channel · team" label). */
   otherChannels?: { id: string; label: string }[];
   onReply: (postId: string, text: string, html?: string | null) => Promise<void>;
+  /** Follows or stops following a post (its replies land in the feed). */
+  onFollow?: (postId: string, following: boolean) => Promise<void>;
   /** Loads every reply of a post; the post's view then lists them all. */
   onShowAllReplies: (postId: string) => void;
   newestFirst: boolean;
@@ -203,7 +206,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, canPost, canReply 
 }
 
 function ChannelPostList({ posts, loading, nameOf, formatTime, canPost, canReply = canPost, otherChannels = [], onUpload, onPost, onReply, onShowAllReplies, newestFirst, onOrderChange, currentUserId,
-  onEdit, onDelete, onReact, mentionItems }: ChannelPostsProps) {
+  onEdit, onDelete, onReact, mentionItems, onFollow }: ChannelPostsProps) {
   const { t } = useTranslation();
   const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, nameOf, formatTime, mentionItems };
   const [composing, setComposing] = useState(false);
@@ -277,6 +280,8 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, canPost, canReply
             <MessageBlock postId={item.postId} message={reply} actions={actions} />
           </li>)}</ul>}
           {canReply && <ReplyBox postId={item.postId} onReply={onReply} mentionItems={mentionItems} />}
+          {onFollow && <button type="button" className="bc-post-reply-link" aria-pressed={Boolean(item.following)}
+            onClick={() => void onFollow(item.postId, !item.following)}>{t(item.following ? "posts.following" : "posts.follow")}</button>}
         </article>
       </li>)}</ol>}
     {!newestFirst && composer}

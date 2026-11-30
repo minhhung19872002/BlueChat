@@ -204,7 +204,9 @@
       "reaction": "{name} đã thả {emoji} vào tin của bạn",
       "addedToTeam": "{name} đã thêm bạn vào {place}",
       "madeTeamOwner": "{name} đã đặt bạn làm chủ nhóm {place}",
-      "other": "Có hoạt động mới"
+      "other": "Có hoạt động mới",
+      "newPost": "{name} đã đăng bài trong {place}",
+      "threadReply": "{name} đã trả lời trong bài bạn theo dõi"
     }
   },
   "preview": {
@@ -385,7 +387,14 @@
     "templateChannels": "Các kênh mẫu thêm vào:",
     "mentionsSettings": "Nhắc tên @",
     "membersCanMentionTeam": "Thành viên được nhắc @cả nhóm",
-    "membersCanMentionChannel": "Thành viên được nhắc @kênh"
+    "membersCanMentionChannel": "Thành viên được nhắc @kênh",
+    "channelNotifications": "Thông báo của {name}",
+    "notifyNewPosts": "Mọi bài mới",
+    "notifyAllReplies": "Gồm cả mọi trả lời",
+    "notifyWhere": "Hiện ở",
+    "notifyBanner": "Hoạt động và cửa sổ thông báo",
+    "notifyFeedOnly": "Chỉ trong Hoạt động",
+    "notifyHint": "Bạn luôn được báo khi có người nhắc tới bạn hoặc trả lời bài của bạn. Bạn theo dõi một bài khi viết, trả lời hoặc được nhắc trong bài đó."
   },
   "calendar": {
     "workspace": "KHÔNG GIAN CỦA BẠN",
@@ -695,7 +704,9 @@
     "threadPlaceholder": "Viết tin nhắn",
     "send": "Gửi",
     "thread": "Luồng",
-    "tabNotes": "Ghi chú"
+    "tabNotes": "Ghi chú",
+    "follow": "Theo dõi",
+    "following": "Đang theo dõi"
   },
   "notes": {
     "edit": "Sửa ghi chú",

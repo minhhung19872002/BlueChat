@@ -283,6 +283,8 @@ export interface TeamChannel {
   layout: number;
   /** A shared channel listed under one of the user's teams it is shared with: the team it lives in, for every call. */
   hostTeamId?: string | null;
+  /** The user's notifications for this channel (T-082). */
+  notifications?: { newPosts: boolean; banner: boolean; includeThreadReplies: boolean } | null;
 }
 
 /** Channel type as the API numbers it. */
@@ -356,6 +358,8 @@ export interface ChannelPost {
   replies: ChatMessage[];
   /** Set for an announcement, whose headline is the subject. */
   announcementColor?: string | null;
+  /** The user follows this post: its replies land in their feed. */
+  following?: boolean;
 }
 
 /** A member's request to add someone to a team, waiting for an owner. */
@@ -441,7 +445,7 @@ export interface ChannelMentions {
 }
 
 /** Activity kinds as the API numbers them. */
-export const ActivityKind = { Mention: 0, TeamMention: 1, ChannelMention: 2, TagMention: 3, EveryoneMention: 4, Reply: 5, Reaction: 6, AddedToTeam: 7, MadeTeamOwner: 8 } as const;
+export const ActivityKind = { Mention: 0, TeamMention: 1, ChannelMention: 2, TagMention: 3, EveryoneMention: 4, Reply: 5, Reaction: 6, AddedToTeam: 7, MadeTeamOwner: 8, NewPost: 9, ThreadReply: 10 } as const;
 
 /** One entry of the activity feed (spec 8.4). */
 export interface ActivityEntry {

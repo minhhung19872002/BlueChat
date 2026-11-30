@@ -68,7 +68,11 @@ public sealed record TeamSettings
 /// <summary><c>Hidden</c> and <c>PinnedOrder</c> are the caller's own list state (T-075); <c>MyChannelRole</c> is the caller's
 /// role in a private channel (T-071).</summary>
 public sealed record ChannelDto(Guid Id, string Name, string? Description, bool IsGeneral, int SortOrder, bool Hidden = false, int? PinnedOrder = null,
-    ChannelType Type = ChannelType.Standard, ChannelMemberRole? MyChannelRole = null, ChannelLayout Layout = ChannelLayout.Posts, Guid? HostTeamId = null);
+    ChannelType Type = ChannelType.Standard, ChannelMemberRole? MyChannelRole = null, ChannelLayout Layout = ChannelLayout.Posts, Guid? HostTeamId = null,
+    ChannelNotificationsDto? Notifications = null);
+
+/// <summary>The caller's notification settings for a channel (T-082).</summary>
+public sealed record ChannelNotificationsDto(bool NewPosts, bool Banner, bool IncludeThreadReplies);
 
 /// <summary><c>Archived</c>: the team is read only (T-066). <c>JoinCode</c> is shown to owners only (T-057). <c>ImageKey</c>
 /// changes whenever the team image does, so clients reload it (T-064); null without an image.</summary>

@@ -588,6 +588,10 @@ public enum ActivityKind
     Reaction,
     AddedToTeam,
     MadeTeamOwner,
+    /// <summary>A new post in a channel the person gets all new posts of.</summary>
+    NewPost,
+    /// <summary>A reply in a post the person follows (or a channel whose replies they all get).</summary>
+    ThreadReply,
 }
 
 /// <summary>activity.items: one entry of a person's activity feed (spec 8.4). What it points at (conversation, message,

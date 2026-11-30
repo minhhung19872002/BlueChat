@@ -181,5 +181,7 @@
   "push.reaction": "{0} đã thả cảm xúc vào tin của bạn",
   "push.addedtoteam": "{0} đã thêm bạn vào một nhóm",
   "push.madeteamowner": "{0} đã đặt bạn làm chủ nhóm",
-  "push.message": "{0}"
+  "push.message": "{0}",
+  "push.newpost": "{0} đã đăng bài trong kênh",
+  "push.threadreply": "{0} đã trả lời trong bài bạn theo dõi"
 }

@@ -38,12 +38,51 @@ public static class ChannelPreferences
         var preference = preferences.GetValueOrDefault(channel.Id);
         ChannelMemberRole? role = roles is not null && roles.TryGetValue(channel.Id, out var found) ? found : null;
         return new ChannelDto(channel.Id, channel.Name, channel.Description, channel.IsGeneral, channel.SortOrder,
-            !channel.IsGeneral && preference?.Hidden == true, preference?.PinnedOrder, channel.Type, role, channel.Layout);
+            !channel.IsGeneral && preference?.Hidden == true, preference?.PinnedOrder, channel.Type, role, channel.Layout,
+            Notifications: new ChannelNotificationsDto(preference?.NotifyNewPosts ?? false, preference?.NotifyBanner ?? true, preference?.IncludeThreadReplies ?? false));
     }
 }
 
 /// <summary>Hides or shows, pins or unpins a channel in the caller's own list; null leaves that part as it is.</summary>
-public sealed record SetChannelPreference(Guid TeamId, Guid ChannelId, bool? Hidden, bool? Pinned) : IRequest<ChannelDto>;
+/// <summary>Null leaves a part as it is. The notification parts are T-082 (docs/00 D27).</summary>
+public sealed record SetChannelPreference(Guid TeamId, Guid ChannelId, bool? Hidden, bool? Pinned, bool? NotifyNewPosts = null, bool? NotifyBanner = null,
+    bool? IncludeThreadReplies = null) : IRequest<ChannelDto>;
+
+/// <summary>Follows (or stops following) a channel post: its replies land in the person's feed.</summary>
+public sealed record FollowChannelPost(Guid TeamId, Guid ChannelId, Guid PostId, bool Following) : IRequest;
+
+public sealed class FollowChannelPostValidator : AbstractValidator<FollowChannelPost>
+{
+    public FollowChannelPostValidator()
+    {
+        RuleFor(request => request.TeamId).NotEmpty();
+        RuleFor(request => request.ChannelId).NotEmpty();
+        RuleFor(request => request.PostId).NotEmpty();
+    }
+}
+
+public sealed class FollowChannelPostHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess access) : IRequestHandler<FollowChannelPost>
+{
+    public async Task Handle(FollowChannelPost request, CancellationToken ct)
+    {
+        await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: false, ct);
+        await access.RequirePostAsync(request.TeamId, request.ChannelId, request.PostId, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await UserLock.AcquireAsync(db, currentUser.TenantId, currentUser.UserId, "post-follow", ct);
+        var row = await db.PostFollows.FirstOrDefaultAsync(item => item.PostId == request.PostId && item.UserId == currentUser.UserId, ct);
+        if (row is null)
+        {
+            db.PostFollows.Add(new PostFollow { PostId = request.PostId, ChannelId = request.ChannelId, UserId = currentUser.UserId, Following = request.Following });
+        }
+        else
+        {
+            row.Following = request.Following;
+        }
+
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+    }
+}
 
 /// <summary>The caller's own order of their teams; the list must name exactly the teams they are in.</summary>
 public sealed record ReorderMyTeams(IReadOnlyList<Guid> TeamIds) : IRequest;
@@ -95,6 +134,9 @@ public sealed class SetChannelPreferenceHandler(BlueChatDbContext db, ICurrentUs
             db.ChannelPreferences.Add(preference);
         }
 
+        preference.NotifyNewPosts = request.NotifyNewPosts ?? preference.NotifyNewPosts;
+        preference.NotifyBanner = request.NotifyBanner ?? preference.NotifyBanner;
+        preference.IncludeThreadReplies = request.IncludeThreadReplies ?? preference.IncludeThreadReplies;
         if (request.Hidden is { } hidden)
         {
             preference.Hidden = hidden;

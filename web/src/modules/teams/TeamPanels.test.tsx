@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TeamRole, TeamVisibility, type Team } from "../../api/types";
-import { ChannelMembersPanel, ChannelPanel, CreateTeamPanel, JoinTeamPanel, ModerationPanel, TagsSection, TeamManagePanel } from "./TeamPanels";
+import { ChannelMembersPanel, ChannelNotificationsPanel, ChannelPanel, CreateTeamPanel, JoinTeamPanel, ModerationPanel, TagsSection, TeamManagePanel } from "./TeamPanels";
 
 vi.mock("../../api/client", () => ({
   ApiError: class ApiError extends Error {
@@ -249,6 +249,15 @@ describe("team panels", () => {
     await waitFor(() => expect(onFindTeams).toHaveBeenCalledWith("o9"));
     fireEvent.click(await screen.findByRole("button", { name: "teams.inviteTeamNamed" }));
     await waitFor(() => expect(onShare).toHaveBeenCalledWith("t9"));
+  });
+
+  it("changes a channel's notifications", async () => {
+    const onChange = vi.fn().mockResolvedValue(undefined);
+    render(<ChannelNotificationsPanel channelName="News" notifications={{ newPosts: false, banner: true, includeThreadReplies: false }} onChange={onChange} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "teams.notifyNewPosts" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith({ notifyNewPosts: true }));
+    fireEvent.click(screen.getByRole("radio", { name: "teams.notifyFeedOnly" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith({ notifyBanner: false }));
   });
 
   it("saves a channel name and description", async () => {

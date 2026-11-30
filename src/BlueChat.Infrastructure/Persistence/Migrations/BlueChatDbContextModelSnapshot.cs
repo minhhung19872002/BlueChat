@@ -493,6 +493,18 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("hidden");
 
+                    b.Property<bool>("IncludeThreadReplies")
+                        .HasColumnType("boolean")
+                        .HasColumnName("include_thread_replies");
+
+                    b.Property<bool>("NotifyBanner")
+                        .HasColumnType("boolean")
+                        .HasColumnName("notify_banner");
+
+                    b.Property<bool>("NotifyNewPosts")
+                        .HasColumnType("boolean")
+                        .HasColumnName("notify_new_posts");
+
                     b.Property<int?>("PinnedOrder")
                         .HasColumnType("integer")
                         .HasColumnName("pinned_order");
@@ -1696,6 +1708,66 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasFilter("deleted_at IS NULL");
 
                     b.ToTable("policy_assignments", "admin");
+                });
+
+            modelBuilder.Entity("BlueChat.Domain.PostFollow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ChannelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("channel_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<bool>("Following")
+                        .HasColumnType("boolean")
+                        .HasColumnName("following");
+
+                    b.Property<Guid>("PostId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("post_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_post_follows");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_post_follows_tenant_id");
+
+                    b.HasIndex("TenantId", "PostId", "UserId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_post_follows_tenant_id_post_id_user_id")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("post_follows", "team");
                 });
 
             modelBuilder.Entity("BlueChat.Domain.PresenceSettings", b =>

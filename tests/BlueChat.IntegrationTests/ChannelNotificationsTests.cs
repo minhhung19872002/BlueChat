@@ -1,0 +1,93 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using BlueChat.Domain;
+using BlueChat.TestSupport;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueChat.IntegrationTests;
+
+/// <summary>Channel notification settings and following posts (T-082, docs/00 D27).</summary>
+[Collection(StackCollection.Name)]
+public sealed class ChannelNotificationsTests(StackFixture stack)
+{
+    [Fact]
+    public async Task New_posts_reach_subscribers_and_replies_reach_followers()
+    {
+        var (ann, ben, cat, dan, team, channel) = await SetupAsync();
+        string Channel() => $"/api/v1/teams/{team}/channels/{channel}";
+
+        // Nobody hears of a new post by default; Ben asks for all new posts, in Activity only (no pop-up).
+        var first = await PostAsync(ann, Channel(), "bài một");
+        (await FeedAsync(ben)).Should().BeEmpty();
+        var settings = await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync($"{Channel()}/preference", new { notifyNewPosts = true, notifyBanner = false }));
+        settings.GetProperty("notifications").GetProperty("newPosts").GetBoolean().Should().BeTrue();
+        var second = await PostAsync(ann, Channel(), "bài hai");
+        (await FeedAsync(ben)).Single().GetProperty("kind").GetInt32().Should().Be((int)ActivityKind.NewPost);
+        (await PushesAsync(ben.Id)).Should().Be(0);
+
+        // Replying follows a post; the author follows their own; someone mentioned follows it too.
+        await ReplyAsync(cat, Channel(), first, "tôi nhận", null);
+        await ReplyAsync(ann, Channel(), first, "x", $"""<p><span data-type="mention" data-id="{dan.Id}">@Dan</span> xem nhé</p>""");
+        await ReplyAsync(ben, Channel(), first, "đã xem");
+        Kinds(await FeedAsync(cat)).Should().Equal(ActivityKind.ThreadReply, ActivityKind.ThreadReply);
+        Kinds(await FeedAsync(dan)).Should().Equal(ActivityKind.ThreadReply, ActivityKind.Mention);
+        Kinds(await FeedAsync(ann)).Should().Equal(ActivityKind.Reply, ActivityKind.Reply);
+
+        // Stopping to follow ends it, for the author too.
+        await StackFixture.DataAsync(await cat.Client.DeleteAsync($"{Channel()}/posts/{first}/follow"));
+        await StackFixture.DataAsync(await ann.Client.DeleteAsync($"{Channel()}/posts/{first}/follow"));
+        await ReplyAsync(ben, Channel(), first, "thêm");
+        Kinds(await FeedAsync(cat)).Should().HaveCount(2);
+        Kinds(await FeedAsync(ann)).Should().HaveCount(2);
+
+        // "Include thread replies": every reply in the channel, for posts one never touched.
+        await StackFixture.DataAsync(await dan.Client.PutAsJsonAsync($"{Channel()}/preference", new { includeThreadReplies = true }));
+        await ReplyAsync(cat, Channel(), second, "trả lời bài hai");
+        Kinds(await FeedAsync(dan)).First().Should().Be(ActivityKind.ThreadReply);
+        await StackFixture.DataAsync(await ann.Client.PutAsync($"{Channel()}/posts/{first}/follow", null));
+        await ReplyAsync(ben, Channel(), first, "lại theo dõi");
+        // Ann also heard of Cat's reply to her second post; following the first again adds this one.
+        Kinds(await FeedAsync(ann)).Should().HaveCount(4);
+    }
+
+    private sealed record Person(HttpClient Client, Guid Id);
+
+    private static List<ActivityKind> Kinds(List<JsonElement> feed) => feed.Select(item => (ActivityKind)item.GetProperty("kind").GetInt32()).ToList();
+
+    private async Task<int> PushesAsync(Guid userId)
+    {
+        var (scope, db) = stack.Db();
+        await using (scope)
+        {
+            // Pushes for new-post entries only (being added to the team pushed too).
+            return await db.PushMessages.IgnoreQueryFilters().CountAsync(item => item.UserId == userId
+                && db.ActivityItems.IgnoreQueryFilters().Any(activity => activity.Id == item.ActivityId && activity.Kind == ActivityKind.NewPost));
+        }
+    }
+
+    private static async Task<Guid> PostAsync(Person author, string channel, string text) =>
+        (await StackFixture.DataAsync(await author.Client.PostAsJsonAsync($"{channel}/posts", new { clientMessageId = Guid.CreateVersion7(), text })))
+            .GetProperty("postId").GetGuid();
+
+    private static async Task ReplyAsync(Person author, string channel, Guid post, string text, string? html = null) =>
+        await StackFixture.DataAsync(await author.Client.PostAsJsonAsync($"{channel}/posts/{post}/replies", new { clientMessageId = Guid.CreateVersion7(), text, html }));
+
+    private static async Task<List<JsonElement>> FeedAsync(Person person) =>
+        (await StackFixture.DataAsync(await person.Client.GetAsync("/api/v1/activity"))).EnumerateArray()
+            .Where(item => item.GetProperty("kind").GetInt32() != (int)ActivityKind.AddedToTeam).ToList();
+
+    private async Task<(Person Ann, Person Ben, Person Cat, Person Dan, Guid Team, Guid Channel)> SetupAsync()
+    {
+        var tenant = "cn-" + Guid.NewGuid().ToString("N")[..10];
+        var people = new List<Person>();
+        foreach (var name in new[] { "Ann", "Ben", "Cat", "Dan" })
+        {
+            var client = stack.Client(stack.BlueId.Token(TestUser.New(tenant, name)));
+            people.Add(new Person(client, (await StackFixture.DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid()));
+        }
+
+        var team = await StackFixture.DataAsync(await people[0].Client.PostAsJsonAsync("/api/v1/teams",
+            new { name = "Kho", firstChannelName = "Chung", memberIds = people.Skip(1).Select(person => person.Id).ToArray() }));
+        return (people[0], people[1], people[2], people[3], team.GetProperty("id").GetGuid(), team.GetProperty("channels")[0].GetProperty("id").GetGuid());
+    }
+}

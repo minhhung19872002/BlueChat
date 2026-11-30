@@ -76,7 +76,49 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
         foreach (var (user, kind) in reasons.Where(reason => reason.Key != currentUser.UserId))
         {
             Add(new ActivityItem { UserId = user, Kind = kind, ActorId = currentUser.UserId, ConversationId = conversation.Id, MessageId = message.Id,
-                TeamId = conversation.TeamId, ChannelId = conversation.ChannelId });
+                TeamId = conversation.TeamId, ChannelId = conversation.ChannelId }, await BannerAsync(user, conversation.ChannelId, kind, ct));
+            // Someone mentioned in a post follows it from then on.
+            if (conversation.ChannelId is { } mentionedIn && kind == ActivityKind.Mention)
+            {
+                await FollowAsync(conversation.Id, mentionedIn, user, ct);
+            }
+        }
+    }
+
+    /// <summary>T-082: the channel's own notifications ("Activity" only) do not pop up; personal ones always may.</summary>
+    private async Task<bool> BannerAsync(Guid userId, Guid? channelId, ActivityKind kind, CancellationToken ct) =>
+        channelId is null || kind is ActivityKind.Mention or ActivityKind.Reply
+        || await db.ChannelPreferences.Where(item => item.UserId == userId && item.ChannelId == channelId)
+            .Select(item => (bool?)item.NotifyBanner).FirstOrDefaultAsync(ct) != false;
+
+    /// <summary>Starts following a post unless the person already does or chose to stop.</summary>
+    public async Task FollowAsync(Guid postId, Guid channelId, Guid userId, CancellationToken ct)
+    {
+        if (!await db.PostFollows.AnyAsync(item => item.PostId == postId && item.UserId == userId, ct)
+            && !db.PostFollows.Local.Any(item => item.PostId == postId && item.UserId == userId))
+        {
+            db.PostFollows.Add(new PostFollow { TenantId = currentUser.TenantId, PostId = postId, ChannelId = channelId, UserId = userId });
+        }
+    }
+
+    /// <summary>A new channel post: its author follows it; people who get all new posts of the channel hear of it.</summary>
+    public async Task NewPostAsync(ChatMessage post, CancellationToken ct)
+    {
+        var conversation = await db.Conversations.AsNoTracking().SingleAsync(item => item.Id == post.ConversationId, ct);
+        if (conversation.Type != ConversationType.ChannelThread || post.Sequence != 1 || conversation.ChannelId is not { } channelId)
+        {
+            return;
+        }
+
+        await FollowAsync(conversation.Id, channelId, currentUser.UserId, ct);
+        var channel = await db.Channels.AsNoTracking().SingleAsync(item => item.Id == channelId, ct);
+        var readers = ChannelReaders.UserIds(db, channel);
+        var subscribers = await db.ChannelPreferences.Where(item => item.ChannelId == channelId && item.NotifyNewPosts && readers.Contains(item.UserId))
+            .Select(item => new { item.UserId, item.NotifyBanner }).ToListAsync(ct);
+        foreach (var subscriber in subscribers.Where(item => item.UserId != currentUser.UserId && !pending.Any(p => p.UserId == item.UserId && p.MessageId == post.Id)))
+        {
+            Add(new ActivityItem { UserId = subscriber.UserId, Kind = ActivityKind.NewPost, ActorId = currentUser.UserId, ConversationId = conversation.Id,
+                MessageId = post.Id, TeamId = conversation.TeamId, ChannelId = channelId }, subscriber.NotifyBanner);
         }
     }
 
@@ -91,11 +133,35 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
 
         var author = await db.Messages.AsNoTracking().Where(message => message.ConversationId == conversation.Id && message.Sequence == 1)
             .Select(message => (Guid?)message.SenderId).FirstOrDefaultAsync(ct);
-        if (author is { } user && user != currentUser.UserId && !pending.Any(item => item.UserId == user && item.MessageId == reply.Id))
+        if (author is { } user && user != currentUser.UserId && !pending.Any(item => item.UserId == user && item.MessageId == reply.Id)
+            && !await db.PostFollows.AnyAsync(item => item.PostId == conversation.Id && item.UserId == user && !item.Following, ct))
         {
             Add(new ActivityItem { UserId = user, Kind = ActivityKind.Reply, ActorId = currentUser.UserId, ConversationId = conversation.Id,
                 MessageId = reply.Id, TeamId = conversation.TeamId, ChannelId = conversation.ChannelId });
         }
+
+        if (conversation.ChannelId is not { } channelId)
+        {
+            return;
+        }
+
+        // Followers of the post, and people who get every reply of the channel, who still read it.
+        var channel = await db.Channels.AsNoTracking().SingleAsync(item => item.Id == channelId, ct);
+        var readers = ChannelReaders.UserIds(db, channel);
+        var unfollowed = db.PostFollows.Where(item => item.PostId == conversation.Id && !item.Following).Select(item => item.UserId);
+        var followers = await db.PostFollows.Where(item => item.PostId == conversation.Id && item.Following && readers.Contains(item.UserId))
+            .Select(item => item.UserId)
+            .Union(db.ChannelPreferences.Where(item => item.ChannelId == channelId && item.IncludeThreadReplies && readers.Contains(item.UserId)
+                && !unfollowed.Contains(item.UserId)).Select(item => item.UserId))
+            .ToListAsync(ct);
+        foreach (var follower in followers.Where(id => id != currentUser.UserId && !pending.Any(item => item.UserId == id && item.MessageId == reply.Id)))
+        {
+            Add(new ActivityItem { UserId = follower, Kind = ActivityKind.ThreadReply, ActorId = currentUser.UserId, ConversationId = conversation.Id,
+                MessageId = reply.Id, TeamId = conversation.TeamId, ChannelId = channelId }, await BannerAsync(follower, channelId, ActivityKind.ThreadReply, ct));
+        }
+
+        // Replying is following.
+        await FollowAsync(conversation.Id, channelId, currentUser.UserId, ct);
     }
 
     /// <summary>A reaction to someone's message; once per person, message and emoji.</summary>
@@ -121,12 +187,15 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
         }
     }
 
-    private void Add(ActivityItem item)
+    private void Add(ActivityItem item, bool banner = true)
     {
         item.TenantId = currentUser.TenantId;
         db.ActivityItems.Add(item);
         pending.Add(item);
-        push.Enqueue(item.TenantId, item.UserId, PushKind.Activity, item.ActorId, item.Id, item.MessageId);
+        if (banner)
+        {
+            push.Enqueue(item.TenantId, item.UserId, PushKind.Activity, item.ActorId, item.Id, item.MessageId);
+        }
     }
 
     /// <summary>People this unit of work already tells about <paramref name="messageId"/> through their feed.</summary>

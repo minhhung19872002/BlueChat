@@ -204,7 +204,9 @@
       "reaction": "{name} reacted {emoji} to your message",
       "addedToTeam": "{name} added you to {place}",
       "madeTeamOwner": "{name} made you an owner of {place}",
-      "other": "Something happened"
+      "other": "Something happened",
+      "newPost": "{name} posted in {place}",
+      "threadReply": "{name} replied in a post you follow"
     }
   },
   "preview": {
@@ -385,7 +387,14 @@
     "templateChannels": "Channels it adds:",
     "mentionsSettings": "@mentions",
     "membersCanMentionTeam": "Members can @mention the whole team",
-    "membersCanMentionChannel": "Members can @mention a channel"
+    "membersCanMentionChannel": "Members can @mention a channel",
+    "channelNotifications": "Notifications for {name}",
+    "notifyNewPosts": "All new posts",
+    "notifyAllReplies": "Include all replies",
+    "notifyWhere": "Show them",
+    "notifyBanner": "In Activity and as a pop-up",
+    "notifyFeedOnly": "In Activity only",
+    "notifyHint": "You always hear of @mentions of you and replies to your posts. You follow a post when you write, reply or are mentioned in it."
   },
   "calendar": {
     "workspace": "YOUR WORKSPACE",
@@ -695,7 +704,9 @@
     "threadPlaceholder": "Write a message",
     "send": "Send",
     "thread": "Thread",
-    "tabNotes": "Notes"
+    "tabNotes": "Notes",
+    "follow": "Follow",
+    "following": "Following"
   },
   "notes": {
     "edit": "Edit the note",

@@ -12,7 +12,7 @@ const activityKey = ["activity"] as const;
 
 function viewKind(kind: number): ViewKind {
   if (kind <= ActivityKind.EveryoneMention) return "mention";
-  if (kind === ActivityKind.Reply) return "reply";
+  if (kind === ActivityKind.Reply || kind === ActivityKind.ThreadReply) return "reply";
   if (kind === ActivityKind.Reaction) return "reaction";
   return "other";
 }
@@ -21,6 +21,7 @@ const TEXT_KEYS: Record<number, string> = {
   [ActivityKind.Mention]: "mention", [ActivityKind.TeamMention]: "teamMention", [ActivityKind.ChannelMention]: "channelMention",
   [ActivityKind.TagMention]: "tagMention", [ActivityKind.EveryoneMention]: "everyoneMention", [ActivityKind.Reply]: "reply",
   [ActivityKind.Reaction]: "reaction", [ActivityKind.AddedToTeam]: "addedToTeam", [ActivityKind.MadeTeamOwner]: "madeTeamOwner",
+  [ActivityKind.NewPost]: "newPost", [ActivityKind.ThreadReply]: "threadReply",
 };
 
 /** Where an entry leads: a chat at the message, a channel post, or a team. */

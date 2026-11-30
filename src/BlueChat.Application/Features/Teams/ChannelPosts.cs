@@ -16,7 +16,7 @@ namespace BlueChat.Application.Features.Teams;
 /// <summary>A post of a channel with its newest replies (docs/00 D19): message 1 of the post's conversation is the post.
 /// <c>AnnouncementColor</c> is set for an announcement (T-079), whose headline is <c>Subject</c>.</summary>
 public sealed record ChannelPostDto(Guid PostId, string? Subject, MessageDto Post, int ReplyCount, DateTimeOffset LastActivityAt,
-    IReadOnlyList<MessageDto> Replies, string? AnnouncementColor = null);
+    IReadOnlyList<MessageDto> Replies, string? AnnouncementColor = null, bool Following = false);
 
 /// <summary>Announcement banner colours. Microsoft: announcements are "only in channels"; "type a headline", then "Color
 /// scheme" or "Upload an image" (support.microsoft.com/en-us/teams/teams-channels/send-an-announcement-to-a-channel-in-microsoft-teams,
@@ -306,6 +306,8 @@ public sealed class ChannelPostAccess(BlueChatDbContext db, ICurrentUser current
         }
 
         // Everyone in the team reads the whole post, so quotes are limited to the post itself.
+        var following = (await db.PostFollows.AsNoTracking().Where(item => ids.Contains(item.PostId) && item.UserId == currentUser.UserId && item.Following)
+            .Select(item => item.PostId).ToListAsync(ct)).ToHashSet();
         var windows = ids.ToDictionary(id => id, _ => new MessageViews.ReadWindow(0, null));
         var views = (await MessageViews.LoadAsync(db, [.. roots, .. latest], ct, windows)).ToDictionary(view => view.Id);
         return posts.Where(post => roots.Any(root => root.ConversationId == post.Id)).Select(post =>
@@ -314,7 +316,7 @@ public sealed class ChannelPostAccess(BlueChatDbContext db, ICurrentUser current
             return new ChannelPostDto(post.Id, post.Title, SendMessageHandler.ToDto(views[root.Id]), counts.GetValueOrDefault(post.Id),
                 post.LastMessageAt ?? root.CreatedAt,
                 latest.Where(message => message.ConversationId == post.Id).Select(message => SendMessageHandler.ToDto(views[message.Id])).ToList(),
-                post.AnnouncementColor);
+                post.AnnouncementColor, following.Contains(post.Id));
         }).ToList();
     }
 }

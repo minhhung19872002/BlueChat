@@ -12,7 +12,7 @@ import { ChannelView } from "./ChannelView";
 import { ChannelNotePanel } from "./ChannelNotePanel";
 import { FilesPanel } from "../chat/FilesPanel";
 import { uploadFile } from "../../api/tus";
-import { ChannelMembersPanel, ChannelPanel, CreateTeamPanel, JoinTeamPanel, ModerationPanel, TagsSection, TeamManagePanel } from "./TeamPanels";
+import { ChannelMembersPanel, ChannelNotificationsPanel, ChannelPanel, CreateTeamPanel, JoinTeamPanel, ModerationPanel, TagsSection, TeamManagePanel } from "./TeamPanels";
 import { TeamsWorkspace, type ChannelAction, type ChannelSelection, type TeamAction, type TeamSummary } from "./TeamsWorkspace";
 
 const teamsKey = ["teams"] as const;
@@ -24,7 +24,8 @@ type Panel =
   | { kind: "addChannel"; teamId: string }
   | { kind: "editChannel"; teamId: string; channelId: string }
   | { kind: "channelMembers"; teamId: string; channelId: string }
-  | { kind: "moderation"; teamId: string; channelId: string };
+  | { kind: "moderation"; teamId: string; channelId: string }
+  | { kind: "notifications"; teamId: string; channelId: string };
 
 /** What the user may do with a team's channels: owners always; members when the owners allow it; guests never. */
 function channelRights(team: Team) {
@@ -135,6 +136,7 @@ export default function TeamsPage() {
     if (action === "edit") { setPanel({ kind: "editChannel", ...selection }); return; }
     if (action === "members") { setPanel({ kind: "channelMembers", ...selection }); return; }
     if (action === "moderation") { setPanel({ kind: "moderation", ...selection }); return; }
+    if (action === "notifications") { setPanel({ kind: "notifications", ...selection }); return; }
     if (action !== "delete") {
       const change = action === "pin" || action === "unpin" ? { pinned: action === "pin" } : { hidden: action === "hide" };
       void api.setChannelPreference(selection.teamId, selection.channelId, change).then(refresh);
@@ -201,6 +203,12 @@ export default function TeamsPage() {
       panelView = <ChannelPanel key={`edit-${channelId}`} title={t("teams.editChannel", { name: channel.name })} initial={channel} onClose={() => setPanel(null)}
         onSave={async (name, description, _type, _members, layout) => { await api.updateChannel(teamId, channelId, name, description, layout); await refresh(); setPanel(null); }} />;
     }
+  } else if (panel?.kind === "notifications") {
+    const { teamId, channelId } = panel;
+    const channel = locate(teamId, channelId)?.channel;
+    if (channel) panelView = <ChannelNotificationsPanel key={`notify-${channelId}`} channelName={channel.name} onClose={() => setPanel(null)}
+      notifications={channel.notifications ?? { newPosts: false, banner: true, includeThreadReplies: false }}
+      onChange={async (change) => { await api.setChannelNotifications(teamId, channelId, change); await refresh(); }} />;
   } else if (panel?.kind === "moderation") {
     const { teamId, channelId } = panel;
     const channel = locate(teamId, channelId)?.channel;
@@ -346,6 +354,7 @@ export default function TeamsPage() {
     onEdit={async (postId, messageId, text, html) => { await api.editPostMessage(selected.teamId, selected.channelId, postId, messageId, text, html ?? null); await reloadPost(postId); }}
     onDelete={async (postId, messageId, deleted) => { await api.setPostMessageDeleted(selected.teamId, selected.channelId, postId, messageId, deleted); await reloadPost(postId); }}
     onReact={async (postId, messageId, emoji, present) => { await api.reactToPostMessage(selected.teamId, selected.channelId, postId, messageId, emoji, present); await reloadPost(postId); }}
+    onFollow={async (postId, following) => { await api.followPost(selected.teamId, selected.channelId, postId, following); await reloadPost(postId); }}
     onReply={async (postId, text, html) => {
       await api.replyToPost(selected.teamId, selected.channelId, postId, crypto.randomUUID(), text, html ?? null);
       if (fullPosts[postId]) await loadFull(postId);

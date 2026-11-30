@@ -194,6 +194,7 @@ public sealed class MessageStore(
 
                 await activity.MentionsAsync(message, body.Mentions, null, ct);
                 await activity.ReplyAsync(message, ct);
+                await activity.NewPostAsync(message, ct);
                 await QueuePushesAsync(message, sentAt, ct);
 
                 await SaveMessagesAsync(ct);

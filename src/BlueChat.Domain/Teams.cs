@@ -110,6 +110,30 @@ public sealed class ChannelPreference : Entity
 
     /// <summary>Position among the person's pinned channels (ascending); null when not pinned.</summary>
     public int? PinnedOrder { get; set; }
+
+    /// <summary>T-082: notified of every new post ("for all new messages or posts").</summary>
+    public bool NotifyNewPosts { get; set; }
+
+    /// <summary>"Activity and banner" (true) or "Activity" only: whether the channel's notifications also pop up.</summary>
+    public bool NotifyBanner { get; set; } = true;
+
+    /// <summary>"Include thread replies": every reply in the channel, not only in followed posts.</summary>
+    public bool IncludeThreadReplies { get; set; }
+}
+
+/// <summary>team.post_follows: someone follows (or chose not to follow) a channel post. Microsoft: "You'll automatically
+/// follow a thread if you replied in the thread, if you're @mentioned in the thread, or if someone else starts a thread
+/// from your original message"; "Follow thread" by hand.</summary>
+public sealed class PostFollow : Entity
+{
+    public Guid PostId { get; set; }
+
+    public Guid ChannelId { get; set; }
+
+    public Guid UserId { get; set; }
+
+    /// <summary>False: the person stopped following; automatic following does not start again.</summary>
+    public bool Following { get; set; } = true;
 }
 
 public enum ChannelMemberRole

@@ -87,6 +87,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<PushMessage> PushMessages => Set<PushMessage>();
 
+    public DbSet<PostFollow> PostFollows => Set<PostFollow>();
+
     public DbSet<TeamTagMember> TeamTagMembers => Set<TeamTagMember>();
 
     /// <summary>chat.bc_fold: lower case without accents ("Đặng" → "dang"), immutable so it can back a trigram index.</summary>
@@ -267,6 +269,13 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Detail).HasMaxLength(64);
             e.HasIndex(x => new { x.TenantId, x.UserId, x.CreatedAt });
             e.HasIndex(x => x.CreatedAt);
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<PostFollow>(e =>
+        {
+            e.ToTable("post_follows", "team");
+            e.HasIndex(x => new { x.TenantId, x.PostId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

@@ -1,4 +1,4 @@
-import { ArrowDownOutlined, ArrowLeftOutlined, ArrowUpOutlined, AuditOutlined, DeleteOutlined, ShareAltOutlined, DownOutlined, EditOutlined, EyeInvisibleOutlined, EyeOutlined, LockOutlined, PlusOutlined, PushpinOutlined, RightOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UserOutlined } from "@ant-design/icons";
+import { ArrowDownOutlined, BellOutlined, ArrowLeftOutlined, ArrowUpOutlined, AuditOutlined, DeleteOutlined, ShareAltOutlined, DownOutlined, EditOutlined, EyeInvisibleOutlined, EyeOutlined, LockOutlined, PlusOutlined, PushpinOutlined, RightOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UserOutlined } from "@ant-design/icons";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { TeamAvatar } from "./TeamAvatar";
@@ -23,7 +23,7 @@ export interface TeamSummary { id: string; name: string; channels: ChannelSummar
   /** May create private channels; and is a team owner (who may delete private channels). */
   canCreatePrivate?: boolean; isOwner?: boolean }
 export type TeamAction = "manage" | "addChannel" | "moveUp" | "moveDown";
-export type ChannelAction = "edit" | "delete" | "pin" | "unpin" | "hide" | "show" | "members" | "moderation";
+export type ChannelAction = "edit" | "delete" | "pin" | "unpin" | "hide" | "show" | "members" | "moderation" | "notifications";
 export interface ChannelSelection { teamId: string; channelId: string }
 
 interface TeamsWorkspaceProps {
@@ -115,6 +115,8 @@ export function TeamsWorkspace({ teams, selected, onSelect, unavailable = false,
         {panel ? <div className="bc-teams-panel"><button type="button" className="bc-teams-back" aria-label={t("teams.back")} onClick={() => setMobileDetail(false)}><ArrowLeftOutlined aria-hidden="true" /></button>{panel}</div>
         : selectedTeam && selectedChannel ? <>
           <header className="bc-teams-detail-header"><button type="button" className="bc-teams-back" aria-label={t("teams.back")} onClick={() => setMobileDetail(false)}><ArrowLeftOutlined aria-hidden="true" /></button><TeamAvatar teamId={selectedTeam.id} imageKey={selectedTeam.imageKey} /><div><h2>{selectedChannel.name}</h2><p>{selectedTeam.name}</p></div>
+            {onChannelAction && <button type="button" className="bc-team-tool" aria-label={t("teams.channelNotifications", { name: selectedChannel.name })}
+              onClick={() => onChannelAction({ teamId: homeOf(selectedTeam, selectedChannel), channelId: selectedChannel.id }, "notifications")}><BellOutlined aria-hidden="true" /></button>}
             {onChannelAction && <button type="button" className="bc-team-tool" aria-pressed={selectedChannel.pinnedOrder != null} aria-label={t(selectedChannel.pinnedOrder != null ? "teams.unpinChannel" : "teams.pinChannel", { name: selectedChannel.name })}
               onClick={() => onChannelAction({ teamId: homeOf(selectedTeam, selectedChannel), channelId: selectedChannel.id }, selectedChannel.pinnedOrder != null ? "unpin" : "pin")}><PushpinOutlined aria-hidden="true" /></button>}
             {onChannelAction && !selectedChannel.isGeneral && <button type="button" className="bc-team-tool" aria-label={t(selectedChannel.hidden ? "teams.showChannel" : "teams.hideChannel", { name: selectedChannel.name })}

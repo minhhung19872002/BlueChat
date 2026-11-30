@@ -89,6 +89,15 @@ describe("channel posts", () => {
     expect(onReact).toHaveBeenCalledWith("p2", "m2", "👍", false);
   });
 
+  it("follows and stops following a post", async () => {
+    const onFollow = vi.fn().mockResolvedValue(undefined);
+    render(<ChannelPosts {...base} posts={[{ ...posts[0]!, following: true }, posts[1]!]} newestFirst onPost={vi.fn()} onReply={vi.fn()} onFollow={onFollow} />);
+    fireEvent.click(screen.getByRole("button", { name: "posts.following" }));
+    expect(onFollow).toHaveBeenCalledWith("p1", false);
+    fireEvent.click(screen.getByRole("button", { name: "posts.follow" }));
+    expect(onFollow).toHaveBeenCalledWith("p2", true);
+  });
+
   it("posts an announcement with a headline and colour, and shows its banner", async () => {
     const onPost = vi.fn().mockResolvedValue(undefined);
     const announced = { ...posts[1]!, subject: "Holiday", announcementColor: "teal" };

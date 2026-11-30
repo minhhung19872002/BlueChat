@@ -36,7 +36,22 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
 
     [HttpPut("{teamId:guid}/channels/{channelId:guid}/preference")]
     public async Task<ApiResponse<ChannelDto>> ChannelPreference(Guid teamId, Guid channelId, ChannelPreferenceRequest request, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new SetChannelPreference(teamId, channelId, request.Hidden, request.Pinned), ct));
+        ApiResponse.Ok(await mediator.Send(new SetChannelPreference(teamId, channelId, request.Hidden, request.Pinned, request.NotifyNewPosts,
+            request.NotifyBanner, request.IncludeThreadReplies), ct));
+
+    [HttpPut("{teamId:guid}/channels/{channelId:guid}/posts/{postId:guid}/follow")]
+    public async Task<ApiResponse<object>> FollowPost(Guid teamId, Guid channelId, Guid postId, CancellationToken ct)
+    {
+        await mediator.Send(new FollowChannelPost(teamId, channelId, postId, true), ct);
+        return ApiResponse.Ok<object>(new { following = true });
+    }
+
+    [HttpDelete("{teamId:guid}/channels/{channelId:guid}/posts/{postId:guid}/follow")]
+    public async Task<ApiResponse<object>> UnfollowPost(Guid teamId, Guid channelId, Guid postId, CancellationToken ct)
+    {
+        await mediator.Send(new FollowChannelPost(teamId, channelId, postId, false), ct);
+        return ApiResponse.Ok<object>(new { following = false });
+    }
 
     [HttpPost("cross-post")]
     public async Task<ApiResponse<IReadOnlyList<ChannelPostDto>>> CrossPost(CrossPostRequest request, CancellationToken ct) =>
@@ -366,7 +381,7 @@ public sealed record ChannelModerationRequest(bool Enabled, bool EveryoneExceptG
 
 public sealed record OrderRequest(IReadOnlyList<Guid>? Ids);
 
-public sealed record ChannelPreferenceRequest(bool? Hidden, bool? Pinned);
+public sealed record ChannelPreferenceRequest(bool? Hidden, bool? Pinned, bool? NotifyNewPosts = null, bool? NotifyBanner = null, bool? IncludeThreadReplies = null);
 
 public sealed record ChannelPostRequest(Guid ClientMessageId, string? Subject, string? Text, string? Html, string? AnnouncementColor = null,
     IReadOnlyList<Guid>? AttachmentIds = null);

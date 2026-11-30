@@ -8,7 +8,7 @@ import { useSession } from "../store/session";
 import { playChime } from "./chime";
 
 const TEXT_KEYS: Record<number, string> = {
-  0: "mention", 1: "teamMention", 2: "channelMention", 3: "tagMention", 4: "everyoneMention", 5: "reply", 6: "reaction", 7: "addedToTeam", 8: "madeTeamOwner",
+  0: "mention", 1: "teamMention", 2: "channelMention", 3: "tagMention", 4: "everyoneMention", 5: "reply", 6: "reaction", 7: "addedToTeam", 8: "madeTeamOwner", 9: "newPost", 10: "threadReply",
 };
 
 /** T-094: while BlueChat is open, new activity shows as a notification in the app (not on the Activity page itself),

@@ -777,3 +777,28 @@ Chủ sản phẩm cho bắt đầu Phase 4 trước BlueID (2026-11-30); như P
   - Giờ yên lặng (T-095).
   - Tắt thông báo theo kênh (T-096).
   - Đổ chuông cuộc gọi (Phase 6).
+
+## D27. Thông báo theo kênh và theo dõi bài (T-082, T-096)
+
+- Nguồn: Microsoft Support "Manage channel notifications in Microsoft Teams" (đọc 2026-11-30, trang không ghi ngày).
+  - Theo kênh: bật hoặc tắt thông báo "for all new messages or posts"; hiện ở "Activity and banner" hoặc chỉ "Activity";
+    "Include thread replies".
+  - Theo dõi bài: "You'll automatically follow a thread if you replied in the thread, if you're @mentioned in the thread,
+    or if someone else starts a thread from your original message"; theo dõi bằng tay qua "Follow thread".
+  - Microsoft không ghi giá trị mặc định. BlueChat mặc định: không nhận mọi bài mới, có cửa sổ thông báo, không nhận mọi
+    trả lời.
+- Ba cờ mới trên tuỳ chọn kênh của từng người:
+  - `NotifyNewPosts`: nhận mọi bài mới.
+  - `NotifyBanner`: có cửa sổ thông báo. Tắt thì chỉ ghi vào Hoạt động, không có Web Push.
+  - `IncludeThreadReplies`: nhận mọi trả lời trong kênh.
+- Bảng `team.post_follows`:
+  - Tự theo dõi khi viết bài, trả lời, hoặc được nhắc trong bài.
+  - Bỏ theo dõi thì ghi `Following = false`, và lần sau không tự theo dõi lại nữa, kể cả với tác giả.
+- Hai loại hoạt động mới: `NewPost` (bài mới) và `ThreadReply` (trả lời trong bài đang theo dõi, hoặc mọi trả lời của
+  kênh).
+  - Mỗi người vẫn chỉ nhận một mục, theo lý do cụ thể nhất: nhắc tên trước, rồi trả lời bài của mình, rồi trả lời trong bài
+    theo dõi.
+  - Chỉ người còn đọc được kênh mới nhận.
+  - Nhắc tên và trả lời bài của mình luôn có cửa sổ thông báo; thông báo riêng của kênh theo `NotifyBanner`.
+- Tắt thông báo theo chat đã có từ trước (tắt tiếng chat; Web Push bỏ qua chat bị tắt tiếng). Phía kênh, cài "chỉ Activity"
+  và tắt "mọi bài mới" thì thôi nhận thông báo của kênh.
