@@ -76,6 +76,7 @@ public sealed class ChatDraftsAndPriorityTests(StackFixture stack)
             await valkey.GetSubscriber().SubscribeAsync(ValkeyUserEventPublisher.ChannelFor(person.Id), (_, value) =>
             {
                 var userEvent = JsonSerializer.Deserialize<UserEvent>((byte[])value!, ValkeyUserEventPublisher.Json)!;
+                if (userEvent.UserId != person.Id) return; // shard channel: other users' events too (BUG-060)
                 if (userEvent.Type == "chat.urgent.reminder")
                 {
                     lock (list) list.Add(userEvent);

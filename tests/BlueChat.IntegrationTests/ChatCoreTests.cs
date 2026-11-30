@@ -215,6 +215,7 @@ public sealed class ChatCoreTests(StackFixture stack)
         await valkey.GetSubscriber().SubscribeAsync(ValkeyUserEventPublisher.ChannelFor(recipientId), (_, value) =>
         {
             var userEvent = JsonSerializer.Deserialize<UserEvent>((byte[])value!, ValkeyUserEventPublisher.Json)!;
+            if (userEvent.UserId != recipientId) return; // shard channel: other users' events too (BUG-060)
             if (userEvent.Type == "chat.message.created") received.TrySetResult(userEvent);
         });
         Guid messageId;

@@ -39,6 +39,30 @@ public sealed partial class CodeScanTests
         unread.Should().BeEmpty();
     }
 
+    /// <summary>BUG-060: <c>ChannelFor(user)</c> is the user's SHARD channel (64 shards), so a test subscribing to it also
+    /// receives other users' events; every such handler must check the event's UserId.</summary>
+    [Fact]
+    public void Tests_listening_on_a_shard_channel_filter_by_user()
+    {
+        var offenders = new List<string>();
+        foreach (var path in Directory.EnumerateFiles(Path.Combine(RepositoryRoot(), "tests"), "*.cs", SearchOption.AllDirectories)
+                     .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                                    && !path.EndsWith(nameof(CodeScanTests) + ".cs", StringComparison.Ordinal)))
+        {
+            var lines = File.ReadAllLines(path);
+            for (var i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Contains("SubscribeAsync(", StringComparison.Ordinal) && lines[i].Contains("ChannelFor(", StringComparison.Ordinal)
+                    && !lines.Skip(i).Take(8).Any(line => line.Contains(".UserId", StringComparison.Ordinal)))
+                {
+                    offenders.Add($"{Path.GetFileName(path)}:{i + 1}");
+                }
+            }
+        }
+
+        offenders.Should().BeEmpty();
+    }
+
     /// <summary>Spec §12 "acceptance by the parity table": every test a row of docs/doi-chieu-teams.md points to still exists
     /// (a class, a class and the start of a test name ending in "…", or a web test file), and a row marked Xong has one.</summary>
     [Fact]

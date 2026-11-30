@@ -247,6 +247,7 @@ public sealed class ReviewRegressionTests(StackFixture stack)
         {
             var userEvent = JsonSerializer.Deserialize<BlueChat.Infrastructure.Realtime.UserEvent>((byte[])value!,
                 BlueChat.Infrastructure.Realtime.ValkeyUserEventPublisher.Json)!;
+                if (userEvent.UserId != bob.Id) return; // shard channel: other users' events too (BUG-060)
             if (userEvent.Type == "chat.message.created")
             {
                 received.TrySetResult(userEvent.Payload);
@@ -272,6 +273,7 @@ public sealed class ReviewRegressionTests(StackFixture stack)
         {
             var bytes = (byte[])value!;
             var userEvent = JsonSerializer.Deserialize<BlueChat.Infrastructure.Realtime.UserEvent>(bytes, BlueChat.Infrastructure.Realtime.ValkeyUserEventPublisher.Json)!;
+            if (userEvent.UserId != bob.Id) return; // shard channel: other users' events too (BUG-060)
             if (userEvent.Type == "chat.message.created")
             {
                 size.TrySetResult(bytes.Length);

@@ -70,6 +70,7 @@ public sealed class PresenceTests(StackFixture stack)
         await valkey.GetSubscriber().SubscribeAsync(ValkeyUserEventPublisher.ChannelFor(ben.Id), (_, value) =>
         {
             var userEvent = JsonSerializer.Deserialize<UserEvent>((byte[])value!, ValkeyUserEventPublisher.Json)!;
+            if (userEvent.UserId != ben.Id) return; // shard channel: other users' events too (BUG-060)
             if (userEvent.Type == "presence.changed")
             {
                 told.TrySetResult(userEvent.Payload);

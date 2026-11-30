@@ -30,6 +30,7 @@ public sealed class ChatReadReceiptsTests(StackFixture stack)
         await valkey.GetSubscriber().SubscribeAsync(ValkeyUserEventPublisher.ChannelFor(alice.Id), (_, value) =>
         {
             var userEvent = JsonSerializer.Deserialize<UserEvent>((byte[])value!, ValkeyUserEventPublisher.Json)!;
+            if (userEvent.UserId != alice.Id) return; // shard channel: other users' events too (BUG-060)
             if (userEvent.Type == "chat.read") read.TrySetResult(userEvent);
         });
 
@@ -67,6 +68,7 @@ public sealed class ChatReadReceiptsTests(StackFixture stack)
         await valkey.GetSubscriber().SubscribeAsync(ValkeyUserEventPublisher.ChannelFor(alice.Id), (_, value) =>
         {
             var userEvent = JsonSerializer.Deserialize<UserEvent>((byte[])value!, ValkeyUserEventPublisher.Json)!;
+            if (userEvent.UserId != alice.Id) return; // shard channel: other users' events too (BUG-060)
             if (userEvent.Type == "chat.read") read.TrySetResult(userEvent);
         });
         await ReadAsync(bob.Client, chat, message.Sequence);
