@@ -7,6 +7,7 @@ import { ChannelRole, ChannelType, TeamRole, type ChannelShare, type ChannelPost
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { ChannelPosts } from "./ChannelPosts";
+import { takeLinkParams } from "../deepLink";
 import { ChannelView } from "./ChannelView";
 import { ChannelNotePanel } from "./ChannelNotePanel";
 import { FilesPanel } from "../chat/FilesPanel";
@@ -43,6 +44,12 @@ export default function TeamsPage() {
   const queryClient = useQueryClient();
   const currentUserId = useSession((state) => state.me?.userId) ?? null;
   const [selected, setSelected] = useState<ChannelSelection | null>(null);
+  // A link (from the activity feed): ?team=<id>&channel=<id>&post=<id>, or a team alone (its first channel).
+  const [link, setLink] = useState(() => {
+    const params = takeLinkParams();
+    return params?.get("team") ? { team: params.get("team")!, channel: params.get("channel"), post: params.get("post") } : null;
+  });
+  const [openPost, setOpenPost] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
   const teams = useQuery({ queryKey: teamsKey, queryFn: api.teams });
   const manageId = panel?.kind === "manage" ? panel.teamId : null;
@@ -87,6 +94,15 @@ export default function TeamsPage() {
     }
     return undefined;
   };
+  useEffect(() => {
+    if (!link || !teams.isSuccess) return;
+    setLink(null);
+    const channelId = link.channel ?? list.find((team) => team.id === link.team)?.channels[0]?.id;
+    if (channelId && locate(link.team, channelId)) {
+      setSelected({ teamId: link.team, channelId });
+      if (link.post) setOpenPost(link.post);
+    }
+  }, [link, teams.isSuccess]);
   const summaries: TeamSummary[] = useMemo(() => list.map((team) => ({
     id: team.id, name: team.name, archived: team.archived, imageKey: team.imageKey, sharedOnly: team.sharedOnly, ...channelRights(team),
     channels: team.channels.map((channel) => ({ id: channel.id, name: channel.name, description: channel.description, isGeneral: channel.isGeneral,
@@ -268,6 +284,12 @@ export default function TeamsPage() {
     const full = await api.channelPost(selected.teamId, selected.channelId, postId);
     setFullPosts((current) => ({ ...current, [postId]: full }));
   };
+  // A linked post opens with all its replies.
+  useEffect(() => {
+    if (!openPost || !selected) return;
+    setOpenPost(null);
+    void loadFull(openPost);
+  }, [openPost, selected]);
   const reloadPost = async (postId: string) => {
     if (fullPosts[postId]) await loadFull(postId);
     await queryClient.invalidateQueries({ queryKey: postsKey });

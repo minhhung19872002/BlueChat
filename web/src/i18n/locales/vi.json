@@ -179,6 +179,20 @@
       "call": "Cuộc gọi",
       "meeting": "Cuộc họp",
       "other": "Khác"
+    },
+    "open": "Mở tới nơi đó",
+    "badge": "{count} hoạt động mới",
+    "text": {
+      "mention": "{name} đã nhắc tới bạn",
+      "teamMention": "{name} đã nhắc cả nhóm",
+      "channelMention": "{name} đã nhắc cả kênh",
+      "tagMention": "{name} đã nhắc một nhãn của bạn",
+      "everyoneMention": "{name} đã nhắc mọi người",
+      "reply": "{name} đã trả lời bài của bạn",
+      "reaction": "{name} đã thả {emoji} vào tin của bạn",
+      "addedToTeam": "{name} đã thêm bạn vào {place}",
+      "madeTeamOwner": "{name} đã đặt bạn làm chủ nhóm {place}",
+      "other": "Có hoạt động mới"
     }
   },
   "preview": {

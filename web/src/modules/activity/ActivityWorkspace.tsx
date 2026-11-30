@@ -13,13 +13,15 @@ interface ActivityWorkspaceProps {
   onSelect?: (id: string) => void;
   onMarkRead?: (id: string) => void;
   onMarkAllRead?: () => void;
+  /** Opens what the entry is about (the message in its chat or channel, or the team). */
+  onOpen?: (id: string) => void;
   unavailable?: boolean;
 }
 
 const kinds: ActivityKind[] = ["mention", "reply", "reaction", "call", "meeting", "other"];
 
 /** Activity data and read state are supplied by the caller, not stored by the view. */
-export function ActivityWorkspace({ items, selectedId, onSelect, onMarkRead, onMarkAllRead, unavailable = false }: ActivityWorkspaceProps) {
+export function ActivityWorkspace({ items, selectedId, onSelect, onMarkRead, onMarkAllRead, onOpen, unavailable = false }: ActivityWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const timeZone = useSession((state) => state.settings.timeZone);
   const hourCycle = useSession((state) => state.settings.hourCycle);
@@ -47,7 +49,7 @@ export function ActivityWorkspace({ items, selectedId, onSelect, onMarkRead, onM
       <section className="bc-activity-detail" aria-label={selected?.title ?? t("shell.content")}>
         {selected ? <>
           <header className="bc-activity-detail-header"><button className="bc-activity-back" type="button" aria-label={t("activity.back")} onClick={() => setMobileDetail(false)}><ArrowLeftOutlined aria-hidden="true" /></button><div><h2>{t(`activity.kind.${selected.kind}`)}</h2><p>{dateLabel(selected.occurredAt)}</p></div></header>
-          <article className="bc-activity-card"><h3>{selected.title}</h3><p>{selected.description}</p>{!selected.read && onMarkRead && <button type="button" onClick={() => onMarkRead(selected.id)}>{t("activity.markRead")}</button>}</article>
+          <article className="bc-activity-card"><h3>{selected.title}</h3><p>{selected.description}</p>{onOpen && <button type="button" onClick={() => onOpen(selected.id)}>{t("activity.open")}</button>}{!selected.read && onMarkRead && <button type="button" onClick={() => onMarkRead(selected.id)}>{t("activity.markRead")}</button>}</article>
         </> : <div className="bc-activity-empty"><span className="bc-activity-empty-icon"><BellOutlined aria-hidden="true" /></span><h2>{unavailable ? t("activity.unavailableTitle") : t("activity.selectTitle")}</h2><p>{unavailable ? t("activity.unavailable") : t("activity.selectBody")}</p></div>}
       </section>
     </div>

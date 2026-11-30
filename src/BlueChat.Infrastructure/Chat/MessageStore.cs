@@ -123,7 +123,8 @@ public sealed class MessageStore(
     ICurrentUser currentUser,
     IUserEventPublisher events,
     IPolicyResolver policies,
-    TimeProvider clock) : IMessageStore
+    TimeProvider clock,
+    Activity.ActivityFeed activity) : IMessageStore
 {
     public async Task<StoredMessage> StoreAsync(StoreMessageRequest request, CancellationToken ct = default)
     {
@@ -190,6 +191,9 @@ public sealed class MessageStore(
                     await ScheduleUrgentRemindersAsync(message, sentAt, ct);
                 }
 
+                await activity.MentionsAsync(message, body.Mentions, null, ct);
+                await activity.ReplyAsync(message, ct);
+
                 await SaveMessagesAsync(ct);
                 // A hidden chat comes back for everyone "until someone posts a new message to it" (Microsoft support,
                 // hide-unhide-mute-add-a-chat-to-favorites-or-mark-a-chat-as-unread-in-microsoft-teams, read 2026-11-29).
@@ -202,6 +206,7 @@ public sealed class MessageStore(
             {
                 await transaction.RollbackAsync(ct);
                 db.ChangeTracker.Clear();
+                activity.Discard();
                 replay = await FindReplayAsync(request.ClientMessageId, ct);
                 if (replay is not null)
                 {
@@ -216,6 +221,7 @@ public sealed class MessageStore(
 
         var stored = (await MessageViews.LoadAsync(db, [message], ct, Own(member)))[0];
         await PublishAsync(stored, "chat.message.created", ct);
+        await activity.PublishAsync(ct);
         return stored;
     }
 
@@ -418,6 +424,8 @@ public sealed class MessageStore(
             }
 
             message.Importance = newImportance;
+            // Only people the edit newly mentions hear of it.
+            await activity.MentionsAsync(message, body.Mentions, MessageViews.ReadMentions(message.Mentions), ct);
 
             var versions = await db.MessageVersions.CountAsync(version => version.MessageId == message.Id, ct);
             db.MessageVersions.Add(new MessageVersion
@@ -479,6 +487,7 @@ public sealed class MessageStore(
             }
 
             db.Reactions.Add(new Reaction { MessageId = message.Id, ConversationId = conversationId, UserId = currentUser.UserId, Emoji = emoji });
+            await activity.ReactionAsync(message, emoji, ct);
             return true;
         }
 
@@ -517,6 +526,7 @@ public sealed class MessageStore(
             else
             {
                 await transaction.RollbackAsync(ct);
+                activity.Discard();
             }
         }
 
@@ -524,6 +534,7 @@ public sealed class MessageStore(
         if (changed)
         {
             await PublishAsync(stored, "chat.message.updated", ct);
+            await activity.PublishAsync(ct);
         }
 
         return stored;

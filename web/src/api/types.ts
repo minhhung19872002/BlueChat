@@ -433,3 +433,28 @@ export interface ChannelMentions {
   people: { userId: string; displayName: string | null }[];
   groups: { key: string; kind: string; label: string }[];
 }
+
+/** Activity kinds as the API numbers them. */
+export const ActivityKind = { Mention: 0, TeamMention: 1, ChannelMention: 2, TagMention: 3, EveryoneMention: 4, Reply: 5, Reaction: 6, AddedToTeam: 7, MadeTeamOwner: 8 } as const;
+
+/** One entry of the activity feed (spec 8.4). */
+export interface ActivityEntry {
+  id: string;
+  kind: number;
+  actorId: string | null;
+  actorName: string | null;
+  conversationId: string | null;
+  messageId: string | null;
+  teamId: string | null;
+  channelId: string | null;
+  /** A channel post to open in context. */
+  postId: string | null;
+  preview: string | null;
+  /** The chat, or "team · channel". */
+  place: string | null;
+  detail: string | null;
+  createdAt: string;
+  read: boolean;
+  /** The message's place in its chat, to jump to it. */
+  sequence: number | null;
+}

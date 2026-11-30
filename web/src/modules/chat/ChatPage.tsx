@@ -9,6 +9,7 @@ import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { ChatWorkspace, type ChatTab, type ChatMessageView, type ConversationSummary, type ListAction, type SectionAction } from "./ChatWorkspace";
 import { useMessageThread } from "./useMessageThread";
+import { takeLinkParams } from "../deepLink";
 import { uploadFile } from "../../api/tus";
 import { MembersPanel, NewChatPanel } from "./ChatPeople";
 import { FilesPanel } from "./FilesPanel";
@@ -26,7 +27,14 @@ export default function ChatPage() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const currentUserId = useSession((state) => state.me?.userId);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // A link (from the activity feed) opens a chat at a message: ?c=<chat>&s=<sequence>&m=<message>.
+  const [link] = useState(() => {
+    const params = takeLinkParams();
+    const chat = params?.get("c");
+    return chat ? { chat, sequence: params?.get("s") ? Number(params.get("s")) : null, message: params?.get("m") ?? null } : null;
+  });
+  const [selectedId, setSelectedId] = useState<string | null>(link?.chat ?? null);
+  const pendingJump = useRef(link?.sequence != null ? { sequence: link.sequence, message: link.message } : null);
   const [typing, setTyping] = useState<{ conversationId: string; userId: string } | null>(null);
   const [anchor, setAnchor] = useState<number | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
@@ -135,6 +143,12 @@ export default function ChatPage() {
     if (!loaded) setAnchor(sequence);
     setFocusId(loaded?.id ?? id);
   }, [thread.messages]);
+  useEffect(() => {
+    if (!pendingJump.current || selectedId !== link?.chat || thread.messages.length === 0) return;
+    const { sequence, message } = pendingJump.current;
+    pendingJump.current = null;
+    jumpTo(sequence, message);
+  }, [jumpTo, link?.chat, selectedId, thread.messages.length]);
   // After jumping, focus the message once its page is in.
   useEffect(() => {
     if (anchor === null || focusId !== null) return;

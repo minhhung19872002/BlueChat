@@ -378,3 +378,10 @@ html[data-density="compact"] .bc-page {
     padding: 1rem;
   }
 }
+
+/* New activity on the rail (spec 8.4). */
+.bc-rail-link { position: relative; }
+.bc-rail-badge {
+  position: absolute; inset-block-start: 4px; inset-inline-end: 6px; min-inline-size: 1.125rem; padding-inline: 4px; border-radius: 999px;
+  background: var(--bc-danger); color: var(--bc-onPrimary); font-size: 0.6875rem; font-weight: 700; line-height: 1.125rem; text-align: center;
+}

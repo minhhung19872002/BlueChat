@@ -62,6 +62,7 @@ public sealed class CreateTeamFromTeamHandler(BlueChatDbContext db, ICurrentUser
             foreach (var person in people)
             {
                 db.TeamMembers.Add(new TeamMember { TeamId = team.Id, UserId = person.UserId, Role = person.Role });
+                access.Activity.Team(person.UserId, team.Id, ActivityKind.AddedToTeam);
             }
         }
 

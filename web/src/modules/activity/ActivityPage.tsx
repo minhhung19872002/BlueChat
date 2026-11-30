@@ -1,6 +1,69 @@
-import { ActivityWorkspace } from "./ActivityWorkspace";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
+import { api } from "../../api/client";
+import { ActivityKind, type ActivityEntry, type UserEvent } from "../../api/types";
+import { ACTIVITY_SEEN_EVENT } from "../../layout/ActivityBadge";
+import { onEvent } from "../../realtime/gateway";
+import { ActivityWorkspace, type ActivityItem, type ActivityKind as ViewKind } from "./ActivityWorkspace";
 
-/** Activity: Phase 1 shows the module's empty state; its features arrive in their phases (spec §14). */
+const activityKey = ["activity"] as const;
+
+function viewKind(kind: number): ViewKind {
+  if (kind <= ActivityKind.EveryoneMention) return "mention";
+  if (kind === ActivityKind.Reply) return "reply";
+  if (kind === ActivityKind.Reaction) return "reaction";
+  return "other";
+}
+
+const TEXT_KEYS: Record<number, string> = {
+  [ActivityKind.Mention]: "mention", [ActivityKind.TeamMention]: "teamMention", [ActivityKind.ChannelMention]: "channelMention",
+  [ActivityKind.TagMention]: "tagMention", [ActivityKind.EveryoneMention]: "everyoneMention", [ActivityKind.Reply]: "reply",
+  [ActivityKind.Reaction]: "reaction", [ActivityKind.AddedToTeam]: "addedToTeam", [ActivityKind.MadeTeamOwner]: "madeTeamOwner",
+};
+
+/** Where an entry leads: a chat at the message, a channel post, or a team. */
+export function activityTarget(entry: ActivityEntry): string | null {
+  if (entry.channelId && entry.teamId) {
+    const post = entry.postId ? `&post=${entry.postId}` : "";
+    return `/teams?team=${entry.teamId}&channel=${entry.channelId}${post}`;
+  }
+  if (entry.conversationId) return `/chat?c=${entry.conversationId}${entry.sequence != null ? `&s=${entry.sequence}` : ""}${entry.messageId ? `&m=${entry.messageId}` : ""}`;
+  if (entry.teamId) return `/teams?team=${entry.teamId}`;
+  return null;
+}
+
+/** The activity feed (spec 8.4): opening it clears the badge; entries open where they happened. */
 export default function ActivityPage() {
-  return <ActivityWorkspace items={[]} selectedId={null} unavailable />;
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const feed = useQuery({ queryKey: activityKey, queryFn: api.activity });
+  useEffect(() => {
+    void api.activitySeen().then(() => window.dispatchEvent(new Event(ACTIVITY_SEEN_EVENT))).catch(() => undefined);
+  }, []);
+  useEffect(() => onEvent((event: UserEvent) => {
+    if (event.type !== "activity.new") return;
+    void queryClient.invalidateQueries({ queryKey: activityKey });
+    // The feed is open: what arrives now is seen.
+    void api.activitySeen().then(() => window.dispatchEvent(new Event(ACTIVITY_SEEN_EVENT))).catch(() => undefined);
+  }), [queryClient]);
+  const entries = useMemo(() => feed.data ?? [], [feed.data]);
+  const items: ActivityItem[] = useMemo(() => entries.map((entry) => ({
+    id: entry.id,
+    kind: viewKind(entry.kind),
+    title: t(`activity.text.${TEXT_KEYS[entry.kind] ?? "other"}`, { name: entry.actorName ?? t("posts.someone"), place: entry.place ?? "", emoji: entry.detail ?? "" }),
+    description: [entry.place, entry.preview].filter(Boolean).join(" — "),
+    occurredAt: entry.createdAt,
+    read: entry.read,
+  })), [entries, t]);
+  const reload = () => queryClient.invalidateQueries({ queryKey: activityKey });
+  const markRead = async (id: string) => { await api.activityRead(id, true); await reload(); };
+  return <ActivityWorkspace items={items} selectedId={selectedId} unavailable={feed.isError}
+    onSelect={(id) => { setSelectedId(id); if (!entries.find((entry) => entry.id === id)?.read) void markRead(id); }}
+    onMarkRead={(id) => void markRead(id)}
+    onMarkAllRead={() => void api.activityReadAll().then(reload)}
+    onOpen={(id) => { const entry = entries.find((item) => item.id === id); const target = entry && activityTarget(entry); if (target) navigate(target); }} />;
 }

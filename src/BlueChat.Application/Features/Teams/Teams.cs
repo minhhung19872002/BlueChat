@@ -1,5 +1,6 @@
 using System.Text.Json;
 using BlueChat.Domain;
+using BlueChat.Infrastructure.Activity;
 using BlueChat.Infrastructure.Chat;
 using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Identity;
@@ -296,7 +297,7 @@ public sealed class JoinPublicTeamValidator : AbstractValidator<JoinPublicTeam>
 }
 
 /// <summary>Membership checks, the per-team lock and the realtime notice shared by the team and channel handlers.</summary>
-public sealed class TeamAccess(BlueChatDbContext db, ICurrentUser currentUser, IUserEventPublisher events, TimeProvider clock)
+public sealed class TeamAccess(BlueChatDbContext db, ICurrentUser currentUser, IUserEventPublisher events, TimeProvider clock, ActivityFeed activity)
 {
     /// <summary>Changes to one team's members and channels run one at a time, so owner counts, limits and names hold.</summary>
     public Task LockAsync(Guid teamId, CancellationToken ct) => UserLock.AcquireAsync(db, currentUser.TenantId, teamId, "team", ct);
@@ -322,8 +323,12 @@ public sealed class TeamAccess(BlueChatDbContext db, ICurrentUser currentUser, I
     }
 
     /// <summary>Tells every current member (and anyone just removed) that the team changed; clients reload it.</summary>
+    /// <summary>The activity feed of this unit of work; <see cref="PublishAsync"/> sends what it gathered.</summary>
+    public ActivityFeed Activity => activity;
+
     public async Task PublishAsync(Guid teamId, IEnumerable<Guid>? alsoNotify, CancellationToken ct)
     {
+        await activity.PublishAsync(ct);
         var recipients = await db.TeamMembers.Where(member => member.TeamId == teamId).Select(member => member.UserId).ToListAsync(ct);
         // People who see the team only through its shared channels (T-072): their own people and the teams they are or were
         // shared with, removed rows included, so a list that loses the channel is told too. The event carries only the id.
@@ -470,6 +475,7 @@ public sealed class CreateTeamHandler(BlueChatDbContext db, ICurrentUser current
         foreach (var userId in others)
         {
             db.TeamMembers.Add(new TeamMember { TeamId = team.Id, UserId = userId, Role = TeamMemberRole.Member });
+            access.Activity.Team(userId, team.Id, ActivityKind.AddedToTeam);
         }
 
         db.Channels.Add(new Channel { TeamId = team.Id, Name = request.FirstChannelName.Trim(), IsGeneral = true, Description = team.Description });
@@ -564,6 +570,7 @@ public sealed class AddTeamMembersHandler(BlueChatDbContext db, TeamAccess acces
         foreach (var userId in request.UserIds)
         {
             db.TeamMembers.Add(new TeamMember { TeamId = request.TeamId, UserId = userId, Role = request.Role });
+            access.Activity.Team(userId, request.TeamId, ActivityKind.AddedToTeam);
         }
 
         await db.SaveChangesAsync(ct);
@@ -596,6 +603,11 @@ public sealed class ChangeTeamMemberRoleHandler(BlueChatDbContext db, TeamAccess
         if (target.Role != TeamMemberRole.Owner && request.Role == TeamMemberRole.Owner && owners >= TeamLimits.MaxOwners)
         {
             throw AppException.BadRequest("team_owners_full");
+        }
+
+        if (target.Role != TeamMemberRole.Owner && request.Role == TeamMemberRole.Owner)
+        {
+            access.Activity.Team(target.UserId, request.TeamId, ActivityKind.MadeTeamOwner);
         }
 
         target.Role = request.Role;
@@ -859,6 +871,7 @@ public sealed class AnswerTeamJoinRequestHandler(BlueChatDbContext db, TeamAcces
                 }
 
                 db.TeamMembers.Add(new TeamMember { TeamId = team.Id, UserId = request.UserId, Role = TeamMemberRole.Member });
+                access.Activity.Team(request.UserId, team.Id, ActivityKind.AddedToTeam);
             }
         }
 

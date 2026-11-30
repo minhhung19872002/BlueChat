@@ -6,6 +6,7 @@ import { NavLink, useNavigate } from "react-router-dom";
 import { signOut } from "../auth/auth";
 import { disconnectGateway } from "../realtime/gateway";
 import { useSession } from "../store/session";
+import { ActivityBadge } from "./ActivityBadge";
 import { Logo } from "./Logo";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { appForShortcut, railApps } from "./apps";
@@ -90,6 +91,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
                     {a.icon}
                   </span>
                   <span className="bc-rail-label">{t(`nav.${a.key}`)}</span>
+                  {a.key === "activity" && <ActivityBadge />}
                 </NavLink>
               </Tooltip>
             </li>

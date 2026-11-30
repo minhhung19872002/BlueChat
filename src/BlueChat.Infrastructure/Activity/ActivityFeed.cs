@@ -1,0 +1,148 @@
+using System.Text.Json;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Chat;
+using BlueChat.Infrastructure.Identity;
+using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Realtime;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueChat.Infrastructure.Activity;
+
+/// <summary>Writes the activity feed (spec 8.4, docs/00 D24). Items are added to the caller's unit of work, so they commit
+/// with what caused them; <see cref="PublishAsync"/> then tells each recipient, after the commit. Microsoft Support "Explore
+/// the Activity feed in Microsoft Teams" (read 2026-11-30): "@mentions of you", "@team mentions", "@channel mentions",
+/// "replies to your posts", "You were added to a team", "You were made a team owner"; items "remain in your feed for 30 days".</summary>
+public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser, IUserEventPublisher events, TimeProvider clock)
+{
+    public static readonly TimeSpan Retention = TimeSpan.FromDays(30);
+
+    /// <summary>The most specific reason wins when one person is reached several ways by one message.</summary>
+    private static readonly ActivityKind[] MentionPriority =
+        [ActivityKind.Mention, ActivityKind.TagMention, ActivityKind.ChannelMention, ActivityKind.TeamMention, ActivityKind.EveryoneMention];
+
+    private readonly List<ActivityItem> pending = [];
+
+    /// <summary>Mentions in a new or edited message. <paramref name="before"/>: the mentions the message had already (an edit
+    /// notifies only who it newly mentions).</summary>
+    public async Task MentionsAsync(ChatMessage message, IReadOnlyList<MessageMention> mentions, IReadOnlyList<MessageMention>? before,
+        CancellationToken ct)
+    {
+        var added = mentions.Where(mention => before is null || !before.Contains(mention)).ToList();
+        if (added.Count == 0)
+        {
+            return;
+        }
+
+        var conversation = await db.Conversations.AsNoTracking().SingleAsync(item => item.Id == message.ConversationId, ct);
+        var reasons = new Dictionary<Guid, ActivityKind>();
+        void Reach(IEnumerable<Guid> users, ActivityKind kind)
+        {
+            foreach (var user in users)
+            {
+                if (!reasons.TryGetValue(user, out var current) || Array.IndexOf(MentionPriority, kind) < Array.IndexOf(MentionPriority, current))
+                {
+                    reasons[user] = kind;
+                }
+            }
+        }
+
+        var channel = conversation.ChannelId is { } channelId ? await db.Channels.AsNoTracking().FirstOrDefaultAsync(item => item.Id == channelId, ct) : null;
+        var readers = channel is null
+            ? db.ConversationMembers.Where(member => member.ConversationId == conversation.Id && member.LeftAt == null).Select(member => member.UserId)
+            : ChannelReaders.UserIds(db, channel);
+        foreach (var mention in added)
+        {
+            switch (mention.Kind)
+            {
+                case MessageMention.User when mention.UserId is { } user:
+                    Reach(await readers.Where(id => id == user).ToListAsync(ct), ActivityKind.Mention);
+                    break;
+                case MessageMention.Everyone:
+                    Reach(await readers.ToListAsync(ct), ActivityKind.EveryoneMention);
+                    break;
+                case MessageMention.Team when conversation.TeamId is { } team:
+                    Reach(await db.TeamMembers.Where(member => member.TeamId == team).Select(member => member.UserId).ToListAsync(ct), ActivityKind.TeamMention);
+                    break;
+                case MessageMention.Channel:
+                    Reach(await readers.ToListAsync(ct), ActivityKind.ChannelMention);
+                    break;
+                case MessageMention.Tag when mention.TargetId is { } tag:
+                    Reach(await db.TeamTagMembers.Where(member => member.TagId == tag && readers.Contains(member.UserId)).Select(member => member.UserId)
+                        .ToListAsync(ct), ActivityKind.TagMention);
+                    break;
+            }
+        }
+
+        foreach (var (user, kind) in reasons.Where(reason => reason.Key != currentUser.UserId))
+        {
+            Add(new ActivityItem { UserId = user, Kind = kind, ActorId = currentUser.UserId, ConversationId = conversation.Id, MessageId = message.Id,
+                TeamId = conversation.TeamId, ChannelId = conversation.ChannelId });
+        }
+    }
+
+    /// <summary>A reply in a channel post: its author hears of it ("replies to your posts"), unless they wrote it.</summary>
+    public async Task ReplyAsync(ChatMessage reply, CancellationToken ct)
+    {
+        var conversation = await db.Conversations.AsNoTracking().SingleAsync(item => item.Id == reply.ConversationId, ct);
+        if (conversation.Type != ConversationType.ChannelThread || reply.Sequence <= 1)
+        {
+            return;
+        }
+
+        var author = await db.Messages.AsNoTracking().Where(message => message.ConversationId == conversation.Id && message.Sequence == 1)
+            .Select(message => (Guid?)message.SenderId).FirstOrDefaultAsync(ct);
+        if (author is { } user && user != currentUser.UserId && !pending.Any(item => item.UserId == user && item.MessageId == reply.Id))
+        {
+            Add(new ActivityItem { UserId = user, Kind = ActivityKind.Reply, ActorId = currentUser.UserId, ConversationId = conversation.Id,
+                MessageId = reply.Id, TeamId = conversation.TeamId, ChannelId = conversation.ChannelId });
+        }
+    }
+
+    /// <summary>A reaction to someone's message; once per person, message and emoji.</summary>
+    public async Task ReactionAsync(ChatMessage message, string emoji, CancellationToken ct)
+    {
+        if (message.SenderId == currentUser.UserId || await db.ActivityItems.AnyAsync(item => item.UserId == message.SenderId
+                && item.Kind == ActivityKind.Reaction && item.MessageId == message.Id && item.ActorId == currentUser.UserId && item.Detail == emoji, ct))
+        {
+            return;
+        }
+
+        var conversation = await db.Conversations.AsNoTracking().SingleAsync(item => item.Id == message.ConversationId, ct);
+        Add(new ActivityItem { UserId = message.SenderId, Kind = ActivityKind.Reaction, ActorId = currentUser.UserId, ConversationId = conversation.Id,
+            MessageId = message.Id, TeamId = conversation.TeamId, ChannelId = conversation.ChannelId, Detail = emoji });
+    }
+
+    /// <summary>Someone was added to a team, or made one of its owners.</summary>
+    public void Team(Guid userId, Guid teamId, ActivityKind kind)
+    {
+        if (userId != currentUser.UserId)
+        {
+            Add(new ActivityItem { UserId = userId, Kind = kind, ActorId = currentUser.UserId, TeamId = teamId });
+        }
+    }
+
+    private void Add(ActivityItem item)
+    {
+        item.TenantId = currentUser.TenantId;
+        db.ActivityItems.Add(item);
+        pending.Add(item);
+    }
+
+    /// <summary>Forgets what was added when the unit of work is thrown away (a retried or failed save).</summary>
+    public void Discard() => pending.Clear();
+
+    /// <summary>After the commit: each recipient's open sessions learn that their feed has something new.</summary>
+    public async Task PublishAsync(CancellationToken ct)
+    {
+        if (pending.Count == 0)
+        {
+            return;
+        }
+
+        var now = clock.GetUtcNow();
+        var batch = pending.Select(item => new UserEvent(Guid.CreateVersion7(), item.TenantId, item.UserId, "activity.new",
+            JsonSerializer.SerializeToElement(new { id = item.Id, kind = item.Kind }), now)).ToList();
+        pending.Clear();
+        await events.PublishManyAsync(batch, ct);
+    }
+}

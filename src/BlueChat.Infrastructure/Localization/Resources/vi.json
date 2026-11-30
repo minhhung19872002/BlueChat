@@ -163,5 +163,6 @@
   "error.custom_emoji_name_taken": "Tổ chức đã có emoji trùng tên này.",
   "error.custom_emoji_image_invalid": "Hãy chọn ảnh PNG, GIF, JPEG hoặc WebP, tối đa 256 KB.",
   "error.custom_emojis_full": "Tổ chức đã có 5 000 emoji riêng, mức tối đa.",
-  "error.custom_emoji_not_found": "Emoji này không còn nữa."
+  "error.custom_emoji_not_found": "Emoji này không còn nữa.",
+  "error.activity_not_found": "Hoạt động này không còn trong dòng hoạt động của bạn."
 }

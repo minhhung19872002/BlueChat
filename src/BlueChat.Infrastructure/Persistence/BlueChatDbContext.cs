@@ -77,6 +77,10 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<CustomEmoji> CustomEmojis => Set<CustomEmoji>();
 
+    public DbSet<ActivityItem> ActivityItems => Set<ActivityItem>();
+
+    public DbSet<ActivitySeen> ActivitySeen => Set<ActivitySeen>();
+
     public DbSet<TeamTagMember> TeamTagMembers => Set<TeamTagMember>();
 
     /// <summary>chat.bc_fold: lower case without accents ("Đặng" → "dang"), immutable so it can back a trigram index.</summary>
@@ -248,6 +252,22 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             // One active membership per person and team is a database rule (lesson 1).
             e.HasIndex(x => new { x.TeamId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.UserId });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<ActivityItem>(e =>
+        {
+            e.ToTable("items", "activity");
+            e.Property(x => x.Detail).HasMaxLength(64);
+            e.HasIndex(x => new { x.TenantId, x.UserId, x.CreatedAt });
+            e.HasIndex(x => x.CreatedAt);
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<ActivitySeen>(e =>
+        {
+            e.ToTable("seen", "activity");
+            e.HasIndex(x => new { x.TenantId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

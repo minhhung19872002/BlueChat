@@ -1,0 +1,37 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import ActivityPage, { activityTarget } from "./ActivityPage";
+
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string, values?: Record<string, string>) => values?.name ? `${key}:${values.name}` : key, i18n: { language: "en" } }) }));
+vi.mock("../../store/session", () => ({ useSession: (pick: (state: { settings: { timeZone: null; hourCycle: null } }) => unknown) => pick({ settings: { timeZone: null, hourCycle: null } }) }));
+vi.mock("../../realtime/gateway", () => ({ onEvent: () => () => undefined }));
+const { api } = vi.hoisted(() => ({ api: {
+  activity: vi.fn(), activitySeen: vi.fn().mockResolvedValue({}), activityRead: vi.fn().mockResolvedValue({}), activityReadAll: vi.fn().mockResolvedValue({}),
+} }));
+vi.mock("../../api/client", () => ({ api }));
+afterEach(cleanup);
+
+const entry = { id: "a1", kind: 0, actorId: "u1", actorName: "Ann", conversationId: "c1", messageId: "m1", teamId: null, channelId: null, postId: null,
+  preview: "xem giúp", place: "On call", detail: null, createdAt: "2026-11-30T08:00:00Z", read: false, sequence: 7 };
+
+function Where() { return <p>at {useLocation().pathname + useLocation().search}</p>; }
+
+describe("activity page", () => {
+  it("marks the feed seen, reads an entry when chosen and opens it in context", async () => {
+    api.activity.mockResolvedValue([entry]);
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/activity"]}><Routes>
+      <Route path="/activity" element={<ActivityPage />} /><Route path="/chat" element={<Where />} /></Routes></MemoryRouter></QueryClientProvider>);
+    await waitFor(() => expect(api.activitySeen).toHaveBeenCalled());
+    fireEvent.click(await screen.findByRole("button", { name: /activity.text.mention:Ann/ }));
+    await waitFor(() => expect(api.activityRead).toHaveBeenCalledWith("a1", true));
+    fireEvent.click(screen.getByRole("button", { name: "activity.open" }));
+    expect(await screen.findByText("at /chat?c=c1&s=7&m=m1")).toBeTruthy();
+  });
+
+  it("leads channel entries to the post and team entries to the team", () => {
+    expect(activityTarget({ ...entry, conversationId: "p1", teamId: "t1", channelId: "ch1", postId: "p1" })).toBe("/teams?team=t1&channel=ch1&post=p1");
+    expect(activityTarget({ ...entry, kind: 7, conversationId: null, messageId: null, sequence: null, teamId: "t1" })).toBe("/teams?team=t1");
+  });
+});

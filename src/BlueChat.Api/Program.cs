@@ -22,6 +22,7 @@ builder.Services.AddBlueChatApplication();
 builder.Services.AddHostedService<BlueChat.Infrastructure.Chat.UrgentReminderWorker>();
 builder.Services.AddHostedService<BlueChat.Infrastructure.Chat.ScheduledSendWorker>();
 builder.Services.AddHostedService<BlueChat.Infrastructure.Files.FileCleanupWorker>();
+builder.Services.AddHostedService<BlueChat.Infrastructure.Activity.ActivityCleanupWorker>();
 builder.Services.AddBlueIdAuthentication(settings);
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();

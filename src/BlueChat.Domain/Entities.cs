@@ -576,3 +576,48 @@ public sealed class CustomEmoji : Entity
 
     public required string ContentType { get; set; }
 }
+
+public enum ActivityKind
+{
+    Mention,
+    TeamMention,
+    ChannelMention,
+    TagMention,
+    EveryoneMention,
+    Reply,
+    Reaction,
+    AddedToTeam,
+    MadeTeamOwner,
+}
+
+/// <summary>activity.items: one entry of a person's activity feed (spec 8.4). What it points at (conversation, message,
+/// team, channel) is shown only while the person may still read it; entries go after 30 days.</summary>
+public sealed class ActivityItem : Entity
+{
+    public Guid UserId { get; set; }
+
+    public ActivityKind Kind { get; set; }
+
+    public Guid? ActorId { get; set; }
+
+    public Guid? ConversationId { get; set; }
+
+    public Guid? MessageId { get; set; }
+
+    public Guid? TeamId { get; set; }
+
+    public Guid? ChannelId { get; set; }
+
+    /// <summary>The emoji of a reaction.</summary>
+    public string? Detail { get; set; }
+
+    public DateTimeOffset? ReadAt { get; set; }
+}
+
+/// <summary>activity.seen: when a person last opened their feed; newer items make the badge count.</summary>
+public sealed class ActivitySeen : Entity
+{
+    public Guid UserId { get; set; }
+
+    public DateTimeOffset SeenAt { get; set; }
+}

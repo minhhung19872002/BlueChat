@@ -66,6 +66,8 @@ public static class InfrastructureServices
         services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(ValkeyOptions(settings.Valkey)));
         services.AddSingleton<IUserEventPublisher, ValkeyUserEventPublisher>();
         services.AddScoped<IMessageStore, MessageStore>();
+        services.AddScoped<Activity.ActivityFeed>();
+        services.AddScoped<Activity.ActivityCleanup>();
         services.AddScoped<UrgentReminders>();
         services.AddScoped<ScheduledSender>();
         services.AddSingleton(new LinkPreviewOptions());

@@ -678,3 +678,38 @@ Nguồn: learn.microsoft.com/en-us/microsoftteams/shared-channels (cập nhật 
   một emoji riêng còn tồn tại).
 - Chưa có: chèn emoji riêng vào nội dung tin (cần sanitizer nhận ảnh nội tuyến), sticker hoặc meme, và giao diện quản trị
   công tắc (Phase 11).
+
+## D24. Dòng hoạt động (Phase 4, lát 1: T-090, T-091, T-092)
+
+Chủ sản phẩm cho bắt đầu Phase 4 trước BlueID (2026-11-30); như Phase 2–3, phép thử dùng bộ phát thẻ thử nghiệm.
+
+- Nguồn: Microsoft Support "Explore the Activity feed in Microsoft Teams" và "Catch up with and manage badge count activity"
+  (đọc 2026-11-30, trang không ghi ngày). Loại hoạt động: "@mentions of you", "@team mentions", "@channel mentions", "replies
+  to your posts", cảm xúc, "You were added to a team", "You were made a team owner". Bộ lọc: Unread, @Mentions, Tag mentions,
+  Replies, Reactions. Có "Mark all as read". Mục được giữ "for 30 days". Số trên biểu tượng là "the number of new activity
+  items since your last visit" và "clears when you navigate to the activity app".
+- Bảng `activity.items` (mỗi người nhận một dòng). Dòng được ghi **trong cùng giao dịch** với thứ gây ra nó (tin nhắn, sửa
+  tin, cảm xúc, thêm vào nhóm, đổi vai trò); sự kiện `activity.new` chỉ gửi sau khi commit (`ActivityFeed`).
+- Người nhận:
+  - Nhắc người: chỉ khi người đó đọc được nơi đó.
+  - @everyone: thành viên chat.
+  - @nhóm: thành viên nhóm.
+  - @kênh: người đọc kênh.
+  - Nhãn: người trong nhãn có đọc được kênh.
+  - Một người bị nhắc nhiều cách thì chỉ nhận một mục, theo lý do cụ thể nhất: người > nhãn > kênh > nhóm > mọi người.
+  - Sửa tin chỉ báo cho người mới được nhắc.
+  - Trả lời bài kênh báo cho tác giả bài.
+  - Cảm xúc chỉ báo một lần cho mỗi (người thả, tin, emoji).
+  - Không bao giờ báo cho chính mình.
+- Mục chỉ hiện khi người nhận **còn đọc được** nơi nó trỏ tới (lọc ngay trong truy vấn): tin chưa bị xoá; với kênh thì qua
+  `ChannelReaders`; với chat thì còn là thành viên, tính từ chỗ lịch sử của họ bắt đầu; với nhóm thì còn trong nhóm. Rời đi
+  thì mục mất, quay lại thì hiện lại. Sau 30 ngày mục bị xoá hẳn (`ActivityCleanupWorker`).
+- Số đếm là số mục chưa đọc mới hơn lần mở dòng hoạt động gần nhất (`activity.seen`). Đọc từng mục, đánh dấu chưa đọc và
+  đọc hết là thao tác riêng.
+- Web: mở trang thì xoá số đếm; chọn một mục thì đánh dấu đã đọc; nút "Mở tới nơi đó" đưa tới chat (nhảy tới đúng tin) hoặc
+  bài kênh (mở hết trả lời) hoặc nhóm.
+- Chưa có:
+  - Cuộc gọi nhỡ (Phase 6), mời họp (Phase 7), ứng dụng (Phase 10).
+  - Kênh theo dõi và mức thông báo (T-082/T-096).
+  - Gộp nhiều cảm xúc thành một mục.
+  - Web Push, giờ yên lặng, thư tóm tắt (các lát sau của Phase 4).
