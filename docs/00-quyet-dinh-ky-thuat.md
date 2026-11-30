@@ -1087,7 +1087,13 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
 - Phản hồi transport-cc chiều lên (xong 2026-11-30, `TwccRecorder`, mỗi 100 ms).
 - Tắt lớp simulcast không ai xem (xong 2026-11-30, spec §6.5 "chiều lên"): mỗi giây nút gửi cho từng người gửi tín hiệu
   `layers` (`Room.WatchedLayers`: lớp nào đang được một slot mang hoặc sắp chuyển sang; lớp ¼ luôn bật để ô mới hiện ngay);
-  trình duyệt đặt `encodings[i].active` theo đó. Một cuộc gọi 1-1 với ô nhỏ chỉ còn gửi lớp ¼ thay vì cả ba.
+  trình duyệt đặt `encodings[i].active` theo đó. Một cuộc gọi 1-1 với ô nhỏ chỉ còn gửi lớp ¼ thay vì cả ba. Sửa sau khi thử
+  trình duyệt: giữ bật mọi lớp ≤ lớp lớn nhất mà một ô xin (bộ chia chỉ chọn lớp đang chảy — tắt lớp nó chưa chọn khiến cuộc
+  gọi kẹt mãi ở lớp ¼).
+- Khởi động cuộc gọi (sửa 2026-11-30, chia đôi lịch sử commit bằng CallLab): một lần giảm theo mất gói lúc mới vào làm tạm dừng ô
+  duy nhất của cuộc gọi 1-1, rồi độ trễ chống dao động giữ nó 5 s (đóng băng 0,27–0,42). Nay ô đứng đầu ưu tiên luôn giữ lớp nhỏ
+  nhất; probe đầu tới 3 × ước lượng khởi đầu; hạ lớp trước khi probe đầu có kết quả (tối đa 3 s) không bị giữ. Sau sửa: 1-1
+  simulcast 1280 và cuộc gọi 3 người mặc định không đóng băng (mỗi loại 3 lần); thử gọi qua BlueID thật đạt.
 - RED sâu hơn ở chiều xuống (xong 2026-11-30, `RedHistory`): trình duyệt gửi RED một khung dự phòng; nút giữ hai khung gần
   nhất của mỗi slot âm thanh (kể cả khung mà RED chiều lên đã cứu) và gửi cho người nhận có RED gói với hai khung dự phòng
   (cả khi người gửi chỉ gửi Opus thường). Mất 20 % mỗi chiều: phần không cứu được ở chiều xuống từ ~4 % còn ~0,8 %; âm thanh che
