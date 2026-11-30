@@ -113,3 +113,12 @@ function b64(value: string): string {
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
+
+/** The start of a text file, decoded as UTF-8, for a preview shown as plain text (never as HTML). */
+export async function fileText(fileId: string, maxBytes = 256 * 1024): Promise<string> {
+  const token = await accessToken();
+  const response = await fetch(`${config().apiUrl}/api/v1/files/${fileId}/content`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!response.ok) throw new ApiError(response.status, `http_${response.status}`, response.statusText);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  return new TextDecoder("utf-8", { fatal: false }).decode(bytes.subarray(0, maxBytes));
+}

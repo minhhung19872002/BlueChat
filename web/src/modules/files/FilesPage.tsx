@@ -3,7 +3,11 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
-import { fileObjectUrl } from "../../api/tus";
+import { fileObjectUrl, fileText } from "../../api/tus";
+
+/** Text files shown in place (T-121): small ones, as plain text. */
+const TEXT_PREVIEW = /\.(txt|csv|md|log|json)$/i;
+const TEXT_PREVIEW_MAX = 256 * 1024;
 import { FilesWorkspace, type FileSummary } from "./FilesWorkspace";
 
 const VIEWS = ["recent", "sharedByMe", "inTeams"] as const;
@@ -18,6 +22,12 @@ export default function FilesPage() {
   const files = useQuery({ queryKey: ["files", "overview", view], queryFn: () => api.filesOverview(view) });
   const queryClient = useQueryClient();
   const [notice, setNotice] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ id: string; text: string } | null>(null);
+  const showText = async (id: string) => {
+    const hit = hitOf(id);
+    if (!hit) return;
+    try { setPreview({ id, text: await fileText(hit.fileId, TEXT_PREVIEW_MAX) }); } catch { setNotice(t("files.previewFailed")); }
+  };
   const reload = () => queryClient.invalidateQueries({ queryKey: ["files"] });
   const hits = useMemo(() => files.data ?? [], [files.data]);
   const summaries: FileSummary[] = useMemo(() => hits.map((hit) => ({
@@ -61,7 +71,7 @@ export default function FilesPage() {
     setSelectedId(null);
     await reload();
   };
-  return <FilesWorkspace files={summaries} selectedId={selectedId} onSelect={setSelectedId} unavailable={files.isError}
+  return <FilesWorkspace files={summaries} selectedId={selectedId} onSelect={(id) => { setSelectedId(id); setPreview(null); setNotice(null); }} unavailable={files.isError}
     views={<div className="bc-files-views" role="group" aria-label={t("files.views")}>
       {VIEWS.map((item) => <button key={item} type="button" aria-pressed={view === item} onClick={() => { setView(item); setSelectedId(null); }}>{t(`files.view.${item}`)}</button>)}
     </div>}
@@ -69,6 +79,8 @@ export default function FilesPage() {
       <button type="button" onClick={() => void download(file.id)}>{t("files.downloadAction")}</button>
       <button type="button" onClick={() => open(file.id)}>{t("files.openWhere")}</button>
       <button type="button" onClick={() => void copyLink(file.id)}>{t("files.copyLink")}</button>
+      {TEXT_PREVIEW.test(file.name) && file.sizeBytes <= TEXT_PREVIEW_MAX && <button type="button" onClick={() => void showText(file.id)}>{t("files.preview")}</button>}
+      {preview?.id === file.id && <pre className="bc-files-text" aria-label={t("files.previewOf", { name: file.name })}>{preview.text}</pre>}
       {view === "sharedByMe" && <button type="button" onClick={() => void rename(file.id)}>{t("files.rename")}</button>}
       {view === "sharedByMe" && <button type="button" onClick={() => void remove(file.id)}>{t("files.delete")}</button>}
       {notice && <p role="status">{notice}</p>}

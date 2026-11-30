@@ -10,3 +10,6 @@
 .bc-files-views button { border: 1px solid var(--bc-border); border-radius: 999px; padding: 0.2rem 0.75rem; background: transparent; color: var(--bc-text); cursor: pointer; }
 .bc-files-views button[aria-pressed="true"] { background: var(--bc-primary); color: var(--bc-onPrimary); border-color: var(--bc-primary); }
 .bc-files-actions { display: flex; gap: 0.5rem; margin-block-start: 1rem; flex-wrap: wrap; }
+
+.bc-files-text { flex-basis: 100%; max-block-size: 50vh; overflow: auto; padding: 0.75rem; margin: 0; border: 1px solid var(--bc-border); border-radius: 8px;
+  background: var(--bc-surface); color: var(--bc-text); font-size: 0.8125rem; white-space: pre-wrap; overflow-wrap: anywhere; }

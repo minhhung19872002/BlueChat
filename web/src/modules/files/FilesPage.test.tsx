@@ -8,7 +8,8 @@ vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => k
 vi.mock("../../store/session", () => ({ useSession: (pick: (state: { settings: { timeZone: null; hourCycle: null } }) => unknown) => pick({ settings: { timeZone: null, hourCycle: null } }) }));
 const { api } = vi.hoisted(() => ({ api: { filesOverview: vi.fn() } }));
 vi.mock("../../api/client", () => ({ api }));
-vi.mock("../../api/tus", () => ({ fileObjectUrl: vi.fn() }));
+const { fileText } = vi.hoisted(() => ({ fileText: vi.fn() }));
+vi.mock("../../api/tus", () => ({ fileObjectUrl: vi.fn(), fileText }));
 afterEach(cleanup);
 
 function Where() { const location = useLocation(); return <p>at {location.pathname + location.search}</p>; }
@@ -24,5 +25,15 @@ describe("files page", () => {
     fireEvent.click(await screen.findByRole("button", { name: /plan\.pdf/ }));
     fireEvent.click(screen.getByRole("button", { name: "files.openWhere" }));
     expect(await screen.findByText("at /teams?team=t1&channel=ch1&post=p1")).toBeTruthy();
+  });
+
+  it("shows a small text file as plain text", async () => {
+    api.filesOverview.mockResolvedValue([{ fileId: "f2", name: "notes.txt", size: 20, messageId: "m2", conversationId: "c2", sequence: 3,
+      teamId: null, channelId: null, sentAt: "2026-11-30T00:00:00Z", place: "Chat" }]);
+    fileText.mockResolvedValue("<b>not html</b>");
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><FilesPage /></MemoryRouter></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: /notes\.txt/ }));
+    fireEvent.click(screen.getByRole("button", { name: "files.preview" }));
+    expect((await screen.findByLabelText("files.previewOf")).textContent).toBe("<b>not html</b>");
   });
 });

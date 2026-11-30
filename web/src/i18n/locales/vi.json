@@ -185,7 +185,10 @@
     "renamePrompt": "Tên tệp mới",
     "renameFailed": "Tên này không được phép.",
     "delete": "Xoá",
-    "deleteConfirm": "Xoá {name}? Tệp sẽ biến khỏi mọi tin đã gửi kèm."
+    "deleteConfirm": "Xoá {name}? Tệp sẽ biến khỏi mọi tin đã gửi kèm.",
+    "preview": "Xem trước",
+    "previewOf": "Xem trước {name}",
+    "previewFailed": "Không hiện được tệp này."
   },
   "activity": {
     "workspace": "KHÔNG GIAN CỦA BẠN",

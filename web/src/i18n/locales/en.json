@@ -185,7 +185,10 @@
     "renamePrompt": "New file name",
     "renameFailed": "This name is not allowed.",
     "delete": "Delete",
-    "deleteConfirm": "Delete {name}? It leaves every message it was sent with."
+    "deleteConfirm": "Delete {name}? It leaves every message it was sent with.",
+    "preview": "Preview",
+    "previewOf": "Preview of {name}",
+    "previewFailed": "Could not show this file."
   },
   "activity": {
     "workspace": "YOUR WORKSPACE",
