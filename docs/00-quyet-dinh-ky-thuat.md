@@ -1041,3 +1041,24 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   `GET /api/v1/calls/ticket-keys` công bố JWK công khai cho nút media.
 - Nút media ghi `bc:media:node:{id}` (địa chỉ, số người, hạn 15 giây) mỗi 5 giây; Api chọn nút còn sống ít người nhất.
   Nút cũng ghi số người của từng cuộc gọi; cuộc gọi đã có người vào mà 30 giây không còn ai thì kết thúc.
+
+## D35. Mạng xấu: phép đo và ngưỡng cho cuộc gọi (Phase 6 lát 5/7, 2026-11-30)
+
+- Giàn: `docker compose -f tests/interop/call-netem.yml up -d` rồi `sh tests/interop/run-call-netem.sh` (CallLab và Chromium
+  trong hai container Linux, mạng `10.78.1.0/24`, `tc netem` áp ở cả hai đầu nên cả hai chiều đều chịu). Đo bằng `getStats`:
+  phần thời gian video đóng băng (`totalFreezesDuration` / thời gian / số ô), phần âm thanh bị che lấp
+  (`concealedSamples` / `totalSamplesReceived`). 9 người, mỗi người 4 ô video 320×180 và 3 ô âm thanh, đo 30 giây.
+- Phục hồi đã làm: chiều xuống, NACK của người nhận được trả bằng RTX từ bộ đệm của ô; chiều lên, nút NACK người gửi
+  (ngay khi thấy hở, thử lại mỗi 60 ms, tối đa 3 lần, bỏ sau 1 giây), mở RTX của người gửi thành gói gốc, gửi RR mỗi giây.
+- Kết quả (2026-11-30):
+
+  | Hồ sơ | Video đóng băng | Âm thanh che lấp | Ghi chú |
+  |---|---|---|---|
+  | sạch | 0 | ~0,04 | mốc (khởi động, 9 trình duyệt trên một máy) |
+  | mất 10 % mỗi chiều, chưa phục hồi chiều lên | 0,70–0,93 | ~0,19 | trước lát này |
+  | mất 10 % mỗi chiều, có NACK/RTX chiều lên | 0,11–0,18 | ~0,20 | BUG-063: FEC Opus chưa bật |
+
+- **Ngưỡng đề xuất** (chờ chủ sản phẩm duyệt; đo lại sau BUG-063, ước lượng băng thông và simulcast): mất 5 %: video đóng
+  băng ≤ 5 %, âm thanh che lấp ≤ 3 %; mất 10 %: ≤ 10 % và ≤ 5 %; mất 20 %: ≤ 25 % và ≤ 10 %; trễ 150/300 ms: như mạng sạch
+  cộng 2 %; 500 kbps: âm thanh che lấp ≤ 3 % (video được hạ chất lượng, không cần đủ khung).
+- Chưa làm (lát 5): transport-cc và ước lượng băng thông chiều xuống, simulcast; RED cho âm thanh.

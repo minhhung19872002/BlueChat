@@ -1,0 +1,47 @@
+#!/bin/sh
+# Runs the group call (PEOPLE, default 9) on the media node under each bad-network profile of spec §12 and prints the
+# measured freeze and concealment shares. netem is applied on both containers' eth0, so both directions suffer.
+#   PROFILES="clean loss5 loss10 loss20 delay150 delay300 rate500" PEOPLE=9 sh tests/interop/run-call-netem.sh
+set -eu
+export MSYS_NO_PATHCONV=1
+compose="docker compose -f tests/interop/call-netem.yml"
+PEOPLE=${PEOPLE:-9}
+TILES=${TILES:-4}
+WIDTH=${W:-320}
+DURATION=${DURATION:-30000}
+PROFILES=${PROFILES:-"clean loss5 loss10 loss20 delay150 delay300 rate500"}
+
+netem() {
+  case "$1" in
+    clean) echo "" ;;
+    loss5) echo "loss 5%" ;;
+    loss10) echo "loss 10%" ;;
+    loss20) echo "loss 20%" ;;
+    delay150) echo "delay 75ms 10ms" ;;   # 75 ms each way: 150 ms round trip added
+    delay300) echo "delay 150ms 20ms" ;;
+    rate500) echo "rate 500kbit" ;;
+    *) echo "unknown profile $1" >&2; exit 2 ;;
+  esac
+}
+
+for c in lab browsers; do
+  until $compose exec -T $c sh -c "command -v tc" >/dev/null 2>&1; do sleep 2; done
+done
+until $compose exec -T browsers sh -c "node -e \"fetch('http://localhost:5298/health/live').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))\"" 2>/dev/null; do sleep 3; done
+
+status=0
+for p in $PROFILES; do
+  rule=$(netem "$p")
+  for c in lab browsers; do
+    $compose exec -T $c tc qdisc del dev eth0 root 2>/dev/null || true
+    [ -n "$rule" ] && $compose exec -T $c sh -c "tc qdisc add dev eth0 root netem $rule"
+  done
+  echo "== $p ($rule)"
+  $compose exec -T -e CALL_URL=http://localhost:5298/ -e BROWSERS=chromium -e PEOPLE="$PEOPLE" -e TILES="$TILES" -e W="$WIDTH" \
+    -e DURATION="$DURATION" -e MIN_FRAMES="${MIN_FRAMES:-30}" -e MIN_AUDIO="${MIN_AUDIO:-150}" -e OUT="-$p" \
+    -e MAX_FREEZE="${MAX_FREEZE:-1}" -e MAX_CONCEAL="${MAX_CONCEAL:-1}" browsers node call-browsers.mjs || status=1
+done
+for c in lab browsers; do $compose exec -T $c tc qdisc del dev eth0 root 2>/dev/null || true; done
+mkdir -p tests/phase0/out
+$compose cp browsers:/w/out/. tests/phase0/out/ >/dev/null 2>&1 || true
+exit $status

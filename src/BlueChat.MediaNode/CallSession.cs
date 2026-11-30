@@ -24,6 +24,21 @@ public sealed class CallSession : IDisposable
     private readonly Dictionary<uint, VideoSlotState> _videoSlots = [];
     private readonly Dictionary<string, (MediaKind Kind, bool Sends)> _sections = new(StringComparer.Ordinal);
 
+    // Upstream (this participant as sender): receive statistics for receiver reports, NACKs for lost video, RTX → primary.
+    private readonly object _up = new();
+    private readonly Dictionary<uint, Upstream> _upstream = [];
+    private readonly Dictionary<uint, uint> _rtxToPrimary = [];
+    private readonly byte[] _unwrapped = new byte[PacketCache.MaxPacket + 64];
+    private readonly byte[] _rtcpOut = new byte[1500];
+    private long _lastReportTicks;
+
+    private sealed class Upstream(uint ssrc, MediaKind kind)
+    {
+        public ReceiveStats Stats { get; } = new(ssrc, kind == MediaKind.Audio ? 48_000 : 90_000);
+
+        public NackGenerator? Nacks { get; } = kind == MediaKind.Video ? new NackGenerator() : null;
+    }
+
     public CallSession(CallRoom room, Participant participant, PeerTransport transport, string displayName)
     {
         Room = room;
@@ -146,6 +161,14 @@ public sealed class CallSession : IDisposable
         {
             var kind = m.Kind == "audio" ? MediaKind.Audio : MediaKind.Video;
             var repair = m.SsrcGroups.Where(g => g.Semantics == "FID" && g.Ssrcs.Count == 2).Select(g => g.Ssrcs[1]).ToHashSet();
+            lock (_up)
+            {
+                foreach (var group in m.SsrcGroups.Where(g => g.Semantics == "FID" && g.Ssrcs.Count == 2))
+                {
+                    _rtxToPrimary[group.Ssrcs[1]] = group.Ssrcs[0];
+                }
+            }
+
             foreach (var ssrc in m.Ssrcs.Select(s => s.Ssrc).Distinct().Where(s => !repair.Contains(s)).Take(1))
             {
                 Room.Room.Publish(Participant.Id, ssrc, kind);
@@ -161,9 +184,31 @@ public sealed class CallSession : IDisposable
         }
 
         Received++;
+        var now = Room.Clock.GetTimestamp();
+        var retransmission = false;
         if (header.PayloadType == RtxPt)
         {
-            return; // upstream retransmissions: the SFU does not ask senders for them yet (D33 lát 5)
+            // An answer to our NACK (RFC 4588): back to the original packet, then on like any other.
+            uint primary;
+            lock (_up)
+            {
+                if (!_rtxToPrimary.TryGetValue(header.Ssrc, out primary) || header.PayloadLength < 2 || packet.Length > _unwrapped.Length)
+                {
+                    return;
+                }
+            }
+
+            var osn = BinaryPrimitives.ReadUInt16BigEndian(packet[header.PayloadOffset..]);
+            packet[..header.PayloadOffset].CopyTo(_unwrapped);
+            packet.Slice(header.PayloadOffset + 2, header.PayloadLength - 2).CopyTo(_unwrapped.AsSpan(header.PayloadOffset));
+            var length = header.PayloadOffset + header.PayloadLength - 2;
+            _unwrapped[0] &= 0xDF; // no padding in the rebuilt packet
+            RtpHeader.WriteSsrc(_unwrapped, primary);
+            RtpHeader.WriteSequenceNumber(_unwrapped, osn);
+            RtpHeader.WritePayloadType(_unwrapped, (byte)VideoPt);
+            packet = _unwrapped.AsSpan(0, length);
+            header = RtpHeader.Parse(packet);
+            retransmission = true;
         }
 
         if (Room.Room.PublicationOf(header.Ssrc) is null)
@@ -172,6 +217,28 @@ public sealed class CallSession : IDisposable
         }
 
         var isVideo = header.PayloadType == VideoPt;
+        if (Room.Room.PublicationOf(header.Ssrc) is { } publication && publication.Participant == Participant.Id)
+        {
+            lock (_up)
+            {
+                if (!_upstream.TryGetValue(header.Ssrc, out var up))
+                {
+                    up = new Upstream(header.Ssrc, publication.Kind);
+                    _upstream[header.Ssrc] = up;
+                }
+
+                // Retransmissions fill NACK gaps but are not "received" for jitter and loss (RFC 4588 §8).
+                if (retransmission)
+                {
+                    up.Nacks?.Repaired(header.SequenceNumber);
+                }
+                else
+                {
+                    up.Nacks?.Arrived(up.Stats.Record(header.SequenceNumber, header.Timestamp, now, Room.Clock.TimestampFrequency), now);
+                }
+            }
+        }
+
         var level = -1;
         if (!isVideo && AudioLevelExtensionId != 0 && HeaderExtensionReader.TryFind(packet, header, AudioLevelExtensionId, out var element))
         {
@@ -245,12 +312,26 @@ public sealed class CallSession : IDisposable
         {
             foreach (var p in new RtcpCompoundReader(packet))
             {
-                if (p.PacketType is not (RtcpPacketType.PayloadFeedback or RtcpPacketType.TransportFeedback))
+                if (p.PacketType is not (RtcpPacketType.PayloadFeedback or RtcpPacketType.TransportFeedback or RtcpPacketType.SenderReport))
                 {
                     continue;
                 }
 
                 var bytes = p.Slice(packet);
+                if (p.PacketType == RtcpPacketType.SenderReport)
+                {
+                    var sr = SenderReport.Read(bytes);
+                    lock (_up)
+                    {
+                        if (_upstream.TryGetValue(sr.Ssrc, out var up))
+                        {
+                            up.Stats.SenderReport(sr.CompactNtp, Room.Clock.GetTimestamp());
+                        }
+                    }
+
+                    continue;
+                }
+
                 var fb = FeedbackHeader.Read(bytes);
                 if (fb.IsNack)
                 {
@@ -315,6 +396,56 @@ public sealed class CallSession : IDisposable
             BinaryPrimitives.WriteUInt32BigEndian(_out.AsSpan(4), reporter);
             var n = 8 + Pli.Write(_out.AsSpan(8), reporter, mediaSsrc);
             Transport.SendRtcp(_out, n);
+        }
+    }
+
+    /// <summary>
+    /// Every room tick (100 ms): NACKs for this sender's missing video packets, and once a second a receiver report for each
+    /// of its streams (loss, jitter, LSR/DLSR) — its congestion control and Opus FEC react to them (RFC 3550 §6.4, RFC 4585).
+    /// </summary>
+    internal void Tick()
+    {
+        var now = Room.Clock.GetTimestamp();
+        var hz = Room.Clock.TimestampFrequency;
+        Span<ushort> due = stackalloc ushort[Nack.MaxPairs * 17];
+        Span<ReportBlock> blocks = stackalloc ReportBlock[31];
+        lock (_up)
+        {
+            var reporter = Participant.AudioSlots[0].Ssrc;
+            var length = 0;
+            var report = now - _lastReportTicks >= hz;
+            var blockCount = 0;
+            if (report)
+            {
+                _lastReportTicks = now;
+                foreach (var up in _upstream.Values.Take(blocks.Length))
+                {
+                    blocks[blockCount++] = up.Stats.Report(now, hz);
+                }
+            }
+
+            // A compound packet starts with a report (RFC 3550 §6.1): an empty RR when only NACKs go out.
+            length += ReceiverReport.Write(_rtcpOut, reporter, blocks[..blockCount]);
+            var nacks = 0;
+            foreach (var up in _upstream.Values)
+            {
+                if (up.Nacks is null)
+                {
+                    continue;
+                }
+
+                var n = up.Nacks.Due(now, hz, due);
+                if (n > 0 && length + 12 + 4 * n <= _rtcpOut.Length)
+                {
+                    length += Nack.Write(_rtcpOut.AsSpan(length), reporter, up.Stats.Ssrc, due[..n]);
+                    nacks++;
+                }
+            }
+
+            if (blockCount > 0 || nacks > 0)
+            {
+                Transport.SendRtcp(_rtcpOut, length);
+            }
         }
     }
 

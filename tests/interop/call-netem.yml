@@ -1,0 +1,43 @@
+# Phase 6 acceptance under a bad network (spec §12, §14; docs/00 D35): the real media node (tools/CallLab) and real
+# browsers, each in a Linux container on one private network so `tc netem` can spoil both directions. The browsers open
+# the page as http://localhost:5298 (socat to the lab: getUserMedia needs a secure context); media goes to 10.78.1.10.
+#   docker compose -f tests/interop/call-netem.yml up -d
+#   sh tests/interop/run-call-netem.sh
+#   docker compose -f tests/interop/call-netem.yml down
+name: bluechat-call-netem
+networks:
+  callnet:
+    ipam:
+      config:
+        - subnet: 10.78.1.0/24
+services:
+  lab:
+    image: mcr.microsoft.com/dotnet/sdk:10.0
+    working_dir: /w
+    cap_add: [NET_ADMIN] # tc netem
+    volumes:
+      - ../..:/src:ro
+    environment:
+      GITHUB_PACKAGES_TOKEN: ${GITHUB_PACKAGES_TOKEN:-}
+    command: >
+      sh -c "apt-get update -qq && apt-get install -y -qq iproute2 >/dev/null
+      && cd /src && tar --exclude='*/bin' --exclude='*/obj' --exclude='*/node_modules' --exclude='./.git' -cf - src tools tests/BlueChat.TestSupport
+      Directory.Build.props Directory.Packages.props nuget.config .editorconfig BlueChat.slnx | tar -C /w -xf - && cd /w
+      && dotnet run --project tools/CallLab -- --ip 10.78.1.10 --listen 0.0.0.0 --http 5298 --udp 50010 --tcp 50011"
+    networks:
+      callnet:
+        ipv4_address: 10.78.1.10
+  browsers:
+    image: mcr.microsoft.com/playwright:v1.65.1-noble
+    working_dir: /w
+    cap_add: [NET_ADMIN]
+    shm_size: 2gb
+    volumes:
+      - ../phase0:/src:ro
+    command: >
+      sh -c "apt-get update -qq && apt-get install -y -qq iproute2 socat >/dev/null
+      && cp -r /src/. /w
+      && exec socat TCP-LISTEN:5298,fork,reuseaddr TCP:10.78.1.10:5298"
+    networks:
+      callnet:
+        ipv4_address: 10.78.1.20

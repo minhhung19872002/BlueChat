@@ -102,9 +102,10 @@ public sealed class CallRoom : IDisposable
             }
         }
 
-        foreach (var id in _members.Keys)
+        foreach (var (id, member) in _members)
         {
             SendSlots(id, force: false);
+            member.Session.Tick();
         }
     }
 

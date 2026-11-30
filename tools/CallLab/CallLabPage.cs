@@ -10,12 +10,13 @@ internal static class CallLabPage
         <script type="module">
         const q = new URLSearchParams(location.search);
         const call = q.get('call'), name = q.get('name') ?? 'tester', tiles = Number(q.get('tiles') ?? 2);
+        const width = Number(q.get('w') ?? 640), height = Math.round(width * 9 / 16);
         const log = [];
         const state = { roster: [], slots: null, speaker: null, errors: [] };
 
         const { ticket, participant } = await (await fetch(`/ticket?call=${call}&name=${encodeURIComponent(name)}`)).json();
         const pc = new RTCPeerConnection({ bundlePolicy: 'max-bundle', rtcpMuxPolicy: 'require' });
-        const media = await navigator.mediaDevices.getUserMedia({ audio: true, video: { width: 640, height: 360 } });
+        const media = await navigator.mediaDevices.getUserMedia({ audio: true, video: { width, height } });
         // One connection (spec §6.8): my mic and camera go up on the first sections; every section brings one slot down.
         pc.addTransceiver(media.getAudioTracks()[0], { direction: 'sendrecv', streams: [media] });
         pc.addTransceiver('audio', { direction: 'recvonly' });
@@ -47,7 +48,13 @@ internal static class CallLabPage
           const inbound = [];
           (await pc.getStats()).forEach(r => { if (r.type === 'inbound-rtp') inbound.push({ kind: r.kind, ssrc: r.ssrc,
             packets: r.packetsReceived, lost: r.packetsLost, frames: r.framesDecoded ?? 0, width: r.frameWidth ?? 0,
-            nack: r.nackCount ?? 0, pli: r.pliCount ?? 0 }); });
+            nack: r.nackCount ?? 0, pli: r.pliCount ?? 0,
+            // Spec §12 bad-network measures: video freezes, concealed (made-up) audio.
+            freezes: r.freezeCount ?? 0, freezeSeconds: r.totalFreezesDuration ?? 0,
+            concealed: r.concealedSamples ?? 0, samples: r.totalSamplesReceived ?? 0, fec: r.fecPacketsReceived ?? 0 }); });
+          // What the node reported back about my own streams (RTCP RR → remote-inbound-rtp).
+          (await pc.getStats()).forEach(r => { if (r.type === 'remote-inbound-rtp') inbound.push({ kind: 'remote-' + r.kind,
+            fractionLost: r.fractionLost ?? null, lost: r.packetsLost ?? null, rtt: r.roundTripTime ?? null }); });
           return inbound;
         }
 

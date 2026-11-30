@@ -1,4 +1,4 @@
-// TEST ONLY. Phase 6 browser test: dotnet run --project tools/CallLab -- [--http 5298] [--udp 50010] [--tcp 50011] [--ip <advertised>]
+// TEST ONLY. Phase 6 browser test: dotnet run --project tools/CallLab -- [--http 5298] [--udp 50010] [--tcp 50011] [--ip <advertised>] [--listen 0.0.0.0]
 // GET /?call=<guid>&name=<name> opens a bare call page; GET /ticket?call=&name= signs a test ticket for this node.
 // Then: cd tests/phase0 && node call-browsers.mjs
 using System.Globalization;
@@ -16,7 +16,7 @@ const string NodeId = "call-lab-node";
 var http = int.Parse(Opt("http", "5298"), CultureInfo.InvariantCulture);
 var app = MediaNodeApp.Build([], builder =>
 {
-    builder.WebHost.UseUrls($"http://127.0.0.1:{http}");
+    builder.WebHost.UseUrls($"http://{Opt("listen", "127.0.0.1")}:{http}");
     builder.Logging.SetMinimumLevel(LogLevel.Warning);
     builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
     {
