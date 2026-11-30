@@ -30,6 +30,7 @@ Mọi gói NuGet/npm và image chạy thật phải có trong bảng này trư�
 | coturn (Debian bookworm) | 4.6.1 | BSD-3-Clause |
 | tshark / Wireshark (Debian bookworm) | 4.0.17 | GPL-2.0 |
 | iproute2 (tc netem) | 6.1.0 | GPL-2.0 |
+| netshoot (tc, socat cho rig netem cuộc gọi) | `nicolaka/netshoot:v0.13` | Apache-2.0 |
 
 ## Gói .NET của Phase 1 (máy chủ)
 
