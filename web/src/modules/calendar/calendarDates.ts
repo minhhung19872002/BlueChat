@@ -16,3 +16,29 @@ export function startOfWeek(day: Date, firstDay: number): Date {
 export function sameDay(a: Date, b: Date): boolean {
   return a.getTime() === b.getTime();
 }
+
+/** Minutes the zone is ahead of UTC at that instant (DST included). */
+function offsetMinutes(instant: number, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric",
+  }).formatToParts(new Date(instant));
+  const part = (type: string) => Number(parts.find((entry) => entry.type === type)?.value);
+  const asUtc = Date.UTC(part("year"), part("month") - 1, part("day"), part("hour") % 24, part("minute"), part("second"));
+  return Math.round((asUtc - Math.floor(instant / 1000) * 1000) / 60_000);
+}
+
+/**
+ * The instant a wall-clock time (a civil day at UTC midnight plus minutes into it) happens in a time zone. Twice through
+ * the offset, so a day that starts or ends a DST period comes out right.
+ */
+export function zonedInstant(civilDay: Date, minutes: number, timeZone: string): Date {
+  const wall = civilDay.getTime() + minutes * 60_000;
+  let guess = wall - offsetMinutes(wall, timeZone) * 60_000;
+  guess = wall - offsetMinutes(guess, timeZone) * 60_000;
+  return new Date(guess);
+}
+
+/** The civil day (at UTC midnight) an instant falls on in a time zone. */
+export function civilDayOf(instant: Date, timeZone: string): Date {
+  return civilToday(instant, timeZone);
+}

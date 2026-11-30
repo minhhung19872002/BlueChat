@@ -426,8 +426,9 @@
     "timeZone": "Múi giờ: {zone}",
     "chooseDay": "Chọn ngày",
     "selectedDay": "NGÀY ĐÃ CHỌN",
-    "unavailableTitle": "Lịch họp đang được chuẩn bị",
-    "unavailableBody": "Lịch các cuộc họp chưa khả dụng trong phiên bản này."
+    "noMeetings": "Không có cuộc họp nào trong ngày",
+    "noMeetingsBody": "Cuộc họp bạn tổ chức hoặc được mời sẽ hiện ở đây.",
+    "dayWithMeetings": "{day}, {count} cuộc họp"
   },
   "chat": {
     "workspace": "KHÔNG GIAN CỦA BẠN",
@@ -883,5 +884,38 @@
     "speedDialEmpty": "Thêm những người bạn hay gọi để gọi họ chỉ với một lần bấm.",
     "speedDialAdd": "Thêm người vào quay số nhanh",
     "speedDialRemove": "Bỏ {name} khỏi quay số nhanh"
+  },
+  "meeting": {
+    "new": "Cuộc họp mới",
+    "title": "Tiêu đề",
+    "date": "Ngày",
+    "time": "Bắt đầu",
+    "length": "Thời lượng",
+    "minutes": "{count} phút",
+    "people": "Người dự",
+    "peopleHint": "Tên hoặc địa chỉ email",
+    "inviteEmail": "Mời {email}",
+    "required": "Bắt buộc",
+    "remove": "Bỏ {name}",
+    "details": "Nội dung",
+    "cancelEdit": "Huỷ",
+    "send": "Gửi",
+    "failed": "Không lưu được cuộc họp.",
+    "created": "Đã lên lịch cuộc họp",
+    "joinCode": "Mã cuộc họp",
+    "passcode": "Mật mã",
+    "passcodeOnce": "Hãy ghi lại mật mã ngay: BlueChat chỉ giữ dấu vân tay của nó.",
+    "done": "Xong",
+    "cancelled": "Đã huỷ",
+    "response0": "Chưa trả lời",
+    "response1": "Chấp nhận",
+    "response2": "Có thể",
+    "response3": "Từ chối",
+    "accept": "Chấp nhận",
+    "tentative": "Có thể",
+    "decline": "Từ chối",
+    "openChat": "Trò chuyện",
+    "cancel": "Huỷ cuộc họp",
+    "confirmCancel": "Huỷ \"{title}\" cho mọi người?"
   }
 }

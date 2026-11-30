@@ -426,8 +426,9 @@
     "timeZone": "Time zone: {zone}",
     "chooseDay": "Choose a day",
     "selectedDay": "SELECTED DAY",
-    "unavailableTitle": "Meetings are being prepared",
-    "unavailableBody": "Your meeting schedule is not available in this version yet."
+    "noMeetings": "No meetings this day",
+    "noMeetingsBody": "Meetings you organise or are invited to appear here.",
+    "dayWithMeetings": "{day}, {count} meetings"
   },
   "chat": {
     "workspace": "YOUR WORKSPACE",
@@ -883,5 +884,38 @@
     "speedDialEmpty": "Add the people you call most, to call them in one click.",
     "speedDialAdd": "Add someone to speed dial",
     "speedDialRemove": "Remove {name} from speed dial"
+  },
+  "meeting": {
+    "new": "New meeting",
+    "title": "Title",
+    "date": "Date",
+    "time": "Start",
+    "length": "Length",
+    "minutes": "{count} min",
+    "people": "People",
+    "peopleHint": "Name or e-mail address",
+    "inviteEmail": "Invite {email}",
+    "required": "Required",
+    "remove": "Remove {name}",
+    "details": "Details",
+    "cancelEdit": "Cancel",
+    "send": "Send",
+    "failed": "The meeting could not be saved.",
+    "created": "Meeting scheduled",
+    "joinCode": "Meeting ID",
+    "passcode": "Passcode",
+    "passcodeOnce": "Note the passcode now: BlueChat keeps only a fingerprint of it.",
+    "done": "Done",
+    "cancelled": "Cancelled",
+    "response0": "Not answered",
+    "response1": "Accepted",
+    "response2": "Tentative",
+    "response3": "Declined",
+    "accept": "Accept",
+    "tentative": "Tentative",
+    "decline": "Decline",
+    "openChat": "Chat",
+    "cancel": "Cancel meeting",
+    "confirmCancel": "Cancel \"{title}\" for everyone?"
   }
 }

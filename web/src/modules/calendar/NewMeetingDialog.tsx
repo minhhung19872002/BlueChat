@@ -1,0 +1,121 @@
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { api } from "../../api/client";
+import { meetingsApi, type Meeting } from "../../api/meetings";
+import { zonedInstant } from "./calendarDates";
+
+interface Invitee { key: string; label: string; userId?: string; email?: string; required: boolean }
+
+const DURATIONS = [15, 30, 45, 60, 90, 120];
+
+/**
+ * A new meeting (T-140): title, day and time in the person's time zone, length, people from the organisation or by
+ * e-mail (required or optional), details. Once created, its join code and passcode are shown (the passcode only now).
+ */
+export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
+  day: Date; timeZone: string; onClose: () => void; onCreated: (meeting: Meeting) => void;
+}) {
+  const { t } = useTranslation();
+  const [title, setTitle] = useState("");
+  const [date, setDate] = useState(day.toISOString().slice(0, 10));
+  const [time, setTime] = useState("09:00");
+  const [minutes, setMinutes] = useState(30);
+  const [details, setDetails] = useState("");
+  const [invitees, setInvitees] = useState<Invitee[]>([]);
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState<{ userId: string; displayName: string }[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [created, setCreated] = useState<{ meeting: Meeting; passcode: string } | null>(null);
+
+  useEffect(() => {
+    if (query.trim().length < 2 || query.includes("@")) { setFound([]); return; }
+    let live = true;
+    const timer = window.setTimeout(() => void api.people(query.trim())
+      .then((people) => { if (live) setFound(people.map((p) => ({ userId: p.userId, displayName: p.displayName }))); }).catch(() => undefined), 250);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [query]);
+
+  const add = (invitee: Invitee) => {
+    setInvitees((list) => list.some((i) => i.key === invitee.key) ? list : [...list, invitee]);
+    setQuery("");
+  };
+  const email = query.trim();
+  const isEmail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email);
+
+  const create = async () => {
+    setError(null);
+    const [hours, mins] = time.split(":").map(Number);
+    const start = zonedInstant(new Date(`${date}T00:00:00Z`), (hours ?? 0) * 60 + (mins ?? 0), timeZone);
+    try {
+      const result = await meetingsApi.create({
+        title: title.trim(), descriptionHtml: details.trim() ? `<p>${escapeHtml(details.trim())}</p>` : null,
+        startAt: start.toISOString(), endAt: new Date(start.getTime() + minutes * 60_000).toISOString(), timeZone, recurrence: null,
+        invitees: invitees.map((i) => (i.userId ? { userId: i.userId, required: i.required } : { email: i.email, required: i.required })),
+      });
+      setCreated(result);
+      onCreated(result.meeting);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : t("meeting.failed"));
+    }
+  };
+
+  if (created) {
+    return (
+      <div className="bc-meeting-dialog" role="dialog" aria-label={t("meeting.created")}>
+        <h2>{t("meeting.created")}</h2>
+        <p>{created.meeting.title}</p>
+        <dl>
+          <dt>{t("meeting.joinCode")}</dt><dd>{created.meeting.joinCode.replace(/(\d{3})(?=\d)/g, "$1 ")}</dd>
+          <dt>{t("meeting.passcode")}</dt><dd>{created.passcode}</dd>
+        </dl>
+        <p className="bc-meeting-hint">{t("meeting.passcodeOnce")}</p>
+        <button type="button" onClick={onClose}>{t("meeting.done")}</button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="bc-meeting-dialog" role="dialog" aria-label={t("meeting.new")}>
+      <h2>{t("meeting.new")}</h2>
+      <label>{t("meeting.title")}<input value={title} maxLength={256} onChange={(e) => setTitle(e.target.value)} /></label>
+      <div className="bc-meeting-when">
+        <label>{t("meeting.date")}<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+        <label>{t("meeting.time")}<input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
+        <label>{t("meeting.length")}
+          <select value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
+            {DURATIONS.map((m) => <option key={m} value={m}>{t("meeting.minutes", { count: m })}</option>)}
+          </select>
+        </label>
+      </div>
+      <p className="bc-meeting-hint">{t("calendar.timeZone", { zone: timeZone })}</p>
+      <label>{t("meeting.people")}
+        <input value={query} placeholder={t("meeting.peopleHint")} onChange={(e) => setQuery(e.target.value)} />
+      </label>
+      {(found.length > 0 || isEmail) && <ul className="bc-meeting-found">
+        {found.filter((p) => !invitees.some((i) => i.userId === p.userId)).map((p) => (
+          <li key={p.userId}><button type="button" onClick={() => add({ key: p.userId, label: p.displayName, userId: p.userId, required: true })}>{p.displayName}</button></li>
+        ))}
+        {isEmail && <li><button type="button" onClick={() => add({ key: email.toLowerCase(), label: email, email, required: true })}>{t("meeting.inviteEmail", { email })}</button></li>}
+      </ul>}
+      {invitees.length > 0 && <ul className="bc-meeting-invitees" aria-label={t("meeting.people")}>
+        {invitees.map((i) => (
+          <li key={i.key}>
+            <span>{i.label}</span>
+            <label><input type="checkbox" checked={i.required} onChange={(e) => setInvitees((list) => list.map((x) => x.key === i.key ? { ...x, required: e.target.checked } : x))} />{t("meeting.required")}</label>
+            <button type="button" aria-label={t("meeting.remove", { name: i.label })} onClick={() => setInvitees((list) => list.filter((x) => x.key !== i.key))}>×</button>
+          </li>
+        ))}
+      </ul>}
+      <label>{t("meeting.details")}<textarea value={details} maxLength={4000} onChange={(e) => setDetails(e.target.value)} /></label>
+      {error && <p role="alert">{error}</p>}
+      <div className="bc-meeting-actions">
+        <button type="button" onClick={onClose}>{t("meeting.cancelEdit")}</button>
+        <button type="button" className="bc-primary" disabled={!title.trim()} onClick={() => void create()}>{t("meeting.send")}</button>
+      </div>
+    </div>
+  );
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>");
+}

@@ -255,12 +255,12 @@ Cột "Hành vi" và "Nguồn" điền khi làm chức năng đó (không ghi th
 
 | Mã | Chức năng | Mục | Hành vi của Teams | Nguồn | BlueChat | Khác biệt | Bằng chứng |
 |---|---|---|---|---|---|---|---|
-| T-140 | Tạo cuộc họp (tiêu đề, người dự bắt buộc/tuỳ chọn, trong/ngoài tổ chức, giờ, múi giờ, nội dung) | 9.2 | Spec 9.2, §5 `meeting.*` | | Đang làm — máy chủ: tạo/xem/liệt kê theo khoảng/sửa/huỷ/trả lời (`/api/v1/meetings`); người dự trong tổ chức (đang hoạt động) và ngoài (email), bắt buộc/tuỳ chọn; giờ lưu UTC kèm múi giờ IANA; RRULE tập con RFC 5545 (kiểm tra, chưa trải lịch); chat riêng của cuộc họp; mã tham gia 12 số + mật mã (chỉ lưu băm PBKDF2); mỗi lần sửa/huỷ tăng SEQUENCE (iTIP) | Chưa có giao diện tạo/xem, chưa gửi lời mời email, chưa đối chiếu Teams | `MeetingsTests` |
+| T-140 | Tạo cuộc họp (tiêu đề, người dự bắt buộc/tuỳ chọn, trong/ngoài tổ chức, giờ, múi giờ, nội dung) | 9.2 | Spec 9.2, §5 `meeting.*` | | Đang làm — máy chủ: tạo/xem/liệt kê theo khoảng/sửa/huỷ/trả lời (`/api/v1/meetings`); người dự trong tổ chức (đang hoạt động) và ngoài (email), bắt buộc/tuỳ chọn; giờ lưu UTC kèm múi giờ IANA; RRULE tập con RFC 5545 (kiểm tra, chưa trải lịch); chat riêng của cuộc họp; mã tham gia 12 số + mật mã (chỉ lưu băm PBKDF2); mỗi lần sửa/huỷ tăng SEQUENCE (iTIP) ; web: hộp thoại Cuộc họp mới (tiêu đề, ngày, giờ, thời lượng, người dự trong tổ chức hoặc email, bắt buộc/tuỳ chọn, nội dung), sau khi tạo hiện mã cuộc họp và mật mã | Chưa gửi lời mời email, chưa chọn lặp lại trên giao diện, chưa đối chiếu Teams | `MeetingsTests`, `CalendarWorkspace.test.tsx` |
 | T-141 | Họp lặp lại (RRULE) | 9.2 | | | Chưa làm | | |
 | T-142 | Họp trong kênh | 9.2 | | | Chưa làm | | |
 | T-143 | Lời mời iCalendar qua email; cập nhật và huỷ đúng `SEQUENCE` | 9.2 | | | Chưa làm | | |
 | T-144 | Trả lời lời mời (qua liên kết trong thư) | 9.2 | | | Chưa làm | | |
-| T-145 | Màn hình Lịch họp ngày/tuần/tháng, tham gia một nút | 9.2 | | | Chưa làm | | |
+| T-145 | Màn hình Lịch họp ngày/tuần/tháng, tham gia một nút | 9.2 | Spec 9.2 | | Đang làm — tuần theo múi giờ và ngày đầu tuần của người dùng (đúng cả ngày đổi giờ), số cuộc họp trên mỗi ngày, lịch trình ngày đã chọn: giờ, tiêu đề, đã huỷ, trả lời Chấp nhận/Có thể/Từ chối, người tổ chức huỷ được, mở chat của cuộc họp | Chưa có xem tháng, chưa có nút Tham gia (phòng họp ở Phase 7 sau), chưa trải lịch họp lặp lại, chưa đối chiếu Teams | `CalendarWorkspace.test.tsx`, `calendarDates.test.ts` |
 | T-146 | Họp ngay trong kênh hoặc chat | 9.2 | | | Chưa làm | | |
 | T-147 | Tham gia bằng liên kết hoặc mã cuộc họp + mật mã | 9.2 | | | Chưa làm | | |
 | T-148 | Tuỳ chọn cuộc họp (bỏ qua phòng chờ, ai trình bày, mic/camera người dự, chat, cảm xúc, tự ghi, khoá, ẩn tên, thông báo vào/ra — đủ danh sách của Teams) | 9.2 | | | Chưa làm | | |

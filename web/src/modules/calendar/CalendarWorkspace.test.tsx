@@ -1,0 +1,72 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import "../../i18n";
+
+const list = vi.fn();
+const respond = vi.fn((_id: string, _r: number) => Promise.resolve({}));
+const create = vi.fn();
+vi.mock("../../api/meetings", async (original) => ({
+  ...(await original<typeof import("../../api/meetings")>()),
+  meetingsApi: { list: (from: Date, to: Date) => list(from, to), respond: (id: string, r: number) => respond(id, r), create: (i: unknown) => create(i), cancel: vi.fn() },
+}));
+vi.mock("../../api/client", () => ({ api: { people: () => Promise.resolve([]) } }));
+vi.mock("../../store/session", () => ({
+  useSession: (select: (s: unknown) => unknown) => select({ me: { userId: "me" }, settings: { timeZone: "Asia/Ho_Chi_Minh", weekStart: 1 } }),
+}));
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+const { CalendarWorkspace } = await import("./CalendarWorkspace");
+
+const meeting = (over: object) => ({
+  id: "m1", title: "Sprint review", descriptionHtml: null, startAt: "", endAt: "", timeZone: "Asia/Ho_Chi_Minh", recurrence: null, type: 0,
+  organizerId: "boss", conversationId: "chat-m1", joinCode: "123456789012", sequence: 0, cancelled: false, myResponse: 0, invitees: [], ...over,
+});
+
+const renderCalendar = () => render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><CalendarWorkspace /></MemoryRouter></QueryClientProvider>);
+
+describe("calendar", () => {
+  it("lists the day's meetings, answers an invitation and lets the organiser cancel", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") }); // 10:00 on Wednesday in Hanoi
+    list.mockResolvedValue([
+      meeting({ startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T02:30:00Z" }),
+      meeting({ id: "m2", title: "My planning", organizerId: "me", myResponse: 1, startAt: "2026-12-02T07:00:00Z", endAt: "2026-12-02T08:00:00Z" }),
+      meeting({ id: "m3", title: "Tomorrow", startAt: "2026-12-03T02:00:00Z", endAt: "2026-12-03T02:30:00Z" }),
+    ]);
+    renderCalendar();
+    expect(await screen.findByText("Sprint review")).toBeTruthy();
+    expect(screen.getByText("My planning")).toBeTruthy();
+    expect(screen.queryByText("Tomorrow")).toBeNull();
+    const [from, to] = list.mock.calls[0] as [Date, Date];
+    expect(from.toISOString()).toBe("2026-11-29T17:00:00.000Z"); // Monday 00:00 in Hanoi
+    expect(to.getTime() - from.getTime()).toBe(7 * 24 * 3600 * 1000);
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Accept" })[0]!);
+    await waitFor(() => expect(respond).toHaveBeenCalledWith("m1", 1));
+    expect(screen.getAllByRole("button", { name: "Cancel meeting" })).toHaveLength(1);
+    vi.useRealTimers();
+  });
+
+  it("schedules a meeting at the chosen wall-clock time in the person's zone and shows its code and passcode", async () => {
+    list.mockResolvedValue([]);
+    create.mockResolvedValue({ meeting: meeting({ organizerId: "me", joinCode: "987654321012" }), passcode: "Ab3dEf" });
+    renderCalendar();
+    fireEvent.click(await screen.findByRole("button", { name: /New meeting/ }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: " Kick-off " } });
+    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-12-10" } });
+    fireEvent.change(screen.getByLabelText("Start"), { target: { value: "14:30" } });
+    fireEvent.change(screen.getByLabelText("People"), { target: { value: "guest@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Invite guest@example.com" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    const input = create.mock.calls[0]![0] as { title: string; startAt: string; endAt: string; timeZone: string; invitees: unknown[] };
+    expect(input.title).toBe("Kick-off");
+    expect(input.startAt).toBe("2026-12-10T07:30:00.000Z");
+    expect(input.endAt).toBe("2026-12-10T08:00:00.000Z");
+    expect(input.timeZone).toBe("Asia/Ho_Chi_Minh");
+    expect(input.invitees).toEqual([{ email: "guest@example.com", required: true }]);
+    expect(await screen.findByText("Ab3dEf")).toBeTruthy();
+    expect(screen.getByText("987 654 321 012")).toBeTruthy();
+  });
+});

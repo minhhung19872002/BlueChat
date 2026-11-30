@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, civilToday, startOfWeek } from "./calendarDates";
+import { addDays, civilDayOf, civilToday, startOfWeek, zonedInstant } from "./calendarDates";
 
 const iso = (date: Date) => date.toISOString().slice(0, 10);
 
@@ -21,5 +21,15 @@ describe("civil calendar dates", () => {
     expect(iso(startOfWeek(date, 0))).toBe("2026-11-29");
     expect(iso(startOfWeek(date, 1))).toBe("2026-11-23");
     expect(iso(startOfWeek(date, 6))).toBe("2026-11-28");
+  });
+
+  it("turns a wall-clock time in a zone into the instant, also on DST days", () => {
+    const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
+    expect(zonedInstant(day("2026-11-30"), 9 * 60, "Asia/Ho_Chi_Minh").toISOString()).toBe("2026-11-30T02:00:00.000Z");
+    // New York: 8 March 2026 starts DST at 02:00 (UTC−5 → UTC−4); 1 November ends it.
+    expect(zonedInstant(day("2026-03-08"), 0, "America/New_York").toISOString()).toBe("2026-03-08T05:00:00.000Z");
+    expect(zonedInstant(day("2026-03-08"), 9 * 60, "America/New_York").toISOString()).toBe("2026-03-08T13:00:00.000Z");
+    expect(zonedInstant(day("2026-11-01"), 9 * 60, "America/New_York").toISOString()).toBe("2026-11-01T14:00:00.000Z");
+    expect(civilDayOf(new Date("2026-11-30T20:00:00Z"), "Asia/Ho_Chi_Minh").toISOString().slice(0, 10)).toBe("2026-12-01");
   });
 });
