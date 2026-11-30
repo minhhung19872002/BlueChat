@@ -105,6 +105,50 @@ public sealed class SharedChannelsTests(StackFixture stack)
         (await StackFixture.DataAsync(await other.Client.GetAsync($"/api/v1/teams/{otherTeam}/channel-invites"))).GetArrayLength().Should().Be(0);
     }
 
+    /// <summary>Review findings of 2026-11-30: each of these failed before the fix.</summary>
+    [Fact]
+    public async Task Access_ends_with_the_team_or_the_share_and_outside_owners_keep_their_tools()
+    {
+        var (owner, member, guest, other, team, otherTeam) = await SetupAsync();
+
+        // A private channel that is deleted, then restored, does not bring back someone who left the team meanwhile.
+        var secret = (await StackFixture.DataAsync(await owner.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels",
+            new { name = "Kín cũ", type = (int)ChannelType.Private, memberIds = new[] { member.Id } }))).GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await owner.Client.DeleteAsync($"/api/v1/teams/{team}/channels/{secret}"));
+        await StackFixture.DataAsync(await owner.Client.DeleteAsync($"/api/v1/teams/{team}/members/{member.Id}"));
+        await StackFixture.DataAsync(await owner.Client.PostAsync($"/api/v1/teams/{team}/channels/{secret}/restore", null));
+        (await member.Client.GetAsync($"/api/v1/teams/{team}/channels/{secret}/posts")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await StackFixture.DataAsync(await member.Client.GetAsync("/api/v1/teams"))).GetArrayLength().Should().Be(0);
+
+        // Members of a deleted team stop reading what was shared with it.
+        var channel = (await StackFixture.DataAsync(await owner.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels",
+            new { name = "Liên kết", type = (int)ChannelType.Shared, memberIds = new[] { guest.Id } }))).GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await owner.Client.PostAsync($"/api/v1/teams/{team}/channels/{channel}/shares/{otherTeam}", null));
+        (await other.Client.GetAsync($"/api/v1/teams/{team}/channels/{channel}/posts")).StatusCode.Should().Be(HttpStatusCode.OK);
+        await StackFixture.DataAsync(await owner.Client.DeleteAsync($"/api/v1/teams/{otherTeam}"));
+        (await other.Client.GetAsync($"/api/v1/teams/{team}/channels/{channel}/posts")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // Someone outside the team counts their shared channel among their pins.
+        var own = (await StackFixture.DataAsync(await guest.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Của khách", firstChannelName = "Chung" })))
+            .GetProperty("channels")[0].GetProperty("id").GetGuid();
+        var guestTeam = (await StackFixture.DataAsync(await guest.Client.GetAsync("/api/v1/teams"))).EnumerateArray()
+            .Single(item => !item.GetProperty("sharedOnly").GetBoolean()).GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await guest.Client.PutAsJsonAsync($"/api/v1/teams/{team}/channels/{channel}/preference", new { pinned = true }));
+        await StackFixture.DataAsync(await guest.Client.PutAsJsonAsync($"/api/v1/teams/{guestTeam}/channels/{own}/preference", new { pinned = true }));
+        var pins = (await StackFixture.DataAsync(await guest.Client.GetAsync("/api/v1/teams"))).EnumerateArray()
+            .SelectMany(item => item.GetProperty("channels").EnumerateArray()).Where(item => item.GetProperty("pinnedOrder").ValueKind == JsonValueKind.Number)
+            .Select(item => item.GetProperty("pinnedOrder").GetInt32()).Order().ToList();
+        pins.Should().Equal(0, 1);
+
+        // An owner of the shared channel outside the team deletes it, finds it among deleted channels and restores it.
+        await StackFixture.DataAsync(await owner.Client.PutAsJsonAsync($"/api/v1/teams/{team}/channels/{channel}/members/{guest.Id}", new { role = (int)ChannelMemberRole.Owner }));
+        await StackFixture.DataAsync(await guest.Client.DeleteAsync($"/api/v1/teams/{team}/channels/{channel}"));
+        (await StackFixture.DataAsync(await guest.Client.GetAsync($"/api/v1/teams/{team}/channels/deleted"))).EnumerateArray()
+            .Select(item => item.GetProperty("id").GetGuid()).Should().Equal(channel);
+        await StackFixture.DataAsync(await guest.Client.PostAsync($"/api/v1/teams/{team}/channels/{channel}/restore", null));
+        (await guest.Client.GetAsync($"/api/v1/teams/{team}/channels/{channel}/posts")).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
     [Fact]
     public async Task No_channel_route_lets_someone_outside_a_shared_channel_in()
     {

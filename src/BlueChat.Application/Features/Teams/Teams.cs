@@ -325,6 +325,12 @@ public sealed class TeamAccess(BlueChatDbContext db, ICurrentUser currentUser, I
     public async Task PublishAsync(Guid teamId, IEnumerable<Guid>? alsoNotify, CancellationToken ct)
     {
         var recipients = await db.TeamMembers.Where(member => member.TeamId == teamId).Select(member => member.UserId).ToListAsync(ct);
+        // People who see the team only through its shared channels (T-072): their own people and the teams they are or were
+        // shared with, removed rows included, so a list that loses the channel is told too. The event carries only the id.
+        recipients.AddRange(await db.ChannelMembers.IgnoreQueryFilters().Where(member => member.TenantId == currentUser.TenantId && member.TeamId == teamId)
+            .Select(member => member.UserId).ToListAsync(ct));
+        recipients.AddRange(await db.ChannelShares.IgnoreQueryFilters().Where(share => share.TenantId == currentUser.TenantId && share.TeamId == teamId)
+            .SelectMany(share => db.TeamMembers.Where(member => member.TeamId == share.SharedWithTeamId).Select(member => member.UserId)).ToListAsync(ct));
         recipients.AddRange(alsoNotify ?? []);
         var payload = JsonSerializer.SerializeToElement(new { teamId });
         var now = clock.GetUtcNow();

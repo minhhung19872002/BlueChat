@@ -75,10 +75,11 @@ describe("channel posts", () => {
 
     fireEvent.click(within(first).getByRole("button", { name: "posts.edit" }));
     const editor = within(first).getByRole("textbox", { name: "posts.editLabel" });
-    expect((editor as HTMLTextAreaElement).value).toBe("First post");
+    // Plain text opens as editor HTML, so the edit keeps formatting and mentions.
+    expect((editor as HTMLTextAreaElement).value).toBe("<p>First post</p>");
     fireEvent.change(editor, { target: { value: "First post, revised" } });
     fireEvent.click(within(first).getByRole("button", { name: "posts.saveEdit" }));
-    await waitFor(() => expect(onEdit).toHaveBeenCalledWith("p1", "m1", "First post, revised"));
+    await waitFor(() => expect(onEdit).toHaveBeenCalledWith("p1", "m1", "First post, revised", "First post, revised"));
 
     const second = screen.getByRole("article", { name: "posts.untitled" });
     expect(within(second).queryByRole("button", { name: "posts.edit" })).toBeNull();

@@ -282,16 +282,9 @@ public sealed class ChannelPostAccess(BlueChatDbContext db, ICurrentUser current
     /// BUG-056).</summary>
     public async Task PublishAsync(Guid teamId, Guid channelId, Guid postId, CancellationToken ct)
     {
-        var type = await db.Channels.Where(channel => channel.Id == channelId).Select(channel => channel.Type).FirstOrDefaultAsync(ct);
-        var recipients = type == ChannelType.Standard
-            ? await db.TeamMembers.Where(member => member.TeamId == teamId).Select(member => member.UserId).ToListAsync(ct)
-            : await db.ChannelMembers.Where(member => member.ChannelId == channelId).Select(member => member.UserId).ToListAsync(ct);
-        if (type == ChannelType.Shared)
-        {
-            recipients.AddRange(await db.ChannelShares.Where(share => share.ChannelId == channelId && share.Status == ChannelShareStatus.Active)
-                .SelectMany(share => db.TeamMembers.Where(member => member.TeamId == share.SharedWithTeamId).Select(member => member.UserId)).ToListAsync(ct));
-            recipients = recipients.Distinct().ToList();
-        }
+        // The channel's readers, by the same rule as every read (docs/00 D20).
+        var channel = await db.Channels.AsNoTracking().FirstOrDefaultAsync(item => item.Id == channelId && item.TeamId == teamId, ct);
+        var recipients = channel is null ? [] : await ChannelReaders.UserIds(db, channel).Distinct().ToListAsync(ct);
         var payload = JsonSerializer.SerializeToElement(new { teamId, channelId, postId });
         var now = clock.GetUtcNow();
         await events.PublishManyAsync(recipients.Select(userId =>

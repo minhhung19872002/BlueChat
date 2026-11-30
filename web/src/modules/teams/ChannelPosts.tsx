@@ -46,7 +46,7 @@ interface ChannelPostsProps {
   onOrderChange: (newestFirst: boolean) => void;
   /** With these, people edit, delete and restore their own messages and react to any message. */
   currentUserId?: string | null;
-  onEdit?: (postId: string, messageId: string, text: string) => Promise<void>;
+  onEdit?: (postId: string, messageId: string, text: string, html?: string | null) => Promise<void>;
   onDelete?: (postId: string, messageId: string, deleted: boolean) => Promise<void>;
   onReact?: (postId: string, messageId: string, emoji: string, present: boolean) => Promise<void>;
   /** "threads" (T-078): messages flow like a chat, newest at the bottom, and replies open in a side panel. */
@@ -68,30 +68,33 @@ function Byline({ message, nameOf, formatTime }: { message: ChatMessage; nameOf:
     {message.editedAt && !message.isDeleted && <span> · {t("chat.edited")}</span>}</p>;
 }
 
-type MessageActions = Pick<ChannelPostsProps, "currentUserId" | "onEdit" | "onDelete" | "onReact" | "nameOf" | "formatTime">;
+type MessageActions = Pick<ChannelPostsProps, "currentUserId" | "onEdit" | "onDelete" | "onReact" | "nameOf" | "formatTime" | "mentionItems">;
 
 /** One message of a post (the post itself or a reply): who and when, the body or its editor, reactions and actions. */
 function MessageBlock({ postId, message, actions }: { postId: string; message: ChatMessage; actions: MessageActions }) {
   const { t } = useTranslation();
-  const { currentUserId, onEdit, onDelete, onReact, nameOf, formatTime } = actions;
+  const { currentUserId, onEdit, onDelete, onReact, nameOf, formatTime, mentionItems } = actions;
   const [editing, setEditing] = useState(false);
-  const [text, setText] = useState(message.bodyText);
-  const { error, busy, send } = useSend(async (value) => { await onEdit?.(postId, message.id, value); });
+  const { body, setBody, editor } = useBody();
+  const form = useRef<HTMLFormElement>(null);
+  // The edit keeps the formatting and mentions: it starts from the stored HTML and sends HTML back.
+  const { error, busy, send } = useSend(async (value, html) => { await onEdit?.(postId, message.id, value, html); });
   const own = currentUserId != null && message.senderId === currentUserId;
   const mine = message.reactions.find((reaction) => reaction.emoji === QUICK_REACTION)?.userIds.includes(currentUserId ?? "") ?? false;
   return <>
     <Byline message={message} nameOf={nameOf} formatTime={formatTime} />
     {!editing && !message.isDeleted && message.attachments.length > 0 && <AttachmentList attachments={message.attachments} />}
-    {editing ? <form className="bc-post-reply" onSubmit={(event) => { event.preventDefault(); void send(text.trim()).then((sent) => { if (sent) setEditing(false); }); }}>
-      <textarea aria-label={t("posts.editLabel")} value={text} autoFocus onChange={(event) => setText(event.target.value)}
-        onKeyDown={(event) => { if (event.key === "Escape") setEditing(false); if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) event.currentTarget.form?.requestSubmit(); }} />
-      <button type="submit" className="bc-people-primary" disabled={busy || !text.trim()}>{t("posts.saveEdit")}</button>
+    {editing ? <form ref={form} className="bc-post-reply" onSubmit={(event) => { event.preventDefault(); void send(body.text.trim(), body.html).then((sent) => { if (sent) setEditing(false); }); }}
+      onKeyDown={(event) => { if (event.key === "Escape") setEditing(false); }}>
+      <RichEditor ref={editor} label={t("posts.editLabel")} initialHtml={message.bodyHtml || plainHtml(message.bodyText)} mentionItems={mentionItems}
+        onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} />
+      <button type="submit" className="bc-people-primary" disabled={busy || !body.text.trim()}>{t("posts.saveEdit")}</button>
       {error && <p className="bc-composer-error" role="alert">{error}</p>}
     </form> : <Body message={message} />}
     {!message.isDeleted && message.reactions.length > 0 && <p className="bc-post-reactions">{message.reactions.map((reaction) => <span key={reaction.emoji}><EmojiGlyph value={reaction.emoji} /> {reaction.userIds.length}</span>)}</p>}
     {!editing && (onReact || (own && (onEdit || onDelete))) && <div className="bc-post-tools">
       {onReact && !message.isDeleted && <button type="button" aria-pressed={mine} aria-label={t("posts.like")} onClick={() => void onReact(postId, message.id, QUICK_REACTION, !mine)}>{QUICK_REACTION}</button>}
-      {own && onEdit && !message.isDeleted && <button type="button" onClick={() => { setText(message.bodyText); setEditing(true); }}>{t("posts.edit")}</button>}
+      {own && onEdit && !message.isDeleted && <button type="button" onClick={() => { setBody({ html: message.bodyHtml || plainHtml(message.bodyText), text: message.bodyText }); setEditing(true); }}>{t("posts.edit")}</button>}
       {own && onDelete && <button type="button" onClick={() => void onDelete(postId, message.id, !message.isDeleted)}>{t(message.isDeleted ? "posts.restore" : "posts.delete")}</button>}
     </div>}
   </>;
@@ -107,6 +110,12 @@ function useSend(action: (text: string, html: string | null) => Promise<void>) {
     try { await action(text, html); return true; } catch (failure) { setError(failure instanceof ApiError ? failure.title : t("people.failed")); return false; } finally { setBusy(false); }
   };
   return { error, busy, send };
+}
+
+/** Plain text as editor HTML (paragraphs, escaped). */
+function plainHtml(text: string): string {
+  const escape = (line: string) => line.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return text.split("\n").map((line) => `<p>${escape(line)}</p>`).join("");
 }
 
 /** A composer's body: the editor's HTML (formatting and mentions) and its plain text. */
@@ -144,7 +153,7 @@ export function ChannelPosts(props: ChannelPostsProps) {
 function ChannelThreads({ posts, loading, nameOf, formatTime, canPost, canReply = canPost, onUpload, onPost, onReply, onShowAllReplies, currentUserId,
   onEdit, onDelete, onReact, mentionItems }: ChannelPostsProps) {
   const { t } = useTranslation();
-  const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, nameOf, formatTime };
+  const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, nameOf, formatTime, mentionItems };
   const { body, setBody, editor, reset } = useBody();
   const form = useRef<HTMLFormElement>(null);
   const [files, setFiles] = useState<{ id: string; name: string }[]>([]);
@@ -196,7 +205,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, canPost, canReply 
 function ChannelPostList({ posts, loading, nameOf, formatTime, canPost, canReply = canPost, otherChannels = [], onUpload, onPost, onReply, onShowAllReplies, newestFirst, onOrderChange, currentUserId,
   onEdit, onDelete, onReact, mentionItems }: ChannelPostsProps) {
   const { t } = useTranslation();
-  const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, nameOf, formatTime };
+  const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, nameOf, formatTime, mentionItems };
   const [composing, setComposing] = useState(false);
   const [subject, setSubject] = useState("");
   const { body, setBody, editor, reset } = useBody();

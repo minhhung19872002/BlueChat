@@ -164,15 +164,15 @@ export const api = {
     request<ChannelPost>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts`, { clientMessageId, subject, text, announcementColor, attachmentIds, html }),
   channelMentions: (teamId: string, channelId: string) => request<ChannelMentions>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/mentions`),
   channelFiles: (teamId: string, channelId: string) => request<SharedFile[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/files`),
-  editPostMessage: (teamId: string, channelId: string, postId: string, messageId: string, text: string) =>
-    request<ChatMessage>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/messages/${messageId}`, { text }),
+  editPostMessage: (teamId: string, channelId: string, postId: string, messageId: string, text: string, html: string | null = null) =>
+    request<ChatMessage>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/messages/${messageId}`, { text, html }),
   setPostMessageDeleted: (teamId: string, channelId: string, postId: string, messageId: string, deleted: boolean) => deleted
     ? request<ChatMessage>("DELETE", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/messages/${messageId}`)
     : request<ChatMessage>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/messages/${messageId}/restore`),
   reactToPostMessage: (teamId: string, channelId: string, postId: string, messageId: string, emoji: string, present: boolean) =>
     request<ChatMessage>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/messages/${messageId}/reactions`, { emoji, present }),
-  crossPost: (clientMessageId: string, channels: { teamId: string; channelId: string }[], subject: string | null, text: string) =>
-    request<ChannelPost[]>("POST", "/api/v1/teams/cross-post", { clientMessageId, channels, subject, text }),
+  crossPost: (clientMessageId: string, channels: { teamId: string; channelId: string }[], subject: string | null, text: string, html: string | null = null) =>
+    request<ChannelPost[]>("POST", "/api/v1/teams/cross-post", { clientMessageId, channels, subject, text, html }),
   replyToPost: (teamId: string, channelId: string, postId: string, clientMessageId: string, text: string, html: string | null = null) =>
     request<ChatMessage>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/replies`, { clientMessageId, text, html }),
   directConversation: (userId: string) => request<Conversation>("POST", "/api/v1/chats/direct", { userId }),

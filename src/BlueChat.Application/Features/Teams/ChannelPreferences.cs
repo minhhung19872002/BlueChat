@@ -24,12 +24,13 @@ public static class ChannelPreferences
         await db.ChannelPreferences.AsNoTracking().Where(item => item.UserId == userId && teamIds.Contains(item.TeamId))
             .ToDictionaryAsync(item => item.ChannelId, ct);
 
-    /// <summary>The caller's pins that still count: live channels of teams they are in.</summary>
-    public static IQueryable<ChannelPreference> LivePinned(BlueChatDbContext db, Guid userId) =>
-        db.ChannelPreferences.Where(item => item.UserId == userId && item.PinnedOrder != null
-            && db.Channels.Any(channel => channel.Id == item.ChannelId)
-            && db.TeamMembers.Any(member => member.TeamId == item.TeamId && member.UserId == userId)
-            && db.Teams.Any(team => team.Id == item.TeamId));
+    /// <summary>The caller's pins that still count: channels they read (shared ones included, docs/00 D20).</summary>
+    public static IQueryable<ChannelPreference> LivePinned(BlueChatDbContext db, Guid userId)
+    {
+        var readable = ChannelReaders.Readable(db, userId);
+        return db.ChannelPreferences.Where(item => item.UserId == userId && item.PinnedOrder != null
+            && readable.Any(channel => channel.Id == item.ChannelId && channel.TeamId == item.TeamId));
+    }
 
     public static ChannelDto ToDto(Channel channel, IReadOnlyDictionary<Guid, ChannelPreference> preferences,
         IReadOnlyDictionary<Guid, ChannelMemberRole>? roles = null)

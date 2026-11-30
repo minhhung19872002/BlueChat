@@ -30,9 +30,11 @@ public static class PrivateChannels
     /// them ("can't be removed … if they're the last owner of one or more private channels"). The caller saves.</summary>
     public static async Task LeaveAllAsync(BlueChatDbContext db, Guid teamId, Guid userId, DateTimeOffset now, CancellationToken ct)
     {
-        // People of shared channels keep them when they leave the parent team: they need not be in it (T-072).
-        var rows = await db.ChannelMembers.Where(item => item.TeamId == teamId && item.UserId == userId
-            && db.Channels.Any(channel => channel.Id == item.ChannelId && channel.Type == ChannelType.Private)).ToListAsync(ct);
+        // People of shared channels keep them when they leave the parent team: they need not be in it (T-072). Private
+        // channels go, deleted ones too: a restored channel must not bring back someone who left the team meanwhile.
+        var shared = await db.Channels.IgnoreQueryFilters().Where(channel => channel.TenantId == db.CurrentTenantId && channel.TeamId == teamId
+            && channel.Type == ChannelType.Shared).Select(channel => channel.Id).ToListAsync(ct);
+        var rows = await db.ChannelMembers.Where(item => item.TeamId == teamId && item.UserId == userId && !shared.Contains(item.ChannelId)).ToListAsync(ct);
         foreach (var row in rows.Where(item => item.Role == ChannelMemberRole.Owner))
         {
             var live = await db.Channels.AnyAsync(channel => channel.Id == row.ChannelId, ct);

@@ -339,13 +339,19 @@ public sealed class GetDeletedChannelsHandler(BlueChatDbContext db, ICurrentUser
 {
     public async Task<IReadOnlyList<DeletedChannelDto>> Handle(GetDeletedChannels request, CancellationToken ct)
     {
-        var (_, member) = await access.RequireMemberAsync(request.TeamId, ct);
+        // The own people of a shared channel need not be in the team; they see their channels only (T-072).
+        var member = await db.TeamMembers.AsNoTracking().FirstOrDefaultAsync(item => item.TeamId == request.TeamId && item.UserId == currentUser.UserId, ct);
+        if (member is null && !await db.ChannelMembers.AnyAsync(item => item.TeamId == request.TeamId && item.UserId == currentUser.UserId, ct))
+        {
+            await access.RequireMemberAsync(request.TeamId, ct);
+        }
+
         var holdFrom = clock.GetUtcNow() - TeamLimits.ChannelRestoreWindow;
-        var teamOwner = member.Role == TeamMemberRole.Owner;
+        var teamOwner = member?.Role == TeamMemberRole.Owner;
         // Deleted private channels are listed for team owners and the channel's own people.
         return (await ChannelRules.AllEver(db, currentUser, request.TeamId).AsNoTracking()
                 .Where(channel => channel.DeletedAt != null && channel.DeletedAt > holdFrom)
-                .Where(channel => channel.Type == ChannelType.Standard || teamOwner
+                .Where(channel => (channel.Type == ChannelType.Standard && member != null) || teamOwner
                     || db.ChannelMembers.Any(item => item.ChannelId == channel.Id && item.UserId == currentUser.UserId))
                 .OrderByDescending(channel => channel.DeletedAt).ToListAsync(ct))
             .Select(channel => new DeletedChannelDto(channel.Id, channel.Name, channel.DeletedAt!.Value, channel.DeletedAt.Value + TeamLimits.ChannelRestoreWindow))
@@ -358,7 +364,12 @@ public sealed class RestoreChannelHandler(BlueChatDbContext db, ICurrentUser cur
 {
     public async Task<ChannelDto> Handle(RestoreChannel request, CancellationToken ct)
     {
-        await access.RequireMemberAsync(request.TeamId, ct);
+        if (!await db.TeamMembers.AnyAsync(item => item.TeamId == request.TeamId && item.UserId == currentUser.UserId, ct)
+            && !await db.ChannelMembers.AnyAsync(item => item.ChannelId == request.ChannelId && item.UserId == currentUser.UserId, ct))
+        {
+            await access.RequireMemberAsync(request.TeamId, ct);
+        }
+
         var now = clock.GetUtcNow();
         var holdFrom = now - TeamLimits.ChannelRestoreWindow;
         var channel = await ChannelRules.AllEver(db, currentUser, request.TeamId)

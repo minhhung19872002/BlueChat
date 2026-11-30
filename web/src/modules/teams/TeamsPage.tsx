@@ -104,12 +104,13 @@ export default function TeamsPage() {
   const onTeamAction = (teamId: string, action: TeamAction) => {
     if (action === "moveUp" || action === "moveDown") {
       // The user's own order of the active teams; archived ones stay last.
-      const ids = list.filter((team) => !team.archived).map((team) => team.id);
+      // Teams seen only through a shared channel are not the user's to order.
+      const ids = list.filter((team) => !team.archived && !team.sharedOnly).map((team) => team.id);
       const at = ids.indexOf(teamId);
       const to = at + (action === "moveUp" ? -1 : 1);
       if (at < 0 || to < 0 || to >= ids.length) return;
       [ids[at], ids[to]] = [ids[to]!, ids[at]!];
-      void api.reorderTeams([...ids, ...list.filter((team) => team.archived).map((team) => team.id)]).then(refresh);
+      void api.reorderTeams([...ids, ...list.filter((team) => team.archived && !team.sharedOnly).map((team) => team.id)]).then(refresh);
       return;
     }
     setPanel(action === "manage" ? { kind: "manage", teamId } : { kind: "addChannel", teamId });
@@ -312,7 +313,7 @@ export default function TeamsPage() {
           const team = list.find((item) => item.channels.some((channel) => channel.id === channelId))!;
           return { teamId: team.channels.find((channel) => channel.id === channelId)!.hostTeamId ?? team.id, channelId };
         })];
-        await api.crossPost(crypto.randomUUID(), targets, subject, text);
+        await api.crossPost(crypto.randomUUID(), targets, subject, text, html ?? null);
         await queryClient.invalidateQueries({ queryKey: ["teams"] });
         return;
       }
@@ -320,7 +321,7 @@ export default function TeamsPage() {
       await queryClient.invalidateQueries({ queryKey: postsKey });
     }}
     currentUserId={currentUserId}
-    onEdit={async (postId, messageId, text) => { await api.editPostMessage(selected.teamId, selected.channelId, postId, messageId, text); await reloadPost(postId); }}
+    onEdit={async (postId, messageId, text, html) => { await api.editPostMessage(selected.teamId, selected.channelId, postId, messageId, text, html ?? null); await reloadPost(postId); }}
     onDelete={async (postId, messageId, deleted) => { await api.setPostMessageDeleted(selected.teamId, selected.channelId, postId, messageId, deleted); await reloadPost(postId); }}
     onReact={async (postId, messageId, emoji, present) => { await api.reactToPostMessage(selected.teamId, selected.channelId, postId, messageId, emoji, present); await reloadPost(postId); }}
     onReply={async (postId, text, html) => {
