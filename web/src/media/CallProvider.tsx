@@ -1,0 +1,101 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { callsApi, CallResponse, type CallInfo } from "../api/calls";
+import { onEvent } from "../realtime/gateway";
+import { CallConnection, type CallSnapshot } from "./callConnection";
+import { CallView } from "./CallView";
+import { IncomingCall } from "./IncomingCall";
+import "./calls.css";
+
+interface Ringing { call: CallInfo; callerName: string }
+
+interface CallContextValue {
+  /** Starts a call in a chat, or joins the one going on there (T-130). */
+  start: (conversationId: string, video: boolean) => Promise<void>;
+  inCall: boolean;
+}
+
+const CallContext = createContext<CallContextValue>({ start: async () => undefined, inCall: false });
+
+export function useCalls(): CallContextValue {
+  return useContext(CallContext);
+}
+
+/** How many video tiles a call opens with (D33: one video slot per visible tile; more come with meeting layouts). */
+const TILES = 4;
+
+/**
+ * Calls app-wide: incoming calls ring on every open device (call.ringing) and stop when answered elsewhere or ended; one
+ * active call at a time shown over the app.
+ */
+export function CallProvider({ me, children }: { me: string | undefined; children: ReactNode }) {
+  const { t } = useTranslation();
+  const [ringing, setRinging] = useState<Ringing | null>(null);
+  const [active, setActive] = useState<{ call: CallInfo; connection: CallConnection } | null>(null);
+  const [snapshot, setSnapshot] = useState<CallSnapshot | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const activeRef = useRef(active);
+  activeRef.current = active;
+
+  const join = useCallback(async (call: CallInfo, video: boolean) => {
+    if (!me || activeRef.current) return;
+    setError(null);
+    const ticket = await callsApi.ticket(call.id);
+    const connection = new CallConnection(ticket.participant, TILES, video);
+    connection.subscribe(setSnapshot);
+    setActive({ call, connection });
+    setRinging(null);
+    try {
+      await connection.join(ticket.signalUrl, ticket.ticket);
+    } catch (failure) {
+      connection.leave();
+      setActive(null);
+      setError(failure instanceof Error && failure.message === "signal_unreachable" ? t("call.unreachable") : t("call.deviceFailed"));
+    }
+  }, [me, t]);
+
+  const start = useCallback(async (conversationId: string, video: boolean) => {
+    try {
+      const call = await callsApi.start(conversationId, video);
+      await join(call, video);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : t("call.failed"));
+    }
+  }, [join, t]);
+
+  useEffect(() => onEvent((event) => {
+    const payload = event.payload as { call?: CallInfo; callerName?: string; callId?: string };
+    if (event.type === "call.ringing" && payload.call && payload.call.startedBy !== me && !activeRef.current) {
+      setRinging({ call: payload.call, callerName: payload.callerName ?? "" });
+    } else if (event.type === "call.changed" && payload.call) {
+      // Answered (or declined) on another of my devices: this one stops ringing.
+      const mine = payload.call.participants.find((p) => p.userId === me);
+      if (mine && mine.response !== CallResponse.Pending) setRinging((current) => current?.call.id === payload.call!.id ? null : current);
+    } else if (event.type === "call.ended" && payload.callId) {
+      setRinging((current) => current?.call.id === payload.callId ? null : current);
+      if (activeRef.current?.call.id === payload.callId) {
+        activeRef.current.connection.leave();
+        setActive(null);
+      }
+    }
+  }), [me]);
+
+  const hangUp = useCallback(() => {
+    active?.connection.leave();
+    setActive(null);
+    setSnapshot(null);
+  }, [active]);
+
+  const value = useMemo(() => ({ start, inCall: active !== null }), [start, active]);
+  return (
+    <CallContext.Provider value={value}>
+      {children}
+      {ringing && !active && <IncomingCall callerName={ringing.callerName} video={ringing.call.video}
+        onAccept={(video) => void join(ringing.call, video)}
+        onDecline={() => { void callsApi.decline(ringing.call.id).catch(() => undefined); setRinging(null); }} />}
+      {active && snapshot && snapshot.state !== "closed" && <CallView snapshot={snapshot} connection={active.connection} onHangUp={hangUp} />}
+      {error && <div className="bc-call-error" role="alert">{error}<button type="button" onClick={() => setError(null)}>{t("call.dismiss")}</button></div>}
+    </CallContext.Provider>
+  );
+}
+

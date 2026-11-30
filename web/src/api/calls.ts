@@ -1,0 +1,48 @@
+import { sessionHeaders } from "../auth/auth";
+import { config } from "../config";
+import { ApiError } from "./errors";
+
+/** Call states and responses as numbered by the server (docs/00 D34). */
+export const CallState = { Ringing: 0, Active: 1, Ended: 2 } as const;
+export const CallResponse = { Pending: 0, Joined: 1, Declined: 2, Missed: 3 } as const;
+
+export interface CallInfo {
+  id: string;
+  conversationId: string;
+  video: boolean;
+  state: number;
+  startedBy: string;
+  startedAt: string;
+  answeredAt: string | null;
+  endedAt: string | null;
+  participants: { userId: string; response: number; joinedAt: string | null }[];
+}
+
+/** What joining needs: the ticket for the media node and the node's signalling address. */
+export interface CallTicket {
+  callId: string;
+  ticket: string;
+  signalUrl: string;
+  participant: string;
+  expiresAt: string;
+}
+
+// Calls ring and run app-wide (outside the chat screen), so they call the API without the full client.
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = { Accept: "application/json", "Accept-Language": document.documentElement.lang || "en" };
+  Object.assign(headers, sessionHeaders());
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const response = await fetch(config().apiUrl + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (!response.ok) {
+    const problem = await response.json().catch(() => null) as { code?: string; title?: string } | null;
+    throw new ApiError(response.status, problem?.code ?? `http_${response.status}`, problem?.title ?? response.statusText);
+  }
+  return ((await response.json()) as { data: T }).data;
+}
+
+export const callsApi = {
+  start: (conversationId: string, video: boolean) => request<CallInfo>("POST", `/api/v1/chats/${conversationId}/calls`, { video }),
+  get: (callId: string) => request<CallInfo>("GET", `/api/v1/calls/${callId}`),
+  ticket: (callId: string) => request<CallTicket>("POST", `/api/v1/calls/${callId}/ticket`),
+  decline: (callId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/decline`),
+};

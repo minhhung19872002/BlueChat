@@ -226,7 +226,8 @@
       "madeTeamOwner": "{name} made you an owner of {place}",
       "other": "Something happened",
       "newPost": "{name} posted in {place}",
-      "threadReply": "{name} replied in a post you follow"
+      "threadReply": "{name} replied in a post you follow",
+      "missedCall": "Missed call from {name}"
     }
   },
   "preview": {
@@ -451,7 +452,10 @@
       "memberRemoved": "{actor} removed {people} from the chat.",
       "memberLeft": "{actor} left the chat.",
       "renamed": "{actor} named the chat {title}.",
-      "imageChanged": "{actor} changed the group image."
+      "imageChanged": "{actor} changed the group image.",
+      "callMissed": "Missed call from {actor}.",
+      "callDeclined": "The call from {actor} was declined.",
+      "callEnded": "Call ended · {duration}"
     },
     "left": "You are no longer in this chat. Earlier messages stay available.",
     "edited": "Edited",
@@ -818,5 +822,29 @@
     "multiple": "Multiple selections",
     "recordNames": "Record names of respondents (only you see them)",
     "shareResults": "Share results with respondents"
+  },
+  "call": {
+    "video": "Video call",
+    "audio": "Audio call",
+    "title": "Call",
+    "connecting": "Connecting…",
+    "reconnecting": "Connection lost, reconnecting…",
+    "waiting": "Waiting for others to join…",
+    "inCall": "{count} people in the call",
+    "you": "You",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "cameraOff": "Turn camera off",
+    "cameraOn": "Turn camera on",
+    "hangUp": "Leave the call",
+    "incomingVideo": "{name} is video calling you",
+    "incomingAudio": "{name} is calling you",
+    "acceptVideo": "Answer with video",
+    "acceptAudio": "Answer",
+    "decline": "Decline",
+    "unreachable": "The call service cannot be reached.",
+    "deviceFailed": "The microphone or camera could not be opened.",
+    "failed": "The call could not start.",
+    "dismiss": "Close"
   }
 }

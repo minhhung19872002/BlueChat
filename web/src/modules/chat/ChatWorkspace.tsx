@@ -1,5 +1,5 @@
 import { PresenceDot } from "../../presence/PresenceDot";
-import { ArrowLeftOutlined, CloseOutlined, EditOutlined, FolderOutlined, MessageOutlined, TeamOutlined, MutedOutlined, MoreOutlined, PaperClipOutlined, PushpinOutlined, SearchOutlined } from "@ant-design/icons";
+import { ArrowLeftOutlined, CloseOutlined, EditOutlined, FolderOutlined, MessageOutlined, TeamOutlined, MutedOutlined, MoreOutlined, PaperClipOutlined, PushpinOutlined, SearchOutlined, PhoneOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { type DragEvent, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ChatComposer, type ComposedMessage } from "./ChatComposer";
@@ -115,6 +115,8 @@ interface ChatWorkspaceProps extends MessageActions {
   onReadBy?: (id: string) => Promise<string[]>;
   /** Opens the chat's Files tab. */
   onShowFiles?: () => void;
+  /** Starts (or joins) a call in the selected chat (T-130). */
+  onCall?: (video: boolean) => void;
   /** Tabs of the open chat (T-043): the conversation, its files, its photos. */
   tab?: ChatTab;
   onTabChange?: (tab: ChatTab) => void;
@@ -160,7 +162,7 @@ function searchTooShort(search: { query: string; hasAttachment?: boolean }): boo
   return search.hasAttachment ? length === 1 : length < 2;
 }
 
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, uploadProgress, onReadBy, onShowFiles, tab = "chat", onTabChange, tabContent, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onSearchFilesChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, uploadProgress, onReadBy, onShowFiles, onCall, tab = "chat", onTabChange, tabContent, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onSearchFilesChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const searching = filter.trim().length > 0;
@@ -377,6 +379,8 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
       <section className="bc-chat-thread" aria-label={selected?.title ?? t("shell.content")}>
         {selected ? <>
           <header className="bc-chat-thread-header"><button type="button" className="bc-chat-back" aria-label={t("chat.back")} onClick={() => setMobileThread(false)}><ArrowLeftOutlined aria-hidden="true" /></button><ChatAvatar conversationId={selected.id} imageVersion={selected.imageVersion} /><div className="bc-chat-thread-title"><h2>{selected.title}</h2>{selected.subtitle && <p>{selected.subtitle}</p>}</div>
+            {onCall && <button type="button" className="bc-chat-more" aria-label={t("call.video")} onClick={() => onCall(true)}><VideoCameraOutlined aria-hidden="true" /></button>}
+            {onCall && <button type="button" className="bc-chat-more" aria-label={t("call.audio")} onClick={() => onCall(false)}><PhoneOutlined aria-hidden="true" /></button>}
             {onShowFiles && !onTabChange && <button type="button" className="bc-chat-more" aria-label={t("files.tab")} onClick={onShowFiles}><FolderOutlined aria-hidden="true" /></button>}
             {selected.group && onShowMembers && <button type="button" className="bc-chat-more" aria-label={t("people.members")} onClick={onShowMembers}><TeamOutlined aria-hidden="true" /></button>}
             {onSearchChange && <button type="button" className="bc-chat-more" aria-label={t("chat.searchInChat")} aria-pressed={Boolean(search)} onClick={() => onSearchChange(search ? null : "")}><SearchOutlined aria-hidden="true" /></button>}</header>

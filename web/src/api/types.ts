@@ -80,7 +80,8 @@ export const MessageKind = { Text: 0, System: 1 } as const;
 
 /** Payload of a system message; the client renders it in the reader's language. */
 export interface SystemEvent {
-  type: "members.added" | "member.removed" | "member.left" | "conversation.renamed" | "conversation.imageChanged";
+  type: "members.added" | "member.removed" | "member.left" | "conversation.renamed" | "conversation.imageChanged"
+    | "call.missed" | "call.declined" | "call.ended";
   actorId: string;
   userIds: string[];
   title: string | null;
@@ -452,7 +453,7 @@ export interface ChannelMentions {
 }
 
 /** Activity kinds as the API numbers them. */
-export const ActivityKind = { Mention: 0, TeamMention: 1, ChannelMention: 2, TagMention: 3, EveryoneMention: 4, Reply: 5, Reaction: 6, AddedToTeam: 7, MadeTeamOwner: 8, NewPost: 9, ThreadReply: 10 } as const;
+export const ActivityKind = { Mention: 0, TeamMention: 1, ChannelMention: 2, TagMention: 3, EveryoneMention: 4, Reply: 5, Reaction: 6, AddedToTeam: 7, MadeTeamOwner: 8, NewPost: 9, ThreadReply: 10, MissedCall: 11 } as const;
 
 /** One entry of the activity feed (spec 8.4). */
 export interface ActivityEntry {

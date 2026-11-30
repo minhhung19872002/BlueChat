@@ -15,6 +15,7 @@ import { MembersPanel, NewChatPanel } from "./ChatPeople";
 import { FilesPanel } from "./FilesPanel";
 import { PollDialog } from "./PollDialog";
 import { pollsApi } from "../../api/polls";
+import { useCalls } from "../../media/CallProvider";
 
 const chatsKey = ["chats"] as const;
 const LINK = /https?:\/\//i;
@@ -37,6 +38,7 @@ export default function ChatPage() {
   });
   const [selectedId, setSelectedId] = useState<string | null>(link?.chat ?? null);
   const [pollOpen, setPollOpen] = useState(false);
+  const calls = useCalls();
   const pendingJump = useRef(link?.sequence != null ? { sequence: link.sequence, message: link.message } : null);
   const [typing, setTyping] = useState<{ conversationId: string; userId: string } | null>(null);
   const [anchor, setAnchor] = useState<number | null>(null);
@@ -462,6 +464,9 @@ export default function ChatPage() {
     onCancelReply={() => setReplyingTo(null)} draft={draft ? { html: draft.html ?? escapeDraft(draft.text), importance: draft.importance } : null} draftsReady={!drafts.isLoading} mentionItems={mentionItems} onDraftChange={saveDraft} draftClearedSignal={draftClearedSignal} urgentAlert={urgentAlert}
     scheduled={scheduledViews} onSchedule={schedule} onCancelScheduled={cancelScheduled} onUpdateScheduled={updateScheduled}
     onCreatePoll={selectedId ? () => setPollOpen(true) : undefined}
+    onCall={selectedId && !calls.inCall && selectedChat && !selectedChat.hasLeft
+      && (selectedChat.type === ConversationType.OneOnOne || selectedChat.type === ConversationType.Group)
+      ? (video) => void calls.start(selectedId, video) : undefined}
     saved={savedViews} hasMoreSaved={saved.hasNextPage} onLoadMoreSaved={() => void saved.fetchNextPage()} onToggleSaved={() => setShowSaved((open) => !open)} onUnsave={unsave} attachmentsEnabled
     typingText={typing?.conversationId === selectedId ? t("chat.typingName", { name: person(typing.userId) }) : undefined}
     hasOlder={thread.hasOlder} hasNewer={thread.hasNewer} onLoadOlder={thread.loadOlder} onLoadNewer={thread.loadNewer}
@@ -519,6 +524,14 @@ export function toMessageView(message: ChatMessage, currentUserId: string | unde
   };
 }
 
+/** A call's length as m:ss or h:mm:ss. */
+export function callDuration(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return h > 0 ? `${h}:${pad(m)}:${pad(r)}` : `${m}:${pad(r)}`;
+}
+
 function systemText(event: SystemEvent, person: (userId: string) => string, t: Translate): string {
   const values = { actor: person(event.actorId), people: event.userIds.map(person).join(", "), title: event.title ?? "" };
   switch (event.type) {
@@ -527,6 +540,9 @@ function systemText(event: SystemEvent, person: (userId: string) => string, t: T
     case "member.left": return t("chat.system.memberLeft", values);
     case "conversation.renamed": return t("chat.system.renamed", values);
     case "conversation.imageChanged": return t("chat.system.imageChanged", values);
+    case "call.missed": return t("chat.system.callMissed", values);
+    case "call.declined": return t("chat.system.callDeclined", values);
+    case "call.ended": return t("chat.system.callEnded", { ...values, duration: callDuration(Number(event.title ?? 0)) });
   }
 }
 

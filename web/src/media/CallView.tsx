@@ -1,0 +1,58 @@
+import { AudioMutedOutlined, AudioOutlined, PhoneOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
+import type { CallConnection, CallSnapshot } from "./callConnection";
+
+function TrackVideo({ track, muted = false, label }: { track: MediaStreamTrack | MediaStream; muted?: boolean; label: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.srcObject = track instanceof MediaStream ? track : new MediaStream([track]);
+  }, [track]);
+  return <video ref={ref} autoPlay playsInline muted={muted} aria-label={label} />;
+}
+
+function TrackAudio({ track }: { track: MediaStreamTrack }) {
+  const ref = useRef<HTMLAudioElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.srcObject = new MediaStream([track]);
+  }, [track]);
+  return <audio ref={ref} autoPlay />;
+}
+
+/** The call over the app (T-130, T-131): one tile per other participant, my own picture small, controls at the bottom. */
+export function CallView({ snapshot, connection, onHangUp }: { snapshot: CallSnapshot; connection: CallConnection; onHangUp: () => void }) {
+  const { t } = useTranslation();
+  const local = connection.localStream;
+  return (
+    <section className="bc-call" aria-label={t("call.title")}>
+      <p className="bc-call-status" role="status">
+        {snapshot.state === "connecting" ? t("call.connecting") : snapshot.state === "reconnecting" ? t("call.reconnecting")
+          : snapshot.participants.length === 0 ? t("call.waiting") : t("call.inCall", { count: snapshot.participants.length + 1 })}
+      </p>
+      <div className="bc-call-grid" data-count={Math.max(1, snapshot.participants.length)}>
+        {snapshot.participants.map((p) => {
+          const track = snapshot.video.get(p.id);
+          return (
+            <figure key={p.id} className={`bc-call-tile${snapshot.speaker === p.id ? " bc-call-speaking" : ""}`}>
+              {track ? <TrackVideo track={track} label={p.name} muted /> : <span className="bc-call-initials" aria-hidden="true">{p.name.slice(0, 1).toUpperCase()}</span>}
+              <figcaption>{p.name}</figcaption>
+            </figure>
+          );
+        })}
+      </div>
+      {local && snapshot.cameraOn && <div className="bc-call-self"><TrackVideo track={local} muted label={t("call.you")} /></div>}
+      {snapshot.audio.map((track) => <TrackAudio key={track.id} track={track} />)}
+      <div className="bc-call-controls">
+        <button type="button" aria-pressed={!snapshot.micOn} aria-label={snapshot.micOn ? t("call.mute") : t("call.unmute")} onClick={() => connection.setMic(!snapshot.micOn)}>
+          {snapshot.micOn ? <AudioOutlined aria-hidden="true" /> : <AudioMutedOutlined aria-hidden="true" />}
+        </button>
+        <button type="button" aria-pressed={!snapshot.cameraOn} aria-label={snapshot.cameraOn ? t("call.cameraOff") : t("call.cameraOn")}
+          disabled={!local?.getVideoTracks().length} onClick={() => connection.setCamera(!snapshot.cameraOn)}>
+          <VideoCameraOutlined aria-hidden="true" />
+        </button>
+        <button type="button" className="bc-call-hangup" aria-label={t("call.hangUp")} onClick={onHangUp}><PhoneOutlined aria-hidden="true" /></button>
+      </div>
+      {snapshot.error && <p className="bc-call-error-inline" role="alert">{snapshot.error}</p>}
+    </section>
+  );
+}

@@ -226,7 +226,8 @@
       "madeTeamOwner": "{name} đã đặt bạn làm chủ nhóm {place}",
       "other": "Có hoạt động mới",
       "newPost": "{name} đã đăng bài trong {place}",
-      "threadReply": "{name} đã trả lời trong bài bạn theo dõi"
+      "threadReply": "{name} đã trả lời trong bài bạn theo dõi",
+      "missedCall": "Cuộc gọi nhỡ từ {name}"
     }
   },
   "preview": {
@@ -451,7 +452,10 @@
       "memberRemoved": "{actor} đã xoá {people} khỏi chat.",
       "memberLeft": "{actor} đã rời chat.",
       "renamed": "{actor} đã đặt tên chat là {title}.",
-      "imageChanged": "{actor} đã đổi ảnh nhóm."
+      "imageChanged": "{actor} đã đổi ảnh nhóm.",
+      "callMissed": "Cuộc gọi nhỡ từ {actor}.",
+      "callDeclined": "Cuộc gọi từ {actor} đã bị từ chối.",
+      "callEnded": "Cuộc gọi đã kết thúc · {duration}"
     },
     "left": "Bạn không còn ở trong chat này. Các tin nhắn trước đó vẫn xem được.",
     "edited": "Đã sửa",
@@ -818,5 +822,29 @@
     "multiple": "Cho chọn nhiều",
     "recordNames": "Ghi tên người trả lời (chỉ bạn thấy)",
     "shareResults": "Chia sẻ kết quả với người trả lời"
+  },
+  "call": {
+    "video": "Gọi video",
+    "audio": "Gọi thoại",
+    "title": "Cuộc gọi",
+    "connecting": "Đang kết nối…",
+    "reconnecting": "Mất kết nối, đang kết nối lại…",
+    "waiting": "Đang chờ người khác vào…",
+    "inCall": "{count} người trong cuộc gọi",
+    "you": "Bạn",
+    "mute": "Tắt tiếng",
+    "unmute": "Bật tiếng",
+    "cameraOff": "Tắt camera",
+    "cameraOn": "Bật camera",
+    "hangUp": "Rời cuộc gọi",
+    "incomingVideo": "{name} đang gọi video cho bạn",
+    "incomingAudio": "{name} đang gọi cho bạn",
+    "acceptVideo": "Nghe có video",
+    "acceptAudio": "Nghe",
+    "decline": "Từ chối",
+    "unreachable": "Không kết nối được dịch vụ gọi.",
+    "deviceFailed": "Không mở được micro hoặc camera.",
+    "failed": "Không bắt đầu được cuộc gọi.",
+    "dismiss": "Đóng"
   }
 }

@@ -1,0 +1,64 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import "../i18n";
+import { slotSsrcsByMid } from "./callConnection";
+import { callDuration } from "../modules/chat/ChatPage";
+
+const handlers = new Set<(event: { type: string; payload: unknown }) => void>();
+vi.mock("../realtime/gateway", () => ({
+  onEvent: (handler: (event: { type: string; payload: unknown }) => void) => { handlers.add(handler); return () => handlers.delete(handler); },
+}));
+const decline = vi.fn(() => Promise.resolve({}));
+vi.mock("../api/calls", async (original) => ({
+  ...(await original<typeof import("../api/calls")>()),
+  callsApi: { decline: (id: string) => decline(id), start: vi.fn(), ticket: vi.fn(), get: vi.fn() },
+}));
+vi.mock("./ringtone", () => ({ startRing: () => () => undefined }));
+
+const { CallProvider } = await import("./CallProvider");
+
+function emit(type: string, payload: unknown) {
+  act(() => handlers.forEach((handler) => handler({ type, payload })));
+}
+
+const call = (state = 0, myResponse = 0) => ({
+  id: "c1", conversationId: "chat1", video: true, state, startedBy: "alice", startedAt: "2026-11-30T08:00:00Z", answeredAt: null, endedAt: null,
+  participants: [{ userId: "alice", response: 1, joinedAt: null }, { userId: "me", response: myResponse, joinedAt: null }],
+});
+
+describe("calls on the web", () => {
+  beforeEach(() => { handlers.clear(); decline.mockClear(); });
+
+  it("finds the slot SSRC of every section of the node's answer", () => {
+    const sdp = ["v=0", "m=audio 9 UDP/TLS/RTP/SAVPF 111", "a=mid:0", "a=ssrc:1111 cname:bluechat", "a=ssrc:1111 msid:x y",
+      "m=video 9 UDP/TLS/RTP/SAVPF 96 97", "a=mid:1", "a=ssrc-group:FID 2222 3333", "a=ssrc:2222 cname:bluechat", "a=ssrc:3333 cname:bluechat",
+      "m=video 9 UDP/TLS/RTP/SAVPF 96", "a=mid:2"].join("\r\n");
+    expect([...slotSsrcsByMid(sdp)]).toEqual([["0", 1111], ["1", 2222]]);
+  });
+
+  it("writes call lengths as m:ss or h:mm:ss", () => {
+    expect(callDuration(0)).toBe("0:00");
+    expect(callDuration(65)).toBe("1:05");
+    expect(callDuration(3725)).toBe("1:02:05");
+  });
+
+  it("rings for someone else's call, stops when answered on another device, and declines", () => {
+    render(<CallProvider me="me"><p>app</p></CallProvider>);
+    emit("call.ringing", { call: { ...call(), startedBy: "me" }, callerName: "Me" });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+
+    emit("call.ringing", { call: call(), callerName: "Alice" });
+    expect(screen.getByRole("alertdialog").textContent).toContain("Alice is video calling you");
+    emit("call.changed", { call: call(1, 1) });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+
+    emit("call.ringing", { call: call(), callerName: "Alice" });
+    fireEvent.click(screen.getByRole("button", { name: "Decline" }));
+    expect(decline).toHaveBeenCalledWith("c1");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+
+    emit("call.ringing", { call: call(), callerName: "Alice" });
+    emit("call.ended", { callId: "c1", how: "call.missed" });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+});
