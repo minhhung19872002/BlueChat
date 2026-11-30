@@ -58,3 +58,55 @@ public sealed class GetFilesOverviewHandler(BlueChatDbContext db, ICurrentUser c
             row.CreatedAt, row.ChannelId is not null ? $"{row.Team} · {row.Channel}" : row.Title)).ToList();
     }
 }
+
+/// <summary>T-122: the uploader renames a file. The name is cleaned like an upload's, and may not end in a program's
+/// extension. The content type stays what the bytes said.</summary>
+public sealed record RenameFile(Guid FileId, string Name) : IRequest<BlueChat.Application.Features.Files.FileDto>;
+
+/// <summary>T-122: the uploader deletes a file; it leaves every message it was sent with, and its bytes are removed.</summary>
+public sealed record DeleteFile(Guid FileId) : IRequest;
+
+public sealed class RenameFileValidator : AbstractValidator<RenameFile>
+{
+    public RenameFileValidator()
+    {
+        RuleFor(request => request.FileId).NotEmpty();
+        RuleFor(request => request.Name).NotEmpty().MaximumLength(255).WithErrorCode("file_name_invalid");
+    }
+}
+
+public sealed class DeleteFileValidator : AbstractValidator<DeleteFile>
+{
+    public DeleteFileValidator() => RuleFor(request => request.FileId).NotEmpty();
+}
+
+public sealed class RenameFileHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<RenameFile, FileDto>
+{
+    public async Task<FileDto> Handle(RenameFile request, CancellationToken ct)
+    {
+        var file = await db.Files.FirstOrDefaultAsync(item => item.Id == request.FileId && item.UploadedBy == currentUser.UserId
+            && item.Status == FileStatus.Ready, ct) ?? throw BlueChat.Infrastructure.Common.AppException.NotFound("file_not_found");
+        var name = BlueChat.Infrastructure.Files.FileUploads.CleanName(request.Name);
+        if (BlueChat.Infrastructure.Files.FileInspector.IsBlockedName(name))
+        {
+            throw BlueChat.Infrastructure.Common.AppException.BadRequest("file_name_invalid");
+        }
+
+        file.Name = name;
+        await db.SaveChangesAsync(ct);
+        return FileDto.From(file);
+    }
+}
+
+public sealed class DeleteFileHandler(BlueChatDbContext db, ICurrentUser currentUser, BlueChat.Infrastructure.Storage.IObjectStore store,
+    BlueChat.Infrastructure.Configuration.BcSettings settings, TimeProvider clock) : IRequestHandler<DeleteFile>
+{
+    public async Task Handle(DeleteFile request, CancellationToken ct)
+    {
+        var file = await db.Files.FirstOrDefaultAsync(item => item.Id == request.FileId && item.UploadedBy == currentUser.UserId, ct)
+            ?? throw BlueChat.Infrastructure.Common.AppException.NotFound("file_not_found");
+        file.DeletedAt = clock.GetUtcNow();
+        await db.SaveChangesAsync(ct);
+        await store.DeleteAsync(settings.FilesBucket, file.ObjectKey, ct);
+    }
+}

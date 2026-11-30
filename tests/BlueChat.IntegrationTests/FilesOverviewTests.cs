@@ -32,6 +32,16 @@ public sealed class FilesOverviewTests(StackFixture stack)
         var inTeams = (await ViewAsync(ann, "inTeams")).Single();
         inTeams.GetProperty("place").GetString().Should().Be("Pháp chế · Chung");
         (await ViewAsync(outsider, "recent")).Should().BeEmpty();
+
+        // T-122: only the uploader renames (never into a program) or deletes; the file then leaves its messages.
+        (await ben.Client.PutAsJsonAsync($"/api/v1/files/{chatFile}/name", new { name = "cua-toi.pdf" })).StatusCode.Should().Be(System.Net.HttpStatusCode.NotFound);
+        (await ann.Client.PutAsJsonAsync($"/api/v1/files/{chatFile}/name", new { name = "hop-dong.exe" })).StatusCode.Should().Be(System.Net.HttpStatusCode.BadRequest);
+        (await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/files/{chatFile}/name", new { name = "hop-dong-da-ky.pdf" })))
+            .GetProperty("name").GetString().Should().Be("hop-dong-da-ky.pdf");
+        (await ViewAsync(ben, "recent")).Select(Name).Should().Contain("hop-dong-da-ky.pdf");
+        await StackFixture.DataAsync(await ann.Client.DeleteAsync($"/api/v1/files/{chatFile}"));
+        (await ViewAsync(ben, "recent")).Select(Name).Should().Equal("quy-dinh.txt");
+        (await ben.Client.GetAsync($"/api/v1/files/{chatFile}/content")).StatusCode.Should().Be(System.Net.HttpStatusCode.NotFound);
     }
 
     private sealed record Person(HttpClient Client, Guid Id);

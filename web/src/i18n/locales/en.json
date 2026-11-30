@@ -178,7 +178,14 @@
     "views": "Which files",
     "openWhere": "Open where it was sent",
     "chat": "Chat",
-    "downloadAction": "Download"
+    "downloadAction": "Download",
+    "copyLink": "Copy link",
+    "linkCopied": "Link copied. Only people who can read the message can open it.",
+    "rename": "Rename",
+    "renamePrompt": "New file name",
+    "renameFailed": "This name is not allowed.",
+    "delete": "Delete",
+    "deleteConfirm": "Delete {name}? It leaves every message it was sent with."
   },
   "activity": {
     "workspace": "YOUR WORKSPACE",

@@ -23,6 +23,9 @@ public static class FileInspector
         "image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "video/mp4", "video/webm", "audio/mpeg", "audio/ogg", "audio/wav",
     };
 
+    /// <summary>A name that would make the file run when opened (renaming may not turn a document into a program).</summary>
+    public static bool IsBlockedName(string fileName) => BlockedExtensions.Contains(Path.GetExtension(fileName));
+
     public static Inspection Inspect(ReadOnlySpan<byte> head, string fileName)
     {
         var extension = Path.GetExtension(fileName);

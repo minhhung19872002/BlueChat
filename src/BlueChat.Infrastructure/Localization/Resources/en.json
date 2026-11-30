@@ -187,5 +187,6 @@
   "digest.subject": "You have {0} new activities in BlueChat",
   "digest.intro": "Here is what happened while you were away.",
   "digest.footer": "Change how often you get these emails: {0}",
-  "error.search_query_invalid": "Type at least 2 characters, or choose a filter."
+  "error.search_query_invalid": "Type at least 2 characters, or choose a filter.",
+  "error.file_name_invalid": "Choose another file name: this one is not allowed."
 }

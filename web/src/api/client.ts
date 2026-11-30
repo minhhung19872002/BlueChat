@@ -145,6 +145,8 @@ export const api = {
     request<TeamChannel>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/preference`, notifications),
   followPost: (teamId: string, channelId: string, postId: string, following: boolean) =>
     request<unknown>(following ? "PUT" : "DELETE", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/follow`),
+  renameFile: (fileId: string, name: string) => request<unknown>("PUT", `/api/v1/files/${fileId}/name`, { name }),
+  deleteFile: (fileId: string) => request<unknown>("DELETE", `/api/v1/files/${fileId}`),
   filesOverview: (view: "recent" | "sharedByMe" | "inTeams") => request<FileHit[]>("GET", `/api/v1/files/overview?view=${view}`),
   activity: () => request<ActivityEntry[]>("GET", "/api/v1/activity?limit=100"),
   activitySeen: () => request<unknown>("POST", "/api/v1/activity/seen"),

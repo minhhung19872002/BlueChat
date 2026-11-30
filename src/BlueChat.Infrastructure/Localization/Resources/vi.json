@@ -187,5 +187,6 @@
   "digest.subject": "Bạn có {0} hoạt động mới trong BlueChat",
   "digest.intro": "Đây là những gì đã diễn ra khi bạn vắng mặt.",
   "digest.footer": "Đổi tần suất nhận thư này: {0}",
-  "error.search_query_invalid": "Gõ ít nhất 2 ký tự, hoặc chọn một bộ lọc."
+  "error.search_query_invalid": "Gõ ít nhất 2 ký tự, hoặc chọn một bộ lọc.",
+  "error.file_name_invalid": "Hãy chọn tên tệp khác: tên này không được phép."
 }

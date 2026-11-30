@@ -102,6 +102,19 @@ public sealed class FilesController(IMediator mediator, FileUploads uploads) : C
         [FromQuery] BlueChat.Application.Features.Files.FilesView view = BlueChat.Application.Features.Files.FilesView.Recent, CancellationToken ct = default) =>
         ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Files.GetFilesOverview(view), ct));
 
+    public sealed record RenameBody(string Name);
+
+    [HttpPut("{fileId:guid}/name")]
+    public async Task<ApiResponse<FileDto>> Rename(Guid fileId, RenameBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Files.RenameFile(fileId, body.Name ?? ""), ct));
+
+    [HttpDelete("{fileId:guid}")]
+    public async Task<ApiResponse<object>> Delete(Guid fileId, CancellationToken ct)
+    {
+        await mediator.Send(new BlueChat.Application.Features.Files.DeleteFile(fileId), ct);
+        return ApiResponse.Ok<object>(new { deleted = true });
+    }
+
     [HttpGet("{fileId:guid}")]
     public async Task<ApiResponse<FileDto>> Get(Guid fileId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetFile(fileId), ct));
 

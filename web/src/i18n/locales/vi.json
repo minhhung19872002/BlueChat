@@ -178,7 +178,14 @@
     "views": "Những tệp nào",
     "openWhere": "Mở nơi đã gửi",
     "chat": "Chat",
-    "downloadAction": "Tải xuống"
+    "downloadAction": "Tải xuống",
+    "copyLink": "Sao chép liên kết",
+    "linkCopied": "Đã sao chép liên kết. Chỉ người đọc được tin mới mở được.",
+    "rename": "Đổi tên",
+    "renamePrompt": "Tên tệp mới",
+    "renameFailed": "Tên này không được phép.",
+    "delete": "Xoá",
+    "deleteConfirm": "Xoá {name}? Tệp sẽ biến khỏi mọi tin đã gửi kèm."
   },
   "activity": {
     "workspace": "KHÔNG GIAN CỦA BẠN",
