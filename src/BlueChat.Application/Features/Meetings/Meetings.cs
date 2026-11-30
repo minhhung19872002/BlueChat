@@ -128,7 +128,7 @@ public sealed record UpdateMeeting(
 
 public sealed record GetMeeting(Guid MeetingId) : IRequest<MeetingDto>;
 
-/// <summary>The meetings I organise or am invited to that start in [From, To) (single meetings and first occurrences).</summary>
+/// <summary>The meetings I organise or am invited to that overlap [From, To); a recurring meeting once per occurrence.</summary>
 public sealed record GetMyMeetings(DateTimeOffset From, DateTimeOffset To) : IRequest<IReadOnlyList<MeetingDto>>;
 
 public sealed record CancelMeeting(Guid MeetingId) : IRequest<MeetingDto>;
@@ -369,11 +369,33 @@ public sealed class GetMyMeetingsHandler(BlueChatDbContext db, ICurrentUser curr
     {
         var me = currentUser.UserId;
         var (from, to) = (request.From.ToUniversalTime(), request.To.ToUniversalTime());
+        // Single meetings that overlap the range, and recurring ones that started before its end (expanded below).
         var meetings = await db.Meetings.AsNoTracking()
-            .Where(m => m.StartAt < to && m.EndAt > from
+            .Where(m => (m.Recurrence == null ? m.StartAt < to && m.EndAt > from : m.StartAt < to)
                 && (m.OrganizerId == me || db.MeetingInvitees.Any(i => i.MeetingId == m.Id && i.UserId == me)))
             .OrderBy(m => m.StartAt).ThenBy(m => m.Id).Take(500).ToListAsync(ct);
-        return await access.DtosAsync(meetings, ct);
+        var dtos = await access.DtosAsync(meetings, ct);
+        var occurrences = new List<MeetingDto>();
+        foreach (var (meeting, dto) in meetings.Zip(dtos))
+        {
+            if (meeting.Recurrence is null)
+            {
+                occurrences.Add(dto);
+                continue;
+            }
+
+            // Each occurrence in the range, as the meeting with that occurrence's times (T-141).
+            var length = meeting.EndAt - meeting.StartAt;
+            foreach (var start in Recurrence.Occurrences(meeting.StartAt, meeting.TimeZone, meeting.Recurrence, from - length, to))
+            {
+                if (start + length > from)
+                {
+                    occurrences.Add(dto with { StartAt = start, EndAt = start + length });
+                }
+            }
+        }
+
+        return occurrences.OrderBy(o => o.StartAt).ThenBy(o => o.Id).Take(500).ToList();
     }
 }
 

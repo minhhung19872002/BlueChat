@@ -35,7 +35,8 @@ public sealed class MeetingsTests(StackFixture stack)
         var an = await PersonAsync(tenant, "An");
         var binh = await PersonAsync(tenant, "Binh");
         var outsider = await PersonAsync(tenant, "Outsider");
-        var start = DateTimeOffset.UtcNow.AddDays(1).Date.AddHours(3);
+        var monday = DateTime.UtcNow.Date.AddDays(7 - ((int)DateTime.UtcNow.DayOfWeek + 6) % 7);
+        var start = new DateTimeOffset(monday.AddHours(3), TimeSpan.Zero); // a Monday, 10:00 in Hanoi
 
         var created = await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings",
             Body("Sprint review", start, [new { userId = an.Id, required = true }, new { email = "Guest@Example.COM", required = false }],
@@ -51,6 +52,10 @@ public sealed class MeetingsTests(StackFixture stack)
         // An is invited: sees it in her range, answers; the outsider does not see it at all.
         var hers = await StackFixture.DataAsync(await an.Client.GetAsync($"/api/v1/meetings?from={Uri.EscapeDataString(start.AddDays(-1).ToString("O"))}&to={Uri.EscapeDataString(start.AddDays(1).ToString("O"))}"));
         hers.EnumerateArray().Select(m => m.GetProperty("id").GetGuid()).Should().Contain(id);
+        // Weekly on Monday and Wednesday, ten times: the next three weeks hold six of them (T-141).
+        var weeks = await StackFixture.DataAsync(await an.Client.GetAsync($"/api/v1/meetings?from={Uri.EscapeDataString(start.ToString("O"))}&to={Uri.EscapeDataString(start.AddDays(21).ToString("O"))}"));
+        var times = weeks.EnumerateArray().Where(m => m.GetProperty("id").GetGuid() == id).Select(m => m.GetProperty("startAt").GetDateTimeOffset()).ToList();
+        times.Should().HaveCount(6).And.BeInAscendingOrder().And.OnlyContain(t => t.DayOfWeek == DayOfWeek.Monday || t.DayOfWeek == DayOfWeek.Wednesday);
         var answered = await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/response", new { response = (int)MeetingResponse.Tentative }));
         answered.GetProperty("myResponse").GetInt32().Should().Be((int)MeetingResponse.Tentative);
         (await outsider.Client.GetAsync($"/api/v1/meetings/{id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);

@@ -56,6 +56,7 @@ describe("calendar", () => {
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: " Kick-off " } });
     fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-12-10" } });
     fireEvent.change(screen.getByLabelText("Start"), { target: { value: "14:30" } });
+    fireEvent.change(screen.getByLabelText("Repeat"), { target: { value: "weekly" } });
     fireEvent.change(screen.getByLabelText("People"), { target: { value: "guest@example.com" } });
     fireEvent.click(screen.getByRole("button", { name: "Invite guest@example.com" }));
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
@@ -65,6 +66,7 @@ describe("calendar", () => {
     expect(input.startAt).toBe("2026-12-10T07:30:00.000Z");
     expect(input.endAt).toBe("2026-12-10T08:00:00.000Z");
     expect(input.timeZone).toBe("Asia/Ho_Chi_Minh");
+    expect((input as unknown as { recurrence: string }).recurrence).toBe("FREQ=WEEKLY;BYDAY=TH;COUNT=10"); // 10 Dec 2026 is a Thursday
     expect(input.invitees).toEqual([{ email: "guest@example.com", required: true }]);
     expect(await screen.findByText("Ab3dEf")).toBeTruthy();
     expect(screen.getByText("987 654 321 012")).toBeTruthy();

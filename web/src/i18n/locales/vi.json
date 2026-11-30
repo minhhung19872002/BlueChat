@@ -916,6 +916,13 @@
     "decline": "Từ chối",
     "openChat": "Trò chuyện",
     "cancel": "Huỷ cuộc họp",
-    "confirmCancel": "Huỷ \"{title}\" cho mọi người?"
+    "confirmCancel": "Huỷ \"{title}\" cho mọi người?",
+    "repeat": "Lặp lại",
+    "repeats": "Lặp lại",
+    "repeat_none": "Không lặp lại",
+    "repeat_weekdays": "Mỗi ngày làm việc",
+    "repeat_weekly": "Hằng tuần",
+    "repeat_biweekly": "Hai tuần một lần",
+    "repeat_monthly": "Hằng tháng"
   }
 }

@@ -916,6 +916,13 @@
     "decline": "Decline",
     "openChat": "Chat",
     "cancel": "Cancel meeting",
-    "confirmCancel": "Cancel \"{title}\" for everyone?"
+    "confirmCancel": "Cancel \"{title}\" for everyone?",
+    "repeat": "Repeat",
+    "repeats": "Repeats",
+    "repeat_none": "Does not repeat",
+    "repeat_weekdays": "Every weekday",
+    "repeat_weekly": "Weekly",
+    "repeat_biweekly": "Every two weeks",
+    "repeat_monthly": "Monthly"
   }
 }

@@ -70,10 +70,11 @@ export function CalendarWorkspace() {
           )}
           <ul className="bc-calendar-meetings">
             {dayMeetings.map((m) => (
-              <li key={m.id} className={m.cancelled ? "is-cancelled" : ""}>
+              <li key={`${m.id}-${m.startAt}`} className={m.cancelled ? "is-cancelled" : ""}>
                 <div className="bc-calendar-meeting-time">{clock.format(new Date(m.startAt))} – {clock.format(new Date(m.endAt))}</div>
                 <div className="bc-calendar-meeting-main">
                   <strong>{m.title}</strong>
+                  {m.recurrence && <span className="bc-calendar-tag">{t("meeting.repeats")}</span>}
                   {m.cancelled && <span className="bc-calendar-tag">{t("meeting.cancelled")}</span>}
                   {!m.cancelled && m.organizerId !== me && m.myResponse !== null && <span className="bc-calendar-tag">{t(`meeting.response${m.myResponse}`)}</span>}
                 </div>

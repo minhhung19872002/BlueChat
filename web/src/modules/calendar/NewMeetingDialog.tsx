@@ -8,6 +8,15 @@ interface Invitee { key: string; label: string; userId?: string; email?: string;
 
 const DURATIONS = [15, 30, 45, 60, 90, 120];
 
+/** Repeat choices (T-141) as RRULEs (RFC 5545), ten meetings unless the person changes it later. */
+export const REPEATS: Record<string, (day: Date) => string | null> = {
+  none: () => null,
+  weekdays: () => "FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR;COUNT=10",
+  weekly: (day) => `FREQ=WEEKLY;BYDAY=${["SU", "MO", "TU", "WE", "TH", "FR", "SA"][day.getUTCDay()]};COUNT=10`,
+  biweekly: (day) => `FREQ=WEEKLY;INTERVAL=2;BYDAY=${["SU", "MO", "TU", "WE", "TH", "FR", "SA"][day.getUTCDay()]};COUNT=10`,
+  monthly: () => "FREQ=MONTHLY;COUNT=10",
+};
+
 /**
  * A new meeting (T-140): title, day and time in the person's time zone, length, people from the organisation or by
  * e-mail (required or optional), details. Once created, its join code and passcode are shown (the passcode only now).
@@ -20,6 +29,7 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
   const [date, setDate] = useState(day.toISOString().slice(0, 10));
   const [time, setTime] = useState("09:00");
   const [minutes, setMinutes] = useState(30);
+  const [repeat, setRepeat] = useState("none");
   const [details, setDetails] = useState("");
   const [invitees, setInvitees] = useState<Invitee[]>([]);
   const [query, setQuery] = useState("");
@@ -49,7 +59,8 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
     try {
       const result = await meetingsApi.create({
         title: title.trim(), descriptionHtml: details.trim() ? `<p>${escapeHtml(details.trim())}</p>` : null,
-        startAt: start.toISOString(), endAt: new Date(start.getTime() + minutes * 60_000).toISOString(), timeZone, recurrence: null,
+        startAt: start.toISOString(), endAt: new Date(start.getTime() + minutes * 60_000).toISOString(), timeZone,
+        recurrence: REPEATS[repeat]!(new Date(`${date}T00:00:00Z`)),
         invitees: invitees.map((i) => (i.userId ? { userId: i.userId, required: i.required } : { email: i.email, required: i.required })),
       });
       setCreated(result);
@@ -87,6 +98,11 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
           </select>
         </label>
       </div>
+      <label>{t("meeting.repeat")}
+        <select value={repeat} onChange={(e) => setRepeat(e.target.value)}>
+          {Object.keys(REPEATS).map((key) => <option key={key} value={key}>{t(`meeting.repeat_${key}`)}</option>)}
+        </select>
+      </label>
       <p className="bc-meeting-hint">{t("calendar.timeZone", { zone: timeZone })}</p>
       <label>{t("meeting.people")}
         <input value={query} placeholder={t("meeting.peopleHint")} onChange={(e) => setQuery(e.target.value)} />
