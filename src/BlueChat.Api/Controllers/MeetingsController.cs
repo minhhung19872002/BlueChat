@@ -1,0 +1,46 @@
+using BlueChat.Api.Web;
+using BlueChat.Application.Features.Meetings;
+using BlueChat.Domain;
+using MediatR;
+using Microsoft.AspNetCore.Mvc;
+
+namespace BlueChat.Api.Controllers;
+
+/// <summary>Scheduled meetings (spec §9.2, T-140): create, read, list by time, change, cancel, answer.</summary>
+[ApiController]
+[Route("api/v1/meetings")]
+[SelfGuarded("A meeting is visible to its organiser, its invitees and its chat's members; changes are the organiser's (MeetingAccess).")]
+public sealed class MeetingsController(IMediator mediator) : ControllerBase
+{
+    public sealed record MeetingBody(string Title, string? DescriptionHtml, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone,
+        string? Recurrence, IReadOnlyList<MeetingInviteeInput>? Invitees);
+
+    public sealed record ResponseBody(MeetingResponse Response);
+
+    [HttpPost]
+    public async Task<ApiResponse<CreatedMeetingDto>> Create(MeetingBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new CreateMeeting(body.Title ?? "", body.DescriptionHtml, body.StartAt, body.EndAt, body.TimeZone ?? "",
+            body.Recurrence, body.Invitees ?? []), ct));
+
+    /// <summary>My meetings that overlap [from, to) (at most 62 days).</summary>
+    [HttpGet]
+    public async Task<ApiResponse<IReadOnlyList<MeetingDto>>> List([FromQuery] DateTimeOffset from, [FromQuery] DateTimeOffset to, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetMyMeetings(from, to), ct));
+
+    [HttpGet("{meetingId:guid}")]
+    public async Task<ApiResponse<MeetingDto>> Get(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetMeeting(meetingId), ct));
+
+    [HttpPut("{meetingId:guid}")]
+    public async Task<ApiResponse<MeetingDto>> Update(Guid meetingId, MeetingBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new UpdateMeeting(meetingId, body.Title ?? "", body.DescriptionHtml, body.StartAt, body.EndAt,
+            body.TimeZone ?? "", body.Recurrence, body.Invitees ?? []), ct));
+
+    [HttpPost("{meetingId:guid}/cancel")]
+    public async Task<ApiResponse<MeetingDto>> Cancel(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new CancelMeeting(meetingId), ct));
+
+    [HttpPost("{meetingId:guid}/response")]
+    public async Task<ApiResponse<MeetingDto>> Respond(Guid meetingId, ResponseBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new RespondToMeeting(meetingId, body.Response), ct));
+}

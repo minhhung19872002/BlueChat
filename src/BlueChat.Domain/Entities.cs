@@ -795,6 +795,80 @@ public enum CallResponse
     Missed,
 }
 
+public enum MeetingType
+{
+    Scheduled,
+    MeetNow,
+    Channel,
+}
+
+/// <summary>
+/// meeting.meetings (spec §5, §9.2; T-140): a meeting someone organises — title, time in a time zone, optional RFC 5545
+/// recurrence, its own chat, a join code and a passcode (stored hashed) for joining by code, and the iCalendar UID and
+/// SEQUENCE its email invitations carry (an update or a cancellation raises SEQUENCE).
+/// </summary>
+public sealed class Meeting : Entity
+{
+    public Guid OrganizerId { get; set; }
+
+    public required string Title { get; set; }
+
+    public string? DescriptionHtml { get; set; }
+
+    public DateTimeOffset StartAt { get; set; }
+
+    public DateTimeOffset EndAt { get; set; }
+
+    /// <summary>IANA time zone the organiser scheduled in (a recurrence repeats in it, across DST changes).</summary>
+    public required string TimeZone { get; set; }
+
+    /// <summary>RFC 5545 RRULE value (without "RRULE:"), null for a single meeting.</summary>
+    public string? Recurrence { get; set; }
+
+    public MeetingType Type { get; set; } = MeetingType.Scheduled;
+
+    public Guid? ChannelId { get; set; }
+
+    /// <summary>12 digits, unique across the installation: joining by code (with the passcode).</summary>
+    public required string JoinCode { get; set; }
+
+    public required string PasscodeHash { get; set; }
+
+    public required string IcsUid { get; set; }
+
+    public int IcsSequence { get; set; }
+
+    /// <summary>Meeting options (lobby, presenters, mic/camera, chat, reactions…), JSON; Phase 7 fills them in.</summary>
+    public string Options { get; set; } = "{}";
+
+    /// <summary>The meeting's chat (ConversationType.Meeting).</summary>
+    public Guid ConversationId { get; set; }
+
+    public DateTimeOffset? CancelledAt { get; set; }
+}
+
+public enum MeetingResponse
+{
+    None,
+    Accepted,
+    Tentative,
+    Declined,
+}
+
+/// <summary>meeting.invitees: someone invited, from the organisation (UserId) or outside it (Email); required or optional.</summary>
+public sealed class MeetingInvitee : Entity
+{
+    public Guid MeetingId { get; set; }
+
+    public Guid? UserId { get; set; }
+
+    public string? Email { get; set; }
+
+    public bool Required { get; set; } = true;
+
+    public MeetingResponse Response { get; set; } = MeetingResponse.None;
+}
+
 /// <summary>chat.call_participants: one row per person invited to a call (the caller included, as joined).</summary>
 public sealed class CallParticipant : Entity
 {

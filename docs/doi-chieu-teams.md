@@ -255,7 +255,7 @@ Cột "Hành vi" và "Nguồn" điền khi làm chức năng đó (không ghi th
 
 | Mã | Chức năng | Mục | Hành vi của Teams | Nguồn | BlueChat | Khác biệt | Bằng chứng |
 |---|---|---|---|---|---|---|---|
-| T-140 | Tạo cuộc họp (tiêu đề, người dự bắt buộc/tuỳ chọn, trong/ngoài tổ chức, giờ, múi giờ, nội dung) | 9.2 | | | Chưa làm | | |
+| T-140 | Tạo cuộc họp (tiêu đề, người dự bắt buộc/tuỳ chọn, trong/ngoài tổ chức, giờ, múi giờ, nội dung) | 9.2 | Spec 9.2, §5 `meeting.*` | | Đang làm — máy chủ: tạo/xem/liệt kê theo khoảng/sửa/huỷ/trả lời (`/api/v1/meetings`); người dự trong tổ chức (đang hoạt động) và ngoài (email), bắt buộc/tuỳ chọn; giờ lưu UTC kèm múi giờ IANA; RRULE tập con RFC 5545 (kiểm tra, chưa trải lịch); chat riêng của cuộc họp; mã tham gia 12 số + mật mã (chỉ lưu băm PBKDF2); mỗi lần sửa/huỷ tăng SEQUENCE (iTIP) | Chưa có giao diện tạo/xem, chưa gửi lời mời email, chưa đối chiếu Teams | `MeetingsTests` |
 | T-141 | Họp lặp lại (RRULE) | 9.2 | | | Chưa làm | | |
 | T-142 | Họp trong kênh | 9.2 | | | Chưa làm | | |
 | T-143 | Lời mời iCalendar qua email; cập nhật và huỷ đúng `SEQUENCE` | 9.2 | | | Chưa làm | | |

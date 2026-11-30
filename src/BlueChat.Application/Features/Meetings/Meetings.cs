@@ -1,0 +1,406 @@
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Common;
+using BlueChat.Infrastructure.Identity;
+using BlueChat.Infrastructure.Persistence;
+using FluentValidation;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueChat.Application.Features.Meetings;
+
+/// <summary>Someone invited: from the organisation (UserId) or outside it (Email).</summary>
+public sealed record MeetingInviteeInput(Guid? UserId, string? Email, bool Required = true);
+
+public sealed record MeetingInviteeDto(Guid? UserId, string? Email, string? DisplayName, bool Required, MeetingResponse Response);
+
+public sealed record MeetingDto(
+    Guid Id,
+    string Title,
+    string? DescriptionHtml,
+    DateTimeOffset StartAt,
+    DateTimeOffset EndAt,
+    string TimeZone,
+    string? Recurrence,
+    MeetingType Type,
+    Guid OrganizerId,
+    Guid ConversationId,
+    string JoinCode,
+    int Sequence,
+    bool Cancelled,
+    MeetingResponse? MyResponse,
+    IReadOnlyList<MeetingInviteeDto> Invitees);
+
+/// <summary>A new meeting and its passcode: shown to the organiser and put in the first invitations (only its hash is kept).</summary>
+public sealed record CreatedMeetingDto(MeetingDto Meeting, string Passcode);
+
+public static class MeetingRules
+{
+    public const int MaxInvitees = 1000;
+    public static readonly TimeSpan MaxLength = TimeSpan.FromHours(24);
+    public static readonly TimeSpan MaxAhead = TimeSpan.FromDays(2 * 366);
+
+    /// <summary>
+    /// The RRULE subset BlueChat schedules (RFC 5545 §3.3.10): FREQ, INTERVAL, COUNT or UNTIL, BYDAY, BYMONTHDAY, BYSETPOS —
+    /// what Teams offers (daily, weekdays, weekly on days, monthly by date or by nth weekday, yearly).
+    /// </summary>
+    private static readonly Regex Part = new(
+        "^(FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)|INTERVAL=([1-9][0-9]?)|COUNT=([1-9][0-9]{0,2})|UNTIL=[0-9]{8}(T[0-9]{6}Z)?" +
+        "|BYDAY=((-?[1-5])?(MO|TU|WE|TH|FR|SA|SU))(,(-?[1-5])?(MO|TU|WE|TH|FR|SA|SU))*|BYMONTHDAY=(-1|[1-9]|[12][0-9]|3[01])" +
+        "|BYSETPOS=(-1|[1-5]))$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+
+    public static bool IsRecurrence(string? rule)
+    {
+        if (rule is null)
+        {
+            return true;
+        }
+
+        var parts = rule.Split(';');
+        var names = parts.Select(p => p.Split('=')[0]).ToList();
+        return rule.Length <= 512 && parts.All(Part.IsMatch) && names.Distinct().Count() == names.Count
+            && names.Contains("FREQ") && !(names.Contains("COUNT") && names.Contains("UNTIL"));
+    }
+
+    public static bool IsTimeZone(string zone) => zone.Length <= 64 && TimeZoneInfo.TryFindSystemTimeZoneById(zone, out _);
+
+    /// <summary>12 digits, the first not 0 (read aloud and typed on phones).</summary>
+    public static string NewJoinCode() => RandomNumberGenerator.GetInt32(1, 10) + RandomNumberGenerator.GetString("0123456789", 11);
+
+    /// <summary>6 characters without look-alikes (0/O, 1/l/I).</summary>
+    public static string NewPasscode() => RandomNumberGenerator.GetString("ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789", 6);
+
+    private const int Iterations = 100_000;
+
+    /// <summary>PBKDF2-SHA256 with a random salt: "pbkdf2$iterations$salt$hash" (base64).</summary>
+    public static string HashPasscode(string passcode)
+    {
+        var salt = RandomNumberGenerator.GetBytes(16);
+        var hash = Rfc2898DeriveBytes.Pbkdf2(passcode, salt, Iterations, HashAlgorithmName.SHA256, 32);
+        return $"pbkdf2${Iterations}${Convert.ToBase64String(salt)}${Convert.ToBase64String(hash)}";
+    }
+
+    public static bool PasscodeMatches(string passcode, string stored)
+    {
+        var parts = stored.Split('$');
+        if (parts.Length != 4 || parts[0] != "pbkdf2" || !int.TryParse(parts[1], out var iterations))
+        {
+            return false;
+        }
+
+        var expected = Convert.FromBase64String(parts[3]);
+        var actual = Rfc2898DeriveBytes.Pbkdf2(passcode, Convert.FromBase64String(parts[2]), iterations, HashAlgorithmName.SHA256, expected.Length);
+        return CryptographicOperations.FixedTimeEquals(actual, expected);
+    }
+}
+
+public abstract record MeetingInput(
+    string Title,
+    string? DescriptionHtml,
+    DateTimeOffset StartAt,
+    DateTimeOffset EndAt,
+    string TimeZone,
+    string? Recurrence,
+    IReadOnlyList<MeetingInviteeInput> Invitees);
+
+public sealed record CreateMeeting(
+    string Title,
+    string? DescriptionHtml,
+    DateTimeOffset StartAt,
+    DateTimeOffset EndAt,
+    string TimeZone,
+    string? Recurrence,
+    IReadOnlyList<MeetingInviteeInput> Invitees)
+    : MeetingInput(Title, DescriptionHtml, StartAt, EndAt, TimeZone, Recurrence, Invitees), IRequest<CreatedMeetingDto>;
+
+public sealed record UpdateMeeting(
+    Guid MeetingId,
+    string Title,
+    string? DescriptionHtml,
+    DateTimeOffset StartAt,
+    DateTimeOffset EndAt,
+    string TimeZone,
+    string? Recurrence,
+    IReadOnlyList<MeetingInviteeInput> Invitees)
+    : MeetingInput(Title, DescriptionHtml, StartAt, EndAt, TimeZone, Recurrence, Invitees), IRequest<MeetingDto>;
+
+public sealed record GetMeeting(Guid MeetingId) : IRequest<MeetingDto>;
+
+/// <summary>The meetings I organise or am invited to that start in [From, To) (single meetings and first occurrences).</summary>
+public sealed record GetMyMeetings(DateTimeOffset From, DateTimeOffset To) : IRequest<IReadOnlyList<MeetingDto>>;
+
+public sealed record CancelMeeting(Guid MeetingId) : IRequest<MeetingDto>;
+
+public sealed record RespondToMeeting(Guid MeetingId, MeetingResponse Response) : IRequest<MeetingDto>;
+
+public abstract class MeetingInputValidator<T> : AbstractValidator<T>
+    where T : MeetingInput
+{
+    protected MeetingInputValidator(TimeProvider clock)
+    {
+        RuleFor(x => x.Title).NotEmpty().MaximumLength(256);
+        RuleFor(x => x.DescriptionHtml).MaximumLength(32_000);
+        RuleFor(x => x.EndAt).Must((x, end) => end > x.StartAt && end - x.StartAt <= MeetingRules.MaxLength).WithErrorCode("meeting_time_invalid");
+        RuleFor(x => x.StartAt).Must(start => start < clock.GetUtcNow() + MeetingRules.MaxAhead).WithErrorCode("meeting_time_invalid");
+        RuleFor(x => x.TimeZone).NotEmpty().Must(MeetingRules.IsTimeZone).WithErrorCode("unknown_time_zone");
+        RuleFor(x => x.Recurrence).Must(MeetingRules.IsRecurrence).WithErrorCode("meeting_recurrence_invalid");
+        RuleFor(x => x.Invitees).NotNull().Must(list => list is not null && list.Count <= MeetingRules.MaxInvitees
+                && list.All(i => (i.UserId is { } id && id != Guid.Empty) ^ !string.IsNullOrWhiteSpace(i.Email))
+                && list.Where(i => i.Email is not null).All(i => i.Email!.Length <= 320 && i.Email.Contains('@'))
+                && list.Where(i => i.UserId is not null).Select(i => i.UserId).Distinct().Count() == list.Count(i => i.UserId is not null)
+                && list.Where(i => i.Email is not null).Select(i => i.Email!.Trim().ToLowerInvariant()).Distinct().Count() == list.Count(i => i.Email is not null))
+            .WithErrorCode("meeting_invitees_invalid");
+    }
+}
+
+public sealed class CreateMeetingValidator(TimeProvider clock) : MeetingInputValidator<CreateMeeting>(clock);
+
+public sealed class UpdateMeetingValidator(TimeProvider clock) : MeetingInputValidator<UpdateMeeting>(clock);
+
+/// <summary>Who may see a meeting, and the DTO as one of them sees it.</summary>
+public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser)
+{
+    public async Task<Meeting> RequireAsync(Guid meetingId, CancellationToken ct)
+    {
+        var meeting = await db.Meetings.FirstOrDefaultAsync(m => m.Id == meetingId, ct) ?? throw AppException.NotFound("meeting_not_found");
+        var me = currentUser.UserId;
+        if (meeting.OrganizerId != me
+            && !await db.MeetingInvitees.AnyAsync(i => i.MeetingId == meetingId && i.UserId == me, ct)
+            && !await db.ConversationMembers.AnyAsync(m => m.ConversationId == meeting.ConversationId && m.UserId == me && m.LeftAt == null, ct))
+        {
+            throw AppException.NotFound("meeting_not_found");
+        }
+
+        return meeting;
+    }
+
+    public async Task<Meeting> RequireOrganizerAsync(Guid meetingId, CancellationToken ct)
+    {
+        var meeting = await RequireAsync(meetingId, ct);
+        return meeting.OrganizerId == currentUser.UserId ? meeting : throw AppException.Forbidden("meeting_organizer_only");
+    }
+
+    public async Task<IReadOnlyList<MeetingDto>> DtosAsync(IReadOnlyList<Meeting> meetings, CancellationToken ct)
+    {
+        var ids = meetings.Select(m => m.Id).ToList();
+        var invitees = await db.MeetingInvitees.AsNoTracking().Where(i => ids.Contains(i.MeetingId)).ToListAsync(ct);
+        var userIds = invitees.Where(i => i.UserId is not null).Select(i => i.UserId!.Value).Distinct().ToList();
+        var names = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
+        var me = currentUser.UserId;
+        return meetings.Select(m =>
+        {
+            var mine = invitees.Where(i => i.MeetingId == m.Id).ToList();
+            return new MeetingDto(m.Id, m.Title, m.DescriptionHtml, m.StartAt, m.EndAt, m.TimeZone, m.Recurrence, m.Type, m.OrganizerId,
+                m.ConversationId, m.JoinCode, m.IcsSequence, m.CancelledAt is not null,
+                m.OrganizerId == me ? MeetingResponse.Accepted : mine.FirstOrDefault(i => i.UserId == me)?.Response,
+                mine.OrderByDescending(i => i.Required).ThenBy(i => i.Email).Select(i => new MeetingInviteeDto(i.UserId, i.Email,
+                    i.UserId is { } id ? names.GetValueOrDefault(id) : null, i.Required, i.Response)).ToList());
+        }).ToList();
+    }
+
+    public async Task<MeetingDto> DtoAsync(Meeting meeting, CancellationToken ct) => (await DtosAsync([meeting], ct))[0];
+
+    /// <summary>Internal invitees must be active people of this organisation (the tenant filter keeps it to it), never the organiser.</summary>
+    public async Task CheckInviteesAsync(IReadOnlyList<MeetingInviteeInput> invitees, Guid organizerId, CancellationToken ct)
+    {
+        var ids = invitees.Where(i => i.UserId is not null).Select(i => i.UserId!.Value).ToList();
+        if (ids.Contains(organizerId))
+        {
+            throw AppException.BadRequest("meeting_invitees_invalid");
+        }
+
+        if (await db.Users.CountAsync(u => ids.Contains(u.Id) && u.Status == UserStatus.Active, ct) != ids.Count)
+        {
+            throw AppException.NotFound("user_not_found");
+        }
+    }
+}
+
+public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, TimeProvider clock)
+    : IRequestHandler<CreateMeeting, CreatedMeetingDto>
+{
+    public async Task<CreatedMeetingDto> Handle(CreateMeeting request, CancellationToken ct)
+    {
+        await access.CheckInviteesAsync(request.Invitees, currentUser.UserId, ct);
+        var now = clock.GetUtcNow();
+        var passcode = MeetingRules.NewPasscode();
+        for (var attempt = 0; ; attempt++)
+        {
+            // The meeting's chat: the organiser and the people of the organisation invited (spec §9.2 "chat của cuộc họp").
+            var conversation = new Conversation { Type = ConversationType.Meeting, Title = request.Title.Trim() };
+            db.Conversations.Add(conversation);
+            db.ConversationMembers.Add(new ConversationMember
+            {
+                ConversationId = conversation.Id, UserId = currentUser.UserId, Role = ConversationMemberRole.Owner, JoinedAt = now,
+            });
+            foreach (var invitee in request.Invitees.Where(i => i.UserId is not null))
+            {
+                db.ConversationMembers.Add(new ConversationMember
+                {
+                    ConversationId = conversation.Id, UserId = invitee.UserId!.Value, Role = ConversationMemberRole.Member, JoinedAt = now,
+                });
+            }
+
+            var meeting = new Meeting
+            {
+                OrganizerId = currentUser.UserId,
+                Title = request.Title.Trim(),
+                DescriptionHtml = string.IsNullOrWhiteSpace(request.DescriptionHtml) ? null : request.DescriptionHtml,
+                StartAt = request.StartAt.ToUniversalTime(), // timestamptz holds UTC; the time zone is kept apart
+                EndAt = request.EndAt.ToUniversalTime(),
+                TimeZone = request.TimeZone,
+                Recurrence = request.Recurrence,
+                ConversationId = conversation.Id,
+                JoinCode = MeetingRules.NewJoinCode(),
+                PasscodeHash = MeetingRules.HashPasscode(passcode),
+                IcsUid = $"{Guid.CreateVersion7():N}@bluechat",
+            };
+            db.Meetings.Add(meeting);
+            foreach (var invitee in request.Invitees)
+            {
+                db.MeetingInvitees.Add(new MeetingInvitee
+                {
+                    MeetingId = meeting.Id,
+                    UserId = invitee.UserId,
+                    Email = invitee.Email?.Trim().ToLowerInvariant(),
+                    Required = invitee.Required,
+                });
+            }
+
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                return new CreatedMeetingDto(await access.DtoAsync(meeting, ct), passcode);
+            }
+            catch (DbUpdateException error) when (IdentityResolver.IsUniqueViolation(error) && attempt < 3)
+            {
+                // A join code already taken (one in 10^11): a new one.
+                db.ChangeTracker.Clear();
+            }
+        }
+    }
+}
+
+public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess access, TimeProvider clock) : IRequestHandler<UpdateMeeting, MeetingDto>
+{
+    public async Task<MeetingDto> Handle(UpdateMeeting request, CancellationToken ct)
+    {
+        var meeting = await access.RequireOrganizerAsync(request.MeetingId, ct);
+        if (meeting.CancelledAt is not null)
+        {
+            throw AppException.Conflict("meeting_cancelled");
+        }
+
+        await access.CheckInviteesAsync(request.Invitees, meeting.OrganizerId, ct);
+        meeting.Title = request.Title.Trim();
+        meeting.DescriptionHtml = string.IsNullOrWhiteSpace(request.DescriptionHtml) ? null : request.DescriptionHtml;
+        meeting.StartAt = request.StartAt.ToUniversalTime();
+        meeting.EndAt = request.EndAt.ToUniversalTime();
+        meeting.TimeZone = request.TimeZone;
+        meeting.Recurrence = request.Recurrence;
+        meeting.IcsSequence++; // iTIP (RFC 5546 §2.1.4): every change the invitees' calendars must take raises SEQUENCE
+
+        // Invitees: keep the answers of those still invited, add the new, remove the dropped.
+        var current = await db.MeetingInvitees.Where(i => i.MeetingId == meeting.Id).ToListAsync(ct);
+        string Key(Guid? userId, string? email) => userId?.ToString() ?? email!.Trim().ToLowerInvariant();
+        var wanted = request.Invitees.ToDictionary(i => Key(i.UserId, i.Email));
+        var now = clock.GetUtcNow();
+        foreach (var gone in current.Where(i => !wanted.ContainsKey(Key(i.UserId, i.Email))))
+        {
+            gone.DeletedAt = now; // rows are never hard-deleted (audit)
+        }
+
+        var chatMembers = await db.ConversationMembers.Where(m => m.ConversationId == meeting.ConversationId).Select(m => m.UserId).ToListAsync(ct);
+        foreach (var (key, input) in wanted)
+        {
+            var existing = current.FirstOrDefault(i => Key(i.UserId, i.Email) == key);
+            if (existing is not null)
+            {
+                existing.Required = input.Required;
+                continue;
+            }
+
+            db.MeetingInvitees.Add(new MeetingInvitee
+            {
+                MeetingId = meeting.Id, UserId = input.UserId, Email = input.Email?.Trim().ToLowerInvariant(), Required = input.Required,
+            });
+            if (input.UserId is { } userId && !chatMembers.Contains(userId))
+            {
+                db.ConversationMembers.Add(new ConversationMember
+                {
+                    ConversationId = meeting.ConversationId, UserId = userId, Role = ConversationMemberRole.Member, JoinedAt = now,
+                });
+            }
+        }
+
+        var chat = await db.Conversations.FirstAsync(c => c.Id == meeting.ConversationId, ct);
+        chat.Title = meeting.Title;
+        await db.SaveChangesAsync(ct);
+        return await access.DtoAsync(meeting, ct);
+    }
+}
+
+public sealed class GetMeetingHandler(MeetingAccess access) : IRequestHandler<GetMeeting, MeetingDto>
+{
+    public async Task<MeetingDto> Handle(GetMeeting request, CancellationToken ct) =>
+        await access.DtoAsync(await access.RequireAsync(request.MeetingId, ct), ct);
+}
+
+public sealed class GetMyMeetingsValidator : AbstractValidator<GetMyMeetings>
+{
+    public GetMyMeetingsValidator() =>
+        RuleFor(x => x.To).Must((x, to) => to > x.From && to - x.From <= TimeSpan.FromDays(62)).WithErrorCode("meeting_range_invalid");
+}
+
+public sealed class GetMyMeetingsHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access)
+    : IRequestHandler<GetMyMeetings, IReadOnlyList<MeetingDto>>
+{
+    public async Task<IReadOnlyList<MeetingDto>> Handle(GetMyMeetings request, CancellationToken ct)
+    {
+        var me = currentUser.UserId;
+        var (from, to) = (request.From.ToUniversalTime(), request.To.ToUniversalTime());
+        var meetings = await db.Meetings.AsNoTracking()
+            .Where(m => m.StartAt < to && m.EndAt > from
+                && (m.OrganizerId == me || db.MeetingInvitees.Any(i => i.MeetingId == m.Id && i.UserId == me)))
+            .OrderBy(m => m.StartAt).ThenBy(m => m.Id).Take(500).ToListAsync(ct);
+        return await access.DtosAsync(meetings, ct);
+    }
+}
+
+public sealed class CancelMeetingHandler(BlueChatDbContext db, MeetingAccess access, TimeProvider clock) : IRequestHandler<CancelMeeting, MeetingDto>
+{
+    public async Task<MeetingDto> Handle(CancelMeeting request, CancellationToken ct)
+    {
+        var meeting = await access.RequireOrganizerAsync(request.MeetingId, ct);
+        if (meeting.CancelledAt is null)
+        {
+            meeting.CancelledAt = clock.GetUtcNow();
+            meeting.IcsSequence++; // iTIP CANCEL carries a higher SEQUENCE than the last REQUEST
+            await db.SaveChangesAsync(ct);
+        }
+
+        return await access.DtoAsync(meeting, ct);
+    }
+}
+
+public sealed class RespondToMeetingValidator : AbstractValidator<RespondToMeeting>
+{
+    public RespondToMeetingValidator() =>
+        RuleFor(x => x.Response).Must(r => r is MeetingResponse.Accepted or MeetingResponse.Tentative or MeetingResponse.Declined)
+            .WithErrorCode("meeting_response_invalid");
+}
+
+public sealed class RespondToMeetingHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access)
+    : IRequestHandler<RespondToMeeting, MeetingDto>
+{
+    public async Task<MeetingDto> Handle(RespondToMeeting request, CancellationToken ct)
+    {
+        var meeting = await access.RequireAsync(request.MeetingId, ct);
+        var invitee = await db.MeetingInvitees.FirstOrDefaultAsync(i => i.MeetingId == meeting.Id && i.UserId == currentUser.UserId, ct)
+            ?? throw AppException.Forbidden("meeting_not_invited");
+        invitee.Response = request.Response;
+        await db.SaveChangesAsync(ct);
+        return await access.DtoAsync(meeting, ct);
+    }
+}

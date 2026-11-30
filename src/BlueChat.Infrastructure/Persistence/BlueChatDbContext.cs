@@ -99,6 +99,10 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<CallParticipant> CallParticipants => Set<CallParticipant>();
 
+    public DbSet<Meeting> Meetings => Set<Meeting>();
+
+    public DbSet<MeetingInvitee> MeetingInvitees => Set<MeetingInvitee>();
+
     public DbSet<PollVote> PollVotes => Set<PollVote>();
 
     public DbSet<TeamTagMember> TeamTagMembers => Set<TeamTagMember>();
@@ -301,6 +305,36 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Response).HasConversion<string>().HasMaxLength(20);
             e.HasIndex(x => new { x.TenantId, x.CallId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.UserId, x.CreatedAt });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<Meeting>(e =>
+        {
+            e.ToTable("meetings", "meeting");
+            e.Property(x => x.Title).HasMaxLength(256);
+            e.Property(x => x.DescriptionHtml).HasMaxLength(32_000);
+            e.Property(x => x.TimeZone).HasMaxLength(64);
+            e.Property(x => x.Recurrence).HasMaxLength(512);
+            e.Property(x => x.Type).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.JoinCode).HasMaxLength(12);
+            e.Property(x => x.PasscodeHash).HasMaxLength(200);
+            e.Property(x => x.IcsUid).HasMaxLength(200);
+            e.Property(x => x.Options).HasColumnType("jsonb");
+            // Joining by code finds the meeting before any tenant is known: unique across the installation.
+            e.HasIndex(x => x.JoinCode).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.StartAt });
+            e.HasIndex(x => new { x.TenantId, x.ConversationId });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<MeetingInvitee>(e =>
+        {
+            e.ToTable("invitees", "meeting");
+            e.Property(x => x.Email).HasMaxLength(320);
+            e.Property(x => x.Response).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => new { x.TenantId, x.MeetingId, x.UserId }).IsUnique().HasFilter("user_id IS NOT NULL AND deleted_at IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.MeetingId, x.Email }).IsUnique().HasFilter("email IS NOT NULL AND deleted_at IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.UserId });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 
