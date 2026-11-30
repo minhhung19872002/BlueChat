@@ -11,12 +11,12 @@ public sealed class RoomTests
 
     private Room NewRoom() => new("call-1", _clock, () => ++_next);
 
-    private static byte[] Packet(uint ssrc, ushort seq, uint ts, bool vp8Key = false, byte pt = 96)
+    private static byte[] Packet(uint ssrc, ushort seq, uint ts, bool vp8Key = false, byte pt = 96, int size = 0)
     {
-        var buffer = new byte[64];
+        var buffer = new byte[Math.Max(64, size + 32)];
         var writer = new RtpPacketWriter(buffer, new RtpHeaderFields(false, pt, seq, ts, ssrc));
-        // VP8 descriptor with a 15-bit PictureID (key frame when the P bit of the next byte is 0).
-        byte[] payload = [0x90, 0x80, 0x80, (byte)seq, (byte)(vp8Key ? 0x00 : 0x01), 0xAA];
+        // VP8 descriptor with a 15-bit PictureID (key frame when the P bit of the next byte is 0), then filler to size.
+        byte[] payload = [0x90, 0x80, 0x80, (byte)seq, (byte)(vp8Key ? 0x00 : 0x01), .. new byte[Math.Max(1, size - 17)]];
         writer.WritePayload(payload);
         return buffer[..writer.Finish()];
     }
@@ -158,32 +158,48 @@ public sealed class RoomTests
     }
 
     [Fact]
-    public void A_downlink_cap_lowers_every_tile_of_that_receiver_only_and_lifts_back_to_what_each_tile_asked()
+    public void Allocation_sets_each_tile_s_layer_from_measured_rates_pauses_what_does_not_fit_and_is_dropped_for_new_tiles()
     {
         var room = NewRoom();
         var inbox = new Inbox();
-        room.Join("an", Everything);
-        room.Join("binh", Everything);
-        room.Join("chi", Everything);
+        foreach (var id in new[] { "an", "binh", "chi" })
+        {
+            room.Join(id, Everything);
+        }
+
         foreach (var (ssrc, layer) in new[] { (0xA0u, 0), (0xA1u, 1), (0xA2u, 2) })
         {
             room.Publish("an", ssrc, MediaKind.Video, layer: layer);
-            room.OnRtp("an", Packet(ssrc, 1, 1), false, true, -1, inbox.Deliver);
         }
 
-        var binhSlot = room.Subscribe("binh", ["an"], [2])[0];
-        var chiSlot = room.Subscribe("chi", ["an"], [1])[0];
-        binhSlot.PendingSource.Should().Be(0xA2u);
+        room.Publish("binh", 0xB0, MediaKind.Video);
+        room.UpdateRates();
+        // Half a second: an's layers bring 100 / 400 / 1000 bytes, binh's single camera 300.
+        ushort seq = 1;
+        foreach (var (ssrc, bytes) in new[] { (0xA0u, 100), (0xA1u, 400), (0xA2u, 1000), (0xB0u, 300) })
+        {
+            room.OnRtp(ssrc >> 4 == 0xA ? "an" : "binh", Packet(ssrc, seq++, 1, size: bytes), false, true, -1, inbox.Deliver);
+        }
 
-        room.SetLayerCap("binh", 0);
-        binhSlot.PendingSource.Should().Be(0xA0u, "a lossy downlink gets the quarter-size layer");
-        chiSlot.PendingSource.Should().Be(0xA1u, "other receivers keep theirs");
-        room.SetLayerCap("binh", 1);
-        binhSlot.PendingSource.Should().Be(0xA1u);
-        room.SetLayerCap("binh", Room.MaxLayer);
-        binhSlot.PendingSource.Should().Be(0xA2u, "the cap lifted, the tile gets the layer it asked for");
-        room.SetLayerCap("chi", Room.MaxLayer);
-        chiSlot.PendingSource.Should().Be(0xA1u, "a cap never raises a tile above its own request");
+        _clock.Advance(TimeSpan.FromMilliseconds(500));
+        room.UpdateRates();
+        room.RateOf(0xA2).Should().BeGreaterThan(14_000, "about 8 kbit in half a second");
+
+        var slots = room.Subscribe("chi", ["an", "binh"], [2, 2]);
+        var demands = room.Demands("chi");
+        demands[0].LayerRates.Should().HaveCount(3);
+        demands[0].LayerRates[0].Should().BeLessThan(demands[0].LayerRates[2]);
+        demands[1].LayerRates[0].Should().BeGreaterThan(0, "a camera without simulcast is layer 0");
+
+        room.SetAllocation("chi", ["an", "binh"], [0, -1]);
+        slots[0].PendingSource.Should().Be(0xA0u, "the quarter layer fits");
+        slots[1].PendingSource.Should().Be(0u, "paused: no room for binh's camera");
+        room.SetAllocation("chi", ["binh", "an"], [2, 2]);
+        slots[0].PendingSource.Should().Be(0xA0u, "an allocation for other tiles is ignored");
+
+        room.Subscribe("chi", ["binh", "an"], [2, 2]);
+        slots[0].PendingSource.Should().Be(0xB0u, "new tiles: the layers they ask for until the next allocation");
+        slots[1].PendingSource.Should().Be(0xA2u);
     }
 
     [Fact]

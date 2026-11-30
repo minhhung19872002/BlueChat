@@ -35,6 +35,22 @@ public sealed class ReceiveStatsTests
     }
 
     [Fact]
+    public void Jitter_stays_right_on_a_host_up_for_a_month_with_a_nanosecond_clock()
+    {
+        // BUG-065: arrival ticks × 90 000 overflowed a long after ~28 h of uptime on Linux (Stopwatch = 1 GHz).
+        const long nanoseconds = 1_000_000_000;
+        var start = 30L * 86_400 * nanoseconds;
+        var stats = new ReceiveStats(0xCC, 90_000);
+        for (ushort i = 0; i < 50; i++)
+        {
+            stats.Record(i, (uint)(i * 3000), start + i * 33_333_333L, nanoseconds);
+        }
+
+        stats.Report(start + 2 * nanoseconds, nanoseconds).Jitter.Should().BeLessThan(2u, "frames every 1/30 s on time");
+        TimeMath.Scale(start, 1_000_000, nanoseconds).Should().Be(30L * 86_400 * 1_000_000);
+    }
+
+    [Fact]
     public void The_sequence_wraps_and_the_last_sender_report_is_echoed_with_its_delay()
     {
         var stats = new ReceiveStats(0xBB, 90_000);

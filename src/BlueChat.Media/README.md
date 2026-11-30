@@ -16,7 +16,7 @@ are `BlueChat.Media.Transport`; this library decides what each receiver gets and
 | Call tickets signed by the API (ES256 on the BCL) | `CallTicket` | done |
 | Simulcast: a layer per tile, switch at a key frame, paused layers not waited for | `Room.Subscribe` (`layers`), `CameraOf` | done |
 | Upstream BWE: transport-cc feedback to the sender's GCC | `TwccRecorder` | done |
-| Downstream adaptation: a per-receiver layer cap from the loss their receiver reports give (GCC's loss half) | `DownstreamCap`, `Room.SetLayerCap` | done (delay-based: not yet, D35) |
+| Downstream BWE from transport-cc (GCC: delay + loss, probing), allocation by priority | `DownstreamBwe`, `DownlinkController`, `LayerAllocator`, `Room.Demands`/`SetAllocation` | done; pacing of key frames and probes: not yet (D35) |
 | Screen share: its own send-only stream on a large first tile, never capped | `Room` (`screen:<id>` tiles) | done |
 
 Tests: `tests/BlueChat.Media.Tests` (synthetic packets; the browser test comes with the media node, lát 4).

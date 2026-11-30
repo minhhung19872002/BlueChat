@@ -20,6 +20,8 @@ netem() {
     delay150) echo "delay 75ms 10ms" ;;   # 75 ms each way: 150 ms round trip added
     delay300) echo "delay 150ms 20ms" ;;
     rate500) echo "rate 500kbit" ;;
+    rate2000) echo "rate 2000kbit" ;;   # a group call (PEOPLE=3) whose downlinks cannot carry every tile at full size
+    down1000) echo "rate 1000kbit" ;;   # with NETEM_ON=lab: only what the node sends is limited (downstream BWE)
     *) echo "unknown profile $1" >&2; exit 2 ;;
   esac
 }
@@ -33,6 +35,8 @@ limits() {
     loss20) echo "0.25 0.10" ;;
     delay150|delay300) echo "0.04 0.04" ;;
     rate500) echo "1 0.03" ;;   # video may be degraded at 500 kbps; speech must stay clear
+    rate2000) echo "1 0.03" ;;  # video is lowered by the allocation rather than frozen; speech must stay clear
+    down1000) echo "0.10 0.03" ;;
   esac
 }
 
@@ -46,6 +50,9 @@ for p in $PROFILES; do
   rule=$(netem "$p")
   for c in lab browsers; do
     $compose exec -T $c tc qdisc del dev eth0 root 2>/dev/null || true
+  done
+  # NETEM_ON (default both): "lab" limits only what the node sends, "browsers" only what the browsers send.
+  for c in ${NETEM_ON:-lab browsers}; do
     [ -n "$rule" ] && $compose exec -T $c sh -c "tc qdisc add dev eth0 root netem $rule"
   done
   set -- $(limits "$p")

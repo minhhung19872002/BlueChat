@@ -34,6 +34,37 @@ public class SequenceNumberTests
 public class RtpHeaderTests
 {
     [Fact]
+    public void One_extension_replaces_the_block_or_is_added_and_the_payload_follows_it()
+    {
+        // No extension block: one is added, the payload moves 8 bytes on.
+        var buffer = new byte[64];
+        byte[] plain = [0x80, 96, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0xAA, 0xBB, 0xCC];
+        plain.CopyTo(buffer, 0);
+        var length = RtpHeader.SetSingleExtension(buffer, plain.Length, 5, [0x12, 0x34]);
+        length.Should().Be(plain.Length + 8);
+        var header = RtpHeader.Parse(buffer.AsSpan(0, length));
+        HeaderExtensionReader.TryFind(buffer.AsSpan(0, length), header, 5, out var element).Should().BeTrue();
+        buffer.AsSpan(element.Offset, element.Length).ToArray().Should().Equal(0x12, 0x34);
+        header.Payload(buffer.AsSpan(0, length)).ToArray().Should().Equal(0xAA, 0xBB, 0xCC);
+
+        // A two-word block (blanked, with padding at the end of the packet) becomes our one-word block.
+        byte[] withBlock = [0xB0, 96, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0x10, 0x00, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0xAA, 0, 2];
+        Array.Clear(buffer);
+        withBlock.CopyTo(buffer, 0);
+        length = RtpHeader.SetSingleExtension(buffer, withBlock.Length, 3, [0, 7]);
+        length.Should().Be(withBlock.Length - 4);
+        header = RtpHeader.Parse(buffer.AsSpan(0, length));
+        header.HasOneByteExtensions.Should().BeTrue();
+        header.PaddingLength.Should().Be(2);
+        header.Payload(buffer.AsSpan(0, length)).ToArray().Should().Equal(0xAA);
+        HeaderExtensionReader.TryFind(buffer.AsSpan(0, length), header, 3, out element).Should().BeTrue();
+        RtpExtensions.ReadTransportSequenceNumber(buffer.AsSpan(element.Offset, element.Length)).Should().Be(7);
+
+        RtpHeader.SetSingleExtension(new byte[16], 15, 5, [1, 2]).Should().Be(-1, "no room for the block");
+        RtpHeader.SetSingleExtension(buffer, length, 15, [1]).Should().Be(-1, "id 15 is reserved");
+    }
+
+    [Fact]
     public void Rejects_wrong_version_truncation_and_bad_padding()
     {
         Code(() => RtpHeader.Parse(new byte[11])).Should().Be("truncated");

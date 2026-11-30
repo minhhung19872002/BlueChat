@@ -1,4 +1,4 @@
-// TEST ONLY. Phase 6 browser test: dotnet run --project tools/CallLab -- [--http 5298] [--udp 50010] [--tcp 50011] [--ip <advertised>] [--listen 0.0.0.0]
+// TEST ONLY. Phase 6 browser test: dotnet run --project tools/CallLab -- [--http 5298] [--udp 50010] [--tcp 50011] [--ip <advertised>] [--listen 0.0.0.0] [--bwe-trace <dir>]
 // GET /?call=<guid>&name=<name> opens a bare call page; GET /ticket?call=&name= signs a test ticket for this node.
 // Then: cd tests/phase0 && node call-browsers.mjs
 using System.Globalization;
@@ -54,11 +54,44 @@ app.MapGet("/status", (MediaNodeHost host) => Results.Json(host.Rooms.Select(r =
         srtpRejected = s.Transport.SrtpRejectedCount,
         upstream = s.UpstreamStats().Select(u => new { u.Ssrc, u.Received, u.Lost, u.MissingNow }),
         videoSlotSwitches = s.Participant.VideoSlotList.Select(v => v.Switches),
-        layerCap = s.Downlink.Cap,
-        capLowered = s.Downlink.Lowered,
-        capRaised = s.Downlink.Raised,
+        estimate = s.Bwe.Estimate,
+        overuses = s.Bwe.Overuses,
+        delayBitrate = s.Bwe.DelayBitrate,
+        lossBitrate = s.Bwe.LossBitrate,
+        acked = s.Bwe.AckedBitrate,
+        desired = s.Desired,
+        decreases = s.Bwe.Decreases,
+        probesRaised = s.Bwe.ProbesRaised,
+        probePackets = s.ProbePackets,
+        allocated = s.Participant.Allocated,
     }),
 })));
+// --bwe-trace <dir>: every packet the downstream estimator resolves, one CSV per participant, to replay in
+// tests/BlueChat.Media.Tests (sequence, sent µs, arrival µs or -1, size, probe cluster).
+if (Opt("bwe-trace", "") is { Length: > 0 } traceDir)
+{
+    Directory.CreateDirectory(traceDir);
+    var traced = new HashSet<DownstreamBwe>();
+    _ = Task.Run(async () =>
+    {
+        var host = app.Services.GetRequiredService<MediaNodeHost>();
+        while (true)
+        {
+            foreach (var session in host.Rooms.SelectMany(r => r.Sessions))
+            {
+                if (traced.Add(session.Bwe))
+                {
+                    var writer = new StreamWriter(Path.Combine(traceDir, $"bwe-{session.DisplayName}.csv")) { AutoFlush = true };
+                    session.Bwe.TracePacket = (seq, sent, arrival, size, cluster) =>
+                        writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{seq},{sent},{arrival},{size},{cluster}"));
+                }
+            }
+
+            await Task.Delay(200);
+        }
+    });
+}
+
 Console.WriteLine($"call lab on http://127.0.0.1:{http}/ (node udp {Opt("udp", "50010")} tcp {Opt("tcp", "50011")})");
 await app.RunAsync();
 

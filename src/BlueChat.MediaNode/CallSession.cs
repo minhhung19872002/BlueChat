@@ -45,7 +45,8 @@ public sealed class CallSession : IDisposable
         Room = room;
         Participant = participant;
         Transport = transport;
-        Downlink = new DownstreamCap(room.Clock);
+        Bwe = new DownstreamBwe();
+        Downlink = new DownlinkController(Bwe, room.Clock);
         DisplayName = displayName;
         transport.RtpReceived += OnRtp;
         transport.RtcpReceived += OnRtcp;
@@ -53,8 +54,28 @@ public sealed class CallSession : IDisposable
 
     public CallRoom Room { get; }
 
-    /// <summary>The layer cap of this participant's downlink, from the loss their receiver reports give (docs/00 D35).</summary>
-    public DownstreamCap Downlink { get; }
+    /// <summary>
+    /// The estimate of this participant's downlink from their transport-cc feedback (spec §6.5, docs/00 D35): it decides
+    /// each second which layer every tile they watch gets.
+    /// </summary>
+    public DownstreamBwe Bwe { get; }
+
+    /// <summary>The allocation, probing and audio redundancy for their downlink.</summary>
+    public DownlinkController Downlink { get; }
+
+    /// <summary>What their tiles would cost at the layers they asked for, plus audio (bps).</summary>
+    public long Desired => Downlink.Desired;
+
+    /// <summary>Probe packets sent (RTX copies paced with the media).</summary>
+    public long ProbePackets { get; private set; }
+
+    /// <summary>The audio the node sends them now (bps): what their audio slots carry, half again with two frames of RED.</summary>
+    private long AudioNow() =>
+        Participant.AudioSlots.Sum(slot => slot.Source == 0 ? 0 : Room.Room.RateOf(slot.Source)) * (Downlink.RedDepth + 1) / 2;
+
+    private ushort _tccSequence = (ushort)RandomNumberGenerator.GetInt32(ushort.MaxValue);
+    private (int Cluster, long TargetBps, long StartUs, long Bytes, int Packets) _probe = (-1, 0, 0, 0, 0);
+    private const int ProbePacketCount = 15;
 
     public Participant Participant { get; }
 
@@ -262,7 +283,7 @@ public sealed class CallSession : IDisposable
             lock (_up)
             {
                 _twcc.Record(RtpExtensions.ReadTransportSequenceNumber(packet.Slice(tcc.Offset, tcc.Length)),
-                    now * 1_000_000 / Room.Clock.TimestampFrequency);
+                    TimeMath.Scale(now, 1_000_000, Room.Clock.TimestampFrequency));
             }
         }
 
@@ -444,7 +465,7 @@ public sealed class CallSession : IDisposable
             primary = payload.Slice(blocks[count - 1].Offset, blocks[count - 1].Length);
         }
 
-        var back = entry.History.Before(header.Timestamp, _redBack);
+        var back = entry.History.Before(header.Timestamp, _redBack.AsSpan(0, Downlink.RedDepth));
         var written = RedPayload.Write(_out.AsSpan(header.PayloadOffset, _out.Length - Transport.SendOverhead - header.PayloadOffset),
             (byte)AudioPt, _redBack.AsSpan(0, back), primary);
         if (written < 0)
@@ -503,10 +524,15 @@ public sealed class CallSession : IDisposable
             {
                 var header = RtpHeader.Parse(_out.AsSpan(0, packet.Length));
                 state.Cache.Store(_out.AsSpan(0, packet.Length), header.SequenceNumber, Room.Clock.GetTimestamp());
+                state.Newest = header.SequenceNumber;
+                state.NewestSize = length;
             }
 
+            length = Stamp(_out, length, out var tcc);
             if (Transport.SendRtp(_out, length))
             {
+                NoteSent(tcc, length);
+                Probe();
                 Sent++;
             }
         }
@@ -515,36 +541,19 @@ public sealed class CallSession : IDisposable
     private void OnRtcp(PeerTransport t, Span<byte> packet)
     {
         Span<ushort> lost = stackalloc ushort[Nack.MaxPairs * 17];
-        var downLoss = -1.0;
         try
         {
             foreach (var p in new RtcpCompoundReader(packet))
             {
-                if (p.PacketType is not (RtcpPacketType.PayloadFeedback or RtcpPacketType.TransportFeedback or RtcpPacketType.SenderReport
-                    or RtcpPacketType.ReceiverReport))
+                if (p.PacketType is not (RtcpPacketType.PayloadFeedback or RtcpPacketType.TransportFeedback or RtcpPacketType.SenderReport))
                 {
                     continue;
                 }
 
                 var bytes = p.Slice(packet);
-                if (p.PacketType == RtcpPacketType.ReceiverReport)
-                {
-                    var rr = ReceiverReport.Read(bytes);
-                    for (var i = 0; i < rr.ReportCount; i++)
-                    {
-                        NoteDownlink(ReceiverReport.GetReportBlock(bytes, i), ref downLoss);
-                    }
-
-                    continue;
-                }
-
                 if (p.PacketType == RtcpPacketType.SenderReport)
                 {
                     var sr = SenderReport.Read(bytes);
-                    for (var i = 0; i < sr.ReportCount; i++)
-                    {
-                        NoteDownlink(SenderReport.GetReportBlock(bytes, i), ref downLoss);
-                    }
 
                     lock (_up)
                     {
@@ -558,7 +567,11 @@ public sealed class CallSession : IDisposable
                 }
 
                 var fb = FeedbackHeader.Read(bytes);
-                if (fb.IsNack)
+                if (fb.IsTransportCc)
+                {
+                    OnTransportFeedback(fb.Fci(bytes));
+                }
+                else if (fb.IsNack)
                 {
                     var n = Nack.ReadLost(fb.Fci(bytes), lost);
                     Retransmit(fb.MediaSsrc, lost[..n]);
@@ -582,25 +595,147 @@ public sealed class CallSession : IDisposable
             // Malformed RTCP from the browser: the rest of this compound packet is ignored.
         }
 
-        // The worst loss on the video I send them steers the layers I send them (downstream adaptation).
-        if (downLoss >= 0 && Downlink.Report(downLoss))
+    }
+
+    private TwccPacketStatus[] _twccStatuses = new TwccPacketStatus[256];
+    private (ushort, long)[] _twccReports = new (ushort, long)[256];
+
+    /// <summary>
+    /// Their browser's transport-cc feedback about what the node sent them: arrival times on their clock (reference time in
+    /// 64 ms units, then 250 µs deltas from one received packet to the next), into the estimator.
+    /// </summary>
+    private void OnTransportFeedback(ReadOnlySpan<byte> fci)
+    {
+        if (fci.Length < 8)
         {
-            Room.Room.SetLayerCap(Participant.Id, Downlink.Cap);
+            return;
+        }
+
+        var count = fci[2] << 8 | fci[3];
+        if (count > _twccStatuses.Length)
+        {
+            _twccStatuses = new TwccPacketStatus[Math.Min(TransportCc.MaxStatuses, count * 2)];
+            _twccReports = new (ushort, long)[_twccStatuses.Length];
+        }
+
+        var feedback = TransportCc.Read(fci, _twccStatuses);
+        var arrival = (long)feedback.ReferenceTime * TwccFeedback.ReferenceTimeMs * 1000;
+        for (var i = 0; i < feedback.StatusCount; i++)
+        {
+            var status = _twccStatuses[i];
+            if (status.Received)
+            {
+                arrival += status.DeltaTicks * 250L;
+            }
+
+            _twccReports[i] = (status.Sequence, status.Received ? arrival : -1);
+        }
+
+        Bwe.OnFeedback(_twccReports.AsSpan(0, feedback.StatusCount), Microseconds());
+    }
+
+    private long Microseconds() => TimeMath.Microseconds(Room.Clock);
+
+    /// <summary>
+    /// Gives the packet in <c>_out</c> (first <paramref name="length"/> bytes) this connection's next transport-wide sequence
+    /// number, as the only header extension (the sender's own are not for this receiver), and notes it for the estimator.
+    /// Returns the new length. Runs under the send lock.
+    /// </summary>
+    private int Stamp(Span<byte> buffer, int length, out ushort sequence)
+    {
+        sequence = 0;
+        if (TransportCcExtensionId == 0)
+        {
+            return length;
+        }
+
+        sequence = _tccSequence++;
+        Span<byte> value = stackalloc byte[2];
+        RtpExtensions.WriteTransportSequenceNumber(value, sequence);
+        var stamped = RtpHeader.SetSingleExtension(buffer[..(buffer.Length - Transport.SendOverhead)], length, TransportCcExtensionId, value);
+        return stamped > 0 ? stamped : length;
+    }
+
+    private void NoteSent(ushort sequence, int length, int cluster = -1)
+    {
+        if (TransportCcExtensionId != 0)
+        {
+            Bwe.Sent(sequence, Microseconds(), length, cluster);
         }
     }
 
-    /// <summary>A report block about one of my video slots: its fraction lost (RFC 3550 §6.4.1, /256) counts.</summary>
-    private void NoteDownlink(ReportBlock block, ref double worst)
+    /// <summary>From the room tick: applies the allocation when one is due, and starts a probe when the controller asks for one.</summary>
+    internal void Allocate()
     {
+        if (TransportCcExtensionId == 0)
+        {
+            return;
+        }
+
+        var watching = Participant.Watching;
+        if (Downlink.Allocate(Room.Room.Demands(Participant.Id), AudioNow()) is { } layers)
+        {
+            Room.Room.SetAllocation(Participant.Id, watching, layers);
+        }
+
         lock (_send)
         {
-            if (!_videoSlots.ContainsKey(block.Ssrc))
+            if (_probe.Cluster < 0 && RtxPt >= 0 && _videoSlots.Values.Any(v => v.Newest >= 0) && Downlink.ProbeTarget() is var target and > 0)
+            {
+                _probe = (Bwe.StartProbe(ProbePacketCount, Microseconds()), target, Microseconds(), 0, 0);
+            }
+        }
+    }
+
+    /// <summary>
+    /// While a probe runs, sends RTX copies of the newest video packet so that, with the media, the link carries the probe's
+    /// target rate (paced by the media's own packets, at most three copies at a time). Runs under the send lock.
+    /// </summary>
+    private void Probe()
+    {
+        if (_probe.Cluster < 0)
+        {
+            return;
+        }
+
+        var now = Microseconds();
+        if (_probe.Packets >= ProbePacketCount || now - _probe.StartUs > 300_000)
+        {
+            _probe = (-1, 0, 0, 0, 0);
+            return;
+        }
+
+        var due = _probe.TargetBps * (now - _probe.StartUs) / 8 / 1_000_000 + 1;
+        for (var copies = 0; copies < 3 && _probe.Bytes < due && _probe.Packets < ProbePacketCount; copies++)
+        {
+            var state = _videoSlots.Values.Where(v => v.Newest >= 0).MaxBy(v => v.NewestSize);
+            if (state is null)
             {
                 return;
             }
-        }
 
-        worst = Math.Max(worst, block.FractionLost / 256.0);
+            var original = state.Cache.Find((ushort)state.Newest, out _);
+            if (original.IsEmpty)
+            {
+                return;
+            }
+
+            var length = Rtx.Wrap(original, _rtx, state.RtxSsrc, (byte)RtxPt, state.NextRtxSequence++);
+            if (length <= 0)
+            {
+                return;
+            }
+
+            length = Stamp(_rtx, length, out var sequence);
+            if (length + Transport.SendOverhead > _rtx.Length || !Transport.SendRtp(_rtx, length))
+            {
+                return;
+            }
+
+            NoteSent(sequence, length, _probe.Cluster);
+            _probe = (_probe.Cluster, _probe.TargetBps, _probe.StartUs, _probe.Bytes + length, _probe.Packets + 1);
+            ProbePackets++;
+        }
     }
 
     private void Retransmit(uint slotSsrc, ReadOnlySpan<ushort> lost)
@@ -621,8 +756,15 @@ public sealed class CallSession : IDisposable
                 }
 
                 var length = Rtx.Wrap(original, _rtx, state.RtxSsrc, (byte)RtxPt, state.NextRtxSequence++);
-                if (length > 0 && length + Transport.SendOverhead <= _rtx.Length && Transport.SendRtp(_rtx, length))
+                if (length <= 0)
                 {
+                    continue;
+                }
+
+                length = Stamp(_rtx, length, out var tcc);
+                if (length + Transport.SendOverhead <= _rtx.Length && Transport.SendRtp(_rtx, length))
+                {
+                    NoteSent(tcc, length);
                     Retransmitted++;
                 }
             }
@@ -739,5 +881,10 @@ public sealed class CallSession : IDisposable
         public ushort NextRtxSequence { get; set; } = (ushort)RandomNumberGenerator.GetInt32(ushort.MaxValue);
 
         public PacketCache Cache { get; } = new();
+
+        /// <summary>The sequence number and size of the newest packet sent on this slot (−1: none yet): what a probe repeats.</summary>
+        public int Newest { get; set; } = -1;
+
+        public int NewestSize { get; set; }
     }
 }

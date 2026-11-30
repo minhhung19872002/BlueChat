@@ -157,6 +157,39 @@ public readonly record struct RtpHeader
     public static void WritePayloadType(Span<byte> packet, byte payloadType) => packet[1] = (byte)((packet[1] & 0x80) | (payloadType & 0x7F));
 
     public static void WriteMarker(Span<byte> packet, bool marker) => packet[1] = (byte)(marker ? packet[1] | 0x80 : packet[1] & 0x7F);
+
+    /// <summary>
+    /// Replaces the packet's extension block (if any) with a one-byte block (RFC 8285 §4.2) holding the single element
+    /// <paramref name="id"/>/<paramref name="data"/>; the payload and padding move to follow it. The packet is the first
+    /// <paramref name="length"/> bytes of <paramref name="buffer"/>, which must have room for the result. Returns the new
+    /// length, or −1 when the packet is malformed or the result does not fit.
+    /// </summary>
+    public static int SetSingleExtension(Span<byte> buffer, int length, byte id, ReadOnlySpan<byte> data)
+    {
+        if (id is 0 or > 14 || data.Length is 0 or > 16 || !TryParse(buffer[..length], out var header, out _))
+        {
+            return -1;
+        }
+
+        var start = FixedLength + 4 * header.CsrcCount;
+        var oldBlock = header.Extension ? 4 + header.ExtensionLength : 0;
+        var newBlock = 4 + (1 + data.Length + 3) / 4 * 4;
+        var tail = length - start - oldBlock; // payload and padding
+        if (start + newBlock + tail > buffer.Length)
+        {
+            return -1;
+        }
+
+        buffer.Slice(start + oldBlock, tail).CopyTo(buffer[(start + newBlock)..]);
+        BinaryPrimitives.WriteUInt16BigEndian(buffer[start..], OneByteProfile);
+        BinaryPrimitives.WriteUInt16BigEndian(buffer[(start + 2)..], (ushort)((newBlock - 4) / 4));
+        var element = buffer.Slice(start + 4, newBlock - 4);
+        element.Clear();
+        element[0] = (byte)(id << 4 | (data.Length - 1));
+        data.CopyTo(element[1..]);
+        buffer[0] |= 0x10; // X
+        return start + newBlock + tail;
+    }
 }
 
 /// <summary>Fields of a fixed header to write.</summary>

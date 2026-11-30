@@ -39,8 +39,11 @@ public sealed class Participant
     /// <summary>The simulcast layer wanted for each watched tile (from its size on screen), same order as <see cref="Watching"/>.</summary>
     public IReadOnlyList<int> WatchLayers { get; internal set; } = [];
 
-    /// <summary>The highest layer their downlink carries now (<see cref="DownstreamCap"/>); tiles get at most this.</summary>
-    public int LayerCap { get; internal set; } = Room.MaxLayer;
+    /// <summary>
+    /// The layer each watched tile gets from their downstream estimate (<see cref="LayerAllocator"/>; −1: paused), in the
+    /// order of <see cref="Watching"/>. Null until the first allocation: tiles then get the layer they asked for.
+    /// </summary>
+    public IReadOnlyList<int>? Allocated { get; internal set; }
 }
 
 /// <summary>
@@ -62,6 +65,11 @@ public sealed class Room
 
     // When each stream last sent a packet: a simulcast layer the sender paused (its congestion control) is not waited for.
     private readonly Dictionary<uint, long> _lastPacket = [];
+
+    // What each stream brings in (bytes since the last rate update, and the smoothed rate in bps): the cost of a layer.
+    private readonly Dictionary<uint, long> _bytesIn = [];
+    private readonly Dictionary<uint, long> _rates = [];
+    private long _ratesAt = -1;
 
     /// <summary>A stream silent this long counts as stopped (layer choice falls back to one that flows).</summary>
     public static readonly TimeSpan StoppedAfter = TimeSpan.FromSeconds(1);
@@ -193,16 +201,102 @@ public sealed class Room
         }
     }
 
-    /// <summary>Caps the layers sent to a receiver (downstream adaptation); their tiles switch at the next key frame.</summary>
-    public void SetLayerCap(string participantId, int cap)
+    /// <summary>
+    /// Smooths each stream's incoming rate (call about once a second, from the room tick): half the last second, half
+    /// what it was. Streams that stopped fall to nothing.
+    /// </summary>
+    public void UpdateRates()
     {
         lock (_sync)
         {
-            if (_participants.TryGetValue(participantId, out var receiver) && receiver.LayerCap != Math.Clamp(cap, 0, MaxLayer))
+            var now = Clock.GetTimestamp();
+            if (_ratesAt >= 0)
             {
-                receiver.LayerCap = Math.Clamp(cap, 0, MaxLayer);
-                Watch(receiver, receiver.Watching, receiver.WatchLayers);
+                var seconds = Clock.GetElapsedTime(_ratesAt, now).TotalSeconds;
+                if (seconds > 0)
+                {
+                    foreach (var ssrc in _bySsrc.Keys)
+                    {
+                        var bits = _bytesIn.GetValueOrDefault(ssrc) * 8 / seconds;
+                        _rates[ssrc] = _rates.TryGetValue(ssrc, out var old) ? (long)(0.5 * old + 0.5 * bits) : (long)bits;
+                    }
+                }
             }
+
+            _bytesIn.Clear();
+            _ratesAt = now;
+        }
+    }
+
+    /// <summary>The smoothed incoming rate of a stream (bps), 0 before it is measured.</summary>
+    public long RateOf(uint ssrc)
+    {
+        lock (_sync)
+        {
+            return _rates.GetValueOrDefault(ssrc);
+        }
+    }
+
+    /// <summary>What a simulcast layer (¼, ½, full) and a shared screen usually cost (bps), until measured.</summary>
+    public static readonly long[] NominalLayerRates = [150_000, 500_000, 1_500_000];
+
+    public const long NominalScreenRate = 1_000_000;
+
+    /// <summary>A receiver's visible tiles as the allocator sees them, in the order of <see cref="Participant.Watching"/>.</summary>
+    public IReadOnlyList<TileDemand> Demands(string receiverId)
+    {
+        lock (_sync)
+        {
+            if (!_participants.TryGetValue(receiverId, out var receiver))
+            {
+                return [];
+            }
+
+            var speaker = _speakers.Dominant;
+            var demands = new List<TileDemand>(receiver.Watching.Count);
+            for (var i = 0; i < receiver.Watching.Count; i++)
+            {
+                var tile = receiver.Watching[i];
+                var asked = i < receiver.WatchLayers.Count ? receiver.WatchLayers[i] : MaxLayer;
+                if (tile.StartsWith(ScreenPrefix, StringComparison.Ordinal))
+                {
+                    var screen = ScreenOf(tile[ScreenPrefix.Length..]);
+                    demands.Add(new TileDemand(true, false, 0, [screen == 0 ? 0 : _rates.GetValueOrDefault(screen) is > 0 and var r ? r : NominalScreenRate]));
+                    continue;
+                }
+
+                // Rate per simulcast layer of the camera (a camera without simulcast is layer 0); 0 = not flowing. A layer
+                // not measured yet costs what such a layer usually does, so a new call starts small rather than full.
+                var rates = new long[MaxLayer + 1];
+                foreach (var p in _bySsrc.Values.Where(p => p.Participant == tile && p.Kind == MediaKind.Video && !p.IsScreen && Flowing(p.Ssrc)))
+                {
+                    var layer = Math.Clamp(p.Layer, 0, MaxLayer);
+                    rates[layer] = _rates.GetValueOrDefault(p.Ssrc) is > 0 and var measured ? measured : NominalLayerRates[layer];
+                }
+
+                demands.Add(new TileDemand(false, tile == speaker, asked, rates));
+            }
+
+            return demands;
+        }
+    }
+
+    /// <summary>
+    /// Applies a receiver's allocation (one layer per tile of <paramref name="forWatching"/>, −1 paused); ignored when they
+    /// have changed their tiles since. Tiles switch layer at the next key frame.
+    /// </summary>
+    public void SetAllocation(string participantId, IReadOnlyList<string> forWatching, IReadOnlyList<int> layers)
+    {
+        lock (_sync)
+        {
+            if (!_participants.TryGetValue(participantId, out var receiver) || !receiver.Watching.SequenceEqual(forWatching)
+                || (receiver.Allocated is { } current && current.SequenceEqual(layers)))
+            {
+                return;
+            }
+
+            receiver.Allocated = layers.ToArray();
+            Watch(receiver, receiver.Watching, receiver.WatchLayers);
         }
     }
 
@@ -302,7 +396,13 @@ public sealed class Room
             var tiles = watching.Select((p, i) => (p, Layer: layers is not null && i < layers.Count ? Math.Clamp(layers[i], 0, MaxLayer) : MaxLayer))
                 .Where(t => Owner(t.p) is var owner && owner != receiverId && _participants.ContainsKey(owner))
                 .DistinctBy(t => t.p, StringComparer.Ordinal).ToList();
-            Watch(receiver, tiles.Select(t => t.p).ToList(), tiles.Select(t => t.Layer).ToList());
+            var shown = tiles.Select(t => t.p).ToList();
+            if (!shown.SequenceEqual(receiver.Watching))
+            {
+                receiver.Allocated = null; // other tiles: the next allocation is for them
+            }
+
+            Watch(receiver, shown, tiles.Select(t => t.Layer).ToList());
             return receiver.VideoSlots.ToList();
         }
     }
@@ -328,6 +428,7 @@ public sealed class Room
             }
 
             _lastPacket[header.Ssrc] = Clock.GetTimestamp();
+            _bytesIn[header.Ssrc] = _bytesIn.GetValueOrDefault(header.Ssrc) + packet.Length;
             if (publication.Kind == MediaKind.Audio && audioLevel >= 0)
             {
                 _speakers.Report(senderId, audioLevel);
@@ -479,7 +580,13 @@ public sealed class Room
 
         for (var i = 0; i < receiver.VideoSlots.Count; i++)
         {
-            receiver.VideoSlots[i].SetSource(i < watching.Count ? SourceFor(watching[i], Math.Min(receiver.LayerCap, i < layers.Count ? layers[i] : MaxLayer)) : 0);
+            var layer = i < layers.Count ? layers[i] : MaxLayer;
+            if (receiver.Allocated is { } allocated && i < allocated.Count)
+            {
+                layer = allocated[i]; // −1: no room for this tile on their downlink now
+            }
+
+            receiver.VideoSlots[i].SetSource(i < watching.Count && layer >= 0 ? SourceFor(watching[i], layer) : 0);
         }
     }
 

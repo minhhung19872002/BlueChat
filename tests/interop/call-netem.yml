@@ -23,7 +23,7 @@ services:
       sh -c "apt-get update -qq && apt-get install -y -qq iproute2 >/dev/null
       && cd /src && tar --exclude='*/bin' --exclude='*/obj' --exclude='*/node_modules' --exclude='./.git' -cf - src tools tests/BlueChat.TestSupport
       Directory.Build.props Directory.Packages.props nuget.config .editorconfig BlueChat.slnx | tar -C /w -xf - && cd /w
-      && dotnet run --project tools/CallLab -- --ip 10.78.1.10 --listen 0.0.0.0 --http 5298 --udp 50010 --tcp 50011"
+      && dotnet run --project tools/CallLab -- --ip 10.78.1.10 --listen 0.0.0.0 --http 5298 --udp 50010 --tcp 50011 --bwe-trace /w/bwe"
     networks:
       callnet:
         ipv4_address: 10.78.1.10

@@ -36,7 +36,7 @@ public sealed class ReceiveStats(uint ssrc, int clockRate)
         _max = Math.Max(_max, extended);
         _received++;
         // RFC 3550 §A.8: interarrival jitter in timestamp units, smoothed by 1/16.
-        var arrival = arrivalTicks * clockRate / ticksPerSecond;
+        var arrival = TimeMath.Scale(arrivalTicks, clockRate, ticksPerSecond);
         var transit = arrival - rtpTimestamp;
         if (_lastTransit != long.MinValue)
         {

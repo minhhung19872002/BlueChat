@@ -1089,12 +1089,23 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   nhất của mỗi slot âm thanh (kể cả khung mà RED chiều lên đã cứu) và gửi cho người nhận có RED gói với hai khung dự phòng
   (cả khi người gửi chỉ gửi Opus thường). Mất 20 % mỗi chiều: phần không cứu được ở chiều xuống từ ~4 % còn ~0,8 %; âm thanh che
   lấp đo được từ ~0,10 còn ~0,05.
-- Thích ứng chiều xuống theo mất gói (xong 2026-11-30, `DownstreamCap`): nút đọc khối báo cáo trong RR/SR của người nhận cho
-  các slot video nó gửi; mất ≥ 10 % thì hạ trần lớp simulcast một bậc (cách nhau ít nhất 2 giây), ≤ 2 % suốt 8 giây thì nâng một
-  bậc, ở giữa thì đứng yên và đếm lại — như nửa dựa trên mất gói của GCC (draft-ietf-rmcat-gcc §6). Mỗi ô nhận lớp
-  min(lớp ô xin, trần của người nhận); màn hình chia sẻ không simulcast nên không bị hạ. Đo 2026-11-30 (simulcast): sạch 9 người
-  đạt, trần giữ 2; mất 10 % 9 người đạt, trần mỗi người về 0 sau 2 lần hạ; 1-1 500 kbps đạt, trần giữ 2 (GCC của trình duyệt đã
-  hạ bitrate gửi nên chiều xuống không mất). `rate500` với 9 người không đo được: trang của 9 trình duyệt không tải nổi qua chung
-  một đường 500 kbit.
-- Chưa làm: ước lượng băng thông chiều xuống theo trễ (transport-cc trên luồng nút gửi đi, cho nghẽn trước khi mất gói); giới hạn
-  băng thông theo từng người trong cuộc gọi nhóm (mỗi trình duyệt một container).
+- Ước lượng băng thông chiều xuống (2026-11-30, thay `DownstreamCap` chỉ dựa trên mất gói): nút gắn số transport-wide vào mọi
+  gói gửi cho người nhận (phần mở rộng duy nhất trên gói đó) và đọc phản hồi transport-cc của trình duyệt. `DownstreamBwe` theo
+  GCC (draft-ietf-rmcat-gcc-02): nhóm gói 5 ms, trendline 20 nhóm, bộ phát hiện quá tải ngưỡng thích ứng, AIMD (cắt về 85 % cái
+  đã qua); phần mất gói (> 10 % thì hạ, học "mất gói nền" để mất gói ngẫu nhiên không kéo về 0); probe bằng bản sao RTX giãn theo
+  media. Khi không mất gói, một lần cắt vì trễ không xuống dưới mức âm thanh + lớp nhỏ nhất của ô ưu tiên nhất (một đợt khung khoá
+  không được lấy mất ô cuối cùng). `DownlinkController` mỗi giây chia ước lượng cho các ô (`LayerAllocator`: màn hình chia sẻ →
+  người đang nói → theo thứ tự; mỗi ô lớp nhỏ nhất trước, phần còn lại nâng dần; dư 10 %; không vừa thì tạm dừng ô), hạ ngay nhưng
+  nâng chỉ sau 5 s yên; probe một giây sau khi vào, tiếp một giây sau khi probe thành công, còn lại 5–10 s; RED hai khung chỉ khi
+  mất ≥ 3 %. Lớp chưa đo được tính theo giá danh nghĩa (150 k / 500 k / 1,5 M; màn hình 1 M) để cuộc gọi mới bắt đầu nhỏ.
+  Mô phỏng tất định (`DownlinkSimulationTests`: một hoặc ba người sau một hàng đợi drop-tail, có đợt khung khoá) đạt: lên đủ lớp
+  trên đường rộng, ba người chung 1 Mbit vẫn giữ video với hàng đợi ngắn, đường hẹp giữa chừng thì hạ rồi lên lại.
+  Trình duyệt thật (`run-call-netem.sh`, `NETEM_ON=lab` chỉ giới hạn chiều nút gửi, hồ sơ `down1000`, 3 người, camera 1280×720):
+  âm thanh che lấp từ 0,07–0,12 (không ước lượng) còn 0–0,05, nhưng video phần lớn bị tạm dừng: hàng đợi chung dao động răng cưa
+  (khung khoá và probe đổ cả đợt) nên bộ phát hiện báo quá tải liên tục. **Còn mở**: bộ giãn nhịp (pacer) ở nút cho khung khoá và
+  probe; âm thanh giả của trình duyệt (âm bíp) tốn ~110 kbps/người nói với RED nên đường hẹp ít chỗ cho video.
+- Đo lại các hồ sơ đã duyệt cùng ngày, máy đang thiếu RAM: cả mã mới lẫn mã trước đó (fd027ef, chạy đối chứng cùng lúc) đều
+  trượt mất 5 % và trễ 150 ms (mã cũ: video đóng băng tới 0,108 / 0,218; mã mới: tới 0,056). Số đo trong bảng trên giữ nguyên
+  (đo khi máy rảnh); phải đo lại các hồ sơ khi máy rảnh trước khi đóng Phase 6.
+- BUG-065 (sửa cùng lúc): đổi đơn vị đồng hồ tràn `long` trên Linux sau 2,56 giờ (phản hồi transport-cc chiều lên sai).
+- Chưa làm: giới hạn băng thông theo từng người trong cuộc gọi nhóm (mỗi trình duyệt một container).

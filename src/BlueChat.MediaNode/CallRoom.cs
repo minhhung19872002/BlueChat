@@ -103,6 +103,8 @@ public sealed class CallRoom : IDisposable
         SendSlots(session.Participant.Id, force: true);
     }
 
+    private long _ticks;
+
     private void OnTick()
     {
         if (Room.RefreshAudio() && Room.Speakers.Dominant is { } speaker && speaker != _lastSpeaker)
@@ -124,8 +126,15 @@ public sealed class CallRoom : IDisposable
             }
         }
 
+        // Once a second: what each stream costs now, then each receiver's share of their downlink (spec §6.5).
+        if (++_ticks % 10 == 0)
+        {
+            Room.UpdateRates();
+        }
+
         foreach (var (id, member) in _members)
         {
+            member.Session.Allocate();
             SendSlots(id, force: false);
             member.Session.Tick();
         }
