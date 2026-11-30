@@ -1076,6 +1076,7 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   | mất 5 % | 0,014–0,019 | 0,009–0,011 | 0,05 / 0,03 | đạt |
   | mất 10 % | 0,048–0,052 | 0,024–0,027 | 0,10 / 0,05 | đạt |
   | mất 20 % | 0,07–0,15 | 0,098–0,104 | 0,25 / 0,10 | video đạt; âm thanh sát ngưỡng, chưa đạt |
+  | mất 20 %, RED hai khung ở chiều xuống | 0,11–0,25 | 0,044–0,062 (một người 0,098) | 0,25 / 0,10 | đạt (3 lần chạy); đối chứng tắt trần lớp: video 0,09–0,25, cùng khoảng — dao động do tải máy 9 trình duyệt |
   | trễ 150 / 300 ms | ≤ 0,008 | ≤ 0,016 | 0,04 / 0,04 | đạt |
   | 1-1, 500 kbps | 0 | 0 | 1 / 0,03 | đạt |
 
@@ -1084,6 +1085,10 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   cộng 2 %; 500 kbps: âm thanh che lấp ≤ 3 % (video được hạ chất lượng, không cần đủ khung).
 - Simulcast (xong 2026-11-30): máy khách gửi 3 lớp (¼, ½, đầy đủ; Chrome chỉ gửi 2 lớp với nguồn 640×360), nút học lớp qua MID + RID (RTX qua repaired-RID), mỗi ô nhận lớp theo kích thước (`watch` có `layers`), đổi lớp ở khung khoá.
 - Phản hồi transport-cc chiều lên (xong 2026-11-30, `TwccRecorder`, mỗi 100 ms).
+- RED sâu hơn ở chiều xuống (xong 2026-11-30, `RedHistory`): trình duyệt gửi RED một khung dự phòng; nút giữ hai khung gần
+  nhất của mỗi slot âm thanh (kể cả khung mà RED chiều lên đã cứu) và gửi cho người nhận có RED gói với hai khung dự phòng
+  (cả khi người gửi chỉ gửi Opus thường). Mất 20 % mỗi chiều: phần không cứu được ở chiều xuống từ ~4 % còn ~0,8 %; âm thanh che
+  lấp đo được từ ~0,10 còn ~0,05.
 - Thích ứng chiều xuống theo mất gói (xong 2026-11-30, `DownstreamCap`): nút đọc khối báo cáo trong RR/SR của người nhận cho
   các slot video nó gửi; mất ≥ 10 % thì hạ trần lớp simulcast một bậc (cách nhau ít nhất 2 giây), ≤ 2 % suốt 8 giây thì nâng một
   bậc, ở giữa thì đứng yên và đếm lại — như nửa dựa trên mất gói của GCC (draft-ietf-rmcat-gcc §6). Mỗi ô nhận lớp

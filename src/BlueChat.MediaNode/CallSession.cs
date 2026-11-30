@@ -407,6 +407,56 @@ public sealed class CallSession : IDisposable
         return true;
     }
 
+    private readonly Dictionary<uint, (RedHistory History, uint Source)> _redHistory = [];
+    private readonly (uint TimestampOffset, byte[] Data, int Length)[] _redBack = new (uint, byte[], int)[RedHistory.Depth];
+
+    /// <summary>
+    /// Writes into <c>_out</c> the audio packet as RED with up to <see cref="RedHistory.Depth"/> earlier frames of this slot,
+    /// counting frames the sender's own RED carried (a frame lost on the way up still reaches the receiver). Returns the
+    /// length, or −1 when the payload is malformed or does not fit. Runs under the send lock.
+    /// </summary>
+    private int DeeperRed(SlotForwarder slot, ReadOnlySpan<byte> packet)
+    {
+        var header = RtpHeader.Parse(packet);
+        if (!_redHistory.TryGetValue(slot.Ssrc, out var entry) || entry.Source != slot.Source)
+        {
+            entry = (entry.History ?? new RedHistory(), slot.Source);
+            entry.History.Clear();
+            _redHistory[slot.Ssrc] = entry;
+        }
+
+        var payload = header.Payload(packet);
+        var primary = payload;
+        if ((packet[1] & 0x7F) == RoomRedPt)
+        {
+            Span<(uint TimestampOffset, int Offset, int Length)> blocks = stackalloc (uint, int, int)[RedPayload.MaxBlocks + 1];
+            var count = RedPayload.ReadBlocks(payload, blocks);
+            if (count < 1)
+            {
+                return -1;
+            }
+
+            for (var i = 0; i < count - 1; i++)
+            {
+                entry.History.Add(header.Timestamp - blocks[i].TimestampOffset, payload.Slice(blocks[i].Offset, blocks[i].Length));
+            }
+
+            primary = payload.Slice(blocks[count - 1].Offset, blocks[count - 1].Length);
+        }
+
+        var back = entry.History.Before(header.Timestamp, _redBack);
+        var written = RedPayload.Write(_out.AsSpan(header.PayloadOffset, _out.Length - Transport.SendOverhead - header.PayloadOffset),
+            (byte)AudioPt, _redBack.AsSpan(0, back), primary);
+        if (written < 0)
+        {
+            return -1;
+        }
+
+        _out[0] &= 0xDF; // no padding: the payload was written anew
+        entry.History.Add(header.Timestamp, primary);
+        return header.PayloadOffset + written;
+    }
+
     /// <summary>A rewritten packet for this receiver on one of its slots.</summary>
     internal void Deliver(SlotForwarder slot, ReadOnlySpan<byte> packet)
     {
@@ -420,16 +470,21 @@ public sealed class CallSession : IDisposable
 
             var length = packet.Length;
             packet.CopyTo(_out);
-            if (slot.Kind == MediaKind.Audio && (packet[1] & 0x7F) == RoomRedPt)
+            if (slot.Kind == MediaKind.Audio && RedPt >= 0 && (packet[1] & 0x7F) is RoomRedPt or RoomOpusPt)
+            {
+                // RED for this receiver, two frames deep whatever the sender put in (docs/00 D35).
+                length = DeeperRed(slot, packet);
+                if (length < 0)
+                {
+                    return;
+                }
+
+                pt = RedPt;
+            }
+            else if (slot.Kind == MediaKind.Audio && (packet[1] & 0x7F) == RoomRedPt)
             {
                 var header = RtpHeader.Parse(packet);
-                var payload = _out.AsSpan(header.PayloadOffset, header.PayloadLength);
-                if (RedPt >= 0)
-                {
-                    pt = RedPt;
-                    RedPayload.RewriteBlockTypes(payload, (byte)AudioPt);
-                }
-                else if (RedPayload.TryPrimary(packet.Slice(header.PayloadOffset, header.PayloadLength), out var offset, out var primary))
+                if (RedPayload.TryPrimary(packet.Slice(header.PayloadOffset, header.PayloadLength), out var offset, out var primary))
                 {
                     // This browser did not negotiate RED: only the newest (primary) block, as plain Opus.
                     packet.Slice(header.PayloadOffset + offset, primary).CopyTo(_out.AsSpan(header.PayloadOffset));
