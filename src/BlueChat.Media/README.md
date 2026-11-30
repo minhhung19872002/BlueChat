@@ -14,6 +14,9 @@ are `BlueChat.Media.Transport`; this library decides what each receiver gets and
 | Rooms: three audio slots per receiver (loudest others), one video slot per visible tile, never your own media | `Room` | done |
 | Organiser controls: lock mic/camera/screen (not forwarded at all), mute, remove (`Leave`) | `Room.SetPermissions`, `ForceMute` | done |
 | Call tickets signed by the API (ES256 on the BCL) | `CallTicket` | done |
-| Simulcast layers, transport-cc BWE, screen-share priority | — | lát 5 (D33) |
+| Simulcast: a layer per tile, switch at a key frame, paused layers not waited for | `Room.Subscribe` (`layers`), `CameraOf` | done |
+| Upstream BWE: transport-cc feedback to the sender's GCC | `TwccRecorder` | done |
+| Downstream adaptation: a per-receiver layer cap from the loss their receiver reports give (GCC's loss half) | `DownstreamCap`, `Room.SetLayerCap` | done (delay-based: not yet, D35) |
+| Screen share: its own send-only stream on a large first tile, never capped | `Room` (`screen:<id>` tiles) | done |
 
 Tests: `tests/BlueChat.Media.Tests` (synthetic packets; the browser test comes with the media node, lát 4).

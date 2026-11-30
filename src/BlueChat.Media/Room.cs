@@ -38,6 +38,9 @@ public sealed class Participant
 
     /// <summary>The simulcast layer wanted for each watched tile (from its size on screen), same order as <see cref="Watching"/>.</summary>
     public IReadOnlyList<int> WatchLayers { get; internal set; } = [];
+
+    /// <summary>The highest layer their downlink carries now (<see cref="DownstreamCap"/>); tiles get at most this.</summary>
+    public int LayerCap { get; internal set; } = Room.MaxLayer;
 }
 
 /// <summary>
@@ -186,6 +189,19 @@ public sealed class Room
             if (_participants.TryGetValue(participantId, out var participant))
             {
                 participant.ForceMuted = true;
+            }
+        }
+    }
+
+    /// <summary>Caps the layers sent to a receiver (downstream adaptation); their tiles switch at the next key frame.</summary>
+    public void SetLayerCap(string participantId, int cap)
+    {
+        lock (_sync)
+        {
+            if (_participants.TryGetValue(participantId, out var receiver) && receiver.LayerCap != Math.Clamp(cap, 0, MaxLayer))
+            {
+                receiver.LayerCap = Math.Clamp(cap, 0, MaxLayer);
+                Watch(receiver, receiver.Watching, receiver.WatchLayers);
             }
         }
     }
@@ -463,7 +479,7 @@ public sealed class Room
 
         for (var i = 0; i < receiver.VideoSlots.Count; i++)
         {
-            receiver.VideoSlots[i].SetSource(i < watching.Count ? SourceFor(watching[i], i < layers.Count ? layers[i] : MaxLayer) : 0);
+            receiver.VideoSlots[i].SetSource(i < watching.Count ? SourceFor(watching[i], Math.Min(receiver.LayerCap, i < layers.Count ? layers[i] : MaxLayer)) : 0);
         }
     }
 

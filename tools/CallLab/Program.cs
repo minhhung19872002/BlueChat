@@ -54,6 +54,9 @@ app.MapGet("/status", (MediaNodeHost host) => Results.Json(host.Rooms.Select(r =
         srtpRejected = s.Transport.SrtpRejectedCount,
         upstream = s.UpstreamStats().Select(u => new { u.Ssrc, u.Received, u.Lost, u.MissingNow }),
         videoSlotSwitches = s.Participant.VideoSlotList.Select(v => v.Switches),
+        layerCap = s.Downlink.Cap,
+        capLowered = s.Downlink.Lowered,
+        capRaised = s.Downlink.Raised,
     }),
 })));
 Console.WriteLine($"call lab on http://127.0.0.1:{http}/ (node udp {Opt("udp", "50010")} tcp {Opt("tcp", "50011")})");

@@ -158,6 +158,35 @@ public sealed class RoomTests
     }
 
     [Fact]
+    public void A_downlink_cap_lowers_every_tile_of_that_receiver_only_and_lifts_back_to_what_each_tile_asked()
+    {
+        var room = NewRoom();
+        var inbox = new Inbox();
+        room.Join("an", Everything);
+        room.Join("binh", Everything);
+        room.Join("chi", Everything);
+        foreach (var (ssrc, layer) in new[] { (0xA0u, 0), (0xA1u, 1), (0xA2u, 2) })
+        {
+            room.Publish("an", ssrc, MediaKind.Video, layer: layer);
+            room.OnRtp("an", Packet(ssrc, 1, 1), false, true, -1, inbox.Deliver);
+        }
+
+        var binhSlot = room.Subscribe("binh", ["an"], [2])[0];
+        var chiSlot = room.Subscribe("chi", ["an"], [1])[0];
+        binhSlot.PendingSource.Should().Be(0xA2u);
+
+        room.SetLayerCap("binh", 0);
+        binhSlot.PendingSource.Should().Be(0xA0u, "a lossy downlink gets the quarter-size layer");
+        chiSlot.PendingSource.Should().Be(0xA1u, "other receivers keep theirs");
+        room.SetLayerCap("binh", 1);
+        binhSlot.PendingSource.Should().Be(0xA1u);
+        room.SetLayerCap("binh", Room.MaxLayer);
+        binhSlot.PendingSource.Should().Be(0xA2u, "the cap lifted, the tile gets the layer it asked for");
+        room.SetLayerCap("chi", Room.MaxLayer);
+        chiSlot.PendingSource.Should().Be(0xA1u, "a cap never raises a tile above its own request");
+    }
+
+    [Fact]
     public void A_layer_the_sender_paused_is_not_waited_for_and_comes_back_when_it_flows_again()
     {
         var room = NewRoom();

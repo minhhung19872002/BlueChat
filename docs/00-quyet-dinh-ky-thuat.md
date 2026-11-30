@@ -1084,4 +1084,12 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   cộng 2 %; 500 kbps: âm thanh che lấp ≤ 3 % (video được hạ chất lượng, không cần đủ khung).
 - Simulcast (xong 2026-11-30): máy khách gửi 3 lớp (¼, ½, đầy đủ; Chrome chỉ gửi 2 lớp với nguồn 640×360), nút học lớp qua MID + RID (RTX qua repaired-RID), mỗi ô nhận lớp theo kích thước (`watch` có `layers`), đổi lớp ở khung khoá.
 - Phản hồi transport-cc chiều lên (xong 2026-11-30, `TwccRecorder`, mỗi 100 ms).
-- Chưa làm: ước lượng băng thông chiều xuống (nút tự chọn lớp simulcast theo băng thông của người nhận); giới hạn băng thông theo từng người trong cuộc gọi nhóm (mỗi trình duyệt một container).
+- Thích ứng chiều xuống theo mất gói (xong 2026-11-30, `DownstreamCap`): nút đọc khối báo cáo trong RR/SR của người nhận cho
+  các slot video nó gửi; mất ≥ 10 % thì hạ trần lớp simulcast một bậc (cách nhau ít nhất 2 giây), ≤ 2 % suốt 8 giây thì nâng một
+  bậc, ở giữa thì đứng yên và đếm lại — như nửa dựa trên mất gói của GCC (draft-ietf-rmcat-gcc §6). Mỗi ô nhận lớp
+  min(lớp ô xin, trần của người nhận); màn hình chia sẻ không simulcast nên không bị hạ. Đo 2026-11-30 (simulcast): sạch 9 người
+  đạt, trần giữ 2; mất 10 % 9 người đạt, trần mỗi người về 0 sau 2 lần hạ; 1-1 500 kbps đạt, trần giữ 2 (GCC của trình duyệt đã
+  hạ bitrate gửi nên chiều xuống không mất). `rate500` với 9 người không đo được: trang của 9 trình duyệt không tải nổi qua chung
+  một đường 500 kbit.
+- Chưa làm: ước lượng băng thông chiều xuống theo trễ (transport-cc trên luồng nút gửi đi, cho nghẽn trước khi mất gói); giới hạn
+  băng thông theo từng người trong cuộc gọi nhóm (mỗi trình duyệt một container).

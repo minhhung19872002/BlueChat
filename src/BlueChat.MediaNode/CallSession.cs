@@ -45,12 +45,16 @@ public sealed class CallSession : IDisposable
         Room = room;
         Participant = participant;
         Transport = transport;
+        Downlink = new DownstreamCap(room.Clock);
         DisplayName = displayName;
         transport.RtpReceived += OnRtp;
         transport.RtcpReceived += OnRtcp;
     }
 
     public CallRoom Room { get; }
+
+    /// <summary>The layer cap of this participant's downlink, from the loss their receiver reports give (docs/00 D35).</summary>
+    public DownstreamCap Downlink { get; }
 
     public Participant Participant { get; }
 
@@ -456,19 +460,37 @@ public sealed class CallSession : IDisposable
     private void OnRtcp(PeerTransport t, Span<byte> packet)
     {
         Span<ushort> lost = stackalloc ushort[Nack.MaxPairs * 17];
+        var downLoss = -1.0;
         try
         {
             foreach (var p in new RtcpCompoundReader(packet))
             {
-                if (p.PacketType is not (RtcpPacketType.PayloadFeedback or RtcpPacketType.TransportFeedback or RtcpPacketType.SenderReport))
+                if (p.PacketType is not (RtcpPacketType.PayloadFeedback or RtcpPacketType.TransportFeedback or RtcpPacketType.SenderReport
+                    or RtcpPacketType.ReceiverReport))
                 {
                     continue;
                 }
 
                 var bytes = p.Slice(packet);
+                if (p.PacketType == RtcpPacketType.ReceiverReport)
+                {
+                    var rr = ReceiverReport.Read(bytes);
+                    for (var i = 0; i < rr.ReportCount; i++)
+                    {
+                        NoteDownlink(ReceiverReport.GetReportBlock(bytes, i), ref downLoss);
+                    }
+
+                    continue;
+                }
+
                 if (p.PacketType == RtcpPacketType.SenderReport)
                 {
                     var sr = SenderReport.Read(bytes);
+                    for (var i = 0; i < sr.ReportCount; i++)
+                    {
+                        NoteDownlink(SenderReport.GetReportBlock(bytes, i), ref downLoss);
+                    }
+
                     lock (_up)
                     {
                         if (_upstream.TryGetValue(sr.Ssrc, out var up))
@@ -504,6 +526,26 @@ public sealed class CallSession : IDisposable
         {
             // Malformed RTCP from the browser: the rest of this compound packet is ignored.
         }
+
+        // The worst loss on the video I send them steers the layers I send them (downstream adaptation).
+        if (downLoss >= 0 && Downlink.Report(downLoss))
+        {
+            Room.Room.SetLayerCap(Participant.Id, Downlink.Cap);
+        }
+    }
+
+    /// <summary>A report block about one of my video slots: its fraction lost (RFC 3550 §6.4.1, /256) counts.</summary>
+    private void NoteDownlink(ReportBlock block, ref double worst)
+    {
+        lock (_send)
+        {
+            if (!_videoSlots.ContainsKey(block.Ssrc))
+            {
+                return;
+            }
+        }
+
+        worst = Math.Max(worst, block.FractionLost / 256.0);
     }
 
     private void Retransmit(uint slotSsrc, ReadOnlySpan<ushort> lost)
