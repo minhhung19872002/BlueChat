@@ -63,6 +63,17 @@ public sealed class CallSession : IDisposable
 
     public int RtxPt { get; private set; } = -1;
 
+    /// <summary>RED for Opus (RFC 2198) when this browser negotiated it, else −1.</summary>
+    public int RedPt { get; private set; } = -1;
+
+    /// <summary>Payload types inside the room (D35): every sender's Opus and RED are renumbered to these on arrival and to each
+    /// receiver's own numbers on the way out.</summary>
+    internal const byte RoomOpusPt = 111;
+    internal const byte RoomRedPt = 63;
+
+    /// <summary>"red/48000/2": redundant audio, so a lost packet is rebuilt from the next one (D35).</summary>
+    private static readonly SdpCodecPreference Red = new("audio", "red", 48000, 2);
+
     public byte MidExtensionId { get; private set; }
 
     public byte AudioLevelExtensionId { get; private set; }
@@ -123,7 +134,7 @@ public sealed class CallSession : IDisposable
             Fingerprint = new SdpFingerprint("sha-256", host.Node.Certificate.Fingerprint),
             Candidates = candidates,
             // One codec per kind for everyone: the SFU forwards, it never transcodes (VP8 has the rewrite support, D33).
-            Codecs = [SdpCodecPreference.Opus, SdpCodecPreference.Vp8],
+            Codecs = [Red, SdpCodecPreference.Opus, SdpCodecPreference.Vp8],
             HeaderExtensions = new HashSet<string>(StringComparer.Ordinal) { RtpExtensions.MidUri, RtpExtensions.AudioLevelUri },
             RtcpFeedback = new HashSet<string>(StringComparer.Ordinal) { "nack", "nack pli", "ccm fir" },
             SendStreams = sendStreams,
@@ -152,6 +163,7 @@ public sealed class CallSession : IDisposable
             if (m.Kind == "audio" && AudioPt < 0)
             {
                 AudioPt = m.RtpMaps.First(r => r.EncodingName.Equals("opus", StringComparison.OrdinalIgnoreCase)).PayloadType;
+                RedPt = m.RtpMaps.FirstOrDefault(r => r.EncodingName.Equals("red", StringComparison.OrdinalIgnoreCase))?.PayloadType ?? -1;
             }
             else if (m.Kind == "video" && VideoPt < 0)
             {
@@ -263,6 +275,11 @@ public sealed class CallSession : IDisposable
             packet.Slice(header.ExtensionOffset, header.ExtensionLength).Clear();
         }
 
+        if (!isVideo && !Normalise(packet, header))
+        {
+            return;
+        }
+
         if (Room.Room.OnRtp(Participant.Id, packet, key, isVideo, level, Room.DeliverDelegate))
         {
             RequestKeyFrame(header.Ssrc);
@@ -301,15 +318,39 @@ public sealed class CallSession : IDisposable
                 return;
             }
 
+            var length = packet.Length;
             packet.CopyTo(_out);
+            if (slot.Kind == MediaKind.Audio && (packet[1] & 0x7F) == RoomRedPt)
+            {
+                var header = RtpHeader.Parse(packet);
+                var payload = _out.AsSpan(header.PayloadOffset, header.PayloadLength);
+                if (RedPt >= 0)
+                {
+                    pt = RedPt;
+                    RedPayload.RewriteBlockTypes(payload, (byte)AudioPt);
+                }
+                else if (RedPayload.TryPrimary(packet.Slice(header.PayloadOffset, header.PayloadLength), out var offset, out var primary))
+                {
+                    // This browser did not negotiate RED: only the newest (primary) block, as plain Opus.
+                    packet.Slice(header.PayloadOffset + offset, primary).CopyTo(_out.AsSpan(header.PayloadOffset));
+                    _out[0] &= 0xDF; // padding was RED's
+                    length = header.PayloadOffset + primary;
+                }
+                else
+                {
+                    return;
+                }
+            }
+
             RtpHeader.WritePayloadType(_out, (byte)pt);
+            packet = _out.AsSpan(0, length);
             if (slot.Kind == MediaKind.Video && _videoSlots.TryGetValue(slot.Ssrc, out var state))
             {
                 var header = RtpHeader.Parse(_out.AsSpan(0, packet.Length));
                 state.Cache.Store(_out.AsSpan(0, packet.Length), header.SequenceNumber, Room.Clock.GetTimestamp());
             }
 
-            if (Transport.SendRtp(_out, packet.Length))
+            if (Transport.SendRtp(_out, length))
             {
                 Sent++;
             }
@@ -393,6 +434,24 @@ public sealed class CallSession : IDisposable
                 }
             }
         }
+    }
+
+    /// <summary>Renumbers an arriving audio packet to the room's payload types (Opus 111, RED 63 with Opus blocks); false: drop.</summary>
+    private bool Normalise(Span<byte> packet, in RtpHeader header)
+    {
+        if (header.PayloadType == AudioPt)
+        {
+            RtpHeader.WritePayloadType(packet, RoomOpusPt);
+            return true;
+        }
+
+        if (RedPt >= 0 && header.PayloadType == RedPt)
+        {
+            RtpHeader.WritePayloadType(packet, RoomRedPt);
+            return RedPayload.RewriteBlockTypes(packet.Slice(header.PayloadOffset, header.PayloadLength), RoomOpusPt);
+        }
+
+        return false;
     }
 
     /// <summary>Sends a PLI for one of this participant's own streams (they are the sender).</summary>
