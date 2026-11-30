@@ -117,7 +117,13 @@
     "readReceiptsHelp": "Cho người khác biết khi bạn đã đọc tin của họ, và xem khi họ đã đọc tin của bạn.",
     "preview": "Xem trước: {time}",
     "saved": "Đã lưu cài đặt",
-    "saveFailed": "Chưa lưu được cài đặt: {reason}"
+    "saveFailed": "Chưa lưu được cài đặt: {reason}",
+    "notifications": "Thông báo",
+    "push": "Thông báo trên thiết bị này",
+    "pushHelp": "Hiện nhắc tên, trả lời và tin chat mới khi bạn không dùng BlueChat, kể cả khi đã đóng tab.",
+    "pushUnsupported": "Trình duyệt này không hiện được thông báo đẩy.",
+    "pushRefused": "BlueChat chưa được phép hiện thông báo.",
+    "pushFailed": "Không đổi được cài đặt thông báo."
   },
   "files": {
     "workspace": "KHÔNG GIAN CỦA BẠN",

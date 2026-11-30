@@ -1,0 +1,240 @@
+using System.Globalization;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text.Json;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Configuration;
+using BlueChat.Infrastructure.Localization;
+using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Presence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace BlueChat.Infrastructure.Push;
+
+/// <summary>Web Push settings (docs/00 D26). Without a VAPID key push is off.</summary>
+public sealed record PushOptions
+{
+    /// <summary>The VAPID private key: the 32-octet P-256 scalar, base64url.</summary>
+    public required string VapidPrivateKey { get; init; }
+
+    /// <summary>RFC 8292 "sub": a mailto: or https: contact for push services.</summary>
+    public required string Subject { get; init; }
+
+    /// <summary>Push services BlueChat sends to (host suffixes, https only), as browsers use them. An endpoint elsewhere is
+    /// refused when a client subscribes: the server never posts to an address a client made up.</summary>
+    public IReadOnlyList<string> AllowedHosts { get; init; } =
+        ["fcm.googleapis.com", "android.googleapis.com", "updates.push.services.mozilla.com", "push.services.mozilla.com", "notify.windows.com", "push.apple.com"];
+
+    /// <summary>Extra origins allowed as they are (tests run a local push service over http).</summary>
+    public IReadOnlyList<string> AllowedOrigins { get; init; } = [];
+
+    public ECDsa SigningKey()
+    {
+        var d = System.Buffers.Text.Base64Url.DecodeFromChars(VapidPrivateKey);
+        return ECDsa.Create(new ECParameters { Curve = ECCurve.NamedCurves.nistP256, D = d });
+    }
+
+    public bool Allows(Uri endpoint) =>
+        AllowedOrigins.Contains(endpoint.GetLeftPart(UriPartial.Authority), StringComparer.OrdinalIgnoreCase)
+        || (endpoint.Scheme == Uri.UriSchemeHttps && endpoint.IsDefaultPort
+            && AllowedHosts.Any(host => endpoint.Host.Equals(host, StringComparison.OrdinalIgnoreCase)
+                || endpoint.Host.EndsWith("." + host, StringComparison.OrdinalIgnoreCase)));
+}
+
+/// <summary>Queues pushes in the caller's unit of work, so they go out only if what caused them commits.</summary>
+public sealed class PushOutbox(BlueChatDbContext db)
+{
+    public void Enqueue(Guid tenantId, Guid userId, PushKind kind, Guid? actorId, Guid? activityId, Guid? messageId) =>
+        db.PushMessages.Add(new PushMessage { TenantId = tenantId, UserId = userId, Kind = kind, ActorId = actorId, ActivityId = activityId, MessageId = messageId });
+}
+
+/// <summary>Sends queued pushes: rows are claimed with <c>FOR UPDATE SKIP LOCKED</c> (any number of nodes), each
+/// person's subscriptions get the message encrypted for them (RFC 8291) and signed for (RFC 8292). Nothing is sent to
+/// someone using BlueChat right now (they see it in the app) or in Do not disturb unless the sender is on their priority
+/// list. A push service that answers 404 or 410 has dropped the subscription, so BlueChat does too.</summary>
+public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings settings, PresenceStore presence, ILogger<PushSender> log)
+{
+    public const int BatchSize = 100;
+    public const int MaxAttempts = 3;
+    public static readonly TimeSpan Expiry = TimeSpan.FromHours(1);
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public async Task<int> ProcessDueAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        if (settings.Push is not { } options)
+        {
+            return 0;
+        }
+
+        db.ChangeTracker.Clear();
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var due = await db.PushMessages.FromSql($"""
+                SELECT * FROM push.messages
+                WHERE deleted_at IS NULL AND next_at <= {now}
+                ORDER BY next_at
+                LIMIT {BatchSize}
+                FOR UPDATE SKIP LOCKED
+                """).IgnoreQueryFilters().ToListAsync(ct);
+        if (due.Count == 0)
+        {
+            await transaction.RollbackAsync(ct);
+            return 0;
+        }
+
+        using var key = options.SigningKey();
+        foreach (var message in due)
+        {
+            var done = now - message.CreatedAt > Expiry || await ShouldHoldAsync(message, now) || await SendAsync(message, options, key, now, ct);
+            if (done || ++message.Attempts >= MaxAttempts)
+            {
+                message.DeletedAt = now;
+            }
+            else
+            {
+                message.NextAt = now + TimeSpan.FromSeconds(30 * message.Attempts);
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return due.Count;
+    }
+
+    /// <summary>True when no push should go: the person is using BlueChat now, or is in Do not disturb and the sender is not
+    /// on their priority list.</summary>
+    private async Task<bool> ShouldHoldAsync(PushMessage message, DateTimeOffset now)
+    {
+        var devices = await presence.DevicesAsync(message.TenantId, message.UserId, now);
+        if (devices.Any(device => device.Active))
+        {
+            return true;
+        }
+
+        var set = await db.PresenceSettings.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(item => item.TenantId == message.TenantId && item.UserId == message.UserId && item.DeletedAt == null);
+        var dnd = set?.Status == PresenceAvailability.DoNotDisturb && (set.StatusUntil is null || set.StatusUntil > now);
+        return dnd && (message.ActorId is not { } actor || !(JsonSerializer.Deserialize<List<Guid>>(set!.PriorityAccess) ?? []).Contains(actor));
+    }
+
+    /// <summary>True when every subscription took the message (or none is left).</summary>
+    private async Task<bool> SendAsync(PushMessage message, PushOptions options, ECDsa key, DateTimeOffset now, CancellationToken ct)
+    {
+        var subscriptions = await db.PushSubscriptions.IgnoreQueryFilters()
+            .Where(item => item.TenantId == message.TenantId && item.UserId == message.UserId && item.DeletedAt == null).ToListAsync(ct);
+        if (subscriptions.Count == 0)
+        {
+            return true;
+        }
+
+        var payload = JsonSerializer.SerializeToUtf8Bytes(await ComposeAsync(message, ct), Json);
+        var allTaken = true;
+        foreach (var subscription in subscriptions)
+        {
+            var endpoint = new Uri(subscription.Endpoint);
+            if (!options.Allows(endpoint))
+            {
+                subscription.DeletedAt = now;
+                continue;
+            }
+
+            using var serverKey = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+            var body = WebPushCrypto.Encrypt(payload, System.Buffers.Text.Base64Url.DecodeFromChars(subscription.P256dh),
+                System.Buffers.Text.Base64Url.DecodeFromChars(subscription.Auth), serverKey, RandomNumberGenerator.GetBytes(16));
+            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = new ByteArrayContent(body) };
+            request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
+            request.Content.Headers.ContentEncoding.Add("aes128gcm");
+            request.Headers.TryAddWithoutValidation("TTL", ((int)Expiry.TotalSeconds).ToString(CultureInfo.InvariantCulture));
+            request.Headers.TryAddWithoutValidation("Urgency", message.Kind == PushKind.Message ? "normal" : "high");
+            request.Headers.TryAddWithoutValidation("Authorization", Vapid.Authorization(endpoint, key, options.Subject, now));
+            try
+            {
+                using var response = await http.SendAsync(request, ct);
+                if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
+                {
+                    subscription.DeletedAt = now;
+                }
+                else if (!response.IsSuccessStatusCode)
+                {
+                    allTaken = false;
+                    log.LogWarning("Push service answered {Status} for subscription {Subscription}", (int)response.StatusCode, subscription.Id);
+                }
+                else
+                {
+                    subscription.LastSuccessAt = now;
+                }
+            }
+            catch (HttpRequestException error)
+            {
+                allTaken = false;
+                log.LogWarning(error, "Push to subscription {Subscription} failed", subscription.Id);
+            }
+        }
+
+        return allTaken;
+    }
+
+    /// <summary>What the notification says, in the person's language, and where it leads.</summary>
+    private async Task<object> ComposeAsync(PushMessage message, CancellationToken ct)
+    {
+        var language = await db.UserSettings.IgnoreQueryFilters().Where(item => item.TenantId == message.TenantId && item.UserId == message.UserId)
+            .Select(item => item.Settings).FirstOrDefaultAsync(ct) is { } json ? Language(json) : null;
+        language ??= await db.Tenants.IgnoreQueryFilters().Where(tenant => tenant.Id == message.TenantId).Select(tenant => tenant.DefaultLocale).FirstOrDefaultAsync(ct);
+        var culture = CultureInfo.GetCultureInfo(language ?? "en");
+        var actor = await db.Users.IgnoreQueryFilters().Where(user => user.Id == message.ActorId).Select(user => user.DisplayName).FirstOrDefaultAsync(ct) ?? "";
+        var text = await db.Messages.IgnoreQueryFilters().Where(item => item.Id == message.MessageId && item.DeletedAt == null)
+            .Select(item => new { item.BodyText, item.ConversationId, item.Sequence }).FirstOrDefaultAsync(ct);
+        var activity = message.ActivityId is { } id
+            ? await db.ActivityItems.IgnoreQueryFilters().Where(item => item.Id == id).Select(item => new { item.Kind, item.TeamId, item.ChannelId, item.ConversationId }).FirstOrDefaultAsync(ct)
+            : null;
+        var title = string.Format(culture, JsonStringLocalizerFactory.Get($"push.{(activity?.Kind.ToString() ?? "Message").ToLowerInvariant()}", culture), actor);
+        var url = activity is { ChannelId: { } channel, TeamId: { } team } ? $"/teams?team={team}&channel={channel}&post={activity.ConversationId}"
+            : text is not null ? $"/chat?c={text.ConversationId}&s={text.Sequence}&m={message.MessageId}"
+            : activity?.TeamId is { } teamOnly ? $"/teams?team={teamOnly}" : "/activity";
+        var body = text?.BodyText is { } bodyText ? bodyText.Length > 120 ? bodyText[..120] + "…" : bodyText : "";
+        return new { title, body, url, tag = message.MessageId?.ToString() ?? message.ActivityId?.ToString() };
+    }
+
+    private static string? Language(string json)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return document.RootElement.TryGetProperty("language", out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+}
+
+public sealed class PushWorker(IServiceScopeFactory scopes, TimeProvider clock, ILogger<PushWorker> log) : BackgroundService
+{
+    public static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(2);
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(PollInterval, clock);
+        do
+        {
+            try
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                var sender = scope.ServiceProvider.GetRequiredService<PushSender>();
+                while (await sender.ProcessDueAsync(clock.GetUtcNow(), stoppingToken) == PushSender.BatchSize)
+                {
+                    // A full batch: more may be waiting.
+                }
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                log.LogError(error, "Push pass failed");
+            }
+        }
+        while (await timer.WaitForNextTickAsync(stoppingToken));
+    }
+}

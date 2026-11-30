@@ -138,6 +138,9 @@ export const api = {
     request<ChannelShare[]>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/shares/${targetTeamId}/${approve ? "approve" : "reject"}`),
   channelShareTargets: (teamId: string, channelId: string, ownerId: string) =>
     request<{ teamId: string; teamName: string }[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/share-targets?ownerId=${encodeURIComponent(ownerId)}`),
+  pushConfig: () => request<{ enabled: boolean; publicKey: string | null }>("GET", "/api/v1/push/config"),
+  pushSubscribe: (endpoint: string, p256dh: string, auth: string) => request<unknown>("POST", "/api/v1/push/subscriptions", { endpoint, p256dh, auth }),
+  pushUnsubscribe: (endpoint: string) => request<unknown>("POST", "/api/v1/push/subscriptions/remove", { endpoint }),
   activity: () => request<ActivityEntry[]>("GET", "/api/v1/activity?limit=100"),
   activitySeen: () => request<unknown>("POST", "/api/v1/activity/seen"),
   activityRead: (id: string, read: boolean) => request<unknown>("POST", `/api/v1/activity/${id}/${read ? "read" : "unread"}`),

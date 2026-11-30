@@ -9,6 +9,8 @@ import SettingsPage from "./SettingsPage";
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }), initReactI18next: { type: "3rdParty", init: () => undefined } }));
 
 Object.defineProperty(window, "matchMedia", { writable: true, value: () => ({ matches: false, addListener: () => undefined, removeListener: () => undefined, addEventListener: () => undefined, removeEventListener: () => undefined }) });
+const { push } = vi.hoisted(() => ({ push: { supported: true, enablePush: vi.fn(), disablePush: vi.fn(), pushEnabled: vi.fn().mockResolvedValue(false) } }));
+vi.mock("../../push/webPush", () => ({ pushSupported: () => push.supported, enablePush: push.enablePush, disablePush: push.disablePush, pushEnabled: push.pushEnabled }));
 afterEach(() => { cleanup(); useSession.getState().clear(); });
 
 describe("settings persistence", () => {
@@ -24,5 +26,24 @@ describe("settings persistence", () => {
     reject(new Error("offline"));
     await waitFor(() => expect(useSession.getState().settings.theme).toBe("light"));
     await waitFor(() => expect((screen.getByRole("radio", { name: "settings.densityCompact" }) as HTMLInputElement).disabled).toBe(false));
+  });
+
+  it("turns notifications on this device on and off, and says when the browser cannot", async () => {
+    push.pushEnabled.mockResolvedValue(false);
+    push.enablePush.mockResolvedValue(true);
+    push.disablePush.mockResolvedValue(undefined);
+    const client = new QueryClient();
+    const view = render(<QueryClientProvider client={client}><App><SettingsPage saveSettings={vi.fn()} /></App></QueryClientProvider>);
+    const toggle = screen.getByRole("switch", { name: "settings.push" });
+    fireEvent.click(toggle);
+    await waitFor(() => expect(push.enablePush).toHaveBeenCalled());
+    await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"));
+    fireEvent.click(toggle);
+    await waitFor(() => expect(push.disablePush).toHaveBeenCalled());
+    view.unmount();
+    push.supported = false;
+    render(<QueryClientProvider client={client}><App><SettingsPage saveSettings={vi.fn()} /></App></QueryClientProvider>);
+    expect(screen.getByText("settings.pushUnsupported")).toBeTruthy();
+    expect((screen.getByRole("switch", { name: "settings.push" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

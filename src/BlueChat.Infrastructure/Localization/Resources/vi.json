@@ -169,5 +169,17 @@
   "error.presence_device_invalid": "Mã thiết bị không hợp lệ.",
   "error.presence_message_invalid": "Lời nhắn trạng thái tối đa 280 ký tự.",
   "error.presence_until_invalid": "Hãy chọn một thời điểm trong tương lai.",
-  "error.out_of_office_invalid": "Thời gian vắng mặt phải kết thúc sau khi bắt đầu."
+  "error.out_of_office_invalid": "Thời gian vắng mặt phải kết thúc sau khi bắt đầu.",
+  "error.push_disabled": "Máy chủ này chưa bật thông báo đẩy.",
+  "error.push_subscription_invalid": "Không nhận đăng ký thông báo của trình duyệt này.",
+  "push.mention": "{0} đã nhắc tới bạn",
+  "push.teammention": "{0} đã nhắc cả nhóm",
+  "push.channelmention": "{0} đã nhắc cả kênh",
+  "push.tagmention": "{0} đã nhắc một nhãn của bạn",
+  "push.everyonemention": "{0} đã nhắc mọi người",
+  "push.reply": "{0} đã trả lời bài của bạn",
+  "push.reaction": "{0} đã thả cảm xúc vào tin của bạn",
+  "push.addedtoteam": "{0} đã thêm bạn vào một nhóm",
+  "push.madeteamowner": "{0} đã đặt bạn làm chủ nhóm",
+  "push.message": "{0}"
 }

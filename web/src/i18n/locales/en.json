@@ -117,7 +117,13 @@
     "readReceiptsHelp": "Let others see when you have read their messages, and see when they have read yours.",
     "preview": "Preview: {time}",
     "saved": "Settings saved",
-    "saveFailed": "Settings were not saved: {reason}"
+    "saveFailed": "Settings were not saved: {reason}",
+    "notifications": "Notifications",
+    "push": "Notifications on this device",
+    "pushHelp": "Shows mentions, replies and new chat messages when BlueChat is not in use, even with the tab closed.",
+    "pushUnsupported": "This browser cannot show push notifications.",
+    "pushRefused": "Notifications were not allowed for BlueChat.",
+    "pushFailed": "Could not change notifications."
   },
   "files": {
     "workspace": "YOUR WORKSPACE",

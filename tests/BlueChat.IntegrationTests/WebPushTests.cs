@@ -1,0 +1,206 @@
+using System.Buffers.Binary;
+using System.Buffers.Text;
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using BlueChat.Domain;
+using BlueChat.TestSupport;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace BlueChat.IntegrationTests;
+
+/// <summary>Web Push end to end (docs/00 D26): the test plays the browser (its own P-256 keys, RFC 8291 decryption) and
+/// a push service that receives what BlueChat sends.</summary>
+[Collection(StackCollection.Name)]
+public sealed class WebPushTests(StackFixture stack)
+{
+    [Fact]
+    public async Task Messages_and_mentions_reach_a_subscribed_browser_encrypted_and_signed()
+    {
+        var (ann, ben, cat) = await PeopleAsync();
+        var config = await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/push/config"));
+        config.GetProperty("enabled").GetBoolean().Should().BeTrue();
+        var publicKey = config.GetProperty("publicKey").GetString()!;
+
+        (await ben.Client.PostAsJsonAsync("/api/v1/push/subscriptions", new { endpoint = "https://evil.example/push", p256dh = Key(), auth = Base64Url.EncodeToString(new byte[16]) }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ben.Client.PostAsJsonAsync("/api/v1/push/subscriptions", new { endpoint = $"{stack.Push.Origin}/x", p256dh = "AAAA", auth = "AAAA" }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var browser = await SubscribeAsync(ben, $"ben/{Guid.NewGuid():N}");
+
+        var chat = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = ben.Id }))).GetProperty("id").GetGuid();
+        await SendAsync(ann, chat, "xin chào");
+        var push = await NextPushAsync(browser.Path, 1);
+        push.ContentEncoding.Should().Be("aes128gcm");
+        push.Urgency.Should().Be("normal");
+        var payload = Decrypt(push.Body, browser.Key, browser.Auth);
+        payload.GetProperty("title").GetString().Should().Be("Ann");
+        payload.GetProperty("body").GetString().Should().Be("xin chào");
+        payload.GetProperty("url").GetString().Should().StartWith($"/chat?c={chat}&s=");
+        VerifyVapid(push.Authorization!, publicKey, stack.Push.Origin);
+
+        // A mention notifies once, through the feed, with its own wording.
+        var group = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/group", new { title = "Ca đêm", participantIds = new[] { ben.Id, cat.Id } })))
+            .GetProperty("id").GetGuid();
+        await SendAsync(ann, group, "x", $"""<p><span data-type="mention" data-id="{ben.Id}">@Ben</span> trực nhé</p>""");
+        var mention = Decrypt((await NextPushAsync(browser.Path, 2)).Body, browser.Key, browser.Auth);
+        mention.GetProperty("title").GetString().Should().Be("Ann mentioned you");
+        await DrainAsync(ben.Id);
+        stack.Push.Received.Count(item => item.Path == browser.Path).Should().Be(2);
+
+        // Nothing while Ben is using BlueChat, in a muted chat, or in Do not disturb unless Ann is on his priority list.
+        await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync("/api/v1/presence/heartbeat", new { deviceId = "web", active = true }));
+        await SendAsync(ann, chat, "đang online");
+        await DrainAsync(ben.Id);
+        await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync("/api/v1/presence/heartbeat", new { deviceId = "web", active = false }));
+        await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync($"/api/v1/chats/{chat}/mute", new { }));
+        await SendAsync(ann, chat, "tắt tiếng");
+        await DrainAsync(ben.Id);
+        await StackFixture.DataAsync(await ben.Client.DeleteAsync($"/api/v1/chats/{chat}/mute"));
+        await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync("/api/v1/presence/status", new { status = (int)PresenceAvailability.DoNotDisturb }));
+        await SendAsync(ann, chat, "không làm phiền");
+        await DrainAsync(ben.Id);
+        stack.Push.Received.Count(item => item.Path == browser.Path).Should().Be(2);
+        await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync("/api/v1/presence/priority", new { userIds = new[] { ann.Id } }));
+        await SendAsync(ann, chat, "ưu tiên");
+        Decrypt((await NextPushAsync(browser.Path, 3)).Body, browser.Key, browser.Auth).GetProperty("body").GetString().Should().Be("ưu tiên");
+    }
+
+    [Fact]
+    public async Task A_subscription_the_push_service_dropped_is_dropped_too()
+    {
+        var (ann, ben, _) = await PeopleAsync();
+        await SubscribeAsync(ben, $"gone/{Guid.NewGuid():N}");
+        var chat = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = ben.Id }))).GetProperty("id").GetGuid();
+        await SendAsync(ann, chat, "còn đó không");
+        await DrainAsync(ben.Id);
+        var (scope, db) = stack.Db();
+        await using (scope)
+        {
+            (await db.PushSubscriptions.IgnoreQueryFilters().CountAsync(item => item.UserId == ben.Id && item.DeletedAt == null)).Should().Be(0);
+        }
+    }
+
+    private sealed record Person(HttpClient Client, Guid Id);
+
+    private sealed record Browser(string Path, ECDiffieHellman Key, byte[] Auth);
+
+    private static string Key()
+    {
+        using var key = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        return Base64Url.EncodeToString(BlueChat.Infrastructure.Push.WebPushCrypto.PublicKey(key));
+    }
+
+    private async Task<Browser> SubscribeAsync(Person person, string path)
+    {
+        var key = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        var auth = RandomNumberGenerator.GetBytes(16);
+        await StackFixture.DataAsync(await person.Client.PostAsJsonAsync("/api/v1/push/subscriptions", new
+        {
+            endpoint = $"{stack.Push.Origin}/{path}", p256dh = Base64Url.EncodeToString(BlueChat.Infrastructure.Push.WebPushCrypto.PublicKey(key)),
+            auth = Base64Url.EncodeToString(auth),
+        }));
+        return new Browser("/" + path, key, auth);
+    }
+
+    /// <summary>The <paramref name="number"/>th push to <paramref name="path"/>, once it has arrived.</summary>
+    private async Task<ReceivedPush> NextPushAsync(string path, int number)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        while (DateTime.UtcNow < deadline)
+        {
+            await RunSenderAsync();
+            var received = stack.Push.Received.Where(item => item.Path == path).ToList();
+            if (received.Count >= number)
+            {
+                return received[number - 1];
+            }
+
+            await Task.Delay(200);
+        }
+
+        throw new TimeoutException("No push arrived.");
+    }
+
+    /// <summary>Until nothing is waiting for <paramref name="userId"/> (sent, held or dropped).</summary>
+    private async Task DrainAsync(Guid userId)
+    {
+        for (var attempt = 0; attempt < 50; attempt++)
+        {
+            await RunSenderAsync();
+            var (scope, db) = stack.Db();
+            await using (scope)
+            {
+                if (!await db.PushMessages.IgnoreQueryFilters().AnyAsync(item => item.UserId == userId && item.DeletedAt == null))
+                {
+                    return;
+                }
+            }
+
+            await Task.Delay(200);
+        }
+
+        throw new TimeoutException("Pushes still waiting.");
+    }
+
+    private async Task RunSenderAsync()
+    {
+        await using var scope = stack.Api.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<BlueChat.Infrastructure.Push.PushSender>().ProcessDueAsync(DateTimeOffset.UtcNow, CancellationToken.None);
+    }
+
+    /// <summary>The browser's side of RFC 8291.</summary>
+    private static JsonElement Decrypt(byte[] body, ECDiffieHellman key, byte[] auth)
+    {
+        var salt = body[..16];
+        BinaryPrimitives.ReadUInt32BigEndian(body.AsSpan(16)).Should().Be(4096u);
+        body[20].Should().Be(65);
+        var serverPublic = body[21..86];
+        using var server = ECDiffieHellman.Create(new ECParameters { Curve = ECCurve.NamedCurves.nistP256, Q = new ECPoint { X = serverPublic[1..33], Y = serverPublic[33..65] } });
+        var secret = key.DeriveRawSecretAgreement(server.PublicKey);
+        var keyInfo = Encoding.ASCII.GetBytes("WebPush: info\0").Concat(BlueChat.Infrastructure.Push.WebPushCrypto.PublicKey(key)).Concat(serverPublic).Append((byte)1).ToArray();
+        var ikm = HMACSHA256.HashData(HMACSHA256.HashData(auth, secret), keyInfo);
+        var prk = HMACSHA256.HashData(salt, ikm);
+        var cek = HMACSHA256.HashData(prk, Encoding.ASCII.GetBytes("Content-Encoding: aes128gcm\0\u0001"))[..16];
+        var nonce = HMACSHA256.HashData(prk, Encoding.ASCII.GetBytes("Content-Encoding: nonce\0\u0001"))[..12];
+        var cipher = body[86..^16];
+        var plain = new byte[cipher.Length];
+        using (var aes = new AesGcm(cek, 16))
+        {
+            aes.Decrypt(nonce, cipher, body[^16..], plain);
+        }
+
+        plain[^1].Should().Be(2);
+        return JsonDocument.Parse(plain.AsMemory(0, plain.Length - 1)).RootElement.Clone();
+    }
+
+    private static void VerifyVapid(string header, string publicKey, string origin)
+    {
+        header.Should().StartWith("vapid t=").And.EndWith($", k={publicKey}");
+        var token = header["vapid t=".Length..header.IndexOf(", k=", StringComparison.Ordinal)].Split('.');
+        JsonDocument.Parse(Base64Url.DecodeFromChars(token[1])).RootElement.GetProperty("aud").GetString().Should().Be(origin);
+        var point = Base64Url.DecodeFromChars(publicKey);
+        using var verifier = ECDsa.Create(new ECParameters { Curve = ECCurve.NamedCurves.nistP256, Q = new ECPoint { X = point[1..33], Y = point[33..65] } });
+        verifier.VerifyData(Encoding.ASCII.GetBytes($"{token[0]}.{token[1]}"), Base64Url.DecodeFromChars(token[2]), HashAlgorithmName.SHA256,
+            DSASignatureFormat.IeeeP1363FixedFieldConcatenation).Should().BeTrue();
+    }
+
+    private async Task<(Person Ann, Person Ben, Person Cat)> PeopleAsync()
+    {
+        var tenant = "wp-" + Guid.NewGuid().ToString("N")[..10];
+        var people = new List<Person>();
+        foreach (var name in new[] { "Ann", "Ben", "Cat" })
+        {
+            var client = stack.Client(stack.BlueId.Token(TestUser.New(tenant, name)), "en");
+            people.Add(new Person(client, (await StackFixture.DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid()));
+        }
+
+        return (people[0], people[1], people[2]);
+    }
+
+    private static async Task SendAsync(Person author, Guid chat, string text, string? html = null) =>
+        await StackFixture.DataAsync(await author.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.CreateVersion7(), text, html }));
+}

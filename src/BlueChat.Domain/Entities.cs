@@ -659,3 +659,43 @@ public sealed class PresenceSettings : Entity
     /// <summary>jsonb array of user ids who get through Do not disturb.</summary>
     public string PriorityAccess { get; set; } = "[]";
 }
+
+/// <summary>push.subscriptions: one browser's Web Push subscription (RFC 8030): where to send and the keys to encrypt with.</summary>
+public sealed class PushSubscription : Entity
+{
+    public Guid UserId { get; set; }
+
+    public required string Endpoint { get; set; }
+
+    /// <summary>The browser's P-256 public key, base64url (RFC 8291 "p256dh").</summary>
+    public required string P256dh { get; set; }
+
+    /// <summary>The 16-octet authentication secret, base64url.</summary>
+    public required string Auth { get; set; }
+
+    public DateTimeOffset? LastSuccessAt { get; set; }
+}
+
+public enum PushKind
+{
+    Activity,
+    Message,
+}
+
+/// <summary>push.messages: a push waiting to go out (outbox), written with what caused it.</summary>
+public sealed class PushMessage : Entity
+{
+    public Guid UserId { get; set; }
+
+    public PushKind Kind { get; set; }
+
+    public Guid? ActorId { get; set; }
+
+    public Guid? ActivityId { get; set; }
+
+    public Guid? MessageId { get; set; }
+
+    public DateTimeOffset NextAt { get; set; }
+
+    public int Attempts { get; set; }
+}

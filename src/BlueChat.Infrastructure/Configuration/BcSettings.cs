@@ -45,6 +45,9 @@ public sealed class BcSettings
     /// <summary>Bucket for chat and channel files.</summary>
     public string FilesBucket { get; init; } = "bc-files";
 
+    /// <summary>Web Push (docs/00 D26); null (no BC_VAPID_PRIVATE_KEY) turns push off.</summary>
+    public Push.PushOptions? Push { get; init; }
+
     public Storage.S3Options RequireS3() => S3 ?? throw new InvalidOperationException(
         "Required environment variable BC_S3_ENDPOINT (with BC_S3_ACCESS_KEY and BC_S3_SECRET_KEY) is not set. See deploy/.env.example.");
 
@@ -81,6 +84,12 @@ public sealed class BcSettings
                 SecretKey = Required("BC_S3_SECRET_KEY"),
             },
             FilesBucket = config["BC_S3_BUCKET_FILES"] ?? "bc-files",
+            Push = string.IsNullOrWhiteSpace(config["BC_VAPID_PRIVATE_KEY"]) ? null : new Push.PushOptions
+            {
+                VapidPrivateKey = config["BC_VAPID_PRIVATE_KEY"]!,
+                Subject = config["BC_VAPID_SUBJECT"] ?? Required("BC_WEB_URL").TrimEnd('/'),
+                AllowedOrigins = List(config["BC_PUSH_ALLOWED_ORIGINS"]),
+            },
         };
     }
 

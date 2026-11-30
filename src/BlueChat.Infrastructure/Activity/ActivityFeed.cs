@@ -12,7 +12,7 @@ namespace BlueChat.Infrastructure.Activity;
 /// with what caused them; <see cref="PublishAsync"/> then tells each recipient, after the commit. Microsoft Support "Explore
 /// the Activity feed in Microsoft Teams" (read 2026-11-30): "@mentions of you", "@team mentions", "@channel mentions",
 /// "replies to your posts", "You were added to a team", "You were made a team owner"; items "remain in your feed for 30 days".</summary>
-public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser, IUserEventPublisher events, TimeProvider clock)
+public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser, IUserEventPublisher events, TimeProvider clock, Push.PushOutbox push)
 {
     public static readonly TimeSpan Retention = TimeSpan.FromDays(30);
 
@@ -126,7 +126,11 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
         item.TenantId = currentUser.TenantId;
         db.ActivityItems.Add(item);
         pending.Add(item);
+        push.Enqueue(item.TenantId, item.UserId, PushKind.Activity, item.ActorId, item.Id, item.MessageId);
     }
+
+    /// <summary>People this unit of work already tells about <paramref name="messageId"/> through their feed.</summary>
+    public IReadOnlySet<Guid> Reached(Guid messageId) => pending.Where(item => item.MessageId == messageId).Select(item => item.UserId).ToHashSet();
 
     /// <summary>Forgets what was added when the unit of work is thrown away (a retried or failed save).</summary>
     public void Discard() => pending.Clear();

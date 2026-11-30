@@ -169,5 +169,17 @@
   "error.presence_device_invalid": "The device id is not valid.",
   "error.presence_message_invalid": "A status message has at most 280 characters.",
   "error.presence_until_invalid": "Choose a time in the future.",
-  "error.out_of_office_invalid": "The out-of-office period must end after it starts."
+  "error.out_of_office_invalid": "The out-of-office period must end after it starts.",
+  "error.push_disabled": "Push notifications are not set up on this server.",
+  "error.push_subscription_invalid": "This browser subscription is not accepted.",
+  "push.mention": "{0} mentioned you",
+  "push.teammention": "{0} mentioned your team",
+  "push.channelmention": "{0} mentioned a channel",
+  "push.tagmention": "{0} mentioned a tag you have",
+  "push.everyonemention": "{0} mentioned everyone",
+  "push.reply": "{0} replied to your post",
+  "push.reaction": "{0} reacted to your message",
+  "push.addedtoteam": "{0} added you to a team",
+  "push.madeteamowner": "{0} made you a team owner",
+  "push.message": "{0}"
 }

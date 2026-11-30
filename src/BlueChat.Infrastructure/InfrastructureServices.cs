@@ -69,6 +69,8 @@ public static class InfrastructureServices
         services.AddScoped<Activity.ActivityFeed>();
         services.AddScoped<Activity.ActivityCleanup>();
         services.AddSingleton<Presence.PresenceStore>();
+        services.AddScoped<Push.PushOutbox>();
+        services.AddHttpClient<Push.PushSender>(client => client.Timeout = TimeSpan.FromSeconds(10));
         services.AddScoped<UrgentReminders>();
         services.AddScoped<ScheduledSender>();
         services.AddSingleton(new LinkPreviewOptions());

@@ -1,12 +1,13 @@
 import { useMutation } from "@tanstack/react-query";
 import { App as AntApp, Card, Form, Radio, Select, Switch, Typography } from "antd";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, api } from "../../api/client";
 import { fontScales, type FontScale, type UserSettings } from "../../api/types";
 import { browserTimeZone, formatDateTime, localeWeekStart, timeZones, weekdayName } from "../../format";
 import { pickLanguage, supportedLanguages } from "../../i18n";
 import { useSession } from "../../store/session";
+import { disablePush, enablePush, pushEnabled, pushSupported } from "../../push/webPush";
 
 /**
  * Personal settings, stored on the server (org.user_settings) so they follow the user to every device; each change
@@ -140,6 +141,8 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
           </Typography.Text>
         </Card>
 
+        <NotificationsCard />
+
         <Card title={<h2 className="bc-card-title">{t("settings.privacy")}</h2>}>
           <Form.Item label={t("settings.readReceipts")} extra={t("settings.readReceiptsHelp")} htmlFor="bc-receipts">
             <Switch id="bc-receipts" checked={settings.readReceiptsEnabled} onChange={(v) => change("readReceiptsEnabled", v)} />
@@ -148,4 +151,34 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
       </Form>
     </div>
   );
+}
+
+/** Web Push for this browser (spec 8.4): on asks the browser's permission and subscribes, off unsubscribes. */
+function NotificationsCard() {
+  const { t } = useTranslation();
+  const { message } = AntApp.useApp();
+  const [enabled, setEnabled] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const supported = pushSupported();
+  useEffect(() => { void pushEnabled().then(setEnabled).catch(() => setEnabled(false)); }, []);
+  const toggle = async (on: boolean) => {
+    setBusy(true);
+    try {
+      if (on) {
+        const done = await enablePush();
+        setEnabled(done);
+        if (!done) void message.warning(t("settings.pushRefused"));
+      } else {
+        await disablePush();
+        setEnabled(false);
+      }
+    } catch {
+      void message.error(t("settings.pushFailed"));
+    } finally { setBusy(false); }
+  };
+  return <Card title={<h2 className="bc-card-title">{t("settings.notifications")}</h2>}>
+    <Form.Item label={t("settings.push")} extra={supported ? t("settings.pushHelp") : t("settings.pushUnsupported")} htmlFor="bc-push">
+      <Switch id="bc-push" checked={enabled} disabled={!supported || busy} onChange={(value) => void toggle(value)} />
+    </Form.Item>
+  </Card>;
 }

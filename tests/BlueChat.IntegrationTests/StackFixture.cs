@@ -26,6 +26,13 @@ public sealed class StackFixture : IAsyncLifetime
 
     public TestBlueId BlueId { get; private set; } = null!;
 
+    /// <summary>The push service Web Push tests subscribe to; its origin is allowed by BC_PUSH_ALLOWED_ORIGINS.</summary>
+    public FakePushService Push { get; private set; } = null!;
+
+    /// <summary>The VAPID key the API signs with (base64url scalar).</summary>
+    public string VapidKey { get; } = System.Buffers.Text.Base64Url.EncodeToString(
+        System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256).ExportParameters(true).D);
+
     public WebApplicationFactory<Program> Api { get; private set; } = null!;
 
     public string ValkeyConnection => $"127.0.0.1:{_valkey.GetMappedPublicPort(6379)}";
@@ -36,6 +43,10 @@ public sealed class StackFixture : IAsyncLifetime
     {
         await Task.WhenAll(_postgres.StartAsync(), _valkey.StartAsync(), Garage.InitializeAsync());
         BlueId = await TestBlueId.StartAsync();
+        Push = await FakePushService.StartAsync();
+        Environment.SetEnvironmentVariable("BC_VAPID_PRIVATE_KEY", VapidKey);
+        Environment.SetEnvironmentVariable("BC_VAPID_SUBJECT", "mailto:ops@bluechat.test");
+        Environment.SetEnvironmentVariable("BC_PUSH_ALLOWED_ORIGINS", Push.Origin);
         // Program reads BC_* at the top of Main: environment variables are visible there.
         Environment.SetEnvironmentVariable("BC_DB_CONNECTION", _postgres.GetConnectionString());
         Environment.SetEnvironmentVariable("BC_VALKEY", ValkeyConnection);
@@ -91,6 +102,7 @@ public sealed class StackFixture : IAsyncLifetime
     {
         await Api.DisposeAsync();
         await BlueId.DisposeAsync();
+        await Push.DisposeAsync();
         await Task.WhenAll(_postgres.DisposeAsync().AsTask(), _valkey.DisposeAsync().AsTask(), Garage.DisposeAsync());
     }
 }

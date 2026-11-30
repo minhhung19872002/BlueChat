@@ -124,7 +124,8 @@ public sealed class MessageStore(
     IUserEventPublisher events,
     IPolicyResolver policies,
     TimeProvider clock,
-    Activity.ActivityFeed activity) : IMessageStore
+    Activity.ActivityFeed activity,
+    Push.PushOutbox push) : IMessageStore
 {
     public async Task<StoredMessage> StoreAsync(StoreMessageRequest request, CancellationToken ct = default)
     {
@@ -193,6 +194,7 @@ public sealed class MessageStore(
 
                 await activity.MentionsAsync(message, body.Mentions, null, ct);
                 await activity.ReplyAsync(message, ct);
+                await QueuePushesAsync(message, sentAt, ct);
 
                 await SaveMessagesAsync(ct);
                 // A hidden chat comes back for everyone "until someone posts a new message to it" (Microsoft support,
@@ -304,6 +306,25 @@ public sealed class MessageStore(
         }
 
         return body.Text.Length > MessageContent.MaxTextLength ? throw AppException.BadRequest("message_invalid") : body;
+    }
+
+    /// <summary>A chat message is pushed to the chat's other members who have not muted it and are not told already
+    /// through their activity feed (a mention). Channel posts notify through the feed only.</summary>
+    private async Task QueuePushesAsync(ChatMessage message, DateTimeOffset now, CancellationToken ct)
+    {
+        if (await db.Conversations.AnyAsync(conversation => conversation.Id == message.ConversationId && conversation.Type == ConversationType.ChannelThread, ct))
+        {
+            return;
+        }
+
+        var reached = activity.Reached(message.Id);
+        var recipients = await db.ConversationMembers.AsNoTracking().Where(member => member.ConversationId == message.ConversationId
+                && member.LeftAt == null && member.UserId != currentUser.UserId && (member.MutedUntil == null || member.MutedUntil <= now))
+            .Select(member => member.UserId).ToListAsync(ct);
+        foreach (var recipient in recipients.Where(user => !reached.Contains(user)))
+        {
+            push.Enqueue(currentUser.TenantId, recipient, PushKind.Message, currentUser.UserId, null, message.Id);
+        }
     }
 
     /// <summary>One reminder schedule per other active member; the message event itself is the first notification.</summary>

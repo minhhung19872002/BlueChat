@@ -742,3 +742,38 @@ Chủ sản phẩm cho bắt đầu Phase 4 trước BlueID (2026-11-30); như P
   - Chỉ trả về người cùng tổ chức.
 - Danh sách ưu tiên mới được lưu. Tác dụng của nó (thông báo và cuộc gọi vẫn qua được khi đang Không làm phiền) sẽ có cùng
   Web Push (lát sau) và cuộc gọi (Phase 6). Trạng thái tự động Đang gọi, Đang họp, Đang trình bày đến ở Phase 6–7.
+
+## D26. Thông báo đẩy Web Push (Phase 4, lát 3: T-093)
+
+- Chuẩn: RFC 8030 (giao thức push), RFC 8291 (mã hoá tin) trên lớp mã hoá nội dung "aes128gcm" của RFC 8188, RFC 8292 (VAPID).
+  Tự viết, chỉ dùng mật mã của .NET: ECDH P-256, HMAC-SHA-256 (HKDF), AES-128-GCM, ECDSA P-256 (ES256). Mỗi tin là một bản
+  ghi 4 096 byte, nên phần nội dung tối đa 3 993 byte. Mỗi tin có khoá ECDH và salt mới.
+- Kiểm chứng:
+  - `WebPushCryptoTests` khớp đúng từng byte với giá trị mẫu ở Phụ lục A của RFC 8291.
+  - `WebPushTests` đóng vai trình duyệt: tự tạo khoá, giải mã theo RFC 8291 phía trình duyệt, và kiểm chữ ký VAPID của
+    những gì một dịch vụ push giả nhận được.
+- Đăng ký:
+  - Bảng `push.subscriptions`, mỗi trình duyệt một dòng, tối đa 20 dòng mỗi người.
+  - Một endpoint đăng ký lại thì thay khoá cũ. Dịch vụ push trả 404/410 thì xoá đăng ký đó.
+  - **Chống SSRF:** máy chủ chỉ gửi tới các dịch vụ push mà trình duyệt dùng. Đó là các host có hậu tố fcm.googleapis.com,
+    push.services.mozilla.com, notify.windows.com hoặc push.apple.com, chỉ qua https, cổng mặc định. Endpoint khác bị từ
+    chối ngay lúc đăng ký. `BC_PUSH_ALLOWED_ORIGINS` thêm được origin khác, dùng cho phép thử.
+- Gửi:
+  - Bảng `push.messages` là outbox, ghi cùng giao dịch với mục hoạt động hoặc tin chat gây ra nó.
+  - Worker lấy việc bằng `FOR UPDATE SKIP LOCKED`, thử tối đa 3 lần, bỏ tin sau 1 giờ.
+  - Tin chat gửi cho các thành viên khác chưa tắt tiếng chat; người đã nhận qua dòng hoạt động (nhắc tên) không nhận thêm.
+    Bài kênh chỉ thông báo qua dòng hoạt động.
+  - Không gửi khi người nhận đang dùng BlueChat (có thiết bị đang hoạt động), vì họ đã thấy trong ứng dụng.
+  - Không gửi khi người nhận đang Không làm phiền, trừ khi người gửi nằm trong danh sách ưu tiên (T-105).
+  - Nội dung thông báo theo ngôn ngữ của người nhận (cài đặt cá nhân, không có thì lấy mặc định của tenant), gồm tiêu đề,
+    đoạn đầu của tin, và đường dẫn mở tới đúng chat, bài kênh hoặc nhóm.
+- Cấu hình: thiếu `BC_VAPID_PRIVATE_KEY` thì push tắt và API báo `enabled=false`. `BC_VAPID_SUBJECT` mặc định là địa chỉ web.
+- Web:
+  - `sw.js` hiện thông báo; bấm vào thông báo thì mở hoặc chuyển sang tab BlueChat tại đúng đường dẫn.
+  - Cài đặt có công tắc "Thông báo trên thiết bị này": bật thì xin quyền trình duyệt rồi đăng ký với khoá VAPID; tắt thì huỷ
+    đăng ký.
+- Chưa có:
+  - Thông báo trong ứng dụng khi đang mở, và bật/tắt âm báo (T-094).
+  - Giờ yên lặng (T-095).
+  - Tắt thông báo theo kênh (T-096).
+  - Đổ chuông cuộc gọi (Phase 6).

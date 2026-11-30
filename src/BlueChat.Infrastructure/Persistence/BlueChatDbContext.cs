@@ -83,6 +83,10 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<PresenceSettings> PresenceSettings => Set<PresenceSettings>();
 
+    public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
+
+    public DbSet<PushMessage> PushMessages => Set<PushMessage>();
+
     public DbSet<TeamTagMember> TeamTagMembers => Set<TeamTagMember>();
 
     /// <summary>chat.bc_fold: lower case without accents ("Đặng" → "dang"), immutable so it can back a trigram index.</summary>
@@ -263,6 +267,23 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Detail).HasMaxLength(64);
             e.HasIndex(x => new { x.TenantId, x.UserId, x.CreatedAt });
             e.HasIndex(x => x.CreatedAt);
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<PushSubscription>(e =>
+        {
+            e.ToTable("subscriptions", "push");
+            e.Property(x => x.Endpoint).HasMaxLength(2048);
+            e.HasIndex(x => new { x.TenantId, x.Endpoint }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.UserId });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<PushMessage>(e =>
+        {
+            e.ToTable("messages", "push");
+            // The sender scans due rows of every tenant.
+            e.HasIndex(x => x.NextAt).HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 
