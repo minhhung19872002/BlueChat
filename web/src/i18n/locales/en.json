@@ -462,7 +462,9 @@
       "imageChanged": "{actor} changed the group image.",
       "callMissed": "Missed call from {actor}.",
       "callDeclined": "The call from {actor} was declined.",
-      "callEnded": "Call ended · {duration}"
+      "callEnded": "Call ended · {duration}",
+      "recordingReady": "The recording {actor} started is ready.",
+      "recordingFailed": "The recording {actor} started could not be made."
     },
     "left": "You are no longer in this chat. Earlier messages stay available.",
     "edited": "Edited",
@@ -1130,5 +1132,24 @@
     "noNotes": "No notes.",
     "questions": "{count} questions, {answered} answered",
     "polls": "Polls"
+  },
+  "recording": {
+    "title": "Recording",
+    "notFound": "This recording does not exist or is not yours to watch.",
+    "notReady": "The recording is still being prepared.",
+    "camera": "Camera",
+    "screen": "Shared screen",
+    "play": "Play",
+    "pause": "Pause",
+    "position": "Position",
+    "speed": "Speed",
+    "files": "Download each stream",
+    "kind_audio": "Audio",
+    "kind_camera": "Camera",
+    "kind_screen": "Shared screen",
+    "start": "Start recording",
+    "stop": "Stop recording",
+    "banner": "This meeting is being recorded",
+    "watch": "Watch the recording"
   }
 }

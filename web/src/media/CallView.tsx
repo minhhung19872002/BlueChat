@@ -1,5 +1,5 @@
 import { AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined,
-  ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, UserAddOutlined, VideoCameraOutlined } from "@ant-design/icons";
+  ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { CallChat } from "./CallChat";
 import { QaPanel } from "./QaPanel";
 import { BreakoutPanel } from "./BreakoutPanel";
@@ -309,6 +309,9 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         </button>}
         {breakoutMeeting && runsMeeting(role) && onSwitch && call && <button type="button" aria-pressed={breaking} aria-label={t("breakout.title")}
           onClick={() => setBreaking((open) => !open)}><ApartmentOutlined aria-hidden="true" /></button>}
+        {call && (role === null || runsMeeting(role) || role === CallRole.Presenter) && <button type="button" aria-pressed={!!call.recording}
+          aria-label={t(call.recording ? "recording.stop" : "recording.start")}
+          onClick={() => void callsApi.setRecording(callId, !call.recording).catch(() => undefined)}><VideoCameraAddOutlined aria-hidden="true" /></button>}
         {meetingId && <button type="button" aria-pressed={noting} aria-label={t("meetingNotes.title")} onClick={() => setNoting((open) => !open)}>
           <FileTextOutlined aria-hidden="true" /></button>}
         {meetingId && <button type="button" aria-pressed={asking} aria-label={t("qa.title")} onClick={() => setAsking((open) => !open)}>
@@ -339,6 +342,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         {REACTIONS.map((r) => <button key={r} type="button" aria-label={t(`call.reaction_${r}`)} onClick={() => connection.react(r)}>{REACTION_GLYPH[r]}</button>)}
       </div>}
       {snapshot.mutedByOthers && <p className="bc-call-notice" role="status">{t("call.mutedByOthers")}</p>}
+      {call?.recording && <p className="bc-call-recording" role="status"><span aria-hidden="true" />{t("recording.banner")}</p>}
       {snapshot.talkingWhileMuted && !snapshot.mutedByOthers && <p className="bc-call-notice" role="status">{t("call.talkingWhileMuted")}</p>}
       {snapshot.deviceProblem && <p className="bc-call-error-inline" role="alert">{t(snapshot.deviceProblem === "microphone" ? "call.micStopped" : "call.cameraStopped")}</p>}
       {snapshot.quality && <p className={`bc-call-quality bc-call-quality-${snapshot.quality}`} role="status"

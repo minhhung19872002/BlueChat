@@ -52,6 +52,8 @@ export interface ChatMessageView {
   /** Delivery state of the user's own message when read receipts apply. */
   status?: "sent" | "seen";
   forwarded?: { author: string; text: string }[];
+  /** A system notice's link (a ready recording, T-174). */
+  link?: { href: string; label: string };
 }
 /** A saved message as listed in the saved view. */
 export interface SavedView { id: string; conversationId: string; conversationTitle: string; author: string; text: string; deleted: boolean }

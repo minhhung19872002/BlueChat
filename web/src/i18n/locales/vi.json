@@ -462,7 +462,9 @@
       "imageChanged": "{actor} đã đổi ảnh nhóm.",
       "callMissed": "Cuộc gọi nhỡ từ {actor}.",
       "callDeclined": "Cuộc gọi từ {actor} đã bị từ chối.",
-      "callEnded": "Cuộc gọi đã kết thúc · {duration}"
+      "callEnded": "Cuộc gọi đã kết thúc · {duration}",
+      "recordingReady": "Bản ghi do {actor} bắt đầu đã sẵn sàng.",
+      "recordingFailed": "Không tạo được bản ghi do {actor} bắt đầu."
     },
     "left": "Bạn không còn ở trong chat này. Các tin nhắn trước đó vẫn xem được.",
     "edited": "Đã sửa",
@@ -1130,5 +1132,24 @@
     "noNotes": "Chưa có ghi chú.",
     "questions": "{count} câu hỏi, {answered} đã trả lời",
     "polls": "Thăm dò"
+  },
+  "recording": {
+    "title": "Bản ghi",
+    "notFound": "Bản ghi này không tồn tại hoặc bạn không được xem.",
+    "notReady": "Bản ghi vẫn đang được chuẩn bị.",
+    "camera": "Camera",
+    "screen": "Màn hình chia sẻ",
+    "play": "Phát",
+    "pause": "Tạm dừng",
+    "position": "Vị trí",
+    "speed": "Tốc độ",
+    "files": "Tải từng luồng",
+    "kind_audio": "Âm thanh",
+    "kind_camera": "Camera",
+    "kind_screen": "Màn hình chia sẻ",
+    "start": "Bắt đầu ghi",
+    "stop": "Dừng ghi",
+    "banner": "Cuộc họp đang được ghi",
+    "watch": "Xem bản ghi"
   }
 }

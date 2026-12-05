@@ -501,7 +501,10 @@ export function toMessageView(message: ChatMessage, currentUserId: string | unde
   const own = message.senderId === currentUserId;
   const person = (userId: string) => userId === currentUserId ? t("chat.you") : names.get(userId) ?? userId;
   if (message.kind === MessageKind.System && message.event) {
-    return { id: message.id, author: "", text: systemText(message.event, person, t), files: [], own, system: true };
+    // A ready recording links to its player; its id is the event's title (T-174).
+    const link = message.event.type === "recording.ready" && message.event.title
+      ? { href: `/recordings/${message.event.title}`, label: t("recording.watch") } : undefined;
+    return { id: message.id, author: "", text: systemText(message.event, person, t), files: [], own, system: true, link };
   }
 
   return {
@@ -538,6 +541,8 @@ function systemText(event: SystemEvent, person: (userId: string) => string, t: T
     case "call.missed": return t("chat.system.callMissed", values);
     case "call.declined": return t("chat.system.callDeclined", values);
     case "call.ended": return t("chat.system.callEnded", { ...values, duration: callDuration(Number(event.title ?? 0)) });
+    case "recording.ready": return t("chat.system.recordingReady", values);
+    case "recording.failed": return t("chat.system.recordingFailed", values);
   }
 }
 

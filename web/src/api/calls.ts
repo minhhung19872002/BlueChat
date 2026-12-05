@@ -25,6 +25,8 @@ export interface CallInfo {
   answeredAt: string | null;
   endedAt: string | null;
   participants: { userId: string; response: number; joinedAt: string | null; role?: number | null; displayName?: string | null }[];
+  /** Being recorded now (T-174): everyone shows the banner. */
+  recording?: boolean;
 }
 
 /** What joining needs: the ticket for the media node and the node's signalling address. */
@@ -84,6 +86,8 @@ export const callsApi = {
   setRole: (callId: string, userId: string, role: number) => request<CallInfo>("PUT", `/api/v1/calls/${callId}/participants/${userId}/role`, { role }),
   /** End the meeting for everyone (T-165). */
   end: (callId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/end`),
+  /** Start or stop recording the call (T-174). */
+  setRecording: (callId: string, on: boolean) => request<CallInfo>("POST", `/api/v1/calls/${callId}/recording`, { on }),
   /** A meeting's lobby (T-151): let people in (none named: everyone waiting) or turn them away. */
   lobby: (callId: string, userIds: string[], admit: boolean) => request<CallInfo>("POST", `/api/v1/calls/${callId}/lobby`, { userIds, admit }),
   decline: (callId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/decline`),

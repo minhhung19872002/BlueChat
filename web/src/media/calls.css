@@ -370,3 +370,8 @@
 /* Meeting notes beside the call (T-173): the channel notes page on the call's dark panel. */
 .bc-call-notes { grid-template-rows: auto minmax(0, 1fr); inline-size: min(30rem, 92vw); }
 .bc-call-notes-body { overflow: auto; background: var(--bc-surface, #fff); color: var(--bc-text, #1b1b1b); border-radius: 0.5rem; padding: 0.5rem; }
+
+/* Being recorded (T-174): a red dot and words everyone sees. */
+.bc-call-recording { position: absolute; inset-block-start: 0.8rem; inset-inline-start: 1rem; margin: 0; display: flex; align-items: center; gap: 0.4rem;
+  padding: 0.2rem 0.6rem; border-radius: 1rem; background: rgb(0 0 0 / 0.55); font-size: 0.8rem; z-index: 3; }
+.bc-call-recording span { inline-size: 0.6rem; block-size: 0.6rem; border-radius: 50%; background: #e5484d; }

@@ -1,6 +1,7 @@
 import { BookOutlined, DeleteOutlined, EditOutlined, PaperClipOutlined, PushpinOutlined, RollbackOutlined, SendOutlined, SmileOutlined, UndoOutlined } from "@ant-design/icons";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 import { PreviewImage } from "./PreviewImage";
 import { EmojiPicker } from "./EmojiPicker";
 import { EmojiGlyph } from "./EmojiGlyph";
@@ -38,7 +39,7 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
   const [readers, setReaders] = useState<string[] | null>(null);
   const [allEmoji, setAllEmoji] = useState(false);
 
-  if (message.system) return <p className="bc-chat-notice">{message.text}</p>;
+  if (message.system) return <p className="bc-chat-notice">{message.text}{message.link && <> <Link to={message.link.href}>{message.link.label}</Link></>}</p>;
 
   if (message.deleted) {
     return (
