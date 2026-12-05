@@ -1227,3 +1227,12 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
 - Đồng bộ: vì bộ chia viết lại timestamp video khi đổi nguồn/lớp, bảng NTP ↔ RTP từ RTCP SR của người gửi không áp thẳng cho
   luồng ô; bộ ghi dùng thời điểm đến trên đồng hồ chung của nút (độ trễ nhỏ nhất quan sát được làm mốc) cho mọi luồng, và SR
   khi có cho âm thanh (lát sau). Lệch tối đa cỡ jitter mạng.
+
+## D42. Ghi hình, lát 2b: phiên ghi và thử đầu-cuối (Phase 8, 2026-12-06)
+
+- `RecordingSession` (thư viện, không I/O) nhận tin của nút (D41): mỗi (người, loại) một tệp `<loại>-<người>.webm`, RED
+  (RFC 2198) bóc thành khối Opus chính, video bắt đầu ở khung khoá đầu tiên có kích thước; thời gian quy về đồng hồ nút bằng
+  độ lệch nhỏ nhất (đến − thời gian RTP) đã thấy của từng luồng; mỗi tệp bắt đầu ở 0, `manifest.json` ghi độ lệch của nó
+  trên dòng thời gian bản ghi, thời lượng, số khung.
+- Thử đầu-cuối (`tests/phase0/record-browsers.mjs`, CallLab + `tools/RecordLab`): hai Chromium gọi nhau, ghi 8 giây:
+  4 tệp (mỗi người camera + âm thanh), độ lệch bắt đầu 0–45 ms, Chromium phát lại tất cả, video 640×360, Opus giải mã.

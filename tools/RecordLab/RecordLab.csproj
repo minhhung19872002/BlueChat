@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- TEST ONLY: records a CallLab call through the media node's /media/record socket (tests/phase0/record-browsers.mjs). Not shipped. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\BlueChat.Media.Recording\BlueChat.Media.Recording.csproj" />
+  </ItemGroup>
+</Project>

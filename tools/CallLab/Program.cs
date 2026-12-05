@@ -36,7 +36,8 @@ app.MapGet("/ticket", (HttpContext http, Guid call, string name, string? perm, G
     // ?user= signs again for the same person (a client reconnecting); the web lab page fetches it cross-origin.
     http.Response.Headers.AccessControlAllowOrigin = "*";
     var who = user ?? Guid.NewGuid();
-    var permissions = perm == "listen" ? CallPermissions.None : CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React | (perm == "moderate" ? CallPermissions.Moderate : CallPermissions.None);
+    var permissions = perm == "listen" ? CallPermissions.None : perm == "record" ? CallPermissions.Record
+        : CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React | (perm == "moderate" ? CallPermissions.Moderate : CallPermissions.None);
     var now = DateTimeOffset.UtcNow;
     var ticket = CallTicket.Sign(new CallTicketClaims(call, Guid.Empty, who, name, permissions, NodeId, now.ToUnixTimeSeconds(),
         now.Add(CallTicket.Lifetime).ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")), key, KeyId);
