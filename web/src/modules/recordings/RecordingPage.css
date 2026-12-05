@@ -13,3 +13,4 @@
 .bc-recording-controls input[type="range"] { flex: 1; }
 .bc-recording-controls button { border: 0; border-radius: 50%; inline-size: 2.4rem; block-size: 2.4rem; cursor: pointer; }
 .bc-recording-files ul { margin: 0.4rem 0 0; padding-inline-start: 1.2rem; }
+.bc-recording-controls label { display: flex; align-items: center; gap: 0.4rem; }

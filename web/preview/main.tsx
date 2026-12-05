@@ -20,6 +20,8 @@ import { LabCall } from "./LabCall";
 import "../src/media/calls.css";
 import { CalendarWorkspace } from "../src/modules/calendar/CalendarWorkspace";
 import SettingsPage from "../src/modules/settings/SettingsPage";
+import RecordingPage from "../src/modules/recordings/RecordingPage";
+import { loadConfig } from "../src/config";
 import type { ChatMessageView } from "../src/modules/chat/ChatWorkspace";
 import { useSession } from "../src/store/session";
 import "../src/styles.css";
@@ -74,5 +76,15 @@ function Preview() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(new URLSearchParams(window.location.search).has("lab") ? <LabCall />
+/** The recording player against whatever /api answers (tests/phase0/record-browsers.mjs serves a real recording). */
+function RecordingPreview({ id }: { id: string }) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => { void loadConfig().then(() => setReady(true)); }, []);
+  return ready ? <QueryClientProvider client={queryClient}><MemoryRouter initialEntries={[`/recordings/${id}`]}>
+    <Routes><Route path="/recordings/:id" element={<RecordingPage />} /></Routes></MemoryRouter></QueryClientProvider> : null;
+}
+
+const recordingId = new URLSearchParams(window.location.search).get("recording");
+createRoot(document.getElementById("root")!).render(recordingId ? <RecordingPreview id={recordingId} />
+  : new URLSearchParams(window.location.search).has("lab") ? <LabCall />
   : new URLSearchParams(window.location.search).has("call") ? <CallPreview /> : <Preview />);

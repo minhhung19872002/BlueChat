@@ -41,14 +41,8 @@ export default function RecordingPage() {
   const elements = useRef(new Map<string, HTMLMediaElement>());
   const clock = useRef({ at: 0, from: 0 });
 
+  // Same origin (config.ts): the session cookie goes with the media elements' requests.
   const fileUrl = (file: string) => `${config().apiUrl}/api/v1/recordings/${id}/files/${encodeURIComponent(file)}`;
-  const crossOrigin = useMemo(() => {
-    try {
-      return new URL(config().apiUrl || window.location.origin, window.location.href).origin === window.location.origin ? undefined : "use-credentials";
-    } catch {
-      return undefined;
-    }
-  }, []);
 
   // The timeline runs on the page's clock; every element follows it.
   useEffect(() => {
@@ -103,13 +97,12 @@ export default function RecordingPage() {
         {visible.map((s) => (
           <figure key={s.id} className={s === screen ? "is-screen" : s.kind === "screen" ? "is-hidden" : ""} hidden={streamTime(s, time) === null && s.kind === "screen"}>
             <video ref={(el) => { if (el) elements.current.set(s.id, el); else elements.current.delete(s.id); }} src={fileUrl(s.file)} muted playsInline
-              preload="auto" crossOrigin={crossOrigin} aria-label={t(s.kind === "screen" ? "recording.screen" : "recording.camera")} />
+              preload="auto" aria-label={t(s.kind === "screen" ? "recording.screen" : "recording.camera")} />
             <figcaption>{t(s.kind === "screen" ? "recording.screen" : "recording.camera")}</figcaption>
           </figure>
         ))}
         {streams.filter((s) => s.kind === "audio").map((s) => (
-          <audio key={s.id} ref={(el) => { if (el) elements.current.set(s.id, el); else elements.current.delete(s.id); }} src={fileUrl(s.file)} preload="auto"
-            crossOrigin={crossOrigin} />
+          <audio key={s.id} ref={(el) => { if (el) elements.current.set(s.id, el); else elements.current.delete(s.id); }} src={fileUrl(s.file)} preload="auto" />
         ))}
       </div>
       <div className="bc-recording-controls">

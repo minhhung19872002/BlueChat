@@ -1,7 +1,8 @@
 // Phase 8 recorder check end to end (spec §6.7, docs/00 D41): two Chromium browsers in a call on the real media node
 // (tools/CallLab), the recorder socket recorded with tools/RecordLab (BlueChat.Media.Recording), then Chromium plays every
 // recorded file back: one camera and one audio file per person, video decoded at full size, audio decoded, the streams
-// starting together on the recording's timeline.
+// starting together on the recording's timeline; then the web player (T-175) plays them together and seeks (needs Vite on 5391:
+// cd web && npx vite --port 5391).
 // Start: dotnet run --project tools/CallLab -- --ip 127.0.0.1   then: node record-browsers.mjs
 import { chromium } from 'playwright';
 import { execFileSync } from 'node:child_process';
@@ -73,6 +74,55 @@ for (const stream of manifest.streams) {
   if (stream.kind === 'audio') check(result.decoded > 0, `${name}: Opus decoded (${result.decoded} bytes)`);
   else check(result.decoded >= 30 && result.width >= 320, `${name}: ${result.decoded} frames decoded at ${result.width}×${result.height}`);
 }
+// The player (T-175) on the recording: web preview (Vite on 5391), its /api answered from the recorded files.
+const preview = process.env.PREVIEW_URL ?? 'http://localhost:5391/preview.html';
+const player = await browser.newPage();
+const serveFile = (route, name) => {
+  const body = readFileSync(`${dir}/${name}`);
+  const range = /bytes=(\d+)-(\d*)/.exec(route.request().headers()['range'] ?? '');
+  if (!range) return route.fulfill({ status: 200, contentType: 'video/webm', headers: { 'Accept-Ranges': 'bytes' }, body });
+  const start = Number(range[1]);
+  const end = range[2] ? Math.min(Number(range[2]), body.length - 1) : body.length - 1;
+  return route.fulfill({ status: 206, contentType: 'video/webm', body: body.subarray(start, end + 1),
+    headers: { 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${body.length}` } });
+};
+await player.route('**/api/v1/recordings/rec-1**', (route) => {
+  const path = new URL(route.request().url()).pathname;
+  const file = /\/files\/(.+)$/.exec(path);
+  if (file) return serveFile(route, decodeURIComponent(file[1]));
+  return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ success: true, data: { id: 'rec-1', callId: call, conversationId: call, status: 2,
+    startedAt: new Date().toISOString(), endedAt: new Date().toISOString(), durationMs: manifest.durationMs, manifest } }) });
+});
+await player.setViewportSize({ width: 1280, height: 860 });
+await player.goto(`${preview}?recording=rec-1`);
+await player.waitForSelector('.bc-recording-stage video');
+check(await player.locator('.bc-recording-stage video').count() === 2 && await player.locator('.bc-recording-stage audio').count() === 2,
+  'player: two cameras and two voices');
+await player.getByRole('button', { name: 'Phát' }).click();
+await player.waitForTimeout(3000);
+// The player's elements: cameras and screens first, then voices.
+const order = [...manifest.streams.filter((s) => s.kind !== 'audio'), ...manifest.streams.filter((s) => s.kind === 'audio')];
+const onTimeline = (t, i) => t * 1000 + order[i].offsetMs;
+const playing = await player.evaluate(() => [...document.querySelectorAll('.bc-recording-stage video, .bc-recording-stage audio')]
+  .map((el) => ({ time: el.currentTime, paused: el.paused, frames: el.getVideoPlaybackQuality?.().totalVideoFrames ?? null })));
+check(playing.every((p) => !p.paused && p.time > 1.5), `player: every stream plays (${playing.map((p) => p.time.toFixed(1)).join(', ')} s)`);
+const spots = playing.map((p, i) => onTimeline(p.time, i));
+check(Math.max(...spots) - Math.min(...spots) < 600, `player: streams stay together on the timeline (spread ${(Math.max(...spots) - Math.min(...spots)).toFixed(0)} ms)`);
+check(playing.filter((p) => p.frames !== null).every((p) => p.frames >= 20), `player: video frames shown (${playing.map((p) => p.frames).filter((f) => f !== null).join(', ')})`);
+await player.screenshot({ path: `${dir}/player.png` });
+// Seek to 1 s before the end: every stream follows.
+const total = manifest.durationMs;
+await player.locator('.bc-recording-controls input[type=range]').evaluate((el, value) => {
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  set.call(el, String(value));
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+}, total - 1500);
+await player.waitForTimeout(800);
+const seeked = await player.evaluate(() => [...document.querySelectorAll('.bc-recording-stage video, .bc-recording-stage audio')].map((el) => el.currentTime));
+check(seeked.every((t, i) => Math.abs(onTimeline(t, i) - (total - 1500)) < 1200 || t * 1000 > order[i].durationMs - 1600),
+  `player: seeking moves every stream (${seeked.map((t) => t.toFixed(1)).join(', ')} s of ${(total / 1000).toFixed(1)})`);
+await player.close();
+
 await browser.close();
 if (problems.length) { console.log(`\n${problems.length} problem(s)`); process.exit(1); }
 console.log('\nall good');
