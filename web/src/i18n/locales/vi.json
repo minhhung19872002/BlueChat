@@ -1131,7 +1131,11 @@
     "messages": "{count} tin nhắn",
     "noNotes": "Chưa có ghi chú.",
     "questions": "{count} câu hỏi, {answered} đã trả lời",
-    "polls": "Thăm dò"
+    "polls": "Thăm dò",
+    "recordings": "Bản ghi",
+    "recordingExpired": "đã hết hạn",
+    "recordingFailed": "không tạo được",
+    "recordingPreparing": "đang chuẩn bị"
   },
   "recording": {
     "title": "Bản ghi",

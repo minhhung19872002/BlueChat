@@ -3,10 +3,11 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { meetingsApi, type Meeting } from "../../api/meetings";
 import { SafeHtml } from "../chat/SafeHtml";
+import { callDuration } from "../../media/duration";
 
 /**
  * After a meeting (T-177): each time it met and how many came, its chat, notes, Q&A and polls in one place; attendance for
- * those who run it. Recordings join when they exist (T-174).
+ * those who run it, and its recordings (T-174) to watch.
  */
 export function RecapDialog({ meeting, onAttendance, onClose }: { meeting: Meeting; onAttendance: () => void; onClose: () => void }) {
   const { t, i18n } = useTranslation();
@@ -25,6 +26,12 @@ export function RecapDialog({ meeting, onAttendance, onClose }: { meeting: Meeti
           </ul>}
           {r.canSeeAttendance && r.rooms.length > 0 && <button type="button" onClick={onAttendance}>{t("attendance.open")}</button>}
         </section>
+        {(r.recordings?.length ?? 0) > 0 && <section aria-label={t("recap.recordings")}>
+          <h3>{t("recap.recordings")}</h3>
+          <ul>{r.recordings!.map((rec) => <li key={rec.id}>{when.format(new Date(rec.startedAt))} · {callDuration(Math.round(rec.durationMs / 1000))}
+            {" "}{rec.status === 2 ? <button type="button" onClick={() => navigate(`/recordings/${rec.id}`)}>{t("recording.watch")}</button>
+              : <span>{t(rec.status === 4 ? "recap.recordingExpired" : rec.status === 3 ? "recap.recordingFailed" : "recap.recordingPreparing")}</span>}</li>)}</ul>
+        </section>}
         <section aria-label={t("recap.chat")}>
           <h3>{t("recap.chat")}</h3>
           <p>{t("recap.messages", { count: r.chatMessages })} <button type="button" onClick={() => navigate(`/chat?c=${r.conversationId}`)}>{t("meeting.openChat")}</button></p>

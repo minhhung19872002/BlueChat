@@ -130,6 +130,8 @@ export interface MeetingRecap {
   answeredQuestions: number;
   polls: { id: string; messageId: string; question: string; closed: boolean }[];
   canSeeAttendance: boolean;
+  /** Recordings of the meeting (T-174); status as numbered by the server (2 ready, 4 expired). */
+  recordings?: { id: string; callId: string; status: number; startedAt: string; durationMs: number; expiresAt: string | null }[];
 }
 
 export interface AttendanceReport { callId: string; meetingId: string; title: string; startedAt: string; endedAt: string | null; people: Attendee[] }

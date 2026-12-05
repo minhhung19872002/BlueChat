@@ -151,6 +151,10 @@ public sealed class RecordingTests(StackFixture stack)
         (await (await an.Client.GetAsync($"/api/v1/recordings/{start.RecordingId}/files/audio-x.webm")).Content.ReadAsByteArrayAsync()).Should().HaveCount(1000);
         (await an.Client.GetAsync($"/api/v1/recordings/{start.RecordingId}/files/manifest.json")).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
+        // The meeting's recap lists it (T-177).
+        (await DataAsync(await an.Client.GetAsync($"/api/v1/meetings/{id}/recap"))).GetProperty("recordings").EnumerateArray()
+            .Select(r => r.GetProperty("id").GetGuid()).Should().Contain(start.RecordingId);
+
         // It expires after the policy's 120 days: the files go, the recording says so (docs/00 D46).
         var expiresAt = recording.GetProperty("expiresAt").GetDateTimeOffset();
         expiresAt.Should().BeCloseTo(DateTimeOffset.UtcNow.AddDays(120), TimeSpan.FromMinutes(5));

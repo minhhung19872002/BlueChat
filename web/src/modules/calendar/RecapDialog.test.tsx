@@ -37,6 +37,19 @@ describe("meeting recap", () => {
     expect(onAttendance).toHaveBeenCalled();
   });
 
+  it("lists the meeting's recordings: a ready one opens the player, an expired one says so", async () => {
+    recap.mockResolvedValue({ meetingId: "m1", title: "Weekly", conversationId: "chat-m1", chatMessages: 0, questions: 0, answeredQuestions: 0,
+      canSeeAttendance: false, rooms: [], notes: null, polls: [],
+      recordings: [
+        { id: "r1", callId: "c1", status: 2, startedAt: "2026-12-07T02:00:00Z", durationMs: 125_000, expiresAt: "2027-04-06T02:00:00Z" },
+        { id: "r0", callId: "c0", status: 4, startedAt: "2026-08-01T02:00:00Z", durationMs: 60_000, expiresAt: "2026-11-29T02:00:00Z" },
+      ] });
+    show();
+    expect(await screen.findByRole("button", { name: "Watch the recording" })).toBeTruthy();
+    expect(screen.getByText("expired")).toBeTruthy();
+    expect(screen.getByText(/2:05/)).toBeTruthy();
+  });
+
   it("says when nothing happened yet and hides attendance from people who do not run the meeting", async () => {
     recap.mockResolvedValue({ meetingId: "m1", title: "Weekly", conversationId: "chat-m1", chatMessages: 0, questions: 0, answeredQuestions: 0,
       canSeeAttendance: false, rooms: [], notes: null, polls: [] });

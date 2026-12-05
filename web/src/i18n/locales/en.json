@@ -1131,7 +1131,11 @@
     "messages": "{count} messages",
     "noNotes": "No notes.",
     "questions": "{count} questions, {answered} answered",
-    "polls": "Polls"
+    "polls": "Polls",
+    "recordings": "Recordings",
+    "recordingExpired": "expired",
+    "recordingFailed": "could not be made",
+    "recordingPreparing": "being prepared"
   },
   "recording": {
     "title": "Recording",
