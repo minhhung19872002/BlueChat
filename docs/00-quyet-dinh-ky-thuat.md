@@ -1180,3 +1180,19 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
 - Kiểm thử: `NodeCommandTests` (lược đồ), `MeetingRoomTests.The_organiser_and_presenters_moderate…` (Api phát đúng lệnh),
   `tests/BlueChat.MediaNode.Tests` (nút thật trong tiến trình, WebSocket thật với offer Chromium từ corpus: tắt mic, bật lại,
   mất quyền mic, đưa ra, kết thúc chỉ đóng đúng cuộc gọi).
+
+## D39. Nghiệm thu Phase 7 (50 người trong một phòng): chưa đo được trên máy phát triển (2026-12-06)
+
+- Thử trước khi chạy 50 người (`call-browsers.mjs`, Chromium, 4 ô 320 px, CallLab trên máy): máy 32 GB nhưng chỉ còn
+  ~2,5 GB RAM trống (các container BlueMail/BlueDrive/BlueID đang chạy), CPU trung bình ~65 %. 16 người: 14/16 đạt, đóng băng
+  0–0,41. 9 người, bốn lần, xen kẽ mã hiện tại và mã trước phiên (`2868178`, worktree riêng, cùng cổng):
+
+  | Mã | Lần | Người trượt (thiếu ô) | Đóng băng trung bình | Cao nhất |
+  |---|---|---|---|---|
+  | trước phiên | a / b | 1 / 4 | 0,155 / 0,139 | 0,42 / 0,30 |
+  | hiện tại | a / b | 3 / 2 | 0,103 / 0,099 | 0,14 / 0,14 |
+
+  Không có hồi quy từ các thay đổi Phase 7 (mã hiện tại không kém mã trước); dao động là do máy, như D35 đã ghi ở hồ sơ sạch.
+- Vì vậy chưa thể kết luận nghiệm thu 50 người trên máy này: mỗi trình duyệt ~120 MB và mã hoá 3 lớp simulcast, 50 trình duyệt
+  cần ~6 GB và nhiều CPU hơn máy đang còn. Cần: máy rảnh (tắt các container khác) hoặc nhiều máy/VM chia trình duyệt, nút media
+  chạy riêng; khi đó chạy `PEOPLE=50 TILES=4 W=320` (và bản web client `web-meeting-lab.mjs` cho các tính năng họp).
