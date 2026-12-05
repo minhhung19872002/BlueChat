@@ -5,7 +5,7 @@ import "./ChannelPosts.css";
 /** A channel's tabs: its posts and the files sent in them (T-083). Arrow keys move between tabs. */
 type ChannelTab = "posts" | "files" | "notes";
 
-export function ChannelView({ posts, files, notes, onFilesShown, onNotesShown, websiteTabs = [], onAddTab, onRemoveTab, onMeetNow }: {
+export function ChannelView({ posts, files, notes, onFilesShown, onNotesShown, websiteTabs = [], onAddTab, onRemoveTab, onMeetNow, onWebhooks }: {
   posts: ReactNode; files: ReactNode; notes?: ReactNode; onFilesShown?: () => void; onNotesShown?: () => void;
   /** Meet now in this channel (T-146). */
   onMeetNow?: () => void;
@@ -13,6 +13,8 @@ export function ChannelView({ posts, files, notes, onFilesShown, onNotesShown, w
   websiteTabs?: { id: string; name: string; url: string }[];
   onAddTab?: (name: string, url: string) => Promise<void>;
   onRemoveTab?: (id: string) => Promise<void>;
+  /** My incoming webhooks into this channel (T-210). */
+  onWebhooks?: () => void;
 }) {
   const { t } = useTranslation();
   const [adding, setAdding] = useState(false);
@@ -38,6 +40,7 @@ export function ChannelView({ posts, files, notes, onFilesShown, onNotesShown, w
         {onRemoveTab && <button type="button" className="bc-chat-action" aria-label={t("posts.removeTab", { name: site.name })} onClick={() => void onRemoveTab(site.id)}>×</button>}
       </span>)}
       {onMeetNow && <button type="button" className="bc-channel-meet" onClick={onMeetNow}>{t("posts.meetNow")}</button>}
+      {onWebhooks && <button type="button" className="bc-chat-action" onClick={onWebhooks}>{t("webhooks.open")}</button>}
       {onAddTab && <button type="button" className="bc-chat-action" aria-label={t("posts.addTab")} aria-expanded={adding} onClick={() => setAdding((open) => !open)}>+</button>}
     </div>
     {adding && onAddTab && <form className="bc-channel-addtab" onSubmit={(event) => {

@@ -1,4 +1,5 @@
 import { PlusOutlined, UsergroupAddOutlined } from "@ant-design/icons";
+import { WebhooksDialog } from "../chat/WebhooksDialog";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -49,6 +50,7 @@ export default function TeamsPage() {
   const queryClient = useQueryClient();
   const currentUserId = useSession((state) => state.me?.userId) ?? null;
   const [selected, setSelected] = useState<ChannelSelection | null>(null);
+  const [webhooks, setWebhooks] = useState<{ teamId: string; channelId: string } | null>(null);
   // A link (from the activity feed): ?team=<id>&channel=<id>&post=<id>, or a team alone (its first channel).
   const linkParams = useLinkParams();
   const [link, setLink] = useState(() => {
@@ -333,6 +335,7 @@ export default function TeamsPage() {
     onMeetNow={!selectedTeam.archived && !calls.inCall ? () => void api.meetNow(selected.teamId, selected.channelId, null)
       .then((m) => calls.prepare(m.postId, m.title)).catch(() => undefined) : undefined}
     websiteTabs={channelTabs.data ?? []}
+    onWebhooks={!selectedTeam.archived ? () => setWebhooks({ teamId: selected.teamId, channelId: selected.channelId }) : undefined}
     onAddTab={mayManageTabs ? async (name, url) => { await api.addChannelTab(selected.teamId, selected.channelId, name, url); await queryClient.invalidateQueries({ queryKey: tabsKey }); } : undefined}
     onRemoveTab={mayManageTabs ? async (id) => { await api.removeChannelTab(selected.teamId, selected.channelId, id); await queryClient.invalidateQueries({ queryKey: tabsKey }); } : undefined}
     notes={<ChannelNotePanel note={channelNote.data} loading={channelNote.isLoading} canEdit={!selectedTeam.archived} nameOf={nameOf} formatTime={formatTime}
@@ -388,6 +391,7 @@ export default function TeamsPage() {
   }} />;
 
   return <>
+    {webhooks && <WebhooksDialog target={webhooks} onClose={() => setWebhooks(null)} />}
     <TeamsWorkspace teams={summaries} channelContent={channelContent} selected={selected} onSelect={(selection) => { setPanel(null); setSelected(selection); }}
     unavailable={teams.isError} panel={panelView} onTeamAction={onTeamAction} onChannelAction={onChannelAction}
     actions={<>

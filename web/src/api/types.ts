@@ -114,6 +114,10 @@ export interface ChatMessage {
   attachments: Attachment[];
   /** A poll sent as this message (T-041). */
   poll?: import("./polls").PollInfo | null;
+  /** An Adaptive Card an app sent (T-042), as the server checked it. */
+  card?: Record<string, unknown> | null;
+  /** The app the sender used, e.g. an incoming webhook's name (T-210). */
+  via?: string | null;
 }
 
 /** A file shared in a chat, for its Files tab. */

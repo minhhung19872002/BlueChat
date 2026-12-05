@@ -1,0 +1,40 @@
+/* Adaptive Cards (T-042, docs/00 D48): BlueChat's own look, no horizontal scroll. */
+.bc-card { display: grid; gap: 0.35rem; max-inline-size: 36rem; padding: 0.75rem; border: 1px solid var(--bc-border, #d0d7e2); border-radius: 0.6rem;
+  background: var(--bc-surface, #fff); overflow-wrap: anywhere; }
+.bc-card-el.is-separated { border-block-start: 1px solid var(--bc-border, #d0d7e2); padding-block-start: 0.35rem; }
+.bc-card-el.spacing-none { margin-block-start: -0.35rem; }
+.bc-card-el.spacing-large, .bc-card-el.spacing-extraLarge { margin-block-start: 0.5rem; }
+.bc-card-text { white-space: pre-wrap; }
+.bc-card-text.no-wrap { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bc-card-line { display: block; }
+.bc-card-text.size-small { font-size: 0.85em; }
+.bc-card-text.size-medium { font-size: 1.1em; }
+.bc-card-text.size-large { font-size: 1.3em; }
+.bc-card-text.size-extraLarge { font-size: 1.6em; }
+.bc-card-text.weight-bolder { font-weight: 700; }
+.bc-card-text.weight-lighter { font-weight: 300; }
+.bc-card-text.is-subtle { opacity: 0.7; }
+.bc-card-text.color-good { color: #1f7a3d; }
+.bc-card-text.color-warning { color: #9a6700; }
+.bc-card-text.color-attention { color: #b42318; }
+.bc-card-text.color-accent { color: #1d5fd1; }
+.bc-card-text.align-center, .bc-card-image.align-center { text-align: center; margin-inline: auto; }
+.bc-card-text.align-right, .bc-card-image.align-right { text-align: end; margin-inline-start: auto; }
+.bc-card-image { display: block; max-inline-size: 100%; }
+.bc-card-image.size-small { inline-size: 3rem; }
+.bc-card-image.size-medium { inline-size: 6rem; }
+.bc-card-image.size-large { inline-size: 12rem; }
+.bc-card-image.size-stretch { inline-size: 100%; }
+.bc-card-container.style-emphasis, .bc-card-container.style-accent { background: rgb(29 95 209 / 0.06); padding: 0.5rem; border-radius: 0.4rem; }
+.bc-card-container.style-good { background: rgb(31 122 61 / 0.08); padding: 0.5rem; border-radius: 0.4rem; }
+.bc-card-container.style-attention, .bc-card-container.style-warning { background: rgb(180 35 24 / 0.07); padding: 0.5rem; border-radius: 0.4rem; }
+.bc-card-columns { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+.bc-card-column { min-inline-size: 0; }
+.bc-card-facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 0.8rem; margin: 0; }
+.bc-card-facts dt { font-weight: 600; }
+.bc-card-facts dd { margin: 0; }
+.bc-card-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-block-start: 0.3rem; }
+.bc-card-action { padding: 0.3rem 0.8rem; border: 1px solid var(--bc-border, #d0d7e2); border-radius: 0.4rem; background: transparent; cursor: pointer;
+  color: inherit; text-decoration: none; font: inherit; }
+.bc-card-shown { border-inline-start: 3px solid var(--bc-border, #d0d7e2); padding-inline-start: 0.6rem; display: grid; gap: 0.35rem; }
+.bc-msg-via { font-weight: 400; opacity: 0.75; margin-inline-start: 0.3rem; }

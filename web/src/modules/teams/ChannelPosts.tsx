@@ -8,6 +8,7 @@ import { AttachmentList } from "../chat/Attachments";
 import { RichEditor, type MentionItem, type RichEditorHandle } from "../chat/RichEditor";
 import { EmojiGlyph } from "../chat/EmojiGlyph";
 import { PollCard } from "../chat/PollCard";
+import { AdaptiveCard } from "../chat/AdaptiveCard";
 import "./ChannelPosts.css";
 
 export interface ChannelPostView {
@@ -70,12 +71,13 @@ function Body({ message }: { message: ChatMessage }) {
   const { t } = useTranslation();
   if (message.isDeleted) return <p className="bc-post-deleted">{t("posts.deleted")}</p>;
   if (message.poll) return <PollCard poll={message.poll} />;
+  if (message.card) return <AdaptiveCard card={message.card} />;
   return message.bodyHtml ? <SafeHtml className="bc-post-body" html={message.bodyHtml} /> : <p className="bc-post-body">{message.bodyText}</p>;
 }
 
 function Byline({ message, nameOf, formatTime }: { message: ChatMessage; nameOf: (id: string) => string; formatTime: (iso: string) => string }) {
   const { t } = useTranslation();
-  return <p className="bc-post-byline"><strong>{nameOf(message.senderId)}</strong> <time dateTime={message.sentAt}>{formatTime(message.sentAt)}</time>
+  return <p className="bc-post-byline"><strong>{nameOf(message.senderId)}</strong>{message.via && <span className="bc-msg-via">{t("chat.via", { app: message.via })}</span>} <time dateTime={message.sentAt}>{formatTime(message.sentAt)}</time>
     {message.editedAt && !message.isDeleted && <span> · {t("chat.edited")}</span>}</p>;
 }
 

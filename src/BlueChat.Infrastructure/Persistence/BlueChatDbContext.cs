@@ -103,6 +103,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<Recording> Recordings => Set<Recording>();
 
+    public DbSet<IncomingWebhook> IncomingWebhooks => Set<IncomingWebhook>();
+
     public DbSet<MeetingQuestion> MeetingQuestions => Set<MeetingQuestion>();
 
     public DbSet<MeetingOccurrence> MeetingOccurrences => Set<MeetingOccurrence>();
@@ -228,6 +230,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.EventData).HasColumnType("jsonb");
             e.Property(x => x.ForwardedFrom).HasColumnType("jsonb");
             e.Property(x => x.Mentions).HasColumnType("jsonb");
+            e.Property(x => x.Card).HasColumnType("jsonb");
+            e.Property(x => x.Via).HasMaxLength(80);
             // These two invariants are deliberately not filtered: a deleted message must never free a sequence or idempotency key.
             e.HasIndex(x => new { x.TenantId, x.ConversationId, x.Sequence }).IsUnique();
             e.HasIndex(x => new { x.TenantId, x.SenderId, x.ClientMessageId }).IsUnique();
@@ -376,6 +380,17 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.ToTable("question_votes", "meeting");
             // One vote per person: a constraint, not a check in code (lesson 1).
             e.HasIndex(x => new { x.TenantId, x.QuestionId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<IncomingWebhook>(e =>
+        {
+            e.ToTable("incoming_webhooks", "chat");
+            e.Property(x => x.Name).HasMaxLength(80);
+            e.Property(x => x.SecretHash).HasMaxLength(32);
+            e.HasIndex(x => new { x.TenantId, x.OwnerId });
+            e.HasIndex(x => new { x.TenantId, x.ConversationId });
+            e.HasIndex(x => new { x.TenantId, x.ChannelId });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

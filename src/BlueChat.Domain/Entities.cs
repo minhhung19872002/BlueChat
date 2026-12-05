@@ -248,6 +248,36 @@ public sealed class ChatMessage : Entity
     /// <summary>jsonb: copies of up to five forwarded messages, taken when forwarding, because readers of this
     /// conversation may not be allowed to read the source conversation.</summary>
     public string? ForwardedFrom { get; set; }
+
+    /// <summary>jsonb: an Adaptive Card (the checked subset, docs/00 D48) shown with the message.</summary>
+    public string? Card { get; set; }
+
+    /// <summary>The app the sender used (an incoming webhook's name, T-210): shown as "via …".</summary>
+    public string? Via { get; set; }
+}
+
+/// <summary>
+/// chat.incoming_webhooks (T-210, docs/00 D48): a secret URL that posts into one chat or channel on behalf of its owner, as
+/// Teams' Workflows webhooks do. Only the SHA-256 of the secret is kept.
+/// </summary>
+public sealed class IncomingWebhook : Entity
+{
+    public required string Name { get; set; }
+
+    public Guid OwnerId { get; set; }
+
+    /// <summary>A chat, or null for a channel.</summary>
+    public Guid? ConversationId { get; set; }
+
+    public Guid? TeamId { get; set; }
+
+    public Guid? ChannelId { get; set; }
+
+    public required byte[] SecretHash { get; set; }
+
+    public bool Enabled { get; set; } = true;
+
+    public DateTimeOffset? LastUsedAt { get; set; }
 }
 
 /// <summary>chat.pins: the one message pinned for everyone in a chat. Unpinning or replacing soft-deletes the row.</summary>

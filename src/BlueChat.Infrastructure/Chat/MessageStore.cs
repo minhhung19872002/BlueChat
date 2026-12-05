@@ -81,7 +81,9 @@ public sealed record StoreMessageRequest(
     string? BodyHtml = null,
     IReadOnlyList<Guid>? AttachmentIds = null,
     MentionScope? Scope = null,
-    PollDraft? Poll = null);
+    PollDraft? Poll = null,
+    string? Card = null,
+    string? Via = null);
 
 public sealed record ForwardSource(Guid ConversationId, Guid MessageId);
 
@@ -118,7 +120,9 @@ public sealed record StoredMessage(
     IReadOnlyList<ForwardedMessage>? Forwarded = null,
     IReadOnlyList<MessageMention>? Mentions = null,
     IReadOnlyList<AttachmentView>? Attachments = null,
-    PollView? Poll = null);
+    PollView? Poll = null,
+    JsonElement? Card = null,
+    string? Via = null);
 
 /// <summary>A poll as it is sent (T-041); the application layer has checked it.</summary>
 public sealed record PollDraft(string Question, IReadOnlyList<string> Options, bool MultipleSelections, bool RecordNames, bool ShareResults);
@@ -188,6 +192,8 @@ public sealed class MessageStore(
                     Importance = request.Importance,
                     ReplyToMessageId = request.ReplyToMessageId,
                     ForwardedFrom = forwarded is null ? null : JsonSerializer.Serialize(forwarded, MessageViews.EventJson),
+                    Card = request.Card,
+                    Via = request.Via,
                 };
                 db.Messages.Add(message);
                 await LockAttachableAsync(request.ConversationId, attachments, ct);
@@ -454,6 +460,11 @@ public sealed class MessageStore(
             if (message.DeletedAt is not null)
             {
                 throw AppException.Conflict("message_deleted");
+            }
+
+            if (message.Card is not null)
+            {
+                throw AppException.Conflict("card_not_editable"); // its words come from the card an app sent (docs/00 D48)
             }
 
             var newImportance = importance ?? message.Importance;
@@ -796,6 +807,7 @@ public static class MessageViews
         return new StoredMessage(message.Id, message.ConversationId, message.Sequence, message.ChangeSequence, message.SenderId,
             message.ClientMessageId, message.Kind, deleted ? string.Empty : message.BodyHtml, deleted ? string.Empty : message.BodyText,
             message.Importance, ReadEvent(message.EventData), deleted ? [] : reactions, message.CreatedAt, message.EditedAt, deleted,
-            deleted ? null : replyTo, forwarded, deleted ? [] : ReadMentions(message.Mentions), deleted ? [] : attachments ?? [], deleted ? null : poll);
+            deleted ? null : replyTo, forwarded, deleted ? [] : ReadMentions(message.Mentions), deleted ? [] : attachments ?? [], deleted ? null : poll,
+            deleted || message.Card is null ? null : JsonDocument.Parse(message.Card).RootElement.Clone(), message.Via);
     }
 }

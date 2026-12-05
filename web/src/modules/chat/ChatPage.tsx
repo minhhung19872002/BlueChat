@@ -1,4 +1,5 @@
 import { type QueryClient, useInfiniteQuery, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { WebhooksDialog } from "./WebhooksDialog";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -38,6 +39,7 @@ export default function ChatPage() {
     return chat ? { chat, sequence: params?.get("s") ? Number(params.get("s")) : null, message: params?.get("m") ?? null } : null;
   });
   const [selectedId, setSelectedId] = useState<string | null>(link?.chat ?? null);
+  const [webhooksFor, setWebhooksFor] = useState<string | null>(null);
   const [pollOpen, setPollOpen] = useState(false);
   const calls = useCalls();
   const pendingJump = useRef(link?.sequence != null ? { sequence: link.sequence, message: link.message } : null);
@@ -460,7 +462,8 @@ export default function ChatPage() {
   }, [selectedId]);
 
   return <>
-    <ChatWorkspace conversations={conversations} selectedId={selectedId} messages={messageViews} onSelect={setSelectedId}
+    {webhooksFor && <WebhooksDialog target={{ conversationId: webhooksFor }} onClose={() => setWebhooksFor(null)} />}
+    <ChatWorkspace conversations={conversations} selectedId={selectedId} messages={messageViews} onSelect={setSelectedId} onWebhooks={setWebhooksFor}
     onSend={send} onTyping={notifyTyping} onEdit={edit} onDelete={remove} onRestore={restore} onReact={react} onListAction={listAction} onMovePinned={movePinned} onReorderPinned={reorderPinned} hiddenChats={hiddenChats} onUnhide={unhide} onListSearching={setListSearching}
     onReply={setReplyingTo} onPin={(id) => pin(id)} onUnpin={() => pin(null)} onSave={saveMessage} onForward={forward}
     pinnedMessage={pinnedView} replyingTo={replyMessage ? { author: person(replyMessage.senderId), text: replyMessage.bodyText } : null}
@@ -514,6 +517,8 @@ export function toMessageView(message: ChatMessage, currentUserId: string | unde
     html: message.bodyHtml || undefined,
     attachments: message.attachments,
     poll: message.poll ?? null,
+    card: message.card ?? null,
+    via: message.via ?? null,
     files: [],
     own,
     edited: message.editedAt !== null,

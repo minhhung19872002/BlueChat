@@ -569,7 +569,8 @@
       "files": "Tệp",
       "photos": "Ảnh"
     },
-    "unreadMany": "99+ tin chưa đọc"
+    "unreadMany": "99+ tin chưa đọc",
+    "via": "qua {app}"
   },
   "composer": {
     "label": "Soạn tin nhắn",
@@ -1172,5 +1173,23 @@
     "lobby": "Người trong cuộc họp sẽ sớm cho bạn vào.",
     "denied": "Bạn không được cho vào cuộc họp.",
     "left": "Bạn đã rời cuộc họp."
+  },
+  "webhooks": {
+    "title": "Webhook",
+    "intro": "Ứng dụng đăng văn bản hoặc thẻ Adaptive Card vào đây qua URL của webhook; tin hiện là của bạn, kèm tên webhook.",
+    "name": "Tên webhook",
+    "create": "Tạo webhook",
+    "urlTitle": "URL của webhook",
+    "urlOnce": "Sao chép URL ngay: URL chỉ hiện một lần. Ai có URL đều đăng được vào đây.",
+    "copy": "Sao chép",
+    "on": "đang bật",
+    "off": "đang tắt",
+    "lastUsed": "dùng lần cuối {when}",
+    "turnOff": "Tắt",
+    "turnOn": "Bật",
+    "delete": "Xoá",
+    "confirmDelete": "Xoá webhook \"{name}\"? Ứng dụng dùng URL này sẽ không đăng được nữa.",
+    "none": "Bạn chưa có webhook nào ở đây.",
+    "open": "Webhook…"
   }
 }

@@ -10,6 +10,7 @@ import { RichEditor, type MentionItem } from "./RichEditor";
 import { SafeHtml } from "./SafeHtml";
 import { AttachmentList } from "./Attachments";
 import { PollCard } from "./PollCard";
+import { AdaptiveCard } from "./AdaptiveCard";
 
 /** Offered first when adding a reaction; any other single emoji can be added through the API. */
 export const QUICK_REACTIONS = ["👍", "❤️", "😄", "🎉", "👀", "✅"] as const;
@@ -66,11 +67,12 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
 
   return (
     <div className={`bc-chat-message ${message.own ? "is-own" : ""}`}>
-      <strong>{message.author}</strong>
+      <strong>{message.author}</strong>{message.via && <span className="bc-msg-via">{t("chat.via", { app: message.via })}</span>}
       {message.importance && <span className={`bc-chat-importance is-${message.importance}`}>{t(message.importance === "urgent" ? "chat.urgentLabel" : "chat.importantLabel")}</span>}
       {message.quote && <blockquote className="bc-chat-quote"><span>{message.quote.author}</span>{message.quote.deleted ? t("chat.deleted") : message.quote.text}</blockquote>}
       {draft === null ? <>
-        {message.html ? <SafeHtml className="bc-message-body" html={message.html} /> : message.text && <p>{message.text}</p>}
+        {message.card && !message.deleted ? <AdaptiveCard card={message.card} />
+          : message.html ? <SafeHtml className="bc-message-body" html={message.html} /> : message.text && <p>{message.text}</p>}
         {message.edited && <span className="bc-chat-edited">{t("chat.edited")}</span>}
         {message.status && (onReadBy
           ? <button type="button" className={`bc-chat-status-mark is-${message.status}`} aria-expanded={readers !== null}

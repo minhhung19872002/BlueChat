@@ -264,5 +264,14 @@
   "push.call": "{0} is calling you",
   "push.callAnswer": "Answer",
   "push.callDecline": "Decline",
-  "push.missedcall": "Missed call from {0}"
+  "push.missedcall": "Missed call from {0}",
+  "error.webhook_name_invalid": "Enter a name of up to 80 characters.",
+  "error.webhook_target_invalid": "Choose one chat or one channel.",
+  "error.webhook_limit": "You have reached the limit of 50 webhooks.",
+  "error.webhook_not_found": "This webhook does not exist or is turned off.",
+  "error.webhook_owner_inactive": "The person who owns this webhook can no longer post.",
+  "error.webhook_payload_invalid": "Send JSON with \"text\" or one Adaptive Card attachment.",
+  "error.webhook_payload_too_large": "The message is larger than 28 KB.",
+  "error.card_invalid": "This part of the card is not supported or not valid.",
+  "error.card_not_editable": "A message with a card can't be edited."
 }

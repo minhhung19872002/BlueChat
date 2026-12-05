@@ -47,7 +47,9 @@ public sealed record MessageDto(
     IReadOnlyList<ForwardedMessage>? Forwarded,
     IReadOnlyList<MessageMention> Mentions,
     IReadOnlyList<AttachmentView> Attachments,
-    PollView? Poll = null);
+    PollView? Poll = null,
+    System.Text.Json.JsonElement? Card = null,
+    string? Via = null);
 
 /// <summary><c>ChangeCursor</c> is read before the page, so asking for changes after it never misses an edit made while
 /// the page was read.</summary>
@@ -80,7 +82,9 @@ public sealed record SendMessage(
     string? Html = null,
     IReadOnlyList<Guid>? AttachmentIds = null,
     long DraftRevision = 0,
-    string? DraftDevice = null) : IRequest<MessageDto>;
+    string? DraftDevice = null,
+    string? Card = null,
+    string? Via = null) : IRequest<MessageDto>;
 
 public sealed record MarkConversationRead(Guid ConversationId, long Sequence) : IRequest<long>;
 
@@ -423,7 +427,7 @@ public sealed class SendMessageHandler(IMessageStore store, BlueChatDbContext db
     public async Task<MessageDto> Handle(SendMessage request, CancellationToken ct)
     {
         var stored = await store.StoreAsync(new StoreMessageRequest(request.ConversationId, request.ClientMessageId, request.Text,
-            request.Importance, request.ReplyToMessageId, request.Forward, request.Html, request.AttachmentIds), ct);
+            request.Importance, request.ReplyToMessageId, request.Forward, request.Html, request.AttachmentIds, Card: request.Card, Via: request.Via), ct);
         // A forward is written outside the target chat's compose box, so the draft there stays.
         if (request.Forward is not { Count: > 0 })
         {
@@ -436,7 +440,7 @@ public sealed class SendMessageHandler(IMessageStore store, BlueChatDbContext db
     internal static MessageDto ToDto(StoredMessage stored) => new(stored.Id, stored.ConversationId, stored.Sequence,
         stored.ChangeSequence, stored.SenderId, stored.ClientMessageId, stored.Kind, stored.BodyHtml, stored.BodyText,
         stored.Importance, stored.Event, stored.Reactions, stored.SentAt, stored.EditedAt, stored.IsDeleted, stored.ReplyTo,
-        stored.Forwarded, stored.Mentions ?? [], stored.Attachments ?? [], stored.Poll);
+        stored.Forwarded, stored.Mentions ?? [], stored.Attachments ?? [], stored.Poll, stored.Card, stored.Via);
 }
 
 public sealed class MarkConversationReadHandler(BlueChatDbContext db, ICurrentUser currentUser, ReadReceipts receipts)

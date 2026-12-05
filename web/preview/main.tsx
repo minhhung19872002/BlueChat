@@ -42,6 +42,15 @@ function Preview() {
     { id: "plan", author: "Minh", text: "Mình gửi kế hoạch tuần sau nhé.", files: [], own: false, edited: true, reactions: [{ emoji: "👍", count: 2, mine: true }, { emoji: "🎉", count: 1, mine: false }] },
     { id: "answer", author: "Bạn", text: "Cảm ơn, mình xem trong hôm nay.", files: [], own: true, quote: { author: "Minh", text: "Mình gửi kế hoạch tuần sau nhé.", deleted: false } },
     { id: "gone", author: "Minh", text: "", files: [], own: false, deleted: true },
+    { id: "card", author: "Bạn", via: "CI", text: "Build 42 failed", files: [], own: false, card: {
+      type: "AdaptiveCard", version: "1.5", body: [
+        { type: "TextBlock", text: "Bản dựng **42** lỗi", size: "large", weight: "bolder", color: "attention" },
+        { type: "FactSet", facts: [{ title: "Nhánh", value: "main" }, { title: "Thời gian", value: "4 phút 12 giây" }] },
+        { type: "TextBlock", id: "log", text: "- Bước test lỗi\n- 3 test hỏng", isVisible: false, wrap: true },
+      ], actions: [
+        { type: "Action.OpenUrl", title: "Mở bản dựng", url: "https://ci.example.test/42" },
+        { type: "Action.ToggleVisibility", title: "Chi tiết", targetElements: ["log"] },
+      ] } },
   ]);
   useEffect(() => {
     applyAppearance(settings.theme, settings.density, settings.fontScale);

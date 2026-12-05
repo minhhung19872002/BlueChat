@@ -569,7 +569,8 @@
       "files": "Files",
       "photos": "Photos"
     },
-    "unreadMany": "99+ unread messages"
+    "unreadMany": "99+ unread messages",
+    "via": "via {app}"
   },
   "composer": {
     "label": "Compose message",
@@ -1172,5 +1173,23 @@
     "lobby": "Someone in the meeting will let you in soon.",
     "denied": "You weren't let into the meeting.",
     "left": "You left the meeting."
+  },
+  "webhooks": {
+    "title": "Webhooks",
+    "intro": "Apps post text or Adaptive Cards here through a webhook's URL; the messages show as yours, via the webhook's name.",
+    "name": "Webhook name",
+    "create": "Create webhook",
+    "urlTitle": "Webhook URL",
+    "urlOnce": "Copy the URL now: it is shown only once. Anyone who has it can post here.",
+    "copy": "Copy",
+    "on": "on",
+    "off": "off",
+    "lastUsed": "last used {when}",
+    "turnOff": "Turn off",
+    "turnOn": "Turn on",
+    "delete": "Delete",
+    "confirmDelete": "Delete the webhook \"{name}\"? Apps using its URL can no longer post.",
+    "none": "You have no webhooks here.",
+    "open": "Webhooks…"
   }
 }

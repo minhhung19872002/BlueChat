@@ -1,0 +1,53 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { ApiError } from "../../api/client";
+import { webhooksApi, type IncomingWebhook, type WebhookTarget } from "../../api/webhooks";
+
+/**
+ * My incoming webhooks into one chat or channel (T-210, docs/00 D48): create one (its secret URL is shown once, to copy),
+ * turn it off or on, delete it. Apps post text or Adaptive Cards to the URL; messages show as mine "via" the webhook.
+ */
+export function WebhooksDialog({ target, onClose }: { target: WebhookTarget; onClose: () => void }) {
+  const { t, i18n } = useTranslation();
+  const queryClient = useQueryClient();
+  const key = ["webhooks", target];
+  const hooks = useQuery({ queryKey: key, queryFn: () => webhooksApi.mine(target) });
+  const [name, setName] = useState("");
+  const [created, setCreated] = useState<IncomingWebhook | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
+  const run = (work: Promise<unknown>) => void work.then(() => queryClient.invalidateQueries({ queryKey: key }))
+    .catch((e: unknown) => setError(e instanceof ApiError && e.title ? e.title : t("error.generic")));
+  return (
+    <div className="bc-meeting-dialog" role="dialog" aria-label={t("webhooks.title")}>
+      <h2>{t("webhooks.title")}</h2>
+      <p>{t("webhooks.intro")}</p>
+      <form onSubmit={(e) => {
+        e.preventDefault();
+        setError(null);
+        run(webhooksApi.create(name.trim(), target).then((hook) => { setCreated(hook); setName(""); }));
+      }}>
+        <label>{t("webhooks.name")}<input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
+        <button type="submit" className="bc-primary" disabled={!name.trim()}>{t("webhooks.create")}</button>
+      </form>
+      {created?.url && <section role="status" aria-label={t("webhooks.urlTitle")}>
+        <p>{t("webhooks.urlOnce")}</p>
+        <input readOnly value={created.url} aria-label={t("webhooks.urlTitle")} onFocus={(e) => e.target.select()} />
+        <button type="button" onClick={() => void navigator.clipboard?.writeText(created.url!)}>{t("webhooks.copy")}</button>
+      </section>}
+      {error && <p role="alert">{error}</p>}
+      <ul>
+        {(hooks.data ?? []).map((hook) => <li key={hook.id}>
+          <strong>{hook.name}</strong> · {hook.enabled ? t("webhooks.on") : t("webhooks.off")}
+          {hook.lastUsedAt && <> · {t("webhooks.lastUsed", { when: when.format(new Date(hook.lastUsedAt)) })}</>}
+          {" "}<button type="button" onClick={() => run(webhooksApi.setEnabled(hook.id, !hook.enabled))}>{t(hook.enabled ? "webhooks.turnOff" : "webhooks.turnOn")}</button>
+          <button type="button" onClick={() => { if (window.confirm(t("webhooks.confirmDelete", { name: hook.name }))) run(webhooksApi.remove(hook.id)); }}>
+            {t("webhooks.delete")}</button>
+        </li>)}
+      </ul>
+      {hooks.data?.length === 0 && <p>{t("webhooks.none")}</p>}
+      <div className="bc-meeting-actions"><button type="button" className="bc-primary" onClick={onClose}>{t("call.dismiss")}</button></div>
+    </div>
+  );
+}

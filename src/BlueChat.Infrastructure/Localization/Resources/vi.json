@@ -264,5 +264,14 @@
   "push.call": "{0} đang gọi cho bạn",
   "push.callAnswer": "Nghe",
   "push.callDecline": "Từ chối",
-  "push.missedcall": "Cuộc gọi nhỡ từ {0}"
+  "push.missedcall": "Cuộc gọi nhỡ từ {0}",
+  "error.webhook_name_invalid": "Nhập tên dài tối đa 80 ký tự.",
+  "error.webhook_target_invalid": "Chọn một chat hoặc một kênh.",
+  "error.webhook_limit": "Bạn đã có đủ 50 webhook.",
+  "error.webhook_not_found": "Webhook này không tồn tại hoặc đã tắt.",
+  "error.webhook_owner_inactive": "Người sở hữu webhook này không còn đăng được.",
+  "error.webhook_payload_invalid": "Gửi JSON có \"text\" hoặc một thẻ Adaptive Card.",
+  "error.webhook_payload_too_large": "Tin lớn hơn 28 KB.",
+  "error.card_invalid": "Phần này của thẻ không được hỗ trợ hoặc không hợp lệ.",
+  "error.card_not_editable": "Không sửa được tin có thẻ."
 }

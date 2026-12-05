@@ -77,6 +77,7 @@ public static class InfrastructureServices
         services.AddScoped<UrgentReminders>();
         services.AddSingleton<Calls.CallTicketKeys>();
         services.AddSingleton<Calls.GuestPasses>();
+        services.AddSingleton<Chat.WebhookRateLimit>();
         services.AddSingleton<Calls.MediaNodes>();
         services.AddScoped<Calls.CallEndings>();
         services.AddScoped<Calls.CallSweep>();

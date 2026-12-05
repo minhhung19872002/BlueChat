@@ -1314,3 +1314,31 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   thời gian thực cho khách: trang khách hỏi lại mỗi 3 giây khi chờ; vé mới khi nối lại cũng lấy qua đường đó. Điểm danh
   ghi khách theo tên đã nhập.
 - Chưa làm: xác minh khách bằng mã qua email (Teams Premium), "Anonymous users and dial-in callers can start a meeting".
+
+## D48. Webhook đến và tập con Adaptive Cards (T-210, T-042, 2026-12-06)
+
+- Nguồn: Microsoft Learn "Create incoming webhooks with Workflows for Microsoft Teams"
+  (learn.microsoft.com/microsoftteams/platform/webhooks-and-connectors/how-to/add-incoming-webhook, cập nhật 2026-10-28),
+  "Types of cards" (…/task-modules-and-cards/cards/cards-reference, cập nhật 2026-10-23), "Create and send messages"
+  (…/webhooks-and-connectors/how-to/connectors-using), đọc 2026-12-06.
+- Teams đã ngừng webhook kiểu Office 365 connector (05/2026); webhook nay là của Workflows, "linked only to specific users
+  (owners of the workflow)", "configured for a specific channel or chat", người sở hữu bật/tắt/xoá. BlueChat làm giống ý đó,
+  không sao chép giao diện Workflows: người dùng tạo webhook cho một chat hoặc kênh mình đăng được (menu "…" của chat, nút
+  "Webhook…" trên thanh tab kênh); URL bí mật `…/api/v1/hooks/{id}/{bí mật}` chỉ hiện một lần (lưu SHA-256 của bí mật); tối
+  đa 50 webhook mỗi người.
+- Bài đăng vào URL: `{"text":"…"}` hoặc phong bì của Teams `{"type":"message","attachments":[{"contentType":
+  "application/vnd.microsoft.card.adaptive","content":{…}}]}` (một thẻ). MessageCard cũ không hỗ trợ (400). Tối đa 28 KB (413);
+  giới hạn 4/giây, 60/30 giây, 100/giờ mỗi webhook, đếm cả yêu cầu hỏng (429, đếm trong Valkey). Sai id, sai bí mật, đã tắt
+  hoặc đã xoá đều trả 404 như nhau.
+- Tin được gửi **là của người sở hữu** qua đúng lệnh gửi thường (`JobIdentity`): vẫn kiểm thành viên, điều tiết kênh, cổng
+  chat họp…; hiện "qua <tên webhook>". Người sở hữu không còn hoạt động → 403. Tin có thẻ không sửa được (409).
+- Tập con thẻ (kiểm và dựng lại ở máy chủ, chỉ giữ thuộc tính trong danh sách): phiên bản ≤ 1.6; TextBlock (text, size,
+  weight, color, isSubtle, wrap, maxLines, horizontalAlignment), Image (https hoặc data URL PNG/JPEG/GIF Base64), Container,
+  ColumnSet/Column, FactSet, ActionSet; Action.OpenUrl (http/https), Action.ShowCard, Action.ToggleVisibility — đúng nhóm
+  Teams hỗ trợ trong thẻ webhook ("supported actions are Action.OpenURL, Action.ShowCard, Action.ToggleVisibility";
+  Action.Submit không). Phần tử/hành động ngoài tập con: bỏ nếu có `fallback: "drop"` (quy tắc của Adaptive Cards), còn lại
+  400 kèm đường dẫn (`card.actions[0]`). Giới hạn 8 tầng, 200 phần tử, 6 hành động mỗi nhóm.
+- Bộ hiển thị web tự viết (`AdaptiveCard.tsx`): chỉ dựng phần tử React, không HTML từ thẻ; Markdown nhỏ của TextBlock
+  (**đậm**, _nghiêng_, [liên kết](https://…), danh sách); liên kết mở tab mới `noopener noreferrer`; ảnh `no-referrer`;
+  căn trái/phải theo hướng chữ (start/end).
+- Chưa làm: Action.Execute/Submit (cần Bot API, T-212), thẻ do bot cập nhật, webhook đi (T-211).
