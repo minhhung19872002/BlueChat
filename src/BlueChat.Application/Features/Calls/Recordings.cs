@@ -1,0 +1,128 @@
+using System.Text.Json;
+using BlueChat.Application.Features.Meetings;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Calls;
+using BlueChat.Infrastructure.Common;
+using BlueChat.Infrastructure.Identity;
+using BlueChat.Infrastructure.Persistence;
+using BlueChat.Media;
+using BlueChat.Media.Recording;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueChat.Application.Features.Calls;
+
+/// <summary>A recording as the call's people see it (T-174): its state and, once ready, its manifest for the player (T-175).</summary>
+public sealed record RecordingDto(Guid Id, Guid CallId, Guid ConversationId, Guid StartedBy, RecordingStatus Status, DateTimeOffset StartedAt,
+    DateTimeOffset? EndedAt, long DurationMs, JsonElement Manifest);
+
+/// <summary>Starts or stops recording a call (spec §6.7): everyone in it sees the "being recorded" banner meanwhile.</summary>
+public sealed record SetRecording(Guid CallId, bool On) : IRequest<CallDto>;
+
+public sealed record GetRecording(Guid RecordingId) : IRequest<RecordingDto>;
+
+/// <summary>Where one file of a ready recording is, for someone allowed to watch it (a name the manifest lists, nothing else).</summary>
+public sealed record GetRecordingFile(Guid RecordingId, string File) : IRequest<RecordingFileDto>;
+
+public sealed record RecordingFileDto(string Bucket, string Key);
+
+public sealed class SetRecordingHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, MeetingRooms rooms, MediaNodes nodes,
+    Recorders recorders, CallTicketKeys keys, TimeProvider clock) : IRequestHandler<SetRecording, CallDto>
+{
+    public async Task<CallDto> Handle(SetRecording request, CancellationToken ct)
+    {
+        var call = await access.RequireAsync(request.CallId, ct);
+        if (call.State == CallState.Ended)
+        {
+            throw AppException.Conflict("call_ended");
+        }
+
+        // Who may record: in a meeting those who run it and its presenters (as in Teams), in a call anyone in it.
+        var me = await db.CallParticipants.AsNoTracking().FirstOrDefaultAsync(p => p.CallId == call.Id && p.UserId == currentUser.UserId, ct);
+        var meeting = await rooms.ForChatAsync(call.ConversationId, ct);
+        var allowed = meeting is null
+            ? me is { Response: CallResponse.Joined }
+            : Organizers.Includes(meeting, currentUser.UserId) || me is { Response: CallResponse.Joined, Role: CallRole.Presenter };
+        if (!allowed)
+        {
+            throw AppException.Forbidden("recording_forbidden");
+        }
+
+        var active = await db.Recordings.FirstOrDefaultAsync(r => r.CallId == call.Id && (r.Status == RecordingStatus.Recording || r.Status == RecordingStatus.Stopping), ct);
+        if (request.On && active is null)
+        {
+            var node = await nodes.FindAsync(call.NodeId) ?? throw new AppException(503, "media_unavailable");
+            var recorder = await recorders.PickAsync() ?? throw new AppException(503, "recorder_unavailable");
+            var recording = new Recording { CallId = call.Id, ConversationId = call.ConversationId, StartedBy = currentUser.UserId, RecorderId = recorder.Id };
+            db.Recordings.Add(recording);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException error) when (IdentityResolver.IsUniqueViolation(error))
+            {
+                db.ChangeTracker.Clear(); // two people pressed Record at once: one recording
+                return await access.DtoAsync(call, ct);
+            }
+
+            // The recorder's own ticket: the Record right only, for this call on this node (docs/00 D41).
+            var now = clock.GetUtcNow();
+            var ticket = await keys.SignAsync(new CallTicketClaims(call.Id, currentUser.TenantId, recording.Id, "Recorder", CallPermissions.Record, node.Id,
+                now.ToUnixTimeSeconds(), now.Add(CallTicket.Lifetime).ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")));
+            await recorders.SendAsync(recorder.Id, new RecorderCommand(RecorderProtocol.Version, RecorderAction.Start, recording.Id, currentUser.TenantId, call.Id,
+                node.RecordUrl, ticket));
+        }
+        else if (!request.On && active is { Status: RecordingStatus.Recording })
+        {
+            active.Status = RecordingStatus.Stopping;
+            active.EndedAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+            await recorders.SendAsync(active.RecorderId, new RecorderCommand(RecorderProtocol.Version, RecorderAction.Stop, active.Id, active.TenantId, call.Id));
+        }
+
+        // Everyone in the call sees the banner come or go.
+        await access.PublishAsync(call, "call.changed", ct);
+        return await access.DtoAsync(call, ct);
+    }
+}
+
+public sealed class GetRecordingFileHandler(IMediator mediator, BlueChat.Infrastructure.Configuration.BcSettings settings)
+    : IRequestHandler<GetRecordingFile, RecordingFileDto>
+{
+    public async Task<RecordingFileDto> Handle(GetRecordingFile request, CancellationToken ct)
+    {
+        var recording = await mediator.Send(new GetRecording(request.RecordingId), ct);
+        var listed = recording.Status == RecordingStatus.Ready && recording.Manifest.TryGetProperty("streams", out var streams)
+            && streams.EnumerateArray().Any(s => s.TryGetProperty("file", out var file) && file.GetString() == request.File);
+        if (!listed)
+        {
+            throw AppException.NotFound("recording_not_found");
+        }
+
+        var tenant = await mediator.Send(new RecordingTenant(request.RecordingId), ct);
+        return new RecordingFileDto(settings.RecordingsBucket, RecorderProtocol.ObjectKey(tenant, request.RecordingId, request.File));
+    }
+}
+
+/// <summary>The tenant a recording belongs to (its files live under it).</summary>
+public sealed record RecordingTenant(Guid RecordingId) : IRequest<Guid>;
+
+public sealed class RecordingTenantHandler(BlueChatDbContext db) : IRequestHandler<RecordingTenant, Guid>
+{
+    public async Task<Guid> Handle(RecordingTenant request, CancellationToken ct) =>
+        await db.Recordings.AsNoTracking().Where(r => r.Id == request.RecordingId).Select(r => r.TenantId).SingleAsync(ct);
+}
+
+public sealed class GetRecordingHandler(BlueChatDbContext db, CallAccess access) : IRequestHandler<GetRecording, RecordingDto>
+{
+    public async Task<RecordingDto> Handle(GetRecording request, CancellationToken ct)
+    {
+        var recording = await db.Recordings.AsNoTracking().FirstOrDefaultAsync(r => r.Id == request.RecordingId, ct)
+            ?? throw AppException.NotFound("recording_not_found");
+        // The call's chat members watch it (spec §6.7 "quyền xem theo thành viên cuộc họp").
+        await access.RequireAsync(recording.CallId, ct);
+        using var manifest = JsonDocument.Parse(recording.Manifest);
+        return new RecordingDto(recording.Id, recording.CallId, recording.ConversationId, recording.StartedBy, recording.Status, recording.CreatedAt,
+            recording.EndedAt, recording.DurationMs, manifest.RootElement.Clone());
+    }
+}

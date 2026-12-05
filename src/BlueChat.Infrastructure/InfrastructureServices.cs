@@ -79,6 +79,8 @@ public static class InfrastructureServices
         services.AddSingleton<Calls.MediaNodes>();
         services.AddScoped<Calls.CallEndings>();
         services.AddScoped<Calls.CallSweep>();
+        services.AddSingleton<Calls.Recorders>();
+        services.AddScoped<Calls.RecordingFinisher>();
         services.AddScoped<ScheduledSender>();
         services.AddSingleton(new LinkPreviewOptions());
         if (settings.S3 is { } s3)

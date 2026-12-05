@@ -63,6 +63,9 @@ public sealed class BcSettings
     /// <summary>Bucket for chat and channel files.</summary>
     public string FilesBucket { get; init; } = "bc-files";
 
+    /// <summary>Where recorders put finished recordings (docs/00 D43).</summary>
+    public string RecordingsBucket { get; init; } = "bc-recordings";
+
     /// <summary>Web Push (docs/00 D26); null (no BC_VAPID_PRIVATE_KEY) turns push off.</summary>
     public Push.PushOptions? Push { get; init; }
 
@@ -123,6 +126,7 @@ public sealed class BcSettings
                 SecretKey = Required("BC_S3_SECRET_KEY"),
             },
             FilesBucket = config["BC_S3_BUCKET_FILES"] ?? "bc-files",
+            RecordingsBucket = config["BC_S3_BUCKET_RECORDINGS"] ?? "bc-recordings",
             Push = string.IsNullOrWhiteSpace(config["BC_VAPID_PRIVATE_KEY"]) ? null : new Push.PushOptions
             {
                 VapidPrivateKey = config["BC_VAPID_PRIVATE_KEY"]!,

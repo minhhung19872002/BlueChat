@@ -24,6 +24,12 @@ public sealed record StoredObject(Stream Content, string ContentType, long Lengt
 
 public sealed record UploadedPart(int Number, string ETag);
 
+/// <summary>Part of an object (HTTP range): its bytes, where they sit, and the object's whole length.</summary>
+public sealed record StoredRange(Stream Content, string ContentType, long From, long To, long Total) : IAsyncDisposable
+{
+    public ValueTask DisposeAsync() => Content.DisposeAsync();
+}
+
 /// <summary>Object storage used by BlueChat (files, recordings, exports, backups).</summary>
 public interface IObjectStore
 {
@@ -31,6 +37,9 @@ public interface IObjectStore
 
     /// <summary>Null when the object does not exist.</summary>
     Task<StoredObject?> GetAsync(string bucket, string key, CancellationToken ct);
+
+    /// <summary>Bytes <paramref name="from"/>–<paramref name="to"/> (inclusive, null: to the end) and the object's whole length; null when absent.</summary>
+    Task<StoredRange?> GetRangeAsync(string bucket, string key, long from, long? to, CancellationToken ct);
 
     Task DeleteAsync(string bucket, string key, CancellationToken ct);
 
@@ -65,6 +74,23 @@ public sealed class S3ObjectStore(HttpClient http, S3Options options, TimeProvid
         await EnsureAsync(response, ct);
         return new StoredObject(await response.Content.ReadAsStreamAsync(ct), response.Content.Headers.ContentType?.ToString() ?? "application/octet-stream",
             response.Content.Headers.ContentLength ?? -1);
+    }
+
+    public async Task<StoredRange?> GetRangeAsync(string bucket, string key, long from, long? to, CancellationToken ct)
+    {
+        var response = await SendAsync(HttpMethod.Get, bucket, key, null, null, null, ct, HttpCompletionOption.ResponseHeadersRead,
+            new System.Net.Http.Headers.RangeHeaderValue(from, to));
+        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.RequestedRangeNotSatisfiable)
+        {
+            response.Dispose();
+            return null;
+        }
+
+        await EnsureAsync(response, ct);
+        var range = response.Content.Headers.ContentRange;
+        var length = response.Content.Headers.ContentLength ?? 0;
+        return new StoredRange(await response.Content.ReadAsStreamAsync(ct), response.Content.Headers.ContentType?.ToString() ?? "application/octet-stream",
+            range?.From ?? 0, range?.To ?? length - 1, range?.Length ?? length);
     }
 
     public async Task DeleteAsync(string bucket, string key, CancellationToken ct)
@@ -116,7 +142,8 @@ public sealed class S3ObjectStore(HttpClient http, S3Options options, TimeProvid
     }
 
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string bucket, string key, string? query, ReadOnlyMemory<byte>? body,
-        string? contentType, CancellationToken ct, HttpCompletionOption completion = HttpCompletionOption.ResponseContentRead)
+        string? contentType, CancellationToken ct, HttpCompletionOption completion = HttpCompletionOption.ResponseContentRead,
+        System.Net.Http.Headers.RangeHeaderValue? range = null)
     {
         var uri = new Uri(options.Endpoint, $"/{SigV4.Encode(bucket, false)}/{SigV4.Encode(key, true)}{(query is null ? "" : "?" + query)}");
         var payloadHash = body is { } bytes ? SigV4.Hex(SHA256.HashData(bytes.Span)) : SigV4.EmptyPayloadHash;
@@ -129,6 +156,7 @@ public sealed class S3ObjectStore(HttpClient http, S3Options options, TimeProvid
             ["x-amz-date"] = SigV4.AmzDate(now),
         };
         var request = new HttpRequestMessage(method, uri);
+        request.Headers.Range = range; // not signed (SigV4 signs only the headers it lists)
         request.Headers.TryAddWithoutValidation("x-amz-content-sha256", payloadHash);
         request.Headers.TryAddWithoutValidation("x-amz-date", headers["x-amz-date"]);
         request.Headers.TryAddWithoutValidation("Authorization",

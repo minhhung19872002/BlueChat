@@ -101,6 +101,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<CallAttendance> CallAttendance => Set<CallAttendance>();
 
+    public DbSet<Recording> Recordings => Set<Recording>();
+
     public DbSet<MeetingQuestion> MeetingQuestions => Set<MeetingQuestion>();
 
     public DbSet<MeetingOccurrence> MeetingOccurrences => Set<MeetingOccurrence>();
@@ -373,6 +375,19 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.ToTable("question_votes", "meeting");
             // One vote per person: a constraint, not a check in code (lesson 1).
             e.HasIndex(x => new { x.TenantId, x.QuestionId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<Recording>(e =>
+        {
+            e.ToTable("recordings", "chat");
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.RecorderId).HasMaxLength(100);
+            e.Property(x => x.Manifest).HasColumnType("jsonb");
+            e.Property(x => x.Error).HasMaxLength(500);
+            // One recording at a time per call: a constraint, not a check in code (lesson 1).
+            e.HasIndex(x => new { x.TenantId, x.CallId }).IsUnique().HasFilter("status IN ('Recording', 'Stopping') AND deleted_at IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.ConversationId, x.CreatedAt });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

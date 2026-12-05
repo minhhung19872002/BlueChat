@@ -14,8 +14,9 @@ using Microsoft.EntityFrameworkCore;
 namespace BlueChat.Application.Features.Calls;
 
 /// <summary>An audio or video call in a chat (T-130–T-133, docs/00 D34).</summary>
+/// <param name="Recording">Being recorded now (spec §6.7): everyone in the call shows the banner, latecomers too.</param>
 public sealed record CallDto(Guid Id, Guid ConversationId, bool Video, CallState State, Guid StartedBy, DateTimeOffset StartedAt,
-    DateTimeOffset? AnsweredAt, DateTimeOffset? EndedAt, IReadOnlyList<CallParticipantDto> Participants);
+    DateTimeOffset? AnsweredAt, DateTimeOffset? EndedAt, IReadOnlyList<CallParticipantDto> Participants, bool Recording = false);
 
 public sealed record CallParticipantDto(Guid UserId, CallResponse Response, DateTimeOffset? JoinedAt, CallRole? Role = null, string? DisplayName = null);
 
@@ -77,7 +78,9 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
         var participants = await db.CallParticipants.AsNoTracking().Where(p => p.CallId == call.Id)
             .Join(db.Users.AsNoTracking(), p => p.UserId, u => u.Id, (p, u) => new { p, u.DisplayName }).OrderBy(x => x.p.CreatedAt)
             .Select(x => new CallParticipantDto(x.p.UserId, x.p.Response, x.p.JoinedAt, x.p.Role, x.DisplayName)).ToListAsync(ct);
-        return new CallDto(call.Id, call.ConversationId, call.Video, call.State, call.StartedBy, call.CreatedAt, call.AnsweredAt, call.EndedAt, participants);
+        var recording = await db.Recordings.AsNoTracking().AnyAsync(r => r.CallId == call.Id && r.Status == RecordingStatus.Recording, ct);
+        return new CallDto(call.Id, call.ConversationId, call.Video, call.State, call.StartedBy, call.CreatedAt, call.AnsweredAt, call.EndedAt, participants,
+            recording);
     }
 
     /// <summary>Tells every device of every member (ringing starts, stops, the call changes): one event type, the call inside.</summary>

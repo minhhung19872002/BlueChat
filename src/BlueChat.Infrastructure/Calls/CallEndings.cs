@@ -17,7 +17,8 @@ namespace BlueChat.Infrastructure.Calls;
 /// How a call ends (T-133, docs/00 D34): the call row closes, people who never answered become "missed" (activity item and
 /// push), and the chat gets one call message: missed, declined, or ended with its duration. Runs as the caller.
 /// </summary>
-public sealed class CallEndings(BlueChatDbContext db, IMessageStore store, ActivityFeed activity, IUserEventPublisher events, TimeProvider clock)
+public sealed class CallEndings(BlueChatDbContext db, IMessageStore store, ActivityFeed activity, IUserEventPublisher events, Recorders recorders,
+    TimeProvider clock)
 {
     public const string Missed = "call.missed";
     public const string Declined = "call.declined";
@@ -64,6 +65,16 @@ public sealed class CallEndings(BlueChatDbContext db, IMessageStore store, Activ
         }
 
         await activity.PublishAsync(ct);
+        // A recording still going stops with the call (the node closes the recorder's socket too; this tells it at once).
+        foreach (var recording in await db.Recordings.Where(r => r.CallId == call.Id && r.Status == RecordingStatus.Recording).ToListAsync(ct))
+        {
+            recording.Status = RecordingStatus.Stopping;
+            recording.EndedAt = endedAt;
+            await recorders.SendAsync(recording.RecorderId, new BlueChat.Media.Recording.RecorderCommand(BlueChat.Media.Recording.RecorderProtocol.Version,
+                BlueChat.Media.Recording.RecorderAction.Stop, recording.Id, recording.TenantId, call.Id));
+        }
+
+        await db.SaveChangesAsync(ct);
         // Whoever the node still had in the room left when the call ended (attendance, T-176).
         await db.CallAttendance.Where(a => a.CallId == call.Id && a.LeftAt == null).ExecuteUpdateAsync(a => a.SetProperty(x => x.LeftAt, endedAt), ct);
         var members = await db.ConversationMembers.AsNoTracking().Where(m => m.ConversationId == call.ConversationId && m.LeftAt == null)

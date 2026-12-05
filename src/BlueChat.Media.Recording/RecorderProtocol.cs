@@ -1,0 +1,52 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace BlueChat.Media.Recording;
+
+/// <summary>
+/// The API ↔ recorder contract (docs/00 D43), JSON version 1 over Valkey, like the node's control channel (D38).
+/// API → recorder on <c>bc:recorder:control:{recorderId}</c>: start (where to connect, with a Record ticket) or stop.
+/// Recorder → API on <c>bc:recorder:events</c>: ready (the files are in the bucket, with the manifest) or failed.
+/// Recorders announce themselves like media nodes: <c>bc:recorders</c> (set) and <c>bc:recorder:{id}</c> (15 s).
+/// </summary>
+public static class RecorderProtocol
+{
+    public const int Version = 1;
+    public const string Registry = "bc:recorders";
+    public const string EventsChannel = "bc:recorder:events";
+
+    public static string KeyFor(string recorderId) => "bc:recorder:" + recorderId;
+
+    public static string ControlChannelFor(string recorderId) => "bc:recorder:control:" + recorderId;
+
+    /// <summary>Where a finished recording's files go: one folder per recording, under its tenant.</summary>
+    public static string ObjectKey(Guid tenantId, Guid recordingId, string file) => $"{tenantId:N}/{recordingId:N}/{file}";
+
+    public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Converters = { new JsonStringEnumConverter() },
+    };
+}
+
+/// <summary>A recorder's liveness record (what it writes every 5 s).</summary>
+public sealed record RecorderInfo(string Id, int Recordings, int Capacity, DateTimeOffset ReportedAt);
+
+public enum RecorderAction
+{
+    Start,
+    Stop,
+}
+
+/// <summary>API → recorder. Start carries the node's recorder socket and a Record ticket for it (2-minute lifetime).</summary>
+public sealed record RecorderCommand(int V, RecorderAction Action, Guid RecordingId, Guid TenantId, Guid CallId, string? Url = null, string? Ticket = null);
+
+public enum RecordingOutcome
+{
+    Ready,
+    Failed,
+}
+
+/// <summary>Recorder → API: the recording is in the bucket (with its manifest), or it could not be made.</summary>
+public sealed record RecorderEvent(int V, RecordingOutcome Outcome, Guid RecordingId, Guid TenantId, long DurationMs = 0, string? Manifest = null,
+    string? Error = null);

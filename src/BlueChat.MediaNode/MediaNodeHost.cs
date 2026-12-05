@@ -38,6 +38,9 @@ public sealed record MediaNodeSettings
     /// <summary>People this node takes before the API sends new calls elsewhere.</summary>
     public int Capacity { get; init; } = 300;
 
+    /// <summary>The node's address inside the deployment, e.g. http://media:8080 (recorders connect there, docs/00 D41).</summary>
+    public string? InternalUrl { get; init; }
+
     /// <summary>Valkey for registration (null: not registered, e.g. a lab node).</summary>
     public string? Valkey { get; init; }
 
@@ -59,6 +62,7 @@ public sealed record MediaNodeSettings
             SignalUrl = Required("BC_MEDIA_SIGNAL_URL"),
             Capacity = Port("BC_MEDIA_CAPACITY", 300),
             Valkey = string.IsNullOrWhiteSpace(config["BC_VALKEY"]) ? null : config["BC_VALKEY"],
+            InternalUrl = string.IsNullOrWhiteSpace(config["BC_MEDIA_INTERNAL_URL"]) ? null : config["BC_MEDIA_INTERNAL_URL"]!.Replace("http", "ws", StringComparison.Ordinal),
         };
     }
 }

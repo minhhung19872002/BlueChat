@@ -32,6 +32,7 @@ public sealed class SigV4Tests
 public sealed class GarageFixture : IAsyncLifetime
 {
     public const string Bucket = "bc-files";
+    public const string RecordingsBucket = "bc-recordings";
     public const string AccessKey = "GK0123456789abcdef01234567";
     public const string SecretKey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
@@ -63,8 +64,11 @@ public sealed class GarageFixture : IAsyncLifetime
         await Run("layout", "assign", "-z", "dc1", "-c", "1G", nodeId);
         await Run("layout", "apply", "--version", "1");
         await Run("key", "import", "--yes", "-n", "test", AccessKey, SecretKey);
-        await Run("bucket", "create", Bucket);
-        await Run("bucket", "allow", "--read", "--write", "--owner", Bucket, "--key", AccessKey);
+        foreach (var bucket in new[] { Bucket, RecordingsBucket })
+        {
+            await Run("bucket", "create", bucket);
+            await Run("bucket", "allow", "--read", "--write", "--owner", bucket, "--key", AccessKey);
+        }
         Options = new S3Options
         {
             Endpoint = new Uri($"http://127.0.0.1:{_garage.GetMappedPublicPort(3900)}"),

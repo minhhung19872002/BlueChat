@@ -1236,3 +1236,18 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   trên dòng thời gian bản ghi, thời lượng, số khung.
 - Thử đầu-cuối (`tests/phase0/record-browsers.mjs`, CallLab + `tools/RecordLab`): hai Chromium gọi nhau, ghi 8 giây:
   4 tệp (mỗi người camera + âm thanh), độ lệch bắt đầu 0–45 ms, Chromium phát lại tất cả, video 640×360, Opus giải mã.
+
+## D43. Ghi hình, lát 3: Api điều khiển bộ ghi (Phase 8, 2026-12-06)
+
+- Hợp đồng Api ↔ bộ ghi (`RecorderProtocol`, JSON phiên bản 1 qua Valkey, như kênh điều khiển nút D38): bộ ghi tự đăng ký
+  (`bc:recorders`, `bc:recorder:{id}` hết hạn 15 s); Api gửi `Start` (địa chỉ ổ ghi của nút + vé chỉ có quyền Record, 2 phút)
+  hoặc `Stop` trên `bc:recorder:control:{id}`; bộ ghi báo `Ready` (kèm manifest, tệp đã ở bucket `bc-recordings`, khoá
+  `{tenant}/{recording}/{tệp}`) hoặc `Failed` trên `bc:recorder:events`.
+- Nút media báo thêm địa chỉ nội bộ (`BC_MEDIA_INTERNAL_URL`, ví dụ `http://media:8080`) để bộ ghi nối thẳng trong mạng
+  triển khai, không qua Caddy.
+- `chat.recordings`: mỗi cuộc gọi tối đa một bản đang ghi (ràng buộc unique có điều kiện). Ai được ghi: trong họp người điều
+  hành và người trình bày (như Teams), cuộc gọi thường người đang trong cuộc gọi. `CallDto.Recording` cho biểu ngữ "đang
+  ghi" (người vào sau cũng thấy). Cuộc gọi kết thúc → bản ghi chuyển `Stopping` và bộ ghi được báo. Bản ghi sẵn sàng → tin hệ
+  thống `recording.ready` trong chat của cuộc gọi (mang id bản ghi), sự kiện `recording.changed`.
+- Xem: `GET /recordings/{id}` (thành viên chat của cuộc gọi), `GET /recordings/{id}/files/{tệp}` chỉ phát tệp có trong
+  manifest, theo byte range (S3 `Range`), để trình phát tua.

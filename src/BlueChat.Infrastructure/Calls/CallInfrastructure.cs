@@ -91,7 +91,12 @@ public sealed class CallTicketKeys(IConnectionMultiplexer valkey, IDataProtectio
 }
 
 /// <summary>A media node as it registers itself (docs/00 D34): signalling URL for browsers, load, last report.</summary>
-public sealed record MediaNodeInfo(string Id, string SignalUrl, int Participants, int Capacity, DateTimeOffset ReportedAt);
+/// <param name="InternalUrl">The node's address inside the deployment (the recorder connects there), when it has one.</param>
+public sealed record MediaNodeInfo(string Id, string SignalUrl, int Participants, int Capacity, DateTimeOffset ReportedAt, string? InternalUrl = null)
+{
+    /// <summary>Where a recorder reaches the node's recorder socket (docs/00 D41): inside the deployment when known.</summary>
+    public string RecordUrl => InternalUrl is { Length: > 0 } inside ? inside.TrimEnd('/') + "/media/record" : SignalUrl.Replace("/media/ws", "/media/record", StringComparison.Ordinal);
+}
 
 /// <summary>
 /// Media nodes in Valkey: each node writes <c>bc:media:node:{id}</c> every few seconds with a 15 s expiry, and the number of

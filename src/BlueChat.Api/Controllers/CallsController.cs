@@ -58,6 +58,56 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<CallDto>> Role(Guid callId, Guid userId, RoleBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SetCallRole(callId, userId, body.Role), ct));
 
+    public sealed record RecordingBody(bool On);
+
+    /// <summary>Start or stop recording the call (T-174): in a meeting those who run it and presenters, in a call anyone in it.</summary>
+    [HttpPost("calls/{callId:guid}/recording")]
+    public async Task<ApiResponse<CallDto>> Recording(Guid callId, RecordingBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetRecording(callId, body.On), ct));
+
+    /// <summary>A recording and, once ready, its manifest (T-174, T-175): for the call's people.</summary>
+    [HttpGet("recordings/{recordingId:guid}")]
+    public async Task<ApiResponse<RecordingDto>> GetRecording(Guid recordingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetRecording(recordingId), ct));
+
+    /// <summary>One stream file of a ready recording, with byte ranges so the player seeks (T-175).</summary>
+    [HttpGet("recordings/{recordingId:guid}/files/{file}")]
+    public async Task<IActionResult> RecordingFile(Guid recordingId, string file, [FromServices] BlueChat.Infrastructure.Storage.IObjectStore store,
+        CancellationToken ct)
+    {
+        var where = await mediator.Send(new GetRecordingFile(recordingId, file), ct);
+        Response.Headers.AcceptRanges = "bytes";
+        Response.Headers.CacheControl = "private, max-age=3600";
+        var range = Request.GetTypedHeaders().Range?.Ranges.FirstOrDefault();
+        if (range is { From: { } from })
+        {
+            var part = await store.GetRangeAsync(where.Bucket, where.Key, from, range.To, ct);
+            if (part is null)
+            {
+                return StatusCode(StatusCodes.Status416RangeNotSatisfiable);
+            }
+
+            Response.StatusCode = StatusCodes.Status206PartialContent;
+            Response.Headers.ContentRange = $"bytes {part.From}-{part.To}/{part.Total}";
+            Response.ContentLength = part.To - part.From + 1;
+            Response.ContentType = "video/webm";
+            await using (part)
+            {
+                await part.Content.CopyToAsync(Response.Body, ct);
+            }
+
+            return new EmptyResult();
+        }
+
+        var whole = await store.GetAsync(where.Bucket, where.Key, ct);
+        if (whole is null)
+        {
+            return NotFound();
+        }
+
+        return File(whole.Content, "video/webm");
+    }
+
     /// <summary>A meeting room's attendance (T-176), for its organiser.</summary>
     [HttpGet("calls/{callId:guid}/attendance")]
     public async Task<ApiResponse<AttendanceReportDto>> Attendance(Guid callId, CancellationToken ct) =>

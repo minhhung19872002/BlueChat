@@ -16,7 +16,7 @@ public sealed class NodeRegistration(MediaNodeHost host, IConnectionMultiplexer 
     public static readonly TimeSpan Expiry = TimeSpan.FromSeconds(15);
 
     /// <summary>Same field names as the API's <c>MediaNodeInfo</c> record.</summary>
-    private sealed record NodeInfo(string Id, string SignalUrl, int Participants, int Capacity, DateTimeOffset ReportedAt);
+    private sealed record NodeInfo(string Id, string SignalUrl, int Participants, int Capacity, DateTimeOffset ReportedAt, string? InternalUrl);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -39,7 +39,7 @@ public sealed class NodeRegistration(MediaNodeHost host, IConnectionMultiplexer 
     {
         var db = valkey.GetDatabase();
         var settings = host.Settings;
-        var info = new NodeInfo(settings.NodeId, settings.SignalUrl, host.ParticipantCount, settings.Capacity, clock.GetUtcNow());
+        var info = new NodeInfo(settings.NodeId, settings.SignalUrl, host.ParticipantCount, settings.Capacity, clock.GetUtcNow(), settings.InternalUrl);
         await db.SetAddAsync("bc:media:nodes", settings.NodeId);
         await db.StringSetAsync("bc:media:node:" + settings.NodeId, JsonSerializer.Serialize(info), Expiry);
         foreach (var room in host.Rooms)

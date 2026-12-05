@@ -1024,6 +1024,42 @@ public sealed class MeetingQuestionVote : Entity
     public Guid UserId { get; set; }
 }
 
+public enum RecordingStatus
+{
+    /// <summary>The recorder is receiving the call's streams.</summary>
+    Recording,
+
+    /// <summary>Asked to stop: the recorder is finishing and uploading the files.</summary>
+    Stopping,
+
+    Ready,
+    Failed,
+}
+
+/// <summary>chat.recordings: one recording of a call (spec §6.7, T-174); its files are in the recordings bucket.</summary>
+public sealed class Recording : Entity
+{
+    public Guid CallId { get; set; }
+
+    /// <summary>The call's chat: who may watch it, and where it shows when ready.</summary>
+    public Guid ConversationId { get; set; }
+
+    public Guid StartedBy { get; set; }
+
+    public RecordingStatus Status { get; set; } = RecordingStatus.Recording;
+
+    public required string RecorderId { get; set; }
+
+    public DateTimeOffset? EndedAt { get; set; }
+
+    public long DurationMs { get; set; }
+
+    /// <summary>jsonb: the recorder's manifest (its streams and their places in time) once ready.</summary>
+    public string Manifest { get; set; } = "{}";
+
+    public string? Error { get; set; }
+}
+
 /// <summary>chat.call_attendance: one stretch of someone in a call's room, as its media node saw it (T-176).</summary>
 public sealed class CallAttendance : Entity
 {

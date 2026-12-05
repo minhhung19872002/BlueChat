@@ -1,0 +1,146 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Calls;
+using BlueChat.Media;
+using BlueChat.Media.Recording;
+using BlueChat.TestSupport;
+using StackExchange.Redis;
+using static BlueChat.IntegrationTests.StackFixture;
+
+namespace BlueChat.IntegrationTests;
+
+/// <summary>
+/// Recording a call (spec §6.7, T-174, docs/00 D43) on the API side, with the recorder played by the test: who may record,
+/// the banner flag, the start command with a Record ticket for the node's recorder socket, stop, the call's end, and the
+/// recorder's "ready" bringing the recording into the call's chat.
+/// </summary>
+[Collection(StackCollection.Name)]
+public sealed class RecordingTests(StackFixture stack)
+{
+    private sealed record Person(HttpClient Client, Guid Id);
+
+    private async Task<Person> PersonAsync(string tenant, string name)
+    {
+        var client = stack.Client(stack.BlueId.Token(TestUser.New(tenant, name)), "en");
+        return new Person(client, (await DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid());
+    }
+
+    private static async Task RefusedAsync(HttpResponseMessage response, HttpStatusCode status, string code)
+    {
+        response.StatusCode.Should().Be(status);
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be(code);
+    }
+
+    [Fact]
+    public async Task Those_allowed_start_and_stop_recording_through_a_recorder_and_the_ready_recording_lands_in_the_chat()
+    {
+        var tenant = "rec-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var recorderId = "rec-" + Guid.NewGuid().ToString("N")[..6];
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-rec", "wss://node-rec.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow,
+            "ws://media-rec:8080"), new Dictionary<Guid, int>());
+        await Recorders.ReportAsync(valkey.GetDatabase(), new RecorderInfo(recorderId, 0, 10, DateTimeOffset.UtcNow));
+        var commands = new ConcurrentQueue<RecorderCommand>();
+        await valkey.GetSubscriber().SubscribeAsync(RedisChannel.Literal(RecorderProtocol.ControlChannelFor(recorderId)),
+            (_, value) => commands.Enqueue(JsonSerializer.Deserialize<RecorderCommand>(value.ToString(), RecorderProtocol.Json)!));
+        async Task<RecorderCommand> NextAsync()
+        {
+            for (var i = 0; i < 200 && commands.IsEmpty; i++) await Task.Delay(25);
+            commands.TryDequeue(out var command).Should().BeTrue("the recorder was told");
+            return command!;
+        }
+
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Review", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true } },
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new
+        {
+            lobbyBypass = "Organization", presenters = "Organizers", presenterIds = Array.Empty<Guid>(), attendeeMic = true, attendeeCamera = true,
+            chat = "On", reactions = true, recordAutomatically = false, locked = false, hideAttendeeNames = false, allowForwarding = true,
+        }));
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+
+        // An attends: no recording; the organiser starts it and everyone's call says "recording".
+        await RefusedAsync(await an.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = true }), HttpStatusCode.Forbidden, "recording_forbidden");
+        var started = await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = true }));
+        started.GetProperty("recording").GetBoolean().Should().BeTrue();
+        (await DataAsync(await an.Client.GetAsync($"/api/v1/calls/{callId}"))).GetProperty("recording").GetBoolean().Should().BeTrue("latecomers see it too");
+
+        var start = await NextAsync();
+        start.Action.Should().Be(RecorderAction.Start);
+        start.CallId.Should().Be(callId);
+        start.Url.Should().Be("ws://media-rec:8080/media/record", "the recorder reaches the node inside the deployment");
+        var claims = JsonDocument.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(Pad(start.Ticket!.Split('.')[1])))).RootElement;
+        claims.GetProperty("perm").GetInt32().Should().Be((int)CallPermissions.Record, "the recorder's ticket carries only the Record right");
+        claims.GetProperty("node").GetString().Should().Be("node-rec");
+
+        // Pressing again changes nothing; stopping tells the recorder.
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = true }));
+        commands.Should().BeEmpty();
+        var stopped = await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = false }));
+        stopped.GetProperty("recording").GetBoolean().Should().BeFalse();
+        var stop = await NextAsync();
+        (stop.Action, stop.RecordingId).Should().Be((RecorderAction.Stop, start.RecordingId));
+
+        // The recorder says the files are in: the recording is ready, with its manifest, and the chat says so.
+        var manifest = """{"version":1,"durationMs":61000,"streams":[{"id":"audio-x","kind":"audio","participant":"x","file":"audio-x.webm","offsetMs":0,"durationMs":61000,"frames":3050}]}""";
+        await valkey.GetSubscriber().PublishAsync(RedisChannel.Literal(RecorderProtocol.EventsChannel), JsonSerializer.Serialize(
+            new RecorderEvent(RecorderProtocol.Version, RecordingOutcome.Ready, start.RecordingId, start.TenantId, 61000, manifest), RecorderProtocol.Json));
+        JsonElement recording = default;
+        for (var i = 0; i < 200; i++)
+        {
+            recording = await DataAsync(await an.Client.GetAsync($"/api/v1/recordings/{start.RecordingId}"));
+            if ((RecordingStatus)recording.GetProperty("status").GetInt32() == RecordingStatus.Ready) break;
+            await Task.Delay(25);
+        }
+
+        ((RecordingStatus)recording.GetProperty("status").GetInt32()).Should().Be(RecordingStatus.Ready);
+        recording.GetProperty("durationMs").GetInt64().Should().Be(61000);
+        recording.GetProperty("manifest").GetProperty("streams")[0].GetProperty("file").GetString().Should().Be("audio-x.webm");
+        var messages = await DataAsync(await an.Client.GetAsync($"/api/v1/chats/{chat}/messages?limit=20"));
+        messages.GetProperty("messages").EnumerateArray()
+            .Select(m => m.TryGetProperty("event", out var e) && e.ValueKind == JsonValueKind.Object ? e.GetProperty("type").GetString() : null)
+            .Should().Contain(RecordingFinisher.Ready);
+
+        // Its files stream to the people of the call, in byte ranges for seeking; only files the manifest lists.
+        var bytes = Enumerable.Range(0, 1000).Select(i => (byte)i).ToArray();
+        await new BlueChat.Infrastructure.Storage.S3ObjectStore(new HttpClient(), stack.Garage.Options, TimeProvider.System).PutAsync(GarageFixture.RecordingsBucket, RecorderProtocol.ObjectKey(start.TenantId, start.RecordingId, "audio-x.webm"), bytes,
+            "video/webm", CancellationToken.None);
+        using (var request = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/recordings/{start.RecordingId}/files/audio-x.webm"))
+        {
+            request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(10, 19);
+            using var part = await an.Client.SendAsync(request);
+            part.StatusCode.Should().Be(HttpStatusCode.PartialContent);
+            part.Content.Headers.ContentRange!.ToString().Should().Be("bytes 10-19/1000");
+            (await part.Content.ReadAsByteArrayAsync()).Should().Equal(bytes[10..20]);
+        }
+
+        (await (await an.Client.GetAsync($"/api/v1/recordings/{start.RecordingId}/files/audio-x.webm")).Content.ReadAsByteArrayAsync()).Should().HaveCount(1000);
+        (await an.Client.GetAsync($"/api/v1/recordings/{start.RecordingId}/files/manifest.json")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // Recording again and ending the call stops it.
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = true }));
+        var second = await NextAsync();
+        await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/end", null));
+        var ended = await NextAsync();
+        (ended.Action, ended.RecordingId).Should().Be((RecorderAction.Stop, second.RecordingId));
+    }
+
+    private static string Pad(string base64Url)
+    {
+        var s = base64Url.Replace('-', '+').Replace('_', '/');
+        return s + new string('=', (4 - s.Length % 4) % 4);
+    }
+}
