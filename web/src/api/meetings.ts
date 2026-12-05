@@ -30,6 +30,8 @@ export interface Meeting {
   cancelled: boolean;
   myResponse: number | null;
   invitees: MeetingInvitee[];
+  /** For one occurrence of a recurring meeting: when the rule puts it (its identity, also once moved). */
+  occurrenceStart?: string | null;
 }
 
 export interface MeetingInput {
@@ -132,5 +134,11 @@ export const meetingsApi = {
   options: (id: string) => request<MeetingOptions>("GET", `/api/v1/meetings/${id}/options`),
   setOptions: (id: string, options: MeetingOptions) => request<MeetingOptions>("PUT", `/api/v1/meetings/${id}/options`, options),
   cancel: (id: string) => request<Meeting>("POST", `/api/v1/meetings/${id}/cancel`),
+  /** One occurrence of a recurring meeting only (T-141). */
+  cancelOccurrence: (id: string, occurrence: string) =>
+    request<Meeting>("POST", `/api/v1/meetings/${id}/occurrences/cancel?occurrence=${encodeURIComponent(occurrence)}`),
+  moveOccurrence: (id: string, occurrence: string, startAt: Date, endAt: Date) =>
+    request<Meeting>("PUT", `/api/v1/meetings/${id}/occurrences?occurrence=${encodeURIComponent(occurrence)}`,
+      { startAt: startAt.toISOString(), endAt: endAt.toISOString() }),
   respond: (id: string, response: number) => request<Meeting>("POST", `/api/v1/meetings/${id}/response`, { response }),
 };

@@ -268,6 +268,46 @@ public sealed class MeetingsTests(StackFixture stack)
         (await stranger.Client.PostAsJsonAsync($"/api/v1/meetings/by-code/{code}/join", new { passcode })).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
+    [Fact]
+    public async Task One_occurrence_of_a_recurring_meeting_moves_or_is_cancelled_alone_and_invitees_get_that_occurrence_by_mail()
+    {
+        var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var guest = $"occ-{Guid.NewGuid():N}@example.com";
+        var first = new DateTimeOffset(2027, 1, 4, 2, 0, 0, TimeSpan.Zero); // Mondays 09:00 in Hanoi
+        var created = await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings",
+            Body("Weekly", first, [new { email = guest, required = true }], "FREQ=WEEKLY;BYDAY=MO;COUNT=4")));
+        var id = created.GetProperty("meeting").GetProperty("id").GetGuid();
+        string At(DateTimeOffset t) => Uri.EscapeDataString(t.ToString("O"));
+        async Task<List<JsonElement>> ListAsync(DateTimeOffset from, DateTimeOffset to) =>
+            (await StackFixture.DataAsync(await org.Client.GetAsync($"/api/v1/meetings?from={At(from)}&to={At(to)}"))).EnumerateArray().ToList();
+
+        // The second Monday is cancelled, the third moves to Tuesday 10:00.
+        await StackFixture.DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{id}/occurrences/cancel?occurrence={At(first.AddDays(7))}", null));
+        var moved = await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/occurrences?occurrence={At(first.AddDays(14))}",
+            new { startAt = first.AddDays(15).AddHours(1), endAt = first.AddDays(15).AddHours(1).AddMinutes(30) }));
+        moved.GetProperty("startAt").GetDateTimeOffset().Should().Be(first.AddDays(15).AddHours(1));
+
+        var all = await ListAsync(first.AddDays(-1), first.AddDays(30));
+        all.Select(m => (m.GetProperty("startAt").GetDateTimeOffset(), m.GetProperty("cancelled").GetBoolean())).Should().Equal(
+            (first, false), (first.AddDays(7), true), (first.AddDays(15).AddHours(1), false), (first.AddDays(21), false));
+        all[2].GetProperty("occurrenceStart").GetDateTimeOffset().Should().Be(first.AddDays(14), "the moved one keeps its identity");
+
+        // Moved into a range its original time is outside of: still listed there.
+        (await ListAsync(first.AddDays(15), first.AddDays(16))).Should().ContainSingle();
+
+        // Not an occurrence, a meeting that does not recur, or someone else: refused.
+        (await org.Client.PostAsync($"/api/v1/meetings/{id}/occurrences/cancel?occurrence={At(first.AddDays(1))}", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var single = (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", Body("Once", first, [])))).GetProperty("meeting").GetProperty("id").GetGuid();
+        (await org.Client.PostAsync($"/api/v1/meetings/{single}/occurrences/cancel?occurrence={At(first)}", null)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // The guest gets the series, then a CANCEL and a REQUEST for those occurrences only (RECURRENCE-ID).
+        var calendars = (await CalendarsTo(guest, 3)).Select(Calendar).ToList();
+        calendars.Should().Contain(c => c.Contains("METHOD:CANCEL") && c.Contains("RECURRENCE-ID;TZID=Asia/Ho_Chi_Minh:20270111T090000"));
+        calendars.Should().Contain(c => c.Contains("METHOD:REQUEST") && c.Contains("RECURRENCE-ID;TZID=Asia/Ho_Chi_Minh:20270118T090000")
+            && c.Contains("DTSTART;TZID=Asia/Ho_Chi_Minh:20270119T100000"));
+    }
+
     [Theory]
     [InlineData("end", "endAt")]
     [InlineData("zone", "timeZone")]

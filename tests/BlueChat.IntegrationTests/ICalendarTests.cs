@@ -59,4 +59,19 @@ public sealed class ICalendarTests
         lines.Should().ContainInOrder("BEGIN:DAYLIGHT", "DTSTART:19700329T010000", "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU");
         lines.Should().NotContain(l => l.Contains("RSVP=TRUE"));
     }
+
+    [Fact]
+    public void One_occurrence_is_named_by_recurrence_id_and_the_series_leaves_out_occurrences_cancelled_on_their_own()
+    {
+        var start = new DateTimeOffset(2026, 3, 2, 14, 0, 0, TimeSpan.Zero);
+        var moved = Event("America/New_York", start.AddDays(7).AddHours(2), "FREQ=WEEKLY;BYDAY=MO;COUNT=6", sequence: 2)
+            with { RecurrenceId = start.AddDays(7) };
+        var one = Lines(ICalendar.Request(moved, Now));
+        one.Should().Contain("RECURRENCE-ID;TZID=America/New_York:20260309T100000", "9 March is after the DST change: 14:00Z is 10:00 local");
+        one.Should().Contain("DTSTART;TZID=America/New_York:20260309T120000");
+        one.Should().NotContain(l => l.StartsWith("RRULE:", StringComparison.Ordinal) && !l.Contains("YEARLY"), "an occurrence carries no rule of its own");
+
+        var series = Event("America/New_York", start, "FREQ=WEEKLY;BYDAY=MO;COUNT=6", sequence: 3) with { ExDates = [start.AddDays(14), start.AddDays(21)] };
+        Lines(ICalendar.Request(series, Now)).Should().Contain("EXDATE;TZID=America/New_York:20260316T100000,20260323T100000");
+    }
 }

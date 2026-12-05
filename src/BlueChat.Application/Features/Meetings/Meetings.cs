@@ -31,7 +31,8 @@ public sealed record MeetingDto(
     int Sequence,
     bool Cancelled,
     MeetingResponse? MyResponse,
-    IReadOnlyList<MeetingInviteeDto> Invitees);
+    IReadOnlyList<MeetingInviteeDto> Invitees,
+    DateTimeOffset? OccurrenceStart = null);
 
 /// <summary>A new meeting and its passcode: shown to the organiser and put in the first invitations (only its hash is kept).</summary>
 public sealed record CreatedMeetingDto(MeetingDto Meeting, string Passcode);
@@ -375,6 +376,8 @@ public sealed class GetMyMeetingsHandler(BlueChatDbContext db, ICurrentUser curr
                 && (m.OrganizerId == me || db.MeetingInvitees.Any(i => i.MeetingId == m.Id && i.UserId == me)))
             .OrderBy(m => m.StartAt).ThenBy(m => m.Id).Take(500).ToListAsync(ct);
         var dtos = await access.DtosAsync(meetings, ct);
+        var recurringIds = meetings.Where(m => m.Recurrence is not null).Select(m => m.Id).ToList();
+        var exceptions = await db.MeetingOccurrences.AsNoTracking().Where(o => recurringIds.Contains(o.MeetingId)).ToListAsync(ct);
         var occurrences = new List<MeetingDto>();
         foreach (var (meeting, dto) in meetings.Zip(dtos))
         {
@@ -384,14 +387,27 @@ public sealed class GetMyMeetingsHandler(BlueChatDbContext db, ICurrentUser curr
                 continue;
             }
 
-            // Each occurrence in the range, as the meeting with that occurrence's times (T-141).
+            // Each occurrence in the range, as the meeting with that occurrence's times (T-141); one moved or cancelled on its
+            // own shows as it is now, also when it was moved into the range from outside it.
             var length = meeting.EndAt - meeting.StartAt;
+            var changed = exceptions.Where(o => o.MeetingId == meeting.Id).ToDictionary(o => o.OriginalStart);
             foreach (var start in Recurrence.Occurrences(meeting.StartAt, meeting.TimeZone, meeting.Recurrence, from - length, to))
             {
+                if (changed.ContainsKey(start))
+                {
+                    continue;
+                }
+
                 if (start + length > from)
                 {
-                    occurrences.Add(dto with { StartAt = start, EndAt = start + length });
+                    occurrences.Add(dto with { StartAt = start, EndAt = start + length, OccurrenceStart = start });
                 }
+            }
+
+            foreach (var exception in changed.Values.Where(o => o.StartAt < to && o.EndAt > from))
+            {
+                occurrences.Add(dto with { StartAt = exception.StartAt, EndAt = exception.EndAt, OccurrenceStart = exception.OriginalStart,
+                    Cancelled = dto.Cancelled || exception.Cancelled });
             }
         }
 

@@ -1019,7 +1019,11 @@
     "join": "Tham gia",
     "joinFailed": "Không tham gia được cuộc họp.",
     "unknownCode": "Không có cuộc họp nào mang mã này.",
-    "organizedBy": "Người tổ chức: {name}"
+    "organizedBy": "Người tổ chức: {name}",
+    "moveOne": "Đổi giờ lần này",
+    "cancelOne": "Huỷ lần này",
+    "moveSave": "Đổi giờ",
+    "confirmCancelOne": "Huỷ lần này của \"{title}\"? Các lần khác vẫn giữ."
   },
   "meetingOptions": {
     "title": "Tuỳ chọn cuộc họp",

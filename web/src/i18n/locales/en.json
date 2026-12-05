@@ -1019,7 +1019,11 @@
     "join": "Join",
     "joinFailed": "Could not join the meeting.",
     "unknownCode": "No meeting has this code.",
-    "organizedBy": "Organised by {name}"
+    "organizedBy": "Organised by {name}",
+    "moveOne": "Move this occurrence",
+    "cancelOne": "Cancel this occurrence",
+    "moveSave": "Move",
+    "confirmCancelOne": "Cancel this occurrence of \"{title}\"? The others stay."
   },
   "meetingOptions": {
     "title": "Meeting options",

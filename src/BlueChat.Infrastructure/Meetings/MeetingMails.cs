@@ -29,7 +29,7 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
     /// <paramref name="passcode"/> only with a new meeting's first request.
     /// </summary>
     public static async Task EnqueueAsync(BlueChatDbContext db, Meeting meeting, string method, IReadOnlyList<MeetingInvitee> to,
-        string? passcode, DateTimeOffset now, CancellationToken ct)
+        string? passcode, DateTimeOffset now, CancellationToken ct, DateTimeOffset? occurrence = null)
     {
         var userIds = to.Where(i => i.UserId is not null).Select(i => i.UserId!.Value).ToList();
         var users = await db.Users.Where(u => userIds.Contains(u.Id) && u.Email != null).ToDictionaryAsync(u => u.Id, u => (u.Email!, u.DisplayName), ct);
@@ -44,7 +44,7 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
             db.MeetingMails.Add(new MeetingMail
             {
                 MeetingId = meeting.Id, Email = email, Name = name, Method = method, Sequence = meeting.IcsSequence, Passcode = passcode,
-                NextAttemptAt = now,
+                NextAttemptAt = now, OccurrenceStart = occurrence,
             });
         }
     }
@@ -113,12 +113,17 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
             description.AppendLine(L("meetingMail.passcode", passcode));
         }
 
-        var e = new ICalendarEvent(meeting.IcsUid, mail.Sequence, meeting.StartAt, meeting.EndAt, meeting.TimeZone, meeting.Recurrence,
-            meeting.Title, description.ToString().TrimEnd(), joinUrl, organizer?.Email ?? settings.Smtp!.From, organizer?.DisplayName, attendees);
+        // One occurrence (T-141): its own times and RECURRENCE-ID; the series: the rule with the occurrences cancelled on their own left out.
+        var exceptions = await db.MeetingOccurrences.IgnoreQueryFilters().Where(o => o.MeetingId == meeting.Id && o.DeletedAt == null).ToListAsync(ct);
+        var occurrence = mail.OccurrenceStart is { } original ? exceptions.FirstOrDefault(o => o.OriginalStart == original) : null;
+        var (start, end) = occurrence is null ? (meeting.StartAt, meeting.EndAt) : (occurrence.StartAt, occurrence.EndAt);
+        var e = new ICalendarEvent(meeting.IcsUid, mail.Sequence, start, end, meeting.TimeZone, meeting.Recurrence,
+            meeting.Title, description.ToString().TrimEnd(), joinUrl, organizer?.Email ?? settings.Smtp!.From, organizer?.DisplayName, attendees,
+            mail.OccurrenceStart, exceptions.Where(o => o.Cancelled).Select(o => o.OriginalStart).Order().ToList());
         var cancel = mail.Method == "CANCEL";
         var calendar = cancel ? ICalendar.Cancel(e, now) : ICalendar.Request(e, now);
         var zone = TimeZoneInfo.FindSystemTimeZoneById(meeting.TimeZone);
-        var when = TimeZoneInfo.ConvertTime(meeting.StartAt, zone).ToString("f", culture) + " (" + meeting.TimeZone + ")";
+        var when = TimeZoneInfo.ConvertTime(start, zone).ToString("f", culture) + " (" + meeting.TimeZone + ")";
         var subject = L(cancel ? "meetingMail.cancelSubject" : mail.Sequence == 0 ? "meetingMail.subject" : "meetingMail.updateSubject", meeting.Title);
         var text = new StringBuilder().AppendLine(subject).AppendLine(when).AppendLine();
         if (!cancel)

@@ -66,6 +66,8 @@
   "error.meeting_invitees_invalid": "The invitee list is not valid.",
   "error.meeting_organizer_only": "Only the organiser can change this meeting.",
   "error.meeting_cancelled": "This meeting has been cancelled.",
+  "error.occurrence_not_found": "That is not an occurrence of this meeting.",
+  "error.meeting_not_recurring": "Only a recurring meeting has occurrences.",
   "error.meeting_coorganizer_not_invited": "Co-organisers must be people of the organisation invited to the meeting.",
   "error.question_not_found": "That question does not exist.",
   "error.question_not_published": "That question is not open for votes.",

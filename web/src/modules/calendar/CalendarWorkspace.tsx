@@ -32,6 +32,8 @@ export function CalendarWorkspace() {
   const [creating, setCreating] = useState(false);
   const [optionsOf, setOptionsOf] = useState<Meeting | null>(null);
   const [attendanceOf, setAttendanceOf] = useState<Meeting | null>(null);
+  /** The occurrence being moved (T-141), with the new date and time typed so far. */
+  const [moving, setMoving] = useState<{ meeting: Meeting; date: string; time: string } | null>(null);
   const firstDay = configuredWeekStart ?? localeWeekStart(i18n.language);
   const week = startOfWeek(selection, firstDay);
   const format = (date: Date, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(i18n.language, { ...options, timeZone: "UTC" }).format(date);
@@ -51,6 +53,25 @@ export function CalendarWorkspace() {
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["meetings"] });
   const answer = (m: Meeting, response: number) => void meetingsApi.respond(m.id, response).then(refresh).catch(() => undefined);
   const cancel = (m: Meeting) => { if (window.confirm(t("meeting.confirmCancel", { title: m.title }))) void meetingsApi.cancel(m.id).then(refresh).catch(() => undefined); };
+  const cancelOne = (m: Meeting) => {
+    if (m.occurrenceStart && window.confirm(t("meeting.confirmCancelOne", { title: m.title }))) void meetingsApi.cancelOccurrence(m.id, m.occurrenceStart).then(refresh).catch(() => undefined);
+  };
+  const startMoving = (m: Meeting) => {
+    const local = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+      .formatToParts(new Date(m.startAt));
+    const part = (type: string) => local.find((p) => p.type === type)?.value ?? "";
+    setMoving({ meeting: m, date: `${part("year")}-${part("month")}-${part("day")}`, time: `${part("hour")}:${part("minute")}` });
+  };
+  const moveOne = () => {
+    if (!moving?.meeting.occurrenceStart) return;
+    const [y, mo, d] = moving.date.split("-").map(Number);
+    const [h, mi] = moving.time.split(":").map(Number);
+    // The new wall-clock time in the person's zone, the same length as before.
+    const start = zonedInstant(new Date(Date.UTC(y!, mo! - 1, d!)), h! * 60 + mi!, timeZone);
+    const length = new Date(moving.meeting.endAt).getTime() - new Date(moving.meeting.startAt).getTime();
+    void meetingsApi.moveOccurrence(moving.meeting.id, moving.meeting.occurrenceStart, start, new Date(start.getTime() + length))
+      .then(() => { setMoving(null); refresh(); }).catch(() => undefined);
+  };
   const dayMeetings = onDay(selection);
 
   return (
@@ -121,9 +142,20 @@ export function CalendarWorkspace() {
                   <button type="button" className="bc-primary" disabled={calls.inCall} onClick={() => calls.prepare(m.conversationId, m.title)}>{t("meeting.join")}</button>
                   <button type="button" onClick={() => navigate(`/chat?c=${m.conversationId}`)}>{t("meeting.openChat")}</button>
                   <button type="button" onClick={() => setOptionsOf(m)}>{t("meetingOptions.title")}</button>
+                  {m.organizerId === me && m.recurrence && m.occurrenceStart && <>
+                    <button type="button" onClick={() => startMoving(m)}>{t("meeting.moveOne")}</button>
+                    <button type="button" onClick={() => cancelOne(m)}>{t("meeting.cancelOne")}</button>
+                  </>}
                   {m.organizerId === me && <button type="button" onClick={() => setAttendanceOf(m)}>{t("attendance.open")}</button>}
                   {m.organizerId === me && <button type="button" onClick={() => cancel(m)}>{t("meeting.cancel")}</button>}
                 </div>}
+                {moving?.meeting.id === m.id && moving.meeting.startAt === m.startAt && <form className="bc-calendar-move" aria-label={t("meeting.moveOne")}
+                  onSubmit={(event) => { event.preventDefault(); moveOne(); }}>
+                  <label>{t("meeting.date")}<input type="date" value={moving.date} onChange={(e) => setMoving({ ...moving, date: e.target.value })} /></label>
+                  <label>{t("meeting.time")}<input type="time" value={moving.time} onChange={(e) => setMoving({ ...moving, time: e.target.value })} /></label>
+                  <button type="submit" className="bc-primary" disabled={!moving.date || !moving.time}>{t("meeting.moveSave")}</button>
+                  <button type="button" onClick={() => setMoving(null)}>{t("meeting.cancelEdit")}</button>
+                </form>}
               </li>
             ))}
           </ul>

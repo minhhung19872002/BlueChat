@@ -47,6 +47,18 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
         ApiResponse.Ok(await mediator.Send(new UpdateMeeting(meetingId, body.Title ?? "", body.DescriptionHtml, body.StartAt, body.EndAt,
             body.TimeZone ?? "", body.Recurrence, body.Invitees ?? []), ct));
 
+    public sealed record OccurrenceBody(DateTimeOffset StartAt, DateTimeOffset EndAt);
+
+    /// <summary>Move one occurrence of a recurring meeting (T-141); <c>occurrence</c> is when the rule puts it (ISO 8601).</summary>
+    [HttpPut("{meetingId:guid}/occurrences")]
+    public async Task<ApiResponse<MeetingDto>> ChangeOccurrence(Guid meetingId, [FromQuery] DateTimeOffset occurrence, OccurrenceBody body,
+        CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new ChangeOccurrence(meetingId, occurrence, body.StartAt, body.EndAt), ct));
+
+    /// <summary>Cancel one occurrence of a recurring meeting (T-141).</summary>
+    [HttpPost("{meetingId:guid}/occurrences/cancel")]
+    public async Task<ApiResponse<MeetingDto>> CancelOccurrence(Guid meetingId, [FromQuery] DateTimeOffset occurrence, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new CancelOccurrence(meetingId, occurrence), ct));
+
     /// <summary>The meeting's Q&amp;A (T-172): published questions, plus my own waiting ones (all of them for the organiser).</summary>
     [HttpGet("{meetingId:guid}/questions")]
     public async Task<ApiResponse<IReadOnlyList<MeetingQuestionDto>>> Questions(Guid meetingId, CancellationToken ct) =>

@@ -915,6 +915,24 @@ public sealed class MeetingMail : Entity
     public DateTimeOffset? SentAt { get; set; }
 
     public string? LastError { get; set; }
+
+    /// <summary>For one occurrence of a recurring meeting (T-141): its original start (iTIP RECURRENCE-ID); null for the series.</summary>
+    public DateTimeOffset? OccurrenceStart { get; set; }
+}
+
+/// <summary>meeting.occurrences: one occurrence of a recurring meeting moved or cancelled on its own (T-141).</summary>
+public sealed class MeetingOccurrence : Entity
+{
+    public Guid MeetingId { get; set; }
+
+    /// <summary>When the rule puts it (UTC): the occurrence's identity (iTIP RECURRENCE-ID).</summary>
+    public DateTimeOffset OriginalStart { get; set; }
+
+    public DateTimeOffset StartAt { get; set; }
+
+    public DateTimeOffset EndAt { get; set; }
+
+    public bool Cancelled { get; set; }
 }
 
 /// <summary>chat.call_participants: one row per person invited to a call (the caller included, as joined).</summary>

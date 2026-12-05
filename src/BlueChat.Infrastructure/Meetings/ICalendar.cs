@@ -19,7 +19,9 @@ public sealed record ICalendarEvent(
     string? Url,
     string OrganizerEmail,
     string? OrganizerName,
-    IReadOnlyList<ICalendarAttendee> Attendees);
+    IReadOnlyList<ICalendarAttendee> Attendees,
+    DateTimeOffset? RecurrenceId = null,
+    IReadOnlyList<DateTimeOffset>? ExDates = null);
 
 /// <summary>
 /// iCalendar invitations (RFC 5545) carried as iTIP messages (RFC 5546) by e-mail (iMIP, RFC 6047): METHOD:REQUEST for a
@@ -50,11 +52,22 @@ public static class ICalendar
         lines.Add($"UID:{Text(e.Uid)}");
         lines.Add($"SEQUENCE:{e.Sequence}");
         lines.Add($"DTSTAMP:{Utc(now)}");
+        // One occurrence of a recurring meeting (RFC 5545 §3.8.4.4): which one, by its original start.
+        if (e.RecurrenceId is { } original)
+        {
+            lines.Add($"RECURRENCE-ID;TZID={tzid}:{Local(original, zone)}");
+        }
+
         lines.Add($"DTSTART;TZID={tzid}:{Local(e.Start, zone)}");
         lines.Add($"DTEND;TZID={tzid}:{Local(e.End, zone)}");
-        if (e.Recurrence is { Length: > 0 } rule)
+        if (e.Recurrence is { Length: > 0 } rule && e.RecurrenceId is null)
         {
             lines.Add($"RRULE:{rule}");
+            // Occurrences cancelled on their own stay out of the series (§3.8.5.1).
+            if (e.ExDates is { Count: > 0 } exDates)
+            {
+                lines.Add($"EXDATE;TZID={tzid}:{string.Join(',', exDates.Select(d => Local(d, zone)))}");
+            }
         }
 
         lines.Add($"SUMMARY:{Text(e.Summary)}");

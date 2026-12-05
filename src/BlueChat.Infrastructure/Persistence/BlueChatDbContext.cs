@@ -103,6 +103,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<MeetingQuestion> MeetingQuestions => Set<MeetingQuestion>();
 
+    public DbSet<MeetingOccurrence> MeetingOccurrences => Set<MeetingOccurrence>();
+
     public DbSet<MeetingQuestionVote> MeetingQuestionVotes => Set<MeetingQuestionVote>();
 
     public DbSet<Meeting> Meetings => Set<Meeting>();
@@ -314,6 +316,14 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Role).HasConversion<string>().HasMaxLength(20);
             e.HasIndex(x => new { x.TenantId, x.CallId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.UserId, x.CreatedAt });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<MeetingOccurrence>(e =>
+        {
+            e.ToTable("occurrences", "meeting");
+            // One exception per occurrence: a constraint (lesson 1).
+            e.HasIndex(x => new { x.TenantId, x.MeetingId, x.OriginalStart }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

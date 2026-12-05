@@ -26,6 +26,7 @@ public static class ApplicationServices
         services.AddScoped<BlueChat.Application.Features.Meetings.MeetingAccess>();
         services.AddScoped<BlueChat.Application.Features.Meetings.MeetingCodes>();
         services.AddScoped<BlueChat.Application.Features.Meetings.MeetingQuestions>();
+        services.AddScoped<BlueChat.Application.Features.Meetings.MeetingOccurrences>();
         services.AddScoped<Features.Presence.PresenceService>();
         services.AddScoped<BlueChat.Application.Features.Teams.ChannelPostAccess>();
         services.AddScoped<BlueChat.Application.Features.Teams.PrivateChannelAccess>();
