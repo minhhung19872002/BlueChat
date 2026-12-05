@@ -130,7 +130,13 @@ public sealed class MeetingRoomTests(StackFixture stack)
         await NodeUpAsync(node);
         await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
         var commands = new System.Collections.Concurrent.ConcurrentQueue<NodeCommand>();
-        await valkey.GetSubscriber().SubscribeAsync(RedisChannel.Literal(NodeCommand.ChannelFor(node)), (_, value) => commands.Enqueue(NodeCommand.Parse(value.ToString())!));
+        // The API picks whichever live node has the most room (other tests register theirs in the same Valkey): listen on every
+        // node's control channel and keep this call's commands.
+        var callId = Guid.Empty;
+        await valkey.GetSubscriber().SubscribeAsync(RedisChannel.Pattern(NodeCommand.ChannelFor("*")), (_, value) =>
+        {
+            if (NodeCommand.Parse(value.ToString()) is { } command && command.CallId == callId) commands.Enqueue(command);
+        });
         async Task<List<NodeCommand>> NextAsync(int count)
         {
             var until = DateTime.UtcNow.AddSeconds(10);
@@ -148,7 +154,7 @@ public sealed class MeetingRoomTests(StackFixture stack)
         }));
         var meeting = created.GetProperty("meeting");
         var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
-        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
         foreach (var person in new[] { org, an, dan })
         {
             await DataAsync(await person.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
@@ -196,6 +202,42 @@ public sealed class MeetingRoomTests(StackFixture stack)
         var ended = await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/end", null));
         ((CallState)ended.GetProperty("state").GetInt32()).Should().Be(CallState.Ended);
         (await NextAsync(1)).Should().Equal(new NodeCommand(callId, NodeAction.End));
+    }
+
+    [Fact]
+    public async Task The_chat_option_opens_the_meetings_chat_always_only_while_the_meeting_is_on_or_never()
+    {
+        var tenant = "room-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        await NodeUpAsync("node-chat");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Chatty", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true } },
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        Task<HttpResponseMessage> SayAsync(Person who) =>
+            who.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "hello" });
+        async Task SetChatAsync(string value) => await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new
+        {
+            lobbyBypass = "Organization", presenters = "Everyone", presenterIds = Array.Empty<Guid>(), attendeeMic = true, attendeeCamera = true,
+            chat = value, reactions = true, recordAutomatically = false, locked = false, hideAttendeeNames = false, allowForwarding = true,
+        }));
+
+        (await SayAsync(an)).StatusCode.Should().Be(HttpStatusCode.OK, "chat is on by default, before the meeting too");
+
+        await SetChatAsync("InMeetingOnly");
+        await RefusedAsync(await SayAsync(an), HttpStatusCode.Forbidden, "meeting_chat_closed");
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        (await SayAsync(an)).StatusCode.Should().Be(HttpStatusCode.OK, "the meeting is on");
+        await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/end", null));
+        await RefusedAsync(await SayAsync(an), HttpStatusCode.Forbidden, "meeting_chat_closed");
+
+        await SetChatAsync("Off");
+        await RefusedAsync(await SayAsync(org), HttpStatusCode.Forbidden, "meeting_chat_off");
+        (await an.Client.GetAsync($"/api/v1/chats/{chat}/messages?limit=10")).StatusCode.Should().Be(HttpStatusCode.OK, "the history stays readable");
     }
 
     [Fact]

@@ -148,6 +148,7 @@ public sealed class MessageStore(
             return EnsureSameConversation(replay, request.ConversationId);
         }
 
+        await Meetings.MeetingChatGate.RequireOpenAsync(db, request.ConversationId, ct);
         if (request.ReplyToMessageId is { } replyTo && !await db.Messages.AnyAsync(message => message.Id == replyTo
                 && message.ConversationId == request.ConversationId && message.Sequence >= member.HistoryFromSequence
                 && message.Kind == MessageKind.Text && message.DeletedAt == null, ct))

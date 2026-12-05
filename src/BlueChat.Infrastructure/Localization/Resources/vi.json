@@ -66,6 +66,8 @@
   "error.meeting_invitees_invalid": "Danh sách người dự không hợp lệ.",
   "error.meeting_organizer_only": "Chỉ người tổ chức mới thay đổi được cuộc họp này.",
   "error.meeting_cancelled": "Cuộc họp này đã bị huỷ.",
+  "error.meeting_chat_off": "Chat đã bị tắt cho cuộc họp này.",
+  "error.meeting_chat_closed": "Chat của cuộc họp này chỉ mở trong lúc đang họp.",
   "error.meeting_range_invalid": "Chọn khoảng thời gian tối đa 62 ngày.",
   "error.meeting_response_invalid": "Hãy trả lời chấp nhận, có thể hoặc từ chối.",
   "error.meeting_not_invited": "Bạn không được mời vào cuộc họp này.",
