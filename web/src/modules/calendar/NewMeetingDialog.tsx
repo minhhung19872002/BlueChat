@@ -8,14 +8,24 @@ interface Invitee { key: string; label: string; userId?: string; email?: string;
 
 const DURATIONS = [15, 30, 45, 60, 90, 120];
 
-/** Repeat choices (T-141) as RRULEs (RFC 5545), ten meetings unless the person changes it later. */
+/** Repeat choices (T-141) as RRULEs (RFC 5545), without their end. */
 export const REPEATS: Record<string, (day: Date) => string | null> = {
   none: () => null,
-  weekdays: () => "FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR;COUNT=10",
-  weekly: (day) => `FREQ=WEEKLY;BYDAY=${["SU", "MO", "TU", "WE", "TH", "FR", "SA"][day.getUTCDay()]};COUNT=10`,
-  biweekly: (day) => `FREQ=WEEKLY;INTERVAL=2;BYDAY=${["SU", "MO", "TU", "WE", "TH", "FR", "SA"][day.getUTCDay()]};COUNT=10`,
-  monthly: () => "FREQ=MONTHLY;COUNT=10",
+  weekdays: () => "FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR",
+  weekly: (day) => `FREQ=WEEKLY;BYDAY=${["SU", "MO", "TU", "WE", "TH", "FR", "SA"][day.getUTCDay()]}`,
+  biweekly: (day) => `FREQ=WEEKLY;INTERVAL=2;BYDAY=${["SU", "MO", "TU", "WE", "TH", "FR", "SA"][day.getUTCDay()]}`,
+  monthly: () => "FREQ=MONTHLY",
 };
+
+/** How a series ends: after some meetings (COUNT, at most 999 as the server takes) or on a day (UNTIL, the end of that day in the zone, in UTC). */
+export type RepeatEnd = { kind: "count"; count: number } | { kind: "until"; day: string };
+
+export function withEnd(rule: string | null, end: RepeatEnd, timeZone: string): string | null {
+  if (rule === null) return null;
+  if (end.kind === "count") return `${rule};COUNT=${Math.min(999, Math.max(1, Math.round(end.count)))}`;
+  const last = zonedInstant(new Date(`${end.day}T00:00:00Z`), 24 * 60 - 1, timeZone);
+  return `${rule};UNTIL=${last.toISOString().replace(/[-:]/g, "").slice(0, 15)}Z`;
+}
 
 /**
  * A new meeting (T-140): title, day and time in the person's time zone, length, people from the organisation or by
@@ -30,6 +40,7 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
   const [time, setTime] = useState("09:00");
   const [minutes, setMinutes] = useState(30);
   const [repeat, setRepeat] = useState("none");
+  const [end, setEnd] = useState<RepeatEnd>({ kind: "count", count: 10 });
   const [details, setDetails] = useState("");
   const [invitees, setInvitees] = useState<Invitee[]>([]);
   const [query, setQuery] = useState("");
@@ -60,7 +71,7 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
       const result = await meetingsApi.create({
         title: title.trim(), descriptionHtml: details.trim() ? `<p>${escapeHtml(details.trim())}</p>` : null,
         startAt: start.toISOString(), endAt: new Date(start.getTime() + minutes * 60_000).toISOString(), timeZone,
-        recurrence: REPEATS[repeat]!(new Date(`${date}T00:00:00Z`)),
+        recurrence: withEnd(REPEATS[repeat]!(new Date(`${date}T00:00:00Z`)), end, timeZone),
         invitees: invitees.map((i) => (i.userId ? { userId: i.userId, required: i.required } : { email: i.email, required: i.required })),
       });
       setCreated(result);
@@ -103,6 +114,18 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
           {Object.keys(REPEATS).map((key) => <option key={key} value={key}>{t(`meeting.repeat_${key}`)}</option>)}
         </select>
       </label>
+      {repeat !== "none" && <fieldset className="bc-meeting-repeat-end">
+        <legend>{t("meeting.repeatEnds")}</legend>
+        <label><input type="radio" name="bc-repeat-end" checked={end.kind === "count"} onChange={() => setEnd({ kind: "count", count: 10 })} />
+          {t("meeting.repeatAfter")}
+          <input type="number" min={1} max={999} aria-label={t("meeting.repeatCount")} disabled={end.kind !== "count"}
+            value={end.kind === "count" ? end.count : 10} onChange={(e) => setEnd({ kind: "count", count: Number(e.target.value) || 1 })} />
+          {t("meeting.repeatTimes")}</label>
+        <label><input type="radio" name="bc-repeat-end" checked={end.kind === "until"} onChange={() => setEnd({ kind: "until", day: date })} />
+          {t("meeting.repeatOn")}
+          <input type="date" aria-label={t("meeting.repeatUntil")} disabled={end.kind !== "until"} min={date}
+            value={end.kind === "until" ? end.day : date} onChange={(e) => setEnd({ kind: "until", day: e.target.value })} /></label>
+      </fieldset>}
       <p className="bc-meeting-hint">{t("calendar.timeZone", { zone: timeZone })}</p>
       <label>{t("meeting.people")}
         <input value={query} placeholder={t("meeting.peopleHint")} onChange={(e) => setQuery(e.target.value)} />

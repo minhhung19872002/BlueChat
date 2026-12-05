@@ -1023,7 +1023,13 @@
     "moveOne": "Đổi giờ lần này",
     "cancelOne": "Huỷ lần này",
     "moveSave": "Đổi giờ",
-    "confirmCancelOne": "Huỷ lần này của \"{title}\"? Các lần khác vẫn giữ."
+    "confirmCancelOne": "Huỷ lần này của \"{title}\"? Các lần khác vẫn giữ.",
+    "repeatEnds": "Kết thúc",
+    "repeatAfter": "Sau",
+    "repeatCount": "Số lần họp",
+    "repeatTimes": "lần",
+    "repeatOn": "Vào ngày",
+    "repeatUntil": "Ngày cuối"
   },
   "meetingOptions": {
     "title": "Tuỳ chọn cuộc họp",

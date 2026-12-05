@@ -1023,7 +1023,13 @@
     "moveOne": "Move this occurrence",
     "cancelOne": "Cancel this occurrence",
     "moveSave": "Move",
-    "confirmCancelOne": "Cancel this occurrence of \"{title}\"? The others stay."
+    "confirmCancelOne": "Cancel this occurrence of \"{title}\"? The others stay.",
+    "repeatEnds": "Ends",
+    "repeatAfter": "After",
+    "repeatCount": "Number of meetings",
+    "repeatTimes": "meetings",
+    "repeatOn": "On",
+    "repeatUntil": "Last day"
   },
   "meetingOptions": {
     "title": "Meeting options",
