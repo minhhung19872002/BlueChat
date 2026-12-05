@@ -883,7 +883,21 @@
     "cameraLocked": "Camera của bạn bị tắt trong cuộc họp này",
     "roleOrganizer": "Bạn là người tổ chức",
     "rolePresenter": "Bạn là người trình bày",
-    "roleAttendee": "Bạn là người dự"
+    "roleAttendee": "Bạn là người dự",
+    "removed": "Bạn đã bị đưa ra khỏi cuộc họp.",
+    "people": "Người tham gia",
+    "muteEveryone": "Tắt micro tất cả",
+    "muteOne": "Tắt micro của {name}",
+    "removeOne": "Đưa {name} ra khỏi cuộc họp",
+    "remove": "Đưa ra",
+    "makePresenter": "Cho trình bày",
+    "makeAttendee": "Chuyển thành người dự",
+    "organizer": "Người tổ chức",
+    "presenter": "Người trình bày",
+    "attendee": "Người dự",
+    "endForEveryone": "Kết thúc cuộc họp cho mọi người",
+    "endConfirm": "Kết thúc cuộc họp cho mọi người?",
+    "mutedByOthers": "Một người trong cuộc họp đã tắt micro của bạn. Bật micro để nói."
   },
   "calls": {
     "history": "Lịch sử cuộc gọi",

@@ -146,6 +146,10 @@ public sealed class MediaNodes(IConnectionMultiplexer valkey)
         return value.IsNullOrEmpty ? 0 : int.Parse(value.ToString(), CultureInfo.InvariantCulture);
     }
 
+    /// <summary>Tells the node hosting a call what to do (docs/00 D38); a node that is down has nobody left to act on.</summary>
+    public Task SendAsync(string nodeId, NodeCommand command) =>
+        valkey.GetSubscriber().PublishAsync(RedisChannel.Literal(NodeCommand.ChannelFor(nodeId)), command.Write());
+
     /// <summary>What a node writes (here so the API and its tests share the format).</summary>
     public static async Task ReportAsync(IDatabase db, MediaNodeInfo node, IReadOnlyDictionary<Guid, int> calls)
     {

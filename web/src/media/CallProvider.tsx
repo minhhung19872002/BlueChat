@@ -153,6 +153,15 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     setSnapshot(null);
   }, [active]);
 
+  // The node closed my connection: removed from the meeting (say so), or ended / replaced (the call is over here).
+  useEffect(() => {
+    if (!active || snapshot?.state !== "closed") return;
+    active.connection.leave();
+    setActive(null);
+    setSnapshot(null);
+    if (snapshot.closedReason === "removed") setError(t("call.removed"));
+  }, [active, snapshot, t]);
+
   const value = useMemo(() => ({ start, inCall: active !== null }), [start, active]);
   return (
     <CallContext.Provider value={value}>
@@ -176,7 +185,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
         </div>
       </section>}
       {active && snapshot && snapshot.state !== "closed" && <CallView snapshot={snapshot} connection={active.connection} callId={active.call.id}
-        conversationId={active.call.conversationId} call={active.call} role={active.role} permissions={active.permissions} onHangUp={hangUp} />}
+        conversationId={active.call.conversationId} call={active.call} role={active.role} permissions={active.permissions} me={me} onHangUp={hangUp} />}
       {error && <div className="bc-call-error" role="alert">{error}<button type="button" onClick={() => setError(null)}>{t("call.dismiss")}</button></div>}
     </CallContext.Provider>
   );

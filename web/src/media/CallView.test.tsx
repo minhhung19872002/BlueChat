@@ -6,10 +6,14 @@ import type { CallConnection, CallSnapshot } from "./callConnection";
 const people = vi.fn();
 const invite = vi.fn((_callId: string, _userId: string) => Promise.resolve({}));
 const lobby = vi.fn((_callId: string, _userIds: string[], _admit: boolean) => Promise.resolve({}));
+const moderate = vi.fn((_callId: string, _action: string, _userIds?: string[]) => Promise.resolve({}));
+const setRole = vi.fn((_callId: string, _userId: string, _role: number) => Promise.resolve({}));
+const end = vi.fn((_callId: string) => Promise.resolve({}));
 vi.mock("../api/calls", async (original) => ({
   ...(await original<typeof import("../api/calls")>()),
   callsApi: { people: (q: string) => people(q), invite: (c: string, u: string) => invite(c, u),
-    lobby: (c: string, u: string[], a: boolean) => lobby(c, u, a) },
+    lobby: (c: string, u: string[], a: boolean) => lobby(c, u, a), moderate: (c: string, a: string, u?: string[]) => moderate(c, a, u),
+    setRole: (c: string, u: string, r: number) => setRole(c, u, r), end: (c: string) => end(c) },
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -18,6 +22,7 @@ const { CallView } = await import("./CallView");
 const snapshot: CallSnapshot = {
   state: "connected", participants: [{ id: "bob", name: "Bob" }], video: new Map(), audio: [], speaker: null, micOn: true,
   cameraOn: false, error: null, sharing: [], sharingScreen: false, sharingSound: false, onHold: false, held: [],
+  permissions: null, mutedByOthers: false, closedReason: null,
 };
 const connection = { localStream: null, setHold: vi.fn(), setMic: vi.fn(), setCamera: vi.fn(() => Promise.resolve()), shareScreen: vi.fn(), stopSharing: vi.fn() } as unknown as CallConnection;
 
@@ -72,5 +77,45 @@ describe("call view", () => {
     expect((screen.getByRole("button", { name: "Your microphone is turned off for this meeting" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole("button", { name: "Share screen" })).toBeNull();
     expect(screen.getByText("You're an attendee")).toBeTruthy();
+  });
+
+  it("lets the organiser mute, promote, remove and end, and follows rights the node changes during the meeting", () => {
+    const org = "00000000-0000-0000-0000-0000000000aa";
+    const bob = "00000000-0000-0000-0000-0000000000bb";
+    const call = {
+      id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: org, startedAt: "", answeredAt: "", endedAt: null,
+      participants: [
+        { userId: org, response: 1, joinedAt: "", role: 0, displayName: "Organiser" },
+        { userId: bob, response: 1, joinedAt: "", role: 2, displayName: "Bob" },
+      ],
+    };
+    const inRoom = { ...snapshot, participants: [{ id: bob.replace(/-/g, ""), name: "Bob" }] };
+    vi.stubGlobal("confirm", () => true);
+    const { rerender } = render(<CallView snapshot={inRoom} connection={connection} callId="call-1" call={call} role={0} permissions={15} me={org}
+      onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "People" }));
+    const people = screen.getByRole("complementary", { name: "People" });
+    expect(people.textContent).toContain("Organiser");
+    fireEvent.click(screen.getByRole("button", { name: "Mute everyone" }));
+    expect(moderate).toHaveBeenCalledWith("call-1", "Mute", undefined);
+    fireEvent.click(screen.getByRole("button", { name: "Mute Bob" }));
+    expect(moderate).toHaveBeenCalledWith("call-1", "Mute", [bob]);
+    fireEvent.click(screen.getByRole("button", { name: "Make presenter" }));
+    expect(setRole).toHaveBeenCalledWith("call-1", bob, 1);
+    fireEvent.click(screen.getByRole("button", { name: "Remove Bob from the meeting" }));
+    expect(moderate).toHaveBeenCalledWith("call-1", "Remove", [bob]);
+    expect(screen.queryByRole("button", { name: "Mute Organiser" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "End the meeting for everyone" }));
+    expect(end).toHaveBeenCalledWith("call-1");
+
+    // Bob's view after the organiser muted him and took his microphone away: the node's word wins over his ticket.
+    rerender(<CallView snapshot={{ ...inRoom, mutedByOthers: true, micOn: false, permissions: 2 }} connection={connection} callId="call-1" call={call}
+      role={1} permissions={7} me={bob} onHangUp={() => undefined} />);
+    expect(screen.getByText("Someone in the meeting muted you. Unmute to speak.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Your microphone is turned off for this meeting" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("You're an attendee")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "End the meeting for everyone" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mute everyone" })).toBeNull();
+    vi.unstubAllGlobals();
   });
 });

@@ -70,6 +70,13 @@ export const callsApi = {
   start: (conversationId: string, video: boolean) => request<CallInfo>("POST", `/api/v1/chats/${conversationId}/calls`, { video }),
   get: (callId: string) => request<CallInfo>("GET", `/api/v1/calls/${callId}`),
   ticket: (callId: string) => request<CallTicket>("POST", `/api/v1/calls/${callId}/ticket`),
+  /** Mute people (none named: everyone but me) or remove them from a meeting's room (T-164, T-165). */
+  moderate: (callId: string, action: "Mute" | "Remove", userIds: string[] = []) =>
+    request<CallInfo>("POST", `/api/v1/calls/${callId}/moderate`, { action, userIds }),
+  /** Make someone a presenter or an attendee during the meeting (T-152). */
+  setRole: (callId: string, userId: string, role: number) => request<CallInfo>("PUT", `/api/v1/calls/${callId}/participants/${userId}/role`, { role }),
+  /** End the meeting for everyone (T-165). */
+  end: (callId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/end`),
   /** A meeting's lobby (T-151): let people in (none named: everyone waiting) or turn them away. */
   lobby: (callId: string, userIds: string[], admit: boolean) => request<CallInfo>("POST", `/api/v1/calls/${callId}/lobby`, { userIds, admit }),
   decline: (callId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/decline`),

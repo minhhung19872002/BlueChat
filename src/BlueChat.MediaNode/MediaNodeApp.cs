@@ -27,6 +27,7 @@ public static class MediaNodeApp
         {
             builder.Services.AddSingleton<StackExchange.Redis.IConnectionMultiplexer>(_ => StackExchange.Redis.ConnectionMultiplexer.Connect(valkey));
             builder.Services.AddHostedService<NodeRegistration>();
+            builder.Services.AddHostedService<NodeControl>();
         }
 
         var app = builder.Build();

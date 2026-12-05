@@ -145,6 +145,15 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
 
     public IReadOnlyCollection<CallRoom> Rooms => _rooms.Values.ToList();
 
+    /// <summary>A moderation command from the API for one of this node's calls (docs/00 D38); other calls' commands are ignored.</summary>
+    public void Apply(NodeCommand command)
+    {
+        if (_rooms.TryGetValue(command.CallId, out var room))
+        {
+            room.Apply(command);
+        }
+    }
+
     /// <summary>GET /media/ws?ticket=… upgraded to a WebSocket: one participant's signalling for the whole call.</summary>
     public async Task HandleAsync(HttpContext http)
     {
@@ -205,6 +214,10 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
                 else if (message.Type == "hold" && session is not null)
                 {
                     room.Hold(session, message.On == true);
+                }
+                else if (message.Type == "unmute" && session is not null)
+                {
+                    room.Unmute(session);
                 }
                 else if (message.Type == "watch" && session is not null)
                 {

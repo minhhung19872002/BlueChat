@@ -1160,5 +1160,23 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
 - Vai trò tính từ tuỳ chọn khi cấp vé và ghi vào `call_participants.role`: người tổ chức (thêm quyền `Moderate`), người
   trình bày (mic, camera, chia sẻ), người dự (không chia sẻ như Teams; mic/camera theo tuỳ chọn). Nút media bỏ gói vé không
   cho phép (D33), giao diện khoá nút tương ứng. "Trong tổ chức" và "mọi người" hiện trùng nhau vì chưa có khách (T-178).
-- Chưa làm (bước sau, cần kênh điều khiển Api → nút media): đổi tuỳ chọn/vai trò khi đang họp áp dụng cho người đã trong
-  phòng (vé mới chỉ có hiệu lực khi vào lại), đưa người ra, kết thúc cho mọi người (T-164, T-165).
+- Đổi tuỳ chọn/vai trò khi đang họp, đưa người ra, kết thúc cho mọi người: qua kênh điều khiển D38.
+
+## D38. Kênh điều khiển Api → nút media cho việc điều hành cuộc họp (Phase 7, 2026-12-05)
+
+- Api cần tác động lên người đang trong phòng (tắt mic, đổi quyền, đưa ra, kết thúc) mà vé đã cấp không đổi được. Kênh:
+  Valkey pub/sub `bc:media:control:{nodeId}`, lệnh JSON phiên bản 1 (`BlueChat.Media.NodeCommand`: `Mute`, `Permissions`,
+  `Remove`, `End`), kiểm lược đồ, tối đa 1 KiB; nút chỉ áp cho cuộc gọi nó đang giữ, lệnh sai thì ghi log và bỏ. Valkey là
+  thành phần nội bộ có xác thực, cùng mức tin cậy Api đã dành cho bản đăng ký của nút ở đó (D34); không mở cổng HTTP mới
+  trên nút. Lựa chọn khác: Api gọi HTTP tới nút (phải mở và bảo vệ thêm một cổng quản trị, biết địa chỉ nội bộ từng nút) — không dùng.
+- Pub/sub không lưu: nút đang khởi động lại không nhận lệnh, nhưng khi đó cũng chẳng còn ai trong phòng để áp; sự thật nằm ở
+  Api (`call_participants`): người bị đưa ra thành `Denied` nên vé mới bị từ chối, vai trò mới nằm ở `role` và vào lại nhận vé theo nó.
+- Trên nút: `Mute` = không chuyển tiếp mic (người đó tự bật lại được, gửi `unmute`, nếu còn quyền mic); `Permissions` = thay
+  quyền, cái bị lấy đi không còn được chuyển tiếp; `Remove`/`End` = gỡ khỏi phòng ngay rồi đóng WebSocket với lý do
+  `removed`/`ended`. Trình duyệt được báo (`muted`, `permissions`, lý do đóng) và tắt mic/camera/chia sẻ tương ứng.
+- Ai làm được: tắt mic và đưa ra — người tổ chức hoặc người trình bày đang trong phòng; đổi vai trò, kết thúc cho mọi người —
+  chỉ người tổ chức; người tổ chức không bao giờ là đối tượng. Đổi tuỳ chọn cuộc họp khi đang họp áp vai trò/quyền mới cho
+  mọi người trong phòng (ghi đè vai trò đã đổi tay).
+- Kiểm thử: `NodeCommandTests` (lược đồ), `MeetingRoomTests.The_organiser_and_presenters_moderate…` (Api phát đúng lệnh),
+  `tests/BlueChat.MediaNode.Tests` (nút thật trong tiến trình, WebSocket thật với offer Chromium từ corpus: tắt mic, bật lại,
+  mất quyền mic, đưa ra, kết thúc chỉ đóng đúng cuộc gọi).

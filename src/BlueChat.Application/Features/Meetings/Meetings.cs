@@ -607,7 +607,8 @@ public sealed class GetMeetingOptionsHandler(MeetingAccess access) : IRequestHan
         MeetingOptionsDto.Read((await access.RequireAsync(request.MeetingId, ct)).Options);
 }
 
-public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, MeetingAccess access) : IRequestHandler<UpdateMeetingOptions, MeetingOptionsDto>
+public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, MeetingAccess access, BlueChat.Application.Features.Calls.MeetingRooms rooms,
+    BlueChat.Application.Features.Calls.CallAccess calls) : IRequestHandler<UpdateMeetingOptions, MeetingOptionsDto>
 {
     public async Task<MeetingOptionsDto> Handle(UpdateMeetingOptions request, CancellationToken ct)
     {
@@ -622,6 +623,12 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, MeetingAcc
         var options = request.Options.Presenters == Presenters.Specific ? request.Options : request.Options with { PresenterIds = [] };
         meeting.Options = System.Text.Json.JsonSerializer.Serialize(options, MeetingOptionsDto.Json);
         await db.SaveChangesAsync(ct);
+        // A meeting going on takes the new roles and rights at once; everyone sees them.
+        if (await rooms.ApplyOptionsAsync(meeting, options, ct) is { } room)
+        {
+            await calls.PublishAsync(room, "call.changed", ct);
+        }
+
         return options;
     }
 }

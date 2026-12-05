@@ -47,7 +47,10 @@ internal static unsafe partial class Native
         var ssl = name == Ssl;
         foreach (var candidate in Candidates(ssl))
         {
-            if (NativeLibrary.TryLoad(candidate, assembly, path, out var handle))
+            // From BC_OPENSSL_DIR (a full path), the library's own dependencies must come from the same folder: Windows does not
+            // look there by default, and a libssl bound to another build's libcrypto crashed (Git for Windows' OpenSSL, BUG-066).
+            var search = Path.IsPathRooted(candidate) ? (path ?? DllImportSearchPath.SafeDirectories) | DllImportSearchPath.UseDllDirectoryForDependencies : path;
+            if (NativeLibrary.TryLoad(candidate, assembly, search, out var handle))
             {
                 return handle;
             }

@@ -44,6 +44,24 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<CallDto>> Lobby(Guid callId, LobbyBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new AnswerLobby(callId, body.UserIds ?? [], body.Admit), ct));
 
+    public sealed record ModerateBody(ModerationAction Action, IReadOnlyList<Guid>? UserIds);
+
+    /// <summary>Mute people (none named: everyone but me) or remove them from a meeting's room (T-164, T-165).</summary>
+    [HttpPost("calls/{callId:guid}/moderate")]
+    public async Task<ApiResponse<CallDto>> Moderate(Guid callId, ModerateBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new ModerateCall(callId, body.Action, body.UserIds ?? []), ct));
+
+    public sealed record RoleBody(BlueChat.Domain.CallRole Role);
+
+    /// <summary>Make someone a presenter or an attendee during the meeting (T-152).</summary>
+    [HttpPut("calls/{callId:guid}/participants/{userId:guid}/role")]
+    public async Task<ApiResponse<CallDto>> Role(Guid callId, Guid userId, RoleBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetCallRole(callId, userId, body.Role), ct));
+
+    /// <summary>End the meeting for everyone (T-165).</summary>
+    [HttpPost("calls/{callId:guid}/end")]
+    public async Task<ApiResponse<CallDto>> End(Guid callId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new EndCallForEveryone(callId), ct));
+
     [HttpPost("calls/{callId:guid}/decline")]
     public async Task<ApiResponse<CallDto>> Decline(Guid callId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new DeclineCall(callId), ct));
 

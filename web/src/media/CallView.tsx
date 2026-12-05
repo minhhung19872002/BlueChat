@@ -1,4 +1,5 @@
-import { AudioMutedOutlined, AudioOutlined, DesktopOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, UserAddOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { AudioMutedOutlined, AudioOutlined, DesktopOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, UserAddOutlined,
+  VideoCameraOutlined } from "@ant-design/icons";
 import { CallChat } from "./CallChat";
 import { startHoldTone } from "./ringtone";
 import { useEffect, useRef, useState } from "react";
@@ -81,12 +82,52 @@ function Lobby({ call }: { call: CallInfo }) {
   );
 }
 
+/**
+ * Who is in a meeting's room (T-157) and, for moderators, what they can do to each: mute (organiser and presenters), remove,
+ * and — for the organiser — make someone a presenter or an attendee (T-152, T-164, T-165). The organiser is never a target.
+ */
+function People({ call, me, role, inRoom }: { call: CallInfo; me?: string; role: number | null; inRoom: string[] }) {
+  const { t } = useTranslation();
+  const moderates = role === CallRole.Organizer || role === CallRole.Presenter;
+  const people = call.participants.filter((p) => p.response === CallResponse.Joined && inRoom.includes(p.userId.replace(/-/g, "")));
+  const act = (promise: Promise<unknown>) => void promise.catch(() => undefined);
+  const roleName = (r: number | null | undefined) => t(r === CallRole.Organizer ? "call.organizer" : r === CallRole.Presenter ? "call.presenter" : "call.attendee");
+  return (
+    <aside className="bc-call-people" aria-label={t("call.people")}>
+      <h2>{t("call.people")}</h2>
+      {moderates && <button type="button" onClick={() => act(callsApi.moderate(call.id, "Mute"))}>{t("call.muteEveryone")}</button>}
+      <ul>
+        {people.map((p) => {
+          const name = p.displayName ?? "";
+          const target = moderates && p.userId !== me && p.role !== CallRole.Organizer;
+          return (
+            <li key={p.userId}>
+              <span>{name}</span><small>{roleName(p.role)}</small>
+              {target && <button type="button" aria-label={t("call.muteOne", { name })} onClick={() => act(callsApi.moderate(call.id, "Mute", [p.userId]))}>
+                <AudioMutedOutlined aria-hidden="true" /></button>}
+              {target && role === CallRole.Organizer && <button type="button"
+                onClick={() => act(callsApi.setRole(call.id, p.userId, p.role === CallRole.Presenter ? CallRole.Attendee : CallRole.Presenter))}>
+                {t(p.role === CallRole.Presenter ? "call.makeAttendee" : "call.makePresenter")}</button>}
+              {target && <button type="button" aria-label={t("call.removeOne", { name })} onClick={() => act(callsApi.moderate(call.id, "Remove", [p.userId]))}>
+                {t("call.remove")}</button>}
+            </li>
+          );
+        })}
+      </ul>
+    </aside>
+  );
+}
+
 /** The call over the app (T-130, T-131): one tile per other participant, my own picture small, controls at the bottom. */
-export function CallView({ snapshot, connection, callId, conversationId, call, role = null, permissions = 7, onHangUp }: {
+export function CallView({ snapshot, connection, callId, conversationId, call, role: ticketRole = null, permissions: ticketPermissions = 7, me, onHangUp }: {
   snapshot: CallSnapshot; connection: CallConnection; callId: string; conversationId?: string; call?: CallInfo; role?: number | null;
-  permissions?: number; onHangUp: () => void;
+  permissions?: number; me?: string; onHangUp: () => void;
 }) {
   const { t } = useTranslation();
+  const [listing, setListing] = useState(false);
+  // Roles and rights may change during the meeting (T-152): the room's record and the node's word win over the ticket.
+  const role = call?.participants.find((p) => p.userId === me)?.role ?? ticketRole;
+  const permissions = snapshot.permissions ?? ticketPermissions;
   const canMic = (permissions & CallPermission.Microphone) !== 0;
   const canCamera = (permissions & CallPermission.Camera) !== 0;
   const canShare = (permissions & CallPermission.ScreenShare) !== 0;
@@ -144,12 +185,19 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         {conversationId && <button type="button" aria-pressed={chatting} aria-label={t("call.chat")} onClick={() => setChatting((open) => !open)}>
           <MessageOutlined aria-hidden="true" />
         </button>}
+        {role !== null && call && <button type="button" aria-pressed={listing} aria-label={t("call.people")} onClick={() => setListing((open) => !open)}>
+          <TeamOutlined aria-hidden="true" /></button>}
+        {role === CallRole.Organizer && <button type="button" className="bc-call-hangup" aria-label={t("call.endForEveryone")}
+          onClick={() => { if (window.confirm(t("call.endConfirm"))) void callsApi.end(callId).catch(() => undefined); }}>
+          <StopOutlined aria-hidden="true" /></button>}
         <button type="button" aria-pressed={adding} aria-label={t("call.addPeople")} onClick={() => setAdding((open) => !open)}><UserAddOutlined aria-hidden="true" /></button>
         <button type="button" className="bc-call-hangup" aria-label={t("call.hangUp")} onClick={onHangUp}><PhoneOutlined aria-hidden="true" /></button>
       </div>
       {role !== null && <p className="bc-call-role">{t(role === CallRole.Organizer ? "call.roleOrganizer"
         : role === CallRole.Presenter ? "call.rolePresenter" : "call.roleAttendee")}</p>}
       {admits && call && <Lobby call={call} />}
+      {listing && call && <People call={call} me={me} role={role} inRoom={[...snapshot.participants.map((p) => p.id), (me ?? "").replace(/-/g, "")]} />}
+      {snapshot.mutedByOthers && <p className="bc-call-notice" role="status">{t("call.mutedByOthers")}</p>}
       {chatting && conversationId && <CallChat conversationId={conversationId} onClose={() => setChatting(false)} />}
       {adding && <AddPeople callId={callId} inCall={snapshot.participants.map((p) => p.id)} onClose={() => setAdding(false)} />}
       {snapshot.error && <p className="bc-call-error-inline" role="alert">{snapshot.error}</p>}

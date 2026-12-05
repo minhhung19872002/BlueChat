@@ -52,7 +52,7 @@ public sealed partial class CodeScanTests
             var lines = File.ReadAllLines(path);
             for (var i = 0; i < lines.Length; i++)
             {
-                if (lines[i].Contains("SubscribeAsync(", StringComparison.Ordinal) && lines[i].Contains("ChannelFor(", StringComparison.Ordinal)
+                if (lines[i].Contains("SubscribeAsync(", StringComparison.Ordinal) && lines[i].Contains("UserEventPublisher.ChannelFor(", StringComparison.Ordinal)
                     && !lines.Skip(i).Take(8).Any(line => line.Contains(".UserId", StringComparison.Ordinal)))
                 {
                     offenders.Add($"{Path.GetFileName(path)}:{i + 1}");

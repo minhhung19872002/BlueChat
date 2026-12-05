@@ -24,6 +24,12 @@ export interface CallSnapshot {
   onHold: boolean;
   /** Others who put the call on hold. */
   held: string[];
+  /** What I may send now when the node changed it during the meeting (role or options, T-152); null: as my ticket says. */
+  permissions: number | null;
+  /** An organiser or presenter muted me (T-164): unmuting tells the node. */
+  mutedByOthers: boolean;
+  /** Why the node closed my connection: "removed" from the meeting, "ended" for everyone, "replaced" by my other device. */
+  closedReason: string | null;
   error: string | null;
 }
 
@@ -64,7 +70,7 @@ export class CallConnection {
   constructor(private readonly self: string, private readonly tiles: number, video: boolean) {
     this.pc = new RTCPeerConnection({ bundlePolicy: "max-bundle", rtcpMuxPolicy: "require" });
     this.snapshot = { state: "connecting", participants: [], video: new Map(), audio: [], speaker: null, micOn: true, cameraOn: video, error: null,
-      sharing: [], sharingScreen: false, sharingSound: false, onHold: false, held: [] };
+      sharing: [], sharingScreen: false, sharingSound: false, onHold: false, held: [], permissions: null, mutedByOthers: false, closedReason: null };
     this.pc.onconnectionstatechange = () => {
       const s = this.pc.connectionState;
       if (s === "connected") this.update({ state: "connected" });
@@ -110,7 +116,7 @@ export class CallConnection {
     const ws = new WebSocket(`${signalUrl}?ticket=${encodeURIComponent(ticket)}`);
     this.ws = ws;
     ws.onmessage = (event) => void this.onSignal(JSON.parse(String(event.data)) as Record<string, unknown>);
-    ws.onclose = () => { if (this.snapshot.state !== "closed") this.update({ state: "closed" }); };
+    ws.onclose = (event) => { if (this.snapshot.state !== "closed") this.update({ state: "closed", closedReason: event.reason || null }); };
     await new Promise<void>((resolve, reject) => { ws.onopen = () => resolve(); ws.onerror = () => reject(new Error("signal_unreachable")); });
     await this.pc.setLocalDescription(await this.pc.createOffer());
     this.send({ type: "offer", sdp: this.pc.localDescription?.sdp, screen: this.screenTransceiver.mid ?? undefined });
@@ -120,7 +126,9 @@ export class CallConnection {
 
   setMic(on: boolean): void {
     this.media?.getAudioTracks().forEach((track) => { track.enabled = on; });
-    this.update({ micOn: on });
+    // Muted by someone else: the node forwards my microphone again only once I say so.
+    if (on && this.snapshot.mutedByOthers) this.send({ type: "unmute" });
+    this.update({ micOn: on, mutedByOthers: on ? false : this.snapshot.mutedByOthers });
   }
 
   /** Camera on or off at any time in the call (T-135): off stops sending (the others see the name), on opens it again. */
@@ -228,6 +236,19 @@ export class CallConnection {
       case "speaker":
         this.update({ speaker: String(message.participant) });
         break;
+      case "muted":
+        this.setMic(false);
+        this.update({ mutedByOthers: true });
+        break;
+      case "permissions": {
+        // Rights taken away during the meeting stop here too, not only on the node.
+        const permissions = Number(message.permissions);
+        this.update({ permissions });
+        if ((permissions & 1) === 0 && this.snapshot.micOn) this.setMic(false);
+        if ((permissions & 2) === 0 && this.snapshot.cameraOn) await this.setCamera(false).catch(() => undefined);
+        if ((permissions & 4) === 0 && this.snapshot.sharingScreen) await this.stopSharing().catch(() => undefined);
+        break;
+      }
       case "error":
         this.update({ error: String(message.code) });
         break;

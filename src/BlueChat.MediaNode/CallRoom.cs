@@ -97,6 +97,59 @@ public sealed class CallRoom : IDisposable
         }
     }
 
+    /// <summary>Unmuting myself after an organiser muted me; only while I still have the microphone right.</summary>
+    internal void Unmute(CallSession session)
+    {
+        if (session.Participant.Permissions.HasFlag(CallPermissions.Microphone))
+        {
+            Room.Unmute(session.Participant.Id);
+        }
+    }
+
+    /// <summary>
+    /// Applies a moderation command from the API (docs/00 D38): mute someone, change what they may send, remove them, or end
+    /// the call for everyone. A participant not (or no longer) here is ignored: the API's records decide who joins again.
+    /// </summary>
+    public void Apply(NodeCommand command)
+    {
+        if (command.Action == NodeAction.End)
+        {
+            foreach (var member in _members.Values)
+            {
+                Disconnect(member, "ended");
+            }
+
+            return;
+        }
+
+        if (command.Participant is not { } id || !_members.TryGetValue(id, out var target))
+        {
+            return;
+        }
+
+        switch (command.Action)
+        {
+            case NodeAction.Mute:
+                Room.ForceMute(id);
+                target.Channel.Send(Signals.Muted());
+                break;
+            case NodeAction.Permissions:
+                Room.SetPermissions(id, command.Permissions!.Value);
+                target.Channel.Send(Signals.Permissions(command.Permissions.Value));
+                break;
+            case NodeAction.Remove:
+                Disconnect(target, "removed");
+                break;
+        }
+    }
+
+    /// <summary>Media stops at once; the socket closes with the reason the browser shows.</summary>
+    private void Disconnect(Member member, string reason)
+    {
+        Remove(member.Session);
+        member.Channel.Close(reason);
+    }
+
     internal void Watch(CallSession session, IReadOnlyList<string> participants, IReadOnlyList<int>? layers = null)
     {
         Room.Subscribe(session.Participant.Id, participants, layers);

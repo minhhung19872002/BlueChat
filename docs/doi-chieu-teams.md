@@ -271,20 +271,20 @@ Cột "Hành vi" và "Nguồn" điền khi làm chức năng đó (không ghi th
 |---|---|---|---|---|---|---|---|
 | T-150 | Màn hình trước khi vào (thiết bị, xem trước, mic/camera, tên khách) | 9.3 | | | Chưa làm | | |
 | T-151 | Phòng chờ: cho vào từng người / tất cả, từ chối | 9.3 | support.microsoft.com "Using the lobby in Microsoft Teams meetings" (đọc 2026-11-30) | | Đang làm — ai không được vào thẳng theo tuỳ chọn thì chờ (màn hình chờ riêng, rời được); người tổ chức và người trình bày trong phòng thấy danh sách chờ có tên, cho vào từng người / tất cả, từ chối; được cho vào thì tự vào, bị từ chối thì được báo (D37) | Chưa có âm báo khi có người chờ, chưa đối chiếu Teams | `MeetingRoomTests`, `calls.test.tsx`, `CallView.test.tsx` |
-| T-152 | Vai trò tổ chức / đồng tổ chức / trình bày / người dự; đổi vai trò trong họp | 9.3 | | | Đang làm — vai trò tính từ tuỳ chọn "ai trình bày" khi vào phòng và nằm trong vé: người tổ chức (điều hành), người trình bày (mic, camera, chia sẻ), người dự (không chia sẻ; mic/camera theo tuỳ chọn), nút media chặn gói ngoài quyền; giao diện hiện vai trò của mình và khoá nút (D37) | Chưa có đồng tổ chức, chưa đổi vai trò khi đang họp (cần kênh điều khiển tới nút media) | `MeetingRoomTests`, `CallView.test.tsx` |
+| T-152 | Vai trò tổ chức / đồng tổ chức / trình bày / người dự; đổi vai trò trong họp | 9.3 | | | Đang làm — vai trò tính từ tuỳ chọn "ai trình bày" khi vào phòng và nằm trong vé: người tổ chức (điều hành), người trình bày (mic, camera, chia sẻ), người dự (không chia sẻ; mic/camera theo tuỳ chọn), nút media chặn gói ngoài quyền; giao diện hiện vai trò của mình và khoá nút (D37); người tổ chức đổi người trình bày ↔ người dự khi đang họp, có hiệu lực ngay trên nút media (D38) | Chưa có đồng tổ chức | `MeetingRoomTests`, `ModerationTests`, `CallView.test.tsx` |
 | T-153 | Tắt/bật mic `Ctrl+Shift+M`, camera `Ctrl+Shift+O` | 9.3 | | | Chưa làm | | |
 | T-154 | Giơ tay `Ctrl+Shift+K`, thứ tự giơ tay | 9.3 | | | Chưa làm | | |
 | T-155 | Cảm xúc bay trên màn hình | 9.3 | | | Chưa làm | | |
 | T-156 | Chat trong họp (lưu sau họp) | 9.3 | | | Chưa làm | | |
-| T-157 | Danh sách người tham gia (mic/camera/tay) | 9.3 | | | Chưa làm | | |
+| T-157 | Danh sách người tham gia (mic/camera/tay) | 9.3 | | | Đang làm — khung Người tham gia trong phòng họp: tên, vai trò, thao tác điều hành | Chưa có trạng thái mic/camera/giơ tay từng người | `CallView.test.tsx` |
 | T-158 | Chia sẻ màn hình / cửa sổ / tab, có âm thanh; viền và nút dừng; người xem phóng to | 9.3 | | | Chưa làm | | |
 | T-159 | Bố cục lưới nhiều trang | 9.3 | | | Chưa làm | | |
 | T-160 | Bố cục người nói, tập trung nội dung | 9.3 | | | Chưa làm | | |
 | T-161 | Ghim cho riêng mình | 9.3 | | | Chưa làm | | |
 | T-162 | Nổi bật (spotlight) cho mọi người | 9.3 | | | Chưa làm | | |
 | T-163 | Ẩn video của mình; ẩn người không bật camera | 9.3 | | | Chưa làm | | |
-| T-164 | Người tổ chức: tắt mic tất cả, khoá mic/camera người dự (máy chủ không chuyển gói) | 9.3 | | | Chưa làm | | |
-| T-165 | Đưa người ra, khoá cuộc họp, kết thúc cho mọi người | 9.3 | | | Chưa làm | | |
+| T-164 | Người tổ chức: tắt mic tất cả, khoá mic/camera người dự (máy chủ không chuyển gói) | 9.3 | | | Đang làm — tắt mic một người / tất cả (người tổ chức, người trình bày), người bị tắt được báo và tự bật lại; khoá mic/camera người dự bằng tuỳ chọn, có hiệu lực ngay cả với người đang trong phòng; nút media không chuyển gói (D38) | Chưa khoá mic/camera từng người riêng, chưa đối chiếu Teams | `MeetingRoomTests`, `ModerationTests`, `CallView.test.tsx` |
+| T-165 | Đưa người ra, khoá cuộc họp, kết thúc cho mọi người | 9.3 | | | Đang làm — đưa ra (ngắt ngay, không vào lại cuộc gọi đó), khoá cuộc họp (tuỳ chọn, D37), người tổ chức kết thúc cho mọi người (mọi kết nối đóng, cuộc gọi kết thúc) (D38) | Chưa đối chiếu Teams | `MeetingRoomTests`, `ModerationTests`, `CallView.test.tsx` |
 | T-166 | Chỉ báo chất lượng mạng | 9.3 | | | Chưa làm | | |
 | T-167 | Báo "mic đang tắt" khi đang nói; cảnh báo thiết bị lỗi | 9.3 | | | Chưa làm | | |
 | T-168 | Phòng nhóm: tạo tự động/thủ công | 9.3 | | | Chưa làm | | |

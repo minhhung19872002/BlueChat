@@ -20,9 +20,11 @@ public sealed record RosterEntry([property: JsonPropertyName("id")] string Id, [
 /// object per WebSocket text message, at most <see cref="MaxMessageBytes"/>.
 /// Client → node: <c>{"v":1,"type":"offer","sdp":"…"}</c> (first join, more tiles, ICE restart);
 /// <c>{"v":1,"type":"offer","sdp":"…","screen":"4"}</c> names the screen section; <c>{"v":1,"type":"hold","on":true}</c>;
-/// <c>{"v":1,"type":"watch","participants":["…","screen:…"],"layers":[0]}</c> (visible tiles in order; layers optional, 0 smallest … 2 full).
+/// <c>{"v":1,"type":"watch","participants":["…","screen:…"],"layers":[0]}</c> (visible tiles in order; layers optional, 0 smallest … 2 full);
+/// <c>{"v":1,"type":"unmute"}</c> (after an organiser muted me).
 /// Node → client: <c>answer</c> {sdp}, <c>roster</c> {participants:[{id,name}]}, <c>slots</c> {audio,video:[{ssrc,participant}]},
-/// <c>speaker</c> {participant}, <c>error</c> {code}.
+/// <c>speaker</c> {participant}, <c>muted</c> (an organiser muted me), <c>permissions</c> {permissions} (what I may send now),
+/// <c>error</c> {code}; the socket closes with reason <c>removed</c> or <c>ended</c> when the meeting's organiser says so.
 /// </summary>
 public static class Signals
 {
@@ -120,6 +122,8 @@ public static class Signals
                     }
 
                     return new ClientMessage("hold", null, null, null, null, on.GetBoolean());
+                case "unmute":
+                    return new ClientMessage("unmute", null, null);
                 default:
                     error = "unknown_type";
                     return null;
@@ -143,6 +147,12 @@ public static class Signals
     public static string Layers(IReadOnlyList<bool> active) => Write(new { v = Version, type = "layers", active });
 
     public static string Screens(IReadOnlyList<string> participants) => Write(new { v = Version, type = "screens", participants });
+
+    /// <summary>An organiser muted me (T-164): my microphone is not forwarded until I unmute.</summary>
+    public static string Muted() => Write(new { v = Version, type = "muted" });
+
+    /// <summary>What I may send now (a role change or new meeting options, T-152, T-164).</summary>
+    public static string Permissions(BlueChat.Media.CallPermissions permissions) => Write(new { v = Version, type = "permissions", permissions = (int)permissions });
 
     public static string Error(string code) => Write(new { v = Version, type = "error", code });
 

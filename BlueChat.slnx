@@ -26,6 +26,7 @@
     <Project Path="tests/BlueChat.Gateway.Tests/BlueChat.Gateway.Tests.csproj" />
     <Project Path="tests/BlueChat.IntegrationTests/BlueChat.IntegrationTests.csproj" />
     <Project Path="tests/BlueChat.Media.Tests/BlueChat.Media.Tests.csproj" />
+    <Project Path="tests/BlueChat.MediaNode.Tests/BlueChat.MediaNode.Tests.csproj" />
     <Project Path="tests/BlueChat.TestSupport/BlueChat.TestSupport.csproj" />
     <Project Path="tests/BlueChat.Media.Dtls.Tests/BlueChat.Media.Dtls.Tests.csproj" />
     <Project Path="tests/BlueChat.Media.Ice.Tests/BlueChat.Media.Ice.Tests.csproj" />

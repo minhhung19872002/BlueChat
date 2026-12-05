@@ -883,7 +883,21 @@
     "cameraLocked": "Your camera is turned off for this meeting",
     "roleOrganizer": "You're the organiser",
     "rolePresenter": "You're a presenter",
-    "roleAttendee": "You're an attendee"
+    "roleAttendee": "You're an attendee",
+    "removed": "You were removed from the meeting.",
+    "people": "People",
+    "muteEveryone": "Mute everyone",
+    "muteOne": "Mute {name}",
+    "removeOne": "Remove {name} from the meeting",
+    "remove": "Remove",
+    "makePresenter": "Make presenter",
+    "makeAttendee": "Make attendee",
+    "organizer": "Organiser",
+    "presenter": "Presenter",
+    "attendee": "Attendee",
+    "endForEveryone": "End the meeting for everyone",
+    "endConfirm": "End the meeting for everyone?",
+    "mutedByOthers": "Someone in the meeting muted you. Unmute to speak."
   },
   "calls": {
     "history": "Call history",

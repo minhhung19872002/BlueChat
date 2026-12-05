@@ -120,6 +120,85 @@ public sealed class MeetingRoomTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task The_organiser_and_presenters_moderate_the_room_through_its_media_node()
+    {
+        var tenant = "room-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var dan = await PersonAsync(tenant, "Dan");
+        var node = "node-mod-" + Guid.NewGuid().ToString("N")[..6];
+        await NodeUpAsync(node);
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        var commands = new System.Collections.Concurrent.ConcurrentQueue<NodeCommand>();
+        await valkey.GetSubscriber().SubscribeAsync(RedisChannel.Literal(NodeCommand.ChannelFor(node)), (_, value) => commands.Enqueue(NodeCommand.Parse(value.ToString())!));
+        async Task<List<NodeCommand>> NextAsync(int count)
+        {
+            var until = DateTime.UtcNow.AddSeconds(10);
+            while (commands.Count < count && DateTime.UtcNow < until) await Task.Delay(20);
+            commands.Should().HaveCount(count);
+            var taken = new List<NodeCommand>();
+            while (commands.TryDequeue(out var c)) taken.Add(c);
+            return taken;
+        }
+
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Standup", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true }, new { userId = dan.Id, required = true } },
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        foreach (var person in new[] { org, an, dan })
+        {
+            await DataAsync(await person.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        }
+
+        string N(Person p) => p.Id.ToString("N");
+
+        // The organiser makes Dan an attendee during the meeting: his rights change on the node at once.
+        var changed = await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/participants/{dan.Id}/role", new { role = (int)CallRole.Attendee }));
+        changed.GetProperty("participants").EnumerateArray().Single(p => p.GetProperty("userId").GetGuid() == dan.Id).GetProperty("role").GetInt32()
+            .Should().Be((int)CallRole.Attendee);
+        (await NextAsync(1)).Should().Equal(new NodeCommand(callId, NodeAction.Permissions, N(dan), CallPermissions.Microphone | CallPermissions.Camera));
+        await RefusedAsync(await an.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/participants/{dan.Id}/role", new { role = (int)CallRole.Presenter }),
+            HttpStatusCode.Forbidden, "call_moderation_forbidden");
+        await RefusedAsync(await org.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/participants/{dan.Id}/role", new { role = (int)CallRole.Organizer }),
+            HttpStatusCode.BadRequest, "validation_failed");
+
+        // An attendee cannot moderate; a presenter mutes everyone but herself and the organiser.
+        await RefusedAsync(await dan.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/moderate", new { action = "Mute", userIds = new[] { an.Id } }),
+            HttpStatusCode.Forbidden, "call_moderation_forbidden");
+        await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/moderate", new { action = "Mute" }));
+        (await NextAsync(1)).Should().Equal(new NodeCommand(callId, NodeAction.Mute, N(dan)));
+
+        // New options while the meeting is on: everyone in the room gets the rights they give now.
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new
+        {
+            lobbyBypass = "Organization", presenters = "Organizers", presenterIds = Array.Empty<Guid>(), attendeeMic = true, attendeeCamera = false,
+            chat = "On", reactions = true, recordAutomatically = false, locked = false, hideAttendeeNames = false, allowForwarding = true,
+        }));
+        (await NextAsync(3)).Should().BeEquivalentTo(new[]
+        {
+            new NodeCommand(callId, NodeAction.Permissions, N(org),
+                CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.Moderate),
+            new NodeCommand(callId, NodeAction.Permissions, N(an), CallPermissions.Microphone),
+            new NodeCommand(callId, NodeAction.Permissions, N(dan), CallPermissions.Microphone),
+        });
+
+        // Removed: off the node, and no ticket for this call any more.
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/moderate", new { action = "Remove", userIds = new[] { dan.Id } }));
+        (await NextAsync(1)).Should().Equal(new NodeCommand(callId, NodeAction.Remove, N(dan)));
+        await RefusedAsync(await dan.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null), HttpStatusCode.Forbidden, "call_denied");
+
+        // Only the organiser ends it for everyone.
+        await RefusedAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/end", null), HttpStatusCode.Forbidden, "call_moderation_forbidden");
+        var ended = await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/end", null));
+        ((CallState)ended.GetProperty("state").GetInt32()).Should().Be(CallState.Ended);
+        (await NextAsync(1)).Should().Equal(new NodeCommand(callId, NodeAction.End));
+    }
+
+    [Fact]
     public async Task A_cancelled_meeting_does_not_open_its_room()
     {
         var tenant = "room-" + Guid.NewGuid().ToString("N")[..10];

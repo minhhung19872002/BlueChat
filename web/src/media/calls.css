@@ -181,3 +181,25 @@
 .bc-call-lobby-list button { border: 0; border-radius: 0.4rem; padding: 0.3rem 0.6rem; cursor: pointer; }
 .bc-call-role { position: absolute; inset-block-start: 0.75rem; inset-inline-end: 1rem; margin: 0; font-size: 0.8rem; opacity: 0.8; }
 .bc-call-controls button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* People in a meeting's room and what moderators do to them (T-157, T-164, T-165). */
+.bc-call-people {
+  position: absolute;
+  inset-block: 3rem 5rem;
+  inset-inline-end: 1rem;
+  inline-size: min(22rem, 90vw);
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-radius: 0.75rem;
+  background: #1c2a40;
+  z-index: 2;
+}
+.bc-call-people h2 { margin: 0; font-size: 0.95rem; }
+.bc-call-people ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; align-content: start; overflow: auto; }
+.bc-call-people li { display: flex; align-items: center; gap: 0.4rem; }
+.bc-call-people li span { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-call-people li small { opacity: 0.75; }
+.bc-call-people button { border: 0; border-radius: 0.4rem; padding: 0.3rem 0.6rem; cursor: pointer; }
+.bc-call-notice { position: absolute; inset-block-end: 5.5rem; inset-inline: 0; margin: 0; text-align: center; }
