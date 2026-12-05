@@ -67,6 +67,7 @@
   "error.meeting_organizer_only": "Only the organiser can change this meeting.",
   "error.meeting_cancelled": "This meeting has been cancelled.",
   "error.recording_forbidden": "You can't record this call.",
+  "error.recording_disabled": "Recording is turned off by your organization's meeting policy.",
   "error.recorder_unavailable": "No recorder is available right now.",
   "error.recording_not_found": "That recording does not exist.",
   "error.breakout_not_found": "That breakout room does not exist.",

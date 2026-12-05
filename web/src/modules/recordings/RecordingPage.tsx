@@ -13,12 +13,15 @@ interface RecordedStream { id: string; kind: "audio" | "camera" | "screen"; part
 export interface RecordedEvent { atMs: number; type: "speaker" | "screens" | string; participant?: string; participants?: string[] }
 interface Recording {
   id: string; callId: string; conversationId: string; status: number; startedAt: string; endedAt: string | null; durationMs: number;
+  /** When it expires (meeting policy); null: never. */
+  expiresAt?: string | null;
   manifest: { version?: number; durationMs?: number; streams?: RecordedStream[]; events?: RecordedEvent[] };
 }
 type Layout = "grid" | "speaker";
 
 /** Recording states as numbered by the server. */
 const Ready = 2;
+const Expired = 4;
 const SPEEDS = [0.5, 1, 1.5, 2] as const;
 
 /** Where a recorded stream should be at a time on the recording's timeline, or null while it has not started or has ended. */
@@ -106,6 +109,7 @@ export default function RecordingPage() {
   if (recording.isError) return <section className="bc-recording"><h1>{t("recording.notFound")}</h1></section>;
   const r = recording.data;
   if (!r) return <section className="bc-recording"><p>{t("app.loading")}</p></section>;
+  if (r.status === Expired) return <section className="bc-recording"><h1>{t("recording.title")}</h1><p>{t("recording.expired")}</p></section>;
   if (r.status !== Ready) return <section className="bc-recording"><h1>{t("recording.title")}</h1><p>{t("recording.notReady")}</p></section>;
 
   const visible = streams.filter((s) => s.kind !== "audio");
@@ -121,7 +125,8 @@ export default function RecordingPage() {
     <section className="bc-recording" aria-label={t("recording.title")}>
       <header>
         <h1>{t("recording.title")}</h1>
-        <p>{when} · {callDuration(Math.round(total / 1000))}</p>
+        <p>{when} · {callDuration(Math.round(total / 1000))}
+          {r.expiresAt && <> · {t("recording.expiresOn", { date: new Intl.DateTimeFormat(i18n.language, { dateStyle: "long" }).format(new Date(r.expiresAt)) })}</>}</p>
       </header>
       <div className={`bc-recording-stage${large ? " has-large" : ""}`}>
         {visible.map((s) => (

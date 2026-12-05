@@ -1153,6 +1153,8 @@
     "watch": "Xem bản ghi",
     "layout": "Bố cục",
     "layoutGrid": "Lưới",
-    "layoutSpeaker": "Người nói"
+    "layoutSpeaker": "Người nói",
+    "expired": "Bản ghi này đã hết hạn và đã bị xoá.",
+    "expiresOn": "Hết hạn {date}"
   }
 }

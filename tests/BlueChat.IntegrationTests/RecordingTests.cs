@@ -8,6 +8,8 @@ using BlueChat.Infrastructure.Calls;
 using BlueChat.Media;
 using BlueChat.Media.Recording;
 using BlueChat.TestSupport;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using StackExchange.Redis;
 using static BlueChat.IntegrationTests.StackFixture;
 
@@ -74,6 +76,25 @@ public sealed class RecordingTests(StackFixture stack)
 
         // An attends: no recording; the organiser starts it and everyone's call says "recording".
         await RefusedAsync(await an.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = true }), HttpStatusCode.Forbidden, "recording_forbidden");
+        // A meeting policy without recording stops the organiser too (docs/00 D46); taken away again, recording goes ahead.
+        Guid tenantId;
+        var (policyScope, policyDb) = stack.Db();
+        await using (policyScope)
+        {
+            tenantId = (await policyDb.Users.IgnoreQueryFilters().SingleAsync(u => u.Id == org.Id)).TenantId;
+        }
+
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            var off = new Policy { Type = PolicyType.Meeting, Name = "No recording", Settings = """{"allowCloudRecording":false}""" };
+            db.Policies.Add(off);
+            db.PolicyAssignments.Add(new PolicyAssignment { PolicyId = off.Id, UserId = org.Id, Type = PolicyType.Meeting });
+            await db.SaveChangesAsync();
+            await RefusedAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = true }), HttpStatusCode.Forbidden, "recording_disabled");
+            await db.PolicyAssignments.Where(a => a.UserId == org.Id).ExecuteDeleteAsync();
+        }
+
         var started = await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = true }));
         started.GetProperty("recording").GetBoolean().Should().BeTrue();
         (await DataAsync(await an.Client.GetAsync($"/api/v1/calls/{callId}"))).GetProperty("recording").GetBoolean().Should().BeTrue("latecomers see it too");
@@ -129,6 +150,24 @@ public sealed class RecordingTests(StackFixture stack)
 
         (await (await an.Client.GetAsync($"/api/v1/recordings/{start.RecordingId}/files/audio-x.webm")).Content.ReadAsByteArrayAsync()).Should().HaveCount(1000);
         (await an.Client.GetAsync($"/api/v1/recordings/{start.RecordingId}/files/manifest.json")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // It expires after the policy's 120 days: the files go, the recording says so (docs/00 D46).
+        var expiresAt = recording.GetProperty("expiresAt").GetDateTimeOffset();
+        expiresAt.Should().BeCloseTo(DateTimeOffset.UtcNow.AddDays(120), TimeSpan.FromMinutes(5));
+        var (expiryScope, _) = stack.Db();
+        await using (expiryScope)
+        {
+            var expiry = expiryScope.ServiceProvider.GetRequiredService<RecordingExpiry>();
+            (await expiry.RunAsync(expiresAt.AddMinutes(-1), CancellationToken.None)).Should().Be(0, "not yet");
+            (await expiry.RunAsync(expiresAt.AddMinutes(1), CancellationToken.None)).Should().BeGreaterThanOrEqualTo(1);
+        }
+
+        ((RecordingStatus)(await DataAsync(await an.Client.GetAsync($"/api/v1/recordings/{start.RecordingId}"))).GetProperty("status").GetInt32())
+            .Should().Be(RecordingStatus.Expired);
+        (await an.Client.GetAsync($"/api/v1/recordings/{start.RecordingId}/files/audio-x.webm")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await new BlueChat.Infrastructure.Storage.S3ObjectStore(new HttpClient(), stack.Garage.Options, TimeProvider.System)
+            .GetAsync(GarageFixture.RecordingsBucket, RecorderProtocol.ObjectKey(start.TenantId, start.RecordingId, "audio-x.webm"), CancellationToken.None))
+            .Should().BeNull("the file is deleted from the bucket");
 
         // Recording again and ending the call stops it.
         await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = true }));

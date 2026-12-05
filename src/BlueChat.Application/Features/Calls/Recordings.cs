@@ -14,7 +14,7 @@ namespace BlueChat.Application.Features.Calls;
 
 /// <summary>A recording as the call's people see it (T-174): its state and, once ready, its manifest for the player (T-175).</summary>
 public sealed record RecordingDto(Guid Id, Guid CallId, Guid ConversationId, Guid StartedBy, RecordingStatus Status, DateTimeOffset StartedAt,
-    DateTimeOffset? EndedAt, long DurationMs, JsonElement Manifest);
+    DateTimeOffset? EndedAt, long DurationMs, JsonElement Manifest, DateTimeOffset? ExpiresAt = null);
 
 /// <summary>Starts or stops recording a call (spec §6.7): everyone in it sees the "being recorded" banner meanwhile.</summary>
 public sealed record SetRecording(Guid CallId, bool On) : IRequest<CallDto>;
@@ -27,7 +27,8 @@ public sealed record GetRecordingFile(Guid RecordingId, string File) : IRequest<
 public sealed record RecordingFileDto(string Bucket, string Key);
 
 public sealed class SetRecordingHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, MeetingRooms rooms, MediaNodes nodes,
-    Recorders recorders, CallTicketKeys keys, TimeProvider clock) : IRequestHandler<SetRecording, CallDto>
+    Recorders recorders, CallTicketKeys keys, BlueChat.Infrastructure.Policies.IPolicyResolver policies, TimeProvider clock)
+    : IRequestHandler<SetRecording, CallDto>
 {
     public async Task<CallDto> Handle(SetRecording request, CancellationToken ct)
     {
@@ -51,9 +52,23 @@ public sealed class SetRecordingHandler(BlueChatDbContext db, ICurrentUser curre
         var active = await db.Recordings.FirstOrDefaultAsync(r => r.CallId == call.Id && (r.Status == RecordingStatus.Recording || r.Status == RecordingStatus.Stopping), ct);
         if (request.On && active is null)
         {
+            // Meeting policy (docs/00 D46): the one who starts it and the meeting's organiser must both be allowed to record;
+            // the starter's policy sets how long the recording lives.
+            var mine = await policies.MeetingAsync(currentUser.UserId, ct);
+            if (!mine.AllowCloudRecording
+                || (meeting is not null && meeting.OrganizerId != currentUser.UserId && !(await policies.MeetingAsync(meeting.OrganizerId, ct)).AllowCloudRecording))
+            {
+                throw AppException.Forbidden("recording_disabled");
+            }
+
             var node = await nodes.FindAsync(call.NodeId) ?? throw new AppException(503, "media_unavailable");
             var recorder = await recorders.PickAsync() ?? throw new AppException(503, "recorder_unavailable");
-            var recording = new Recording { CallId = call.Id, ConversationId = call.ConversationId, StartedBy = currentUser.UserId, RecorderId = recorder.Id };
+            var recording = new Recording
+            {
+                CallId = call.Id, ConversationId = call.ConversationId, StartedBy = currentUser.UserId, RecorderId = recorder.Id,
+                ExpiresAt = mine.NewMeetingRecordingExpirationDays < 0 ? null
+                    : clock.GetUtcNow().AddDays(Math.Clamp(mine.NewMeetingRecordingExpirationDays, 1, 99_999)),
+            };
             db.Recordings.Add(recording);
             try
             {
@@ -123,6 +138,6 @@ public sealed class GetRecordingHandler(BlueChatDbContext db, CallAccess access)
         await access.RequireAsync(recording.CallId, ct);
         using var manifest = JsonDocument.Parse(recording.Manifest);
         return new RecordingDto(recording.Id, recording.CallId, recording.ConversationId, recording.StartedBy, recording.Status, recording.CreatedAt,
-            recording.EndedAt, recording.DurationMs, manifest.RootElement.Clone());
+            recording.EndedAt, recording.DurationMs, manifest.RootElement.Clone(), recording.ExpiresAt);
     }
 }

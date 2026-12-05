@@ -1034,6 +1034,9 @@ public enum RecordingStatus
 
     Ready,
     Failed,
+
+    /// <summary>Past its expiry: the files are deleted, the row stays so the chat's notice says so.</summary>
+    Expired,
 }
 
 /// <summary>chat.recordings: one recording of a call (spec §6.7, T-174); its files are in the recordings bucket.</summary>
@@ -1058,6 +1061,9 @@ public sealed class Recording : Entity
     public string Manifest { get; set; } = "{}";
 
     public string? Error { get; set; }
+
+    /// <summary>When it expires (meeting policy, set when recording starts and not changed later); null: never.</summary>
+    public DateTimeOffset? ExpiresAt { get; set; }
 }
 
 /// <summary>chat.call_attendance: one stretch of someone in a call's room, as its media node saw it (T-176).</summary>

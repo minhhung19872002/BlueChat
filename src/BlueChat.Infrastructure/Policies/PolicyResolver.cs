@@ -62,6 +62,23 @@ public sealed record TeamsPolicySettings
     public IReadOnlyList<string> WebsiteTabDomains { get; init; } = [];
 }
 
+/// <summary>
+/// Meeting policy settings (spec §6.7, §10.2), from Microsoft Learn "Manage Teams recording policies for meetings and events"
+/// (learn.microsoft.com/microsoftteams/meeting-recording, updated 2026-11-07, read 2026-12-06) and "Manage the auto-expiration
+/// of Teams meeting recordings" (learn.microsoft.com/microsoftteams/manage-teams-recording-expiration-policy, updated
+/// 2026-08-31, read 2026-12-06).
+/// </summary>
+public sealed record MeetingPolicySettings
+{
+    /// <summary>"Meeting recording" on or off. "Both the organizer and recording initiator need to have recording permissions
+    /// to record the meeting or event." Microsoft does not state the default there; BlueChat's platform value is on.</summary>
+    public bool AllowCloudRecording { get; init; } = true;
+
+    /// <summary>"a default expiration time of 120 days"; "Minimum value: 1", "Maximum value: 99999", "-1 … never expire".
+    /// "Any changes to this setting only affect newly created recordings."</summary>
+    public int NewMeetingRecordingExpirationDays { get; init; } = 120;
+}
+
 [JsonConverter(typeof(JsonStringEnumConverter<ReadReceiptsMode>))]
 public enum ReadReceiptsMode
 {
@@ -75,6 +92,8 @@ public interface IPolicyResolver
     Task<MessagingPolicySettings> MessagingAsync(Guid userId, CancellationToken ct = default);
 
     Task<TeamsPolicySettings> TeamsAsync(Guid userId, CancellationToken ct = default);
+
+    Task<MeetingPolicySettings> MeetingAsync(Guid userId, CancellationToken ct = default);
 }
 
 /// <summary>Resolves the effective policy of a user: the directly assigned policy, else the tenant default, else the
@@ -88,6 +107,9 @@ public sealed class PolicyResolver(BlueChatDbContext db) : IPolicyResolver
 
     public async Task<TeamsPolicySettings> TeamsAsync(Guid userId, CancellationToken ct = default) =>
         Parse<TeamsPolicySettings>(await EffectiveSettingsAsync(PolicyType.Teams, userId, ct));
+
+    public async Task<MeetingPolicySettings> MeetingAsync(Guid userId, CancellationToken ct = default) =>
+        Parse<MeetingPolicySettings>(await EffectiveSettingsAsync(PolicyType.Meeting, userId, ct));
 
     private async Task<string?> EffectiveSettingsAsync(PolicyType type, Guid userId, CancellationToken ct)
     {

@@ -1277,3 +1277,19 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   có; nút tìm ô của luồng đó và xin người gửi qua bộ gộp PLI (500 ms) như PLI của trình duyệt.
 - Bảng đồng bộ NTP ↔ RTP từ RTCP SR vẫn không dùng (D41: bộ chia viết lại timestamp video khi đổi lớp); đo thật lệch giữa
   các luồng trên dòng thời gian của trình phát < 60 ms (`tests/phase0/record-browsers.mjs`).
+
+## D46. Ghi hình, lát 6: chính sách họp — ai được ghi, bản ghi hết hạn (Phase 8, 2026-12-06)
+
+- Nguồn: Microsoft Learn "Manage Teams recording policies for meetings and events"
+  (learn.microsoft.com/microsoftteams/meeting-recording, cập nhật 2026-11-07, đọc 2026-12-06) và "Manage the auto-expiration of
+  Teams meeting recordings" (learn.microsoft.com/microsoftteams/manage-teams-recording-expiration-policy, cập nhật 2026-08-31,
+  đọc 2026-12-06).
+- `MeetingPolicySettings` (chính sách loại Meeting, cùng cơ chế gán/mặc định tenant như Messaging/Teams):
+  `allowCloudRecording` (Microsoft không ghi giá trị mặc định ở trang trên; BlueChat để bật) và
+  `newMeetingRecordingExpirationDays` (mặc định 120; 1–99 999; −1 là không hết hạn).
+- "Both the organizer and recording initiator need to have recording permissions": bắt đầu ghi cần chính sách của người bấm
+  và của người tổ chức cuộc họp đều cho phép; không thì 403 `recording_disabled`. Vai trò được bấm vẫn như D43.
+- Hạn được đặt khi bắt đầu ghi theo chính sách của người bấm, không đổi về sau ("only affect newly created recordings").
+  Hết hạn: Teams chuyển vào thùng rác của OneDrive/SharePoint; BlueChat không có thùng rác cho bản ghi nên vòng quét
+  (`RecordingExpiry`, 10 phút, SKIP LOCKED) xoá ngay mọi tệp và manifest khỏi bucket, giữ dòng ở trạng thái `Expired` để tin
+  trong chat và trình phát báo "đã hết hạn". Khôi phục trong thời gian thùng rác là việc của Phase 11 (tuân thủ) nếu cần.

@@ -1153,6 +1153,8 @@
     "watch": "Watch the recording",
     "layout": "Layout",
     "layoutGrid": "Grid",
-    "layoutSpeaker": "Speaker"
+    "layoutSpeaker": "Speaker",
+    "expired": "This recording has expired and was deleted.",
+    "expiresOn": "Expires {date}"
   }
 }
