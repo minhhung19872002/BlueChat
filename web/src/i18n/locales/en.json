@@ -959,7 +959,9 @@
     "youShareWithSound": "You're sharing your screen and its sound",
     "lost": "The connection to the call was lost and could not come back.",
     "coOrganizer": "Co-organiser",
-    "roleCoOrganizer": "You're a co-organiser"
+    "roleCoOrganizer": "You're a co-organiser",
+    "speaker": "Speaker",
+    "speakerN": "Speaker {n}"
   },
   "calls": {
     "history": "Call history",

@@ -959,7 +959,9 @@
     "youShareWithSound": "Bạn đang chia sẻ màn hình và âm thanh",
     "lost": "Mất kết nối tới cuộc gọi và không nối lại được.",
     "coOrganizer": "Đồng tổ chức",
-    "roleCoOrganizer": "Bạn là đồng tổ chức"
+    "roleCoOrganizer": "Bạn là đồng tổ chức",
+    "speaker": "Loa",
+    "speakerN": "Loa {n}"
   },
   "calls": {
     "history": "Lịch sử cuộc gọi",

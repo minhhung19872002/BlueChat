@@ -32,11 +32,16 @@ function HoldTone() {
   return null;
 }
 
-function TrackAudio({ track }: { track: MediaStreamTrack }) {
+function TrackAudio({ track, speaker = "" }: { track: MediaStreamTrack; speaker?: string }) {
   const ref = useRef<HTMLAudioElement>(null);
   useEffect(() => {
     if (ref.current) ref.current.srcObject = new MediaStream([track]);
   }, [track]);
+  // The speaker chosen before joining (T-150); browsers without setSinkId play on the default one.
+  useEffect(() => {
+    const element = ref.current as (HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> }) | null;
+    if (element?.setSinkId && speaker) void element.setSinkId(speaker).catch(() => undefined);
+  }, [speaker]);
   return <audio ref={ref} autoPlay />;
 }
 
@@ -147,9 +152,9 @@ function People({ call, me, role, inRoom, snapshot, connection }: {
 
 /** The call over the app (T-130, T-131): one tile per other participant, my own picture small, controls at the bottom. */
 export function CallView({ snapshot, connection, callId, conversationId, call, role: ticketRole = null, permissions: ticketPermissions = 7, me, meetingId = null,
-  onHangUp }: {
+  speaker = "", onHangUp }: {
   snapshot: CallSnapshot; connection: CallConnection; callId: string; conversationId?: string; call?: CallInfo; role?: number | null;
-  permissions?: number; me?: string; meetingId?: string | null; onHangUp: () => void;
+  permissions?: number; me?: string; meetingId?: string | null; speaker?: string; onHangUp: () => void;
 }) {
   const { t } = useTranslation();
   const [listing, setListing] = useState(false);
@@ -265,7 +270,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         <label><input type="checkbox" checked={hideCameraOff} onChange={(e) => setHideCameraOff(e.target.checked)} />{t("call.hideCameraOff")}</label>
       </div>}
       {local && snapshot.cameraOn && !hideSelf && <div className="bc-call-self"><TrackVideo track={local} muted label={t("call.you")} /></div>}
-      {!snapshot.onHold && snapshot.audio.map((track) => <TrackAudio key={track.id} track={track} />)}
+      {!snapshot.onHold && snapshot.audio.map((track) => <TrackAudio key={track.id} track={track} speaker={speaker} />)}
       {!snapshot.onHold && snapshot.participants.length > 0 && snapshot.participants.every((p) => snapshot.held.includes(p.id)) && <HoldTone />}
       <div className="bc-call-controls">
         <button type="button" aria-pressed={!snapshot.micOn} disabled={!canMic} title={canMic ? undefined : t("call.micLocked")}

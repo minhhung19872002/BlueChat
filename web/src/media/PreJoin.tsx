@@ -6,9 +6,14 @@ export interface PreJoinChoice {
   media: MediaStream;
   micOn: boolean;
   cameraOn: boolean;
+  /** The speaker to play the call on (an audiooutput device id); empty for the system's default. */
+  speaker: string;
 }
 
-interface Devices { microphones: MediaDeviceInfo[]; cameras: MediaDeviceInfo[] }
+interface Devices { microphones: MediaDeviceInfo[]; cameras: MediaDeviceInfo[]; speakers: MediaDeviceInfo[] }
+
+/** Browsers that can route audio to a chosen device (HTMLMediaElement.setSinkId). */
+const canChooseSpeaker = typeof HTMLMediaElement !== "undefined" && "setSinkId" in HTMLMediaElement.prototype;
 
 /**
  * Before joining a meeting (T-150): see myself, pick the microphone and camera, choose whether they start on or off, then
@@ -17,7 +22,8 @@ interface Devices { microphones: MediaDeviceInfo[]; cameras: MediaDeviceInfo[] }
 export function PreJoin({ title, onJoin, onCancel }: { title: string; onJoin: (choice: PreJoinChoice) => void; onCancel: () => void }) {
   const { t } = useTranslation();
   const [stream, setStream] = useState<MediaStream | null>(null);
-  const [devices, setDevices] = useState<Devices>({ microphones: [], cameras: [] });
+  const [devices, setDevices] = useState<Devices>({ microphones: [], cameras: [], speakers: [] });
+  const [speaker, setSpeaker] = useState<string>("");
   const [microphone, setMicrophone] = useState<string>("");
   const [camera, setCamera] = useState<string>("");
   const [micOn, setMicOn] = useState(true);
@@ -46,7 +52,8 @@ export function PreJoin({ title, onJoin, onCancel }: { title: string; onJoin: (c
       setStream(opened);
       // Labels are known once access is granted.
       const all = await navigator.mediaDevices.enumerateDevices().catch(() => []);
-      if (live) setDevices({ microphones: all.filter((d) => d.kind === "audioinput"), cameras: all.filter((d) => d.kind === "videoinput") });
+      if (live) setDevices({ microphones: all.filter((d) => d.kind === "audioinput"), cameras: all.filter((d) => d.kind === "videoinput"),
+        speakers: all.filter((d) => d.kind === "audiooutput") });
     };
     void open();
     return () => {
@@ -63,7 +70,7 @@ export function PreJoin({ title, onJoin, onCancel }: { title: string; onJoin: (c
     if (!stream) return;
     handedOver.current = true;
     stream.getAudioTracks().forEach((track) => { track.enabled = micOn; });
-    onJoin({ media: stream, micOn, cameraOn: cameraOn && stream.getVideoTracks().length > 0 });
+    onJoin({ media: stream, micOn, cameraOn: cameraOn && stream.getVideoTracks().length > 0, speaker });
   };
 
   return (
@@ -81,6 +88,13 @@ export function PreJoin({ title, onJoin, onCancel }: { title: string; onJoin: (c
               <option key={d.deviceId} value={d.deviceId}>{d.label || t("call.microphoneN", { n: i + 1 })}</option>))}
           </select>
         </label>
+        {canChooseSpeaker && devices.speakers.length > 0 && <label>{t("call.speaker")}
+          <select value={speaker} onChange={(event) => setSpeaker(event.target.value)}>
+            <option value="">{t("call.defaultDevice")}</option>
+            {devices.speakers.filter((d) => d.deviceId && d.deviceId !== "default").map((d, i) => (
+              <option key={d.deviceId} value={d.deviceId}>{d.label || t("call.speakerN", { n: i + 1 })}</option>))}
+          </select>
+        </label>}
         <label>{t("call.camera")}
           <select value={camera} onChange={(event) => setCamera(event.target.value)}>
             <option value="">{t("call.defaultDevice")}</option>
