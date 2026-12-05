@@ -825,6 +825,18 @@ public enum MeetingType
     Breakout,
 }
 
+/// <summary>meeting.notes: a meeting's notes, written together (T-173); one per meeting.</summary>
+public sealed class MeetingNote : Entity
+{
+    public Guid MeetingId { get; set; }
+
+    public string Html { get; set; } = "";
+
+    public string Text { get; set; } = "";
+
+    public int Version { get; set; }
+}
+
 /// <summary>meeting.breakout_rooms: one breakout room of a meeting (T-168–T-170); its call is that of its own meeting.</summary>
 public sealed class BreakoutRoom : Entity
 {

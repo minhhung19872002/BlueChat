@@ -1,8 +1,9 @@
 import { AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined,
-  ApartmentOutlined, QuestionCircleOutlined, UserAddOutlined, VideoCameraOutlined } from "@ant-design/icons";
+  ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, UserAddOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { CallChat } from "./CallChat";
 import { QaPanel } from "./QaPanel";
 import { BreakoutPanel } from "./BreakoutPanel";
+import { MeetingNotesPanel } from "./MeetingNotesPanel";
 import { startHoldTone } from "./ringtone";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CallPermission, CallResponse, CallRole, callsApi, runsMeeting, type CallInfo } from "../api/calls";
@@ -208,6 +209,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   const [chatting, setChatting] = useState(false);
   const [asking, setAsking] = useState(false);
   const [breaking, setBreaking] = useState(false);
+  const [noting, setNoting] = useState(false);
   // Breakout rooms are run from the meeting they belong to, also while its organiser is in one of them.
   const breakoutMeeting = breakoutOf ?? meetingId;
   const local = connection.localStream;
@@ -307,6 +309,8 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         </button>}
         {breakoutMeeting && runsMeeting(role) && onSwitch && call && <button type="button" aria-pressed={breaking} aria-label={t("breakout.title")}
           onClick={() => setBreaking((open) => !open)}><ApartmentOutlined aria-hidden="true" /></button>}
+        {meetingId && <button type="button" aria-pressed={noting} aria-label={t("meetingNotes.title")} onClick={() => setNoting((open) => !open)}>
+          <FileTextOutlined aria-hidden="true" /></button>}
         {meetingId && <button type="button" aria-pressed={asking} aria-label={t("qa.title")} onClick={() => setAsking((open) => !open)}>
           <QuestionCircleOutlined aria-hidden="true" /></button>}
         {role !== null && call && <button type="button" aria-pressed={listing} aria-label={t("call.people")} onClick={() => setListing((open) => !open)}>
@@ -345,6 +349,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
       {breaking && breakoutMeeting && call && onSwitch && <BreakoutPanel meetingId={breakoutMeeting} call={call} inConversation={call.conversationId}
         onSwitch={(conversationId) => onSwitch(conversationId, conversationId === call.conversationId ? breakoutOf : breakoutMeeting)}
         onClose={() => setBreaking(false)} />}
+      {noting && meetingId && <MeetingNotesPanel meetingId={meetingId} call={call} onClose={() => setNoting(false)} />}
       {asking && meetingId && <QaPanel meetingId={meetingId} organizer={runsMeeting(role)} onClose={() => setAsking(false)} />}
       {chatting && conversationId && <CallChat conversationId={conversationId} onClose={() => setChatting(false)}
         canPoll={role === null || runsMeeting(role) || role === CallRole.Presenter} />}

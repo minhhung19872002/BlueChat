@@ -1116,5 +1116,8 @@
     "send": "Gửi",
     "closeRooms": "Đóng các phòng",
     "fromOrganizer": "Từ người tổ chức:"
+  },
+  "meetingNotes": {
+    "title": "Ghi chú cuộc họp"
   }
 }

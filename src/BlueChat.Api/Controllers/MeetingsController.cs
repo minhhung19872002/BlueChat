@@ -47,6 +47,17 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
         ApiResponse.Ok(await mediator.Send(new UpdateMeeting(meetingId, body.Title ?? "", body.DescriptionHtml, body.StartAt, body.EndAt,
             body.TimeZone ?? "", body.Recurrence, body.Invitees ?? []), ct));
 
+    /// <summary>The meeting's notes (T-173): its people read and write them together, kept after the meeting.</summary>
+    [HttpGet("{meetingId:guid}/notes")]
+    public async Task<ApiResponse<MeetingNoteDto>> Notes(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetMeetingNote(meetingId), ct));
+
+    public sealed record NoteBody(string Html, int BaseVersion);
+
+    [HttpPut("{meetingId:guid}/notes")]
+    public async Task<ApiResponse<MeetingNoteDto>> SaveNotes(Guid meetingId, NoteBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SaveMeetingNote(meetingId, body.Html, body.BaseVersion), ct));
+
     /// <summary>Breakout rooms (T-168–T-170): all of them for those who run the meeting, my own room for everyone else.</summary>
     [HttpGet("{meetingId:guid}/breakouts")]
     public async Task<ApiResponse<BreakoutStateDto>> Breakouts(Guid meetingId, CancellationToken ct) =>

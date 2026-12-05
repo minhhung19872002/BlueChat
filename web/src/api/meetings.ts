@@ -126,6 +126,10 @@ export const meetingsApi = {
   vote: (questionId: string, on: boolean) => request<MeetingQuestion>("PUT", `/api/v1/meetings/questions/${questionId}/vote`, { on }),
   moderateQuestion: (questionId: string, action: "Publish" | "Dismiss" | "Answered" | "Reopen") =>
     request<MeetingQuestion>("POST", `/api/v1/meetings/questions/${questionId}/moderate`, { action }),
+  /** The meeting's notes (T-173), written together; a save names the version it started from. */
+  notes: (id: string) => request<import("./types").ChannelNote>("GET", `/api/v1/meetings/${id}/notes`),
+  saveNotes: (id: string, html: string, baseVersion: number) =>
+    request<import("./types").ChannelNote>("PUT", `/api/v1/meetings/${id}/notes`, { html, baseVersion }),
   breakouts: (id: string) => request<BreakoutState>("GET", `/api/v1/meetings/${id}/breakouts`),
   createBreakouts: (id: string, count: number, automatic: boolean) => request<BreakoutState>("POST", `/api/v1/meetings/${id}/breakouts`, { count, automatic }),
   assignBreakout: (id: string, userId: string, roomId: string | null) =>

@@ -107,6 +107,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<BreakoutRoom> BreakoutRooms => Set<BreakoutRoom>();
 
+    public DbSet<MeetingNote> MeetingNotes => Set<MeetingNote>();
+
     public DbSet<BreakoutAssignment> BreakoutAssignments => Set<BreakoutAssignment>();
 
     public DbSet<MeetingQuestionVote> MeetingQuestionVotes => Set<MeetingQuestionVote>();
@@ -320,6 +322,13 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Role).HasConversion<string>().HasMaxLength(20);
             e.HasIndex(x => new { x.TenantId, x.CallId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.UserId, x.CreatedAt });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<MeetingNote>(e =>
+        {
+            e.ToTable("notes", "meeting");
+            e.HasIndex(x => new { x.TenantId, x.MeetingId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

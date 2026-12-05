@@ -366,3 +366,7 @@
   z-index: 1003;
 }
 .bc-call-announce button { margin-inline-start: auto; border: 0; border-radius: 0.4rem; padding: 0.2rem 0.6rem; cursor: pointer; }
+
+/* Meeting notes beside the call (T-173): the channel notes page on the call's dark panel. */
+.bc-call-notes { grid-template-rows: auto minmax(0, 1fr); inline-size: min(30rem, 92vw); }
+.bc-call-notes-body { overflow: auto; background: var(--bc-surface, #fff); color: var(--bc-text, #1b1b1b); border-radius: 0.5rem; padding: 0.5rem; }

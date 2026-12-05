@@ -1,0 +1,32 @@
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import "../i18n";
+
+const handlers = new Set<(event: { type: string; payload: unknown }) => void>();
+vi.mock("../realtime/gateway", () => ({
+  onEvent: (handler: (event: { type: string; payload: unknown }) => void) => { handlers.add(handler); return () => handlers.delete(handler); },
+}));
+vi.mock("../modules/chat/RichEditor", () => import("../modules/chat/richEditorStub"));
+const notes = vi.fn();
+vi.mock("../api/meetings", async (original) => ({
+  ...(await original<typeof import("../api/meetings")>()),
+  meetingsApi: { notes: (id: string) => notes(id), saveNotes: vi.fn() },
+}));
+afterEach(() => { cleanup(); vi.clearAllMocks(); handlers.clear(); });
+
+const { MeetingNotesPanel } = await import("./MeetingNotesPanel");
+
+describe("meeting notes beside the call", () => {
+  it("shows the meeting's notes and reloads them when someone else saves", async () => {
+    notes.mockResolvedValueOnce({ html: "<p>Agenda one</p>", text: "Agenda one", version: 1, updatedBy: "an", updatedAt: "2026-12-06T08:00:00Z" });
+    render(<MeetingNotesPanel meetingId="m1" onClose={() => undefined} />);
+    expect(await screen.findByText("Agenda one")).toBeTruthy();
+    expect(screen.getByRole("complementary", { name: "Meeting notes" })).toBeTruthy();
+
+    notes.mockResolvedValueOnce({ html: "<p>Agenda two</p>", text: "Agenda two", version: 2, updatedBy: "bo", updatedAt: "2026-12-06T08:05:00Z" });
+    act(() => handlers.forEach((h) => h({ type: "meeting.notes", payload: { meetingId: "other" } })));
+    act(() => handlers.forEach((h) => h({ type: "meeting.notes", payload: { meetingId: "m1" } })));
+    expect(await screen.findByText("Agenda two")).toBeTruthy();
+    await waitFor(() => expect(notes).toHaveBeenCalledTimes(2));
+  });
+});

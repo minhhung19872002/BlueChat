@@ -108,4 +108,35 @@ public sealed class MeetingQaTests(StackFixture stack)
         (await ListAsync(org, meeting)).Should().ContainSingle();
         (await an.Client.PostAsJsonAsync($"/api/v1/meetings/{meeting}/questions", new { text = "   " })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
+
+    [Fact]
+    public async Task Meeting_notes_are_written_together_and_a_save_from_an_older_version_is_refused()
+    {
+        var tenant = "qa-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var stranger = await PersonAsync(tenant, "Stranger");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Notes", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true } },
+        }));
+        var meeting = created.GetProperty("meeting").GetProperty("id").GetGuid();
+
+        (await DataAsync(await an.Client.GetAsync($"/api/v1/meetings/{meeting}/notes"))).GetProperty("version").GetInt32().Should().Be(0);
+        var first = await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meeting}/notes",
+            new { html = "<p>Agenda <script>alert(1)</script><b>one</b></p>", baseVersion = 0 }));
+        first.GetProperty("version").GetInt32().Should().Be(1);
+        first.GetProperty("html").GetString().Should().NotContain("script", "the sanitiser runs on notes too");
+
+        // An edits from version 1; the organiser's save from version 0 again is refused rather than overwriting it.
+        var second = await DataAsync(await an.Client.PutAsJsonAsync($"/api/v1/meetings/{meeting}/notes", new { html = "<p>Agenda <b>one</b>, two</p>", baseVersion = 1 }));
+        second.GetProperty("version").GetInt32().Should().Be(2);
+        await RefusedAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meeting}/notes", new { html = "<p>lost?</p>", baseVersion = 1 }),
+            HttpStatusCode.Conflict, "note_changed");
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{meeting}/notes"))).GetProperty("text").GetString().Should().Contain("two");
+
+        // Someone the meeting is not theirs: not found.
+        (await stranger.Client.GetAsync($"/api/v1/meetings/{meeting}/notes")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
 }
