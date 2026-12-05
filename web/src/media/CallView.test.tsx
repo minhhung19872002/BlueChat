@@ -24,7 +24,7 @@ const snapshot: CallSnapshot = {
   cameraOn: false, error: null, sharing: [], sharingScreen: false, sharingSound: false, onHold: false, held: [],
   permissions: null, mutedByOthers: false, closedReason: null, hands: [], reactions: [], states: {}, spotlight: null, quality: null, talkingWhileMuted: false, deviceProblem: null,
 };
-const connection = { localStream: null, setHold: vi.fn(), setMic: vi.fn(), setCamera: vi.fn(() => Promise.resolve()), shareScreen: vi.fn(), stopSharing: vi.fn(),
+const connection = { localStream: null, setHold: vi.fn(), setMic: vi.fn(), setCamera: vi.fn(() => Promise.resolve()), shareScreen: vi.fn(), stopSharing: vi.fn(() => Promise.resolve()),
   setHand: vi.fn(), react: vi.fn(), selfId: "me", setView: vi.fn(), setSpotlight: vi.fn() } as unknown as CallConnection;
 
 vi.mock("./ringtone", () => ({ startHoldTone: () => () => undefined, startRing: () => () => undefined }));
@@ -180,5 +180,26 @@ describe("call view", () => {
     expect(screen.getByLabelText("Connection: poor").textContent).toContain("poor");
     expect(screen.getByText("You're muted. Unmute to be heard (Ctrl+Shift+M).")).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toBe("Your camera stopped working. Check it or choose another.");
+  });
+
+  it("frames my screen while I share it with a stop button, and lets viewers zoom someone's screen", () => {
+    vi.stubGlobal("MediaStream", class { constructor(public tracks: unknown[]) {} });
+    const track = {} as MediaStreamTrack;
+    const { rerender } = render(<CallView snapshot={{ ...snapshot, sharingScreen: true, sharingSound: true }} connection={connection} callId="call-1"
+      onHangUp={() => undefined} />);
+    expect(screen.getByText("You're sharing your screen and its sound")).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: "Stop sharing" })[0]!);
+    expect(connection.stopSharing).toHaveBeenCalled();
+
+    rerender(<CallView snapshot={{ ...snapshot, sharing: ["bob"], video: new Map([["screen:bob", track]]) }} connection={connection} callId="call-1"
+      onHangUp={() => undefined} />);
+    expect(screen.queryByText("You're sharing your screen and its sound")).toBeNull();
+    const zoomIn = screen.getByRole("button", { name: "Zoom in" });
+    fireEvent.click(zoomIn);
+    fireEvent.click(zoomIn);
+    expect(screen.getByText("200%")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Fit" }));
+    expect(screen.getByText("100%")).toBeTruthy();
+    vi.unstubAllGlobals();
   });
 });

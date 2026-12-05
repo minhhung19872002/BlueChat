@@ -941,7 +941,13 @@
     "quality": "Connection: {quality}",
     "quality_good": "good",
     "quality_fair": "unstable",
-    "quality_poor": "poor"
+    "quality_poor": "poor",
+    "zoom": "Zoom the shared screen",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomFit": "Fit",
+    "youShare": "You're sharing your screen",
+    "youShareWithSound": "You're sharing your screen and its sound"
   },
   "calls": {
     "history": "Call history",

@@ -941,7 +941,13 @@
     "quality": "Kết nối: {quality}",
     "quality_good": "tốt",
     "quality_fair": "chập chờn",
-    "quality_poor": "kém"
+    "quality_poor": "kém",
+    "zoom": "Phóng to màn hình chia sẻ",
+    "zoomIn": "Phóng to",
+    "zoomOut": "Thu nhỏ",
+    "zoomFit": "Vừa khung",
+    "youShare": "Bạn đang chia sẻ màn hình",
+    "youShareWithSound": "Bạn đang chia sẻ màn hình và âm thanh"
   },
   "calls": {
     "history": "Lịch sử cuộc gọi",

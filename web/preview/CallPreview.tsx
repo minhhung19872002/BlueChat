@@ -19,12 +19,29 @@ const call: CallInfo = {
     { userId: "w1", response: 4, joinedAt: null, role: 2, displayName: "Khách chờ" }],
 };
 
+/** ?call&share: Lan shares a screen (a canvas) and I share mine too, to see the frame, the stop bar and the zoom. */
+function sharedScreen(): MediaStreamTrack {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1280;
+  canvas.height = 720;
+  const g = canvas.getContext("2d")!;
+  g.fillStyle = "#f4f7fb";
+  g.fillRect(0, 0, 1280, 720);
+  g.fillStyle = "#1c2a40";
+  g.font = "48px sans-serif";
+  g.fillText("Kế hoạch quý I — trang 3", 80, 120);
+  for (let i = 0; i < 8; i++) g.fillRect(80, 180 + i * 60, 300 + i * 90, 30);
+  return canvas.captureStream(5).getVideoTracks()[0]!;
+}
+
 export function CallPreview() {
   const [spotlight, setSpotlight] = useState<string | null>(null);
+  const [share] = useState(() => (new URLSearchParams(window.location.search).has("share") ? sharedScreen() : null));
   const connection = {
     localStream: null, selfId: "me", setMic: () => undefined, setCamera: async () => undefined, setHold: () => undefined, setHand: () => undefined,
     react: () => undefined, setView: () => undefined, setSpotlight: setSpotlight, shareScreen: async () => undefined, stopSharing: async () => undefined,
   } as unknown as CallConnection;
-  return <CallView snapshot={{ ...snapshot, spotlight }} connection={connection} callId="preview" call={call} role={0} permissions={31} me="me"
+  const shown = share ? { ...snapshot, spotlight, sharing: ["p1"], video: new Map([["screen:p1", share]]), sharingScreen: true } : { ...snapshot, spotlight };
+  return <CallView snapshot={shown} connection={connection} callId="preview" call={call} role={0} permissions={31} me="me"
     onHangUp={() => undefined} />;
 }

@@ -110,6 +110,8 @@ function People({ call, me, role, inRoom, snapshot, connection }: {
   const roleName = (r: number | null | undefined) => t(r === CallRole.Organizer ? "call.organizer" : r === CallRole.Presenter ? "call.presenter" : "call.attendee");
   return (
     <aside className="bc-call-people" aria-label={t("call.people")}>
+      {/* With the panel open, the people waiting are listed in it (they would cover it otherwise). */}
+      {moderates && <Lobby call={call} />}
       <h2>{t("call.people")}</h2>
       {moderates && <button type="button" onClick={() => act(callsApi.moderate(call.id, "Mute"))}>{t("call.muteEveryone")}</button>}
       <ul>
@@ -155,6 +157,8 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   const [hideSelf, setHideSelf] = useState(false);
   const [hideCameraOff, setHideCameraOff] = useState(false);
   const [viewing, setViewing] = useState(false);
+  /** Zoom on the shared screen I watch (T-158): 1 fits, up to 3×; the tile scrolls to pan. */
+  const [zoom, setZoom] = useState(1);
   const cameraOff = useMemo(() => new Set(Object.entries(snapshot.states).filter(([, s]) => !s.camera).map(([id]) => id)), [snapshot.states]);
   const arrangement = arrange({ participants: snapshot.participants.map((p) => p.id), sharing: snapshot.sharing, speaker: snapshot.speaker,
     spotlight: snapshot.spotlight, pinned, hideCameraOff, cameraOff, layout, page, slots: VIDEO_TILES });
@@ -191,7 +195,11 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   const [chatting, setChatting] = useState(false);
   const local = connection.localStream;
   return (
-    <section className="bc-call" aria-label={t("call.title")}>
+    <section className={`bc-call${snapshot.sharingScreen ? " bc-call-presenting" : ""}`} aria-label={t("call.title")}>
+      {snapshot.sharingScreen && <div className="bc-call-presenting-bar" role="status">
+        <span>{snapshot.sharingSound ? t("call.youShareWithSound") : t("call.youShare")}</span>
+        <button type="button" onClick={() => void connection.stopSharing().catch(() => undefined)}>{t("call.stopSharing")}</button>
+      </div>}
       <p className="bc-call-status" role="status">
         {snapshot.state === "connecting" ? t("call.connecting") : snapshot.state === "reconnecting" ? t("call.reconnecting")
           : snapshot.onHold ? t("call.youHold")
@@ -203,7 +211,16 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         const track = snapshot.video.get(`screen:${id}`);
         const name = snapshot.participants.find((p) => p.id === id)?.name ?? "";
         return track && <figure key={`screen-${id}`} className={`bc-call-tile bc-call-screen${layout === "content" ? " bc-call-screen-large" : ""}`}>
-          <TrackVideo track={track} label={t("call.screenOf", { name })} muted /><figcaption>{t("call.screenOf", { name })}</figcaption>
+          <div className="bc-call-screen-scroll" data-zoomed={zoom > 1}>
+            <div style={{ inlineSize: `${zoom * 100}%`, blockSize: `${zoom * 100}%` }}><TrackVideo track={track} label={t("call.screenOf", { name })} muted /></div>
+          </div>
+          <figcaption>{t("call.screenOf", { name })}</figcaption>
+          <div className="bc-call-zoom" role="group" aria-label={t("call.zoom")}>
+            <button type="button" aria-label={t("call.zoomOut")} disabled={zoom <= 1} onClick={() => setZoom((z) => Math.max(1, z - 0.5))}>−</button>
+            <span>{Math.round(zoom * 100)}%</span>
+            <button type="button" aria-label={t("call.zoomIn")} disabled={zoom >= 3} onClick={() => setZoom((z) => Math.min(3, z + 0.5))}>+</button>
+            {zoom > 1 && <button type="button" onClick={() => setZoom(1)}>{t("call.zoomFit")}</button>}
+          </div>
         </figure>;
       })()}
       <div className="bc-call-grid" data-count={Math.max(1, arrangement.tiles.length)} data-layout={arrangement.big ? "speaker" : layout}>
@@ -281,7 +298,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
       </div>
       {role !== null && <p className="bc-call-role">{t(role === CallRole.Organizer ? "call.roleOrganizer"
         : role === CallRole.Presenter ? "call.rolePresenter" : "call.roleAttendee")}</p>}
-      {admits && call && <Lobby call={call} />}
+      {admits && call && !listing && <Lobby call={call} />}
       {listing && call && <People call={call} me={me} role={role} inRoom={[...snapshot.participants.map((p) => p.id), (me ?? "").replace(/-/g, "")]}
         snapshot={snapshot} connection={connection} />}
       <div className="bc-call-reactions" aria-live="polite">
