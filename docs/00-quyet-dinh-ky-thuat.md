@@ -1251,3 +1251,13 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   thống `recording.ready` trong chat của cuộc gọi (mang id bản ghi), sự kiện `recording.changed`.
 - Xem: `GET /recordings/{id}` (thành viên chat của cuộc gọi), `GET /recordings/{id}/files/{tệp}` chỉ phát tệp có trong
   manifest, theo byte range (S3 `Range`), để trình phát tua.
+
+## D44. Ghi hình, lát 4: tiến trình bộ ghi (Phase 8, 2026-12-06)
+
+- `BlueChat.Recorder` là tiến trình riêng (lệnh `recorder` của ảnh `bluechat/server`, dịch vụ `recorder` trong compose, không
+  mở cổng ra ngoài): đăng ký mỗi 5 s, nhận lệnh của Api (D43), mỗi bản ghi một job: nối ổ ghi của nút (D41) bằng vé Record,
+  ghi bằng `RecordingSession` vào thư mục tạm (tmpfs 4 GB), khi cuộc gọi kết thúc hoặc có lệnh dừng thì đóng tệp, tải mọi
+  tệp và `manifest.json` lên `bc-recordings` (multipart 8 MB cho tệp lớn), báo `Ready`, xoá thư mục. Không nối được, lỗi I/O
+  hay S3 → báo `Failed` kèm lý do. Tắt tiến trình thì dừng và hoàn tất mọi bản ghi trước.
+- Thử: `RecorderJobTests` (nút media thật trong tiến trình): kết thúc theo cuộc gọi, dừng theo lệnh khi cuộc gọi vẫn tiếp,
+  không nối được thì báo thất bại; ghi thật hai trình duyệt: `tests/phase0/record-browsers.mjs` (D42).

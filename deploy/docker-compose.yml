@@ -124,10 +124,29 @@ services:
       BC_MEDIA_SIGNAL_URL: wss://${BC_WEB_HOST:?BC_WEB_HOST is required}${BC_PUBLIC_PORT_SUFFIX:-}/media/ws
       BC_WEB_URL: https://${BC_WEB_HOST:?BC_WEB_HOST is required}${BC_PUBLIC_PORT_SUFFIX:-}
       BC_VALKEY: valkey:6379
+      # The recorder reaches the node here, inside the deployment (docs/00 D43).
+      BC_MEDIA_INTERNAL_URL: http://media:8080
     ports:
       - "${BC_MEDIA_PORT:-50000}:${BC_MEDIA_PORT:-50000}/udp"
       - "${BC_MEDIA_PORT:-50000}:${BC_MEDIA_PORT:-50000}/tcp"
     depends_on: { valkey: { condition: service_healthy }, api: { condition: service_started } }
+    deploy: { resources: { limits: { memory: 1g } } }
+    restart: on-failure:3
+    <<: *logging
+
+  # Recorder (spec §6.7, docs/00 D44): records calls through the media nodes' recorder sockets into the recordings bucket.
+  # No published port: the API commands it through Valkey, it reaches the nodes and Garage inside the deployment.
+  recorder:
+    image: bluechat/server:${BC_VERSION:-dev}
+    command: ["recorder"]
+    environment:
+      <<: *server-env
+      BC_RECORDER_ID: ${BC_RECORDER_ID:-recorder-1}
+      BC_RECORDER_CAPACITY: ${BC_RECORDER_CAPACITY:-20}
+      BC_RECORDER_DIR: /var/lib/bluechat-recorder
+    tmpfs: ["/var/lib/bluechat-recorder:uid=10001,gid=10001,size=4g", "/tmp:uid=10001,gid=10001"]
+    read_only: true
+    depends_on: { valkey: { condition: service_healthy }, garage: { condition: service_started }, media: { condition: service_started } }
     deploy: { resources: { limits: { memory: 1g } } }
     restart: on-failure:3
     <<: *logging

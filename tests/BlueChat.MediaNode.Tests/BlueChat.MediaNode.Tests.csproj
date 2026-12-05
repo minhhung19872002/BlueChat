@@ -9,6 +9,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\BlueChat.MediaNode\BlueChat.MediaNode.csproj" />
+    <ProjectReference Include="..\..\src\BlueChat.Recorder\BlueChat.Recorder.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\BlueChat.Media.Sdp.Tests\Corpus\chromium-audio-video.sdp" Link="Corpus\chromium-audio-video.sdp" CopyToOutputDirectory="PreserveNewest" />

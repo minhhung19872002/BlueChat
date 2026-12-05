@@ -15,6 +15,7 @@
     <Project Path="src/BlueChat.Media.Transport/BlueChat.Media.Transport.csproj" />
     <Project Path="src/BlueChat.Media/BlueChat.Media.csproj" />
     <Project Path="src/BlueChat.MediaNode/BlueChat.MediaNode.csproj" />
+    <Project Path="src/BlueChat.Recorder/BlueChat.Recorder.csproj" />
     <Project Path="src/BlueChat.Turn/BlueChat.Turn.csproj" />
   </Folder>
   <Folder Name="/tools/">

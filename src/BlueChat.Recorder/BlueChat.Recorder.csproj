@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- The recorder process (spec §6.7, docs/00 D44): records calls through media nodes' recorder sockets into WebM files and
+       puts them in the recordings bucket. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>BlueChat.Recorder</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="BlueChat.MediaNode.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\BlueChat.Media.Recording\BlueChat.Media.Recording.csproj" />
+    <ProjectReference Include="..\BlueChat.Infrastructure\BlueChat.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

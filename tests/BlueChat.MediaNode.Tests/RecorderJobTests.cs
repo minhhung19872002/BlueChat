@@ -1,0 +1,156 @@
+using System.Collections.Concurrent;
+using System.Net.WebSockets;
+using System.Security.Cryptography;
+using System.Text.Json;
+using BlueChat.Infrastructure.Storage;
+using BlueChat.Media;
+using BlueChat.Media.Recording;
+using BlueChat.Recorder;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace BlueChat.MediaNode.Tests;
+
+/// <summary>
+/// The recorder's job against a real media node in-process (docs/00 D44): it records until the call ends or it is told to
+/// stop, puts the manifest (and every stream file) in the bucket under the recording, and reports ready.
+/// </summary>
+public sealed class RecorderJobTests : IAsyncLifetime
+{
+    private const string NodeId = "node-rec-test";
+    private readonly ECDsa _key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+    private WebApplication _app = null!;
+
+    public async Task InitializeAsync()
+    {
+        _app = MediaNodeApp.Build([], builder =>
+        {
+            builder.WebHost.UseTestServer();
+            builder.Logging.SetMinimumLevel(LogLevel.Warning);
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["BC_MEDIA_NODE_ID"] = NodeId, ["BC_MEDIA_PUBLIC_IP"] = "127.0.0.1", ["BC_MEDIA_UDP_PORT"] = "0", ["BC_MEDIA_TCP_PORT"] = "0",
+                ["BC_MEDIA_TICKET_KEYS_URL"] = "http://unused.invalid/", ["BC_MEDIA_SIGNAL_URL"] = "ws://localhost/media/ws",
+            });
+            builder.Services.AddSingleton(new TicketKeysOverride(new Keys(new Dictionary<string, ECDsa> { ["k1"] = _key })));
+        });
+        await _app.StartAsync();
+    }
+
+    public async Task DisposeAsync()
+    {
+        await _app.StopAsync();
+        await _app.DisposeAsync();
+        _key.Dispose();
+    }
+
+    private sealed class Keys(IReadOnlyDictionary<string, ECDsa> keys) : ITicketKeys
+    {
+        public Task<IReadOnlyDictionary<string, ECDsa>> GetAsync(bool refresh, CancellationToken ct) => Task.FromResult(keys);
+    }
+
+    /// <summary>The bucket, in memory (the S3 client itself is tested against Garage in the integration tests).</summary>
+    private sealed class MemoryStore : IObjectStore
+    {
+        public ConcurrentDictionary<string, byte[]> Objects { get; } = new();
+
+        public Task PutAsync(string bucket, string key, ReadOnlyMemory<byte> content, string contentType, CancellationToken ct)
+        {
+            Objects[$"{bucket}/{key}"] = content.ToArray();
+            return Task.CompletedTask;
+        }
+
+        public Task<StoredObject?> GetAsync(string bucket, string key, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<StoredRange?> GetRangeAsync(string bucket, string key, long from, long? to, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task DeleteAsync(string bucket, string key, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<string> StartMultipartAsync(string bucket, string key, string contentType, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<UploadedPart> UploadPartAsync(string bucket, string key, string uploadId, int number, ReadOnlyMemory<byte> content, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task CompleteMultipartAsync(string bucket, string key, string uploadId, IReadOnlyList<UploadedPart> parts, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task AbortMultipartAsync(string bucket, string key, string uploadId, CancellationToken ct) => throw new NotSupportedException();
+    }
+
+    private string Ticket(Guid call, Guid user, CallPermissions permissions)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return CallTicket.Sign(new CallTicketClaims(call, Guid.NewGuid(), user, "x", permissions, NodeId, now.ToUnixTimeSeconds(),
+            now.Add(CallTicket.Lifetime).ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")), _key, "k1");
+    }
+
+    private async Task<WebSocket> JoinAsync(Guid call)
+    {
+        var socket = await _app.GetTestServer().CreateWebSocketClient()
+            .ConnectAsync(new Uri($"ws://localhost{MediaNodeHost.SignalPath}?ticket={Uri.EscapeDataString(Ticket(call, Guid.NewGuid(), CallPermissions.Microphone))}"),
+                CancellationToken.None);
+        var sdp = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Corpus", "chromium-audio-video.sdp"));
+        await socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(new { v = 1, type = "offer", sdp }), WebSocketMessageType.Text, true, CancellationToken.None);
+        return socket;
+    }
+
+    private (RecordingJob Job, MemoryStore Store, List<RecorderEvent> Reports, RecorderCommand Command) Job(Guid call)
+    {
+        var command = new RecorderCommand(1, RecorderAction.Start, Guid.NewGuid(), Guid.NewGuid(), call, $"ws://localhost{MediaNodeHost.RecordPath}",
+            Ticket(call, Guid.NewGuid(), CallPermissions.Record));
+        var store = new MemoryStore();
+        var reports = new List<RecorderEvent>();
+        var settings = new RecorderSettings("rec-test", 4, Path.Combine(Path.GetTempPath(), "bc-recorder-test-" + Guid.NewGuid().ToString("N")), "bc-recordings");
+        var job = new RecordingJob(command, settings, store, (uri, ct) => _app.GetTestServer().CreateWebSocketClient().ConnectAsync(uri, ct),
+            e => { reports.Add(e); return Task.CompletedTask; }, TimeProvider.System, NullLogger.Instance);
+        return (job, store, reports, command);
+    }
+
+    [Fact]
+    public async Task A_recording_ends_with_its_call_its_manifest_goes_into_the_bucket_and_it_is_reported_ready()
+    {
+        var call = Guid.NewGuid();
+        var lan = await JoinAsync(call);
+        await Task.Delay(200);
+        var (job, store, reports, command) = Job(call);
+        var running = job.RunAsync(CancellationToken.None);
+        await Task.Delay(300);
+        await lan.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        await running.WaitAsync(TimeSpan.FromSeconds(10));
+
+        reports.Should().ContainSingle().Which.Outcome.Should().Be(RecordingOutcome.Ready);
+        var key = $"bc-recordings/{RecorderProtocol.ObjectKey(command.TenantId, command.RecordingId, RecordingSession.ManifestFile)}";
+        store.Objects.Should().ContainKey(key);
+        JsonDocument.Parse(store.Objects[key]).RootElement.GetProperty("version").GetInt32().Should().Be(1);
+        JsonDocument.Parse(reports[0].Manifest!).RootElement.GetProperty("streams").GetArrayLength().Should().Be(0, "nobody sent media in this test");
+    }
+
+    [Fact]
+    public async Task A_stop_finishes_the_recording_while_the_call_goes_on()
+    {
+        var call = Guid.NewGuid();
+        var lan = await JoinAsync(call);
+        await Task.Delay(200);
+        var (job, _, reports, _) = Job(call);
+        using var stop = new CancellationTokenSource();
+        var running = job.RunAsync(stop.Token);
+        await Task.Delay(300);
+        await stop.CancelAsync();
+        await running.WaitAsync(TimeSpan.FromSeconds(10));
+        reports.Should().ContainSingle().Which.Outcome.Should().Be(RecordingOutcome.Ready);
+        lan.State.Should().Be(WebSocketState.Open, "the call goes on");
+    }
+
+    [Fact]
+    public async Task A_recorder_that_cannot_reach_the_call_reports_failed()
+    {
+        var (job, _, reports, _) = Job(Guid.NewGuid()); // nobody is in this call on the node
+        await job.RunAsync(CancellationToken.None);
+        reports.Should().ContainSingle().Which.Outcome.Should().Be(RecordingOutcome.Failed);
+    }
+}
