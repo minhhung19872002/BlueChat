@@ -58,4 +58,6 @@ Remote: https://github.com/minhhung19872002/BlueChat (branch `main`). Commit per
 - Independent references live in tests: libsrtp (Srtp), Pion (Rtp, Turn), coturn (Turn), browsers (Sdp, loopback).
 - Media node in-process (TestServer + real WebSocket, Chromium offer from the SDP corpus): `tests/BlueChat.MediaNode.Tests`;
   API → node commands go over Valkey `bc:media:control:{node}` (docs/00 D38).
+- Meeting features in real Chromium against CallLab: `dotnet run --project tools/CallLab -- --ip 127.0.0.1`, `cd web && npx vite --port 5391`,
+  then `cd tests/phase0 && node web-meeting-lab.mjs` (web client from `web/preview/LabCall.tsx`; one browser and tone per person, or AEC eats the mic).
 - `turnutils_uclient` picks random channel numbers 0x4000–0x7FFE: both 400 and a clean relay are correct (BUG-007).

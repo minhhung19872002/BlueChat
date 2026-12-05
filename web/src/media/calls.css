@@ -285,3 +285,16 @@
 .bc-call-view-menu button { border: 0; border-radius: 0.4rem; padding: 0.3rem 0.7rem; text-align: start; cursor: pointer; }
 .bc-call-view-menu button[aria-pressed="true"] { background: #2f6fde; color: #fff; }
 .bc-call-view-menu label { display: flex; gap: 0.4rem; align-items: center; font-size: 0.85rem; }
+
+/* My connection's quality (T-166): three bars, the colour says it too, words when it is not good. */
+.bc-call-quality { position: absolute; inset-block-start: 0.8rem; inset-inline-start: 50%; translate: 9rem 0; margin: 0; display: flex; align-items: end; gap: 2px; }
+.bc-call-quality > span { inline-size: 4px; background: currentColor; border-radius: 1px; }
+.bc-call-quality > span:nth-child(1) { block-size: 5px; }
+.bc-call-quality > span:nth-child(2) { block-size: 9px; }
+.bc-call-quality > span:nth-child(3) { block-size: 13px; }
+.bc-call-quality small { margin-inline-start: 0.35rem; font-size: 0.75rem; }
+.bc-call-quality-good { color: #5fd38d; }
+.bc-call-quality-fair { color: #f2c14e; }
+.bc-call-quality-fair > span:nth-child(3) { opacity: 0.3; }
+.bc-call-quality-poor { color: #ff8a80; }
+.bc-call-quality-poor > span:nth-child(n + 2) { opacity: 0.3; }

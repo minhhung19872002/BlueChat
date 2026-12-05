@@ -9,7 +9,7 @@ const people = ["Minh", "Lan", "Hùng", "Thu", "Quân", "Vy"].map((name, i) => (
 const snapshot: CallSnapshot = {
   state: "connected", participants: people, video: new Map(), audio: [], speaker: "p1", micOn: true, cameraOn: false, error: null,
   sharing: [], sharingScreen: false, sharingSound: false, onHold: false, held: [], permissions: null, mutedByOthers: false, closedReason: null,
-  hands: ["p2", "p0"], reactions: [{ key: 1, participant: "p3", reaction: "applause" }], states: { p4: { mic: false, camera: false } }, spotlight: null,
+  hands: ["p2", "p0"], reactions: [{ key: 1, participant: "p3", reaction: "applause" }], states: { p4: { mic: false, camera: false } }, spotlight: null, quality: "fair", talkingWhileMuted: false, deviceProblem: null,
 };
 
 const call: CallInfo = {

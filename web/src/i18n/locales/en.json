@@ -934,7 +934,14 @@
     "pages": "Pages",
     "previousPage": "Previous page",
     "nextPage": "Next page",
-    "pageOf": "{page} / {pages}"
+    "pageOf": "{page} / {pages}",
+    "talkingWhileMuted": "You're muted. Unmute to be heard (Ctrl+Shift+M).",
+    "micStopped": "Your microphone stopped working. Check it or choose another.",
+    "cameraStopped": "Your camera stopped working. Check it or choose another.",
+    "quality": "Connection: {quality}",
+    "quality_good": "good",
+    "quality_fair": "unstable",
+    "quality_poor": "poor"
   },
   "calls": {
     "history": "Call history",

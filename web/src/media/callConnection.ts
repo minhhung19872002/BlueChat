@@ -2,6 +2,8 @@
 // up on the first audio and video sections; every section brings one "slot" down (three audio slots for the loudest
 // others, one video slot per visible tile). The node says which participant each slot carries; tiles follow that.
 
+import { MutedSpeechDetector, qualityOf, sampleOf, type Quality } from "./callHealth";
+
 export interface CallParticipant { id: string; name: string }
 
 /** BlueChat's reactions (T-155): the node accepts only these names. */
@@ -51,6 +53,12 @@ export interface CallSnapshot {
   states: Record<string, { mic: boolean; camera: boolean }>;
   /** In the spotlight for everyone (T-162). */
   spotlight: string | null;
+  /** My connection to the node (T-166), from its round trip and loss; null until measured. */
+  quality: Quality | null;
+  /** My microphone hears me talking while I am muted (T-167). */
+  talkingWhileMuted: boolean;
+  /** A device stopped working during the call (unplugged, taken by another app) (T-167). */
+  deviceProblem: "microphone" | "camera" | null;
   error: string | null;
 }
 
@@ -92,7 +100,7 @@ export class CallConnection {
     this.pc = new RTCPeerConnection({ bundlePolicy: "max-bundle", rtcpMuxPolicy: "require" });
     this.snapshot = { state: "connecting", participants: [], video: new Map(), audio: [], speaker: null, micOn: true, cameraOn: video, error: null,
       sharing: [], sharingScreen: false, sharingSound: false, onHold: false, held: [], permissions: null, mutedByOthers: false, closedReason: null,
-      hands: [], reactions: [], states: {}, spotlight: null };
+      hands: [], reactions: [], states: {}, spotlight: null, quality: null, talkingWhileMuted: false, deviceProblem: null };
     this.pc.onconnectionstatechange = () => {
       const s = this.pc.connectionState;
       if (s === "connected") this.update({ state: "connected" });
@@ -143,6 +151,46 @@ export class CallConnection {
     await this.pc.setLocalDescription(await this.pc.createOffer());
     this.send({ type: "offer", sdp: this.pc.localDescription?.sdp, screen: this.screenTransceiver.mid ?? undefined });
     this.sendState();
+    this.watchHealth(audio ?? null);
+  }
+
+  private healthTimer: ReturnType<typeof setInterval> | null = null;
+  private levelTimer: ReturnType<typeof setInterval> | null = null;
+  private meter: { context: AudioContext; track: MediaStreamTrack } | null = null;
+
+  /**
+   * Every 2 s: my connection's quality from getStats (T-166). Every 100 ms: my microphone's level from a copy of its track
+   * that stays live while I am muted, to tell me I am talking into a muted mic (T-167). Devices that stop are reported.
+   */
+  private watchHealth(mic: MediaStreamTrack | null): void {
+    let totals: { received: number; lost: number } | null = null;
+    this.healthTimer = setInterval(() => {
+      void this.pc.getStats().then((report) => {
+        const read = sampleOf(report, totals);
+        totals = read.totals;
+        const quality = qualityOf(read.sample);
+        if (quality !== this.snapshot.quality) this.update({ quality });
+      }).catch(() => undefined);
+    }, 2000);
+    if (mic) mic.onended = () => this.update({ deviceProblem: "microphone" });
+    if (this.camera) this.camera.onended = () => this.update({ deviceProblem: "camera" });
+    if (!mic || typeof AudioContext === "undefined") return;
+    const track = mic.clone();
+    track.enabled = true;
+    const context = new AudioContext();
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 1024;
+    context.createMediaStreamSource(new MediaStream([track])).connect(analyser);
+    this.meter = { context, track };
+    const samples = new Float32Array(analyser.fftSize);
+    const detector = new MutedSpeechDetector();
+    this.levelTimer = setInterval(() => {
+      analyser.getFloatTimeDomainData(samples);
+      let sum = 0;
+      for (const v of samples) sum += v * v;
+      const talking = detector.feed(Math.sqrt(sum / samples.length), !this.snapshot.micOn, performance.now());
+      if (talking !== this.snapshot.talkingWhileMuted) this.update({ talkingWhileMuted: talking });
+    }, 100);
   }
 
   /** I am "me" in hands and states (the node's participant id). */
@@ -251,6 +299,11 @@ export class CallConnection {
   }
 
   leave(): void {
+    if (this.healthTimer) clearInterval(this.healthTimer);
+    if (this.levelTimer) clearInterval(this.levelTimer);
+    this.meter?.track.stop();
+    void this.meter?.context.close().catch(() => undefined);
+    this.meter = null;
     this.ws?.close();
     this.pc.close();
     this.media?.getTracks().forEach((track) => track.stop());

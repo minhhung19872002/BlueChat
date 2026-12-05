@@ -16,6 +16,7 @@ import { ActivityPreview } from "./ActivityPreview";
 import { FilesPreview } from "./FilesPreview";
 import { TeamsPreview } from "./TeamsPreview";
 import { CallPreview } from "./CallPreview";
+import { LabCall } from "./LabCall";
 import "../src/media/calls.css";
 import { CalendarWorkspace } from "../src/modules/calendar/CalendarWorkspace";
 import SettingsPage from "../src/modules/settings/SettingsPage";
@@ -73,4 +74,5 @@ function Preview() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(new URLSearchParams(window.location.search).has("call") ? <CallPreview /> : <Preview />);
+createRoot(document.getElementById("root")!).render(new URLSearchParams(window.location.search).has("lab") ? <LabCall />
+  : new URLSearchParams(window.location.search).has("call") ? <CallPreview /> : <Preview />);

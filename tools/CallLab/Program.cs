@@ -34,7 +34,7 @@ app.MapGet("/", () => Results.Content(CallLabPage.Html, "text/html; charset=utf-
 app.MapGet("/ticket", (Guid call, string name, string? perm) =>
 {
     var user = Guid.NewGuid();
-    var permissions = perm == "listen" ? CallPermissions.None : CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare;
+    var permissions = perm == "listen" ? CallPermissions.None : CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React | (perm == "moderate" ? CallPermissions.Moderate : CallPermissions.None);
     var now = DateTimeOffset.UtcNow;
     var ticket = CallTicket.Sign(new CallTicketClaims(call, Guid.Empty, user, name, permissions, NodeId, now.ToUnixTimeSeconds(),
         now.Add(CallTicket.Lifetime).ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")), key, KeyId);

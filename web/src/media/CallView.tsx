@@ -297,6 +297,13 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         {REACTIONS.map((r) => <button key={r} type="button" aria-label={t(`call.reaction_${r}`)} onClick={() => connection.react(r)}>{REACTION_GLYPH[r]}</button>)}
       </div>}
       {snapshot.mutedByOthers && <p className="bc-call-notice" role="status">{t("call.mutedByOthers")}</p>}
+      {snapshot.talkingWhileMuted && !snapshot.mutedByOthers && <p className="bc-call-notice" role="status">{t("call.talkingWhileMuted")}</p>}
+      {snapshot.deviceProblem && <p className="bc-call-error-inline" role="alert">{t(snapshot.deviceProblem === "microphone" ? "call.micStopped" : "call.cameraStopped")}</p>}
+      {snapshot.quality && <p className={`bc-call-quality bc-call-quality-${snapshot.quality}`} role="status"
+        aria-label={t("call.quality", { quality: t(`call.quality_${snapshot.quality}`) })}>
+        <span aria-hidden="true" /><span aria-hidden="true" /><span aria-hidden="true" />
+        {snapshot.quality !== "good" && <small>{t(`call.quality_${snapshot.quality}`)}</small>}
+      </p>}
       {chatting && conversationId && <CallChat conversationId={conversationId} onClose={() => setChatting(false)} />}
       {adding && <AddPeople callId={callId} inCall={snapshot.participants.map((p) => p.id)} onClose={() => setAdding(false)} />}
       {snapshot.error && <p className="bc-call-error-inline" role="alert">{snapshot.error}</p>}

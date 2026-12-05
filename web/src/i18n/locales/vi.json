@@ -934,7 +934,14 @@
     "pages": "Trang",
     "previousPage": "Trang trước",
     "nextPage": "Trang sau",
-    "pageOf": "{page} / {pages}"
+    "pageOf": "{page} / {pages}",
+    "talkingWhileMuted": "Micro của bạn đang tắt. Bật micro để mọi người nghe (Ctrl+Shift+M).",
+    "micStopped": "Micro của bạn ngừng hoạt động. Hãy kiểm tra hoặc chọn micro khác.",
+    "cameraStopped": "Camera của bạn ngừng hoạt động. Hãy kiểm tra hoặc chọn camera khác.",
+    "quality": "Kết nối: {quality}",
+    "quality_good": "tốt",
+    "quality_fair": "chập chờn",
+    "quality_poor": "kém"
   },
   "calls": {
     "history": "Lịch sử cuộc gọi",

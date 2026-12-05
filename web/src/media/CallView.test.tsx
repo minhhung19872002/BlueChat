@@ -22,7 +22,7 @@ const { CallView } = await import("./CallView");
 const snapshot: CallSnapshot = {
   state: "connected", participants: [{ id: "bob", name: "Bob" }], video: new Map(), audio: [], speaker: null, micOn: true,
   cameraOn: false, error: null, sharing: [], sharingScreen: false, sharingSound: false, onHold: false, held: [],
-  permissions: null, mutedByOthers: false, closedReason: null, hands: [], reactions: [], states: {}, spotlight: null,
+  permissions: null, mutedByOthers: false, closedReason: null, hands: [], reactions: [], states: {}, spotlight: null, quality: null, talkingWhileMuted: false, deviceProblem: null,
 };
 const connection = { localStream: null, setHold: vi.fn(), setMic: vi.fn(), setCamera: vi.fn(() => Promise.resolve()), shareScreen: vi.fn(), stopSharing: vi.fn(),
   setHand: vi.fn(), react: vi.fn(), selfId: "me", setView: vi.fn(), setSpotlight: vi.fn() } as unknown as CallConnection;
@@ -170,5 +170,15 @@ describe("call view", () => {
     expect(screen.getByLabelText("In the spotlight")).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: "Hide my video" }));
     expect((screen.getByRole("checkbox", { name: "Hide my video" }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("shows my connection's quality, that I am talking into a muted mic, and a device that stopped", () => {
+    const { rerender } = render(<CallView snapshot={{ ...snapshot, quality: "good" }} connection={connection} callId="call-1" onHangUp={() => undefined} />);
+    expect(screen.getByLabelText("Connection: good")).toBeTruthy();
+    rerender(<CallView snapshot={{ ...snapshot, quality: "poor", micOn: false, talkingWhileMuted: true, deviceProblem: "camera" }} connection={connection}
+      callId="call-1" onHangUp={() => undefined} />);
+    expect(screen.getByLabelText("Connection: poor").textContent).toContain("poor");
+    expect(screen.getByText("You're muted. Unmute to be heard (Ctrl+Shift+M).")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe("Your camera stopped working. Check it or choose another.");
   });
 });
