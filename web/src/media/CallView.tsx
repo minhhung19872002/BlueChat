@@ -321,7 +321,8 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         <span aria-hidden="true" /><span aria-hidden="true" /><span aria-hidden="true" />
         {snapshot.quality !== "good" && <small>{t(`call.quality_${snapshot.quality}`)}</small>}
       </p>}
-      {chatting && conversationId && <CallChat conversationId={conversationId} onClose={() => setChatting(false)} />}
+      {chatting && conversationId && <CallChat conversationId={conversationId} onClose={() => setChatting(false)}
+        canPoll={role === null || role === CallRole.Organizer || role === CallRole.Presenter} />}
       {adding && <AddPeople callId={callId} inCall={snapshot.participants.map((p) => p.id)} onClose={() => setAdding(false)} />}
       {snapshot.error && <p className="bc-call-error-inline" role="alert">{snapshot.error}</p>}
     </section>

@@ -290,7 +290,7 @@ Cột "Hành vi" và "Nguồn" điền khi làm chức năng đó (không ghi th
 | T-168 | Phòng nhóm: tạo tự động/thủ công | 9.3 | | | Chưa làm | | |
 | T-169 | Phòng nhóm: hẹn giờ, thông báo tới mọi phòng | 9.3 | | | Chưa làm | | |
 | T-170 | Phòng nhóm: chuyển người, mở/đóng, người tổ chức vào từng phòng | 9.3 | | | Chưa làm | | |
-| T-171 | Thăm dò trong họp | 9.3 | | | Chưa làm | | |
+| T-171 | Thăm dò trong họp | 9.3 | Spec 9.3 | | Đang làm — thăm dò của BlueChat (T-041) trong khung chat của phòng họp: mọi người thấy và bỏ phiếu ngay trong họp; người tổ chức và người trình bày (mọi người trong cuộc gọi thường) tạo thăm dò mới; thăm dò nằm trong chat của cuộc họp nên còn lại sau họp | Chưa có thăm dò soạn trước khi họp, chưa đối chiếu Teams (Teams dùng ứng dụng Polls/Forms) | `CallChat.test.tsx`, `PollsTests` |
 | T-172 | Hỏi & Đáp có kiểm duyệt, bình chọn câu hỏi | 9.3 | | | Chưa làm | | |
 | T-173 | Ghi chú cuộc họp (soạn chung) | 9.3 | | | Chưa làm | | |
 | T-174 | Ghi hình, biểu ngữ "đang ghi" | 9.3 | | | Chưa làm | | |

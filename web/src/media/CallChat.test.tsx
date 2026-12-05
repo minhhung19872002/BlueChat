@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
 
@@ -13,6 +13,15 @@ vi.mock("../api/client", () => ({
     messages: (chat: string, page: object) => messages(chat, page),
     members: () => Promise.resolve([{ userId: "an", displayName: "An" }, { userId: "me", displayName: "Me" }]),
     sendMessage: (chat: string, id: string, text: string) => sendMessage(chat, id, text),
+  },
+}));
+const createInChat = vi.fn((_chat: string, _poll: object) => Promise.resolve({}));
+vi.mock("../api/polls", async (original) => ({
+  ...(await original<typeof import("../api/polls")>()),
+  pollsApi: {
+    createInChat: (chat: string, poll: object) => createInChat(chat, poll),
+    results: () => Promise.resolve({ pollId: "p1", closed: false, myChoices: [], voters: 0, counts: [0, 0], names: null }),
+    vote: vi.fn(), close: vi.fn(),
   },
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); handlers.clear(); });
@@ -43,5 +52,24 @@ describe("chat in a call", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: " Yes " } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(sendMessage).toHaveBeenCalledWith("chat1", expect.any(String), "Yes"));
+  });
+
+  it("shows polls of the meeting's chat and lets those who run the meeting start one", async () => {
+    const poll = { id: "p1", question: "Lunch?", options: [{ id: 0, text: "Pho" }, { id: 1, text: "Bun" }], multipleSelections: false,
+      recordNames: false, shareResults: true, closed: false, createdBy: "an" };
+    messages.mockResolvedValueOnce({ messages: [{ ...message(1, "an", "Lunch?"), poll }], hasMore: false });
+    const { rerender } = render(<CallChat conversationId="chat1" canPoll onClose={() => undefined} />);
+    expect(await screen.findByText("Pho")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "New poll" }));
+    fireEvent.change(await screen.findByLabelText("Question"), { target: { value: "Next meeting?" } });
+    const answers = screen.getAllByRole("textbox").filter((box) => box.getAttribute("aria-label")?.startsWith("Option"));
+    fireEvent.change(answers[0]!, { target: { value: "Monday" } });
+    fireEvent.change(answers[1]!, { target: { value: "Friday" } });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(createInChat).toHaveBeenCalledWith("chat1", expect.objectContaining({ question: "Next meeting?", options: ["Monday", "Friday"] })));
+
+    rerender(<CallChat conversationId="chat1" onClose={() => undefined} />);
+    expect(screen.queryByRole("button", { name: "New poll" })).toBeNull();
   });
 });

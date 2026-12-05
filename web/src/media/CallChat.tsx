@@ -1,16 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
+import { pollsApi } from "../api/polls";
 import type { ChatMessage } from "../api/types";
+import { PollCard } from "../modules/chat/PollCard";
+import { PollDialog } from "../modules/chat/PollDialog";
 import { onEvent } from "../realtime/gateway";
 
 const PAGE = 30;
 
 /**
  * The call's chat beside the call (T-136 "chat trong cuộc gọi"): the newest messages of the chat the call belongs to, new
- * ones as they arrive, and a box to write. The full chat (replies, files, reactions) stays on the Chat screen.
+ * ones as they arrive, and a box to write. The full chat (replies, files, reactions) stays on the Chat screen. Polls show
+ * and are answered here, and those who may run them (T-171) start one; they stay in the chat after the meeting.
  */
-export function CallChat({ conversationId, onClose }: { conversationId: string; onClose: () => void }) {
+export function CallChat({ conversationId, canPoll = false, onClose }: { conversationId: string; canPoll?: boolean; onClose: () => void }) {
+  const [polling, setPolling] = useState(false);
   const { t } = useTranslation();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [names, setNames] = useState<Map<string, string>>(new Map());
@@ -45,7 +50,7 @@ export function CallChat({ conversationId, onClose }: { conversationId: string; 
   // The newest message stays in view.
   useEffect(() => { if (list.current) list.current.scrollTop = list.current.scrollHeight; }, [messages]);
 
-  const shown = useMemo(() => messages.filter((m) => m.event === null && !m.isDeleted && m.bodyText.trim()), [messages]);
+  const shown = useMemo(() => messages.filter((m) => m.event === null && !m.isDeleted && (m.poll || m.bodyText.trim())), [messages]);
 
   const send = () => {
     const body = text.trim();
@@ -59,13 +64,14 @@ export function CallChat({ conversationId, onClose }: { conversationId: string; 
     <aside className="bc-call-chat" aria-label={t("call.chat")}>
       <header>
         <h2>{t("call.chat")}</h2>
+        {canPoll && <button type="button" onClick={() => setPolling(true)}>{t("poll.new")}</button>}
         <button type="button" onClick={onClose}>{t("call.dismiss")}</button>
       </header>
       <ol ref={list}>
         {shown.map((m) => (
           <li key={m.id}>
             <strong>{names.get(m.senderId) ?? ""}</strong>
-            <span>{m.bodyText}</span>
+            {m.poll ? <PollCard poll={m.poll} /> : <span>{m.bodyText}</span>}
           </li>
         ))}
       </ol>
@@ -75,6 +81,7 @@ export function CallChat({ conversationId, onClose }: { conversationId: string; 
           onChange={(event) => setText(event.target.value)} />
         <button type="submit" disabled={!text.trim()}>{t("call.replySend")}</button>
       </form>
+      <PollDialog open={polling} onClose={() => setPolling(false)} onCreate={async (poll) => { await pollsApi.createInChat(conversationId, poll); }} />
     </aside>
   );
 }
