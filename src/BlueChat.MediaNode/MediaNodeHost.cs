@@ -154,6 +154,93 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
         }
     }
 
+    public const string RecordPath = "/media/record";
+
+    /// <summary>
+    /// GET /media/record?ticket=… upgraded to a WebSocket: the recorder of a call in progress here (spec §6.7, docs/00 D41).
+    /// The ticket must carry the Record right; the socket then carries copies of the call's streams (see
+    /// <see cref="RecordingTap"/>) until the recorder closes it or the call's room goes away.
+    /// </summary>
+    public async Task HandleRecordAsync(HttpContext http)
+    {
+        if (!http.WebSockets.IsWebSocketRequest)
+        {
+            http.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return;
+        }
+
+        var ticket = http.Request.Query["ticket"].FirstOrDefault() ?? "";
+        var claims = CallTicket.Verify(ticket, await keys.GetAsync(false, http.RequestAborted), settings.NodeId, clock.GetUtcNow(), out var error);
+        if (claims is null && error == "bad_signature")
+        {
+            claims = CallTicket.Verify(ticket, await keys.GetAsync(true, http.RequestAborted), settings.NodeId, clock.GetUtcNow(), out error);
+        }
+
+        if (claims is null || !claims.Permissions.HasFlag(CallPermissions.Record))
+        {
+            log.LogInformation("Refused a recorder ticket: {Error}", error ?? "no record right");
+            http.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
+
+        if (!_rooms.TryGetValue(claims.CallId, out var room))
+        {
+            http.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        using var socket = await http.WebSockets.AcceptWebSocketAsync();
+        var queue = Channel.CreateBounded<(byte[] Data, WebSocketMessageType Type)>(new BoundedChannelOptions(8192) { FullMode = BoundedChannelFullMode.DropOldest });
+        using var closed = CancellationTokenSource.CreateLinkedTokenSource(http.RequestAborted);
+        if (!room.StartRecording(data => queue.Writer.TryWrite((data, WebSocketMessageType.Binary)),
+                text => queue.Writer.TryWrite((Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text)), () => queue.Writer.TryComplete()))
+        {
+            await socket.CloseAsync(WebSocketCloseStatus.PolicyViolation, "already_recording", http.RequestAborted);
+            return;
+        }
+
+        var reader = Task.Run(async () =>
+        {
+            // The recorder sends nothing; its close ends the recording.
+            var buffer = new byte[256];
+            try
+            {
+                while (socket.State == WebSocketState.Open && !(await socket.ReceiveAsync(buffer, closed.Token)).CloseStatus.HasValue)
+                {
+                }
+            }
+            catch (Exception e) when (e is WebSocketException or OperationCanceledException)
+            {
+            }
+            finally
+            {
+                queue.Writer.TryComplete();
+            }
+        });
+        try
+        {
+            await foreach (var (data, type) in queue.Reader.ReadAllAsync(http.RequestAborted))
+            {
+                await socket.SendAsync(data, type, true, http.RequestAborted);
+            }
+
+            if (socket.State == WebSocketState.Open)
+            {
+                await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "call_ended", http.RequestAborted);
+            }
+        }
+        catch (Exception e) when (e is WebSocketException or OperationCanceledException)
+        {
+            // The recorder went away.
+        }
+        finally
+        {
+            room.StopRecording();
+            await closed.CancelAsync();
+            await reader;
+        }
+    }
+
     /// <summary>GET /media/ws?ticket=… upgraded to a WebSocket: one participant's signalling for the whole call.</summary>
     public async Task HandleAsync(HttpContext http)
     {

@@ -15,6 +15,8 @@ public sealed class CallRoom : IDisposable
     private readonly ConcurrentDictionary<uint, KeyFrameRequests> _keyFrames = new();
     private readonly ITimer _timer;
     private readonly List<string> _hands = [];
+    private RecordingTap? _tap;
+    private Action? _recordingClosed;
     private string? _spotlight;
     private readonly ConcurrentDictionary<string, MediaState> _states = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, long> _lastReaction = new(StringComparer.Ordinal);
@@ -28,7 +30,11 @@ public sealed class CallRoom : IDisposable
         Room = new Room(callId.ToString("N"), clock, NewSsrc) { AutoCreateVideoSlots = false };
         DeliverDelegate = (receiver, slot, packet) =>
         {
-            if (_members.TryGetValue(receiver.Id, out var member))
+            if (receiver.Id == RecordingTap.ParticipantId)
+            {
+                _tap?.OnVideo(slot, packet);
+            }
+            else if (_members.TryGetValue(receiver.Id, out var member))
             {
                 member.Session.Deliver(slot, packet);
             }
@@ -62,6 +68,7 @@ public sealed class CallRoom : IDisposable
 
         _members[session.Participant.Id] = new Member(session, channel);
         BroadcastRoster();
+        _tap?.Refresh();
         // Someone arriving sees the hands already up and everyone's mic and camera.
         lock (_hands)
         {
@@ -82,6 +89,7 @@ public sealed class CallRoom : IDisposable
             session.Dispose();
             Room.Leave(session.Participant.Id);
             BroadcastRoster();
+            _tap?.Refresh();
             _states.TryRemove(session.Participant.Id, out _);
             SetHand(session.Participant.Id, false); // someone who left has no hand up
             if (Interlocked.CompareExchange(ref _spotlight, null, session.Participant.Id) == session.Participant.Id)
@@ -217,6 +225,41 @@ public sealed class CallRoom : IDisposable
         }
     }
 
+    /// <summary>
+    /// Starts sending copies of every stream to the recorder (one recorder per call); false when one is recording already.
+    /// <paramref name="closed"/> runs when the call's room goes away.
+    /// </summary>
+    internal bool StartRecording(Action<byte[]> send, Action<string> sendText, Action closed)
+    {
+        lock (_hands)
+        {
+            if (_tap is not null)
+            {
+                return false;
+            }
+
+            _recordingClosed = closed;
+            _tap = new RecordingTap(this, send, sendText);
+            return true;
+        }
+    }
+
+    internal void StopRecording()
+    {
+        lock (_hands)
+        {
+            _tap?.Stop();
+            _tap = null;
+            _recordingClosed = null;
+        }
+    }
+
+    /// <summary>A recorder is connected to this call (spec §6.7).</summary>
+    public bool Recording => _tap is not null;
+
+    /// <summary>An audio packet of a participant, decrypted: the recorder gets every speaker, not only the loudest.</summary>
+    internal void TapAudio(string participantId, ReadOnlySpan<byte> packet) => _tap?.OnAudio(participantId, packet);
+
     /// <summary>Unmuting myself after an organiser muted me; only while I still have the microphone right.</summary>
     internal void Unmute(CallSession session)
     {
@@ -293,6 +336,7 @@ public sealed class CallRoom : IDisposable
         if (string.Join(",", sharing) is var sharingKey && sharingKey != _lastSharing)
         {
             _lastSharing = sharingKey;
+            _tap?.Refresh(); // a screen started or stopped: the recorder watches it too
             foreach (var member in _members.Values)
             {
                 member.Channel.Send(Signals.Screens(sharing));
@@ -359,6 +403,8 @@ public sealed class CallRoom : IDisposable
 
     public void Dispose()
     {
+        _recordingClosed?.Invoke();
+        StopRecording();
         _timer.Dispose();
         foreach (var member in _members.Values)
         {

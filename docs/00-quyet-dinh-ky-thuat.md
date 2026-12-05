@@ -1213,3 +1213,17 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
 - Chưa làm (lát sau): tiến trình `BlueChat.Recorder` nhận bản sao gói đã giải mã SRTP từ nút media qua kênh nội bộ có xác
   thực; bảng đồng bộ NTP ↔ RTP từ RTCP SR; VP9/AV1/H.264 (Matroska); lưu S3; biểu ngữ "đang ghi"; bản ghi trong chat; trình phát
   nhiều luồng (T-175).
+
+## D41. Ghi hình, lát 2a: nút media chép luồng cho bộ ghi (Phase 8, 2026-12-06)
+
+- Kênh: WebSocket riêng `/media/record` trên nút, mở bằng vé ES256 như vé cuộc gọi nhưng mang quyền mới `Record` (32) và không
+  quyền gửi; một bộ ghi mỗi cuộc gọi (bộ thứ hai bị đóng với `already_recording`); phòng hết người thì kết nối đóng với
+  `call_ended`. Không mở cổng mới ngoài cổng báo hiệu sẵn có; kênh có xác thực như §6.7 yêu cầu.
+- Nội dung: gói RTP **đã giải mã SRTP**. Video đi qua SFU như cho mọi người nhận: bộ ghi là một người nhận ảo xem mọi camera
+  và màn hình chia sẻ ở lớp đầy đủ — bộ chia chỉ đổi lớp ở khung khoá và giữ mỗi luồng liền mạch (SSRC/sequence/timestamp),
+  người mới và màn hình mới được thêm vào cuối nên ô đang ghi không đổi người. Âm thanh được chép theo từng người nói (mọi
+  người, không chỉ ba người to nhất). Mỗi gói kèm loại (âm thanh/camera/màn hình), người, thời điểm đến (µs, đồng hồ nút);
+  tin đầu là văn bản với payload type Opus/RED của phòng.
+- Đồng bộ: vì bộ chia viết lại timestamp video khi đổi nguồn/lớp, bảng NTP ↔ RTP từ RTCP SR của người gửi không áp thẳng cho
+  luồng ô; bộ ghi dùng thời điểm đến trên đồng hồ chung của nút (độ trễ nhỏ nhất quan sát được làm mốc) cho mọi luồng, và SR
+  khi có cho âm thanh (lát sau). Lệch tối đa cỡ jitter mạng.

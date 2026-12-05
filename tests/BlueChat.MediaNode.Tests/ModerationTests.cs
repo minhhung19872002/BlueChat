@@ -277,4 +277,38 @@ public sealed class ModerationTests : IAsyncLifetime
         await minh.Socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
         (await NextAsync(lan.Socket, "spotlight")).GetProperty("participant").ValueKind.Should().Be(JsonValueKind.Null);
     }
+
+    private Task<WebSocket> RecorderAsync(Guid call, CallPermissions permissions = CallPermissions.Record)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var ticket = CallTicket.Sign(new CallTicketClaims(call, Guid.NewGuid(), Guid.NewGuid(), "Recorder", permissions, NodeId, now.ToUnixTimeSeconds(),
+            now.Add(CallTicket.Lifetime).ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")), _key, KeyId);
+        return _app.GetTestServer().CreateWebSocketClient()
+            .ConnectAsync(new Uri($"ws://localhost{MediaNodeHost.RecordPath}?ticket={Uri.EscapeDataString(ticket)}"), CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Only_a_recorder_ticket_opens_the_record_socket_of_a_call_here_one_at_a_time_until_the_call_ends()
+    {
+        var call = Guid.NewGuid();
+        var lan = await JoinAsync(call, "Lan");
+
+        // A participant's ticket has no Record right; a call this node does not host has nothing to record.
+        await FluentActions.Awaiting(() => RecorderAsync(call, CallPermissions.Microphone | CallPermissions.Camera)).Should().ThrowAsync<Exception>();
+        await FluentActions.Awaiting(() => RecorderAsync(Guid.NewGuid())).Should().ThrowAsync<Exception>();
+
+        var recorder = await RecorderAsync(call);
+        var hello = await NextAsync(recorder, "hello");
+        hello.GetProperty("opus").GetInt32().Should().Be(111);
+        hello.GetProperty("red").GetInt32().Should().Be(63);
+        await EventuallyAsync(() => Host.Rooms.Single(r => r.CallId == call).Recording);
+
+        // A second recorder is turned away.
+        var second = await RecorderAsync(call);
+        (await NextAsync(second, "never")).GetProperty("reason").GetString().Should().Be("already_recording");
+
+        // The last person leaves: the room goes and so does the recording.
+        await lan.Socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        (await NextAsync(recorder, "never")).GetProperty("reason").GetString().Should().Be("call_ended");
+    }
 }

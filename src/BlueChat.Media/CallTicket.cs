@@ -20,6 +20,9 @@ public enum CallPermissions
 
     /// <summary>Send reactions that fly over everyone's screen (T-155); a meeting's options can turn them off.</summary>
     React = 16,
+
+    /// <summary>The recorder's ticket (spec §6.7): receives copies of every stream of the call, sends nothing.</summary>
+    Record = 32,
 }
 
 /// <summary>The claims of a call ticket (docs/00 D33): short-lived, for one call session on one media node.</summary>
