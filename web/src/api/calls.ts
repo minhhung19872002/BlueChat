@@ -24,7 +24,9 @@ export interface CallInfo {
   startedAt: string;
   answeredAt: string | null;
   endedAt: string | null;
-  participants: { userId: string; response: number; joinedAt: string | null; role?: number | null; displayName?: string | null }[];
+  participants: { userId: string; response: number; joinedAt: string | null; role?: number | null; displayName?: string | null;
+    /** An anonymous guest (T-178): shown as unverified. */
+    guest?: boolean }[];
   /** Being recorded now (T-174): everyone shows the banner. */
   recording?: boolean;
 }

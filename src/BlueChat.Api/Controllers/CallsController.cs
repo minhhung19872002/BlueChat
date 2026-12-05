@@ -129,6 +129,17 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     [HttpPost("calls/{callId:guid}/decline")]
     public async Task<ApiResponse<CallDto>> Decline(Guid callId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new DeclineCall(callId), ct));
 
+    public sealed record GuestJoinBody(string Name, string Passcode);
+
+    /// <summary>
+    /// Someone without an account joins a meeting by its link (T-178, docs/00 D47): name and passcode, their pass (if any) in
+    /// the X-BC-Guest header. Called again while waiting; answers where they stand and, once let in, a ticket.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpPost("guest/meetings/{code}/join")]
+    public async Task<ApiResponse<GuestJoinDto>> GuestJoin(string code, GuestJoinBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GuestJoinMeeting(code, body.Name ?? "", body.Passcode ?? "", Request.Headers[GuestPasses.Header].FirstOrDefault()), ct));
+
     /// <summary>The public key media nodes check call tickets with (JWKS, RFC 7517); no secret in it.</summary>
     [AllowAnonymous]
     [HttpGet("calls/ticket-keys")]

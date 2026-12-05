@@ -1293,3 +1293,24 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   Hết hạn: Teams chuyển vào thùng rác của OneDrive/SharePoint; BlueChat không có thùng rác cho bản ghi nên vòng quét
   (`RecordingExpiry`, 10 phút, SKIP LOCKED) xoá ngay mọi tệp và manifest khỏi bucket, giữ dòng ở trạng thái `Expired` để tin
   trong chat và trình phát báo "đã hết hạn". Khôi phục trong thời gian thùng rác là việc của Phase 11 (tuân thủ) nếu cần.
+
+## D47. Khách không tài khoản vào họp (T-178, Phase 8, 2026-12-06)
+
+- Nguồn: Microsoft Learn "Manage anonymous participant access to Teams meetings, webinars, and town halls"
+  (learn.microsoft.com/microsoftteams/anonymous-users-in-meetings, cập nhật 2026-11-07, đọc 2026-12-06) và "Overview of lobby
+  settings and policies" (learn.microsoft.com/microsoftteams/who-can-bypass-meeting-lobby, cập nhật 2026-07-09, đọc 2026-12-06).
+- Khách ẩn danh không qua BlueID: mở liên kết `/meet/<mã>`, nhập tên và mã truy cập. API trả một **thẻ khách** niêm phong
+  bằng Data Protection (12 giờ, chỉ cho một cuộc họp), trình duyệt gửi lại trong header `X-BC-Guest` — không cookie nên không
+  cần CSRF; thẻ không mở được chat, tệp hay danh bạ (các route đăng nhập vẫn trả 401). Mã họp duy nhất toàn hệ thống nên mã
+  xác định luôn tenant. Sai mã truy cập trả như sai liên kết (404).
+- Theo Teams: khách chờ tới khi có người của tổ chức bắt đầu cuộc họp ("always wait in the lobby until a verified participant
+  starts the meeting"); vào phòng chờ trừ khi "ai được bỏ qua phòng chờ" là Mọi người; cuộc họp khoá thì không nhận khách mới;
+  tên kèm nhãn "Chưa xác minh" (Teams: "Unverified"); không có chat, ghi chú, Hỏi & đáp ("Don't have access to meeting chat
+  before and after the meeting", "collaborative meeting notes"). Vai trò: người trình bày chỉ khi "ai trình bày" là Mọi người,
+  còn lại là người dự.
+- Chính sách họp của người tổ chức `allowAnonymousUsersToJoinMeeting` ("Anonymous users can join a meeting unverified");
+  trang không nói mặc định, BlueChat để bật. Tắt → 403 `anonymous_join_disabled`.
+- Khách là `chat.call_participants` có `guest_name`, `user_id` là id trong thẻ khách (không thuộc danh bạ). Không có sự kiện
+  thời gian thực cho khách: trang khách hỏi lại mỗi 3 giây khi chờ; vé mới khi nối lại cũng lấy qua đường đó. Điểm danh
+  ghi khách theo tên đã nhập.
+- Chưa làm: xác minh khách bằng mã qua email (Teams Premium), "Anonymous users and dial-in callers can start a meeting".

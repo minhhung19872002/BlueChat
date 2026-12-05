@@ -23,6 +23,7 @@ const CalendarPage = lazy(() => import("./modules/calendar/CalendarPage"));
 const CallsPage = lazy(() => import("./modules/calls/CallsPage"));
 const MeetPage = lazy(() => import("./modules/calendar/MeetPage"));
 const RecordingPage = lazy(() => import("./modules/recordings/RecordingPage"));
+const GuestMeetPage = lazy(() => import("./modules/guest/GuestMeetPage").then((m) => ({ default: m.GuestMeetPage })));
 const FilesPage = lazy(() => import("./modules/files/FilesPage"));
 const AppsPage = lazy(() => import("./modules/apps/AppsPage"));
 const SettingsPage = lazy(() => import("./modules/settings/SettingsPage"));
@@ -111,6 +112,12 @@ export default function App() {
   );
 }
 
+function GuestOrSignIn({ sessionEnded, failed }: { sessionEnded: boolean; failed?: boolean }) {
+  const [signingIn, setSigningIn] = useState(false);
+  return signingIn ? <SignInPage sessionEnded={sessionEnded} failed={failed} />
+    : <Suspense fallback={<Loading />}><GuestMeetPage onSignIn={() => setSigningIn(true)} /></Suspense>;
+}
+
 function Body({ phase }: { phase: Phase }) {
   const { t } = useTranslation();
   switch (phase.kind) {
@@ -121,7 +128,11 @@ function Body({ phase }: { phase: Phase }) {
     case "notConfigured":
       return <NotConfiguredPage />;
     case "signedOut":
-      return <SignInPage sessionEnded={phase.sessionEnded} failed={phase.failed} />;
+      // A meeting link opened without an account: join as a guest by name, or sign in (T-178).
+      return <Routes>
+        <Route path="/meet/:code" element={<GuestOrSignIn sessionEnded={phase.sessionEnded} failed={phase.failed} />} />
+        <Route path="*" element={<SignInPage sessionEnded={phase.sessionEnded} failed={phase.failed} />} />
+      </Routes>;
     case "error":
       return <ErrorPage message={phase.message} onRetry={() => window.location.reload()} />;
     case "ready":

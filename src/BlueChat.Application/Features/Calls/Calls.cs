@@ -18,7 +18,9 @@ namespace BlueChat.Application.Features.Calls;
 public sealed record CallDto(Guid Id, Guid ConversationId, bool Video, CallState State, Guid StartedBy, DateTimeOffset StartedAt,
     DateTimeOffset? AnsweredAt, DateTimeOffset? EndedAt, IReadOnlyList<CallParticipantDto> Participants, bool Recording = false);
 
-public sealed record CallParticipantDto(Guid UserId, CallResponse Response, DateTimeOffset? JoinedAt, CallRole? Role = null, string? DisplayName = null);
+/// <summary><see cref="Guest"/>: an anonymous guest (T-178) — shown with an "Unverified" label.</summary>
+public sealed record CallParticipantDto(Guid UserId, CallResponse Response, DateTimeOffset? JoinedAt, CallRole? Role = null, string? DisplayName = null,
+    bool Guest = false);
 
 /// <summary>What a browser needs to join: the ticket and the node's signalling WebSocket.</summary>
 public sealed record CallTicketDto(Guid CallId, string Ticket, string SignalUrl, string Participant, DateTimeOffset ExpiresAt,
@@ -76,8 +78,9 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
     {
         // Names too: the lobby lists people the organiser may not share a chat with yet.
         var participants = await db.CallParticipants.AsNoTracking().Where(p => p.CallId == call.Id)
-            .Join(db.Users.AsNoTracking(), p => p.UserId, u => u.Id, (p, u) => new { p, u.DisplayName }).OrderBy(x => x.p.CreatedAt)
-            .Select(x => new CallParticipantDto(x.p.UserId, x.p.Response, x.p.JoinedAt, x.p.Role, x.DisplayName)).ToListAsync(ct);
+            .Select(p => new { p, DisplayName = p.GuestName ?? db.Users.Where(u => u.Id == p.UserId).Select(u => u.DisplayName).FirstOrDefault() })
+            .Where(x => x.DisplayName != null).OrderBy(x => x.p.CreatedAt)
+            .Select(x => new CallParticipantDto(x.p.UserId, x.p.Response, x.p.JoinedAt, x.p.Role, x.DisplayName, x.p.GuestName != null)).ToListAsync(ct);
         var recording = await db.Recordings.AsNoTracking().AnyAsync(r => r.CallId == call.Id && r.Status == RecordingStatus.Recording, ct);
         return new CallDto(call.Id, call.ConversationId, call.Video, call.State, call.StartedBy, call.CreatedAt, call.AnsweredAt, call.EndedAt, participants,
             recording);
@@ -93,7 +96,8 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
             .ToListAsync(ct);
         var caller = await db.Users.AsNoTracking().Where(u => u.Id == call.StartedBy).Select(u => u.DisplayName).FirstOrDefaultAsync(ct);
         var payload = JsonSerializer.SerializeToElement(new { call = dto, callerName = caller }, ValkeyUserEventPublisher.Json);
-        await events.PublishManyAsync(members.Select(userId => new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, userId, type, payload,
+        // The call's organisation, not the caller's: an anonymous guest has none (T-178).
+        await events.PublishManyAsync(members.Select(userId => new UserEvent(Guid.CreateVersion7(), call.TenantId, userId, type, payload,
             clock.GetUtcNow())).ToList(), ct);
     }
 }

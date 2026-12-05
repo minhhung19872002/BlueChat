@@ -963,7 +963,8 @@
     "coOrganizer": "Đồng tổ chức",
     "roleCoOrganizer": "Bạn là đồng tổ chức",
     "speaker": "Loa",
-    "speakerN": "Loa {n}"
+    "speakerN": "Loa {n}",
+    "unverified": "Chưa xác minh"
   },
   "calls": {
     "history": "Lịch sử cuộc gọi",
@@ -1160,5 +1161,16 @@
     "layoutSpeaker": "Người nói",
     "expired": "Bản ghi này đã hết hạn và đã bị xoá.",
     "expiresOn": "Hết hạn {date}"
+  },
+  "guest": {
+    "title": "Tham gia cuộc họp",
+    "name": "Tên của bạn",
+    "join": "Tham gia ngay",
+    "signIn": "Đăng nhập",
+    "unverified": "Bạn tham gia không cần tài khoản: người khác thấy tên bạn kèm nhãn \"Chưa xác minh\".",
+    "notStarted": "Cuộc họp chưa bắt đầu. Bạn sẽ vào ngay khi có người của tổ chức bắt đầu cuộc họp.",
+    "lobby": "Người trong cuộc họp sẽ sớm cho bạn vào.",
+    "denied": "Bạn không được cho vào cuộc họp.",
+    "left": "Bạn đã rời cuộc họp."
   }
 }

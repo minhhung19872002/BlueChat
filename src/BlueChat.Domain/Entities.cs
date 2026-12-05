@@ -992,6 +992,9 @@ public sealed class CallParticipant : Entity
 
     /// <summary>In a meeting's room: the role the last ticket was issued for.</summary>
     public CallRole? Role { get; set; }
+
+    /// <summary>An anonymous guest's name (T-178): <see cref="UserId"/> is then their pass's id, not a person of the directory.</summary>
+    public string? GuestName { get; set; }
 }
 
 public enum QuestionState

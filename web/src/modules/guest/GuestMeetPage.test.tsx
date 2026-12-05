@@ -1,0 +1,53 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import "../../i18n";
+import { ApiError } from "../../api/errors";
+
+const guestJoin = vi.fn();
+vi.mock("../../api/guest", async (original) => ({
+  ...(await original<typeof import("../../api/guest")>()),
+  guestJoin: (...args: unknown[]) => guestJoin(...args),
+}));
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.useRealTimers(); });
+
+const { GuestMeetPage, GUEST_POLL_MS } = await import("./GuestMeetPage");
+
+const show = (onSignIn = vi.fn()) => render(<MemoryRouter initialEntries={["/meet/123456789012"]}>
+  <Routes><Route path="/meet/:code" element={<GuestMeetPage onSignIn={onSignIn} />} /></Routes>
+</MemoryRouter>);
+
+const fill = () => {
+  fireEvent.change(screen.getByLabelText("Your name"), { target: { value: " Vy " } });
+  fireEvent.change(screen.getByLabelText("Passcode"), { target: { value: "abc123" } });
+  fireEvent.click(screen.getByRole("button", { name: "Join now" }));
+};
+
+describe("joining a meeting without an account", () => {
+  it("waits for the meeting to start, then in the lobby, asking again every few seconds, until turned away", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    guestJoin.mockResolvedValueOnce({ pass: "p", state: 0, title: "Open day", ticket: null })
+      .mockResolvedValueOnce({ pass: "p", state: 1, title: "Open day", ticket: null })
+      .mockResolvedValueOnce({ pass: "p", state: 3, title: "Open day", ticket: null });
+    show();
+    expect(screen.getByText(/marked "Unverified"/)).toBeTruthy();
+    fill();
+    expect(await screen.findByText(/has not started yet/)).toBeTruthy();
+    expect(guestJoin).toHaveBeenCalledWith("123456789012", "Vy", "abc123");
+    await act(async () => { await vi.advanceTimersByTimeAsync(GUEST_POLL_MS); });
+    expect(await screen.findByText("Someone in the meeting will let you in soon.")).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(GUEST_POLL_MS); });
+    expect(await screen.findByText("You weren't let into the meeting.")).toBeTruthy();
+    expect(guestJoin).toHaveBeenCalledTimes(3);
+  });
+
+  it("says why it could not join and offers signing in instead", async () => {
+    guestJoin.mockRejectedValue(new ApiError(403, "anonymous_join_disabled", "This meeting does not let people join without an account."));
+    const onSignIn = vi.fn();
+    show(onSignIn);
+    fill();
+    expect((await screen.findByRole("alert")).textContent).toBe("This meeting does not let people join without an account.");
+    fireEvent.click(screen.getByRole("button", { name: "Sign in instead" }));
+    expect(onSignIn).toHaveBeenCalled();
+  });
+});

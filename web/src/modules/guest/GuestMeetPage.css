@@ -1,0 +1,6 @@
+/* Joining a meeting without an account (T-178). */
+.bc-guest { max-inline-size: 28rem; margin: 10vh auto 0; padding: 1.5rem; display: grid; gap: 1rem; }
+.bc-guest form { display: grid; gap: 0.8rem; }
+.bc-guest label { display: grid; gap: 0.3rem; }
+.bc-guest-note { font-size: 0.85rem; opacity: 0.8; margin: 0; }
+.bc-guest-actions { display: flex; gap: 0.6rem; }

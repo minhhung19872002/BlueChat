@@ -76,6 +76,7 @@ public static class InfrastructureServices
         services.AddHttpClient<Push.PushSender>(client => client.Timeout = TimeSpan.FromSeconds(10));
         services.AddScoped<UrgentReminders>();
         services.AddSingleton<Calls.CallTicketKeys>();
+        services.AddSingleton<Calls.GuestPasses>();
         services.AddSingleton<Calls.MediaNodes>();
         services.AddScoped<Calls.CallEndings>();
         services.AddScoped<Calls.CallSweep>();

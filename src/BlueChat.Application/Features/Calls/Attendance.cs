@@ -53,15 +53,17 @@ public sealed class GetAttendanceHandler(BlueChatDbContext db, ICurrentUser curr
         var stretches = await db.CallAttendance.AsNoTracking().Where(a => a.CallId == call.Id).OrderBy(a => a.JoinedAt).ToListAsync(ct);
         var ids = stretches.Select(s => s.UserId).Distinct().ToList();
         var users = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, ct);
-        var roles = await db.CallParticipants.AsNoTracking().Where(p => p.CallId == call.Id && ids.Contains(p.UserId))
-            .ToDictionaryAsync(p => p.UserId, p => p.Role, ct);
+        var participants = await db.CallParticipants.AsNoTracking().Where(p => p.CallId == call.Id && ids.Contains(p.UserId))
+            .ToDictionaryAsync(p => p.UserId, p => new { p.Role, p.GuestName }, ct);
         var now = clock.GetUtcNow();
         var people = stretches.GroupBy(s => s.UserId).Select(g =>
         {
             var list = g.OrderBy(s => s.JoinedAt).ToList();
             var seconds = (int)list.Sum(s => ((s.LeftAt ?? call.EndedAt ?? now) - s.JoinedAt).TotalSeconds);
             var user = users.GetValueOrDefault(g.Key);
-            return new AttendeeDto(g.Key, user?.DisplayName ?? "", user?.Email, roles.GetValueOrDefault(g.Key), list[0].JoinedAt,
+            var participant = participants.GetValueOrDefault(g.Key);
+            // An anonymous guest (T-178) by the name they gave.
+            return new AttendeeDto(g.Key, user?.DisplayName ?? participant?.GuestName ?? "", user?.Email, participant?.Role, list[0].JoinedAt,
                 list.All(s => s.LeftAt is not null) ? list.Max(s => s.LeftAt) : null, Math.Max(0, seconds),
                 list.Select(s => new AttendanceStretchDto(s.JoinedAt, s.LeftAt)).ToList());
         }).OrderBy(p => p.FirstJoin).ToList();

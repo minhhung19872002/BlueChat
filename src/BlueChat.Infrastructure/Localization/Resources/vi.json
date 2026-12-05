@@ -68,6 +68,8 @@
   "error.meeting_cancelled": "Cuộc họp này đã bị huỷ.",
   "error.recording_forbidden": "Bạn không thể ghi cuộc gọi này.",
   "error.recording_disabled": "Chính sách họp của tổ chức đã tắt ghi hình.",
+  "error.anonymous_join_disabled": "Cuộc họp này không cho người không có tài khoản tham gia.",
+  "error.guest_name_invalid": "Nhập tên dài tối đa 64 ký tự.",
   "error.recorder_unavailable": "Hiện không có bộ ghi nào sẵn sàng.",
   "error.recording_not_found": "Bản ghi này không tồn tại.",
   "error.breakout_not_found": "Phòng nhóm này không tồn tại.",

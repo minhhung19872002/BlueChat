@@ -41,7 +41,7 @@ builder.Services.Configure<Microsoft.AspNetCore.Mvc.ApiBehaviorOptions>(o =>
             .ToDictionary(kv => kv.Key, _ => BadRequestCode)));
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(settings.WebUrl)
     .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD")
-    .WithHeaders("Content-Type", "Authorization", "Accept-Language", BlueChatSessions.CsrfHeader, "Tus-Resumable", "Upload-Length", "Upload-Metadata", "Upload-Offset")
+    .WithHeaders("Content-Type", "Authorization", "Accept-Language", BlueChatSessions.CsrfHeader, BlueChat.Infrastructure.Calls.GuestPasses.Header, "Tus-Resumable", "Upload-Length", "Upload-Metadata", "Upload-Offset")
     .WithExposedHeaders("Location", "Upload-Offset", "Upload-Length", "Tus-Resumable")
     .SetPreflightMaxAge(TimeSpan.FromHours(1))));
 builder.Services.Configure<ForwardedHeadersOptions>(o =>

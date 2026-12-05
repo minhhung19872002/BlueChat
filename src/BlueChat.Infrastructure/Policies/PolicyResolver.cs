@@ -77,6 +77,11 @@ public sealed record MeetingPolicySettings
     /// <summary>"a default expiration time of 120 days"; "Minimum value: 1", "Maximum value: 99999", "-1 … never expire".
     /// "Any changes to this setting only affect newly created recordings."</summary>
     public int NewMeetingRecordingExpirationDays { get; init; } = 120;
+
+    /// <summary>"Anonymous users can join a meeting unverified", the organiser's policy (Microsoft Learn "Manage anonymous
+    /// participant access to Teams meetings, webinars, and town halls", learn.microsoft.com/microsoftteams/anonymous-users-in-meetings,
+    /// updated 2026-11-07, read 2026-12-06). The page does not state the default; BlueChat's platform value is on.</summary>
+    public bool AllowAnonymousUsersToJoinMeeting { get; init; } = true;
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<ReadReceiptsMode>))]

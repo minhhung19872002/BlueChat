@@ -1,0 +1,131 @@
+using BlueChat.Application.Features.Meetings;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Calls;
+using BlueChat.Infrastructure.Common;
+using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Policies;
+using BlueChat.Infrastructure.Tenancy;
+using BlueChat.Media;
+using FluentValidation;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueChat.Application.Features.Calls;
+
+/// <summary>Where an anonymous guest stands: waiting for the meeting to start, in the lobby, let in (with a ticket) or turned away.</summary>
+public enum GuestState
+{
+    NotStarted,
+    Lobby,
+    Admitted,
+    Denied,
+}
+
+/// <summary>The guest's pass (kept by the browser for the next call) and, once let in, the call ticket.</summary>
+public sealed record GuestJoinDto(string Pass, GuestState State, string Title, CallTicketDto? Ticket);
+
+/// <summary>
+/// Someone without an account joins a meeting by its link with a name (T-178, docs/00 D47). The browser calls this again
+/// (with its pass) while it waits; each call answers where they stand and, once let in, gives a fresh ticket.
+/// </summary>
+public sealed record GuestJoinMeeting(string Code, string Name, string Passcode, string? Pass) : IRequest<GuestJoinDto>;
+
+public sealed class GuestJoinMeetingValidator : AbstractValidator<GuestJoinMeeting>
+{
+    public GuestJoinMeetingValidator()
+    {
+        RuleFor(r => r.Code).NotEmpty().MaximumLength(32);
+        RuleFor(r => r.Name).Must(n => n is not null && n.Trim().Length is > 0 and <= 64).WithErrorCode("guest_name_invalid");
+        RuleFor(r => r.Passcode).NotNull().MaximumLength(32);
+    }
+}
+
+public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext tenant, GuestPasses passes, IPolicyResolver policies, MediaNodes nodes,
+    CallTicketKeys keys, CallAccess access, TimeProvider clock) : IRequestHandler<GuestJoinMeeting, GuestJoinDto>
+{
+    public async Task<GuestJoinDto> Handle(GuestJoinMeeting request, CancellationToken ct)
+    {
+        // Join codes are unique across organisations: the code finds the meeting and with it the organisation.
+        var digits = MeetingCodes.Normalize(request.Code);
+        var meeting = digits.Length == 12
+            ? await db.Meetings.IgnoreQueryFilters().FirstOrDefaultAsync(m => m.JoinCode == digits && m.DeletedAt == null, ct)
+            : null;
+        if (meeting is null || !MeetingRules.PasscodeMatches(request.Passcode.Trim(), meeting.PasscodeHash))
+        {
+            throw AppException.NotFound("meeting_not_found"); // a wrong passcode reads like a wrong link
+        }
+
+        tenant.Set(meeting.TenantId, null);
+        if (meeting.CancelledAt is not null)
+        {
+            throw AppException.Conflict("meeting_cancelled");
+        }
+
+        // "Anonymous users can join a meeting unverified": the organiser's meeting policy decides.
+        if (!(await policies.MeetingAsync(meeting.OrganizerId, ct)).AllowAnonymousUsersToJoinMeeting)
+        {
+            throw AppException.Forbidden("anonymous_join_disabled");
+        }
+
+        var name = request.Name.Trim();
+        var known = passes.Read(request.Pass);
+        var (pass, sealedPass) = passes.Issue(meeting.TenantId, meeting.Id, known?.MeetingId == meeting.Id ? known.GuestId : null, name);
+        // Anonymous people wait until someone of the organisation has started the meeting.
+        var call = await db.Calls.Where(c => c.ConversationId == meeting.ConversationId && c.State != CallState.Ended)
+            .OrderByDescending(c => c.CreatedAt).FirstOrDefaultAsync(ct);
+        if (call is null)
+        {
+            return new GuestJoinDto(sealedPass, GuestState.NotStarted, meeting.Title, null);
+        }
+
+        var options = MeetingOptionsDto.Read(meeting.Options);
+        var participant = await db.CallParticipants.FirstOrDefaultAsync(p => p.CallId == call.Id && p.UserId == pass.GuestId, ct);
+        if (participant is null)
+        {
+            if (options.Locked)
+            {
+                throw AppException.Forbidden("meeting_locked");
+            }
+
+            // Only "Everyone" lets anonymous people past the lobby.
+            participant = new CallParticipant
+            {
+                CallId = call.Id, UserId = pass.GuestId, GuestName = name, Role = GuestRole(options),
+                Response = options.LobbyBypass == LobbyBypass.Everyone ? CallResponse.Admitted : CallResponse.Lobby,
+            };
+            db.CallParticipants.Add(participant);
+            await db.SaveChangesAsync(ct);
+            await access.PublishAsync(call, "call.changed", ct); // the organiser sees who is waiting
+        }
+
+        switch (participant.Response)
+        {
+            case CallResponse.Denied:
+                return new GuestJoinDto(sealedPass, GuestState.Denied, meeting.Title, null);
+            case CallResponse.Lobby or CallResponse.Pending:
+                return new GuestJoinDto(sealedPass, GuestState.Lobby, meeting.Title, null);
+        }
+
+        var node = await nodes.FindAsync(call.NodeId) ?? throw new AppException(503, "media_unavailable");
+        var now = clock.GetUtcNow();
+        var first = participant.JoinedAt is null;
+        participant.Response = CallResponse.Joined;
+        participant.JoinedAt ??= now;
+        participant.Role = GuestRole(options);
+        await db.SaveChangesAsync(ct);
+        if (first)
+        {
+            await access.PublishAsync(call, "call.changed", ct);
+        }
+
+        var permissions = MeetingRooms.PermissionsOf(participant.Role.Value, options);
+        var expires = now.Add(CallTicket.Lifetime);
+        var ticket = await keys.SignAsync(new CallTicketClaims(call.Id, meeting.TenantId, pass.GuestId, name, permissions, node.Id,
+            now.ToUnixTimeSeconds(), expires.ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")));
+        return new GuestJoinDto(sealedPass, GuestState.Admitted, meeting.Title,
+            new CallTicketDto(call.Id, ticket, node.SignalUrl, pass.GuestId.ToString("N"), expires, participant.Role, permissions, meeting.Id));
+    }
+
+    /// <summary>Anonymous people present only when everyone may; otherwise they attend.</summary>
+    private static CallRole GuestRole(MeetingOptionsDto options) => options.Presenters == Presenters.Everyone ? CallRole.Presenter : CallRole.Attendee;
+}

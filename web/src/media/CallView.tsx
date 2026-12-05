@@ -89,7 +89,7 @@ function Lobby({ call }: { call: CallInfo }) {
       <ul>
         {waiting.map((p) => (
           <li key={p.userId}>
-            <span>{p.displayName ?? ""}</span>
+            <span>{p.displayName ?? ""}</span>{p.guest && <small className="bc-call-unverified">{t("call.unverified")}</small>}
             <button type="button" onClick={() => answer([p.userId], true)} aria-label={t("call.letIn", { name: p.displayName ?? "" })}>{t("call.letInShort")}</button>
             <button type="button" onClick={() => answer([p.userId], false)} aria-label={t("call.turnAway", { name: p.displayName ?? "" })}>{t("call.turnAwayShort")}</button>
           </li>
@@ -130,7 +130,7 @@ function People({ call, me, role, inRoom, snapshot, connection }: {
           const target = moderates && p.userId !== me && p.role !== CallRole.Organizer && (runsMeeting(role) || p.role !== CallRole.CoOrganizer);
           return (
             <li key={p.userId}>
-              <span>{name}</span><small>{roleName(p.role)}</small>
+              <span>{name}</span>{p.guest && <small className="bc-call-unverified">{t("call.unverified")}</small>}<small>{roleName(p.role)}</small>
               {p.hand > 0 && <HandBadge order={p.hand} />}
               {snapshot.states[nodeId(p.userId)]?.mic === false && <AudioMutedOutlined aria-label={t("call.micOffOf", { name })} />}
               {snapshot.states[nodeId(p.userId)]?.camera === false && <span className="bc-call-cam-off" aria-label={t("call.cameraOffOf", { name })}>

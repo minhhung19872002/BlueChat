@@ -963,7 +963,8 @@
     "coOrganizer": "Co-organiser",
     "roleCoOrganizer": "You're a co-organiser",
     "speaker": "Speaker",
-    "speakerN": "Speaker {n}"
+    "speakerN": "Speaker {n}",
+    "unverified": "Unverified"
   },
   "calls": {
     "history": "Call history",
@@ -1160,5 +1161,16 @@
     "layoutSpeaker": "Speaker",
     "expired": "This recording has expired and was deleted.",
     "expiresOn": "Expires {date}"
+  },
+  "guest": {
+    "title": "Join the meeting",
+    "name": "Your name",
+    "join": "Join now",
+    "signIn": "Sign in instead",
+    "unverified": "You join without an account: others see your name marked \"Unverified\".",
+    "notStarted": "The meeting has not started yet. You join as soon as someone from the organization starts it.",
+    "lobby": "Someone in the meeting will let you in soon.",
+    "denied": "You weren't let into the meeting.",
+    "left": "You left the meeting."
   }
 }

@@ -1,0 +1,189 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using BlueChat.Application.Features.Calls;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Calls;
+using BlueChat.Media;
+using BlueChat.TestSupport;
+using Microsoft.EntityFrameworkCore;
+using StackExchange.Redis;
+using static BlueChat.IntegrationTests.StackFixture;
+
+namespace BlueChat.IntegrationTests;
+
+/// <summary>Anonymous guests join a meeting by its link with a name (T-178, docs/00 D47).</summary>
+[Collection(StackCollection.Name)]
+public sealed class GuestJoinTests(StackFixture stack)
+{
+    private sealed record Person(HttpClient Client, Guid Id);
+
+    private async Task<Person> PersonAsync(string tenant, string name)
+    {
+        var client = stack.Client(stack.BlueId.Token(TestUser.New(tenant, name)), "en");
+        return new Person(client, (await DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid());
+    }
+
+    private static async Task RefusedAsync(HttpResponseMessage response, HttpStatusCode status, string code)
+    {
+        response.StatusCode.Should().Be(status);
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be(code);
+    }
+
+    /// <summary>The guest's browser: no session, its pass in a header from the second call on.</summary>
+    private sealed class Guest(HttpClient client, string code, string passcode, string name)
+    {
+        public string? Pass { get; private set; }
+
+        public async Task<HttpResponseMessage> TryJoinAsync(string? withPasscode = null)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/guest/meetings/{code}/join")
+            {
+                Content = JsonContent.Create(new { name, passcode = withPasscode ?? passcode }),
+            };
+            if (Pass is not null)
+            {
+                request.Headers.Add(GuestPasses.Header, Pass);
+            }
+
+            return await client.SendAsync(request);
+        }
+
+        public async Task<JsonElement> JoinAsync()
+        {
+            var data = await DataAsync(await TryJoinAsync());
+            Pass = data.GetProperty("pass").GetString();
+            return data;
+        }
+    }
+
+    private static GuestState State(JsonElement join) => (GuestState)join.GetProperty("state").GetInt32();
+
+    [Fact]
+    public async Task A_guest_waits_for_the_meeting_to_start_then_in_the_lobby_and_joins_as_an_unverified_attendee_once_let_in()
+    {
+        var tenant = "guest-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
+        {
+            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-guest", "wss://node-guest.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
+                new Dictionary<Guid, int>());
+        }
+
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Open day", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC", invitees = Array.Empty<object>(),
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (id, chat, code, passcode) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid(),
+            meeting.GetProperty("joinCode").GetString()!, created.GetProperty("passcode").GetString()!);
+        // People of the organisation present; anyone outside it (anonymous guests too) attends.
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new
+        {
+            lobbyBypass = "Organization", presenters = "Organization", presenterIds = Array.Empty<Guid>(), attendeeMic = true, attendeeCamera = true,
+            chat = "On", reactions = true, recordAutomatically = false, locked = false, hideAttendeeNames = false, allowForwarding = true,
+        }));
+        var guest = new Guest(stack.Client(language: "en"), code, passcode, "  Visitor Vy ");
+
+        // A wrong passcode reads like a wrong link; before anyone of the organisation starts it, the guest waits.
+        await RefusedAsync(await guest.TryJoinAsync("000000"), HttpStatusCode.NotFound, "meeting_not_found");
+        var waiting = await guest.JoinAsync();
+        (State(waiting), waiting.GetProperty("title").GetString()).Should().Be((GuestState.NotStarted, "Open day"));
+
+        // Started: the guest knocks and waits in the lobby (only "Everyone" lets anonymous people past it).
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        State(await guest.JoinAsync()).Should().Be(GuestState.Lobby);
+        var call = await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}"));
+        var knocking = call.GetProperty("participants").EnumerateArray().Single(p => p.GetProperty("guest").GetBoolean());
+        knocking.GetProperty("displayName").GetString().Should().Be("Visitor Vy");
+        ((CallResponse)knocking.GetProperty("response").GetInt32()).Should().Be(CallResponse.Lobby);
+        var guestId = knocking.GetProperty("userId").GetGuid();
+
+        // Let in: a ticket as an attendee, under the guest's own id and name; asking again (reconnecting) keeps the same id.
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/lobby", new { userIds = new[] { guestId }, admit = true }));
+        var admitted = await guest.JoinAsync();
+        State(admitted).Should().Be(GuestState.Admitted);
+        var ticket = admitted.GetProperty("ticket");
+        ((CallRole)ticket.GetProperty("role").GetInt32()).Should().Be(CallRole.Attendee);
+        ticket.GetProperty("participant").GetString().Should().Be(guestId.ToString("N"));
+        var claims = JsonDocument.Parse(Convert.FromBase64String(Pad(ticket.GetProperty("ticket").GetString()!.Split('.')[1]))).RootElement;
+        claims.GetProperty("name").GetString().Should().Be("Visitor Vy");
+        (await guest.JoinAsync()).GetProperty("ticket").GetProperty("participant").GetString().Should().Be(guestId.ToString("N"));
+
+        // The pass opens nothing else: no chat of the meeting, no call through the signed-in routes.
+        var anonymous = stack.Client(language: "en");
+        anonymous.DefaultRequestHeaders.Add(GuestPasses.Header, guest.Pass);
+        (await anonymous.GetAsync($"/api/v1/chats/{chat}/messages")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await anonymous.GetAsync($"/api/v1/calls/{callId}")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        // Turned away: the guest learns it and is not let back into this call.
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/lobby", new { userIds = new[] { guestId }, admit = false }));
+        var other = new Guest(stack.Client(language: "en"), code, passcode, "Second");
+        State(await other.JoinAsync()).Should().Be(GuestState.Lobby);
+        var otherId = (await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}"))).GetProperty("participants").EnumerateArray()
+            .Single(p => p.GetProperty("displayName").GetString() == "Second").GetProperty("userId").GetGuid();
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/lobby", new { userIds = new[] { otherId }, admit = false }));
+        State(await other.JoinAsync()).Should().Be(GuestState.Denied);
+
+        // The organiser's meeting policy can shut anonymous people out.
+        var (scope, db) = stack.Db((await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid());
+        await using (scope)
+        {
+            var policy = new Policy { Type = PolicyType.Meeting, Name = "No anonymous", Settings = """{"allowAnonymousUsersToJoinMeeting":false}""" };
+            db.Policies.Add(policy);
+            db.PolicyAssignments.Add(new PolicyAssignment { PolicyId = policy.Id, UserId = org.Id, Type = PolicyType.Meeting });
+            await db.SaveChangesAsync();
+        }
+
+        await RefusedAsync(await new Guest(stack.Client(language: "en"), code, passcode, "Third").TryJoinAsync(), HttpStatusCode.Forbidden,
+            "anonymous_join_disabled");
+    }
+
+    [Fact]
+    public async Task With_everyone_bypassing_the_lobby_a_guest_goes_straight_in_and_presents_only_when_everyone_may()
+    {
+        var tenant = "guest-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
+        {
+            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-guest", "wss://node-guest.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
+                new Dictionary<Guid, int>());
+        }
+
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Town", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC", invitees = Array.Empty<object>(),
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new
+        {
+            lobbyBypass = "Everyone", presenters = "Everyone", presenterIds = Array.Empty<Guid>(), attendeeMic = true, attendeeCamera = true,
+            chat = "On", reactions = true, recordAutomatically = false, locked = false, hideAttendeeNames = false, allowForwarding = true,
+        }));
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
+        var guest = new Guest(stack.Client(language: "en"), meeting.GetProperty("joinCode").GetString()!, created.GetProperty("passcode").GetString()!, "Walk-in");
+        var join = await guest.JoinAsync();
+        State(join).Should().Be(GuestState.Admitted);
+        ((CallRole)join.GetProperty("ticket").GetProperty("role").GetInt32()).Should().Be(CallRole.Presenter);
+        ((CallPermissions)join.GetProperty("ticket").GetProperty("permissions").GetInt32()).Should().HaveFlag(CallPermissions.ScreenShare)
+            .And.NotHaveFlag(CallPermissions.Moderate);
+
+        // Locked meetings take no new guest.
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new
+        {
+            lobbyBypass = "Everyone", presenters = "Everyone", presenterIds = Array.Empty<Guid>(), attendeeMic = true, attendeeCamera = true,
+            chat = "On", reactions = true, recordAutomatically = false, locked = true, hideAttendeeNames = false, allowForwarding = true,
+        }));
+        await RefusedAsync(await new Guest(stack.Client(language: "en"), meeting.GetProperty("joinCode").GetString()!, created.GetProperty("passcode").GetString()!,
+            "Late").TryJoinAsync(), HttpStatusCode.Forbidden, "meeting_locked");
+        _ = callId;
+    }
+
+    private static string Pad(string base64Url)
+    {
+        var s = base64Url.Replace('-', '+').Replace('_', '/');
+        return s + new string('=', (4 - s.Length % 4) % 4);
+    }
+}
