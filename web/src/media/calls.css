@@ -198,8 +198,9 @@
 }
 .bc-call-people h2 { margin: 0; font-size: 0.95rem; }
 .bc-call-people ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; align-content: start; overflow: auto; }
-.bc-call-people li { display: flex; align-items: center; gap: 0.4rem; }
-.bc-call-people li span { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Name and state on the first line, the moderator's actions wrap beneath: a long list of buttons never squeezes the name. */
+.bc-call-people li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.4rem; padding-block: 0.25rem; border-block-end: 1px solid #2c3e5c; }
+.bc-call-people li > span:first-child { flex: 1 1 8rem; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .bc-call-people li small { opacity: 0.75; }
 .bc-call-people button { border: 0; border-radius: 0.4rem; padding: 0.3rem 0.6rem; cursor: pointer; }
 .bc-call-notice { position: absolute; inset-block-end: 5.5rem; inset-inline: 0; margin: 0; text-align: center; }
@@ -248,3 +249,39 @@
 .bc-prejoin-devices label { display: grid; gap: 0.25rem; font-size: 0.85rem; }
 .bc-prejoin-devices select { min-inline-size: 14rem; padding: 0.3rem; border-radius: 0.4rem; }
 .bc-prejoin .bc-call-controls { grid-row: auto; }
+
+/* Layouts (T-159–T-163). Speaker: the large tile spans the row, the others are a strip under it. */
+.bc-call-grid[data-layout="speaker"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr) auto;
+  align-content: stretch;
+  overflow: hidden;
+}
+.bc-call-grid[data-layout="speaker"] .bc-call-big { grid-column: 1 / -1; aspect-ratio: auto; block-size: 100%; min-block-size: 0; }
+.bc-call-grid[data-layout="speaker"] .bc-call-tile:not(.bc-call-big) { aspect-ratio: auto; block-size: 7.5rem; }
+.bc-call-grid[data-count="2"]:not([data-layout="speaker"]), .bc-call-grid[data-count="4"]:not([data-layout="speaker"]) {
+  grid-template-columns: repeat(2, minmax(0, 36rem));
+  justify-content: center;
+}
+.bc-call-grid[data-layout="content"] { grid-template-columns: repeat(3, minmax(0, 12rem)); justify-content: center; }
+.bc-call-screen-large { max-block-size: 70vh; }
+.bc-call-tile-actions { position: absolute; inset-block-start: 0.4rem; inset-inline-end: 0.4rem; display: flex; gap: 0.25rem; opacity: 0; transition: opacity 0.15s; }
+.bc-call-tile:hover .bc-call-tile-actions, .bc-call-tile:focus-within .bc-call-tile-actions { opacity: 1; }
+.bc-call-tile-actions button { border: 0; border-radius: 0.4rem; padding: 0.2rem 0.35rem; background: rgb(0 0 0 / 0.55); color: #fff; cursor: pointer; }
+.bc-call-tile-actions button[aria-pressed="true"] { background: #2f6fde; opacity: 1; }
+.bc-call-pager { grid-row: 3; align-self: end; justify-self: center; display: flex; align-items: center; gap: 0.5rem; z-index: 1; }
+.bc-call-pager button { border: 0; border-radius: 50%; inline-size: 2rem; block-size: 2rem; cursor: pointer; }
+.bc-call-view-menu {
+  position: absolute;
+  inset-block-end: 5rem;
+  inset-inline-start: 1rem;
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.75rem;
+  border-radius: 0.75rem;
+  background: #1c2a40;
+  z-index: 4;
+}
+.bc-call-view-menu button { border: 0; border-radius: 0.4rem; padding: 0.3rem 0.7rem; text-align: start; cursor: pointer; }
+.bc-call-view-menu button[aria-pressed="true"] { background: #2f6fde; color: #fff; }
+.bc-call-view-menu label { display: flex; gap: 0.4rem; align-items: center; font-size: 0.85rem; }

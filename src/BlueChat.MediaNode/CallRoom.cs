@@ -15,6 +15,7 @@ public sealed class CallRoom : IDisposable
     private readonly ConcurrentDictionary<uint, KeyFrameRequests> _keyFrames = new();
     private readonly ITimer _timer;
     private readonly List<string> _hands = [];
+    private string? _spotlight;
     private readonly ConcurrentDictionary<string, MediaState> _states = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, long> _lastReaction = new(StringComparer.Ordinal);
     private string? _lastSpeaker;
@@ -65,6 +66,10 @@ public sealed class CallRoom : IDisposable
         }
 
         channel.Send(Signals.States([.. _states.Values.OrderBy(s => s.Id, StringComparer.Ordinal)]));
+        if (Volatile.Read(ref _spotlight) is { } spotlight)
+        {
+            channel.Send(Signals.Spotlight(spotlight));
+        }
     }
 
     internal void Remove(CallSession session)
@@ -76,6 +81,10 @@ public sealed class CallRoom : IDisposable
             BroadcastRoster();
             _states.TryRemove(session.Participant.Id, out _);
             SetHand(session.Participant.Id, false); // someone who left has no hand up
+            if (Interlocked.CompareExchange(ref _spotlight, null, session.Participant.Id) == session.Participant.Id)
+            {
+                Broadcast(Signals.Spotlight(null)); // nor the spotlight
+            }
         }
     }
 
@@ -153,6 +162,20 @@ public sealed class CallRoom : IDisposable
         }
 
         Broadcast(Signals.Hands(hands));
+    }
+
+    /// <summary>Puts someone in the room in the spotlight for everyone, or ends it (T-162): the moderator right (the organiser).</summary>
+    internal void Spotlight(CallSession session, string? participant)
+    {
+        if (!session.Participant.Permissions.HasFlag(CallPermissions.Moderate) || (participant is not null && !_members.ContainsKey(participant)))
+        {
+            return;
+        }
+
+        if (Interlocked.Exchange(ref _spotlight, participant) != participant)
+        {
+            Broadcast(Signals.Spotlight(participant));
+        }
     }
 
     /// <summary>A reaction for everyone's screen (T-155): with the right to react, at most one every 300 ms per person.</summary>

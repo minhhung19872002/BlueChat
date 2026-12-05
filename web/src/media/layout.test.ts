@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+import { arrange, type ArrangeInput } from "./layout";
+
+const base: ArrangeInput = {
+  participants: ["a", "b", "c", "d", "e", "f"], sharing: [], speaker: null, spotlight: null, pinned: null, hideCameraOff: false,
+  cameraOff: new Set(), layout: "grid", page: 0, slots: 4,
+};
+
+describe("meeting layouts", () => {
+  it("pages the grid by the slots there are, and keeps the page in range", () => {
+    expect(arrange(base)).toMatchObject({ tiles: ["a", "b", "c", "d"], page: 0, pages: 2, layers: [1, 1, 1, 1] });
+    expect(arrange({ ...base, page: 1 })).toMatchObject({ tiles: ["e", "f"], page: 1, pages: 2 });
+    expect(arrange({ ...base, page: 9 }).page).toBe(1);
+    expect(arrange({ ...base, participants: ["a"] }).layers).toEqual([2]);
+  });
+
+  it("puts the spotlight before my pin and both before everyone else", () => {
+    expect(arrange({ ...base, spotlight: "e", pinned: "f" }).tiles).toEqual(["e", "f", "a", "b"]);
+    expect(arrange({ ...base, spotlight: "x", pinned: "c" }).tiles).toEqual(["c", "a", "b", "d"]);
+  });
+
+  it("gives the speaker layout one large tile at full size: spotlight, then pin, then who is speaking", () => {
+    expect(arrange({ ...base, layout: "speaker", speaker: "c" })).toMatchObject({ big: "c", tiles: ["c", "a", "b", "d"], layers: [2, 0, 0, 0] });
+    expect(arrange({ ...base, layout: "speaker", speaker: "c", pinned: "f" }).big).toBe("f");
+    expect(arrange({ ...base, layout: "speaker", speaker: "c", pinned: "f", spotlight: "b" }).big).toBe("b");
+  });
+
+  it("shows a shared screen in a slot of its own, large in the content layout with a small strip", () => {
+    expect(arrange({ ...base, sharing: ["b"] })).toMatchObject({ screen: "b", tiles: ["a", "b", "c"], layers: [2, 0, 0, 0] });
+    expect(arrange({ ...base, sharing: ["b"], layout: "content" })).toMatchObject({ screen: "b", tiles: ["a", "b", "c"], layers: [2, 0, 0, 0] });
+    expect(arrange({ ...base, layout: "content" }).screen).toBeNull();
+  });
+
+  it("hides people with the camera off when asked, except the spotlight and my pin", () => {
+    const cameraOff = new Set(["a", "b", "c"]);
+    expect(arrange({ ...base, hideCameraOff: true, cameraOff }).tiles).toEqual(["d", "e", "f"]);
+    expect(arrange({ ...base, hideCameraOff: true, cameraOff, pinned: "b" }).tiles).toEqual(["b", "d", "e", "f"]);
+  });
+});

@@ -15,6 +15,8 @@ import { ChatPreview } from "./ChatPreview";
 import { ActivityPreview } from "./ActivityPreview";
 import { FilesPreview } from "./FilesPreview";
 import { TeamsPreview } from "./TeamsPreview";
+import { CallPreview } from "./CallPreview";
+import "../src/media/calls.css";
 import { CalendarWorkspace } from "../src/modules/calendar/CalendarWorkspace";
 import SettingsPage from "../src/modules/settings/SettingsPage";
 import type { ChatMessageView } from "../src/modules/chat/ChatWorkspace";
@@ -71,4 +73,4 @@ function Preview() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(<Preview />);
+createRoot(document.getElementById("root")!).render(new URLSearchParams(window.location.search).has("call") ? <CallPreview /> : <Preview />);

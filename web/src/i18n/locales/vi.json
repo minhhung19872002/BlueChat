@@ -919,7 +919,22 @@
     "microphoneN": "Micro {n}",
     "cameraN": "Camera {n}",
     "cancelJoin": "Huỷ",
-    "joinNow": "Vào ngay"
+    "joinNow": "Vào ngay",
+    "view": "Bố cục",
+    "layout_grid": "Lưới",
+    "layout_speaker": "Người nói",
+    "layout_content": "Nội dung",
+    "hideSelf": "Ẩn video của tôi",
+    "hideCameraOff": "Ẩn người tắt camera",
+    "pin": "Ghim {name} cho riêng tôi",
+    "unpin": "Bỏ ghim {name}",
+    "spotlight": "Làm nổi bật {name} cho mọi người",
+    "stopSpotlight": "Thôi làm nổi bật {name}",
+    "inSpotlight": "Đang được làm nổi bật",
+    "pages": "Trang",
+    "previousPage": "Trang trước",
+    "nextPage": "Trang sau",
+    "pageOf": "{page} / {pages}"
   },
   "calls": {
     "history": "Lịch sử cuộc gọi",

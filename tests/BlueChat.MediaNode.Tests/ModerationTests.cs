@@ -259,4 +259,22 @@ public sealed class ModerationTests : IAsyncLifetime
         entry.GetProperty("mic").GetBoolean().Should().BeFalse();
         entry.GetProperty("camera").GetBoolean().Should().BeTrue();
     }
+
+    [Fact]
+    public async Task The_organiser_spotlights_someone_for_everyone_and_the_spotlight_ends_when_they_leave()
+    {
+        var call = Guid.NewGuid();
+        var org = await JoinAsync(call, "Organiser", CallPermissions.Microphone | CallPermissions.Moderate);
+        var lan = await JoinAsync(call, "Lan");
+        var minh = await JoinAsync(call, "Minh");
+
+        await SendAsync(lan.Socket, new { v = 1, type = "spotlight", participant = lan.Id }); // not the organiser: nothing
+        await SendAsync(org.Socket, new { v = 1, type = "spotlight", participant = minh.Id });
+        (await NextAsync(lan.Socket, "spotlight")).GetProperty("participant").GetString().Should().Be(minh.Id);
+        var late = await JoinAsync(call, "Late");
+        (await NextAsync(late.Socket, "spotlight")).GetProperty("participant").GetString().Should().Be(minh.Id, "someone arriving sees it");
+
+        await minh.Socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        (await NextAsync(lan.Socket, "spotlight")).GetProperty("participant").ValueKind.Should().Be(JsonValueKind.Null);
+    }
 }

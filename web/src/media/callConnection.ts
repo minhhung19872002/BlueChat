@@ -11,6 +11,9 @@ export type Reaction = (typeof REACTIONS)[number];
 /** A reaction flying over the call for a few seconds. */
 export interface FlyingReaction { key: number; participant: string; reaction: string }
 
+/** Video slots each connection opens (D33: one per visible tile; the shared screen takes one of them). */
+export const VIDEO_TILES = 4;
+
 /** How long a reaction stays on screen. */
 export const REACTION_MS = 3000;
 
@@ -46,6 +49,8 @@ export interface CallSnapshot {
   reactions: FlyingReaction[];
   /** Others' microphone and camera as they say (T-157), by participant id. */
   states: Record<string, { mic: boolean; camera: boolean }>;
+  /** In the spotlight for everyone (T-162). */
+  spotlight: string | null;
   error: string | null;
 }
 
@@ -87,7 +92,7 @@ export class CallConnection {
     this.pc = new RTCPeerConnection({ bundlePolicy: "max-bundle", rtcpMuxPolicy: "require" });
     this.snapshot = { state: "connecting", participants: [], video: new Map(), audio: [], speaker: null, micOn: true, cameraOn: video, error: null,
       sharing: [], sharingScreen: false, sharingSound: false, onHold: false, held: [], permissions: null, mutedByOthers: false, closedReason: null,
-      hands: [], reactions: [], states: {} };
+      hands: [], reactions: [], states: {}, spotlight: null };
     this.pc.onconnectionstatechange = () => {
       const s = this.pc.connectionState;
       if (s === "connected") this.update({ state: "connected" });
@@ -146,6 +151,20 @@ export class CallConnection {
   /** Raise or lower my hand (T-154); the organiser may lower someone else's. */
   setHand(up: boolean, participant?: string): void {
     this.send(participant ? { type: "hand", up, participant } : { type: "hand", up });
+  }
+
+  /** The organiser puts someone in the spotlight for everyone, or ends it (T-162). */
+  setSpotlight(participant: string | null): void {
+    this.send({ type: "spotlight", participant });
+  }
+
+  private view: { screen: string | null; tiles: string[]; layers: number[] } | null = null;
+
+  /** The tiles the layout shows (T-159–T-163): the node sends exactly these, each at the layer its size needs. */
+  setView(view: { screen: string | null; tiles: string[]; layers: number[] }): void {
+    const same = this.view && JSON.stringify(this.view) === JSON.stringify(view);
+    this.view = view;
+    if (!same) this.watch();
   }
 
   react(reaction: Reaction): void {
@@ -274,6 +293,9 @@ export class CallConnection {
       case "speaker":
         this.update({ speaker: String(message.participant) });
         break;
+      case "spotlight":
+        this.update({ spotlight: typeof message.participant === "string" ? message.participant : null });
+        break;
       case "hands":
         this.update({ hands: (message.participants as string[]) ?? [] });
         break;
@@ -313,6 +335,16 @@ export class CallConnection {
    * the meeting layouts, Phase 7), each at the layer its size needs.
    */
   private watch(): void {
+    if (this.view) {
+      // The layout's choice, minus anyone who left since.
+      const here = new Set(this.snapshot.participants.map((p) => p.id));
+      const screen = this.view.screen && this.snapshot.sharing.includes(this.view.screen) ? [`screen:${this.view.screen}`] : [];
+      const offset = this.view.screen ? 1 : 0;
+      const tiles = this.view.tiles.map((id, i) => ({ id, layer: this.view!.layers[i + offset] ?? 1 })).filter((tile) => here.has(tile.id));
+      this.send({ type: "watch", participants: [...screen, ...tiles.map((tile) => tile.id)].slice(0, this.tiles),
+        layers: [...screen.map(() => 2), ...tiles.map((tile) => tile.layer)].slice(0, this.tiles) });
+      return;
+    }
     const screens = this.snapshot.sharing.slice(0, 1).map((id) => `screen:${id}`);
     const people = this.snapshot.participants.map((p) => p.id).slice(0, Math.max(0, this.tiles - screens.length));
     const layer = layerFor(people.length + (screens.length ? 4 : 0));

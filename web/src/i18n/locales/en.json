@@ -919,7 +919,22 @@
     "microphoneN": "Microphone {n}",
     "cameraN": "Camera {n}",
     "cancelJoin": "Cancel",
-    "joinNow": "Join now"
+    "joinNow": "Join now",
+    "view": "View",
+    "layout_grid": "Grid",
+    "layout_speaker": "Speaker",
+    "layout_content": "Content",
+    "hideSelf": "Hide my video",
+    "hideCameraOff": "Hide people with the camera off",
+    "pin": "Pin {name} for me",
+    "unpin": "Unpin {name}",
+    "spotlight": "Spotlight {name} for everyone",
+    "stopSpotlight": "End the spotlight on {name}",
+    "inSpotlight": "In the spotlight",
+    "pages": "Pages",
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
+    "pageOf": "{page} / {pages}"
   },
   "calls": {
     "history": "Call history",

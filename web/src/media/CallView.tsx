@@ -1,11 +1,12 @@
-import { AudioMutedOutlined, AudioOutlined, DesktopOutlined, LikeOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined,
+import { AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined,
   UserAddOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { CallChat } from "./CallChat";
 import { startHoldTone } from "./ringtone";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CallPermission, CallResponse, CallRole, callsApi, type CallInfo } from "../api/calls";
 import { useTranslation } from "react-i18next";
-import { REACTIONS, type CallConnection, type CallSnapshot } from "./callConnection";
+import { REACTIONS, VIDEO_TILES, type CallConnection, type CallSnapshot } from "./callConnection";
+import { arrange, type Layout } from "./layout";
 
 /** BlueChat's pictures for its reactions (Unicode emoji, drawn by the system font). */
 const REACTION_GLYPH: Record<string, string> = { like: "👍", love: "❤️", applause: "👏", laugh: "😆", wow: "😮" };
@@ -147,6 +148,22 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   const { t } = useTranslation();
   const [listing, setListing] = useState(false);
   const [reacting, setReacting] = useState(false);
+  // Layouts (T-159–T-163): mine only, except the spotlight the organiser sets for everyone.
+  const [layout, setLayout] = useState<Layout>("grid");
+  const [page, setPage] = useState(0);
+  const [pinned, setPinned] = useState<string | null>(null);
+  const [hideSelf, setHideSelf] = useState(false);
+  const [hideCameraOff, setHideCameraOff] = useState(false);
+  const [viewing, setViewing] = useState(false);
+  const cameraOff = useMemo(() => new Set(Object.entries(snapshot.states).filter(([, s]) => !s.camera).map(([id]) => id)), [snapshot.states]);
+  const arrangement = arrange({ participants: snapshot.participants.map((p) => p.id), sharing: snapshot.sharing, speaker: snapshot.speaker,
+    spotlight: snapshot.spotlight, pinned, hideCameraOff, cameraOff, layout, page, slots: VIDEO_TILES });
+  const viewKey = JSON.stringify([arrangement.screen, arrangement.tiles, arrangement.layers]);
+  // Re-sent only when what is shown changes (the key holds the arrangement's content).
+  useEffect(() => {
+    const [screen, tiles, layers] = JSON.parse(viewKey) as [string | null, string[], number[]];
+    connection.setView({ screen, tiles, layers });
+  }, [connection, viewKey]);
   const handUp = snapshot.hands.includes(connection.selfId);
   // Roles and rights may change during the meeting (T-152): the room's record and the node's word win over the ticket.
   const role = call?.participants.find((p) => p.userId === me)?.role ?? ticketRole;
@@ -181,26 +198,51 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
           : snapshot.participants.length > 0 && snapshot.participants.every((p) => snapshot.held.includes(p.id)) ? t("call.theyHold")
           : snapshot.participants.length === 0 ? t("call.waiting") : t("call.inCall", { count: snapshot.participants.length + 1 })}
       </p>
-      {snapshot.sharing.slice(0, 1).map((id) => {
+      {arrangement.screen && (() => {
+        const id = arrangement.screen;
         const track = snapshot.video.get(`screen:${id}`);
         const name = snapshot.participants.find((p) => p.id === id)?.name ?? "";
-        return track && <figure key={`screen-${id}`} className="bc-call-tile bc-call-screen">
+        return track && <figure key={`screen-${id}`} className={`bc-call-tile bc-call-screen${layout === "content" ? " bc-call-screen-large" : ""}`}>
           <TrackVideo track={track} label={t("call.screenOf", { name })} muted /><figcaption>{t("call.screenOf", { name })}</figcaption>
         </figure>;
-      })}
-      <div className="bc-call-grid" data-count={Math.max(1, snapshot.participants.length)}>
-        {snapshot.participants.map((p) => {
+      })()}
+      <div className="bc-call-grid" data-count={Math.max(1, arrangement.tiles.length)} data-layout={arrangement.big ? "speaker" : layout}>
+        {arrangement.tiles.map((id) => {
+          const p = snapshot.participants.find((x) => x.id === id);
+          if (!p) return null;
           const track = snapshot.video.get(p.id);
+          const classes = ["bc-call-tile", snapshot.speaker === p.id ? "bc-call-speaking" : "", arrangement.big === p.id ? "bc-call-big" : ""].filter(Boolean).join(" ");
           return (
-            <figure key={p.id} className={`bc-call-tile${snapshot.speaker === p.id ? " bc-call-speaking" : ""}`}>
+            <figure key={p.id} className={classes}>
               {track ? <TrackVideo track={track} label={p.name} muted /> : <span className="bc-call-initials" aria-hidden="true">{p.name.slice(0, 1).toUpperCase()}</span>}
-              <figcaption>{snapshot.hands.includes(p.id) && <HandBadge order={snapshot.hands.indexOf(p.id) + 1} />}{p.name}
+              <figcaption>{snapshot.spotlight === p.id && <StarOutlined aria-label={t("call.inSpotlight")} />}
+                {snapshot.hands.includes(p.id) && <HandBadge order={snapshot.hands.indexOf(p.id) + 1} />}{p.name}
                 {snapshot.states[p.id]?.mic === false && <AudioMutedOutlined aria-label={t("call.micOffOf", { name: p.name })} />}</figcaption>
+              <div className="bc-call-tile-actions">
+                <button type="button" aria-pressed={pinned === p.id} aria-label={t(pinned === p.id ? "call.unpin" : "call.pin", { name: p.name })}
+                  onClick={() => setPinned((current) => (current === p.id ? null : p.id))}><PushpinOutlined aria-hidden="true" /></button>
+                {role === CallRole.Organizer && <button type="button" aria-pressed={snapshot.spotlight === p.id}
+                  aria-label={t(snapshot.spotlight === p.id ? "call.stopSpotlight" : "call.spotlight", { name: p.name })}
+                  onClick={() => connection.setSpotlight(snapshot.spotlight === p.id ? null : p.id)}><StarOutlined aria-hidden="true" /></button>}
+              </div>
             </figure>
           );
         })}
       </div>
-      {local && snapshot.cameraOn && <div className="bc-call-self"><TrackVideo track={local} muted label={t("call.you")} /></div>}
+      {arrangement.pages > 1 && <nav className="bc-call-pager" aria-label={t("call.pages")}>
+        <button type="button" disabled={arrangement.page === 0} aria-label={t("call.previousPage")} onClick={() => setPage(arrangement.page - 1)}>
+          <LeftOutlined aria-hidden="true" /></button>
+        <span>{t("call.pageOf", { page: arrangement.page + 1, pages: arrangement.pages })}</span>
+        <button type="button" disabled={arrangement.page >= arrangement.pages - 1} aria-label={t("call.nextPage")} onClick={() => setPage(arrangement.page + 1)}>
+          <RightOutlined aria-hidden="true" /></button>
+      </nav>}
+      {viewing && <div className="bc-call-view-menu" role="group" aria-label={t("call.view")}>
+        {(["grid", "speaker", "content"] as const).map((l) => (
+          <button key={l} type="button" aria-pressed={layout === l} onClick={() => { setLayout(l); setPage(0); }}>{t(`call.layout_${l}`)}</button>))}
+        <label><input type="checkbox" checked={hideSelf} onChange={(e) => setHideSelf(e.target.checked)} />{t("call.hideSelf")}</label>
+        <label><input type="checkbox" checked={hideCameraOff} onChange={(e) => setHideCameraOff(e.target.checked)} />{t("call.hideCameraOff")}</label>
+      </div>}
+      {local && snapshot.cameraOn && !hideSelf && <div className="bc-call-self"><TrackVideo track={local} muted label={t("call.you")} /></div>}
       {!snapshot.onHold && snapshot.audio.map((track) => <TrackAudio key={track.id} track={track} />)}
       {!snapshot.onHold && snapshot.participants.length > 0 && snapshot.participants.every((p) => snapshot.held.includes(p.id)) && <HoldTone />}
       <div className="bc-call-controls">
@@ -218,6 +260,8 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
           onClick={() => void (snapshot.sharingScreen ? connection.stopSharing() : connection.shareScreen()).catch(() => undefined)}>
           <DesktopOutlined aria-hidden="true" />
         </button>}
+        <button type="button" aria-pressed={viewing} aria-label={t("call.view")} onClick={() => setViewing((open) => !open)}>
+          <AppstoreOutlined aria-hidden="true" /></button>
         <button type="button" aria-pressed={handUp} aria-label={handUp ? t("call.lowerHand") : t("call.raiseHand")} title="Ctrl+Shift+K"
           onClick={() => connection.setHand(!handUp)}><span aria-hidden="true">✋</span></button>
         {canReact && <button type="button" aria-pressed={reacting} aria-label={t("call.reactions")} onClick={() => setReacting((open) => !open)}>

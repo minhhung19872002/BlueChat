@@ -4,7 +4,7 @@ import { api } from "../api/client";
 import { CallPermission, callsApi, CallResponse, CallState, type CallInfo } from "../api/calls";
 import { ApiError } from "../api/errors";
 import { onConnected, onEvent } from "../realtime/gateway";
-import { CallConnection, type CallSnapshot } from "./callConnection";
+import { CallConnection, VIDEO_TILES, type CallSnapshot } from "./callConnection";
 import { CallView } from "./CallView";
 import { IncomingCall } from "./IncomingCall";
 import { PreJoin, type PreJoinChoice } from "./PreJoin";
@@ -26,8 +26,6 @@ export function useCalls(): CallContextValue {
   return useContext(CallContext);
 }
 
-/** How many video tiles a call opens with (D33: one video slot per visible tile; more come with meeting layouts). */
-const TILES = 4;
 
 /**
  * Calls app-wide: incoming calls ring on every open device (call.ringing) and stop when answered elsewhere or ended; one
@@ -76,7 +74,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       // A camera chosen before joining but not allowed in this meeting is closed, not sent.
       prepared.media.getVideoTracks().forEach((track) => { track.stop(); prepared.media.removeTrack(track); });
     }
-    const connection = new CallConnection(ticket.participant, TILES, camera);
+    const connection = new CallConnection(ticket.participant, VIDEO_TILES, camera);
     connection.subscribe(setSnapshot);
     setActive({ call, connection, role: ticket.role ?? null, permissions });
     setRinging(null);

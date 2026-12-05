@@ -227,6 +227,10 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
                 {
                     room.React(session, message.Reaction!);
                 }
+                else if (message.Type == "spotlight" && session is not null)
+                {
+                    room.Spotlight(session, message.Participant);
+                }
                 else if (message.Type == "state" && session is not null)
                 {
                     room.State(session, message.On == true, message.Camera == true);

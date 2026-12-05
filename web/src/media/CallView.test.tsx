@@ -22,10 +22,10 @@ const { CallView } = await import("./CallView");
 const snapshot: CallSnapshot = {
   state: "connected", participants: [{ id: "bob", name: "Bob" }], video: new Map(), audio: [], speaker: null, micOn: true,
   cameraOn: false, error: null, sharing: [], sharingScreen: false, sharingSound: false, onHold: false, held: [],
-  permissions: null, mutedByOthers: false, closedReason: null, hands: [], reactions: [], states: {},
+  permissions: null, mutedByOthers: false, closedReason: null, hands: [], reactions: [], states: {}, spotlight: null,
 };
 const connection = { localStream: null, setHold: vi.fn(), setMic: vi.fn(), setCamera: vi.fn(() => Promise.resolve()), shareScreen: vi.fn(), stopSharing: vi.fn(),
-  setHand: vi.fn(), react: vi.fn(), selfId: "me" } as unknown as CallConnection;
+  setHand: vi.fn(), react: vi.fn(), selfId: "me", setView: vi.fn(), setSpotlight: vi.fn() } as unknown as CallConnection;
 
 vi.mock("./ringtone", () => ({ startHoldTone: () => () => undefined, startRing: () => () => undefined }));
 
@@ -145,5 +145,30 @@ describe("call view", () => {
     fireEvent.click(screen.getByRole("button", { name: "Lower hand" }));
     expect(connection.setHand).toHaveBeenLastCalledWith(false);
     expect(screen.queryByRole("button", { name: "Reactions" })).toBeNull();
+  });
+
+  it("pages the grid, pins for me, spotlights for everyone, switches layouts and hides my video", () => {
+    const many = { ...snapshot, participants: ["a", "b", "c", "d", "e"].map((id) => ({ id, name: id.toUpperCase() })), speaker: "c" };
+    const view = connection.setView as ReturnType<typeof vi.fn>;
+    const { rerender } = render(<CallView snapshot={many} connection={connection} callId="call-1" role={0} permissions={15} onHangUp={() => undefined} />);
+    expect(view).toHaveBeenLastCalledWith({ screen: null, tiles: ["a", "b", "c", "d"], layers: [1, 1, 1, 1] });
+    expect(screen.getByText("1 / 2")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    expect(view).toHaveBeenLastCalledWith({ screen: null, tiles: ["e"], layers: [2] });
+    fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Pin D for me" }));
+    expect(view).toHaveBeenLastCalledWith({ screen: null, tiles: ["d", "a", "b", "c"], layers: [1, 1, 1, 1] });
+    fireEvent.click(screen.getByRole("button", { name: "Spotlight A for everyone" }));
+    expect(connection.setSpotlight).toHaveBeenCalledWith("a");
+
+    fireEvent.click(screen.getByRole("button", { name: "View" }));
+    fireEvent.click(screen.getByRole("button", { name: "Speaker" }));
+    expect(view).toHaveBeenLastCalledWith({ screen: null, tiles: ["d", "a", "b", "c"], layers: [2, 0, 0, 0] });
+    rerender(<CallView snapshot={{ ...many, spotlight: "b" }} connection={connection} callId="call-1" role={0} permissions={15} onHangUp={() => undefined} />);
+    expect(view).toHaveBeenLastCalledWith({ screen: null, tiles: ["b", "d", "a", "c"], layers: [2, 0, 0, 0] });
+    expect(screen.getByLabelText("In the spotlight")).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Hide my video" }));
+    expect((screen.getByRole("checkbox", { name: "Hide my video" }) as HTMLInputElement).checked).toBe(true);
   });
 });

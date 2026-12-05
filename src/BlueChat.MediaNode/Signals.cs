@@ -26,11 +26,12 @@ public sealed record RosterEntry([property: JsonPropertyName("id")] string Id, [
 /// <c>{"v":1,"type":"watch","participants":["…","screen:…"],"layers":[0]}</c> (visible tiles in order; layers optional, 0 smallest … 2 full);
 /// <c>{"v":1,"type":"unmute"}</c> (after an organiser muted me); <c>{"v":1,"type":"hand","up":true}</c> (the organiser may add
 /// <c>"participant"</c> to lower someone else's); <c>{"v":1,"type":"react","reaction":"like"}</c>;
-/// <c>{"v":1,"type":"state","mic":true,"camera":false}</c>.
+/// <c>{"v":1,"type":"state","mic":true,"camera":false}</c>; <c>{"v":1,"type":"spotlight","participant":"…"}</c> (null ends it;
+/// the organiser only).
 /// Node → client: <c>answer</c> {sdp}, <c>roster</c> {participants:[{id,name}]}, <c>slots</c> {audio,video:[{ssrc,participant}]},
 /// <c>speaker</c> {participant}, <c>muted</c> (an organiser muted me), <c>permissions</c> {permissions} (what I may send now),
 /// <c>hands</c> {participants} (raised, in the order raised), <c>reaction</c> {participant,reaction}, <c>states</c>
-/// {participants:[{id,mic,camera}]}, <c>error</c> {code}; the socket closes with reason <c>removed</c> or <c>ended</c> when the meeting's organiser says so.
+/// {participants:[{id,mic,camera}]}, <c>spotlight</c> {participant|null}, <c>error</c> {code}; the socket closes with reason <c>removed</c> or <c>ended</c> when the meeting's organiser says so.
 /// </summary>
 public static class Signals
 {
@@ -164,6 +165,18 @@ public static class Signals
                     }
 
                     return new ClientMessage("react", null, null, Reaction: reaction.GetString());
+                case "spotlight":
+                {
+                    if (!root.TryGetProperty("participant", out var spot)
+                        || (spot.ValueKind != JsonValueKind.Null && (spot.ValueKind != JsonValueKind.String || spot.GetString()!.Length is 0 or > 64)))
+                    {
+                        error = "bad_message";
+                        return null;
+                    }
+
+                    return new ClientMessage("spotlight", null, null, Participant: spot.ValueKind == JsonValueKind.Null ? null : spot.GetString());
+                }
+
                 case "state":
                     if (!root.TryGetProperty("mic", out var mic) || mic.ValueKind is not (JsonValueKind.True or JsonValueKind.False)
                         || !root.TryGetProperty("camera", out var camera) || camera.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
@@ -210,6 +223,9 @@ public static class Signals
 
     /// <summary>Everyone's microphone and camera as they say (T-157); the node still forwards only what the rights allow.</summary>
     public static string States(IReadOnlyList<MediaState> participants) => Write(new { v = Version, type = "states", participants });
+
+    /// <summary>Who is in the spotlight for everyone (T-162), or nobody.</summary>
+    public static string Spotlight(string? participant) => JsonSerializer.Serialize(new { v = Version, type = "spotlight", participant });
 
     public static string Error(string code) => Write(new { v = Version, type = "error", code });
 
