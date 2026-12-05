@@ -339,3 +339,30 @@
 .bc-call-qa-list li > div { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 .bc-call-qa-list button { border: 0; border-radius: 0.4rem; padding: 0.2rem 0.55rem; cursor: pointer; }
 .bc-call-qa-list button[aria-pressed="true"] { background: #2f6fde; color: #fff; }
+
+/* Breakout rooms (T-168–T-170): the organiser's panel, and an announcement to the rooms. */
+.bc-call-breakouts-body { overflow: auto; display: grid; gap: 0.75rem; align-content: start; }
+.bc-call-breakouts-body form { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.bc-call-breakouts-body input[type="number"] { inline-size: 4.5rem; margin-inline-start: 0.35rem; }
+.bc-call-breakout-rooms { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+.bc-call-breakout-rooms li { padding: 0.4rem 0.5rem; border-radius: 0.5rem; background: #24344f; display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
+.bc-call-breakout-rooms li span { flex-basis: 100%; font-size: 0.85rem; opacity: 0.85; }
+.bc-call-breakout-assign { display: grid; gap: 0.3rem; border: 0; padding: 0; margin: 0; }
+.bc-call-breakout-assign label { display: flex; justify-content: space-between; gap: 0.5rem; align-items: center; }
+.bc-call-breakouts button { border: 0; border-radius: 0.4rem; padding: 0.3rem 0.7rem; cursor: pointer; }
+.bc-call-announce {
+  position: fixed;
+  inset-block-start: 3.5rem;
+  inset-inline: 0;
+  margin-inline: auto;
+  inline-size: min(36rem, 92vw);
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.6rem 0.9rem;
+  border-radius: 0.6rem;
+  background: #f2c14e;
+  color: #1b1b1b;
+  z-index: 1003;
+}
+.bc-call-announce button { margin-inline-start: auto; border: 0; border-radius: 0.4rem; padding: 0.2rem 0.6rem; cursor: pointer; }

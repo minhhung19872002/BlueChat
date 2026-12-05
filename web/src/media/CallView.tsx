@@ -1,7 +1,8 @@
 import { AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined,
-  QuestionCircleOutlined, UserAddOutlined, VideoCameraOutlined } from "@ant-design/icons";
+  ApartmentOutlined, QuestionCircleOutlined, UserAddOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { CallChat } from "./CallChat";
 import { QaPanel } from "./QaPanel";
+import { BreakoutPanel } from "./BreakoutPanel";
 import { startHoldTone } from "./ringtone";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CallPermission, CallResponse, CallRole, callsApi, runsMeeting, type CallInfo } from "../api/calls";
@@ -152,9 +153,12 @@ function People({ call, me, role, inRoom, snapshot, connection }: {
 
 /** The call over the app (T-130, T-131): one tile per other participant, my own picture small, controls at the bottom. */
 export function CallView({ snapshot, connection, callId, conversationId, call, role: ticketRole = null, permissions: ticketPermissions = 7, me, meetingId = null,
-  speaker = "", onHangUp }: {
+  speaker = "", breakoutOf = null, onSwitch, onHangUp }: {
   snapshot: CallSnapshot; connection: CallConnection; callId: string; conversationId?: string; call?: CallInfo; role?: number | null;
-  permissions?: number; me?: string; meetingId?: string | null; speaker?: string; onHangUp: () => void;
+  permissions?: number; me?: string; meetingId?: string | null; speaker?: string;
+  /** In a breakout room: the meeting it belongs to (its rooms are managed from there). */
+  breakoutOf?: string | null;
+  onSwitch?: (conversationId: string, parentMeeting: string | null) => void; onHangUp: () => void;
 }) {
   const { t } = useTranslation();
   const [listing, setListing] = useState(false);
@@ -203,6 +207,9 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   const [adding, setAdding] = useState(false);
   const [chatting, setChatting] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [breaking, setBreaking] = useState(false);
+  // Breakout rooms are run from the meeting they belong to, also while its organiser is in one of them.
+  const breakoutMeeting = breakoutOf ?? meetingId;
   const local = connection.localStream;
   return (
     <section className={`bc-call${snapshot.sharingScreen ? " bc-call-presenting" : ""}`} aria-label={t("call.title")}>
@@ -298,6 +305,8 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         {conversationId && <button type="button" aria-pressed={chatting} aria-label={t("call.chat")} onClick={() => setChatting((open) => !open)}>
           <MessageOutlined aria-hidden="true" />
         </button>}
+        {breakoutMeeting && runsMeeting(role) && onSwitch && call && <button type="button" aria-pressed={breaking} aria-label={t("breakout.title")}
+          onClick={() => setBreaking((open) => !open)}><ApartmentOutlined aria-hidden="true" /></button>}
         {meetingId && <button type="button" aria-pressed={asking} aria-label={t("qa.title")} onClick={() => setAsking((open) => !open)}>
           <QuestionCircleOutlined aria-hidden="true" /></button>}
         {role !== null && call && <button type="button" aria-pressed={listing} aria-label={t("call.people")} onClick={() => setListing((open) => !open)}>
@@ -333,6 +342,9 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         <span aria-hidden="true" /><span aria-hidden="true" /><span aria-hidden="true" />
         {snapshot.quality !== "good" && <small>{t(`call.quality_${snapshot.quality}`)}</small>}
       </p>}
+      {breaking && breakoutMeeting && call && onSwitch && <BreakoutPanel meetingId={breakoutMeeting} call={call} inConversation={call.conversationId}
+        onSwitch={(conversationId) => onSwitch(conversationId, conversationId === call.conversationId ? breakoutOf : breakoutMeeting)}
+        onClose={() => setBreaking(false)} />}
       {asking && meetingId && <QaPanel meetingId={meetingId} organizer={runsMeeting(role)} onClose={() => setAsking(false)} />}
       {chatting && conversationId && <CallChat conversationId={conversationId} onClose={() => setChatting(false)}
         canPoll={role === null || runsMeeting(role) || role === CallRole.Presenter} />}

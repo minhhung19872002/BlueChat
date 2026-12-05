@@ -1092,5 +1092,29 @@
     "empty": "No questions yet.",
     "someone": "Someone",
     "failed": "That did not work. Try again."
+  },
+  "breakout": {
+    "title": "Breakout rooms",
+    "count": "Rooms",
+    "automatic": "Assign people automatically",
+    "manual": "Assign people myself",
+    "create": "Create rooms",
+    "room": "Room {name}",
+    "open": "open",
+    "closed": "closed",
+    "closesAt": "closes at {time}",
+    "empty": "Nobody yet",
+    "join": "Join",
+    "backToMain": "Back to the main room",
+    "assign": "Who goes where",
+    "none": "Main room",
+    "timer": "Close after (minutes)",
+    "noTimer": "No timer",
+    "openRooms": "Open rooms",
+    "recreate": "Start again",
+    "announce": "Message to every room",
+    "send": "Send",
+    "closeRooms": "Close rooms",
+    "fromOrganizer": "From the organiser:"
   }
 }

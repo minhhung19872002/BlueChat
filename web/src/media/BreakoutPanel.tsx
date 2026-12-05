@@ -1,0 +1,93 @@
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { CallResponse, type CallInfo } from "../api/calls";
+import { meetingsApi, type BreakoutState } from "../api/meetings";
+import { onEvent } from "../realtime/gateway";
+
+/**
+ * Breakout rooms for those who run the meeting (T-168–T-170): create rooms (spread automatically or by hand), move people,
+ * open them with an optional timer, announce to every room, close them, and go into any room or back to the main one.
+ */
+export function BreakoutPanel({ meetingId, call, inConversation, onSwitch, onClose }: {
+  meetingId: string; call: CallInfo; inConversation: string; onSwitch: (conversationId: string) => void; onClose: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const [state, setState] = useState<BreakoutState | null>(null);
+  const [count, setCount] = useState(2);
+  const [automatic, setAutomatic] = useState(true);
+  const [minutes, setMinutes] = useState("");
+  const [text, setText] = useState("");
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    const load = () => void meetingsApi.breakouts(meetingId).then((s) => { if (live) setState(s); }).catch(() => undefined);
+    load();
+    const off = onEvent((event) => {
+      if (event.type === "meeting.breakout" && (event.payload as { meetingId?: unknown } | null)?.meetingId === meetingId) load();
+    });
+    return () => { live = false; off(); };
+  }, [meetingId]);
+
+  const act = (promise: Promise<BreakoutState>) => { setFailed(false); void promise.then(setState).catch(() => setFailed(true)); };
+  const rooms = state?.rooms ?? [];
+  const open = rooms.some((r) => r.open);
+  // The people of the meeting's room now; those who run it stay out of the rooms.
+  const assigned = new Map(rooms.flatMap((r) => r.people.map((p) => [p.userId, r.id] as const)));
+  const people = call.participants.filter((p) => p.response === CallResponse.Joined && p.role !== 0 && p.role !== 3);
+  const time = new Intl.DateTimeFormat(i18n.language, { timeStyle: "short" });
+
+  return (
+    <aside className="bc-call-chat bc-call-breakouts" aria-label={t("breakout.title")}>
+      <header>
+        <h2>{t("breakout.title")}</h2>
+        <button type="button" onClick={onClose}>{t("call.dismiss")}</button>
+      </header>
+      <div className="bc-call-breakouts-body">
+        {state && rooms.length === 0 && <form onSubmit={(e) => { e.preventDefault(); act(meetingsApi.createBreakouts(meetingId, count, automatic)); }}>
+          <label>{t("breakout.count")}<input type="number" min={1} max={50} value={count} onChange={(e) => setCount(Number(e.target.value) || 1)} /></label>
+          <label><input type="radio" name="bc-breakout-mode" checked={automatic} onChange={() => setAutomatic(true)} />{t("breakout.automatic")}</label>
+          <label><input type="radio" name="bc-breakout-mode" checked={!automatic} onChange={() => setAutomatic(false)} />{t("breakout.manual")}</label>
+          <button type="submit" className="bc-primary">{t("breakout.create")}</button>
+        </form>}
+        {rooms.length > 0 && <>
+          <ul className="bc-call-breakout-rooms">
+            {rooms.map((r) => (
+              <li key={r.id}>
+                <strong>{t("breakout.room", { name: r.name })}</strong> <small>{r.open ? t("breakout.open") : t("breakout.closed")}</small>
+                {r.open && r.closesAt && <small> · {t("breakout.closesAt", { time: time.format(new Date(r.closesAt)) })}</small>}
+                <span>{r.people.map((p) => p.displayName).join(", ") || t("breakout.empty")}</span>
+                {r.open && inConversation !== r.conversationId && <button type="button" onClick={() => onSwitch(r.conversationId)}>{t("breakout.join")}</button>}
+              </li>
+            ))}
+          </ul>
+          {state && inConversation !== state.mainConversationId && <button type="button" onClick={() => onSwitch(state.mainConversationId)}>{t("breakout.backToMain")}</button>}
+          {people.length > 0 && <fieldset className="bc-call-breakout-assign">
+            <legend>{t("breakout.assign")}</legend>
+            {people.map((p) => (
+              <label key={p.userId}>{p.displayName ?? ""}
+                <select value={assigned.get(p.userId) ?? ""} onChange={(e) => act(meetingsApi.assignBreakout(meetingId, p.userId, e.target.value || null))}>
+                  <option value="">{t("breakout.none")}</option>
+                  {rooms.map((r) => <option key={r.id} value={r.id}>{t("breakout.room", { name: r.name })}</option>)}
+                </select>
+              </label>
+            ))}
+          </fieldset>}
+          {!open ? <form onSubmit={(e) => { e.preventDefault(); act(meetingsApi.openBreakouts(meetingId, minutes ? Number(minutes) : null)); }}>
+            <label>{t("breakout.timer")}<input type="number" min={1} max={240} value={minutes} placeholder={t("breakout.noTimer")}
+              onChange={(e) => setMinutes(e.target.value)} /></label>
+            <button type="submit" className="bc-primary">{t("breakout.openRooms")}</button>
+            <button type="button" onClick={() => act(meetingsApi.createBreakouts(meetingId, rooms.length, automatic))}>{t("breakout.recreate")}</button>
+          </form> : <>
+            <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) { act(meetingsApi.announceToBreakouts(meetingId, text.trim())); setText(""); } }}>
+              <input aria-label={t("breakout.announce")} placeholder={t("breakout.announce")} value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} />
+              <button type="submit" disabled={!text.trim()}>{t("breakout.send")}</button>
+            </form>
+            <button type="button" className="bc-call-hangup" onClick={() => act(meetingsApi.closeBreakouts(meetingId))}>{t("breakout.closeRooms")}</button>
+          </>}
+        </>}
+        {failed && <p role="alert">{t("qa.failed")}</p>}
+      </div>
+    </aside>
+  );
+}

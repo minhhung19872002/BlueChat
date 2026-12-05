@@ -1,11 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
-import { CallPermission, callsApi, CallResponse, CallState, type CallInfo } from "../api/calls";
+import { CallPermission, callsApi, CallResponse, CallState, runsMeeting, type CallInfo } from "../api/calls";
 import { ApiError } from "../api/errors";
+import { meetingsApi } from "../api/meetings";
 import { onConnected, onEvent } from "../realtime/gateway";
 import { CallConnection, VIDEO_TILES, type CallSnapshot } from "./callConnection";
 import { CallView } from "./CallView";
+import { breakoutTarget } from "./breakoutTarget";
 import { IncomingCall } from "./IncomingCall";
 import { PreJoin, type PreJoinChoice } from "./PreJoin";
 import "./calls.css";
@@ -45,6 +47,12 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   const [error, setError] = useState<string | null>(null);
   const activeRef = useRef(active);
   activeRef.current = active;
+  const snapshotRef = useRef<CallSnapshot | null>(null);
+  snapshotRef.current = snapshot;
+  /** The meeting whose breakout room I went into (T-168): its events still concern me there. */
+  const breakoutOf = useRef<string | null>(null);
+  /** An announcement from the organiser to the breakout rooms (T-169). */
+  const [notice, setNotice] = useState<string | null>(null);
 
   const join = useCallback(async (call: CallInfo, video: boolean, prepared?: PreJoinChoice) => {
     if (!me || activeRef.current) {
@@ -185,6 +193,36 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   }, [active, snapshot, t]);
 
   const prepare = useCallback((conversationId: string, title: string) => setPreJoin({ conversationId, title }), []);
+
+  /** Leaves the call I am in and joins the one of another chat at once (a breakout room, or back to the main room). */
+  const switchTo = useCallback(async (conversationId: string, parentMeeting: string | null) => {
+    const current = activeRef.current;
+    const video = snapshotRef.current?.cameraOn ?? false;
+    breakoutOf.current = parentMeeting;
+    if (current) {
+      current.connection.leave();
+      activeRef.current = null;
+      setActive(null);
+      setSnapshot(null);
+    }
+    await start(conversationId, video);
+  }, [start]);
+
+  // Breakout rooms open, close or someone is moved (T-168–T-170): go where the meeting's state says I belong. Those who
+  // run the meeting stay where they are unless the room they went into closed.
+  useEffect(() => onEvent((event) => {
+    if (event.type !== "meeting.breakout") return;
+    const payload = event.payload as { meetingId?: string; announcement?: string | null };
+    const meetingId = payload.meetingId;
+    const current = activeRef.current;
+    if (!meetingId || (current?.meetingId !== meetingId && breakoutOf.current !== meetingId)) return;
+    if (payload.announcement) setNotice(payload.announcement);
+    void meetingsApi.breakouts(meetingId).then((state) => {
+      const here = activeRef.current?.call.conversationId ?? null;
+      const target = breakoutTarget(state, here, runsMeeting(activeRef.current?.role), breakoutOf.current === meetingId);
+      if (target !== here) void switchTo(target, target === state.mainConversationId ? null : meetingId);
+    }).catch(() => undefined);
+  }), [switchTo]);
   const value = useMemo(() => ({ start, prepare, inCall: active !== null }), [start, prepare, active]);
   return (
     <CallContext.Provider value={value}>
@@ -213,7 +251,10 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
         </div>
       </section>}
       {active && snapshot && snapshot.state !== "closed" && <CallView snapshot={snapshot} connection={active.connection} callId={active.call.id}
-        conversationId={active.call.conversationId} call={active.call} role={active.role} permissions={active.permissions} me={me} meetingId={active.meetingId} speaker={active.speaker} onHangUp={hangUp} />}
+        conversationId={active.call.conversationId} call={active.call} role={active.role} permissions={active.permissions} me={me} meetingId={active.meetingId} speaker={active.speaker} breakoutOf={breakoutOf.current}
+        onSwitch={(conversationId, parent) => void switchTo(conversationId, parent)} onHangUp={hangUp} />}
+      {notice && <div className="bc-call-announce" role="status"><strong>{t("breakout.fromOrganizer")}</strong> {notice}
+        <button type="button" onClick={() => setNotice(null)}>{t("call.dismiss")}</button></div>}
       {error && <div className="bc-call-error" role="alert">{error}<button type="button" onClick={() => setError(null)}>{t("call.dismiss")}</button></div>}
     </CallContext.Provider>
   );

@@ -1092,5 +1092,29 @@
     "empty": "Chưa có câu hỏi nào.",
     "someone": "Một người",
     "failed": "Không thực hiện được. Hãy thử lại."
+  },
+  "breakout": {
+    "title": "Phòng nhóm",
+    "count": "Số phòng",
+    "automatic": "Tự chia người",
+    "manual": "Tôi tự xếp người",
+    "create": "Tạo phòng",
+    "room": "Phòng {name}",
+    "open": "đang mở",
+    "closed": "đã đóng",
+    "closesAt": "đóng lúc {time}",
+    "empty": "Chưa có ai",
+    "join": "Vào",
+    "backToMain": "Về phòng chính",
+    "assign": "Ai vào phòng nào",
+    "none": "Phòng chính",
+    "timer": "Đóng sau (phút)",
+    "noTimer": "Không hẹn giờ",
+    "openRooms": "Mở các phòng",
+    "recreate": "Tạo lại",
+    "announce": "Gửi tin tới mọi phòng",
+    "send": "Gửi",
+    "closeRooms": "Đóng các phòng",
+    "fromOrganizer": "Từ người tổ chức:"
   }
 }

@@ -91,6 +91,19 @@ export interface MeetingLobby {
   conversationId: string | null;
 }
 
+/** Breakout rooms (T-168–T-170): every room for those who run the meeting, my own for everyone else. */
+export interface BreakoutRoom {
+  id: string;
+  number: number;
+  name: string;
+  conversationId: string;
+  open: boolean;
+  closesAt: string | null;
+  people: { userId: string; displayName: string }[];
+}
+
+export interface BreakoutState { meetingId: string; mainConversationId: string; rooms: BreakoutRoom[]; myRoomId: string | null }
+
 /** Each time a meeting met (one call of its chat), for picking an attendance report (T-176). */
 export interface MeetingRoom { callId: string; startedAt: string; endedAt: string | null; people: number }
 
@@ -113,6 +126,13 @@ export const meetingsApi = {
   vote: (questionId: string, on: boolean) => request<MeetingQuestion>("PUT", `/api/v1/meetings/questions/${questionId}/vote`, { on }),
   moderateQuestion: (questionId: string, action: "Publish" | "Dismiss" | "Answered" | "Reopen") =>
     request<MeetingQuestion>("POST", `/api/v1/meetings/questions/${questionId}/moderate`, { action }),
+  breakouts: (id: string) => request<BreakoutState>("GET", `/api/v1/meetings/${id}/breakouts`),
+  createBreakouts: (id: string, count: number, automatic: boolean) => request<BreakoutState>("POST", `/api/v1/meetings/${id}/breakouts`, { count, automatic }),
+  assignBreakout: (id: string, userId: string, roomId: string | null) =>
+    request<BreakoutState>("PUT", `/api/v1/meetings/${id}/breakouts/assignments`, { userId, roomId }),
+  openBreakouts: (id: string, minutes: number | null) => request<BreakoutState>("POST", `/api/v1/meetings/${id}/breakouts/open`, { minutes }),
+  closeBreakouts: (id: string) => request<BreakoutState>("POST", `/api/v1/meetings/${id}/breakouts/close`),
+  announceToBreakouts: (id: string, text: string) => request<BreakoutState>("POST", `/api/v1/meetings/${id}/breakouts/announce`, { text }),
   /** The organiser's: each time the meeting met. */
   rooms: (id: string) => request<MeetingRoom[]>("GET", `/api/v1/meetings/${id}/rooms`),
   attendance: (callId: string) => request<AttendanceReport>("GET", `/api/v1/calls/${callId}/attendance`),
