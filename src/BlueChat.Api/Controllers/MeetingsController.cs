@@ -47,6 +47,11 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
         ApiResponse.Ok(await mediator.Send(new UpdateMeeting(meetingId, body.Title ?? "", body.DescriptionHtml, body.StartAt, body.EndAt,
             body.TimeZone ?? "", body.Recurrence, body.Invitees ?? []), ct));
 
+    /// <summary>After the meeting (T-177): each time it met, its chat, notes, Q&amp;A and polls; attendance for those who run it.</summary>
+    [HttpGet("{meetingId:guid}/recap")]
+    public async Task<ApiResponse<MeetingRecapDto>> Recap(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetMeetingRecap(meetingId), ct));
+
     /// <summary>The meeting's notes (T-173): its people read and write them together, kept after the meeting.</summary>
     [HttpGet("{meetingId:guid}/notes")]
     public async Task<ApiResponse<MeetingNoteDto>> Notes(Guid meetingId, CancellationToken ct) =>

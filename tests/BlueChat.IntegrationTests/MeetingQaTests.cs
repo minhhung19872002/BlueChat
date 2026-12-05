@@ -138,5 +138,20 @@ public sealed class MeetingQaTests(StackFixture stack)
 
         // Someone the meeting is not theirs: not found.
         (await stranger.Client.GetAsync($"/api/v1/meetings/{meeting}/notes")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // The recap after the meeting (T-177) brings the notes, the Q&A and the chat together; attendance only for the organiser.
+        var chat = created.GetProperty("meeting").GetProperty("conversationId").GetGuid();
+        await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "Thanks all" }));
+        var question = (await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{meeting}/questions", new { text = "Next steps?" }))).GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/questions/{question}/moderate", new { action = "Answered" }));
+        await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{meeting}/questions", new { text = "Budget?" }));
+        var recap = await DataAsync(await an.Client.GetAsync($"/api/v1/meetings/{meeting}/recap"));
+        recap.GetProperty("notes").GetProperty("text").GetString().Should().Contain("two");
+        recap.GetProperty("questions").GetInt32().Should().Be(2);
+        recap.GetProperty("answeredQuestions").GetInt32().Should().Be(1);
+        recap.GetProperty("chatMessages").GetInt32().Should().Be(1);
+        recap.GetProperty("canSeeAttendance").GetBoolean().Should().BeFalse();
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{meeting}/recap"))).GetProperty("canSeeAttendance").GetBoolean().Should().BeTrue();
+        (await stranger.Client.GetAsync($"/api/v1/meetings/{meeting}/recap")).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 }

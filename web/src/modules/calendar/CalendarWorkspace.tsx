@@ -10,6 +10,7 @@ import { useSession } from "../../store/session";
 import { addDays, civilDayOf, civilToday, sameDay, startOfWeek, zonedInstant, addMonths, monthGrid } from "./calendarDates";
 import { MeetingOptionsDialog } from "./MeetingOptionsDialog";
 import { AttendanceDialog } from "./AttendanceDialog";
+import { RecapDialog } from "./RecapDialog";
 import { NewMeetingDialog } from "./NewMeetingDialog";
 import "./CalendarWorkspace.css";
 
@@ -32,6 +33,7 @@ export function CalendarWorkspace() {
   const [creating, setCreating] = useState(false);
   const [optionsOf, setOptionsOf] = useState<Meeting | null>(null);
   const [attendanceOf, setAttendanceOf] = useState<Meeting | null>(null);
+  const [recapOf, setRecapOf] = useState<Meeting | null>(null);
   /** The occurrence being moved (T-141), with the new date and time typed so far. */
   const [moving, setMoving] = useState<{ meeting: Meeting; date: string; time: string } | null>(null);
   const firstDay = configuredWeekStart ?? localeWeekStart(i18n.language);
@@ -146,6 +148,7 @@ export function CalendarWorkspace() {
                     <button type="button" onClick={() => startMoving(m)}>{t("meeting.moveOne")}</button>
                     <button type="button" onClick={() => cancelOne(m)}>{t("meeting.cancelOne")}</button>
                   </>}
+                  <button type="button" onClick={() => setRecapOf(m)}>{t("recap.open")}</button>
                   {m.organizerId === me && <button type="button" onClick={() => setAttendanceOf(m)}>{t("attendance.open")}</button>}
                   {m.organizerId === me && <button type="button" onClick={() => cancel(m)}>{t("meeting.cancel")}</button>}
                 </div>}
@@ -161,6 +164,7 @@ export function CalendarWorkspace() {
           </ul>
         </section>
       </div>
+      {recapOf && <RecapDialog meeting={recapOf} onClose={() => setRecapOf(null)} onAttendance={() => { setAttendanceOf(recapOf); setRecapOf(null); }} />}
       {attendanceOf && <AttendanceDialog meeting={attendanceOf} onClose={() => setAttendanceOf(null)} />}
       {optionsOf && <MeetingOptionsDialog meeting={optionsOf} me={me} onClose={() => setOptionsOf(null)} />}
       {creating && <NewMeetingDialog day={selection} timeZone={timeZone} onClose={() => setCreating(false)} onCreated={refresh} />}

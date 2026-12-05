@@ -67,3 +67,10 @@
 .bc-calendar-month-day.is-today strong { color: var(--bc-accent, #2f6fde); }
 .bc-calendar-month-item { font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bc-calendar-month-more { font-size: 0.7rem; opacity: 0.75; }
+
+/* Recap after a meeting (T-177). */
+.bc-recap { inline-size: min(40rem, 95vw); max-block-size: 85vh; overflow: auto; }
+.bc-recap section { padding-block: 0.4rem; border-block-end: 1px solid var(--bc-border, #d9dde3); }
+.bc-recap h3 { margin: 0 0 0.3rem; font-size: 0.95rem; }
+.bc-recap ul { margin: 0; padding-inline-start: 1.2rem; }
+.bc-recap-notes { max-block-size: 14rem; overflow: auto; }

@@ -1119,5 +1119,16 @@
   },
   "meetingNotes": {
     "title": "Meeting notes"
+  },
+  "recap": {
+    "open": "Recap",
+    "title": "Recap · {title}",
+    "sessions": "When it met",
+    "notMet": "The meeting has not met yet.",
+    "chat": "Chat",
+    "messages": "{count} messages",
+    "noNotes": "No notes.",
+    "questions": "{count} questions, {answered} answered",
+    "polls": "Polls"
   }
 }

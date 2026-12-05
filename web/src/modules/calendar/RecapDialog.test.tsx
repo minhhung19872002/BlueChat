@@ -1,0 +1,48 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import "../../i18n";
+import type { Meeting } from "../../api/meetings";
+
+const recap = vi.fn();
+vi.mock("../../api/meetings", async (original) => ({
+  ...(await original<typeof import("../../api/meetings")>()),
+  meetingsApi: { recap: (id: string) => recap(id) },
+}));
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+const { RecapDialog } = await import("./RecapDialog");
+
+const show = (onAttendance = vi.fn()) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+  <MemoryRouter><RecapDialog meeting={{ id: "m1", title: "Weekly" } as Meeting} onAttendance={onAttendance} onClose={() => undefined} /></MemoryRouter>
+</QueryClientProvider>);
+
+describe("meeting recap", () => {
+  it("brings the times it met, the chat, the notes, the Q&A and the polls together, with attendance for the organiser", async () => {
+    recap.mockResolvedValue({
+      meetingId: "m1", title: "Weekly", conversationId: "chat-m1", chatMessages: 12, questions: 3, answeredQuestions: 2, canSeeAttendance: true,
+      rooms: [{ callId: "c1", startedAt: "2026-12-07T02:00:00Z", endedAt: "2026-12-07T03:00:00Z", people: 5 }],
+      notes: { html: "<p>Decisions: ship it</p>", text: "Decisions: ship it", version: 3 },
+      polls: [{ id: "p1", messageId: "x", question: "Lunch?", closed: true }],
+    });
+    const onAttendance = vi.fn();
+    show(onAttendance);
+    expect(await screen.findByText("Decisions: ship it")).toBeTruthy();
+    expect(screen.getByText(/5 people/)).toBeTruthy();
+    expect(screen.getByText(/12 messages/)).toBeTruthy();
+    expect(screen.getByText("3 questions, 2 answered")).toBeTruthy();
+    expect(screen.getByText(/Lunch\?/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Attendance" }));
+    expect(onAttendance).toHaveBeenCalled();
+  });
+
+  it("says when nothing happened yet and hides attendance from people who do not run the meeting", async () => {
+    recap.mockResolvedValue({ meetingId: "m1", title: "Weekly", conversationId: "chat-m1", chatMessages: 0, questions: 0, answeredQuestions: 0,
+      canSeeAttendance: false, rooms: [], notes: null, polls: [] });
+    show();
+    expect(await screen.findByText("The meeting has not met yet.")).toBeTruthy();
+    expect(screen.getByText("No notes.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Attendance" })).toBeNull();
+  });
+});

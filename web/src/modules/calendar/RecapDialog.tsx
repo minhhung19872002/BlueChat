@@ -1,0 +1,50 @@
+import { useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
+import { meetingsApi, type Meeting } from "../../api/meetings";
+import { SafeHtml } from "../chat/SafeHtml";
+
+/**
+ * After a meeting (T-177): each time it met and how many came, its chat, notes, Q&A and polls in one place; attendance for
+ * those who run it. Recordings join when they exist (T-174).
+ */
+export function RecapDialog({ meeting, onAttendance, onClose }: { meeting: Meeting; onAttendance: () => void; onClose: () => void }) {
+  const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const recap = useQuery({ queryKey: ["meeting-recap", meeting.id], queryFn: () => meetingsApi.recap(meeting.id) });
+  const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
+  const r = recap.data;
+  return (
+    <div className="bc-meeting-dialog bc-recap" role="dialog" aria-label={t("recap.title", { title: meeting.title })}>
+      <h2>{t("recap.title", { title: meeting.title })}</h2>
+      {r && <>
+        <section aria-label={t("recap.sessions")}>
+          <h3>{t("recap.sessions")}</h3>
+          {r.rooms.length === 0 ? <p>{t("recap.notMet")}</p> : <ul>
+            {r.rooms.map((room) => <li key={room.callId}>{when.format(new Date(room.startedAt))} · {t("attendance.people", { count: room.people })}</li>)}
+          </ul>}
+          {r.canSeeAttendance && r.rooms.length > 0 && <button type="button" onClick={onAttendance}>{t("attendance.open")}</button>}
+        </section>
+        <section aria-label={t("recap.chat")}>
+          <h3>{t("recap.chat")}</h3>
+          <p>{t("recap.messages", { count: r.chatMessages })} <button type="button" onClick={() => navigate(`/chat?c=${r.conversationId}`)}>{t("meeting.openChat")}</button></p>
+        </section>
+        <section aria-label={t("meetingNotes.title")}>
+          <h3>{t("meetingNotes.title")}</h3>
+          {r.notes && r.notes.text.trim() ? <SafeHtml className="bc-recap-notes" html={r.notes.html} /> : <p>{t("recap.noNotes")}</p>}
+        </section>
+        <section aria-label={t("qa.title")}>
+          <h3>{t("qa.title")}</h3>
+          <p>{t("recap.questions", { count: r.questions, answered: r.answeredQuestions })}</p>
+        </section>
+        {r.polls.length > 0 && <section aria-label={t("recap.polls")}>
+          <h3>{t("recap.polls")}</h3>
+          <ul>{r.polls.map((p) => <li key={p.id}>{p.question}{p.closed && <> · {t("poll.closed")}</>}</li>)}</ul>
+        </section>}
+      </>}
+      <div className="bc-meeting-actions">
+        <button type="button" className="bc-primary" onClick={onClose}>{t("call.dismiss")}</button>
+      </div>
+    </div>
+  );
+}

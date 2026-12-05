@@ -118,6 +118,20 @@ export interface Attendee {
   stretches: { joinedAt: string; leftAt: string | null }[];
 }
 
+/** After a meeting (T-177). */
+export interface MeetingRecap {
+  meetingId: string;
+  title: string;
+  conversationId: string;
+  rooms: { callId: string; startedAt: string; endedAt: string | null; people: number }[];
+  chatMessages: number;
+  notes: { html: string; text: string; version: number } | null;
+  questions: number;
+  answeredQuestions: number;
+  polls: { id: string; messageId: string; question: string; closed: boolean }[];
+  canSeeAttendance: boolean;
+}
+
 export interface AttendanceReport { callId: string; meetingId: string; title: string; startedAt: string; endedAt: string | null; people: Attendee[] }
 
 export const meetingsApi = {
@@ -126,6 +140,7 @@ export const meetingsApi = {
   vote: (questionId: string, on: boolean) => request<MeetingQuestion>("PUT", `/api/v1/meetings/questions/${questionId}/vote`, { on }),
   moderateQuestion: (questionId: string, action: "Publish" | "Dismiss" | "Answered" | "Reopen") =>
     request<MeetingQuestion>("POST", `/api/v1/meetings/questions/${questionId}/moderate`, { action }),
+  recap: (id: string) => request<MeetingRecap>("GET", `/api/v1/meetings/${id}/recap`),
   /** The meeting's notes (T-173), written together; a save names the version it started from. */
   notes: (id: string) => request<import("./types").ChannelNote>("GET", `/api/v1/meetings/${id}/notes`),
   saveNotes: (id: string, html: string, baseVersion: number) =>

@@ -1119,5 +1119,16 @@
   },
   "meetingNotes": {
     "title": "Ghi chú cuộc họp"
+  },
+  "recap": {
+    "open": "Tổng kết",
+    "title": "Tổng kết · {title}",
+    "sessions": "Các lần họp",
+    "notMet": "Cuộc họp chưa diễn ra.",
+    "chat": "Chat",
+    "messages": "{count} tin nhắn",
+    "noNotes": "Chưa có ghi chú.",
+    "questions": "{count} câu hỏi, {answered} đã trả lời",
+    "polls": "Thăm dò"
   }
 }
