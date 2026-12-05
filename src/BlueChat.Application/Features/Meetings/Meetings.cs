@@ -372,7 +372,7 @@ public sealed class GetMyMeetingsHandler(BlueChatDbContext db, ICurrentUser curr
         var (from, to) = (request.From.ToUniversalTime(), request.To.ToUniversalTime());
         // Single meetings that overlap the range, and recurring ones that started before its end (expanded below).
         var meetings = await db.Meetings.AsNoTracking()
-            .Where(m => (m.Recurrence == null ? m.StartAt < to && m.EndAt > from : m.StartAt < to)
+            .Where(m => m.Type != MeetingType.Breakout && (m.Recurrence == null ? m.StartAt < to && m.EndAt > from : m.StartAt < to)
                 && (m.OrganizerId == me || db.MeetingInvitees.Any(i => i.MeetingId == m.Id && i.UserId == me)))
             .OrderBy(m => m.StartAt).ThenBy(m => m.Id).Take(500).ToListAsync(ct);
         var dtos = await access.DtosAsync(meetings, ct);

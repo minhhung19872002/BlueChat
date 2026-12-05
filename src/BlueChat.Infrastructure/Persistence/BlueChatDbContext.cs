@@ -105,6 +105,10 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<MeetingOccurrence> MeetingOccurrences => Set<MeetingOccurrence>();
 
+    public DbSet<BreakoutRoom> BreakoutRooms => Set<BreakoutRoom>();
+
+    public DbSet<BreakoutAssignment> BreakoutAssignments => Set<BreakoutAssignment>();
+
     public DbSet<MeetingQuestionVote> MeetingQuestionVotes => Set<MeetingQuestionVote>();
 
     public DbSet<Meeting> Meetings => Set<Meeting>();
@@ -316,6 +320,25 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Role).HasConversion<string>().HasMaxLength(20);
             e.HasIndex(x => new { x.TenantId, x.CallId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.UserId, x.CreatedAt });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<BreakoutRoom>(e =>
+        {
+            e.ToTable("breakout_rooms", "meeting");
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.HasIndex(x => new { x.TenantId, x.MeetingId, x.Number }).IsUnique().HasFilter("deleted_at IS NULL");
+            // The timer sweep looks for open rooms due to close, across tenants.
+            e.HasIndex(x => x.ClosesAt).HasFilter("open AND closes_at IS NOT NULL AND deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<BreakoutAssignment>(e =>
+        {
+            e.ToTable("breakout_assignments", "meeting");
+            // One room per person per meeting: a constraint (lesson 1).
+            e.HasIndex(x => new { x.TenantId, x.MeetingId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.RoomId });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

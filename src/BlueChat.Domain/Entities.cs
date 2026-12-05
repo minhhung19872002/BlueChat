@@ -820,6 +820,38 @@ public enum MeetingType
     Scheduled,
     MeetNow,
     Channel,
+
+    /// <summary>A breakout room of another meeting (T-168): a meeting of its own with its own chat and call.</summary>
+    Breakout,
+}
+
+/// <summary>meeting.breakout_rooms: one breakout room of a meeting (T-168–T-170); its call is that of its own meeting.</summary>
+public sealed class BreakoutRoom : Entity
+{
+    /// <summary>The meeting the room belongs to.</summary>
+    public Guid MeetingId { get; set; }
+
+    /// <summary>The room's own meeting (<see cref="MeetingType.Breakout"/>), whose chat and call the room uses.</summary>
+    public Guid RoomMeetingId { get; set; }
+
+    public int Number { get; set; }
+
+    public required string Name { get; set; }
+
+    public bool Open { get; set; }
+
+    /// <summary>When an open room closes by itself (the organiser's timer, T-169).</summary>
+    public DateTimeOffset? ClosesAt { get; set; }
+}
+
+/// <summary>meeting.breakout_assignments: who is in which room; one room per person per meeting.</summary>
+public sealed class BreakoutAssignment : Entity
+{
+    public Guid MeetingId { get; set; }
+
+    public Guid RoomId { get; set; }
+
+    public Guid UserId { get; set; }
 }
 
 /// <summary>

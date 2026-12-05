@@ -1,0 +1,116 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using BlueChat.Application.Features.Meetings;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Calls;
+using BlueChat.Media;
+using BlueChat.TestSupport;
+using Microsoft.Extensions.DependencyInjection;
+using StackExchange.Redis;
+using static BlueChat.IntegrationTests.StackFixture;
+
+namespace BlueChat.IntegrationTests;
+
+/// <summary>Breakout rooms (spec §9.3, T-168–T-170): create, assign, open with a timer, announce, move, close.</summary>
+[Collection(StackCollection.Name)]
+public sealed class BreakoutRoomTests(StackFixture stack)
+{
+    private sealed record Person(HttpClient Client, Guid Id);
+
+    private async Task<Person> PersonAsync(string tenant, string name)
+    {
+        var client = stack.Client(stack.BlueId.Token(TestUser.New(tenant, name)), "en");
+        return new Person(client, (await DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid());
+    }
+
+    private static async Task RefusedAsync(HttpResponseMessage response, HttpStatusCode status, string code)
+    {
+        response.StatusCode.Should().Be(status);
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be(code);
+    }
+
+    [Fact]
+    public async Task People_in_the_meeting_are_spread_over_rooms_that_open_close_by_timer_and_only_their_people_enter()
+    {
+        var tenant = "bo-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var people = new List<Person>();
+        foreach (var name in new[] { "An", "Bo", "Chi" })
+        {
+            people.Add(await PersonAsync(tenant, name));
+        }
+
+        var (an, bo, chi) = (people[0], people[1], people[2]);
+        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
+        {
+            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-bo", "wss://node-bo.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
+                new Dictionary<Guid, int>());
+        }
+
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Workshop", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = people.Select(p => new { userId = p.Id, required = true }).ToArray(),
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        var main = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        foreach (var p in people.Prepend(org))
+        {
+            await DataAsync(await p.Client.PostAsync($"/api/v1/calls/{main}/ticket", null));
+        }
+
+        // Two rooms, filled automatically with the three people in the room (not the organiser): 2 + 1.
+        await RefusedAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/breakouts", new { count = 2, automatic = true }), HttpStatusCode.Forbidden,
+            "meeting_organizer_only");
+        var state = await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/breakouts", new { count = 2, automatic = true }));
+        var rooms = state.GetProperty("rooms").EnumerateArray().ToList();
+        rooms.Select(r => r.GetProperty("people").GetArrayLength()).Should().Equal(2, 1);
+        var (room1, room2) = (rooms[0].GetProperty("id").GetGuid(), rooms[1].GetProperty("id").GetGuid());
+
+        // Chi moves to room 2 by hand; each person sees only their own room.
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/breakouts/assignments", new { userId = chi.Id, roomId = room2 }));
+        var forChi = await DataAsync(await chi.Client.GetAsync($"/api/v1/meetings/{id}/breakouts"));
+        forChi.GetProperty("myRoomId").GetGuid().Should().Be(room2);
+        forChi.GetProperty("rooms").GetArrayLength().Should().Be(1);
+        forChi.GetProperty("mainConversationId").GetGuid().Should().Be(chat);
+        var roomChat = forChi.GetProperty("rooms")[0].GetProperty("conversationId").GetGuid();
+
+        // Open with a 10-minute timer: Chi enters room 2's call; An (room 1) cannot see it at all.
+        var opened = await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/breakouts/open", new { minutes = 10 }));
+        opened.GetProperty("rooms")[0].GetProperty("open").GetBoolean().Should().BeTrue();
+        var roomCall = (await DataAsync(await chi.Client.PostAsJsonAsync($"/api/v1/chats/{roomChat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        var ticket = await DataAsync(await chi.Client.PostAsync($"/api/v1/calls/{roomCall}/ticket", null));
+        ((CallRole)ticket.GetProperty("role").GetInt32()).Should().Be(CallRole.Presenter);
+        (await an.Client.PostAsync($"/api/v1/calls/{roomCall}/ticket", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        // The organiser goes into any room.
+        await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{roomCall}/ticket", null));
+
+        // An announcement lands in every open room's chat.
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/breakouts/announce", new { text = "Five minutes left" }));
+        var messages = await DataAsync(await chi.Client.GetAsync($"/api/v1/chats/{roomChat}/messages?limit=10"));
+        messages.GetProperty("messages").EnumerateArray().Should().Contain(m => m.GetProperty("bodyText").GetString() == "Five minutes left");
+
+        // Breakout rooms are not calendar entries.
+        var calendar = await DataAsync(await org.Client.GetAsync(
+            $"/api/v1/meetings?from={Uri.EscapeDataString(DateTimeOffset.UtcNow.AddHours(-1).ToString("O"))}&to={Uri.EscapeDataString(DateTimeOffset.UtcNow.AddHours(2).ToString("O"))}"));
+        calendar.EnumerateArray().Should().ContainSingle(m => m.GetProperty("title").GetString()!.StartsWith("Workshop", StringComparison.Ordinal));
+
+        // The timer runs out: the rooms close and their calls end.
+        await using (var scope = stack.Api.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<BreakoutTimers>().RunAsync(DateTimeOffset.UtcNow.AddMinutes(11), CancellationToken.None);
+        }
+
+        var closed = await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/breakouts"));
+        closed.GetProperty("rooms").EnumerateArray().Should().OnlyContain(r => !r.GetProperty("open").GetBoolean());
+        ((CallState)(await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{roomCall}"))).GetProperty("state").GetInt32()).Should().Be(CallState.Ended);
+        await RefusedAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/breakouts/announce", new { text = "Hello?" }), HttpStatusCode.Conflict,
+            "breakouts_closed");
+        // New rooms replace the closed ones.
+        var again = await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/breakouts", new { count = 3, automatic = false }));
+        again.GetProperty("rooms").GetArrayLength().Should().Be(3);
+        again.GetProperty("rooms").EnumerateArray().Should().OnlyContain(r => r.GetProperty("people").GetArrayLength() == 0);
+    }
+}

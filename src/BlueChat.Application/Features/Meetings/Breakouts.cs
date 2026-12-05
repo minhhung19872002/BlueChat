@@ -1,0 +1,321 @@
+using System.Text.Json;
+using BlueChat.Application.Features.Calls;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Calls;
+using BlueChat.Infrastructure.Chat;
+using BlueChat.Infrastructure.Common;
+using BlueChat.Infrastructure.Identity;
+using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Realtime;
+using BlueChat.Media;
+using FluentValidation;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueChat.Application.Features.Meetings;
+
+public sealed record BreakoutPersonDto(Guid UserId, string DisplayName);
+
+public sealed record BreakoutRoomDto(Guid Id, int Number, string Name, Guid ConversationId, bool Open, DateTimeOffset? ClosesAt,
+    IReadOnlyList<BreakoutPersonDto> People);
+
+/// <summary>
+/// A meeting's breakout rooms as one of its people sees them (T-168–T-170): those who run the meeting see every room and
+/// who is in it; everyone else sees only the room they are in. <see cref="MainConversationId"/> is where to come back.
+/// </summary>
+public sealed record BreakoutStateDto(Guid MeetingId, Guid MainConversationId, IReadOnlyList<BreakoutRoomDto> Rooms, Guid? MyRoomId);
+
+public sealed record GetBreakouts(Guid MeetingId) : IRequest<BreakoutStateDto>;
+
+/// <summary>Creates the rooms (replacing closed ones); automatic: the people in the meeting's room now, spread evenly.</summary>
+public sealed record CreateBreakouts(Guid MeetingId, int Count, bool Automatic) : IRequest<BreakoutStateDto>;
+
+/// <summary>Puts someone in a room, moves them, or takes them out (no room).</summary>
+public sealed record AssignBreakout(Guid MeetingId, Guid UserId, Guid? RoomId) : IRequest<BreakoutStateDto>;
+
+/// <summary>Opens every room; with minutes, they close by themselves then (T-169).</summary>
+public sealed record OpenBreakouts(Guid MeetingId, int? Minutes) : IRequest<BreakoutStateDto>;
+
+public sealed record CloseBreakouts(Guid MeetingId) : IRequest<BreakoutStateDto>;
+
+/// <summary>A message to every room (T-169): in each room's chat, and shown at once to the people in them.</summary>
+public sealed record AnnounceToBreakouts(Guid MeetingId, string Text) : IRequest<BreakoutStateDto>;
+
+public sealed class CreateBreakoutsValidator : AbstractValidator<CreateBreakouts>
+{
+    public CreateBreakoutsValidator() => RuleFor(r => r.Count).InclusiveBetween(1, Breakouts.MaxRooms);
+}
+
+public sealed class OpenBreakoutsValidator : AbstractValidator<OpenBreakouts>
+{
+    public OpenBreakoutsValidator() => RuleFor(r => r.Minutes).InclusiveBetween(1, 240).When(r => r.Minutes is not null);
+}
+
+public sealed class AnnounceToBreakoutsValidator : AbstractValidator<AnnounceToBreakouts>
+{
+    public AnnounceToBreakoutsValidator() => RuleFor(r => r.Text).NotEmpty().MaximumLength(1000);
+}
+
+/// <summary>
+/// Breakout rooms: each room is a meeting of its own (<see cref="MeetingType.Breakout"/>) with its own chat, so its call
+/// works as any meeting room (tickets, roles, moderation, chat). Its chat's members are the people assigned to it and those
+/// who run the parent meeting, which is what lets them in and nobody else.
+/// </summary>
+public sealed class Breakouts(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, IUserEventPublisher events, MediaNodes nodes,
+    CallEndings endings, TimeProvider clock)
+{
+    public const int MaxRooms = 50;
+
+    public async Task<Meeting> RequireRunAsync(Guid meetingId, CancellationToken ct)
+    {
+        var meeting = await access.RequireAsync(meetingId, ct);
+        return Organizers.Includes(meeting, currentUser.UserId) ? meeting : throw AppException.Forbidden("meeting_organizer_only");
+    }
+
+    public async Task<BreakoutStateDto> StateAsync(Meeting meeting, CancellationToken ct)
+    {
+        var rooms = await db.BreakoutRooms.AsNoTracking().Where(r => r.MeetingId == meeting.Id).OrderBy(r => r.Number).ToListAsync(ct);
+        var assignments = await db.BreakoutAssignments.AsNoTracking().Where(a => a.MeetingId == meeting.Id).ToListAsync(ct);
+        var ids = assignments.Select(a => a.UserId).Distinct().ToList();
+        var names = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
+        var roomChats = await db.Meetings.AsNoTracking().Where(m => rooms.Select(r => r.RoomMeetingId).Contains(m.Id))
+            .ToDictionaryAsync(m => m.Id, m => m.ConversationId, ct);
+        var mine = assignments.FirstOrDefault(a => a.UserId == currentUser.UserId)?.RoomId;
+        var runs = Organizers.Includes(meeting, currentUser.UserId);
+        return new BreakoutStateDto(meeting.Id, meeting.ConversationId, rooms.Where(r => runs || r.Id == mine).Select(r => new BreakoutRoomDto(r.Id, r.Number,
+            r.Name, roomChats[r.RoomMeetingId], r.Open, r.ClosesAt,
+            assignments.Where(a => a.RoomId == r.Id).Select(a => new BreakoutPersonDto(a.UserId, names.GetValueOrDefault(a.UserId, ""))).ToList())).ToList(), mine);
+    }
+
+    /// <summary>Everyone in the meeting's chat and in the rooms' chats looks again ("meeting.breakout"); with a text, it is an announcement.</summary>
+    public async Task PublishAsync(Meeting meeting, string? announcement, CancellationToken ct)
+    {
+        var chats = await db.BreakoutRooms.AsNoTracking().Where(r => r.MeetingId == meeting.Id)
+            .Join(db.Meetings.AsNoTracking(), r => r.RoomMeetingId, m => m.Id, (r, m) => m.ConversationId).ToListAsync(ct);
+        chats.Add(meeting.ConversationId);
+        var people = await db.ConversationMembers.AsNoTracking().Where(m => chats.Contains(m.ConversationId) && m.LeftAt == null)
+            .Select(m => m.UserId).Distinct().ToListAsync(ct);
+        var payload = JsonSerializer.SerializeToElement(new { meetingId = meeting.Id, announcement }, ValkeyUserEventPublisher.Json);
+        var now = clock.GetUtcNow();
+        await events.PublishManyAsync(people.Select(userId => new UserEvent(Guid.CreateVersion7(), meeting.TenantId, userId, "meeting.breakout", payload, now))
+            .ToList(), ct);
+    }
+
+    /// <summary>Who may be in a room's chat: those it is assigned to, and those who run the meeting.</summary>
+    public async Task SyncMembersAsync(Meeting meeting, BreakoutRoom room, CancellationToken ct)
+    {
+        var chat = await db.Meetings.Where(m => m.Id == room.RoomMeetingId).Select(m => m.ConversationId).SingleAsync(ct);
+        var wanted = await db.BreakoutAssignments.Where(a => a.RoomId == room.Id).Select(a => a.UserId).ToListAsync(ct);
+        wanted.Add(meeting.OrganizerId);
+        wanted.AddRange(MeetingOptionsDto.Read(meeting.Options).CoOrganizerIds);
+        var members = await db.ConversationMembers.Where(m => m.ConversationId == chat).ToListAsync(ct);
+        var now = clock.GetUtcNow();
+        foreach (var member in members)
+        {
+            member.LeftAt = wanted.Contains(member.UserId) ? null : member.LeftAt ?? now;
+        }
+
+        foreach (var userId in wanted.Distinct().Where(id => members.All(m => m.UserId != id)))
+        {
+            db.ConversationMembers.Add(new ConversationMember
+            {
+                ConversationId = chat, UserId = userId, JoinedAt = now,
+                Role = userId == meeting.OrganizerId ? ConversationMemberRole.Owner : ConversationMemberRole.Member,
+            });
+        }
+    }
+
+    /// <summary>Closes every room of a meeting: their calls end for everyone (the node disconnects them), people go back.</summary>
+    public async Task CloseAllAsync(Meeting meeting, CancellationToken ct)
+    {
+        var rooms = await db.BreakoutRooms.Where(r => r.MeetingId == meeting.Id && r.Open).ToListAsync(ct);
+        foreach (var room in rooms)
+        {
+            room.Open = false;
+            room.ClosesAt = null;
+        }
+
+        await db.SaveChangesAsync(ct);
+        var roomChats = await db.Meetings.Where(m => rooms.Select(r => r.RoomMeetingId).Contains(m.Id)).Select(m => m.ConversationId).ToListAsync(ct);
+        var calls = await db.Calls.Where(c => roomChats.Contains(c.ConversationId) && c.State != CallState.Ended).ToListAsync(ct);
+        foreach (var call in calls)
+        {
+            await nodes.SendAsync(call.NodeId, new NodeCommand(call.Id, NodeAction.End));
+            await endings.EndAsync(call, CallEndings.Ended, ct);
+        }
+
+        await PublishAsync(meeting, null, ct);
+    }
+}
+
+public sealed class GetBreakoutsHandler(MeetingAccess access, Breakouts breakouts) : IRequestHandler<GetBreakouts, BreakoutStateDto>
+{
+    public async Task<BreakoutStateDto> Handle(GetBreakouts request, CancellationToken ct) =>
+        await breakouts.StateAsync(await access.RequireAsync(request.MeetingId, ct), ct);
+}
+
+public sealed class CreateBreakoutsHandler(BlueChatDbContext db, Breakouts breakouts, TimeProvider clock) : IRequestHandler<CreateBreakouts, BreakoutStateDto>
+{
+    public async Task<BreakoutStateDto> Handle(CreateBreakouts request, CancellationToken ct)
+    {
+        var meeting = await breakouts.RequireRunAsync(request.MeetingId, ct);
+        if (meeting.Type == MeetingType.Breakout)
+        {
+            throw AppException.BadRequest("breakout_in_breakout");
+        }
+
+        if (await db.BreakoutRooms.AnyAsync(r => r.MeetingId == meeting.Id && r.Open, ct))
+        {
+            throw AppException.Conflict("breakouts_open");
+        }
+
+        // New rooms replace the old ones (rows are never hard-deleted).
+        var now = clock.GetUtcNow();
+        await db.BreakoutAssignments.Where(a => a.MeetingId == meeting.Id).ExecuteUpdateAsync(a => a.SetProperty(x => x.DeletedAt, now), ct);
+        await db.BreakoutRooms.Where(r => r.MeetingId == meeting.Id).ExecuteUpdateAsync(r => r.SetProperty(x => x.DeletedAt, now), ct);
+
+        var rooms = new List<BreakoutRoom>();
+        for (var number = 1; number <= request.Count; number++)
+        {
+            var title = $"{meeting.Title} · {number}";
+            var chat = new Conversation { Type = ConversationType.Meeting, Title = title };
+            db.Conversations.Add(chat);
+            var child = new Meeting
+            {
+                OrganizerId = meeting.OrganizerId, Title = title, StartAt = now, EndAt = meeting.EndAt > now ? meeting.EndAt : now.AddHours(1),
+                TimeZone = meeting.TimeZone, Type = MeetingType.Breakout, ConversationId = chat.Id, JoinCode = MeetingRules.NewJoinCode(),
+                PasscodeHash = MeetingRules.HashPasscode(MeetingRules.NewPasscode()), IcsUid = $"{Guid.CreateVersion7():N}@bluechat",
+                // Only the room's chat members get in at all, so inside it everyone goes straight in and presents.
+                Options = JsonSerializer.Serialize(MeetingOptionsDto.Read(meeting.Options) with
+                {
+                    LobbyBypass = LobbyBypass.Organization, Presenters = Presenters.Everyone, PresenterIds = [], Locked = false,
+                }, MeetingOptionsDto.Json),
+            };
+            db.Meetings.Add(child);
+            var room = new BreakoutRoom { MeetingId = meeting.Id, RoomMeetingId = child.Id, Number = number, Name = $"{number}" };
+            db.BreakoutRooms.Add(room);
+            rooms.Add(room);
+        }
+
+        if (request.Automatic)
+        {
+            // The people in the meeting's room now, except those who run it, spread evenly in the order they came.
+            var call = await db.Calls.AsNoTracking().FirstOrDefaultAsync(c => c.ConversationId == meeting.ConversationId && c.State != CallState.Ended, ct);
+            var present = call is null ? [] : await db.CallParticipants.AsNoTracking()
+                .Where(p => p.CallId == call.Id && p.Response == CallResponse.Joined).OrderBy(p => p.JoinedAt).Select(p => p.UserId).ToListAsync(ct);
+            var index = 0;
+            foreach (var userId in present.Where(id => !Organizers.Includes(meeting, id)))
+            {
+                db.BreakoutAssignments.Add(new BreakoutAssignment { MeetingId = meeting.Id, RoomId = rooms[index++ % rooms.Count].Id, UserId = userId });
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+        foreach (var room in rooms)
+        {
+            await breakouts.SyncMembersAsync(meeting, room, ct);
+        }
+
+        await db.SaveChangesAsync(ct);
+        await breakouts.PublishAsync(meeting, null, ct);
+        return await breakouts.StateAsync(meeting, ct);
+    }
+}
+
+public sealed class AssignBreakoutHandler(BlueChatDbContext db, Breakouts breakouts, TimeProvider clock) : IRequestHandler<AssignBreakout, BreakoutStateDto>
+{
+    public async Task<BreakoutStateDto> Handle(AssignBreakout request, CancellationToken ct)
+    {
+        var meeting = await breakouts.RequireRunAsync(request.MeetingId, ct);
+        // Someone of the meeting (its chat), not someone who runs it.
+        if (Organizers.Includes(meeting, request.UserId)
+            || !await db.ConversationMembers.AnyAsync(m => m.ConversationId == meeting.ConversationId && m.UserId == request.UserId && m.LeftAt == null, ct))
+        {
+            throw AppException.NotFound("user_not_found");
+        }
+
+        BreakoutRoom? target = null;
+        if (request.RoomId is { } roomId)
+        {
+            target = await db.BreakoutRooms.FirstOrDefaultAsync(r => r.Id == roomId && r.MeetingId == meeting.Id, ct) ?? throw AppException.NotFound("breakout_not_found");
+        }
+
+        var current = await db.BreakoutAssignments.FirstOrDefaultAsync(a => a.MeetingId == meeting.Id && a.UserId == request.UserId, ct);
+        var previousRoom = current is null ? null : await db.BreakoutRooms.FirstAsync(r => r.Id == current.RoomId, ct);
+        if (current is not null && current.RoomId != target?.Id)
+        {
+            current.DeletedAt = clock.GetUtcNow();
+        }
+
+        if (target is not null && current?.RoomId != target.Id)
+        {
+            db.BreakoutAssignments.Add(new BreakoutAssignment { MeetingId = meeting.Id, RoomId = target.Id, UserId = request.UserId });
+        }
+
+        await db.SaveChangesAsync(ct);
+        foreach (var room in new[] { previousRoom, target }.OfType<BreakoutRoom>().DistinctBy(r => r.Id))
+        {
+            await breakouts.SyncMembersAsync(meeting, room, ct);
+        }
+
+        await db.SaveChangesAsync(ct);
+        await breakouts.PublishAsync(meeting, null, ct);
+        return await breakouts.StateAsync(meeting, ct);
+    }
+}
+
+public sealed class OpenBreakoutsHandler(BlueChatDbContext db, Breakouts breakouts, TimeProvider clock) : IRequestHandler<OpenBreakouts, BreakoutStateDto>
+{
+    public async Task<BreakoutStateDto> Handle(OpenBreakouts request, CancellationToken ct)
+    {
+        var meeting = await breakouts.RequireRunAsync(request.MeetingId, ct);
+        var rooms = await db.BreakoutRooms.Where(r => r.MeetingId == meeting.Id).ToListAsync(ct);
+        if (rooms.Count == 0)
+        {
+            throw AppException.NotFound("breakout_not_found");
+        }
+
+        var closesAt = request.Minutes is { } minutes ? clock.GetUtcNow().AddMinutes(minutes) : (DateTimeOffset?)null;
+        foreach (var room in rooms)
+        {
+            room.Open = true;
+            room.ClosesAt = closesAt;
+        }
+
+        await db.SaveChangesAsync(ct);
+        await breakouts.PublishAsync(meeting, null, ct);
+        return await breakouts.StateAsync(meeting, ct);
+    }
+}
+
+public sealed class CloseBreakoutsHandler(Breakouts breakouts) : IRequestHandler<CloseBreakouts, BreakoutStateDto>
+{
+    public async Task<BreakoutStateDto> Handle(CloseBreakouts request, CancellationToken ct)
+    {
+        var meeting = await breakouts.RequireRunAsync(request.MeetingId, ct);
+        await breakouts.CloseAllAsync(meeting, ct);
+        return await breakouts.StateAsync(meeting, ct);
+    }
+}
+
+public sealed class AnnounceToBreakoutsHandler(BlueChatDbContext db, IMessageStore store, Breakouts breakouts) : IRequestHandler<AnnounceToBreakouts, BreakoutStateDto>
+{
+    public async Task<BreakoutStateDto> Handle(AnnounceToBreakouts request, CancellationToken ct)
+    {
+        var meeting = await breakouts.RequireRunAsync(request.MeetingId, ct);
+        var chats = await db.BreakoutRooms.Where(r => r.MeetingId == meeting.Id && r.Open)
+            .Join(db.Meetings, r => r.RoomMeetingId, m => m.Id, (r, m) => m.ConversationId).ToListAsync(ct);
+        if (chats.Count == 0)
+        {
+            throw AppException.Conflict("breakouts_closed");
+        }
+
+        foreach (var chat in chats)
+        {
+            await store.StoreAsync(new StoreMessageRequest(chat, Guid.NewGuid(), request.Text.Trim(), MessageImportance.Important), ct);
+        }
+
+        await breakouts.PublishAsync(meeting, request.Text.Trim(), ct);
+        return await breakouts.StateAsync(meeting, ct);
+    }
+}

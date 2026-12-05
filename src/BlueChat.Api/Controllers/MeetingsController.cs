@@ -47,6 +47,39 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
         ApiResponse.Ok(await mediator.Send(new UpdateMeeting(meetingId, body.Title ?? "", body.DescriptionHtml, body.StartAt, body.EndAt,
             body.TimeZone ?? "", body.Recurrence, body.Invitees ?? []), ct));
 
+    /// <summary>Breakout rooms (T-168–T-170): all of them for those who run the meeting, my own room for everyone else.</summary>
+    [HttpGet("{meetingId:guid}/breakouts")]
+    public async Task<ApiResponse<BreakoutStateDto>> Breakouts(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetBreakouts(meetingId), ct));
+
+    public sealed record CreateBreakoutsBody(int Count, bool Automatic);
+
+    [HttpPost("{meetingId:guid}/breakouts")]
+    public async Task<ApiResponse<BreakoutStateDto>> CreateBreakouts(Guid meetingId, CreateBreakoutsBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new CreateBreakouts(meetingId, body.Count, body.Automatic), ct));
+
+    public sealed record AssignBody(Guid UserId, Guid? RoomId);
+
+    [HttpPut("{meetingId:guid}/breakouts/assignments")]
+    public async Task<ApiResponse<BreakoutStateDto>> Assign(Guid meetingId, AssignBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new AssignBreakout(meetingId, body.UserId, body.RoomId), ct));
+
+    public sealed record OpenBody(int? Minutes);
+
+    [HttpPost("{meetingId:guid}/breakouts/open")]
+    public async Task<ApiResponse<BreakoutStateDto>> OpenBreakouts(Guid meetingId, OpenBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new OpenBreakouts(meetingId, body.Minutes), ct));
+
+    [HttpPost("{meetingId:guid}/breakouts/close")]
+    public async Task<ApiResponse<BreakoutStateDto>> CloseBreakouts(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new CloseBreakouts(meetingId), ct));
+
+    public sealed record AnnounceBody(string Text);
+
+    [HttpPost("{meetingId:guid}/breakouts/announce")]
+    public async Task<ApiResponse<BreakoutStateDto>> Announce(Guid meetingId, AnnounceBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new AnnounceToBreakouts(meetingId, body.Text), ct));
+
     public sealed record OccurrenceBody(DateTimeOffset StartAt, DateTimeOffset EndAt);
 
     /// <summary>Move one occurrence of a recurring meeting (T-141); <c>occurrence</c> is when the rule puts it (ISO 8601).</summary>
