@@ -897,7 +897,19 @@
     "attendee": "Người dự",
     "endForEveryone": "Kết thúc cuộc họp cho mọi người",
     "endConfirm": "Kết thúc cuộc họp cho mọi người?",
-    "mutedByOthers": "Một người trong cuộc họp đã tắt micro của bạn. Bật micro để nói."
+    "mutedByOthers": "Một người trong cuộc họp đã tắt micro của bạn. Bật micro để nói.",
+    "raiseHand": "Giơ tay",
+    "lowerHand": "Hạ tay",
+    "lowerHandOf": "Hạ tay của {name}",
+    "handOrder": "Đang giơ tay, thứ {order}",
+    "reactions": "Cảm xúc",
+    "reaction_like": "Thích",
+    "reaction_love": "Yêu thích",
+    "reaction_applause": "Vỗ tay",
+    "reaction_laugh": "Cười",
+    "reaction_wow": "Ngạc nhiên",
+    "micOffOf": "Micro của {name} đang tắt",
+    "cameraOffOf": "Camera của {name} đang tắt"
   },
   "calls": {
     "history": "Lịch sử cuộc gọi",

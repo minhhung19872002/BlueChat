@@ -8,7 +8,7 @@ export const CallResponse = { Pending: 0, Joined: 1, Declined: 2, Missed: 3, Lob
 /** Roles in a meeting's room (T-152); plain calls have none. */
 export const CallRole = { Organizer: 0, Presenter: 1, Attendee: 2 } as const;
 /** What a ticket lets me send (the media node enforces it). */
-export const CallPermission = { Microphone: 1, Camera: 2, ScreenShare: 4, Moderate: 8 } as const;
+export const CallPermission = { Microphone: 1, Camera: 2, ScreenShare: 4, Moderate: 8, React: 16 } as const;
 
 export interface CallInfo {
   id: string;

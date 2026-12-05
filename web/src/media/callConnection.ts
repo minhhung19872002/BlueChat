@@ -4,6 +4,16 @@
 
 export interface CallParticipant { id: string; name: string }
 
+/** BlueChat's reactions (T-155): the node accepts only these names. */
+export const REACTIONS = ["like", "love", "applause", "laugh", "wow"] as const;
+export type Reaction = (typeof REACTIONS)[number];
+
+/** A reaction flying over the call for a few seconds. */
+export interface FlyingReaction { key: number; participant: string; reaction: string }
+
+/** How long a reaction stays on screen. */
+export const REACTION_MS = 3000;
+
 export interface CallSnapshot {
   state: "connecting" | "connected" | "reconnecting" | "closed";
   participants: CallParticipant[];
@@ -30,6 +40,12 @@ export interface CallSnapshot {
   mutedByOthers: boolean;
   /** Why the node closed my connection: "removed" from the meeting, "ended" for everyone, "replaced" by my other device. */
   closedReason: string | null;
+  /** Raised hands, first raised first, me included (T-154). */
+  hands: string[];
+  /** Reactions on screen now (T-155). */
+  reactions: FlyingReaction[];
+  /** Others' microphone and camera as they say (T-157), by participant id. */
+  states: Record<string, { mic: boolean; camera: boolean }>;
   error: string | null;
 }
 
@@ -70,7 +86,8 @@ export class CallConnection {
   constructor(private readonly self: string, private readonly tiles: number, video: boolean) {
     this.pc = new RTCPeerConnection({ bundlePolicy: "max-bundle", rtcpMuxPolicy: "require" });
     this.snapshot = { state: "connecting", participants: [], video: new Map(), audio: [], speaker: null, micOn: true, cameraOn: video, error: null,
-      sharing: [], sharingScreen: false, sharingSound: false, onHold: false, held: [], permissions: null, mutedByOthers: false, closedReason: null };
+      sharing: [], sharingScreen: false, sharingSound: false, onHold: false, held: [], permissions: null, mutedByOthers: false, closedReason: null,
+      hands: [], reactions: [], states: {} };
     this.pc.onconnectionstatechange = () => {
       const s = this.pc.connectionState;
       if (s === "connected") this.update({ state: "connected" });
@@ -120,6 +137,25 @@ export class CallConnection {
     await new Promise<void>((resolve, reject) => { ws.onopen = () => resolve(); ws.onerror = () => reject(new Error("signal_unreachable")); });
     await this.pc.setLocalDescription(await this.pc.createOffer());
     this.send({ type: "offer", sdp: this.pc.localDescription?.sdp, screen: this.screenTransceiver.mid ?? undefined });
+    this.sendState();
+  }
+
+  /** I am "me" in hands and states (the node's participant id). */
+  get selfId(): string { return this.self; }
+
+  /** Raise or lower my hand (T-154); the organiser may lower someone else's. */
+  setHand(up: boolean, participant?: string): void {
+    this.send(participant ? { type: "hand", up, participant } : { type: "hand", up });
+  }
+
+  react(reaction: Reaction): void {
+    this.send({ type: "react", reaction });
+  }
+
+  private reactionKey = 0;
+
+  private sendState(): void {
+    this.send({ type: "state", mic: this.snapshot.micOn, camera: this.snapshot.cameraOn });
   }
 
   get localStream(): MediaStream | null { return this.media; }
@@ -129,6 +165,7 @@ export class CallConnection {
     // Muted by someone else: the node forwards my microphone again only once I say so.
     if (on && this.snapshot.mutedByOthers) this.send({ type: "unmute" });
     this.update({ micOn: on, mutedByOthers: on ? false : this.snapshot.mutedByOthers });
+    this.sendState();
   }
 
   /** Camera on or off at any time in the call (T-135): off stops sending (the others see the name), on opens it again. */
@@ -145,6 +182,7 @@ export class CallConnection {
     }
     await this.cameraSender?.replaceTrack(this.camera);
     this.update({ cameraOn: this.camera !== null });
+    this.sendState();
   }
 
   /**
@@ -236,6 +274,21 @@ export class CallConnection {
       case "speaker":
         this.update({ speaker: String(message.participant) });
         break;
+      case "hands":
+        this.update({ hands: (message.participants as string[]) ?? [] });
+        break;
+      case "reaction": {
+        const flying = { key: ++this.reactionKey, participant: String(message.participant), reaction: String(message.reaction) };
+        this.update({ reactions: [...this.snapshot.reactions, flying].slice(-30) });
+        setTimeout(() => this.update({ reactions: this.snapshot.reactions.filter((r) => r.key !== flying.key) }), REACTION_MS);
+        break;
+      }
+      case "states": {
+        const states: CallSnapshot["states"] = {};
+        for (const s of (message.participants as { id: string; mic: boolean; camera: boolean }[]) ?? []) states[s.id] = { mic: s.mic, camera: s.camera };
+        this.update({ states });
+        break;
+      }
       case "muted":
         this.setMic(false);
         this.update({ mutedByOthers: true });

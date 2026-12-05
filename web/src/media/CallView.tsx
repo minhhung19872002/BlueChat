@@ -1,11 +1,20 @@
-import { AudioMutedOutlined, AudioOutlined, DesktopOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, UserAddOutlined,
-  VideoCameraOutlined } from "@ant-design/icons";
+import { AudioMutedOutlined, AudioOutlined, DesktopOutlined, LikeOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined,
+  UserAddOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { CallChat } from "./CallChat";
 import { startHoldTone } from "./ringtone";
 import { useEffect, useRef, useState } from "react";
 import { CallPermission, CallResponse, CallRole, callsApi, type CallInfo } from "../api/calls";
 import { useTranslation } from "react-i18next";
-import type { CallConnection, CallSnapshot } from "./callConnection";
+import { REACTIONS, type CallConnection, type CallSnapshot } from "./callConnection";
+
+/** BlueChat's pictures for its reactions (Unicode emoji, drawn by the system font). */
+const REACTION_GLYPH: Record<string, string> = { like: "👍", love: "❤️", applause: "👏", laugh: "😆", wow: "😮" };
+
+/** Raised hand: "✋ 2" (second up). */
+function HandBadge({ order }: { order: number }) {
+  const { t } = useTranslation();
+  return <span className="bc-call-hand" aria-label={t("call.handOrder", { order })}>✋ {order}</span>;
+}
 
 function TrackVideo({ track, muted = false, label }: { track: MediaStreamTrack | MediaStream; muted?: boolean; label: string }) {
   const ref = useRef<HTMLVideoElement>(null);
@@ -86,10 +95,16 @@ function Lobby({ call }: { call: CallInfo }) {
  * Who is in a meeting's room (T-157) and, for moderators, what they can do to each: mute (organiser and presenters), remove,
  * and — for the organiser — make someone a presenter or an attendee (T-152, T-164, T-165). The organiser is never a target.
  */
-function People({ call, me, role, inRoom }: { call: CallInfo; me?: string; role: number | null; inRoom: string[] }) {
+function People({ call, me, role, inRoom, snapshot, connection }: {
+  call: CallInfo; me?: string; role: number | null; inRoom: string[]; snapshot: CallSnapshot; connection: CallConnection;
+}) {
   const { t } = useTranslation();
   const moderates = role === CallRole.Organizer || role === CallRole.Presenter;
-  const people = call.participants.filter((p) => p.response === CallResponse.Joined && inRoom.includes(p.userId.replace(/-/g, "")));
+  const nodeId = (userId: string) => userId.replace(/-/g, "");
+  // Hands first, in the order raised (T-154), then everyone else.
+  const people = call.participants.filter((p) => p.response === CallResponse.Joined && inRoom.includes(nodeId(p.userId)))
+    .map((p) => ({ ...p, hand: snapshot.hands.indexOf(nodeId(p.userId)) + 1 }))
+    .sort((a, b) => (a.hand || Infinity) - (b.hand || Infinity));
   const act = (promise: Promise<unknown>) => void promise.catch(() => undefined);
   const roleName = (r: number | null | undefined) => t(r === CallRole.Organizer ? "call.organizer" : r === CallRole.Presenter ? "call.presenter" : "call.attendee");
   return (
@@ -103,6 +118,12 @@ function People({ call, me, role, inRoom }: { call: CallInfo; me?: string; role:
           return (
             <li key={p.userId}>
               <span>{name}</span><small>{roleName(p.role)}</small>
+              {p.hand > 0 && <HandBadge order={p.hand} />}
+              {snapshot.states[nodeId(p.userId)]?.mic === false && <AudioMutedOutlined aria-label={t("call.micOffOf", { name })} />}
+              {snapshot.states[nodeId(p.userId)]?.camera === false && <span className="bc-call-cam-off" aria-label={t("call.cameraOffOf", { name })}>
+                <VideoCameraOutlined aria-hidden="true" /></span>}
+              {p.hand > 0 && role === CallRole.Organizer && p.userId !== me && <button type="button" aria-label={t("call.lowerHandOf", { name })}
+                onClick={() => connection.setHand(false, nodeId(p.userId))}>{t("call.lowerHand")}</button>}
               {target && <button type="button" aria-label={t("call.muteOne", { name })} onClick={() => act(callsApi.moderate(call.id, "Mute", [p.userId]))}>
                 <AudioMutedOutlined aria-hidden="true" /></button>}
               {target && role === CallRole.Organizer && <button type="button"
@@ -125,12 +146,28 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
 }) {
   const { t } = useTranslation();
   const [listing, setListing] = useState(false);
+  const [reacting, setReacting] = useState(false);
+  const handUp = snapshot.hands.includes(connection.selfId);
   // Roles and rights may change during the meeting (T-152): the room's record and the node's word win over the ticket.
   const role = call?.participants.find((p) => p.userId === me)?.role ?? ticketRole;
   const permissions = snapshot.permissions ?? ticketPermissions;
   const canMic = (permissions & CallPermission.Microphone) !== 0;
   const canCamera = (permissions & CallPermission.Camera) !== 0;
   const canShare = (permissions & CallPermission.ScreenShare) !== 0;
+  const canReact = (permissions & CallPermission.React) !== 0;
+  // Keyboard (spec 9.3): Ctrl+Shift+M microphone, Ctrl+Shift+O camera, Ctrl+Shift+K hand (T-153, T-154).
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey) return;
+      if (event.code === "KeyM" && canMic) connection.setMic(!snapshot.micOn);
+      else if (event.code === "KeyO" && canCamera) void connection.setCamera(!snapshot.cameraOn).catch(() => undefined);
+      else if (event.code === "KeyK") connection.setHand(!handUp);
+      else return;
+      event.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [connection, canMic, canCamera, handUp, snapshot.micOn, snapshot.cameraOn]);
   // Organisers and presenters let people in (Teams' default); a presenter must be in the room, which they are here.
   const admits = role === CallRole.Organizer || role === CallRole.Presenter;
   const [adding, setAdding] = useState(false);
@@ -157,7 +194,8 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
           return (
             <figure key={p.id} className={`bc-call-tile${snapshot.speaker === p.id ? " bc-call-speaking" : ""}`}>
               {track ? <TrackVideo track={track} label={p.name} muted /> : <span className="bc-call-initials" aria-hidden="true">{p.name.slice(0, 1).toUpperCase()}</span>}
-              <figcaption>{p.name}</figcaption>
+              <figcaption>{snapshot.hands.includes(p.id) && <HandBadge order={snapshot.hands.indexOf(p.id) + 1} />}{p.name}
+                {snapshot.states[p.id]?.mic === false && <AudioMutedOutlined aria-label={t("call.micOffOf", { name: p.name })} />}</figcaption>
             </figure>
           );
         })}
@@ -180,6 +218,10 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
           onClick={() => void (snapshot.sharingScreen ? connection.stopSharing() : connection.shareScreen()).catch(() => undefined)}>
           <DesktopOutlined aria-hidden="true" />
         </button>}
+        <button type="button" aria-pressed={handUp} aria-label={handUp ? t("call.lowerHand") : t("call.raiseHand")} title="Ctrl+Shift+K"
+          onClick={() => connection.setHand(!handUp)}><span aria-hidden="true">✋</span></button>
+        {canReact && <button type="button" aria-pressed={reacting} aria-label={t("call.reactions")} onClick={() => setReacting((open) => !open)}>
+          <LikeOutlined aria-hidden="true" /></button>}
         <button type="button" aria-pressed={snapshot.onHold} aria-label={snapshot.onHold ? t("call.resume") : t("call.hold")}
           onClick={() => connection.setHold(!snapshot.onHold)}><PauseCircleOutlined aria-hidden="true" /></button>
         {conversationId && <button type="button" aria-pressed={chatting} aria-label={t("call.chat")} onClick={() => setChatting((open) => !open)}>
@@ -196,7 +238,20 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
       {role !== null && <p className="bc-call-role">{t(role === CallRole.Organizer ? "call.roleOrganizer"
         : role === CallRole.Presenter ? "call.rolePresenter" : "call.roleAttendee")}</p>}
       {admits && call && <Lobby call={call} />}
-      {listing && call && <People call={call} me={me} role={role} inRoom={[...snapshot.participants.map((p) => p.id), (me ?? "").replace(/-/g, "")]} />}
+      {listing && call && <People call={call} me={me} role={role} inRoom={[...snapshot.participants.map((p) => p.id), (me ?? "").replace(/-/g, "")]}
+        snapshot={snapshot} connection={connection} />}
+      <div className="bc-call-reactions" aria-live="polite">
+        {snapshot.reactions.map((r) => {
+          const name = r.participant === connection.selfId ? t("call.you") : snapshot.participants.find((p) => p.id === r.participant)?.name ?? "";
+          return <span key={r.key} className="bc-call-reaction" style={{ insetInlineStart: `${10 + (r.key * 37) % 80}%` }}>
+            <span aria-hidden="true">{REACTION_GLYPH[r.reaction] ?? ""}</span><small>{name}</small>
+            <span className="bc-visually-hidden">{t(`call.reaction_${r.reaction}`)}</span>
+          </span>;
+        })}
+      </div>
+      {reacting && canReact && <div className="bc-call-reaction-bar" role="toolbar" aria-label={t("call.reactions")}>
+        {REACTIONS.map((r) => <button key={r} type="button" aria-label={t(`call.reaction_${r}`)} onClick={() => connection.react(r)}>{REACTION_GLYPH[r]}</button>)}
+      </div>}
       {snapshot.mutedByOthers && <p className="bc-call-notice" role="status">{t("call.mutedByOthers")}</p>}
       {chatting && conversationId && <CallChat conversationId={conversationId} onClose={() => setChatting(false)} />}
       {adding && <AddPeople callId={callId} inCall={snapshot.participants.map((p) => p.id)} onClose={() => setAdding(false)} />}

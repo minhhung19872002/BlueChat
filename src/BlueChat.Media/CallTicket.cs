@@ -17,6 +17,9 @@ public enum CallPermissions
 
     /// <summary>Mute others, lock their mic/camera, remove them (organiser, spec §6.5).</summary>
     Moderate = 8,
+
+    /// <summary>Send reactions that fly over everyone's screen (T-155); a meeting's options can turn them off.</summary>
+    React = 16,
 }
 
 /// <summary>The claims of a call ticket (docs/00 D33): short-lived, for one call session on one media node.</summary>

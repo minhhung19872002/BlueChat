@@ -13,6 +13,9 @@ public interface ISignalChannel
 
 public sealed record SlotInfo([property: JsonPropertyName("ssrc")] uint Ssrc, [property: JsonPropertyName("participant")] string? Participant);
 
+public sealed record MediaState([property: JsonPropertyName("id")] string Id, [property: JsonPropertyName("mic")] bool Mic,
+    [property: JsonPropertyName("camera")] bool Camera);
+
 public sealed record RosterEntry([property: JsonPropertyName("id")] string Id, [property: JsonPropertyName("name")] string Name);
 
 /// <summary>
@@ -21,10 +24,13 @@ public sealed record RosterEntry([property: JsonPropertyName("id")] string Id, [
 /// Client → node: <c>{"v":1,"type":"offer","sdp":"…"}</c> (first join, more tiles, ICE restart);
 /// <c>{"v":1,"type":"offer","sdp":"…","screen":"4"}</c> names the screen section; <c>{"v":1,"type":"hold","on":true}</c>;
 /// <c>{"v":1,"type":"watch","participants":["…","screen:…"],"layers":[0]}</c> (visible tiles in order; layers optional, 0 smallest … 2 full);
-/// <c>{"v":1,"type":"unmute"}</c> (after an organiser muted me).
+/// <c>{"v":1,"type":"unmute"}</c> (after an organiser muted me); <c>{"v":1,"type":"hand","up":true}</c> (the organiser may add
+/// <c>"participant"</c> to lower someone else's); <c>{"v":1,"type":"react","reaction":"like"}</c>;
+/// <c>{"v":1,"type":"state","mic":true,"camera":false}</c>.
 /// Node → client: <c>answer</c> {sdp}, <c>roster</c> {participants:[{id,name}]}, <c>slots</c> {audio,video:[{ssrc,participant}]},
 /// <c>speaker</c> {participant}, <c>muted</c> (an organiser muted me), <c>permissions</c> {permissions} (what I may send now),
-/// <c>error</c> {code}; the socket closes with reason <c>removed</c> or <c>ended</c> when the meeting's organiser says so.
+/// <c>hands</c> {participants} (raised, in the order raised), <c>reaction</c> {participant,reaction}, <c>states</c>
+/// {participants:[{id,mic,camera}]}, <c>error</c> {code}; the socket closes with reason <c>removed</c> or <c>ended</c> when the meeting's organiser says so.
 /// </summary>
 public static class Signals
 {
@@ -37,7 +43,10 @@ public static class Signals
 
     /// <summary>A validated client message, or an error code (<c>bad_message</c>, <c>bad_version</c>, <c>unknown_type</c>).</summary>
     public sealed record ClientMessage(string Type, string? Sdp, IReadOnlyList<string>? Participants, IReadOnlyList<int>? Layers = null,
-        string? ScreenMid = null, bool? On = null);
+        string? ScreenMid = null, bool? On = null, string? Participant = null, string? Reaction = null, bool? Camera = null);
+
+    /// <summary>The reactions BlueChat offers (its own set and pictures, T-155).</summary>
+    public static readonly IReadOnlySet<string> Reactions = new HashSet<string>(StringComparer.Ordinal) { "like", "love", "applause", "laugh", "wow" };
 
     public static ClientMessage? Parse(ReadOnlySpan<byte> utf8, out string? error)
     {
@@ -124,6 +133,46 @@ public static class Signals
                     return new ClientMessage("hold", null, null, null, null, on.GetBoolean());
                 case "unmute":
                     return new ClientMessage("unmute", null, null);
+                case "hand":
+                {
+                    if (!root.TryGetProperty("up", out var up) || up.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    {
+                        error = "bad_message";
+                        return null;
+                    }
+
+                    string? whose = null;
+                    if (root.TryGetProperty("participant", out var who))
+                    {
+                        if (who.ValueKind != JsonValueKind.String || who.GetString()!.Length is 0 or > 64)
+                        {
+                            error = "bad_message";
+                            return null;
+                        }
+
+                        whose = who.GetString();
+                    }
+
+                    return new ClientMessage("hand", null, null, null, null, up.GetBoolean(), whose);
+                }
+
+                case "react":
+                    if (!root.TryGetProperty("reaction", out var reaction) || reaction.ValueKind != JsonValueKind.String || !Reactions.Contains(reaction.GetString()!))
+                    {
+                        error = "bad_message";
+                        return null;
+                    }
+
+                    return new ClientMessage("react", null, null, Reaction: reaction.GetString());
+                case "state":
+                    if (!root.TryGetProperty("mic", out var mic) || mic.ValueKind is not (JsonValueKind.True or JsonValueKind.False)
+                        || !root.TryGetProperty("camera", out var camera) || camera.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    {
+                        error = "bad_message";
+                        return null;
+                    }
+
+                    return new ClientMessage("state", null, null, On: mic.GetBoolean(), Camera: camera.GetBoolean());
                 default:
                     error = "unknown_type";
                     return null;
@@ -153,6 +202,14 @@ public static class Signals
 
     /// <summary>What I may send now (a role change or new meeting options, T-152, T-164).</summary>
     public static string Permissions(BlueChat.Media.CallPermissions permissions) => Write(new { v = Version, type = "permissions", permissions = (int)permissions });
+
+    /// <summary>Raised hands, first raised first (T-154).</summary>
+    public static string Hands(IReadOnlyList<string> participants) => Write(new { v = Version, type = "hands", participants });
+
+    public static string Reaction(string participant, string reaction) => Write(new { v = Version, type = "reaction", participant, reaction });
+
+    /// <summary>Everyone's microphone and camera as they say (T-157); the node still forwards only what the rights allow.</summary>
+    public static string States(IReadOnlyList<MediaState> participants) => Write(new { v = Version, type = "states", participants });
 
     public static string Error(string code) => Write(new { v = Version, type = "error", code });
 

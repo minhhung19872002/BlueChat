@@ -14,6 +14,9 @@ public sealed class CallRoom : IDisposable
     private readonly ConcurrentDictionary<string, Member> _members = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<uint, KeyFrameRequests> _keyFrames = new();
     private readonly ITimer _timer;
+    private readonly List<string> _hands = [];
+    private readonly ConcurrentDictionary<string, MediaState> _states = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, long> _lastReaction = new(StringComparer.Ordinal);
     private string? _lastSpeaker;
     private string _lastSharing = "";
 
@@ -55,6 +58,13 @@ public sealed class CallRoom : IDisposable
 
         _members[session.Participant.Id] = new Member(session, channel);
         BroadcastRoster();
+        // Someone arriving sees the hands already up and everyone's mic and camera.
+        lock (_hands)
+        {
+            channel.Send(Signals.Hands([.. _hands]));
+        }
+
+        channel.Send(Signals.States([.. _states.Values.OrderBy(s => s.Id, StringComparer.Ordinal)]));
     }
 
     internal void Remove(CallSession session)
@@ -64,6 +74,8 @@ public sealed class CallRoom : IDisposable
             session.Dispose();
             Room.Leave(session.Participant.Id);
             BroadcastRoster();
+            _states.TryRemove(session.Participant.Id, out _);
+            SetHand(session.Participant.Id, false); // someone who left has no hand up
         }
     }
 
@@ -94,6 +106,88 @@ public sealed class CallRoom : IDisposable
         foreach (var member in _members.Values)
         {
             member.Channel.Send(Signals.Held(held));
+        }
+    }
+
+    /// <summary>
+    /// Raise or lower a hand (T-154): the node keeps the order hands went up and everyone gets it. Lowering someone else's
+    /// hand takes the moderator right (the organiser).
+    /// </summary>
+    internal void Hand(CallSession session, bool up, string? participant)
+    {
+        if (participant is not null && participant != session.Participant.Id)
+        {
+            if (up || !session.Participant.Permissions.HasFlag(CallPermissions.Moderate))
+            {
+                return;
+            }
+
+            SetHand(participant, false);
+            return;
+        }
+
+        SetHand(session.Participant.Id, up);
+    }
+
+    private void SetHand(string participant, bool up)
+    {
+        string[] hands;
+        lock (_hands)
+        {
+            var changed = up ? !_hands.Contains(participant) : _hands.Contains(participant);
+            if (!changed)
+            {
+                return;
+            }
+
+            if (up)
+            {
+                _hands.Add(participant);
+            }
+            else
+            {
+                _hands.Remove(participant);
+            }
+
+            hands = [.. _hands];
+        }
+
+        Broadcast(Signals.Hands(hands));
+    }
+
+    /// <summary>A reaction for everyone's screen (T-155): with the right to react, at most one every 300 ms per person.</summary>
+    internal void React(CallSession session, string reaction)
+    {
+        var now = Clock.GetTimestamp();
+        var id = session.Participant.Id;
+        if (!session.Participant.Permissions.HasFlag(CallPermissions.React)
+            || (_lastReaction.TryGetValue(id, out var last) && Clock.GetElapsedTime(last, now) < TimeSpan.FromMilliseconds(300)))
+        {
+            return;
+        }
+
+        _lastReaction[id] = now;
+        Broadcast(Signals.Reaction(id, reaction));
+    }
+
+    /// <summary>My microphone and camera as I say (T-157); the list goes to everyone when it changes.</summary>
+    internal void State(CallSession session, bool mic, bool camera)
+    {
+        var state = new MediaState(session.Participant.Id, mic, camera);
+        if (_states.TryGetValue(state.Id, out var previous) && previous == state)
+        {
+            return;
+        }
+
+        _states[state.Id] = state;
+        Broadcast(Signals.States([.. _states.Values.OrderBy(s => s.Id, StringComparer.Ordinal)]));
+    }
+
+    private void Broadcast(string json)
+    {
+        foreach (var member in _members.Values)
+        {
+            member.Channel.Send(json);
         }
     }
 

@@ -14,7 +14,8 @@ namespace BlueChat.MediaNode.Tests;
 
 /// <summary>
 /// The node applies the API's moderation commands (docs/00 D38, T-152, T-164, T-165) to people connected through its real
-/// signalling WebSocket with a Chromium offer: mute, new rights, removal, the end of the call.
+/// signalling WebSocket with a Chromium offer: mute, new rights, removal, the end of the call; and carries what happens in a
+/// meeting between them: hands in the order raised, reactions, microphone and camera states (T-154, T-155, T-157).
 /// </summary>
 public sealed class ModerationTests : IAsyncLifetime
 {
@@ -76,9 +77,21 @@ public sealed class ModerationTests : IAsyncLifetime
     private static Task SendAsync(WebSocket socket, object message) =>
         socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(message), WebSocketMessageType.Text, true, CancellationToken.None);
 
-    /// <summary>The next message of this type (others — roster, slots, speaker — are skipped), or the close if it comes first.</summary>
+    /// <summary>Messages read while waiting for another type, kept for a later wait on them (in the order they came).</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<WebSocket, List<JsonElement>> Skipped = new();
+
+    /// <summary>The next message of this type (others are kept for later waits), or the close if it comes first.</summary>
     private static async Task<JsonElement> NextAsync(WebSocket socket, string type)
     {
+        var skipped = Skipped.GetOrCreateValue(socket);
+        var index = skipped.FindIndex(m => m.GetProperty("type").GetString() == type);
+        if (index >= 0)
+        {
+            var kept = skipped[index];
+            skipped.RemoveAt(index);
+            return kept;
+        }
+
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var buffer = new byte[64 * 1024];
         while (true)
@@ -103,6 +116,8 @@ public sealed class ModerationTests : IAsyncLifetime
             {
                 return message;
             }
+
+            skipped.Add(message);
         }
     }
 
@@ -169,5 +184,79 @@ public sealed class ModerationTests : IAsyncLifetime
         await EventuallyAsync(() => Host.Rooms.All(r => r.CallId != call));
         Host.Rooms.Single().CallId.Should().Be(other, "another call on the node goes on");
         elsewhere.Socket.State.Should().Be(WebSocketState.Open);
+    }
+
+    [Fact]
+    public async Task Hands_keep_the_order_they_went_up_in_and_only_the_organiser_lowers_someone_elses()
+    {
+        var call = Guid.NewGuid();
+        var org = await JoinAsync(call, "Organiser", CallPermissions.Microphone | CallPermissions.Moderate);
+        var lan = await JoinAsync(call, "Lan");
+        var minh = await JoinAsync(call, "Minh");
+
+        await SendAsync(minh.Socket, new { v = 1, type = "hand", up = true });
+        await HandsAsync(org.Socket, minh.Id);
+        await SendAsync(lan.Socket, new { v = 1, type = "hand", up = true });
+        await HandsAsync(org.Socket, minh.Id, lan.Id);
+
+        // Lan cannot lower Minh's hand; the organiser can. Someone arriving sees the hands still up.
+        await SendAsync(lan.Socket, new { v = 1, type = "hand", up = false, participant = minh.Id });
+        await SendAsync(org.Socket, new { v = 1, type = "hand", up = false, participant = minh.Id });
+        await HandsAsync(lan.Socket, lan.Id);
+        var late = await JoinAsync(call, "Late");
+        await HandsAsync(late.Socket, lan.Id);
+
+        // Leaving lowers the hand.
+        await lan.Socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        await HandsAsync(org.Socket);
+    }
+
+    private static async Task HandsAsync(WebSocket socket, params string[] expected)
+    {
+        var hands = await NextAsync(socket, "hands");
+        while (!hands.GetProperty("participants").EnumerateArray().Select(p => p.GetString()).SequenceEqual(expected))
+        {
+            hands = await NextAsync(socket, "hands");
+        }
+    }
+
+    [Fact]
+    public async Task Reactions_go_to_everyone_from_people_allowed_to_react_and_not_faster_than_the_limit()
+    {
+        var call = Guid.NewGuid();
+        var lan = await JoinAsync(call, "Lan", CallPermissions.Microphone | CallPermissions.React);
+        var mute = await JoinAsync(call, "NoReactions", CallPermissions.Microphone);
+
+        await SendAsync(mute.Socket, new { v = 1, type = "react", reaction = "like" });
+        await SendAsync(lan.Socket, new { v = 1, type = "react", reaction = "applause" });
+        await SendAsync(lan.Socket, new { v = 1, type = "react", reaction = "love" }); // within 300 ms: dropped
+        await SendAsync(lan.Socket, new { v = 1, type = "react", reaction = "fireworks" }); // not one of ours
+        (await NextAsync(lan.Socket, "error")).GetProperty("code").GetString().Should().Be("bad_message");
+        var first = await NextAsync(mute.Socket, "reaction");
+        first.GetProperty("participant").GetString().Should().Be(lan.Id, "someone without the right does not react");
+        first.GetProperty("reaction").GetString().Should().Be("applause");
+
+        await Task.Delay(350);
+        await SendAsync(lan.Socket, new { v = 1, type = "react", reaction = "laugh" });
+        (await NextAsync(mute.Socket, "reaction")).GetProperty("reaction").GetString().Should().Be("laugh", "the one in between was dropped");
+    }
+
+    [Fact]
+    public async Task Everyone_learns_each_others_microphone_and_camera()
+    {
+        var call = Guid.NewGuid();
+        var lan = await JoinAsync(call, "Lan");
+        var minh = await JoinAsync(call, "Minh");
+        await SendAsync(minh.Socket, new { v = 1, type = "state", mic = false, camera = true });
+        var states = await NextAsync(lan.Socket, "states");
+        while (states.GetProperty("participants").GetArrayLength() == 0)
+        {
+            states = await NextAsync(lan.Socket, "states");
+        }
+
+        var entry = states.GetProperty("participants").EnumerateArray().Single();
+        entry.GetProperty("id").GetString().Should().Be(minh.Id);
+        entry.GetProperty("mic").GetBoolean().Should().BeFalse();
+        entry.GetProperty("camera").GetBoolean().Should().BeTrue();
     }
 }

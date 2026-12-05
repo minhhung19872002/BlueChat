@@ -897,7 +897,19 @@
     "attendee": "Attendee",
     "endForEveryone": "End the meeting for everyone",
     "endConfirm": "End the meeting for everyone?",
-    "mutedByOthers": "Someone in the meeting muted you. Unmute to speak."
+    "mutedByOthers": "Someone in the meeting muted you. Unmute to speak.",
+    "raiseHand": "Raise your hand",
+    "lowerHand": "Lower hand",
+    "lowerHandOf": "Lower {name}'s hand",
+    "handOrder": "Hand raised, number {order}",
+    "reactions": "Reactions",
+    "reaction_like": "Like",
+    "reaction_love": "Love",
+    "reaction_applause": "Applause",
+    "reaction_laugh": "Laugh",
+    "reaction_wow": "Wow",
+    "micOffOf": "{name}'s microphone is off",
+    "cameraOffOf": "{name}'s camera is off"
   },
   "calls": {
     "history": "Call history",

@@ -72,7 +72,7 @@ public sealed record NodeCommand(Guid CallId, NodeAction Action, string? Partici
             CallPermissions? permissions = null;
             if (root.TryGetProperty("permissions", out var perm) && perm.ValueKind != JsonValueKind.Null)
             {
-                if (!perm.TryGetInt32(out var bits) || bits is < 0 or > 15)
+                if (!perm.TryGetInt32(out var bits) || bits is < 0 or > 31)
                 {
                     return null;
                 }

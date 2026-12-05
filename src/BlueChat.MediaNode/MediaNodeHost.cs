@@ -219,6 +219,18 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
                 {
                     room.Unmute(session);
                 }
+                else if (message.Type == "hand" && session is not null)
+                {
+                    room.Hand(session, message.On == true, message.Participant);
+                }
+                else if (message.Type == "react" && session is not null)
+                {
+                    room.React(session, message.Reaction!);
+                }
+                else if (message.Type == "state" && session is not null)
+                {
+                    room.State(session, message.On == true, message.Camera == true);
+                }
                 else if (message.Type == "watch" && session is not null)
                 {
                     room.Watch(session, message.Participants!, message.Layers);

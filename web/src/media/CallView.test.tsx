@@ -22,9 +22,10 @@ const { CallView } = await import("./CallView");
 const snapshot: CallSnapshot = {
   state: "connected", participants: [{ id: "bob", name: "Bob" }], video: new Map(), audio: [], speaker: null, micOn: true,
   cameraOn: false, error: null, sharing: [], sharingScreen: false, sharingSound: false, onHold: false, held: [],
-  permissions: null, mutedByOthers: false, closedReason: null,
+  permissions: null, mutedByOthers: false, closedReason: null, hands: [], reactions: [], states: {},
 };
-const connection = { localStream: null, setHold: vi.fn(), setMic: vi.fn(), setCamera: vi.fn(() => Promise.resolve()), shareScreen: vi.fn(), stopSharing: vi.fn() } as unknown as CallConnection;
+const connection = { localStream: null, setHold: vi.fn(), setMic: vi.fn(), setCamera: vi.fn(() => Promise.resolve()), shareScreen: vi.fn(), stopSharing: vi.fn(),
+  setHand: vi.fn(), react: vi.fn(), selfId: "me" } as unknown as CallConnection;
 
 vi.mock("./ringtone", () => ({ startHoldTone: () => () => undefined, startRing: () => () => undefined }));
 
@@ -117,5 +118,32 @@ describe("call view", () => {
     expect(screen.queryByRole("button", { name: "End the meeting for everyone" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Mute everyone" })).toBeNull();
     vi.unstubAllGlobals();
+  });
+
+  it("raises the hand in order, flies reactions and answers the meeting shortcuts", () => {
+    const { rerender } = render(<CallView snapshot={snapshot} connection={connection} callId="call-1" permissions={23} onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "Raise your hand" }));
+    expect(connection.setHand).toHaveBeenCalledWith(true);
+    fireEvent.click(screen.getByRole("button", { name: "Reactions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Applause" }));
+    expect(connection.react).toHaveBeenCalledWith("applause");
+
+    // Ctrl+Shift+M / O / K (T-153, T-154).
+    fireEvent.keyDown(window, { code: "KeyM", ctrlKey: true, shiftKey: true });
+    expect(connection.setMic).toHaveBeenCalledWith(false);
+    fireEvent.keyDown(window, { code: "KeyO", ctrlKey: true, shiftKey: true });
+    expect(connection.setCamera).toHaveBeenCalledWith(true);
+    fireEvent.keyDown(window, { code: "KeyK", ctrlKey: true, shiftKey: true });
+    expect(connection.setHand).toHaveBeenLastCalledWith(true);
+
+    // Bob raised his hand after me: his tile says second; my button lowers mine; a reaction from Bob is on screen.
+    rerender(<CallView snapshot={{ ...snapshot, hands: ["me", "bob"], reactions: [{ key: 1, participant: "bob", reaction: "love" }],
+      states: { bob: { mic: false, camera: false } } }} connection={connection} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    expect(screen.getByLabelText("Hand raised, number 2")).toBeTruthy();
+    expect(screen.getByLabelText("Bob's microphone is off")).toBeTruthy();
+    expect(screen.getByText("Love")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Lower hand" }));
+    expect(connection.setHand).toHaveBeenLastCalledWith(false);
+    expect(screen.queryByRole("button", { name: "Reactions" })).toBeNull();
   });
 });

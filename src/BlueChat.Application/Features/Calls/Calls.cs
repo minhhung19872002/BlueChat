@@ -21,7 +21,7 @@ public sealed record CallParticipantDto(Guid UserId, CallResponse Response, Date
 
 /// <summary>What a browser needs to join: the ticket and the node's signalling WebSocket.</summary>
 public sealed record CallTicketDto(Guid CallId, string Ticket, string SignalUrl, string Participant, DateTimeOffset ExpiresAt,
-    CallRole? Role = null, CallPermissions Permissions = CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare);
+    CallRole? Role = null, CallPermissions Permissions = CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React);
 
 public sealed record StartCall(Guid ConversationId, bool Video) : IRequest<CallDto>;
 
@@ -214,13 +214,17 @@ public sealed class MeetingRooms(BlueChatDbContext db, MediaNodes nodes)
             _ => CallRole.Attendee,
         };
 
-    /// <summary>Attendees cannot share (as in Teams); their mic and camera follow the options. The organiser also moderates.</summary>
-    public static CallPermissions PermissionsOf(CallRole role, MeetingOptionsDto options) => role switch
-    {
-        CallRole.Organizer => CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.Moderate,
-        CallRole.Presenter => CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare,
-        _ => (options.AttendeeMic ? CallPermissions.Microphone : CallPermissions.None) | (options.AttendeeCamera ? CallPermissions.Camera : CallPermissions.None),
-    };
+    /// <summary>
+    /// Attendees cannot share (as in Teams); their mic and camera follow the options. The organiser also moderates. Reactions
+    /// follow the option for everyone.
+    /// </summary>
+    public static CallPermissions PermissionsOf(CallRole role, MeetingOptionsDto options) => (options.Reactions ? CallPermissions.React : CallPermissions.None)
+        | role switch
+        {
+            CallRole.Organizer => CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.Moderate,
+            CallRole.Presenter => CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare,
+            _ => (options.AttendeeMic ? CallPermissions.Microphone : CallPermissions.None) | (options.AttendeeCamera ? CallPermissions.Camera : CallPermissions.None),
+        };
 
     /// <summary>
     /// New options while the meeting is on (T-148): everyone in the room gets the role and rights the options give now, and the
@@ -288,7 +292,7 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
             db.CallParticipants.Add(participant);
         }
 
-        var permissions = CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare;
+        var permissions = CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React;
         if (await rooms.ForChatAsync(call.ConversationId, ct) is { } meeting)
         {
             var options = MeetingOptionsDto.Read(meeting.Options);
