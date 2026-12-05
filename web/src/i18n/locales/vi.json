@@ -428,7 +428,13 @@
     "selectedDay": "NGÀY ĐÃ CHỌN",
     "noMeetings": "Không có cuộc họp nào trong ngày",
     "noMeetingsBody": "Cuộc họp bạn tổ chức hoặc được mời sẽ hiện ở đây.",
-    "dayWithMeetings": "{day}, {count} cuộc họp"
+    "dayWithMeetings": "{day}, {count} cuộc họp",
+    "previousMonth": "Tháng trước",
+    "nextMonth": "Tháng sau",
+    "view": "Kiểu xem",
+    "week": "Tuần",
+    "month": "Tháng",
+    "more": "+{count} cuộc họp khác"
   },
   "chat": {
     "workspace": "KHÔNG GIAN CỦA BẠN",

@@ -428,7 +428,13 @@
     "selectedDay": "SELECTED DAY",
     "noMeetings": "No meetings this day",
     "noMeetingsBody": "Meetings you organise or are invited to appear here.",
-    "dayWithMeetings": "{day}, {count} meetings"
+    "dayWithMeetings": "{day}, {count} meetings",
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "view": "View",
+    "week": "Week",
+    "month": "Month",
+    "more": "+{count} more"
   },
   "chat": {
     "workspace": "YOUR WORKSPACE",

@@ -7,7 +7,7 @@ import { useCalls } from "../../media/CallProvider";
 import { MeetingResponse, meetingsApi, type Meeting } from "../../api/meetings";
 import { localeWeekStart } from "../../format";
 import { useSession } from "../../store/session";
-import { addDays, civilDayOf, civilToday, sameDay, startOfWeek, zonedInstant } from "./calendarDates";
+import { addDays, civilDayOf, civilToday, sameDay, startOfWeek, zonedInstant, addMonths, monthGrid } from "./calendarDates";
 import { MeetingOptionsDialog } from "./MeetingOptionsDialog";
 import { AttendanceDialog } from "./AttendanceDialog";
 import { NewMeetingDialog } from "./NewMeetingDialog";
@@ -27,6 +27,8 @@ export function CalendarWorkspace() {
   const configuredWeekStart = useSession((s) => s.settings.weekStart);
   const today = civilToday(new Date(), timeZone);
   const [selection, setSelection] = useState(() => civilToday(new Date(), timeZone));
+  /** Week (the default) or month (T-145). */
+  const [view, setView] = useState<"week" | "month">("week");
   const [creating, setCreating] = useState(false);
   const [optionsOf, setOptionsOf] = useState<Meeting | null>(null);
   const [attendanceOf, setAttendanceOf] = useState<Meeting | null>(null);
@@ -36,8 +38,10 @@ export function CalendarWorkspace() {
   const fullDate = (date: Date) => format(date, { dateStyle: "full" });
   const clock = new Intl.DateTimeFormat(i18n.language, { timeStyle: "short", timeZone });
 
-  const range = { from: zonedInstant(week, 0, timeZone), to: zonedInstant(addDays(week, 7), 0, timeZone) };
-  const key = ["meetings", range.from.toISOString()] as const;
+  const grid = view === "month" ? monthGrid(selection, firstDay) : Array.from({ length: 7 }, (_, index) => addDays(week, index));
+  // At most six weeks, inside the API's 62-day window.
+  const range = { from: zonedInstant(grid[0]!, 0, timeZone), to: zonedInstant(addDays(grid[grid.length - 1]!, 1), 0, timeZone) };
+  const key = ["meetings", range.from.toISOString(), range.to.toISOString()] as const;
   const meetings = useQuery({ queryKey: key, queryFn: () => meetingsApi.list(range.from, range.to) });
   const onDay = (day: Date) => (meetings.data ?? []).filter((m) => {
     const start = civilDayOf(new Date(m.startAt), timeZone);
@@ -56,19 +60,41 @@ export function CalendarWorkspace() {
         <div className="bc-calendar-controls">
           <button type="button" className="bc-primary" onClick={() => setCreating(true)}><PlusOutlined aria-hidden="true" /> {t("meeting.new")}</button>
           <button type="button" onClick={() => setSelection(today)}>{t("calendar.today")}</button>
-          <button type="button" aria-label={t("calendar.previousWeek")} onClick={() => setSelection((day) => addDays(day, -7))}><LeftOutlined aria-hidden="true" /></button>
-          <button type="button" aria-label={t("calendar.nextWeek")} onClick={() => setSelection((day) => addDays(day, 7))}><RightOutlined aria-hidden="true" /></button>
+          <button type="button" aria-label={t(view === "month" ? "calendar.previousMonth" : "calendar.previousWeek")}
+            onClick={() => setSelection((day) => (view === "month" ? addMonths(day, -1) : addDays(day, -7)))}><LeftOutlined aria-hidden="true" /></button>
+          <button type="button" aria-label={t(view === "month" ? "calendar.nextMonth" : "calendar.nextWeek")}
+            onClick={() => setSelection((day) => (view === "month" ? addMonths(day, 1) : addDays(day, 7)))}><RightOutlined aria-hidden="true" /></button>
+          <div role="group" aria-label={t("calendar.view")} className="bc-calendar-view">
+            <button type="button" aria-pressed={view === "week"} onClick={() => setView("week")}>{t("calendar.week")}</button>
+            <button type="button" aria-pressed={view === "month"} onClick={() => setView("month")}>{t("calendar.month")}</button>
+          </div>
         </div>
       </header>
       <div className="bc-calendar-body">
-        <div className="bc-calendar-range"><div><h2>{format(week, { day: "numeric", month: "long" })} – {format(addDays(week, 6), { day: "numeric", month: "long", year: "numeric" })}</h2><p>{t("calendar.timeZone", { zone: timeZone })}</p></div></div>
-        <div className="bc-calendar-days" role="group" aria-label={t("calendar.chooseDay")}>
+        <div className="bc-calendar-range"><div><h2>{view === "month" ? format(selection, { month: "long", year: "numeric" })
+          : <>{format(week, { day: "numeric", month: "long" })} – {format(addDays(week, 6), { day: "numeric", month: "long", year: "numeric" })}</>}</h2>
+          <p>{t("calendar.timeZone", { zone: timeZone })}</p></div></div>
+        {view === "month" ? <div className="bc-calendar-month" role="grid" aria-label={format(selection, { month: "long", year: "numeric" })}>
+          {grid.slice(0, 7).map((day) => <div key={`head-${day.toISOString()}`} role="columnheader" className="bc-calendar-month-head">{format(day, { weekday: "short" })}</div>)}
+          {grid.map((day) => {
+            const items = onDay(day).filter((m) => !m.cancelled);
+            const outside = day.getUTCMonth() !== selection.getUTCMonth();
+            return <button key={day.toISOString()} type="button" role="gridcell" aria-selected={sameDay(day, selection)}
+              className={["bc-calendar-month-day", sameDay(day, selection) ? "is-selected" : "", outside ? "is-outside" : "", sameDay(day, today) ? "is-today" : ""].filter(Boolean).join(" ")}
+              aria-label={items.length > 0 ? t("calendar.dayWithMeetings", { day: fullDate(day), count: items.length }) : fullDate(day)}
+              onClick={() => setSelection(day)}>
+              <strong>{format(day, { day: "numeric" })}</strong>
+              {items.slice(0, 2).map((m) => <span key={`${m.id}-${m.startAt}`} className="bc-calendar-month-item">{clock.format(new Date(m.startAt))} {m.title}</span>)}
+              {items.length > 2 && <span className="bc-calendar-month-more">{t("calendar.more", { count: items.length - 2 })}</span>}
+            </button>;
+          })}
+        </div> : <div className="bc-calendar-days" role="group" aria-label={t("calendar.chooseDay")}>
           {Array.from({ length: 7 }, (_, index) => {
             const day = addDays(week, index);
             const count = onDay(day).filter((m) => !m.cancelled).length;
             return <button key={day.toISOString()} type="button" className={sameDay(day, selection) ? "is-selected" : ""} aria-label={count > 0 ? t("calendar.dayWithMeetings", { day: fullDate(day), count }) : fullDate(day)} aria-pressed={sameDay(day, selection)} onClick={() => setSelection(day)}><span>{format(day, { weekday: "short" })}</span><strong>{format(day, { day: "numeric" })}</strong>{sameDay(day, today) && <span className="bc-calendar-today">{t("calendar.today")}</span>}{count > 0 && <span className="bc-calendar-count" aria-hidden="true">{count}</span>}</button>;
           })}
-        </div>
+        </div>}
         <section className="bc-calendar-agenda" aria-label={fullDate(selection)}>
           <div className="bc-calendar-agenda-title"><div><span>{t("calendar.selectedDay")}</span><h3>{fullDate(selection)}</h3></div></div>
           {meetings.isSuccess && dayMeetings.length === 0 && (

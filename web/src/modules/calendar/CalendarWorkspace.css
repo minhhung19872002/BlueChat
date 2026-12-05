@@ -54,3 +54,16 @@
 .bc-attendance thead th { font-weight: 600; }
 .bc-attendance tbody th { font-weight: 500; }
 .bc-attendance select { margin-inline-start: 0.5rem; }
+
+/* Month view (T-145). */
+.bc-calendar-view { display: inline-flex; border-radius: 0.5rem; overflow: hidden; }
+.bc-calendar-view button[aria-pressed="true"] { background: var(--bc-accent, #2f6fde); color: #fff; }
+.bc-calendar-month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+.bc-calendar-month-head { padding: 0.25rem; font-size: 0.8rem; text-align: center; opacity: 0.75; }
+.bc-calendar-month-day { min-block-size: 5.5rem; display: flex; flex-direction: column; align-items: stretch; gap: 0.15rem; padding: 0.3rem;
+  text-align: start; border: 1px solid var(--bc-border, #d9dde3); border-radius: 0.35rem; background: var(--bc-surface, #fff); cursor: pointer; }
+.bc-calendar-month-day.is-outside { opacity: 0.55; }
+.bc-calendar-month-day.is-selected { outline: 2px solid var(--bc-accent, #2f6fde); }
+.bc-calendar-month-day.is-today strong { color: var(--bc-accent, #2f6fde); }
+.bc-calendar-month-item { font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bc-calendar-month-more { font-size: 0.7rem; opacity: 0.75; }

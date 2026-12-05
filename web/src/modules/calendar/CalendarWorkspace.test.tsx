@@ -55,6 +55,26 @@ describe("calendar", () => {
     vi.useRealTimers();
   });
 
+  it("shows a month with each day's meetings and picks a day from it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
+    list.mockResolvedValue([
+      meeting({ startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T02:30:00Z" }),
+      meeting({ id: "m4", title: "Year end", startAt: "2026-12-30T02:00:00Z", endAt: "2026-12-30T03:00:00Z" }),
+    ]);
+    renderCalendar();
+    await screen.findByText("Sprint review");
+    fireEvent.click(screen.getByRole("button", { name: "Month" }));
+    const grid = await screen.findByRole("grid");
+    await waitFor(() => expect(within(grid).getByText(/Year end/)).toBeTruthy());
+    const [from, to] = list.mock.calls[list.mock.calls.length - 1] as [Date, Date];
+    expect(to.getTime() - from.getTime()).toBe(35 * 24 * 3600 * 1000); // 30 Nov – 3 Jan, whole weeks
+    fireEvent.click(within(grid).getByRole("gridcell", { name: /December 30, 2026/ }));
+    expect(await screen.findByRole("region", { name: /December 30, 2026/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Next month" }));
+    expect(screen.getByRole("heading", { name: "January 2027" })).toBeTruthy();
+    vi.useRealTimers();
+  });
+
   it("lets the organiser choose specific presenters among the invitees and save the options", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
     list.mockResolvedValue([meeting({ organizerId: "me", startAt: "2026-12-02T07:00:00Z", endAt: "2026-12-02T08:00:00Z",

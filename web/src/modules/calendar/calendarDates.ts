@@ -13,6 +13,24 @@ export function startOfWeek(day: Date, firstDay: number): Date {
   return addDays(day, -((day.getUTCDay() - firstDay + 7) % 7));
 }
 
+/** The same day of the month `amount` months away, or that month's last day when it is shorter (31 Jan + 1 → 28/29 Feb). */
+export function addMonths(day: Date, amount: number): Date {
+  const first = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + amount, 1));
+  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), Math.min(day.getUTCDate(), last)));
+}
+
+/** The weeks a month view shows: from the week of the 1st to the week of the last day (4 to 6 weeks). */
+export function monthGrid(day: Date, firstDay: number): Date[] {
+  const first = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), 1));
+  const last = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 0));
+  const start = startOfWeek(first, firstDay);
+  const end = addDays(startOfWeek(last, firstDay), 7);
+  const days: Date[] = [];
+  for (let d = start; d.getTime() < end.getTime(); d = addDays(d, 1)) days.push(d);
+  return days;
+}
+
 export function sameDay(a: Date, b: Date): boolean {
   return a.getTime() === b.getTime();
 }

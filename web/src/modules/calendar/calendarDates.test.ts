@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, civilDayOf, civilToday, startOfWeek, zonedInstant } from "./calendarDates";
+import { addDays, addMonths, civilDayOf, civilToday, monthGrid, startOfWeek, zonedInstant } from "./calendarDates";
 
 const iso = (date: Date) => date.toISOString().slice(0, 10);
 
@@ -31,5 +31,20 @@ describe("civil calendar dates", () => {
     expect(zonedInstant(day("2026-03-08"), 9 * 60, "America/New_York").toISOString()).toBe("2026-03-08T13:00:00.000Z");
     expect(zonedInstant(day("2026-11-01"), 9 * 60, "America/New_York").toISOString()).toBe("2026-11-01T14:00:00.000Z");
     expect(civilDayOf(new Date("2026-11-30T20:00:00Z"), "Asia/Ho_Chi_Minh").toISOString().slice(0, 10)).toBe("2026-12-01");
+  });
+
+  it("moves by months keeping the day, or the month's last day when it is shorter", () => {
+    expect(iso(addMonths(new Date("2026-01-31T00:00:00Z"), 1))).toBe("2026-02-28");
+    expect(iso(addMonths(new Date("2028-01-31T00:00:00Z"), 1))).toBe("2028-02-29");
+    expect(iso(addMonths(new Date("2026-03-15T00:00:00Z"), -3))).toBe("2025-12-15");
+  });
+
+  it("lays a month out in whole weeks from the chosen first day", () => {
+    const december = monthGrid(new Date("2026-12-17T00:00:00Z"), 1); // weeks start on Monday
+    expect(iso(december[0]!)).toBe("2026-11-30");
+    expect(iso(december[december.length - 1]!)).toBe("2027-01-03");
+    expect(december).toHaveLength(35);
+    expect(monthGrid(new Date("2026-02-10T00:00:00Z"), 0)).toHaveLength(28); // February 2026 starts on a Sunday
+    expect(monthGrid(new Date("2026-08-10T00:00:00Z"), 1)).toHaveLength(42); // six weeks
   });
 });
