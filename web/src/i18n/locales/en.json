@@ -947,7 +947,8 @@
     "zoomOut": "Zoom out",
     "zoomFit": "Fit",
     "youShare": "You're sharing your screen",
-    "youShareWithSound": "You're sharing your screen and its sound"
+    "youShareWithSound": "You're sharing your screen and its sound",
+    "lost": "The connection to the call was lost and could not come back."
   },
   "calls": {
     "history": "Call history",

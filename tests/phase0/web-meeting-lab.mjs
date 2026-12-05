@@ -37,8 +37,8 @@ async function person(name, perm, role, hz) {
   const signal = lab.replace(/^http/, 'ws') + 'media/ws';
   const page = await (await (await browserWith(hz)).newContext({ locale: 'en-US' })).newPage();
   page.on('console', (m) => { if (m.type() === 'error') console.log(`[${name}] ${m.text()}`); });
-  await page.goto(`${web}preview.html?lab&signal=${encodeURIComponent(signal)}&ticket=${encodeURIComponent(ticket)}&participant=${participant}&role=${role}`);
-  return { page, participant, name };
+  await page.goto(`${web}preview.html?lab&signal=${encodeURIComponent(signal)}&ticket=${encodeURIComponent(ticket)}&participant=${participant}&role=${role}&call=${call}&name=${encodeURIComponent(name)}&perm=${perm}&lab-url=${encodeURIComponent(lab)}`);
+  return { page, participant, name, context: page.context() };
 }
 
 const wait = (page, fn, arg, ms = 15000) => page.waitForFunction(fn, arg, { timeout: ms }).then(() => true, () => false);
@@ -77,6 +77,23 @@ try {
   check(await wait(ann.page, () => document.querySelector('.bc-call-quality-good') !== null, undefined, 10000), 'Ann\'s connection reads good on loopback');
   await ann.page.keyboard.press('Control+Shift+M');
   check(await wait(ann.page, () => [...document.querySelectorAll('.bc-call-notice')].length > 0, undefined, 8000), 'Ann is told she is talking while muted');
+
+  // Reconnecting (spec 9.3): Ann's signalling socket drops (as when the network or the node goes away; Chromium's offline
+  // mode leaves loopback alone, so the socket is closed from the page). Her client gets a new ticket and a new peer
+  // connection with the same microphone and camera, the node lets it replace the old one, and Bob sees her video again.
+  const frames = () => bob.page.evaluate(() => {
+    const v = document.querySelector('.bc-call-grid video');
+    return v ? v.getVideoPlaybackQuality().totalVideoFrames : 0;
+  });
+  await ann.page.evaluate(() => { window.oldPeer = window.labConnection.pc; window.labConnection.ws.close(); });
+  check(await wait(ann.page, () => window.labConnection.snapshot.state === 'reconnecting', undefined, 5000), 'Ann sees she is reconnecting');
+  check(await wait(ann.page, () => window.labConnection.snapshot.state === 'connected' && window.labConnection.pc !== window.oldPeer, undefined, 30000),
+    'Ann is connected again on a new peer connection');
+  check(await ann.page.evaluate(() => window.labConnection.snapshot.hands.includes(window.labConnection.self)), 'Ann\'s raised hand came back with her');
+  const before = await frames();
+  await bob.page.waitForTimeout(3000);
+  check((await frames()) > before + 30, 'Bob receives Ann\'s video again');
+  check(await wait(ann.page, () => document.querySelector('.bc-call-grid video') !== null), 'Ann sees Bob again');
 } finally {
   await Promise.all(browsers.map((b) => b.close()));
 }

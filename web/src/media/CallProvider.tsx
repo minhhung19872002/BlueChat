@@ -74,7 +74,11 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       // A camera chosen before joining but not allowed in this meeting is closed, not sent.
       prepared.media.getVideoTracks().forEach((track) => { track.stop(); prepared.media.removeTrack(track); });
     }
-    const connection = new CallConnection(ticket.participant, VIDEO_TILES, camera);
+    // A lost connection comes back with a new ticket for the same call (spec 9.3 "kết nối lại").
+    const connection = new CallConnection(ticket.participant, VIDEO_TILES, camera, async () => {
+      const fresh = await callsApi.ticket(call.id);
+      return { signalUrl: fresh.signalUrl, ticket: fresh.ticket };
+    });
     connection.subscribe(setSnapshot);
     setActive({ call, connection, role: ticket.role ?? null, permissions, meetingId: ticket.meetingId ?? null });
     setRinging(null);
@@ -176,6 +180,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     setActive(null);
     setSnapshot(null);
     if (snapshot.closedReason === "removed") setError(t("call.removed"));
+    else if (snapshot.closedReason === "lost") setError(t("call.lost"));
   }, [active, snapshot, t]);
 
   const prepare = useCallback((conversationId: string, title: string) => setPreJoin({ conversationId, title }), []);

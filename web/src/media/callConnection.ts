@@ -82,7 +82,7 @@ export function layerFor(tilesShown: number): number {
 }
 
 export class CallConnection {
-  private readonly pc: RTCPeerConnection;
+  private pc: RTCPeerConnection;
   private ws: WebSocket | null = null;
   private media: MediaStream | null = null;
   private listeners = new Set<(s: CallSnapshot) => void>();
@@ -96,17 +96,42 @@ export class CallConnection {
   private audioSender: RTCRtpSender | null = null;
   private screenSound: { system: MediaStreamTrack; mix: AudioMix } | null = null;
 
-  constructor(private readonly self: string, private readonly tiles: number, video: boolean) {
-    this.pc = new RTCPeerConnection({ bundlePolicy: "max-bundle", rtcpMuxPolicy: "require" });
+  /**
+   * @param renew a new ticket for this call (the API's ticket endpoint): with it the connection comes back by itself after
+   * the signalling or the network is lost (spec 9.3 "kết nối lại").
+   */
+  constructor(private readonly self: string, private readonly tiles: number, video: boolean,
+    private readonly renew?: () => Promise<{ signalUrl: string; ticket: string }>) {
+    this.pc = this.newPeer();
     this.snapshot = { state: "connecting", participants: [], video: new Map(), audio: [], speaker: null, micOn: true, cameraOn: video, error: null,
       sharing: [], sharingScreen: false, sharingSound: false, onHold: false, held: [], permissions: null, mutedByOthers: false, closedReason: null,
       hands: [], reactions: [], states: {}, spotlight: null, quality: null, talkingWhileMuted: false, deviceProblem: null };
-    this.pc.onconnectionstatechange = () => {
-      const s = this.pc.connectionState;
+  }
+
+  private leaving = false;
+  private reconnecting = false;
+
+  private newPeer(): RTCPeerConnection {
+    const pc = new RTCPeerConnection({ bundlePolicy: "max-bundle", rtcpMuxPolicy: "require" });
+    pc.onconnectionstatechange = () => {
+      if (pc !== this.pc) return;
+      const s = pc.connectionState;
       if (s === "connected") this.update({ state: "connected" });
-      else if (s === "disconnected" || s === "failed") this.update({ state: "reconnecting" });
+      else if (s === "disconnected") this.update({ state: "reconnecting" });
+      else if (s === "failed") {
+        this.update({ state: "reconnecting" });
+        // Media lost but signalling alive (a network change): new ICE credentials on the same session (RFC 8445 §9).
+        if (this.ws?.readyState === WebSocket.OPEN) void this.restartIce();
+      }
     };
-    this.pc.ontrack = () => this.mapTracks();
+    pc.ontrack = () => this.mapTracks();
+    return pc;
+  }
+
+  private async restartIce(): Promise<void> {
+    this.pc.restartIce();
+    await this.pc.setLocalDescription(await this.pc.createOffer());
+    this.send({ type: "offer", sdp: this.pc.localDescription?.sdp, screen: this.screenTransceiver?.mid ?? undefined });
   }
 
   subscribe(listener: (s: CallSnapshot) => void): () => void {
@@ -124,13 +149,21 @@ export class CallConnection {
     });
     const audio = this.media.getAudioTracks()[0];
     this.camera = this.media.getVideoTracks()[0] ?? null;
-    this.audioSender = this.pc.addTransceiver(audio ?? "audio", { direction: audio ? "sendrecv" : "recvonly", streams: [this.media] }).sender;
+    await this.connect(signalUrl, ticket);
+    this.watchHealth(audio ?? null);
+  }
+
+  /** The peer connection's sections for my media and the slots, the signalling socket, the offer. */
+  private async connect(signalUrl: string, ticket: string): Promise<void> {
+    const media = this.media!;
+    const audio = media.getAudioTracks()[0];
+    this.audioSender = this.pc.addTransceiver(audio ?? "audio", { direction: audio ? "sendrecv" : "recvonly", streams: [media] }).sender;
     this.pc.addTransceiver("audio", { direction: "recvonly" });
     this.pc.addTransceiver("audio", { direction: "recvonly" });
     // Simulcast (RFC 8853): quarter, half and full size, smallest first; each tile receives the layer its size needs. The
     // camera section always sends, so turning the camera on in an audio call needs no renegotiation (T-135).
     const cameraTransceiver = this.pc.addTransceiver("video", {
-      direction: "sendrecv", streams: [this.media],
+      direction: "sendrecv", streams: [media],
       sendEncodings: [
         { rid: "q", scaleResolutionDownBy: 4, maxBitrate: 150_000 },
         { rid: "h", scaleResolutionDownBy: 2, maxBitrate: 500_000 },
@@ -146,12 +179,67 @@ export class CallConnection {
     const ws = new WebSocket(`${signalUrl}?ticket=${encodeURIComponent(ticket)}`);
     this.ws = ws;
     ws.onmessage = (event) => void this.onSignal(JSON.parse(String(event.data)) as Record<string, unknown>);
-    ws.onclose = (event) => { if (this.snapshot.state !== "closed") this.update({ state: "closed", closedReason: event.reason || null }); };
+    ws.onclose = (event) => {
+      if (ws !== this.ws || this.snapshot.state === "closed") return;
+      // The node ended it on purpose (removed, ended for everyone, my other device took over), or I left: closed for good.
+      if (this.leaving || ["removed", "ended", "replaced"].includes(event.reason) || !this.renew) {
+        this.update({ state: "closed", closedReason: event.reason || null });
+        return;
+      }
+      void this.rejoin();
+    };
     await new Promise<void>((resolve, reject) => { ws.onopen = () => resolve(); ws.onerror = () => reject(new Error("signal_unreachable")); });
     await this.pc.setLocalDescription(await this.pc.createOffer());
     this.send({ type: "offer", sdp: this.pc.localDescription?.sdp, screen: this.screenTransceiver.mid ?? undefined });
     this.sendState();
-    this.watchHealth(audio ?? null);
+  }
+
+  /** Waits between attempts to come back: soon at first, then less often; about two minutes in all. */
+  static readonly RejoinDelays = [1000, 2000, 4000, 8000, 15000, 30000, 30000, 30000];
+
+  /**
+   * The signalling socket was lost (network down, node restarted): a new ticket, a new peer connection with the same
+   * microphone and camera, the same call. The node lets the new connection replace the old one (spec §6.5). Gives up when
+   * the API says the call is over or I was removed, or after the last attempt.
+   */
+  private async rejoin(): Promise<void> {
+    if (this.reconnecting || this.leaving) return;
+    this.reconnecting = true;
+    this.update({ state: "reconnecting" });
+    const handUp = this.snapshot.hands.includes(this.self);
+    if (this.screen) await this.stopSharing().catch(() => undefined);
+    try {
+      for (const delay of CallConnection.RejoinDelays) {
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        if (this.leaving) return;
+        let fresh: { signalUrl: string; ticket: string };
+        try {
+          fresh = await this.renew!();
+        } catch (failure) {
+          const status = (failure as { status?: number }).status;
+          if (status === 403 || status === 404 || status === 409) {
+            // Removed, no longer allowed in, or the call ended meanwhile.
+            this.update({ state: "closed", closedReason: status === 403 ? "removed" : "ended" });
+            return;
+          }
+          continue; // the API is unreachable too: try again later
+        }
+        this.pc.close();
+        this.pc = this.newPeer();
+        this.slotTracks.clear();
+        this.videoSlots = [];
+        try {
+          await this.connect(fresh.signalUrl, fresh.ticket);
+          if (handUp) this.setHand(true);
+          return;
+        } catch {
+          // The node is not reachable yet.
+        }
+      }
+      this.update({ state: "closed", closedReason: "lost" });
+    } finally {
+      this.reconnecting = false;
+    }
   }
 
   private healthTimer: ReturnType<typeof setInterval> | null = null;
@@ -299,6 +387,7 @@ export class CallConnection {
   }
 
   leave(): void {
+    this.leaving = true;
     if (this.healthTimer) clearInterval(this.healthTimer);
     if (this.levelTimer) clearInterval(this.levelTimer);
     this.meter?.track.stop();

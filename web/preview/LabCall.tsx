@@ -6,7 +6,12 @@ import { CallView } from "../src/media/CallView";
 
 export function LabCall() {
   const query = new URLSearchParams(window.location.search);
-  const [connection] = useState(() => new CallConnection(query.get("participant") ?? "", VIDEO_TILES, true));
+  // Reconnecting asks CallLab for a new ticket for the same person (?user=).
+  const [connection] = useState(() => new CallConnection(query.get("participant") ?? "", VIDEO_TILES, true, async () => {
+    const lab = query.get("lab-url") ?? "http://127.0.0.1:5298/";
+    const fresh = await (await fetch(`${lab}ticket?call=${query.get("call")}&name=${query.get("name")}&user=${query.get("participant")}&perm=${query.get("perm") ?? ""}`)).json() as { ticket: string };
+    return { signalUrl: query.get("signal") ?? "", ticket: fresh.ticket };
+  }));
   const [snapshot, setSnapshot] = useState<CallSnapshot | null>(null);
   useEffect(() => {
     (window as unknown as { labConnection: CallConnection }).labConnection = connection; // for tests/phase0/web-meeting-lab.mjs

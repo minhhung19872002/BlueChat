@@ -298,7 +298,7 @@ Cột "Hành vi" và "Nguồn" điền khi làm chức năng đó (không ghi th
 | T-176 | Báo cáo điểm danh, tải CSV | 9.3 | Spec 9.3 | | Đang làm — nút media báo ai đang trong từng cuộc gọi (cùng nhịp 5 giây với bản đăng ký), vòng quét của Api ghi từng khoảng vào/rời (`chat.call_attendance`), cuộc gọi kết thúc thì đóng hết; người tổ chức xem theo từng lần họp: tên, vai trò, vào lúc, rời lúc, tổng thời gian; tải CSV (RFC 4180, UTF-8 có BOM, chặn công thức kiểu `=…`) | Độ phân giải 5 giây; chưa có khách ngoài tổ chức; chưa đối chiếu Teams | `MeetingRoomTests.Attendance_follows…`, `AttendanceDialog.test.tsx` |
 | T-177 | Tổng kết sau họp (bản ghi, chat, ghi chú, điểm danh) | 9.3 | | | Chưa làm | | |
 | T-178 | Khách không tài khoản vào bằng tên, qua phòng chờ | 9.3 | | | Chưa làm | | |
-| T-179 | Kết nối lại trong 2 phút giữ danh tính | 9.3 | | | Chưa làm | | |
+| T-179 | Kết nối lại trong 2 phút giữ danh tính | 9.3 | Spec 9.3 | | Đang làm — mất media mà tín hiệu còn: khởi động lại ICE trên cùng phiên (RFC 8445 §9); mất WebSocket tín hiệu: xin vé mới cho cùng cuộc gọi, dựng peer connection mới với chính micro/camera, nút media cho kết nối mới thay kết nối cũ (cùng người nên vẫn là một người trong phòng), thử lại sau 1, 2, 4, 8, 15, 30… giây trong khoảng 2 phút; tay đang giơ được giơ lại; bị đưa ra / cuộc gọi kết thúc thì không thử | Chưa thử khi đổi mạng thật (Wi-Fi ↔ di động), chưa đối chiếu Teams | `tests/phase0/web-meeting-lab.mjs` |
 
 ### 9.4 Webinar và town hall
 
