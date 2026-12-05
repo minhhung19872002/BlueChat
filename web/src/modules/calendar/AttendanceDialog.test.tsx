@@ -1,0 +1,60 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import "../../i18n";
+import type { Meeting } from "../../api/meetings";
+
+const rooms = vi.fn();
+const attendance = vi.fn();
+const attendanceCsv = vi.fn();
+vi.mock("../../api/meetings", async (original) => ({
+  ...(await original<typeof import("../../api/meetings")>()),
+  meetingsApi: { rooms: (id: string) => rooms(id), attendance: (id: string) => attendance(id), attendanceCsv: (id: string) => attendanceCsv(id) },
+}));
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
+
+const { AttendanceDialog } = await import("./AttendanceDialog");
+
+const meeting = { id: "m1", title: "Weekly", organizerId: "me" } as Meeting;
+
+function show() {
+  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <AttendanceDialog meeting={meeting} onClose={() => undefined} />
+  </QueryClientProvider>);
+}
+
+describe("attendance report", () => {
+  it("shows who came to the chosen time the meeting met and downloads the CSV", async () => {
+    rooms.mockResolvedValue([
+      { callId: "c2", startedAt: "2026-12-08T02:00:00Z", endedAt: "2026-12-08T03:00:00Z", people: 2 },
+      { callId: "c1", startedAt: "2026-12-01T02:00:00Z", endedAt: "2026-12-01T03:00:00Z", people: 1 },
+    ]);
+    attendance.mockImplementation((id: string) => Promise.resolve({
+      callId: id, meetingId: "m1", title: "Weekly", startedAt: "", endedAt: null,
+      people: id === "c2"
+        ? [{ userId: "u1", displayName: "Lan", email: null, role: 0, firstJoin: "2026-12-08T02:00:00Z", lastLeave: "2026-12-08T02:45:00Z", seconds: 2700, stretches: [] },
+          { userId: "u2", displayName: "Minh", email: null, role: 2, firstJoin: "2026-12-08T02:05:00Z", lastLeave: null, seconds: 65, stretches: [] }]
+        : [{ userId: "u3", displayName: "Thu", email: null, role: 2, firstJoin: "2026-12-01T02:00:00Z", lastLeave: "2026-12-01T02:10:00Z", seconds: 600, stretches: [] }],
+    }));
+    const createObjectURL = vi.fn(() => "blob:x");
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }));
+    attendanceCsv.mockResolvedValue({ blob: new Blob(["x"]), name: "attendance-2026-12-08-0200.csv" });
+    show();
+
+    expect(await screen.findByRole("rowheader", { name: "Lan" })).toBeTruthy();
+    expect(screen.getByRole("row", { name: /Minh/ }).textContent).toContain("still in");
+    expect(screen.getByRole("row", { name: /Lan/ }).textContent).toContain("45:00");
+    fireEvent.change(screen.getByLabelText("When"), { target: { value: "c1" } });
+    expect(await screen.findByRole("rowheader", { name: "Thu" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Download CSV" }));
+    await waitFor(() => expect(attendanceCsv).toHaveBeenCalledWith("c1"));
+    await waitFor(() => expect(createObjectURL).toHaveBeenCalled());
+  });
+
+  it("says so when nobody has joined yet", async () => {
+    rooms.mockResolvedValue([]);
+    show();
+    expect(await screen.findByText("Nobody has joined this meeting yet.")).toBeTruthy();
+  });
+});

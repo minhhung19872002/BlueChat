@@ -1033,5 +1033,20 @@
     "locked": "Khoá cuộc họp (không ai vào thêm)",
     "hideAttendeeNames": "Ẩn tên người dự",
     "allowForwarding": "Cho phép chuyển tiếp lời mời"
+  },
+  "attendance": {
+    "open": "Điểm danh",
+    "title": "Điểm danh · {title}",
+    "none": "Chưa ai vào cuộc họp này.",
+    "when": "Lần họp",
+    "people": "{count} người",
+    "name": "Tên",
+    "role": "Vai trò",
+    "joined": "Vào lúc",
+    "left": "Rời lúc",
+    "duration": "Thời gian họp",
+    "stillIn": "đang trong họp",
+    "download": "Tải CSV",
+    "downloadFailed": "Không tải được báo cáo."
   }
 }

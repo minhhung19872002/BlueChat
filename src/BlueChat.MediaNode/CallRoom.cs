@@ -48,6 +48,9 @@ public sealed class CallRoom : IDisposable
 
     public IEnumerable<CallSession> Sessions => _members.Values.Select(m => m.Session);
 
+    /// <summary>Who is connected now (their user ids, N format).</summary>
+    public IReadOnlyList<string> ParticipantIds => [.. _members.Keys];
+
     internal void Add(CallSession session, ISignalChannel channel)
     {
         if (_members.TryRemove(session.Participant.Id, out var previous))

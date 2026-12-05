@@ -99,6 +99,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<CallParticipant> CallParticipants => Set<CallParticipant>();
 
+    public DbSet<CallAttendance> CallAttendance => Set<CallAttendance>();
+
     public DbSet<Meeting> Meetings => Set<Meeting>();
 
     public DbSet<MeetingInvitee> MeetingInvitees => Set<MeetingInvitee>();
@@ -308,6 +310,15 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Role).HasConversion<string>().HasMaxLength(20);
             e.HasIndex(x => new { x.TenantId, x.CallId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.UserId, x.CreatedAt });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<CallAttendance>(e =>
+        {
+            e.ToTable("call_attendance", "chat");
+            e.HasIndex(x => new { x.TenantId, x.CallId, x.UserId });
+            // The sweep looks for stretches still open, across tenants.
+            e.HasIndex(x => x.CallId).HasFilter("left_at IS NULL AND deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

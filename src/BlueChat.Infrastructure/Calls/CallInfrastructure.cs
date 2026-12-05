@@ -101,6 +101,7 @@ public sealed class MediaNodes(IConnectionMultiplexer valkey)
 {
     public const string NodePrefix = "bc:media:node:";
     public const string CallPrefix = "bc:media:call:";
+    public const string PeoplePrefix = "bc:media:people:";
     public static readonly TimeSpan Expiry = TimeSpan.FromSeconds(15);
 
     public async Task<IReadOnlyList<MediaNodeInfo>> LiveAsync()
@@ -146,6 +147,15 @@ public sealed class MediaNodes(IConnectionMultiplexer valkey)
         return value.IsNullOrEmpty ? 0 : int.Parse(value.ToString(), CultureInfo.InvariantCulture);
     }
 
+    /// <summary>Who the node reports in a call right now (none when it reports nothing).</summary>
+    public async Task<IReadOnlySet<Guid>> PeopleAsync(Guid callId)
+    {
+        var value = await valkey.GetDatabase().StringGetAsync(PeoplePrefix + callId.ToString("N"));
+        return value.IsNullOrEmpty
+            ? new HashSet<Guid>()
+            : value.ToString().Split(',').Select(id => Guid.TryParseExact(id, "N", out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).ToHashSet();
+    }
+
     /// <summary>Tells the node hosting a call what to do (docs/00 D38); a node that is down has nobody left to act on.</summary>
     public Task SendAsync(string nodeId, NodeCommand command) =>
         valkey.GetSubscriber().PublishAsync(RedisChannel.Literal(NodeCommand.ChannelFor(nodeId)), command.Write());
@@ -159,5 +169,13 @@ public sealed class MediaNodes(IConnectionMultiplexer valkey)
         {
             await db.StringSetAsync(CallPrefix + call.ToString("N"), count.ToString(CultureInfo.InvariantCulture), Expiry);
         }
+    }
+
+    /// <summary>Who a node reports in a call (here so the API's tests write what the node writes).</summary>
+    public static async Task ReportPeopleAsync(IDatabase db, Guid call, IEnumerable<Guid> people)
+    {
+        var ids = people.Select(p => p.ToString("N")).ToList();
+        await db.StringSetAsync(CallPrefix + call.ToString("N"), ids.Count.ToString(CultureInfo.InvariantCulture), Expiry);
+        await db.StringSetAsync(PeoplePrefix + call.ToString("N"), string.Join(',', ids), Expiry);
     }
 }

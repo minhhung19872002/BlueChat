@@ -1,4 +1,7 @@
+import { sessionHeaders } from "../auth/auth";
+import { config } from "../config";
 import { request } from "./client";
+import { ApiError } from "./errors";
 
 /** Meeting answers as numbered by the server (spec §5 meeting.invitees). */
 export const MeetingResponse = { None: 0, Accepted: 1, Tentative: 2, Declined: 3 } as const;
@@ -67,7 +70,33 @@ export interface MeetingLobby {
   conversationId: string | null;
 }
 
+/** Each time a meeting met (one call of its chat), for picking an attendance report (T-176). */
+export interface MeetingRoom { callId: string; startedAt: string; endedAt: string | null; people: number }
+
+export interface Attendee {
+  userId: string;
+  displayName: string;
+  email: string | null;
+  role: number | null;
+  firstJoin: string;
+  lastLeave: string | null;
+  seconds: number;
+  stretches: { joinedAt: string; leftAt: string | null }[];
+}
+
+export interface AttendanceReport { callId: string; meetingId: string; title: string; startedAt: string; endedAt: string | null; people: Attendee[] }
+
 export const meetingsApi = {
+  /** The organiser's: each time the meeting met. */
+  rooms: (id: string) => request<MeetingRoom[]>("GET", `/api/v1/meetings/${id}/rooms`),
+  attendance: (callId: string) => request<AttendanceReport>("GET", `/api/v1/calls/${callId}/attendance`),
+  /** The report as a CSV file (the server names it). */
+  attendanceCsv: async (callId: string): Promise<{ blob: Blob; name: string }> => {
+    const response = await fetch(`${config().apiUrl}/api/v1/calls/${callId}/attendance.csv`, { headers: { Accept: "text/csv", ...sessionHeaders() } });
+    if (!response.ok) throw new ApiError(response.status, `http_${response.status}`, response.statusText);
+    const name = /filename="?([^";]+)"?/.exec(response.headers.get("Content-Disposition") ?? "")?.[1] ?? "attendance.csv";
+    return { blob: await response.blob(), name };
+  },
   byCode: (code: string) => request<MeetingLobby>("GET", `/api/v1/meetings/by-code/${encodeURIComponent(code)}`),
   /** Joins by code; the passcode only when not invited. Returns the meeting, whose chat holds its call. */
   join: (code: string, passcode: string | null) => request<Meeting>("POST", `/api/v1/meetings/by-code/${encodeURIComponent(code)}/join`, { passcode }),

@@ -928,3 +928,16 @@ public sealed class CallParticipant : Entity
     /// <summary>In a meeting's room: the role the last ticket was issued for.</summary>
     public CallRole? Role { get; set; }
 }
+
+/// <summary>chat.call_attendance: one stretch of someone in a call's room, as its media node saw it (T-176).</summary>
+public sealed class CallAttendance : Entity
+{
+    public Guid CallId { get; set; }
+
+    public Guid UserId { get; set; }
+
+    public DateTimeOffset JoinedAt { get; set; }
+
+    /// <summary>Null while they are still in.</summary>
+    public DateTimeOffset? LeftAt { get; set; }
+}

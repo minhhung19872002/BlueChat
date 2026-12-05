@@ -5,6 +5,7 @@ using BlueChat.Domain;
 using BlueChat.Infrastructure.Calls;
 using BlueChat.Media;
 using BlueChat.TestSupport;
+using Microsoft.Extensions.DependencyInjection;
 using StackExchange.Redis;
 using static BlueChat.IntegrationTests.StackFixture;
 
@@ -238,6 +239,66 @@ public sealed class MeetingRoomTests(StackFixture stack)
         await SetChatAsync("Off");
         await RefusedAsync(await SayAsync(org), HttpStatusCode.Forbidden, "meeting_chat_off");
         (await an.Client.GetAsync($"/api/v1/chats/{chat}/messages?limit=10")).StatusCode.Should().Be(HttpStatusCode.OK, "the history stays readable");
+    }
+
+    [Fact]
+    public async Task Attendance_follows_who_the_node_reports_in_the_room_and_only_the_organiser_reads_it()
+    {
+        var tenant = "room-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An, \"the\" =lead");
+        await NodeUpAsync("node-attend");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Weekly", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true } },
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+
+        // The node reports who is in; the sweep (every 5 s in production) turns changes into stretches.
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        var t0 = DateTimeOffset.UtcNow;
+        async Task InRoomAsync(DateTimeOffset at, params Person[] people)
+        {
+            await MediaNodes.ReportPeopleAsync(valkey.GetDatabase(), callId, people.Select(p => p.Id));
+            await using var scope = stack.Api.Services.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<CallSweep>().RunAsync(at, CancellationToken.None);
+        }
+
+        await InRoomAsync(t0, org, an);
+        await InRoomAsync(t0.AddSeconds(5), org, an); // nothing changed: nothing written
+        await InRoomAsync(t0.AddSeconds(60), org);
+        await InRoomAsync(t0.AddSeconds(120), org, an);
+        await InRoomAsync(t0.AddSeconds(180));
+
+        var report = await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}/attendance"));
+        var people = report.GetProperty("people").EnumerateArray().ToList();
+        people.Should().HaveCount(2);
+        var forOrg = people.Single(p => p.GetProperty("userId").GetGuid() == org.Id);
+        forOrg.GetProperty("seconds").GetInt32().Should().Be(180);
+        forOrg.GetProperty("role").GetInt32().Should().Be((int)CallRole.Organizer);
+        var forAn = people.Single(p => p.GetProperty("userId").GetGuid() == an.Id);
+        forAn.GetProperty("stretches").GetArrayLength().Should().Be(2, "An left and came back");
+        forAn.GetProperty("seconds").GetInt32().Should().Be(120);
+        forAn.GetProperty("lastLeave").GetDateTimeOffset().Should().BeCloseTo(t0.AddSeconds(180), TimeSpan.FromMilliseconds(1));
+
+        var csv = await org.Client.GetAsync($"/api/v1/calls/{callId}/attendance.csv");
+        csv.Content.Headers.ContentType!.MediaType.Should().Be("text/csv");
+        var text = await csv.Content.ReadAsStringAsync();
+        var lines = text.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        lines[0].Should().Be("Name,Email,Role,First join,Last leave,Duration (s)");
+        lines.Should().HaveCount(3);
+        lines.Should().Contain(l => l.StartsWith("\"An, \"\"the\"\" =lead\",", StringComparison.Ordinal) && l.EndsWith(",120", StringComparison.Ordinal),
+            "quotes and commas are escaped (RFC 4180)");
+
+        var rooms = await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/rooms"));
+        rooms.EnumerateArray().Single().GetProperty("people").GetInt32().Should().Be(2);
+        await RefusedAsync(await an.Client.GetAsync($"/api/v1/calls/{callId}/attendance"), HttpStatusCode.Forbidden, "meeting_organizer_only");
+        await RefusedAsync(await an.Client.GetAsync($"/api/v1/meetings/{id}/rooms"), HttpStatusCode.Forbidden, "meeting_organizer_only");
     }
 
     [Fact]

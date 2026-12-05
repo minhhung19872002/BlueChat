@@ -46,3 +46,11 @@
 .bc-meeting-options { border: 0; padding: 0; margin: 0; display: grid; gap: 0.6rem; }
 .bc-meeting-options ul { list-style: none; margin: 0; padding: 0 0 0 0.5rem; display: grid; gap: 0.25rem; }
 .bc-meeting-switch { display: flex !important; align-items: center; gap: 0.5rem; }
+
+/* Attendance report (T-176). */
+.bc-attendance { inline-size: min(44rem, 95vw); }
+.bc-attendance table { inline-size: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.bc-attendance th, .bc-attendance td { padding: 0.35rem 0.5rem; text-align: start; border-block-end: 1px solid var(--bc-border, #d9dde3); }
+.bc-attendance thead th { font-weight: 600; }
+.bc-attendance tbody th { font-weight: 500; }
+.bc-attendance select { margin-inline-start: 0.5rem; }

@@ -93,6 +93,8 @@ public sealed partial class CodeScanTests
                 var name = reference.Groups[1].Value;
                 var found = name switch
                 {
+                    // "tests/phase0/web-meeting-lab.mjs": a browser script in the repository.
+                    _ when name.StartsWith("tests/", StringComparison.Ordinal) => File.Exists(Path.Combine(root, name)),
                     _ when name.EndsWith(".tsx", StringComparison.Ordinal) || name.EndsWith(".ts", StringComparison.Ordinal) => webTests.Contains(name),
                     // "…Two_workers…": a test name in the class named just before it in the same cell.
                     _ when name.StartsWith('…') => testCode.Contains(name.Trim('…'), StringComparison.Ordinal),

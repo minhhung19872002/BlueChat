@@ -58,6 +58,20 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<CallDto>> Role(Guid callId, Guid userId, RoleBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SetCallRole(callId, userId, body.Role), ct));
 
+    /// <summary>A meeting room's attendance (T-176), for its organiser.</summary>
+    [HttpGet("calls/{callId:guid}/attendance")]
+    public async Task<ApiResponse<AttendanceReportDto>> Attendance(Guid callId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetAttendance(callId), ct));
+
+    /// <summary>The same as CSV to download (T-176).</summary>
+    [HttpGet("calls/{callId:guid}/attendance.csv")]
+    public async Task<IActionResult> AttendanceCsv(Guid callId, CancellationToken ct)
+    {
+        var report = await mediator.Send(new GetAttendance(callId), ct);
+        var name = $"attendance-{report.StartedAt.UtcDateTime:yyyy-MM-dd-HHmm}.csv";
+        return File(System.Text.Encoding.UTF8.GetBytes(GetAttendanceHandler.Csv(report)), "text/csv; charset=utf-8", name);
+    }
+
     /// <summary>End the meeting for everyone (T-165).</summary>
     [HttpPost("calls/{callId:guid}/end")]
     public async Task<ApiResponse<CallDto>> End(Guid callId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new EndCallForEveryone(callId), ct));

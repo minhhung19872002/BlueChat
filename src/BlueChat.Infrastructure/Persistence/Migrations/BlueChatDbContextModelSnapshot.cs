@@ -378,6 +378,68 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.ToTable("calls", "chat");
                 });
 
+            modelBuilder.Entity("BlueChat.Domain.CallAttendance", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CallId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("call_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<DateTimeOffset>("JoinedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("joined_at");
+
+                    b.Property<DateTimeOffset?>("LeftAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("left_at");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_call_attendance");
+
+                    b.HasIndex("CallId")
+                        .HasDatabaseName("ix_call_attendance_call_id")
+                        .HasFilter("left_at IS NULL AND deleted_at IS NULL");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_call_attendance_tenant_id");
+
+                    b.HasIndex("TenantId", "CallId", "UserId")
+                        .HasDatabaseName("ix_call_attendance_tenant_id_call_id_user_id");
+
+                    b.ToTable("call_attendance", "chat");
+                });
+
             modelBuilder.Entity("BlueChat.Domain.CallParticipant", b =>
                 {
                     b.Property<Guid>("Id")

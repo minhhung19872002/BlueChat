@@ -1033,5 +1033,20 @@
     "locked": "Lock the meeting (no one else can join)",
     "hideAttendeeNames": "Hide attendee names",
     "allowForwarding": "Allow forwarding the invitation"
+  },
+  "attendance": {
+    "open": "Attendance",
+    "title": "Attendance · {title}",
+    "none": "Nobody has joined this meeting yet.",
+    "when": "When",
+    "people": "{count} people",
+    "name": "Name",
+    "role": "Role",
+    "joined": "Joined",
+    "left": "Left",
+    "duration": "Time in meeting",
+    "stillIn": "still in",
+    "download": "Download CSV",
+    "downloadFailed": "The report could not be downloaded."
   }
 }

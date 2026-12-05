@@ -47,6 +47,11 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
         ApiResponse.Ok(await mediator.Send(new UpdateMeeting(meetingId, body.Title ?? "", body.DescriptionHtml, body.StartAt, body.EndAt,
             body.TimeZone ?? "", body.Recurrence, body.Invitees ?? []), ct));
 
+    /// <summary>The meeting's rooms (each time it met), to pick an attendance report (T-176): the organiser's.</summary>
+    [HttpGet("{meetingId:guid}/rooms")]
+    public async Task<ApiResponse<IReadOnlyList<BlueChat.Application.Features.Calls.MeetingRoomDto>>> Rooms(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Calls.GetMeetingRooms(meetingId), ct));
+
     /// <summary>Meeting options (T-148): anyone who sees the meeting reads them; the organiser changes them.</summary>
     [HttpGet("{meetingId:guid}/options")]
     public async Task<ApiResponse<MeetingOptionsDto>> Options(Guid meetingId, CancellationToken ct) =>

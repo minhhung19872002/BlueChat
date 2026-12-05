@@ -64,6 +64,8 @@ public sealed class CallEndings(BlueChatDbContext db, IMessageStore store, Activ
         }
 
         await activity.PublishAsync(ct);
+        // Whoever the node still had in the room left when the call ended (attendance, T-176).
+        await db.CallAttendance.Where(a => a.CallId == call.Id && a.LeftAt == null).ExecuteUpdateAsync(a => a.SetProperty(x => x.LeftAt, endedAt), ct);
         var members = await db.ConversationMembers.AsNoTracking().Where(m => m.ConversationId == call.ConversationId && m.LeftAt == null)
             .Select(m => m.UserId).ToListAsync(ct);
         var payload = JsonSerializer.SerializeToElement(new { callId = call.Id, conversationId = call.ConversationId, how, missed }, ValkeyUserEventPublisher.Json);
@@ -81,6 +83,23 @@ public sealed class CallSweep(BlueChatDbContext db, MediaNodes nodes, IServiceSc
 {
     public static readonly TimeSpan RingFor = TimeSpan.FromSeconds(30);
     public static readonly TimeSpan EmptyFor = TimeSpan.FromSeconds(30);
+
+    private async Task RecordAttendanceAsync(Call call, DateTimeOffset now, CancellationToken ct)
+    {
+        var present = await nodes.PeopleAsync(call.Id);
+        var open = await db.CallAttendance.IgnoreQueryFilters().Where(a => a.CallId == call.Id && a.LeftAt == null && a.DeletedAt == null)
+            .Select(a => a.UserId).ToListAsync(ct);
+        if (present.SetEquals(open))
+        {
+            return; // nothing changed: no scope, no write
+        }
+
+        await using var scope = scopes.CreateAsyncScope();
+        if (await scope.ServiceProvider.GetRequiredService<JobIdentity>().ActAsAsync(call.TenantId, call.StartedBy, ct) == ResolveFailure.None)
+        {
+            await CallAttendanceLog.RecordAsync(scope.ServiceProvider.GetRequiredService<BlueChatDbContext>(), call.Id, present, now, ct);
+        }
+    }
 
     public async Task<int> RunAsync(DateTimeOffset now, CancellationToken ct)
     {
@@ -100,6 +119,7 @@ public sealed class CallSweep(BlueChatDbContext db, MediaNodes nodes, IServiceSc
             }
             else if (call.State == CallState.Active)
             {
+                await RecordAttendanceAsync(call, now, ct);
                 if (await nodes.OccupancyAsync(call.Id) > 0)
                 {
                     await db.Calls.IgnoreQueryFilters().Where(c => c.Id == call.Id).ExecuteUpdateAsync(c => c.SetProperty(x => x.LastOccupiedAt, now), ct);
@@ -131,6 +151,32 @@ public sealed class CallSweep(BlueChatDbContext db, MediaNodes nodes, IServiceSc
         }
 
         return ended;
+    }
+}
+
+/// <summary>
+/// Attendance (T-176): who the media node reports in a call, compared with the stretches still open — someone new opens one,
+/// someone gone closes theirs. Measured at the sweep's pace (5 s), as the call's caller in its tenant.
+/// </summary>
+public static class CallAttendanceLog
+{
+    public static async Task RecordAsync(BlueChatDbContext db, Guid callId, IReadOnlySet<Guid> present, DateTimeOffset now, CancellationToken ct)
+    {
+        var open = await db.CallAttendance.Where(a => a.CallId == callId && a.LeftAt == null).ToListAsync(ct);
+        foreach (var gone in open.Where(a => !present.Contains(a.UserId)))
+        {
+            gone.LeftAt = now;
+        }
+
+        // Only people of the call's own organisation: the node reports ticket subjects, which the API issued in this tenant.
+        var arrived = present.Where(id => open.All(a => a.UserId != id)).ToList();
+        var known = await db.Users.Where(u => arrived.Contains(u.Id)).Select(u => u.Id).ToListAsync(ct);
+        foreach (var userId in known)
+        {
+            db.CallAttendance.Add(new CallAttendance { CallId = callId, UserId = userId, JoinedAt = now });
+        }
+
+        await db.SaveChangesAsync(ct);
     }
 }
 
