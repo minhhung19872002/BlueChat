@@ -148,4 +148,28 @@ describe("calls on the web", () => {
     emit("call.ended", { callId: "c1", how: "call.missed" });
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
+
+  it("waits in a meeting's lobby, asks again once let in, and says when turned away", async () => {
+    const { ApiError } = await import("../api/errors");
+    ticket.mockImplementation(() => Promise.reject(new ApiError(409, "call_in_lobby", "lobby")));
+    render(<CallProvider me="me"><p>app</p></CallProvider>);
+    emit("call.ringing", { call: call(), callerName: "Alice" });
+    fireEvent.click(screen.getByRole("button", { name: "Answer" }));
+    expect(await screen.findByRole("region", { name: "You're waiting to be let in" })).toBeTruthy();
+    expect(ticket).toHaveBeenCalledTimes(1);
+
+    emit("call.changed", { call: call(1, 5) });
+    await waitFor(() => expect(ticket).toHaveBeenCalledTimes(2));
+    emit("call.changed", { call: call(1, 6) });
+    expect(await screen.findByText("You weren't let into the meeting.")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "You're waiting to be let in" })).toBeNull();
+
+    // Leaving the lobby tells the server (off the organiser's list).
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    emit("call.ringing", { call: call(), callerName: "Alice" });
+    fireEvent.click(screen.getByRole("button", { name: "Answer" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Leave" }));
+    expect(decline).toHaveBeenCalledWith("c1");
+    ticket.mockImplementation(() => Promise.reject(new Error("no node in this test")));
+  });
 });

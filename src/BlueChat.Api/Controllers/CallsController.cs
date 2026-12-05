@@ -37,6 +37,13 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<CallDto>> Invite(Guid callId, InviteBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new InviteToCall(callId, body.UserId), ct));
 
+    public sealed record LobbyBody(IReadOnlyList<Guid>? UserIds, bool Admit);
+
+    /// <summary>A meeting's lobby (T-151): let people in (no ids: everyone waiting) or turn them away.</summary>
+    [HttpPost("calls/{callId:guid}/lobby")]
+    public async Task<ApiResponse<CallDto>> Lobby(Guid callId, LobbyBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new AnswerLobby(callId, body.UserIds ?? [], body.Admit), ct));
+
     [HttpPost("calls/{callId:guid}/decline")]
     public async Task<ApiResponse<CallDto>> Decline(Guid callId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new DeclineCall(callId), ct));
 

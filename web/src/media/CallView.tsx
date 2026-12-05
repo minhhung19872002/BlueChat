@@ -2,7 +2,7 @@ import { AudioMutedOutlined, AudioOutlined, DesktopOutlined, MessageOutlined, Pa
 import { CallChat } from "./CallChat";
 import { startHoldTone } from "./ringtone";
 import { useEffect, useRef, useState } from "react";
-import { callsApi } from "../api/calls";
+import { CallPermission, CallResponse, CallRole, callsApi, type CallInfo } from "../api/calls";
 import { useTranslation } from "react-i18next";
 import type { CallConnection, CallSnapshot } from "./callConnection";
 
@@ -58,11 +58,40 @@ function AddPeople({ callId, inCall, onClose }: { callId: string; inCall: string
   );
 }
 
+/** People waiting in a meeting's lobby (T-151), for the organiser and presenters: let each in, turn them away, or let everyone in. */
+function Lobby({ call }: { call: CallInfo }) {
+  const { t } = useTranslation();
+  const waiting = call.participants.filter((p) => p.response === CallResponse.Lobby);
+  if (waiting.length === 0) return null;
+  const answer = (userIds: string[], admit: boolean) => void callsApi.lobby(call.id, userIds, admit).catch(() => undefined);
+  return (
+    <aside className="bc-call-lobby-list" aria-label={t("call.lobbyList", { count: waiting.length })}>
+      <h2>{t("call.lobbyList", { count: waiting.length })}</h2>
+      <ul>
+        {waiting.map((p) => (
+          <li key={p.userId}>
+            <span>{p.displayName ?? ""}</span>
+            <button type="button" onClick={() => answer([p.userId], true)} aria-label={t("call.letIn", { name: p.displayName ?? "" })}>{t("call.letInShort")}</button>
+            <button type="button" onClick={() => answer([p.userId], false)} aria-label={t("call.turnAway", { name: p.displayName ?? "" })}>{t("call.turnAwayShort")}</button>
+          </li>
+        ))}
+      </ul>
+      {waiting.length > 1 && <button type="button" onClick={() => answer([], true)}>{t("call.letEveryoneIn")}</button>}
+    </aside>
+  );
+}
+
 /** The call over the app (T-130, T-131): one tile per other participant, my own picture small, controls at the bottom. */
-export function CallView({ snapshot, connection, callId, conversationId, onHangUp }: {
-  snapshot: CallSnapshot; connection: CallConnection; callId: string; conversationId?: string; onHangUp: () => void;
+export function CallView({ snapshot, connection, callId, conversationId, call, role = null, permissions = 7, onHangUp }: {
+  snapshot: CallSnapshot; connection: CallConnection; callId: string; conversationId?: string; call?: CallInfo; role?: number | null;
+  permissions?: number; onHangUp: () => void;
 }) {
   const { t } = useTranslation();
+  const canMic = (permissions & CallPermission.Microphone) !== 0;
+  const canCamera = (permissions & CallPermission.Camera) !== 0;
+  const canShare = (permissions & CallPermission.ScreenShare) !== 0;
+  // Organisers and presenters let people in (Teams' default); a presenter must be in the room, which they are here.
+  const admits = role === CallRole.Organizer || role === CallRole.Presenter;
   const [adding, setAdding] = useState(false);
   const [chatting, setChatting] = useState(false);
   const local = connection.localStream;
@@ -96,14 +125,16 @@ export function CallView({ snapshot, connection, callId, conversationId, onHangU
       {!snapshot.onHold && snapshot.audio.map((track) => <TrackAudio key={track.id} track={track} />)}
       {!snapshot.onHold && snapshot.participants.length > 0 && snapshot.participants.every((p) => snapshot.held.includes(p.id)) && <HoldTone />}
       <div className="bc-call-controls">
-        <button type="button" aria-pressed={!snapshot.micOn} aria-label={snapshot.micOn ? t("call.mute") : t("call.unmute")} onClick={() => connection.setMic(!snapshot.micOn)}>
+        <button type="button" aria-pressed={!snapshot.micOn} disabled={!canMic} title={canMic ? undefined : t("call.micLocked")}
+          aria-label={!canMic ? t("call.micLocked") : snapshot.micOn ? t("call.mute") : t("call.unmute")} onClick={() => connection.setMic(!snapshot.micOn)}>
           {snapshot.micOn ? <AudioOutlined aria-hidden="true" /> : <AudioMutedOutlined aria-hidden="true" />}
         </button>
-        <button type="button" aria-pressed={!snapshot.cameraOn} aria-label={snapshot.cameraOn ? t("call.cameraOff") : t("call.cameraOn")}
+        <button type="button" aria-pressed={!snapshot.cameraOn} disabled={!canCamera} title={canCamera ? undefined : t("call.cameraLocked")}
+          aria-label={!canCamera ? t("call.cameraLocked") : snapshot.cameraOn ? t("call.cameraOff") : t("call.cameraOn")}
           onClick={() => void connection.setCamera(!snapshot.cameraOn).catch(() => undefined)}>
           <VideoCameraOutlined aria-hidden="true" />
         </button>
-        {"getDisplayMedia" in (navigator.mediaDevices ?? {}) && <button type="button" aria-pressed={snapshot.sharingScreen}
+        {canShare && "getDisplayMedia" in (navigator.mediaDevices ?? {}) && <button type="button" aria-pressed={snapshot.sharingScreen}
           aria-label={snapshot.sharingScreen ? t("call.stopSharing") : t("call.shareScreen")}
           onClick={() => void (snapshot.sharingScreen ? connection.stopSharing() : connection.shareScreen()).catch(() => undefined)}>
           <DesktopOutlined aria-hidden="true" />
@@ -116,6 +147,9 @@ export function CallView({ snapshot, connection, callId, conversationId, onHangU
         <button type="button" aria-pressed={adding} aria-label={t("call.addPeople")} onClick={() => setAdding((open) => !open)}><UserAddOutlined aria-hidden="true" /></button>
         <button type="button" className="bc-call-hangup" aria-label={t("call.hangUp")} onClick={onHangUp}><PhoneOutlined aria-hidden="true" /></button>
       </div>
+      {role !== null && <p className="bc-call-role">{t(role === CallRole.Organizer ? "call.roleOrganizer"
+        : role === CallRole.Presenter ? "call.rolePresenter" : "call.roleAttendee")}</p>}
+      {admits && call && <Lobby call={call} />}
       {chatting && conversationId && <CallChat conversationId={conversationId} onClose={() => setChatting(false)} />}
       {adding && <AddPeople callId={callId} inCall={snapshot.participants.map((p) => p.id)} onClose={() => setAdding(false)} />}
       {snapshot.error && <p className="bc-call-error-inline" role="alert">{snapshot.error}</p>}

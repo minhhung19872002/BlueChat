@@ -1147,3 +1147,18 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
 - Lời mời: iCalendar REQUEST/CANCEL (RFC 5545, iTIP 5546) trong thư iMIP (RFC 6047, phần `text/calendar; method=…` của
   multipart/alternative), SEQUENCE tăng mỗi lần sửa/huỷ; ai bị bỏ khỏi danh sách nhận CANCEL. Hàng đợi gửi lại 1, 2, 4… phút,
   tối đa 8 lần; không có SMTP thì không gửi. VTIMEZONE dựng từ quy tắc của .NET (DTSTART 1970 khớp quy tắc) cho Outlook.
+
+## D37. Phòng họp áp dụng tuỳ chọn cuộc họp: phòng chờ, vai trò, khoá (Phase 7, 2026-12-05)
+
+- Phòng họp là cuộc gọi trong chat của cuộc họp (D34). Mở phòng không đổ chuông ai: cuộc gọi `Active` ngay, không có
+  người `Pending`, nên không có "cuộc gọi nhỡ"; phòng trống 30 giây thì kết thúc như mọi cuộc gọi. Cuộc họp đã huỷ không mở phòng.
+- Cửa phòng nằm ở chỗ cấp vé (`POST /calls/{id}/ticket`), vì nút media chỉ tin vé: người tổ chức luôn vào; người đã vào
+  (hoặc đã được cho vào) quay lại được; cuộc họp khoá thì không nhận ai mới (`403 meeting_locked`); ai không thuộc nhóm
+  "vào thẳng" thì thành `Lobby` và nhận `409 call_in_lobby`. Người tổ chức hoặc người trình bày đang trong phòng cho vào
+  (`Admitted`, vé lần sau đi qua) hoặc từ chối (`Denied`, `403 call_denied` cho cuộc gọi đó) bằng `POST /calls/{id}/lobby`;
+  người chờ biết qua `call.changed`. Người chờ bỏ đi (`decline`) thì ra khỏi danh sách, vào lại thì chờ lại.
+- Vai trò tính từ tuỳ chọn khi cấp vé và ghi vào `call_participants.role`: người tổ chức (thêm quyền `Moderate`), người
+  trình bày (mic, camera, chia sẻ), người dự (không chia sẻ như Teams; mic/camera theo tuỳ chọn). Nút media bỏ gói vé không
+  cho phép (D33), giao diện khoá nút tương ứng. "Trong tổ chức" và "mọi người" hiện trùng nhau vì chưa có khách (T-178).
+- Chưa làm (bước sau, cần kênh điều khiển Api → nút media): đổi tuỳ chọn/vai trò khi đang họp áp dụng cho người đã trong
+  phòng (vé mới chỉ có hiệu lực khi vào lại), đưa người ra, kết thúc cho mọi người (T-164, T-165).

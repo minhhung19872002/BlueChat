@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
-import { callsApi, CallResponse, CallState, type CallInfo } from "../api/calls";
+import { CallPermission, callsApi, CallResponse, CallState, type CallInfo } from "../api/calls";
+import { ApiError } from "../api/errors";
 import { onConnected, onEvent } from "../realtime/gateway";
 import { CallConnection, type CallSnapshot } from "./callConnection";
 import { CallView } from "./CallView";
@@ -32,7 +33,11 @@ const TILES = 4;
 export function CallProvider({ me, children }: { me: string | undefined; children: ReactNode }) {
   const { t } = useTranslation();
   const [ringing, setRinging] = useState<Ringing | null>(null);
-  const [active, setActive] = useState<{ call: CallInfo; connection: CallConnection } | null>(null);
+  const [active, setActive] = useState<{ call: CallInfo; connection: CallConnection; role: number | null; permissions: number } | null>(null);
+  /** Waiting in a meeting's lobby (T-151) until someone lets me in. */
+  const [lobby, setLobby] = useState<{ call: CallInfo; video: boolean } | null>(null);
+  const lobbyRef = useRef(lobby);
+  lobbyRef.current = lobby;
   const [snapshot, setSnapshot] = useState<CallSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const activeRef = useRef(active);
@@ -41,13 +46,27 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   const join = useCallback(async (call: CallInfo, video: boolean) => {
     if (!me || activeRef.current) return;
     setError(null);
-    const ticket = await callsApi.ticket(call.id);
-    const connection = new CallConnection(ticket.participant, TILES, video);
+    let ticket;
+    try {
+      ticket = await callsApi.ticket(call.id);
+    } catch (failure) {
+      setRinging(null);
+      const code = failure instanceof ApiError ? failure.code : "";
+      if (code === "call_in_lobby") setLobby({ call, video });
+      else setError(code === "call_denied" ? t("call.denied") : code === "meeting_locked" ? t("call.locked") : t("call.failed"));
+      return;
+    }
+    setLobby(null);
+    // A meeting's attendees may be without camera or microphone (meeting options, T-148): the node drops what the ticket
+    // does not allow, and the buttons say so.
+    const permissions = ticket.permissions ?? (CallPermission.Microphone | CallPermission.Camera | CallPermission.ScreenShare);
+    const connection = new CallConnection(ticket.participant, TILES, video && (permissions & CallPermission.Camera) !== 0);
     connection.subscribe(setSnapshot);
-    setActive({ call, connection });
+    setActive({ call, connection, role: ticket.role ?? null, permissions });
     setRinging(null);
     try {
       await connection.join(ticket.signalUrl, ticket.ticket);
+      if ((permissions & CallPermission.Microphone) === 0) connection.setMic(false);
     } catch (failure) {
       connection.leave();
       setActive(null);
@@ -59,6 +78,9 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   // is gone, so on every (re)connect the newest calls are asked for and one still ringing for me rings here.
   useEffect(() => onConnected(() => {
     if (!me) return;
+    // Let in while this tab was offline: asking again either joins or keeps waiting.
+    const waitingIn = lobbyRef.current;
+    if (waitingIn) void join(waitingIn.call, waitingIn.video);
     void callsApi.history(undefined, 5).then(async (entries) => {
       const waiting = entries.find((e) => e.state === CallState.Ringing && !e.outgoing && e.myResponse === CallResponse.Pending);
       if (!waiting || activeRef.current) return;
@@ -67,7 +89,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
         setRinging((current) => current ?? { call, callerName: waiting.others.map((o) => o.displayName).join(", ") });
       }
     }).catch(() => undefined);
-  }), [me]);
+  }), [me, join]);
 
   // Answered from a call notification (T-132): the app opens at /calls?answer=<call id> and joins it, by voice.
   const [answerFromLink] = useState(() => {
@@ -98,17 +120,32 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     if (event.type === "call.ringing" && payload.call && payload.call.startedBy !== me && !activeRef.current) {
       setRinging({ call: payload.call, callerName: payload.callerName ?? "" });
     } else if (event.type === "call.changed" && payload.call) {
+      const call = payload.call;
       // Answered (or declined) on another of my devices: this one stops ringing.
-      const mine = payload.call.participants.find((p) => p.userId === me);
-      if (mine && mine.response !== CallResponse.Pending) setRinging((current) => current?.call.id === payload.call!.id ? null : current);
+      const mine = call.participants.find((p) => p.userId === me);
+      if (mine && mine.response !== CallResponse.Pending) setRinging((current) => current?.call.id === call.id ? null : current);
+      // The room I am in: who is in and who waits in its lobby.
+      setActive((current) => current?.call.id === call.id ? { ...current, call } : current);
+      const waiting = lobbyRef.current;
+      if (waiting?.call.id === call.id && mine?.response === CallResponse.Admitted) void join(waiting.call, waiting.video);
+      else if (waiting?.call.id === call.id && mine?.response === CallResponse.Denied) {
+        setLobby(null);
+        setError(t("call.denied"));
+      }
     } else if (event.type === "call.ended" && payload.callId) {
       setRinging((current) => current?.call.id === payload.callId ? null : current);
+      setLobby((current) => current?.call.id === payload.callId ? null : current);
       if (activeRef.current?.call.id === payload.callId) {
         activeRef.current.connection.leave();
         setActive(null);
       }
     }
-  }), [me]);
+  }), [me, join, t]);
+
+  const leaveLobby = useCallback(() => {
+    if (lobby) void callsApi.decline(lobby.call.id).catch(() => undefined);
+    setLobby(null);
+  }, [lobby]);
 
   const hangUp = useCallback(() => {
     active?.connection.leave();
@@ -131,7 +168,15 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
             .then(() => api.sendMessage(conversationId, crypto.randomUUID(), text))
             .catch(() => setError(t("call.replyFailed")));
         }} />}
-      {active && snapshot && snapshot.state !== "closed" && <CallView snapshot={snapshot} connection={active.connection} callId={active.call.id} conversationId={active.call.conversationId} onHangUp={hangUp} />}
+      {lobby && !active && <section className="bc-call bc-call-lobby" aria-label={t("call.lobbyTitle")}>
+        <p className="bc-call-status" role="status">{t("call.lobbyTitle")}</p>
+        <p>{t("call.lobbyWaiting")}</p>
+        <div className="bc-call-controls">
+          <button type="button" className="bc-call-hangup" onClick={leaveLobby}>{t("call.lobbyLeave")}</button>
+        </div>
+      </section>}
+      {active && snapshot && snapshot.state !== "closed" && <CallView snapshot={snapshot} connection={active.connection} callId={active.call.id}
+        conversationId={active.call.conversationId} call={active.call} role={active.role} permissions={active.permissions} onHangUp={hangUp} />}
       {error && <div className="bc-call-error" role="alert">{error}<button type="button" onClick={() => setError(null)}>{t("call.dismiss")}</button></div>}
     </CallContext.Provider>
   );

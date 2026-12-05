@@ -793,6 +793,23 @@ public enum CallResponse
     Joined,
     Declined,
     Missed,
+
+    /// <summary>Waiting in a meeting's lobby (T-151) for an organiser or presenter to let them in.</summary>
+    Lobby,
+
+    /// <summary>Let in from the lobby; joins with the next ticket.</summary>
+    Admitted,
+
+    /// <summary>Turned away from the lobby; no ticket for this call.</summary>
+    Denied,
+}
+
+/// <summary>Someone's role in a meeting's room (T-152); plain calls have none.</summary>
+public enum CallRole
+{
+    Organizer,
+    Presenter,
+    Attendee,
 }
 
 public enum MeetingType
@@ -907,4 +924,7 @@ public sealed class CallParticipant : Entity
     public CallResponse Response { get; set; } = CallResponse.Pending;
 
     public DateTimeOffset? JoinedAt { get; set; }
+
+    /// <summary>In a meeting's room: the role the last ticket was issued for.</summary>
+    public CallRole? Role { get; set; }
 }

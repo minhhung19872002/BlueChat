@@ -4,7 +4,11 @@ import { ApiError } from "./errors";
 
 /** Call states and responses as numbered by the server (docs/00 D34). */
 export const CallState = { Ringing: 0, Active: 1, Ended: 2 } as const;
-export const CallResponse = { Pending: 0, Joined: 1, Declined: 2, Missed: 3 } as const;
+export const CallResponse = { Pending: 0, Joined: 1, Declined: 2, Missed: 3, Lobby: 4, Admitted: 5, Denied: 6 } as const;
+/** Roles in a meeting's room (T-152); plain calls have none. */
+export const CallRole = { Organizer: 0, Presenter: 1, Attendee: 2 } as const;
+/** What a ticket lets me send (the media node enforces it). */
+export const CallPermission = { Microphone: 1, Camera: 2, ScreenShare: 4, Moderate: 8 } as const;
 
 export interface CallInfo {
   id: string;
@@ -15,7 +19,7 @@ export interface CallInfo {
   startedAt: string;
   answeredAt: string | null;
   endedAt: string | null;
-  participants: { userId: string; response: number; joinedAt: string | null }[];
+  participants: { userId: string; response: number; joinedAt: string | null; role?: number | null; displayName?: string | null }[];
 }
 
 /** What joining needs: the ticket for the media node and the node's signalling address. */
@@ -25,6 +29,8 @@ export interface CallTicket {
   signalUrl: string;
   participant: string;
   expiresAt: string;
+  role?: number | null;
+  permissions?: number;
 }
 
 // Calls ring and run app-wide (outside the chat screen), so they call the API without the full client.
@@ -64,6 +70,8 @@ export const callsApi = {
   start: (conversationId: string, video: boolean) => request<CallInfo>("POST", `/api/v1/chats/${conversationId}/calls`, { video }),
   get: (callId: string) => request<CallInfo>("GET", `/api/v1/calls/${callId}`),
   ticket: (callId: string) => request<CallTicket>("POST", `/api/v1/calls/${callId}/ticket`),
+  /** A meeting's lobby (T-151): let people in (none named: everyone waiting) or turn them away. */
+  lobby: (callId: string, userIds: string[], admit: boolean) => request<CallInfo>("POST", `/api/v1/calls/${callId}/lobby`, { userIds, admit }),
   decline: (callId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/decline`),
   /** Adds someone to the call (T-134): they ring and may join. */
   invite: (callId: string, userId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/participants`, { userId }),
