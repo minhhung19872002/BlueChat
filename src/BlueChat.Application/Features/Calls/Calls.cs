@@ -117,6 +117,12 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
             return await StartMeetingAsync(meeting, request, ct);
         }
 
+        // A channel post's thread is never opened through chat routes (docs/00 D19): only a channel meeting's post has a room.
+        if (await db.Conversations.AnyAsync(c => c.Id == request.ConversationId && c.Type == ConversationType.ChannelThread, ct))
+        {
+            throw AppException.NotFound("conversation_not_found");
+        }
+
         var node = await nodes.PickAsync() ?? throw new AppException(503, "media_unavailable");
         var members = await db.ConversationMembers.AsNoTracking()
             .Where(m => m.ConversationId == request.ConversationId && m.LeftAt == null).Select(m => m.UserId).ToListAsync(ct);

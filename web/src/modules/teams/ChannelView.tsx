@@ -5,8 +5,10 @@ import "./ChannelPosts.css";
 /** A channel's tabs: its posts and the files sent in them (T-083). Arrow keys move between tabs. */
 type ChannelTab = "posts" | "files" | "notes";
 
-export function ChannelView({ posts, files, notes, onFilesShown, onNotesShown, websiteTabs = [], onAddTab, onRemoveTab }: {
+export function ChannelView({ posts, files, notes, onFilesShown, onNotesShown, websiteTabs = [], onAddTab, onRemoveTab, onMeetNow }: {
   posts: ReactNode; files: ReactNode; notes?: ReactNode; onFilesShown?: () => void; onNotesShown?: () => void;
+  /** Meet now in this channel (T-146). */
+  onMeetNow?: () => void;
   /** Website tabs (T-085): each opens its page in a new browser tab, never inside BlueChat. */
   websiteTabs?: { id: string; name: string; url: string }[];
   onAddTab?: (name: string, url: string) => Promise<void>;
@@ -35,6 +37,7 @@ export function ChannelView({ posts, files, notes, onFilesShown, onNotesShown, w
         <a href={site.url} target="_blank" rel="noopener noreferrer">{site.name}</a>
         {onRemoveTab && <button type="button" className="bc-chat-action" aria-label={t("posts.removeTab", { name: site.name })} onClick={() => void onRemoveTab(site.id)}>×</button>}
       </span>)}
+      {onMeetNow && <button type="button" className="bc-channel-meet" onClick={onMeetNow}>{t("posts.meetNow")}</button>}
       {onAddTab && <button type="button" className="bc-chat-action" aria-label={t("posts.addTab")} aria-expanded={adding} onClick={() => setAdding((open) => !open)}>+</button>}
     </div>
     {adding && onAddTab && <form className="bc-channel-addtab" onSubmit={(event) => {

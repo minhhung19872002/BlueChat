@@ -327,6 +327,18 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         ApiResponse.Ok(await mediator.Send(new CreateChannelPost(teamId, channelId, request.ClientMessageId, request.Subject, request.Text ?? "", request.Html,
             request.AnnouncementColor, request.AttachmentIds), ct));
 
+    public sealed record MeetNowBody(string? Title, bool Video);
+
+    /// <summary>Meet now in a channel (T-146): a post announces the meeting, its thread is the meeting's chat, the room opens.</summary>
+    [HttpPost("{teamId:guid}/channels/{channelId:guid}/meet-now")]
+    public async Task<ApiResponse<BlueChat.Application.Features.Meetings.ChannelMeetingDto>> MeetNow(Guid teamId, Guid channelId, MeetNowBody body,
+        CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Meetings.MeetInChannel(teamId, channelId, body.Title, body.Video), ct));
+
+    /// <summary>Join a channel meeting from its post: the caller joins the post's thread, then the room (T-146).</summary>
+    [HttpPost("{teamId:guid}/channels/{channelId:guid}/posts/{postId:guid}/join-meeting")]
+    public async Task<ApiResponse<BlueChat.Application.Features.Meetings.ChannelMeetingDto>> JoinMeeting(Guid teamId, Guid channelId, Guid postId,
+        CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Meetings.JoinChannelMeeting(teamId, channelId, postId), ct));
+
     [HttpGet("{teamId:guid}/channels/{channelId:guid}/posts/{postId:guid}")]
     public async Task<ApiResponse<ChannelPostDto>> Post(Guid teamId, Guid channelId, Guid postId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetChannelPost(teamId, channelId, postId), ct));

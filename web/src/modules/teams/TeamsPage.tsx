@@ -11,6 +11,7 @@ import { PollDialog } from "../chat/PollDialog";
 import { pollsApi } from "../../api/polls";
 import { useLinkParams } from "../deepLink";
 import { ChannelView } from "./ChannelView";
+import { useCalls } from "../../media/CallProvider";
 import { ChannelNotePanel } from "./ChannelNotePanel";
 import { FilesPanel } from "../chat/FilesPanel";
 import { uploadFile } from "../../api/tus";
@@ -43,6 +44,7 @@ function channelRights(team: Team) {
 
 /** Teams and channels of the signed-in user, with creating, joining and managing teams and channels. */
 export default function TeamsPage() {
+  const calls = useCalls();
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const currentUserId = useSession((state) => state.me?.userId) ?? null;
@@ -328,6 +330,8 @@ export default function TeamsPage() {
     || (selectedTeam.myRole === TeamRole.Member && (selectedTeam.settings.membersCanManageTabs ?? true)));
   const tabsKey = ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "tabs"] as const;
   const channelContent = selected && selectedTeam ? <ChannelView key={selected.channelId} onFilesShown={() => setShowFiles(true)} onNotesShown={() => setShowNotes(true)}
+    onMeetNow={!selectedTeam.archived && !calls.inCall ? () => void api.meetNow(selected.teamId, selected.channelId, null)
+      .then((m) => calls.prepare(m.postId, m.title)).catch(() => undefined) : undefined}
     websiteTabs={channelTabs.data ?? []}
     onAddTab={mayManageTabs ? async (name, url) => { await api.addChannelTab(selected.teamId, selected.channelId, name, url); await queryClient.invalidateQueries({ queryKey: tabsKey }); } : undefined}
     onRemoveTab={mayManageTabs ? async (id) => { await api.removeChannelTab(selected.teamId, selected.channelId, id); await queryClient.invalidateQueries({ queryKey: tabsKey }); } : undefined}
@@ -340,6 +344,8 @@ export default function TeamsPage() {
     files={<FilesPanel photos={false} loading={channelFiles.isLoading}
       files={(channelFiles.data ?? []).map((file) => ({ ...file, author: nameOf(file.sentBy), when: formatTime(file.sentAt) }))} />}
     posts={<ChannelPosts layout={locate(selected.teamId, selected.channelId)?.channel.layout === 1 ? "threads" : "posts"} loading={posts.isLoading} nameOf={nameOf} formatTime={formatTime}
+    onJoinMeeting={calls.inCall ? undefined : (postId) => void api.joinChannelMeeting(selected.teamId, selected.channelId, postId)
+      .then((m) => calls.prepare(m.postId, m.title)).catch(() => undefined)}
     posts={(posts.data ?? []).map((post) => fullPosts[post.postId] && fullPosts[post.postId]!.replyCount >= post.replyCount ? fullPosts[post.postId]! : post)}
     // Standard channels without moderation: "anyone can post, react, and reply" (moderation is T-081).
     canPost={!selectedTeam.archived && (!moderation.data?.enabled || moderation.data.youModerate

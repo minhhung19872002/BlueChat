@@ -174,4 +174,18 @@ describe("channel posts", () => {
     expect(screen.queryByRole("button", { name: "posts.start" })).toBeNull();
     expect(screen.queryByRole("button", { name: "posts.reply" })).toBeNull();
   });
+
+  it("shows a channel meeting's post with Join while its room is open", () => {
+    const onJoinMeeting = vi.fn();
+    const meeting: ChannelPostView[] = [
+      { postId: "p9", subject: null, post: message("m9", "ann", "Daily sync"), replyCount: 0, replies: [], meetingId: "mt1", meetingLive: true },
+      { postId: "p8", subject: null, post: message("m8", "ann", "Yesterday"), replyCount: 0, replies: [], meetingId: "mt0", meetingLive: false },
+    ];
+    render(<ChannelPosts {...base} posts={meeting} newestFirst onPost={vi.fn()} onReply={vi.fn()} onJoinMeeting={onJoinMeeting} />);
+    expect(screen.getByText("posts.meetingOn")).toBeTruthy();
+    expect(screen.getByText("posts.meetingOver")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "meeting.join" }));
+    expect(onJoinMeeting).toHaveBeenCalledWith("p9");
+    expect(screen.getAllByRole("button", { name: "meeting.join" })).toHaveLength(1);
+  });
 });

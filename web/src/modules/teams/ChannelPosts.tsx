@@ -19,6 +19,8 @@ export interface ChannelPostView {
   /** An announcement's banner colour; its headline is the subject. */
   announcementColor?: string | null;
   following?: boolean;
+  meetingId?: string | null;
+  meetingLive?: boolean;
 }
 
 /** Announcement banner colours, matching the server's palette. */
@@ -26,6 +28,8 @@ export const ANNOUNCEMENT_COLORS = ["blue", "teal", "green", "amber", "red", "vi
 
 interface ChannelPostsProps {
   posts: ChannelPostView[];
+  /** Join the channel meeting a post announces (T-146). */
+  onJoinMeeting?: (postId: string) => void;
   loading: boolean;
   /** Display name of a sender. */
   nameOf: (userId: string) => string;
@@ -210,7 +214,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, canPost, canReply 
 }
 
 function ChannelPostList({ posts, loading, nameOf, formatTime, canPost, canReply = canPost, otherChannels = [], onUpload, onPost, onReply, onShowAllReplies, newestFirst, onOrderChange, currentUserId,
-  onEdit, onDelete, onReact, mentionItems, onFollow, onCreatePoll }: ChannelPostsProps) {
+  onEdit, onDelete, onReact, mentionItems, onFollow, onCreatePoll , onJoinMeeting}: ChannelPostsProps) {
   const { t } = useTranslation();
   const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, nameOf, formatTime, mentionItems };
   const [composing, setComposing] = useState(false);
@@ -278,6 +282,8 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, canPost, canReply
         <article className="bc-post" aria-label={item.subject ?? t("posts.untitled", { name: nameOf(item.post.senderId) })}>
           {item.announcementColor ? <h3 className={`bc-post-banner bc-banner-${item.announcementColor}`}><small>{t("posts.announcement")}</small>{item.subject}</h3>
             : item.subject && <h3>{item.subject}</h3>}
+          {item.meetingId && <p className="bc-post-meeting"><span>{t(item.meetingLive ? "posts.meetingOn" : "posts.meetingOver")}</span>
+            {item.meetingLive && onJoinMeeting && <button type="button" className="bc-people-primary" onClick={() => onJoinMeeting(item.postId)}>{t("meeting.join")}</button>}</p>}
           <MessageBlock postId={item.postId} message={item.post} actions={actions} />
           {item.replyCount > item.replies.filter((reply) => !reply.isDeleted).length && <button type="button" className="bc-post-reply-link" onClick={() => onShowAllReplies(item.postId)}>
             {t("posts.showReplies", { count: item.replyCount })}</button>}

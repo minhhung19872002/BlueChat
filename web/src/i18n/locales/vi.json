@@ -737,7 +737,10 @@
     "removeTab": "Bỏ tab {name}",
     "tabName": "Tên tab",
     "tabUrl": "Địa chỉ trang web",
-    "saveTab": "Thêm tab"
+    "saveTab": "Thêm tab",
+    "meetNow": "Họp ngay",
+    "meetingOn": "Cuộc họp đang diễn ra",
+    "meetingOver": "Cuộc họp đã kết thúc"
   },
   "notes": {
     "edit": "Sửa ghi chú",

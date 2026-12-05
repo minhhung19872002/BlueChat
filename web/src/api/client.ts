@@ -176,6 +176,12 @@ export const api = {
   deleteChannel: (teamId: string, channelId: string) => request<unknown>("DELETE", `/api/v1/teams/${teamId}/channels/${channelId}`),
   deletedChannels: (teamId: string) => request<DeletedChannel[]>("GET", `/api/v1/teams/${teamId}/channels/deleted`),
   restoreChannel: (teamId: string, channelId: string) => request<TeamChannel>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/restore`),
+  /** Meet now in a channel (T-146): a post announces it and the room opens. */
+  meetNow: (teamId: string, channelId: string, title: string | null) =>
+    request<{ postId: string; meetingId: string; title: string }>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/meet-now`, { title, video: true }),
+  /** Join a channel meeting from its post (joins the post's thread first). */
+  joinChannelMeeting: (teamId: string, channelId: string, postId: string) =>
+    request<{ postId: string; meetingId: string; title: string }>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/join-meeting`),
   channelPosts: (teamId: string, channelId: string) => request<ChannelPost[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/posts?limit=50`),
   channelPost: (teamId: string, channelId: string, postId: string) => request<ChannelPost>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}`),
   createPost: (teamId: string, channelId: string, clientMessageId: string, subject: string | null, text: string, announcementColor: string | null = null,

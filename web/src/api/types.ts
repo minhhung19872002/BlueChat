@@ -368,6 +368,10 @@ export interface ChannelPost {
   announcementColor?: string | null;
   /** The user follows this post: its replies land in their feed. */
   following?: boolean;
+  /** The post announces a channel meeting (T-146); its thread is the meeting's chat. */
+  meetingId?: string | null;
+  /** The meeting's room is open now. */
+  meetingLive?: boolean;
 }
 
 /** A member's request to add someone to a team, waiting for an owner. */

@@ -737,7 +737,10 @@
     "removeTab": "Remove the {name} tab",
     "tabName": "Tab name",
     "tabUrl": "Website address",
-    "saveTab": "Add tab"
+    "saveTab": "Add tab",
+    "meetNow": "Meet now",
+    "meetingOn": "Meeting in progress",
+    "meetingOver": "Meeting ended"
   },
   "notes": {
     "edit": "Edit the note",

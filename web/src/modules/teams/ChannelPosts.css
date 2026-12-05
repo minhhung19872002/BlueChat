@@ -62,3 +62,8 @@
 .bc-channel-site { display: inline-flex; align-items: center; gap: 0.15rem; margin-inline-start: 0.5rem; }
 .bc-channel-addtab { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0.5rem 0; }
 .bc-channel-addtab input { min-inline-size: 12rem; }
+
+/* A post announcing a channel meeting (T-146). */
+.bc-post-meeting { display: flex; align-items: center; gap: 0.75rem; margin: 0.25rem 0; padding: 0.4rem 0.6rem; border-radius: 0.5rem;
+  background: var(--bc-surface-2, #eef3fb); font-weight: 600; }
+.bc-channel-meet { margin-inline-start: auto; }
