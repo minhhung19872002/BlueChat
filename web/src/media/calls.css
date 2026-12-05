@@ -239,3 +239,12 @@
 .bc-call-reaction-bar button { border: 0; background: none; font-size: 1.5rem; cursor: pointer; border-radius: 50%; padding: 0.2rem 0.35rem; }
 .bc-call-reaction-bar button:hover, .bc-call-reaction-bar button:focus-visible { background: #2c3e5c; }
 .bc-call .bc-visually-hidden { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* Before joining a meeting (T-150). */
+.bc-prejoin { grid-template-rows: auto minmax(0, 1fr) auto auto auto; justify-items: center; }
+.bc-prejoin-preview { inline-size: min(40rem, 100%); aspect-ratio: 16 / 9; display: grid; place-items: center; border-radius: 0.75rem; background: #1c2a40; overflow: hidden; }
+.bc-prejoin-preview video { inline-size: 100%; block-size: 100%; object-fit: cover; transform: scaleX(-1); }
+.bc-prejoin-devices { display: flex; flex-wrap: wrap; gap: 1rem; }
+.bc-prejoin-devices label { display: grid; gap: 0.25rem; font-size: 0.85rem; }
+.bc-prejoin-devices select { min-inline-size: 14rem; padding: 0.3rem; border-radius: 0.4rem; }
+.bc-prejoin .bc-call-controls { grid-row: auto; }

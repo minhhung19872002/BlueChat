@@ -90,7 +90,7 @@ export function CalendarWorkspace() {
                       <button type="button" aria-pressed={m.myResponse === MeetingResponse.Declined} onClick={() => answer(m, MeetingResponse.Declined)}>{t("meeting.decline")}</button>
                     </>
                   )}
-                  <button type="button" className="bc-primary" disabled={calls.inCall} onClick={() => void calls.start(m.conversationId, true)}>{t("meeting.join")}</button>
+                  <button type="button" className="bc-primary" disabled={calls.inCall} onClick={() => calls.prepare(m.conversationId, m.title)}>{t("meeting.join")}</button>
                   <button type="button" onClick={() => navigate(`/chat?c=${m.conversationId}`)}>{t("meeting.openChat")}</button>
                   <button type="button" onClick={() => setOptionsOf(m)}>{t("meetingOptions.title")}</button>
                   {m.organizerId === me && <button type="button" onClick={() => cancel(m)}>{t("meeting.cancel")}</button>}

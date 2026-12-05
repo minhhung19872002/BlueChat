@@ -15,8 +15,8 @@ vi.mock("../../api/meetings", async (original) => ({
     options: () => options(), setOptions: (id: string, o: unknown) => setOptions(id, o) },
 }));
 vi.mock("../../api/client", () => ({ api: { people: () => Promise.resolve([]) } }));
-const start = vi.fn(() => Promise.resolve());
-vi.mock("../../media/CallProvider", () => ({ useCalls: () => ({ start, inCall: false }) }));
+const prepare = vi.fn((_chat: string, _title: string) => undefined);
+vi.mock("../../media/CallProvider", () => ({ useCalls: () => ({ prepare, inCall: false }) }));
 vi.mock("../../store/session", () => ({
   useSession: (select: (s: unknown) => unknown) => select({ me: { userId: "me" }, settings: { timeZone: "Asia/Ho_Chi_Minh", weekStart: 1 } }),
 }));
@@ -51,7 +51,7 @@ describe("calendar", () => {
     await waitFor(() => expect(respond).toHaveBeenCalledWith("m1", 1));
     expect(screen.getAllByRole("button", { name: "Cancel meeting" })).toHaveLength(1);
     fireEvent.click(screen.getAllByRole("button", { name: "Join" })[0]!);
-    expect(start).toHaveBeenCalledWith("chat-m1", true);
+    expect(prepare).toHaveBeenCalledWith("chat-m1", "Sprint review");
     vi.useRealTimers();
   });
 

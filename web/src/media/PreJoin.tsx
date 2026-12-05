@@ -1,0 +1,105 @@
+import { AudioMutedOutlined, AudioOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+export interface PreJoinChoice {
+  media: MediaStream;
+  micOn: boolean;
+  cameraOn: boolean;
+}
+
+interface Devices { microphones: MediaDeviceInfo[]; cameras: MediaDeviceInfo[] }
+
+/**
+ * Before joining a meeting (T-150): see myself, pick the microphone and camera, choose whether they start on or off, then
+ * join. The stream opened here is the one the call uses, so the browser asks for the devices only once.
+ */
+export function PreJoin({ title, onJoin, onCancel }: { title: string; onJoin: (choice: PreJoinChoice) => void; onCancel: () => void }) {
+  const { t } = useTranslation();
+  const [stream, setStream] = useState<MediaStream | null>(null);
+  const [devices, setDevices] = useState<Devices>({ microphones: [], cameras: [] });
+  const [microphone, setMicrophone] = useState<string>("");
+  const [camera, setCamera] = useState<string>("");
+  const [micOn, setMicOn] = useState(true);
+  const [cameraOn, setCameraOn] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const video = useRef<HTMLVideoElement>(null);
+  const handedOver = useRef(false);
+
+  // Open the chosen devices (the camera only while it is on); a device that fails leaves the other one working.
+  useEffect(() => {
+    let live = true;
+    let opened: MediaStream | null = null;
+    const audio: MediaTrackConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true,
+      ...(microphone ? { deviceId: { exact: microphone } } : {}) };
+    const videoWanted: MediaTrackConstraints | false = cameraOn
+      ? { width: { ideal: 1280 }, height: { ideal: 720 }, ...(camera ? { deviceId: { exact: camera } } : {}) } : false;
+    const open = async () => {
+      try {
+        opened = await navigator.mediaDevices.getUserMedia({ audio, video: videoWanted });
+      } catch {
+        opened = await navigator.mediaDevices.getUserMedia({ audio }).catch(() => null);
+        if (videoWanted) setCameraOn(false);
+      }
+      if (!live) { opened?.getTracks().forEach((track) => track.stop()); return; }
+      setFailed(opened === null);
+      setStream(opened);
+      // Labels are known once access is granted.
+      const all = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+      if (live) setDevices({ microphones: all.filter((d) => d.kind === "audioinput"), cameras: all.filter((d) => d.kind === "videoinput") });
+    };
+    void open();
+    return () => {
+      live = false;
+      if (!handedOver.current) opened?.getTracks().forEach((track) => track.stop());
+    };
+  }, [microphone, camera, cameraOn]);
+
+  useEffect(() => {
+    if (video.current) video.current.srcObject = stream && stream.getVideoTracks().length > 0 ? stream : null;
+  }, [stream]);
+
+  const join = () => {
+    if (!stream) return;
+    handedOver.current = true;
+    stream.getAudioTracks().forEach((track) => { track.enabled = micOn; });
+    onJoin({ media: stream, micOn, cameraOn: cameraOn && stream.getVideoTracks().length > 0 });
+  };
+
+  return (
+    <section className="bc-call bc-prejoin" aria-label={t("call.prejoinTitle", { title })}>
+      <h1 className="bc-call-status">{title}</h1>
+      <div className="bc-prejoin-preview">
+        {cameraOn && stream?.getVideoTracks().length ? <video ref={video} autoPlay playsInline muted aria-label={t("call.preview")} />
+          : <p>{t("call.cameraIsOff")}</p>}
+      </div>
+      <div className="bc-prejoin-devices">
+        <label>{t("call.microphone")}
+          <select value={microphone} onChange={(event) => setMicrophone(event.target.value)}>
+            <option value="">{t("call.defaultDevice")}</option>
+            {devices.microphones.filter((d) => d.deviceId && d.deviceId !== "default").map((d, i) => (
+              <option key={d.deviceId} value={d.deviceId}>{d.label || t("call.microphoneN", { n: i + 1 })}</option>))}
+          </select>
+        </label>
+        <label>{t("call.camera")}
+          <select value={camera} onChange={(event) => setCamera(event.target.value)}>
+            <option value="">{t("call.defaultDevice")}</option>
+            {devices.cameras.filter((d) => d.deviceId).map((d, i) => (
+              <option key={d.deviceId} value={d.deviceId}>{d.label || t("call.cameraN", { n: i + 1 })}</option>))}
+          </select>
+        </label>
+      </div>
+      {failed && <p role="alert">{t("call.deviceFailed")}</p>}
+      <div className="bc-call-controls">
+        <button type="button" aria-pressed={!micOn} aria-label={micOn ? t("call.mute") : t("call.unmute")} onClick={() => setMicOn((on) => !on)}>
+          {micOn ? <AudioOutlined aria-hidden="true" /> : <AudioMutedOutlined aria-hidden="true" />}
+        </button>
+        <button type="button" aria-pressed={!cameraOn} aria-label={cameraOn ? t("call.cameraOff") : t("call.cameraOn")} onClick={() => setCameraOn((on) => !on)}>
+          <VideoCameraOutlined aria-hidden="true" />
+        </button>
+        <button type="button" onClick={onCancel}>{t("call.cancelJoin")}</button>
+        <button type="button" className="bc-primary" disabled={!stream} onClick={join}>{t("call.joinNow")}</button>
+      </div>
+    </section>
+  );
+}

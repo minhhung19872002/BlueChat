@@ -9,7 +9,7 @@ import "./CalendarWorkspace.css";
 
 /**
  * A meeting opened from its link or code (/meet/<code>, T-147): what it is, the passcode when someone not invited joins,
- * and Join — the meeting's call, in its chat, with or without video.
+ * and Join — the screen before joining, then the meeting's call in its chat.
  */
 export default function MeetPage() {
   const { t, i18n } = useTranslation();
@@ -19,11 +19,12 @@ export default function MeetPage() {
   const [passcode, setPasscode] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const join = async (video: boolean) => {
+  const join = async () => {
     setError(null);
     try {
       const meeting = await meetingsApi.join(code, lobby.data?.needsPasscode ? passcode.trim() : null);
-      await calls.start(meeting.conversationId, video);
+      // Then the screen before joining (T-150): devices, preview, camera and mic on or off.
+      calls.prepare(meeting.conversationId, meeting.title);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : t("meeting.joinFailed"));
     }
@@ -44,8 +45,7 @@ export default function MeetPage() {
         {m.cancelled ? <p role="alert">{t("meeting.cancelled")}</p> : <>
           {m.needsPasscode && <label>{t("meeting.passcode")}<input value={passcode} maxLength={32} autoComplete="off" onChange={(e) => setPasscode(e.target.value)} /></label>}
           <div className="bc-meeting-actions">
-            <button type="button" disabled={calls.inCall || (m.needsPasscode && !passcode.trim())} onClick={() => void join(false)}>{t("meeting.joinAudio")}</button>
-            <button type="button" className="bc-primary" disabled={calls.inCall || (m.needsPasscode && !passcode.trim())} onClick={() => void join(true)}>
+            <button type="button" className="bc-primary" disabled={calls.inCall || (m.needsPasscode && !passcode.trim())} onClick={() => void join()}>
               <VideoCameraOutlined aria-hidden="true" /> {t("meeting.join")}
             </button>
           </div>

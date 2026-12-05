@@ -909,7 +909,17 @@
     "reaction_laugh": "Cười",
     "reaction_wow": "Ngạc nhiên",
     "micOffOf": "Micro của {name} đang tắt",
-    "cameraOffOf": "Camera của {name} đang tắt"
+    "cameraOffOf": "Camera của {name} đang tắt",
+    "prejoinTitle": "Tham gia {title}",
+    "preview": "Camera của bạn",
+    "cameraIsOff": "Camera của bạn đang tắt",
+    "microphone": "Micro",
+    "camera": "Camera",
+    "defaultDevice": "Mặc định của hệ thống",
+    "microphoneN": "Micro {n}",
+    "cameraN": "Camera {n}",
+    "cancelJoin": "Huỷ",
+    "joinNow": "Vào ngay"
   },
   "calls": {
     "history": "Lịch sử cuộc gọi",
@@ -967,7 +977,6 @@
     "repeat_biweekly": "Hai tuần một lần",
     "repeat_monthly": "Hằng tháng",
     "join": "Tham gia",
-    "joinAudio": "Chỉ tham gia bằng tiếng",
     "joinFailed": "Không tham gia được cuộc họp.",
     "unknownCode": "Không có cuộc họp nào mang mã này.",
     "organizedBy": "Người tổ chức: {name}"

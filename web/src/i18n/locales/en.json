@@ -909,7 +909,17 @@
     "reaction_laugh": "Laugh",
     "reaction_wow": "Wow",
     "micOffOf": "{name}'s microphone is off",
-    "cameraOffOf": "{name}'s camera is off"
+    "cameraOffOf": "{name}'s camera is off",
+    "prejoinTitle": "Join {title}",
+    "preview": "Your camera",
+    "cameraIsOff": "Your camera is off",
+    "microphone": "Microphone",
+    "camera": "Camera",
+    "defaultDevice": "System default",
+    "microphoneN": "Microphone {n}",
+    "cameraN": "Camera {n}",
+    "cancelJoin": "Cancel",
+    "joinNow": "Join now"
   },
   "calls": {
     "history": "Call history",
@@ -967,7 +977,6 @@
     "repeat_biweekly": "Every two weeks",
     "repeat_monthly": "Monthly",
     "join": "Join",
-    "joinAudio": "Join with audio only",
     "joinFailed": "Could not join the meeting.",
     "unknownCode": "No meeting has this code.",
     "organizedBy": "Organised by {name}"

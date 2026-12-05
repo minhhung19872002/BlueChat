@@ -10,8 +10,8 @@ vi.mock("../../api/meetings", async (original) => ({
   ...(await original<typeof import("../../api/meetings")>()),
   meetingsApi: { byCode: (c: string) => byCode(c), join: (c: string, p: string | null) => join(c, p) },
 }));
-const start = vi.fn(() => Promise.resolve());
-vi.mock("../../media/CallProvider", () => ({ useCalls: () => ({ start, inCall: false }) }));
+const prepare = vi.fn((_chat: string, _title: string) => undefined);
+vi.mock("../../media/CallProvider", () => ({ useCalls: () => ({ prepare, inCall: false }) }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const { default: MeetPage } = await import("./MeetPage");
@@ -22,17 +22,17 @@ const show = () => render(
   </QueryClientProvider>);
 
 describe("joining a meeting by its link", () => {
-  it("asks someone not invited for the passcode, then joins the meeting's call with video", async () => {
+  it("asks someone not invited for the passcode, then opens the screen before joining the meeting's call", async () => {
     byCode.mockResolvedValue({ id: "m1", title: "All hands", startAt: "2026-12-10T07:30:00Z", endAt: "2026-12-10T08:00:00Z", timeZone: "UTC",
       organizerName: "Boss", cancelled: false, needsPasscode: true, conversationId: null });
-    join.mockResolvedValue({ id: "m1", conversationId: "chat-m1" });
+    join.mockResolvedValue({ id: "m1", title: "All hands", conversationId: "chat-m1" });
     show();
     expect(await screen.findByRole("heading", { name: "All hands" })).toBeTruthy();
     const button = screen.getByRole("button", { name: "Join" }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("Passcode"), { target: { value: " Ab3dEf " } });
     fireEvent.click(button);
-    await waitFor(() => expect(start).toHaveBeenCalledWith("chat-m1", true));
+    await waitFor(() => expect(prepare).toHaveBeenCalledWith("chat-m1", "All hands"));
     expect(join).toHaveBeenCalledWith("123456789012", "Ab3dEf");
   });
 

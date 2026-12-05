@@ -7,6 +7,7 @@ import { onConnected, onEvent } from "../realtime/gateway";
 import { CallConnection, type CallSnapshot } from "./callConnection";
 import { CallView } from "./CallView";
 import { IncomingCall } from "./IncomingCall";
+import { PreJoin, type PreJoinChoice } from "./PreJoin";
 import "./calls.css";
 
 interface Ringing { call: CallInfo; callerName: string }
@@ -14,10 +15,12 @@ interface Ringing { call: CallInfo; callerName: string }
 interface CallContextValue {
   /** Starts a call in a chat, or joins the one going on there (T-130). */
   start: (conversationId: string, video: boolean) => Promise<void>;
+  /** Joins a meeting through the screen before joining (T-150): devices, preview, mic and camera on or off. */
+  prepare: (conversationId: string, title: string) => void;
   inCall: boolean;
 }
 
-const CallContext = createContext<CallContextValue>({ start: async () => undefined, inCall: false });
+const CallContext = createContext<CallContextValue>({ start: async () => undefined, prepare: () => undefined, inCall: false });
 
 export function useCalls(): CallContextValue {
   return useContext(CallContext);
@@ -35,7 +38,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   const [ringing, setRinging] = useState<Ringing | null>(null);
   const [active, setActive] = useState<{ call: CallInfo; connection: CallConnection; role: number | null; permissions: number } | null>(null);
   /** Waiting in a meeting's lobby (T-151) until someone lets me in. */
-  const [lobby, setLobby] = useState<{ call: CallInfo; video: boolean } | null>(null);
+  const [lobby, setLobby] = useState<{ call: CallInfo; video: boolean; prepared?: PreJoinChoice } | null>(null);
+  const [preJoin, setPreJoin] = useState<{ conversationId: string; title: string } | null>(null);
   const lobbyRef = useRef(lobby);
   lobbyRef.current = lobby;
   const [snapshot, setSnapshot] = useState<CallSnapshot | null>(null);
@@ -43,8 +47,11 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   const activeRef = useRef(active);
   activeRef.current = active;
 
-  const join = useCallback(async (call: CallInfo, video: boolean) => {
-    if (!me || activeRef.current) return;
+  const join = useCallback(async (call: CallInfo, video: boolean, prepared?: PreJoinChoice) => {
+    if (!me || activeRef.current) {
+      prepared?.media.getTracks().forEach((track) => track.stop());
+      return;
+    }
     setError(null);
     let ticket;
     try {
@@ -52,21 +59,30 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     } catch (failure) {
       setRinging(null);
       const code = failure instanceof ApiError ? failure.code : "";
-      if (code === "call_in_lobby") setLobby({ call, video });
-      else setError(code === "call_denied" ? t("call.denied") : code === "meeting_locked" ? t("call.locked") : t("call.failed"));
+      if (code === "call_in_lobby") {
+        setLobby({ call, video, prepared }); // the devices stay open for when I am let in
+        return;
+      }
+      prepared?.media.getTracks().forEach((track) => track.stop());
+      setError(code === "call_denied" ? t("call.denied") : code === "meeting_locked" ? t("call.locked") : t("call.failed"));
       return;
     }
     setLobby(null);
     // A meeting's attendees may be without camera or microphone (meeting options, T-148): the node drops what the ticket
     // does not allow, and the buttons say so.
     const permissions = ticket.permissions ?? (CallPermission.Microphone | CallPermission.Camera | CallPermission.ScreenShare);
-    const connection = new CallConnection(ticket.participant, TILES, video && (permissions & CallPermission.Camera) !== 0);
+    const camera = video && (permissions & CallPermission.Camera) !== 0;
+    if (prepared && !camera) {
+      // A camera chosen before joining but not allowed in this meeting is closed, not sent.
+      prepared.media.getVideoTracks().forEach((track) => { track.stop(); prepared.media.removeTrack(track); });
+    }
+    const connection = new CallConnection(ticket.participant, TILES, camera);
     connection.subscribe(setSnapshot);
     setActive({ call, connection, role: ticket.role ?? null, permissions });
     setRinging(null);
     try {
-      await connection.join(ticket.signalUrl, ticket.ticket);
-      if ((permissions & CallPermission.Microphone) === 0) connection.setMic(false);
+      await connection.join(ticket.signalUrl, ticket.ticket, prepared?.media);
+      if ((permissions & CallPermission.Microphone) === 0 || prepared?.micOn === false) connection.setMic(false);
     } catch (failure) {
       connection.leave();
       setActive(null);
@@ -80,7 +96,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     if (!me) return;
     // Let in while this tab was offline: asking again either joins or keeps waiting.
     const waitingIn = lobbyRef.current;
-    if (waitingIn) void join(waitingIn.call, waitingIn.video);
+    if (waitingIn) void join(waitingIn.call, waitingIn.video, waitingIn.prepared);
     void callsApi.history(undefined, 5).then(async (entries) => {
       const waiting = entries.find((e) => e.state === CallState.Ringing && !e.outgoing && e.myResponse === CallResponse.Pending);
       if (!waiting || activeRef.current) return;
@@ -106,10 +122,10 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       .catch(() => setError(t("call.failed")));
   }, [answerFromLink, me, join, t]);
 
-  const start = useCallback(async (conversationId: string, video: boolean) => {
+  const start = useCallback(async (conversationId: string, video: boolean, prepared?: PreJoinChoice) => {
     try {
       const call = await callsApi.start(conversationId, video);
-      await join(call, video);
+      await join(call, video, prepared);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : t("call.failed"));
     }
@@ -127,8 +143,9 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       // The room I am in: who is in and who waits in its lobby.
       setActive((current) => current?.call.id === call.id ? { ...current, call } : current);
       const waiting = lobbyRef.current;
-      if (waiting?.call.id === call.id && mine?.response === CallResponse.Admitted) void join(waiting.call, waiting.video);
+      if (waiting?.call.id === call.id && mine?.response === CallResponse.Admitted) void join(waiting.call, waiting.video, waiting.prepared);
       else if (waiting?.call.id === call.id && mine?.response === CallResponse.Denied) {
+        waiting.prepared?.media.getTracks().forEach((track) => track.stop());
         setLobby(null);
         setError(t("call.denied"));
       }
@@ -143,6 +160,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   }), [me, join, t]);
 
   const leaveLobby = useCallback(() => {
+    lobby?.prepared?.media.getTracks().forEach((track) => track.stop());
     if (lobby) void callsApi.decline(lobby.call.id).catch(() => undefined);
     setLobby(null);
   }, [lobby]);
@@ -162,7 +180,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     if (snapshot.closedReason === "removed") setError(t("call.removed"));
   }, [active, snapshot, t]);
 
-  const value = useMemo(() => ({ start, inCall: active !== null }), [start, active]);
+  const prepare = useCallback((conversationId: string, title: string) => setPreJoin({ conversationId, title }), []);
+  const value = useMemo(() => ({ start, prepare, inCall: active !== null }), [start, prepare, active]);
   return (
     <CallContext.Provider value={value}>
       {children}
@@ -177,6 +196,11 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
             .then(() => api.sendMessage(conversationId, crypto.randomUUID(), text))
             .catch(() => setError(t("call.replyFailed")));
         }} />}
+      {preJoin && !active && <PreJoin title={preJoin.title} onCancel={() => setPreJoin(null)} onJoin={(choice) => {
+        const { conversationId } = preJoin;
+        setPreJoin(null);
+        void start(conversationId, choice.cameraOn, choice);
+      }} />}
       {lobby && !active && <section className="bc-call bc-call-lobby" aria-label={t("call.lobbyTitle")}>
         <p className="bc-call-status" role="status">{t("call.lobbyTitle")}</p>
         <p>{t("call.lobbyWaiting")}</p>
