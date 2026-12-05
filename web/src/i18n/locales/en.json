@@ -1032,7 +1032,8 @@
     "recordAutomatically": "Record automatically",
     "locked": "Lock the meeting (no one else can join)",
     "hideAttendeeNames": "Hide attendee names",
-    "allowForwarding": "Allow forwarding the invitation"
+    "allowForwarding": "Allow forwarding the invitation",
+    "qaModerated": "Moderate Q&A (questions wait for the organiser)"
   },
   "attendance": {
     "open": "Attendance",
@@ -1048,5 +1049,22 @@
     "stillIn": "still in",
     "download": "Download CSV",
     "downloadFailed": "The report could not be downloaded."
+  },
+  "qa": {
+    "title": "Q&A",
+    "ask": "Ask a question",
+    "send": "Ask",
+    "vote": "Vote for this question ({count})",
+    "unvote": "Take back your vote ({count})",
+    "answered": "Answered",
+    "markAnswered": "Mark answered",
+    "reopen": "Not answered",
+    "publish": "Publish",
+    "dismiss": "Dismiss",
+    "waiting": "Waiting for review",
+    "yoursWaiting": "Your questions waiting for review",
+    "empty": "No questions yet.",
+    "someone": "Someone",
+    "failed": "That did not work. Try again."
   }
 }

@@ -1032,7 +1032,8 @@
     "recordAutomatically": "Tự động ghi lại",
     "locked": "Khoá cuộc họp (không ai vào thêm)",
     "hideAttendeeNames": "Ẩn tên người dự",
-    "allowForwarding": "Cho phép chuyển tiếp lời mời"
+    "allowForwarding": "Cho phép chuyển tiếp lời mời",
+    "qaModerated": "Kiểm duyệt hỏi & đáp (câu hỏi chờ người tổ chức duyệt)"
   },
   "attendance": {
     "open": "Điểm danh",
@@ -1048,5 +1049,22 @@
     "stillIn": "đang trong họp",
     "download": "Tải CSV",
     "downloadFailed": "Không tải được báo cáo."
+  },
+  "qa": {
+    "title": "Hỏi & đáp",
+    "ask": "Đặt câu hỏi",
+    "send": "Hỏi",
+    "vote": "Bình chọn câu hỏi này ({count})",
+    "unvote": "Bỏ bình chọn ({count})",
+    "answered": "Đã trả lời",
+    "markAnswered": "Đánh dấu đã trả lời",
+    "reopen": "Chưa trả lời",
+    "publish": "Đăng",
+    "dismiss": "Ẩn",
+    "waiting": "Chờ duyệt",
+    "yoursWaiting": "Câu hỏi của bạn đang chờ duyệt",
+    "empty": "Chưa có câu hỏi nào.",
+    "someone": "Một người",
+    "failed": "Không thực hiện được. Hãy thử lại."
   }
 }

@@ -101,6 +101,10 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<CallAttendance> CallAttendance => Set<CallAttendance>();
 
+    public DbSet<MeetingQuestion> MeetingQuestions => Set<MeetingQuestion>();
+
+    public DbSet<MeetingQuestionVote> MeetingQuestionVotes => Set<MeetingQuestionVote>();
+
     public DbSet<Meeting> Meetings => Set<Meeting>();
 
     public DbSet<MeetingInvitee> MeetingInvitees => Set<MeetingInvitee>();
@@ -310,6 +314,23 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Role).HasConversion<string>().HasMaxLength(20);
             e.HasIndex(x => new { x.TenantId, x.CallId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.UserId, x.CreatedAt });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<MeetingQuestion>(e =>
+        {
+            e.ToTable("questions", "meeting");
+            e.Property(x => x.Text).HasMaxLength(1000);
+            e.Property(x => x.State).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => new { x.TenantId, x.MeetingId, x.CreatedAt });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<MeetingQuestionVote>(e =>
+        {
+            e.ToTable("question_votes", "meeting");
+            // One vote per person: a constraint, not a check in code (lesson 1).
+            e.HasIndex(x => new { x.TenantId, x.QuestionId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

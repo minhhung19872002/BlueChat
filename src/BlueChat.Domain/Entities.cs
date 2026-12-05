@@ -929,6 +929,36 @@ public sealed class CallParticipant : Entity
     public CallRole? Role { get; set; }
 }
 
+public enum QuestionState
+{
+    /// <summary>Moderated Q&amp;A: waiting for the organiser; only its author and the organiser see it.</summary>
+    Pending,
+    Published,
+    Dismissed,
+}
+
+/// <summary>meeting.questions: a question asked in a meeting's Q&amp;A (T-172).</summary>
+public sealed class MeetingQuestion : Entity
+{
+    public Guid MeetingId { get; set; }
+
+    public Guid AuthorId { get; set; }
+
+    public required string Text { get; set; }
+
+    public QuestionState State { get; set; } = QuestionState.Published;
+
+    public bool Answered { get; set; }
+}
+
+/// <summary>meeting.question_votes: one person's vote for a question (one per person, T-172).</summary>
+public sealed class MeetingQuestionVote : Entity
+{
+    public Guid QuestionId { get; set; }
+
+    public Guid UserId { get; set; }
+}
+
 /// <summary>chat.call_attendance: one stretch of someone in a call's room, as its media node saw it (T-176).</summary>
 public sealed class CallAttendance : Entity
 {

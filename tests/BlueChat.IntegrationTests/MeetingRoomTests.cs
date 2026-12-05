@@ -77,6 +77,7 @@ public sealed class MeetingRoomTests(StackFixture stack)
         // Roles and what their tickets let them send: the organiser moderates, An presents, Dan attends without a mic.
         var forOrg = await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
         Role(forOrg).Should().Be(CallRole.Organizer);
+        forOrg.GetProperty("meetingId").GetGuid().Should().Be(id, "the room says which meeting it is (its Q&A, its options)");
         Permissions(forOrg).Should().HaveFlag(CallPermissions.Moderate).And.HaveFlag(CallPermissions.ScreenShare);
         var forAn = await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
         Role(forAn).Should().Be(CallRole.Presenter);

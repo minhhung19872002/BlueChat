@@ -1,0 +1,111 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using BlueChat.Domain;
+using BlueChat.TestSupport;
+using static BlueChat.IntegrationTests.StackFixture;
+
+namespace BlueChat.IntegrationTests;
+
+/// <summary>A meeting's Q&amp;A (spec §9.3, T-172): ask, moderate, vote, answer, dismiss, hidden names.</summary>
+[Collection(StackCollection.Name)]
+public sealed class MeetingQaTests(StackFixture stack)
+{
+    private sealed record Person(HttpClient Client, Guid Id);
+
+    private async Task<Person> PersonAsync(string tenant, string name)
+    {
+        var client = stack.Client(stack.BlueId.Token(TestUser.New(tenant, name)), "en");
+        return new Person(client, (await DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid());
+    }
+
+    private static async Task RefusedAsync(HttpResponseMessage response, HttpStatusCode status, string code)
+    {
+        response.StatusCode.Should().Be(status);
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be(code);
+    }
+
+    private static object Options(bool moderated, bool hideNames = false) => new
+    {
+        lobbyBypass = "Organization", presenters = "Everyone", presenterIds = Array.Empty<Guid>(), attendeeMic = true, attendeeCamera = true,
+        chat = "On", reactions = true, recordAutomatically = false, locked = false, hideAttendeeNames = hideNames, allowForwarding = true,
+        qaModerated = moderated,
+    };
+
+    private static async Task<List<JsonElement>> ListAsync(Person who, Guid meeting) =>
+        (await DataAsync(await who.Client.GetAsync($"/api/v1/meetings/{meeting}/questions"))).EnumerateArray().ToList();
+
+    [Fact]
+    public async Task Moderated_questions_wait_for_the_organiser_then_people_vote_once_each_and_the_organiser_answers_or_dismisses()
+    {
+        var tenant = "qa-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var bo = await PersonAsync(tenant, "Bo");
+        var stranger = await PersonAsync("qa-" + Guid.NewGuid().ToString("N")[..10], "Elsewhere");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Town hall", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true }, new { userId = bo.Id, required = true } },
+        }));
+        var meeting = created.GetProperty("meeting").GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meeting}/options", Options(moderated: true)));
+
+        // Moderated: An's question waits; Bo does not see it, the organiser and An do.
+        var asked = await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{meeting}/questions", new { text = "  When is the release?  " }));
+        var question = asked.GetProperty("id").GetGuid();
+        asked.GetProperty("text").GetString().Should().Be("When is the release?");
+        ((QuestionState)asked.GetProperty("state").GetInt32()).Should().Be(QuestionState.Pending);
+        (await ListAsync(bo, meeting)).Should().BeEmpty();
+        (await ListAsync(org, meeting)).Should().ContainSingle();
+        (await ListAsync(an, meeting)).Should().ContainSingle();
+        await RefusedAsync(await bo.Client.PutAsJsonAsync($"/api/v1/meetings/questions/{question}/vote", new { on = true }), HttpStatusCode.NotFound,
+            "question_not_found");
+
+        // Only the organiser moderates.
+        await RefusedAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/questions/{question}/moderate", new { action = "Publish" }),
+            HttpStatusCode.Forbidden, "meeting_organizer_only");
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/questions/{question}/moderate", new { action = "Publish" }));
+
+        // One vote each, taken back on request.
+        await DataAsync(await bo.Client.PutAsJsonAsync($"/api/v1/meetings/questions/{question}/vote", new { on = true }));
+        var twice = await DataAsync(await bo.Client.PutAsJsonAsync($"/api/v1/meetings/questions/{question}/vote", new { on = true }));
+        twice.GetProperty("votes").GetInt32().Should().Be(1);
+        twice.GetProperty("votedByMe").GetBoolean().Should().BeTrue();
+        (await DataAsync(await an.Client.PutAsJsonAsync($"/api/v1/meetings/questions/{question}/vote", new { on = true }))).GetProperty("votes").GetInt32()
+            .Should().Be(2);
+        var back = await DataAsync(await bo.Client.PutAsJsonAsync($"/api/v1/meetings/questions/{question}/vote", new { on = false }));
+        back.GetProperty("votes").GetInt32().Should().Be(1);
+        back.GetProperty("votedByMe").GetBoolean().Should().BeFalse();
+
+        (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/questions/{question}/moderate", new { action = "Answered" })))
+            .GetProperty("answered").GetBoolean().Should().BeTrue();
+
+        // Hidden names: Bo no longer sees who asked; the organiser does.
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meeting}/options", Options(moderated: true, hideNames: true)));
+        (await ListAsync(bo, meeting)).Single().GetProperty("authorName").GetString().Should().BeEmpty();
+        (await ListAsync(org, meeting)).Single().GetProperty("authorName").GetString().Should().Be("An");
+
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/questions/{question}/moderate", new { action = "Dismiss" }));
+        (await ListAsync(bo, meeting)).Should().BeEmpty("a dismissed question is gone for everyone else");
+        (await stranger.Client.GetAsync($"/api/v1/meetings/{meeting}/questions")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Without_moderation_a_question_is_published_at_once_and_empty_ones_are_refused()
+    {
+        var tenant = "qa-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Open", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true } },
+        }));
+        var meeting = created.GetProperty("meeting").GetProperty("id").GetGuid();
+        var asked = await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{meeting}/questions", new { text = "Hello?" }));
+        ((QuestionState)asked.GetProperty("state").GetInt32()).Should().Be(QuestionState.Published);
+        (await ListAsync(org, meeting)).Should().ContainSingle();
+        (await an.Client.PostAsJsonAsync($"/api/v1/meetings/{meeting}/questions", new { text = "   " })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+}

@@ -34,7 +34,7 @@ export function useCalls(): CallContextValue {
 export function CallProvider({ me, children }: { me: string | undefined; children: ReactNode }) {
   const { t } = useTranslation();
   const [ringing, setRinging] = useState<Ringing | null>(null);
-  const [active, setActive] = useState<{ call: CallInfo; connection: CallConnection; role: number | null; permissions: number } | null>(null);
+  const [active, setActive] = useState<{ call: CallInfo; connection: CallConnection; role: number | null; permissions: number; meetingId: string | null } | null>(null);
   /** Waiting in a meeting's lobby (T-151) until someone lets me in. */
   const [lobby, setLobby] = useState<{ call: CallInfo; video: boolean; prepared?: PreJoinChoice } | null>(null);
   const [preJoin, setPreJoin] = useState<{ conversationId: string; title: string } | null>(null);
@@ -76,7 +76,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     }
     const connection = new CallConnection(ticket.participant, VIDEO_TILES, camera);
     connection.subscribe(setSnapshot);
-    setActive({ call, connection, role: ticket.role ?? null, permissions });
+    setActive({ call, connection, role: ticket.role ?? null, permissions, meetingId: ticket.meetingId ?? null });
     setRinging(null);
     try {
       await connection.join(ticket.signalUrl, ticket.ticket, prepared?.media);
@@ -207,7 +207,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
         </div>
       </section>}
       {active && snapshot && snapshot.state !== "closed" && <CallView snapshot={snapshot} connection={active.connection} callId={active.call.id}
-        conversationId={active.call.conversationId} call={active.call} role={active.role} permissions={active.permissions} me={me} onHangUp={hangUp} />}
+        conversationId={active.call.conversationId} call={active.call} role={active.role} permissions={active.permissions} me={me} meetingId={active.meetingId} onHangUp={hangUp} />}
       {error && <div className="bc-call-error" role="alert">{error}<button type="button" onClick={() => setError(null)}>{t("call.dismiss")}</button></div>}
     </CallContext.Provider>
   );

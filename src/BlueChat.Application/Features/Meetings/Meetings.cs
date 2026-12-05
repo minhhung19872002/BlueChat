@@ -575,6 +575,9 @@ public sealed record MeetingOptionsDto
 
     public bool AllowForwarding { get; init; } = true;
 
+    /// <summary>Q&amp;A questions wait for the organiser before others see them (T-172).</summary>
+    public bool QaModerated { get; init; }
+
     public static readonly System.Text.Json.JsonSerializerOptions Json = new(System.Text.Json.JsonSerializerDefaults.Web)
     {
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },

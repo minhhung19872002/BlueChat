@@ -21,7 +21,8 @@ public sealed record CallParticipantDto(Guid UserId, CallResponse Response, Date
 
 /// <summary>What a browser needs to join: the ticket and the node's signalling WebSocket.</summary>
 public sealed record CallTicketDto(Guid CallId, string Ticket, string SignalUrl, string Participant, DateTimeOffset ExpiresAt,
-    CallRole? Role = null, CallPermissions Permissions = CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React);
+    CallRole? Role = null, CallPermissions Permissions = CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React,
+    Guid? MeetingId = null);
 
 public sealed record StartCall(Guid ConversationId, bool Video) : IRequest<CallDto>;
 
@@ -293,8 +294,10 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
         }
 
         var permissions = CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React;
+        Guid? meetingId = null;
         if (await rooms.ForChatAsync(call.ConversationId, ct) is { } meeting)
         {
+            meetingId = meeting.Id;
             var options = MeetingOptionsDto.Read(meeting.Options);
             await PastTheDoorAsync(call, meeting, options, participant, ct);
             participant.Role = MeetingRooms.RoleOf(meeting, options, currentUser.UserId);
@@ -321,7 +324,7 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
         var expires = now.Add(CallTicket.Lifetime);
         var ticket = await keys.SignAsync(new CallTicketClaims(call.Id, currentUser.TenantId, currentUser.UserId, name, permissions, node.Id,
             now.ToUnixTimeSeconds(), expires.ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")));
-        return new CallTicketDto(call.Id, ticket, node.SignalUrl, currentUser.UserId.ToString("N"), expires, participant.Role, permissions);
+        return new CallTicketDto(call.Id, ticket, node.SignalUrl, currentUser.UserId.ToString("N"), expires, participant.Role, permissions, meetingId);
     }
 
     /// <summary>

@@ -1,0 +1,71 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import "../i18n";
+import type { MeetingQuestion } from "../api/meetings";
+
+const handlers = new Set<(event: { type: string; payload: unknown }) => void>();
+vi.mock("../realtime/gateway", () => ({
+  onEvent: (handler: (event: { type: string; payload: unknown }) => void) => { handlers.add(handler); return () => handlers.delete(handler); },
+}));
+const questions = vi.fn();
+const ask = vi.fn();
+const vote = vi.fn();
+const moderateQuestion = vi.fn();
+vi.mock("../api/meetings", async (original) => ({
+  ...(await original<typeof import("../api/meetings")>()),
+  meetingsApi: {
+    questions: (id: string) => questions(id), ask: (id: string, text: string) => ask(id, text), vote: (id: string, on: boolean) => vote(id, on),
+    moderateQuestion: (id: string, action: string) => moderateQuestion(id, action),
+  },
+}));
+afterEach(() => { cleanup(); vi.clearAllMocks(); handlers.clear(); });
+
+const { QaPanel } = await import("./QaPanel");
+
+const q = (id: string, text: string, change: Partial<MeetingQuestion> = {}): MeetingQuestion => ({
+  id, authorId: "a", authorName: "An", text, state: 1, answered: false, votes: 0, votedByMe: false, askedAt: `2026-12-06T08:00:0${id.length}Z`, ...change,
+});
+
+describe("meeting Q&A", () => {
+  it("lists unanswered questions by votes, votes, asks, and refetches on the meeting's event", async () => {
+    questions.mockResolvedValueOnce([q("1", "Budget?", { votes: 1 }), q("22", "Dates?", { votes: 3 }), q("333", "Done one", { votes: 9, answered: true })]);
+    vote.mockResolvedValue(q("1", "Budget?", { votes: 2, votedByMe: true }));
+    ask.mockResolvedValue(q("4444", "New one?"));
+    render(<QaPanel meetingId="m1" organizer={false} onClose={() => undefined} />);
+    await screen.findByText("Dates?");
+    expect(screen.getAllByRole("listitem").map((li) => li.querySelector("p")?.textContent)).toEqual(["Dates?", "Budget?", "Done one"]);
+    expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Vote for this question (1)" }));
+    await waitFor(() => expect(vote).toHaveBeenCalledWith("1", true));
+    expect(await screen.findByRole("button", { name: "Take back your vote (2)" })).toBeTruthy();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Ask a question" }), { target: { value: " New one? " } });
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    await waitFor(() => expect(ask).toHaveBeenCalledWith("m1", "New one?"));
+    expect(await screen.findByText("New one?")).toBeTruthy();
+
+    questions.mockResolvedValueOnce([q("1", "Budget?")]);
+    act(() => handlers.forEach((h) => h({ type: "meeting.qa", payload: { meetingId: "other" } })));
+    act(() => handlers.forEach((h) => h({ type: "meeting.qa", payload: { meetingId: "m1" } })));
+    await waitFor(() => expect(screen.queryByText("Dates?")).toBeNull());
+    expect(questions).toHaveBeenCalledTimes(2);
+  });
+
+  it("lets the organiser publish waiting questions, mark answered and dismiss", async () => {
+    questions.mockResolvedValueOnce([q("1", "Pending one", { state: 0 }), q("22", "Open one")]);
+    moderateQuestion.mockImplementation((id: string, action: string) => Promise.resolve(
+      action === "Publish" ? q(id, "Pending one") : q(id, "Open one", { answered: action === "Answered" })));
+    render(<QaPanel meetingId="m1" organizer onClose={() => undefined} />);
+    const waiting = await screen.findByRole("region", { name: "Waiting for review" });
+    fireEvent.click(within(waiting).getByRole("button", { name: "Publish" }));
+    await waitFor(() => expect(moderateQuestion).toHaveBeenCalledWith("1", "Publish"));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Waiting for review" })).toBeNull());
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Mark answered" })[0]!);
+    await waitFor(() => expect(moderateQuestion).toHaveBeenCalledWith(expect.any(String), "Answered"));
+    moderateQuestion.mockResolvedValue(q("22", "Open one"));
+    fireEvent.click(screen.getAllByRole("button", { name: "Dismiss" })[0]!);
+    await waitFor(() => expect(moderateQuestion).toHaveBeenLastCalledWith(expect.any(String), "Dismiss"));
+  });
+});

@@ -326,3 +326,16 @@
 .bc-call-zoom { position: absolute; inset-block-end: 0.5rem; inset-inline-end: 0.5rem; display: flex; align-items: center; gap: 0.25rem;
   padding: 0.2rem 0.4rem; border-radius: 0.6rem; background: rgb(0 0 0 / 0.55); font-size: 0.8rem; }
 .bc-call-zoom button { border: 0; border-radius: 0.4rem; min-inline-size: 1.6rem; padding: 0.1rem 0.4rem; cursor: pointer; }
+
+/* Q&A beside the call (T-172): same frame as the call's chat. */
+.bc-call-qa { grid-template-rows: auto minmax(0, 1fr) auto auto; }
+.bc-call-qa-list { overflow: auto; display: grid; gap: 0.75rem; align-content: start; }
+.bc-call-qa-list h3 { margin: 0 0 0.35rem; font-size: 0.85rem; opacity: 0.85; }
+.bc-call-qa-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.bc-call-qa-list li { padding: 0.5rem; border-radius: 0.5rem; background: #24344f; display: grid; gap: 0.25rem; }
+.bc-call-qa-list li.is-answered { opacity: 0.7; }
+.bc-call-qa-list li p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bc-call-qa-list li small { opacity: 0.8; }
+.bc-call-qa-list li > div { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.bc-call-qa-list button { border: 0; border-radius: 0.4rem; padding: 0.2rem 0.55rem; cursor: pointer; }
+.bc-call-qa-list button[aria-pressed="true"] { background: #2f6fde; color: #fff; }

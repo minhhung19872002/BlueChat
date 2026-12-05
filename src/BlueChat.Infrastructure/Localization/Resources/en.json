@@ -66,6 +66,8 @@
   "error.meeting_invitees_invalid": "The invitee list is not valid.",
   "error.meeting_organizer_only": "Only the organiser can change this meeting.",
   "error.meeting_cancelled": "This meeting has been cancelled.",
+  "error.question_not_found": "That question does not exist.",
+  "error.question_not_published": "That question is not open for votes.",
   "error.meeting_chat_off": "Chat is turned off for this meeting.",
   "error.meeting_chat_closed": "This meeting's chat is open only while the meeting is on.",
   "error.meeting_range_invalid": "Choose a range of at most 62 days.",

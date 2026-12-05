@@ -6,7 +6,7 @@ import { meetingsApi, type Meeting, type MeetingOptions } from "../../api/meetin
 const BYPASS = ["Organizers", "Invited", "Organization", "Everyone"] as const;
 const PRESENTERS = ["Organizers", "Specific", "Organization", "Everyone"] as const;
 const CHAT = ["On", "InMeetingOnly", "Off"] as const;
-const SWITCHES = ["attendeeMic", "attendeeCamera", "reactions", "recordAutomatically", "locked", "hideAttendeeNames", "allowForwarding"] as const;
+const SWITCHES = ["attendeeMic", "attendeeCamera", "reactions", "qaModerated", "recordAutomatically", "locked", "hideAttendeeNames", "allowForwarding"] as const;
 
 /**
  * Meeting options (T-148): the organiser chooses who goes straight in, who presents (specific people among the invitees),

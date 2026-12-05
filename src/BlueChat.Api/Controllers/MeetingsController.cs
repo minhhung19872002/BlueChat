@@ -47,6 +47,29 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
         ApiResponse.Ok(await mediator.Send(new UpdateMeeting(meetingId, body.Title ?? "", body.DescriptionHtml, body.StartAt, body.EndAt,
             body.TimeZone ?? "", body.Recurrence, body.Invitees ?? []), ct));
 
+    /// <summary>The meeting's Q&amp;A (T-172): published questions, plus my own waiting ones (all of them for the organiser).</summary>
+    [HttpGet("{meetingId:guid}/questions")]
+    public async Task<ApiResponse<IReadOnlyList<MeetingQuestionDto>>> Questions(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetMeetingQuestions(meetingId), ct));
+
+    public sealed record AskBody(string Text);
+
+    [HttpPost("{meetingId:guid}/questions")]
+    public async Task<ApiResponse<MeetingQuestionDto>> Ask(Guid meetingId, AskBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new AskMeetingQuestion(meetingId, body.Text), ct));
+
+    public sealed record VoteBody(bool On);
+
+    [HttpPut("questions/{questionId:guid}/vote")]
+    public async Task<ApiResponse<MeetingQuestionDto>> Vote(Guid questionId, VoteBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new VoteMeetingQuestion(questionId, body.On), ct));
+
+    public sealed record ModerateBody(QuestionAction Action);
+
+    [HttpPost("questions/{questionId:guid}/moderate")]
+    public async Task<ApiResponse<MeetingQuestionDto>> Moderate(Guid questionId, ModerateBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new ModerateMeetingQuestion(questionId, body.Action), ct));
+
     /// <summary>The meeting's rooms (each time it met), to pick an attendance report (T-176): the organiser's.</summary>
     [HttpGet("{meetingId:guid}/rooms")]
     public async Task<ApiResponse<IReadOnlyList<BlueChat.Application.Features.Calls.MeetingRoomDto>>> Rooms(Guid meetingId, CancellationToken ct) =>

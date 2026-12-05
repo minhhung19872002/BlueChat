@@ -1,0 +1,199 @@
+using System.Text.Json;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Common;
+using BlueChat.Infrastructure.Identity;
+using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Realtime;
+using FluentValidation;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueChat.Application.Features.Meetings;
+
+/// <summary>A question in a meeting's Q&amp;A (T-172) as one of its people sees it.</summary>
+public sealed record MeetingQuestionDto(Guid Id, Guid AuthorId, string AuthorName, string Text, QuestionState State, bool Answered, int Votes,
+    bool VotedByMe, DateTimeOffset AskedAt);
+
+public sealed record GetMeetingQuestions(Guid MeetingId) : IRequest<IReadOnlyList<MeetingQuestionDto>>;
+
+public sealed record AskMeetingQuestion(Guid MeetingId, string Text) : IRequest<MeetingQuestionDto>;
+
+public sealed record VoteMeetingQuestion(Guid QuestionId, bool On) : IRequest<MeetingQuestionDto>;
+
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<QuestionAction>))]
+public enum QuestionAction
+{
+    Publish,
+    Dismiss,
+    Answered,
+    Reopen,
+}
+
+/// <summary>The organiser moderates (T-172): publish a question waiting for review, dismiss one, mark it answered or not.</summary>
+public sealed record ModerateMeetingQuestion(Guid QuestionId, QuestionAction Action) : IRequest<MeetingQuestionDto>;
+
+public sealed class AskMeetingQuestionValidator : AbstractValidator<AskMeetingQuestion>
+{
+    public AskMeetingQuestionValidator()
+    {
+        RuleFor(r => r.MeetingId).NotEmpty();
+        RuleFor(r => r.Text).NotEmpty().MaximumLength(1000);
+    }
+}
+
+public sealed class ModerateMeetingQuestionValidator : AbstractValidator<ModerateMeetingQuestion>
+{
+    public ModerateMeetingQuestionValidator() => RuleFor(r => r.Action).IsInEnum();
+}
+
+/// <summary>Q&amp;A rules: who sees what, and the event that tells the meeting's people to look again.</summary>
+public sealed class MeetingQuestions(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, IUserEventPublisher events, TimeProvider clock)
+{
+    public async Task<(MeetingQuestion Question, Meeting Meeting)> RequireAsync(Guid questionId, CancellationToken ct)
+    {
+        var question = await db.MeetingQuestions.FirstOrDefaultAsync(q => q.Id == questionId, ct) ?? throw AppException.NotFound("question_not_found");
+        var meeting = await access.RequireAsync(question.MeetingId, ct);
+        // Waiting for review or dismissed: only its author and the organiser know it exists.
+        if (question.State != QuestionState.Published && question.AuthorId != currentUser.UserId && meeting.OrganizerId != currentUser.UserId)
+        {
+            throw AppException.NotFound("question_not_found");
+        }
+
+        return (question, meeting);
+    }
+
+    public async Task<IReadOnlyList<MeetingQuestionDto>> DtosAsync(Meeting meeting, IReadOnlyList<MeetingQuestion> questions, CancellationToken ct)
+    {
+        var ids = questions.Select(q => q.Id).ToList();
+        var votes = await db.MeetingQuestionVotes.AsNoTracking().Where(v => ids.Contains(v.QuestionId)).Select(v => new { v.QuestionId, v.UserId }).ToListAsync(ct);
+        var authors = questions.Select(q => q.AuthorId).Distinct().ToList();
+        var names = await db.Users.AsNoTracking().Where(u => authors.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
+        // The meeting option "hide attendee names" also hides who asked, except from the organiser and the author.
+        var hide = MeetingOptionsDto.Read(meeting.Options).HideAttendeeNames && meeting.OrganizerId != currentUser.UserId;
+        return questions.Select(q => new MeetingQuestionDto(q.Id, q.AuthorId,
+            hide && q.AuthorId != currentUser.UserId ? "" : names.GetValueOrDefault(q.AuthorId, ""), q.Text, q.State, q.Answered,
+            votes.Count(v => v.QuestionId == q.Id), votes.Any(v => v.QuestionId == q.Id && v.UserId == currentUser.UserId), q.CreatedAt)).ToList();
+    }
+
+    public async Task<MeetingQuestionDto> DtoAsync(Meeting meeting, MeetingQuestion question, CancellationToken ct) =>
+        (await DtosAsync(meeting, [question], ct))[0];
+
+    /// <summary>Everyone in the meeting's chat refetches the list (what each may see differs, so no question travels in it).</summary>
+    public async Task PublishAsync(Meeting meeting, CancellationToken ct)
+    {
+        var people = await db.ConversationMembers.AsNoTracking().Where(m => m.ConversationId == meeting.ConversationId && m.LeftAt == null)
+            .Select(m => m.UserId).ToListAsync(ct);
+        var payload = JsonSerializer.SerializeToElement(new { meetingId = meeting.Id }, ValkeyUserEventPublisher.Json);
+        var now = clock.GetUtcNow();
+        await events.PublishManyAsync(people.Select(userId => new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, userId, "meeting.qa", payload, now))
+            .ToList(), ct);
+    }
+}
+
+public sealed class GetMeetingQuestionsHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, MeetingQuestions questions)
+    : IRequestHandler<GetMeetingQuestions, IReadOnlyList<MeetingQuestionDto>>
+{
+    public async Task<IReadOnlyList<MeetingQuestionDto>> Handle(GetMeetingQuestions request, CancellationToken ct)
+    {
+        var meeting = await access.RequireAsync(request.MeetingId, ct);
+        var me = currentUser.UserId;
+        var organizer = meeting.OrganizerId == me;
+        var list = await db.MeetingQuestions.AsNoTracking().Where(q => q.MeetingId == meeting.Id
+                && (organizer || q.State == QuestionState.Published || q.AuthorId == me))
+            .OrderBy(q => q.CreatedAt).Take(500).ToListAsync(ct);
+        return await questions.DtosAsync(meeting, list, ct);
+    }
+}
+
+public sealed class AskMeetingQuestionHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, MeetingQuestions questions)
+    : IRequestHandler<AskMeetingQuestion, MeetingQuestionDto>
+{
+    public async Task<MeetingQuestionDto> Handle(AskMeetingQuestion request, CancellationToken ct)
+    {
+        var meeting = await access.RequireAsync(request.MeetingId, ct);
+        if (meeting.CancelledAt is not null)
+        {
+            throw AppException.Conflict("meeting_cancelled");
+        }
+
+        // Moderated Q&A: a question waits for the organiser, except the organiser's own.
+        var moderated = MeetingOptionsDto.Read(meeting.Options).QaModerated && meeting.OrganizerId != currentUser.UserId;
+        var question = new MeetingQuestion
+        {
+            MeetingId = meeting.Id, AuthorId = currentUser.UserId, Text = request.Text.Trim(),
+            State = moderated ? QuestionState.Pending : QuestionState.Published,
+        };
+        db.MeetingQuestions.Add(question);
+        await db.SaveChangesAsync(ct);
+        await questions.PublishAsync(meeting, ct);
+        return await questions.DtoAsync(meeting, question, ct);
+    }
+}
+
+public sealed class VoteMeetingQuestionHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingQuestions questions, TimeProvider clock)
+    : IRequestHandler<VoteMeetingQuestion, MeetingQuestionDto>
+{
+    public async Task<MeetingQuestionDto> Handle(VoteMeetingQuestion request, CancellationToken ct)
+    {
+        var (question, meeting) = await questions.RequireAsync(request.QuestionId, ct);
+        if (question.State != QuestionState.Published)
+        {
+            throw AppException.Conflict("question_not_published");
+        }
+
+        var mine = await db.MeetingQuestionVotes.FirstOrDefaultAsync(v => v.QuestionId == question.Id && v.UserId == currentUser.UserId, ct);
+        if (request.On && mine is null)
+        {
+            db.MeetingQuestionVotes.Add(new MeetingQuestionVote { QuestionId = question.Id, UserId = currentUser.UserId });
+        }
+        else if (!request.On && mine is not null)
+        {
+            mine.DeletedAt = clock.GetUtcNow(); // rows are never hard-deleted
+        }
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException error) when (IdentityResolver.IsUniqueViolation(error))
+        {
+            db.ChangeTracker.Clear(); // voted twice at once: one vote
+        }
+
+        await questions.PublishAsync(meeting, ct);
+        return await questions.DtoAsync(meeting, question, ct);
+    }
+}
+
+public sealed class ModerateMeetingQuestionHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingQuestions questions)
+    : IRequestHandler<ModerateMeetingQuestion, MeetingQuestionDto>
+{
+    public async Task<MeetingQuestionDto> Handle(ModerateMeetingQuestion request, CancellationToken ct)
+    {
+        var (question, meeting) = await questions.RequireAsync(request.QuestionId, ct);
+        if (meeting.OrganizerId != currentUser.UserId)
+        {
+            throw AppException.Forbidden("meeting_organizer_only");
+        }
+
+        switch (request.Action)
+        {
+            case QuestionAction.Publish:
+                question.State = QuestionState.Published;
+                break;
+            case QuestionAction.Dismiss:
+                question.State = QuestionState.Dismissed;
+                break;
+            case QuestionAction.Answered:
+                question.Answered = true;
+                break;
+            case QuestionAction.Reopen:
+                question.Answered = false;
+                break;
+        }
+
+        await db.SaveChangesAsync(ct);
+        await questions.PublishAsync(meeting, ct);
+        return await questions.DtoAsync(meeting, question, ct);
+    }
+}

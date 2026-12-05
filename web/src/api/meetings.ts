@@ -55,6 +55,23 @@ export interface MeetingOptions {
   locked: boolean;
   hideAttendeeNames: boolean;
   allowForwarding: boolean;
+  /** Q&A questions wait for the organiser (T-172). */
+  qaModerated: boolean;
+}
+
+export const QuestionState = { Pending: 0, Published: 1, Dismissed: 2 } as const;
+
+export interface MeetingQuestion {
+  id: string;
+  authorId: string;
+  /** Empty when the meeting hides attendee names. */
+  authorName: string;
+  text: string;
+  state: number;
+  answered: boolean;
+  votes: number;
+  votedByMe: boolean;
+  askedAt: string;
 }
 
 /** A meeting by its join code, before joining (T-147). */
@@ -87,6 +104,11 @@ export interface Attendee {
 export interface AttendanceReport { callId: string; meetingId: string; title: string; startedAt: string; endedAt: string | null; people: Attendee[] }
 
 export const meetingsApi = {
+  questions: (id: string) => request<MeetingQuestion[]>("GET", `/api/v1/meetings/${id}/questions`),
+  ask: (id: string, text: string) => request<MeetingQuestion>("POST", `/api/v1/meetings/${id}/questions`, { text }),
+  vote: (questionId: string, on: boolean) => request<MeetingQuestion>("PUT", `/api/v1/meetings/questions/${questionId}/vote`, { on }),
+  moderateQuestion: (questionId: string, action: "Publish" | "Dismiss" | "Answered" | "Reopen") =>
+    request<MeetingQuestion>("POST", `/api/v1/meetings/questions/${questionId}/moderate`, { action }),
   /** The organiser's: each time the meeting met. */
   rooms: (id: string) => request<MeetingRoom[]>("GET", `/api/v1/meetings/${id}/rooms`),
   attendance: (callId: string) => request<AttendanceReport>("GET", `/api/v1/calls/${callId}/attendance`),

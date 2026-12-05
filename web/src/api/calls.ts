@@ -31,6 +31,8 @@ export interface CallTicket {
   expiresAt: string;
   role?: number | null;
   permissions?: number;
+  /** The meeting this room belongs to (null for a plain call). */
+  meetingId?: string | null;
 }
 
 // Calls ring and run app-wide (outside the chat screen), so they call the API without the full client.
