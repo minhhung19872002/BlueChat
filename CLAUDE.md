@@ -32,6 +32,8 @@ Remote: https://github.com/minhhung19872002/BlueChat (branch `main`). Commit per
 - Phase 3–4 were done before BlueID with the test token issuer (owner's approval 2026-11-29/30). Phase 9 parts that need no
   SFU (chat polls, Adaptive Cards subset, website tab) go ahead too (owner's approval 2026-11-30).
 - BlueID exists (2026-11-30): SFU and ticket-based signalling (Phase 6) may now use the web session.
+- Phase 8 may go ahead before Phase 7 is accepted (owner's approval 2026-12-06). Phase 7's 50-person acceptance is postponed
+  until a machine with enough free RAM (or several) is available (docs/00 D39).
 
 ## Sign in through BlueID dev (host processes)
 - `scripts/dev-blueid.sh api|gateway|media|web` (one terminal each) on top of `scripts/dev-up.sh`; open http://localhost:5173.
