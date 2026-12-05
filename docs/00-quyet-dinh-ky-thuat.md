@@ -1261,3 +1261,19 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   hay S3 → báo `Failed` kèm lý do. Tắt tiến trình thì dừng và hoàn tất mọi bản ghi trước.
 - Thử: `RecorderJobTests` (nút media thật trong tiến trình): kết thúc theo cuộc gọi, dừng theo lệnh khi cuộc gọi vẫn tiếp,
   không nối được thì báo thất bại; ghi thật hai trình duyệt: `tests/phase0/record-browsers.mjs` (D42).
+
+## D45. Ghi hình, lát 5: dòng sự kiện, sắp thứ tự gói, bộ ghi xin khung khoá (Phase 8, 2026-12-06)
+
+- Dòng sự kiện (spec §6.7 "bố cục … theo dòng thời gian sự kiện"): nút gửi bộ ghi các tin văn bản trên cùng đồng hồ với
+  gói — `speaker` khi người nói nổi bật đổi (cùng nhịp với tín hiệu `speaker` cho trình duyệt) và `screens` khi có người
+  bắt đầu/thôi chia sẻ; lúc bắt đầu ghi gửi ngay trạng thái hiện tại. `manifest.json` thêm `events` (`atMs`, `type`,
+  `participant` hoặc `participants`), bản 1 vẫn đọc được (trường thêm vào).
+- Trình phát: màn hình chia sẻ hiện to đúng lúc đang được chia sẻ theo `screens`; người nói được viền sáng (lưới) hoặc
+  hiện to (bố cục Người nói), theo `speaker`.
+- Sắp thứ tự (BUG-067): `ReorderBuffer` mỗi luồng, giữ tối đa 300 ms theo thời điểm đến hoặc 1024 gói; gói trễ hơn chỗ đã
+  nhả hoặc trùng bị bỏ. Bản ghi không phát trực tiếp nên độ trễ này không ảnh hưởng ai.
+- Bộ ghi xin khung khoá: khi bộ ghép VP8 chờ khung khoá (mới vào, hoặc mất gói thật sau 300 ms), bộ ghi gửi
+  `{"v":1,"type":"keyframe","kind":"camera"|"screen","participant":…}` qua WebSocket ghi, tối đa 2 lần/giây mỗi luồng tới khi
+  có; nút tìm ô của luồng đó và xin người gửi qua bộ gộp PLI (500 ms) như PLI của trình duyệt.
+- Bảng đồng bộ NTP ↔ RTP từ RTCP SR vẫn không dùng (D41: bộ chia viết lại timestamp video khi đổi lớp); đo thật lệch giữa
+  các luồng trên dòng thời gian của trình phát < 60 ms (`tests/phase0/record-browsers.mjs`).

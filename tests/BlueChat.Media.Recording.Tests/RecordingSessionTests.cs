@@ -39,11 +39,58 @@ public sealed class RecordingSessionTests
         start ? [0x10, .. key ? KeyHeader[1..] : [0x01, 0, 0], .. data] : [0x00, .. data];
 
     [Fact]
+    public void Who_spoke_and_who_shared_land_on_the_recordings_timeline_in_the_manifest()
+    {
+        var files = new Dictionary<string, MemoryStream>();
+        var session = new RecordingSession(name => files[name] = new MemoryStream(), DateTimeOffset.Parse("2026-12-06T08:00:00Z"));
+        session.Text("""{"v":1,"type":"hello","opus":111,"red":63}""");
+        // The node's state when recording starts comes first, then the call's events, then (out of order) a speaker change.
+        session.Text("""{"v":1,"type":"screens","participants":[],"at":1000000}""");
+        session.Text($$"""{"v":1,"type":"speaker","participant":"{{Lan:N}}","at":1000000}""");
+        session.Push(Message(0, Lan, 1_020_000, Rtp(111, 1, 960, true, [0xFC, 1, 7])));
+        session.Text($$"""{"v":1,"type":"screens","participants":["{{Minh:N}}"],"at":3500000}""");
+        session.Text($$"""{"v":1,"type":"speaker","participant":"{{Minh:N}}","at":2250000}""");
+        session.Text("""{"v":1,"type":"something-new","at":5}""");
+
+        var manifest = session.Finish();
+        manifest.Events.Select(e => (e.AtMs, e.Type, e.Participant, e.Participants is null ? null : string.Join(",", e.Participants))).Should().Equal(
+            (0L, "screens", (string?)null, ""), (0L, "speaker", Lan.ToString("N"), (string?)null), (1250L, "speaker", Minh.ToString("N"), (string?)null),
+            (2500L, "screens", (string?)null, Minh.ToString("N")));
+        var json = System.Text.Encoding.UTF8.GetString(files[RecordingSession.ManifestFile].ToArray());
+        json.Should().Contain("\"events\"").And.NotContain("\"participants\": null");
+    }
+
+    [Fact]
+    public void A_stream_waiting_for_a_key_frame_asks_for_one_at_most_every_half_second_and_reordered_packets_do_not_break_frames()
+    {
+        var files = new Dictionary<string, MemoryStream>();
+        var asks = new List<(string Kind, string Participant)>();
+        var session = new RecordingSession(name => files[name] = new MemoryStream(), DateTimeOffset.Parse("2026-12-06T08:00:00Z"))
+        {
+            KeyFrameNeeded = (kind, participant) => asks.Add((kind, participant)),
+        };
+
+        // Delta frames before any key frame: asked at once, again only after 500 ms.
+        session.Push(Message(2, Minh, 0, Rtp(96, 1, 90_000, true, Vp8(true, false, [1]))));
+        session.Push(Message(2, Minh, 100_000, Rtp(96, 2, 99_000, true, Vp8(true, false, [1]))));
+        session.Push(Message(2, Minh, 600_000, Rtp(96, 3, 144_000, true, Vp8(true, false, [1]))));
+        asks.Should().Equal(("screen", Minh.ToString("N")), ("screen", Minh.ToString("N")));
+
+        // A key frame in two packets, the second arriving first (a retransmission put back in order): it is written.
+        session.Push(Message(2, Minh, 700_000, Rtp(96, 5, 153_000, true, Vp8(false, true, [3]))));
+        session.Push(Message(2, Minh, 720_000, Rtp(96, 4, 153_000, false, Vp8(true, true, [2]))));
+        session.Push(Message(2, Minh, 1_400_000, Rtp(96, 6, 156_000, true, Vp8(true, false, [4]))));
+        var manifest = session.Finish();
+        asks.Should().HaveCount(2, "the key frame came");
+        manifest.Streams.Should().ContainSingle().Which.Frames.Should().Be(2);
+    }
+
+    [Fact]
     public void Each_person_and_kind_becomes_its_own_file_placed_on_the_nodes_clock_with_red_unwrapped()
     {
         var files = new Dictionary<string, MemoryStream>();
         var session = new RecordingSession(name => files[name] = new MemoryStream(), DateTimeOffset.Parse("2026-12-06T08:00:00Z"));
-        session.Hello("""{"v":1,"type":"hello","opus":111,"red":63}""");
+        session.Text("""{"v":1,"type":"hello","opus":111,"red":63}""");
 
         // Lan speaks from t = 0: 50 Opus frames of 20 ms, every other one in RED.
         for (var i = 0; i < 50; i++)

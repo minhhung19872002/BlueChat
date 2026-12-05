@@ -15,42 +15,89 @@ public sealed record RecordedStream(
     [property: JsonPropertyName("durationMs")] long DurationMs,
     [property: JsonPropertyName("frames")] long Frames);
 
-/// <summary>What the player loads first (T-175): every stream file of the recording and its place in time.</summary>
+/// <summary>
+/// Something that happened in the call, on the recording's timeline: <c>speaker</c> (the most prominent voice changed to
+/// <see cref="Participant"/>) or <c>screens</c> (<see cref="Participants"/> are sharing their screen now; empty: nobody).
+/// </summary>
+public sealed record RecordedEvent(
+    [property: JsonPropertyName("atMs")] long AtMs,
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("participant"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Participant = null,
+    [property: JsonPropertyName("participants"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Participants = null);
+
+/// <summary>What the player loads first (T-175): every stream file of the recording, its place in time, and the call's
+/// events (who spoke, who shared a screen, when) so the player lays the streams out as the call went.</summary>
 public sealed record RecordingManifest(
     [property: JsonPropertyName("version")] int Version,
     [property: JsonPropertyName("startedAt")] DateTimeOffset StartedAt,
     [property: JsonPropertyName("durationMs")] long DurationMs,
-    [property: JsonPropertyName("streams")] IReadOnlyList<RecordedStream> Streams);
+    [property: JsonPropertyName("streams")] IReadOnlyList<RecordedStream> Streams,
+    [property: JsonPropertyName("events")] IReadOnlyList<RecordedEvent> Events);
 
 /// <summary>
 /// A call being recorded (spec §6.7): takes the media node's tap messages (docs/00 D41), assembles each person's audio,
 /// camera and shared screen into frames and writes each into its own WebM file. Times come from the node's clock: each
 /// stream maps its RTP time onto it with the smallest arrival delay seen (network jitter only delays packets, never makes
 /// them early), so streams line up within the jitter. Each file starts at 0; the manifest gives its offset on the
-/// recording's timeline. No I/O: files are opened through <paramref name="open"/>.
+/// recording's timeline. Packets are put back in order first (<see cref="ReorderBuffer"/>); a video stream that lost a
+/// packet waits for a key frame and asks for one through <see cref="KeyFrameNeeded"/>, as a browser's PLI would. No I/O:
+/// files are opened through <paramref name="open"/>.
 /// </summary>
 public sealed class RecordingSession(Func<string, Stream> open, DateTimeOffset startedAt)
 {
     public const string ManifestFile = "manifest.json";
     private static readonly JsonSerializerOptions ManifestJson = new() { WriteIndented = true };
     private readonly Dictionary<string, Track> _tracks = new(StringComparer.Ordinal);
+    private readonly List<(long Micros, string Type, string? Participant, IReadOnlyList<string>? Participants)> _events = [];
     private long _startMicros = -1;
     private byte _opusPt = 111;
     private byte _redPt = 63;
 
-    /// <summary>The hello message: the call's payload types for Opus and RED.</summary>
-    public void Hello(string json)
+    /// <summary>Minimum time between two key frame requests for one stream (µs on the node's clock).</summary>
+    public const long KeyFrameAskInterval = 500_000;
+
+    /// <summary>A video stream (kind, participant) waits for a key frame: the recorder asks the node for one.</summary>
+    public Action<string, string>? KeyFrameNeeded { get; set; }
+
+    /// <summary>
+    /// A text tap message: <c>hello</c> (the call's payload types for Opus and RED), <c>speaker</c> {participant, at} or
+    /// <c>screens</c> {participants, at} (at: µs on the node's clock, like the packets'). Other types are ignored.
+    /// </summary>
+    public void Text(string json)
     {
         using var doc = JsonDocument.Parse(json);
-        if (doc.RootElement.TryGetProperty("opus", out var opus))
+        var root = doc.RootElement;
+        switch (root.TryGetProperty("type", out var type) ? type.GetString() : null)
         {
-            _opusPt = opus.GetByte();
+            case "hello":
+                if (root.TryGetProperty("opus", out var opus))
+                {
+                    _opusPt = opus.GetByte();
+                }
+
+                if (root.TryGetProperty("red", out var red))
+                {
+                    _redPt = red.GetByte();
+                }
+
+                break;
+            case "speaker" when root.TryGetProperty("at", out var at) && root.TryGetProperty("participant", out var who):
+                Event(at.GetInt64(), "speaker", who.GetString(), null);
+                break;
+            case "screens" when root.TryGetProperty("at", out var at) && root.TryGetProperty("participants", out var list):
+                Event(at.GetInt64(), "screens", null, list.EnumerateArray().Select(p => p.GetString() ?? "").ToList());
+                break;
+        }
+    }
+
+    private void Event(long micros, string type, string? participant, IReadOnlyList<string>? participants)
+    {
+        if (_startMicros < 0)
+        {
+            _startMicros = micros;
         }
 
-        if (doc.RootElement.TryGetProperty("red", out var red))
-        {
-            _redPt = red.GetByte();
-        }
+        _events.Add((micros, type, participant, participants));
     }
 
     /// <summary>One binary tap message: [1][kind][participant 16][arrival µs 8][RTP].</summary>
@@ -82,9 +129,25 @@ public sealed class RecordingSession(Func<string, Stream> open, DateTimeOffset s
             return;
         }
 
+        foreach (var (rtp, at) in track.Reorder.Add(packet, arrival))
+        {
+            Process(track, rtp, at);
+        }
+    }
+
+    private void Process(Track track, byte[] packet, long arrival)
+    {
+        var kind = track.Kind;
         var header = RtpHeader.Parse(packet);
         track.SeeArrival(header.Timestamp, arrival);
-        if (track.Assembler.Push(packet) is not { } frame)
+        var frame = track.Assembler.Push(packet);
+        if (track.Assembler is Vp8Assembler { WaitingForKeyFrame: true } && arrival - track.AskedAt >= KeyFrameAskInterval)
+        {
+            track.AskedAt = arrival;
+            KeyFrameNeeded?.Invoke(kind, track.Participant);
+        }
+
+        if (frame is null)
         {
             return;
         }
@@ -97,7 +160,7 @@ public sealed class RecordingSession(Func<string, Stream> open, DateTimeOffset s
                 return; // video starts at a key frame with its size
             }
 
-            track.Stream = open($"{key}.webm");
+            track.Stream = open($"{track.Key}.webm");
             track.Writer = new WebmWriter(track.Stream, kind == "audio" ? new OpusTrack() : new Vp8Track(frame.Width, frame.Height));
             track.FirstMicros = at;
         }
@@ -156,6 +219,14 @@ public sealed class RecordingSession(Func<string, Stream> open, DateTimeOffset s
     /// <summary>Closes every file and returns the manifest (also written as manifest.json).</summary>
     public RecordingManifest Finish()
     {
+        foreach (var track in _tracks.Values)
+        {
+            foreach (var (rtp, at) in track.Reorder.Flush())
+            {
+                Process(track, rtp, at);
+            }
+        }
+
         var streams = new List<RecordedStream>();
         long end = 0;
         foreach (var track in _tracks.Values.Where(t => t.Writer is not null))
@@ -169,7 +240,9 @@ public sealed class RecordingSession(Func<string, Stream> open, DateTimeOffset s
             streams.Add(new RecordedStream(track.Key, track.Kind, track.Participant, $"{track.Key}.webm", offset, duration, track.Frames));
         }
 
-        var manifest = new RecordingManifest(1, startedAt, end, streams.OrderBy(s => s.OffsetMs).ThenBy(s => s.Id, StringComparer.Ordinal).ToList());
+        var events = _events.OrderBy(e => e.Micros)
+            .Select(e => new RecordedEvent(Math.Max(0, (e.Micros - _startMicros) / 1000), e.Type, e.Participant, e.Participants)).ToList();
+        var manifest = new RecordingManifest(1, startedAt, end, streams.OrderBy(s => s.OffsetMs).ThenBy(s => s.Id, StringComparer.Ordinal).ToList(), events);
         using var file = open(ManifestFile);
         JsonSerializer.Serialize(file, manifest, ManifestJson);
         return manifest;
@@ -185,6 +258,8 @@ public sealed class RecordingSession(Func<string, Stream> open, DateTimeOffset s
         public string Kind { get; } = kind;
         public string Participant { get; } = participant;
         public FrameAssembler Assembler { get; } = assembler;
+        public ReorderBuffer Reorder { get; } = new();
+        public long AskedAt { get; set; } = long.MinValue / 2;
         public Stream? Stream { get; set; }
         public WebmWriter? Writer { get; set; }
         public long FirstMicros { get; set; }

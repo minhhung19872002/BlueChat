@@ -1150,6 +1150,9 @@
     "start": "Bắt đầu ghi",
     "stop": "Dừng ghi",
     "banner": "Cuộc họp đang được ghi",
-    "watch": "Xem bản ghi"
+    "watch": "Xem bản ghi",
+    "layout": "Bố cục",
+    "layoutGrid": "Lưới",
+    "layoutSpeaker": "Người nói"
   }
 }

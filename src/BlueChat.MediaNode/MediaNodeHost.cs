@@ -165,6 +165,27 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
     /// The ticket must carry the Record right; the socket then carries copies of the call's streams (see
     /// <see cref="RecordingTap"/>) until the recorder closes it or the call's room goes away.
     /// </summary>
+    /// <summary>{"v":1,"type":"keyframe","kind":"camera"|"screen","participant":…}; null for anything else.</summary>
+    internal static (bool Screen, string Participant)? RecorderKeyFrame(ReadOnlySpan<byte> json)
+    {
+        try
+        {
+            var reader = new System.Text.Json.Utf8JsonReader(json);
+            using var doc = System.Text.Json.JsonDocument.ParseValue(ref reader);
+            var root = doc.RootElement;
+            return root.TryGetProperty("v", out var v) && v.ValueKind == System.Text.Json.JsonValueKind.Number && v.GetInt32() == 1
+                && root.TryGetProperty("type", out var type) && type.GetString() == "keyframe"
+                && root.TryGetProperty("kind", out var kind) && kind.GetString() is "camera" or "screen"
+                && root.TryGetProperty("participant", out var who) && who.GetString() is { Length: > 0 } participant
+                ? (kind.GetString() == "screen", participant)
+                : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
     public async Task HandleRecordAsync(HttpContext http)
     {
         if (!http.WebSockets.IsWebSocketRequest)
@@ -205,12 +226,23 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
 
         var reader = Task.Run(async () =>
         {
-            // The recorder sends nothing; its close ends the recording.
-            var buffer = new byte[256];
+            // The recorder sends only key frame requests (docs/00 D45); its close ends the recording.
+            var buffer = new byte[1024];
             try
             {
-                while (socket.State == WebSocketState.Open && !(await socket.ReceiveAsync(buffer, closed.Token)).CloseStatus.HasValue)
+                while (socket.State == WebSocketState.Open)
                 {
+                    var result = await socket.ReceiveAsync(buffer, closed.Token);
+                    if (result.CloseStatus.HasValue)
+                    {
+                        break;
+                    }
+
+                    if (result.MessageType == WebSocketMessageType.Text && result.EndOfMessage
+                        && RecorderKeyFrame(buffer.AsSpan(0, result.Count)) is var (screen, participant))
+                    {
+                        room.RecorderWantsKeyFrame(screen, participant);
+                    }
                 }
             }
             catch (Exception e) when (e is WebSocketException or OperationCanceledException)

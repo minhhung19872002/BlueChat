@@ -102,8 +102,16 @@ public sealed class CallRoom : IDisposable
     /// <summary>A receiver asked for a key frame on one of its slots (PLI/FIR): ask that slot's sender, merged.</summary>
     internal void KeyFrameFor(Participant receiver, uint slotSsrc)
     {
-        var slot = receiver.VideoSlotList.FirstOrDefault(s => s.Ssrc == slotSsrc);
-        var source = slot is null ? 0 : slot.PendingSource != 0 ? slot.PendingSource : slot.Source;
+        if (receiver.VideoSlotList.FirstOrDefault(s => s.Ssrc == slotSsrc) is { } slot)
+        {
+            KeyFrameForSlot(slot);
+        }
+    }
+
+    /// <summary>A key frame for what a slot carries (or is switching to), from its sender, merged.</summary>
+    internal void KeyFrameForSlot(SlotForwarder slot)
+    {
+        var source = slot.PendingSource != 0 ? slot.PendingSource : slot.Source;
         if (source != 0 && Room.PublicationOf(source) is { } publication)
         {
             KeyFrameFromSender(publication.Participant, source);
@@ -240,6 +248,13 @@ public sealed class CallRoom : IDisposable
 
             _recordingClosed = closed;
             _tap = new RecordingTap(this, send, sendText);
+            // Where the call stands when recording starts: the player's layout begins from it.
+            if (_lastSpeaker is { } speaker)
+            {
+                _tap.OnSpeaker(speaker);
+            }
+
+            _tap.OnScreens(Room.Sharing().ToList());
             return true;
         }
     }
@@ -259,6 +274,9 @@ public sealed class CallRoom : IDisposable
 
     /// <summary>An audio packet of a participant, decrypted: the recorder gets every speaker, not only the loudest.</summary>
     internal void TapAudio(string participantId, ReadOnlySpan<byte> packet) => _tap?.OnAudio(participantId, packet);
+
+    /// <summary>The recorder waits for a key frame of someone's camera or screen (its PLI, docs/00 D45).</summary>
+    internal void RecorderWantsKeyFrame(bool screen, string participantId) => _tap?.KeyFrameFor(screen, participantId);
 
     /// <summary>Unmuting myself after an organiser muted me; only while I still have the microphone right.</summary>
     internal void Unmute(CallSession session)
@@ -326,6 +344,7 @@ public sealed class CallRoom : IDisposable
         if (Room.RefreshAudio() && Room.Speakers.Dominant is { } speaker && speaker != _lastSpeaker)
         {
             _lastSpeaker = speaker;
+            _tap?.OnSpeaker(speaker);
             foreach (var member in _members.Values)
             {
                 member.Channel.Send(Signals.Speaker(speaker));
@@ -337,6 +356,7 @@ public sealed class CallRoom : IDisposable
         {
             _lastSharing = sharingKey;
             _tap?.Refresh(); // a screen started or stopped: the recorder watches it too
+            _tap?.OnScreens(sharing.ToList());
             foreach (var member in _members.Values)
             {
                 member.Channel.Send(Signals.Screens(sharing));

@@ -9,10 +9,13 @@ import { callDuration } from "../../media/duration";
 import "./RecordingPage.css";
 
 interface RecordedStream { id: string; kind: "audio" | "camera" | "screen"; participant: string; file: string; offsetMs: number; durationMs: number; frames: number }
+/** The call's events on the recording's timeline: who became the most prominent voice, who is sharing a screen. */
+export interface RecordedEvent { atMs: number; type: "speaker" | "screens" | string; participant?: string; participants?: string[] }
 interface Recording {
   id: string; callId: string; conversationId: string; status: number; startedAt: string; endedAt: string | null; durationMs: number;
-  manifest: { version?: number; durationMs?: number; streams?: RecordedStream[] };
+  manifest: { version?: number; durationMs?: number; streams?: RecordedStream[]; events?: RecordedEvent[] };
 }
+type Layout = "grid" | "speaker";
 
 /** Recording states as numbered by the server. */
 const Ready = 2;
@@ -24,10 +27,31 @@ export function streamTime(stream: Pick<RecordedStream, "offsetMs" | "durationMs
   return at < 0 || at > stream.durationMs ? null : at / 1000;
 }
 
+/** Who was speaking at a time: the latest speaker event up to it, or null before the first. */
+export function speakerAt(events: readonly RecordedEvent[], timelineMs: number): string | null {
+  let who: string | null = null;
+  for (const e of events) {
+    if (e.atMs > timelineMs) break;
+    if (e.type === "speaker" && e.participant) who = e.participant;
+  }
+  return who;
+}
+
+/** Who was sharing a screen at a time: the latest screens event up to it; null when the recording has no such events. */
+export function sharingAt(events: readonly RecordedEvent[], timelineMs: number): string[] | null {
+  let who: string[] | null = events.some((e) => e.type === "screens") ? [] : null;
+  for (const e of events) {
+    if (e.atMs > timelineMs) break;
+    if (e.type === "screens") who = e.participants ?? [];
+  }
+  return who;
+}
+
 /**
  * The recording player (T-175, spec §6.7): every person's camera, shared screen and voice from their own files, played
  * together on one timeline (each file starts at its offset in the manifest), with seeking, speeds and each stream to
- * download. A shared screen, while there is one, is shown large. Streams are kept within 0.3 s of the timeline.
+ * download. The layout follows the call's events: a shared screen is large while it was being shared, the person speaking
+ * is outlined (grid) or large (speaker layout). Streams are kept within 0.3 s of the timeline.
  */
 export default function RecordingPage() {
   const { t, i18n } = useTranslation();
@@ -38,6 +62,8 @@ export default function RecordingPage() {
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
+  const [layout, setLayout] = useState<Layout>("grid");
+  const events = useMemo(() => [...(recording.data?.manifest.events ?? [])].sort((a, b) => a.atMs - b.atMs), [recording.data]);
   const elements = useRef(new Map<string, HTMLMediaElement>());
   const clock = useRef({ at: 0, from: 0 });
 
@@ -83,7 +109,11 @@ export default function RecordingPage() {
   if (r.status !== Ready) return <section className="bc-recording"><h1>{t("recording.title")}</h1><p>{t("recording.notReady")}</p></section>;
 
   const visible = streams.filter((s) => s.kind !== "audio");
-  const screen = visible.find((s) => s.kind === "screen" && streamTime(s, time) !== null);
+  const sharing = sharingAt(events, time);
+  const shown = (s: RecordedStream) => s.kind !== "screen" || (streamTime(s, time) !== null && (sharing === null || sharing.includes(s.participant)));
+  const screen = visible.find((s) => s.kind === "screen" && shown(s));
+  const speaker = speakerAt(events, time);
+  const large = screen ?? (layout === "speaker" ? visible.find((s) => s.kind === "camera" && s.participant === speaker) : undefined);
   const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "full", timeStyle: "short" }).format(new Date(r.startedAt));
   const seek = (ms: number) => { setTime(ms); clock.current = { at: performance.now(), from: ms }; };
 
@@ -93,9 +123,10 @@ export default function RecordingPage() {
         <h1>{t("recording.title")}</h1>
         <p>{when} · {callDuration(Math.round(total / 1000))}</p>
       </header>
-      <div className={`bc-recording-stage${screen ? " has-screen" : ""}`}>
+      <div className={`bc-recording-stage${large ? " has-large" : ""}`}>
         {visible.map((s) => (
-          <figure key={s.id} className={s === screen ? "is-screen" : s.kind === "screen" ? "is-hidden" : ""} hidden={streamTime(s, time) === null && s.kind === "screen"}>
+          <figure key={s.id} className={[s === large ? "is-large" : "", s.kind === "camera" && s.participant === speaker ? "is-speaking" : ""].join(" ").trim()}
+            hidden={!shown(s)}>
             <video ref={(el) => { if (el) elements.current.set(s.id, el); else elements.current.delete(s.id); }} src={fileUrl(s.file)} muted playsInline
               preload="auto" aria-label={t(s.kind === "screen" ? "recording.screen" : "recording.camera")} />
             <figcaption>{t(s.kind === "screen" ? "recording.screen" : "recording.camera")}</figcaption>
@@ -113,6 +144,12 @@ export default function RecordingPage() {
         <input type="range" min={0} max={Math.max(1, total)} step={100} value={time} aria-label={t("recording.position")}
           onChange={(e) => seek(Number(e.target.value))} />
         <span>{callDuration(Math.round(total / 1000))}</span>
+        <label>{t("recording.layout")}
+          <select value={layout} onChange={(e) => setLayout(e.target.value as Layout)}>
+            <option value="grid">{t("recording.layoutGrid")}</option>
+            <option value="speaker">{t("recording.layoutSpeaker")}</option>
+          </select>
+        </label>
         <label>{t("recording.speed")}
           <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
             {SPEEDS.map((s) => <option key={s} value={s}>{s}×</option>)}

@@ -20,6 +20,10 @@ public static class RecorderProtocol
     public static string ControlChannelFor(string recorderId) => "bc:recorder:control:" + recorderId;
 
     /// <summary>Where a finished recording's files go: one folder per recording, under its tenant.</summary>
+    /// <summary>The recorder's request to the node for a key frame of a camera or screen (docs/00 D45).</summary>
+    public static string KeyFrameRequest(string kind, string participant) =>
+        JsonSerializer.Serialize(new { v = 1, type = "keyframe", kind, participant });
+
     public static string ObjectKey(Guid tenantId, Guid recordingId, string file) => $"{tenantId:N}/{recordingId:N}/{file}";
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)

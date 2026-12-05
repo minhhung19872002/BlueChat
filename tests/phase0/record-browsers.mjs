@@ -24,7 +24,8 @@ const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stre
 const pages = [];
 for (const name of ['ann', 'bob']) {
   const page = await browser.newPage();
-  await page.goto(`${lab}?call=${call}&name=${name}&tiles=2&w=640`);
+  // Ann also shares a screen (a drawn canvas) from the start.
+  await page.goto(`${lab}?call=${call}&name=${name}&tiles=2&w=640${name === 'ann' ? '&share=1' : ''}`);
   pages.push(page);
 }
 // Let both connect and send for a moment.
@@ -39,7 +40,11 @@ await Promise.all(pages.map((p) => p.close()));
 const manifest = JSON.parse(readFileSync(`${dir}/manifest.json`, 'utf8'));
 const cameras = manifest.streams.filter((s) => s.kind === 'camera');
 const audios = manifest.streams.filter((s) => s.kind === 'audio');
-check(cameras.length === 2 && audios.length === 2, `one camera and one audio file per person (${manifest.streams.map((s) => s.kind).join(', ')})`);
+const screens = manifest.streams.filter((s) => s.kind === 'screen');
+check(cameras.length === 2 && audios.length === 2 && screens.length === 1, `one camera and one audio file per person, Ann's screen (${manifest.streams.map((s) => s.kind).join(', ')})`);
+const events = manifest.events ?? [];
+check(events.some((e) => e.type === 'speaker'), `the manifest says who spoke (${events.filter((e) => e.type === 'speaker').length} speaker events)`);
+check(events.some((e) => e.type === 'screens' && e.participants.includes(screens[0]?.participant)), 'the manifest says who shared a screen');
 check(manifest.streams.every((s) => s.offsetMs < 2000), `the streams start together (offsets ${manifest.streams.map((s) => s.offsetMs).join(', ')} ms)`);
 
 // Play each file back in Chromium.
@@ -96,8 +101,8 @@ await player.route('**/api/v1/recordings/rec-1**', (route) => {
 await player.setViewportSize({ width: 1280, height: 860 });
 await player.goto(`${preview}?recording=rec-1`);
 await player.waitForSelector('.bc-recording-stage video');
-check(await player.locator('.bc-recording-stage video').count() === 2 && await player.locator('.bc-recording-stage audio').count() === 2,
-  'player: two cameras and two voices');
+check(await player.locator('.bc-recording-stage video').count() === 3 && await player.locator('.bc-recording-stage audio').count() === 2,
+  'player: two cameras, a screen and two voices');
 await player.getByRole('button', { name: 'Phát' }).click();
 await player.waitForTimeout(3000);
 // The player's elements: cameras and screens first, then voices.
@@ -109,6 +114,8 @@ check(playing.every((p) => !p.paused && p.time > 1.5), `player: every stream pla
 const spots = playing.map((p, i) => onTimeline(p.time, i));
 check(Math.max(...spots) - Math.min(...spots) < 600, `player: streams stay together on the timeline (spread ${(Math.max(...spots) - Math.min(...spots)).toFixed(0)} ms)`);
 check(playing.filter((p) => p.frames !== null).every((p) => p.frames >= 20), `player: video frames shown (${playing.map((p) => p.frames).filter((f) => f !== null).join(', ')})`);
+check(await player.locator('figure.is-large video[aria-label="Màn hình chia sẻ"]').count() === 1, 'player: the shared screen is large while it was shared');
+check(await player.locator('figure.is-speaking').count() === 1, 'player: the person speaking is outlined');
 await player.screenshot({ path: `${dir}/player.png` });
 // Seek to 1 s before the end: every stream follows.
 const total = manifest.durationMs;
@@ -119,7 +126,8 @@ await player.locator('.bc-recording-controls input[type=range]').evaluate((el, v
 }, total - 1500);
 await player.waitForTimeout(800);
 const seeked = await player.evaluate(() => [...document.querySelectorAll('.bc-recording-stage video, .bc-recording-stage audio')].map((el) => el.currentTime));
-check(seeked.every((t, i) => Math.abs(onTimeline(t, i) - (total - 1500)) < 1200 || t * 1000 > order[i].durationMs - 1600),
+// A stream that ended before that point stays where it stopped.
+check(seeked.every((t, i) => Math.abs(onTimeline(t, i) - (total - 1500)) < 1200 || order[i].offsetMs + order[i].durationMs < total - 1500),
   `player: seeking moves every stream (${seeked.map((t) => t.toFixed(1)).join(', ')} s of ${(total / 1000).toFixed(1)})`);
 await player.close();
 

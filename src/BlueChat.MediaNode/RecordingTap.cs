@@ -11,7 +11,10 @@ namespace BlueChat.MediaNode;
 /// camera and shared screen at the full layer, so the slot forwarders switch layers only at key frames and keep each
 /// stream continuous; audio is copied per speaker (all of them, not the three loudest).
 /// Binary message, version 1: [1][kind: 0 audio, 1 camera, 2 screen][participant: 16 octets][arrival: 8 octets, µs on the
-/// node's clock][RTP packet]. The first message is text: <c>{"v":1,"type":"hello","opus":111,"red":63}</c> (payload types).
+/// node's clock][RTP packet]. The first message is text: <c>{"v":1,"type":"hello","opus":111,"red":63}</c> (payload types);
+/// later text messages are the call's events on the same clock: <c>{"v":1,"type":"speaker","participant":…,"at":µs}</c> when
+/// the most prominent voice changes, <c>{"v":1,"type":"screens","participants":[…],"at":µs}</c> when screens start or stop.
+/// The recorder sends <c>{"v":1,"type":"keyframe","kind":"camera"|"screen","participant":…}</c> when it waits for a key frame.
 /// </summary>
 public sealed class RecordingTap
 {
@@ -23,6 +26,7 @@ public sealed class RecordingTap
 
     private readonly CallRoom _room;
     private readonly Action<byte[]> _send;
+    private readonly Action<string> _sendText;
     private readonly long _start = Stopwatch.GetTimestamp();
     private IReadOnlyList<string> _watching = [];
 
@@ -30,6 +34,7 @@ public sealed class RecordingTap
     {
         _room = room;
         _send = send;
+        _sendText = sendText;
         room.Room.Join(ParticipantId, CallPermissions.None);
         sendText(JsonSerializer.Serialize(new { v = 1, type = "hello", opus = CallSession.RoomOpusPt, red = CallSession.RoomRedPt }));
         Refresh();
@@ -64,6 +69,27 @@ public sealed class RecordingTap
 
     public void OnAudio(string participantId, ReadOnlySpan<byte> packet) => Send(Audio, participantId, packet);
 
+    /// <summary>The recorder lost a packet of this camera or screen and waits for a key frame: ask its sender (merged).</summary>
+    public void KeyFrameFor(bool screen, string participantId)
+    {
+        var index = _watching.ToList().IndexOf(screen ? Room.ScreenPrefix + participantId : participantId);
+        var slots = _room.Room.EnsureVideoSlots(ParticipantId, 0).ToList();
+        if (index >= 0 && index < slots.Count)
+        {
+            _room.KeyFrameForSlot(slots[index]);
+        }
+    }
+
+    /// <summary>The most prominent voice is now <paramref name="participantId"/>.</summary>
+    public void OnSpeaker(string participantId) =>
+        _sendText(JsonSerializer.Serialize(new { v = 1, type = "speaker", participant = participantId, at = Now() }));
+
+    /// <summary>These people are sharing their screen now (empty: nobody).</summary>
+    public void OnScreens(IReadOnlyList<string> participantIds) =>
+        _sendText(JsonSerializer.Serialize(new { v = 1, type = "screens", participants = participantIds, at = Now() }));
+
+    private long Now() => (long)Stopwatch.GetElapsedTime(_start).TotalMicroseconds;
+
     public void Stop() => _room.Room.Leave(ParticipantId);
 
     private void Send(byte kind, string participantId, ReadOnlySpan<byte> packet)
@@ -77,7 +103,7 @@ public sealed class RecordingTap
         message[0] = Version;
         message[1] = kind;
         participant.TryWriteBytes(message.AsSpan(2), bigEndian: true, out _);
-        BinaryPrimitives.WriteInt64BigEndian(message.AsSpan(18), (long)Stopwatch.GetElapsedTime(_start).TotalMicroseconds);
+        BinaryPrimitives.WriteInt64BigEndian(message.AsSpan(18), Now());
         packet.CopyTo(message.AsSpan(26));
         Packets++;
         _send(message);

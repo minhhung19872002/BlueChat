@@ -127,7 +127,11 @@ public sealed class RecorderJobTests : IAsyncLifetime
         var key = $"bc-recordings/{RecorderProtocol.ObjectKey(command.TenantId, command.RecordingId, RecordingSession.ManifestFile)}";
         store.Objects.Should().ContainKey(key);
         JsonDocument.Parse(store.Objects[key]).RootElement.GetProperty("version").GetInt32().Should().Be(1);
-        JsonDocument.Parse(reports[0].Manifest!).RootElement.GetProperty("streams").GetArrayLength().Should().Be(0, "nobody sent media in this test");
+        var manifest = JsonDocument.Parse(reports[0].Manifest!).RootElement;
+        manifest.GetProperty("streams").GetArrayLength().Should().Be(0, "nobody sent media in this test");
+        var first = manifest.GetProperty("events")[0];
+        (first.GetProperty("type").GetString(), first.GetProperty("participants").GetArrayLength()).Should().Be(("screens", 0),
+            "the node says where the call stands when recording starts: nobody is sharing");
     }
 
     [Fact]
@@ -152,5 +156,22 @@ public sealed class RecorderJobTests : IAsyncLifetime
         var (job, _, reports, _) = Job(Guid.NewGuid()); // nobody is in this call on the node
         await job.RunAsync(CancellationToken.None);
         reports.Should().ContainSingle().Which.Outcome.Should().Be(RecordingOutcome.Failed);
+    }
+}
+
+/// <summary>The recorder's key frame requests as the node reads them (docs/00 D45).</summary>
+public sealed class RecorderKeyFrameRequestTests
+{
+    [Fact]
+    public void The_node_reads_a_cameras_or_screens_key_frame_request_and_nothing_else()
+    {
+        var request = System.Text.Encoding.UTF8.GetBytes(RecorderProtocol.KeyFrameRequest("screen", "abc"));
+        MediaNodeHost.RecorderKeyFrame(request).Should().Be((true, "abc"));
+        MediaNodeHost.RecorderKeyFrame(System.Text.Encoding.UTF8.GetBytes(RecorderProtocol.KeyFrameRequest("camera", "abc"))).Should().Be((false, "abc"));
+        foreach (var other in new[] { """{"v":2,"type":"keyframe","kind":"camera","participant":"abc"}""", """{"v":1,"type":"keyframe","kind":"audio","participant":"abc"}""",
+                     """{"v":1,"type":"hello"}""", "not json", """{"v":"1"}""" })
+        {
+            MediaNodeHost.RecorderKeyFrame(System.Text.Encoding.UTF8.GetBytes(other)).Should().BeNull(other);
+        }
     }
 }

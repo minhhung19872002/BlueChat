@@ -1150,6 +1150,9 @@
     "start": "Start recording",
     "stop": "Stop recording",
     "banner": "This meeting is being recorded",
-    "watch": "Watch the recording"
+    "watch": "Watch the recording",
+    "layout": "Layout",
+    "layoutGrid": "Grid",
+    "layoutSpeaker": "Speaker"
   }
 }

@@ -63,6 +63,8 @@ public sealed class RecordingJob(RecorderCommand command, RecorderSettings setti
     private static async Task ReceiveAsync(WebSocket socket, RecordingSession session, CancellationToken stop)
     {
         var buffer = new byte[256 * 1024];
+        var asks = new List<string>();
+        session.KeyFrameNeeded = (kind, participant) => asks.Add(RecorderProtocol.KeyFrameRequest(kind, participant));
         try
         {
             while (socket.State == WebSocketState.Open)
@@ -88,12 +90,19 @@ public sealed class RecordingJob(RecorderCommand command, RecorderSettings setti
 
                 if (result.MessageType == WebSocketMessageType.Text)
                 {
-                    session.Hello(Encoding.UTF8.GetString(buffer, 0, length));
+                    session.Text(Encoding.UTF8.GetString(buffer, 0, length));
                 }
                 else
                 {
                     session.Push(buffer.AsSpan(0, length));
                 }
+
+                foreach (var ask in asks)
+                {
+                    await socket.SendAsync(Encoding.UTF8.GetBytes(ask), WebSocketMessageType.Text, true, stop);
+                }
+
+                asks.Clear();
             }
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested)

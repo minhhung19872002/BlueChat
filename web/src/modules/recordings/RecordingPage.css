@@ -3,9 +3,10 @@
 .bc-recording header h1 { margin: 0; }
 .bc-recording header p { margin: 0.2rem 0 0; opacity: 0.8; }
 .bc-recording-stage { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); background: #0f1a2b; padding: 0.5rem; border-radius: 0.75rem; }
-.bc-recording-stage.has-screen { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.bc-recording-stage.has-large { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .bc-recording-stage figure { position: relative; margin: 0; aspect-ratio: 16 / 9; background: #1c2a40; border-radius: 0.5rem; overflow: hidden; }
-.bc-recording-stage figure.is-screen { grid-column: 1 / -1; }
+.bc-recording-stage figure.is-large { grid-column: 1 / -1; order: -1; }
+.bc-recording-stage figure.is-speaking { outline: 3px solid #5ab0ff; outline-offset: -3px; }
 .bc-recording-stage video { inline-size: 100%; block-size: 100%; object-fit: contain; }
 .bc-recording-stage figcaption { position: absolute; inset-block-end: 0.4rem; inset-inline-start: 0.4rem; padding: 0 0.4rem; border-radius: 0.3rem;
   background: rgb(0 0 0 / 0.55); color: #fff; font-size: 0.8rem; }

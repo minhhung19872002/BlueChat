@@ -70,6 +70,9 @@ public sealed class Vp8Assembler : FrameAssembler
 
     public int LostFrames { get; private set; }
 
+    /// <summary>A packet was lost (or nothing came yet): frames are skipped until a key frame.</summary>
+    public bool WaitingForKeyFrame => _needKeyFrame;
+
     public override CodedFrame? Push(ReadOnlySpan<byte> packet)
     {
         var header = RtpHeader.Parse(packet);
