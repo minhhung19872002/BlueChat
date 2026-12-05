@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- TEST ONLY: writes coded frames (from a browser's WebCodecs, tests/phase0/webm-browser.mjs) into WebM with the recorder's writer. Not shipped. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\BlueChat.Media.Recording\BlueChat.Media.Recording.csproj" />
+  </ItemGroup>
+</Project>

@@ -8,6 +8,7 @@
     <Project Path="src/BlueChat.Media.Dtls/BlueChat.Media.Dtls.csproj" />
     <Project Path="src/BlueChat.Media.Ice/BlueChat.Media.Ice.csproj" />
     <Project Path="src/BlueChat.Media.Rtp/BlueChat.Media.Rtp.csproj" />
+    <Project Path="src/BlueChat.Media.Recording/BlueChat.Media.Recording.csproj" />
     <Project Path="src/BlueChat.Media.Sdp/BlueChat.Media.Sdp.csproj" />
     <Project Path="src/BlueChat.Media.Srtp/BlueChat.Media.Srtp.csproj" />
     <Project Path="src/BlueChat.Media.Stun/BlueChat.Media.Stun.csproj" />
@@ -20,12 +21,14 @@
     <Project Path="tools/CallLab/CallLab.csproj" />
     <Project Path="tools/DtlsProbe/DtlsProbe.csproj" />
     <Project Path="tools/MediaLoopback/MediaLoopback.csproj" />
+    <Project Path="tools/WebmMux/WebmMux.csproj" />
     <Project Path="tools/TurnRunner/TurnRunner.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/BlueChat.Gateway.Tests/BlueChat.Gateway.Tests.csproj" />
     <Project Path="tests/BlueChat.IntegrationTests/BlueChat.IntegrationTests.csproj" />
     <Project Path="tests/BlueChat.Media.Tests/BlueChat.Media.Tests.csproj" />
+    <Project Path="tests/BlueChat.Media.Recording.Tests/BlueChat.Media.Recording.Tests.csproj" />
     <Project Path="tests/BlueChat.MediaNode.Tests/BlueChat.MediaNode.Tests.csproj" />
     <Project Path="tests/BlueChat.TestSupport/BlueChat.TestSupport.csproj" />
     <Project Path="tests/BlueChat.Media.Dtls.Tests/BlueChat.Media.Dtls.Tests.csproj" />

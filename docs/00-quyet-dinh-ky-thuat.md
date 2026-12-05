@@ -1196,3 +1196,20 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
 - Vì vậy chưa thể kết luận nghiệm thu 50 người trên máy này: mỗi trình duyệt ~120 MB và mã hoá 3 lớp simulcast, 50 trình duyệt
   cần ~6 GB và nhiều CPU hơn máy đang còn. Cần: máy rảnh (tắt các container khác) hoặc nhiều máy/VM chia trình duyệt, nút media
   chạy riêng; khi đó chạy `PEOPLE=50 TILES=4 W=320` (và bản web client `web-meeting-lab.mjs` cho các tính năng họp).
+
+## D40. Ghi hình, lát 1: bộ ghi WebM và ghép khung từ RTP (Phase 8, 2026-12-06)
+
+- Thư viện `BlueChat.Media.Recording` (không I/O, như các thư viện giao thức khác): EBML (RFC 8794) tự viết; mỗi luồng một
+  tệp WebM một track (§6.7 "ghi riêng từng luồng"): VP8 (`V_VP8`) hoặc Opus (`A_OPUS`, `OpusHead` RFC 7845, `CodecDelay` =
+  pre-skip 312, `SeekPreRoll` 80 ms). Thang thời gian 1 ms; Cluster mới ở mỗi khung khoá video, sau 5 s âm thanh, hoặc trước
+  khi độ lệch 16 bit tràn. Ghi theo dòng chảy với kích thước "chưa biết"; `Finish` ghi Cues rồi quay lại điền Duration, vị
+  trí Cues trong SeekHead và kích thước Segment — tệp dừng giữa chừng (sập) vẫn phát được từ đầu.
+- Ghép khung: Opus một gói một khung; VP8 theo RFC 7741 (bỏ phần mô tả, khung bắt đầu ở S=1 PID=0, kết thúc ở bit marker),
+  thiếu gói giữa khung thì bỏ khung, sau mất gói không ghi gì tới khung khoá kế tiếp; kích thước lấy từ đầu khung khoá
+  (RFC 6386 §9.1) nên đổi độ phân giải giữa chừng đi qua; timestamp/sequence RTP được "mở vòng" sang 64 bit.
+- Đối chứng độc lập: Chromium mã hoá VP8/Opus thật bằng WebCodecs (khung khoá mỗi 30 khung, đổi 640×360 → 320×180), công cụ
+  `tools/WebmMux` đóng gói bằng thư viện này, Chromium phát lại: thời lượng 3,000 s, giải mã 90/90 khung, thấy cả hai kích
+  thước, tua bằng Cues tới 1,50 s, Opus giải mã được (`tests/phase0/webm-browser.mjs`). Thử đơn vị: `BlueChat.Media.Recording.Tests`.
+- Chưa làm (lát sau): tiến trình `BlueChat.Recorder` nhận bản sao gói đã giải mã SRTP từ nút media qua kênh nội bộ có xác
+  thực; bảng đồng bộ NTP ↔ RTP từ RTCP SR; VP9/AV1/H.264 (Matroska); lưu S3; biểu ngữ "đang ghi"; bản ghi trong chat; trình phát
+  nhiều luồng (T-175).

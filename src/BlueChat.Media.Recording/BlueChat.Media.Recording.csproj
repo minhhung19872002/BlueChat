@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Recording (spec §6.7): EBML/WebM writer and RTP frame assemblers. Protocol only, no sockets; the Recorder process does I/O. -->
+  <PropertyGroup>
+    <RootNamespace>BlueChat.Media.Recording</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="BlueChat.Media.Recording.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\BlueChat.Media.Rtp\BlueChat.Media.Rtp.csproj" />
+  </ItemGroup>
+</Project>
