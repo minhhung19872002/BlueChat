@@ -12,7 +12,7 @@ const SWITCHES = ["attendeeMic", "attendeeCamera", "reactions", "qaModerated", "
  * Meeting options (T-148): the organiser chooses who goes straight in, who presents (specific people among the invitees),
  * attendee mic and camera, the chat, reactions, recording, locking, hidden names and forwarding. Others read them only.
  */
-export function MeetingOptionsDialog({ meeting, canEdit, onClose }: { meeting: Meeting; canEdit: boolean; onClose: () => void }) {
+export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meeting; me: string | undefined; onClose: () => void }) {
   const { t } = useTranslation();
   const loaded = useQuery({ queryKey: ["meeting-options", meeting.id], queryFn: () => meetingsApi.options(meeting.id) });
   const [options, setOptions] = useState<MeetingOptions | null>(null);
@@ -20,6 +20,9 @@ export function MeetingOptionsDialog({ meeting, canEdit, onClose }: { meeting: M
   useEffect(() => { if (loaded.data) setOptions(loaded.data); }, [loaded.data]);
   const set = (change: Partial<MeetingOptions>) => setOptions((o) => (o ? { ...o, ...change } : o));
   const members = meeting.invitees.filter((i) => i.userId);
+  // The organiser and co-organisers change the options; only the organiser picks the co-organisers (T-152).
+  const organizer = meeting.organizerId === me;
+  const canEdit = organizer || (!!me && (loaded.data?.coOrganizerIds ?? []).includes(me));
 
   const save = async () => {
     if (!options) return;
@@ -54,6 +57,17 @@ export function MeetingOptionsDialog({ meeting, canEdit, onClose }: { meeting: M
               {i.displayName ?? i.userId}</label></li>
           ))}
         </ul>}
+        <fieldset disabled={!organizer} className="bc-meeting-coorganizers">
+          <legend>{t("meetingOptions.coOrganizers")}</legend>
+          {members.length === 0 ? <p>{t("meetingOptions.coOrganizersNone")}</p> : <ul>
+            {members.map((i) => (
+              <li key={i.userId}><label><input type="checkbox" checked={options.coOrganizerIds.includes(i.userId!)}
+                disabled={!options.coOrganizerIds.includes(i.userId!) && options.coOrganizerIds.length >= 10}
+                onChange={(e) => set({ coOrganizerIds: e.target.checked ? [...options.coOrganizerIds, i.userId!] : options.coOrganizerIds.filter((x) => x !== i.userId) })} />
+                {i.displayName ?? i.userId}</label></li>
+            ))}
+          </ul>}
+        </fieldset>
         <label>{t("meetingOptions.chat")}
           <select value={options.chat} onChange={(e) => set({ chat: e.target.value as MeetingOptions["chat"] })}>
             {CHAT.map((v) => <option key={v} value={v}>{t(`meetingOptions.chat_${v}`)}</option>)}

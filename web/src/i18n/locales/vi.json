@@ -951,7 +951,9 @@
     "zoomFit": "Vừa khung",
     "youShare": "Bạn đang chia sẻ màn hình",
     "youShareWithSound": "Bạn đang chia sẻ màn hình và âm thanh",
-    "lost": "Mất kết nối tới cuộc gọi và không nối lại được."
+    "lost": "Mất kết nối tới cuộc gọi và không nối lại được.",
+    "coOrganizer": "Đồng tổ chức",
+    "roleCoOrganizer": "Bạn là đồng tổ chức"
   },
   "calls": {
     "history": "Lịch sử cuộc gọi",
@@ -1037,7 +1039,9 @@
     "locked": "Khoá cuộc họp (không ai vào thêm)",
     "hideAttendeeNames": "Ẩn tên người dự",
     "allowForwarding": "Cho phép chuyển tiếp lời mời",
-    "qaModerated": "Kiểm duyệt hỏi & đáp (câu hỏi chờ người tổ chức duyệt)"
+    "qaModerated": "Kiểm duyệt hỏi & đáp (câu hỏi chờ người tổ chức duyệt)",
+    "coOrganizers": "Đồng tổ chức (cùng bạn điều hành cuộc họp)",
+    "coOrganizersNone": "Hãy mời người trong tổ chức để chọn đồng tổ chức."
   },
   "attendance": {
     "open": "Điểm danh",

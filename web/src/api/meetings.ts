@@ -57,6 +57,8 @@ export interface MeetingOptions {
   allowForwarding: boolean;
   /** Q&A questions wait for the organiser (T-172). */
   qaModerated: boolean;
+  /** Co-organisers (T-152): invitees of the organisation, at most 10; only the organiser changes the list. */
+  coOrganizerIds: string[];
 }
 
 export const QuestionState = { Pending: 0, Published: 1, Dismissed: 2 } as const;

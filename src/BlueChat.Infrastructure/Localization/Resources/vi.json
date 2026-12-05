@@ -66,6 +66,7 @@
   "error.meeting_invitees_invalid": "Danh sách người dự không hợp lệ.",
   "error.meeting_organizer_only": "Chỉ người tổ chức mới thay đổi được cuộc họp này.",
   "error.meeting_cancelled": "Cuộc họp này đã bị huỷ.",
+  "error.meeting_coorganizer_not_invited": "Đồng tổ chức phải là người trong tổ chức được mời vào cuộc họp.",
   "error.question_not_found": "Câu hỏi này không tồn tại.",
   "error.question_not_published": "Câu hỏi này chưa mở để bình chọn.",
   "error.meeting_chat_off": "Chat đã bị tắt cho cuộc họp này.",

@@ -303,6 +303,58 @@ public sealed class MeetingRoomTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Co_organisers_run_the_room_with_the_organiser_but_only_the_organiser_picks_them()
+    {
+        var tenant = "room-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var dan = await PersonAsync(tenant, "Dan");
+        var carol = await PersonAsync(tenant, "Carol");
+        await NodeUpAsync("node-coorg");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Planning", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true }, new { userId = dan.Id, required = true } },
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        object Options(Guid[] coOrganizers, bool reactions = true) => new
+        {
+            lobbyBypass = "Organizers", presenters = "Organizers", presenterIds = Array.Empty<Guid>(), attendeeMic = true, attendeeCamera = true,
+            chat = "On", reactions, recordAutomatically = false, locked = false, hideAttendeeNames = false, allowForwarding = true,
+            coOrganizerIds = coOrganizers,
+        };
+        await RefusedAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options([carol.Id])), HttpStatusCode.BadRequest,
+            "meeting_coorganizer_not_invited");
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options([an.Id])));
+
+        // An goes straight in (only organisers bypass the lobby) as co-organiser, with the moderator right; Dan waits.
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        var forAn = await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        Role(forAn).Should().Be(CallRole.CoOrganizer);
+        Permissions(forAn).Should().HaveFlag(CallPermissions.Moderate);
+        await RefusedAsync(await dan.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null), HttpStatusCode.Conflict, "call_in_lobby");
+        await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/lobby", new { userIds = new[] { dan.Id }, admit = true }));
+        await DataAsync(await dan.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+
+        // An changes the options, but not who the co-organisers are; the organiser's role and An's own are not An's to change.
+        await DataAsync(await an.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options([an.Id], reactions: false)));
+        await RefusedAsync(await an.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options([an.Id, dan.Id])), HttpStatusCode.Forbidden,
+            "meeting_organizer_only");
+        await DataAsync(await an.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/participants/{dan.Id}/role", new { role = (int)CallRole.Presenter }));
+        await RefusedAsync(await org.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/participants/{an.Id}/role", new { role = (int)CallRole.Attendee }),
+            HttpStatusCode.NotFound, "call_participant_not_found");
+        await DataAsync(await an.Client.GetAsync($"/api/v1/meetings/{id}/rooms"));
+
+        // A presenter does not remove a co-organiser; a co-organiser ends the meeting for everyone.
+        var removal = await DataAsync(await dan.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/moderate", new { action = "Remove", userIds = new[] { an.Id } }));
+        removal.GetProperty("participants").EnumerateArray().Single(p => p.GetProperty("userId").GetGuid() == an.Id).GetProperty("response").GetInt32()
+            .Should().Be((int)CallResponse.Joined);
+        var ended = await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/end", null));
+        ((CallState)ended.GetProperty("state").GetInt32()).Should().Be(CallState.Ended);
+    }
+
+    [Fact]
     public async Task A_cancelled_meeting_does_not_open_its_room()
     {
         var tenant = "room-" + Guid.NewGuid().ToString("N")[..10];

@@ -45,7 +45,7 @@ public sealed class GetAttendanceHandler(BlueChatDbContext db, ICurrentUser curr
     {
         var call = await access.RequireAsync(request.CallId, ct);
         var meeting = await rooms.ForChatAsync(call.ConversationId, ct) ?? throw AppException.NotFound("meeting_not_found");
-        if (meeting.OrganizerId != currentUser.UserId)
+        if (!BlueChat.Application.Features.Meetings.Organizers.Includes(meeting, currentUser.UserId))
         {
             throw AppException.Forbidden("meeting_organizer_only");
         }
@@ -99,7 +99,7 @@ public sealed class GetMeetingRoomsHandler(BlueChatDbContext db, ICurrentUser cu
     public async Task<IReadOnlyList<MeetingRoomDto>> Handle(GetMeetingRooms request, CancellationToken ct)
     {
         var meeting = await db.Meetings.AsNoTracking().FirstOrDefaultAsync(m => m.Id == request.MeetingId, ct) ?? throw AppException.NotFound("meeting_not_found");
-        if (meeting.OrganizerId != currentUser.UserId)
+        if (!BlueChat.Application.Features.Meetings.Organizers.Includes(meeting, currentUser.UserId))
         {
             throw AppException.Forbidden("meeting_organizer_only");
         }

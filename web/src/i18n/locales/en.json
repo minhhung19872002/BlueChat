@@ -951,7 +951,9 @@
     "zoomFit": "Fit",
     "youShare": "You're sharing your screen",
     "youShareWithSound": "You're sharing your screen and its sound",
-    "lost": "The connection to the call was lost and could not come back."
+    "lost": "The connection to the call was lost and could not come back.",
+    "coOrganizer": "Co-organiser",
+    "roleCoOrganizer": "You're a co-organiser"
   },
   "calls": {
     "history": "Call history",
@@ -1037,7 +1039,9 @@
     "locked": "Lock the meeting (no one else can join)",
     "hideAttendeeNames": "Hide attendee names",
     "allowForwarding": "Allow forwarding the invitation",
-    "qaModerated": "Moderate Q&A (questions wait for the organiser)"
+    "qaModerated": "Moderate Q&A (questions wait for the organiser)",
+    "coOrganizers": "Co-organisers (they run the meeting with you)",
+    "coOrganizersNone": "Invite people of your organisation to choose co-organisers."
   },
   "attendance": {
     "open": "Attendance",

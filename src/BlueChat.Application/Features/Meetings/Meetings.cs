@@ -578,6 +578,9 @@ public sealed record MeetingOptionsDto
     /// <summary>Q&amp;A questions wait for the organiser before others see them (T-172).</summary>
     public bool QaModerated { get; init; }
 
+    /// <summary>Co-organisers (T-152): invitees of the organisation who run the meeting with the organiser, at most 10.</summary>
+    public IReadOnlyList<Guid> CoOrganizerIds { get; init; } = [];
+
     public static readonly System.Text.Json.JsonSerializerOptions Json = new(System.Text.Json.JsonSerializerDefaults.Web)
     {
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
@@ -585,6 +588,19 @@ public sealed record MeetingOptionsDto
 
     public static MeetingOptionsDto Read(string json) =>
         string.IsNullOrWhiteSpace(json) || json == "{}" ? new() : System.Text.Json.JsonSerializer.Deserialize<MeetingOptionsDto>(json, Json) ?? new();
+}
+
+/// <summary>
+/// Who runs a meeting (T-152): its organiser and the co-organisers in its options. They let people in, moderate, end the
+/// meeting, change its options, read attendance and moderate Q&amp;A; only the organiser changes the meeting itself (title,
+/// time, invitees) and the list of co-organisers.
+/// </summary>
+public static class Organizers
+{
+    public const int MaxCoOrganizers = 10;
+
+    public static bool Includes(Meeting meeting, Guid userId) =>
+        meeting.OrganizerId == userId || MeetingOptionsDto.Read(meeting.Options).CoOrganizerIds.Contains(userId);
 }
 
 public sealed record GetMeetingOptions(Guid MeetingId) : IRequest<MeetingOptionsDto>;
@@ -601,6 +617,9 @@ public sealed class UpdateMeetingOptionsValidator : AbstractValidator<UpdateMeet
         RuleFor(x => x.Options.Chat).IsInEnum().WithErrorCode("meeting_options_invalid");
         RuleFor(x => x.Options.PresenterIds).NotNull().Must(ids => ids is not null && ids.Count <= 100 && ids.Distinct().Count() == ids.Count)
             .WithErrorCode("meeting_options_invalid");
+        RuleFor(x => x.Options.CoOrganizerIds).NotNull()
+            .Must(ids => ids is not null && ids.Count <= Organizers.MaxCoOrganizers && ids.Distinct().Count() == ids.Count)
+            .WithErrorCode("meeting_options_invalid");
     }
 }
 
@@ -610,12 +629,31 @@ public sealed class GetMeetingOptionsHandler(MeetingAccess access) : IRequestHan
         MeetingOptionsDto.Read((await access.RequireAsync(request.MeetingId, ct)).Options);
 }
 
-public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, MeetingAccess access, BlueChat.Application.Features.Calls.MeetingRooms rooms,
+public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, BlueChat.Application.Features.Calls.MeetingRooms rooms,
     BlueChat.Application.Features.Calls.CallAccess calls) : IRequestHandler<UpdateMeetingOptions, MeetingOptionsDto>
 {
     public async Task<MeetingOptionsDto> Handle(UpdateMeetingOptions request, CancellationToken ct)
     {
-        var meeting = await access.RequireOrganizerAsync(request.MeetingId, ct);
+        var meeting = await access.RequireAsync(request.MeetingId, ct);
+        if (!Organizers.Includes(meeting, currentUser.UserId))
+        {
+            throw AppException.Forbidden("meeting_organizer_only");
+        }
+
+        // Co-organisers change the options but not who the co-organisers are.
+        var coOrganizers = request.Options.CoOrganizerIds;
+        if (meeting.OrganizerId != currentUser.UserId && !coOrganizers.Order().SequenceEqual(MeetingOptionsDto.Read(meeting.Options).CoOrganizerIds.Order()))
+        {
+            throw AppException.Forbidden("meeting_organizer_only");
+        }
+
+        // Co-organisers are people of the organisation invited to the meeting (as in Teams), never the organiser.
+        var invited = await db.MeetingInvitees.Where(i => i.MeetingId == meeting.Id && i.UserId != null).Select(i => i.UserId!.Value).ToListAsync(ct);
+        if (coOrganizers.Any(id => id == meeting.OrganizerId || !invited.Contains(id)))
+        {
+            throw AppException.BadRequest("meeting_coorganizer_not_invited");
+        }
+
         var ids = request.Options.PresenterIds;
         if (await db.Users.CountAsync(u => ids.Contains(u.Id) && u.Status == UserStatus.Active, ct) != ids.Count)
         {

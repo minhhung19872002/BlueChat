@@ -54,7 +54,7 @@ public sealed class MeetingQuestions(BlueChatDbContext db, ICurrentUser currentU
         var question = await db.MeetingQuestions.FirstOrDefaultAsync(q => q.Id == questionId, ct) ?? throw AppException.NotFound("question_not_found");
         var meeting = await access.RequireAsync(question.MeetingId, ct);
         // Waiting for review or dismissed: only its author and the organiser know it exists.
-        if (question.State != QuestionState.Published && question.AuthorId != currentUser.UserId && meeting.OrganizerId != currentUser.UserId)
+        if (question.State != QuestionState.Published && question.AuthorId != currentUser.UserId && !Organizers.Includes(meeting, currentUser.UserId))
         {
             throw AppException.NotFound("question_not_found");
         }
@@ -69,7 +69,7 @@ public sealed class MeetingQuestions(BlueChatDbContext db, ICurrentUser currentU
         var authors = questions.Select(q => q.AuthorId).Distinct().ToList();
         var names = await db.Users.AsNoTracking().Where(u => authors.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
         // The meeting option "hide attendee names" also hides who asked, except from the organiser and the author.
-        var hide = MeetingOptionsDto.Read(meeting.Options).HideAttendeeNames && meeting.OrganizerId != currentUser.UserId;
+        var hide = MeetingOptionsDto.Read(meeting.Options).HideAttendeeNames && !Organizers.Includes(meeting, currentUser.UserId);
         return questions.Select(q => new MeetingQuestionDto(q.Id, q.AuthorId,
             hide && q.AuthorId != currentUser.UserId ? "" : names.GetValueOrDefault(q.AuthorId, ""), q.Text, q.State, q.Answered,
             votes.Count(v => v.QuestionId == q.Id), votes.Any(v => v.QuestionId == q.Id && v.UserId == currentUser.UserId), q.CreatedAt)).ToList();
@@ -97,7 +97,7 @@ public sealed class GetMeetingQuestionsHandler(BlueChatDbContext db, ICurrentUse
     {
         var meeting = await access.RequireAsync(request.MeetingId, ct);
         var me = currentUser.UserId;
-        var organizer = meeting.OrganizerId == me;
+        var organizer = Organizers.Includes(meeting, me);
         var list = await db.MeetingQuestions.AsNoTracking().Where(q => q.MeetingId == meeting.Id
                 && (organizer || q.State == QuestionState.Published || q.AuthorId == me))
             .OrderBy(q => q.CreatedAt).Take(500).ToListAsync(ct);
@@ -117,7 +117,7 @@ public sealed class AskMeetingQuestionHandler(BlueChatDbContext db, ICurrentUser
         }
 
         // Moderated Q&A: a question waits for the organiser, except the organiser's own.
-        var moderated = MeetingOptionsDto.Read(meeting.Options).QaModerated && meeting.OrganizerId != currentUser.UserId;
+        var moderated = MeetingOptionsDto.Read(meeting.Options).QaModerated && !Organizers.Includes(meeting, currentUser.UserId);
         var question = new MeetingQuestion
         {
             MeetingId = meeting.Id, AuthorId = currentUser.UserId, Text = request.Text.Trim(),
@@ -171,7 +171,7 @@ public sealed class ModerateMeetingQuestionHandler(BlueChatDbContext db, ICurren
     public async Task<MeetingQuestionDto> Handle(ModerateMeetingQuestion request, CancellationToken ct)
     {
         var (question, meeting) = await questions.RequireAsync(request.QuestionId, ct);
-        if (meeting.OrganizerId != currentUser.UserId)
+        if (!Organizers.Includes(meeting, currentUser.UserId))
         {
             throw AppException.Forbidden("meeting_organizer_only");
         }

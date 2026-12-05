@@ -213,6 +213,7 @@ public sealed class MeetingRooms(BlueChatDbContext db, MediaNodes nodes)
 
     public static CallRole RoleOf(Meeting meeting, MeetingOptionsDto options, Guid userId) =>
         userId == meeting.OrganizerId ? CallRole.Organizer
+        : options.CoOrganizerIds.Contains(userId) ? CallRole.CoOrganizer
         : options.Presenters switch
         {
             // Everyone signed in belongs to the organisation until guests arrive (T-178), so both read as presenters.
@@ -228,7 +229,7 @@ public sealed class MeetingRooms(BlueChatDbContext db, MediaNodes nodes)
     public static CallPermissions PermissionsOf(CallRole role, MeetingOptionsDto options) => (options.Reactions ? CallPermissions.React : CallPermissions.None)
         | role switch
         {
-            CallRole.Organizer => CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.Moderate,
+            CallRole.Organizer or CallRole.CoOrganizer => CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.Moderate,
             CallRole.Presenter => CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare,
             _ => (options.AttendeeMic ? CallPermissions.Microphone : CallPermissions.None) | (options.AttendeeCamera ? CallPermissions.Camera : CallPermissions.None),
         };
@@ -265,7 +266,7 @@ public sealed class MeetingRooms(BlueChatDbContext db, MediaNodes nodes)
             PermissionsOf(participant.Role ?? CallRole.Attendee, options)));
 
     public async Task<bool> BypassesLobbyAsync(Meeting meeting, MeetingOptionsDto options, Guid userId, CancellationToken ct) =>
-        userId == meeting.OrganizerId || options.LobbyBypass switch
+        Organizers.Includes(meeting, userId) || options.LobbyBypass switch
         {
             LobbyBypass.Everyone or LobbyBypass.Organization => true,
             LobbyBypass.Invited => await db.MeetingInvitees.AnyAsync(i => i.MeetingId == meeting.Id && i.UserId == userId, ct),
@@ -339,7 +340,7 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
     /// </summary>
     private async Task PastTheDoorAsync(Call call, Meeting meeting, MeetingOptionsDto options, CallParticipant participant, CancellationToken ct)
     {
-        if (currentUser.UserId == meeting.OrganizerId)
+        if (Organizers.Includes(meeting, currentUser.UserId))
         {
             return;
         }
@@ -413,7 +414,7 @@ public sealed class AnswerLobbyHandler(BlueChatDbContext db, ICurrentUser curren
 
         // Organisers and presenters admit (Teams' default "who can admit from the lobby"): the organiser, or a presenter in the room.
         var me = await db.CallParticipants.AsNoTracking().FirstOrDefaultAsync(p => p.CallId == call.Id && p.UserId == currentUser.UserId, ct);
-        if (currentUser.UserId != meeting.OrganizerId && me is not { Response: CallResponse.Joined, Role: CallRole.Presenter })
+        if (!Organizers.Includes(meeting, currentUser.UserId) && me is not { Response: CallResponse.Joined, Role: CallRole.Presenter })
         {
             throw AppException.Forbidden("lobby_admit_forbidden");
         }
@@ -526,7 +527,7 @@ public sealed class MeetingModeration(BlueChatDbContext db, ICurrentUser current
             throw AppException.Conflict("call_ended");
         }
 
-        if (currentUser.UserId == meeting.OrganizerId)
+        if (Organizers.Includes(meeting, currentUser.UserId))
         {
             return (call, meeting);
         }
@@ -544,8 +545,12 @@ public sealed class ModerateCallHandler(BlueChatDbContext db, ICurrentUser curre
     public async Task<CallDto> Handle(ModerateCall request, CancellationToken ct)
     {
         var (call, meeting) = await moderation.RequireAsync(request.CallId, organizerOnly: false, ct);
+        var organizing = Organizers.Includes(meeting, currentUser.UserId);
+        var coOrganizers = MeetingOptionsDto.Read(meeting.Options).CoOrganizerIds;
         var targets = await db.CallParticipants.Where(p => p.CallId == call.Id && p.Response == CallResponse.Joined
                 && p.UserId != meeting.OrganizerId && p.UserId != currentUser.UserId
+                // A presenter does not mute or remove those who run the meeting.
+                && (organizing || !coOrganizers.Contains(p.UserId))
                 && (request.UserIds.Count == 0 || request.UserIds.Contains(p.UserId)))
             .ToListAsync(ct);
         if (request.Action == ModerationAction.Remove)
@@ -581,7 +586,7 @@ public sealed class SetCallRoleHandler(BlueChatDbContext db, CallAccess access, 
         var (call, meeting) = await moderation.RequireAsync(request.CallId, organizerOnly: true, ct);
         var target = await db.CallParticipants.FirstOrDefaultAsync(p => p.CallId == call.Id && p.UserId == request.UserId
             && (p.Response == CallResponse.Joined || p.Response == CallResponse.Lobby || p.Response == CallResponse.Admitted), ct);
-        if (target is null || request.UserId == meeting.OrganizerId)
+        if (target is null || Organizers.Includes(meeting, request.UserId))
         {
             throw AppException.NotFound("call_participant_not_found");
         }

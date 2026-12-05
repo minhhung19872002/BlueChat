@@ -4,7 +4,7 @@ import { CallChat } from "./CallChat";
 import { QaPanel } from "./QaPanel";
 import { startHoldTone } from "./ringtone";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CallPermission, CallResponse, CallRole, callsApi, type CallInfo } from "../api/calls";
+import { CallPermission, CallResponse, CallRole, callsApi, runsMeeting, type CallInfo } from "../api/calls";
 import { useTranslation } from "react-i18next";
 import { REACTIONS, VIDEO_TILES, type CallConnection, type CallSnapshot } from "./callConnection";
 import { arrange, type Layout } from "./layout";
@@ -101,14 +101,15 @@ function People({ call, me, role, inRoom, snapshot, connection }: {
   call: CallInfo; me?: string; role: number | null; inRoom: string[]; snapshot: CallSnapshot; connection: CallConnection;
 }) {
   const { t } = useTranslation();
-  const moderates = role === CallRole.Organizer || role === CallRole.Presenter;
+  const moderates = runsMeeting(role) || role === CallRole.Presenter;
   const nodeId = (userId: string) => userId.replace(/-/g, "");
   // Hands first, in the order raised (T-154), then everyone else.
   const people = call.participants.filter((p) => p.response === CallResponse.Joined && inRoom.includes(nodeId(p.userId)))
     .map((p) => ({ ...p, hand: snapshot.hands.indexOf(nodeId(p.userId)) + 1 }))
     .sort((a, b) => (a.hand || Infinity) - (b.hand || Infinity));
   const act = (promise: Promise<unknown>) => void promise.catch(() => undefined);
-  const roleName = (r: number | null | undefined) => t(r === CallRole.Organizer ? "call.organizer" : r === CallRole.Presenter ? "call.presenter" : "call.attendee");
+  const roleName = (r: number | null | undefined) => t(r === CallRole.Organizer ? "call.organizer" : r === CallRole.CoOrganizer ? "call.coOrganizer"
+    : r === CallRole.Presenter ? "call.presenter" : "call.attendee");
   return (
     <aside className="bc-call-people" aria-label={t("call.people")}>
       {/* With the panel open, the people waiting are listed in it (they would cover it otherwise). */}
@@ -118,7 +119,8 @@ function People({ call, me, role, inRoom, snapshot, connection }: {
       <ul>
         {people.map((p) => {
           const name = p.displayName ?? "";
-          const target = moderates && p.userId !== me && p.role !== CallRole.Organizer;
+          // Nobody acts on the organiser; a presenter does not act on a co-organiser.
+          const target = moderates && p.userId !== me && p.role !== CallRole.Organizer && (runsMeeting(role) || p.role !== CallRole.CoOrganizer);
           return (
             <li key={p.userId}>
               <span>{name}</span><small>{roleName(p.role)}</small>
@@ -126,11 +128,11 @@ function People({ call, me, role, inRoom, snapshot, connection }: {
               {snapshot.states[nodeId(p.userId)]?.mic === false && <AudioMutedOutlined aria-label={t("call.micOffOf", { name })} />}
               {snapshot.states[nodeId(p.userId)]?.camera === false && <span className="bc-call-cam-off" aria-label={t("call.cameraOffOf", { name })}>
                 <VideoCameraOutlined aria-hidden="true" /></span>}
-              {p.hand > 0 && role === CallRole.Organizer && p.userId !== me && <button type="button" aria-label={t("call.lowerHandOf", { name })}
+              {p.hand > 0 && runsMeeting(role) && p.userId !== me && <button type="button" aria-label={t("call.lowerHandOf", { name })}
                 onClick={() => connection.setHand(false, nodeId(p.userId))}>{t("call.lowerHand")}</button>}
               {target && <button type="button" aria-label={t("call.muteOne", { name })} onClick={() => act(callsApi.moderate(call.id, "Mute", [p.userId]))}>
                 <AudioMutedOutlined aria-hidden="true" /></button>}
-              {target && role === CallRole.Organizer && <button type="button"
+              {target && runsMeeting(role) && !runsMeeting(p.role) && <button type="button"
                 onClick={() => act(callsApi.setRole(call.id, p.userId, p.role === CallRole.Presenter ? CallRole.Attendee : CallRole.Presenter))}>
                 {t(p.role === CallRole.Presenter ? "call.makeAttendee" : "call.makePresenter")}</button>}
               {target && <button type="button" aria-label={t("call.removeOne", { name })} onClick={() => act(callsApi.moderate(call.id, "Remove", [p.userId]))}>
@@ -192,7 +194,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
     return () => window.removeEventListener("keydown", onKey);
   }, [connection, canMic, canCamera, handUp, snapshot.micOn, snapshot.cameraOn]);
   // Organisers and presenters let people in (Teams' default); a presenter must be in the room, which they are here.
-  const admits = role === CallRole.Organizer || role === CallRole.Presenter;
+  const admits = runsMeeting(role) || role === CallRole.Presenter;
   const [adding, setAdding] = useState(false);
   const [chatting, setChatting] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -241,7 +243,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
               <div className="bc-call-tile-actions">
                 <button type="button" aria-pressed={pinned === p.id} aria-label={t(pinned === p.id ? "call.unpin" : "call.pin", { name: p.name })}
                   onClick={() => setPinned((current) => (current === p.id ? null : p.id))}><PushpinOutlined aria-hidden="true" /></button>
-                {role === CallRole.Organizer && <button type="button" aria-pressed={snapshot.spotlight === p.id}
+                {runsMeeting(role) && <button type="button" aria-pressed={snapshot.spotlight === p.id}
                   aria-label={t(snapshot.spotlight === p.id ? "call.stopSpotlight" : "call.spotlight", { name: p.name })}
                   onClick={() => connection.setSpotlight(snapshot.spotlight === p.id ? null : p.id)}><StarOutlined aria-hidden="true" /></button>}
               </div>
@@ -295,13 +297,13 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
           <QuestionCircleOutlined aria-hidden="true" /></button>}
         {role !== null && call && <button type="button" aria-pressed={listing} aria-label={t("call.people")} onClick={() => setListing((open) => !open)}>
           <TeamOutlined aria-hidden="true" /></button>}
-        {role === CallRole.Organizer && <button type="button" className="bc-call-hangup" aria-label={t("call.endForEveryone")}
+        {runsMeeting(role) && <button type="button" className="bc-call-hangup" aria-label={t("call.endForEveryone")}
           onClick={() => { if (window.confirm(t("call.endConfirm"))) void callsApi.end(callId).catch(() => undefined); }}>
           <StopOutlined aria-hidden="true" /></button>}
         <button type="button" aria-pressed={adding} aria-label={t("call.addPeople")} onClick={() => setAdding((open) => !open)}><UserAddOutlined aria-hidden="true" /></button>
         <button type="button" className="bc-call-hangup" aria-label={t("call.hangUp")} onClick={onHangUp}><PhoneOutlined aria-hidden="true" /></button>
       </div>
-      {role !== null && <p className="bc-call-role">{t(role === CallRole.Organizer ? "call.roleOrganizer"
+      {role !== null && <p className="bc-call-role">{t(role === CallRole.Organizer ? "call.roleOrganizer" : role === CallRole.CoOrganizer ? "call.roleCoOrganizer"
         : role === CallRole.Presenter ? "call.rolePresenter" : "call.roleAttendee")}</p>}
       {admits && call && !listing && <Lobby call={call} />}
       {listing && call && <People call={call} me={me} role={role} inRoom={[...snapshot.participants.map((p) => p.id), (me ?? "").replace(/-/g, "")]}
@@ -326,9 +328,9 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         <span aria-hidden="true" /><span aria-hidden="true" /><span aria-hidden="true" />
         {snapshot.quality !== "good" && <small>{t(`call.quality_${snapshot.quality}`)}</small>}
       </p>}
-      {asking && meetingId && <QaPanel meetingId={meetingId} organizer={role === CallRole.Organizer} onClose={() => setAsking(false)} />}
+      {asking && meetingId && <QaPanel meetingId={meetingId} organizer={runsMeeting(role)} onClose={() => setAsking(false)} />}
       {chatting && conversationId && <CallChat conversationId={conversationId} onClose={() => setChatting(false)}
-        canPoll={role === null || role === CallRole.Organizer || role === CallRole.Presenter} />}
+        canPoll={role === null || runsMeeting(role) || role === CallRole.Presenter} />}
       {adding && <AddPeople callId={callId} inCall={snapshot.participants.map((p) => p.id)} onClose={() => setAdding(false)} />}
       {snapshot.error && <p className="bc-call-error-inline" role="alert">{snapshot.error}</p>}
     </section>

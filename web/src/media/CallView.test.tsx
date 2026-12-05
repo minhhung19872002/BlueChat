@@ -202,4 +202,11 @@ describe("call view", () => {
     expect(screen.getByText("100%")).toBeTruthy();
     vi.unstubAllGlobals();
   });
+
+  it("gives a co-organiser the organiser's controls in the room", () => {
+    render(<CallView snapshot={snapshot} connection={connection} callId="call-1" role={3} permissions={31} onHangUp={() => undefined} />);
+    expect(screen.getByText("You're a co-organiser")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "End the meeting for everyone" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Spotlight Bob for everyone" })).toBeTruthy();
+  });
 });

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
@@ -60,15 +60,16 @@ describe("calendar", () => {
     list.mockResolvedValue([meeting({ organizerId: "me", startAt: "2026-12-02T07:00:00Z", endAt: "2026-12-02T08:00:00Z",
       invitees: [{ userId: "u-an", email: null, displayName: "An", required: true, response: 1 }] })]);
     options.mockResolvedValue({ lobbyBypass: "Organization", presenters: "Everyone", presenterIds: [], attendeeMic: true, attendeeCamera: true, chat: "On",
-      reactions: true, recordAutomatically: false, locked: false, hideAttendeeNames: false, allowForwarding: true });
+      reactions: true, recordAutomatically: false, locked: false, hideAttendeeNames: false, allowForwarding: true, qaModerated: false, coOrganizerIds: [] });
     renderCalendar();
     fireEvent.click(await screen.findByRole("button", { name: "Meeting options" }));
     fireEvent.change(await screen.findByLabelText("Who can present?"), { target: { value: "Specific" } });
-    fireEvent.click(screen.getByLabelText("An"));
+    fireEvent.click(within(screen.getByRole("list", { name: "Who can present?" })).getByLabelText("An"));
+    fireEvent.click(within(screen.getByRole("group", { name: /Co-organisers/ })).getByLabelText("An"));
     fireEvent.click(screen.getByLabelText("Allow mic for attendees"));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(setOptions).toHaveBeenCalled());
-    expect(setOptions.mock.calls[0]![1]).toMatchObject({ presenters: "Specific", presenterIds: ["u-an"], attendeeMic: false });
+    expect(setOptions.mock.calls[0]![1]).toMatchObject({ presenters: "Specific", presenterIds: ["u-an"], attendeeMic: false, coOrganizerIds: ["u-an"] });
     vi.useRealTimers();
   });
 

@@ -810,6 +810,9 @@ public enum CallRole
     Organizer,
     Presenter,
     Attendee,
+
+    /// <summary>Chosen by the organiser among the invitees (T-152): runs the meeting with them.</summary>
+    CoOrganizer,
 }
 
 public enum MeetingType

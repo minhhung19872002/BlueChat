@@ -104,7 +104,7 @@ export function CalendarWorkspace() {
         </section>
       </div>
       {attendanceOf && <AttendanceDialog meeting={attendanceOf} onClose={() => setAttendanceOf(null)} />}
-      {optionsOf && <MeetingOptionsDialog meeting={optionsOf} canEdit={optionsOf.organizerId === me} onClose={() => setOptionsOf(null)} />}
+      {optionsOf && <MeetingOptionsDialog meeting={optionsOf} me={me} onClose={() => setOptionsOf(null)} />}
       {creating && <NewMeetingDialog day={selection} timeZone={timeZone} onClose={() => setCreating(false)} onCreated={refresh} />}
     </div>
   );
