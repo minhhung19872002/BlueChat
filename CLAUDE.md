@@ -65,3 +65,12 @@ Remote: https://github.com/minhhung19872002/BlueChat (branch `main`). Commit per
 - Cascading (docs/00 D62): two CallLabs sharing a key — `--key <pem> --node origin` and `--key <pem> --node edge --http 5299 --udp 50020
   --tcp 50021 --origin ws://127.0.0.1:5298 --origin-node origin` — then `cd tests/phase0 && SIMULCAST=1 VIEWERS=24 node cascade-browsers.mjs`.
 - `turnutils_uclient` picks random channel numbers 0x4000–0x7FFE: both 400 and a clean relay are correct (BUG-007).
+
+## Load, sample data, desktop, API doc (Phase 12–14)
+- Load measurements run only with `BC_LOAD=1`: `ChatLoadTests` (`LOAD_PEOPLE`, `LOAD_MESSAGES`, `LOAD_PARALLEL`; use `-c Release`) and
+  `GatewayLoadTests` (`GW_CONNECTIONS`, `GW_ROUNDS`); numbers go to docs/00 D68.
+- Sample data (docs/00 D70): `scripts/dev-up.sh --test --sample`; `SampleDataTests` runs it in-process.
+- docs/05-api.md's endpoint list is generated: after adding or changing endpoints run `BC_WRITE_API_DOC=1 dotnet test --filter ApiDocTests`.
+- Desktop app (docs/00 D69): `src/BlueChat.Desktop.Windows` (WebView2). A trial run writes HKCU\Software\Classes\bluechat, HKCU Run
+  (unless desktop.json says otherwise), %APPDATA%\BlueChat and %LOCALAPPDATA%\BlueChat: remove them afterwards. The release key's
+  private half is in %APPDATA%\BlueChat-release (never in the repo).
