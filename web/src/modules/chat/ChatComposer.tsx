@@ -5,6 +5,7 @@ import { nextDraftRevision } from "../../api/draftRevision";
 import { EmojiPicker } from "./EmojiPicker";
 import { isCustomEmoji, useCustomEmojis } from "../../api/customEmojis";
 import { RichEditor, type MentionItem, type RichEditorHandle } from "./RichEditor";
+import { MentionedStatusNotes } from "../../presence/PeerStatusNote";
 import "./ChatComposer.css";
 
 export interface ComposedMessage {
@@ -163,6 +164,7 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
         event.preventDefault();
         void send();
       }}>
+      <MentionedStatusNotes html={body.html} nameOf={(userId) => mentionItems?.find((item) => item.id === userId)?.label ?? ""} />
       <RichEditor ref={editor} label={t("composer.label")} placeholder={t("composer.placeholder")} initialHtml={initialHtml} disabled={sending}
         mentionItems={mentionItems} showToolbar={expanded} onChange={changeBody} onSubmit={() => void send()}
         onFiles={attachmentsEnabled ? addFiles : undefined} />
