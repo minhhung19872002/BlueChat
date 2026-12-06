@@ -23,7 +23,9 @@ public static class UpdateInstaller
         }
 
         Directory.CreateDirectory(appsFolder);
-        var target = Path.Combine(appsFolder, manifest.Version);
+        // One spelling per version ("01.2.0" and "1.2.0" are the same folder), the one the start reads back.
+        var version = Version.Parse(manifest.Version).ToString();
+        var target = Path.Combine(appsFolder, version);
         if (!File.Exists(Path.Combine(target, executable)))
         {
             var package = Path.Combine(Path.GetTempPath(), $"bluechat-update-{Guid.NewGuid():N}.zip");
@@ -37,7 +39,21 @@ public static class UpdateInstaller
                         return null;
                     }
 
-                    await download.Content.CopyToAsync(file, ct);
+                    // Never more than announced: a server cannot fill the disk (the hash check comes after).
+                    await using var body = await download.Content.ReadAsStreamAsync(ct);
+                    var buffer = new byte[81920];
+                    long total = 0;
+                    int read;
+                    while ((read = await body.ReadAsync(buffer, ct)) > 0)
+                    {
+                        total += read;
+                        if (total > manifest.Size)
+                        {
+                            return null;
+                        }
+
+                        await file.WriteAsync(buffer.AsMemory(0, read), ct);
+                    }
                 }
 
                 await using (var check = File.OpenRead(package))
@@ -74,7 +90,7 @@ public static class UpdateInstaller
             }
         }
 
-        await File.WriteAllTextAsync(Path.Combine(appsFolder, CurrentFile), manifest.Version, ct);
-        return manifest.Version;
+        await File.WriteAllTextAsync(Path.Combine(appsFolder, CurrentFile), version, ct);
+        return version;
     }
 }

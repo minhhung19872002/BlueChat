@@ -154,8 +154,21 @@ public sealed class UpdateInstallerTests : IDisposable
         Directory.Exists(Path.Combine(_apps, "2.0.0")).Should().BeFalse();
         File.Exists(Path.Combine(_apps, UpdateInstaller.CurrentFile)).Should().BeFalse();
 
+        // More bytes than announced: the download stops there, nothing is installed.
+        var (http3, manifestUrl3) = Release(package, served: [.. package, .. new byte[1_000_000]]);
+        (await UpdateInstaller.InstallAsync(http3, manifestUrl3, _key, "windows-x64", new Version(1, 0), _apps, "BlueChat.exe", default)).Should().BeNull();
+
         using var other = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         (await UpdateInstaller.InstallAsync(Release(package).Http, manifestUrl, other, "windows-x64", new Version(1, 0), _apps, "BlueChat.exe", default))
             .Should().BeNull("signed with another key");
+    }
+
+    [Fact]
+    public async Task One_version_is_one_folder_whatever_its_spelling()
+    {
+        var (http, manifestUrl) = Release(Zip(("BlueChat.exe", "new app")), version: "02.0.0");
+        (await UpdateInstaller.InstallAsync(http, manifestUrl, _key, "windows-x64", new Version(1, 0), _apps, "BlueChat.exe", default)).Should().Be("2.0.0");
+        Directory.Exists(Path.Combine(_apps, "2.0.0")).Should().BeTrue();
+        File.ReadAllText(Path.Combine(_apps, UpdateInstaller.CurrentFile)).Should().Be("2.0.0");
     }
 }

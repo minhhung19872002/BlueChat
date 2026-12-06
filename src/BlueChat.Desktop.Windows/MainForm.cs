@@ -91,6 +91,20 @@ internal sealed class MainForm : Form
         var core = _web.CoreWebView2;
         core.Settings.AreDevToolsEnabled = false;
         core.Settings.IsStatusBarEnabled = false;
+        // The window shows the organisation's server and its sign-in (BlueID) only: it has no address bar, so anything else
+        // opens in the default browser instead of passing for BlueChat (security review, BUG-077).
+        var signIn = await SignInOriginAsync();
+        core.NavigationStarting += (_, e) =>
+        {
+            if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var target) || DesktopLinks.IsInside(target, _server)
+                || (signIn is not null && DesktopLinks.IsInside(target, signIn)) || target.Scheme == "about")
+            {
+                return;
+            }
+
+            e.Cancel = true;
+            OpenOutside(target);
+        };
         // Links that open a new window: the server's own pages here, everything else in the default browser.
         core.NewWindowRequested += (_, e) =>
         {
@@ -101,20 +115,20 @@ internal sealed class MainForm : Form
                 {
                     core.Navigate(target.ToString());
                 }
-                else if (target.Scheme == Uri.UriSchemeHttps || target.Scheme == Uri.UriSchemeHttp || target.Scheme == Uri.UriSchemeMailto)
+                else
                 {
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target.ToString()) { UseShellExecute = true })?.Dispose();
+                    OpenOutside(target);
                 }
             }
         };
-        // The microphone and camera for calls: allowed for the organisation's server only.
+        // The microphone and camera for calls, and showing the screen, for the organisation's server only; nothing else.
         core.PermissionRequested += (_, e) =>
         {
-            if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var origin) && DesktopLinks.IsInside(origin, _server)
-                && e.PermissionKind is CoreWebView2PermissionKind.Microphone or CoreWebView2PermissionKind.Camera)
-            {
-                e.State = CoreWebView2PermissionState.Allow;
-            }
+            e.State = Uri.TryCreate(e.Uri, UriKind.Absolute, out var origin) && DesktopLinks.IsInside(origin, _server)
+                && e.PermissionKind is CoreWebView2PermissionKind.Microphone or CoreWebView2PermissionKind.Camera
+                    or CoreWebView2PermissionKind.ClipboardRead or CoreWebView2PermissionKind.Notifications
+                ? CoreWebView2PermissionState.Allow
+                : CoreWebView2PermissionState.Deny;
         };
         core.WebMessageReceived += (_, e) => OnWebMessage(e);
         core.Navigate(new Uri(_server, _pendingPath ?? "/").ToString());
@@ -126,6 +140,31 @@ internal sealed class MainForm : Form
         }
 
         _ = UpdateLoopAsync();
+    }
+
+    /// <summary>Web links and mail in the default browser or mail app; nothing else is started.</summary>
+    private static void OpenOutside(Uri target)
+    {
+        if (target.Scheme == Uri.UriSchemeHttps || target.Scheme == Uri.UriSchemeHttp || target.Scheme == Uri.UriSchemeMailto)
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target.ToString()) { UseShellExecute = true })?.Dispose();
+        }
+    }
+
+    /// <summary>Where the server signs people in (its /config.json names BlueID), so the window may go there.</summary>
+    private async Task<Uri?> SignInOriginAsync()
+    {
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            using var config = System.Text.Json.JsonDocument.Parse(await http.GetStringAsync(new Uri(_server, "/config.json")));
+            return config.RootElement.TryGetProperty("blueIdAuthority", out var authority) && authority.GetString() is { Length: > 0 } text
+                && Uri.TryCreate(text, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps ? uri : null;
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            return null; // offline: the server's own pages still work
+        }
     }
 
     private void OnWebMessage(CoreWebView2WebMessageReceivedEventArgs e)
@@ -267,7 +306,7 @@ internal sealed class MainForm : Form
                 _tray.ShowBalloonTip(4000, "BlueChat", Texts.UpToDate, ToolTipIcon.None);
             }
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException or InvalidDataException)
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException or InvalidDataException or UnauthorizedAccessException)
         {
             // Offline or a broken download: try again later; nothing was installed.
         }

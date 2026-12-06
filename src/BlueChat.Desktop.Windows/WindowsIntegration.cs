@@ -48,15 +48,15 @@ internal static class WindowsIntegration
     {
         try
         {
-            using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.Out);
+            using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.Out, PipeOptions.CurrentUserOnly);
             pipe.Connect(500);
             using var writer = new StreamWriter(pipe);
             writer.WriteLine(args.FirstOrDefault(a => a.StartsWith(DesktopLinks.Scheme + ":", StringComparison.OrdinalIgnoreCase)) ?? "show");
             return true;
         }
-        catch (Exception e) when (e is TimeoutException or IOException)
+        catch (Exception e) when (e is TimeoutException or IOException or UnauthorizedAccessException)
         {
-            return false;
+            return false; // nobody (of this user) answers: this copy carries on
         }
     }
 
@@ -78,6 +78,10 @@ internal static class WindowsIntegration
             catch (IOException)
             {
                 // A client that went away mid-line: wait for the next.
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return; // the name is taken by someone else: no hand-over, the app itself still works
             }
             catch (OperationCanceledException)
             {
