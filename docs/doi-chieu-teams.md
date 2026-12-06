@@ -334,7 +334,7 @@ Cột "Hành vi" và "Nguồn" điền khi làm chức năng đó (không ghi th
 
 | Mã | Chức năng | Mục | Hành vi của Teams | Nguồn | BlueChat | Khác biệt | Bằng chứng |
 |---|---|---|---|---|---|---|---|
-| T-230 | Quản lý nhóm (thành viên, kênh, chủ, lưu trữ, xoá/khôi phục, nhóm không có chủ) | 10.2 | | | Chưa làm | | |
+| T-230 | Quản lý nhóm (thành viên, kênh, chủ, lưu trữ, xoá/khôi phục, nhóm không có chủ) | 10.2 | Spec 10.2 | | Đang làm (D55) — quản trị viên tìm nhóm, lọc nhóm không còn chủ và nhóm đã xoá (30 ngày), thêm/đổi vai trò/gỡ thành viên với luật của chủ nhóm, lưu trữ, xoá, khôi phục; ghi kiểm toán | Kênh của nhóm quản lý từ phía quản trị chưa có | `AdminTeamsTests`, `TeamsAdmin.test.tsx` |
 | T-231 | Chính sách nhắn tin | 10.2 | learn.microsoft.com/microsoftteams/messaging-policies-in-teams (đọc 2026-11-29) | | Đang làm (D51) — quản trị viên tạo/sửa chính sách nhắn tin (sửa/xoá tin, đưa người khỏi chat nhóm, báo đã xem, tin khẩn, xem trước liên kết, emoji tuỳ chỉnh, cỡ tệp), các tính năng chat đã tuân theo | Chưa đối chiếu Teams | `AdminPoliciesTests`, `PoliciesAdmin.test.tsx` |
 | T-232 | Chính sách họp | 10.2 | learn.microsoft.com/microsoftteams/meeting-recording, …/anonymous-users-in-meetings (đọc 2026-12-06) | | Đang làm (D46, D47, D51) — ghi hình bật/tắt, hạn bản ghi, khách ẩn danh; quản trị viên đặt và gán | Chưa có các cài đặt họp khác (phòng chờ mặc định, ai trình bày mặc định…) | `AdminPoliciesTests`, `RecordingTests`, `GuestJoinTests` |
 | T-233 | Chính sách cuộc gọi | 10.2 | | | Chưa làm | | |

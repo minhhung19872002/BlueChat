@@ -309,12 +309,26 @@ public sealed class TeamAccess(BlueChatDbContext db, ICurrentUser currentUser, I
     /// <summary>Changes to one team's members and channels run one at a time, so owner counts, limits and names hold.</summary>
     public Task LockAsync(Guid teamId, CancellationToken ct) => UserLock.AcquireAsync(db, currentUser.TenantId, teamId, "team", ct);
 
+    /// <summary>
+    /// Set by the admin endpoints (permission <c>chat.admin.teams.edit</c> already checked, T-230, docs/00 D55): for this
+    /// request the caller manages any team of the organisation as its owner would, through the same rules.
+    /// </summary>
+    public bool ActingAsAdmin { get; private set; }
+
+    public void ActAsAdmin() => ActingAsAdmin = true;
+
     /// <summary>The caller's membership; a team the caller is not in is reported as missing (no existence leak).</summary>
     public async Task<(Team Team, TeamMember Member)> RequireMemberAsync(Guid teamId, CancellationToken ct)
     {
-        var member = await db.TeamMembers.FirstOrDefaultAsync(item => item.TeamId == teamId && item.UserId == currentUser.UserId, ct)
-            ?? throw AppException.NotFound("team_not_found");
+        var member = await db.TeamMembers.FirstOrDefaultAsync(item => item.TeamId == teamId && item.UserId == currentUser.UserId, ct);
         var team = await db.Teams.FirstOrDefaultAsync(item => item.Id == teamId, ct) ?? throw AppException.NotFound("team_not_found");
+        if (member is null)
+        {
+            // An admin who is not in the team acts as an owner (an untracked row: nothing about them is saved).
+            return ActingAsAdmin ? (team, new TeamMember { TeamId = teamId, UserId = currentUser.UserId, Role = TeamMemberRole.Owner })
+                : throw AppException.NotFound("team_not_found");
+        }
+
         return (team, member);
     }
 

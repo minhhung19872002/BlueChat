@@ -1324,6 +1324,33 @@
       "attended": "Họp đã dự",
       "minutes": "Phút trong cuộc gọi",
       "never": "Chưa hoạt động"
+    },
+    "teams": {
+      "title": "Nhóm",
+      "search": "Tìm nhóm",
+      "show": "Hiện",
+      "all": "Mọi nhóm",
+      "ownerless": "Nhóm không còn chủ",
+      "deleted": "Đã xoá trong 30 ngày qua",
+      "counts": "{members} thành viên, {owners} chủ, {channels} kênh",
+      "noOwner": "không có chủ",
+      "archived": "đã lưu trữ",
+      "restore": "Khôi phục",
+      "members": "Thành viên",
+      "archive": "Lưu trữ",
+      "unarchive": "Bỏ lưu trữ",
+      "delete": "Xoá",
+      "confirmDelete": "Xoá nhóm {name}? Có thể khôi phục trong 30 ngày.",
+      "none": "Không có nhóm nào.",
+      "owner": "Chủ",
+      "member": "Thành viên",
+      "guest": "Khách",
+      "membersOf": "Thành viên của {name}",
+      "roleOf": "Vai trò của {name}",
+      "remove": "Gỡ",
+      "add": "Thêm người",
+      "addOwner": "làm chủ",
+      "addMember": "làm thành viên"
     }
   }
 }

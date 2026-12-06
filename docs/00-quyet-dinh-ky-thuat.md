@@ -1426,3 +1426,13 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   động. Chỉ tin người viết (không tính tin hệ thống).
 - Excel đọc thẳng CSV này; không làm tệp .xlsx riêng.
 - Trang Quản trị có phần "Báo cáo sử dụng" (7/30/90 ngày, tải CSV).
+
+## D55. Quản trị nhóm (T-230, 2026-12-06)
+
+- Quyền mới `chat.admin.teams.view/edit` (quản trị tenant). `api/v1/admin/teams`: tìm nhóm, lọc nhóm không còn chủ, nhóm đã
+  xoá trong 30 ngày (Microsoft 365 giữ nhóm đã xoá 30 ngày); xem thành viên; thêm người làm chủ/thành viên hoặc đổi vai trò,
+  gỡ người; lưu trữ/bỏ lưu trữ; xoá; khôi phục.
+- Không viết lại luật: lệnh quản trị bật chế độ "hành động như quản trị" của `TeamAccess` cho yêu cầu đó rồi gọi đúng lệnh của
+  chủ nhóm (giới hạn số chủ/thành viên, không hạ chủ cuối cùng, không đổi vai trò khách, gỡ khỏi kênh riêng và thẻ…). Quản trị
+  viên không trở thành thành viên (hàng thành viên giả, không lưu). Mỗi hành động ghi nhật ký kiểm toán (`team.*`).
+- Trang Quản trị có phần "Nhóm".

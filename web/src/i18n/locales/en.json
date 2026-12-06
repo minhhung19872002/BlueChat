@@ -1324,6 +1324,33 @@
       "attended": "Meetings attended",
       "minutes": "Minutes in calls",
       "never": "No activity"
+    },
+    "teams": {
+      "title": "Teams",
+      "search": "Find a team",
+      "show": "Show",
+      "all": "All teams",
+      "ownerless": "Teams without an owner",
+      "deleted": "Deleted in the last 30 days",
+      "counts": "{members} members, {owners} owners, {channels} channels",
+      "noOwner": "no owner",
+      "archived": "archived",
+      "restore": "Restore",
+      "members": "Members",
+      "archive": "Archive",
+      "unarchive": "Unarchive",
+      "delete": "Delete",
+      "confirmDelete": "Delete the team {name}? It can be restored for 30 days.",
+      "none": "No teams.",
+      "owner": "Owner",
+      "member": "Member",
+      "guest": "Guest",
+      "membersOf": "Members of {name}",
+      "roleOf": "Role of {name}",
+      "remove": "Remove",
+      "add": "Add someone",
+      "addOwner": "as owner",
+      "addMember": "as member"
     }
   }
 }
