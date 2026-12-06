@@ -21,6 +21,16 @@ description: Use this skill when checking BlueChat web UI by eye or in real brow
    `node shot.mjs <URL> <tệp.png> [nút cần bấm …]`, rồi xoá bản sao. Ảnh để trong scratchpad, đọc bằng Read.
 4. Sửa CSS → chụp lại cho tới khi đúng. Xoá ảnh sau khi dùng.
 
+### A2. Kiểm cỡ màn hình (T-202)
+- Vite 5391 đang chạy → `cd tests/phase0 && node layout-sizes.mjs`: chat, `?call`, `?call&share` ở 1366×768 và 375×812; báo
+  phần tử vượt mép màn hình, vị trí thanh ứng dụng, nút cuối thanh cuộc gọi (rời cuộc gọi) có chạm được không. Ảnh ở
+  `tests/phase0/out/layout-sizes/` (đã gitignore) — xem bằng mắt, đừng chỉ tin `all good`.
+- Thêm trang mới vào mảng `pages` của script khi làm màn mới.
+
+### C. Trình phát bản ghi với bản ghi thật
+- CallLab + Vite 5391 → `node record-browsers.mjs`: ghi hai trình duyệt (một người chia sẻ màn hình), rồi mở
+  `preview.html?recording=rec-1` (API giả bằng `page.route` từ tệp vừa ghi) kiểm phát đồng bộ, tua, bố cục theo sự kiện.
+
 ### B. Web client thật với nút media thật (CallLab)
 1. `BC_OPENSSL_DIR="C:/Program Files/Git/mingw64/bin" dotnet run --project tools/CallLab -- --ip 127.0.0.1` chạy nền (build trước nếu sửa).
 2. Vite như bước A.1.
