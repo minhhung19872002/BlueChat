@@ -762,7 +762,10 @@
     "saveTab": "Add tab",
     "meetNow": "Meet now",
     "meetingOn": "Meeting in progress",
-    "meetingOver": "Meeting ended"
+    "meetingOver": "Meeting ended",
+    "meetingName": "Meeting name",
+    "meetingNamePlaceholder": "Meeting name (the channel's name if empty)",
+    "startMeeting": "Start meeting"
   },
   "notes": {
     "edit": "Edit the note",

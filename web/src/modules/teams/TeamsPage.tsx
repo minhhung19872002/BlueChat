@@ -341,7 +341,7 @@ export default function TeamsPage() {
     || (selectedTeam.myRole === TeamRole.Member && (selectedTeam.settings.membersCanManageTabs ?? true)));
   const tabsKey = ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "tabs"] as const;
   const channelContent = selected && selectedTeam ? <ChannelView key={selected.channelId} onFilesShown={() => setShowFiles(true)} onNotesShown={() => setShowNotes(true)}
-    onMeetNow={!selectedTeam.archived && !calls.inCall ? () => void api.meetNow(selected.teamId, selected.channelId, null)
+    onMeetNow={!selectedTeam.archived && !calls.inCall ? (title) => void api.meetNow(selected.teamId, selected.channelId, title)
       .then((m) => calls.prepare(m.postId, m.title)).catch(() => undefined) : undefined}
     websiteTabs={channelTabs.data ?? []}
     onWebhooks={!selectedTeam.archived && incomingAllowed ? () => setWebhooks({ teamId: selected.teamId, channelId: selected.channelId }) : undefined}

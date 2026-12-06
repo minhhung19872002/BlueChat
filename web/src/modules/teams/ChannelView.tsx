@@ -8,7 +8,8 @@ type ChannelTab = "posts" | "files" | "notes";
 export function ChannelView({ posts, files, notes, onFilesShown, onNotesShown, websiteTabs = [], onAddTab, onRemoveTab, onMeetNow, onWebhooks }: {
   posts: ReactNode; files: ReactNode; notes?: ReactNode; onFilesShown?: () => void; onNotesShown?: () => void;
   /** Meet now in this channel (T-146). */
-  onMeetNow?: () => void;
+  /** Meet now (T-146), with the name the person gave (null: the channel's name). */
+  onMeetNow?: (title: string | null) => void;
   /** Website tabs (T-085): each opens its page in a new browser tab, never inside BlueChat. */
   websiteTabs?: { id: string; name: string; url: string }[];
   onAddTab?: (name: string, url: string) => Promise<void>;
@@ -18,6 +19,8 @@ export function ChannelView({ posts, files, notes, onFilesShown, onNotesShown, w
 }) {
   const { t } = useTranslation();
   const [adding, setAdding] = useState(false);
+  const [meeting, setMeeting] = useState(false);
+  const [meetingTitle, setMeetingTitle] = useState("");
   const [tabName, setTabName] = useState("");
   const [tabUrl, setTabUrl] = useState("");
   const [tabError, setTabError] = useState<string | null>(null);
@@ -39,10 +42,20 @@ export function ChannelView({ posts, files, notes, onFilesShown, onNotesShown, w
         <a href={site.url} target="_blank" rel="noopener noreferrer">{site.name}</a>
         {onRemoveTab && <button type="button" className="bc-chat-action" aria-label={t("posts.removeTab", { name: site.name })} onClick={() => void onRemoveTab(site.id)}>×</button>}
       </span>)}
-      {onMeetNow && <button type="button" className="bc-channel-meet" onClick={onMeetNow}>{t("posts.meetNow")}</button>}
+      {onMeetNow && <button type="button" className="bc-channel-meet" aria-expanded={meeting} onClick={() => setMeeting((open) => !open)}>{t("posts.meetNow")}</button>}
       {onWebhooks && <button type="button" className="bc-chat-action" onClick={onWebhooks}>{t("webhooks.open")}</button>}
       {onAddTab && <button type="button" className="bc-chat-action" aria-label={t("posts.addTab")} aria-expanded={adding} onClick={() => setAdding((open) => !open)}>+</button>}
     </div>
+    {meeting && onMeetNow && <form className="bc-channel-addtab" aria-label={t("posts.meetNow")} onSubmit={(event) => {
+      event.preventDefault();
+      onMeetNow(meetingTitle.trim() || null);
+      setMeeting(false);
+      setMeetingTitle("");
+    }}>
+      <input aria-label={t("posts.meetingName")} placeholder={t("posts.meetingNamePlaceholder")} value={meetingTitle} maxLength={256}
+        onChange={(event) => setMeetingTitle(event.target.value)} autoFocus />
+      <button type="submit" className="bc-people-primary">{t("posts.startMeeting")}</button>
+    </form>}
     {adding && onAddTab && <form className="bc-channel-addtab" onSubmit={(event) => {
       event.preventDefault();
       setTabError(null);

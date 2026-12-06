@@ -762,7 +762,10 @@
     "saveTab": "Thêm tab",
     "meetNow": "Họp ngay",
     "meetingOn": "Cuộc họp đang diễn ra",
-    "meetingOver": "Cuộc họp đã kết thúc"
+    "meetingOver": "Cuộc họp đã kết thúc",
+    "meetingName": "Tên cuộc họp",
+    "meetingNamePlaceholder": "Tên cuộc họp (để trống: tên kênh)",
+    "startMeeting": "Bắt đầu họp"
   },
   "notes": {
     "edit": "Sửa ghi chú",

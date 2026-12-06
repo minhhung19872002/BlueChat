@@ -18,6 +18,18 @@ describe("channel view", () => {
     expect(screen.getByRole("tabpanel").textContent).toBe("the posts");
   });
 
+  it("starts a meeting now with the name given, or the channel's when left empty", () => {
+    const onMeetNow = vi.fn();
+    render(<ChannelView posts={<p>posts</p>} files={<p>files</p>} onMeetNow={onMeetNow} />);
+    fireEvent.click(screen.getByRole("button", { name: "posts.meetNow" }));
+    fireEvent.change(screen.getByLabelText("posts.meetingName"), { target: { value: "  Sprint review " } });
+    fireEvent.click(screen.getByRole("button", { name: "posts.startMeeting" }));
+    expect(onMeetNow).toHaveBeenCalledWith("Sprint review");
+    fireEvent.click(screen.getByRole("button", { name: "posts.meetNow" }));
+    fireEvent.click(screen.getByRole("button", { name: "posts.startMeeting" }));
+    expect(onMeetNow).toHaveBeenLastCalledWith(null);
+  });
+
   it("lists website tabs as links that open elsewhere, and adds and removes them", async () => {
     const onAddTab = vi.fn().mockResolvedValue(undefined);
     const onRemoveTab = vi.fn().mockResolvedValue(undefined);
