@@ -1627,3 +1627,20 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
 - Thiết lập nhóm thêm `GuestsCanCreateUpdateChannels`, `GuestsCanDeleteChannels` (mặc định tắt, chủ nhóm bật trong Cài đặt
   nhóm › Quyền của khách). Quy tắc kênh đọc quyền của khách như quyền thành viên (`ForGuests`): khách không bao giờ tạo kênh
   riêng tư/chia sẻ, thẻ hay tab. Tài khoản khách luôn mang vai trò Guest trong nhóm (BUG-071).
+
+## D68. Phép thử tải chat, lần đo đầu (Phase 12, 2026-12-06)
+
+- `ChatLoadTests` (chạy khi `BC_LOAD=1`; `LOAD_PEOPLE`, `LOAD_MESSAGES`, `LOAD_PARALLEL`): người dùng thật theo cặp chat 1-1,
+  gửi qua API (PostgreSQL 16 và Valkey thật trong container, API chạy trong tiến trình phép thử), mỗi sự kiện
+  `chat.message.created` của người nhận được nghe trên Valkey như Gateway nghe. Đo tin/giây, độ trễ gửi và độ trễ tới người
+  nhận, số giao dịch CSDL mỗi tin (`pg_stat_database.xact_commit`, gồm cả các worker nền).
+- **Số đo trên máy phát triển** (Windows, Docker Desktop, API + phép thử + PostgreSQL + Valkey chung một máy):
+  1 người gửi tuần tự: 34 ms/tin (p50), 28 tin/s. 200 người × 50 tin, 64 yêu cầu song song: **301 tin/s**, gửi p50 205 ms /
+  p99 295 ms, tới người nhận p50 198 ms / p99 287 ms; 10 000/10 000 tin tới đủ người nhận, 0 lỗi.
+- Thấy và sửa: mỗi truy vấn EF mượn một kết nối từ pool và Npgsql gửi `DISCARD ALL` khi trả lại → thêm một vòng tới CSDL mỗi
+  truy vấn. BlueChat không giữ trạng thái phiên nên đặt `No Reset On Close` (trừ khi chuỗi kết nối tự đặt); gửi tin không có
+  bản nháp không còn mở giao dịch + khoá. Số giao dịch mỗi tin 26 → 15; độ trễ gần như không đổi, nên chi phí chính không ở số
+  vòng mà ở xử lý trong API (kiểm tuân thủ, nạp lại tin để trả về) và việc mọi thứ chạy chung máy.
+- **Chưa đạt ước lượng Z7** (2 000 tin/s trên máy 8 nhân riêng): cần đo lại với API chạy riêng (container, Release) và
+  PostgreSQL trên máy riêng; bước tối ưu tiếp theo: bỏ các truy vấn nạp lại tin vừa tạo (cảm xúc, tệp, thăm dò rỗng) và gộp
+  các kiểm tra trước khi ghi.

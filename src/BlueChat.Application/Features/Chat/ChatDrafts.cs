@@ -149,6 +149,12 @@ internal static class Drafts
     public static async Task ClearAsync(BlueChatDbContext db, IUserEventPublisher events, TimeProvider clock, Guid tenantId, Guid userId,
         Guid conversationId, string? device, long revision, CancellationToken ct)
     {
+        // Nothing to clear and no device to remember: no lock, no transaction (most sends, docs/00 D68).
+        if (device is null && !await db.Drafts.AnyAsync(item => item.UserId == userId && item.ConversationId == conversationId, ct))
+        {
+            return;
+        }
+
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await LockAsync(db, tenantId, userId, conversationId, ct);
         var draft = await db.Drafts.FirstOrDefaultAsync(item => item.UserId == userId && item.ConversationId == conversationId, ct);

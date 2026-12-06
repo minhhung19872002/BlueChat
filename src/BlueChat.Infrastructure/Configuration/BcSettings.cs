@@ -145,7 +145,8 @@ public sealed class BcSettings
         };
     }
 
-    /// <summary>BC_DB_MAX_POOL caps this process's connections unless the connection string sets one.</summary>
+    /// <summary>BC_DB_MAX_POOL caps this process's connections unless the connection string sets one; connections are not reset
+    /// when returned to the pool unless the connection string says so.</summary>
     public static string WithPoolSize(string connection, string? maxPool)
     {
         var b = new NpgsqlConnectionStringBuilder(connection);
@@ -153,6 +154,14 @@ public sealed class BcSettings
             && !connection.Contains("Pool Size", StringComparison.OrdinalIgnoreCase))
         {
             b.MaxPoolSize = max;
+        }
+
+        // EF Core opens and closes a pooled connection around each query; resetting it (DISCARD ALL) costs a round trip
+        // every time. BlueChat keeps no session state (no SET, temporary tables, LISTEN or session advisory locks), so the
+        // reset is skipped unless the connection string asks for it (docs/00 D68).
+        if (!connection.Contains("Reset On Close", StringComparison.OrdinalIgnoreCase))
+        {
+            b.NoResetOnClose = true;
         }
 
         return b.ConnectionString;
