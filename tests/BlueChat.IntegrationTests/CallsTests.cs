@@ -198,6 +198,10 @@ public sealed class CallsTests(StackFixture stack)
             (await db.ActivityItems.IgnoreQueryFilters().CountAsync(a => a.UserId == alice.Id && a.Kind == ActivityKind.MissedCall)).Should().Be(0);
         }
 
+        // And Bob's feed shows it (BUG-082: entries without a message were hidden).
+        (await DataAsync(await bob.Client.GetAsync("/api/v1/activity"))).EnumerateArray()
+            .Should().Contain(e => e.GetProperty("kind").GetInt32() == (int)ActivityKind.MissedCall);
+
         // Sweeping again changes nothing (a call ends once).
         await SweepAsync(started.AddSeconds(60));
         (await CallMessagesAsync(bob, chat)).Should().ContainSingle();

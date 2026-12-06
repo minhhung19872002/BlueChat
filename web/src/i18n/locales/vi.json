@@ -234,7 +234,8 @@
       "other": "Có hoạt động mới",
       "newPost": "{name} đã đăng bài trong {place}",
       "threadReply": "{name} đã trả lời trong bài bạn theo dõi",
-      "missedCall": "Cuộc gọi nhỡ từ {name}"
+      "missedCall": "Cuộc gọi nhỡ từ {name}",
+      "meetingInvite": "{name} mời bạn họp: {title}"
     },
     "search": "Tìm trong hoạt động"
   },

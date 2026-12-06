@@ -92,6 +92,24 @@ public sealed class ActivityTests(StackFixture stack)
         (await FeedAsync(cat)).Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task People_invited_to_a_meeting_find_it_in_their_feed()
+    {
+        var (ann, ben, cat) = await PeopleAsync();
+        await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Budget review", startAt = DateTimeOffset.UtcNow.AddDays(1), endAt = DateTimeOffset.UtcNow.AddDays(1).AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = ben.Id, required = true }, new { email = "guest@example.test", required = false } },
+        }));
+        var entry = (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/activity"))).EnumerateArray()
+            .Single(e => e.GetProperty("kind").GetInt32() == (int)BlueChat.Domain.ActivityKind.MeetingInvite);
+        (entry.GetProperty("actorId").GetGuid(), entry.GetProperty("detail").GetString()).Should().Be((ann.Id, "Budget review"));
+        (await StackFixture.DataAsync(await cat.Client.GetAsync("/api/v1/activity"))).EnumerateArray()
+            .Should().NotContain(e => e.GetProperty("kind").GetInt32() == (int)BlueChat.Domain.ActivityKind.MeetingInvite);
+        (await StackFixture.DataAsync(await ann.Client.GetAsync("/api/v1/activity"))).EnumerateArray()
+            .Should().NotContain(e => e.GetProperty("kind").GetInt32() == (int)BlueChat.Domain.ActivityKind.MeetingInvite, "not for the organiser");
+    }
+
     private sealed record Person(HttpClient Client, Guid Id);
 
     private async Task<(Person Ann, Person Ben, Person Cat)> PeopleAsync()

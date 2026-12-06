@@ -337,5 +337,6 @@
   "error.poll_drafts_full": "This meeting has as many prepared polls as it can take.",
   "error.poll_draft_not_found": "That prepared poll no longer exists.",
   "error.poll_draft_launched": "This poll was already launched.",
-  "error.dlp_override_needed": "This message has information your organization protects. Give a reason to send it anyway."
+  "error.dlp_override_needed": "This message has information your organization protects. Give a reason to send it anyway.",
+  "push.meetinginvite": "{0} invited you to a meeting"
 }

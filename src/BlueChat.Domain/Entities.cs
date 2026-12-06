@@ -779,6 +779,9 @@ public enum ActivityKind
 
     /// <summary>A call in a chat that rang and nobody answered on this person's devices (T-133).</summary>
     MissedCall,
+
+    /// <summary>Invited to a meeting by its organiser (T-090, "meeting invitations" in the feed).</summary>
+    MeetingInvite,
 }
 
 /// <summary>activity.items: one entry of a person's activity feed (spec 8.4). What it points at (conversation, message,

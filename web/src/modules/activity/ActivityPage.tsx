@@ -15,6 +15,7 @@ function viewKind(kind: number): ViewKind {
   if (kind === ActivityKind.Reply || kind === ActivityKind.ThreadReply) return "reply";
   if (kind === ActivityKind.Reaction) return "reaction";
   if (kind === ActivityKind.MissedCall) return "call";
+  if (kind === ActivityKind.MeetingInvite) return "meeting";
   return "other";
 }
 
@@ -23,10 +24,12 @@ const TEXT_KEYS: Record<number, string> = {
   [ActivityKind.TagMention]: "tagMention", [ActivityKind.EveryoneMention]: "everyoneMention", [ActivityKind.Reply]: "reply",
   [ActivityKind.Reaction]: "reaction", [ActivityKind.AddedToTeam]: "addedToTeam", [ActivityKind.MadeTeamOwner]: "madeTeamOwner",
   [ActivityKind.NewPost]: "newPost", [ActivityKind.ThreadReply]: "threadReply", [ActivityKind.MissedCall]: "missedCall",
+  [ActivityKind.MeetingInvite]: "meetingInvite",
 };
 
 /** Where an entry leads: a chat at the message, a channel post, or a team. */
 export function activityTarget(entry: ActivityEntry): string | null {
+  if (entry.kind === ActivityKind.MeetingInvite) return "/calendar";
   if (entry.channelId && entry.teamId) {
     const post = entry.postId ? `&post=${entry.postId}` : "";
     return `/teams?team=${entry.teamId}&channel=${entry.channelId}${post}`;
@@ -56,7 +59,7 @@ export default function ActivityPage() {
   const items: ActivityItem[] = useMemo(() => entries.map((entry) => ({
     id: entry.id,
     kind: viewKind(entry.kind),
-    title: t(`activity.text.${TEXT_KEYS[entry.kind] ?? "other"}`, { name: entry.actorName ?? t("posts.someone"), place: entry.place ?? "", emoji: entry.detail ?? "" }),
+    title: t(`activity.text.${TEXT_KEYS[entry.kind] ?? "other"}`, { name: entry.actorName ?? t("posts.someone"), place: entry.place ?? "", emoji: entry.detail ?? "", title: entry.detail ?? "" }),
     description: [entry.place, entry.preview].filter(Boolean).join(" — "),
     occurredAt: entry.createdAt,
     read: entry.read,

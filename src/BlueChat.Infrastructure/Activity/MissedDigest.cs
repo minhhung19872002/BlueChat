@@ -28,8 +28,10 @@ public static class ActivityVisibility
             && (item.ChannelId != null
                 ? channels.Any(channel => channel.Id == item.ChannelId)
                 : item.ConversationId != null
+                    // In the chat still; an entry about a message only when that message is in what the person may read. Entries without a
+                    // message (a missed call, a meeting invitation) need membership alone (BUG-082).
                     ? db.ConversationMembers.Any(member => member.ConversationId == item.ConversationId && member.UserId == userId && member.LeftAt == null
-                        && db.Messages.Any(message => message.Id == item.MessageId && message.Sequence >= member.HistoryFromSequence))
+                        && (item.MessageId == null || db.Messages.Any(message => message.Id == item.MessageId && message.Sequence >= member.HistoryFromSequence)))
                     : db.TeamMembers.Any(member => member.TeamId == item.TeamId && member.UserId == userId) && db.Teams.Any(team => team.Id == item.TeamId)));
     }
 }

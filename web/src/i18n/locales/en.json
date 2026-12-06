@@ -234,7 +234,8 @@
       "other": "Something happened",
       "newPost": "{name} posted in {place}",
       "threadReply": "{name} replied in a post you follow",
-      "missedCall": "Missed call from {name}"
+      "missedCall": "Missed call from {name}",
+      "meetingInvite": "{name} invited you to {title}"
     },
     "search": "Find in activity"
   },

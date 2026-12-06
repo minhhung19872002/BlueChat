@@ -219,6 +219,7 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
         var title = string.Format(culture, JsonStringLocalizerFactory.Get($"push.{kind}", culture), actor);
         var url = message.Kind == PushKind.Call && message.ConversationId is { } callChat ? $"/chat?c={callChat}"
             : activity is { Kind: ActivityKind.MissedCall, ConversationId: { } missedChat } ? $"/chat?c={missedChat}"
+            : activity is { Kind: ActivityKind.MeetingInvite } ? "/calendar"
             : activity is { ChannelId: { } channel, TeamId: { } team } ? $"/teams?team={team}&channel={channel}&post={activity.ConversationId}"
             : text is not null ? $"/chat?c={text.ConversationId}&s={text.Sequence}&m={message.MessageId}"
             : activity?.TeamId is { } teamOnly ? $"/teams?team={teamOnly}" : "/activity";

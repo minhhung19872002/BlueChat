@@ -240,7 +240,7 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
 }
 
 public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, IMediator mediator, TimeProvider clock,
-    BlueChat.Infrastructure.Policies.IPolicyResolver policies) : IRequestHandler<CreateMeeting, CreatedMeetingDto>
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies, BlueChat.Infrastructure.Activity.ActivityFeed activity) : IRequestHandler<CreateMeeting, CreatedMeetingDto>
 {
     public async Task<CreatedMeetingDto> Handle(CreateMeeting request, CancellationToken ct)
     {
@@ -320,15 +320,21 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
             }).ToList();
             db.MeetingInvitees.AddRange(invitees);
             await MeetingMails.EnqueueAsync(db, meeting, "REQUEST", invitees, passcode, now, ct);
+            foreach (var userId in invitees.Where(i => i.UserId is not null).Select(i => i.UserId!.Value).Distinct())
+            {
+                activity.MeetingInvite(userId, conversationId, meeting.Title);
+            }
 
             try
             {
                 await db.SaveChangesAsync(ct);
+                await activity.PublishAsync(ct);
                 return new CreatedMeetingDto(await access.DtoAsync(meeting, ct), passcode);
             }
             catch (DbUpdateException error) when (IdentityResolver.IsUniqueViolation(error) && attempt < 3)
             {
                 // A join code already taken (one in 10^11): a new one.
+                activity.Discard();
                 db.ChangeTracker.Clear();
             }
         }

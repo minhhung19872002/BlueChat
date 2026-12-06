@@ -206,6 +206,16 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
         }
     }
 
+    /// <summary>Invited to a meeting (T-090): the actor is the organiser, the entry opens the meeting's chat.</summary>
+    public void MeetingInvite(Guid userId, Guid conversationId, string title)
+    {
+        if (userId != currentUser.UserId)
+        {
+            Add(new ActivityItem { UserId = userId, Kind = ActivityKind.MeetingInvite, ActorId = currentUser.UserId, ConversationId = conversationId,
+                Detail = title.Length > 200 ? title[..200] : title });
+        }
+    }
+
     /// <summary>Someone was added to a team, or made one of its owners.</summary>
     public void Team(Guid userId, Guid teamId, ActivityKind kind)
     {

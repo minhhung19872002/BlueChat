@@ -337,5 +337,6 @@
   "error.poll_drafts_full": "Cuộc họp này đã đủ số thăm dò soạn trước tối đa.",
   "error.poll_draft_not_found": "Thăm dò soạn trước này không còn nữa.",
   "error.poll_draft_launched": "Thăm dò này đã được phát.",
-  "error.dlp_override_needed": "Tin này có thông tin tổ chức bảo vệ. Nêu lý do để vẫn gửi."
+  "error.dlp_override_needed": "Tin này có thông tin tổ chức bảo vệ. Nêu lý do để vẫn gửi.",
+  "push.meetinginvite": "{0} đã mời bạn họp"
 }
