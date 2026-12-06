@@ -3,7 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 
-const teams = { list: vi.fn(), members: vi.fn(), setArchived: vi.fn(), remove: vi.fn(), restore: vi.fn(), setMember: vi.fn(), removeMember: vi.fn() };
+const teams = { list: vi.fn(), members: vi.fn(), setArchived: vi.fn(), remove: vi.fn(), restore: vi.fn(), setMember: vi.fn(), removeMember: vi.fn(),
+  channels: vi.fn(), updateChannel: vi.fn(), removeChannel: vi.fn(), restoreChannel: vi.fn() };
 const people = vi.fn();
 vi.mock("../../api/adminTeams", () => ({ adminTeamsApi: teams }));
 vi.mock("../../api/client", async (original) => ({ ...(await original<typeof import("../../api/client")>()), api: { people: (q: string) => people(q) } }));
@@ -26,6 +27,33 @@ describe("teams admin", () => {
     fireEvent.change(screen.getByLabelText("Add someone"), { target: { value: "Cy" } });
     fireEvent.click(await screen.findByRole("button", { name: "as member" }));
     await waitFor(() => expect(teams.setMember).toHaveBeenCalledWith("t1", "c", 1));
+  });
+
+  it("lists a team's channels with private ones and renames, deletes and restores them", async () => {
+    teams.list.mockResolvedValue([{ ...team, owners: 1 }]);
+    teams.channels.mockResolvedValue([
+      { id: "g", name: "General", description: null, type: 0, isGeneral: true, members: 3, owners: 1, deletedAt: null },
+      { id: "s", name: "Secret", description: null, type: 1, isGeneral: false, members: 2, owners: 1, deletedAt: null },
+      { id: "o", name: "Old", description: null, type: 0, isGeneral: false, members: 3, owners: 1, deletedAt: "2026-12-05T00:00:00Z" },
+    ]);
+    teams.updateChannel.mockResolvedValue({});
+    teams.removeChannel.mockResolvedValue(true);
+    teams.restoreChannel.mockResolvedValue({});
+    vi.spyOn(window, "prompt").mockReturnValue("Plans");
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(<QueryClientProvider client={new QueryClient()}><TeamsAdmin canEdit /></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Channels" }));
+    const group = await screen.findByRole("group", { name: "Channels of Lonely" });
+    expect(await screen.findByText("Private")).toBeTruthy();
+    expect(screen.getByText("2 people, 1 owners")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Rename" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    await waitFor(() => expect(teams.updateChannel).toHaveBeenCalledWith("t1", "s", "Plans", null));
+    const deletes = group.querySelectorAll("button");
+    fireEvent.click([...deletes].find((b) => b.textContent === "Delete")!);
+    await waitFor(() => expect(teams.removeChannel).toHaveBeenCalledWith("t1", "s"));
+    fireEvent.click(screen.getAllByRole("button", { name: "Restore" })[0]!);
+    await waitFor(() => expect(teams.restoreChannel).toHaveBeenCalledWith("t1", "o"));
   });
 
   it("restores a deleted team; viewers only look", async () => {

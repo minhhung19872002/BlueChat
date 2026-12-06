@@ -15,12 +15,13 @@ export function TeamsAdmin({ canEdit }: { canEdit: boolean }) {
   const [query, setQuery] = useState("");
   const [view, setView] = useState<"all" | "ownerless" | "deleted">("all");
   const teams = useQuery({ queryKey: ["admin-teams", query, view], queryFn: () => adminTeamsApi.list(query, view === "ownerless", view === "deleted") });
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<{ id: string; panel: "members" | "channels" } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const run = (work: Promise<unknown>) => {
     setError(null);
     void work.then(() => queryClient.invalidateQueries({ queryKey: ["admin-teams"] }))
       .then(() => queryClient.invalidateQueries({ queryKey: ["admin-team-members"] }))
+      .then(() => queryClient.invalidateQueries({ queryKey: ["admin-team-channels"] }))
       .catch((e: unknown) => setError(e instanceof ApiError && e.title ? e.title : t("error.generic")));
   };
   return (
@@ -44,18 +45,46 @@ export function TeamsAdmin({ canEdit }: { canEdit: boolean }) {
           {team.archived && <span className="bc-admin-badge">{t("admin.teams.archived")}</span>}
           {canEdit && <span className="bc-admin-actions">
             {team.deletedAt ? <button type="button" onClick={() => run(adminTeamsApi.restore(team.id))}>{t("admin.teams.restore")}</button> : <>
-              <button type="button" aria-expanded={open === team.id} onClick={() => setOpen(open === team.id ? null : team.id)}>{t("admin.teams.members")}</button>
+              {(["members", "channels"] as const).map((panel) => <button key={panel} type="button" aria-expanded={open?.id === team.id && open.panel === panel}
+                onClick={() => setOpen(open?.id === team.id && open.panel === panel ? null : { id: team.id, panel })}>{t(`admin.teams.${panel}`)}</button>)}
               <button type="button" onClick={() => run(adminTeamsApi.setArchived(team.id, !team.archived))}>{t(team.archived ? "admin.teams.unarchive" : "admin.teams.archive")}</button>
               <button type="button" onClick={() => { if (window.confirm(t("admin.teams.confirmDelete", { name: team.name }))) run(adminTeamsApi.remove(team.id)); }}>
                 {t("admin.teams.delete")}</button>
             </>}
           </span>}
-          {open === team.id && <TeamMembers team={team} run={run} />}
+          {open?.id === team.id && (open.panel === "members" ? <TeamMembers team={team} run={run} /> : <TeamChannels team={team} run={run} />)}
         </li>)}
       </ul>
       {teams.data?.length === 0 && <p>{t("admin.teams.none")}</p>}
     </section>
   );
+}
+
+/** A team's channels for admins (T-230): private and shared ones with their own people counts; rename, delete, restore. */
+function TeamChannels({ team, run }: { team: AdminTeam; run: (work: Promise<unknown>) => void }) {
+  const { t } = useTranslation();
+  const channels = useQuery({ queryKey: ["admin-team-channels", team.id], queryFn: () => adminTeamsApi.channels(team.id) });
+  const typeName = (type: number) => t(type === 1 ? "admin.teams.private" : type === 2 ? "admin.teams.shared" : "admin.teams.standard");
+  return <div className="bc-admin-form" role="group" aria-label={t("admin.teams.channelsOf", { name: team.name })}>
+    <table className="bc-admin-table">
+      <tbody>{(channels.data ?? []).map((c) => <tr key={c.id}>
+        <td>{c.name}{c.deletedAt && <span className="bc-admin-badge">{t("admin.teams.deletedBadge")}</span>}</td>
+        <td>{typeName(c.type)}</td>
+        <td>{t("admin.teams.channelCounts", { members: c.members, owners: c.owners })}</td>
+        <td>{c.deletedAt
+          ? <button type="button" onClick={() => run(adminTeamsApi.restoreChannel(team.id, c.id))}>{t("admin.teams.restore")}</button>
+          : <>
+            {!c.isGeneral && <button type="button" onClick={() => {
+              const name = window.prompt(t("admin.teams.renamePrompt"), c.name);
+              if (name?.trim() && name.trim() !== c.name) run(adminTeamsApi.updateChannel(team.id, c.id, name.trim(), c.description));
+            }}>{t("admin.teams.rename")}</button>}
+            {!c.isGeneral && <button type="button" onClick={() => {
+              if (window.confirm(t("admin.teams.confirmDeleteChannel", { name: c.name }))) run(adminTeamsApi.removeChannel(team.id, c.id));
+            }}>{t("admin.teams.delete")}</button>}
+          </>}</td>
+      </tr>)}</tbody>
+    </table>
+  </div>;
 }
 
 function TeamMembers({ team, run }: { team: AdminTeam; run: (work: Promise<unknown>) => void }) {

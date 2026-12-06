@@ -1,4 +1,5 @@
 using System.Text.Json;
+using FluentValidation;
 using BlueChat.Application.Features.Teams;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Audit;
@@ -138,4 +139,148 @@ public sealed class AdminRemoveTeamMemberHandler(TeamAccess access, AuditWriter 
     public Task Handle(AdminRemoveTeamMember request, CancellationToken ct) =>
         AdminTeamActions.RunAsync(access, audit, user, "team.member.remove", request.TeamId, new { user = request.UserId },
             async () => { await mediator.Send(new RemoveTeamMember(request.TeamId, request.UserId), ct); return true; }, ct);
+}
+
+/// <summary>A channel of a team as admins see it (T-230): private and shared ones too, and those deleted in the last 30 days.</summary>
+public sealed record AdminChannelDto(Guid Id, string Name, string? Description, ChannelType Type, bool IsGeneral, int Members, int Owners,
+    DateTimeOffset? DeletedAt);
+
+public sealed record AdminGetTeamChannels(Guid TeamId) : IRequest<IReadOnlyList<AdminChannelDto>>;
+
+public sealed record AdminUpdateChannel(Guid TeamId, Guid ChannelId, string Name, string? Description) : IRequest<AdminChannelDto>;
+
+public sealed record AdminDeleteChannel(Guid TeamId, Guid ChannelId) : IRequest;
+
+public sealed record AdminRestoreChannel(Guid TeamId, Guid ChannelId) : IRequest<AdminChannelDto>;
+
+public sealed class AdminUpdateChannelValidator : AbstractValidator<AdminUpdateChannel>
+{
+    public AdminUpdateChannelValidator()
+    {
+        RuleFor(r => r.Name).Must(ChannelNames.IsValid).WithErrorCode("channel_name_invalid");
+        TeamValidation.Description(this, r => r.Description);
+    }
+}
+
+/// <summary>
+/// Admins manage a team's channels from outside it, as Teams admin center's channel list does (T-230, docs/00 D76): every
+/// channel with its people counts, renaming, deleting (not General) and restoring within 30 days; each change is audited.
+/// Admins never read a private channel's messages from here.
+/// </summary>
+internal sealed class AdminChannels(BlueChatDbContext db, ICurrentUser user, TeamAccess access, AuditWriter audit, TimeProvider clock)
+{
+    public async Task RequireTeamAsync(Guid teamId, CancellationToken ct)
+    {
+        if (!await db.Teams.AnyAsync(t => t.Id == teamId, ct))
+        {
+            throw AppException.NotFound("team_not_found");
+        }
+    }
+
+    public async Task<IReadOnlyList<AdminChannelDto>> ListAsync(Guid teamId, Guid? only, CancellationToken ct)
+    {
+        await RequireTeamAsync(teamId, ct);
+        var holdFrom = clock.GetUtcNow() - TeamLimits.ChannelRestoreWindow;
+        var teamMembers = await db.TeamMembers.CountAsync(m => m.TeamId == teamId, ct);
+        var teamOwners = await db.TeamMembers.CountAsync(m => m.TeamId == teamId && m.Role == TeamMemberRole.Owner, ct);
+        var rows = await ChannelRules.AllEver(db, user, teamId).AsNoTracking()
+            .Where(c => (c.DeletedAt == null || c.DeletedAt > holdFrom) && (only == null || c.Id == only))
+            .OrderByDescending(c => c.IsGeneral).ThenBy(c => c.Name)
+            .Select(c => new
+            {
+                c.Id, c.Name, c.Description, c.Type, c.IsGeneral, c.DeletedAt,
+                Members = db.ChannelMembers.Count(m => m.ChannelId == c.Id),
+                Owners = db.ChannelMembers.Count(m => m.ChannelId == c.Id && m.Role == ChannelMemberRole.Owner),
+            }).ToListAsync(ct);
+        return rows.Select(c => c.Type == ChannelType.Standard
+                ? new AdminChannelDto(c.Id, c.Name, c.Description, c.Type, c.IsGeneral, teamMembers, teamOwners, c.DeletedAt)
+                : new AdminChannelDto(c.Id, c.Name, c.Description, c.Type, c.IsGeneral, c.Members, c.Owners, c.DeletedAt)).ToList();
+    }
+
+    public async Task<Channel> FindAsync(Guid teamId, Guid channelId, bool deleted, CancellationToken ct)
+    {
+        await RequireTeamAsync(teamId, ct);
+        var holdFrom = clock.GetUtcNow() - TeamLimits.ChannelRestoreWindow;
+        return await ChannelRules.AllEver(db, user, teamId).FirstOrDefaultAsync(c => c.Id == channelId
+                   && (deleted ? c.DeletedAt != null && c.DeletedAt > holdFrom : c.DeletedAt == null), ct)
+               ?? throw AppException.NotFound("channel_not_found");
+    }
+
+    public async Task<AdminChannelDto> FinishAsync(Channel channel, string action, object? details, CancellationToken ct)
+    {
+        await audit.WriteAsync(new AuditEntry(action, AuditResult.Success, user.TenantId, user.UserId, Entity: "channel", EntityId: channel.Id.ToString(),
+            NewValueJson: JsonSerializer.Serialize(new { team = channel.TeamId, details })), ct);
+        await access.PublishAsync(channel.TeamId, null, ct);
+        return (await ListAsync(channel.TeamId, channel.Id, ct))[0];
+    }
+}
+
+public sealed class AdminGetTeamChannelsHandler(BlueChatDbContext db, ICurrentUser user, TeamAccess access, AuditWriter audit, TimeProvider clock)
+    : IRequestHandler<AdminGetTeamChannels, IReadOnlyList<AdminChannelDto>>
+{
+    public Task<IReadOnlyList<AdminChannelDto>> Handle(AdminGetTeamChannels request, CancellationToken ct) =>
+        new AdminChannels(db, user, access, audit, clock).ListAsync(request.TeamId, null, ct);
+}
+
+public sealed class AdminUpdateChannelHandler(BlueChatDbContext db, ICurrentUser user, TeamAccess access, AuditWriter audit, TimeProvider clock)
+    : IRequestHandler<AdminUpdateChannel, AdminChannelDto>
+{
+    public async Task<AdminChannelDto> Handle(AdminUpdateChannel request, CancellationToken ct)
+    {
+        var channels = new AdminChannels(db, user, access, audit, clock);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await access.LockAsync(request.TeamId, ct);
+        var channel = await channels.FindAsync(request.TeamId, request.ChannelId, deleted: false, ct);
+        var name = request.Name.Trim();
+        if (channel.IsGeneral && name != channel.Name)
+        {
+            throw AppException.BadRequest("channel_general_fixed");
+        }
+
+        await ChannelRules.RequireFreeNameAsync(db, user, request.TeamId, name, channel.Id, clock.GetUtcNow(), ct);
+        var old = channel.Name;
+        channel.Name = name;
+        channel.Description = CreateTeamHandler.Clean(request.Description);
+        await ChannelRules.SaveAsync(db, ct);
+        await transaction.CommitAsync(ct);
+        return await channels.FinishAsync(channel, "channel.update", new { from = old, to = name }, ct);
+    }
+}
+
+public sealed class AdminDeleteChannelHandler(BlueChatDbContext db, ICurrentUser user, TeamAccess access, AuditWriter audit, TimeProvider clock)
+    : IRequestHandler<AdminDeleteChannel>
+{
+    public async Task Handle(AdminDeleteChannel request, CancellationToken ct)
+    {
+        var channels = new AdminChannels(db, user, access, audit, clock);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await access.LockAsync(request.TeamId, ct);
+        var channel = await channels.FindAsync(request.TeamId, request.ChannelId, deleted: false, ct);
+        if (channel.IsGeneral)
+        {
+            throw AppException.BadRequest("channel_general_fixed");
+        }
+
+        channel.DeletedAt = clock.GetUtcNow();
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        await channels.FinishAsync(channel, "channel.delete", null, ct);
+    }
+}
+
+public sealed class AdminRestoreChannelHandler(BlueChatDbContext db, ICurrentUser user, TeamAccess access, AuditWriter audit, TimeProvider clock)
+    : IRequestHandler<AdminRestoreChannel, AdminChannelDto>
+{
+    public async Task<AdminChannelDto> Handle(AdminRestoreChannel request, CancellationToken ct)
+    {
+        var channels = new AdminChannels(db, user, access, audit, clock);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await access.LockAsync(request.TeamId, ct);
+        var channel = await channels.FindAsync(request.TeamId, request.ChannelId, deleted: true, ct);
+        await ChannelRules.RequireFreeNameAsync(db, user, request.TeamId, channel.Name, channel.Id, clock.GetUtcNow(), ct);
+        channel.DeletedAt = null;
+        await ChannelRules.SaveAsync(db, ct);
+        await transaction.CommitAsync(ct);
+        return await channels.FinishAsync(channel, "channel.restore", null, ct);
+    }
 }

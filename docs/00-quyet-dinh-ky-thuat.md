@@ -1765,3 +1765,10 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
 - `AllowOrgWideTeamCreation`, `EnablePrivateTeamDiscovery` không áp dụng: BlueChat không có nhóm toàn tổ chức, không cho tìm
   nhóm riêng.
 
+## D76. Quản trị viên quản lý kênh của nhóm (T-230, 2026-12-06)
+
+- Quản trị viên (`teams.view` / `teams.edit`) xem mọi kênh của một nhóm, kể cả kênh riêng/chia sẻ (tên, loại, số người và chủ
+  của chính kênh đó, kênh đã xoá trong 30 ngày), đổi tên và mô tả, xoá (trừ General), khôi phục. Không cần là thành viên;
+  không đọc được tin của kênh riêng từ đây. Mỗi thay đổi ghi nhật ký kiểm toán (`channel.update|delete|restore`).
+- Cùng luật tên kênh như chủ nhóm (không trùng tên còn giữ 30 ngày, không đổi tên General).
+

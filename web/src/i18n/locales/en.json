@@ -1399,7 +1399,17 @@
       "remove": "Remove",
       "add": "Add someone",
       "addOwner": "as owner",
-      "addMember": "as member"
+      "addMember": "as member",
+      "channels": "Channels",
+      "channelsOf": "Channels of {name}",
+      "standard": "Standard",
+      "private": "Private",
+      "shared": "Shared",
+      "channelCounts": "{members} people, {owners} owners",
+      "deletedBadge": "deleted",
+      "rename": "Rename",
+      "renamePrompt": "New name of the channel",
+      "confirmDeleteChannel": "Delete the channel {name}? It can be restored for 30 days."
     },
     "compliance": {
       "title": "Retention and holds",

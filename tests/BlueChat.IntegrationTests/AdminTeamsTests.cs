@@ -74,4 +74,37 @@ public sealed class AdminTeamsTests(StackFixture stack)
         var stranger = await PersonAsync(tenant, "Stranger");
         (await stranger.Client.PutAsJsonAsync($"/api/v1/teams/{teamId}/archived", new { archived = false })).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
+
+    [Fact]
+    public async Task An_admin_lists_every_channel_renames_deletes_and_restores_one_and_each_change_is_audited()
+    {
+        var tenant = "admchan-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var bob = await PersonAsync(tenant, "Bob");
+        var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
+        var team = await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Ops", firstChannelName = "General", memberIds = new[] { bob.Id } }));
+        var teamId = team.GetProperty("id").GetGuid();
+        var secret = (await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels",
+            new { name = "Secret", type = (int)ChannelType.Private, memberIds = Array.Empty<Guid>() }))).GetProperty("id").GetGuid();
+        (await bob.Client.GetAsync($"/api/v1/admin/teams/{teamId}/channels")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        var channels = (await DataAsync(await admin.Client.GetAsync($"/api/v1/admin/teams/{teamId}/channels"))).EnumerateArray().ToList();
+        channels.Select(c => c.GetProperty("name").GetString()).Should().Equal("General", "Secret");
+        var row = channels.Single(c => c.GetProperty("id").GetGuid() == secret);
+        (row.GetProperty("members").GetInt32(), row.GetProperty("owners").GetInt32()).Should().Be((1, 1), "the private channel's own people, not the team's");
+        var general = channels[0].GetProperty("id").GetGuid();
+        (await admin.Client.DeleteAsync($"/api/v1/admin/teams/{teamId}/channels/{general}")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        (await DataAsync(await admin.Client.PutAsJsonAsync($"/api/v1/admin/teams/{teamId}/channels/{secret}", new { name = "Plans", description = "Q1" })))
+            .GetProperty("name").GetString().Should().Be("Plans");
+        await DataAsync(await admin.Client.DeleteAsync($"/api/v1/admin/teams/{teamId}/channels/{secret}"));
+        (await DataAsync(await admin.Client.GetAsync($"/api/v1/admin/teams/{teamId}/channels"))).EnumerateArray()
+            .Single(c => c.GetProperty("id").GetGuid() == secret).GetProperty("deletedAt").ValueKind.Should().NotBe(JsonValueKind.Null);
+        (await DataAsync(await admin.Client.PostAsync($"/api/v1/admin/teams/{teamId}/channels/{secret}/restore", null)))
+            .GetProperty("deletedAt").ValueKind.Should().Be(JsonValueKind.Null);
+
+        var audit = await DataAsync(await admin.Client.GetAsync("/api/v1/admin/audit"));
+        var actions = (audit.ValueKind == JsonValueKind.Array ? audit : audit.GetProperty("items")).EnumerateArray().Select(a => a.GetProperty("action").GetString()).ToList();
+        actions.Should().Contain(["channel.update", "channel.delete", "channel.restore"]);
+    }
 }

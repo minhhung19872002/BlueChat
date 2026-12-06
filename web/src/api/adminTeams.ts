@@ -3,7 +3,15 @@ import type { TeamMember } from "./types";
 
 export interface AdminTeam { id: string; name: string; visibility: number; members: number; owners: number; channels: number; archived: boolean; createdAt: string; deletedAt: string | null }
 
+/** A channel as admins see it (T-230): type 0 standard, 1 private, 2 shared; deletedAt within 30 days can be restored. */
+export interface AdminChannel { id: string; name: string; description: string | null; type: number; isGeneral: boolean; members: number; owners: number; deletedAt: string | null }
+
 export const adminTeamsApi = {
+  channels: (teamId: string) => request<AdminChannel[]>("GET", `/api/v1/admin/teams/${teamId}/channels`),
+  updateChannel: (teamId: string, channelId: string, name: string, description: string | null) =>
+    request<AdminChannel>("PUT", `/api/v1/admin/teams/${teamId}/channels/${channelId}`, { name, description }),
+  removeChannel: (teamId: string, channelId: string) => request<boolean>("DELETE", `/api/v1/admin/teams/${teamId}/channels/${channelId}`),
+  restoreChannel: (teamId: string, channelId: string) => request<AdminChannel>("POST", `/api/v1/admin/teams/${teamId}/channels/${channelId}/restore`),
   list: (q: string, ownerless: boolean, deleted: boolean) =>
     request<AdminTeam[]>("GET", `/api/v1/admin/teams?q=${encodeURIComponent(q)}&ownerless=${ownerless}&deleted=${deleted}`),
   members: (teamId: string) => request<TeamMember[]>("GET", `/api/v1/admin/teams/${teamId}/members`),

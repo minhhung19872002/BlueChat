@@ -1399,7 +1399,17 @@
       "remove": "Gỡ",
       "add": "Thêm người",
       "addOwner": "làm chủ",
-      "addMember": "làm thành viên"
+      "addMember": "làm thành viên",
+      "channels": "Kênh",
+      "channelsOf": "Kênh của {name}",
+      "standard": "Chuẩn",
+      "private": "Riêng",
+      "shared": "Chia sẻ",
+      "channelCounts": "{members} người, {owners} chủ",
+      "deletedBadge": "đã xoá",
+      "rename": "Đổi tên",
+      "renamePrompt": "Tên mới của kênh",
+      "confirmDeleteChannel": "Xoá kênh {name}? Có thể khôi phục trong 30 ngày."
     },
     "compliance": {
       "title": "Lưu giữ và giữ pháp lý",
