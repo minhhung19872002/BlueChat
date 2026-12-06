@@ -173,6 +173,16 @@ describe("chat messages", () => {
     await vi.waitFor(() => expect(onForward).toHaveBeenCalledWith(["m0", "m1", "m2", "m3", "m5"], "c2", ""));
   });
 
+  it("offers channels after the chats as places to forward to (T-024)", async () => {
+    const onForward = vi.fn();
+    render(<ChatWorkspace conversations={[{ id: "c1", title: "Chat" }]} selectedId="c1" messages={[{ id: "m1", author: "u2", text: "t", files: [], own: false }]}
+      onForward={onForward} forwardChannels={[{ id: "channel:t1:ch1", title: "# General · Sales" }]} />);
+    fireEvent.click(screen.getByRole("button", { name: "chat.forward" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "chat.forwardTo" }), { target: { value: "channel:t1:ch1" } });
+    fireEvent.click(screen.getByRole("button", { name: "chat.forwardSend" }));
+    await vi.waitFor(() => expect(onForward).toHaveBeenCalledWith(["m1"], "channel:t1:ch1", ""));
+  });
+
   it("offers more saved messages when the list has another page", () => {
     const onLoadMoreSaved = vi.fn();
     const saved = [{ id: "s1", conversationId: "c1", conversationTitle: "Chat", author: "Ann", text: "keep", deleted: false }];

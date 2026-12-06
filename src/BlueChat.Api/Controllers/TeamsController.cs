@@ -325,7 +325,7 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     [HttpPost("{teamId:guid}/channels/{channelId:guid}/posts")]
     public async Task<ApiResponse<ChannelPostDto>> CreatePost(Guid teamId, Guid channelId, ChannelPostRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new CreateChannelPost(teamId, channelId, request.ClientMessageId, request.Subject, request.Text ?? "", request.Html,
-            request.AnnouncementColor, request.AttachmentIds, DlpOverrideReason: request.DlpOverrideReason), ct));
+            request.AnnouncementColor, request.AttachmentIds, DlpOverrideReason: request.DlpOverrideReason, Forward: request.Forward), ct));
 
     public sealed record MeetNowBody(string? Title, bool Video);
 
@@ -417,7 +417,7 @@ public sealed record ChannelPreferenceRequest(bool? Hidden, bool? Pinned, bool? 
 
 /// <summary><c>DlpOverrideReason</c> (here and in replies and edits): why it goes out past a DLP policy that allows it (T-254).</summary>
 public sealed record ChannelPostRequest(Guid ClientMessageId, string? Subject, string? Text, string? Html, string? AnnouncementColor = null,
-    IReadOnlyList<Guid>? AttachmentIds = null, string? DlpOverrideReason = null);
+    IReadOnlyList<Guid>? AttachmentIds = null, string? DlpOverrideReason = null, IReadOnlyList<BlueChat.Infrastructure.Chat.ForwardSource>? Forward = null);
 
 /// <summary><c>AlsoToChannel</c>: "Thread and channel" in a threads layout channel (T-078).</summary>
 public sealed record ChannelReplyRequest(Guid ClientMessageId, string? Text, string? Html, IReadOnlyList<Guid>? AttachmentIds = null,

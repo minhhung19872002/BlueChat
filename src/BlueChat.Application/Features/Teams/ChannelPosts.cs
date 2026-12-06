@@ -44,7 +44,7 @@ public sealed record GetChannelPost(Guid TeamId, Guid ChannelId, Guid PostId) : 
 /// <summary>Starts a post. Repeating the same <c>ClientMessageId</c> returns the post already made.</summary>
 public sealed record CreateChannelPost(Guid TeamId, Guid ChannelId, Guid ClientMessageId, string? Subject, string Text, string? Html,
     string? AnnouncementColor = null, IReadOnlyList<Guid>? AttachmentIds = null, PollDraft? Poll = null, string? Card = null, string? Via = null,
-    string? DlpOverrideReason = null, Guid? RepliedInPostId = null) : IRequest<ChannelPostDto>;
+    string? DlpOverrideReason = null, Guid? RepliedInPostId = null, IReadOnlyList<ForwardSource>? Forward = null) : IRequest<ChannelPostDto>;
 
 public sealed record ReplyToChannelPost(Guid TeamId, Guid ChannelId, Guid PostId, Guid ClientMessageId, string Text, string? Html,
     IReadOnlyList<Guid>? AttachmentIds = null, string? Card = null, string? Via = null, string? DlpOverrideReason = null, bool AlsoToChannel = false)
@@ -69,11 +69,13 @@ internal static class ChannelPostValidation
     }
 
     /// <summary>The same body rules as a chat message: text up to 20 000 characters, never only spaces unless HTML or files are sent.</summary>
-    public static void Body<T>(AbstractValidator<T> validator, Func<T, string> text, Func<T, string?> html, Func<T, IReadOnlyList<Guid>?>? files = null)
+    public static void Body<T>(AbstractValidator<T> validator, Func<T, string> text, Func<T, string?> html, Func<T, IReadOnlyList<Guid>?>? files = null,
+        Func<T, bool>? forwarding = null)
     {
         validator.RuleFor(request => text(request)).NotNull().MaximumLength(20_000).Must(value => !value.Contains('\0')).WithErrorCode("message_invalid");
+        // A forward may go without a note, as in chats.
         validator.RuleFor(request => text(request)).Must(value => !string.IsNullOrWhiteSpace(value))
-            .When(request => html(request) is null && (files?.Invoke(request) is not { Count: > 0 }))
+            .When(request => html(request) is null && (files?.Invoke(request) is not { Count: > 0 }) && forwarding?.Invoke(request) != true)
             .WithErrorCode("message_invalid");
         validator.RuleFor(request => html(request)).MaximumLength(MessageContent.MaxHtmlLength).WithErrorCode("message_invalid");
     }
@@ -106,7 +108,12 @@ public sealed class CreateChannelPostValidator : AbstractValidator<CreateChannel
         RuleFor(request => request.Subject)
             .Must(subject => subject is null || (subject.Trim().Length <= ChannelPostLimits.MaxSubject && !subject.Any(char.IsControl)))
             .WithErrorCode("post_subject_invalid");
-        ChannelPostValidation.Body(this, request => request.Text, request => request.Html, request => request.AttachmentIds);
+        ChannelPostValidation.Body(this, request => request.Text, request => request.Html, request => request.AttachmentIds,
+            forwarding: request => request.Forward is { Count: > 0 });
+        // Forwarded to a channel (T-024): the same limits as forwarding to a chat.
+        RuleFor(request => request.Forward).Must(sources => sources!.Count <= MessageLimits.MaxForwardedMessages
+                && sources.All(source => source.ConversationId != Guid.Empty && source.MessageId != Guid.Empty))
+            .When(request => request.Forward is not null).WithErrorCode("forward_source_invalid");
         // An announcement has a headline and one of the palette's colours.
         RuleFor(request => request.AnnouncementColor).Must(color => color is null || AnnouncementColors.All.Contains(color)).WithErrorCode("announcement_invalid");
         RuleFor(request => request.Subject).Must(subject => !string.IsNullOrWhiteSpace(subject)).When(request => request.AnnouncementColor is not null)
@@ -391,7 +398,7 @@ public sealed class CreateChannelPostHandler(BlueChatDbContext db, ICurrentUser 
             await access.BindFilesAsync(request.ChannelId, post.Id, request.AttachmentIds, ct);
             first = await store.StoreAsync(new StoreMessageRequest(post.Id, request.ClientMessageId, request.Text, MessageImportance.Normal, BodyHtml: request.Html,
                 AttachmentIds: request.AttachmentIds, Scope: scope, Poll: request.Poll, Card: request.Card, Via: request.Via,
-                DlpOverrideReason: request.DlpOverrideReason), ct);
+                DlpOverrideReason: request.DlpOverrideReason, Forward: request.Forward), ct);
         }
         catch
         {

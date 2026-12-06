@@ -39,7 +39,10 @@ export default function ChatPage() {
   const combined = useSession((state) => state.settings?.chatLayout) === "combined";
   const pollsAllowed = useAppAllowed("polls");
   const webhooksAllowed = useAppAllowed("incomingWebhook");
-  const myTeams = useQuery({ queryKey: ["teams"], queryFn: () => api.teams(), enabled: combined });
+  // The teams' channels are also places to forward to (T-024), so the list is read in either layout.
+  const myTeams = useQuery({ queryKey: ["teams"], queryFn: () => api.teams() });
+  const channelTargets = useMemo(() => (myTeams.data ?? []).filter((team) => !team.archived).flatMap((team) => team.channels
+    .map((channel) => ({ id: `channel:${team.id}:${channel.id}`, title: `# ${channel.name} · ${team.name}` }))), [myTeams.data]);
   // A link (from the activity feed) opens a chat at a message: ?c=<chat>&s=<sequence>&m=<message>.
   const params = useLinkParams();
   const [link] = useState(() => {
@@ -346,7 +349,14 @@ export default function ChatPage() {
   }, [queryClient]);
   const forward = useCallback(async (ids: string[], targetId: string, note: string) => {
     if (!selectedId) return;
-    await api.sendMessage(targetId, crypto.randomUUID(), note, { forward: ids.map((messageId) => ({ conversationId: selectedId, messageId })) });
+    const sources = ids.map((messageId) => ({ conversationId: selectedId, messageId }));
+    const [kind, teamId, channelId] = targetId.split(":");
+    if (kind === "channel" && teamId && channelId) {
+      // To a channel: a new post carrying the messages (T-024).
+      await api.createPost(teamId, channelId, crypto.randomUUID(), null, note, null, [], null, undefined, sources);
+      return;
+    }
+    await api.sendMessage(targetId, crypto.randomUUID(), note, { forward: sources });
     await queryClient.invalidateQueries({ queryKey: chatsKey });
   }, [queryClient, selectedId]);
 
@@ -478,7 +488,7 @@ export default function ChatPage() {
   return <>
     {webhooksFor && <WebhooksDialog target={{ conversationId: webhooksFor }} onClose={() => setWebhooksFor(null)} />}
     <ChatWorkspace conversations={conversations} selectedId={selectedId} messages={messageViews} onSelect={setSelectedId} onWebhooks={webhooksAllowed ? setWebhooksFor : undefined}
-    channelsSection={combined && (myTeams.data ?? []).length > 0 ? <TeamsAndChannels teams={myTeams.data!} /> : null}
+    channelsSection={combined && (myTeams.data ?? []).length > 0 ? <TeamsAndChannels teams={myTeams.data!} /> : null} forwardChannels={channelTargets}
     onSend={send} onTyping={notifyTyping} onEdit={edit} onDelete={remove} onRestore={restore} onReact={react} onListAction={listAction} onMovePinned={movePinned} onReorderPinned={reorderPinned} hiddenChats={hiddenChats} onUnhide={unhide} onListSearching={setListSearching}
     onReply={setReplyingTo} onPin={(id) => pin(id)} onUnpin={() => pin(null)} onSave={saveMessage} onForward={selectedChat?.forwardingOff ? undefined : forward}
     pinnedMessage={pinnedView} replyingTo={replyMessage ? { author: person(replyMessage.senderId), text: replyMessage.bodyText } : null}

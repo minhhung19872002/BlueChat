@@ -185,8 +185,9 @@ export const api = {
   channelPosts: (teamId: string, channelId: string) => request<ChannelPost[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/posts?limit=50`),
   channelPost: (teamId: string, channelId: string, postId: string) => request<ChannelPost>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}`),
   createPost: (teamId: string, channelId: string, clientMessageId: string, subject: string | null, text: string, announcementColor: string | null = null,
-    attachmentIds: string[] = [], html: string | null = null, dlpOverrideReason?: string) =>
-    request<ChannelPost>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts`, { clientMessageId, subject, text, announcementColor, attachmentIds, html, dlpOverrideReason }),
+    attachmentIds: string[] = [], html: string | null = null, dlpOverrideReason?: string, forward?: { conversationId: string; messageId: string }[]) =>
+    request<ChannelPost>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts`,
+      { clientMessageId, subject, text, announcementColor, attachmentIds, html, dlpOverrideReason, forward }),
   channelMentions: (teamId: string, channelId: string) => request<ChannelMentions>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/mentions`),
   channelFiles: (teamId: string, channelId: string) => request<SharedFile[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/files`),
   editPostMessage: (teamId: string, channelId: string, postId: string, messageId: string, text: string, html: string | null = null, dlpOverrideReason?: string) =>

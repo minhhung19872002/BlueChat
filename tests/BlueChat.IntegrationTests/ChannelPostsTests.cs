@@ -299,6 +299,26 @@ public sealed class ChannelPostsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Chat_messages_are_forwarded_to_a_channel_as_a_new_post_only_by_people_who_read_them()
+    {
+        var (ann, ben, outsider, team, channel) = await TeamAsync();
+        var chat = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = outsider.Id }))).GetProperty("id").GetGuid();
+        var first = (await StackFixture.DataAsync(await outsider.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "số liệu quý" }))).GetProperty("id").GetGuid();
+        var second = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "đã xem" }))).GetProperty("id").GetGuid();
+        var forward = new[] { new { conversationId = chat, messageId = second }, new { conversationId = chat, messageId = first } };
+
+        var post = await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"{Base(team, channel)}/posts",
+            new { clientMessageId = Guid.CreateVersion7(), text = "", forward }));
+        var forwarded = post.GetProperty("post").GetProperty("forwarded").EnumerateArray().Select(f => f.GetProperty("bodyText").GetString()).ToList();
+        forwarded.Should().Equal("số liệu quý", "đã xem");
+        // Ben is in the team but not in the chat: he cannot forward what he never read.
+        (await ben.Client.PostAsJsonAsync($"{Base(team, channel)}/posts", new { clientMessageId = Guid.CreateVersion7(), text = "x", forward }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task The_channel_note_is_shared_sanitised_and_never_silently_overwritten()
     {
         var (ann, ben, outsider, team, channel) = await TeamAsync();
