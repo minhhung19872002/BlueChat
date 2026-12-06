@@ -23,12 +23,17 @@ public sealed record EDiscoveryResultDto(int Total, IReadOnlyList<EDiscoveryHitD
 
 public sealed record SearchEDiscovery(EDiscoveryQuery Query) : IRequest<EDiscoveryResultDto>;
 
-/// <summary>A ZIP: messages.jsonl (every hit with its earlier versions) and manifest.json (the query, counts, SHA-256 of each file).</summary>
+/// <summary>A ZIP: messages.jsonl (every hit with its earlier versions and attachments), the attached files under files/, and
+/// manifest.json (the query, counts, SHA-256 of each file). Attachments beyond <see cref="EDiscoveryRules.MaxAttachmentBytes"/>
+/// in all are listed but left out (T-252).</summary>
 public sealed record ExportEDiscovery(EDiscoveryQuery Query) : IRequest<byte[]>;
 
 public static class EDiscoveryRules
 {
     public const int MaxExport = 50_000;
+
+    /// <summary>The attached files' bytes one export carries at most (the export is built in memory).</summary>
+    public const long MaxAttachmentBytes = 200L * 1024 * 1024;
 
     internal static IQueryable<ChatMessage> Messages(BlueChatDbContext db, Guid tenantId, EDiscoveryQuery q)
     {
@@ -99,7 +104,8 @@ public sealed class SearchEDiscoveryHandler(BlueChatDbContext db, ICurrentUser u
     }
 }
 
-public sealed class ExportEDiscoveryHandler(BlueChatDbContext db, ICurrentUser user, AuditWriter audit, TimeProvider clock) : IRequestHandler<ExportEDiscovery, byte[]>
+public sealed class ExportEDiscoveryHandler(BlueChatDbContext db, ICurrentUser user, AuditWriter audit, TimeProvider clock,
+    BlueChat.Infrastructure.Storage.IObjectStore store, BlueChat.Infrastructure.Configuration.BcSettings settings) : IRequestHandler<ExportEDiscovery, byte[]>
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly JsonSerializerOptions Indented = new(JsonSerializerDefaults.Web) { WriteIndented = true };
@@ -114,6 +120,32 @@ public sealed class ExportEDiscoveryHandler(BlueChatDbContext db, ICurrentUser u
             .ToLookup(v => v.MessageId);
         var senders = rows.Select(r => r.m.SenderId).Distinct().ToList();
         var names = await db.Users.IgnoreQueryFilters().Where(u => senders.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => new { u.DisplayName, u.Email }, ct);
+        // Attached files of these messages, this organisation's only (T-252); deleted messages keep theirs while held.
+        var attached = (await (from a in db.Attachments.IgnoreQueryFilters()
+                               join f in db.Files.IgnoreQueryFilters() on a.FileId equals f.Id
+                               where ids.Contains(a.MessageId) && f.TenantId == user.TenantId && f.Status == FileStatus.Ready
+                               orderby a.MessageId, f.Name
+                               select new { a.MessageId, f.Id, f.Name, f.Size, f.ContentType, f.ObjectKey }).ToListAsync(ct)).ToLookup(x => x.MessageId);
+        var included = new Dictionary<Guid, (string Path, byte[] Bytes)>();
+        var budget = EDiscoveryRules.MaxAttachmentBytes;
+        foreach (var file in attached.SelectMany(group => group).DistinctBy(x => x.Id))
+        {
+            if (file.Size > budget)
+            {
+                continue;
+            }
+
+            await using var body = await store.GetAsync(settings.FilesBucket, file.ObjectKey, ct);
+            if (body is null)
+            {
+                continue;
+            }
+
+            using var copy = new MemoryStream();
+            await body.Content.CopyToAsync(copy, ct);
+            budget -= copy.Length;
+            included[file.Id] = ($"files/{file.Id:N}/{SafeName(file.Name)}", copy.ToArray());
+        }
 
         var lines = new StringBuilder();
         foreach (var r in rows)
@@ -126,6 +158,11 @@ public sealed class ExportEDiscoveryHandler(BlueChatDbContext db, ICurrentUser u
                 sender = new { id = r.m.SenderId, name = sender?.DisplayName, email = sender?.Email }, sentAt = r.m.CreatedAt, editedAt = r.m.EditedAt,
                 deletedAt = r.m.DeletedAt, text = r.m.BodyText, html = r.m.BodyHtml, card = r.m.Card, via = r.m.Via,
                 versions = versions[r.m.Id].Select(v => new { v.Version, text = v.BodyText, html = v.BodyHtml, savedAt = v.CreatedAt }),
+                attachments = attached[r.m.Id].Select(f => new
+                {
+                    fileId = f.Id, name = f.Name, size = f.Size, contentType = f.ContentType,
+                    path = included.TryGetValue(f.Id, out var file) ? file.Path : null,
+                }),
             }, Json)).Append('\n');
         }
 
@@ -134,13 +171,15 @@ public sealed class ExportEDiscoveryHandler(BlueChatDbContext db, ICurrentUser u
         {
             createdAt = clock.GetUtcNow(), createdBy = user.UserId, tenantId = user.TenantId, query = request.Query, messages = rows.Count,
             truncated = rows.Count == EDiscoveryRules.MaxExport,
-            files = new[] { new { name = "messages.jsonl", bytes = messages.Length, sha256 = Convert.ToHexStringLower(SHA256.HashData(messages)) } },
+            files = new[] { new { name = "messages.jsonl", bytes = (long)messages.Length, sha256 = Convert.ToHexStringLower(SHA256.HashData(messages)) } }
+                .Concat(included.Values.Select(f => new { name = f.Path, bytes = (long)f.Bytes.Length, sha256 = Convert.ToHexStringLower(SHA256.HashData(f.Bytes)) })),
+            attachmentsLeftOut = attached.SelectMany(group => group).DistinctBy(x => x.Id).Count(f => !included.ContainsKey(f.Id)),
         }, Indented);
 
         using var zip = new MemoryStream();
         using (var archive = new ZipArchive(zip, ZipArchiveMode.Create, leaveOpen: true))
         {
-            foreach (var (name, bytes) in new[] { ("messages.jsonl", messages), ("manifest.json", manifest) })
+            foreach (var (name, bytes) in new[] { ("messages.jsonl", messages) }.Concat(included.Values.Select(f => (f.Path, f.Bytes))).Append(("manifest.json", manifest)))
             {
                 var entry = archive.CreateEntry(name, CompressionLevel.Optimal);
                 await using var stream = entry.Open();
@@ -151,5 +190,12 @@ public sealed class ExportEDiscoveryHandler(BlueChatDbContext db, ICurrentUser u
         await audit.WriteAsync(new AuditEntry("ediscovery.export", AuditResult.Success, user.TenantId, user.UserId, Entity: "ediscovery",
             NewValueJson: JsonSerializer.Serialize(new { request.Query, messages = rows.Count, sha256 = Convert.ToHexStringLower(SHA256.HashData(messages)) })), ct);
         return zip.ToArray();
+    }
+
+    /// <summary>A file name safe as a ZIP entry: no folders, no characters archive tools refuse.</summary>
+    private static string SafeName(string name)
+    {
+        var clean = new string(name.Select(c => char.IsControl(c) || "/\\:*?\"<>|".Contains(c, StringComparison.Ordinal) ? '_' : c).ToArray()).Trim().TrimStart('.');
+        return clean.Length == 0 ? "file" : clean.Length > 120 ? clean[..120] : clean;
     }
 }
