@@ -15,7 +15,8 @@ internal static class CallLabPage
         const log = [];
         const state = { roster: [], slots: null, speaker: null, errors: [] };
 
-        const { ticket, participant } = await (await fetch(`/ticket?call=${call}&name=${encodeURIComponent(name)}`)).json();
+        const perm = q.get('perm');
+        const { ticket, participant } = await (await fetch(`/ticket?call=${call}&name=${encodeURIComponent(name)}${perm ? '&perm=' + perm : ''}`)).json();
         const pc = new RTCPeerConnection({ bundlePolicy: 'max-bundle', rtcpMuxPolicy: 'require' });
         const media = await navigator.mediaDevices.getUserMedia({ audio: true, video: { width, height } });
         // One connection (spec §6.8): my mic and camera go up on the first sections; every section brings one slot down.

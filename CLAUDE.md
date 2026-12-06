@@ -62,4 +62,6 @@ Remote: https://github.com/minhhung19872002/BlueChat (branch `main`). Commit per
   API → node commands go over Valkey `bc:media:control:{node}` (docs/00 D38).
 - Meeting features in real Chromium against CallLab: `dotnet run --project tools/CallLab -- --ip 127.0.0.1`, `cd web && npx vite --port 5391`,
   then `cd tests/phase0 && node web-meeting-lab.mjs` (web client from `web/preview/LabCall.tsx`; one browser and tone per person, or AEC eats the mic).
+- Cascading (docs/00 D62): two CallLabs sharing a key — `--key <pem> --node origin` and `--key <pem> --node edge --http 5299 --udp 50020
+  --tcp 50021 --origin ws://127.0.0.1:5298 --origin-node origin` — then `cd tests/phase0 && SIMULCAST=1 VIEWERS=24 node cascade-browsers.mjs`.
 - `turnutils_uclient` picks random channel numbers 0x4000–0x7FFE: both 400 and a clean relay are correct (BUG-007).

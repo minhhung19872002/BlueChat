@@ -1560,4 +1560,9 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
 - **API**: số người và danh sách người của một cuộc gọi giờ ghi **theo nút** (`bc:media:call:{call}:{node}`,
   `bc:media:people:{call}:{node}`), API cộng/gộp qua các nút live (điểm danh, kết thúc khi trống). Lệnh điều khiển (tắt mic,
   quyền, mời ra, kết thúc) gửi tới mọi nút live; nút không có cuộc gọi/người đó bỏ qua.
-- Đo số người xem đạt được: phép thử phòng thí nghiệm với hai nút và trình duyệt thật (ghi số đo ở đây khi chạy).
+- **Đo (2026-12-06)**, `tests/phase0/cascade-browsers.mjs`, hai CallLab trên cùng máy (gốc, biên dùng chung khoá ký),
+  Chromium thật: người trình bày (1280×720, simulcast 3 lớp) ở gốc, người xem ở biên. 4, 8, 12, 24 và **40 người xem**: tất
+  cả giải mã video người trình bày (≥ 200 khung/10 s) và nhận tiếng, 0 lần đứng hình; gốc chỉ thấy một relay và không thấy
+  người xem. Người xem xin lớp nhỏ (LAYER=0): gốc giữ lại hai lớp lớn, gói qua relay 1 028 so với 2 905 khi xin lớp đầy.
+  Giới hạn đo là máy chạy trình duyệt (khoảng 15 trang mỗi tiến trình Chromium, RAM), không phải nút: con số mục tiêu
+  (Teams 10 000 người xem) cần nhiều máy tải; ghi lại khi có (cùng phép thử 50 người của Phase 7, D39).

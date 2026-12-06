@@ -1,6 +1,8 @@
 // TEST ONLY. Phase 6 browser test: dotnet run --project tools/CallLab -- [--http 5298] [--udp 50010] [--tcp 50011] [--ip <advertised>] [--listen 0.0.0.0] [--bwe-trace <dir>]
 // GET /?call=<guid>&name=<name> opens a bare call page; GET /ticket?call=&name= signs a test ticket for this node.
 // Then: cd tests/phase0 && node call-browsers.mjs
+// Cascading (docs/00 D62), two labs sharing a signing key: --node <id> --key <pem file> on both; the edge also gets
+// --origin ws://127.0.0.1:5298 --origin-node <origin id>, and its tickets name the origin (node cascade-browsers.mjs).
 using System.Globalization;
 using System.Security.Cryptography;
 using BlueChat.Media;
@@ -11,8 +13,23 @@ var opts = args.Select((v, i) => (v, i)).Where(x => x.v.StartsWith("--", StringC
 string Opt(string key, string fallback) => opts.TryGetValue(key, out var v) && v.Length > 0 ? v : fallback;
 
 var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+if (Opt("key", "") is { Length: > 0 } keyFile)
+{
+    // Labs sharing one key trust each other's tickets (an edge's relay ticket is checked by the origin).
+    if (File.Exists(keyFile))
+    {
+        key.ImportFromPem(File.ReadAllText(keyFile));
+    }
+    else
+    {
+        File.WriteAllText(keyFile, key.ExportPkcs8PrivateKeyPem());
+    }
+}
+
 const string KeyId = "call-lab";
-const string NodeId = "call-lab-node";
+var NodeId = Opt("node", "call-lab-node");
+var originUrl = Opt("origin", "");
+var originNode = Opt("origin-node", "call-lab-node");
 var http = int.Parse(Opt("http", "5298"), CultureInfo.InvariantCulture);
 var app = MediaNodeApp.Build([], builder =>
 {
@@ -36,16 +53,27 @@ app.MapGet("/ticket", (HttpContext http, Guid call, string name, string? perm, G
     // ?user= signs again for the same person (a client reconnecting); the web lab page fetches it cross-origin.
     http.Response.Headers.AccessControlAllowOrigin = "*";
     var who = user ?? Guid.NewGuid();
-    var permissions = perm == "listen" ? CallPermissions.None : perm == "record" ? CallPermissions.Record
+    var permissions = perm == "listen" ? CallPermissions.None : perm == "record" ? CallPermissions.Record : perm == "view" ? CallPermissions.React
         : CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React | (perm == "moderate" ? CallPermissions.Moderate : CallPermissions.None);
     var now = DateTimeOffset.UtcNow;
+    // An edge lab: the ticket names the origin's relay and carries a Relay ticket for it (as the API does, docs/00 D62).
+    string? up = null, upt = null;
+    if (originUrl.Length > 0)
+    {
+        up = originUrl.TrimEnd('/') + MediaNodeHost.RelayPath;
+        upt = CallTicket.Sign(new CallTicketClaims(call, Guid.Empty, Guid.Empty, "relay:" + NodeId, CallPermissions.Relay, originNode, now.ToUnixTimeSeconds(),
+            now.Add(CallTicket.Lifetime).ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")), key, KeyId);
+    }
+
     var ticket = CallTicket.Sign(new CallTicketClaims(call, Guid.Empty, who, name, permissions, NodeId, now.ToUnixTimeSeconds(),
-        now.Add(CallTicket.Lifetime).ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")), key, KeyId);
+        now.Add(CallTicket.Lifetime).ToUnixTimeSeconds(), Guid.NewGuid().ToString("N"), up, upt), key, KeyId);
     return Results.Json(new { ticket, participant = who.ToString("N") });
 });
 app.MapGet("/status", (MediaNodeHost host) => Results.Json(host.Rooms.Select(r => new
 {
     call = r.CallId,
+    relays = r.Relays.Select(t => new { t.Id, t.Packets }),
+    upstream = r.Upstream is { } u ? new { u.Url, u.Connected, u.Packets } : null,
     participants = r.Sessions.Select(s => new
     {
         id = s.Participant.Id,
