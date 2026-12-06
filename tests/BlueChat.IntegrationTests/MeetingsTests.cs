@@ -238,6 +238,39 @@ public sealed class MeetingsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task With_forwarding_off_the_meeting_chat_is_not_forwarded_out_by_anyone()
+    {
+        var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var created = await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings",
+            Body("Board", DateTimeOffset.UtcNow.AddDays(1), [new { userId = an.Id, required = true }])));
+        var meeting = created.GetProperty("meeting");
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        var said = await StackFixture.DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "the numbers before release" }));
+        var direct = (await StackFixture.DataAsync(await an.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = org.Id }))).GetProperty("id").GetGuid();
+        Task<HttpResponseMessage> ForwardAsync(HttpClient client) => client.PostAsJsonAsync($"/api/v1/chats/{direct}/messages", new
+        {
+            clientMessageId = Guid.CreateVersion7(), text = "",
+            forward = new[] { new { conversationId = chat, messageId = said.GetProperty("id").GetGuid() } },
+        });
+
+        // Forwarding is on by default; turned off, the chat of the meeting stays in it (the organiser included).
+        (await ForwardAsync(an.Client)).StatusCode.Should().Be(HttpStatusCode.OK);
+        await StackFixture.DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new { allowForwarding = false }));
+        var refused = await ForwardAsync(an.Client);
+        refused.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await refused.Content.ReadAsStringAsync()).Should().Contain("meeting_forwarding_off");
+        (await ForwardAsync(org.Client)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        // The chat list says so, for the web to leave out Forward.
+        (await StackFixture.DataAsync(await an.Client.GetAsync("/api/v1/chats"))).EnumerateArray().Single(c => c.GetProperty("id").GetGuid() == chat)
+            .GetProperty("forwardingOff").GetBoolean().Should().BeTrue();
+        (await StackFixture.DataAsync(await an.Client.GetAsync("/api/v1/chats"))).EnumerateArray().Single(c => c.GetProperty("id").GetGuid() == direct)
+            .GetProperty("forwardingOff").GetBoolean().Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Joining_by_code_needs_the_passcode_only_from_people_not_invited_and_never_crosses_organisations()
     {
         var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];

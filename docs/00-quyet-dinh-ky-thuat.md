@@ -1175,6 +1175,11 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   trình bày (mic, camera, chia sẻ), người dự (không chia sẻ như Teams; mic/camera theo tuỳ chọn). Nút media bỏ gói vé không
   cho phép (D33), giao diện khoá nút tương ứng. "Trong tổ chức" và "mọi người" hiện trùng nhau vì chưa có khách (T-178).
 - Đổi tuỳ chọn/vai trò khi đang họp, đưa người ra, kết thúc cho mọi người: qua kênh điều khiển D38.
+- Tuỳ chọn "cho chuyển tiếp" (`allowForwarding`, 2026-12-06): Microsoft hiện chỉ ghi "Turn off copying and forwarding of
+  meeting chat and transcripts" (Teams Premium; support.microsoft.com "Meeting options in Microsoft Teams", đọc 2026-12-06),
+  không có tuỳ chọn chặn chuyển tiếp lời mời. BlueChat hiểu công tắc theo nghĩa đó: tắt thì máy chủ từ chối chuyển tiếp tin
+  ra khỏi chat cuộc họp với mọi người, cả người tổ chức (`403 meeting_forwarding_off`); danh sách chat mang `forwardingOff`
+  để web bỏ nút Chuyển tiếp. Chặn sao chép trong trình duyệt không làm được thật (bài học 3) nên không làm giả.
 
 ## D38. Kênh điều khiển Api → nút media cho việc điều hành cuộc họp (Phase 7, 2026-12-05)
 

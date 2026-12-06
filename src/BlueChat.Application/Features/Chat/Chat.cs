@@ -25,7 +25,9 @@ public sealed record ConversationDto(
     DateTimeOffset? MutedUntil = null,
     bool MarkedUnread = false,
     /// <summary>Changes whenever the group chat image changes; null when the chat has none.</summary>
-    string? ImageVersion = null);
+    string? ImageVersion = null,
+    /// <summary>A meeting's chat whose organiser turned off forwarding (T-148): its messages cannot be forwarded out.</summary>
+    bool ForwardingOff = false);
 
 public sealed record MessageDto(
     Guid Id,
@@ -182,6 +184,15 @@ public sealed class GetMyConversationsHandler(BlueChatDbContext db, ICurrentUser
                 conversation.DirectUserTwoId, member.LastReadSequence, unread, conversation.LastMessageAt, member.LeftAt != null,
                 member.PinnedOrder, member.Hidden, member.MutedUntil, member.MarkedUnread, conversation.AvatarKey))
             .ToListAsync(ct);
+        var meetingChats = list.Where(c => c.Type == ConversationType.Meeting).Select(c => c.Id).ToList();
+        if (meetingChats.Count > 0)
+        {
+            var off = (await db.Meetings.AsNoTracking().Where(m => meetingChats.Contains(m.ConversationId)).Select(m => new { m.ConversationId, m.Options })
+                    .ToListAsync(ct))
+                .Where(m => !BlueChat.Application.Features.Meetings.MeetingOptionsDto.Read(m.Options).AllowForwarding).Select(m => m.ConversationId).ToHashSet();
+            list = list.Select(c => off.Contains(c.Id) ? c with { ForwardingOff = true } : c).ToList();
+        }
+
         return await ConversationNames.FillAsync(db, currentUser.UserId, list, ct);
     }
 }

@@ -29,6 +29,7 @@
   "error.emoji_invalid": "Choose one emoji.",
   "error.reply_target_invalid": "You can reply only to an available message in this chat.",
   "error.forward_source_invalid": "Choose up to five messages you can read to forward.",
+  "error.meeting_forwarding_off": "The organizer turned off forwarding for this meeting's chat.",
   "error.pin_target_invalid": "Only an available message in this chat can be pinned.",
   "error.pins_full": "You can pin up to 100 chats.",
   "error.pins_changed": "Your pinned chats changed on another device. Refresh and try again.",

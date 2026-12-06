@@ -75,6 +75,8 @@ export interface Conversation {
   markedUnread: boolean;
   /** Changes when the group chat image changes; null without an image. */
   imageVersion: string | null;
+  /** A meeting chat whose organiser turned off forwarding (T-148). */
+  forwardingOff?: boolean;
 }
 
 /** Conversation types as numbered by the server. */

@@ -493,8 +493,31 @@ public sealed class MessageStore(
             throw AppException.BadRequest("forward_source_invalid");
         }
 
+        // A meeting whose organiser turned off forwarding (option "allowForwarding", T-148): its chat stays in the meeting.
+        var meetingOptions = await db.Meetings.AsNoTracking().Where(meeting => conversationIds.Contains(meeting.ConversationId))
+            .Select(meeting => meeting.Options).ToListAsync(ct);
+        if (meetingOptions.Any(ForwardingOff))
+        {
+            throw AppException.Forbidden("meeting_forwarding_off");
+        }
+
         return readable.Select(message => new ForwardedMessage(message.ConversationId, message.Id, message.SenderId,
             message.CreatedAt, message.BodyHtml, message.BodyText)).ToList();
+    }
+
+    /// <summary>Reads only the one option the store needs from a meeting's options (camelCase JSON, see MeetingOptionsDto).</summary>
+    private static bool ForwardingOff(string options)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(string.IsNullOrWhiteSpace(options) ? "{}" : options);
+            return document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("allowForwarding", out var allow)
+                && allow.ValueKind == JsonValueKind.False;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     public async Task<StoredMessage> StoreSystemAsync(Guid conversationId, SystemEvent systemEvent, Func<long, Task> apply,

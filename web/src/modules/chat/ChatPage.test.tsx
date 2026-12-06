@@ -82,6 +82,28 @@ describe("chat page", () => {
     expect(window.location.search).toBe("");
   });
 
+  it("offers no forwarding in a meeting chat whose organiser turned it off (T-148)", async () => {
+    window.history.replaceState(null, "", "/chat?c=board");
+    api.selfConversation.mockResolvedValue({ id: "self", title: null });
+    const row = { unreadCount: 0, lastReadSequence: 1, hasLeft: false, pinnedOrder: null, hidden: false, mutedUntil: null, markedUnread: false, imageVersion: null };
+    const conversations = (off: boolean) => [{ ...row, id: "self", type: 2, title: null }, { ...row, id: "board", type: 3, title: "Board", forwardingOff: off }];
+    api.conversations.mockResolvedValue(conversations(true));
+    api.messages.mockResolvedValue({ messages: [{ id: "m1", conversationId: "board", sequence: 1, changeSequence: 1, senderId: "ann", clientMessageId: "c",
+      kind: 0, bodyHtml: "numbers", bodyText: "numbers", importance: 0, event: null, reactions: [], sentAt: "2026-12-06T08:00:00Z", editedAt: null,
+      isDeleted: false, replyTo: null, forwarded: null, mentions: [], attachments: [] }], hasMore: false, lastSequence: 1, changeCursor: 1, newestSequence: 1 });
+    api.markConversationRead.mockResolvedValue({ lastReadSequence: 1 });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { unmount } = render(<QueryClientProvider client={queryClient}><ChatPage /></QueryClientProvider>);
+    expect(await screen.findByText("numbers")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "chat.forward" })).toBeNull();
+    unmount();
+
+    window.history.replaceState(null, "", "/chat?c=board");
+    api.conversations.mockResolvedValue(conversations(false));
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChatPage /></QueryClientProvider>);
+    expect(await screen.findByRole("button", { name: "chat.forward" })).toBeTruthy();
+  });
+
   it("labels a chat that has a saved draft", async () => {
     api.selfConversation.mockResolvedValue({ id: "self", title: null });
     api.conversations.mockResolvedValue([{ id: "self", type: 2, title: null, unreadCount: 3, lastReadSequence: 0, hasLeft: false,
