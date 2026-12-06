@@ -139,7 +139,10 @@
     "missedEmailHelp": "A summary of unread activity, sent while you are away from BlueChat.",
     "missedEmail_hourly": "Once every hour",
     "missedEmail_daily": "Daily",
-    "missedEmail_off": "Off"
+    "missedEmail_off": "Off",
+    "chatLayout": "Chats and channels",
+    "chatLayoutSeparate": "Separate (Chat and Teams)",
+    "chatLayoutCombined": "Combined in Chat"
   },
   "files": {
     "workspace": "YOUR WORKSPACE",
@@ -575,7 +578,9 @@
     },
     "unreadMany": "99+ unread messages",
     "via": "via {app}",
-    "purged": "This message was removed by your organization's retention policy."
+    "purged": "This message was removed by your organization's retention policy.",
+    "teamsAndChannels": "Teams and channels",
+    "openChannel": "Open {channel} in {team}"
   },
   "composer": {
     "label": "Compose message",

@@ -1,0 +1,29 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { afterEach, describe, expect, it } from "vitest";
+import "../../i18n";
+import { TeamsAndChannels } from "./ChatPage";
+
+afterEach(cleanup);
+
+function Where() {
+  const location = useLocation();
+  return <p>{location.pathname + location.search}</p>;
+}
+
+describe("chats and channels combined (T-015)", () => {
+  it("lists each team's channels under the chats and opens a channel in its team", () => {
+    const teams = [
+      { id: "t1", name: "Design", archived: false, channels: [{ id: "c1", name: "General" }, { id: "c2", name: "Reviews" }] },
+      { id: "t2", name: "Old", archived: true, channels: [{ id: "c3", name: "General" }] },
+    ] as unknown as Parameters<typeof TeamsAndChannels>[0]["teams"];
+    render(<MemoryRouter initialEntries={["/chat"]}><Routes>
+      <Route path="/chat" element={<TeamsAndChannels teams={teams} />} />
+      <Route path="/teams" element={<Where />} />
+    </Routes></MemoryRouter>);
+    expect(screen.getByRole("group", { name: "Teams and channels" })).toBeTruthy();
+    expect(screen.queryByText("Old")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open Reviews in Design" }));
+    expect(screen.getByText("/teams?team=t1&channel=c2")).toBeTruthy();
+  });
+});

@@ -119,6 +119,8 @@ interface ChatWorkspaceProps extends MessageActions {
   onNewChat?: () => void;
   /** Shown above the chat list, for example the new-chat panel. */
   listPanel?: ReactNode;
+  /** The combined view (T-015): teams and their channels under the chats. */
+  channelsSection?: ReactNode;
   /** Bytes of the files being sent, while they upload. */
   uploadProgress?: { sent: number; total: number } | null;
   onReadBy?: (id: string) => Promise<string[]>;
@@ -171,7 +173,7 @@ function searchTooShort(search: { query: string; hasAttachment?: boolean }): boo
   return search.hasAttachment ? length === 1 : length < 2;
 }
 
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, onWebhooks, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, uploadProgress, onReadBy, onShowFiles, onCall, tab = "chat", onTabChange, tabContent, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onSearchFilesChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onListAction, onWebhooks, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, uploadProgress, onReadBy, onShowFiles, onCall, tab = "chat", onTabChange, tabContent, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onSearchFilesChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const searching = filter.trim().length > 0;
@@ -384,6 +386,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
             {onSectionAction && <button type="button" className="bc-chat-jump" onClick={() => sectionAct({ type: "create" })}>{t("chat.sections.new")}</button>}
             {(others.length > 0 || draggingChat) && <div className="bc-chat-plain-list" {...dropTarget(null)}><div className="bc-chat-section-label">{t("chat.conversations")}</div>{others.map(item)}</div>}
           </>}
+          {!loading && channelsSection}
         </>}
       </aside>
       <section className="bc-chat-thread" aria-label={selected?.title ?? t("shell.content")}>

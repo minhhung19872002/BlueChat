@@ -136,6 +136,17 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
               ]}
             />
           </Form.Item>
+          <Form.Item label={t("settings.chatLayout")} htmlFor="bc-chat-layout">
+            <Select
+              id="bc-chat-layout"
+              value={settings.chatLayout ?? "separate"}
+              onChange={(v: "separate" | "combined") => change("chatLayout", v)}
+              options={[
+                { value: "separate", label: t("settings.chatLayoutSeparate") },
+                { value: "combined", label: t("settings.chatLayoutCombined") },
+              ]}
+            />
+          </Form.Item>
           <Typography.Text type="secondary" data-testid="time-preview">
             {t("settings.preview", { time: formatDateTime(new Date(), language, settings) })}
           </Typography.Text>

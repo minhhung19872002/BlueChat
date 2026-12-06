@@ -17,6 +17,8 @@ export interface UserSettings {
   hourCycle: HourCycle | null;
   /** 0 = Sunday … 6 = Saturday; null = locale default. */
   weekStart: number | null;
+  /** Chats and channels apart (Chat and Teams apps) or together in the chat list (T-015). */
+  chatLayout: "separate" | "combined";
   readReceiptsEnabled: boolean;
   /** A sound with notifications shown inside the app (T-094). */
   notificationSound: boolean;
@@ -34,6 +36,7 @@ export const defaultSettings: UserSettings = {
   timeZone: null,
   hourCycle: null,
   weekStart: null,
+  chatLayout: "separate",
   readReceiptsEnabled: true,
   notificationSound: true,
   quietHours: { enabled: false, start: "22:00", end: "07:00", days: [] },

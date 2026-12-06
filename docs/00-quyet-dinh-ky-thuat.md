@@ -1606,3 +1606,15 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   bạ giới hạn, không ghim tin. Web ẩn nút tạo/vào nhóm và tạo cuộc họp với khách.
 - Còn lại của T-240: **mời khách** từ BlueChat cần BlueID cho sản phẩm gọi lời mời bằng thẻ người dùng (yêu cầu R1, Z1);
   hiện khách do quản trị BlueID mời rồi chủ nhóm thêm vào nhóm như thành viên.
+
+## D66. Chat và kênh gộp chung hoặc tách riêng (T-015, 2026-12-06)
+
+- Nguồn: Microsoft Support "Explore the new chat and channels experience in Microsoft Teams"
+  (support.microsoft.com/office/the-new-chat-and-channels-experience-in-microsoft-teams-c6f38016-d59c-4226-b0f3-caef4e60f91e,
+  đọc 2026-12-06): danh sách chat có "Customize view" chọn **Combined** hoặc **Separate**; kiểu gộp có mục "Teams and channels"
+  xếp kênh theo nhóm.
+- BlueChat: thiết lập cá nhân `chatLayout` = `separate` (mặc định, như trước) hoặc `combined`. Gộp: danh sách Chat thêm mục
+  "Nhóm và kênh" (nhóm chưa lưu trữ, mỗi nhóm với các kênh); bấm một kênh mở kênh đó ở màn nhóm; thanh ứng dụng bỏ mục Nhóm
+  (đường `/teams` vẫn dùng để hiện kênh). Đổi trong Cài đặt, mục thời gian và hiển thị.
+- Chưa có: kênh hiện ngay trong khung chat (dùng chung khung soạn và luồng tin của kênh), lọc theo chat/kênh/cuộc họp, tuỳ
+  chọn "chỉ tên kênh".

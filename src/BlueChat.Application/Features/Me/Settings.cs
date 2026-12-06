@@ -33,6 +33,9 @@ public sealed record UserSettingsDto
 
     public int? WeekStart { get; init; }
 
+    /// <summary>"separate" (Chat and Teams apart) or "combined" (channels in the chat list, T-015, docs/00 D66).</summary>
+    public string ChatLayout { get; init; } = "separate";
+
     public bool ReadReceiptsEnabled { get; init; } = true;
 
     /// <summary>A sound with notifications shown inside the app (T-094).</summary>
@@ -97,6 +100,7 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
                 && q.Days is not null && q.Days.All(day => day is >= 0 and <= 6) && q.Days.Distinct().Count() == q.Days.Count)
             .WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.MissedActivityEmail).Must(value => value is "hourly" or "daily" or "off").WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.ChatLayout).Must(value => value is "separate" or "combined").WithErrorCode("settings_invalid");
     }
 }
 

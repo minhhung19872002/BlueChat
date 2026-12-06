@@ -18,6 +18,7 @@ import { PollDialog } from "./PollDialog";
 import { pollsApi } from "../../api/polls";
 import { useCalls } from "../../media/CallProvider";
 import { callDuration } from "../../media/duration";
+import { useNavigate } from "react-router-dom";
 
 const chatsKey = ["chats"] as const;
 const LINK = /https?:\/\//i;
@@ -32,6 +33,9 @@ export default function ChatPage() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const currentUserId = useSession((state) => state.me?.userId);
+  // Combined view (T-015, docs/00 D66): the teams and channels I am in, under my chats; a channel opens in its team.
+  const combined = useSession((state) => state.settings?.chatLayout) === "combined";
+  const myTeams = useQuery({ queryKey: ["teams"], queryFn: () => api.teams(), enabled: combined });
   // A link (from the activity feed) opens a chat at a message: ?c=<chat>&s=<sequence>&m=<message>.
   const params = useLinkParams();
   const [link] = useState(() => {
@@ -464,6 +468,7 @@ export default function ChatPage() {
   return <>
     {webhooksFor && <WebhooksDialog target={{ conversationId: webhooksFor }} onClose={() => setWebhooksFor(null)} />}
     <ChatWorkspace conversations={conversations} selectedId={selectedId} messages={messageViews} onSelect={setSelectedId} onWebhooks={setWebhooksFor}
+    channelsSection={combined && (myTeams.data ?? []).length > 0 ? <TeamsAndChannels teams={myTeams.data!} /> : null}
     onSend={send} onTyping={notifyTyping} onEdit={edit} onDelete={remove} onRestore={restore} onReact={react} onListAction={listAction} onMovePinned={movePinned} onReorderPinned={reorderPinned} hiddenChats={hiddenChats} onUnhide={unhide} onListSearching={setListSearching}
     onReply={setReplyingTo} onPin={(id) => pin(id)} onUnpin={() => pin(null)} onSave={saveMessage} onForward={forward}
     pinnedMessage={pinnedView} replyingTo={replyMessage ? { author: person(replyMessage.senderId), text: replyMessage.bodyText } : null}
@@ -592,4 +597,20 @@ function escapeDraft(text: string): string {
   const element = document.createElement("p");
   element.textContent = text;
   return element.outerHTML;
+}
+
+/** The combined view's "Teams and channels" (T-015): each team with its channels; a channel opens in its team. */
+export function TeamsAndChannels({ teams }: { teams: Awaited<ReturnType<typeof api.teams>> }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  return <div className="bc-chat-custom-section" role="group" aria-label={t("chat.teamsAndChannels")}>
+    <div className="bc-chat-section-label">{t("chat.teamsAndChannels")}</div>
+    {teams.filter((team) => !team.archived).map((team) => <div key={team.id} className="bc-chat-team">
+      <span className="bc-chat-section-label">{team.name}</span>
+      {team.channels.map((channel) => <button key={channel.id} type="button" className="bc-chat-conversation"
+        aria-label={t("chat.openChannel", { channel: channel.name, team: team.name })}
+        onClick={() => navigate(`/teams?team=${team.id}&channel=${channel.id}`)}>
+        <span className="bc-chat-conversation-copy"><strong># {channel.name}</strong></span></button>)}
+    </div>)}
+  </div>;
 }

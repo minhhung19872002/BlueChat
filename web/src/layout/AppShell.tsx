@@ -24,6 +24,8 @@ import { appForShortcut, railApps } from "./apps";
 export function AppShell({ children, preview = false }: { children: ReactNode; preview?: boolean }) {
   const { t } = useTranslation();
   const me = useSession((s) => s.me);
+  // Combined chats and channels (T-015): the channels are in Chat, so Teams leaves the rail.
+  const combined = useSession((s) => s.settings?.chatLayout) === "combined";
   const navigate = useNavigate();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [messageOpen, setMessageOpen] = useState(false);
@@ -112,7 +114,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
           <Logo compact />
         </div>
         <ul className="bc-rail-apps">
-          {railApps.map((a) => (
+          {railApps.filter((a) => !(combined && a.key === "teams")).map((a) => (
             <li key={a.key}>
               <Tooltip title={t(`nav.${a.key}`)} placement="right">
                 <NavLink to={a.path} className={({ isActive }) => (isActive ? "bc-rail-link active" : "bc-rail-link")}>
