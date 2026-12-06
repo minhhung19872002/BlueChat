@@ -1019,7 +1019,8 @@
     "roleCoOrganizer": "You're a co-organiser",
     "speaker": "Speaker",
     "speakerN": "Speaker {n}",
-    "unverified": "Unverified"
+    "unverified": "Unverified",
+    "chatOff": "The organizer turned the meeting chat off."
   },
   "calls": {
     "history": "Call history",

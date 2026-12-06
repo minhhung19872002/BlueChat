@@ -24,6 +24,11 @@ vi.mock("../api/polls", async (original) => ({
     vote: vi.fn(), close: vi.fn(),
   },
 }));
+const options = vi.fn();
+vi.mock("../api/meetings", async (original) => ({
+  ...(await original<typeof import("../api/meetings")>()),
+  meetingsApi: { options: (id: string) => options(id) },
+}));
 afterEach(() => { cleanup(); vi.clearAllMocks(); handlers.clear(); });
 
 const { CallChat } = await import("./CallChat");
@@ -71,5 +76,15 @@ describe("chat in a call", () => {
 
     rerender(<CallChat conversationId="chat1" onClose={() => undefined} />);
     expect(screen.queryByRole("button", { name: "New poll" })).toBeNull();
+  });
+
+  it("locks the box while the organiser has the meeting chat off, and opens it when they turn it on", async () => {
+    messages.mockResolvedValue({ messages: [] });
+    options.mockResolvedValueOnce({ chat: "Off" }).mockResolvedValueOnce({ chat: "On" });
+    render(<CallChat conversationId="c1" meetingId="m1" onClose={() => undefined} />);
+    expect(await screen.findByText("The organizer turned the meeting chat off.")).toBeTruthy();
+    expect(screen.queryByLabelText("Write a message")).toBeNull();
+    act(() => { for (const handler of handlers) handler({ type: "call.changed", payload: { conversationId: "c1" } }); });
+    await waitFor(() => expect(screen.queryByText("The organizer turned the meeting chat off.")).toBeNull());
   });
 });

@@ -1019,7 +1019,8 @@
     "roleCoOrganizer": "Bạn là đồng tổ chức",
     "speaker": "Loa",
     "speakerN": "Loa {n}",
-    "unverified": "Chưa xác minh"
+    "unverified": "Chưa xác minh",
+    "chatOff": "Người tổ chức đã tắt chat của cuộc họp."
   },
   "calls": {
     "history": "Lịch sử cuộc gọi",

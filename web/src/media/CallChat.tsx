@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
+import { meetingsApi } from "../api/meetings";
 import { pollsApi } from "../api/polls";
 import type { ChatMessage } from "../api/types";
 import { PollCard } from "../modules/chat/PollCard";
@@ -15,7 +16,21 @@ const PAGE = 30;
  * ones as they arrive, and a box to write. The full chat (replies, files, reactions) stays on the Chat screen. Polls show
  * and are answered here, and those who may run them (T-171) start one; they stay in the chat after the meeting.
  */
-export function CallChat({ conversationId, canPoll = false, onClose }: { conversationId: string; canPoll?: boolean; onClose: () => void }) {
+export function CallChat({ conversationId, meetingId = null, canPoll = false, onClose }: {
+  conversationId: string; meetingId?: string | null; canPoll?: boolean; onClose: () => void;
+}) {
+  // The meeting's "chat" option (T-156): Off locks the box; during the call "only while the meeting is on" stays open.
+  const [chatOff, setChatOff] = useState(false);
+  useEffect(() => {
+    if (!meetingId) return;
+    let live = true;
+    const load = () => void meetingsApi.options(meetingId).then((o) => { if (live) setChatOff(o.chat === "Off"); }).catch(() => undefined);
+    load();
+    const off = onEvent((event) => {
+      if (event.type === "call.changed" && (event.payload as { conversationId?: unknown } | null)?.conversationId === conversationId) load();
+    });
+    return () => { live = false; off(); };
+  }, [meetingId, conversationId]);
   const [polling, setPolling] = useState(false);
   const pollsAllowed = useAppAllowed("polls");
   const { t } = useTranslation();
@@ -78,11 +93,12 @@ export function CallChat({ conversationId, canPoll = false, onClose }: { convers
         ))}
       </ol>
       {failed && <p role="alert">{t("call.replyFailed")}</p>}
-      <form onSubmit={(event) => { event.preventDefault(); send(); }}>
-        <input aria-label={t("call.chatWrite")} placeholder={t("call.chatWrite")} value={text} maxLength={4000}
-          onChange={(event) => setText(event.target.value)} />
-        <button type="submit" disabled={!text.trim()}>{t("call.replySend")}</button>
-      </form>
+      {chatOff ? <p className="bc-call-chat-off" role="status">{t("call.chatOff")}</p>
+        : <form onSubmit={(event) => { event.preventDefault(); send(); }}>
+          <input aria-label={t("call.chatWrite")} placeholder={t("call.chatWrite")} value={text} maxLength={4000}
+            onChange={(event) => setText(event.target.value)} />
+          <button type="submit" disabled={!text.trim()}>{t("call.replySend")}</button>
+        </form>}
       <PollDialog open={polling} onClose={() => setPolling(false)} onCreate={async (poll) => { await pollsApi.createInChat(conversationId, poll); }} />
     </aside>
   );
