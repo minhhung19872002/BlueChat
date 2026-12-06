@@ -100,6 +100,41 @@ public sealed record CallingPolicySettings
     public BusyOnBusyMode BusyOnBusy { get; init; } = BusyOnBusyMode.Disabled;
 }
 
+/// <summary>
+/// Events policy (webinars and town halls, spec §10.2, T-234, docs/00 D63), the organiser's, from Microsoft Learn
+/// "Set-CsTeamsEventsPolicy" (learn.microsoft.com/powershell/module/microsoftteams/set-csteamseventspolicy, updated 2026-08-05,
+/// read 2026-12-06) and "Set up webinars and town halls" (learn.microsoft.com/microsoftteams/set-up-events, updated
+/// 2026-11-07): "By default, both settings are set to Everyone"; AllowWebinars and AllowTownhalls "Enabled (Default)".
+/// </summary>
+public sealed record EventsPolicySettings
+{
+    /// <summary>"governs if a user can create an event up to 1,000 attendees". Off later: "they can't run or start the event".</summary>
+    public bool AllowWebinars { get; init; } = true;
+
+    /// <summary>"governs if a user can create an event optimized for large audiences".</summary>
+    public bool AllowTownhalls { get; init; } = true;
+
+    /// <summary>Who may register for and join webinars: Everyone (including people without an account) or the organisation only.</summary>
+    public EventAccess EventAccessType { get; init; } = EventAccess.Everyone;
+
+    /// <summary>Who may enter a town hall: "Anyone with the join link", or the organisation only.</summary>
+    public EventAccess TownhallEventAttendeeAccess { get; init; } = EventAccess.Everyone;
+
+    /// <summary>"Determines whether recording is allowed" (default Enabled), webinars and town halls apart.</summary>
+    public bool RecordingForWebinar { get; init; } = true;
+
+    public bool RecordingForTownhall { get; init; } = true;
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<EventAccess>))]
+public enum EventAccess
+{
+    Everyone,
+
+    /// <summary>EveryoneInCompanyExcludingGuests: "allow only in-tenant users to register and join the event".</summary>
+    EveryoneInCompanyExcludingGuests,
+}
+
 [JsonConverter(typeof(JsonStringEnumConverter<BusyOnBusyMode>))]
 public enum BusyOnBusyMode
 {
@@ -124,6 +159,8 @@ public interface IPolicyResolver
     Task<MeetingPolicySettings> MeetingAsync(Guid userId, CancellationToken ct = default);
 
     Task<CallingPolicySettings> CallingAsync(Guid userId, CancellationToken ct = default);
+
+    Task<EventsPolicySettings> EventsAsync(Guid userId, CancellationToken ct = default);
 }
 
 /// <summary>Resolves the effective policy of a user: the directly assigned policy, else the tenant default, else the
@@ -143,6 +180,10 @@ public sealed class PolicyResolver(BlueChatDbContext db) : IPolicyResolver
 
     public async Task<CallingPolicySettings> CallingAsync(Guid userId, CancellationToken ct = default) =>
         Parse<CallingPolicySettings>(await EffectiveSettingsAsync(PolicyType.Calling, userId, ct));
+
+    /// <summary>The events policy is stored as the <see cref="PolicyType.LiveEvents"/> type.</summary>
+    public async Task<EventsPolicySettings> EventsAsync(Guid userId, CancellationToken ct = default) =>
+        Parse<EventsPolicySettings>(await EffectiveSettingsAsync(PolicyType.LiveEvents, userId, ct));
 
     private async Task<string?> EffectiveSettingsAsync(PolicyType type, Guid userId, CancellationToken ct)
     {

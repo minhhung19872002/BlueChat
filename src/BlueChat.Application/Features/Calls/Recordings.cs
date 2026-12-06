@@ -61,6 +61,13 @@ public sealed class SetRecordingHandler(BlueChatDbContext db, ICurrentUser curre
                 throw AppException.Forbidden("recording_disabled");
             }
 
+            // Webinars and town halls: the organiser's events policy too (docs/00 D63).
+            if (meeting?.Type is MeetingType.Webinar or MeetingType.TownHall && await policies.EventsAsync(meeting.OrganizerId, ct) is var events
+                && !(meeting.Type == MeetingType.Webinar ? events.RecordingForWebinar : events.RecordingForTownhall))
+            {
+                throw AppException.Forbidden("recording_disabled");
+            }
+
             var node = await nodes.FindAsync(call.NodeId) ?? throw new AppException(503, "media_unavailable");
             var recorder = await recorders.PickAsync() ?? throw new AppException(503, "recorder_unavailable");
             var recording = new Recording

@@ -1566,3 +1566,18 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   người xem. Người xem xin lớp nhỏ (LAYER=0): gốc giữ lại hai lớp lớn, gói qua relay 1 028 so với 2 905 khi xin lớp đầy.
   Giới hạn đo là máy chạy trình duyệt (khoảng 15 trang mỗi tiến trình Chromium, RAM), không phải nút: con số mục tiêu
   (Teams 10 000 người xem) cần nhiều máy tải; ghi lại khi có (cùng phép thử 50 người của Phase 7, D39).
+
+## D63. Chính sách sự kiện: webinar và town hall (T-234, 2026-12-06)
+
+- Nguồn: Learn "Set-CsTeamsEventsPolicy" (learn.microsoft.com/powershell/module/microsoftteams/set-csteamseventspolicy, cập
+  nhật 2026-08-05) và "Set up webinars and town halls" (learn.microsoft.com/microsoftteams/set-up-events, cập nhật 2026-11-07):
+  AllowWebinars, AllowTownhalls ("Enabled (Default)"), EventAccessType / TownhallEventAttendeeAccess ("By default … Everyone"),
+  RecordingForWebinar / RecordingForTownhall (mặc định Enabled); "If you change the value to Off after a user schedules an
+  event, they can't run or start the event". Hai trang lệch nhau về mặc định và tên giá trị: BlueChat theo trang hướng dẫn.
+- Lưu ở loại chính sách `LiveEvents` (đã có trong enum), theo **người tổ chức** (gán riêng → mặc định tổ chức → giá trị nền).
+  Giá trị truy cập: `Everyone` / `EveryoneInCompanyExcludingGuests` cho cả webinar và town hall (BlueChat chưa có khách mời
+  B2B nên "tổ chức và khách" của Teams gộp vào "chỉ tổ chức"; xem lại ở T-240).
+- Áp dụng: tạo webinar/town hall (403 `webinars_disabled`, `townhalls_disabled`); webinar công khai / town hall công khai khi
+  chính sách chỉ cho tổ chức (403 `webinar_public_disabled`, `townhall_public_disabled`, cả khi lưu cài đặt webinar); webinar
+  công khai tạo trước khi đổi chính sách không còn hiện với người ngoài, không nhận đăng ký ẩn danh, khách không vào được;
+  bắt đầu town hall khi đã bị tắt (403); ghi hình webinar/town hall theo chính sách sự kiện (thêm vào chính sách họp).

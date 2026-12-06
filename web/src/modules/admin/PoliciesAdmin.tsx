@@ -23,11 +23,17 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "allowAnonymousUsersToJoinMeeting", kind: "bool" },
   ],
   [PolicyType.Calling]: [{ key: "allowPrivateCalling", kind: "bool" }, { key: "busyOnBusy", kind: "choice", options: ["Disabled", "Enabled"] }],
+  [PolicyType.Events]: [
+    { key: "allowWebinars", kind: "bool" }, { key: "allowTownhalls", kind: "bool" },
+    { key: "eventAccessType", kind: "choice", options: ["Everyone", "EveryoneInCompanyExcludingGuests"] },
+    { key: "townhallEventAttendeeAccess", kind: "choice", options: ["Everyone", "EveryoneInCompanyExcludingGuests"] },
+    { key: "recordingForWebinar", kind: "bool" }, { key: "recordingForTownhall", kind: "bool" },
+  ],
 };
 
-const TYPES = [PolicyType.Messaging, PolicyType.Meeting, PolicyType.Calling, PolicyType.Teams];
+const TYPES = [PolicyType.Messaging, PolicyType.Meeting, PolicyType.Calling, PolicyType.Events, PolicyType.Teams];
 const typeName = (type: number) => (type === PolicyType.Messaging ? "messaging" : type === PolicyType.Meeting ? "meeting"
-  : type === PolicyType.Calling ? "calling" : "teams");
+  : type === PolicyType.Calling ? "calling" : type === PolicyType.Events ? "events" : "teams");
 
 /**
  * The organisation's policies (spec §10.2, T-231–T-238): per type, its policies, the default, editing their settings,

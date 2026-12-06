@@ -1218,7 +1218,8 @@
         "messaging": "Messaging",
         "meeting": "Meetings",
         "teams": "Teams",
-        "calling": "Calls"
+        "calling": "Calls",
+        "events": "Webinars and town halls"
       },
       "default": "default",
       "assigned": "{count} people assigned",
@@ -1249,7 +1250,9 @@
         "OnForEveryone": "On for everyone",
         "OffForEveryone": "Off for everyone",
         "Disabled": "Off",
-        "Enabled": "On"
+        "Enabled": "On",
+        "Everyone": "Everyone",
+        "EveryoneInCompanyExcludingGuests": "My organization only"
       },
       "setting": {
         "allowEditSentMessages": "Edit sent messages",
@@ -1268,7 +1271,13 @@
         "newMeetingRecordingExpirationDays": "Recordings expire after (days, -1 never)",
         "allowAnonymousUsersToJoinMeeting": "People without an account can join meetings",
         "allowPrivateCalling": "Make calls",
-        "busyOnBusy": "Busy on busy (in a call, new calls get busy)"
+        "busyOnBusy": "Busy on busy (in a call, new calls get busy)",
+        "allowWebinars": "Hold webinars",
+        "allowTownhalls": "Hold town halls",
+        "eventAccessType": "Who can register for and join webinars",
+        "townhallEventAttendeeAccess": "Who can watch town halls",
+        "recordingForWebinar": "Record webinars",
+        "recordingForTownhall": "Record town halls"
       }
     },
     "audit": {

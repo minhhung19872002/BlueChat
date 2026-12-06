@@ -8,6 +8,7 @@ using BlueChat.Infrastructure.Configuration;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Meetings;
 using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Policies;
 using BlueChat.Infrastructure.Tenancy;
 using FluentValidation;
 using Microsoft.AspNetCore.DataProtection;
@@ -71,6 +72,24 @@ public static class WebinarRules
 
     public static WebinarSettingsDto Dto(Webinar w) => new(w.Public, w.Capacity, w.RequireApproval, w.Waitlist, Questions(w.Questions), w.RegistrationOpen);
 
+    /// <summary>The organiser's events policy: webinars at all, and public ones only when everyone may join.</summary>
+    public static void Allow(EventsPolicySettings policy, WebinarSettingsDto settings)
+    {
+        if (!policy.AllowWebinars)
+        {
+            throw AppException.Forbidden("webinars_disabled");
+        }
+
+        if (settings.Public && policy.EventAccessType != EventAccess.Everyone)
+        {
+            throw AppException.Forbidden("webinar_public_disabled");
+        }
+    }
+
+    /// <summary>Open to people without an account now: set public, and the organiser's policy still lets everyone in.</summary>
+    public static bool OpenToEveryone(Webinar webinar, EventsPolicySettings policy) =>
+        webinar.Public && policy.AllowWebinars && policy.EventAccessType == EventAccess.Everyone;
+
     public static void Apply(Webinar w, WebinarSettingsDto s)
     {
         w.Public = s.Public;
@@ -106,10 +125,13 @@ public sealed class UpdateWebinarSettingsValidator : AbstractValidator<UpdateWeb
     public UpdateWebinarSettingsValidator() => RuleFor(r => r.Settings).NotNull().SetValidator(new WebinarSettingsValidator());
 }
 
-public sealed class CreateWebinarHandler(BlueChatDbContext db, IMediator mediator, MeetingAccess access) : IRequestHandler<CreateWebinar, MeetingDto>
+public sealed class CreateWebinarHandler(BlueChatDbContext db, IMediator mediator, MeetingAccess access, IPolicyResolver policies, ICurrentUser user)
+    : IRequestHandler<CreateWebinar, MeetingDto>
 {
     public async Task<MeetingDto> Handle(CreateWebinar request, CancellationToken ct)
     {
+        // The events policy (docs/00 D63): may this person hold webinars, and open to everyone?
+        WebinarRules.Allow(await policies.EventsAsync(user.UserId, ct), request.Settings);
         // Presenters are invited (their chat, their calendar); attendees come by registering.
         var created = await mediator.Send(new CreateMeeting(request.Title, request.DescriptionHtml, request.StartAt, request.EndAt, request.TimeZone, null,
             request.PresenterIds.Distinct().Select(id => new MeetingInviteeInput(id, null)).ToList()), ct);
@@ -138,11 +160,12 @@ public sealed class GetWebinarSettingsHandler(BlueChatDbContext db, MeetingAcces
     }
 }
 
-public sealed class UpdateWebinarSettingsHandler(BlueChatDbContext db, MeetingAccess access) : IRequestHandler<UpdateWebinarSettings, WebinarSettingsDto>
+public sealed class UpdateWebinarSettingsHandler(BlueChatDbContext db, MeetingAccess access, IPolicyResolver policies) : IRequestHandler<UpdateWebinarSettings, WebinarSettingsDto>
 {
     public async Task<WebinarSettingsDto> Handle(UpdateWebinarSettings request, CancellationToken ct)
     {
-        await access.RequireOrganizerAsync(request.MeetingId, ct);
+        var meeting = await access.RequireOrganizerAsync(request.MeetingId, ct);
+        WebinarRules.Allow(await policies.EventsAsync(meeting.OrganizerId, ct), request.Settings);
         var webinar = await db.Webinars.FirstOrDefaultAsync(w => w.MeetingId == request.MeetingId, ct) ?? throw AppException.NotFound("webinar_not_found");
         WebinarRules.Apply(webinar, request.Settings);
         await db.SaveChangesAsync(ct);
@@ -173,13 +196,14 @@ public sealed class WebinarLookup(BlueChatDbContext db, ITenantContext tenant)
         db.WebinarRegistrations.CountAsync(r => r.MeetingId == meetingId && r.Status == RegistrationStatus.Registered, ct);
 }
 
-public sealed class GetWebinarPageHandler(BlueChatDbContext db, WebinarLookup lookup, ICurrentUser user) : IRequestHandler<GetWebinarPage, WebinarPageDto>
+public sealed class GetWebinarPageHandler(BlueChatDbContext db, WebinarLookup lookup, ICurrentUser user, IPolicyResolver policies)
+    : IRequestHandler<GetWebinarPage, WebinarPageDto>
 {
     public async Task<WebinarPageDto> Handle(GetWebinarPage request, CancellationToken ct)
     {
         var (meeting, webinar) = await lookup.FindAsync(request.Code, ct);
-        // A private webinar shows itself to people of its organisation only.
-        if (!webinar.Public && !(user.IsResolved && user.TenantId == meeting.TenantId))
+        // A private webinar shows itself to people of its organisation only (so does a public one the organiser's policy closed).
+        if (!WebinarRules.OpenToEveryone(webinar, await policies.EventsAsync(meeting.OrganizerId, ct)) && !(user.IsResolved && user.TenantId == meeting.TenantId))
         {
             throw AppException.NotFound("webinar_not_found");
         }
@@ -273,8 +297,8 @@ public sealed class RegisterForWebinarValidator : AbstractValidator<RegisterForW
     }
 }
 
-public sealed class RegisterForWebinarHandler(BlueChatDbContext db, WebinarLookup lookup, WebinarRegistrations registrations, ICurrentUser user)
-    : IRequestHandler<RegisterForWebinar, RegistrationStatus>
+public sealed class RegisterForWebinarHandler(BlueChatDbContext db, WebinarLookup lookup, WebinarRegistrations registrations, ICurrentUser user,
+    IPolicyResolver policies) : IRequestHandler<RegisterForWebinar, RegistrationStatus>
 {
     public async Task<RegistrationStatus> Handle(RegisterForWebinar request, CancellationToken ct)
     {
@@ -287,7 +311,7 @@ public sealed class RegisterForWebinarHandler(BlueChatDbContext db, WebinarLooku
             // the webinar is in their calendar as an invitee).
             (name, email, userId) = (user.DisplayName, user.Email ?? $"{user.UserId:N}{WebinarRules.NoMailDomain}", user.UserId);
         }
-        else if (webinar.Public)
+        else if (WebinarRules.OpenToEveryone(webinar, await policies.EventsAsync(meeting.OrganizerId, ct)))
         {
             name = (request.Name ?? "").Trim();
             email = (request.Email ?? "").Trim();

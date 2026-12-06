@@ -1,7 +1,7 @@
 import { request } from "./client";
 
 /** Policy types as the server numbers them; only these have settings in BlueChat (docs/00 D51). */
-export const PolicyType = { Messaging: 0, Meeting: 1, Calling: 2, Teams: 8 } as const;
+export const PolicyType = { Messaging: 0, Meeting: 1, Calling: 2, Events: 3, Teams: 8 } as const;
 
 export interface Policy { id: string; type: number; name: string; isDefault: boolean; settings: Record<string, unknown>; assigned: number }
 export interface EffectivePolicy { type: number; policyId: string | null; policyName: string | null; assigned: boolean; settings: Record<string, unknown> }

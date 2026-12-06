@@ -1218,7 +1218,8 @@
         "messaging": "Nhắn tin",
         "meeting": "Cuộc họp",
         "teams": "Nhóm",
-        "calling": "Cuộc gọi"
+        "calling": "Cuộc gọi",
+        "events": "Webinar và town hall"
       },
       "default": "mặc định",
       "assigned": "{count} người được gán",
@@ -1249,7 +1250,9 @@
         "OnForEveryone": "Bật cho mọi người",
         "OffForEveryone": "Tắt cho mọi người",
         "Disabled": "Tắt",
-        "Enabled": "Bật"
+        "Enabled": "Bật",
+        "Everyone": "Mọi người",
+        "EveryoneInCompanyExcludingGuests": "Chỉ tổ chức của tôi"
       },
       "setting": {
         "allowEditSentMessages": "Sửa tin đã gửi",
@@ -1268,7 +1271,13 @@
         "newMeetingRecordingExpirationDays": "Bản ghi hết hạn sau (ngày, -1 không hết hạn)",
         "allowAnonymousUsersToJoinMeeting": "Người không có tài khoản được vào họp",
         "allowPrivateCalling": "Gọi điện",
-        "busyOnBusy": "Báo bận khi đang trong cuộc gọi"
+        "busyOnBusy": "Báo bận khi đang trong cuộc gọi",
+        "allowWebinars": "Tổ chức webinar",
+        "allowTownhalls": "Tổ chức town hall",
+        "eventAccessType": "Ai được đăng ký và vào webinar",
+        "townhallEventAttendeeAccess": "Ai được xem town hall",
+        "recordingForWebinar": "Ghi hình webinar",
+        "recordingForTownhall": "Ghi hình town hall"
       }
     },
     "audit": {

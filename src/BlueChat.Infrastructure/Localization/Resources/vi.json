@@ -313,5 +313,9 @@
   "error.webinar_registration_invalid": "Không đổi đăng ký như vậy được.",
   "meetingMail.reminderSubject": "Nhắc lịch: {0}",
   "error.townhall_presenters_invalid": "Town hall có tối đa 100 người trình bày.",
-  "error.townhall_not_found": "Đây không phải town hall."
+  "error.townhall_not_found": "Đây không phải town hall.",
+  "error.webinars_disabled": "Chính sách của bạn không cho tổ chức webinar.",
+  "error.webinar_public_disabled": "Chính sách của bạn chỉ cho webinar trong tổ chức.",
+  "error.townhalls_disabled": "Chính sách của bạn không cho tổ chức town hall.",
+  "error.townhall_public_disabled": "Chính sách của bạn chỉ cho town hall trong tổ chức."
 }

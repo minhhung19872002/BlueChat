@@ -313,5 +313,9 @@
   "error.webinar_registration_invalid": "This change of registration is not possible.",
   "meetingMail.reminderSubject": "Reminder: {0}",
   "error.townhall_presenters_invalid": "A town hall has at most 100 presenters.",
-  "error.townhall_not_found": "This is not a town hall."
+  "error.townhall_not_found": "This is not a town hall.",
+  "error.webinars_disabled": "Your policy does not let you hold webinars.",
+  "error.webinar_public_disabled": "Your policy keeps webinars to your organization.",
+  "error.townhalls_disabled": "Your policy does not let you hold town halls.",
+  "error.townhall_public_disabled": "Your policy keeps town halls to your organization."
 }

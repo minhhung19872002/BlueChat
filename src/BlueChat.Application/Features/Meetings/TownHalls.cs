@@ -4,6 +4,7 @@ using BlueChat.Domain;
 using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Policies;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -40,10 +41,23 @@ public static class TownHalls
         meeting.Type == MeetingType.TownHall && meeting.EventStartedAt is null && MeetingRooms.RoleOf(meeting, options, userId) == CallRole.Attendee;
 }
 
-public sealed class CreateTownHallHandler(BlueChatDbContext db, IMediator mediator, MeetingAccess access) : IRequestHandler<CreateTownHall, MeetingDto>
+public sealed class CreateTownHallHandler(BlueChatDbContext db, IMediator mediator, MeetingAccess access, IPolicyResolver policies, ICurrentUser user)
+    : IRequestHandler<CreateTownHall, MeetingDto>
 {
     public async Task<MeetingDto> Handle(CreateTownHall request, CancellationToken ct)
     {
+        // The events policy (docs/00 D63): may this person hold town halls, and open to anyone with the link?
+        var policy = await policies.EventsAsync(user.UserId, ct);
+        if (!policy.AllowTownhalls)
+        {
+            throw AppException.Forbidden("townhalls_disabled");
+        }
+
+        if (request.Public && policy.TownhallEventAttendeeAccess != EventAccess.Everyone)
+        {
+            throw AppException.Forbidden("townhall_public_disabled");
+        }
+
         // Presenters are invited (their calendar, the event's chat); attendees come by the link.
         var presenters = request.PresenterIds.Distinct().ToList();
         var created = await mediator.Send(new CreateMeeting(request.Title, request.DescriptionHtml, request.StartAt, request.EndAt, request.TimeZone, null,
@@ -60,8 +74,8 @@ public sealed class CreateTownHallHandler(BlueChatDbContext db, IMediator mediat
     }
 }
 
-public sealed class StartTownHallHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, CallAccess calls, TimeProvider clock)
-    : IRequestHandler<StartTownHall, MeetingDto>
+public sealed class StartTownHallHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, CallAccess calls, IPolicyResolver policies,
+    TimeProvider clock) : IRequestHandler<StartTownHall, MeetingDto>
 {
     public async Task<MeetingDto> Handle(StartTownHall request, CancellationToken ct)
     {
@@ -79,6 +93,12 @@ public sealed class StartTownHallHandler(BlueChatDbContext db, ICurrentUser curr
         if (meeting.CancelledAt is not null)
         {
             throw AppException.Conflict("meeting_cancelled");
+        }
+
+        // "If you change the value to Off after a user schedules an event, they can't run or start the event."
+        if (!(await policies.EventsAsync(meeting.OrganizerId, ct)).AllowTownhalls)
+        {
+            throw AppException.Forbidden("townhalls_disabled");
         }
 
         if (meeting.EventStartedAt is null)
