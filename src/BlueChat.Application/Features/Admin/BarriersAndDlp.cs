@@ -77,7 +77,7 @@ public sealed class GetBarriersHandler(BlueChatDbContext db) : IRequestHandler<G
         await db.InformationBarriers.AsNoTracking().Select(b => new BarrierDto(b.Id, b.SegmentA, b.SegmentB)).ToListAsync(ct));
 }
 
-public sealed class SaveSegmentHandler(BlueChatDbContext db, ICurrentUser user, AuditWriter audit) : IRequestHandler<SaveSegment, SegmentDto>
+public sealed class SaveSegmentHandler(BlueChatDbContext db, ICurrentUser user, AuditWriter audit, BarrierEnforcement enforcement) : IRequestHandler<SaveSegment, SegmentDto>
 {
     public async Task<SegmentDto> Handle(SaveSegment request, CancellationToken ct)
     {
@@ -94,6 +94,8 @@ public sealed class SaveSegmentHandler(BlueChatDbContext db, ICurrentUser user, 
         await db.SaveChangesAsync(ct);
         var dto = BarrierViews.Dto(segment);
         await BarrierViews.AuditAsync(audit, user, request.Id is null ? "segment.create" : "segment.update", "segment", segment.Id, dto, ct);
+        // Someone new in a segment may now be kept apart from people they share chats or teams with.
+        await enforcement.ApplyAsync(ct);
         return dto;
     }
 }
@@ -111,7 +113,7 @@ public sealed class DeleteSegmentHandler(BlueChatDbContext db, ICurrentUser user
     }
 }
 
-public sealed class AddBarrierHandler(BlueChatDbContext db, ICurrentUser user, AuditWriter audit) : IRequestHandler<AddBarrier, BarrierDto>
+public sealed class AddBarrierHandler(BlueChatDbContext db, ICurrentUser user, AuditWriter audit, BarrierEnforcement enforcement) : IRequestHandler<AddBarrier, BarrierDto>
 {
     public async Task<BarrierDto> Handle(AddBarrier request, CancellationToken ct)
     {
@@ -126,6 +128,7 @@ public sealed class AddBarrierHandler(BlueChatDbContext db, ICurrentUser user, A
         await db.SaveChangesAsync(ct);
         var dto = new BarrierDto(barrier.Id, barrier.SegmentA, barrier.SegmentB);
         await BarrierViews.AuditAsync(audit, user, "barrier.create", "barrier", barrier.Id, dto, ct);
+        await enforcement.ApplyAsync(ct);
         return dto;
     }
 }

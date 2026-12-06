@@ -83,6 +83,38 @@ public sealed class BarriersAndDlpTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_new_barrier_removes_people_from_group_chats_and_teams_they_share()
+    {
+        var tenant = "ib-" + Guid.NewGuid().ToString("N")[..10];
+        var trader = await PersonAsync(tenant, "Trader Tom");
+        var analyst = await PersonAsync(tenant, "Analyst Ann");
+        var neutral = await PersonAsync(tenant, "Neutral Ned");
+        var officer = await PersonAsync(tenant, "Officer", ["Chat.ComplianceReader"]);
+        var group = (await DataAsync(await trader.Client.PostAsJsonAsync("/api/v1/chats/group", new { title = "Desk", participantIds = new[] { neutral.Id, analyst.Id } })))
+            .GetProperty("id").GetGuid();
+        await DataAsync(await trader.Client.PostAsJsonAsync($"/api/v1/chats/{group}/messages", Text("before the wall")));
+        var team = (await DataAsync(await analyst.Client.PostAsJsonAsync("/api/v1/teams",
+            new { name = "Research", firstChannelName = "General", memberIds = new[] { trader.Id, neutral.Id } }))).GetProperty("id").GetGuid();
+
+        var a = (await DataAsync(await officer.Client.PostAsJsonAsync("/api/v1/admin/compliance/segments", new { name = "Trading", userIds = new[] { trader.Id } })))
+            .GetProperty("id").GetGuid();
+        var b = (await DataAsync(await officer.Client.PostAsJsonAsync("/api/v1/admin/compliance/segments", new { name = "Research", userIds = new[] { analyst.Id } })))
+            .GetProperty("id").GetGuid();
+        await DataAsync(await officer.Client.PostAsJsonAsync("/api/v1/admin/compliance/barriers", new { segmentA = a, segmentB = b }));
+
+        // The group keeps whoever joined first (the trader made it); the analyst is out but still reads what came before.
+        var members = (await DataAsync(await trader.Client.GetAsync($"/api/v1/chats/{group}/members"))).EnumerateArray().Select(m => m.GetProperty("userId").GetGuid()).ToList();
+        members.Should().BeEquivalentTo([trader.Id, neutral.Id]);
+        (await DataAsync(await analyst.Client.GetAsync($"/api/v1/chats/{group}/messages?beforeSequence=999999"))).GetRawText().Should().Contain("before the wall");
+        (await analyst.Client.PostAsJsonAsync($"/api/v1/chats/{group}/messages", Text("still here?"))).IsSuccessStatusCode.Should().BeFalse();
+
+        // The team keeps its owner (the analyst); the trader is no longer a member.
+        (await analyst.Client.GetAsync($"/api/v1/teams/{team}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await trader.Client.GetAsync($"/api/v1/teams/{team}")).IsSuccessStatusCode.Should().BeFalse();
+        (await neutral.Client.GetAsync($"/api/v1/teams/{team}")).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task Dlp_blocks_card_numbers_citizen_ids_and_keywords_where_the_policy_applies_when_sending_and_editing()
     {
         var tenant = "dlp-" + Guid.NewGuid().ToString("N")[..10];

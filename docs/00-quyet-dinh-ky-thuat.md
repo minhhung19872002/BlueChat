@@ -1515,8 +1515,12 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   chọn hai chiều — một chiều chỉ làm được bằng cách gom hai phân đoạn khác). Hiệu lực: không thấy nhau trong tìm người và tìm
   kiếm chung ("aren't visible in the people picker"); không mở chat 1-1 hay nhóm có cặp bị chặn ("the conversation isn't
   started"); không thêm người vào chat có người bị chặn với họ; chat cũ giữa họ đọc được nhưng không gửi, không gọi ("existing
-  chat conversations become read-only", "the voice call is blocked"). Chưa làm: gỡ khỏi chat nhóm cũ và khỏi nhóm, chặn vào
-  cùng cuộc họp, chặn chia sẻ màn hình.
+  chat conversations become read-only", "the voice call is blocked"). Không vào được phòng gọi/họp đang có người bị chặn.
+- Áp vào cái đã có (2026-12-06, cùng trang, `updated_at` 2026-11-16): lưu phân đoạn hoặc thêm rào thì `BarrierEnforcement` gỡ
+  người vi phạm khỏi chat nhóm ("removes the users who are affected by the policy from group chat … They can still see old
+  conversations") — kèm thông báo hệ thống "đã xoá", lịch sử tới thông báo đó vẫn đọc được — và khỏi nhóm ("removes the
+  non-compliant users from the group and team", rời kênh riêng, bỏ thẻ, đóng bài như khi bị xoá). Trang không nói chọn ai:
+  BlueChat lấy thành viên theo thứ tự vào (chủ nhóm trước), ai bị chặn với người đã giữ thì bị gỡ — cố định, không đoán.
 - DLP: chính sách với loại dữ liệu (số thẻ tín dụng 13–19 chữ số qua kiểm Luhn; số CCCD 12 chữ số có mã tỉnh 001–096) và từ
   khoá (nguyên từ, bỏ dấu, không phân biệt hoa thường), vị trí chat/tin kênh. Tin vi phạm bị chặn **trước khi đăng** khi gửi
   và khi sửa (422 `dlp_blocked`, người gửi thấy lý do; người nhận không nhận được gì). Regex có giới hạn thời gian.

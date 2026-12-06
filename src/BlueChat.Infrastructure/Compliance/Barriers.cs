@@ -50,6 +50,9 @@ public sealed class InformationBarriers(BlueChatDbContext db)
         return _blocked = blocked;
     }
 
+    /// <summary>Everyone a barrier covers, with the people they may not reach.</summary>
+    public async Task<IReadOnlyDictionary<Guid, HashSet<Guid>>> BlockedAsync(CancellationToken ct) => await LoadAsync(ct);
+
     /// <summary>The people <paramref name="userId"/> may not reach.</summary>
     public async Task<IReadOnlySet<Guid>> BlockedForAsync(Guid userId, CancellationToken ct) =>
         (await LoadAsync(ct)).TryGetValue(userId, out var set) ? set : new HashSet<Guid>();
