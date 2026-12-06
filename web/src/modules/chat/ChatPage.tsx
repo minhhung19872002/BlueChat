@@ -1,4 +1,5 @@
 import { type QueryClient, useInfiniteQuery, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { MoreOutlined } from "@ant-design/icons";
 import { WebhooksDialog } from "./WebhooksDialog";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -6,7 +7,7 @@ import type { TFunction } from "i18next";
 import { api } from "../../api/client";
 import { withDlpReason } from "../../api/dlp";
 import { nextDraftRevision } from "../../api/draftRevision";
-import { ConversationType, Importance, MessageKind, type Conversation, type Draft, type ChatMessage, type SystemEvent, type TeamTag, type UserEvent } from "../../api/types";
+import { ConversationType, Importance, MessageKind, type ChatSection, type Conversation, type Draft, type ChatMessage, type SystemEvent, type TeamTag, type UserEvent } from "../../api/types";
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { ChatWorkspace, type ChatTab, type ChatMessageView, type ConversationSummary, type ListAction, type SectionAction } from "./ChatWorkspace";
@@ -516,10 +517,18 @@ export default function ChatPage() {
     if (selectedId) await api.notifyTyping(selectedId);
   }, [selectedId]);
 
+  // A channel filed in (or taken out of) a section of the chat list (T-014).
+  const moveChannel = (teamId: string, channelId: string, sectionId: string | null) => {
+    void api.moveChannelToSection(teamId, channelId, sectionId).then((list) => queryClient.setQueryData(["chat", "sections"], list)).catch(() => undefined);
+  };
   return <>
     {webhooksFor && <WebhooksDialog target={{ conversationId: webhooksFor }} onClose={() => setWebhooksFor(null)} />}
     <ChatWorkspace conversations={conversations} selectedId={selectedId} messages={messageViews} onSelect={setSelectedId} onWebhooks={webhooksAllowed ? setWebhooksFor : undefined}
-    channelsSection={combined && (myTeams.data ?? []).length > 0 ? <TeamsAndChannels teams={myTeams.data!} /> : null} forwardChannels={channelTargets}
+    channelsSection={combined && (myTeams.data ?? []).length > 0 ? <TeamsAndChannels teams={myTeams.data!} sections={sections.data ?? []} onMove={moveChannel} /> : null}
+    sectionChannel={combined ? (id) => {
+      const found = (myTeams.data ?? []).flatMap((team) => team.archived ? [] : team.channels.map((channel) => ({ team, channel }))).find((entry) => entry.channel.id === id);
+      return found ? <ChannelEntry team={found.team} channel={found.channel} sections={sections.data ?? []} onMove={moveChannel} /> : null;
+    } : undefined} forwardChannels={channelTargets}
     onSend={send} onTyping={notifyTyping} onEdit={edit} onDelete={remove} onRestore={restore} onReact={react} onListAction={listAction} onMovePinned={movePinned} onReorderPinned={reorderPinned} hiddenChats={hiddenChats} onUnhide={unhide} onListSearching={setListSearching}
     onReply={setReplyingTo} onPin={(id) => pin(id)} onUnpin={() => pin(null)} onSave={saveMessage} onForward={selectedChat?.forwardingOff ? undefined : forward}
     pinnedMessage={pinnedView} replyingTo={replyMessage ? { author: person(replyMessage.senderId), text: replyMessage.bodyText } : null}
@@ -659,17 +668,40 @@ function escapeDraft(text: string): string {
 }
 
 /** The combined view's "Teams and channels" (T-015): each team with its channels; a channel opens in its team. */
-export function TeamsAndChannels({ teams }: { teams: Awaited<ReturnType<typeof api.teams>> }) {
+type MyTeam = Awaited<ReturnType<typeof api.teams>>[number];
+type ChannelMove = (teamId: string, channelId: string, sectionId: string | null) => void;
+
+/** The "Teams and channels" block of the chat list (T-015); channels filed in a section of the user's show there instead (T-014). */
+export function TeamsAndChannels({ teams, sections = [], onMove }: { teams: MyTeam[]; sections?: ChatSection[]; onMove?: ChannelMove }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
+  const filed = new Set(sections.flatMap((section) => section.conversationIds));
   return <div className="bc-chat-custom-section" role="group" aria-label={t("chat.teamsAndChannels")}>
     <div className="bc-chat-section-label">{t("chat.teamsAndChannels")}</div>
     {teams.filter((team) => !team.archived).map((team) => <div key={team.id} className="bc-chat-team">
       <span className="bc-chat-section-label">{team.name}</span>
-      {team.channels.map((channel) => <button key={channel.id} type="button" className="bc-chat-conversation"
-        aria-label={t("chat.openChannel", { channel: channel.name, team: team.name })}
-        onClick={() => navigate(`/teams?team=${team.id}&channel=${channel.id}`)}>
-        <span className="bc-chat-conversation-copy"><strong># {channel.name}</strong></span></button>)}
+      {team.channels.filter((channel) => !filed.has(channel.id)).map((channel) =>
+        <ChannelEntry key={channel.id} team={team} channel={channel} sections={sections} onMove={onMove} />)}
     </div>)}
+  </div>;
+}
+
+/** One channel in the chat list: opens it; its menu files it in a section or takes it out ("Move to", T-014). */
+export function ChannelEntry({ team, channel, sections, onMove }: { team: MyTeam; channel: MyTeam["channels"][number]; sections: ChatSection[]; onMove?: ChannelMove }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const [menu, setMenu] = useState(false);
+  const current = sections.find((section) => section.conversationIds.includes(channel.id));
+  const move = (sectionId: string | null) => { setMenu(false); onMove?.(team.id, channel.id, sectionId); };
+  return <div className="bc-chat-conversation-row">
+    <button type="button" className="bc-chat-conversation" aria-label={t("chat.openChannel", { channel: channel.name, team: team.name })}
+      onClick={() => navigate(`/teams?team=${team.id}&channel=${channel.id}`)}>
+      <span className="bc-chat-conversation-copy"><strong># {channel.name}</strong>{current && <span>{team.name}</span>}</span></button>
+    {onMove && sections.length > 0 && <button type="button" className="bc-chat-more" aria-label={t("chat.channelOptions", { channel: channel.name })} aria-haspopup="menu"
+      aria-expanded={menu} onClick={() => setMenu((open) => !open)}><MoreOutlined aria-hidden="true" /></button>}
+    {menu && <div className="bc-chat-menu" role="menu">
+      {sections.filter((section) => section.id !== current?.id).map((section) => <button key={section.id} type="button" role="menuitem" onClick={() => move(section.id)}>
+        {t("chat.sections.moveTo", { name: section.name })}</button>)}
+      {current && <button type="button" role="menuitem" onClick={() => move(null)}>{t("chat.sections.removeFrom")}</button>}
+    </div>}
   </div>;
 }

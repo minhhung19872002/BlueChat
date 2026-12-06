@@ -1,7 +1,7 @@
 import { PresenceDot } from "../../presence/PresenceDot";
 import { PeerStatusNote } from "../../presence/PeerStatusNote";
 import { ArrowLeftOutlined, CloseOutlined, EditOutlined, FolderOutlined, MessageOutlined, TeamOutlined, MutedOutlined, MoreOutlined, PaperClipOutlined, PushpinOutlined, SearchOutlined, PhoneOutlined, VideoCameraOutlined } from "@ant-design/icons";
-import { type DragEvent, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { type DragEvent, Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ChatComposer, type ComposedMessage, type ComposerCommand } from "./ChatComposer";
 import { ChatMessageItem, type MessageActions } from "./ChatMessageItem";
@@ -131,6 +131,8 @@ interface ChatWorkspaceProps extends MessageActions {
   listPanel?: ReactNode;
   /** The combined view (T-015): teams and their channels under the chats. */
   channelsSection?: ReactNode;
+  /** A channel filed in a section (T-014, chats and channels together): how it shows there; null when it is not a channel. */
+  sectionChannel?: (id: string) => ReactNode;
   /** Bytes of the files being sent, while they upload. */
   uploadProgress?: { sent: number; total: number } | null;
   onReadBy?: (id: string) => Promise<string[]>;
@@ -185,7 +187,7 @@ function searchTooShort(search: { query: string; hasAttachment?: boolean }): boo
   return search.hasAttachment ? length === 1 : length < 2;
 }
 
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardChannels, onListAction, onWebhooks, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, uploadProgress, onReadBy, onShowFiles, onCall, tab = "chat", onTabChange, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onSearchFilesChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardChannels, onListAction, onWebhooks, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, sectionChannel, uploadProgress, onReadBy, onShowFiles, onCall, tab = "chat", onTabChange, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onSearchFilesChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const searching = filter.trim().length > 0;
@@ -386,7 +388,12 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           {listFilter === "channels" ? null : loading ? <p className="bc-chat-status">{t("app.loading")}</p> : visible.length === 0 && hiddenMatches.length === 0 ? <p className="bc-chat-status">{query || listFilter !== "all" ? t("chat.noResults") : t("empty.chat.title")}</p> : <>
             {pinned.length > 0 && <><div className="bc-chat-section-label">{t("chat.pinned")}</div>{pinned.map(item)}</>}
             {sections.map((section, index) => {
-              const chats = section.conversationIds.map((id) => byId.get(id)).filter((chat): chat is ConversationSummary => Boolean(chat) && !chat!.pinned);
+              const entries = section.conversationIds.flatMap((id) => {
+                const chat = byId.get(id);
+                if (chat) return chat.pinned ? [] : [item(chat)];
+                const channel = !query && listFilter === "all" ? sectionChannel?.(id) : null;
+                return channel ? [<Fragment key={id}>{channel}</Fragment>] : [];
+              });
               return <div key={section.id} className="bc-chat-custom-section" role="group" aria-label={section.name} {...dropTarget(section.id)}>
                 <div className="bc-chat-section-label bc-chat-section-head" draggable={Boolean(onSectionAction)}
                   onDragStart={onSectionAction ? (event) => { event.stopPropagation(); event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", section.name); setDraggingSection(section.id); } : undefined}
@@ -402,7 +409,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
                   {index < sections.length - 1 && <button type="button" role="menuitem" onClick={() => sectionAct({ type: "move", id: section.id, direction: 1 })}>{t("chat.sections.down")}</button>}
                   <button type="button" role="menuitem" onClick={() => sectionAct({ type: "delete", id: section.id })}>{t("chat.sections.delete")}</button>
                 </div>}
-                {chats.length === 0 ? <p className="bc-chat-status">{t("chat.sections.empty")}</p> : chats.map(item)}
+                {entries.length === 0 ? <p className="bc-chat-status">{t("chat.sections.empty")}</p> : entries}
               </div>;
             })}
             {onSectionAction && <button type="button" className="bc-chat-jump" onClick={() => sectionAct({ type: "create" })}>{t("chat.sections.new")}</button>}

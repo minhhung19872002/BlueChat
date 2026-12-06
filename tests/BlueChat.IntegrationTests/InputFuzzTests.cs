@@ -135,12 +135,22 @@ public sealed class InputFuzzTests(StackFixture stack)
     public async Task Random_json_bodies_on_team_routes_never_cause_a_server_error()
     {
         var (alice, _) = await ChatAsync();
-        // Meet now starts a call: a live media node, or the answer is a correct 503 rather than what is fuzzed.
-        await using (var valkey = await StackExchange.Redis.ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
+        // Meet now starts a call: a live media node, or the answer is a correct 503 rather than what is fuzzed. The node reports
+        // every few seconds for as long as the fuzzing runs, as a real one does (its report lasts 15 s; the run takes longer).
+        await using var valkey = await StackExchange.Redis.ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        using var stopReporting = new CancellationTokenSource();
+        async Task ReportNodeAsync() => await BlueChat.Infrastructure.Calls.MediaNodes.ReportAsync(valkey.GetDatabase(),
+            new BlueChat.Infrastructure.Calls.MediaNodeInfo("node-fuzz", "wss://node-fuzz.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
+            new Dictionary<Guid, int>());
+        await ReportNodeAsync();
+        var reporting = Task.Run(async () =>
         {
-            await BlueChat.Infrastructure.Calls.MediaNodes.ReportAsync(valkey.GetDatabase(), new BlueChat.Infrastructure.Calls.MediaNodeInfo("node-fuzz",
-                "wss://node-fuzz.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow), new Dictionary<Guid, int>());
-        }
+            while (!stopReporting.IsCancellationRequested)
+            {
+                try { await Task.Delay(TimeSpan.FromSeconds(4), stopReporting.Token); } catch (OperationCanceledException) { return; }
+                await ReportNodeAsync();
+            }
+        });
 
         var team = await StackFixture.DataAsync(await alice.PostAsJsonAsync("/api/v1/teams", new { name = "Fuzz", firstChannelName = "General" }));
         var teamId = team.GetProperty("id").GetGuid();
@@ -155,6 +165,8 @@ public sealed class InputFuzzTests(StackFixture stack)
             "userId" => me.ToString(),
             _ => null,
         });
+        await stopReporting.CancelAsync();
+        await reporting;
         failures.Should().BeEmpty();
     }
 

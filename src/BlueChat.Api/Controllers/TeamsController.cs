@@ -1,4 +1,5 @@
 using BlueChat.Api.Web;
+using BlueChat.Application.Features.Chat;
 using BlueChat.Application.Features.Teams;
 using BlueChat.Domain;
 using MediatR;
@@ -33,6 +34,11 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         await mediator.Send(new ReorderPinnedChannels(request.Ids ?? []), ct);
         return ApiResponse.Ok<object>(new { ordered = true });
     }
+
+    /// <summary>Puts a channel the caller reads into one of their chat list sections, or (null) takes it out (T-014).</summary>
+    [HttpPut("{teamId:guid}/channels/{channelId:guid}/section")]
+    public async Task<ApiResponse<IReadOnlyList<ChatSectionDto>>> MoveChannelToSection(Guid teamId, Guid channelId, MoveToSectionRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new MoveChatToSection(channelId, request.SectionId, Channel: true), ct));
 
     [HttpPut("{teamId:guid}/channels/{channelId:guid}/preference")]
     public async Task<ApiResponse<ChannelDto>> ChannelPreference(Guid teamId, Guid channelId, ChannelPreferenceRequest request, CancellationToken ct) =>

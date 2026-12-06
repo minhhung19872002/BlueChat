@@ -68,6 +68,14 @@ describe("chat workspace", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
+  it("shows a channel filed in a section among its chats, in the section's order (T-014)", () => {
+    render(<ChatWorkspace selectedId={null} messages={[]} conversations={[{ id: "a", title: "Alpha" }]}
+      sections={[{ id: "s1", name: "Today", sortOrder: 0, conversationIds: ["ch1", "a"] }]}
+      sectionChannel={(id) => id === "ch1" ? <p>channel one</p> : null} />);
+    const section = screen.getByRole("group", { name: "Today" });
+    expect(Array.from(section.querySelectorAll("p, strong")).map((node) => node.textContent)).toEqual(["channel one", "Alpha"]);
+  });
+
   it("searches with Ctrl+F, jumps to a result and pages the thread", () => {
     const onSearchChange = vi.fn(); const onJumpTo = vi.fn(); const onLoadOlder = vi.fn(); const onJumpLatest = vi.fn(); const unreadJump = vi.fn();
     const { rerender } = render(<ChatWorkspace conversations={[{ id: "c", title: "Chat" }]} selectedId="c" messages={[{ id: "m", author: "a", text: "x", files: [], own: false }]}

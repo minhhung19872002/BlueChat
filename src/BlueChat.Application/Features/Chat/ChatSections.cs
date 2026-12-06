@@ -32,7 +32,7 @@ public sealed record DeleteSection(Guid SectionId) : IRequest;
 public sealed record ReorderSections(IReadOnlyList<Guid> SectionIds) : IRequest<IReadOnlyList<ChatSectionDto>>;
 
 /// <summary>Moves a chat into a section (at the end), or out of any section when <c>SectionId</c> is null.</summary>
-public sealed record MoveChatToSection(Guid ConversationId, Guid? SectionId) : IRequest<IReadOnlyList<ChatSectionDto>>;
+public sealed record MoveChatToSection(Guid ConversationId, Guid? SectionId, bool Channel = false) : IRequest<IReadOnlyList<ChatSectionDto>>;
 
 /// <summary>Sets the order of the chats in one section; the list must name exactly those chats.</summary>
 public sealed record ReorderSectionChats(Guid SectionId, IReadOnlyList<Guid> ConversationIds) : IRequest<ChatSectionDto>;
@@ -164,7 +164,19 @@ public sealed class MoveChatToSectionHandler(BlueChatDbContext db, ICurrentUser 
 {
     public async Task<IReadOnlyList<ChatSectionDto>> Handle(MoveChatToSection request, CancellationToken ct)
     {
-        await ChatListEvents.RequireMembershipAsync(db, currentUser, request.ConversationId, ct);
+        if (request.Channel)
+        {
+            // A section holds "chats and channels" (T-014): a channel the caller reads, kept by its id.
+            if (!await ChannelReaders.Readable(db, currentUser.UserId).AnyAsync(channel => channel.Id == request.ConversationId, ct))
+            {
+                throw AppException.NotFound("channel_not_found");
+            }
+        }
+        else
+        {
+            await ChatListEvents.RequireMembershipAsync(db, currentUser, request.ConversationId, ct);
+        }
+
         // Two saves in one transaction: the old row must be gone before the new one is inserted, or the
         // one-section-per-chat index would refuse it. The per-person lock makes concurrent moves (two tabs) and the
         // 50-chat limit safe.

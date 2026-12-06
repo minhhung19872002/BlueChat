@@ -70,6 +70,26 @@ public sealed class ChatSectionsTests(StackFixture stack)
         (await full.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("sections_full");
     }
 
+    [Fact]
+    public async Task A_section_holds_channels_its_owner_reads_next_to_chats()
+    {
+        var tenant = "sec-" + Guid.NewGuid().ToString("N")[..10];
+        var me = await PersonAsync(tenant, "Me");
+        var other = await PersonAsync(tenant, "Other");
+        var team = await Data(await me.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Ops", firstChannelName = "Chung" }));
+        var (teamId, channel) = (team.GetProperty("id").GetGuid(), team.GetProperty("channels")[0].GetProperty("id").GetGuid());
+        var section = (await Data(await me.Client.PostAsJsonAsync("/api/v1/chats/sections", new { name = "Today" }))).GetProperty("id").GetGuid();
+
+        var moved = await Data(await me.Client.PutAsJsonAsync($"/api/v1/teams/{teamId}/channels/{channel}/section", new { sectionId = section }));
+        Items(moved, section).Should().Equal(channel);
+        // Someone who does not read the channel cannot file it; the channel's id is not a chat either.
+        var theirs = (await Data(await other.Client.PostAsJsonAsync("/api/v1/chats/sections", new { name = "Mine" }))).GetProperty("id").GetGuid();
+        (await other.Client.PutAsJsonAsync($"/api/v1/teams/{teamId}/channels/{channel}/section", new { sectionId = theirs })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await me.Client.PutAsJsonAsync($"/api/v1/chats/{channel}/section", new { sectionId = section })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var removed = await Data(await me.Client.PutAsJsonAsync($"/api/v1/teams/{teamId}/channels/{channel}/section", new { sectionId = (Guid?)null }));
+        Items(removed, section).Should().BeEmpty();
+    }
+
     private static IEnumerable<Guid> Items(JsonElement sections, Guid sectionId) =>
         sections.EnumerateArray().Single(section => section.GetProperty("id").GetGuid() == sectionId)
             .GetProperty("conversationIds").EnumerateArray().Select(id => id.GetGuid()).ToList();

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 import { TeamsAndChannels } from "./ChatPage";
 
@@ -25,5 +25,17 @@ describe("chats and channels combined (T-015)", () => {
     expect(screen.queryByText("Old")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Open Reviews in Design" }));
     expect(screen.getByText("/teams?team=t1&channel=c2")).toBeTruthy();
+  });
+
+  it("files a channel in a section through its menu and leaves it out of the teams block (T-014)", () => {
+    const teams = [{ id: "t1", name: "Design", archived: false, channels: [{ id: "c1", name: "General" }, { id: "c2", name: "Reviews" }] }] as unknown as
+      Parameters<typeof TeamsAndChannels>[0]["teams"];
+    const onMove = vi.fn();
+    const sections = [{ id: "s1", name: "Today", sortOrder: 0, conversationIds: ["c2"] }, { id: "s2", name: "Later", sortOrder: 1, conversationIds: [] }];
+    render(<MemoryRouter><TeamsAndChannels teams={teams} sections={sections} onMove={onMove} /></MemoryRouter>);
+    expect(screen.queryByRole("button", { name: "Open Reviews in Design" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Options for General" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move to Later" }));
+    expect(onMove).toHaveBeenCalledWith("t1", "c1", "s2");
   });
 });
