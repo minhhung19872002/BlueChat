@@ -888,7 +888,14 @@
     "deadline": "Tự đóng lúc (không bắt buộc)",
     "deadlinePast": "Hãy chọn một thời điểm trong tương lai.",
     "closesAt": "đóng lúc {time}",
-    "export": "Tải kết quả"
+    "export": "Tải kết quả",
+    "prepared": "Thăm dò soạn trước",
+    "nonePrepared": "Chưa có thăm dò nào soạn trước.",
+    "launched": "đã phát",
+    "launch": "Phát",
+    "remove": "Gỡ",
+    "removePrepared": "Gỡ thăm dò {question}",
+    "prepare": "Soạn một thăm dò"
   },
   "call": {
     "video": "Gọi video",

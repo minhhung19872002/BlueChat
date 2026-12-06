@@ -7,6 +7,7 @@ import type { ChatMessage } from "../api/types";
 import { PollCard } from "../modules/chat/PollCard";
 import { useAppAllowed } from "../modules/apps/appAccess";
 import { PollDialog } from "../modules/chat/PollDialog";
+import { PollDrafts } from "../modules/chat/PollDrafts";
 import { onEvent } from "../realtime/gateway";
 
 const PAGE = 30;
@@ -16,8 +17,10 @@ const PAGE = 30;
  * ones as they arrive, and a box to write. The full chat (replies, files, reactions) stays on the Chat screen. Polls show
  * and are answered here, and those who may run them (T-171) start one; they stay in the chat after the meeting.
  */
-export function CallChat({ conversationId, meetingId = null, canPoll = false, onClose }: {
+export function CallChat({ conversationId, meetingId = null, canPoll = false, runsMeeting = false, onClose }: {
   conversationId: string; meetingId?: string | null; canPoll?: boolean; onClose: () => void;
+  /** Organiser or co-organiser: launches the polls prepared for the meeting (T-171). */
+  runsMeeting?: boolean;
 }) {
   // The meeting's "chat" option (T-156): Off locks the box; during the call "only while the meeting is on" stays open.
   const [chatOff, setChatOff] = useState(false);
@@ -84,6 +87,7 @@ export function CallChat({ conversationId, meetingId = null, canPoll = false, on
         {canPoll && pollsAllowed && <button type="button" onClick={() => setPolling(true)}>{t("poll.new")}</button>}
         <button type="button" onClick={onClose}>{t("call.dismiss")}</button>
       </header>
+      {canPoll && pollsAllowed && meetingId && runsMeeting && <PollDrafts meetingId={meetingId} mode="launch" />}
       <ol ref={list}>
         {shown.map((m) => (
           <li key={m.id}>

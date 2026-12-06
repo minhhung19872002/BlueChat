@@ -1283,6 +1283,26 @@ public sealed class MeetingQuestionVote : Entity
     public Guid UserId { get; set; }
 }
 
+/// <summary>meeting.poll_drafts: a poll prepared before the meeting, launched into its chat when the time comes (T-171).</summary>
+public sealed class MeetingPollDraft : Entity
+{
+    public Guid MeetingId { get; set; }
+
+    public required string Question { get; set; }
+
+    /// <summary>The answers, a JSON array of strings.</summary>
+    public string Options { get; set; } = "[]";
+
+    public bool MultipleSelections { get; set; }
+
+    public bool RecordNames { get; set; }
+
+    public bool ShareResults { get; set; } = true;
+
+    /// <summary>The poll's message once launched (a draft is launched once).</summary>
+    public Guid? LaunchedMessageId { get; set; }
+}
+
 /// <summary>meeting.question_replies: a written answer under a published question (T-172).</summary>
 public sealed class MeetingQuestionReply : Entity
 {

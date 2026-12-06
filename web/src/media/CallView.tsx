@@ -374,7 +374,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         onClose={() => setBreaking(false)} />}
       {noting && meetingId && <MeetingNotesPanel meetingId={meetingId} call={call} onClose={() => setNoting(false)} />}
       {asking && meetingId && <QaPanel meetingId={meetingId} organizer={runsMeeting(role)} onClose={() => setAsking(false)} />}
-      {chatting && conversationId && <CallChat conversationId={conversationId} meetingId={meetingId} onClose={() => setChatting(false)}
+      {chatting && conversationId && <CallChat conversationId={conversationId} meetingId={meetingId} runsMeeting={runsMeeting(role)} onClose={() => setChatting(false)}
         canPoll={role === null || runsMeeting(role) || role === CallRole.Presenter} />}
       {adding && <AddPeople callId={callId} inCall={snapshot.participants.map((p) => p.id)} onClose={() => setAdding(false)} />}
       {snapshot.error && <p className="bc-call-error-inline" role="alert">{snapshot.error}</p>}

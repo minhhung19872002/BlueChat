@@ -28,6 +28,9 @@ export interface PollResults {
   closesAt?: string | null;
 }
 
+/** A poll prepared before a meeting (T-171); launched once into its chat. */
+export interface PollDraft { id: string; question: string; options: string[]; multipleSelections: boolean; recordNames: boolean; shareResults: boolean; launchedMessageId: string | null }
+
 export interface NewPoll { question: string; options: string[]; multipleSelections: boolean; recordNames: boolean; shareResults: boolean; closesAt?: string | null }
 
 // Polls show inside messages everywhere, so they call the API without the full client.
@@ -49,6 +52,11 @@ export const pollsApi = {
   createInChannel: (teamId: string, channelId: string, poll: NewPoll) =>
     call<unknown>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/polls`, { clientMessageId: crypto.randomUUID(), ...poll }),
   results: (pollId: string) => call<PollResults>("GET", `/api/v1/polls/${pollId}`),
+  /** Polls prepared for a meeting (T-171), for those who run it. */
+  drafts: (meetingId: string) => call<PollDraft[]>("GET", `/api/v1/meetings/${meetingId}/poll-drafts`),
+  addDraft: (meetingId: string, poll: NewPoll) => call<PollDraft>("POST", `/api/v1/meetings/${meetingId}/poll-drafts`, poll),
+  removeDraft: (meetingId: string, draftId: string) => call<boolean>("DELETE", `/api/v1/meetings/${meetingId}/poll-drafts/${draftId}`),
+  launchDraft: (meetingId: string, draftId: string) => call<PollDraft>("POST", `/api/v1/meetings/${meetingId}/poll-drafts/${draftId}/launch`),
   vote: (pollId: string, choices: number[]) => call<PollResults>("PUT", `/api/v1/polls/${pollId}/vote`, { choices }),
   close: (pollId: string) => call<PollResults>("POST", `/api/v1/polls/${pollId}/close`),
   /** The results as CSV, for the creator (T-041). */

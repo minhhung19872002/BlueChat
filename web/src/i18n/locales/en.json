@@ -888,7 +888,14 @@
     "deadline": "Close automatically at (optional)",
     "deadlinePast": "Pick a time in the future.",
     "closesAt": "closes {time}",
-    "export": "Download results"
+    "export": "Download results",
+    "prepared": "Prepared polls",
+    "nonePrepared": "No polls prepared yet.",
+    "launched": "launched",
+    "launch": "Launch",
+    "remove": "Remove",
+    "removePrepared": "Remove the poll {question}",
+    "prepare": "Prepare a poll"
   },
   "call": {
     "video": "Video call",

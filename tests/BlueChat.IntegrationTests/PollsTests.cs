@@ -87,6 +87,40 @@ public sealed class PollsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Polls_prepared_for_a_meeting_are_launched_into_its_chat_once()
+    {
+        var (ann, ben, _, _) = await PeopleAsync();
+        var meeting = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Retro", startAt = DateTimeOffset.UtcNow.AddDays(1), endAt = DateTimeOffset.UtcNow.AddDays(1).AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = ben.Id, required = true } },
+        }))).GetProperty("meeting");
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+
+        // Only those running the meeting prepare and see them; a bad poll is refused as anywhere else.
+        await Expect(await ben.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/poll-drafts", new { question = "Mood?", options = new[] { "Good", "Bad" } }),
+            HttpStatusCode.Forbidden);
+        await Expect(await ann.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/poll-drafts", new { question = "Mood?", options = new[] { "Good" } }),
+            HttpStatusCode.BadRequest);
+        var draft = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/poll-drafts",
+            new { question = "Mood?", options = new[] { "Good", "Bad" }, recordNames = true }))).GetProperty("id").GetGuid();
+        var other = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/poll-drafts",
+            new { question = "Next topic?", options = new[] { "A", "B" } }))).GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await ann.Client.DeleteAsync($"/api/v1/meetings/{id}/poll-drafts/{other}"));
+        (await StackFixture.DataAsync(await ann.Client.GetAsync($"/api/v1/meetings/{id}/poll-drafts"))).GetArrayLength().Should().Be(1);
+        await Expect(await ben.Client.GetAsync($"/api/v1/meetings/{id}/poll-drafts"), HttpStatusCode.Forbidden);
+
+        // Launched: a poll in the meeting's chat that Ben answers; a second launch is refused.
+        var launched = await StackFixture.DataAsync(await ann.Client.PostAsync($"/api/v1/meetings/{id}/poll-drafts/{draft}/launch", null));
+        launched.GetProperty("launchedMessageId").ValueKind.Should().Be(JsonValueKind.String);
+        await Expect(await ann.Client.PostAsync($"/api/v1/meetings/{id}/poll-drafts/{draft}/launch", null), HttpStatusCode.Conflict);
+        var messages = await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/chats/{chat}/messages?limit=10"));
+        var poll = messages.GetProperty("messages").EnumerateArray().Single(m => m.GetProperty("poll").ValueKind == JsonValueKind.Object).GetProperty("poll");
+        poll.GetProperty("question").GetString().Should().Be("Mood?");
+        await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync($"/api/v1/polls/{poll.GetProperty("id").GetGuid()}/vote", new { choices = new[] { 1 } }));
+    }
+
+    [Fact]
     public async Task A_channel_poll_is_for_the_channels_readers()
     {
         var (ann, ben, cat, _) = await PeopleAsync();

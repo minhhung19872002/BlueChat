@@ -2674,6 +2674,79 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.ToTable("occurrences", "meeting");
                 });
 
+            modelBuilder.Entity("BlueChat.Domain.MeetingPollDraft", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<Guid?>("LaunchedMessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("launched_message_id");
+
+                    b.Property<Guid>("MeetingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("meeting_id");
+
+                    b.Property<bool>("MultipleSelections")
+                        .HasColumnType("boolean")
+                        .HasColumnName("multiple_selections");
+
+                    b.Property<string>("Options")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("options");
+
+                    b.Property<string>("Question")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("question");
+
+                    b.Property<bool>("RecordNames")
+                        .HasColumnType("boolean")
+                        .HasColumnName("record_names");
+
+                    b.Property<bool>("ShareResults")
+                        .HasColumnType("boolean")
+                        .HasColumnName("share_results");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_poll_drafts");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_poll_drafts_tenant_id");
+
+                    b.HasIndex("TenantId", "MeetingId", "CreatedAt")
+                        .HasDatabaseName("ix_poll_drafts_tenant_id_meeting_id_created_at");
+
+                    b.ToTable("poll_drafts", "meeting");
+                });
+
             modelBuilder.Entity("BlueChat.Domain.MeetingQuestion", b =>
                 {
                     b.Property<Guid>("Id")

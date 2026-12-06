@@ -28,6 +28,30 @@ public sealed class PollsController(IMediator mediator) : ControllerBase
         ApiResponse.Ok(await mediator.Send(new CreateChannelPoll(teamId, channelId, body.ClientMessageId, body.Question ?? "", body.Options ?? [], body.MultipleSelections,
             body.RecordNames, body.ShareResults, body.ClosesAt), ct));
 
+    public sealed record DraftBody(string Question, IReadOnlyList<string> Options, bool MultipleSelections = false, bool RecordNames = false,
+        bool ShareResults = true);
+
+    /// <summary>Polls prepared for a meeting (T-171), for those who run it.</summary>
+    [HttpGet("meetings/{meetingId:guid}/poll-drafts")]
+    public async Task<ApiResponse<IReadOnlyList<MeetingPollDraftDto>>> Drafts(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetMeetingPollDrafts(meetingId), ct));
+
+    [HttpPost("meetings/{meetingId:guid}/poll-drafts")]
+    public async Task<ApiResponse<MeetingPollDraftDto>> AddDraft(Guid meetingId, DraftBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new AddMeetingPollDraft(meetingId, body.Question ?? "", body.Options ?? [], body.MultipleSelections, body.RecordNames,
+            body.ShareResults), ct));
+
+    [HttpDelete("meetings/{meetingId:guid}/poll-drafts/{draftId:guid}")]
+    public async Task<ApiResponse<bool>> DeleteDraft(Guid meetingId, Guid draftId, CancellationToken ct)
+    {
+        await mediator.Send(new DeleteMeetingPollDraft(meetingId, draftId), ct);
+        return ApiResponse.Ok(true);
+    }
+
+    [HttpPost("meetings/{meetingId:guid}/poll-drafts/{draftId:guid}/launch")]
+    public async Task<ApiResponse<MeetingPollDraftDto>> LaunchDraft(Guid meetingId, Guid draftId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new LaunchMeetingPollDraft(meetingId, draftId), ct));
+
     [HttpGet("polls/{pollId:guid}")]
     public async Task<ApiResponse<PollResultsDto>> Results(Guid pollId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetPollResults(pollId), ct));
 

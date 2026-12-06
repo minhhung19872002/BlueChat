@@ -333,5 +333,8 @@
   "error.shared_channel_creation_disabled": "Your organization's policy doesn't let you create shared channels.",
   "error.question_replies_full": "This question has as many replies as it can take.",
   "error.breakout_room_not_found": "That breakout room no longer exists.",
-  "error.poll_deadline_invalid": "A poll's deadline must be in the future and within a year."
+  "error.poll_deadline_invalid": "A poll's deadline must be in the future and within a year.",
+  "error.poll_drafts_full": "This meeting has as many prepared polls as it can take.",
+  "error.poll_draft_not_found": "That prepared poll no longer exists.",
+  "error.poll_draft_launched": "This poll was already launched."
 }

@@ -30,6 +30,7 @@ public static class ApplicationServices
         services.AddScoped<BlueChat.Application.Features.Meetings.WebinarRegistrations>();
         services.AddScoped<BlueChat.Application.Features.Meetings.WebinarReminders>();
         services.AddScoped<BlueChat.Application.Features.Meetings.MeetingQuestions>();
+        services.AddScoped<BlueChat.Application.Features.Polls.MeetingPollDrafts>();
         services.AddScoped<BlueChat.Application.Features.Meetings.MeetingOccurrences>();
         services.AddScoped<BlueChat.Application.Features.Meetings.Breakouts>();
         services.AddScoped<BlueChat.Application.Features.Meetings.BreakoutTimers>();

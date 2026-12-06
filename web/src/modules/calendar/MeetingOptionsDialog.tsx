@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { meetingsApi, type Meeting, type MeetingOptions } from "../../api/meetings";
+import { PollDrafts } from "../chat/PollDrafts";
 
 const BYPASS = ["Organizers", "Invited", "Organization", "Everyone"] as const;
 const PRESENTERS = ["Organizers", "Specific", "Organization", "Everyone"] as const;
@@ -77,6 +78,7 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
           <label key={key} className="bc-meeting-switch"><input type="checkbox" checked={options[key]} onChange={(e) => set({ [key]: e.target.checked })} />{t(`meetingOptions.${key}`)}</label>
         ))}
       </fieldset>}
+      {canEdit && <PollDrafts meetingId={meeting.id} mode="prepare" />}
       {error && <p role="alert">{error}</p>}
       <div className="bc-meeting-actions">
         <button type="button" onClick={onClose}>{canEdit ? t("meeting.cancelEdit") : t("meeting.done")}</button>
