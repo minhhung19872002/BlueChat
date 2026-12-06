@@ -465,6 +465,7 @@ public sealed class CreateTeamHandler(BlueChatDbContext db, ICurrentUser current
 {
     public async Task<TeamDto> Handle(CreateTeam request, CancellationToken ct)
     {
+        await BlueChat.Application.Features.People.GuestRules.RequireMemberAsync(db, currentUser, ct);
         if (!(await policies.TeamsAsync(currentUser.UserId, ct)).AllowCreateTeams)
         {
             throw AppException.Forbidden("policy_denied");
@@ -908,6 +909,12 @@ public sealed class SearchPublicTeamsHandler(BlueChatDbContext db, ICurrentUser 
 {
     public async Task<IReadOnlyList<PublicTeamDto>> Handle(SearchPublicTeams request, CancellationToken ct)
     {
+        // Guests do not discover public teams (they are added by an owner).
+        if (await BlueChat.Application.Features.People.GuestRules.IsGuestAsync(db, currentUser, ct))
+        {
+            return [];
+        }
+
         var teams = db.Teams.AsNoTracking().Where(team => team.Visibility == TeamVisibility.Public && team.ArchivedAt == null
             && !db.TeamMembers.Any(member => member.TeamId == team.Id && member.UserId == currentUser.UserId));
         var query = request.Query?.Trim() ?? "";
@@ -927,6 +934,7 @@ public sealed class JoinPublicTeamHandler(BlueChatDbContext db, ICurrentUser cur
 {
     public async Task<TeamDto> Handle(JoinPublicTeam request, CancellationToken ct)
     {
+        await BlueChat.Application.Features.People.GuestRules.RequireMemberAsync(db, currentUser, ct);
         // Private teams are reported as missing to people outside them.
         var team = await db.Teams.FirstOrDefaultAsync(item => item.Id == request.TeamId && item.Visibility == TeamVisibility.Public && item.ArchivedAt == null, ct)
             ?? throw AppException.NotFound("team_not_found");

@@ -33,6 +33,8 @@ export function CalendarWorkspace() {
   const queryClient = useQueryClient();
   const calls = useCalls();
   const me = useSession((s) => s.me?.userId);
+  // Guests do not schedule meetings (docs/00 D65).
+  const isGuest = useSession((s) => s.me?.isGuest) ?? false;
   const timeZone = useSession((s) => s.settings.timeZone) ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const configuredWeekStart = useSession((s) => s.settings.weekStart);
   const today = civilToday(new Date(), timeZone);
@@ -93,9 +95,11 @@ export function CalendarWorkspace() {
       <header className="bc-calendar-header">
         <div><span className="bc-calendar-kicker">{t("calendar.workspace")}</span><h1>{t("nav.calendar")}</h1></div>
         <div className="bc-calendar-controls">
-          <button type="button" className="bc-primary" onClick={() => setCreating(true)}><PlusOutlined aria-hidden="true" /> {t("meeting.new")}</button>
-          <button type="button" onClick={() => setCreatingWebinar(true)}>{t("webinar.new")}</button>
-          <button type="button" onClick={() => setCreatingTownHall(true)}>{t("townHall.new")}</button>
+          {!isGuest && <>
+            <button type="button" className="bc-primary" onClick={() => setCreating(true)}><PlusOutlined aria-hidden="true" /> {t("meeting.new")}</button>
+            <button type="button" onClick={() => setCreatingWebinar(true)}>{t("webinar.new")}</button>
+            <button type="button" onClick={() => setCreatingTownHall(true)}>{t("townHall.new")}</button>
+          </>}
           <button type="button" onClick={() => setSelection(today)}>{t("calendar.today")}</button>
           <button type="button" aria-label={t(view === "month" ? "calendar.previousMonth" : "calendar.previousWeek")}
             onClick={() => setSelection((day) => (view === "month" ? addMonths(day, -1) : addDays(day, -7)))}><LeftOutlined aria-hidden="true" /></button>

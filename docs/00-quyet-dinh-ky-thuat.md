@@ -1595,3 +1595,14 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   quyền trên vé cuộc gọi (Single application coi như cho phép: trình duyệt cho người dùng chọn cửa sổ, BlueChat không ép được);
   họp ngay trong kênh → 403; Chat tắt → khách không gửi tin trong chat (vẫn đăng trong kênh của nhóm mình).
 - Giphy, meme, sticker, immersive reader: BlueChat không có các tính năng đó nên không có mục tương ứng.
+
+## D65. Khách mời: giới hạn trải nghiệm (T-240 phần không cần BlueID, 2026-12-06)
+
+- Nguồn: Learn "Guest experience in Teams" (learn.microsoft.com/microsoftteams/guest-experience, cập nhật 2026-02-04): khách
+  không "Create a team", "Discover and join a public team", "Create meetings or access schedules", "Add apps (tabs, bots, or
+  connectors)", không làm chủ nhóm; khách vẫn đăng, sửa, xoá bài trong kênh.
+- BlueChat (khách = `acct = guest`): 403 `guest_not_allowed` khi khách tạo nhóm, vào nhóm công khai, tạo cuộc họp (cả webinar,
+  town hall), tạo webhook đến, thêm tab; tìm nhóm công khai trả rỗng. Đã có trước: không vào nhóm bằng mã, không làm chủ, danh
+  bạ giới hạn, không ghim tin. Web ẩn nút tạo/vào nhóm và tạo cuộc họp với khách.
+- Còn lại của T-240: **mời khách** từ BlueChat cần BlueID cho sản phẩm gọi lời mời bằng thẻ người dùng (yêu cầu R1, Z1);
+  hiện khách do quản trị BlueID mời rồi chủ nhóm thêm vào nhóm như thành viên.

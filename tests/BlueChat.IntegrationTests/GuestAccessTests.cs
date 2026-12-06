@@ -55,4 +55,27 @@ public sealed class GuestAccessTests(StackFixture stack)
         (await RefusedAsync(await gus.GetAsync("/api/v1/me"))).Should().Be((HttpStatusCode.Forbidden, "guest_access_disabled"));
         await DataAsync(await ann.Client.GetAsync("/api/v1/me"));
     }
+    [Fact]
+    public async Task Guests_do_not_create_teams_or_meetings_discover_public_teams_or_add_apps()
+    {
+        var tenant = "gx-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(TestUser.New(tenant, "Ann"));
+        var gail = await PersonAsync(TestUser.New(tenant, "Gail") with { Guest = true });
+        var team = await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Open", firstChannelName = "General", memberIds = new[] { gail.Id }, visibility = 1 }));
+        var other = await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Public one", firstChannelName = "General", memberIds = Array.Empty<Guid>(), visibility = 1 }));
+
+        (await RefusedAsync(await gail.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Mine", firstChannelName = "General", memberIds = Array.Empty<Guid>() })))
+            .Should().Be((HttpStatusCode.Forbidden, "guest_not_allowed"));
+        (await DataAsync(await gail.Client.GetAsync("/api/v1/teams/public"))).GetArrayLength().Should().Be(0);
+        (await RefusedAsync(await gail.Client.PostAsync($"/api/v1/teams/{other.GetProperty("id").GetGuid()}/join", null))).Should().Be((HttpStatusCode.Forbidden, "guest_not_allowed"));
+        (await RefusedAsync(await gail.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Sync", startAt = DateTimeOffset.UtcNow.AddDays(1), endAt = DateTimeOffset.UtcNow.AddDays(1).AddHours(1), timeZone = "UTC", invitees = Array.Empty<object>(),
+        }))).Should().Be((HttpStatusCode.Forbidden, "guest_not_allowed"));
+        var channel = $"/api/v1/teams/{team.GetProperty("id").GetGuid()}/channels/{team.GetProperty("channels")[0].GetProperty("id").GetGuid()}";
+        (await RefusedAsync(await gail.Client.PostAsJsonAsync($"{channel}/tabs", new { name = "Docs", url = "https://example.com" }))).Should().Be((HttpStatusCode.Forbidden, "guest_not_allowed"));
+
+        // In their team's channel a guest still posts.
+        await DataAsync(await gail.Client.PostAsJsonAsync($"{channel}/posts", new { clientMessageId = Guid.NewGuid(), text = "hi team" }));
+    }
 }

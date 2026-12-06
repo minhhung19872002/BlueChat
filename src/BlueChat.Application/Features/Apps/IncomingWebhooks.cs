@@ -54,6 +54,7 @@ public sealed class CreateIncomingWebhookHandler(BlueChatDbContext db, ICurrentU
 {
     public async Task<IncomingWebhookDto> Handle(CreateIncomingWebhook request, CancellationToken ct)
     {
+        await BlueChat.Application.Features.People.GuestRules.RequireMemberAsync(db, currentUser, ct);
         // The owner must be able to post there now; each post checks again as the owner.
         if (request.ConversationId is { } chat)
         {

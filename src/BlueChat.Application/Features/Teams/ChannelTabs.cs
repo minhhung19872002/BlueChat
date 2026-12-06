@@ -99,6 +99,7 @@ public sealed class AddChannelTabHandler(BlueChatDbContext db, ICurrentUser curr
 {
     public async Task<ChannelTabDto> Handle(AddChannelTab request, CancellationToken ct)
     {
+        await BlueChat.Application.Features.People.GuestRules.RequireMemberAsync(db, currentUser, ct);
         var (team, channel) = await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
         await ChannelTabAccess.RequireMayChangeAsync(db, currentUser, team, channel, ct);
         var domains = (await policies.TeamsAsync(currentUser.UserId, ct)).WebsiteTabDomains;

@@ -320,5 +320,6 @@
   "error.townhall_public_disabled": "Chính sách của bạn chỉ cho town hall trong tổ chức.",
   "error.guest_access_disabled": "Tổ chức này đã tắt quyền truy cập của khách.",
   "error.guest_chat_disabled": "Khách trong tổ chức này không được chat.",
-  "error.guest_meet_now_disabled": "Khách trong tổ chức này không được họp ngay trong kênh."
+  "error.guest_meet_now_disabled": "Khách trong tổ chức này không được họp ngay trong kênh.",
+  "error.guest_not_allowed": "Khách không làm được việc này ở đây."
 }

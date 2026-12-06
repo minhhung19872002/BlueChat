@@ -232,6 +232,7 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
 {
     public async Task<CreatedMeetingDto> Handle(CreateMeeting request, CancellationToken ct)
     {
+        await BlueChat.Application.Features.People.GuestRules.RequireMemberAsync(db, currentUser, ct);
         await access.CheckInviteesAsync(request.Invitees, currentUser.UserId, ct);
         var now = clock.GetUtcNow();
         var passcode = MeetingRules.NewPasscode();

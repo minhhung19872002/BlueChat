@@ -320,5 +320,6 @@
   "error.townhall_public_disabled": "Your policy keeps town halls to your organization.",
   "error.guest_access_disabled": "Guest access to this organization is turned off.",
   "error.guest_chat_disabled": "Guests in this organization can't chat.",
-  "error.guest_meet_now_disabled": "Guests in this organization can't start meetings in channels."
+  "error.guest_meet_now_disabled": "Guests in this organization can't start meetings in channels.",
+  "error.guest_not_allowed": "Guests can't do this here."
 }

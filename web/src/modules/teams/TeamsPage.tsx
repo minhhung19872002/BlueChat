@@ -50,6 +50,8 @@ export default function TeamsPage() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const currentUserId = useSession((state) => state.me?.userId) ?? null;
+  // Guests neither create teams nor discover public ones (docs/00 D65).
+  const isGuest = useSession((state) => state.me?.isGuest) ?? false;
   const [selected, setSelected] = useState<ChannelSelection | null>(null);
   const [webhooks, setWebhooks] = useState<{ teamId: string; channelId: string } | null>(null);
   // A link (from the activity feed): ?team=<id>&channel=<id>&post=<id>, or a team alone (its first channel).
@@ -396,7 +398,7 @@ export default function TeamsPage() {
     {webhooks && <WebhooksDialog target={webhooks} onClose={() => setWebhooks(null)} />}
     <TeamsWorkspace teams={summaries} channelContent={channelContent} selected={selected} onSelect={(selection) => { setPanel(null); setSelected(selection); }}
     unavailable={teams.isError} panel={panelView} onTeamAction={onTeamAction} onChannelAction={onChannelAction}
-    actions={<>
+    actions={isGuest ? null : <>
       <button type="button" onClick={() => setPanel({ kind: "create" })}><PlusOutlined aria-hidden="true" />{t("teams.create")}</button>
       <button type="button" onClick={() => setPanel({ kind: "join" })}><UsergroupAddOutlined aria-hidden="true" />{t("teams.join")}</button>
     </>} />
