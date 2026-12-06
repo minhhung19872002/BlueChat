@@ -353,6 +353,10 @@ public enum SensitiveInfoTypes
 
     /// <summary>Vietnamese citizen identity number (CCCD): 12 digits, starting with a province code 001–096.</summary>
     VnCitizenId = 2,
+
+    /// <summary>International bank account number: country letters, two check digits, then 11–30 letters or digits (groups of four
+    /// may be spaced), passing the ISO 13616 check (mod 97 = 1). Microsoft's IBAN type needs the pattern and the checksum.</summary>
+    Iban = 4,
 }
 
 /// <summary>compliance.dlp_policies (T-254, docs/00 D59): messages with these kinds of data or words are blocked before they are posted.</summary>

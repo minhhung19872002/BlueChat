@@ -1650,6 +1650,7 @@
       "addBarrier": "Add barrier",
       "dlp": "Data loss prevention",
       "card": "Credit card numbers",
+      "iban": "International bank account numbers (IBAN)",
       "citizenId": "Citizen ID numbers (CCCD)",
       "keywords": "Words or phrases (comma-separated)",
       "newDlp": "New DLP policy",

@@ -78,6 +78,9 @@ public sealed partial class DataLossPrevention(BlueChatDbContext db)
     [GeneratedRegex(@"(?<![\d])\d{12}(?![\d])", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
     private static partial Regex TwelveDigits();
 
+    [GeneratedRegex(@"(?<![\p{L}\p{N}])[A-Za-z]{2}\d{2}(?:[A-Za-z0-9]{11,30}|(?: [A-Za-z0-9]{4}){2,7}(?: [A-Za-z0-9]{1,3})?)(?![\p{L}\p{N}])", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
+    private static partial Regex IbanCandidates();
+
     /// <summary>The names of the policies the text breaks in this location (empty: it may be posted).</summary>
     public async Task<IReadOnlyList<string>> BreachesAsync(string text, RetentionLocations location, CancellationToken ct) =>
         (await BrokenAsync(text, location, ct)).Select(p => p.Name).ToList();
@@ -97,6 +100,7 @@ public sealed partial class DataLossPrevention(BlueChatDbContext db)
     public static bool Breaks(DlpPolicy policy, string text) =>
         (policy.Types.HasFlag(SensitiveInfoTypes.CreditCard) && HasCardNumber(text))
         || (policy.Types.HasFlag(SensitiveInfoTypes.VnCitizenId) && HasCitizenId(text))
+        || (policy.Types.HasFlag(SensitiveInfoTypes.Iban) && HasIban(text))
         || HasKeyword(text, JsonSerializer.Deserialize<List<string>>(policy.Keywords) ?? []);
 
     public static bool HasCardNumber(string text) =>
@@ -109,6 +113,26 @@ public sealed partial class DataLossPrevention(BlueChatDbContext db)
     /// <summary>CCCD: the first three digits are a province code (001–096).</summary>
     public static bool HasCitizenId(string text) =>
         TwelveDigits().Matches(text).Any(m => int.Parse(m.Value.AsSpan(0, 3), CultureInfo.InvariantCulture) is >= 1 and <= 96);
+
+    /// <summary>IBAN (ISO 13616): the first four characters moved to the end, letters as 10–35, the number mod 97 is 1.</summary>
+    public static bool HasIban(string text) =>
+        IbanCandidates().Matches(text).Any(m =>
+        {
+            var compact = m.Value.Replace(" ", "", StringComparison.Ordinal).ToUpperInvariant();
+            if (compact.Length is < 15 or > 34)
+            {
+                return false;
+            }
+
+            var remainder = 0;
+            foreach (var c in compact[4..] + compact[..4])
+            {
+                var value = char.IsAsciiDigit(c) ? c - '0' : c - 'A' + 10;
+                remainder = value >= 10 ? (remainder * 100 + value) % 97 : (remainder * 10 + value) % 97;
+            }
+
+            return remainder == 1;
+        });
 
     public static bool HasKeyword(string text, IReadOnlyList<string> keywords)
     {

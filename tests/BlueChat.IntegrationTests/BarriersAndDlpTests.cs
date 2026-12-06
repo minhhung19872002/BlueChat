@@ -123,7 +123,7 @@ public sealed class BarriersAndDlpTests(StackFixture stack)
         var officer = await PersonAsync(tenant, "Officer", ["Chat.ComplianceReader"]);
         await DataAsync(await officer.Client.PostAsJsonAsync("/api/v1/admin/compliance/dlp", new
         {
-            name = "Card and ID data", types = (int)(SensitiveInfoTypes.CreditCard | SensitiveInfoTypes.VnCitizenId), keywords = new[] { "dự án Bình Minh" },
+            name = "Card and ID data", types = (int)(SensitiveInfoTypes.CreditCard | SensitiveInfoTypes.VnCitizenId | SensitiveInfoTypes.Iban), keywords = new[] { "dự án Bình Minh" },
             locations = (int)RetentionLocations.Chats,
         }));
         var chat = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
@@ -236,4 +236,12 @@ public sealed class BarriersAndDlpTests(StackFixture stack)
     [InlineData("4012888888881882", false)]
     [InlineData("12345", false)]
     public void Card_numbers_are_found_by_the_luhn_check(string text, bool found) => DataLossPrevention.HasCardNumber(text).Should().Be(found);
+
+    [Theory]
+    [InlineData("chuyển vào GB82 WEST 1234 5698 7654 32 nhé", true)]
+    [InlineData("DE89370400440532013000", true)]
+    [InlineData("fr1420041010050500013m02606", true)]
+    [InlineData("GB82 WEST 1234 5698 7654 33", false)]
+    [InlineData("AB12 hello world 123456789", false)]
+    public void Ibans_are_found_by_their_check_digits(string text, bool found) => DataLossPrevention.HasIban(text).Should().Be(found);
 }

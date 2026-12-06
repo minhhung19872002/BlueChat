@@ -23,7 +23,7 @@ export function BarriersDlpAdmin({ canEdit, canSeeMatches = false }: { canEdit: 
   const [query, setQuery] = useState("");
   const found = useQuery({ queryKey: ["admin-people", query], queryFn: () => api.people(query), enabled: query.trim().length >= 2 });
   const [pair, setPair] = useState({ a: "", b: "" });
-  const [policy, setPolicy] = useState({ name: "", card: true, id: true, keywords: "", chats: true, channels: true, allowOverride: false });
+  const [policy, setPolicy] = useState({ name: "", card: true, id: true, iban: false, keywords: "", chats: true, channels: true, allowOverride: false });
   const run = (work: Promise<unknown>) => {
     setError(null);
     return work.then(() => Promise.all([queryClient.invalidateQueries({ queryKey: ["admin-barriers"] }), queryClient.invalidateQueries({ queryKey: ["admin-dlp"] })]))
@@ -31,7 +31,8 @@ export function BarriersDlpAdmin({ canEdit, canSeeMatches = false }: { canEdit: 
   };
   const segments = data.data?.segments ?? [];
   const nameOf = (id: string) => segments.find((s) => s.id === id)?.name ?? "";
-  const types = (n: number) => [n & SensitiveInfo.CreditCard ? t("admin.barriers.card") : null, n & SensitiveInfo.VnCitizenId ? t("admin.barriers.citizenId") : null]
+  const types = (n: number) => [n & SensitiveInfo.CreditCard ? t("admin.barriers.card") : null, n & SensitiveInfo.VnCitizenId ? t("admin.barriers.citizenId") : null,
+    n & SensitiveInfo.Iban ? t("admin.barriers.iban") : null]
     .filter(Boolean).join(", ");
   return (
     <section className="bc-admin-section" aria-label={t("admin.barriers.title")}>
@@ -77,7 +78,7 @@ export function BarriersDlpAdmin({ canEdit, canSeeMatches = false }: { canEdit: 
       {canEdit && <form className="bc-admin-form" aria-label={t("admin.barriers.newDlp")} onSubmit={(e) => {
         e.preventDefault();
         void run(barriersApi.createDlp({
-          name: policy.name.trim(), types: (policy.card ? SensitiveInfo.CreditCard : 0) | (policy.id ? SensitiveInfo.VnCitizenId : 0),
+          name: policy.name.trim(), types: (policy.card ? SensitiveInfo.CreditCard : 0) | (policy.id ? SensitiveInfo.VnCitizenId : 0) | (policy.iban ? SensitiveInfo.Iban : 0),
           keywords: policy.keywords.split(",").map((k) => k.trim()).filter(Boolean),
           locations: (policy.chats ? RetentionLocation.Chats : 0) | (policy.channels ? RetentionLocation.ChannelMessages : 0), enabled: true,
           allowOverride: policy.allowOverride,
@@ -86,11 +87,12 @@ export function BarriersDlpAdmin({ canEdit, canSeeMatches = false }: { canEdit: 
         <label>{t("admin.policies.name")}<input value={policy.name} maxLength={200} onChange={(e) => setPolicy({ ...policy, name: e.target.value })} /></label>
         <label><input type="checkbox" checked={policy.card} onChange={(e) => setPolicy({ ...policy, card: e.target.checked })} />{t("admin.barriers.card")}</label>
         <label><input type="checkbox" checked={policy.id} onChange={(e) => setPolicy({ ...policy, id: e.target.checked })} />{t("admin.barriers.citizenId")}</label>
+        <label><input type="checkbox" checked={policy.iban} onChange={(e) => setPolicy({ ...policy, iban: e.target.checked })} />{t("admin.barriers.iban")}</label>
         <label>{t("admin.barriers.keywords")}<input value={policy.keywords} onChange={(e) => setPolicy({ ...policy, keywords: e.target.value })} /></label>
         <label><input type="checkbox" checked={policy.chats} onChange={(e) => setPolicy({ ...policy, chats: e.target.checked })} />{t("admin.compliance.chats")}</label>
         <label><input type="checkbox" checked={policy.channels} onChange={(e) => setPolicy({ ...policy, channels: e.target.checked })} />{t("admin.compliance.channels")}</label>
         <label><input type="checkbox" checked={policy.allowOverride} onChange={(e) => setPolicy({ ...policy, allowOverride: e.target.checked })} />{t("admin.barriers.allowOverride")}</label>
-        <button type="submit" disabled={!policy.name.trim() || (!policy.chats && !policy.channels) || (!policy.card && !policy.id && !policy.keywords.trim())}>
+        <button type="submit" disabled={!policy.name.trim() || (!policy.chats && !policy.channels) || (!policy.card && !policy.id && !policy.iban && !policy.keywords.trim())}>
           {t("admin.barriers.addDlp")}</button>
       </form>}
       {canSeeMatches && <>

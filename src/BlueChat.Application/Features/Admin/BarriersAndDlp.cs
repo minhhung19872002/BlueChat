@@ -52,7 +52,7 @@ public sealed class SaveDlpPolicyValidator : AbstractValidator<SaveDlpPolicy>
     {
         RuleFor(r => r.Name).Must(n => n is not null && n.Trim().Length is > 0 and <= 200).WithErrorCode("policy_name_invalid");
         RuleFor(r => r).Must(r => r.Keywords is not null && r.Keywords.Count <= 200 && r.Keywords.All(k => k is { Length: > 0 and <= 100 })
-                && ((r.Types & ~(SensitiveInfoTypes.CreditCard | SensitiveInfoTypes.VnCitizenId)) == 0) && (r.Types != SensitiveInfoTypes.None || r.Keywords.Count > 0)
+                && ((r.Types & ~(SensitiveInfoTypes.CreditCard | SensitiveInfoTypes.VnCitizenId | SensitiveInfoTypes.Iban)) == 0) && (r.Types != SensitiveInfoTypes.None || r.Keywords.Count > 0)
                 && r.Locations != RetentionLocations.None && (r.Locations & ~(RetentionLocations.Chats | RetentionLocations.ChannelMessages)) == 0)
             .WithErrorCode("dlp_policy_invalid");
     }

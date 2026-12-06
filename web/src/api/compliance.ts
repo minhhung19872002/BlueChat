@@ -43,7 +43,7 @@ export const ediscoveryApi = {
   },
 };
 
-export const SensitiveInfo = { CreditCard: 1, VnCitizenId: 2 } as const;
+export const SensitiveInfo = { CreditCard: 1, VnCitizenId: 2, Iban: 4 } as const;
 export interface Segment { id: string; name: string; userIds: string[] }
 export interface Barrier { id: string; segmentA: string; segmentB: string }
 export interface DlpPolicy { id: string; name: string; types: number; keywords: string[]; locations: number; enabled: boolean;
