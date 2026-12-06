@@ -17,6 +17,7 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
   const { t, i18n } = useTranslation();
   const { message } = AntApp.useApp();
   const settings = useSession((s) => s.settings);
+  const chooseBusy = useSession((s) => s.me?.chooseBusyOption ?? false);
   const setSettings = useSession((s) => s.setSettings);
   const zones = useMemo(() => timeZones(), []);
   const language = i18n.language;
@@ -147,6 +148,18 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
               ]}
             />
           </Form.Item>
+          {chooseBusy && <Form.Item label={t("settings.busyOnBusy")} htmlFor="bc-busy">
+            <Select
+              id="bc-busy"
+              value={settings.busyOnBusy ?? "Disabled"}
+              onChange={(v: "Disabled" | "Enabled" | "Unanswered") => change("busyOnBusy", v)}
+              options={[
+                { value: "Disabled", label: t("settings.busyRing") },
+                { value: "Enabled", label: t("settings.busySignal") },
+                { value: "Unanswered", label: t("settings.busyUnanswered") },
+              ]}
+            />
+          </Form.Item>}
           <Typography.Text type="secondary" data-testid="time-preview">
             {t("settings.preview", { time: formatDateTime(new Date(), language, settings) })}
           </Typography.Text>

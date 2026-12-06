@@ -141,6 +141,10 @@
     "missedEmail_daily": "Daily",
     "missedEmail_off": "Off",
     "chatLayout": "Chats and channels",
+    "busyUnanswered": "Treat new calls as missed",
+    "busySignal": "Callers hear that I'm busy",
+    "busyRing": "Let new calls ring me",
+    "busyOnBusy": "When I'm already in a call",
     "chatLayoutSeparate": "Separate (Chat and Teams)",
     "chatLayoutCombined": "Combined in Chat"
   },
@@ -1429,6 +1433,8 @@
         "EveryoneInCompany": "People in the organization",
         "OrganizerOnlyUserOverride": "Only the organizer",
         "EveryoneInCompanyUserOverride": "People in the organization",
+        "UserOverride": "Each person chooses",
+        "Unanswered": "Treated as unanswered (missed)",
         "EveryoneUserOverride": "Everyone"
       },
       "setting": {

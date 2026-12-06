@@ -28,6 +28,18 @@ describe("settings persistence", () => {
     await waitFor(() => expect((screen.getByRole("radio", { name: "settings.densityCompact" }) as HTMLInputElement).disabled).toBe(false));
   });
 
+  it("offers the busy option only when the calling policy lets the person choose (T-233)", () => {
+    const client = new QueryClient();
+    const me = { userId: "u", tenantId: "t", tenantName: "T", displayName: "U", email: null, isGuest: false, permissions: [], settings: defaultSettings };
+    useSession.getState().setMe(me);
+    const { unmount } = render(<QueryClientProvider client={client}><App><SettingsPage saveSettings={vi.fn()} /></App></QueryClientProvider>);
+    expect(screen.queryByLabelText("settings.busyOnBusy")).toBeNull();
+    unmount();
+    useSession.getState().setMe({ ...me, chooseBusyOption: true });
+    render(<QueryClientProvider client={client}><App><SettingsPage saveSettings={vi.fn()} /></App></QueryClientProvider>);
+    expect(screen.getByLabelText("settings.busyOnBusy")).toBeTruthy();
+  });
+
   it("turns notifications on this device on and off, and says when the browser cannot", async () => {
     push.pushEnabled.mockResolvedValue(false);
     push.enablePush.mockResolvedValue(true);

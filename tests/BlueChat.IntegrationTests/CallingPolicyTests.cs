@@ -80,6 +80,62 @@ public sealed class CallingPolicyTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Busy_as_unanswered_sends_the_call_to_missed_and_people_choose_their_own_when_the_policy_lets_them()
+    {
+        var tenant = "busy-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var bob = await PersonAsync(tenant, "Bob");
+        var cy = await PersonAsync(tenant, "Cy");
+        var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
+        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
+        {
+            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-busy", "wss://node-busy.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
+                new Dictionary<Guid, int>());
+        }
+
+        await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.Calling, name = "Global", settings = new { } }));
+        var policy = (await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.Calling, name = "Unanswered", settings = new { busyOnBusy = "Unanswered" } }))).GetProperty("id").GetGuid();
+        await DataAsync(await admin.Client.PostAsJsonAsync($"/api/v1/admin/policies/{policy}/assignments", new { userIds = new[] { bob.Id } }));
+        var annBob = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+        var cyBob = (await DataAsync(await cy.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+        var first = (await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{annBob}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{first}/ticket", null));
+
+        // "The user's unanswered settings will take effect": Cy is not told busy, Bob is not rung and has a missed call at once.
+        var second = await DataAsync(await cy.Client.PostAsJsonAsync($"/api/v1/chats/{cyBob}/calls", new { video = false }));
+        ((CallResponse)second.GetProperty("participants").EnumerateArray().Single(p => p.GetProperty("userId").GetGuid() == bob.Id).GetProperty("response").GetInt32())
+            .Should().Be(CallResponse.Missed);
+        var feed = await DataAsync(await bob.Client.GetAsync("/api/v1/activity"));
+        feed.EnumerateArray().Should().Contain(item => item.GetProperty("kind").GetInt32() == (int)ActivityKind.MissedCall
+            && item.GetProperty("actorId").GetGuid() == cy.Id);
+        // That call ends unanswered (here set as the ring timeout would).
+        var tenantId = (await DataAsync(await admin.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            var secondId = second.GetProperty("id").GetGuid();
+            await db.Calls.Where(c => c.Id == secondId).ExecuteUpdateAsync(c => c.SetProperty(x => x.State, CallState.Ended).SetProperty(x => x.EndedAt, DateTimeOffset.UtcNow));
+        }
+
+
+        // UserOverride: Bob's own setting decides — he asks for a busy signal.
+        await DataAsync(await admin.Client.PutAsJsonAsync($"/api/v1/admin/policies/{policy}",
+            new { type = (int)PolicyType.Calling, name = "Unanswered", settings = new { busyOnBusy = "UserOverride" } }));
+        (await DataAsync(await bob.Client.GetAsync("/api/v1/me"))).GetProperty("chooseBusyOption").GetBoolean().Should().BeTrue();
+        (await DataAsync(await cy.Client.GetAsync("/api/v1/me"))).GetProperty("chooseBusyOption").GetBoolean().Should().BeFalse();
+        var settings = await DataAsync(await bob.Client.GetAsync("/api/v1/me/settings"));
+        settings.GetProperty("busyOnBusy").GetString().Should().Be("Disabled");
+        var mine = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(settings.GetRawText())!;
+        mine["busyOnBusy"] = JsonSerializer.SerializeToElement("Enabled");
+        await DataAsync(await bob.Client.PutAsJsonAsync("/api/v1/me/settings", mine));
+        var refused = await cy.Client.PostAsJsonAsync($"/api/v1/chats/{cyBob}/calls", new { video = false });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Conflict, "call_nobody_available"));
+        mine["busyOnBusy"] = JsonSerializer.SerializeToElement("UserOverride");
+        (await bob.Client.PutAsJsonAsync("/api/v1/me/settings", mine)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task The_meeting_policy_takes_away_someones_camera_microphone_or_screen_sharing_in_calls()
     {
         var tenant = "mpol-" + Guid.NewGuid().ToString("N")[..10];

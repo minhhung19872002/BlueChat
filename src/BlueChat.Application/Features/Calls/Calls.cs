@@ -142,7 +142,7 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
 
 public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, MediaNodes nodes, BlueChat.Infrastructure.Push.PushOutbox push,
     MeetingRooms rooms, BlueChat.Infrastructure.Policies.IPolicyResolver policies, BlueChat.Infrastructure.Compliance.InformationBarriers barriers,
-    TimeProvider clock)
+    BlueChat.Infrastructure.Activity.ActivityFeed activity, TimeProvider clock)
     : IRequestHandler<StartCall, CallDto>
 {
     public async Task<CallDto> Handle(StartCall request, CancellationToken ct)
@@ -192,20 +192,40 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
         }
 
         // Who is not rung: people with calling off, and with busy-on-busy those already in another call (they see it missed).
+        // "Unanswered" (T-233): not rung either, but the caller is not told busy: the call rings on and ends unanswered.
         var inACall = await db.CallParticipants.AsNoTracking()
             .Where(p => members.Contains(p.UserId) && p.Response == CallResponse.Joined && db.Calls.Any(c => c.Id == p.CallId && c.State != CallState.Ended))
             .Select(p => p.UserId).Distinct().ToListAsync(ct);
         var notRung = new HashSet<Guid>();
+        var unanswered = new HashSet<Guid>();
         foreach (var userId in members.Where(u => u != currentUser.UserId))
         {
             var theirs = await policies.CallingAsync(userId, ct);
-            if (!theirs.AllowPrivateCalling || (theirs.BusyOnBusy == BlueChat.Infrastructure.Policies.BusyOnBusyMode.Enabled && inACall.Contains(userId)))
+            if (!theirs.AllowPrivateCalling)
+            {
+                notRung.Add(userId);
+                continue;
+            }
+
+            if (!inACall.Contains(userId))
+            {
+                continue;
+            }
+
+            var busy = theirs.BusyOnBusy == BlueChat.Infrastructure.Policies.BusyOnBusyMode.UserOverride
+                ? await OwnBusyOptionAsync(userId, ct) : theirs.BusyOnBusy;
+            if (busy == BlueChat.Infrastructure.Policies.BusyOnBusyMode.Enabled)
             {
                 notRung.Add(userId);
             }
+            else if (busy == BlueChat.Infrastructure.Policies.BusyOnBusyMode.Unanswered)
+            {
+                notRung.Add(userId);
+                unanswered.Add(userId);
+            }
         }
 
-        if (notRung.Count == members.Count - 1)
+        if (notRung.Count == members.Count - 1 && unanswered.Count == 0)
         {
             throw AppException.Conflict("call_nobody_available");
         }
@@ -229,6 +249,11 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
             });
         }
 
+        foreach (var userId in unanswered)
+        {
+            activity.MissedCall(userId, currentUser.UserId, request.ConversationId);
+        }
+
         try
         {
             await db.SaveChangesAsync(ct);
@@ -236,13 +261,24 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
         catch (DbUpdateException error) when (IdentityResolver.IsUniqueViolation(error))
         {
             // Two people pressed "call" in the same chat at once (lesson 1): both end up in the one call.
+            activity.Discard();
             db.ChangeTracker.Clear();
             var existing = await db.Calls.FirstAsync(c => c.ConversationId == request.ConversationId && c.State != CallState.Ended, ct);
             return await access.DtoAsync(existing, ct);
         }
 
+        await activity.PublishAsync(ct);
         await access.PublishAsync(call, "call.ringing", ct);
         return await access.DtoAsync(call, ct);
+    }
+
+    /// <summary>The person's own busy option (Settings, T-233), when their policy lets them choose.</summary>
+    private async Task<BlueChat.Infrastructure.Policies.BusyOnBusyMode> OwnBusyOptionAsync(Guid userId, CancellationToken ct)
+    {
+        var json = await db.UserSettings.AsNoTracking().Where(s => s.UserId == userId).Select(s => s.Settings).FirstOrDefaultAsync(ct);
+        var own = json is null ? null : System.Text.Json.JsonSerializer.Deserialize<BlueChat.Application.Features.Me.UserSettingsDto>(json, BlueChat.Application.Features.Me.UserSettingsDto.Json);
+        return Enum.TryParse<BlueChat.Infrastructure.Policies.BusyOnBusyMode>(own?.BusyOnBusy, out var mode) && mode != BlueChat.Infrastructure.Policies.BusyOnBusyMode.UserOverride
+            ? mode : BlueChat.Infrastructure.Policies.BusyOnBusyMode.Disabled;
     }
 
     /// <summary>

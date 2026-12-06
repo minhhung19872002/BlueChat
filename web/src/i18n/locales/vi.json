@@ -141,6 +141,10 @@
     "missedEmail_daily": "Hằng ngày",
     "missedEmail_off": "Tắt",
     "chatLayout": "Chat và kênh",
+    "busyUnanswered": "Coi cuộc gọi mới là cuộc gọi nhỡ",
+    "busySignal": "Người gọi được báo tôi đang bận",
+    "busyRing": "Cuộc gọi mới vẫn đổ chuông",
+    "busyOnBusy": "Khi tôi đang trong cuộc gọi",
     "chatLayoutSeparate": "Tách riêng (Chat và Nhóm)",
     "chatLayoutCombined": "Gộp chung trong Chat"
   },
@@ -1429,6 +1433,8 @@
         "EveryoneInCompany": "Người trong tổ chức",
         "OrganizerOnlyUserOverride": "Chỉ người tổ chức",
         "EveryoneInCompanyUserOverride": "Người trong tổ chức",
+        "UserOverride": "Mỗi người tự chọn",
+        "Unanswered": "Coi như không trả lời (cuộc gọi nhỡ)",
         "EveryoneUserOverride": "Mọi người"
       },
       "setting": {

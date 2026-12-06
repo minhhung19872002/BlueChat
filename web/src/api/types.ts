@@ -26,6 +26,8 @@ export interface UserSettings {
   quietHours: { enabled: boolean; start: string; end: string; days: number[] };
   /** Missed activity emails (T-097). */
   missedActivityEmail: "hourly" | "daily" | "off";
+  /** While I am in a call (T-233), when my calling policy lets me choose: ring me, a busy signal, or treat as unanswered. */
+  busyOnBusy?: "Disabled" | "Enabled" | "Unanswered";
 }
 
 export const defaultSettings: UserSettings = {
@@ -41,6 +43,7 @@ export const defaultSettings: UserSettings = {
   notificationSound: true,
   quietHours: { enabled: false, start: "22:00", end: "07:00", days: [] },
   missedActivityEmail: "hourly",
+  busyOnBusy: "Disabled",
 };
 
 export interface Me {
@@ -54,6 +57,8 @@ export interface Me {
   settings: UserSettings;
   /** BlueChat's apps the person's app permission policy blocks (T-237). */
   blockedApps?: string[];
+  /** The calling policy lets the person choose their busy option in Settings (T-233). */
+  chooseBusyOption?: boolean;
 }
 
 export interface Conversation {

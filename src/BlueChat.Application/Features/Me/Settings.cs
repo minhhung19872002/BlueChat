@@ -53,6 +53,10 @@ public sealed record UserSettingsDto
     /// </summary>
     public IReadOnlyList<Guid> SpeedDial { get; init; } = [];
 
+    /// <summary>My busy option while in a call (T-233), used when my calling policy lets me choose (BusyOnBusy "UserOverride"):
+    /// "Disabled" (ring me), "Enabled" (busy signal) or "Unanswered" (missed, the caller is not told busy).</summary>
+    public string BusyOnBusy { get; init; } = "Disabled";
+
     public static readonly UserSettingsDto Default = new();
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -101,6 +105,7 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
             .WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.MissedActivityEmail).Must(value => value is "hourly" or "daily" or "off").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.ChatLayout).Must(value => value is "separate" or "combined").WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.BusyOnBusy).Must(value => value is "Disabled" or "Enabled" or "Unanswered").WithErrorCode("settings_invalid");
     }
 }
 
