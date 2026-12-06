@@ -1309,7 +1309,9 @@
         "allowPrivateMeetingScheduling": "Lên lịch cuộc họp riêng",
         "allowChannelMeetingScheduling": "Lên lịch cuộc họp trong kênh",
         "autoAdmittedUsers": "Ai vào thẳng (cuộc họp mới)",
-        "designatedPresenterRoleMode": "Ai trình bày (cuộc họp mới)"
+        "designatedPresenterRoleMode": "Ai trình bày (cuộc họp mới)",
+        "allowPrivateChannelCreation": "Tạo kênh riêng",
+        "allowSharedChannelCreation": "Tạo kênh chia sẻ"
       }
     },
     "audit": {

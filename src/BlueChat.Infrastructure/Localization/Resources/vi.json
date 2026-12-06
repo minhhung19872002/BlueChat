@@ -328,5 +328,7 @@
   "error.app_blocked": "Chính sách của tổ chức chặn ứng dụng này.",
   "error.meeting_scheduling_disabled": "Chính sách họp của tổ chức không cho bạn lên lịch cuộc họp.",
   "error.channel_meeting_scheduling_disabled": "Chính sách họp của tổ chức không cho bạn lên lịch cuộc họp trong kênh.",
-  "error.meet_now_disabled": "Chính sách họp của tổ chức không cho bạn họp ngay."
+  "error.meet_now_disabled": "Chính sách họp của tổ chức không cho bạn họp ngay.",
+  "error.private_channel_creation_disabled": "Chính sách của tổ chức không cho bạn tạo kênh riêng.",
+  "error.shared_channel_creation_disabled": "Chính sách của tổ chức không cho bạn tạo kênh chia sẻ."
 }

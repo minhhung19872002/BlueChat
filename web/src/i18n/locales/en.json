@@ -1309,7 +1309,9 @@
         "allowPrivateMeetingScheduling": "Schedule private meetings",
         "allowChannelMeetingScheduling": "Schedule channel meetings",
         "autoAdmittedUsers": "Who goes straight in (new meetings)",
-        "designatedPresenterRoleMode": "Who presents (new meetings)"
+        "designatedPresenterRoleMode": "Who presents (new meetings)",
+        "allowPrivateChannelCreation": "Create private channels",
+        "allowSharedChannelCreation": "Create shared channels"
       }
     },
     "audit": {

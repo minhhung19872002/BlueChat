@@ -1755,3 +1755,13 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   đổi được trong tuỳ chọn cuộc họp ("UserOverride"). Không lên lịch được → 403 `meeting_scheduling_disabled` /
   `channel_meeting_scheduling_disabled`; không họp ngay → 403 `meet_now_disabled`.
 
+## D75. Chính sách nhóm: tạo kênh riêng và kênh chia sẻ (T-235, 2026-12-06)
+
+- Nguồn: Set-CsTeamsChannelsPolicy (learn.microsoft.com/powershell/module/microsoftteams/set-csteamschannelspolicy, cập nhật
+  2026-08-20, đọc 2026-12-06): `AllowPrivateChannelCreation` "whether a user is allowed to create a private channel",
+  `AllowSharedChannelCreation`. Trang không nêu mặc định; giá trị nền của BlueChat cho phép cả hai (như trước).
+- Áp theo chính sách của người tạo, trước luật của nhóm (thành viên được tạo kênh riêng, chỉ chủ nhóm tạo kênh chia sẻ):
+  403 `private_channel_creation_disabled` / `shared_channel_creation_disabled`. Kênh đã có không bị ảnh hưởng.
+- `AllowOrgWideTeamCreation`, `EnablePrivateTeamDiscovery` không áp dụng: BlueChat không có nhóm toàn tổ chức, không cho tìm
+  nhóm riêng.
+

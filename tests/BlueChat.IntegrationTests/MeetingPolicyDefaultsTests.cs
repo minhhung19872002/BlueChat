@@ -7,7 +7,7 @@ using static BlueChat.IntegrationTests.StackFixture;
 
 namespace BlueChat.IntegrationTests;
 
-/// <summary>The meeting policy's scheduling rights and the options new meetings start with (T-232, docs/00 D74).</summary>
+/// <summary>The meeting policy's scheduling rights and the options new meetings start with (T-232, docs/00 D74); channel creation (T-235, D75).</summary>
 [Collection(StackCollection.Name)]
 public sealed class MeetingPolicyDefaultsTests(StackFixture stack)
 {
@@ -66,5 +66,28 @@ public sealed class MeetingPolicyDefaultsTests(StackFixture stack)
         var meetNow = await bob.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels/{channel}/meet-now", new { video = false });
         (meetNow.StatusCode, (await meetNow.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString())
             .Should().Be((HttpStatusCode.Forbidden, "meet_now_disabled"));
+    }
+
+    [Fact]
+    public async Task The_teams_policy_turns_off_private_and_shared_channels()
+    {
+        var tenant = "chanpol-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
+        var created = await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Ops", firstChannelName = "General", memberIds = Array.Empty<Guid>() }));
+        var team = created.GetProperty("id").GetGuid();
+        Task<HttpResponseMessage> ChannelAsync(string name, ChannelType type) =>
+            ann.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels", new { name, type = (int)type, memberIds = Array.Empty<Guid>() });
+        await DataAsync(await ChannelAsync("Before", ChannelType.Private));
+
+        await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.Teams, name = "Global", settings = new { allowPrivateChannelCreation = false, allowSharedChannelCreation = false } }));
+        foreach (var (type, code) in new[] { (ChannelType.Private, "private_channel_creation_disabled"), (ChannelType.Shared, "shared_channel_creation_disabled") })
+        {
+            var refused = await ChannelAsync("After " + type, type);
+            (refused.StatusCode, (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()).Should().Be((HttpStatusCode.Forbidden, code));
+        }
+
+        await DataAsync(await ChannelAsync("Open", ChannelType.Standard));
     }
 }

@@ -61,6 +61,15 @@ public sealed record TeamsPolicySettings
 
     /// <summary>Domains website tabs may open (T-085; "example.com" covers its subdomains). Empty: any https site.</summary>
     public IReadOnlyList<string> WebsiteTabDomains { get; init; } = [];
+
+    // Set-CsTeamsChannelsPolicy (learn.microsoft.com/powershell/module/microsoftteams/set-csteamschannelspolicy, updated
+    // 2026-08-20, read 2026-12-06; T-235, docs/00 D75). The page states no default; BlueChat's platform value allows both.
+
+    /// <summary>"Determines whether a user is allowed to create a private channel."</summary>
+    public bool AllowPrivateChannelCreation { get; init; } = true;
+
+    /// <summary>"Team owners can create shared channels for people within and outside the organization."</summary>
+    public bool AllowSharedChannelCreation { get; init; } = true;
 }
 
 /// <summary>

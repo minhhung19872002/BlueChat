@@ -328,5 +328,7 @@
   "error.app_blocked": "Your organization's policy blocks this app.",
   "error.meeting_scheduling_disabled": "Your organization's meeting policy doesn't let you schedule meetings.",
   "error.channel_meeting_scheduling_disabled": "Your organization's meeting policy doesn't let you schedule channel meetings.",
-  "error.meet_now_disabled": "Your organization's meeting policy doesn't let you start a meeting now."
+  "error.meet_now_disabled": "Your organization's meeting policy doesn't let you start a meeting now.",
+  "error.private_channel_creation_disabled": "Your organization's policy doesn't let you create private channels.",
+  "error.shared_channel_creation_disabled": "Your organization's policy doesn't let you create shared channels."
 }

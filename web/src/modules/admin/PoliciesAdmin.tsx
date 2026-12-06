@@ -18,7 +18,8 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "allowUrlPreviews", kind: "bool" }, { key: "allowCustomEmojis", kind: "bool" }, { key: "allowUploadCustomEmojis", kind: "bool" },
     { key: "allowDeleteCustomEmojis", kind: "bool" }, { key: "maxChatFileMegabytes", kind: "number", min: 1, max: 250000 },
   ],
-  [PolicyType.Teams]: [{ key: "allowCreateTeams", kind: "bool" }, { key: "websiteTabDomains", kind: "list" }],
+  [PolicyType.Teams]: [{ key: "allowCreateTeams", kind: "bool" }, { key: "websiteTabDomains", kind: "list" },
+    { key: "allowPrivateChannelCreation", kind: "bool" }, { key: "allowSharedChannelCreation", kind: "bool" }],
   [PolicyType.AppPermission]: [{ key: "blockedApps", kind: "set", options: BUILT_IN_APPS }],
   [PolicyType.Meeting]: [
     { key: "allowCloudRecording", kind: "bool" }, { key: "newMeetingRecordingExpirationDays", kind: "number", min: -1, max: 99999 },

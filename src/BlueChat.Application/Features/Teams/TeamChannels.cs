@@ -221,11 +221,21 @@ internal static class ChannelRules
     }
 }
 
-public sealed class CreateChannelHandler(BlueChatDbContext db, ICurrentUser currentUser, TeamAccess access, TimeProvider clock)
-    : IRequestHandler<CreateChannel, ChannelDto>
+public sealed class CreateChannelHandler(BlueChatDbContext db, ICurrentUser currentUser, TeamAccess access, TimeProvider clock,
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies) : IRequestHandler<CreateChannel, ChannelDto>
 {
     public async Task<ChannelDto> Handle(CreateChannel request, CancellationToken ct)
     {
+        // The creator's teams policy: private and shared channels each can be turned off (T-235).
+        if (request.Type != ChannelType.Standard)
+        {
+            var policy = await policies.TeamsAsync(currentUser.UserId, ct);
+            if (request.Type == ChannelType.Private ? !policy.AllowPrivateChannelCreation : !policy.AllowSharedChannelCreation)
+            {
+                throw AppException.Forbidden(request.Type == ChannelType.Private ? "private_channel_creation_disabled" : "shared_channel_creation_disabled");
+            }
+        }
+
         var isPrivate = request.Type != ChannelType.Standard;
         // Microsoft Learn: "Only team owners can create a shared channel" (learn.microsoft.com/en-us/microsoftteams/shared-channels, read 2026-11-29).
         await ChannelRules.RequireAllowedAsync(access, request.TeamId, settings => request.Type switch
