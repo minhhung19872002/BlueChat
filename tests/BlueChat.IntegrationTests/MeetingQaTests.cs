@@ -123,6 +123,37 @@ public sealed class MeetingQaTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Presenters_manage_the_qa_when_the_organiser_allows_it()
+    {
+        var tenant = "qa-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var bo = await PersonAsync(tenant, "Bo");
+        var meeting = (await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Launch", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true }, new { userId = bo.Id, required = true } },
+        }))).GetProperty("meeting").GetProperty("id").GetGuid();
+        object Options(bool presentersManage) => new
+        {
+            lobbyBypass = "Organization", presenters = "Specific", presenterIds = new[] { bo.Id }, attendeeMic = true, attendeeCamera = true,
+            chat = "On", reactions = true, recordAutomatically = false, locked = false, hideAttendeeNames = false, allowForwarding = true,
+            qaModerated = true, qaPresentersManage = presentersManage,
+        };
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meeting}/options", Options(false)));
+        var question = (await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{meeting}/questions", new { text = "Price?" }))).GetProperty("id").GetGuid();
+        (await ListAsync(bo, meeting)).Should().BeEmpty("a presenter does not see waiting questions unless allowed");
+        await RefusedAsync(await bo.Client.PostAsJsonAsync($"/api/v1/meetings/questions/{question}/moderate", new { action = "Publish" }),
+            HttpStatusCode.NotFound, "question_not_found");
+
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meeting}/options", Options(true)));
+        (await ListAsync(bo, meeting)).Should().ContainSingle();
+        await DataAsync(await bo.Client.PostAsJsonAsync($"/api/v1/meetings/questions/{question}/moderate", new { action = "Publish" }));
+        await RefusedAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/questions/{question}/moderate", new { action = "Answered" }),
+            HttpStatusCode.Forbidden, "meeting_organizer_only");
+    }
+
+    [Fact]
     public async Task Without_moderation_a_question_is_published_at_once_and_empty_ones_are_refused()
     {
         var tenant = "qa-" + Guid.NewGuid().ToString("N")[..10];

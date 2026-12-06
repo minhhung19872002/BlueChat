@@ -9,8 +9,19 @@ import { onEvent } from "../realtime/gateway";
  * questions waiting for review, dismisses them and marks them answered. Anyone answers a published question in writing; those
  * running the meeting may answer "as Organizer". The list is refetched on "meeting.qa".
  */
-export function QaPanel({ meetingId, organizer, onClose }: { meetingId: string; organizer: boolean; onClose: () => void }) {
+export function QaPanel({ meetingId, organizer: runs, presenter = false, onClose }: {
+  meetingId: string; organizer: boolean; presenter?: boolean; onClose: () => void;
+}) {
   const { t } = useTranslation();
+  // A presenter manages the Q&A when the organiser allows it (T-172); the server checks it on every action.
+  const [presentersManage, setPresentersManage] = useState(false);
+  useEffect(() => {
+    if (runs || !presenter) return;
+    let live = true;
+    void meetingsApi.options(meetingId).then((o) => { if (live) setPresentersManage(o.qaPresentersManage ?? false); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [meetingId, runs, presenter]);
+  const organizer = runs || (presenter && presentersManage);
   const [questions, setQuestions] = useState<MeetingQuestion[]>([]);
   const [text, setText] = useState("");
   const [failed, setFailed] = useState(false);

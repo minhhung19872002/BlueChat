@@ -379,7 +379,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         onSwitch={(conversationId) => onSwitch(conversationId, conversationId === call.conversationId ? breakoutOf : breakoutMeeting)}
         onClose={() => setBreaking(false)} />}
       {noting && meetingId && <MeetingNotesPanel meetingId={meetingId} call={call} onClose={() => setNoting(false)} />}
-      {asking && meetingId && <QaPanel meetingId={meetingId} organizer={runsMeeting(role)} onClose={() => setAsking(false)} />}
+      {asking && meetingId && <QaPanel meetingId={meetingId} organizer={runsMeeting(role)} presenter={role === CallRole.Presenter} onClose={() => setAsking(false)} />}
       {chatting && conversationId && <CallChat conversationId={conversationId} meetingId={meetingId} runsMeeting={runsMeeting(role)} onClose={() => setChatting(false)}
         canPoll={role === null || runsMeeting(role) || role === CallRole.Presenter} />}
       {adding && <AddPeople callId={callId} inCall={snapshot.participants.map((p) => p.id)} onClose={() => setAdding(false)} />}

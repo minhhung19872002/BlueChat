@@ -7,7 +7,7 @@ import { PollDrafts } from "../chat/PollDrafts";
 const BYPASS = ["Organizers", "Invited", "Organization", "Everyone"] as const;
 const PRESENTERS = ["Organizers", "Specific", "Organization", "Everyone"] as const;
 const CHAT = ["On", "InMeetingOnly", "Off"] as const;
-const SWITCHES = ["attendeeMic", "attendeeCamera", "reactions", "qaModerated", "recordAutomatically", "locked", "hideAttendeeNames", "allowForwarding"] as const;
+const SWITCHES = ["attendeeMic", "attendeeCamera", "reactions", "qaModerated", "qaPresentersManage", "recordAutomatically", "locked", "hideAttendeeNames", "allowForwarding"] as const;
 
 /**
  * Meeting options (T-148): the organiser chooses who goes straight in, who presents (specific people among the invitees),
@@ -75,7 +75,7 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
           </select>
         </label>
         {SWITCHES.map((key) => (
-          <label key={key} className="bc-meeting-switch"><input type="checkbox" checked={options[key]} onChange={(e) => set({ [key]: e.target.checked })} />{t(`meetingOptions.${key}`)}</label>
+          <label key={key} className="bc-meeting-switch"><input type="checkbox" checked={options[key] ?? false} onChange={(e) => set({ [key]: e.target.checked })} />{t(`meetingOptions.${key}`)}</label>
         ))}
       </fieldset>}
       {canEdit && <PollDrafts meetingId={meeting.id} mode="prepare" />}

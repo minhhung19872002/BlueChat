@@ -660,6 +660,10 @@ public sealed record MeetingOptionsDto
     /// <summary>Q&amp;A questions wait for the organiser before others see them (T-172).</summary>
     public bool QaModerated { get; init; }
 
+    /// <summary>Presenters manage the Q&amp;A too (Learn "Manage Q&amp;A for Teams meetings": organisers "can allow presenters to manage
+    /// the Q&amp;A sessions").</summary>
+    public bool QaPresentersManage { get; init; }
+
     /// <summary>Co-organisers (T-152): invitees of the organisation who run the meeting with the organiser, at most 10.</summary>
     public IReadOnlyList<Guid> CoOrganizerIds { get; init; } = [];
 

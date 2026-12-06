@@ -1139,7 +1139,8 @@
     "allowForwarding": "Allow forwarding the invitation",
     "qaModerated": "Moderate Q&A (questions wait for the organiser)",
     "coOrganizers": "Co-organisers (they run the meeting with you)",
-    "coOrganizersNone": "Invite people of your organisation to choose co-organisers."
+    "coOrganizersNone": "Invite people of your organisation to choose co-organisers.",
+    "qaPresentersManage": "Presenters manage the Q&A"
   },
   "attendance": {
     "open": "Attendance",

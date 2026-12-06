@@ -1139,7 +1139,8 @@
     "allowForwarding": "Cho phép chuyển tiếp lời mời",
     "qaModerated": "Kiểm duyệt hỏi & đáp (câu hỏi chờ người tổ chức duyệt)",
     "coOrganizers": "Đồng tổ chức (cùng bạn điều hành cuộc họp)",
-    "coOrganizersNone": "Hãy mời người trong tổ chức để chọn đồng tổ chức."
+    "coOrganizersNone": "Hãy mời người trong tổ chức để chọn đồng tổ chức.",
+    "qaPresentersManage": "Người trình bày quản lý Hỏi & Đáp"
   },
   "attendance": {
     "open": "Điểm danh",

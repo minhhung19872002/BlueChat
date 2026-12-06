@@ -64,6 +64,8 @@ export interface MeetingOptions {
   allowForwarding: boolean;
   /** Q&A questions wait for the organiser (T-172). */
   qaModerated: boolean;
+  /** Presenters manage the Q&A too (T-172). */
+  qaPresentersManage?: boolean;
   /** Co-organisers (T-152): invitees of the organisation, at most 10; only the organiser changes the list. */
   coOrganizerIds: string[];
 }
