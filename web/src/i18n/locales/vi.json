@@ -382,6 +382,8 @@
     "addImage": "Thêm ảnh nhóm",
     "changeImage": "Đổi ảnh nhóm",
     "removeImage": "Bỏ ảnh",
+    "avatar": "Hình đại diện {number}",
+    "avatars": "Hoặc chọn một hình đại diện",
     "layout": "Bố cục trò chuyện",
     "layoutPosts": "Bài đăng",
     "layoutPostsHint": "Bài có tiêu đề, trả lời nằm dưới bài.",

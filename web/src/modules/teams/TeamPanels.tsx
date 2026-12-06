@@ -5,6 +5,7 @@ import { ApiError } from "../../api/client";
 import { ChannelRole, ChannelType, TeamRole, TeamVisibility, type DeletedChannel, type Person, type ChannelModeration, type ChannelShare, type TeamTemplate, type ChannelInvite, ChannelShareStatus, type PrivateChannelMember, type PrivateChannelSummary, type PublicTeam, type Team, type TeamJoinRequest, type TeamMember, type TeamSettings, type TeamTag } from "../../api/types";
 import { PeoplePicker } from "../chat/ChatPeople";
 import "../chat/ChatWorkspace.css";
+import { BuiltInAvatar, TEAM_AVATARS, avatarOf } from "./TeamAvatar";
 
 /** Runs an action and turns a failure into the message the server gave (or a generic one). */
 function useAction() {
@@ -394,7 +395,7 @@ export function ChannelMembersPanel({ channelName, members, teamMembers, current
 }
 
 /** Team management: name and description, member permissions, members and roles, deleted channels, leaving. */
-export function TeamManagePanel({ team, members, currentUserId, deleted, search, onRename, onSettings, onAdd, onRole, onRemove, onRestore, onLeave, onArchive, onDelete, onCode, requests = [], onRequest, onAnswer, privateChannels = [], onDeletePrivate, tagsSection, appsSection, onImage, channelInvites = [], onAnswerInvite, onClose }: {
+export function TeamManagePanel({ team, members, currentUserId, deleted, search, onRename, onSettings, onAdd, onRole, onRemove, onRestore, onLeave, onArchive, onDelete, onCode, requests = [], onRequest, onAnswer, privateChannels = [], onDeletePrivate, tagsSection, appsSection, onImage, onAvatar, channelInvites = [], onAnswerInvite, onClose }: {
   team: Team;
   members: TeamMember[];
   currentUserId: string | null;
@@ -417,6 +418,8 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
   onRequest?: (userIds: string[]) => Promise<void>;
   /** Owners: upload a new team image (a file) or remove it (null). */
   onImage?: (file: File | null) => Promise<void>;
+  /** Owners: pick one of BlueChat's own avatars (T-064). */
+  onAvatar?: (avatar: number) => Promise<void>;
   /** The team's tags; shown when given. */
   tagsSection?: ReactNode;
   /** The team's outgoing webhooks (T-211). */
@@ -451,6 +454,10 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
           <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" className="bc-teams-sr" disabled={busy}
             onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void run(() => onImage(file)); }} /></label>
         {team.imageKey && <button type="button" className="bc-chat-action" disabled={busy} onClick={() => void run(() => onImage(null))}>{t("teams.removeImage")}</button>}
+      </div>}
+      {onAvatar && <div className="bc-team-avatar-choices" role="group" aria-label={t("teams.avatars")}>
+        {TEAM_AVATARS.map((_, index) => <button key={index} type="button" disabled={busy} aria-pressed={avatarOf(team.imageKey) === index + 1}
+          aria-label={t("teams.avatar", { number: index + 1 })} onClick={() => void run(() => onAvatar(index + 1))}><BuiltInAvatar number={index + 1} /></button>)}
       </div>}
       <h3>{t("teams.permissions")}</h3>
       <label className="bc-team-toggle"><input type="checkbox" checked={team.settings.membersCanCreateUpdateChannels} disabled={busy}

@@ -467,6 +467,13 @@ public sealed class TeamsTests(StackFixture stack)
         (await ben.Client.GetAsync($"/api/v1/teams/{id}/image")).StatusCode.Should().Be(HttpStatusCode.OK);
         (await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/teams/{id}/image", new { fileId = (Guid?)null }))).GetProperty("imageKey").ValueKind.Should().Be(JsonValueKind.Null);
         (await ben.Client.GetAsync($"/api/v1/teams/{id}/image")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // One of BlueChat's own avatars instead of a file ("Select an avatar"); out of range or with a file too is refused.
+        (await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/teams/{id}/image", new { avatar = 7 }))).GetProperty("imageKey").GetString()
+            .Should().Be("avatar:7");
+        (await ann.Client.PutAsJsonAsync($"/api/v1/teams/{id}/image", new { avatar = 13 })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ann.Client.PutAsJsonAsync($"/api/v1/teams/{id}/image", new { avatar = 2, fileId = image })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ben.Client.PutAsJsonAsync($"/api/v1/teams/{id}/image", new { avatar = 2 })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
     private async Task<Person> PersonInAsync(TestUser user)

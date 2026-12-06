@@ -95,7 +95,7 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
 
     [HttpPut("{teamId:guid}/image")]
     public async Task<ApiResponse<TeamDto>> SetImage(Guid teamId, TeamImageRequest request, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new SetTeamImage(teamId, request.FileId), ct));
+        ApiResponse.Ok(await mediator.Send(new SetTeamImage(teamId, request.FileId, request.Avatar), ct));
 
     [HttpGet("{teamId:guid}/image")]
     public async Task<IActionResult> Image(Guid teamId, CancellationToken ct)
@@ -425,7 +425,7 @@ public sealed record ChannelRequest(string Name, string? Description, ChannelTyp
 
 public sealed record TeamCodeRequest(string? Code);
 
-public sealed record TeamImageRequest(Guid? FileId);
+public sealed record TeamImageRequest(Guid? FileId, int? Avatar = null);
 
 public sealed record ChannelNoteRequest(string? Html, int BaseVersion);
 

@@ -103,6 +103,18 @@ describe("team panels", () => {
     expect(screen.queryByRole("button", { name: "teams.generateCode" })).toBeNull();
   });
 
+  it("lets owners pick one of the built-in avatars as the team image (T-064)", async () => {
+    const onAvatar = vi.fn().mockResolvedValue(undefined);
+    const props = { members, deleted: [], search: vi.fn().mockResolvedValue([]), onRename: vi.fn(), onSettings: vi.fn(), onAdd: vi.fn(), onRole: vi.fn(),
+      onRemove: vi.fn(), onRestore: vi.fn(), onLeave: vi.fn(), onClose: vi.fn(), onImage: vi.fn(), onAvatar };
+    render(<TeamManagePanel team={{ ...team, imageKey: "avatar:3" }} currentUserId="me" {...props} />);
+    const choices = screen.getByRole("group", { name: "teams.avatars" }).querySelectorAll("button");
+    expect(choices).toHaveLength(12);
+    expect(choices[2]!.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(choices[6]!);
+    await waitFor(() => expect(onAvatar).toHaveBeenCalledWith(7));
+  });
+
   it("lets team owners accept or decline invites to shared channels", async () => {
     const onAnswerInvite = vi.fn().mockResolvedValue(undefined);
     const channelInvites = [{ teamId: "p1", teamName: "Parent", channelId: "c9", channelName: "Joint", invitedByName: "Lan", expiresAt: "2026-12-14T00:00:00Z" }];

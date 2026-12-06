@@ -305,6 +305,7 @@ export default function TeamsPage() {
           await api.setTeamImage(team.id, fileId);
           await refresh();
         }}
+        onAvatar={async (avatar) => { await api.setTeamImage(team.id, null, avatar); await refresh(); }}
         appsSection={<OutgoingWebhooksSection teamId={team.id} canManage={!team.archived && team.myRole === TeamRole.Owner && outgoingAllowed} />}
         tagsSection={<TagsSection tags={teamTags.data ?? []} members={members.data ?? []}
           canManage={!team.archived && (team.myRole === TeamRole.Owner || (team.myRole === TeamRole.Member && team.settings.membersCanManageTags))}

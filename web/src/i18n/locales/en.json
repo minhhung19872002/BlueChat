@@ -382,6 +382,8 @@
     "addImage": "Add a team image",
     "changeImage": "Change the team image",
     "removeImage": "Remove the image",
+    "avatar": "Avatar {number}",
+    "avatars": "Or choose an avatar",
     "layout": "Conversation layout",
     "layoutPosts": "Posts",
     "layoutPostsHint": "Posts with a subject and replies under them.",

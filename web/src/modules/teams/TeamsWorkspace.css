@@ -57,3 +57,18 @@
 .bc-team-template { display: grid; gap: 4px; padding: 8px; border-radius: 8px; background: var(--bc-surface); border: 1px solid var(--bc-border); }
 .bc-team-template p { margin: 0; }
 .bc-team-template ul { margin: 0; padding-inline-start: 18px; }
+.bc-team-avatar.bc-team-avatar-1 { background: linear-gradient(135deg, #ff4d4f, #a8071a); color: #fff; }
+.bc-team-avatar.bc-team-avatar-2 { background: linear-gradient(135deg, #ffc53d, #d48806); color: #fff; }
+.bc-team-avatar.bc-team-avatar-3 { background: linear-gradient(135deg, #73d13d, #389e0d); color: #fff; }
+.bc-team-avatar.bc-team-avatar-4 { background: linear-gradient(135deg, #36cfc9, #08979c); color: #fff; }
+.bc-team-avatar.bc-team-avatar-5 { background: linear-gradient(135deg, #40a9ff, #096dd9); color: #fff; }
+.bc-team-avatar.bc-team-avatar-6 { background: linear-gradient(135deg, #f759ab, #c41d7f); color: #fff; }
+.bc-team-avatar.bc-team-avatar-7 { background: linear-gradient(135deg, #9254de, #531dab); color: #fff; }
+.bc-team-avatar.bc-team-avatar-8 { background: linear-gradient(135deg, #a0785a, #6b4a33); color: #fff; }
+.bc-team-avatar.bc-team-avatar-9 { background: linear-gradient(135deg, #2f9e8f, #16685d); color: #fff; }
+.bc-team-avatar.bc-team-avatar-10 { background: linear-gradient(135deg, #8c8c8c, #434343); color: #fff; }
+.bc-team-avatar.bc-team-avatar-11 { background: linear-gradient(135deg, #597ef7, #1d39c4); color: #fff; }
+.bc-team-avatar.bc-team-avatar-12 { background: linear-gradient(135deg, #ff7a45, #d4380d); color: #fff; }
+.bc-team-avatar-choices { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.4rem 0; }
+.bc-team-avatar-choices button { padding: 2px; border: 2px solid transparent; border-radius: 0.8rem; background: none; cursor: pointer; }
+.bc-team-avatar-choices button[aria-pressed="true"] { border-color: var(--bc-focus); }

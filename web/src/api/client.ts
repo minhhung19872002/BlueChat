@@ -97,7 +97,7 @@ export const api = {
   teams: () => request<Team[]>("GET", "/api/v1/teams"),
   createTeam: (body: { name: string; description: string | null; visibility: number; firstChannelName: string; memberIds: string[]; templateId?: string | null }) =>
     request<Team>("POST", "/api/v1/teams", body),
-  setTeamImage: (teamId: string, fileId: string | null) => request<Team>("PUT", `/api/v1/teams/${teamId}/image`, { fileId }),
+  setTeamImage: (teamId: string, fileId: string | null, avatar: number | null = null) => request<Team>("PUT", `/api/v1/teams/${teamId}/image`, { fileId, avatar }),
   copyTeam: (teamId: string, body: { name: string; description: string | null; visibility: number | null; copyChannels: boolean; copySettings: boolean; copyMembers: boolean }) =>
     request<Team>("POST", `/api/v1/teams/${teamId}/copy`, body),
   updateTeam: (teamId: string, name: string, description: string | null) => request<Team>("PUT", `/api/v1/teams/${teamId}`, { name, description }),
