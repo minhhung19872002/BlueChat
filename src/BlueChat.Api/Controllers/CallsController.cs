@@ -153,6 +153,16 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
         return ApiResponse.Ok(true);
     }
 
+    /// <summary>The same from a guest without an account (T-242), by their pass in the X-BC-Guest header.</summary>
+    [AllowAnonymous]
+    [HttpPost("guest/calls/{callId:guid}/quality")]
+    public async Task<ApiResponse<bool>> GuestQuality(Guid callId, QualityBody body, CancellationToken ct)
+    {
+        await mediator.Send(new GuestReportCallQuality(Request.Headers[GuestPasses.Header].FirstOrDefault(), new ReportCallQuality(callId, body.From, body.To,
+            body.AudioPackets, body.RttMsAvg, body.RttMsMax, body.LossUpAvg, body.LossDownAvg, body.JitterMsAvg, body.Connection)), ct);
+        return ApiResponse.Ok(true);
+    }
+
     /// <summary>The public key media nodes check call tickets with (JWKS, RFC 7517); no secret in it.</summary>
     [AllowAnonymous]
     [HttpGet("calls/ticket-keys")]

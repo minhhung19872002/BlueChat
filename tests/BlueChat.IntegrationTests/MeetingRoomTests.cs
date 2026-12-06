@@ -280,11 +280,20 @@ public sealed class MeetingRoomTests(StackFixture stack)
         var t0 = DateTimeOffset.UtcNow;
         async Task InRoomAsync(DateTimeOffset at, params Person[] people)
         {
-            // As the node does every 5 s: alive (its people count only while it is), and who is in.
-            await NodeUpAsync("node-attend");
-            await MediaNodes.ReportPeopleAsync(valkey.GetDatabase(), "node-attend", callId, people.Select(p => p.Id));
-            await using var scope = stack.Api.Services.CreateAsyncScope();
-            await scope.ServiceProvider.GetRequiredService<CallSweep>().RunAsync(at, CancellationToken.None);
+            // As the node does every 5 s: alive (its people count only while it is), and who is in — with the timer's own pass
+            // kept out in between, as it would record the change at the real time (BUG-088).
+            await CallSweep.OnePass.WaitAsync();
+            try
+            {
+                await NodeUpAsync("node-attend");
+                await MediaNodes.ReportPeopleAsync(valkey.GetDatabase(), "node-attend", callId, people.Select(p => p.Id));
+                await using var scope = stack.Api.Services.CreateAsyncScope();
+                await scope.ServiceProvider.GetRequiredService<CallSweep>().RunAsync(at, CancellationToken.None);
+            }
+            finally
+            {
+                CallSweep.OnePass.Release();
+            }
         }
 
         await InRoomAsync(t0, org, an);

@@ -2,6 +2,7 @@ using BlueChat.Domain;
 using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Tenancy;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -49,6 +50,36 @@ public sealed class ReportCallQualityValidator : AbstractValidator<ReportCallQua
     }
 }
 
+/// <summary>The same report from a guest without an account (T-242), by the pass they joined with.</summary>
+public sealed record GuestReportCallQuality(string? Pass, ReportCallQuality Report) : IRequest;
+
+public sealed class GuestReportCallQualityValidator : AbstractValidator<GuestReportCallQuality>
+{
+    public GuestReportCallQualityValidator() => RuleFor(r => r.Report).SetValidator(new ReportCallQualityValidator());
+}
+
+public sealed class GuestReportCallQualityHandler(BlueChatDbContext db, ITenantContext tenant, BlueChat.Infrastructure.Calls.GuestPasses passes, TimeProvider clock)
+    : IRequestHandler<GuestReportCallQuality>
+{
+    public async Task Handle(GuestReportCallQuality request, CancellationToken ct)
+    {
+        var pass = passes.Read(request.Pass) ?? throw AppException.NotFound("call_not_found");
+        tenant.Set(pass.TenantId, null);
+        // The pass's own meeting and a call of it the guest was let into.
+        var inCall = await (from p in db.CallParticipants
+                            join c in db.Calls on p.CallId equals c.Id
+                            join m in db.Meetings on c.ConversationId equals m.ConversationId
+                            where p.CallId == request.Report.CallId && p.UserId == pass.GuestId && p.GuestName != null && p.JoinedAt != null && m.Id == pass.MeetingId
+                            select p.Id).AnyAsync(ct);
+        if (!inCall)
+        {
+            throw AppException.NotFound("call_not_found");
+        }
+
+        await ReportCallQualityHandler.StoreAsync(db, clock, request.Report, pass.GuestId, ct);
+    }
+}
+
 public sealed class ReportCallQualityHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock) : IRequestHandler<ReportCallQuality>
 {
     public async Task Handle(ReportCallQuality request, CancellationToken ct)
@@ -59,7 +90,12 @@ public sealed class ReportCallQualityHandler(BlueChatDbContext db, ICurrentUser 
             throw AppException.NotFound("call_not_found");
         }
 
-        if (await db.CallQualityReports.CountAsync(r => r.CallId == request.CallId && r.UserId == currentUser.UserId, ct) >= CallQualityRules.MaxReportsPerCallAndUser)
+        await StoreAsync(db, clock, request, currentUser.UserId, ct);
+    }
+
+    internal static async Task StoreAsync(BlueChatDbContext db, TimeProvider clock, ReportCallQuality request, Guid userId, CancellationToken ct)
+    {
+        if (await db.CallQualityReports.CountAsync(r => r.CallId == request.CallId && r.UserId == userId, ct) >= CallQualityRules.MaxReportsPerCallAndUser)
         {
             return; // enough of this call from this person; more is dropped quietly
         }
@@ -70,7 +106,7 @@ public sealed class ReportCallQualityHandler(BlueChatDbContext db, ICurrentUser 
         var from = to - (request.To - request.From);
         db.CallQualityReports.Add(new CallQualityReport
         {
-            CallId = request.CallId, UserId = currentUser.UserId, From = from, To = to, AudioPackets = request.AudioPackets, RttMsAvg = request.RttMsAvg,
+            CallId = request.CallId, UserId = userId, From = from, To = to, AudioPackets = request.AudioPackets, RttMsAvg = request.RttMsAvg,
             RttMsMax = request.RttMsMax, LossUpAvg = request.LossUpAvg, LossDownAvg = request.LossDownAvg, JitterMsAvg = request.JitterMsAvg,
             Connection = request.Connection,
             Quality = CallQualityRules.Classify(request.AudioPackets, request.RttMsAvg, request.LossUpAvg, request.LossDownAvg, request.JitterMsAvg),
@@ -134,7 +170,8 @@ public sealed class GetCallQualityOfCallHandler(BlueChatDbContext db) : IRequest
 {
     public async Task<IReadOnlyList<CallQualityReportDto>> Handle(GetCallQualityOfCall request, CancellationToken ct) =>
         await db.CallQualityReports.AsNoTracking().Where(r => r.CallId == request.CallId).OrderBy(r => r.UserId).ThenBy(r => r.From)
-            .Select(r => new CallQualityReportDto(r.UserId, db.Users.Where(u => u.Id == r.UserId).Select(u => u.DisplayName).FirstOrDefault() ?? "", r.From, r.To,
+            .Select(r => new CallQualityReportDto(r.UserId, db.Users.Where(u => u.Id == r.UserId).Select(u => u.DisplayName).FirstOrDefault()
+                ?? db.CallParticipants.Where(p => p.CallId == r.CallId && p.UserId == r.UserId).Select(p => p.GuestName).FirstOrDefault() ?? "", r.From, r.To,
                 r.Quality, r.AudioPackets, r.RttMsAvg, r.RttMsMax, r.LossUpAvg, r.LossDownAvg, r.JitterMsAvg, r.Connection))
             .ToListAsync(ct);
 }

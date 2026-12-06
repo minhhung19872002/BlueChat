@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router-dom";
 import { ApiError } from "../../api/client";
-import { GuestState, guestJoin, type GuestJoin } from "../../api/guest";
+import { GuestState, guestJoin, type GuestJoin, guestReportQuality } from "../../api/guest";
 import { CallConnection, VIDEO_TILES, type CallSnapshot } from "../../media/callConnection";
 import { CallView } from "../../media/CallView";
 import "../../media/calls.css";
@@ -53,6 +53,8 @@ export function GuestMeetPage({ onSignIn, webinarToken }: { onSignIn: () => void
       return { signalUrl: again.ticket.signalUrl, ticket: again.ticket.ticket };
     });
     connection.subscribe(setSnapshot);
+    // Guests' connections count in the call quality reports too (T-242).
+    connection.onQuality = (summary) => void guestReportQuality(code, ticket.callId, summary).catch(() => undefined);
     void connection.join(ticket.signalUrl, ticket.ticket).catch(() => undefined);
     setStep({ kind: "in", connection, join });
   };

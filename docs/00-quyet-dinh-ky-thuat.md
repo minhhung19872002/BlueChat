@@ -1420,7 +1420,8 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
 - Quản trị (`chat.admin.reports.view`): `GET admin/reports/call-quality?from&to` (≤ 93 ngày): tổng số cuộc gọi/phút/phút kém,
   tỉ lệ kém theo kiểu kết nối, 50 cuộc gọi nhiều phút kém nhất; `…/calls/{id}` từng phút của từng người. Trang Quản trị có
   phần "Chất lượng cuộc gọi".
-- Khách ẩn danh (D47) không gửi được (không đăng nhập); khi cần sẽ dùng thẻ khách.
+- Khách không tài khoản (D47) gửi bằng thẻ khách: `POST guest/calls/{id}/quality` với header `X-BC-Guest`; chỉ khi thẻ đúng
+  cuộc họp và khách đã được cho vào cuộc gọi đó; báo cáo hiện tên khách đã nhập.
 
 ## D54. Báo cáo sử dụng (T-241, 2026-12-06)
 

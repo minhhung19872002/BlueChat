@@ -149,6 +149,22 @@ public sealed class GuestJoinTests(StackFixture stack)
         claims.GetProperty("name").GetString().Should().Be("Visitor Vy");
         (await guest.JoinAsync()).GetProperty("ticket").GetProperty("participant").GetString().Should().Be(guestId.ToString("N"));
 
+        // The guest's browser reports their connection's quality with the pass (T-242); without it, nothing is taken.
+        var sample = new { from = DateTimeOffset.UtcNow.AddMinutes(-1), to = DateTimeOffset.UtcNow, audioPackets = 3000, rttMsAvg = 40.0, rttMsMax = 80.0,
+            lossUpAvg = 0.0, lossDownAvg = 0.01, jitterMsAvg = 5.0, connection = "udp" };
+        (await stack.Client(language: "en").PostAsJsonAsync($"/api/v1/guest/calls/{callId}/quality", sample)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        using (var withPass = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/guest/calls/{callId}/quality") { Content = JsonContent.Create(sample) })
+        {
+            withPass.Headers.Add(GuestPasses.Header, guest.Pass);
+            (await stack.Client(language: "en").SendAsync(withPass)).StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        var (qualityScope, qualityDb) = stack.Db((await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid());
+        await using (qualityScope)
+        {
+            (await qualityDb.CallQualityReports.CountAsync(r => r.CallId == callId && r.UserId == guestId)).Should().Be(1);
+        }
+
         // In the room, the guest is on the attendance report under the name they gave (T-176).
         await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
         {

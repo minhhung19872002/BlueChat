@@ -93,6 +93,10 @@ public sealed class CallEndings(BlueChatDbContext db, IMessageStore store, Activ
 public sealed class CallSweep(BlueChatDbContext db, MediaNodes nodes, IServiceScopeFactory scopes)
 {
     public static readonly TimeSpan RingFor = TimeSpan.FromSeconds(30);
+
+    /// <summary>One pass at a time in this process: whoever changes what the nodes report and sweeps right after (a test acting
+    /// as a node) is not interleaved with the timer's pass, which would record arrivals and departures at its own time (BUG-088).</summary>
+    public static readonly SemaphoreSlim OnePass = new(1, 1);
     public static readonly TimeSpan EmptyFor = TimeSpan.FromSeconds(30);
 
     private async Task RecordAttendanceAsync(Call call, DateTimeOffset now, CancellationToken ct)
@@ -223,8 +227,16 @@ public sealed class CallSweepWorker(IServiceScopeFactory scopes, TimeProvider cl
         {
             try
             {
-                await using var scope = scopes.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<CallSweep>().RunAsync(clock.GetUtcNow(), stoppingToken);
+                await CallSweep.OnePass.WaitAsync(stoppingToken);
+                try
+                {
+                    await using var scope = scopes.CreateAsyncScope();
+                    await scope.ServiceProvider.GetRequiredService<CallSweep>().RunAsync(clock.GetUtcNow(), stoppingToken);
+                }
+                finally
+                {
+                    CallSweep.OnePass.Release();
+                }
             }
             catch (Exception error) when (error is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {

@@ -27,3 +27,13 @@ export async function guestJoin(code: string, name: string, passcode: string, we
   sessionStorage.setItem(passKey(code), json.data.pass);
   return json.data;
 }
+
+/** About a minute of the guest's connection to the call (T-242), sent with their pass; a failure is only a lost sample. */
+export async function guestReportQuality(code: string, callId: string, summary: import("../media/callHealth").QualitySummary): Promise<void> {
+  const pass = sessionStorage.getItem(passKey(code));
+  if (!pass) return;
+  await fetch(`${config().apiUrl}/api/v1/guest/calls/${callId}/quality`, {
+    method: "POST", headers: { "Content-Type": "application/json", "X-BC-Guest": pass }, body: JSON.stringify(summary), credentials: "omit",
+  });
+}
+
