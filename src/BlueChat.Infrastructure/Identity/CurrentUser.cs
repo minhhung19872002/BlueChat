@@ -204,12 +204,23 @@ public sealed class IdentityResolver(
             return existing;
         }
 
+        // Many people of a new organisation signing in at once: one creates it, the others wait and read it (no unique
+        // violations, which the database layer logs as errors).
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"tenant:" + tid}, 0))", ct);
+        existing = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(t => t.BlueIdTenantId == tid && t.DeletedAt == null, ct);
+        if (existing is not null)
+        {
+            return existing;
+        }
+
         var tenant = new Tenant { Name = name, BlueIdTenantId = tid };
         tenant.TenantId = tenant.Id;
         db.Tenants.Add(tenant);
         try
         {
             await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
             await audit.WriteAsync(new AuditEntry("tenant.provisioned", AuditResult.Success, tenant.Id, Entity: "tenant",
                 EntityId: tenant.Id.ToString("D"), NewValueJson: System.Text.Json.JsonSerializer.Serialize(new { tid, name })), ct);
             return tenant;
