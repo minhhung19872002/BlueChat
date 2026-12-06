@@ -40,6 +40,6 @@ public sealed class NodeCommandTests
 
     [Fact]
     public void An_oversized_message_is_not_read() =>
-        NodeCommand.Parse("""{"v":1,"call":"00000000000000000000000000000001","action":"End","pad":" """ + new string('x', 2000) + "\"}")
+        NodeCommand.Parse("""{"v":1,"call":"00000000000000000000000000000001","action":"End","pad":" """ + new string('x', NodeCommand.MaxBytes) + "\"}")
             .Should().BeNull();
 }
