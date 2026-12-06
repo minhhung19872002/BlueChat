@@ -173,6 +173,9 @@ public sealed class Conversation : Entity
 
     /// <summary>A channel announcement's banner colour (T-079); null for an ordinary post. The headline is <see cref="Title"/>.</summary>
     public string? AnnouncementColor { get; set; }
+
+    /// <summary>A channel message that is also a reply in this thread ("Thread and channel", T-078): it leads back there.</summary>
+    public Guid? RepliedInPostId { get; set; }
 }
 
 /// <summary>chat.conversation_members. A member that left remains for history and audit but cannot read or send.</summary>

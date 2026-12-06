@@ -198,8 +198,9 @@ export const api = {
     request<ChatMessage>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/messages/${messageId}/reactions`, { emoji, present }),
   crossPost: (clientMessageId: string, channels: { teamId: string; channelId: string }[], subject: string | null, text: string, html: string | null = null) =>
     request<ChannelPost[]>("POST", "/api/v1/teams/cross-post", { clientMessageId, channels, subject, text, html }),
-  replyToPost: (teamId: string, channelId: string, postId: string, clientMessageId: string, text: string, html: string | null = null, dlpOverrideReason?: string) =>
-    request<ChatMessage>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/replies`, { clientMessageId, text, html, dlpOverrideReason }),
+  replyToPost: (teamId: string, channelId: string, postId: string, clientMessageId: string, text: string, html: string | null = null, dlpOverrideReason?: string,
+    alsoToChannel = false) =>
+    request<ChatMessage>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/replies`, { clientMessageId, text, html, dlpOverrideReason, alsoToChannel }),
   directConversation: (userId: string) => request<Conversation>("POST", "/api/v1/chats/direct", { userId }),
   groupConversation: (title: string, participantIds: string[]) => request<Conversation>("POST", "/api/v1/chats/group", { title, participantIds }),
   /** history: 0 none, 1 the last `days` days, 2 all (server numbering). */

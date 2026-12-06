@@ -1518,6 +1518,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(1L)
                         .HasColumnName("next_sequence");
 
+                    b.Property<Guid?>("RepliedInPostId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("replied_in_post_id");
+
                     b.Property<Guid?>("SelfUserId")
                         .HasColumnType("uuid")
                         .HasColumnName("self_user_id");

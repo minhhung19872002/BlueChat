@@ -347,7 +347,7 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<Application.Features.Chat.MessageDto>> Reply(Guid teamId, Guid channelId, Guid postId, ChannelReplyRequest request,
         CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new ReplyToChannelPost(teamId, channelId, postId, request.ClientMessageId, request.Text ?? "", request.Html, request.AttachmentIds,
-            DlpOverrideReason: request.DlpOverrideReason), ct));
+            DlpOverrideReason: request.DlpOverrideReason, AlsoToChannel: request.AlsoToChannel), ct));
 
     [HttpGet("{teamId:guid}/channels/{channelId:guid}/files")]
     public async Task<ApiResponse<IReadOnlyList<Application.Features.Files.SharedFileDto>>> ChannelFiles(Guid teamId, Guid channelId, CancellationToken ct) =>
@@ -419,8 +419,9 @@ public sealed record ChannelPreferenceRequest(bool? Hidden, bool? Pinned, bool? 
 public sealed record ChannelPostRequest(Guid ClientMessageId, string? Subject, string? Text, string? Html, string? AnnouncementColor = null,
     IReadOnlyList<Guid>? AttachmentIds = null, string? DlpOverrideReason = null);
 
+/// <summary><c>AlsoToChannel</c>: "Thread and channel" in a threads layout channel (T-078).</summary>
 public sealed record ChannelReplyRequest(Guid ClientMessageId, string? Text, string? Html, IReadOnlyList<Guid>? AttachmentIds = null,
-    string? DlpOverrideReason = null);
+    string? DlpOverrideReason = null, bool AlsoToChannel = false);
 
 public sealed record ChannelEditRequest(string? Text, string? Html, string? DlpOverrideReason = null);
 

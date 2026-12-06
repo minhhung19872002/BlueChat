@@ -16,7 +16,8 @@ namespace BlueChat.Application.Features.Teams;
 /// <summary>A post of a channel with its newest replies (docs/00 D19): message 1 of the post's conversation is the post.
 /// <c>AnnouncementColor</c> is set for an announcement (T-079), whose headline is <c>Subject</c>.</summary>
 public sealed record ChannelPostDto(Guid PostId, string? Subject, MessageDto Post, int ReplyCount, DateTimeOffset LastActivityAt,
-    IReadOnlyList<MessageDto> Replies, string? AnnouncementColor = null, bool Following = false, Guid? MeetingId = null, bool MeetingLive = false);
+    IReadOnlyList<MessageDto> Replies, string? AnnouncementColor = null, bool Following = false, Guid? MeetingId = null, bool MeetingLive = false,
+    Guid? RepliedInPostId = null);
 
 /// <summary>Announcement banner colours. Microsoft: announcements are "only in channels"; "type a headline", then "Color
 /// scheme" or "Upload an image" (support.microsoft.com/en-us/teams/teams-channels/send-an-announcement-to-a-channel-in-microsoft-teams,
@@ -43,10 +44,11 @@ public sealed record GetChannelPost(Guid TeamId, Guid ChannelId, Guid PostId) : 
 /// <summary>Starts a post. Repeating the same <c>ClientMessageId</c> returns the post already made.</summary>
 public sealed record CreateChannelPost(Guid TeamId, Guid ChannelId, Guid ClientMessageId, string? Subject, string Text, string? Html,
     string? AnnouncementColor = null, IReadOnlyList<Guid>? AttachmentIds = null, PollDraft? Poll = null, string? Card = null, string? Via = null,
-    string? DlpOverrideReason = null) : IRequest<ChannelPostDto>;
+    string? DlpOverrideReason = null, Guid? RepliedInPostId = null) : IRequest<ChannelPostDto>;
 
 public sealed record ReplyToChannelPost(Guid TeamId, Guid ChannelId, Guid PostId, Guid ClientMessageId, string Text, string? Html,
-    IReadOnlyList<Guid>? AttachmentIds = null, string? Card = null, string? Via = null, string? DlpOverrideReason = null) : IRequest<MessageDto>;
+    IReadOnlyList<Guid>? AttachmentIds = null, string? Card = null, string? Via = null, string? DlpOverrideReason = null, bool AlsoToChannel = false)
+    : IRequest<MessageDto>;
 
 /// <summary>Files sent in a channel's posts and replies, newest first (the channel's Files tab, T-083).</summary>
 public sealed record GetChannelFiles(Guid TeamId, Guid ChannelId, int Limit = 100) : IRequest<IReadOnlyList<BlueChat.Application.Features.Files.SharedFileDto>>;
@@ -323,7 +325,7 @@ public sealed class ChannelPostAccess(BlueChatDbContext db, ICurrentUser current
                 post.LastMessageAt ?? root.CreatedAt,
                 latest.Where(message => message.ConversationId == post.Id).Select(message => SendMessageHandler.ToDto(views[message.Id])).ToList(),
                 post.AnnouncementColor, following.Contains(post.Id), meetings.TryGetValue(post.Id, out var meetingId) ? meetingId : null,
-                live.Contains(post.Id));
+                live.Contains(post.Id), post.RepliedInPostId);
         }).ToList();
     }
 }
@@ -378,7 +380,7 @@ public sealed class CreateChannelPostHandler(BlueChatDbContext db, ICurrentUser 
         var post = new Conversation
         {
             Type = ConversationType.ChannelThread, Title = string.IsNullOrWhiteSpace(request.Subject) ? null : request.Subject.Trim(),
-            TeamId = request.TeamId, ChannelId = request.ChannelId, AnnouncementColor = request.AnnouncementColor,
+            TeamId = request.TeamId, ChannelId = request.ChannelId, AnnouncementColor = request.AnnouncementColor, RepliedInPostId = request.RepliedInPostId,
         };
         db.Conversations.Add(post);
         db.ConversationMembers.Add(new ConversationMember { ConversationId = post.Id, UserId = currentUser.UserId, Role = ConversationMemberRole.Owner, JoinedAt = clock.GetUtcNow() });
@@ -407,13 +409,28 @@ public sealed class CreateChannelPostHandler(BlueChatDbContext db, ICurrentUser 
     }
 }
 
-public sealed class ReplyToChannelPostHandler(IMessageStore store, ChannelPostAccess access, Apps.OutgoingWebhookTrigger outgoing)
+/// <summary>A reply in a post's thread. "Thread and channel" (T-078) — Microsoft: in a threads layout channel "you have the
+/// option to reply to a message in the thread only, or in both the thread and the main channel conversation"
+/// (support.microsoft.com/en-us/teams/teams-channels/send-or-reply-to-a-channel-message-in-microsoft-teams, read 2026-12-06) —
+/// also starts a channel message with the same text that leads back to the thread. Files stay in the thread.</summary>
+public sealed class ReplyToChannelPostHandler(IMessageStore store, ChannelPostAccess access, Apps.OutgoingWebhookTrigger outgoing, IMediator mediator)
     : IRequestHandler<ReplyToChannelPost, MessageDto>
 {
     public async Task<MessageDto> Handle(ReplyToChannelPost request, CancellationToken ct)
     {
         var (team, channel) = await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
         await access.RequireMayWriteAsync(request.TeamId, channel, reply: true, ct);
+        if (request.AlsoToChannel)
+        {
+            if (channel.Layout != ChannelLayout.Threads)
+            {
+                throw AppException.BadRequest("thread_and_channel_needs_threads");
+            }
+
+            // Starting a channel message is a post, not a reply: the channel's moderation decides.
+            await access.RequireMayWriteAsync(request.TeamId, channel, reply: false, ct);
+        }
+
         await access.RequirePostAsync(request.TeamId, request.ChannelId, request.PostId, ct);
         await access.EnsureMemberAsync(request.PostId, ct);
         await access.BindFilesAsync(request.ChannelId, request.PostId, request.AttachmentIds, ct);
@@ -422,6 +439,15 @@ public sealed class ReplyToChannelPostHandler(IMessageStore store, ChannelPostAc
             Via: request.Via, DlpOverrideReason: request.DlpOverrideReason), ct);
         await access.PublishAsync(request.TeamId, request.ChannelId, request.PostId, ct);
         await outgoing.QueueAsync(channel, request.PostId, stored.Id, stored.BodyText, request.Via, ct);
+        if (request.AlsoToChannel)
+        {
+            // Its own client id, derived, so a retried reply finds the channel message the first attempt made.
+            var channelCopy = new Guid(System.Security.Cryptography.SHA256.HashData(
+                [.. request.ClientMessageId.ToByteArray(), .. "thread-and-channel"u8]).AsSpan(0, 16));
+            await mediator.Send(new CreateChannelPost(request.TeamId, request.ChannelId, channelCopy, null, stored.BodyText, string.IsNullOrEmpty(stored.BodyHtml) ? null : stored.BodyHtml,
+                Via: request.Via, DlpOverrideReason: request.DlpOverrideReason, RepliedInPostId: request.PostId), ct);
+        }
+
         return SendMessageHandler.ToDto(stored);
     }
 }

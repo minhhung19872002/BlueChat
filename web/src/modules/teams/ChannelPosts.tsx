@@ -22,6 +22,8 @@ export interface ChannelPostView {
   following?: boolean;
   meetingId?: string | null;
   meetingLive?: boolean;
+  /** Also a reply in that post's thread ("Thread and channel", T-078). */
+  repliedInPostId?: string | null;
 }
 
 /** Announcement banner colours, matching the server's palette. */
@@ -46,7 +48,8 @@ interface ChannelPostsProps {
   onUpload?: (file: File) => Promise<string>;
   /** Other channels the user is in, offered for cross-posting (id and "channel · team" label). */
   otherChannels?: { id: string; label: string }[];
-  onReply: (postId: string, text: string, html?: string | null) => Promise<void>;
+  /** `alsoToChannel`: "Thread and channel" in the threads layout (T-078). */
+  onReply: (postId: string, text: string, html?: string | null, alsoToChannel?: boolean) => Promise<void>;
   /** Offers starting a poll as a post (T-041). */
   onCreatePoll?: () => void;
   /** Follows or stops following a post (its replies land in the feed). */
@@ -139,15 +142,22 @@ function useBody() {
   return { body, setBody, editor, reset };
 }
 
-function ReplyBox({ postId, onReply, startOpen = false, mentionItems }: { postId: string; onReply: (postId: string, text: string, html?: string | null) => Promise<void>;
-  startOpen?: boolean; mentionItems?: MentionItem[] }) {
+function ReplyBox({ postId, onReply, startOpen = false, mentionItems, offerChannel = false }: { postId: string;
+  onReply: (postId: string, text: string, html?: string | null, alsoToChannel?: boolean) => Promise<void>;
+  startOpen?: boolean; mentionItems?: MentionItem[]; offerChannel?: boolean }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(startOpen);
+  const [alsoToChannel, setAlsoToChannel] = useState(false);
   const { body, setBody, editor, reset } = useBody();
   const form = useRef<HTMLFormElement>(null);
-  const { error, busy, send } = useSend((value, html) => onReply(postId, value, html));
+  const { error, busy, send } = useSend((value, html) => alsoToChannel ? onReply(postId, value, html, true) : onReply(postId, value, html));
   if (!open) return <button type="button" className="bc-post-reply-link" onClick={() => setOpen(true)}>{t("posts.reply")}</button>;
   return <form ref={form} className="bc-post-reply" onSubmit={(event) => { event.preventDefault(); void send(body.text.trim(), body.html).then((sent) => { if (sent) reset(); }); }}>
+    {offerChannel && <label className="bc-post-reply-where">{t("posts.replyWhere")}
+      <select value={alsoToChannel ? "both" : "thread"} onChange={(event) => setAlsoToChannel(event.target.value === "both")}>
+        <option value="thread">{t("posts.threadOnly")}</option>
+        <option value="both">{t("posts.threadAndChannel")}</option>
+      </select></label>}
     <RichEditor ref={editor} label={t("posts.replyLabel")} placeholder={t("posts.replyLabel")} mentionItems={mentionItems}
       onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} />
     <button type="submit" className="bc-people-primary" disabled={busy || !body.text.trim()} aria-label={t("posts.sendReply")}><SendOutlined aria-hidden="true" /></button>
@@ -179,6 +189,8 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, canPost, canReply 
       {loading ? <p className="bc-teams-status">{t("app.loading")}</p> : posts.length === 0 ? <div className="bc-teams-empty"><h3>{t("posts.emptyTitle")}</h3><p>{t("posts.emptyThreads")}</p></div>
         : <ol className="bc-post-list">{ordered.map((item) => <li key={item.postId}>
           <article className={`bc-post bc-thread-root${open === item.postId ? " is-open" : ""}`} aria-label={t("posts.untitled", { name: nameOf(item.post.senderId) })}>
+            {item.repliedInPostId && posts.some((other) => other.postId === item.repliedInPostId) && <button type="button" className="bc-post-replied-in"
+              onClick={() => { setOpen(item.repliedInPostId!); onShowAllReplies(item.repliedInPostId!); }}>{t("posts.repliedInThread")}</button>}
             <MessageBlock postId={item.postId} message={item.post} actions={actions} />
             <button type="button" className="bc-post-reply-link" aria-expanded={open === item.postId}
               onClick={() => { setOpen(item.postId); onShowAllReplies(item.postId); }}>
@@ -210,7 +222,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, canPost, canReply 
       <ul className="bc-post-replies" aria-label={t("posts.replies")}>{thread.replies.map((reply) => <li key={reply.id}>
         <MessageBlock postId={thread.postId} message={reply} actions={actions} />
       </li>)}</ul>
-      {canReply && <ReplyBox key={thread.postId} postId={thread.postId} onReply={onReply} startOpen mentionItems={mentionItems} />}
+      {canReply && <ReplyBox key={thread.postId} postId={thread.postId} onReply={onReply} startOpen mentionItems={mentionItems} offerChannel={canPost} />}
     </aside>}
   </div>;
 }

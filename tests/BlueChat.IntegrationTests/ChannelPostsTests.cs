@@ -271,6 +271,34 @@ public sealed class ChannelPostsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task In_the_threads_layout_a_reply_can_go_to_the_thread_and_the_channel()
+    {
+        var (ann, ben, _, team, channel) = await TeamAsync();
+        var root = await PostAsync(ann, team, channel, null, "ai trực tối nay?");
+        var postId = root.GetProperty("postId").GetGuid();
+        var reply = new { clientMessageId = Guid.CreateVersion7(), text = "mình trực", alsoToChannel = true };
+        (await ben.Client.PostAsJsonAsync($"{Base(team, channel)}/posts/{postId}/replies", reply)).StatusCode
+            .Should().Be(HttpStatusCode.BadRequest, "only a threads layout channel has the choice");
+
+        await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync(Base(team, channel), new { name = "General", layout = (int)BlueChat.Domain.ChannelLayout.Threads }));
+        await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"{Base(team, channel)}/posts/{postId}/replies", reply));
+        // A retry (lost answer) makes neither a second reply nor a second channel message.
+        await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"{Base(team, channel)}/posts/{postId}/replies", reply));
+        await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"{Base(team, channel)}/posts/{postId}/replies",
+            new { clientMessageId = Guid.CreateVersion7(), text = "chỉ trong luồng" }));
+
+        var posts = (await StackFixture.DataAsync(await ann.Client.GetAsync($"{Base(team, channel)}/posts?limit=50"))).EnumerateArray().ToList();
+        posts.Should().HaveCount(2);
+        var copy = posts.Single(p => p.GetProperty("postId").GetGuid() != postId);
+        copy.GetProperty("post").GetProperty("bodyText").GetString().Should().Be("mình trực");
+        copy.GetProperty("post").GetProperty("senderId").GetGuid().Should().Be(ben.Id);
+        copy.GetProperty("repliedInPostId").GetGuid().Should().Be(postId);
+        var thread = posts.Single(p => p.GetProperty("postId").GetGuid() == postId);
+        thread.GetProperty("replyCount").GetInt32().Should().Be(2);
+        thread.GetProperty("repliedInPostId").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
     public async Task The_channel_note_is_shared_sanitised_and_never_silently_overwritten()
     {
         var (ann, ben, outsider, team, channel) = await TeamAsync();

@@ -20,7 +20,9 @@
 .bc-post-reply { display: grid; grid-template-columns: 1fr auto; gap: 0.4rem; align-items: end; }
 .bc-post-reply textarea { min-block-size: 2.6rem; resize: vertical; }
 .bc-post-reply .bc-composer-error { grid-column: 1 / -1; }
-.bc-post-start:focus-visible, .bc-post-reply-link:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 2px; }
+.bc-post-replied-in { justify-self: start; border: 0; background: transparent; color: var(--bc-text); opacity: 0.8; font: inherit; font-size: 0.85rem; padding: 0; cursor: pointer; text-decoration: underline; }
+.bc-post-reply-where { display: flex; gap: 0.4rem; align-items: center; font-size: 0.85rem; grid-column: 1 / -1; }
+.bc-post-replied-in:focus-visible, .bc-post-start:focus-visible, .bc-post-reply-link:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 2px; }
 @media (max-width: 720px) { .bc-posts { padding: 0.75rem 1rem; } }
 .bc-post-tools { display: flex; gap: 0.25rem; }
 .bc-post-tools button { border: 1px solid transparent; border-radius: 0.4rem; background: transparent; color: var(--bc-textMuted); font: inherit; font-size: 0.85rem; padding: 0.15rem 0.45rem; cursor: pointer; }

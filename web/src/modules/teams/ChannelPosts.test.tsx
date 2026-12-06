@@ -155,6 +155,20 @@ describe("channel posts", () => {
     expect(screen.getByRole("complementary", { name: "posts.thread" }).textContent).toContain("Second reply");
   });
 
+  it("replies to the thread only or to the thread and the channel, and leads from the channel copy back to the thread (T-078)", async () => {
+    const onReply = vi.fn().mockResolvedValue(undefined);
+    const onShowAllReplies = vi.fn();
+    const copy: ChannelPostView = { ...posts[1]!, postId: "p9", replyCount: 0, replies: [], repliedInPostId: "p1" };
+    render(<ChannelPosts {...base} layout="threads" posts={[copy, ...posts]} newestFirst onPost={vi.fn()} onReply={onReply} onShowAllReplies={onShowAllReplies} />);
+    fireEvent.click(screen.getByRole("button", { name: "posts.repliedInThread" }));
+    expect(onShowAllReplies).toHaveBeenCalledWith("p1");
+    const panel = screen.getByRole("complementary", { name: "posts.thread" });
+    fireEvent.change(within(panel).getByRole("combobox", { name: "posts.replyWhere" }), { target: { value: "both" } });
+    fireEvent.change(within(panel).getByRole("textbox", { name: "posts.replyLabel" }), { target: { value: "On it" } });
+    fireEvent.click(within(panel).getByRole("button", { name: "posts.sendReply" }));
+    await waitFor(() => expect(onReply).toHaveBeenCalledWith("p1", "On it", "On it", true));
+  });
+
   it("hides replying when moderation closes replies while posting stays", () => {
     render(<ChannelPosts {...base} posts={posts} newestFirst canReply={false} onPost={vi.fn()} onReply={vi.fn()} />);
     expect(screen.getByRole("button", { name: "posts.start" })).toBeTruthy();

@@ -388,6 +388,8 @@ export interface ChannelPost {
   meetingId?: string | null;
   /** The meeting's room is open now. */
   meetingLive?: boolean;
+  /** A channel message that is also a reply in that post's thread ("Thread and channel", T-078). */
+  repliedInPostId?: string | null;
 }
 
 /** A member's request to add someone to a team, waiting for an owner. */

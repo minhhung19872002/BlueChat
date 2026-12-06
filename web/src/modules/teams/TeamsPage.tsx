@@ -396,9 +396,9 @@ export default function TeamsPage() {
     onReact={async (postId, messageId, emoji, present) => { await api.reactToPostMessage(selected.teamId, selected.channelId, postId, messageId, emoji, present); await reloadPost(postId); }}
     onCreatePoll={pollsAllowed ? () => setPollOpen(true) : undefined}
     onFollow={async (postId, following) => { await api.followPost(selected.teamId, selected.channelId, postId, following); await reloadPost(postId); }}
-    onReply={async (postId, text, html) => {
+    onReply={async (postId, text, html, alsoToChannel) => {
       const clientMessageId = crypto.randomUUID();
-      await withDlpReason((reason) => api.replyToPost(selected.teamId, selected.channelId, postId, clientMessageId, text, html ?? null, reason), askDlp);
+      await withDlpReason((reason) => api.replyToPost(selected.teamId, selected.channelId, postId, clientMessageId, text, html ?? null, reason, alsoToChannel === true), askDlp);
       if (fullPosts[postId]) await loadFull(postId);
       await queryClient.invalidateQueries({ queryKey: postsKey });
     }} />} /> : undefined;
