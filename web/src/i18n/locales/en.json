@@ -1474,5 +1474,17 @@
     "seatedCount": "Registered: {count}",
     "attended": "Attended",
     "didNotAttend": "Did not attend"
+  },
+  "townHall": {
+    "title": "Town hall",
+    "live": "Town hall · live",
+    "new": "New town hall",
+    "created": "Town hall scheduled",
+    "link": "Link to the town hall",
+    "linkHint": "Anyone it is open to can watch with this link; attendees come in when you start the town hall.",
+    "audience": "Who can watch",
+    "public": "Also people without an account",
+    "viewOnly": "Attendees watch, react and ask questions (moderated); only presenters and organizers use audio and video.",
+    "start": "Start town hall"
   }
 }

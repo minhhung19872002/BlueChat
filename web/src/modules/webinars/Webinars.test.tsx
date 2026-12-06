@@ -121,3 +121,21 @@ describe("webinar registrations, the organiser's", () => {
     expect(calls.saveSettings).toHaveBeenCalledWith("m1", expect.objectContaining({ registrationOpen: false }));
   });
 });
+
+const createTownHall = vi.fn();
+vi.mock("../../api/townhalls", () => ({ townHallsApi: { create: (...args: unknown[]) => createTownHall(...args), start: vi.fn() } }));
+const { NewTownHallDialog } = await import("./NewTownHallDialog");
+
+describe("a new town hall", () => {
+  it("schedules it for the organisation or everyone and shows the link to share", async () => {
+    createTownHall.mockResolvedValue({ id: "m9", title: "All hands", joinCode: "555566667777" });
+    const onCreated = vi.fn();
+    render(<NewTownHallDialog day={new Date("2026-12-10T00:00:00Z")} timeZone="UTC" onClose={() => undefined} onCreated={onCreated} />);
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: " All hands " } });
+    fireEvent.click(screen.getByLabelText("Also people without an account"));
+    fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+    expect((await screen.findByLabelText("Link to the town hall") as HTMLInputElement).value).toMatch(/\/meet\/555566667777$/);
+    expect(createTownHall).toHaveBeenCalledWith(expect.objectContaining({ title: "All hands", public: true, presenterIds: [], startAt: "2026-12-10T10:00:00.000Z" }));
+    expect(onCreated).toHaveBeenCalled();
+  });
+});

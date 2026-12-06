@@ -997,6 +997,9 @@ public enum MeetingType
 
     /// <summary>A webinar (T-185): people register; presenters and attendees are apart.</summary>
     Webinar,
+
+    /// <summary>A town hall (T-189): a large view-only audience; presenters meet first, attendees come in when it starts.</summary>
+    TownHall,
 }
 
 /// <summary>meeting.webinars (T-185, docs/00 D60): a webinar's registration, one per webinar meeting.</summary>
@@ -1144,6 +1147,9 @@ public sealed class Meeting : Entity
     public Guid ConversationId { get; set; }
 
     public DateTimeOffset? CancelledAt { get; set; }
+
+    /// <summary>A town hall's start (T-189): until then only its organisers and presenters are in (the green room).</summary>
+    public DateTimeOffset? EventStartedAt { get; set; }
 }
 
 public enum MeetingResponse

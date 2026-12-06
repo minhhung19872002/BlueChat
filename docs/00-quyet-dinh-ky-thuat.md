@@ -1523,3 +1523,20 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   hỏi) và với người tổ chức nút "Đăng ký" (liên kết chia sẻ, danh sách kèm câu trả lời, duyệt/từ chối/huỷ, đóng/mở, CSV).
 - Báo cáo (T-188): danh sách đăng ký (web và CSV) kèm thời gian đã dự, cộng mọi cuộc gọi của webinar; người của tổ chức theo
   tài khoản, người ngoài theo khách mà liên kết riêng tạo ra (mã đăng ký).
+
+## D61. Town hall, lát 1: một nút (T-189, T-190, 2026-12-06)
+
+- Nguồn: Learn "Plan for Teams events" (learn.microsoft.com/microsoftteams/plan-events, cập nhật 2026-11-04), "Manage Q&A"
+  (cập nhật 2026-07-09), "Meetings, webinars and town halls feature comparison" (cập nhật 2026-09-17): "Host events for up to
+  10,000 attendees in a view-only experience, with Q&A"; "attendees can't turn on their microphones and cameras";
+  "Only presenters and organizers can use their audio and video"; "Presenters are limited to 100"; "Others are hidden from
+  view"; "Lobby: not available"; organisers dùng phòng xanh rồi bắt đầu sự kiện; Hỏi & Đáp có thể kiểm duyệt.
+- Town hall là cuộc họp loại `TownHall`: người trình bày được mời đích danh (≤ 100); tuỳ chọn ép người dự không mic/camera
+  (lưu tuỳ chọn khác cũng không mở được), Hỏi & Đáp kiểm duyệt bật sẵn. Liên kết là đường vào, **không mật mã** (sự kiện phát
+  rộng); "riêng tư" = người trong tổ chức, "công khai" = cả người không tài khoản (vẫn theo chính sách khách D47).
+- **Phòng xanh**: trước khi người tổ chức bấm Bắt đầu (`EventStartedAt`), người tổ chức và người trình bày vào phòng được;
+  người dự (cả khách) chờ ở trạng thái phòng chờ. Bắt đầu: mọi người đang chờ được cho vào cùng lúc; sau đó vào thẳng.
+- **Người dự không thấy nhau**: `GET call` và sự kiện `call.changed` gửi cho người dự chỉ có người tổ chức/trình bày, chính họ
+  và số người đang xem (`audience`); một payload chung cho cả khán giả (trừ người đang chờ/vừa được cho vào cần dòng của
+  mình). Người tổ chức/trình bày thấy đủ.
+- Lát 2: ghép tầng SFU để vượt một nút (Z7: 300 người tương tác/nút), đo số người xem đạt được.

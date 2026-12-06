@@ -16,7 +16,7 @@ namespace BlueChat.Application.Features.Calls;
 /// <summary>An audio or video call in a chat (T-130–T-133, docs/00 D34).</summary>
 /// <param name="Recording">Being recorded now (spec §6.7): everyone in the call shows the banner, latecomers too.</param>
 public sealed record CallDto(Guid Id, Guid ConversationId, bool Video, CallState State, Guid StartedBy, DateTimeOffset StartedAt,
-    DateTimeOffset? AnsweredAt, DateTimeOffset? EndedAt, IReadOnlyList<CallParticipantDto> Participants, bool Recording = false);
+    DateTimeOffset? AnsweredAt, DateTimeOffset? EndedAt, IReadOnlyList<CallParticipantDto> Participants, bool Recording = false, int? Audience = null);
 
 /// <summary><see cref="Guest"/>: an anonymous guest (T-178) — shown with an "Unverified" label.</summary>
 public sealed record CallParticipantDto(Guid UserId, CallResponse Response, DateTimeOffset? JoinedAt, CallRole? Role = null, string? DisplayName = null,
@@ -86,6 +86,26 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
             recording);
     }
 
+    /// <summary>
+    /// The call as <paramref name="viewer"/> sees it. A town hall's attendees (T-189) see its organisers and presenters, themselves
+    /// and how many watch, not the rest of the audience (as in Teams, "others are hidden from view").
+    /// </summary>
+    public async Task<CallDto> DtoForAsync(Call call, Guid viewer, CancellationToken ct)
+    {
+        var dto = await DtoAsync(call, ct);
+        var meeting = await db.Meetings.AsNoTracking().FirstOrDefaultAsync(m => m.ConversationId == call.ConversationId, ct);
+        return meeting?.Type == MeetingType.TownHall && IsAudience(meeting, viewer) ? Audience(dto, viewer) : dto;
+    }
+
+    private static bool IsAudience(Meeting meeting, Guid userId) =>
+        MeetingRooms.RoleOf(meeting, BlueChat.Application.Features.Meetings.MeetingOptionsDto.Read(meeting.Options), userId) == CallRole.Attendee;
+
+    private static CallDto Audience(CallDto dto, Guid? viewer) => dto with
+    {
+        Participants = dto.Participants.Where(p => p.Role is not CallRole.Attendee and not null || p.UserId == viewer).ToList(),
+        Audience = dto.Participants.Count(p => p.Role == CallRole.Attendee && p.Response == CallResponse.Joined),
+    };
+
     /// <summary>Tells every device of every member (ringing starts, stops, the call changes): one event type, the call inside.</summary>
     public async Task PublishAsync(Call call, string type, CancellationToken ct)
     {
@@ -96,8 +116,21 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
             .ToListAsync(ct);
         var caller = await db.Users.AsNoTracking().Where(u => u.Id == call.StartedBy).Select(u => u.DisplayName).FirstOrDefaultAsync(ct);
         var payload = JsonSerializer.SerializeToElement(new { call = dto, callerName = caller }, ValkeyUserEventPublisher.Json);
+        // A town hall's audience gets the short view, one payload for all of them; those waiting or just let in also need their
+        // own row (it tells their app to come in).
+        var meeting = await db.Meetings.AsNoTracking().FirstOrDefaultAsync(m => m.ConversationId == call.ConversationId, ct);
+        var townHall = meeting?.Type == MeetingType.TownHall ? meeting : null;
+        var audiencePayload = townHall is null ? payload
+            : JsonSerializer.SerializeToElement(new { call = Audience(dto, null), callerName = caller }, ValkeyUserEventPublisher.Json);
+        var atTheDoor = townHall is null ? []
+            : dto.Participants.Where(p => p.Response is CallResponse.Lobby or CallResponse.Admitted).Select(p => p.UserId).ToHashSet();
+        JsonElement PayloadFor(Guid userId) =>
+            townHall is null || !IsAudience(townHall, userId) ? payload
+            : atTheDoor.Contains(userId) ? JsonSerializer.SerializeToElement(new { call = Audience(dto, userId), callerName = caller }, ValkeyUserEventPublisher.Json)
+            : audiencePayload;
+
         // The call's organisation, not the caller's: an anonymous guest has none (T-178).
-        await events.PublishManyAsync(members.Select(userId => new UserEvent(Guid.CreateVersion7(), call.TenantId, userId, type, payload,
+        await events.PublishManyAsync(members.Select(userId => new UserEvent(Guid.CreateVersion7(), call.TenantId, userId, type, PayloadFor(userId),
             clock.GetUtcNow())).ToList(), ct);
     }
 }
@@ -315,9 +348,10 @@ public sealed class MeetingRooms(BlueChatDbContext db, MediaNodes nodes)
         };
 }
 
-public sealed class GetCallHandler(CallAccess access) : IRequestHandler<GetCall, CallDto>
+public sealed class GetCallHandler(CallAccess access, ICurrentUser currentUser) : IRequestHandler<GetCall, CallDto>
 {
-    public async Task<CallDto> Handle(GetCall request, CancellationToken ct) => await access.DtoAsync(await access.RequireAsync(request.CallId, ct), ct);
+    public async Task<CallDto> Handle(GetCall request, CancellationToken ct) =>
+        await access.DtoForAsync(await access.RequireAsync(request.CallId, ct), currentUser.UserId, ct);
 }
 
 public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, MediaNodes nodes, CallTicketKeys keys,
@@ -406,7 +440,9 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
             throw AppException.Forbidden("meeting_locked");
         }
 
-        if (await rooms.BypassesLobbyAsync(meeting, options, currentUser.UserId, ct))
+        // A town hall's attendees wait until it starts (T-189); its organisers and presenters gather before.
+        var waitsForStart = BlueChat.Application.Features.Meetings.TownHalls.WaitsForStart(meeting, options, currentUser.UserId);
+        if (!waitsForStart && await rooms.BypassesLobbyAsync(meeting, options, currentUser.UserId, ct))
         {
             return;
         }

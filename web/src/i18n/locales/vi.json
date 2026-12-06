@@ -1474,5 +1474,17 @@
     "seatedCount": "Đã đăng ký: {count}",
     "attended": "Đã dự",
     "didNotAttend": "Không dự"
+  },
+  "townHall": {
+    "title": "Town hall",
+    "live": "Town hall · đang diễn ra",
+    "new": "Town hall mới",
+    "created": "Đã lên lịch town hall",
+    "link": "Liên kết tới town hall",
+    "linkHint": "Ai được phép xem đều vào bằng liên kết này; người dự vào khi bạn bắt đầu town hall.",
+    "audience": "Ai được xem",
+    "public": "Cả người không có tài khoản",
+    "viewOnly": "Người dự xem, thả cảm xúc và đặt câu hỏi (có kiểm duyệt); chỉ người trình bày và người tổ chức dùng âm thanh và video.",
+    "start": "Bắt đầu town hall"
   }
 }

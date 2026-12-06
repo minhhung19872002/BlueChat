@@ -1,0 +1,104 @@
+using System.Text.Json;
+using BlueChat.Application.Features.Calls;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Common;
+using BlueChat.Infrastructure.Identity;
+using BlueChat.Infrastructure.Persistence;
+using FluentValidation;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueChat.Application.Features.Meetings;
+
+/// <summary>
+/// A town hall (T-189, T-190, docs/00 D61): a meeting for a large view-only audience. Presenters (named) and organisers use
+/// audio and video; attendees watch, react and ask through moderated Q&amp;A. Organisers and presenters gather first; attendees
+/// wait until an organiser starts the event, then come straight in (no lobby). <paramref name="Public"/>: people without an
+/// account may watch too (if the organiser's meeting policy lets anonymous people join).
+/// </summary>
+public sealed record CreateTownHall(string Title, string? DescriptionHtml, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone,
+    IReadOnlyList<Guid> PresenterIds, bool Public) : IRequest<MeetingDto>;
+
+/// <summary>Starts a town hall: attendees waiting come in, others go straight in from now on.</summary>
+public sealed record StartTownHall(Guid MeetingId) : IRequest<MeetingDto>;
+
+public sealed class CreateTownHallValidator : AbstractValidator<CreateTownHall>
+{
+    public CreateTownHallValidator() => RuleFor(r => r.PresenterIds).NotNull().Must(p => p.Count <= TownHalls.MaxPresenters).WithErrorCode("townhall_presenters_invalid");
+}
+
+public static class TownHalls
+{
+    /// <summary>"Presenters are limited to 100" (learn.microsoft.com/microsoftteams/plan-events, 2026-11-04).</summary>
+    public const int MaxPresenters = 100;
+
+    /// <summary>Attendees never send audio or video; questions wait for a moderator.</summary>
+    public static MeetingOptionsDto ViewOnly(MeetingOptionsDto options) => options with { AttendeeMic = false, AttendeeCamera = false };
+
+    /// <summary>Waiting for the start: an attendee of a town hall that has not started.</summary>
+    public static bool WaitsForStart(Meeting meeting, MeetingOptionsDto options, Guid userId) =>
+        meeting.Type == MeetingType.TownHall && meeting.EventStartedAt is null && MeetingRooms.RoleOf(meeting, options, userId) == CallRole.Attendee;
+}
+
+public sealed class CreateTownHallHandler(BlueChatDbContext db, IMediator mediator, MeetingAccess access) : IRequestHandler<CreateTownHall, MeetingDto>
+{
+    public async Task<MeetingDto> Handle(CreateTownHall request, CancellationToken ct)
+    {
+        // Presenters are invited (their calendar, the event's chat); attendees come by the link.
+        var presenters = request.PresenterIds.Distinct().ToList();
+        var created = await mediator.Send(new CreateMeeting(request.Title, request.DescriptionHtml, request.StartAt, request.EndAt, request.TimeZone, null,
+            presenters.Select(id => new MeetingInviteeInput(id, null)).ToList()), ct);
+        var meeting = await db.Meetings.FirstAsync(m => m.Id == created.Meeting.Id, ct);
+        meeting.Type = MeetingType.TownHall;
+        meeting.Options = JsonSerializer.Serialize(TownHalls.ViewOnly(new MeetingOptionsDto
+        {
+            LobbyBypass = request.Public ? LobbyBypass.Everyone : LobbyBypass.Organization, Presenters = Presenters.Specific, PresenterIds = presenters,
+            QaModerated = true,
+        }), MeetingOptionsDto.Json);
+        await db.SaveChangesAsync(ct);
+        return await access.DtoAsync(meeting, ct);
+    }
+}
+
+public sealed class StartTownHallHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, CallAccess calls, TimeProvider clock)
+    : IRequestHandler<StartTownHall, MeetingDto>
+{
+    public async Task<MeetingDto> Handle(StartTownHall request, CancellationToken ct)
+    {
+        var meeting = await access.RequireAsync(request.MeetingId, ct);
+        if (!Organizers.Includes(meeting, currentUser.UserId))
+        {
+            throw AppException.Forbidden("meeting_organizer_only");
+        }
+
+        if (meeting.Type != MeetingType.TownHall)
+        {
+            throw AppException.BadRequest("townhall_not_found");
+        }
+
+        if (meeting.CancelledAt is not null)
+        {
+            throw AppException.Conflict("meeting_cancelled");
+        }
+
+        if (meeting.EventStartedAt is null)
+        {
+            meeting.EventStartedAt = clock.GetUtcNow();
+            // Everyone waiting for the start comes in; the room tells them.
+            var call = await db.Calls.FirstOrDefaultAsync(c => c.ConversationId == meeting.ConversationId && c.State != CallState.Ended, ct);
+            if (call is not null)
+            {
+                await db.CallParticipants.Where(p => p.CallId == call.Id && p.Response == CallResponse.Lobby)
+                    .ForEachAsync(p => p.Response = CallResponse.Admitted, ct);
+            }
+
+            await db.SaveChangesAsync(ct);
+            if (call is not null)
+            {
+                await calls.PublishAsync(call, "call.changed", ct);
+            }
+        }
+
+        return await access.DtoAsync(meeting, ct);
+    }
+}

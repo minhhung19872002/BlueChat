@@ -60,7 +60,8 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
                 && r.MeetingId == meeting.Id && r.TokenHash == hash && r.Status == RegistrationStatus.Registered && r.DeletedAt == null, ct);
         }
 
-        if (meeting is null || (registration is null && !MeetingRules.PasscodeMatches((request.Passcode ?? "").Trim(), meeting.PasscodeHash)))
+        if (meeting is null || (registration is null && meeting.Type != MeetingType.TownHall
+                && !MeetingRules.PasscodeMatches((request.Passcode ?? "").Trim(), meeting.PasscodeHash)))
         {
             throw AppException.NotFound("meeting_not_found"); // a wrong passcode or link reads like a wrong link
         }
@@ -102,7 +103,8 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
             participant = new CallParticipant
             {
                 CallId = call.Id, UserId = pass.GuestId, GuestName = name, Role = GuestRole(options),
-                Response = options.LobbyBypass == LobbyBypass.Everyone ? CallResponse.Admitted : CallResponse.Lobby,
+                Response = options.LobbyBypass == LobbyBypass.Everyone && !(meeting.Type == MeetingType.TownHall && meeting.EventStartedAt is null)
+                    ? CallResponse.Admitted : CallResponse.Lobby,
             };
             db.CallParticipants.Add(participant);
             await db.SaveChangesAsync(ct);

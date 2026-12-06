@@ -2274,6 +2274,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("end_at");
 
+                    b.Property<DateTimeOffset?>("EventStartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("event_started_at");
+
                     b.Property<int>("IcsSequence")
                         .HasColumnType("integer")
                         .HasColumnName("ics_sequence");

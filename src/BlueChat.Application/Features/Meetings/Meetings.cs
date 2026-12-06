@@ -32,7 +32,8 @@ public sealed record MeetingDto(
     bool Cancelled,
     MeetingResponse? MyResponse,
     IReadOnlyList<MeetingInviteeDto> Invitees,
-    DateTimeOffset? OccurrenceStart = null);
+    DateTimeOffset? OccurrenceStart = null,
+    DateTimeOffset? EventStartedAt = null);
 
 /// <summary>A new meeting and its passcode: shown to the organiser and put in the first invitations (only its hash is kept).</summary>
 public sealed record CreatedMeetingDto(MeetingDto Meeting, string Passcode);
@@ -204,7 +205,7 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
                 m.ConversationId, m.JoinCode, m.IcsSequence, m.CancelledAt is not null,
                 m.OrganizerId == me ? MeetingResponse.Accepted : mine.FirstOrDefault(i => i.UserId == me)?.Response,
                 mine.OrderByDescending(i => i.Required).ThenBy(i => i.Email).Select(i => new MeetingInviteeDto(i.UserId, i.Email,
-                    i.UserId is { } id ? names.GetValueOrDefault(id) : null, i.Required, i.Response)).ToList());
+                    i.UserId is { } id ? names.GetValueOrDefault(id) : null, i.Required, i.Response)).ToList(), EventStartedAt: m.EventStartedAt);
         }).ToList();
     }
 
@@ -531,7 +532,7 @@ public sealed class GetMeetingByCodeHandler(BlueChatDbContext db, MeetingCodes c
         var insider = await codes.IsInsiderAsync(meeting, ct);
         var organizer = await db.Users.Where(u => u.Id == meeting.OrganizerId).Select(u => u.DisplayName).FirstOrDefaultAsync(ct) ?? "";
         return new MeetingLobbyDto(meeting.Id, meeting.Title, meeting.StartAt, meeting.EndAt, meeting.TimeZone, organizer, meeting.CancelledAt is not null,
-            !insider, insider ? meeting.ConversationId : null);
+            !insider && meeting.Type != MeetingType.TownHall, insider ? meeting.ConversationId : null);
     }
 }
 
@@ -548,7 +549,9 @@ public sealed class JoinMeetingByCodeHandler(BlueChatDbContext db, ICurrentUser 
 
         if (!await codes.IsInsiderAsync(meeting, ct))
         {
-            if (request.Passcode is not { Length: > 0 and <= 32 } passcode || !MeetingRules.PasscodeMatches(passcode.Trim(), meeting.PasscodeHash))
+            // A town hall's link is its way in (T-189): an audience event, no passcode.
+            if (meeting.Type != MeetingType.TownHall
+                && (request.Passcode is not { Length: > 0 and <= 32 } passcode || !MeetingRules.PasscodeMatches(passcode.Trim(), meeting.PasscodeHash)))
             {
                 throw AppException.Forbidden("meeting_passcode_wrong");
             }
@@ -716,6 +719,11 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUs
 
         // Specific presenters only make sense with that choice; otherwise the list is dropped.
         var options = request.Options.Presenters == Presenters.Specific ? request.Options : request.Options with { PresenterIds = [] };
+        if (meeting.Type == MeetingType.TownHall)
+        {
+            options = TownHalls.ViewOnly(options); // attendees of a town hall never send audio or video (T-189)
+        }
+
         meeting.Options = System.Text.Json.JsonSerializer.Serialize(options, MeetingOptionsDto.Json);
         await db.SaveChangesAsync(ct);
         // A meeting going on takes the new roles and rights at once; everyone sees them.

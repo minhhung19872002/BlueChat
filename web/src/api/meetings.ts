@@ -32,6 +32,8 @@ export interface Meeting {
   invitees: MeetingInvitee[];
   /** For one occurrence of a recurring meeting: when the rule puts it (its identity, also once moved). */
   occurrenceStart?: string | null;
+  /** A town hall's start (T-189): until then attendees wait. */
+  eventStartedAt?: string | null;
 }
 
 export interface MeetingInput {

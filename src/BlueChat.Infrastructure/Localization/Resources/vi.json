@@ -311,5 +311,7 @@
   "error.webinar_full": "Webinar đã đủ chỗ.",
   "error.webinar_registration_not_found": "Đăng ký không tồn tại.",
   "error.webinar_registration_invalid": "Không đổi đăng ký như vậy được.",
-  "meetingMail.reminderSubject": "Nhắc lịch: {0}"
+  "meetingMail.reminderSubject": "Nhắc lịch: {0}",
+  "error.townhall_presenters_invalid": "Town hall có tối đa 100 người trình bày.",
+  "error.townhall_not_found": "Đây không phải town hall."
 }

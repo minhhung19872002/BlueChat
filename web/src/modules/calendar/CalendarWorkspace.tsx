@@ -14,9 +14,13 @@ import { RecapDialog } from "./RecapDialog";
 import { NewMeetingDialog } from "./NewMeetingDialog";
 import { NewWebinarDialog } from "../webinars/NewWebinarDialog";
 import { RegistrationsDialog } from "../webinars/RegistrationsDialog";
+import { NewTownHallDialog } from "../webinars/NewTownHallDialog";
+import { townHallsApi } from "../../api/townhalls";
 
 /** The server's number for a webinar meeting (docs/00 D60). */
 const WEBINAR = 4;
+/** ... and for a town hall (docs/00 D61). */
+const TOWN_HALL = 5;
 import "./CalendarWorkspace.css";
 
 /**
@@ -37,6 +41,7 @@ export function CalendarWorkspace() {
   const [view, setView] = useState<"week" | "month">("week");
   const [creating, setCreating] = useState(false);
   const [creatingWebinar, setCreatingWebinar] = useState(false);
+  const [creatingTownHall, setCreatingTownHall] = useState(false);
   const [registrationsOf, setRegistrationsOf] = useState<Meeting | null>(null);
   const [optionsOf, setOptionsOf] = useState<Meeting | null>(null);
   const [attendanceOf, setAttendanceOf] = useState<Meeting | null>(null);
@@ -90,6 +95,7 @@ export function CalendarWorkspace() {
         <div className="bc-calendar-controls">
           <button type="button" className="bc-primary" onClick={() => setCreating(true)}><PlusOutlined aria-hidden="true" /> {t("meeting.new")}</button>
           <button type="button" onClick={() => setCreatingWebinar(true)}>{t("webinar.new")}</button>
+          <button type="button" onClick={() => setCreatingTownHall(true)}>{t("townHall.new")}</button>
           <button type="button" onClick={() => setSelection(today)}>{t("calendar.today")}</button>
           <button type="button" aria-label={t(view === "month" ? "calendar.previousMonth" : "calendar.previousWeek")}
             onClick={() => setSelection((day) => (view === "month" ? addMonths(day, -1) : addDays(day, -7)))}><LeftOutlined aria-hidden="true" /></button>
@@ -138,6 +144,7 @@ export function CalendarWorkspace() {
                 <div className="bc-calendar-meeting-main">
                   <strong>{m.title}</strong>
                   {m.type === WEBINAR && <span className="bc-calendar-tag">{t("webinar.title")}</span>}
+                  {m.type === TOWN_HALL && <span className="bc-calendar-tag">{t(m.eventStartedAt ? "townHall.live" : "townHall.title")}</span>}
                   {m.recurrence && <span className="bc-calendar-tag">{t("meeting.repeats")}</span>}
                   {m.cancelled && <span className="bc-calendar-tag">{t("meeting.cancelled")}</span>}
                   {!m.cancelled && m.organizerId !== me && m.myResponse !== null && <span className="bc-calendar-tag">{t(`meeting.response${m.myResponse}`)}</span>}
@@ -158,6 +165,8 @@ export function CalendarWorkspace() {
                     <button type="button" onClick={() => cancelOne(m)}>{t("meeting.cancelOne")}</button>
                   </>}
                   <button type="button" onClick={() => setRecapOf(m)}>{t("recap.open")}</button>
+                  {m.organizerId === me && m.type === TOWN_HALL && !m.eventStartedAt && <button type="button"
+                    onClick={() => void townHallsApi.start(m.id).then(refresh).catch(() => undefined)}>{t("townHall.start")}</button>}
                   {m.organizerId === me && m.type === WEBINAR && <button type="button" onClick={() => setRegistrationsOf(m)}>{t("webinar.registrations")}</button>}
                   {m.organizerId === me && <button type="button" onClick={() => setAttendanceOf(m)}>{t("attendance.open")}</button>}
                   {m.organizerId === me && <button type="button" onClick={() => cancel(m)}>{t("meeting.cancel")}</button>}
@@ -178,6 +187,7 @@ export function CalendarWorkspace() {
       {attendanceOf && <AttendanceDialog meeting={attendanceOf} onClose={() => setAttendanceOf(null)} />}
       {optionsOf && <MeetingOptionsDialog meeting={optionsOf} me={me} onClose={() => setOptionsOf(null)} />}
       {registrationsOf && <RegistrationsDialog meeting={registrationsOf} onClose={() => setRegistrationsOf(null)} />}
+      {creatingTownHall && <NewTownHallDialog day={selection} timeZone={timeZone} onClose={() => setCreatingTownHall(false)} onCreated={refresh} />}
       {creatingWebinar && <NewWebinarDialog day={selection} timeZone={timeZone} onClose={() => setCreatingWebinar(false)} onCreated={refresh} />}
       {creating && <NewMeetingDialog day={selection} timeZone={timeZone} onClose={() => setCreating(false)} onCreated={refresh} />}
     </div>
