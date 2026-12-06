@@ -171,6 +171,24 @@ public sealed class MissedDigest(IServiceScopeFactory scopes, BcSettings setting
                 .Append(preview is null ? "" : $"<br><span>{WebUtility.HtmlEncode(preview)}</span>").Append("</li>");
         }
 
+        // Unread chats beside the feed (T-097): how many chats wait, muted ones aside, with a way to them.
+        var unreadChats = await (from member in db.ConversationMembers.AsNoTracking()
+                                 join conversation in db.Conversations.AsNoTracking() on member.ConversationId equals conversation.Id
+                                 where member.UserId == userId && member.LeftAt == null && conversation.Type != ConversationType.ChannelThread
+                                     && (member.MutedUntil == null || member.MutedUntil <= now)
+                                     && (member.MarkedUnread || db.Messages.Any(message => message.ConversationId == conversation.Id
+                                         && message.Sequence > member.LastReadSequence && message.Sequence >= member.HistoryFromSequence
+                                         && (member.HistoryToSequence == null || message.Sequence <= member.HistoryToSequence)
+                                         && message.SenderId != userId))
+                                 select member.ConversationId).CountAsync(ct);
+        if (unreadChats > 0)
+        {
+            var chatUrl = settings.WebUrl + "/chat";
+            var line = string.Format(culture, T("digest.unreadChats"), unreadChats);
+            text.Append("\r\n").Append(line).Append("\r\n  ").Append(chatUrl).Append("\r\n");
+            html.Append("</ul><p><a href=\"").Append(WebUtility.HtmlEncode(chatUrl)).Append("\">").Append(WebUtility.HtmlEncode(line)).Append("</a></p><ul>");
+        }
+
         var settingsUrl = settings.WebUrl + "/settings";
         text.Append("\r\n").Append(string.Format(culture, T("digest.footer"), settingsUrl)).Append("\r\n");
         html.Append("</ul><p><small>").Append(WebUtility.HtmlEncode(string.Format(culture, T("digest.footer"), settingsUrl))).Append("</small></p></body></html>");

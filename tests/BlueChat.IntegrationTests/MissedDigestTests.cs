@@ -31,7 +31,8 @@ public sealed class MissedDigestTests(StackFixture stack)
         mail.GetProperty("Subject").GetString().Should().Be("You have 1 new activities in BlueChat");
         var full = await MessageAsync(mail.GetProperty("ID").GetString()!);
         full.GetProperty("Text").GetString().Should().Contain("Ann mentioned you").And.Contain("@Bến Thành .dòng bắt đầu bằng dấu chấm")
-            .And.Contain($"https://bluechat.test/chat?c={chat}");
+            .And.Contain($"https://bluechat.test/chat?c={chat}")
+            .And.Contain("Chats with unread messages: 1", "the chat Ben has not read is counted beside the feed (T-097)");
         full.GetProperty("HTML").GetString().Should().Contain("Ann mentioned you");
         full.GetProperty("From").GetProperty("Address").GetString().Should().Be("no-reply@bluechat.test");
         full.GetProperty("To")[0].GetProperty("Name").GetString().Should().BeEmpty();
