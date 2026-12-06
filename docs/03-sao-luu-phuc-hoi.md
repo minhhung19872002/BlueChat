@@ -45,5 +45,19 @@ phục hồi dump, đồng bộ ba bucket từ backup rồi khởi động lại
 bucket khớp bản sao.
 
 Sau phục hồi, kiểm `docker compose --env-file deploy/.env ps`, truy cập `/health/ready` qua hostname công khai, và
-đăng nhập/lấy một file bằng tài khoản kiểm thử khi BlueID đã được cấu hình. Nghiệm thu khôi phục đầy đủ với dữ liệu
-mẫu là công việc Phase 14; hiện chưa được đánh dấu hoàn thành.
+đăng nhập/lấy một file bằng tài khoản kiểm thử khi BlueID đã được cấu hình. `restore.sh` khởi động lại bằng tệp compose
+trong `BC_COMPOSE_FILE` (mặc định chỉ `deploy/docker-compose.yml`): cài đặt dùng thêm overlay thì chạy lại `up -d` với đủ
+các tệp sau khi phục hồi.
+
+## Nghiệm thu (Phase 14, 2026-12-06)
+
+Stack đầy đủ (`scripts/dev-up.sh --test --sample`: api, gateway, media, recorder, web, caddy, PostgreSQL, Valkey, Garage)
+với dữ liệu mẫu của đặc tả 14.2 (docs/00 D70):
+
+| Bước | Kết quả |
+|---|---|
+| Trước khi sao lưu | 232 tin, 6 nhóm, 2 tệp, 42 người, 6 cuộc họp, 2 thăm dò |
+| `scripts/backup.sh deploy/.env.dev <thư mục>` | 6 s; dump 422 647 byte; `objects_bc-files=2` |
+| Phá dữ liệu | xoá mọi tin, xoá mềm mọi nhóm, xoá mọi đối tượng trong `bc-files` (còn 0) |
+| `scripts/restore.sh <bản sao> deploy/.env.dev` | 29 s |
+| Sau khi phục hồi (khởi động lại với overlay) | 232 tin, 6 nhóm còn sống, 2 tệp, 42 người, 6 cuộc họp, 2 thăm dò; `bc-files` có lại 2 đối tượng; `/health/ready` 200 qua Caddy |

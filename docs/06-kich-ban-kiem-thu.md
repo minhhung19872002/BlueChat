@@ -189,3 +189,4 @@ rồi `cd tests/phase0 && node loopback-browsers.mjs` (`ONLY=firefox:tcp REPEAT=
 | P13-02 | Chạy ứng dụng Windows thật (WebView2) | Trang web hiện; bản thứ hai trao liên kết cho bản đang chạy; scheme đăng ký | Thử tay 2026-12-06 (sửa `[STAThread]`) | ✅ |
 | P14-01 | Dữ liệu mẫu qua API, chạy hai lần | 2 tổ chức × 20 người, 3 nhóm, chat, thăm dò, tệp, cuộc họp; lần hai không thêm | `SampleDataTests` | ✅ |
 | P14-02 | API: tài liệu khớp mã | 287 endpoint trong docs/05 | `ApiDocTests` | ✅ |
+| P14-03 | Sao lưu → phá dữ liệu (tin, nhóm, đối tượng S3) → phục hồi trên stack đầy đủ có dữ liệu mẫu | Mọi số đếm và đối tượng như trước khi sao lưu | docs/03 mục Nghiệm thu (6 s sao lưu, 29 s phục hồi, khớp hết) | ✅ |
