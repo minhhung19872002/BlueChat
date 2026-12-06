@@ -277,5 +277,13 @@
   "error.meeting_channel_invalid": "Choose a team and one of its channels.",
   "error.channel_meeting_private": "Meetings can't be scheduled in private channels.",
   "error.webhook_name_taken": "This team already has a webhook with that name.",
-  "error.callback_url_invalid": "Enter an HTTPS address."
+  "error.callback_url_invalid": "Enter an HTTPS address.",
+  "error.policy_type_unsupported": "This kind of policy has no settings in BlueChat yet.",
+  "error.policy_settings_invalid": "A setting is unknown or out of range.",
+  "error.policy_name_invalid": "Enter a name of up to 200 characters.",
+  "error.policy_name_taken": "A policy of this kind already has that name.",
+  "error.policy_not_found": "This policy does not exist.",
+  "error.policy_is_default": "Make another policy the default before deleting this one.",
+  "error.policy_users_invalid": "Choose people of the organization (up to 1000).",
+  "error.policy_assignment_not_found": "This person has no policy of that kind assigned."
 }

@@ -1209,5 +1209,61 @@
     "keyOnce": "Key of {name}: copy it now, it is shown only once. The service checks each call's HMAC signature with it.",
     "key": "Key",
     "confirmDelete": "Remove the outgoing webhook {name}?"
+  },
+  "admin": {
+    "policies": {
+      "title": "Policies",
+      "type": {
+        "messaging": "Messaging",
+        "meeting": "Meetings",
+        "teams": "Teams"
+      },
+      "default": "default",
+      "assigned": "{count} people assigned",
+      "edit": "Edit",
+      "makeDefault": "Make default",
+      "assign": "Assign",
+      "delete": "Delete",
+      "confirmDelete": "Delete the policy {name}? People who had it get the default.",
+      "none": "No policies of this kind yet: everyone has the platform's values.",
+      "new": "New policy",
+      "editor": "Policy settings",
+      "name": "Name",
+      "platform": "Platform value",
+      "on": "On",
+      "off": "Off",
+      "save": "Save",
+      "cancel": "Cancel",
+      "searchPeople": "Type at least 2 letters",
+      "assignTo": "Assign {name}",
+      "people": "People",
+      "lookup": "Someone's policies",
+      "person": "Person",
+      "kind": "Kind",
+      "policy": "Policy",
+      "unassign": "Back to default",
+      "choice": {
+        "UserControlled": "Each person decides",
+        "OnForEveryone": "On for everyone",
+        "OffForEveryone": "Off for everyone"
+      },
+      "setting": {
+        "allowEditSentMessages": "Edit sent messages",
+        "allowDeleteSentMessages": "Delete sent messages",
+        "allowRemoveGroupChatMembers": "Remove people from group chats",
+        "readReceipts": "Read receipts",
+        "allowUrgentMessages": "Urgent messages",
+        "allowUrlPreviews": "Link previews",
+        "allowCustomEmojis": "Custom emojis",
+        "allowUploadCustomEmojis": "Add custom emojis",
+        "allowDeleteCustomEmojis": "Delete custom emojis",
+        "maxChatFileMegabytes": "Largest file in chats (MB)",
+        "allowCreateTeams": "Create teams",
+        "websiteTabDomains": "Website tab domains (comma-separated; empty: any HTTPS site)",
+        "allowCloudRecording": "Record meetings",
+        "newMeetingRecordingExpirationDays": "Recordings expire after (days, -1 never)",
+        "allowAnonymousUsersToJoinMeeting": "People without an account can join meetings"
+      }
+    }
   }
 }

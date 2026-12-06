@@ -18,12 +18,16 @@ public static class Permissions
     /// <summary>Deleting the organisation's custom emojis (T-062): "enabled for Admins by default".</summary>
     public const string CustomEmojisDelete = "chat.admin.emojis.delete";
 
+    /// <summary>Policies of the organisation and who has which (spec §10.2, T-231–T-238).</summary>
+    public const string PoliciesView = "chat.admin.policies.view";
+    public const string PoliciesEdit = "chat.admin.policies.edit";
+
     /// <summary>Platform operator (all tenants).</summary>
     public const string PlatformTenants = "chat.platform.tenants.edit";
 
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
-        AuditView, TenantView, TenantEdit, RolesView, RolesEdit, TeamTemplatesEdit, CustomEmojisDelete, PlatformTenants,
+        AuditView, TenantView, TenantEdit, RolesView, RolesEdit, TeamTemplatesEdit, CustomEmojisDelete, PoliciesView, PoliciesEdit, PlatformTenants,
     };
 }
 
@@ -34,9 +38,9 @@ public static class RolePermissions
         AdminRole.TenantAdmin => new HashSet<string>(StringComparer.Ordinal)
         {
             Permissions.AuditView, Permissions.TenantView, Permissions.TenantEdit, Permissions.RolesView, Permissions.RolesEdit,
-            Permissions.TeamTemplatesEdit, Permissions.CustomEmojisDelete,
+            Permissions.TeamTemplatesEdit, Permissions.CustomEmojisDelete, Permissions.PoliciesView, Permissions.PoliciesEdit,
         },
-        AdminRole.ComplianceOfficer => new HashSet<string>(StringComparer.Ordinal) { Permissions.AuditView, Permissions.TenantView },
+        AdminRole.ComplianceOfficer => new HashSet<string>(StringComparer.Ordinal) { Permissions.AuditView, Permissions.TenantView, Permissions.PoliciesView },
         AdminRole.PlatformAdmin => Permissions.All,
         _ => new HashSet<string>(),
     };

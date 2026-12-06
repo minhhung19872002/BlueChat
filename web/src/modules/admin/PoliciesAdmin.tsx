@@ -1,0 +1,171 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { api, ApiError } from "../../api/client";
+import { PolicyType, policiesApi, type EffectivePolicy, type Policy } from "../../api/policies";
+import type { Person } from "../../api/types";
+
+/** One setting of a policy type, as the form shows it; an absent key means "the platform's value". */
+type Field = { key: string; kind: "bool" } | { key: string; kind: "number"; min: number; max: number } | { key: string; kind: "choice"; options: string[] }
+  | { key: string; kind: "list" };
+
+/** The settings of each type BlueChat applies (server: PolicySettingsSchemas, docs/00 D51). */
+export const POLICY_FIELDS: Record<number, Field[]> = {
+  [PolicyType.Messaging]: [
+    { key: "allowEditSentMessages", kind: "bool" }, { key: "allowDeleteSentMessages", kind: "bool" }, { key: "allowRemoveGroupChatMembers", kind: "bool" },
+    { key: "readReceipts", kind: "choice", options: ["UserControlled", "OnForEveryone", "OffForEveryone"] }, { key: "allowUrgentMessages", kind: "bool" },
+    { key: "allowUrlPreviews", kind: "bool" }, { key: "allowCustomEmojis", kind: "bool" }, { key: "allowUploadCustomEmojis", kind: "bool" },
+    { key: "allowDeleteCustomEmojis", kind: "bool" }, { key: "maxChatFileMegabytes", kind: "number", min: 1, max: 250000 },
+  ],
+  [PolicyType.Teams]: [{ key: "allowCreateTeams", kind: "bool" }, { key: "websiteTabDomains", kind: "list" }],
+  [PolicyType.Meeting]: [
+    { key: "allowCloudRecording", kind: "bool" }, { key: "newMeetingRecordingExpirationDays", kind: "number", min: -1, max: 99999 },
+    { key: "allowAnonymousUsersToJoinMeeting", kind: "bool" },
+  ],
+};
+
+const TYPES = [PolicyType.Messaging, PolicyType.Meeting, PolicyType.Teams];
+const typeName = (type: number) => (type === PolicyType.Messaging ? "messaging" : type === PolicyType.Meeting ? "meeting" : "teams");
+
+/**
+ * The organisation's policies (spec §10.2, T-231–T-238): per type, its policies, the default, editing their settings,
+ * assigning people; and who has what (effective policies of one person).
+ */
+export function PoliciesAdmin({ canEdit }: { canEdit: boolean }) {
+  const { t } = useTranslation();
+  const [type, setType] = useState<number>(PolicyType.Messaging);
+  const queryClient = useQueryClient();
+  const policies = useQuery({ queryKey: ["admin-policies", type], queryFn: () => policiesApi.list(type) });
+  const [editing, setEditing] = useState<Policy | "new" | null>(null);
+  const [assigning, setAssigning] = useState<Policy | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const run = (work: Promise<unknown>) => {
+    setError(null);
+    return work.then(() => queryClient.invalidateQueries({ queryKey: ["admin-policies"] }))
+      .catch((e: unknown) => { setError(e instanceof ApiError && e.title ? e.title : t("error.generic")); throw e; });
+  };
+  return (
+    <section className="bc-admin-section" aria-label={t("admin.policies.title")}>
+      <h2>{t("admin.policies.title")}</h2>
+      <div role="tablist" className="bc-admin-tabs">
+        {TYPES.map((k) => <button key={k} type="button" role="tab" aria-selected={type === k} onClick={() => { setType(k); setEditing(null); setAssigning(null); }}>
+          {t(`admin.policies.type.${typeName(k)}`)}</button>)}
+      </div>
+      {error && <p role="alert">{error}</p>}
+      <ul className="bc-admin-list">
+        {(policies.data ?? []).map((p) => <li key={p.id}>
+          <strong>{p.name}</strong>{p.isDefault && <span className="bc-admin-badge">{t("admin.policies.default")}</span>}
+          <span> · {t("admin.policies.assigned", { count: p.assigned })}</span>
+          {canEdit && <span className="bc-admin-actions">
+            <button type="button" onClick={() => setEditing(p)}>{t("admin.policies.edit")}</button>
+            {!p.isDefault && <button type="button" onClick={() => void run(policiesApi.makeDefault(p.id)).catch(() => undefined)}>{t("admin.policies.makeDefault")}</button>}
+            <button type="button" onClick={() => setAssigning(p)}>{t("admin.policies.assign")}</button>
+            {!p.isDefault && <button type="button" onClick={() => { if (window.confirm(t("admin.policies.confirmDelete", { name: p.name }))) void run(policiesApi.remove(p.id)).catch(() => undefined); }}>
+              {t("admin.policies.delete")}</button>}
+          </span>}
+        </li>)}
+      </ul>
+      {policies.data?.length === 0 && <p>{t("admin.policies.none")}</p>}
+      {canEdit && editing === null && <button type="button" onClick={() => setEditing("new")}>{t("admin.policies.new")}</button>}
+      {editing !== null && <PolicyEditor key={editing === "new" ? "new" : editing.id} type={type} policy={editing === "new" ? null : editing}
+        onSave={(name, settings) => run(editing === "new" ? policiesApi.create(type, name, settings) : policiesApi.update(editing.id, type, name, settings))
+          .then(() => setEditing(null))} onCancel={() => setEditing(null)} />}
+      {assigning && <AssignPeople policy={assigning} onAssign={(ids) => run(policiesApi.assign(assigning.id, ids)).then(() => setAssigning(null))}
+        onCancel={() => setAssigning(null)} />}
+      <EffectiveLookup canEdit={canEdit} />
+    </section>
+  );
+}
+
+function PolicyEditor({ type, policy, onSave, onCancel }: { type: number; policy: Policy | null;
+  onSave: (name: string, settings: Record<string, unknown>) => Promise<unknown>; onCancel: () => void }) {
+  const { t } = useTranslation();
+  const [name, setName] = useState(policy?.name ?? "");
+  const [values, setValues] = useState<Record<string, unknown>>(policy?.settings ?? {});
+  const set = (key: string, value: unknown) => setValues((v) => {
+    const next = { ...v };
+    if (value === undefined) delete next[key]; else next[key] = value;
+    return next;
+  });
+  return (
+    <form className="bc-admin-form" aria-label={t("admin.policies.editor")} onSubmit={(e) => { e.preventDefault(); void onSave(name.trim(), values).catch(() => undefined); }}>
+      <label>{t("admin.policies.name")}<input value={name} maxLength={200} onChange={(e) => setName(e.target.value)} /></label>
+      {POLICY_FIELDS[type]!.map((f) => {
+        const label = t(`admin.policies.setting.${f.key}`);
+        const value = values[f.key];
+        if (f.kind === "bool") {
+          return <label key={f.key}>{label}
+            <select value={value === undefined ? "" : String(value)} onChange={(e) => set(f.key, e.target.value === "" ? undefined : e.target.value === "true")}>
+              <option value="">{t("admin.policies.platform")}</option><option value="true">{t("admin.policies.on")}</option><option value="false">{t("admin.policies.off")}</option>
+            </select></label>;
+        }
+        if (f.kind === "choice") {
+          return <label key={f.key}>{label}
+            <select value={value === undefined ? "" : String(value)} onChange={(e) => set(f.key, e.target.value || undefined)}>
+              <option value="">{t("admin.policies.platform")}</option>
+              {f.options.map((o) => <option key={o} value={o}>{t(`admin.policies.choice.${o}`)}</option>)}
+            </select></label>;
+        }
+        if (f.kind === "number") {
+          return <label key={f.key}>{label}
+            <input type="number" min={f.min} max={f.max} placeholder={t("admin.policies.platform")} value={value === undefined ? "" : String(value)}
+              onChange={(e) => set(f.key, e.target.value === "" ? undefined : Number(e.target.value))} /></label>;
+        }
+        return <label key={f.key}>{label}
+          <input placeholder={t("admin.policies.platform")} value={Array.isArray(value) ? value.join(", ") : ""}
+            onChange={(e) => set(f.key, e.target.value.trim() === "" ? undefined : e.target.value.split(",").map((s) => s.trim()).filter(Boolean))} /></label>;
+      })}
+      <div className="bc-admin-actions">
+        <button type="submit" className="bc-primary" disabled={!name.trim()}>{t("admin.policies.save")}</button>
+        <button type="button" onClick={onCancel}>{t("admin.policies.cancel")}</button>
+      </div>
+    </form>
+  );
+}
+
+function PersonSearch({ onPick, label }: { onPick: (p: Person) => void; label: string }) {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState("");
+  const found = useQuery({ queryKey: ["admin-people", query], queryFn: () => api.people(query), enabled: query.trim().length >= 2 });
+  return <div>
+    <label>{label}<input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("admin.policies.searchPeople")} /></label>
+    <ul>{(found.data ?? []).map((p) => <li key={p.userId}><button type="button" onClick={() => { onPick(p); setQuery(""); }}>{p.displayName}{p.email ? ` (${p.email})` : ""}</button></li>)}</ul>
+  </div>;
+}
+
+function AssignPeople({ policy, onAssign, onCancel }: { policy: Policy; onAssign: (ids: string[]) => Promise<unknown>; onCancel: () => void }) {
+  const { t } = useTranslation();
+  const [people, setPeople] = useState<Person[]>([]);
+  return <div className="bc-admin-form" role="group" aria-label={t("admin.policies.assignTo", { name: policy.name })}>
+    <h3>{t("admin.policies.assignTo", { name: policy.name })}</h3>
+    <PersonSearch label={t("admin.policies.people")} onPick={(p) => setPeople((list) => list.some((x) => x.userId === p.userId) ? list : [...list, p])} />
+    <ul>{people.map((p) => <li key={p.userId}>{p.displayName} <button type="button" onClick={() => setPeople((l) => l.filter((x) => x.userId !== p.userId))}>×</button></li>)}</ul>
+    <div className="bc-admin-actions">
+      <button type="button" className="bc-primary" disabled={people.length === 0} onClick={() => void onAssign(people.map((p) => p.userId)).catch(() => undefined)}>
+        {t("admin.policies.assign")}</button>
+      <button type="button" onClick={onCancel}>{t("admin.policies.cancel")}</button>
+    </div>
+  </div>;
+}
+
+function EffectiveLookup({ canEdit }: { canEdit: boolean }) {
+  const { t } = useTranslation();
+  const [person, setPerson] = useState<Person | null>(null);
+  const queryClient = useQueryClient();
+  const effective = useQuery({ queryKey: ["admin-effective", person?.userId], queryFn: () => policiesApi.effective(person!.userId), enabled: person !== null });
+  const unassign = (e: EffectivePolicy) => void policiesApi.unassign(e.type, person!.userId)
+    .then(() => queryClient.invalidateQueries({ queryKey: ["admin-effective"] })).then(() => queryClient.invalidateQueries({ queryKey: ["admin-policies"] }));
+  return <div className="bc-admin-form" role="group" aria-label={t("admin.policies.lookup")}>
+    <h3>{t("admin.policies.lookup")}</h3>
+    <PersonSearch label={t("admin.policies.person")} onPick={setPerson} />
+    {person && <table className="bc-admin-table">
+      <caption>{person.displayName}</caption>
+      <thead><tr><th>{t("admin.policies.kind")}</th><th>{t("admin.policies.policy")}</th><th /></tr></thead>
+      <tbody>{(effective.data ?? []).map((e) => <tr key={e.type}>
+        <td>{t(`admin.policies.type.${typeName(e.type)}`)}</td>
+        <td>{e.policyName ?? t("admin.policies.platform")}{!e.assigned && e.policyName && ` (${t("admin.policies.default")})`}</td>
+        <td>{canEdit && e.assigned && <button type="button" onClick={() => unassign(e)}>{t("admin.policies.unassign")}</button>}</td>
+      </tr>)}</tbody>
+    </table>}
+  </div>;
+}

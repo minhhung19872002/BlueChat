@@ -1377,3 +1377,17 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   lời ≤ 28 KB. Lỗi lưu lại (`callback_timeout`, `callback_address_refused`, `callback_status_4xx`…).
 - Câu trả lời đăng vào cùng luồng dưới tên người tạo webhook, hiện "qua <tên>" (BlueChat chưa có danh tính ứng dụng; như
   webhook đến D48); thẻ đi qua cùng bộ kiểm tập con.
+
+## D51. Quản trị chính sách (T-231, T-232, T-235, T-238, 2026-12-06)
+
+- Quyền mới `chat.admin.policies.view` (quản trị tenant, cán bộ tuân thủ) và `chat.admin.policies.edit` (quản trị tenant).
+- API `api/v1/admin/policies`: liệt kê theo loại, tạo/sửa (tên + cài đặt), đặt mặc định tổ chức (một mặc định mỗi loại, chỉ
+  mục unique có điều kiện), xoá (không xoá mặc định; người đang có nó về mặc định), gán cho người (thay chính sách cùng loại
+  họ có), bỏ gán, xem chính sách hiệu lực của một người với mọi khoá đã điền. Mọi thay đổi ghi nhật ký kiểm toán (cũ/mới).
+- Thứ tự áp dụng như trước (Teams: gán trực tiếp > nhóm > Global): gán trực tiếp > mặc định tổ chức > giá trị nền tảng.
+  Gán theo nhóm chờ nhóm danh bạ BlueID (Z1/B3).
+- Chỉ các loại đã có bộ cài đặt: Nhắn tin, Nhóm, Cuộc họp. Cài đặt được đọc chặt theo kiểu (khoá lạ → 400
+  `policy_settings_invalid`) và kiểm khoảng (cỡ tệp 1–250 000 MB, hạn bản ghi −1 hoặc 1–99 999, ≤ 200 tên miền tab). Chỉ lưu
+  khoá được đặt: khoá vắng mặt là "theo nền tảng", nên nền tảng đổi giá trị mặc định thì chính sách không giữ giá trị cũ.
+- Web: trang Quản trị hiện phần Chính sách cho người có quyền xem (sửa khi có quyền sửa); mỗi cài đặt có lựa chọn "Theo nền
+  tảng".

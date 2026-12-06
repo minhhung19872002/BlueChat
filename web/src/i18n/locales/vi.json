@@ -1209,5 +1209,61 @@
     "keyOnce": "Khoá của {name}: sao chép ngay, khoá chỉ hiện một lần. Dịch vụ dùng khoá này để kiểm chữ ký HMAC của mỗi lần gọi.",
     "key": "Khoá",
     "confirmDelete": "Gỡ webhook đi {name}?"
+  },
+  "admin": {
+    "policies": {
+      "title": "Chính sách",
+      "type": {
+        "messaging": "Nhắn tin",
+        "meeting": "Cuộc họp",
+        "teams": "Nhóm"
+      },
+      "default": "mặc định",
+      "assigned": "{count} người được gán",
+      "edit": "Sửa",
+      "makeDefault": "Đặt làm mặc định",
+      "assign": "Gán",
+      "delete": "Xoá",
+      "confirmDelete": "Xoá chính sách {name}? Người đang có nó sẽ dùng chính sách mặc định.",
+      "none": "Chưa có chính sách loại này: mọi người dùng giá trị của nền tảng.",
+      "new": "Chính sách mới",
+      "editor": "Cài đặt chính sách",
+      "name": "Tên",
+      "platform": "Theo nền tảng",
+      "on": "Bật",
+      "off": "Tắt",
+      "save": "Lưu",
+      "cancel": "Huỷ",
+      "searchPeople": "Gõ ít nhất 2 chữ",
+      "assignTo": "Gán {name}",
+      "people": "Người",
+      "lookup": "Chính sách của một người",
+      "person": "Người",
+      "kind": "Loại",
+      "policy": "Chính sách",
+      "unassign": "Về mặc định",
+      "choice": {
+        "UserControlled": "Mỗi người tự chọn",
+        "OnForEveryone": "Bật cho mọi người",
+        "OffForEveryone": "Tắt cho mọi người"
+      },
+      "setting": {
+        "allowEditSentMessages": "Sửa tin đã gửi",
+        "allowDeleteSentMessages": "Xoá tin đã gửi",
+        "allowRemoveGroupChatMembers": "Đưa người ra khỏi chat nhóm",
+        "readReceipts": "Báo đã xem",
+        "allowUrgentMessages": "Tin khẩn",
+        "allowUrlPreviews": "Xem trước liên kết",
+        "allowCustomEmojis": "Emoji tuỳ chỉnh",
+        "allowUploadCustomEmojis": "Thêm emoji tuỳ chỉnh",
+        "allowDeleteCustomEmojis": "Xoá emoji tuỳ chỉnh",
+        "maxChatFileMegabytes": "Tệp lớn nhất trong chat (MB)",
+        "allowCreateTeams": "Tạo nhóm",
+        "websiteTabDomains": "Tên miền tab trang web (cách nhau bằng dấu phẩy; để trống: mọi trang HTTPS)",
+        "allowCloudRecording": "Ghi hình cuộc họp",
+        "newMeetingRecordingExpirationDays": "Bản ghi hết hạn sau (ngày, -1 không hết hạn)",
+        "allowAnonymousUsersToJoinMeeting": "Người không có tài khoản được vào họp"
+      }
+    }
   }
 }

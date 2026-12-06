@@ -277,5 +277,13 @@
   "error.meeting_channel_invalid": "Chọn một nhóm và một kênh của nhóm đó.",
   "error.channel_meeting_private": "Không lên lịch họp được trong kênh riêng tư.",
   "error.webhook_name_taken": "Nhóm đã có webhook mang tên này.",
-  "error.callback_url_invalid": "Nhập một địa chỉ HTTPS."
+  "error.callback_url_invalid": "Nhập một địa chỉ HTTPS.",
+  "error.policy_type_unsupported": "Loại chính sách này chưa có cài đặt trong BlueChat.",
+  "error.policy_settings_invalid": "Có cài đặt không tồn tại hoặc ngoài khoảng cho phép.",
+  "error.policy_name_invalid": "Nhập tên dài tối đa 200 ký tự.",
+  "error.policy_name_taken": "Đã có chính sách cùng loại mang tên này.",
+  "error.policy_not_found": "Chính sách này không tồn tại.",
+  "error.policy_is_default": "Đặt chính sách khác làm mặc định trước khi xoá chính sách này.",
+  "error.policy_users_invalid": "Chọn người trong tổ chức (tối đa 1000).",
+  "error.policy_assignment_not_found": "Người này chưa được gán chính sách loại đó."
 }

@@ -1,6 +1,14 @@
+import { useSession } from "../../store/session";
 import { EmptyModule } from "../../layout/EmptyModule";
+import { PoliciesAdmin } from "./PoliciesAdmin";
+import "./AdminPage.css";
 
-/** Admin: Phase 1 shows the module's empty state; its features arrive in their phases (spec §14). */
+/** Admin (spec §10.2): what the signed-in person's permissions allow; the rest arrives in its phase (spec §14). */
 export default function AdminPage() {
-  return <EmptyModule module="admin" />;
+  const permissions = useSession((s) => s.me?.permissions ?? []);
+  const policies = permissions.includes("chat.admin.policies.view");
+  if (!policies) return <EmptyModule module="admin" />;
+  return <div className="bc-admin">
+    <PoliciesAdmin canEdit={permissions.includes("chat.admin.policies.edit")} />
+  </div>;
 }

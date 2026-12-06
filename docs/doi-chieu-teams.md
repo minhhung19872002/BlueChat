@@ -335,14 +335,14 @@ Cột "Hành vi" và "Nguồn" điền khi làm chức năng đó (không ghi th
 | Mã | Chức năng | Mục | Hành vi của Teams | Nguồn | BlueChat | Khác biệt | Bằng chứng |
 |---|---|---|---|---|---|---|---|
 | T-230 | Quản lý nhóm (thành viên, kênh, chủ, lưu trữ, xoá/khôi phục, nhóm không có chủ) | 10.2 | | | Chưa làm | | |
-| T-231 | Chính sách nhắn tin | 10.2 | | | Chưa làm | | |
-| T-232 | Chính sách họp | 10.2 | | | Chưa làm | | |
+| T-231 | Chính sách nhắn tin | 10.2 | learn.microsoft.com/microsoftteams/messaging-policies-in-teams (đọc 2026-11-29) | | Đang làm (D51) — quản trị viên tạo/sửa chính sách nhắn tin (sửa/xoá tin, đưa người khỏi chat nhóm, báo đã xem, tin khẩn, xem trước liên kết, emoji tuỳ chỉnh, cỡ tệp), các tính năng chat đã tuân theo | Chưa đối chiếu Teams | `AdminPoliciesTests`, `PoliciesAdmin.test.tsx` |
+| T-232 | Chính sách họp | 10.2 | learn.microsoft.com/microsoftteams/meeting-recording, …/anonymous-users-in-meetings (đọc 2026-12-06) | | Đang làm (D46, D47, D51) — ghi hình bật/tắt, hạn bản ghi, khách ẩn danh; quản trị viên đặt và gán | Chưa có các cài đặt họp khác (phòng chờ mặc định, ai trình bày mặc định…) | `AdminPoliciesTests`, `RecordingTests`, `GuestJoinTests` |
 | T-233 | Chính sách cuộc gọi | 10.2 | | | Chưa làm | | |
 | T-234 | Chính sách webinar / town hall | 10.2 | | | Chưa làm | | |
-| T-235 | Chính sách nhóm (ai tạo nhóm, kênh riêng/chia sẻ) | 10.2 | | | Chưa làm | | |
+| T-235 | Chính sách nhóm (ai tạo nhóm, kênh riêng/chia sẻ) | 10.2 | | | Đang làm (D51) — ai được tạo nhóm, tên miền cho tab trang web; quản trị viên đặt và gán | Chưa có cài đặt kênh riêng/chia sẻ | `AdminPoliciesTests` |
 | T-236 | Chính sách khách | 10.2 | | | Chưa làm | | |
 | T-237 | Chính sách ứng dụng (quyền, thiết lập) | 10.2 | | | Chưa làm | | |
-| T-238 | Gán chính sách theo người/nhóm, mặc định tổ chức | 10.2 | | | Chưa làm | | |
+| T-238 | Gán chính sách theo người/nhóm, mặc định tổ chức | 10.2 | | | Đang làm (D51) — gán theo người, mặc định tổ chức (một mỗi loại), xem chính sách hiệu lực của một người, nhật ký kiểm toán | Chưa gán theo nhóm (chờ nhóm danh bạ BlueID) | `AdminPoliciesTests`, `PoliciesAdmin.test.tsx` |
 | T-239 | Truy cập bên ngoài (tất cả / cho phép / chặn) | 10.2 | | | Chưa làm | | |
 | T-240 | Khách mời | 10.2 | | | Chưa làm | | |
 | T-241 | Báo cáo sử dụng, xuất Excel/CSV | 10.2 | | | Chưa làm | | |
