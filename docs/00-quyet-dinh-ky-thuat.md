@@ -1391,3 +1391,13 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   khoá được đặt: khoá vắng mặt là "theo nền tảng", nên nền tảng đổi giá trị mặc định thì chính sách không giữ giá trị cũ.
 - Web: trang Quản trị hiện phần Chính sách cho người có quyền xem (sửa khi có quyền sửa); mỗi cài đặt có lựa chọn "Theo nền
   tảng".
+
+## D52. Xem và xuất nhật ký kiểm toán (T-243, 2026-12-06)
+
+- `GET api/v1/admin/audit` (quyền `chat.admin.audit.view`): hàng mới nhất trước, lọc theo tiền tố hành động, khoảng thời gian,
+  người; phân trang theo id (`before`), tối đa 500 mỗi trang. `GET …/export`: CSV UTF-8 có BOM, cũ trước, tối đa 50 000 dòng;
+  ô theo RFC 4180 và chặn chèn công thức (`CsvCells`, dùng chung với báo cáo điểm danh về sau). `GET …/verify` (đã có) kiểm
+  chuỗi băm.
+- Bảng `audit.audit_logs` không có bộ lọc tenant tự động (chuỗi băm nối mọi tenant), nên truy vấn luôn lọc `tenant_id` của
+  người xem trong mã; test kiểm hàng của tổ chức khác không lộ.
+- Web: phần "Nhật ký kiểm toán" trong trang Quản trị cho người có quyền xem: lọc, xem thêm, tải CSV, kiểm chuỗi.

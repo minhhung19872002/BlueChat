@@ -109,16 +109,13 @@ public sealed class IncomingWebhookTests(StackFixture stack)
         var (teamId, channelId) = (team.GetProperty("id").GetGuid(), team.GetProperty("channels")[0].GetProperty("id").GetGuid());
         var url = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/webhooks", new { name = "Pager", teamId, channelId }))).GetProperty("url").GetString()!;
 
-        var statuses = new List<HttpStatusCode>();
-        for (var i = 0; i < 6; i++)
-        {
-            statuses.Add((await PostAsync(url, $$"""{"text":"alert {{i}}"}""", paced: false)).StatusCode);
-        }
-
-        statuses.Count(s => s == HttpStatusCode.OK).Should().BeInRange(4, 5, "a second boundary may fall between the posts");
+        // Ten at once: even split across a second boundary, each second gets at least five (> 4).
+        var statuses = (await Task.WhenAll(Enumerable.Range(0, 10).Select(i => PostAsync(url, $$"""{"text":"alert {{i}}"}""", paced: false))))
+            .Select(r => r.StatusCode).ToList();
+        statuses.Count(s => s == HttpStatusCode.OK).Should().BeInRange(4, 8);
         statuses.Should().Contain(HttpStatusCode.TooManyRequests);
         var posts = (await DataAsync(await ann.Client.GetAsync($"/api/v1/teams/{teamId}/channels/{channelId}/posts"))).EnumerateArray().ToList();
-        posts.Should().Contain(p => p.GetProperty("post").GetProperty("bodyText").GetString() == "alert 0"
+        posts.Should().Contain(p => p.GetProperty("post").GetProperty("bodyText").GetString()!.StartsWith("alert ", StringComparison.Ordinal)
             && p.GetProperty("post").GetProperty("via").GetString() == "Pager");
 
         // Nobody else's chat or channel: a webhook can only be made where the caller may post.

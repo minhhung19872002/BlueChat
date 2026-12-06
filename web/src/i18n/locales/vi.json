@@ -1264,6 +1264,26 @@
         "newMeetingRecordingExpirationDays": "Bản ghi hết hạn sau (ngày, -1 không hết hạn)",
         "allowAnonymousUsersToJoinMeeting": "Người không có tài khoản được vào họp"
       }
+    },
+    "audit": {
+      "title": "Nhật ký kiểm toán",
+      "action": "Hành động",
+      "from": "Từ ngày",
+      "to": "Đến ngày",
+      "apply": "Xem",
+      "export": "Tải CSV",
+      "verify": "Kiểm chuỗi",
+      "chainOk": "Chuỗi nguyên vẹn (đã kiểm {count} dòng).",
+      "chainBroken": "Chuỗi bị sửa từ dòng {id}.",
+      "time": "Thời gian",
+      "result": "Kết quả",
+      "who": "Ai",
+      "what": "Đối tượng",
+      "success": "Thành công",
+      "denied": "Bị từ chối",
+      "failure": "Lỗi",
+      "none": "Không có dòng nào.",
+      "more": "Xem thêm"
     }
   }
 }

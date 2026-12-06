@@ -347,7 +347,7 @@ Cột "Hành vi" và "Nguồn" điền khi làm chức năng đó (không ghi th
 | T-240 | Khách mời | 10.2 | | | Chưa làm | | |
 | T-241 | Báo cáo sử dụng, xuất Excel/CSV | 10.2 | | | Chưa làm | | |
 | T-242 | Bảng chất lượng cuộc gọi | 10.2 | | | Chưa làm | | |
-| T-243 | Nhật ký kiểm toán | 10.2 | | | Chưa làm | | |
+| T-243 | Nhật ký kiểm toán | 10.2 | Spec 10.2 | | Đang làm (D52) — nhật ký chỉ ghi thêm, chuỗi băm (kiểm được); quản trị viên lọc theo hành động/ngày/người, xem thêm, tải CSV an toàn | Chưa đối chiếu Teams (Purview) | `AdminAuditLogTests`, `AuditAdmin.test.tsx` |
 
 ### 10.3 Tuân thủ
 

@@ -1264,6 +1264,26 @@
         "newMeetingRecordingExpirationDays": "Recordings expire after (days, -1 never)",
         "allowAnonymousUsersToJoinMeeting": "People without an account can join meetings"
       }
+    },
+    "audit": {
+      "title": "Audit log",
+      "action": "Action",
+      "from": "From",
+      "to": "To",
+      "apply": "Show",
+      "export": "Download CSV",
+      "verify": "Check the chain",
+      "chainOk": "The chain is intact ({count} rows checked).",
+      "chainBroken": "The chain is broken at row {id}.",
+      "time": "Time",
+      "result": "Result",
+      "who": "Who",
+      "what": "What",
+      "success": "Success",
+      "denied": "Denied",
+      "failure": "Failed",
+      "none": "No rows.",
+      "more": "Load more"
     }
   }
 }

@@ -1,5 +1,6 @@
 import { useSession } from "../../store/session";
 import { EmptyModule } from "../../layout/EmptyModule";
+import { AuditAdmin } from "./AuditAdmin";
 import { PoliciesAdmin } from "./PoliciesAdmin";
 import "./AdminPage.css";
 
@@ -7,8 +8,10 @@ import "./AdminPage.css";
 export default function AdminPage() {
   const permissions = useSession((s) => s.me?.permissions ?? []);
   const policies = permissions.includes("chat.admin.policies.view");
-  if (!policies) return <EmptyModule module="admin" />;
+  const audit = permissions.includes("chat.admin.audit.view");
+  if (!policies && !audit) return <EmptyModule module="admin" />;
   return <div className="bc-admin">
-    <PoliciesAdmin canEdit={permissions.includes("chat.admin.policies.edit")} />
+    {policies && <PoliciesAdmin canEdit={permissions.includes("chat.admin.policies.edit")} />}
+    {audit && <AuditAdmin />}
   </div>;
 }
