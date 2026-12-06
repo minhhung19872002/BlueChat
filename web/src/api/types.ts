@@ -408,6 +408,9 @@ export interface ChannelPost {
 export interface ChannelFolder { id: string; name: string; parentId: string | null }
 
 /** What a team code did (T-056): joined a public team, or asked a private team's owners to approve. */
+/** What a link to a team shows (T-056). */
+export interface TeamLink { id: string; name: string; description: string | null; visibility: number; member: boolean; requested: boolean }
+
 export interface TeamCodeJoin {
   team: Team | null;
   requestedTeamId: string | null;

@@ -275,6 +275,14 @@
     "offline": "Sample data only"
   },
   "teams": {
+    "linkGone": "This team does not exist any more, or cannot be joined.",
+    "linkRequest": "Ask to join",
+    "linkJoin": "Join team",
+    "linkPrivate": "This is a private team: its owners approve who joins.",
+    "linkPublic": "This is a public team: you can join it now.",
+    "linkTitle": "Team",
+    "linkCopied": "Link copied. People of your organisation who open it can join, or ask to join a private team.",
+    "copyLink": "Get link to team",
     "badge": "{count} channels with unread mentions",
     "workspace": "YOUR WORKSPACE",
     "listLabel": "Teams and channels",

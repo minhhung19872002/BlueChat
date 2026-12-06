@@ -275,6 +275,14 @@
     "offline": "Chỉ dùng dữ liệu mẫu"
   },
   "teams": {
+    "linkGone": "Nhóm này không còn, hoặc không vào được.",
+    "linkRequest": "Xin vào nhóm",
+    "linkJoin": "Vào nhóm",
+    "linkPrivate": "Đây là nhóm riêng tư: chủ nhóm duyệt người vào.",
+    "linkPublic": "Đây là nhóm công khai: bạn có thể vào ngay.",
+    "linkTitle": "Nhóm",
+    "linkCopied": "Đã sao chép liên kết. Người trong tổ chức mở liên kết có thể vào nhóm, hoặc xin vào nếu nhóm riêng tư.",
+    "copyLink": "Lấy liên kết tới nhóm",
     "badge": "{count} kênh có lượt nhắc chưa đọc",
     "workspace": "KHÔNG GIAN CỦA BẠN",
     "listLabel": "Nhóm và kênh",

@@ -2,7 +2,7 @@ import { CloseOutlined } from "@ant-design/icons";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../../api/client";
-import { ChannelRole, ChannelType, TeamRole, TeamVisibility, type DeletedChannel, type Person, type ChannelModeration, type ChannelShare, type TeamTemplate, type ChannelInvite, ChannelShareStatus, type PrivateChannelMember, type PrivateChannelSummary, type PublicTeam, type Team, type TeamJoinRequest, type TeamMember, type TeamSettings, type TeamTag } from "../../api/types";
+import { ChannelRole, ChannelType, TeamRole, TeamVisibility, type DeletedChannel, type Person, type ChannelModeration, type ChannelShare, type TeamTemplate, type ChannelInvite, ChannelShareStatus, type PrivateChannelMember, type PrivateChannelSummary, type PublicTeam, type Team, type TeamJoinRequest, type TeamLink, type TeamMember, type TeamSettings, type TeamTag } from "../../api/types";
 import { PeoplePicker } from "../chat/ChatPeople";
 import "../chat/ChatWorkspace.css";
 import { BuiltInAvatar, TEAM_AVATARS, avatarOf } from "./TeamAvatar";
@@ -124,6 +124,29 @@ export function ChannelNotificationsPanel({ channelName, notifications, onChange
 }
 
 /** Public teams of the organisation the user is not in, found as they type, and joined with one press. */
+/** Someone opened a link to a team they are not in (T-056): a public team they join, a private one they ask to join. */
+export function TeamLinkPanel({ link, failed, onJoin, onClose }: { link: TeamLink | null; failed: boolean;
+  /** True when the person is now in the team; false when the owners were asked. */
+  onJoin: () => Promise<boolean>; onClose: () => void }) {
+  const { t } = useTranslation();
+  const { error, busy, run } = useAction();
+  const [asked, setAsked] = useState(false);
+  const isPrivate = link?.visibility === TeamVisibility.Private;
+  return <Panel title={link?.name ?? t("teams.linkTitle")} onClose={onClose}>
+    {failed ? <p className="bc-teams-status" role="status">{t("teams.linkGone")}</p>
+      : link === null ? <p className="bc-teams-status">{t("app.loading")}</p> : <>
+      {link.description && <p>{link.description}</p>}
+      {link.requested || asked ? <p className="bc-teams-status" role="status">{t("teams.codeRequested", { name: link.name })}</p>
+        : <>
+          <p className="bc-teams-status">{t(isPrivate ? "teams.linkPrivate" : "teams.linkPublic")}</p>
+          <button type="button" className="bc-people-primary" disabled={busy}
+            onClick={() => void run(async () => { if (!(await onJoin())) setAsked(true); })}>{t(isPrivate ? "teams.linkRequest" : "teams.linkJoin")}</button>
+        </>}
+    </>}
+    {error && <p className="bc-composer-error" role="alert">{error}</p>}
+  </Panel>;
+}
+
 export function JoinTeamPanel({ search, onJoin, onJoinWithCode, onClose }: {
   search: (query: string) => Promise<PublicTeam[]>;
   onJoin: (teamId: string) => Promise<void>;
@@ -441,6 +464,7 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
   const { t, i18n } = useTranslation();
   const owner = team.myRole === TeamRole.Owner;
   const [name, setName] = useState(team.name);
+  const [linkCopied, setLinkCopied] = useState(false);
   const [description, setDescription] = useState(team.description ?? "");
   const [people, setPeople] = useState<Person[]>([]);
   const { error, busy, run } = useAction();
@@ -486,6 +510,11 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
       <label className="bc-team-toggle"><input type="checkbox" checked={team.settings.membersCanMentionChannel ?? false} disabled={busy}
         onChange={(event) => void run(() => onSettings({ ...team.settings, membersCanMentionChannel: event.target.checked }))} />{t("teams.membersCanMentionChannel")}</label>
     </>}
+    <div className="bc-team-code">
+      <button type="button" className="bc-chat-action" onClick={() => void navigator.clipboard?.writeText(`${window.location.origin}/teams?team=${team.id}`)
+        .then(() => setLinkCopied(true))}>{t("teams.copyLink")}</button>
+      {linkCopied && <span role="status">{t("teams.linkCopied")}</span>}
+    </div>
     {editable && onCode && <>
       <h3>{t("teams.code")}</h3>
       <p className="bc-teams-status">{t("teams.codeHint")}</p>

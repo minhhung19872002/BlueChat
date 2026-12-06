@@ -140,6 +140,15 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<TeamCodeJoinDto>> JoinWithCode(TeamCodeRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new JoinTeamWithCode(request.Code ?? ""), ct));
 
+    /// <summary>T-056: what a link to the team shows, and joining (public) or asking to join (private) through it.</summary>
+    [HttpGet("{teamId:guid}/link")]
+    public async Task<ApiResponse<TeamLinkDto>> Link(Guid teamId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetTeamLink(teamId), ct));
+
+    [HttpPost("{teamId:guid}/link/join")]
+    public async Task<ApiResponse<TeamCodeJoinDto>> JoinWithLink(Guid teamId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new JoinTeamWithLink(teamId), ct));
+
     [HttpPost("{teamId:guid}/join")]
     public async Task<ApiResponse<TeamDto>> Join(Guid teamId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new JoinPublicTeam(teamId), ct));

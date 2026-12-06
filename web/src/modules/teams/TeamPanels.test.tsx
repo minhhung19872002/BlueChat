@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TeamRole, TeamVisibility, type Team } from "../../api/types";
-import { ChannelMembersPanel, ChannelNotificationsPanel, ChannelPanel, CreateTeamPanel, JoinTeamPanel, ModerationPanel, TagsSection, TeamManagePanel } from "./TeamPanels";
+import { ChannelMembersPanel, ChannelNotificationsPanel, ChannelPanel, CreateTeamPanel, JoinTeamPanel, ModerationPanel, TagsSection, TeamLinkPanel, TeamManagePanel } from "./TeamPanels";
 
 vi.mock("../../api/client", () => ({
   ApiError: class ApiError extends Error {
@@ -335,5 +335,27 @@ describe("team panels", () => {
     await waitFor(() => expect(onDelete).toHaveBeenCalled());
     expect(confirm).toHaveBeenCalled();
     confirm.mockRestore();
+  });
+
+  it("opens a link to a team: a public one is joined, a private one asks its owners (T-056)", async () => {
+    const link = { id: "t9", name: "Board", description: "Decisions", visibility: TeamVisibility.Private, member: false, requested: false };
+    const onJoin = vi.fn().mockResolvedValue(false);
+    render(<TeamLinkPanel link={link} failed={false} onJoin={onJoin} onClose={vi.fn()} />);
+    expect(screen.getByText("teams.linkPrivate")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "teams.linkRequest" }));
+    expect((await screen.findByRole("status")).textContent).toBe("teams.codeRequested");
+    expect(screen.queryByRole("button", { name: "teams.linkRequest" })).toBeNull();
+    cleanup();
+
+    render(<TeamLinkPanel link={{ ...link, visibility: TeamVisibility.Public }} failed={false} onJoin={vi.fn().mockResolvedValue(true)} onClose={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "teams.linkJoin" })).toBeTruthy();
+    cleanup();
+
+    render(<TeamLinkPanel link={{ ...link, requested: true }} failed={false} onJoin={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByRole("status").textContent).toBe("teams.codeRequested");
+    cleanup();
+
+    render(<TeamLinkPanel link={null} failed onJoin={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByRole("status").textContent).toBe("teams.linkGone");
   });
 });

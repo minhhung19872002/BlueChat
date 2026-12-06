@@ -21,7 +21,7 @@ import { FilesPanel } from "../chat/FilesPanel";
 import { ChannelFolders, MoveToFolder } from "./ChannelFolders";
 import { FileVersions } from "../files/FileVersions";
 import { uploadFile } from "../../api/tus";
-import { ChannelMembersPanel, ChannelNotificationsPanel, ChannelPanel, CreateTeamPanel, JoinTeamPanel, ModerationPanel, TagsSection, TeamManagePanel } from "./TeamPanels";
+import { ChannelMembersPanel, ChannelNotificationsPanel, ChannelPanel, CreateTeamPanel, JoinTeamPanel, ModerationPanel, TagsSection, TeamLinkPanel, TeamManagePanel } from "./TeamPanels";
 import { TeamsWorkspace, type ChannelAction, type ChannelSelection, type TeamAction, type TeamSummary } from "./TeamsWorkspace";
 import { markChannelActivityRead } from "../../api/activityBadge";
 
@@ -30,6 +30,7 @@ const teamsKey = ["teams"] as const;
 type Panel =
   | { kind: "create" }
   | { kind: "join" }
+  | { kind: "link"; teamId: string }
   | { kind: "manage"; teamId: string }
   | { kind: "addChannel"; teamId: string }
   | { kind: "editChannel"; teamId: string; channelId: string }
@@ -77,6 +78,8 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   const [pollOpen, setPollOpen] = useState(false);
   const [panel, setPanel] = useState<Panel | null>(null);
   const teams = useQuery({ queryKey: teamsKey, queryFn: api.teams });
+  const linkTeamId = panel?.kind === "link" ? panel.teamId : null;
+  const teamLink = useQuery({ queryKey: ["teams", linkTeamId ?? "none", "link"], queryFn: () => api.teamLink(linkTeamId!), enabled: linkTeamId !== null, retry: false });
   const manageId = panel?.kind === "manage" ? panel.teamId : null;
   const members = useQuery({ queryKey: ["teams", manageId ?? "none", "members"], queryFn: () => api.teamMembers(manageId!), enabled: manageId !== null });
   const deleted = useQuery({ queryKey: ["teams", manageId ?? "none", "deleted"], queryFn: () => api.deletedChannels(manageId!), enabled: manageId !== null });
@@ -126,6 +129,9 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     if (channelId && locate(link.team, channelId)) {
       setSelected({ teamId: link.team, channelId });
       if (link.post) setOpenPost(link.post);
+    } else if (!list.some((team) => team.id === link.team)) {
+      // A link to a team the person is not in (T-056): offer to join it, or to ask its owners.
+      setPanel({ kind: "link", teamId: link.team });
     }
   }, [link, teams.isSuccess]);
   const summaries: TeamSummary[] = useMemo(() => list.map((team) => ({
@@ -141,7 +147,8 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   // A channel or team that disappeared (deleted, left, removed) is no longer selected.
   useEffect(() => {
     if (selected && teams.isSuccess && !locate(selected.teamId, selected.channelId)) setSelected(embedded ?? null);
-    if (panel && "teamId" in panel && !("channelId" in panel ? locate(panel.teamId, panel.channelId) : list.some((team) => team.id === panel.teamId))
+    // (A link panel is about a team the person is not in yet.)
+    if (panel && panel.kind !== "link" && "teamId" in panel && !("channelId" in panel ? locate(panel.teamId, panel.channelId) : list.some((team) => team.id === panel.teamId))
       && teams.isSuccess) setPanel(null);
   }, [list, panel, selected, teams.isSuccess]);
 
@@ -217,6 +224,16 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       setPanel(null);
       const first = team.channels[0];
       if (first) setSelected({ teamId: team.id, channelId: first.id });
+    }} />;
+  } else if (panel?.kind === "link") {
+    panelView = <TeamLinkPanel link={teamLink.data ?? null} failed={teamLink.isError} onClose={() => setPanel(null)} onJoin={async () => {
+      const result = await api.joinTeamWithLink(panel.teamId);
+      if (!result.team) return false;
+      await refresh();
+      setPanel(null);
+      const first = result.team.channels[0];
+      if (first) setSelected({ teamId: result.team.id, channelId: first.id });
+      return true;
     }} />;
   } else if (panel?.kind === "join") {
     const joined = async (team: Team) => {

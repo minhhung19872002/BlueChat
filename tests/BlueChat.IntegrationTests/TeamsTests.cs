@@ -307,6 +307,44 @@ public sealed class TeamsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_link_to_a_team_joins_a_public_one_and_asks_a_private_ones_owners()
+    {
+        var tenant = "link-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonInAsync(TestUser.New(tenant, "Ann"));
+        var cat = await PersonInAsync(TestUser.New(tenant, "Cat"));
+        var guest = await PersonInAsync(TestUser.New(tenant, "Guest") with { Guest = true });
+        var (stranger, _) = await PeopleAsync("Stranger");
+        var closed = (await CreateTeamAsync(ann, "Ban giám đốc", "Chung")).GetProperty("id").GetGuid();
+        var open = (await CreateTeamAsync(ann, "Câu lạc bộ", "Chung", visibility: TeamVisibility.Public)).GetProperty("id").GetGuid();
+
+        // The link shows the team's name and kind to anyone of the organisation; nobody outside it.
+        var seen = await StackFixture.DataAsync(await cat.Client.GetAsync($"/api/v1/teams/{closed}/link"));
+        (seen.GetProperty("name").GetString(), seen.GetProperty("member").GetBoolean(), seen.GetProperty("requested").GetBoolean())
+            .Should().Be(("Ban giám đốc", false, false));
+        seen.GetProperty("visibility").GetInt32().Should().Be((int)TeamVisibility.Private);
+        await ExpectAsync(await stranger.Client.GetAsync($"/api/v1/teams/{closed}/link"), HttpStatusCode.NotFound, "team_not_found");
+        (await StackFixture.DataAsync(await ann.Client.GetAsync($"/api/v1/teams/{closed}/link"))).GetProperty("member").GetBoolean().Should().BeTrue();
+
+        // Private: a request the owners approve; it shows as asked until then.
+        var asked = await StackFixture.DataAsync(await cat.Client.PostAsync($"/api/v1/teams/{closed}/link/join", null));
+        asked.GetProperty("team").ValueKind.Should().Be(JsonValueKind.Null);
+        asked.GetProperty("requestedTeamId").GetGuid().Should().Be(closed);
+        (await StackFixture.DataAsync(await cat.Client.GetAsync($"/api/v1/teams/{closed}/link"))).GetProperty("requested").GetBoolean().Should().BeTrue();
+        (await cat.Client.GetAsync($"/api/v1/teams/{closed}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await StackFixture.DataAsync(await ann.Client.GetAsync($"/api/v1/teams/{closed}/requests"))).EnumerateArray().Should().ContainSingle()
+            .Which.GetProperty("userId").GetGuid().Should().Be(cat.Id);
+
+        // Public: in at once. Guests join neither way; an archived team's link works only for its members.
+        (await StackFixture.DataAsync(await cat.Client.PostAsync($"/api/v1/teams/{open}/link/join", null)))
+            .GetProperty("team").GetProperty("myRole").GetInt32().Should().Be((int)TeamMemberRole.Member);
+        await ExpectAsync(await cat.Client.PostAsync($"/api/v1/teams/{open}/link/join", null), HttpStatusCode.Conflict, "already_team_member");
+        await ExpectAsync(await guest.Client.PostAsync($"/api/v1/teams/{open}/link/join", null), HttpStatusCode.Forbidden, "team_link_guest");
+        await StackFixture.DataAsync(await ann.Client.PostAsync($"/api/v1/teams/{closed}/archive", null));
+        await ExpectAsync(await guest.Client.GetAsync($"/api/v1/teams/{closed}/link"), HttpStatusCode.NotFound, "team_not_found");
+        await ExpectAsync(await cat.Client.PostAsync($"/api/v1/teams/{closed}/link/join", null), HttpStatusCode.NotFound, "team_not_found");
+    }
+
+    [Fact]
     public async Task Members_ask_owners_to_add_people_and_owners_accept_or_deny()
     {
         var (ann, others) = await PeopleAsync("Ann", "Ben", "Cat", "Dan");

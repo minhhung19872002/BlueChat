@@ -174,6 +174,18 @@ public sealed record SearchPublicTeams(string? Query) : IRequest<IReadOnlyList<P
 /// <summary>Joins a public team as a member: "a community or topic that anyone in the org can join".</summary>
 public sealed record JoinPublicTeam(Guid TeamId) : IRequest<TeamDto>;
 
+/// <summary>What a link to a team shows someone (T-056): its name and kind, and whether they are in it or have asked to be.</summary>
+public sealed record TeamLinkDto(Guid Id, string Name, string? Description, TeamVisibility Visibility, bool Member, bool Requested);
+
+/// <summary>Opening a link to a team (T-056). Anyone in the organisation who has the link sees the team's name; an archived team's
+/// link only works for its members.</summary>
+public sealed record GetTeamLink(Guid TeamId) : IRequest<TeamLinkDto>;
+
+/// <summary>Joining through a link (T-056): Microsoft Support (use-a-link-or-code-to-join-a-team, read 2026-12-07): "If the team is
+/// private, you'll see a screen where you can request access. The team owner must approve your request." "No approvals are needed
+/// to join public teams." "Currently, guests can't join a team by using a link or code."</summary>
+public sealed record JoinTeamWithLink(Guid TeamId) : IRequest<TeamCodeJoinDto>;
+
 internal static class TeamValidation
 {
     public static void Name<T>(AbstractValidator<T> validator, Func<T, string> name) =>
@@ -815,15 +827,57 @@ public sealed class JoinTeamWithCodeHandler(BlueChatDbContext db, ICurrentUser c
 {
     public async Task<TeamCodeJoinDto> Handle(JoinTeamWithCode request, CancellationToken ct)
     {
-        if (await db.Users.AnyAsync(user => user.Id == currentUser.UserId && user.IsGuest, ct))
-        {
-            throw AppException.Forbidden("team_code_guest");
-        }
-
+        await TeamJoining.RequireNotGuestAsync(db, currentUser, "team_code_guest", ct);
         var code = TeamCodes.Normalise(request.Code)!;
         // A wrong code and an archived team's code read the same, so codes cannot be probed for their state.
         var team = await db.Teams.FirstOrDefaultAsync(item => item.JoinCode == code && item.ArchivedAt == null, ct)
             ?? throw AppException.NotFound("team_code_not_found");
+        return await TeamJoining.JoinOrRequestAsync(db, currentUser, access, team, ct);
+    }
+}
+
+public sealed class GetTeamLinkHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<GetTeamLink, TeamLinkDto>
+{
+    public async Task<TeamLinkDto> Handle(GetTeamLink request, CancellationToken ct)
+    {
+        var team = await db.Teams.AsNoTracking().FirstOrDefaultAsync(item => item.Id == request.TeamId, ct)
+            ?? throw AppException.NotFound("team_not_found");
+        var member = await db.TeamMembers.AnyAsync(item => item.TeamId == team.Id && item.UserId == currentUser.UserId, ct);
+        if (team.ArchivedAt is not null && !member)
+        {
+            throw AppException.NotFound("team_not_found");
+        }
+
+        var requested = !member && await db.TeamJoinRequests.AnyAsync(item => item.TeamId == team.Id && item.UserId == currentUser.UserId, ct);
+        return new TeamLinkDto(team.Id, team.Name, team.Description, team.Visibility, member, requested);
+    }
+}
+
+public sealed class JoinTeamWithLinkHandler(BlueChatDbContext db, ICurrentUser currentUser, TeamAccess access) : IRequestHandler<JoinTeamWithLink, TeamCodeJoinDto>
+{
+    public async Task<TeamCodeJoinDto> Handle(JoinTeamWithLink request, CancellationToken ct)
+    {
+        await TeamJoining.RequireNotGuestAsync(db, currentUser, "team_link_guest", ct);
+        var team = await db.Teams.FirstOrDefaultAsync(item => item.Id == request.TeamId && item.ArchivedAt == null, ct)
+            ?? throw AppException.NotFound("team_not_found");
+        return await TeamJoining.JoinOrRequestAsync(db, currentUser, access, team, ct);
+    }
+}
+
+/// <summary>Joining by code or by link (T-056/T-057): a public team takes the person in at once; for a private one the owners get
+/// a request to approve (Microsoft Support, use-a-link-or-code-to-join-a-team, read 2026-12-06/07). Guests join neither way.</summary>
+internal static class TeamJoining
+{
+    public static async Task RequireNotGuestAsync(BlueChatDbContext db, ICurrentUser currentUser, string code, CancellationToken ct)
+    {
+        if (await db.Users.AnyAsync(user => user.Id == currentUser.UserId && user.IsGuest, ct))
+        {
+            throw AppException.Forbidden(code);
+        }
+    }
+
+    public static async Task<TeamCodeJoinDto> JoinOrRequestAsync(BlueChatDbContext db, ICurrentUser currentUser, TeamAccess access, Team team, CancellationToken ct)
+    {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await access.LockAsync(team.Id, ct);
         var members = await db.TeamMembers.Where(member => member.TeamId == team.Id).Select(member => member.UserId).ToListAsync(ct);
