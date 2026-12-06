@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { GlobalSearch } from "./GlobalSearch";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-const { searchApi } = vi.hoisted(() => ({ searchApi: { search: vi.fn(), chatWith: vi.fn() } }));
+const { searchApi } = vi.hoisted(() => ({ searchApi: { search: vi.fn(), chatWith: vi.fn(), quickMessage: vi.fn() } }));
 vi.mock("../api/search", () => ({ searchApi }));
 const { chooseStatus } = vi.hoisted(() => ({ chooseStatus: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("../presence/StatusMenu", () => ({ chooseStatus }));
@@ -63,5 +63,20 @@ describe("global search", () => {
     await waitFor(() => expect(searchApi.search).toHaveBeenCalledWith("lead", {}));
     fireEvent.click(await screen.findByRole("button", { name: /Leads/ }));
     expect(await screen.findByText("at /teams?team=t1&channel=c1")).toBeTruthy();
+  });
+
+  it("sends a quick message with /chat without leaving the page (T-114)", async () => {
+    searchApi.search.mockResolvedValue({ messages: [], people: [{ userId: "u2", displayName: "Ben", email: null }], files: [], teams: [] });
+    searchApi.chatWith.mockResolvedValue({ id: "c9" });
+    searchApi.quickMessage.mockResolvedValue({ id: "m1", sequence: 1 });
+    render(<MemoryRouter initialEntries={["/activity"]}><GlobalSearch /><Routes><Route path="*" element={<Where />} /></Routes></MemoryRouter>);
+    fireEvent.change(screen.getByRole("searchbox", { name: "search.label" }), { target: { value: "/chat ben" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Ben/ }));
+    fireEvent.change(screen.getByRole("textbox", { name: "search.command.quickMessage" }), { target: { value: "ra họp nhé" } });
+    fireEvent.click(screen.getByRole("button", { name: "search.command.quickSend" }));
+    await waitFor(() => expect(searchApi.quickMessage).toHaveBeenCalledWith("c9", "ra họp nhé"));
+    expect(searchApi.chatWith).toHaveBeenCalledWith("u2");
+    expect(await screen.findByRole("status")).toBeTruthy();
+    expect(screen.getByText("at /activity")).toBeTruthy();
   });
 });

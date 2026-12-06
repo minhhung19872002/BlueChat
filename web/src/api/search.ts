@@ -50,4 +50,7 @@ export const searchApi = {
   },
   /** A person found by search opens the one-on-one chat with them. */
   chatWith: (userId: string) => call<{ id: string }>("POST", "/api/v1/chats/direct", { userId }),
+  /** "/chat" sends a quick message from the search box (T-114). */
+  quickMessage: (conversationId: string, text: string) =>
+    call<{ id: string; sequence: number }>("POST", `/api/v1/chats/${conversationId}/messages`, { clientMessageId: crypto.randomUUID(), text }),
 };

@@ -864,7 +864,13 @@
       "offline": "Đặt trạng thái Hiện là ngoại tuyến",
       "goto": "Tới một kênh, nhóm hoặc người",
       "chat": "Trò chuyện với một người",
-      "chatWith": "Mở chat"
+      "chatWith": "Mở chat",
+      "quickTo": "Gửi tin nhanh",
+      "quickLabel": "Tin nhanh cho {name}",
+      "quickMessage": "Nhập tin nhắn",
+      "quickSend": "Gửi",
+      "quickSent": "Đã gửi cho {name}",
+      "quickFailed": "Chưa gửi được tin"
     },
     "period": "Thời gian",
     "periods": {

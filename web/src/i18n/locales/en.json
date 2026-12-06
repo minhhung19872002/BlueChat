@@ -864,7 +864,13 @@
       "offline": "Set your status to Appear offline",
       "goto": "Go to a channel, team or person",
       "chat": "Chat with someone",
-      "chatWith": "Open the chat"
+      "chatWith": "Open the chat",
+      "quickTo": "Send a quick message",
+      "quickLabel": "Quick message to {name}",
+      "quickMessage": "Type a message",
+      "quickSend": "Send",
+      "quickSent": "Sent to {name}",
+      "quickFailed": "The message was not sent"
     },
     "period": "When",
     "periods": {

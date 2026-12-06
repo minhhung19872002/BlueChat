@@ -41,12 +41,27 @@ export const GlobalSearch = forwardRef<GlobalSearchHandle>(function GlobalSearch
   const [period, setPeriod] = useState<Period>("any");
   const narrowed = filter !== "none" || sender !== null || period !== "any";
   const [results, setResults] = useState<SearchResults>(empty);
+  // "/chat": the person picked, the quick message for them, and whether it went (T-114).
+  const [quickTo, setQuickTo] = useState<{ userId: string; name: string } | null>(null);
+  const [quickText, setQuickText] = useState("");
+  const [quickState, setQuickState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
+  const sendQuick = async () => {
+    if (!quickTo || !quickText.trim()) return;
+    setQuickState("sending");
+    try {
+      const found = await searchApi.chatWith(quickTo.userId);
+      await searchApi.quickMessage(found.id, quickText.trim());
+      setQuickState("sent");
+      setQuickText("");
+    } catch { setQuickState("failed"); }
+  };
   useImperativeHandle(ref, () => ({ focus: () => { input.current?.focus(); setOpen(true); } }));
   const command = parseCommand(query);
   const known = command ? COMMANDS.find((item) => item.name === command.command) : undefined;
   // /goto and /chat look for what follows them; other commands search nothing.
   const searchText = command ? (known && (known.name === "goto" || known.name === "chat") ? command.rest : "") : query.trim();
   const isCommand = command !== null;
+  useEffect(() => { if (known?.name !== "chat") setQuickTo(null); }, [known?.name]);
   useEffect(() => {
     const text = searchText;
     if (isCommand && text.length < 2) { setResults(empty); return; }
@@ -88,9 +103,19 @@ export const GlobalSearch = forwardRef<GlobalSearchHandle>(function GlobalSearch
           <strong>{hit.channelName ?? hit.teamName}</strong>{hit.channelName && <small> · {hit.teamName}</small>}</button></li>)}
         {results.people.map((hit) => <li key={hit.userId}><button type="button" onClick={() => void searchApi.chatWith(hit.userId).then((found) => go(`/chat?c=${found.id}`))}>
           <strong>{hit.displayName}</strong></button></li>)}</ul>}
-      {known?.name === "chat" && <ul>{results.people.map((hit) => <li key={hit.userId}>
-        <button type="button" onClick={() => void searchApi.chatWith(hit.userId).then((found) => go(`/chat?c=${found.id}`))}>
-          <strong>{hit.displayName}</strong><span>{t("search.command.chatWith")}</span></button></li>)}</ul>}
+      {known?.name === "chat" && !quickTo && <ul>{results.people.map((hit) => <li key={hit.userId}>
+        <button type="button" onClick={() => { setQuickTo({ userId: hit.userId, name: hit.displayName }); setQuickState("idle"); }}>
+          <strong>{hit.displayName}</strong><span>{t("search.command.quickTo")}</span></button></li>)}</ul>}
+      {known?.name === "chat" && quickTo && <form className="bc-search-quick" aria-label={t("search.command.quickLabel", { name: quickTo.name })}
+        onSubmit={(event) => { event.preventDefault(); void sendQuick(); }}>
+        <strong>{quickTo.name}</strong>
+        <input aria-label={t("search.command.quickMessage")} placeholder={t("search.command.quickMessage")} value={quickText} maxLength={20000}
+          autoFocus onChange={(event) => { setQuickText(event.target.value); if (quickState !== "sending") setQuickState("idle"); }} />
+        <button type="submit" className="bc-people-primary" disabled={quickState === "sending" || !quickText.trim()}>{t("search.command.quickSend")}</button>
+        <button type="button" onClick={() => void searchApi.chatWith(quickTo.userId).then((found) => go(`/chat?c=${found.id}`))}>{t("search.command.chatWith")}</button>
+        {quickState === "sent" && <p role="status">{t("search.command.quickSent", { name: quickTo.name })}</p>}
+        {quickState === "failed" && <p role="alert">{t("search.command.quickFailed")}</p>}
+      </form>}
     </div>}
     {open && !command && (query.trim().length >= 2 || narrowed) && <div className="bc-search-results" role="region" aria-label={t("search.results")}>
       <div className="bc-search-filters" role="group" aria-label={t("search.filters")}>

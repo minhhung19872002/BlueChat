@@ -401,6 +401,9 @@ html[data-density="compact"] .bc-page {
   background: var(--bc-surfaceRaised); border: 1px solid var(--bc-border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); }
 .bc-search-results h3 { margin: 0.5rem 0.25rem 0.25rem; font-size: 0.75rem; color: var(--bc-textMuted); text-transform: uppercase; letter-spacing: 0.06em; }
 .bc-search-results ul { list-style: none; margin: 0; padding: 0; }
+.bc-search-quick { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; padding: 0.25rem; }
+.bc-search-quick input { flex: 1 1 12rem; min-inline-size: 0; }
+.bc-search-quick p { flex-basis: 100%; margin: 0; }
 .bc-search-results li button { display: grid; inline-size: 100%; gap: 0.1rem; padding: 0.4rem 0.5rem; border: 0; border-radius: 6px; background: transparent; color: var(--bc-text); text-align: start; cursor: pointer; }
 .bc-search-results li button:hover, .bc-search-results li button:focus-visible { background: var(--bc-selected); color: var(--bc-onSelected); }
 .bc-search-results li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bc-textMuted); }
