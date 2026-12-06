@@ -9,6 +9,8 @@
     <RootNamespace>BlueChat.Desktop.Windows</RootNamespace>
     <Version>1.0.0</Version>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <!-- BlueChat's own mark (web/public/icons/bluechat-512.png), 16–256 px. -->
+    <ApplicationIcon>app.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" />

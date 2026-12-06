@@ -1680,5 +1680,5 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
 - Thử: `BlueChat.Desktop.Tests` (liên kết, chữ ký, cài đặt bản cập nhật kể cả gói bị sửa/khóa khác), Vitest `bridge.test.ts`;
   chạy thật trên Windows 11 với WebView2 Runtime: trang web hiện, bản thứ hai trao liên kết cho bản đang chạy, scheme đăng
   ký đúng. Lỗi tìm thấy khi chạy thật: `Main` cần `[STAThread]` cho WebView2.
-- **Chưa làm**: macOS (WKWebView, .NET for macOS) cần máy Mac để build và thử; biểu tượng riêng của ứng dụng (đang dùng biểu
-  tượng mặc định của tệp chạy); trình cài đặt (hiện chạy thẳng thư mục publish).
+- Biểu tượng ứng dụng, khay và thông báo: dấu riêng của BlueChat (`app.ico` 16–256 px dựng từ `web/public/icons/bluechat-512.png`).
+- **Chưa làm**: macOS (WKWebView, .NET for macOS) cần máy Mac để build và thử; trình cài đặt (hiện chạy thẳng thư mục publish).
