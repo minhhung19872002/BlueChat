@@ -79,7 +79,7 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<TeamDto>> UpdateSettings(Guid teamId, TeamSettingsRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new UpdateTeamSettings(teamId, request.MembersCanCreateUpdateChannels, request.MembersCanDeleteRestoreChannels,
             request.MembersCanCreatePrivateChannels, request.MembersCanManageTags, request.MembersCanMentionTeam, request.MembersCanMentionChannel,
-            request.MembersCanManageTabs), ct));
+            request.MembersCanManageTabs, request.GuestsCanCreateUpdateChannels, request.GuestsCanDeleteChannels), ct));
 
     [HttpPut("{teamId:guid}/image")]
     public async Task<ApiResponse<TeamDto>> SetImage(Guid teamId, TeamImageRequest request, CancellationToken ct) =>
@@ -383,7 +383,8 @@ public sealed record CreateTeamRequest(string Name, string? Description, TeamVis
 public sealed record UpdateTeamRequest(string Name, string? Description);
 
 public sealed record TeamSettingsRequest(bool MembersCanCreateUpdateChannels, bool MembersCanDeleteRestoreChannels, bool? MembersCanCreatePrivateChannels = null,
-    bool? MembersCanManageTags = null, bool? MembersCanMentionTeam = null, bool? MembersCanMentionChannel = null, bool? MembersCanManageTabs = null);
+    bool? MembersCanManageTags = null, bool? MembersCanMentionTeam = null, bool? MembersCanMentionChannel = null, bool? MembersCanManageTabs = null,
+    bool? GuestsCanCreateUpdateChannels = null, bool? GuestsCanDeleteChannels = null);
 
 public sealed record TagRequest(string Name, IReadOnlyList<Guid>? UserIds);
 

@@ -1618,3 +1618,12 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   (đường `/teams` vẫn dùng để hiện kênh). Đổi trong Cài đặt, mục thời gian và hiển thị.
 - Chưa có: kênh hiện ngay trong khung chat (dùng chung khung soạn và luồng tin của kênh), lọc theo chat/kênh/cuộc họp, tuỳ
   chọn "chỉ tên kênh".
+
+## D67. Quyền của khách trong nhóm (T-060, 2026-12-06)
+
+- Nguồn: Microsoft Support "Change team settings in Microsoft Teams" (đọc 2026-12-06): mục **Guest permissions** — "Allow guests
+  to create and update channels", "Allow guests to delete channels", mặc định tắt; Learn "Private channels": "Guests can't
+  create them".
+- Thiết lập nhóm thêm `GuestsCanCreateUpdateChannels`, `GuestsCanDeleteChannels` (mặc định tắt, chủ nhóm bật trong Cài đặt
+  nhóm › Quyền của khách). Quy tắc kênh đọc quyền của khách như quyền thành viên (`ForGuests`): khách không bao giờ tạo kênh
+  riêng tư/chia sẻ, thẻ hay tab. Tài khoản khách luôn mang vai trò Guest trong nhóm (BUG-071).

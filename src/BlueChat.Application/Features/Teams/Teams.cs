@@ -60,6 +60,20 @@ public sealed record TeamSettings
 
     public bool MembersCanMentionChannel { get; init; }
 
+    /// <summary>Guest permissions (T-060, docs/00 D67): "Allow guests to create and update channels", "Allow guests to delete
+    /// channels" (Microsoft Support "Change team settings", read 2026-12-06); off until an owner turns them on. Guests never
+    /// create private channels ("Guests can't create them"), tags or tabs.</summary>
+    public bool GuestsCanCreateUpdateChannels { get; init; }
+
+    public bool GuestsCanDeleteChannels { get; init; }
+
+    /// <summary>What a guest may do, as the member rights the channel rules read.</summary>
+    public TeamSettings ForGuests() => this with
+    {
+        MembersCanCreateUpdateChannels = GuestsCanCreateUpdateChannels, MembersCanDeleteRestoreChannels = GuestsCanDeleteChannels,
+        MembersCanCreatePrivateChannels = false, MembersCanManageTags = false, MembersCanManageTabs = false,
+    };
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public static TeamSettings Parse(string json) =>
@@ -101,7 +115,8 @@ public sealed record UpdateTeam(Guid TeamId, string Name, string? Description) :
 
 public sealed record UpdateTeamSettings(Guid TeamId, bool MembersCanCreateUpdateChannels, bool MembersCanDeleteRestoreChannels,
     bool? MembersCanCreatePrivateChannels = null, bool? MembersCanManageTags = null, bool? MembersCanMentionTeam = null,
-    bool? MembersCanMentionChannel = null, bool? MembersCanManageTabs = null) : IRequest<TeamDto>;
+    bool? MembersCanMentionChannel = null, bool? MembersCanManageTabs = null, bool? GuestsCanCreateUpdateChannels = null,
+    bool? GuestsCanDeleteChannels = null) : IRequest<TeamDto>;
 
 public sealed record GetTeamMembers(Guid TeamId) : IRequest<IReadOnlyList<TeamMemberDto>>;
 
@@ -306,6 +321,13 @@ public sealed class JoinPublicTeamValidator : AbstractValidator<JoinPublicTeam>
 /// <summary>Membership checks, the per-team lock and the realtime notice shared by the team and channel handlers.</summary>
 public sealed class TeamAccess(BlueChatDbContext db, ICurrentUser currentUser, IUserEventPublisher events, TimeProvider clock, ActivityFeed activity)
 {
+    /// <summary>Which of these people are guest accounts (BlueID acct = guest): they are guests in any team.</summary>
+    public static async Task<HashSet<Guid>> GuestsAmongAsync(BlueChatDbContext db, IEnumerable<Guid> userIds, CancellationToken ct)
+    {
+        var ids = userIds.ToList();
+        return [.. await db.Users.Where(u => ids.Contains(u.Id) && u.IsGuest).Select(u => u.Id).ToListAsync(ct)];
+    }
+
     /// <summary>Changes to one team's members and channels run one at a time, so owner counts, limits and names hold.</summary>
     public Task LockAsync(Guid teamId, CancellationToken ct) => UserLock.AcquireAsync(db, currentUser.TenantId, teamId, "team", ct);
 
@@ -494,9 +516,10 @@ public sealed class CreateTeamHandler(BlueChatDbContext db, ICurrentUser current
             Settings = (template?.Settings ?? new TeamSettings()).Serialize() };
         db.Teams.Add(team);
         db.TeamMembers.Add(new TeamMember { TeamId = team.Id, UserId = currentUser.UserId, Role = TeamMemberRole.Owner });
+        var guests = await TeamAccess.GuestsAmongAsync(db, others, ct);
         foreach (var userId in others)
         {
-            db.TeamMembers.Add(new TeamMember { TeamId = team.Id, UserId = userId, Role = TeamMemberRole.Member });
+            db.TeamMembers.Add(new TeamMember { TeamId = team.Id, UserId = userId, Role = guests.Contains(userId) ? TeamMemberRole.Guest : TeamMemberRole.Member });
             access.Activity.Team(userId, team.Id, ActivityKind.AddedToTeam);
         }
 
@@ -549,6 +572,8 @@ public sealed class UpdateTeamSettingsHandler(BlueChatDbContext db, TeamAccess a
             MembersCanMentionTeam = request.MembersCanMentionTeam ?? TeamSettings.Parse(team.Settings).MembersCanMentionTeam,
             MembersCanMentionChannel = request.MembersCanMentionChannel ?? TeamSettings.Parse(team.Settings).MembersCanMentionChannel,
             MembersCanManageTabs = request.MembersCanManageTabs ?? TeamSettings.Parse(team.Settings).MembersCanManageTabs,
+            GuestsCanCreateUpdateChannels = request.GuestsCanCreateUpdateChannels ?? TeamSettings.Parse(team.Settings).GuestsCanCreateUpdateChannels,
+            GuestsCanDeleteChannels = request.GuestsCanDeleteChannels ?? TeamSettings.Parse(team.Settings).GuestsCanDeleteChannels,
         }).Serialize();
         await db.SaveChangesAsync(ct);
         await access.PublishAsync(team.Id, null, ct);
@@ -590,9 +615,11 @@ public sealed class AddTeamMembersHandler(BlueChatDbContext db, TeamAccess acces
             throw AppException.BadRequest("team_owners_full");
         }
 
+        // A guest account is a guest in every team, whatever role was asked (BUG-071).
+        var guests = await TeamAccess.GuestsAmongAsync(db, request.UserIds, ct);
         foreach (var userId in request.UserIds)
         {
-            db.TeamMembers.Add(new TeamMember { TeamId = request.TeamId, UserId = userId, Role = request.Role });
+            db.TeamMembers.Add(new TeamMember { TeamId = request.TeamId, UserId = userId, Role = guests.Contains(userId) ? TeamMemberRole.Guest : request.Role });
             access.Activity.Team(userId, request.TeamId, ActivityKind.AddedToTeam);
         }
 
@@ -893,7 +920,8 @@ public sealed class AnswerTeamJoinRequestHandler(BlueChatDbContext db, TeamAcces
                     throw AppException.BadRequest("team_full");
                 }
 
-                db.TeamMembers.Add(new TeamMember { TeamId = team.Id, UserId = request.UserId, Role = TeamMemberRole.Member });
+                db.TeamMembers.Add(new TeamMember { TeamId = team.Id, UserId = request.UserId,
+                    Role = (await TeamAccess.GuestsAmongAsync(db, [request.UserId], ct)).Count > 0 ? TeamMemberRole.Guest : TeamMemberRole.Member });
                 access.Activity.Team(request.UserId, team.Id, ActivityKind.AddedToTeam);
             }
         }

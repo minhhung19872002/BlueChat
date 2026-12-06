@@ -423,7 +423,10 @@
     "notifyBanner": "In Activity and as a pop-up",
     "notifyFeedOnly": "In Activity only",
     "notifyHint": "You always hear of @mentions of you and replies to your posts. You follow a post when you write, reply or are mentioned in it.",
-    "membersCanManageTabs": "Add and remove tabs"
+    "membersCanManageTabs": "Add and remove tabs",
+    "guestPermissions": "Guest permissions",
+    "guestsCanCreate": "Guests can create and update channels",
+    "guestsCanDelete": "Guests can delete channels"
   },
   "calendar": {
     "workspace": "YOUR WORKSPACE",

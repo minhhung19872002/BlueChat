@@ -309,6 +309,9 @@ export const ChannelRole = { Owner: 0, Member: 1 } as const;
 
 export interface TeamSettings {
   membersCanCreateUpdateChannels: boolean;
+  /** Guest permissions (T-060): off until an owner turns them on. */
+  guestsCanCreateUpdateChannels?: boolean;
+  guestsCanDeleteChannels?: boolean;
   membersCanDeleteRestoreChannels: boolean;
   membersCanCreatePrivateChannels: boolean;
   membersCanManageTags: boolean;

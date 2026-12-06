@@ -139,7 +139,8 @@ internal static class ChannelRules
     public static async Task<Team> RequireAllowedAsync(TeamAccess access, Guid teamId, Func<TeamSettings, bool> membersAllowed, CancellationToken ct)
     {
         var (team, member) = await access.RequireMemberAsync(teamId, ct);
-        if (member.Role != TeamMemberRole.Owner && (member.Role == TeamMemberRole.Guest || !membersAllowed(TeamSettings.Parse(team.Settings))))
+        var settings = TeamSettings.Parse(team.Settings);
+        if (member.Role != TeamMemberRole.Owner && !membersAllowed(member.Role == TeamMemberRole.Guest ? settings.ForGuests() : settings))
         {
             throw AppException.Forbidden("team_permission_denied");
         }

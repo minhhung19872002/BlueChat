@@ -78,4 +78,25 @@ public sealed class GuestAccessTests(StackFixture stack)
         // In their team's channel a guest still posts.
         await DataAsync(await gail.Client.PostAsJsonAsync($"{channel}/posts", new { clientMessageId = Guid.NewGuid(), text = "hi team" }));
     }
+    [Fact]
+    public async Task Owners_let_guests_create_and_delete_channels_separately_from_members()
+    {
+        var tenant = "gp-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(TestUser.New(tenant, "Ann"));
+        var gail = await PersonAsync(TestUser.New(tenant, "Gail") with { Guest = true });
+        var team = await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Project", firstChannelName = "General", memberIds = new[] { gail.Id } }));
+        var id = team.GetProperty("id").GetGuid();
+        object Channel(string name) => new { name, description = (string?)null, type = 0, memberIds = Array.Empty<Guid>() };
+
+        // Members may create channels, guests not until an owner says so.
+        (await RefusedAsync(await gail.Client.PostAsJsonAsync($"/api/v1/teams/{id}/channels", Channel("Guest room")))).Should().Be((HttpStatusCode.Forbidden, "team_permission_denied"));
+        await DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/teams/{id}/settings", new { membersCanCreateUpdateChannels = true, membersCanDeleteRestoreChannels = true, guestsCanCreateUpdateChannels = true }));
+        var created = await DataAsync(await gail.Client.PostAsJsonAsync($"/api/v1/teams/{id}/channels", Channel("Guest room")));
+        (await RefusedAsync(await gail.Client.DeleteAsync($"/api/v1/teams/{id}/channels/{created.GetProperty("id").GetGuid()}"))).Should().Be((HttpStatusCode.Forbidden, "team_permission_denied"));
+        await DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/teams/{id}/settings", new { membersCanCreateUpdateChannels = true, membersCanDeleteRestoreChannels = true, guestsCanDeleteChannels = true }));
+        (await gail.Client.DeleteAsync($"/api/v1/teams/{id}/channels/{created.GetProperty("id").GetGuid()}")).IsSuccessStatusCode.Should().BeTrue();
+        // A private channel stays out of a guest's reach.
+        (await RefusedAsync(await gail.Client.PostAsJsonAsync($"/api/v1/teams/{id}/channels", new { name = "Secret", type = 1, memberIds = Array.Empty<Guid>() })))
+            .Should().Be((HttpStatusCode.Forbidden, "team_permission_denied"));
+    }
 }

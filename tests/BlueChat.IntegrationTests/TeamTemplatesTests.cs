@@ -98,7 +98,7 @@ public sealed class TeamTemplatesTests(StackFixture stack)
         var (scope, db) = stack.Db();
         await using (scope)
         {
-            (await db.AuditLogs.AsNoTracking().Where(row => row.EntityId == id.ToString()).Select(row => row.Action).ToListAsync())
+            (await db.AuditLogs.AsNoTracking().Where(row => row.EntityId == id.ToString()).OrderBy(row => row.Id).Select(row => row.Action).ToListAsync())
                 .Should().Equal("team_template.create", "team_template.update", "team_template.delete");
         }
     }
