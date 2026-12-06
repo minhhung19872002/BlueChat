@@ -367,7 +367,8 @@ public sealed class GetCallHandler(CallAccess access, ICurrentUser currentUser) 
 
 public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, CallPlacement placement, CallTicketKeys keys,
     MeetingRooms rooms, BlueChat.Infrastructure.Policies.IPolicyResolver policies, TimeProvider clock, IMediator mediator,
-    Microsoft.Extensions.Logging.ILogger<GetCallTicketHandler> logger) : IRequestHandler<GetCallTicket, CallTicketDto>
+    Microsoft.Extensions.Logging.ILogger<GetCallTicketHandler> logger, BlueChat.Infrastructure.Compliance.InformationBarriers barriers)
+    : IRequestHandler<GetCallTicket, CallTicketDto>
 {
     public async Task<CallTicketDto> Handle(GetCallTicket request, CancellationToken ct)
     {
@@ -419,6 +420,14 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
             {
                 permissions &= ~CallPermissions.ScreenShare;
             }
+        }
+
+        // An information barrier keeps apart in calls and meetings as in chats (T-253): not into a room with someone it separates.
+        var inRoom = await db.CallParticipants.AsNoTracking().Where(p => p.CallId == call.Id && p.Response == CallResponse.Joined && p.UserId != currentUser.UserId)
+            .Select(p => p.UserId).ToListAsync(ct);
+        if (inRoom.Count > 0 && (await barriers.BlockedForAsync(currentUser.UserId, ct)).Overlaps(inRoom))
+        {
+            throw AppException.Forbidden("barrier_blocked");
         }
 
         var answered = participant.Response != CallResponse.Joined && currentUser.UserId != call.StartedBy;

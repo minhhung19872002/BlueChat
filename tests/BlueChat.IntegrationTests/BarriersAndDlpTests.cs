@@ -59,6 +59,23 @@ public sealed class BarriersAndDlpTests(StackFixture stack)
         (await RefusedAsync(await neutral.Client.PostAsJsonAsync($"/api/v1/chats/{group}/members", new { userIds = new[] { analyst.Id }, history = 0 })))
             .Should().Be((HttpStatusCode.Forbidden, "barrier_blocked"));
 
+        // A meeting both are invited to: whoever comes second is kept out of the room while the other is in it (T-253).
+        await using (var valkey = await StackExchange.Redis.ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
+        {
+            await BlueChat.Infrastructure.Calls.MediaNodes.ReportAsync(valkey.GetDatabase(), new BlueChat.Infrastructure.Calls.MediaNodeInfo("node-ib",
+                "wss://node-ib.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow), new Dictionary<Guid, int>());
+        }
+
+        var meeting = (await DataAsync(await neutral.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "All hands", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = trader.Id, required = true }, new { userId = analyst.Id, required = true } },
+        }))).GetProperty("meeting");
+        var room = (await DataAsync(await neutral.Client.PostAsJsonAsync($"/api/v1/chats/{meeting.GetProperty("conversationId").GetGuid()}/calls", new { video = false })))
+            .GetProperty("id").GetGuid();
+        await DataAsync(await trader.Client.PostAsync($"/api/v1/calls/{room}/ticket", null));
+        (await RefusedAsync(await analyst.Client.PostAsync($"/api/v1/calls/{room}/ticket", null))).Should().Be((HttpStatusCode.Forbidden, "barrier_blocked"));
+
         // A new 1:1 between them is not started (the old one is still found and returned, read-only).
         var newcomer = await PersonAsync(tenant, "Analyst Two");
         await DataAsync(await officer.Client.PutAsJsonAsync($"/api/v1/admin/compliance/segments/{b}", new { name = "Research", userIds = new[] { analyst.Id, newcomer.Id } }));
