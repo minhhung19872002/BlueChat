@@ -307,7 +307,7 @@ public sealed class ChannelPostAccess(BlueChatDbContext db, ICurrentUser current
         }
 
         await db.Files.Where(file => fileIds.Contains(file.Id) && file.ChannelId == channelId && file.ConversationId == channelId
-                && file.UploadedBy == currentUser.UserId && !db.Attachments.Any(attachment => attachment.FileId == file.Id))
+                && file.UploadedBy == currentUser.UserId && file.VersionOf == null && !db.Attachments.Any(attachment => attachment.FileId == file.Id))
             .ExecuteUpdateAsync(setters => setters.SetProperty(file => file.ConversationId, postId), ct);
     }
 
@@ -601,7 +601,7 @@ public sealed class AddChannelLibraryFileHandler(BlueChatDbContext db, ICurrentU
         await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
         // Only the uploader's own finished upload for this channel that is not in a post yet (sending binds it to the post).
         var file = await db.Files.FirstOrDefaultAsync(item => item.Id == request.FileId && item.ChannelId == request.ChannelId
-            && item.ConversationId == request.ChannelId && item.UploadedBy == currentUser.UserId, ct);
+            && item.ConversationId == request.ChannelId && item.UploadedBy == currentUser.UserId && item.VersionOf == null, ct);
         if (file is null || file.Status != FileStatus.Ready || await db.Attachments.AnyAsync(attachment => attachment.FileId == file.Id, ct))
         {
             throw AppException.BadRequest("attachments_invalid");

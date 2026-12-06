@@ -638,6 +638,18 @@ public sealed class FileItem : Entity
 
     /// <summary>Bytes received after the last full part, kept as a separate object until the next part is full.</summary>
     public int TailLength { get; set; }
+
+    /// <summary>T-122: the number of the content this row holds. A file starts at 1; each new version adds one.</summary>
+    public int Version { get; set; } = 1;
+
+    /// <summary>T-122: set on a row that keeps an earlier version of another file (that file's id). Such a row is read through
+    /// the file it belongs to and is never listed on its own.</summary>
+    public Guid? VersionOf { get; set; }
+
+    /// <summary>T-122: who put this content in (null: <see cref="UploadedBy"/>), and when (null: <see cref="Entity.CreatedAt"/>).</summary>
+    public Guid? VersionBy { get; set; }
+
+    public DateTimeOffset? VersionAt { get; set; }
 }
 
 /// <summary>chat.attachments: a file sent with a message.</summary>

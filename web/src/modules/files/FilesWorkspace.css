@@ -19,3 +19,8 @@
 .bc-files-media img, .bc-files-media video { max-inline-size: 100%; max-block-size: 60vh; object-fit: contain; border-radius: 0.5rem; }
 .bc-files-media iframe { inline-size: 100%; block-size: 70vh; border: 1px solid var(--bc-border); border-radius: 0.5rem; }
 .bc-files-media button { justify-self: start; }
+
+/* A file's versions (T-122). */
+.bc-file-versions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.bc-file-versions-list { flex-basis: 100%; display: grid; gap: 0.25rem; margin: 0; padding-inline-start: 1.25rem; font-size: 0.8125rem; }
+.bc-file-versions-list li > span { margin-inline-end: 0.5rem; }

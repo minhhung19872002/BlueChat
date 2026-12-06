@@ -86,7 +86,7 @@ public sealed class RenameFileHandler(BlueChatDbContext db, ICurrentUser current
     public async Task<FileDto> Handle(RenameFile request, CancellationToken ct)
     {
         var file = await db.Files.FirstOrDefaultAsync(item => item.Id == request.FileId && item.UploadedBy == currentUser.UserId
-            && item.Status == FileStatus.Ready, ct) ?? throw BlueChat.Infrastructure.Common.AppException.NotFound("file_not_found");
+            && item.Status == FileStatus.Ready && item.VersionOf == null, ct) ?? throw BlueChat.Infrastructure.Common.AppException.NotFound("file_not_found");
         var name = BlueChat.Infrastructure.Files.FileUploads.CleanName(request.Name);
         if (BlueChat.Infrastructure.Files.FileInspector.IsBlockedName(name))
         {
@@ -106,7 +106,7 @@ public sealed class DeleteFileHandler(BlueChatDbContext db, ICurrentUser current
 {
     public async Task Handle(DeleteFile request, CancellationToken ct)
     {
-        var file = await db.Files.FirstOrDefaultAsync(item => item.Id == request.FileId && item.UploadedBy == currentUser.UserId, ct)
+        var file = await db.Files.FirstOrDefaultAsync(item => item.Id == request.FileId && item.UploadedBy == currentUser.UserId && item.VersionOf == null, ct)
             ?? throw BlueChat.Infrastructure.Common.AppException.NotFound("file_not_found");
         file.DeletedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(ct);

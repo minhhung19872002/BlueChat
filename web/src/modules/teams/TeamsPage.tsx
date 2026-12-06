@@ -19,6 +19,7 @@ import { useCalls } from "../../media/CallProvider";
 import { ChannelNotePanel } from "./ChannelNotePanel";
 import { FilesPanel } from "../chat/FilesPanel";
 import { ChannelFolders, MoveToFolder } from "./ChannelFolders";
+import { FileVersions } from "../files/FileVersions";
 import { uploadFile } from "../../api/tus";
 import { ChannelMembersPanel, ChannelNotificationsPanel, ChannelPanel, CreateTeamPanel, JoinTeamPanel, ModerationPanel, TagsSection, TeamManagePanel } from "./TeamPanels";
 import { TeamsWorkspace, type ChannelAction, type ChannelSelection, type TeamAction, type TeamSummary } from "./TeamsWorkspace";
@@ -414,13 +415,21 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
           await api.addChannelFile(selected.teamId, selected.channelId, fileId, folder);
           await channelFiles.refetch();
         }}
-        actions={selectedTeam.archived || (channelFolders.data ?? []).length === 0 ? undefined : (file) =>
-          // Only files put straight into the tab move; a file sent in a post stays with it.
-          (channelFiles.data ?? []).some((item) => item.fileId === file.fileId && item.messageId === null)
-            ? <MoveToFolder fileName={file.name} folders={channelFolders.data ?? []} current={folder} onMove={async (target) => {
-              await api.moveChannelFile(selected.teamId, selected.channelId, file.fileId, target);
-              await channelFiles.refetch();
-            }} /> : null}
+        actions={(file) => {
+          // Only files put straight into the tab move, and anyone in the channel adds their versions (T-122); a file sent in a
+          // post stays with it and only its sender changes it.
+          const item = (channelFiles.data ?? []).find((entry) => entry.fileId === file.fileId);
+          const inTab = item?.messageId === null;
+          return <>
+            {!selectedTeam.archived && inTab && (channelFolders.data ?? []).length > 0
+              && <MoveToFolder fileName={file.name} folders={channelFolders.data ?? []} current={folder} onMove={async (target) => {
+                await api.moveChannelFile(selected.teamId, selected.channelId, file.fileId, target);
+                await channelFiles.refetch();
+              }} />}
+            <FileVersions fileId={file.fileId} name={file.name} target={{ teamId: selected.teamId, channelId: selected.channelId }}
+              canEdit={!selectedTeam.archived && (inTab || item?.sentBy === currentUserId)} onChanged={() => channelFiles.refetch()} />
+          </>;
+        }}
         files={(channelFiles.data ?? []).map((file) => ({ ...file, author: nameOf(file.sentBy), when: formatTime(file.sentAt) }))} /></>}
     posts={<ChannelPosts layout={locate(selected.teamId, selected.channelId)?.channel.layout === 1 ? "threads" : "posts"} loading={posts.isLoading} nameOf={nameOf} formatTime={formatTime}
     onJoinMeeting={calls.inCall ? undefined : (postId) => void api.joinChannelMeeting(selected.teamId, selected.channelId, postId)

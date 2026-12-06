@@ -115,6 +115,21 @@ public sealed class FilesController(IMediator mediator, FileUploads uploads) : C
         return ApiResponse.Ok<object>(new { deleted = true });
     }
 
+    public sealed record VersionBody(Guid FileId);
+
+    /// <summary>T-122: a finished upload becomes the file's new content; the content it had is kept as an earlier version.</summary>
+    [HttpPost("{fileId:guid}/versions")]
+    public async Task<ApiResponse<FileDto>> AddVersion(Guid fileId, VersionBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Files.AddFileVersion(fileId, body.FileId), ct));
+
+    [HttpGet("{fileId:guid}/versions")]
+    public async Task<ApiResponse<IReadOnlyList<BlueChat.Application.Features.Files.FileVersionDto>>> Versions(Guid fileId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Files.GetFileVersions(fileId), ct));
+
+    [HttpPost("{fileId:guid}/versions/{versionId:guid}/restore")]
+    public async Task<ApiResponse<FileDto>> RestoreVersion(Guid fileId, Guid versionId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Files.RestoreFileVersion(fileId, versionId), ct));
+
     [HttpGet("{fileId:guid}")]
     public async Task<ApiResponse<FileDto>> Get(Guid fileId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetFile(fileId), ct));
 

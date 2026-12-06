@@ -149,6 +149,16 @@
     "chatLayoutCombined": "Combined in Chat"
   },
   "files": {
+    "versionsFailed": "The versions could not be loaded.",
+    "versionFailed": "The version could not be saved.",
+    "versionSaved": "Version saved.",
+    "restoreVersion": "Restore",
+    "versionNumber": "Version {number} · {when}",
+    "versionCurrent": "Version {number} (current) · {when}",
+    "versionsOf": "Versions of {name}",
+    "versions": "Version history",
+    "newVersionOf": "Upload a new version of {name}",
+    "newVersion": "Upload a new version",
     "workspace": "YOUR WORKSPACE",
     "listLabel": "Files",
     "search": "Find a file",

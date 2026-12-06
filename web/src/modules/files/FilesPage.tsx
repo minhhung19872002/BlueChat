@@ -11,6 +11,7 @@ const TEXT_PREVIEW_MAX = 256 * 1024;
 /** Larger files are downloaded rather than loaded into the page. */
 const MEDIA_PREVIEW_MAX = 100 * 1024 * 1024;
 import { FilesWorkspace, type FileSummary } from "./FilesWorkspace";
+import { FileVersions } from "./FileVersions";
 
 const VIEWS = ["recent", "sharedByMe", "inTeams"] as const;
 type View = (typeof VIEWS)[number];
@@ -64,6 +65,12 @@ export default function FilesPage() {
     return hit.channelId && hit.teamId ? `/teams?team=${hit.teamId}&channel=${hit.channelId}&post=${hit.conversationId}`
       : `/chat?c=${hit.conversationId}&s=${hit.sequence}&m=${hit.messageId}`;
   };
+  /** Where a new version of the file goes (T-122): its channel, or its chat. */
+  const versionTarget = (id: string) => {
+    const hit = hitOf(id);
+    if (!hit) return null;
+    return hit.channelId && hit.teamId ? { teamId: hit.teamId, channelId: hit.channelId } : hit.conversationId;
+  };
   const open = (id: string) => { const path = where(id); if (path) navigate(path); };
   /** A link to the message the file came with; only people who may read it can follow it. */
   const copyLink = async (id: string) => {
@@ -103,6 +110,8 @@ export default function FilesPage() {
           : <iframe src={media.url} referrerPolicy="no-referrer" title={t("files.pdfPreview", { name: file.name })} />}
         <button type="button" onClick={() => setMedia(null)}>{t("files.hidePreview")}</button>
       </div>}
+      {versionTarget(file.id) && <FileVersions fileId={hitOf(file.id)!.fileId} name={file.name} canEdit={view === "sharedByMe"} onChanged={reload}
+        target={versionTarget(file.id)!} />}
       {view === "sharedByMe" && <button type="button" onClick={() => void rename(file.id)}>{t("files.rename")}</button>}
       {view === "sharedByMe" && <button type="button" onClick={() => void remove(file.id)}>{t("files.delete")}</button>}
       {notice && <p role="status">{notice}</p>}

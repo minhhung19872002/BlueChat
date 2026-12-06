@@ -800,6 +800,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.Parts).HasColumnType("jsonb");
             e.HasIndex(x => new { x.TenantId, x.ConversationId, x.CreatedAt });
+            e.HasIndex(x => new { x.TenantId, x.VersionOf }).HasFilter("version_of IS NOT NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

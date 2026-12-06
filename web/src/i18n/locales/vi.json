@@ -149,6 +149,16 @@
     "chatLayoutCombined": "Gộp chung trong Chat"
   },
   "files": {
+    "versionsFailed": "Không tải được danh sách phiên bản.",
+    "versionFailed": "Không lưu được phiên bản.",
+    "versionSaved": "Đã lưu phiên bản.",
+    "restoreVersion": "Khôi phục",
+    "versionNumber": "Phiên bản {number} · {when}",
+    "versionCurrent": "Phiên bản {number} (hiện tại) · {when}",
+    "versionsOf": "Các phiên bản của {name}",
+    "versions": "Lịch sử phiên bản",
+    "newVersionOf": "Tải lên phiên bản mới của {name}",
+    "newVersion": "Tải lên phiên bản mới",
     "workspace": "KHÔNG GIAN CỦA BẠN",
     "listLabel": "Danh sách tệp",
     "search": "Tìm tệp",

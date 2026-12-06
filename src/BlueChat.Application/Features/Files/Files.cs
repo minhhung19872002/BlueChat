@@ -9,10 +9,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BlueChat.Application.Features.Files;
 
-public sealed record FileDto(Guid Id, Guid ConversationId, string Name, long Size, string ContentType, FileStatus Status, bool Inline, long ReceivedBytes)
+public sealed record FileDto(Guid Id, Guid ConversationId, string Name, long Size, string ContentType, FileStatus Status, bool Inline, long ReceivedBytes,
+    int Version = 1)
 {
     public static FileDto From(FileItem file) =>
-        new(file.Id, file.ConversationId, file.Name, file.Size, file.ContentType, file.Status, file.Inline, file.ReceivedBytes);
+        new(file.Id, file.ConversationId, file.Name, file.Size, file.ContentType, file.Status, file.Inline, file.ReceivedBytes, file.Version);
 }
 
 public sealed record GetFile(Guid FileId) : IRequest<FileDto>;
@@ -51,6 +52,13 @@ internal static class FileAccess
     {
         var file = await db.Files.AsNoTracking().FirstOrDefaultAsync(item => item.Id == fileId, ct)
             ?? throw AppException.NotFound("file_not_found");
+        if (file.VersionOf is { } current)
+        {
+            // An earlier version (T-122) is read by whoever reads the file it belongs to.
+            await RequireReadableAsync(db, currentUser, current, ct);
+            return file;
+        }
+
         if (file.UploadedBy == currentUser.UserId)
         {
             return file;

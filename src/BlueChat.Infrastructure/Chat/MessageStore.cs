@@ -458,7 +458,7 @@ public sealed class MessageStore(
         }
 
         var ready = await db.Files.AsNoTracking().CountAsync(file => ids.Contains(file.Id) && file.ConversationId == conversationId
-            && file.UploadedBy == currentUser.UserId && file.Status == FileStatus.Ready
+            && file.UploadedBy == currentUser.UserId && file.Status == FileStatus.Ready && file.VersionOf == null
             && !db.Attachments.Any(attachment => attachment.FileId == file.Id), ct);
         return ready == ids.Count ? ids : throw AppException.BadRequest("attachments_invalid");
     }
@@ -479,7 +479,7 @@ public sealed class MessageStore(
                 FOR UPDATE
                 """).IgnoreQueryFilters().AsNoTracking().ToListAsync(ct);
         if (locked.Count != ids.Count || locked.Any(file => file.ConversationId != conversationId || file.UploadedBy != currentUser.UserId
-                || file.Status != FileStatus.Ready))
+                || file.Status != FileStatus.Ready || file.VersionOf != null))
         {
             throw AppException.BadRequest("attachments_invalid");
         }

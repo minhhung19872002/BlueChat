@@ -1,7 +1,12 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using BlueChat.Infrastructure.Files;
+using BlueChat.Infrastructure.Persistence;
 using BlueChat.TestSupport;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BlueChat.IntegrationTests;
 
@@ -54,6 +59,83 @@ public sealed class FilesOverviewTests(StackFixture stack)
             .EnumerateArray().Single();
         deleted.GetProperty("attachments").GetArrayLength().Should().Be(0);
         (await ben.Client.GetAsync($"/api/v1/files/{chatFile}/content")).StatusCode.Should().Be(System.Net.HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task A_new_version_replaces_the_content_everywhere_and_an_earlier_one_can_be_read_and_restored()
+    {
+        var tenant = "fv-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var ben = await PersonAsync(tenant, "Ben");
+        var chat = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = ben.Id }))).GetProperty("id").GetGuid();
+        var report = await FileUploadTests.UploadAsync(ann.Client, chat, "bao-cao.txt", Encoding.UTF8.GetBytes("bản nháp"));
+        await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "báo cáo", attachmentIds = new[] { report } }));
+        var cursor = (await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/chats/{chat}/messages"))).GetProperty("changeCursor").GetInt64();
+
+        // Only the uploader replaces a chat file, with an upload of their own into the same chat that was never sent.
+        var bens = await FileUploadTests.UploadAsync(ben.Client, chat, "bao-cao.txt", Encoding.UTF8.GetBytes("của Ben"));
+        (await ben.Client.PostAsJsonAsync($"/api/v1/files/{report}/versions", new { fileId = bens })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await ann.Client.PostAsJsonAsync($"/api/v1/files/{report}/versions", new { fileId = bens })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var second = await FileUploadTests.UploadAsync(ann.Client, chat, "ban-moi.txt", Encoding.UTF8.GetBytes("bản chính thức"));
+        var replaced = await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/files/{report}/versions", new { fileId = second }));
+        replaced.GetProperty("version").GetInt32().Should().Be(2);
+        replaced.GetProperty("name").GetString().Should().Be("bao-cao.txt");
+
+        // The message shows the new content at once, unedited; Ben reads the new bytes through the same file.
+        var changed = (await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/chats/{chat}/changes?after={cursor}"))).GetProperty("messages")
+            .EnumerateArray().Single();
+        changed.GetProperty("attachments")[0].GetProperty("size").GetInt64().Should().Be(Encoding.UTF8.GetByteCount("bản chính thức"));
+        (await ben.Client.GetStringAsync($"/api/v1/files/{report}/content")).Should().Be("bản chính thức");
+
+        var versions = (await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/files/{report}/versions"))).EnumerateArray().ToList();
+        versions.Select(v => v.GetProperty("version").GetInt32()).Should().Equal(2, 1);
+        versions[0].GetProperty("current").GetBoolean().Should().BeTrue();
+        var first = versions[1].GetProperty("id").GetGuid();
+        (await ben.Client.GetStringAsync($"/api/v1/files/{first}/content")).Should().Be("bản nháp");
+
+        // The upload now keeps the earlier version: it cannot be sent, renamed or deleted on its own.
+        (await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "lại", attachmentIds = new[] { second } })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ann.Client.DeleteAsync($"/api/v1/files/{second}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // Restoring makes the earlier content the newest version; the content it replaces stays in the list.
+        (await ben.Client.PostAsync($"/api/v1/files/{report}/versions/{first}/restore", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await StackFixture.DataAsync(await ann.Client.PostAsync($"/api/v1/files/{report}/versions/{first}/restore", null)))
+            .GetProperty("version").GetInt32().Should().Be(3);
+        (await ben.Client.GetStringAsync($"/api/v1/files/{report}/content")).Should().Be("bản nháp");
+        versions = (await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/files/{report}/versions"))).EnumerateArray().ToList();
+        versions.Select(v => v.GetProperty("version").GetInt32()).Should().Equal(3, 2);
+        (await ben.Client.GetStringAsync($"/api/v1/files/{versions[1].GetProperty("id").GetGuid()}/content")).Should().Be("bản chính thức");
+        versions[0].GetProperty("by").GetGuid().Should().Be(ann.Id);
+
+        // A file in a channel's Files tab is shared: any member of the channel adds a version.
+        var team = await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Kế toán", firstChannelName = "Chung", memberIds = new[] { ben.Id } }));
+        var (teamId, channel) = (team.GetProperty("id").GetGuid(), team.GetProperty("channels")[0].GetProperty("id").GetGuid());
+        var (sheet, _) = await FileUploadTests.UploadToChannelAsync(ann.Client, teamId, channel, "so-lieu.csv", Encoding.UTF8.GetBytes("a,1"));
+        await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels/{channel}/files", new { fileId = sheet!.Value }));
+        var (bensSheet, _) = await FileUploadTests.UploadToChannelAsync(ben.Client, teamId, channel, "so-lieu.csv", Encoding.UTF8.GetBytes("a,2"));
+        (await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"/api/v1/files/{sheet.Value}/versions", new { fileId = bensSheet!.Value })))
+            .GetProperty("version").GetInt32().Should().Be(2);
+        (await ann.Client.GetStringAsync($"/api/v1/files/{sheet.Value}/content")).Should().Be("a,2");
+        var library = (await StackFixture.DataAsync(await ann.Client.GetAsync($"/api/v1/teams/{teamId}/channels/{channel}/files"))).EnumerateArray().ToList();
+        library.Should().ContainSingle(f => f.GetProperty("name").GetString() == "so-lieu.csv");
+
+        // Earlier versions are not unsent uploads: the cleanup keeps them while the file lives and removes them once it is deleted.
+        await using (var scope = stack.Api.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<FileCleanup>().RunAsync(DateTimeOffset.UtcNow.AddDays(8), CancellationToken.None);
+        }
+
+        (await ben.Client.GetStringAsync($"/api/v1/files/{versions[1].GetProperty("id").GetGuid()}/content")).Should().Be("bản chính thức");
+        await StackFixture.DataAsync(await ann.Client.DeleteAsync($"/api/v1/files/{report}"));
+        await using (var scope = stack.Api.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<FileCleanup>().RunAsync(DateTimeOffset.UtcNow, CancellationToken.None);
+            var db = scope.ServiceProvider.GetRequiredService<BlueChatDbContext>();
+            (await db.Files.IgnoreQueryFilters().Where(f => f.VersionOf == report).Select(f => f.DeletedAt).ToListAsync())
+                .Should().ContainSingle().Which.Should().NotBeNull();
+        }
     }
 
     private sealed record Person(HttpClient Client, Guid Id);

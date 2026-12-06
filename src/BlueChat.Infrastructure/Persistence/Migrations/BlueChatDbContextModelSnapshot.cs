@@ -2061,11 +2061,31 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("uploaded_by");
 
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<DateTimeOffset?>("VersionAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("version_at");
+
+                    b.Property<Guid?>("VersionBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("version_by");
+
+                    b.Property<Guid?>("VersionOf")
+                        .HasColumnType("uuid")
+                        .HasColumnName("version_of");
+
                     b.HasKey("Id")
                         .HasName("pk_files");
 
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_files_tenant_id");
+
+                    b.HasIndex("TenantId", "VersionOf")
+                        .HasDatabaseName("ix_files_tenant_id_version_of")
+                        .HasFilter("version_of IS NOT NULL");
 
                     b.HasIndex("TenantId", "ConversationId", "CreatedAt")
                         .HasDatabaseName("ix_files_tenant_id_conversation_id_created_at");

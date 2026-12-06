@@ -521,6 +521,9 @@ export interface ActivityEntry {
 }
 
 /** A file of a message the user may read, with where it was sent (spec 8.7). */
+/** One version of a file (T-122); `current` is the content the file has now. */
+export interface FileVersion { id: string; version: number; size: number; contentType: string; by: string; at: string; current: boolean }
+
 export interface FileHit {
   fileId: string;
   name: string;
