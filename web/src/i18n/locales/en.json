@@ -653,6 +653,8 @@
     "close": "Close",
     "search": "Find people",
     "searchPlaceholder": "Type a name or e-mail",
+    "tag": "Tag: {name}",
+    "tagPeople": "{count} people · {place}",
     "results": "People found",
     "chosen": "Chosen people",
     "remove": "Remove {name}",

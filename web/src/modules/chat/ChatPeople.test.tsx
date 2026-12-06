@@ -36,6 +36,22 @@ describe("people panels", () => {
     await waitFor(() => expect(onCreate).toHaveBeenCalledWith([ann, bob], "Team"));
   });
 
+  it("adds everyone in a tag picked in the To field (T-036)", async () => {
+    const onCreate = vi.fn().mockResolvedValue(undefined);
+    const cat: Person = { userId: "c", displayName: "Cat", email: null, isGuest: false };
+    const searchTags = vi.fn().mockResolvedValue([{ id: "t1", name: "Designers", place: "Product", people: [ann, cat] }]);
+    render(<NewChatPanel search={search} searchTags={searchTags} onCreate={onCreate} onClose={vi.fn()} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "people.search" }), { target: { value: "an" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Ann/ }));
+    fireEvent.change(screen.getByRole("textbox", { name: "people.search" }), { target: { value: "des" } });
+    fireEvent.click(await screen.findByText("people.tag"));
+    expect(searchTags).toHaveBeenCalledWith("des");
+    fireEvent.change(screen.getByRole("textbox", { name: "people.groupName" }), { target: { value: "Design" } });
+    fireEvent.click(screen.getByRole("button", { name: "people.createGroup" }));
+    // Ann was already chosen: she is not added twice.
+    await waitFor(() => expect(onCreate).toHaveBeenCalledWith([ann, cat], "Design"));
+  });
+
   it("adds people with a history choice, cannot remove oneself and shows the server's reason on failure", async () => {
     const onAdd = vi.fn().mockResolvedValue(undefined);
     const onRemove = vi.fn().mockRejectedValue(new ApiError(403, "policy_denied", "Not allowed by policy"));

@@ -7,9 +7,13 @@ import { palettes } from "../../theme/tokens";
 import { ApiError } from "../../api/client";
 import type { Person } from "../../api/types";
 
-/** Finds people with a short pause after typing; shows the chosen ones as removable chips. */
-export function PeoplePicker({ search, chosen, onChange, exclude = [] }: {
+/** A tag of one of the person's teams, offered where people are chosen (T-036): picking it adds everyone in it. */
+export interface TagChoice { id: string; name: string; place: string; people: Person[] }
+
+/** Finds people (and, with `searchTags`, tags) with a short pause after typing; shows the chosen ones as removable chips. */
+export function PeoplePicker({ search, searchTags, chosen, onChange, exclude = [] }: {
   search: (query: string) => Promise<Person[]>;
+  searchTags?: (query: string) => Promise<TagChoice[]>;
   chosen: Person[];
   onChange: (people: Person[]) => void;
   exclude?: string[];
@@ -17,16 +21,25 @@ export function PeoplePicker({ search, chosen, onChange, exclude = [] }: {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<Person[]>([]);
+  const [tags, setTags] = useState<TagChoice[]>([]);
   useEffect(() => {
     const text = query.trim();
-    if (!text) { setFound([]); return; }
+    if (!text) { setFound([]); setTags([]); return; }
     let live = true;
     const timer = window.setTimeout(() => {
       void search(text).then((people) => { if (live) setFound(people); }).catch(() => { if (live) setFound([]); });
+      if (searchTags) void searchTags(text).then((list) => { if (live) setTags(list); }).catch(() => { if (live) setTags([]); });
     }, 250);
     return () => { live = false; window.clearTimeout(timer); };
-  }, [query, search]);
+  }, [query, search, searchTags]);
   const hidden = new Set([...exclude, ...chosen.map((person) => person.userId)]);
+  // Microsoft: type the tag's name and pick it, and everyone in the tag is added to the To: field.
+  const addTag = (tag: TagChoice) => {
+    const added = tag.people.filter((person) => !hidden.has(person.userId));
+    onChange([...chosen, ...added.filter((person, index) => added.findIndex((other) => other.userId === person.userId) === index)]);
+    setQuery("");
+  };
+  const usefulTags = tags.filter((tag) => tag.people.some((person) => !hidden.has(person.userId)));
   return (
     <div className="bc-people-picker">
       {chosen.length > 0 && <ul className="bc-people-chips" aria-label={t("people.chosen")}>
@@ -35,7 +48,12 @@ export function PeoplePicker({ search, chosen, onChange, exclude = [] }: {
         </li>)}
       </ul>}
       <input aria-label={t("people.search")} placeholder={t("people.searchPlaceholder")} value={query} onChange={(event) => setQuery(event.target.value)} />
-      {found.filter((person) => !hidden.has(person.userId)).length > 0 && <ul className="bc-people-results" role="listbox" aria-label={t("people.results")}>
+      {(found.filter((person) => !hidden.has(person.userId)).length > 0 || usefulTags.length > 0) && <ul className="bc-people-results" role="listbox" aria-label={t("people.results")}>
+        {usefulTags.map((tag) => <li key={`tag:${tag.id}`} role="option" aria-selected="false">
+          <button type="button" onClick={() => addTag(tag)}>
+            <strong>{t("people.tag", { name: tag.name })}</strong><span>{t("people.tagPeople", { count: tag.people.length, place: tag.place })}</span>
+          </button>
+        </li>)}
         {found.filter((person) => !hidden.has(person.userId)).map((person) => <li key={person.userId} role="option" aria-selected="false">
           <button type="button" onClick={() => { onChange([...chosen, person]); setQuery(""); }}>
             <strong>{person.displayName}</strong>{person.email && <span>{person.email}</span>}
@@ -47,8 +65,9 @@ export function PeoplePicker({ search, chosen, onChange, exclude = [] }: {
 }
 
 /** "New chat": one person opens (or reuses) the one-to-one chat; two or more create a named group chat. */
-export function NewChatPanel({ search, onCreate, onClose }: {
+export function NewChatPanel({ search, searchTags, onCreate, onClose }: {
   search: (query: string) => Promise<Person[]>;
+  searchTags?: (query: string) => Promise<TagChoice[]>;
   onCreate: (people: Person[], title: string) => Promise<void>;
   onClose: () => void;
 }) {
@@ -64,7 +83,7 @@ export function NewChatPanel({ search, onCreate, onClose }: {
   return (
     <section className="bc-people-panel" aria-label={t("people.newChat")}>
       <header><h2>{t("people.newChat")}</h2><button type="button" className="bc-chat-more" aria-label={t("people.close")} onClick={onClose}><CloseOutlined aria-hidden="true" /></button></header>
-      <PeoplePicker search={search} chosen={people} onChange={setPeople} />
+      <PeoplePicker search={search} searchTags={searchTags} chosen={people} onChange={setPeople} />
       {group && <input aria-label={t("people.groupName")} placeholder={t("people.groupName")} value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} />}
       {error && <p className="bc-composer-error" role="alert">{error}</p>}
       <button type="button" className="bc-people-primary" disabled={people.length === 0 || (group && !title.trim())} onClick={() => void create()}>

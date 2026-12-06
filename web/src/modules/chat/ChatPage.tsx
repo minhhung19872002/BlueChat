@@ -6,14 +6,14 @@ import type { TFunction } from "i18next";
 import { api } from "../../api/client";
 import { withDlpReason } from "../../api/dlp";
 import { nextDraftRevision } from "../../api/draftRevision";
-import { ConversationType, Importance, MessageKind, type Conversation, type Draft, type ChatMessage, type SystemEvent, type UserEvent } from "../../api/types";
+import { ConversationType, Importance, MessageKind, type Conversation, type Draft, type ChatMessage, type SystemEvent, type TeamTag, type UserEvent } from "../../api/types";
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { ChatWorkspace, type ChatTab, type ChatMessageView, type ConversationSummary, type ListAction, type SectionAction } from "./ChatWorkspace";
 import { useMessageThread } from "./useMessageThread";
 import { useLinkParams } from "../deepLink";
 import { uploadFile } from "../../api/tus";
-import { MembersPanel, NewChatPanel } from "./ChatPeople";
+import { MembersPanel, NewChatPanel, type TagChoice } from "./ChatPeople";
 import { FilesPanel } from "./FilesPanel";
 import { PollDialog } from "./PollDialog";
 import { useAppAllowed } from "../apps/appAccess";
@@ -42,6 +42,22 @@ export default function ChatPage() {
   const webhooksAllowed = useAppAllowed("incomingWebhook");
   // The teams' channels are also places to forward to (T-024), so the list is read in either layout.
   const myTeams = useQuery({ queryKey: ["teams"], queryFn: () => api.teams() });
+  // Tags of my teams for the new chat's "To" (T-036); each team's tags are read once while the page is open.
+  const tagCache = useRef(new Map<string, Promise<TeamTag[]>>());
+  const searchTags = useCallback(async (query: string): Promise<TagChoice[]> => {
+    const text = query.trim().toLocaleLowerCase();
+    const teams = (myTeams.data ?? []).filter((team) => !team.archived);
+    const lists = await Promise.all(teams.map(async (team) => {
+      let tags = tagCache.current.get(team.id);
+      if (!tags) { tags = api.teamTags(team.id).catch(() => []); tagCache.current.set(team.id, tags); }
+      return (await tags).filter((tag) => tag.name.toLocaleLowerCase().includes(text)).map((tag) => ({
+        id: tag.id, name: tag.name, place: team.name,
+        people: tag.members.filter((member) => member.userId !== currentUserId)
+          .map((member) => ({ userId: member.userId, displayName: member.displayName, email: member.email, isGuest: member.role === 2 })),
+      }));
+    }));
+    return lists.flat().slice(0, 10);
+  }, [currentUserId, myTeams.data]);
   const channelTargets = useMemo(() => (myTeams.data ?? []).filter((team) => !team.archived).flatMap((team) => team.channels
     .map((channel) => ({ id: `channel:${team.id}:${channel.id}`, title: `# ${channel.name} · ${team.name}` }))), [myTeams.data]);
   // A link (from the activity feed) opens a chat at a message: ?c=<chat>&s=<sequence>&m=<message>.
@@ -525,7 +541,7 @@ export default function ChatPage() {
     onReadBy={async (id) => selectedId ? (await api.readBy(selectedId, id)).map(person) : []}
     sections={sections.data ?? []} onSectionAction={sectionAction}
     onNewChat={() => setNewChat((open) => !open)}
-    listPanel={newChat ? <NewChatPanel search={api.people} onCreate={createChat} onClose={() => setNewChat(false)} /> : null}
+    listPanel={newChat ? <NewChatPanel search={api.people} searchTags={searchTags} onCreate={createChat} onClose={() => setNewChat(false)} /> : null}
     onShowMembers={() => setShowMembers((open) => !open)}
     tab={tab} onTabChange={setTab}
     tabContent={<FilesPanel photos={photosOnly} loading={sharedFiles.isLoading}

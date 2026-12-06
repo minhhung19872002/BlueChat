@@ -653,6 +653,8 @@
     "close": "Đóng",
     "search": "Tìm người",
     "searchPlaceholder": "Nhập tên hoặc e-mail",
+    "tag": "Nhãn: {name}",
+    "tagPeople": "{count} người · {place}",
     "results": "Người tìm thấy",
     "chosen": "Người đã chọn",
     "remove": "Bỏ {name}",
