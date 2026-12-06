@@ -1,0 +1,426 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Common;
+using BlueChat.Infrastructure.Configuration;
+using BlueChat.Infrastructure.Identity;
+using BlueChat.Infrastructure.Meetings;
+using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Tenancy;
+using FluentValidation;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueChat.Application.Features.Meetings;
+
+/// <summary>A custom question of a webinar's registration form.</summary>
+public sealed record WebinarQuestion(string Id, string Label, bool Required);
+
+public sealed record WebinarSettingsDto(bool Public, int? Capacity, bool RequireApproval, bool Waitlist, IReadOnlyList<WebinarQuestion> Questions, bool RegistrationOpen);
+
+/// <summary>What anyone with the link sees of a webinar (its registration page).</summary>
+public sealed record WebinarPageDto(string Code, string Title, string? DescriptionHtml, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone,
+    string OrganizerName, bool Public, bool RegistrationOpen, int? SeatsLeft, IReadOnlyList<WebinarQuestion> Questions, bool Cancelled);
+
+public sealed record WebinarRegistrationDto(Guid Id, string Name, string Email, RegistrationStatus Status, DateTimeOffset RegisteredAt,
+    IReadOnlyDictionary<string, string> Answers);
+
+/// <summary>A webinar (T-185, docs/00 D60): a meeting people register for; presenters present, attendees watch (no mic or camera by default).</summary>
+public sealed record CreateWebinar(string Title, string? DescriptionHtml, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone,
+    IReadOnlyList<Guid> PresenterIds, WebinarSettingsDto Settings) : IRequest<MeetingDto>;
+
+public sealed record UpdateWebinarSettings(Guid MeetingId, WebinarSettingsDto Settings) : IRequest<WebinarSettingsDto>;
+
+public sealed record GetWebinarSettings(Guid MeetingId) : IRequest<WebinarSettingsDto>;
+
+/// <summary>The registration page; anyone with the code (public webinars), people of the organisation (private ones).</summary>
+public sealed record GetWebinarPage(string Code) : IRequest<WebinarPageDto>;
+
+/// <summary>Registers; in a private webinar the signed-in person registers themselves (name and address from the directory).</summary>
+public sealed record RegisterForWebinar(string Code, string? Name, string? Email, IReadOnlyDictionary<string, string>? Answers) : IRequest<RegistrationStatus>;
+
+/// <summary>Cancels one's own registration with the secret from the join link.</summary>
+public sealed record CancelWebinarRegistration(string Code, string Token) : IRequest;
+
+public sealed record GetWebinarRegistrations(Guid MeetingId) : IRequest<IReadOnlyList<WebinarRegistrationDto>>;
+
+/// <summary>The organiser approves or rejects a pending registration, or cancels any.</summary>
+public sealed record AnswerWebinarRegistration(Guid MeetingId, Guid RegistrationId, RegistrationStatus Status) : IRequest<WebinarRegistrationDto>;
+
+/// <summary>The registration report as CSV (T-188).</summary>
+public sealed record ExportWebinarRegistrations(Guid MeetingId) : IRequest<string>;
+
+public static class WebinarRules
+{
+    public const int MaxQuestions = 10;
+
+    /// <summary>The address kept for someone of the organisation who has none (never mailed).</summary>
+    public const string NoMailDomain = "@no-mail.invalid";
+
+    public static byte[] Hash(string token) => SHA256.HashData(Encoding.UTF8.GetBytes(token));
+
+    public static string NewToken() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    public static IReadOnlyList<WebinarQuestion> Questions(string json) => JsonSerializer.Deserialize<List<WebinarQuestion>>(json, Json) ?? [];
+
+    internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public static WebinarSettingsDto Dto(Webinar w) => new(w.Public, w.Capacity, w.RequireApproval, w.Waitlist, Questions(w.Questions), w.RegistrationOpen);
+
+    public static void Apply(Webinar w, WebinarSettingsDto s)
+    {
+        w.Public = s.Public;
+        w.Capacity = s.Capacity;
+        w.RequireApproval = s.RequireApproval;
+        w.Waitlist = s.Waitlist && s.Capacity is not null;
+        w.Questions = JsonSerializer.Serialize(s.Questions.Select(q => q with { Label = q.Label.Trim() }), Json);
+        w.RegistrationOpen = s.RegistrationOpen;
+    }
+}
+
+public sealed class WebinarSettingsValidator : AbstractValidator<WebinarSettingsDto>
+{
+    public WebinarSettingsValidator()
+    {
+        RuleFor(s => s.Capacity).InclusiveBetween(1, 1000).When(s => s.Capacity is not null).WithErrorCode("webinar_settings_invalid");
+        RuleFor(s => s.Questions).NotNull().Must(q => q.Count <= WebinarRules.MaxQuestions && q.All(x => x.Id is { Length: > 0 and <= 40 }
+            && x.Label is { Length: > 0 and <= 200 }) && q.Select(x => x.Id).Distinct().Count() == q.Count).WithErrorCode("webinar_settings_invalid");
+    }
+}
+
+public sealed class CreateWebinarValidator : AbstractValidator<CreateWebinar>
+{
+    public CreateWebinarValidator()
+    {
+        RuleFor(r => r.Settings).NotNull().SetValidator(new WebinarSettingsValidator());
+        RuleFor(r => r.PresenterIds).NotNull().Must(p => p.Count <= 50).WithErrorCode("webinar_settings_invalid");
+    }
+}
+
+public sealed class UpdateWebinarSettingsValidator : AbstractValidator<UpdateWebinarSettings>
+{
+    public UpdateWebinarSettingsValidator() => RuleFor(r => r.Settings).NotNull().SetValidator(new WebinarSettingsValidator());
+}
+
+public sealed class CreateWebinarHandler(BlueChatDbContext db, IMediator mediator, MeetingAccess access) : IRequestHandler<CreateWebinar, MeetingDto>
+{
+    public async Task<MeetingDto> Handle(CreateWebinar request, CancellationToken ct)
+    {
+        // Presenters are invited (their chat, their calendar); attendees come by registering.
+        var created = await mediator.Send(new CreateMeeting(request.Title, request.DescriptionHtml, request.StartAt, request.EndAt, request.TimeZone, null,
+            request.PresenterIds.Distinct().Select(id => new MeetingInviteeInput(id, null)).ToList()), ct);
+        var meeting = await db.Meetings.FirstAsync(m => m.Id == created.Meeting.Id, ct);
+        meeting.Type = MeetingType.Webinar;
+        // Attendees "have limited audio and video permissions": no mic, no camera, presenters chosen by name.
+        meeting.Options = JsonSerializer.Serialize(new MeetingOptionsDto
+        {
+            Presenters = Presenters.Specific, PresenterIds = request.PresenterIds.Distinct().ToList(), AttendeeMic = false, AttendeeCamera = false,
+        }, MeetingOptionsDto.Json);
+        var webinar = new Webinar { MeetingId = meeting.Id };
+        WebinarRules.Apply(webinar, request.Settings);
+        db.Webinars.Add(webinar);
+        await db.SaveChangesAsync(ct);
+        return await access.DtoAsync(meeting, ct);
+    }
+}
+
+public sealed class GetWebinarSettingsHandler(BlueChatDbContext db, MeetingAccess access) : IRequestHandler<GetWebinarSettings, WebinarSettingsDto>
+{
+    public async Task<WebinarSettingsDto> Handle(GetWebinarSettings request, CancellationToken ct)
+    {
+        await access.RequireOrganizerAsync(request.MeetingId, ct);
+        return WebinarRules.Dto(await db.Webinars.AsNoTracking().FirstOrDefaultAsync(w => w.MeetingId == request.MeetingId, ct)
+            ?? throw AppException.NotFound("webinar_not_found"));
+    }
+}
+
+public sealed class UpdateWebinarSettingsHandler(BlueChatDbContext db, MeetingAccess access) : IRequestHandler<UpdateWebinarSettings, WebinarSettingsDto>
+{
+    public async Task<WebinarSettingsDto> Handle(UpdateWebinarSettings request, CancellationToken ct)
+    {
+        await access.RequireOrganizerAsync(request.MeetingId, ct);
+        var webinar = await db.Webinars.FirstOrDefaultAsync(w => w.MeetingId == request.MeetingId, ct) ?? throw AppException.NotFound("webinar_not_found");
+        WebinarRules.Apply(webinar, request.Settings);
+        await db.SaveChangesAsync(ct);
+        return WebinarRules.Dto(webinar);
+    }
+}
+
+/// <summary>Finds a webinar by its meeting's join code across organisations (codes are unique) and sets the tenant.</summary>
+public sealed class WebinarLookup(BlueChatDbContext db, ITenantContext tenant)
+{
+    public async Task<(Meeting Meeting, Webinar Webinar)> FindAsync(string code, CancellationToken ct)
+    {
+        var digits = MeetingCodes.Normalize(code);
+        var meeting = digits.Length == 12
+            ? await db.Meetings.IgnoreQueryFilters().FirstOrDefaultAsync(m => m.JoinCode == digits && m.DeletedAt == null && m.Type == MeetingType.Webinar, ct)
+            : null;
+        if (meeting is null)
+        {
+            throw AppException.NotFound("webinar_not_found");
+        }
+
+        tenant.Set(meeting.TenantId, tenant.UserId);
+        var webinar = await db.Webinars.FirstAsync(w => w.MeetingId == meeting.Id, ct);
+        return (meeting, webinar);
+    }
+
+    public Task<int> TakenAsync(Guid meetingId, CancellationToken ct) =>
+        db.WebinarRegistrations.CountAsync(r => r.MeetingId == meetingId && r.Status == RegistrationStatus.Registered, ct);
+}
+
+public sealed class GetWebinarPageHandler(BlueChatDbContext db, WebinarLookup lookup, ICurrentUser user) : IRequestHandler<GetWebinarPage, WebinarPageDto>
+{
+    public async Task<WebinarPageDto> Handle(GetWebinarPage request, CancellationToken ct)
+    {
+        var (meeting, webinar) = await lookup.FindAsync(request.Code, ct);
+        // A private webinar shows itself to people of its organisation only.
+        if (!webinar.Public && !(user.IsResolved && user.TenantId == meeting.TenantId))
+        {
+            throw AppException.NotFound("webinar_not_found");
+        }
+
+        var organizer = await db.Users.Where(u => u.Id == meeting.OrganizerId).Select(u => u.DisplayName).FirstOrDefaultAsync(ct) ?? "";
+        var left = webinar.Capacity is { } cap ? Math.Max(0, cap - await lookup.TakenAsync(meeting.Id, ct)) : (int?)null;
+        return new WebinarPageDto(meeting.JoinCode, meeting.Title, meeting.DescriptionHtml, meeting.StartAt, meeting.EndAt, meeting.TimeZone, organizer,
+            webinar.Public, webinar.RegistrationOpen && meeting.CancelledAt is null, left, WebinarRules.Questions(webinar.Questions), meeting.CancelledAt is not null);
+    }
+}
+
+/// <summary>Registration, confirmation mail and the waitlist (T-185, T-186).</summary>
+public sealed class WebinarRegistrations(BlueChatDbContext db, BcSettings settings, TimeProvider clock)
+{
+    /// <summary>Accepts a registration: a fresh join link, the confirmation (an invitation with that link), a seat taken.</summary>
+    public async Task ConfirmAsync(Meeting meeting, WebinarRegistration registration, CancellationToken ct)
+    {
+        var token = WebinarRules.NewToken();
+        registration.TokenHash = WebinarRules.Hash(token);
+        registration.Status = RegistrationStatus.Registered;
+        // People of the organisation join like any invitee (their chat and calendar); others through their link.
+        if (registration.UserId is { } userId && !await db.MeetingInvitees.AnyAsync(i => i.MeetingId == meeting.Id && i.UserId == userId, ct))
+        {
+            db.MeetingInvitees.Add(new MeetingInvitee { MeetingId = meeting.Id, UserId = userId, Required = false });
+            if (!await db.ConversationMembers.AnyAsync(m => m.ConversationId == meeting.ConversationId && m.UserId == userId && m.LeftAt == null, ct))
+            {
+                db.ConversationMembers.Add(new ConversationMember
+                {
+                    ConversationId = meeting.ConversationId, UserId = userId, Role = ConversationMemberRole.Member, JoinedAt = clock.GetUtcNow(),
+                });
+            }
+        }
+
+        if (!registration.Email.EndsWith(WebinarRules.NoMailDomain, StringComparison.Ordinal))
+        {
+            db.MeetingMails.Add(new MeetingMail
+            {
+                MeetingId = meeting.Id, Email = registration.Email, Name = registration.Name, Method = "REQUEST", Sequence = meeting.IcsSequence,
+                NextAttemptAt = clock.GetUtcNow(), JoinUrl = $"{settings.WebUrl}/webinar/{meeting.JoinCode}?t={token}",
+            });
+        }
+    }
+
+    /// <summary>A seat came free: the first on the waitlist takes it.</summary>
+    public async Task PromoteAsync(Meeting meeting, Webinar webinar, CancellationToken ct)
+    {
+        if (!webinar.Waitlist || webinar.Capacity is not { } cap || await db.WebinarRegistrations.CountAsync(r => r.MeetingId == meeting.Id
+                && r.Status == RegistrationStatus.Registered, ct) >= cap)
+        {
+            return;
+        }
+
+        if (await db.WebinarRegistrations.Where(r => r.MeetingId == meeting.Id && r.Status == RegistrationStatus.Waitlisted).OrderBy(r => r.CreatedAt)
+                .FirstOrDefaultAsync(ct) is { } next)
+        {
+            await ConfirmAsync(meeting, next, ct);
+        }
+    }
+}
+
+public sealed class RegisterForWebinarValidator : AbstractValidator<RegisterForWebinar>
+{
+    public RegisterForWebinarValidator()
+    {
+        RuleFor(r => r.Name).MaximumLength(100);
+        RuleFor(r => r.Email).MaximumLength(320);
+        RuleFor(r => r.Answers).Must(a => a is null || (a.Count <= WebinarRules.MaxQuestions && a.Values.All(v => v.Length <= 1000))).WithErrorCode("webinar_answers_invalid");
+    }
+}
+
+public sealed class RegisterForWebinarHandler(BlueChatDbContext db, WebinarLookup lookup, WebinarRegistrations registrations, ICurrentUser user)
+    : IRequestHandler<RegisterForWebinar, RegistrationStatus>
+{
+    public async Task<RegistrationStatus> Handle(RegisterForWebinar request, CancellationToken ct)
+    {
+        var (meeting, webinar) = await lookup.FindAsync(request.Code, ct);
+        string name, email;
+        Guid? userId = null;
+        if (user.IsResolved && user.TenantId == meeting.TenantId)
+        {
+            // Someone of the organisation registers as themselves; without an address they are kept by id (and get no mail:
+            // the webinar is in their calendar as an invitee).
+            (name, email, userId) = (user.DisplayName, user.Email ?? $"{user.UserId:N}{WebinarRules.NoMailDomain}", user.UserId);
+        }
+        else if (webinar.Public)
+        {
+            name = (request.Name ?? "").Trim();
+            email = (request.Email ?? "").Trim();
+            if (name.Length == 0 || !System.Net.Mail.MailAddress.TryCreate(email, out var parsed) || parsed.Address != email)
+            {
+                throw AppException.BadRequest("webinar_email_invalid");
+            }
+        }
+        else
+        {
+            throw AppException.Unauthorized("webinar_sign_in_required");
+        }
+
+        if (!webinar.RegistrationOpen || meeting.CancelledAt is not null)
+        {
+            throw AppException.Conflict("webinar_registration_closed");
+        }
+
+        var answers = request.Answers ?? new Dictionary<string, string>();
+        var questions = WebinarRules.Questions(webinar.Questions);
+        if (questions.Any(q => q.Required && string.IsNullOrWhiteSpace(answers.GetValueOrDefault(q.Id)))
+            || answers.Keys.Any(k => questions.All(q => q.Id != k)))
+        {
+            throw AppException.BadRequest("webinar_answers_invalid");
+        }
+
+        email = email.ToLowerInvariant();
+        if (await db.WebinarRegistrations.AnyAsync(r => r.MeetingId == meeting.Id && r.Email == email && r.Status != RegistrationStatus.Cancelled, ct))
+        {
+            throw AppException.Conflict("webinar_already_registered");
+        }
+
+        var registration = new WebinarRegistration
+        {
+            MeetingId = meeting.Id, Name = name, Email = email, UserId = userId, TokenHash = WebinarRules.Hash(WebinarRules.NewToken()),
+            Answers = JsonSerializer.Serialize(answers.ToDictionary(a => a.Key, a => a.Value.Trim()), WebinarRules.Json),
+        };
+        db.WebinarRegistrations.Add(registration);
+        var full = webinar.Capacity is { } cap && await lookup.TakenAsync(meeting.Id, ct) >= cap;
+        if (webinar.RequireApproval)
+        {
+            registration.Status = RegistrationStatus.Pending;
+        }
+        else if (full)
+        {
+            registration.Status = webinar.Waitlist ? RegistrationStatus.Waitlisted : throw AppException.Conflict("webinar_full");
+        }
+        else
+        {
+            await registrations.ConfirmAsync(meeting, registration, ct);
+        }
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException error) when (IdentityResolver.IsUniqueViolation(error))
+        {
+            throw AppException.Conflict("webinar_already_registered");
+        }
+
+        return registration.Status;
+    }
+}
+
+public sealed class CancelWebinarRegistrationHandler(BlueChatDbContext db, WebinarLookup lookup, WebinarRegistrations registrations)
+    : IRequestHandler<CancelWebinarRegistration>
+{
+    public async Task Handle(CancelWebinarRegistration request, CancellationToken ct)
+    {
+        var (meeting, webinar) = await lookup.FindAsync(request.Code, ct);
+        var hash = WebinarRules.Hash(request.Token ?? "");
+        var registration = await db.WebinarRegistrations.FirstOrDefaultAsync(r => r.MeetingId == meeting.Id && r.TokenHash == hash
+            && r.Status == RegistrationStatus.Registered, ct) ?? throw AppException.NotFound("webinar_registration_not_found");
+        registration.Status = RegistrationStatus.Cancelled;
+        await db.SaveChangesAsync(ct); // the seat is free before anyone moves up into it
+        await registrations.PromoteAsync(meeting, webinar, ct);
+        await db.SaveChangesAsync(ct);
+    }
+}
+
+public sealed class GetWebinarRegistrationsHandler(BlueChatDbContext db, MeetingAccess access) : IRequestHandler<GetWebinarRegistrations, IReadOnlyList<WebinarRegistrationDto>>
+{
+    public async Task<IReadOnlyList<WebinarRegistrationDto>> Handle(GetWebinarRegistrations request, CancellationToken ct)
+    {
+        await access.RequireOrganizerAsync(request.MeetingId, ct);
+        return (await db.WebinarRegistrations.AsNoTracking().Where(r => r.MeetingId == request.MeetingId).OrderBy(r => r.CreatedAt).ToListAsync(ct))
+            .Select(r => new WebinarRegistrationDto(r.Id, r.Name, r.Email, r.Status, r.CreatedAt,
+                JsonSerializer.Deserialize<Dictionary<string, string>>(r.Answers, WebinarRules.Json) ?? [])).ToList();
+    }
+}
+
+public sealed class AnswerWebinarRegistrationHandler(BlueChatDbContext db, MeetingAccess access, WebinarRegistrations registrations, WebinarLookup lookup)
+    : IRequestHandler<AnswerWebinarRegistration, WebinarRegistrationDto>
+{
+    public async Task<WebinarRegistrationDto> Handle(AnswerWebinarRegistration request, CancellationToken ct)
+    {
+        var meeting = await access.RequireOrganizerAsync(request.MeetingId, ct);
+        var webinar = await db.Webinars.FirstOrDefaultAsync(w => w.MeetingId == meeting.Id, ct) ?? throw AppException.NotFound("webinar_not_found");
+        var registration = await db.WebinarRegistrations.FirstOrDefaultAsync(r => r.Id == request.RegistrationId && r.MeetingId == meeting.Id, ct)
+            ?? throw AppException.NotFound("webinar_registration_not_found");
+        var wasSeated = registration.Status == RegistrationStatus.Registered;
+        switch (request.Status)
+        {
+            case RegistrationStatus.Registered when registration.Status is RegistrationStatus.Pending or RegistrationStatus.Waitlisted:
+                if (webinar.Capacity is { } cap && await lookup.TakenAsync(meeting.Id, ct) >= cap)
+                {
+                    throw AppException.Conflict("webinar_full");
+                }
+
+                await registrations.ConfirmAsync(meeting, registration, ct);
+                break;
+            case RegistrationStatus.Rejected when registration.Status is RegistrationStatus.Pending or RegistrationStatus.Waitlisted:
+            case RegistrationStatus.Cancelled when registration.Status is not RegistrationStatus.Cancelled:
+                registration.Status = request.Status;
+                break;
+            default:
+                throw AppException.BadRequest("webinar_registration_invalid");
+        }
+
+        await db.SaveChangesAsync(ct);
+        if (wasSeated && registration.Status != RegistrationStatus.Registered)
+        {
+            await registrations.PromoteAsync(meeting, webinar, ct);
+            await db.SaveChangesAsync(ct);
+        }
+
+        return new WebinarRegistrationDto(registration.Id, registration.Name, registration.Email, registration.Status, registration.CreatedAt,
+            JsonSerializer.Deserialize<Dictionary<string, string>>(registration.Answers, WebinarRules.Json) ?? []);
+    }
+}
+
+public sealed class ExportWebinarRegistrationsHandler(BlueChatDbContext db, IMediator mediator) : IRequestHandler<ExportWebinarRegistrations, string>
+{
+    public async Task<string> Handle(ExportWebinarRegistrations request, CancellationToken ct)
+    {
+        var rows = await mediator.Send(new GetWebinarRegistrations(request.MeetingId), ct);
+        var questions = WebinarRules.Questions(await db.Webinars.AsNoTracking().Where(w => w.MeetingId == request.MeetingId).Select(w => w.Questions).FirstAsync(ct));
+        var csv = new StringBuilder("﻿");
+        csv.Append("Name,Email,Status,Registered");
+        foreach (var q in questions)
+        {
+            csv.Append(',').Append(CsvCells.Text(q.Label));
+        }
+
+        csv.Append("\r\n");
+        foreach (var r in rows)
+        {
+            csv.Append(CsvCells.Text(r.Name)).Append(',').Append(CsvCells.Text(r.Email)).Append(',').Append(r.Status).Append(',')
+                .Append(CsvCells.Time(r.RegisteredAt));
+            foreach (var q in questions)
+            {
+                csv.Append(',').Append(CsvCells.Text(r.Answers.GetValueOrDefault(q.Id)));
+            }
+
+            csv.Append("\r\n");
+        }
+
+        return csv.ToString();
+    }
+}

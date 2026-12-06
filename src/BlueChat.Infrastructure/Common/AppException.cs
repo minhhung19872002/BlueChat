@@ -14,4 +14,6 @@ public sealed class AppException(int status, string code) : Exception(code)
     public static AppException Conflict(string code) => new(409, code);
 
     public static AppException BadRequest(string code) => new(400, code);
+
+    public static AppException Unauthorized(string code) => new(401, code);
 }

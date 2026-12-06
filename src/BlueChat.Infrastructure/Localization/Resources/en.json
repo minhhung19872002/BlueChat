@@ -300,5 +300,15 @@
   "error.segment_invalid": "Choose people of the organization, and two different segments for a barrier.",
   "error.segment_not_found": "This segment does not exist.",
   "error.barrier_not_found": "This barrier does not exist.",
-  "error.dlp_policy_invalid": "Choose what to look for (data types or words) and where."
+  "error.dlp_policy_invalid": "Choose what to look for (data types or words) and where.",
+  "error.webinar_not_found": "This webinar does not exist.",
+  "error.webinar_settings_invalid": "Check the capacity (1 to 1000) and the questions (up to 10, each with a label).",
+  "error.webinar_email_invalid": "Enter your name and a valid email address.",
+  "error.webinar_sign_in_required": "Sign in with your organization account to register.",
+  "error.webinar_registration_closed": "Registration for this webinar is closed.",
+  "error.webinar_answers_invalid": "Answer the required questions.",
+  "error.webinar_already_registered": "This email address is already registered.",
+  "error.webinar_full": "This webinar is full.",
+  "error.webinar_registration_not_found": "This registration does not exist.",
+  "error.webinar_registration_invalid": "This change of registration is not possible."
 }

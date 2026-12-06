@@ -994,6 +994,62 @@ public enum MeetingType
 
     /// <summary>A breakout room of another meeting (T-168): a meeting of its own with its own chat and call.</summary>
     Breakout,
+
+    /// <summary>A webinar (T-185): people register; presenters and attendees are apart.</summary>
+    Webinar,
+}
+
+/// <summary>meeting.webinars (T-185, docs/00 D60): a webinar's registration, one per webinar meeting.</summary>
+public sealed class Webinar : Entity
+{
+    public Guid MeetingId { get; set; }
+
+    /// <summary>"Anyone can register for a public webinar. Members of an organizer's org can register for private webinars."</summary>
+    public bool Public { get; set; }
+
+    /// <summary>Registrations accepted at most; null: no limit.</summary>
+    public int? Capacity { get; set; }
+
+    public bool RequireApproval { get; set; }
+
+    /// <summary>With a capacity: people past it wait, and move up when someone cancels.</summary>
+    public bool Waitlist { get; set; }
+
+    /// <summary>jsonb: custom questions [{id, label, required}].</summary>
+    public string Questions { get; set; } = "[]";
+
+    public bool RegistrationOpen { get; set; } = true;
+}
+
+public enum RegistrationStatus
+{
+    Registered,
+
+    /// <summary>Waiting for the organiser's approval.</summary>
+    Pending,
+    Waitlisted,
+    Rejected,
+    Cancelled,
+}
+
+/// <summary>meeting.webinar_registrations (T-185): one person's registration; the join link's secret is kept as its SHA-256.</summary>
+public sealed class WebinarRegistration : Entity
+{
+    public Guid MeetingId { get; set; }
+
+    public required string Name { get; set; }
+
+    public required string Email { get; set; }
+
+    /// <summary>Someone of the organisation (private webinars); null for others.</summary>
+    public Guid? UserId { get; set; }
+
+    /// <summary>jsonb: answers to the custom questions {id: text}.</summary>
+    public string Answers { get; set; } = "{}";
+
+    public RegistrationStatus Status { get; set; }
+
+    public required byte[] TokenHash { get; set; }
 }
 
 /// <summary>meeting.notes: a meeting's notes, written together (T-173); one per meeting.</summary>
@@ -1133,6 +1189,9 @@ public sealed class MeetingMail : Entity
 
     /// <summary>For one occurrence of a recurring meeting (T-141): its original start (iTIP RECURRENCE-ID); null for the series.</summary>
     public DateTimeOffset? OccurrenceStart { get; set; }
+
+    /// <summary>A webinar registrant's own join link (T-186): used instead of the meeting's code and passcode.</summary>
+    public string? JoinUrl { get; set; }
 }
 
 /// <summary>meeting.occurrences: one occurrence of a recurring meeting moved or cancelled on its own (T-141).</summary>

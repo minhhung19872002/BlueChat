@@ -1494,3 +1494,22 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   và khi sửa (422 `dlp_blocked`, người gửi thấy lý do; người nhận không nhận được gì). Chưa làm: "block with override", báo cho
   quản trị viên, tệp đính kèm, các loại dữ liệu khác. Regex có giới hạn thời gian.
 - Quản trị: quyền tuân thủ (D57); mọi thay đổi ghi kiểm toán; trang Quản trị có phần riêng.
+
+## D60. Webinar, lát 1: đăng ký (T-185, T-186, T-188 phần đăng ký, 2026-12-06)
+
+- Nguồn: Microsoft Support "Get started with Microsoft Teams webinars" (đọc 2026-12-06, trang không ghi ngày) và Learn
+  "Manage who can schedule and attend events" (learn.microsoft.com/microsoftteams/set-up-webinars, cập nhật 2026-11-07):
+  "Anyone can register for a public webinar. Members of an organizer's org can register for private webinars"; "capacity
+  limits, manual registration approval, and waitlists"; "custom questions"; người dự nhận thư "containing webinar info and the
+  link to join it"; người dự "have limited audio and video permissions"; webinar tới 1 000 người.
+- Webinar là cuộc họp loại `Webinar` (tận dụng phòng, lịch, thư mời, điểm danh): người trình bày được mời đích danh; tuỳ chọn
+  mặc định: chỉ người tổ chức và người trình bày trình bày, người dự không mic, không camera. Cài đặt đăng ký: công khai/riêng
+  tư, sức chứa 1–1 000, duyệt tay, danh sách chờ (khi có sức chứa), tối đa 10 câu hỏi (bắt buộc hay không), mở/đóng.
+- Trang đăng ký theo mã cuộc họp (duy nhất toàn hệ thống): công khai — ai có liên kết cũng xem và đăng ký bằng tên + email;
+  riêng tư — chỉ người của tổ chức đã đăng nhập, đăng ký chính mình. Một email chỉ một đăng ký còn hiệu lực. Trạng thái: đã
+  đăng ký / chờ duyệt / danh sách chờ / bị từ chối / đã huỷ. Huỷ (bằng liên kết riêng hoặc người tổ chức) giải phóng chỗ và
+  người đầu danh sách chờ được lên.
+- Đã đăng ký → thư mời (iCalendar) với **liên kết vào riêng** `/webinar/{mã}?t={bí mật}` thay cho mã và mật mã của cuộc họp
+  (lưu SHA-256 của bí mật); người của tổ chức còn được thêm làm khách mời (lịch, chat). Người tổ chức xem, duyệt/từ chối/huỷ,
+  xuất CSV danh sách đăng ký kèm câu trả lời.
+- Lát 2: vào bằng liên kết riêng (như khách D47, kèm phòng chờ cho người ngoài), thư nhắc, thư huỷ, báo cáo dự, giao diện web.

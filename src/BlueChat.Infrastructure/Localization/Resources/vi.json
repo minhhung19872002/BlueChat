@@ -300,5 +300,15 @@
   "error.segment_invalid": "Chọn người trong tổ chức, và hai phân đoạn khác nhau cho một rào.",
   "error.segment_not_found": "Phân đoạn không tồn tại.",
   "error.barrier_not_found": "Rào không tồn tại.",
-  "error.dlp_policy_invalid": "Chọn điều cần tìm (loại dữ liệu hoặc từ khoá) và nơi áp dụng."
+  "error.dlp_policy_invalid": "Chọn điều cần tìm (loại dữ liệu hoặc từ khoá) và nơi áp dụng.",
+  "error.webinar_not_found": "Webinar không tồn tại.",
+  "error.webinar_settings_invalid": "Kiểm tra sức chứa (1 đến 1000) và câu hỏi (tối đa 10, mỗi câu có nhãn).",
+  "error.webinar_email_invalid": "Nhập tên và địa chỉ email hợp lệ.",
+  "error.webinar_sign_in_required": "Đăng nhập bằng tài khoản tổ chức để đăng ký.",
+  "error.webinar_registration_closed": "Webinar đã đóng đăng ký.",
+  "error.webinar_answers_invalid": "Trả lời các câu hỏi bắt buộc.",
+  "error.webinar_already_registered": "Email này đã đăng ký.",
+  "error.webinar_full": "Webinar đã đủ chỗ.",
+  "error.webinar_registration_not_found": "Đăng ký không tồn tại.",
+  "error.webinar_registration_invalid": "Không đổi đăng ký như vậy được."
 }

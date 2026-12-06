@@ -1,0 +1,66 @@
+using BlueChat.Api.Web;
+using BlueChat.Application.Features.Meetings;
+using BlueChat.Domain;
+using MediatR;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace BlueChat.Api.Controllers;
+
+/// <summary>Webinars (T-185–T-188, docs/00 D60): organisers create and manage them; anyone with the link (public) registers.</summary>
+[ApiController]
+[Route("api/v1")]
+[SelfGuarded("Organiser routes require the meeting's organiser; the registration page and registering are public by design (private webinars check the session).")]
+public sealed class WebinarsController(IMediator mediator) : ControllerBase
+{
+    public sealed record CreateBody(string Title, string? DescriptionHtml, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone,
+        IReadOnlyList<Guid>? PresenterIds, WebinarSettingsDto Settings);
+
+    public sealed record RegisterBody(string? Name, string? Email, Dictionary<string, string>? Answers);
+
+    public sealed record CancelBody(string Token);
+
+    public sealed record AnswerBody(RegistrationStatus Status);
+
+    [HttpPost("webinars")]
+    public async Task<ApiResponse<MeetingDto>> Create(CreateBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new CreateWebinar(body.Title ?? "", body.DescriptionHtml, body.StartAt, body.EndAt, body.TimeZone ?? "",
+            body.PresenterIds ?? [], body.Settings), ct));
+
+    [HttpGet("meetings/{meetingId:guid}/webinar")]
+    public async Task<ApiResponse<WebinarSettingsDto>> Settings(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetWebinarSettings(meetingId), ct));
+
+    [HttpPut("meetings/{meetingId:guid}/webinar")]
+    public async Task<ApiResponse<WebinarSettingsDto>> UpdateSettings(Guid meetingId, WebinarSettingsDto body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new UpdateWebinarSettings(meetingId, body), ct));
+
+    [HttpGet("meetings/{meetingId:guid}/webinar/registrations")]
+    public async Task<ApiResponse<IReadOnlyList<WebinarRegistrationDto>>> Registrations(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetWebinarRegistrations(meetingId), ct));
+
+    [HttpPut("meetings/{meetingId:guid}/webinar/registrations/{registrationId:guid}")]
+    public async Task<ApiResponse<WebinarRegistrationDto>> Answer(Guid meetingId, Guid registrationId, AnswerBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new AnswerWebinarRegistration(meetingId, registrationId, body.Status), ct));
+
+    [HttpGet("meetings/{meetingId:guid}/webinar/registrations/export")]
+    public async Task<IActionResult> Export(Guid meetingId, CancellationToken ct) =>
+        File(System.Text.Encoding.UTF8.GetBytes(await mediator.Send(new ExportWebinarRegistrations(meetingId), ct)), "text/csv; charset=utf-8", "registrations.csv");
+
+    [AllowAnonymous]
+    [HttpGet("webinars/{code}")]
+    public async Task<ApiResponse<WebinarPageDto>> Page(string code, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetWebinarPage(code), ct));
+
+    [AllowAnonymous]
+    [HttpPost("webinars/{code}/register")]
+    public async Task<ApiResponse<RegistrationStatus>> Register(string code, RegisterBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new RegisterForWebinar(code, body.Name, body.Email, body.Answers), ct));
+
+    [AllowAnonymous]
+    [HttpPost("webinars/{code}/cancel")]
+    public async Task<ApiResponse<bool>> Cancel(string code, CancelBody body, CancellationToken ct)
+    {
+        await mediator.Send(new CancelWebinarRegistration(code, body.Token ?? ""), ct);
+        return ApiResponse.Ok(true);
+    }
+}

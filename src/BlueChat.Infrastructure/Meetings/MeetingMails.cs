@@ -99,15 +99,19 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         var culture = CultureInfo.GetCultureInfo(language ?? "en");
         string L(string key, params object[] args) => string.Format(culture, JsonStringLocalizerFactory.Get(key, culture), args);
 
-        var joinUrl = $"{settings.WebUrl}/meet/{meeting.JoinCode}";
+        // A webinar registrant's own link (T-186) stands in for the code and passcode.
+        var joinUrl = mail.JoinUrl ?? $"{settings.WebUrl}/meet/{meeting.JoinCode}";
         var attendees = invitees.Select(i => i.UserId is { } id && users.TryGetValue(id, out var u)
                 ? (u.Email is { } e ? new ICalendarAttendee(e, u.DisplayName, i.Required, PartStat(i.Response)) : null)
                 : i.Email is { } email ? new ICalendarAttendee(email, null, i.Required, PartStat(i.Response)) : null)
             .OfType<ICalendarAttendee>().ToList();
         var code = string.Join(' ', Enumerable.Range(0, 4).Select(k => meeting.JoinCode.Substring(k * 3, 3)));
-        var description = new StringBuilder()
-            .AppendLine(L("meetingMail.join", joinUrl))
-            .AppendLine(L("meetingMail.code", code));
+        var description = new StringBuilder().AppendLine(L("meetingMail.join", joinUrl));
+        if (mail.JoinUrl is null)
+        {
+            description.AppendLine(L("meetingMail.code", code));
+        }
+
         if (mail.Passcode is { } passcode)
         {
             description.AppendLine(L("meetingMail.passcode", passcode));
@@ -134,14 +138,17 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         var html = new StringBuilder("<p><strong>").Append(WebUtility.HtmlEncode(subject)).Append("</strong><br>").Append(WebUtility.HtmlEncode(when)).Append("</p>");
         if (!cancel)
         {
-            html.Append("<p><a href=\"").Append(WebUtility.HtmlEncode(joinUrl)).Append("\">").Append(WebUtility.HtmlEncode(L("meetingMail.joinButton"))).Append("</a></p>")
-                .Append("<p>").Append(WebUtility.HtmlEncode(L("meetingMail.code", code)));
-            if (mail.Passcode is { } p)
+            html.Append("<p><a href=\"").Append(WebUtility.HtmlEncode(joinUrl)).Append("\">").Append(WebUtility.HtmlEncode(L("meetingMail.joinButton"))).Append("</a></p>");
+            if (mail.JoinUrl is null)
             {
-                html.Append("<br>").Append(WebUtility.HtmlEncode(L("meetingMail.passcode", p)));
-            }
+                html.Append("<p>").Append(WebUtility.HtmlEncode(L("meetingMail.code", code)));
+                if (mail.Passcode is { } p)
+                {
+                    html.Append("<br>").Append(WebUtility.HtmlEncode(L("meetingMail.passcode", p)));
+                }
 
-            html.Append("</p>");
+                html.Append("</p>");
+            }
 
             // Answer links (T-144): to a confirmation page, so a mail scanner opening them changes nothing.
             html.Append("<p>");

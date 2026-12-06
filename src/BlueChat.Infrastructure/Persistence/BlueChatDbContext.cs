@@ -111,6 +111,10 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<Segment> Segments => Set<Segment>();
 
+    public DbSet<Webinar> Webinars => Set<Webinar>();
+
+    public DbSet<WebinarRegistration> WebinarRegistrations => Set<WebinarRegistration>();
+
     public DbSet<InformationBarrier> InformationBarriers => Set<InformationBarrier>();
 
     public DbSet<DlpPolicy> DlpPolicies => Set<DlpPolicy>();
@@ -436,6 +440,28 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Name).HasMaxLength(200);
             e.Property(x => x.Locations).HasConversion<int>();
             e.Property(x => x.Action).HasConversion<string>().HasMaxLength(30);
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<Webinar>(e =>
+        {
+            e.ToTable("webinars", "meeting");
+            e.Property(x => x.Questions).HasColumnType("jsonb");
+            e.HasIndex(x => new { x.TenantId, x.MeetingId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<WebinarRegistration>(e =>
+        {
+            e.ToTable("webinar_registrations", "meeting");
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.Property(x => x.Email).HasMaxLength(320);
+            e.Property(x => x.Answers).HasColumnType("jsonb");
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.TokenHash).HasMaxLength(32);
+            // One live registration per address (a cancelled one may register again).
+            e.HasIndex(x => new { x.TenantId, x.MeetingId, x.Email }).IsUnique().HasFilter("status <> 'Cancelled' AND deleted_at IS NULL");
+            e.HasIndex(x => x.TokenHash);
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 
