@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { within, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatWorkspace } from "./ChatWorkspace";
 
@@ -48,6 +48,10 @@ describe("chat workspace", () => {
       { id: "x", title: "Meeting one", meeting: true },
     ]} />);
     expect(screen.getByText("chat.pinned")).toBeTruthy();
+    // T-011: muted chats sit in their own section under the others.
+    const mutedSection = screen.getByRole("group", { name: "chat.mutedSection" });
+    expect(within(mutedSection).getByRole("button", { name: /Muted one/ })).toBeTruthy();
+    expect(within(mutedSection).queryByRole("button", { name: "Unread one" })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "chat.filter.unread" }));
     expect(screen.queryByRole("button", { name: "Pinned one" })).toBeNull();

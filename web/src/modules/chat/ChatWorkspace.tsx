@@ -210,7 +210,11 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   const pinned = visible.filter((conversation) => conversation.pinned);
   const sectionOf = new Map(sections.flatMap((section) => section.conversationIds.map((id) => [id, section.id] as const)));
   const byId = new Map(visible.map((conversation) => [conversation.id, conversation]));
-  const others = visible.filter((conversation) => !conversation.pinned && !sectionOf.has(conversation.id));
+  const unsorted = visible.filter((conversation) => !conversation.pinned && !sectionOf.has(conversation.id));
+  // T-011: muted chats gather in their own "Muted" section under the others (the Muted filter lists only them anyway).
+  const mutedApart = listFilter === "all" && !query;
+  const others = mutedApart ? unsorted.filter((conversation) => !conversation.muted) : unsorted;
+  const mutedOthers = mutedApart ? unsorted.filter((conversation) => conversation.muted) : [];
   const [sectionMenu, setSectionMenu] = useState<string | null>(null);
   const sectionAct = (action: SectionAction) => { setMenuFor(null); setSectionMenu(null); void onSectionAction?.(action); };
   // All pins in their order, also ones a filter hides, so moving keeps the real neighbours.
@@ -401,6 +405,8 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
             })}
             {onSectionAction && <button type="button" className="bc-chat-jump" onClick={() => sectionAct({ type: "create" })}>{t("chat.sections.new")}</button>}
             {(others.length > 0 || draggingChat) && <div className="bc-chat-plain-list" {...dropTarget(null)}><div className="bc-chat-section-label">{t("chat.conversations")}</div>{others.map(item)}</div>}
+            {mutedOthers.length > 0 && <div className="bc-chat-plain-list" role="group" aria-label={t("chat.mutedSection")}>
+              <div className="bc-chat-section-label">{t("chat.mutedSection")}</div>{mutedOthers.map(item)}</div>}
           </>}
           {!loading && (listFilter === "all" || listFilter === "channels") && channelsSection}
         </>}

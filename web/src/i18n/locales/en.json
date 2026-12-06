@@ -499,6 +499,7 @@
     "mute": "Mute",
     "unmute": "Unmute",
     "mutedMark": "Muted",
+    "mutedSection": "Muted",
     "markUnread": "Mark as unread",
     "hide": "Hide",
     "moreOptions": "More options for {title}",
