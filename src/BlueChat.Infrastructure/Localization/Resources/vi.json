@@ -289,5 +289,9 @@
   "error.quality_report_invalid": "Báo cáo chất lượng không hợp lệ.",
   "error.report_period_invalid": "Chọn khoảng thời gian tối đa 93 ngày.",
   "error.calling_disabled": "Chính sách cuộc gọi của tổ chức đã tắt gọi.",
-  "error.call_nobody_available": "Không ai trong chat này nhận cuộc gọi được lúc này."
+  "error.call_nobody_available": "Không ai trong chat này nhận cuộc gọi được lúc này.",
+  "error.retention_invalid": "Chọn tin chat và/hoặc tin kênh và thời hạn từ 1 đến 36500 ngày.",
+  "error.legal_hold_invalid": "Chọn người hoặc nhóm trong tổ chức (tối đa 1000).",
+  "error.legal_hold_not_found": "Lệnh giữ này không tồn tại hoặc đã được gỡ.",
+  "error.message_purged": "Tin đã bị xoá theo chính sách lưu giữ, không khôi phục được."
 }

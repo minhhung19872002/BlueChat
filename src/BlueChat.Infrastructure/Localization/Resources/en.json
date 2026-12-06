@@ -289,5 +289,9 @@
   "error.quality_report_invalid": "This quality report is not valid.",
   "error.report_period_invalid": "Choose a period of up to 93 days.",
   "error.calling_disabled": "Calling is turned off by your organization's calling policy.",
-  "error.call_nobody_available": "Nobody in this chat can take a call right now."
+  "error.call_nobody_available": "Nobody in this chat can take a call right now.",
+  "error.retention_invalid": "Choose chats and/or channel messages and a period of 1 to 36500 days.",
+  "error.legal_hold_invalid": "Choose people or teams of the organization (up to 1000).",
+  "error.legal_hold_not_found": "This hold does not exist or was released.",
+  "error.message_purged": "This message was removed by a retention policy and cannot be restored."
 }

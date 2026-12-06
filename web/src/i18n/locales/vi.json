@@ -574,7 +574,8 @@
       "photos": "Ảnh"
     },
     "unreadMany": "99+ tin chưa đọc",
-    "via": "qua {app}"
+    "via": "qua {app}",
+    "purged": "Tin này đã bị xoá theo chính sách lưu giữ của tổ chức."
   },
   "composer": {
     "label": "Soạn tin nhắn",
@@ -1356,6 +1357,30 @@
       "add": "Thêm người",
       "addOwner": "làm chủ",
       "addMember": "làm thành viên"
+    },
+    "compliance": {
+      "title": "Lưu giữ và giữ pháp lý",
+      "retention": "Chính sách lưu giữ",
+      "chats": "Chat",
+      "channels": "Tin kênh",
+      "retain": "Giữ",
+      "delete": "Xoá",
+      "retainThenDelete": "Giữ rồi xoá",
+      "rule": "{locations}: {action} sau {days} ngày",
+      "never": "không bị xoá",
+      "after": "xoá sau {days} ngày ({count} tin lúc này)",
+      "preview": "Chat: {chats}. Tin kênh: {channels}. Giữ thắng xoá; giữ pháp lý giữ mọi thứ.",
+      "newPolicy": "Chính sách lưu giữ mới",
+      "action": "Hành động",
+      "days": "Số ngày kể từ khi gửi",
+      "add": "Thêm chính sách",
+      "confirm": "Tin bị xoá theo lưu giữ sẽ mất vĩnh viễn. Thêm chính sách này?",
+      "holds": "Giữ pháp lý",
+      "holdOf": "{people} người, {teams} nhóm, từ {since}",
+      "released": "đã gỡ",
+      "release": "Gỡ",
+      "newHold": "Lệnh giữ mới",
+      "addHold": "Giữ"
     }
   }
 }

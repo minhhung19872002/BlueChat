@@ -49,7 +49,8 @@ public sealed record MessageDto(
     IReadOnlyList<AttachmentView> Attachments,
     PollView? Poll = null,
     System.Text.Json.JsonElement? Card = null,
-    string? Via = null);
+    string? Via = null,
+    bool Purged = false);
 
 /// <summary><c>ChangeCursor</c> is read before the page, so asking for changes after it never misses an edit made while
 /// the page was read.</summary>
@@ -440,7 +441,7 @@ public sealed class SendMessageHandler(IMessageStore store, BlueChatDbContext db
     internal static MessageDto ToDto(StoredMessage stored) => new(stored.Id, stored.ConversationId, stored.Sequence,
         stored.ChangeSequence, stored.SenderId, stored.ClientMessageId, stored.Kind, stored.BodyHtml, stored.BodyText,
         stored.Importance, stored.Event, stored.Reactions, stored.SentAt, stored.EditedAt, stored.IsDeleted, stored.ReplyTo,
-        stored.Forwarded, stored.Mentions ?? [], stored.Attachments ?? [], stored.Poll, stored.Card, stored.Via);
+        stored.Forwarded, stored.Mentions ?? [], stored.Attachments ?? [], stored.Poll, stored.Card, stored.Via, stored.Purged);
 }
 
 public sealed class MarkConversationReadHandler(BlueChatDbContext db, ICurrentUser currentUser, ReadReceipts receipts)

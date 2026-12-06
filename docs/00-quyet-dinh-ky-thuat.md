@@ -1448,3 +1448,21 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   `call_nobody_available`. Chưa làm "Unanswered" và "UserOverride" (cần cài đặt cuộc gọi của người dùng), nhạc chờ (BlueChat
   chưa phát nhạc khi giữ máy).
 - Quản trị viên đặt và gán như các loại khác (D51); trang chính sách có loại "Cuộc gọi".
+
+## D57. Lưu giữ và giữ pháp lý (T-250, T-251, 2026-12-06)
+
+- Nguồn: Microsoft Learn "Learn about retention for Microsoft Teams" (learn.microsoft.com/purview/retention-policies-teams,
+  cập nhật 2026-06-25, đọc 2026-12-06): vị trí "Teams chats" và "channel messages" (kênh riêng tư theo kênh; kênh chia sẻ theo
+  nhóm cha); hành động giữ, xoá, giữ rồi xoá; thời hạn "based on when they were created"; tin bị xoá "no longer visible in the
+  Teams app … for all users"; giữ pháp lý/eDiscovery chặn xoá vĩnh viễn; tệp và bản ghi không thuộc vị trí Teams.
+- BlueChat: chính sách lưu giữ của tổ chức (vị trí: chat, tin kênh; hành động; 1–36 500 ngày). Mốc xoá của một vị trí =
+  max(thời hạn xoá nhỏ nhất, thời hạn giữ lớn nhất) — giữ thắng xoá. Vòng quét mỗi giờ (Purview chạy 1–7 ngày một lần) xoá vĩnh
+  viễn trong kho tin (`IMessageStore.PurgeAsync`, giữ quy ước chỉ kho tin ghi bảng tin): thân, thẻ, nhắc tên, bản chuyển tiếp và
+  mọi phiên bản cũ; dòng giữ lại (dãy số liên tục) với `purged_at` + xoá; người đọc thấy "đã bị xoá theo chính sách lưu giữ",
+  không khôi phục được (409 `message_purged`). Tin đã bị người dùng xoá cũng thuộc diện (đến hạn thì mất hẳn); trước hạn, xoá
+  của người dùng chỉ là xoá mềm nên "giữ" luôn được đáp ứng.
+- Giữ pháp lý: theo người (mọi chat người đó đang hoặc đã ở) và theo nhóm (mọi kênh của nhóm); đang giữ thì không gì bị xoá
+  vĩnh viễn; gỡ giữ thì chính sách áp lại. Quyền `chat.admin.compliance.view/edit` (quản trị tenant, cán bộ tuân thủ); mọi thay
+  đổi ghi kiểm toán. API có xem trước số tin sẽ bị xoá; giao diện hỏi xác nhận trước khi thêm chính sách.
+- Chưa làm: phạm vi theo người/nhóm cho chính sách lưu giữ, tệp và bản ghi (bản ghi đã có hạn riêng, D46), báo cho ứng dụng
+  đang mở (tin bị xoá hiện ra ở lần tải sau).

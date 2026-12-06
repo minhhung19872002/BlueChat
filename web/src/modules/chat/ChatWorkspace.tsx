@@ -55,6 +55,8 @@ export interface ChatMessageView {
   /** An Adaptive Card shown instead of the body (T-042), and the app it came through (T-210). */
   card?: Record<string, unknown> | null;
   via?: string | null;
+  /** Removed by the organisation's retention policy (T-250). */
+  purged?: boolean;
   /** A system notice's link (a ready recording, T-174). */
   link?: { href: string; label: string };
 }

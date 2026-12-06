@@ -29,12 +29,16 @@ public static class Permissions
     /// <summary>Reports: usage, call quality (spec §10.2, T-241, T-242).</summary>
     public const string ReportsView = "chat.admin.reports.view";
 
+    /// <summary>Retention policies and legal holds (spec §10.3, T-250, T-251).</summary>
+    public const string ComplianceView = "chat.admin.compliance.view";
+    public const string ComplianceEdit = "chat.admin.compliance.edit";
+
     /// <summary>Platform operator (all tenants).</summary>
     public const string PlatformTenants = "chat.platform.tenants.edit";
 
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
-        AuditView, TenantView, TenantEdit, RolesView, RolesEdit, TeamTemplatesEdit, CustomEmojisDelete, PoliciesView, PoliciesEdit, ReportsView, TeamsView, TeamsEdit, PlatformTenants,
+        AuditView, TenantView, TenantEdit, RolesView, RolesEdit, TeamTemplatesEdit, CustomEmojisDelete, PoliciesView, PoliciesEdit, ReportsView, TeamsView, TeamsEdit, ComplianceView, ComplianceEdit, PlatformTenants,
     };
 }
 
@@ -46,9 +50,12 @@ public static class RolePermissions
         {
             Permissions.AuditView, Permissions.TenantView, Permissions.TenantEdit, Permissions.RolesView, Permissions.RolesEdit,
             Permissions.TeamTemplatesEdit, Permissions.CustomEmojisDelete, Permissions.PoliciesView, Permissions.PoliciesEdit, Permissions.ReportsView,
-            Permissions.TeamsView, Permissions.TeamsEdit,
+            Permissions.TeamsView, Permissions.TeamsEdit, Permissions.ComplianceView, Permissions.ComplianceEdit,
         },
-        AdminRole.ComplianceOfficer => new HashSet<string>(StringComparer.Ordinal) { Permissions.AuditView, Permissions.TenantView, Permissions.PoliciesView },
+        AdminRole.ComplianceOfficer => new HashSet<string>(StringComparer.Ordinal)
+        {
+            Permissions.AuditView, Permissions.TenantView, Permissions.PoliciesView, Permissions.ComplianceView, Permissions.ComplianceEdit,
+        },
         AdminRole.PlatformAdmin => Permissions.All,
         _ => new HashSet<string>(),
     };

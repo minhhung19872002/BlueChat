@@ -2,6 +2,7 @@ import { useSession } from "../../store/session";
 import { EmptyModule } from "../../layout/EmptyModule";
 import { AuditAdmin } from "./AuditAdmin";
 import { CallQualityAdmin } from "./CallQualityAdmin";
+import { ComplianceAdmin } from "./ComplianceAdmin";
 import { TeamsAdmin } from "./TeamsAdmin";
 import { UsageAdmin } from "./UsageAdmin";
 import { PoliciesAdmin } from "./PoliciesAdmin";
@@ -14,12 +15,14 @@ export default function AdminPage() {
   const audit = permissions.includes("chat.admin.audit.view");
   const reports = permissions.includes("chat.admin.reports.view");
   const teams = permissions.includes("chat.admin.teams.view");
-  if (!policies && !audit && !reports && !teams) return <EmptyModule module="admin" />;
+  const compliance = permissions.includes("chat.admin.compliance.view");
+  if (!policies && !audit && !reports && !teams && !compliance) return <EmptyModule module="admin" />;
   return <div className="bc-admin">
     {teams && <TeamsAdmin canEdit={permissions.includes("chat.admin.teams.edit")} />}
     {policies && <PoliciesAdmin canEdit={permissions.includes("chat.admin.policies.edit")} />}
     {reports && <UsageAdmin />}
     {reports && <CallQualityAdmin />}
+    {compliance && <ComplianceAdmin canEdit={permissions.includes("chat.admin.compliance.edit")} />}
     {audit && <AuditAdmin />}
   </div>;
 }

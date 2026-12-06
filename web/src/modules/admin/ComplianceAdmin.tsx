@@ -1,0 +1,86 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { api, ApiError } from "../../api/client";
+import { complianceApi, RetentionAction, RetentionLocation } from "../../api/compliance";
+import type { Person } from "../../api/types";
+
+/**
+ * Retention and legal holds (spec §10.3, T-250, T-251, docs/00 D57): policies that remove old chat or channel messages,
+ * what they would remove now, and holds that keep people's chats and teams' channels whatever the policies say.
+ */
+export function ComplianceAdmin({ canEdit }: { canEdit: boolean }) {
+  const { t, i18n } = useTranslation();
+  const queryClient = useQueryClient();
+  const policies = useQuery({ queryKey: ["admin-retention"], queryFn: complianceApi.policies });
+  const preview = useQuery({ queryKey: ["admin-retention-preview"], queryFn: complianceApi.preview });
+  const holds = useQuery({ queryKey: ["admin-holds"], queryFn: complianceApi.holds });
+  const [error, setError] = useState<string | null>(null);
+  const [draft, setDraft] = useState({ name: "", chats: true, channels: false, action: RetentionAction.Delete as number, days: 365 });
+  const [hold, setHold] = useState<{ name: string; people: Person[] }>({ name: "", people: [] });
+  const [query, setQuery] = useState("");
+  const found = useQuery({ queryKey: ["admin-people", query], queryFn: () => api.people(query), enabled: query.trim().length >= 2 });
+  const run = (work: Promise<unknown>) => {
+    setError(null);
+    return work.then(() => Promise.all(["admin-retention", "admin-retention-preview", "admin-holds"].map((k) => queryClient.invalidateQueries({ queryKey: [k] }))))
+      .catch((e: unknown) => setError(e instanceof ApiError && e.title ? e.title : t("error.generic")));
+  };
+  const locations = (flags: number) => [flags & RetentionLocation.Chats ? t("admin.compliance.chats") : null,
+    flags & RetentionLocation.ChannelMessages ? t("admin.compliance.channels") : null].filter(Boolean).join(", ");
+  const actionName = (a: number) => t(a === RetentionAction.Retain ? "admin.compliance.retain" : a === RetentionAction.Delete ? "admin.compliance.delete"
+    : "admin.compliance.retainThenDelete");
+  const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" });
+  const p = preview.data;
+  return (
+    <section className="bc-admin-section" aria-label={t("admin.compliance.title")}>
+      <h2>{t("admin.compliance.title")}</h2>
+      {error && <p role="alert">{error}</p>}
+      <h3>{t("admin.compliance.retention")}</h3>
+      <ul className="bc-admin-list">{(policies.data ?? []).map((r) => <li key={r.id}>
+        <strong>{r.name}</strong><span>{t("admin.compliance.rule", { locations: locations(r.locations), action: actionName(r.action), days: r.days })}</span>
+        {canEdit && <span className="bc-admin-actions">
+          <button type="button" onClick={() => void run(complianceApi.deletePolicy(r.id))}>{t("admin.policies.delete")}</button></span>}
+      </li>)}</ul>
+      {p && <p role="status">{t("admin.compliance.preview", {
+        chats: p.chatsAfterDays === null ? t("admin.compliance.never") : t("admin.compliance.after", { days: p.chatsAfterDays, count: p.chatMessages }),
+        channels: p.channelsAfterDays === null ? t("admin.compliance.never") : t("admin.compliance.after", { days: p.channelsAfterDays, count: p.channelMessages }),
+      })}</p>}
+      {canEdit && <form className="bc-admin-form" aria-label={t("admin.compliance.newPolicy")} onSubmit={(e) => {
+        e.preventDefault();
+        const flags = (draft.chats ? RetentionLocation.Chats : 0) | (draft.channels ? RetentionLocation.ChannelMessages : 0);
+        if (!window.confirm(t("admin.compliance.confirm"))) return;
+        void run(complianceApi.createPolicy({ name: draft.name.trim(), locations: flags, action: draft.action, days: draft.days, enabled: true }))
+          .then(() => setDraft({ ...draft, name: "" }));
+      }}>
+        <label>{t("admin.policies.name")}<input value={draft.name} maxLength={200} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
+        <label><input type="checkbox" checked={draft.chats} onChange={(e) => setDraft({ ...draft, chats: e.target.checked })} />{t("admin.compliance.chats")}</label>
+        <label><input type="checkbox" checked={draft.channels} onChange={(e) => setDraft({ ...draft, channels: e.target.checked })} />{t("admin.compliance.channels")}</label>
+        <label>{t("admin.compliance.action")}
+          <select value={draft.action} onChange={(e) => setDraft({ ...draft, action: Number(e.target.value) })}>
+            {[RetentionAction.Retain, RetentionAction.Delete, RetentionAction.RetainThenDelete].map((a) => <option key={a} value={a}>{actionName(a)}</option>)}
+          </select></label>
+        <label>{t("admin.compliance.days")}<input type="number" min={1} max={36500} value={draft.days} onChange={(e) => setDraft({ ...draft, days: Number(e.target.value) })} /></label>
+        <button type="submit" className="bc-primary" disabled={!draft.name.trim() || (!draft.chats && !draft.channels)}>{t("admin.compliance.add")}</button>
+      </form>}
+
+      <h3>{t("admin.compliance.holds")}</h3>
+      <ul className="bc-admin-list">{(holds.data ?? []).map((h) => <li key={h.id}>
+        <strong>{h.name}</strong>
+        <span>{t("admin.compliance.holdOf", { people: h.userIds.length, teams: h.teamIds.length, since: when.format(new Date(h.createdAt)) })}</span>
+        {h.releasedAt ? <span className="bc-admin-badge">{t("admin.compliance.released")}</span>
+          : canEdit && <span className="bc-admin-actions"><button type="button" onClick={() => void run(complianceApi.releaseHold(h.id))}>{t("admin.compliance.release")}</button></span>}
+      </li>)}</ul>
+      {canEdit && <form className="bc-admin-form" aria-label={t("admin.compliance.newHold")} onSubmit={(e) => {
+        e.preventDefault();
+        void run(complianceApi.createHold(hold.name.trim(), hold.people.map((x) => x.userId), [])).then(() => setHold({ name: "", people: [] }));
+      }}>
+        <label>{t("admin.policies.name")}<input value={hold.name} maxLength={200} onChange={(e) => setHold({ ...hold, name: e.target.value })} /></label>
+        <label>{t("admin.policies.people")}<input value={query} placeholder={t("admin.policies.searchPeople")} onChange={(e) => setQuery(e.target.value)} /></label>
+        <ul>{(found.data ?? []).filter((x) => !hold.people.some((y) => y.userId === x.userId)).map((x) => <li key={x.userId}>
+          <button type="button" onClick={() => { setHold({ ...hold, people: [...hold.people, x] }); setQuery(""); }}>{x.displayName}</button></li>)}</ul>
+        <p>{hold.people.map((x) => x.displayName).join(", ")}</p>
+        <button type="submit" className="bc-primary" disabled={!hold.name.trim() || hold.people.length === 0}>{t("admin.compliance.addHold")}</button>
+      </form>}
+    </section>
+  );
+}

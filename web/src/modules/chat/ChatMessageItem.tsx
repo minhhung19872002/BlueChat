@@ -45,8 +45,8 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
   if (message.deleted) {
     return (
       <div className={`bc-chat-message is-deleted ${message.own ? "is-own" : ""}`}>
-        <p>{t("chat.deleted")}</p>
-        {message.own && onRestore && <button type="button" className="bc-chat-action" onClick={() => void onRestore(message.id)}><UndoOutlined aria-hidden="true" /> {t("chat.undo")}</button>}
+        <p>{t(message.purged ? "chat.purged" : "chat.deleted")}</p>
+        {message.own && onRestore && !message.purged && <button type="button" className="bc-chat-action" onClick={() => void onRestore(message.id)}><UndoOutlined aria-hidden="true" /> {t("chat.undo")}</button>}
       </div>
     );
   }

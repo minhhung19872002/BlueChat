@@ -254,6 +254,65 @@ public sealed class ChatMessage : Entity
 
     /// <summary>The app the sender used (an incoming webhook's name, T-210): shown as "via …".</summary>
     public string? Via { get; set; }
+
+    /// <summary>Removed by a retention policy (T-250): body, card and versions are gone for good; readers no longer see it.</summary>
+    public DateTimeOffset? PurgedAt { get; set; }
+}
+
+[Flags]
+public enum RetentionLocations
+{
+    None = 0,
+
+    /// <summary>One-to-one, group and meeting chats.</summary>
+    Chats = 1,
+
+    /// <summary>Posts and replies in channels (standard, private and shared).</summary>
+    ChannelMessages = 2,
+}
+
+public enum RetentionAction
+{
+    /// <summary>Kept for the period even if people delete them (nothing is purged before it ends).</summary>
+    Retain,
+
+    /// <summary>Removed when older than the period.</summary>
+    Delete,
+
+    /// <summary>Kept for the period, then removed.</summary>
+    RetainThenDelete,
+}
+
+/// <summary>compliance.retention_policies (T-250, docs/00 D57): what happens to messages of some locations after a period.</summary>
+public sealed class RetentionPolicy : Entity
+{
+    public required string Name { get; set; }
+
+    public RetentionLocations Locations { get; set; }
+
+    public RetentionAction Action { get; set; }
+
+    /// <summary>Counted from the message's creation.</summary>
+    public int Days { get; set; }
+
+    public bool Enabled { get; set; } = true;
+}
+
+/// <summary>
+/// compliance.legal_holds (T-251, docs/00 D57): people and teams whose messages nothing may remove for good while the hold
+/// is on — chats any held person is or was in, channels of a held team.
+/// </summary>
+public sealed class LegalHold : Entity
+{
+    public required string Name { get; set; }
+
+    /// <summary>jsonb: held people.</summary>
+    public string UserIds { get; set; } = "[]";
+
+    /// <summary>jsonb: held teams.</summary>
+    public string TeamIds { get; set; } = "[]";
+
+    public DateTimeOffset? ReleasedAt { get; set; }
 }
 
 /// <summary>

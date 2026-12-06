@@ -519,6 +519,7 @@ export function toMessageView(message: ChatMessage, currentUserId: string | unde
     poll: message.poll ?? null,
     card: message.card ?? null,
     via: message.via ?? null,
+    purged: message.purged ?? false,
     files: [],
     own,
     edited: message.editedAt !== null,

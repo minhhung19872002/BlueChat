@@ -118,6 +118,8 @@ export interface ChatMessage {
   card?: Record<string, unknown> | null;
   /** The app the sender used, e.g. an incoming webhook's name (T-210). */
   via?: string | null;
+  /** Removed by a retention policy (T-250): gone for good, it cannot be restored. */
+  purged?: boolean;
 }
 
 /** A file shared in a chat, for its Files tab. */

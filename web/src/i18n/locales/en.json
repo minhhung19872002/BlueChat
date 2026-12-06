@@ -574,7 +574,8 @@
       "photos": "Photos"
     },
     "unreadMany": "99+ unread messages",
-    "via": "via {app}"
+    "via": "via {app}",
+    "purged": "This message was removed by your organization's retention policy."
   },
   "composer": {
     "label": "Compose message",
@@ -1356,6 +1357,30 @@
       "add": "Add someone",
       "addOwner": "as owner",
       "addMember": "as member"
+    },
+    "compliance": {
+      "title": "Retention and holds",
+      "retention": "Retention policies",
+      "chats": "Chats",
+      "channels": "Channel messages",
+      "retain": "Keep",
+      "delete": "Delete",
+      "retainThenDelete": "Keep, then delete",
+      "rule": "{locations}: {action} after {days} days",
+      "never": "never removed",
+      "after": "removed after {days} days ({count} now)",
+      "preview": "Chats: {chats}. Channel messages: {channels}. Keeping wins over deleting; holds keep everything.",
+      "newPolicy": "New retention policy",
+      "action": "Action",
+      "days": "Days after a message is sent",
+      "add": "Add policy",
+      "confirm": "Messages removed by retention are gone for good. Add this policy?",
+      "holds": "Legal holds",
+      "holdOf": "{people} people, {teams} teams, since {since}",
+      "released": "released",
+      "release": "Release",
+      "newHold": "New legal hold",
+      "addHold": "Put on hold"
     }
   }
 }

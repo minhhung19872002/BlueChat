@@ -69,7 +69,7 @@ const QUICK_REACTION = "👍";
 
 function Body({ message }: { message: ChatMessage }) {
   const { t } = useTranslation();
-  if (message.isDeleted) return <p className="bc-post-deleted">{t("posts.deleted")}</p>;
+  if (message.isDeleted) return <p className="bc-post-deleted">{t(message.purged ? "chat.purged" : "posts.deleted")}</p>;
   if (message.poll) return <PollCard poll={message.poll} />;
   if (message.card) return <AdaptiveCard card={message.card} />;
   return message.bodyHtml ? <SafeHtml className="bc-post-body" html={message.bodyHtml} /> : <p className="bc-post-body">{message.bodyText}</p>;
@@ -108,7 +108,7 @@ function MessageBlock({ postId, message, actions }: { postId: string; message: C
     {!editing && (onReact || (own && (onEdit || onDelete))) && <div className="bc-post-tools">
       {onReact && !message.isDeleted && <button type="button" aria-pressed={mine} aria-label={t("posts.like")} onClick={() => void onReact(postId, message.id, QUICK_REACTION, !mine)}>{QUICK_REACTION}</button>}
       {own && onEdit && !message.isDeleted && <button type="button" onClick={() => { setBody({ html: message.bodyHtml || plainHtml(message.bodyText), text: message.bodyText }); setEditing(true); }}>{t("posts.edit")}</button>}
-      {own && onDelete && <button type="button" onClick={() => void onDelete(postId, message.id, !message.isDeleted)}>{t(message.isDeleted ? "posts.restore" : "posts.delete")}</button>}
+      {own && onDelete && !message.purged && <button type="button" onClick={() => void onDelete(postId, message.id, !message.isDeleted)}>{t(message.isDeleted ? "posts.restore" : "posts.delete")}</button>}
     </div>}
   </>;
 }

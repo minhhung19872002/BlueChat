@@ -32,6 +32,12 @@ public interface IMessageStore
 
     /// <summary>Adds or removes one emoji reaction of the caller; repeating either is a no-op.</summary>
     Task<StoredMessage> SetReactionAsync(Guid conversationId, Guid messageId, string emoji, bool present, CancellationToken ct = default);
+
+    /// <summary>
+    /// Retention (T-250, docs/00 D57): removes these messages of the current organisation for good — body, card, mentions,
+    /// forwarded copies and every earlier version — keeping the rows (sequences stay whole) marked purged and deleted.
+    /// </summary>
+    Task PurgeAsync(Guid tenantId, IReadOnlyList<Guid> messageIds, DateTimeOffset now, CancellationToken ct = default);
 }
 
 /// <summary>Payload of a system message. <c>Type</c> is one of <see cref="SystemEventTypes"/>.</summary>
@@ -122,7 +128,8 @@ public sealed record StoredMessage(
     IReadOnlyList<AttachmentView>? Attachments = null,
     PollView? Poll = null,
     JsonElement? Card = null,
-    string? Via = null);
+    string? Via = null,
+    bool Purged = false);
 
 /// <summary>A poll as it is sent (T-041); the application layer has checked it.</summary>
 public sealed record PollDraft(string Question, IReadOnlyList<string> Options, bool MultipleSelections, bool RecordNames, bool ShareResults);
@@ -142,6 +149,19 @@ public sealed class MessageStore(
     Activity.ActivityFeed activity,
     Push.PushOutbox push) : IMessageStore
 {
+    public async Task PurgeAsync(Guid tenantId, IReadOnlyList<Guid> messageIds, DateTimeOffset now, CancellationToken ct = default)
+    {
+        var ids = messageIds.ToList();
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.MessageVersions.IgnoreQueryFilters().Where(v => ids.Contains(v.MessageId)).ExecuteDeleteAsync(ct);
+        // Deleted messages too: the tenant is checked here since the filter that would check it is bypassed.
+        await db.Messages.IgnoreQueryFilters().Where(m => m.TenantId == tenantId && ids.Contains(m.Id)).ExecuteUpdateAsync(s => s
+            .SetProperty(m => m.BodyHtml, "").SetProperty(m => m.BodyText, "").SetProperty(m => m.Card, (string?)null)
+            .SetProperty(m => m.Mentions, (string?)null).SetProperty(m => m.ForwardedFrom, (string?)null)
+            .SetProperty(m => m.PurgedAt, now).SetProperty(m => m.DeletedAt, m => m.DeletedAt ?? now), ct);
+        await transaction.CommitAsync(ct);
+    }
+
     public async Task<StoredMessage> StoreAsync(StoreMessageRequest request, CancellationToken ct = default)
     {
         var member = await RequireActiveMemberAsync(request.ConversationId, ct);
@@ -509,6 +529,11 @@ public sealed class MessageStore(
         return await ChangeAsync(conversationId, messageId, (message, _) =>
         {
             RequireOwnText(message);
+            if (message.PurgedAt is not null)
+            {
+                throw AppException.Conflict("message_purged"); // removed for good by retention (docs/00 D57)
+            }
+
             if ((message.DeletedAt is not null) == deleted)
             {
                 return Task.FromResult(false);
@@ -808,6 +833,6 @@ public static class MessageViews
             message.ClientMessageId, message.Kind, deleted ? string.Empty : message.BodyHtml, deleted ? string.Empty : message.BodyText,
             message.Importance, ReadEvent(message.EventData), deleted ? [] : reactions, message.CreatedAt, message.EditedAt, deleted,
             deleted ? null : replyTo, forwarded, deleted ? [] : ReadMentions(message.Mentions), deleted ? [] : attachments ?? [], deleted ? null : poll,
-            deleted || message.Card is null ? null : JsonDocument.Parse(message.Card).RootElement.Clone(), message.Via);
+            deleted || message.Card is null ? null : JsonDocument.Parse(message.Card).RootElement.Clone(), message.Via, message.PurgedAt is not null);
     }
 }
