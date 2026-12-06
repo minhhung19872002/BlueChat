@@ -50,6 +50,7 @@ public static class PolicySettingsSchemas
         [PolicyType.Meeting] = typeof(MeetingPolicySettings),
         [PolicyType.Calling] = typeof(CallingPolicySettings),
         [PolicyType.LiveEvents] = typeof(EventsPolicySettings),
+        [PolicyType.Guest] = typeof(GuestPolicySettings),
     };
 
     /// <summary>The settings as stored (the keys given, as given), or a 400 naming the problem.</summary>

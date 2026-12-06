@@ -390,6 +390,20 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
             throw AppException.Forbidden("calling_disabled"); // calling off: no answering either (docs/00 D56)
         }
 
+        // A guest's camera and screen sharing follow the organisation's guest access (docs/00 D64).
+        if (await policies.GuestAsync(currentUser.UserId, ct) is { } guest)
+        {
+            if (!guest.AllowVideo)
+            {
+                permissions &= ~CallPermissions.Camera;
+            }
+
+            if (guest.ScreenSharing == BlueChat.Infrastructure.Policies.ScreenSharingMode.Disabled)
+            {
+                permissions &= ~CallPermissions.ScreenShare;
+            }
+        }
+
         var answered = participant.Response != CallResponse.Joined && currentUser.UserId != call.StartedBy;
         participant.Response = CallResponse.Joined;
         participant.JoinedAt ??= now;

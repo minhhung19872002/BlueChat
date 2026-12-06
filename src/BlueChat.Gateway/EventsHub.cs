@@ -31,6 +31,7 @@ public sealed class EventsHub(IdentityResolver resolver, ICurrentUser user, Conn
                 ResolveFailure.TenantSuspended => "tenant_suspended",
                 ResolveFailure.UserLocked => "user_locked",
                 ResolveFailure.NotAllowed => "token_not_allowed",
+                ResolveFailure.GuestAccessDisabled => "guest_access_disabled",
                 _ => "unauthenticated",
             });
         }

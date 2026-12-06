@@ -1581,3 +1581,17 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   chính sách chỉ cho tổ chức (403 `webinar_public_disabled`, `townhall_public_disabled`, cả khi lưu cài đặt webinar); webinar
   công khai tạo trước khi đổi chính sách không còn hiện với người ngoài, không nhận đăng ký ẩn danh, khách không vào được;
   bắt đầu town hall khi đã bị tắt (403); ghi hình webinar/town hall theo chính sách sự kiện (thêm vào chính sách họp).
+
+## D64. Thiết lập truy cập của khách (T-236, 2026-12-06)
+
+- Nguồn: Learn "Configure guest access in Microsoft Teams" (learn.microsoft.com/microsoftteams/set-up-guests, cập nhật
+  2026-08-07) và "Guest experience" (2026-02-04): "an organization-wide setting"; tắt thì "existing guests lose access" (vẫn
+  giữ, bật lại thì có lại); các mục Make private calls, Video conferencing, Screen sharing (Not enabled / Single application /
+  Entire screen), Meet now in channels, Edit/Delete sent messages, Chat. Microsoft không ghi mặc định: BlueChat để bật.
+- Khách là tài khoản BlueID `acct = guest` (đã có `users.is_guest`). Thiết lập lưu ở loại chính sách `Guest` có sẵn: chính
+  sách mặc định của tổ chức là thiết lập toàn tổ chức (vẫn gán riêng được). Chỉ áp cho khách; với thành viên `GuestAsync` là null.
+- Áp dụng: tắt truy cập → mọi yêu cầu và kết nối thời gian thực của khách bị 403 `guest_access_disabled` (kết quả nhớ 30 s mỗi
+  khách); gọi riêng → gộp vào chính sách gọi; sửa/xoá tin → gộp vào chính sách nhắn tin; camera và chia sẻ màn hình → bỏ khỏi
+  quyền trên vé cuộc gọi (Single application coi như cho phép: trình duyệt cho người dùng chọn cửa sổ, BlueChat không ép được);
+  họp ngay trong kênh → 403; Chat tắt → khách không gửi tin trong chat (vẫn đăng trong kênh của nhóm mình).
+- Giphy, meme, sticker, immersive reader: BlueChat không có các tính năng đó nên không có mục tương ứng.

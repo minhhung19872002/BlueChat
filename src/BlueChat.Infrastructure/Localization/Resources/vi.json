@@ -317,5 +317,8 @@
   "error.webinars_disabled": "Chính sách của bạn không cho tổ chức webinar.",
   "error.webinar_public_disabled": "Chính sách của bạn chỉ cho webinar trong tổ chức.",
   "error.townhalls_disabled": "Chính sách của bạn không cho tổ chức town hall.",
-  "error.townhall_public_disabled": "Chính sách của bạn chỉ cho town hall trong tổ chức."
+  "error.townhall_public_disabled": "Chính sách của bạn chỉ cho town hall trong tổ chức.",
+  "error.guest_access_disabled": "Tổ chức này đã tắt quyền truy cập của khách.",
+  "error.guest_chat_disabled": "Khách trong tổ chức này không được chat.",
+  "error.guest_meet_now_disabled": "Khách trong tổ chức này không được họp ngay trong kênh."
 }

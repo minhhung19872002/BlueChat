@@ -75,6 +75,9 @@ public enum ResolveFailure
 
     /// <summary>An application token (idtyp = app) or a token without BlueChat's scopes for this kind of request.</summary>
     NotAllowed,
+
+    /// <summary>A guest while the organisation's guest access is off (docs/00 D64).</summary>
+    GuestAccessDisabled,
 }
 
 /// <summary>
@@ -85,7 +88,7 @@ public enum ResolveFailure
 /// </summary>
 public sealed class IdentityResolver(
     BlueChatDbContext db, ITenantContext tenantContext, CurrentUser currentUser, IMemoryCache cache, BcSettings settings,
-    AuditWriter audit, TimeProvider clock)
+    AuditWriter audit, TimeProvider clock, Policies.IPolicyResolver policies)
 {
     private static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(60);
 
@@ -122,6 +125,22 @@ public sealed class IdentityResolver(
 
         tenantContext.Set(resolved.Identity!.TenantId, resolved.Identity.UserId);
         currentUser.Set(resolved.Identity, principal.FindFirstValue(BlueIdClaims.Session));
+        // "existing guests lose access" while guest access is off (docs/00 D64); looked up at most every 30 s per guest.
+        if (guest)
+        {
+            var allowedKey = $"bc:guest-access:{resolved.Identity.UserId}";
+            if (!cache.TryGetValue(allowedKey, out bool allowed))
+            {
+                allowed = (await policies.GuestAsync(resolved.Identity.UserId, ct))?.AllowGuestAccess ?? true;
+                cache.Set(allowedKey, allowed, TimeSpan.FromSeconds(30));
+            }
+
+            if (!allowed)
+            {
+                return ResolveFailure.GuestAccessDisabled;
+            }
+        }
+
         return ResolveFailure.None;
     }
 

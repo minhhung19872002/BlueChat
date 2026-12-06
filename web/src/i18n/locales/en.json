@@ -1219,7 +1219,8 @@
         "meeting": "Meetings",
         "teams": "Teams",
         "calling": "Calls",
-        "events": "Webinars and town halls"
+        "events": "Webinars and town halls",
+        "guest": "Guest access"
       },
       "default": "default",
       "assigned": "{count} people assigned",
@@ -1252,7 +1253,9 @@
         "Disabled": "Off",
         "Enabled": "On",
         "Everyone": "Everyone",
-        "EveryoneInCompanyExcludingGuests": "My organization only"
+        "EveryoneInCompanyExcludingGuests": "My organization only",
+        "SingleApplication": "Single application",
+        "EntireScreen": "Entire screen"
       },
       "setting": {
         "allowEditSentMessages": "Edit sent messages",
@@ -1277,7 +1280,12 @@
         "eventAccessType": "Who can register for and join webinars",
         "townhallEventAttendeeAccess": "Who can watch town halls",
         "recordingForWebinar": "Record webinars",
-        "recordingForTownhall": "Record town halls"
+        "recordingForTownhall": "Record town halls",
+        "allowGuestAccess": "Guest access",
+        "allowVideo": "Video in calls and meetings",
+        "screenSharing": "Screen sharing",
+        "allowMeetNow": "Meet now in channels",
+        "allowChat": "Chat"
       }
     },
     "audit": {

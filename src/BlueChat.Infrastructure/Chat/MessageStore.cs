@@ -204,6 +204,13 @@ public sealed class MessageStore(
         }
 
         await Meetings.MeetingChatGate.RequireOpenAsync(db, request.ConversationId, ct);
+        // Guest access "Chat" off (docs/00 D64): a guest still posts in their teams' channels, not in chats.
+        if (await policies.GuestAsync(currentUser.UserId, ct) is { AllowChat: false }
+            && await db.Conversations.AnyAsync(c => c.Id == request.ConversationId && c.Type != ConversationType.ChannelThread, ct))
+        {
+            throw AppException.Forbidden("guest_chat_disabled");
+        }
+
         if (request.ReplyToMessageId is { } replyTo && !await db.Messages.AnyAsync(message => message.Id == replyTo
                 && message.ConversationId == request.ConversationId && message.Sequence >= member.HistoryFromSequence
                 && message.Kind == MessageKind.Text && message.DeletedAt == null, ct))

@@ -121,6 +121,7 @@ app.UseBlueChatIdentity((ctx, failure) => Problems.WriteAsync(ctx, HttpStatusCod
     ResolveFailure.TenantSuspended => "tenant_suspended",
     ResolveFailure.UserLocked => "user_locked",
     ResolveFailure.NotAllowed => "token_not_allowed",
+    ResolveFailure.GuestAccessDisabled => "guest_access_disabled",
     _ => "missing_tenant_claim",
 }));
 app.UseRateLimiter();

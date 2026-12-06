@@ -126,6 +126,47 @@ public sealed record EventsPolicySettings
     public bool RecordingForTownhall { get; init; } = true;
 }
 
+/// <summary>
+/// Guest access (spec §10.2, T-236, docs/00 D64), from Microsoft Learn "Configure guest access in Microsoft Teams"
+/// (learn.microsoft.com/microsoftteams/set-up-guests, updated 2026-08-07, read 2026-12-06): "an organization-wide setting" —
+/// the organisation's default Guest policy (a guest may also be given another). Applies only to guest accounts (BlueID
+/// <c>acct = guest</c>); Microsoft gives no defaults, BlueChat's platform values are on.
+/// </summary>
+public sealed record GuestPolicySettings
+{
+    /// <summary>"Guest access": off and "existing guests lose access" (they are kept, and come back when it is on again).</summary>
+    public bool AllowGuestAccess { get; init; } = true;
+
+    /// <summary>"Make private calls".</summary>
+    public bool AllowPrivateCalling { get; init; } = true;
+
+    /// <summary>"Video conferencing": their camera in calls and meetings.</summary>
+    public bool AllowVideo { get; init; } = true;
+
+    /// <summary>"Screen sharing": Not enabled, Single application, Entire screen. The browser lets the person pick what to share,
+    /// so BlueChat cannot keep it to one application: both share values allow sharing.</summary>
+    public ScreenSharingMode ScreenSharing { get; init; } = ScreenSharingMode.EntireScreen;
+
+    /// <summary>"Meet now in channels".</summary>
+    public bool AllowMeetNow { get; init; } = true;
+
+    /// <summary>"Edit sent messages", "Delete sent messages".</summary>
+    public bool AllowEditSentMessages { get; init; } = true;
+
+    public bool AllowDeleteSentMessages { get; init; } = true;
+
+    /// <summary>"Chat": chats with people (channel conversations are the team's).</summary>
+    public bool AllowChat { get; init; } = true;
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<ScreenSharingMode>))]
+public enum ScreenSharingMode
+{
+    Disabled,
+    SingleApplication,
+    EntireScreen,
+}
+
 [JsonConverter(typeof(JsonStringEnumConverter<EventAccess>))]
 public enum EventAccess
 {
@@ -161,6 +202,9 @@ public interface IPolicyResolver
     Task<CallingPolicySettings> CallingAsync(Guid userId, CancellationToken ct = default);
 
     Task<EventsPolicySettings> EventsAsync(Guid userId, CancellationToken ct = default);
+
+    /// <summary>Guest access for a guest account; null for a member (docs/00 D64).</summary>
+    Task<GuestPolicySettings?> GuestAsync(Guid userId, CancellationToken ct = default);
 }
 
 /// <summary>Resolves the effective policy of a user: the directly assigned policy, else the tenant default, else the
@@ -169,8 +213,23 @@ public sealed class PolicyResolver(BlueChatDbContext db) : IPolicyResolver
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public async Task<MessagingPolicySettings> MessagingAsync(Guid userId, CancellationToken ct = default) =>
-        Parse<MessagingPolicySettings>(await EffectiveSettingsAsync(PolicyType.Messaging, userId, ct));
+    public async Task<MessagingPolicySettings> MessagingAsync(Guid userId, CancellationToken ct = default)
+    {
+        var settings = Parse<MessagingPolicySettings>(await EffectiveSettingsAsync(PolicyType.Messaging, userId, ct));
+        // A guest also has the organisation's guest access settings (docs/00 D64).
+        return await GuestAsync(userId, ct) is { } guest
+            ? settings with
+            {
+                AllowEditSentMessages = settings.AllowEditSentMessages && guest.AllowEditSentMessages,
+                AllowDeleteSentMessages = settings.AllowDeleteSentMessages && guest.AllowDeleteSentMessages,
+            }
+            : settings;
+    }
+
+    public async Task<GuestPolicySettings?> GuestAsync(Guid userId, CancellationToken ct = default) =>
+        await db.Users.AnyAsync(u => u.Id == userId && u.IsGuest, ct)
+            ? Parse<GuestPolicySettings>(await EffectiveSettingsAsync(PolicyType.Guest, userId, ct))
+            : null;
 
     public async Task<TeamsPolicySettings> TeamsAsync(Guid userId, CancellationToken ct = default) =>
         Parse<TeamsPolicySettings>(await EffectiveSettingsAsync(PolicyType.Teams, userId, ct));
@@ -178,8 +237,11 @@ public sealed class PolicyResolver(BlueChatDbContext db) : IPolicyResolver
     public async Task<MeetingPolicySettings> MeetingAsync(Guid userId, CancellationToken ct = default) =>
         Parse<MeetingPolicySettings>(await EffectiveSettingsAsync(PolicyType.Meeting, userId, ct));
 
-    public async Task<CallingPolicySettings> CallingAsync(Guid userId, CancellationToken ct = default) =>
-        Parse<CallingPolicySettings>(await EffectiveSettingsAsync(PolicyType.Calling, userId, ct));
+    public async Task<CallingPolicySettings> CallingAsync(Guid userId, CancellationToken ct = default)
+    {
+        var settings = Parse<CallingPolicySettings>(await EffectiveSettingsAsync(PolicyType.Calling, userId, ct));
+        return await GuestAsync(userId, ct) is { AllowPrivateCalling: false } ? settings with { AllowPrivateCalling = false } : settings;
+    }
 
     /// <summary>The events policy is stored as the <see cref="PolicyType.LiveEvents"/> type.</summary>
     public async Task<EventsPolicySettings> EventsAsync(Guid userId, CancellationToken ct = default) =>

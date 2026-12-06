@@ -34,7 +34,7 @@ public sealed class AdminPoliciesTests(StackFixture stack)
         (bad.StatusCode, await CodeAsync(bad)).Should().Be((HttpStatusCode.BadRequest, "policy_settings_invalid"));
         bad = await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.Meeting, name = "Odd", settings = new { newMeetingRecordingExpirationDays = 0 } });
         (bad.StatusCode, await CodeAsync(bad)).Should().Be((HttpStatusCode.BadRequest, "policy_settings_invalid"));
-        bad = await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.Guest, name = "Later", settings = new { } });
+        bad = await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.AppPermission, name = "Later", settings = new { } });
         (bad.StatusCode, await CodeAsync(bad)).Should().Be((HttpStatusCode.BadRequest, "policy_type_unsupported"));
 
         // A stricter policy assigned to Ann: she can no longer edit her messages; Bob, on the default, still can.

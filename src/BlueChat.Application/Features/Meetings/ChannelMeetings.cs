@@ -27,11 +27,17 @@ public sealed class MeetInChannelValidator : AbstractValidator<MeetInChannel>
     public MeetInChannelValidator() => RuleFor(r => r.Title).MaximumLength(256);
 }
 
-public sealed class MeetInChannelHandler(BlueChatDbContext db, ICurrentUser currentUser, IMediator mediator, TimeProvider clock)
-    : IRequestHandler<MeetInChannel, ChannelMeetingDto>
+public sealed class MeetInChannelHandler(BlueChatDbContext db, ICurrentUser currentUser, IMediator mediator, BlueChat.Infrastructure.Policies.IPolicyResolver policies,
+    TimeProvider clock) : IRequestHandler<MeetInChannel, ChannelMeetingDto>
 {
     public async Task<ChannelMeetingDto> Handle(MeetInChannel request, CancellationToken ct)
     {
+        // Guest access "Meet now in channels" (docs/00 D64).
+        if (await policies.GuestAsync(currentUser.UserId, ct) is { AllowMeetNow: false })
+        {
+            throw AppException.Forbidden("guest_meet_now_disabled");
+        }
+
         var channelName = await db.Channels.AsNoTracking().Where(c => c.Id == request.ChannelId && c.TeamId == request.TeamId).Select(c => c.Name)
             .FirstOrDefaultAsync(ct);
         var title = string.IsNullOrWhiteSpace(request.Title) ? channelName ?? "" : request.Title.Trim();

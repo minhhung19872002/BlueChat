@@ -29,11 +29,16 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "townhallEventAttendeeAccess", kind: "choice", options: ["Everyone", "EveryoneInCompanyExcludingGuests"] },
     { key: "recordingForWebinar", kind: "bool" }, { key: "recordingForTownhall", kind: "bool" },
   ],
+  [PolicyType.Guest]: [
+    { key: "allowGuestAccess", kind: "bool" }, { key: "allowPrivateCalling", kind: "bool" }, { key: "allowVideo", kind: "bool" },
+    { key: "screenSharing", kind: "choice", options: ["Disabled", "SingleApplication", "EntireScreen"] }, { key: "allowMeetNow", kind: "bool" },
+    { key: "allowEditSentMessages", kind: "bool" }, { key: "allowDeleteSentMessages", kind: "bool" }, { key: "allowChat", kind: "bool" },
+  ],
 };
 
-const TYPES = [PolicyType.Messaging, PolicyType.Meeting, PolicyType.Calling, PolicyType.Events, PolicyType.Teams];
+const TYPES = [PolicyType.Messaging, PolicyType.Meeting, PolicyType.Calling, PolicyType.Events, PolicyType.Guest, PolicyType.Teams];
 const typeName = (type: number) => (type === PolicyType.Messaging ? "messaging" : type === PolicyType.Meeting ? "meeting"
-  : type === PolicyType.Calling ? "calling" : type === PolicyType.Events ? "events" : "teams");
+  : type === PolicyType.Calling ? "calling" : type === PolicyType.Events ? "events" : type === PolicyType.Guest ? "guest" : "teams");
 
 /**
  * The organisation's policies (spec §10.2, T-231–T-238): per type, its policies, the default, editing their settings,

@@ -1219,7 +1219,8 @@
         "meeting": "Cuộc họp",
         "teams": "Nhóm",
         "calling": "Cuộc gọi",
-        "events": "Webinar và town hall"
+        "events": "Webinar và town hall",
+        "guest": "Truy cập của khách"
       },
       "default": "mặc định",
       "assigned": "{count} người được gán",
@@ -1252,7 +1253,9 @@
         "Disabled": "Tắt",
         "Enabled": "Bật",
         "Everyone": "Mọi người",
-        "EveryoneInCompanyExcludingGuests": "Chỉ tổ chức của tôi"
+        "EveryoneInCompanyExcludingGuests": "Chỉ tổ chức của tôi",
+        "SingleApplication": "Một ứng dụng",
+        "EntireScreen": "Toàn màn hình"
       },
       "setting": {
         "allowEditSentMessages": "Sửa tin đã gửi",
@@ -1277,7 +1280,12 @@
         "eventAccessType": "Ai được đăng ký và vào webinar",
         "townhallEventAttendeeAccess": "Ai được xem town hall",
         "recordingForWebinar": "Ghi hình webinar",
-        "recordingForTownhall": "Ghi hình town hall"
+        "recordingForTownhall": "Ghi hình town hall",
+        "allowGuestAccess": "Cho khách truy cập",
+        "allowVideo": "Video trong cuộc gọi và cuộc họp",
+        "screenSharing": "Chia sẻ màn hình",
+        "allowMeetNow": "Họp ngay trong kênh",
+        "allowChat": "Chat"
       }
     },
     "audit": {
