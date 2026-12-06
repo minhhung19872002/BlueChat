@@ -1711,3 +1711,11 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
 - Chạy: `scripts/dev-up.sh --test --sample` (bộ phát thẻ thử nạp khi API sẵn sàng); người mẫu đăng nhập web bằng login hint
   là tên đăng nhập (ví dụ `amara.okafor`, `nguyen.thi.lan`). Chạy lại không nạp thêm. Phép thử: `SampleDataTests`.
 - Chưa có: bản ghi hình mẫu (cần một cuộc họp có media thật qua bộ ghi).
+
+## D71. Hiệu năng tải trang web (Phase 14, 2026-12-06)
+
+- Đo bản build: trang đầu (kể cả trang đăng nhập) tải sẵn gói `calls` 916 KB (296 KB gzip) gồm màn cuộc gọi, trình soạn
+  TipTap/ProseMirror, highlight.js và DOMPurify — vì `CallProvider` (bọc mọi trang) nhập `CallView` tĩnh.
+- Sửa: `CallView` tải lười khi một cuộc gọi bắt đầu (`React.lazy`). Trình soạn (`RichEditor`, 214 KB gzip) và `SafeHtml` giờ
+  nằm ở gói riêng, chỉ tải khi mở chat/kênh/cuộc gọi. Tổng JS tải sẵn của trang đầu ~700 KB → ~400 KB gzip.
+- Chưa làm: tách antd theo trang (gói `index` 167 KB gzip vẫn lớn nhất).

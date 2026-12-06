@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
 import { CallPermission, callsApi, CallResponse, CallState, runsMeeting, type CallInfo } from "../api/calls";
@@ -6,7 +6,8 @@ import { ApiError } from "../api/errors";
 import { meetingsApi } from "../api/meetings";
 import { onConnected, onEvent } from "../realtime/gateway";
 import { CallConnection, VIDEO_TILES, type CallSnapshot } from "./callConnection";
-import { CallView } from "./CallView";
+// The call screen (and the meeting chat, notes and editor it brings) loads when a call starts, not with every page (Phase 14).
+const CallView = lazy(() => import("./CallView").then((m) => ({ default: m.CallView })));
 import { breakoutTarget } from "./breakoutTarget";
 import { IncomingCall } from "./IncomingCall";
 import { PreJoin, type PreJoinChoice } from "./PreJoin";
@@ -252,9 +253,9 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
           <button type="button" className="bc-call-hangup" onClick={leaveLobby}>{t("call.lobbyLeave")}</button>
         </div>
       </section>}
-      {active && snapshot && snapshot.state !== "closed" && <CallView snapshot={snapshot} connection={active.connection} callId={active.call.id}
+      {active && snapshot && snapshot.state !== "closed" && <Suspense fallback={null}><CallView snapshot={snapshot} connection={active.connection} callId={active.call.id}
         conversationId={active.call.conversationId} call={active.call} role={active.role} permissions={active.permissions} me={me} meetingId={active.meetingId} speaker={active.speaker} breakoutOf={breakoutOf.current}
-        onSwitch={(conversationId, parent) => void switchTo(conversationId, parent)} onHangUp={hangUp} />}
+        onSwitch={(conversationId, parent) => void switchTo(conversationId, parent)} onHangUp={hangUp} /></Suspense>}
       {notice && <div className="bc-call-announce" role="status"><strong>{t("breakout.fromOrganizer")}</strong> {notice}
         <button type="button" onClick={() => setNotice(null)}>{t("call.dismiss")}</button></div>}
       {error && <div className="bc-call-error" role="alert">{error}<button type="button" onClick={() => setError(null)}>{t("call.dismiss")}</button></div>}
