@@ -84,6 +84,29 @@ public sealed record MeetingPolicySettings
     public bool AllowAnonymousUsersToJoinMeeting { get; init; } = true;
 }
 
+/// <summary>
+/// Calling policy settings for calls in chats (spec §10.2, T-233, docs/00 D56), from Microsoft Learn "Set-CsTeamsCallingPolicy"
+/// (learn.microsoft.com/powershell/module/teams/set-csteamscallingpolicy, updated 2026-10-15, read 2026-12-06). Meetings follow
+/// the meeting policy instead.
+/// </summary>
+public sealed record CallingPolicySettings
+{
+    /// <summary>AllowPrivateCalling: "Controls all calling capabilities in Teams. Turning this off will turn off all calling
+    /// functionality in Teams." The page gives no default; BlueChat's platform value is on.</summary>
+    public bool AllowPrivateCalling { get; init; } = true;
+
+    /// <summary>BusyOnBusyEnabledType: Enabled — "New or incoming calls will be rejected with a busy signal" while the person is
+    /// in a call; Disabled — "presented to the user". (Unanswered and UserOverride need call settings BlueChat does not have.)</summary>
+    public BusyOnBusyMode BusyOnBusy { get; init; } = BusyOnBusyMode.Disabled;
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<BusyOnBusyMode>))]
+public enum BusyOnBusyMode
+{
+    Disabled,
+    Enabled,
+}
+
 [JsonConverter(typeof(JsonStringEnumConverter<ReadReceiptsMode>))]
 public enum ReadReceiptsMode
 {
@@ -99,6 +122,8 @@ public interface IPolicyResolver
     Task<TeamsPolicySettings> TeamsAsync(Guid userId, CancellationToken ct = default);
 
     Task<MeetingPolicySettings> MeetingAsync(Guid userId, CancellationToken ct = default);
+
+    Task<CallingPolicySettings> CallingAsync(Guid userId, CancellationToken ct = default);
 }
 
 /// <summary>Resolves the effective policy of a user: the directly assigned policy, else the tenant default, else the
@@ -115,6 +140,9 @@ public sealed class PolicyResolver(BlueChatDbContext db) : IPolicyResolver
 
     public async Task<MeetingPolicySettings> MeetingAsync(Guid userId, CancellationToken ct = default) =>
         Parse<MeetingPolicySettings>(await EffectiveSettingsAsync(PolicyType.Meeting, userId, ct));
+
+    public async Task<CallingPolicySettings> CallingAsync(Guid userId, CancellationToken ct = default) =>
+        Parse<CallingPolicySettings>(await EffectiveSettingsAsync(PolicyType.Calling, userId, ct));
 
     private async Task<string?> EffectiveSettingsAsync(PolicyType type, Guid userId, CancellationToken ct)
     {

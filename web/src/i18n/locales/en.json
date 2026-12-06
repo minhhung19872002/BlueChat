@@ -1216,7 +1216,8 @@
       "type": {
         "messaging": "Messaging",
         "meeting": "Meetings",
-        "teams": "Teams"
+        "teams": "Teams",
+        "calling": "Calls"
       },
       "default": "default",
       "assigned": "{count} people assigned",
@@ -1245,7 +1246,9 @@
       "choice": {
         "UserControlled": "Each person decides",
         "OnForEveryone": "On for everyone",
-        "OffForEveryone": "Off for everyone"
+        "OffForEveryone": "Off for everyone",
+        "Disabled": "Off",
+        "Enabled": "On"
       },
       "setting": {
         "allowEditSentMessages": "Edit sent messages",
@@ -1262,7 +1265,9 @@
         "websiteTabDomains": "Website tab domains (comma-separated; empty: any HTTPS site)",
         "allowCloudRecording": "Record meetings",
         "newMeetingRecordingExpirationDays": "Recordings expire after (days, -1 never)",
-        "allowAnonymousUsersToJoinMeeting": "People without an account can join meetings"
+        "allowAnonymousUsersToJoinMeeting": "People without an account can join meetings",
+        "allowPrivateCalling": "Make calls",
+        "busyOnBusy": "Busy on busy (in a call, new calls get busy)"
       }
     },
     "audit": {

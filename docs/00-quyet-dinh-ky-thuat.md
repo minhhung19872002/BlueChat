@@ -1436,3 +1436,15 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   chủ nhóm (giới hạn số chủ/thành viên, không hạ chủ cuối cùng, không đổi vai trò khách, gỡ khỏi kênh riêng và thẻ…). Quản trị
   viên không trở thành thành viên (hàng thành viên giả, không lưu). Mỗi hành động ghi nhật ký kiểm toán (`team.*`).
 - Trang Quản trị có phần "Nhóm".
+
+## D56. Chính sách cuộc gọi (T-233, 2026-12-06)
+
+- Nguồn: Microsoft Learn "Set-CsTeamsCallingPolicy" (learn.microsoft.com/powershell/module/teams/set-csteamscallingpolicy,
+  cập nhật 2026-10-15, đọc 2026-12-06).
+- `CallingPolicySettings` cho cuộc gọi trong chat (cuộc họp theo chính sách họp): `allowPrivateCalling` ("turn off all calling
+  functionality"; trang không nói mặc định, BlueChat để bật) — tắt thì không bắt đầu, không nhận vé (không trả lời được),
+  không bị gọi tới; `busyOnBusy` Enabled/Disabled ("New or incoming calls will be rejected with a busy signal" khi đang trong
+  cuộc gọi) — người bận không đổ chuông, ghi nhỡ trong cuộc gọi nhóm; nếu không ai trong chat nhận được thì người gọi nhận 409
+  `call_nobody_available`. Chưa làm "Unanswered" và "UserOverride" (cần cài đặt cuộc gọi của người dùng), nhạc chờ (BlueChat
+  chưa phát nhạc khi giữ máy).
+- Quản trị viên đặt và gán như các loại khác (D51); trang chính sách có loại "Cuộc gọi".

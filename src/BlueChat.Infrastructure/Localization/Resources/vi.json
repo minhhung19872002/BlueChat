@@ -287,5 +287,7 @@
   "error.policy_users_invalid": "Chọn người trong tổ chức (tối đa 1000).",
   "error.policy_assignment_not_found": "Người này chưa được gán chính sách loại đó.",
   "error.quality_report_invalid": "Báo cáo chất lượng không hợp lệ.",
-  "error.report_period_invalid": "Chọn khoảng thời gian tối đa 93 ngày."
+  "error.report_period_invalid": "Chọn khoảng thời gian tối đa 93 ngày.",
+  "error.calling_disabled": "Chính sách cuộc gọi của tổ chức đã tắt gọi.",
+  "error.call_nobody_available": "Không ai trong chat này nhận cuộc gọi được lúc này."
 }

@@ -103,7 +103,7 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
 }
 
 public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, MediaNodes nodes, BlueChat.Infrastructure.Push.PushOutbox push,
-    MeetingRooms rooms, TimeProvider clock)
+    MeetingRooms rooms, BlueChat.Infrastructure.Policies.IPolicyResolver policies, TimeProvider clock)
     : IRequestHandler<StartCall, CallDto>
 {
     public async Task<CallDto> Handle(StartCall request, CancellationToken ct)
@@ -130,6 +130,12 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
             throw AppException.NotFound("conversation_not_found");
         }
 
+        // Calling policy (docs/00 D56): calling turned off stops the caller here.
+        if (!(await policies.CallingAsync(currentUser.UserId, ct)).AllowPrivateCalling)
+        {
+            throw AppException.Forbidden("calling_disabled");
+        }
+
         var node = await nodes.PickAsync() ?? throw new AppException(503, "media_unavailable");
         var members = await db.ConversationMembers.AsNoTracking()
             .Where(m => m.ConversationId == request.ConversationId && m.LeftAt == null).Select(m => m.UserId).ToListAsync(ct);
@@ -138,12 +144,31 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
             throw AppException.BadRequest("call_nobody");
         }
 
+        // Who is not rung: people with calling off, and with busy-on-busy those already in another call (they see it missed).
+        var inACall = await db.CallParticipants.AsNoTracking()
+            .Where(p => members.Contains(p.UserId) && p.Response == CallResponse.Joined && db.Calls.Any(c => c.Id == p.CallId && c.State != CallState.Ended))
+            .Select(p => p.UserId).Distinct().ToListAsync(ct);
+        var notRung = new HashSet<Guid>();
+        foreach (var userId in members.Where(u => u != currentUser.UserId))
+        {
+            var theirs = await policies.CallingAsync(userId, ct);
+            if (!theirs.AllowPrivateCalling || (theirs.BusyOnBusy == BlueChat.Infrastructure.Policies.BusyOnBusyMode.Enabled && inACall.Contains(userId)))
+            {
+                notRung.Add(userId);
+            }
+        }
+
+        if (notRung.Count == members.Count - 1)
+        {
+            throw AppException.Conflict("call_nobody_available");
+        }
+
         var now = clock.GetUtcNow();
         var call = new Call { ConversationId = request.ConversationId, Video = request.Video, StartedBy = currentUser.UserId, NodeId = node.Id };
         db.Calls.Add(call);
         foreach (var userId in members)
         {
-            if (userId != currentUser.UserId)
+            if (userId != currentUser.UserId && !notRung.Contains(userId))
             {
                 // Devices where BlueChat is not open ring through Web Push (T-132); open ones get call.ringing.
                 push.Enqueue(currentUser.TenantId, userId, PushKind.Call, currentUser.UserId, null, null, request.ConversationId);
@@ -152,7 +177,7 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
             db.CallParticipants.Add(new CallParticipant
             {
                 CallId = call.Id, UserId = userId,
-                Response = userId == currentUser.UserId ? CallResponse.Joined : CallResponse.Pending,
+                Response = userId == currentUser.UserId ? CallResponse.Joined : notRung.Contains(userId) ? CallResponse.Missed : CallResponse.Pending,
                 JoinedAt = userId == currentUser.UserId ? now : null,
             });
         }
@@ -287,7 +312,7 @@ public sealed class GetCallHandler(CallAccess access) : IRequestHandler<GetCall,
 }
 
 public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, MediaNodes nodes, CallTicketKeys keys,
-    MeetingRooms rooms, TimeProvider clock) : IRequestHandler<GetCallTicket, CallTicketDto>
+    MeetingRooms rooms, BlueChat.Infrastructure.Policies.IPolicyResolver policies, TimeProvider clock) : IRequestHandler<GetCallTicket, CallTicketDto>
 {
     public async Task<CallTicketDto> Handle(GetCallTicket request, CancellationToken ct)
     {
@@ -316,6 +341,10 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
             await PastTheDoorAsync(call, meeting, options, participant, ct);
             participant.Role = MeetingRooms.RoleOf(meeting, options, currentUser.UserId);
             permissions = MeetingRooms.PermissionsOf(participant.Role.Value, options);
+        }
+        else if (!(await policies.CallingAsync(currentUser.UserId, ct)).AllowPrivateCalling)
+        {
+            throw AppException.Forbidden("calling_disabled"); // calling off: no answering either (docs/00 D56)
         }
 
         var answered = participant.Response != CallResponse.Joined && currentUser.UserId != call.StartedBy;

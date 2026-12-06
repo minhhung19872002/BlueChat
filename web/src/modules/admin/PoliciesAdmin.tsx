@@ -22,10 +22,12 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "allowCloudRecording", kind: "bool" }, { key: "newMeetingRecordingExpirationDays", kind: "number", min: -1, max: 99999 },
     { key: "allowAnonymousUsersToJoinMeeting", kind: "bool" },
   ],
+  [PolicyType.Calling]: [{ key: "allowPrivateCalling", kind: "bool" }, { key: "busyOnBusy", kind: "choice", options: ["Disabled", "Enabled"] }],
 };
 
-const TYPES = [PolicyType.Messaging, PolicyType.Meeting, PolicyType.Teams];
-const typeName = (type: number) => (type === PolicyType.Messaging ? "messaging" : type === PolicyType.Meeting ? "meeting" : "teams");
+const TYPES = [PolicyType.Messaging, PolicyType.Meeting, PolicyType.Calling, PolicyType.Teams];
+const typeName = (type: number) => (type === PolicyType.Messaging ? "messaging" : type === PolicyType.Meeting ? "meeting"
+  : type === PolicyType.Calling ? "calling" : "teams");
 
 /**
  * The organisation's policies (spec §10.2, T-231–T-238): per type, its policies, the default, editing their settings,

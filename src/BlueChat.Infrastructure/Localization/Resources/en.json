@@ -287,5 +287,7 @@
   "error.policy_users_invalid": "Choose people of the organization (up to 1000).",
   "error.policy_assignment_not_found": "This person has no policy of that kind assigned.",
   "error.quality_report_invalid": "This quality report is not valid.",
-  "error.report_period_invalid": "Choose a period of up to 93 days."
+  "error.report_period_invalid": "Choose a period of up to 93 days.",
+  "error.calling_disabled": "Calling is turned off by your organization's calling policy.",
+  "error.call_nobody_available": "Nobody in this chat can take a call right now."
 }

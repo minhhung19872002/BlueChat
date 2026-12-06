@@ -1216,7 +1216,8 @@
       "type": {
         "messaging": "Nhắn tin",
         "meeting": "Cuộc họp",
-        "teams": "Nhóm"
+        "teams": "Nhóm",
+        "calling": "Cuộc gọi"
       },
       "default": "mặc định",
       "assigned": "{count} người được gán",
@@ -1245,7 +1246,9 @@
       "choice": {
         "UserControlled": "Mỗi người tự chọn",
         "OnForEveryone": "Bật cho mọi người",
-        "OffForEveryone": "Tắt cho mọi người"
+        "OffForEveryone": "Tắt cho mọi người",
+        "Disabled": "Tắt",
+        "Enabled": "Bật"
       },
       "setting": {
         "allowEditSentMessages": "Sửa tin đã gửi",
@@ -1262,7 +1265,9 @@
         "websiteTabDomains": "Tên miền tab trang web (cách nhau bằng dấu phẩy; để trống: mọi trang HTTPS)",
         "allowCloudRecording": "Ghi hình cuộc họp",
         "newMeetingRecordingExpirationDays": "Bản ghi hết hạn sau (ngày, -1 không hết hạn)",
-        "allowAnonymousUsersToJoinMeeting": "Người không có tài khoản được vào họp"
+        "allowAnonymousUsersToJoinMeeting": "Người không có tài khoản được vào họp",
+        "allowPrivateCalling": "Gọi điện",
+        "busyOnBusy": "Báo bận khi đang trong cuộc gọi"
       }
     },
     "audit": {
