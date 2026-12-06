@@ -1781,3 +1781,12 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
 - Vé được cấp ngay trước khi người đó tới nút media, nên bộ ghi thử kết nối lại mỗi giây trong 20 s khi nút chưa có phòng
   (trước đây thất bại ngay).
 
+## D78. Phạm vi của chính sách lưu giữ (T-250, 2026-12-06)
+
+- Một chính sách lưu giữ có thể nêu người (áp cho chat họ đang hoặc đã ở) và nhóm (áp cho tin trong kênh của nhóm), như
+  "included users/teams" của phạm vi tĩnh Purview; không nêu ai là toàn tổ chức (như trước).
+- Lượt quét lập các "việc": phần không chính sách có phạm vi nào chạm tới đi theo chính sách toàn tổ chức; mỗi nhóm cuộc trò
+  chuyện cùng một tập chính sách có phạm vi đi theo tập đó cộng chính sách toàn tổ chức. Trong mỗi tập, giữ lại vẫn thắng xoá
+  (nguyên tắc đầu tiên của Purview). Giữ pháp lý vẫn chặn mọi việc.
+- Xem trước đếm theo cùng các việc; thời hạn hiện ở xem trước là của chính sách toàn tổ chức.
+

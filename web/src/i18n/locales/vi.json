@@ -1519,7 +1519,10 @@
       "newHold": "Lệnh giữ mới",
       "addHold": "Giữ",
       "holdTeams": "Nhóm",
-      "searchTeams": "Tìm nhóm"
+      "searchTeams": "Tìm nhóm",
+      "scope": "Áp dụng cho",
+      "everyone": "mọi người",
+      "scopeOf": "chat của {people} người, kênh của {teams} nhóm"
     },
     "ediscovery": {
       "title": "eDiscovery",

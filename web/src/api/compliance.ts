@@ -6,7 +6,9 @@ import { request } from "./client";
 export const RetentionLocation = { Chats: 1, ChannelMessages: 2 } as const;
 export const RetentionAction = { Retain: 0, Delete: 1, RetainThenDelete: 2 } as const;
 
-export interface RetentionPolicy { id: string; name: string; locations: number; action: number; days: number; enabled: boolean }
+export interface RetentionPolicy { id: string; name: string; locations: number; action: number; days: number; enabled: boolean;
+  /** Scope (T-250): the people whose chats, the teams whose channels it covers; none of either covers everyone. */
+  userIds?: string[]; teamIds?: string[] }
 export interface RetentionPreview { chatsAfterDays: number | null; chatMessages: number; channelsAfterDays: number | null; channelMessages: number }
 export interface LegalHold { id: string; name: string; userIds: string[]; teamIds: string[]; createdAt: string; releasedAt: string | null }
 

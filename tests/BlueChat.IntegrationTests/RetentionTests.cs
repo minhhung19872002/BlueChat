@@ -30,6 +30,49 @@ public sealed class RetentionTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_policy_scoped_to_people_removes_only_their_chats_and_the_organisation_wide_one_the_rest()
+    {
+        var tenant = "rets-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var bob = await PersonAsync(tenant, "Bob");
+        var cy = await PersonAsync(tenant, "Cy");
+        var officer = await PersonAsync(tenant, "Officer", ["Chat.ComplianceReader"]);
+        var annBob = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+        var bobCy = (await DataAsync(await bob.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = cy.Id }))).GetProperty("id").GetGuid();
+        async Task<Guid> SendAsync(Person who, Guid chat, string text) =>
+            (await DataAsync(await who.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text, importance = 0 }))).GetProperty("id").GetGuid();
+        var withAnn = await SendAsync(ann, annBob, "old with Ann");
+        var withoutAnn = await SendAsync(bob, bobCy, "old without Ann");
+        var tenantId = (await DataAsync(await officer.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            await db.Messages.IgnoreQueryFilters().Where(m => m.TenantId == tenantId)
+                .ExecuteUpdateAsync(s => s.SetProperty(m => m.CreatedAt, DateTimeOffset.UtcNow.AddDays(-40)));
+        }
+
+        // Ann's chats go after 30 days; everyone else's after 365: only the chat with Ann loses its message now.
+        await DataAsync(await officer.Client.PostAsJsonAsync("/api/v1/admin/compliance/retention",
+            new { name = "Everyone a year", locations = (int)RetentionLocations.Chats, action = (int)RetentionAction.Delete, days = 365 }));
+        var scoped = await DataAsync(await officer.Client.PostAsJsonAsync("/api/v1/admin/compliance/retention",
+            new { name = "Ann 30 days", locations = (int)RetentionLocations.Chats, action = (int)RetentionAction.Delete, days = 30, userIds = new[] { ann.Id } }));
+        scoped.GetProperty("userIds").EnumerateArray().Select(u => u.GetGuid()).Should().Equal(ann.Id);
+        (await DataAsync(await officer.Client.GetAsync("/api/v1/admin/compliance/retention/preview"))).GetProperty("chatMessages").GetInt32().Should().Be(1);
+        (await SweepAsync()).Should().BeGreaterThanOrEqualTo(1);
+
+        var (check, read) = stack.Db(tenantId);
+        await using (check)
+        {
+            (await read.Messages.IgnoreQueryFilters().SingleAsync(m => m.Id == withAnn)).PurgedAt.Should().NotBeNull();
+            (await read.Messages.IgnoreQueryFilters().SingleAsync(m => m.Id == withoutAnn)).PurgedAt.Should().BeNull("the organisation-wide year has not passed");
+        }
+
+        (await officer.Client.PostAsJsonAsync("/api/v1/admin/compliance/retention",
+            new { name = "Bad", locations = (int)RetentionLocations.Chats, action = (int)RetentionAction.Delete, days = 30, userIds = new[] { Guid.NewGuid() } }))
+            .StatusCode.Should().Be(System.Net.HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task Old_chat_messages_go_after_the_longest_retain_period_held_peoples_chats_stay_and_channels_are_separate()
     {
         var tenant = "ret-" + Guid.NewGuid().ToString("N")[..10];

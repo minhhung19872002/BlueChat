@@ -458,6 +458,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
         {
             e.ToTable("retention_policies", "compliance");
             e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.UserIds).HasColumnType("jsonb");
+            e.Property(x => x.TeamIds).HasColumnType("jsonb");
             e.Property(x => x.Locations).HasConversion<int>();
             e.Property(x => x.Action).HasConversion<string>().HasMaxLength(30);
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);

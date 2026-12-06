@@ -17,6 +17,7 @@ export function ComplianceAdmin({ canEdit }: { canEdit: boolean }) {
   const holds = useQuery({ queryKey: ["admin-holds"], queryFn: complianceApi.holds });
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState({ name: "", chats: true, channels: false, action: RetentionAction.Delete as number, days: 365 });
+  const [scope, setScope] = useState<Scope>({ people: [], teams: [] });
   const [hold, setHold] = useState<{ name: string; people: Person[]; teams: { id: string; name: string }[] }>({ name: "", people: [], teams: [] });
   const [query, setQuery] = useState("");
   const [teamQuery, setTeamQuery] = useState("");
@@ -39,7 +40,9 @@ export function ComplianceAdmin({ canEdit }: { canEdit: boolean }) {
       {error && <p role="alert">{error}</p>}
       <h3>{t("admin.compliance.retention")}</h3>
       <ul className="bc-admin-list">{(policies.data ?? []).map((r) => <li key={r.id}>
-        <strong>{r.name}</strong><span>{t("admin.compliance.rule", { locations: locations(r.locations), action: actionName(r.action), days: r.days })}</span>
+        <strong>{r.name}</strong><span>{t("admin.compliance.rule", { locations: locations(r.locations), action: actionName(r.action), days: r.days })}
+          {" · "}{(r.userIds?.length ?? 0) + (r.teamIds?.length ?? 0) === 0 ? t("admin.compliance.everyone")
+            : t("admin.compliance.scopeOf", { people: r.userIds?.length ?? 0, teams: r.teamIds?.length ?? 0 })}</span>
         {canEdit && <span className="bc-admin-actions">
           <button type="button" onClick={() => void run(complianceApi.deletePolicy(r.id))}>{t("admin.policies.delete")}</button></span>}
       </li>)}</ul>
@@ -51,8 +54,9 @@ export function ComplianceAdmin({ canEdit }: { canEdit: boolean }) {
         e.preventDefault();
         const flags = (draft.chats ? RetentionLocation.Chats : 0) | (draft.channels ? RetentionLocation.ChannelMessages : 0);
         if (!window.confirm(t("admin.compliance.confirm"))) return;
-        void run(complianceApi.createPolicy({ name: draft.name.trim(), locations: flags, action: draft.action, days: draft.days, enabled: true }))
-          .then(() => setDraft({ ...draft, name: "" }));
+        void run(complianceApi.createPolicy({ name: draft.name.trim(), locations: flags, action: draft.action, days: draft.days, enabled: true,
+          userIds: scope.people.map((x) => x.userId), teamIds: scope.teams.map((x) => x.id) }))
+          .then(() => { setDraft({ ...draft, name: "" }); setScope({ people: [], teams: [] }); });
       }}>
         <label>{t("admin.policies.name")}<input value={draft.name} maxLength={200} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
         <label><input type="checkbox" checked={draft.chats} onChange={(e) => setDraft({ ...draft, chats: e.target.checked })} />{t("admin.compliance.chats")}</label>
@@ -62,6 +66,7 @@ export function ComplianceAdmin({ canEdit }: { canEdit: boolean }) {
             {[RetentionAction.Retain, RetentionAction.Delete, RetentionAction.RetainThenDelete].map((a) => <option key={a} value={a}>{actionName(a)}</option>)}
           </select></label>
         <label>{t("admin.compliance.days")}<input type="number" min={1} max={36500} value={draft.days} onChange={(e) => setDraft({ ...draft, days: Number(e.target.value) })} /></label>
+        <ScopePicker value={scope} onChange={setScope} />
         <button type="submit" className="bc-primary" disabled={!draft.name.trim() || (!draft.chats && !draft.channels)}>{t("admin.compliance.add")}</button>
       </form>}
 
@@ -91,3 +96,25 @@ export function ComplianceAdmin({ canEdit }: { canEdit: boolean }) {
     </section>
   );
 }
+
+type Scope = { people: Person[]; teams: { id: string; name: string }[] };
+
+/** Who a retention policy covers (T-250): people (their chats) and teams (their channels); nobody chosen means everyone. */
+function ScopePicker({ value, onChange }: { value: Scope; onChange: (next: Scope) => void }) {
+  const { t } = useTranslation();
+  const [people, setPeople] = useState("");
+  const [teams, setTeams] = useState("");
+  const foundPeople = useQuery({ queryKey: ["admin-people", people], queryFn: () => api.people(people), enabled: people.trim().length >= 2 });
+  const foundTeams = useQuery({ queryKey: ["admin-hold-teams", teams], queryFn: () => complianceApi.teams(teams), enabled: teams.trim().length >= 2 });
+  return <fieldset className="bc-admin-scope"><legend>{t("admin.compliance.scope")}</legend>
+    <label>{t("admin.policies.people")}<input value={people} placeholder={t("admin.policies.searchPeople")} onChange={(e) => setPeople(e.target.value)} /></label>
+    <ul>{(foundPeople.data ?? []).filter((x) => !value.people.some((y) => y.userId === x.userId)).map((x) => <li key={x.userId}>
+      <button type="button" onClick={() => { onChange({ ...value, people: [...value.people, x] }); setPeople(""); }}>{x.displayName}</button></li>)}</ul>
+    <label>{t("admin.compliance.holdTeams")}<input value={teams} placeholder={t("admin.compliance.searchTeams")} onChange={(e) => setTeams(e.target.value)} /></label>
+    <ul>{(foundTeams.data ?? []).filter((x) => !value.teams.some((y) => y.id === x.id)).map((x) => <li key={x.id}>
+      <button type="button" onClick={() => { onChange({ ...value, teams: [...value.teams, { id: x.id, name: x.name }] }); setTeams(""); }}>{x.name}</button></li>)}</ul>
+    <p>{value.people.length + value.teams.length === 0 ? t("admin.compliance.everyone")
+      : [...value.people.map((x) => x.displayName), ...value.teams.map((x) => x.name)].join(", ")}</p>
+  </fieldset>;
+}
+

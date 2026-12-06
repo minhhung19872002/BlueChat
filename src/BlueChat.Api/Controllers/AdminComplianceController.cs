@@ -13,7 +13,8 @@ namespace BlueChat.Api.Controllers;
 [Route("api/v1/admin/compliance")]
 public sealed class AdminComplianceController(IMediator mediator) : ControllerBase
 {
-    public sealed record RetentionBody(string Name, RetentionLocations Locations, RetentionAction Action, int Days, bool Enabled = true);
+    public sealed record RetentionBody(string Name, RetentionLocations Locations, RetentionAction Action, int Days, bool Enabled = true,
+        IReadOnlyList<Guid>? UserIds = null, IReadOnlyList<Guid>? TeamIds = null);
 
     public sealed record HoldBody(string Name, IReadOnlyList<Guid>? UserIds, IReadOnlyList<Guid>? TeamIds);
 
@@ -34,12 +35,12 @@ public sealed class AdminComplianceController(IMediator mediator) : ControllerBa
     [HttpPost("retention")]
     [RequirePermission(Permissions.ComplianceEdit)]
     public async Task<ApiResponse<RetentionPolicyDto>> CreateRetention(RetentionBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new SaveRetentionPolicy(null, body.Name ?? "", body.Locations, body.Action, body.Days, body.Enabled), ct));
+        ApiResponse.Ok(await mediator.Send(new SaveRetentionPolicy(null, body.Name ?? "", body.Locations, body.Action, body.Days, body.Enabled, body.UserIds, body.TeamIds), ct));
 
     [HttpPut("retention/{id:guid}")]
     [RequirePermission(Permissions.ComplianceEdit)]
     public async Task<ApiResponse<RetentionPolicyDto>> UpdateRetention(Guid id, RetentionBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new SaveRetentionPolicy(id, body.Name ?? "", body.Locations, body.Action, body.Days, body.Enabled), ct));
+        ApiResponse.Ok(await mediator.Send(new SaveRetentionPolicy(id, body.Name ?? "", body.Locations, body.Action, body.Days, body.Enabled, body.UserIds, body.TeamIds), ct));
 
     [HttpDelete("retention/{id:guid}")]
     [RequirePermission(Permissions.ComplianceEdit)]

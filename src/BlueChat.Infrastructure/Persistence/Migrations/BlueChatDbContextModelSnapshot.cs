@@ -4016,6 +4016,11 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("name");
 
+                    b.Property<string>("TeamIds")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("team_ids");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
@@ -4027,6 +4032,11 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("UpdatedBy")
                         .HasColumnType("uuid")
                         .HasColumnName("updated_by");
+
+                    b.Property<string>("UserIds")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("user_ids");
 
                     b.HasKey("Id")
                         .HasName("pk_retention_policies");

@@ -302,6 +302,13 @@ public sealed class RetentionPolicy : Entity
     public int Days { get; set; }
 
     public bool Enabled { get; set; } = true;
+
+    /// <summary>jsonb: the people whose chats the policy covers; with <see cref="TeamIds"/> both empty it covers everyone (T-250,
+    /// Purview's static scope "included users").</summary>
+    public string UserIds { get; set; } = "[]";
+
+    /// <summary>jsonb: the teams whose channel messages the policy covers.</summary>
+    public string TeamIds { get; set; } = "[]";
 }
 
 /// <summary>compliance.segments (T-253, docs/00 D59): a named group of people information barriers refer to.</summary>

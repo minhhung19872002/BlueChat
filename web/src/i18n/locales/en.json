@@ -1519,7 +1519,10 @@
       "newHold": "New legal hold",
       "addHold": "Put on hold",
       "holdTeams": "Teams",
-      "searchTeams": "Find a team"
+      "searchTeams": "Find a team",
+      "scope": "Who it covers",
+      "everyone": "everyone",
+      "scopeOf": "{people} people's chats, {teams} teams' channels"
     },
     "ediscovery": {
       "title": "eDiscovery",

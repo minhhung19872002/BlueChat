@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 
@@ -21,20 +21,20 @@ describe("retention and holds admin", () => {
     people.mockResolvedValue([{ userId: "u1", displayName: "Cy", email: null, isGuest: false }]);
     vi.spyOn(window, "confirm").mockReturnValue(true);
     render(<QueryClientProvider client={new QueryClient()}><ComplianceAdmin canEdit /></QueryClientProvider>);
-    expect(await screen.findByText("Chats, Channel messages: Keep after 2555 days")).toBeTruthy();
+    expect(await screen.findByText(/Chats, Channel messages: Keep after 2555 days · everyone/)).toBeTruthy();
     expect(await screen.findByText(/Chats: removed after 365 days \(42 now\)\. Channel messages: never removed/)).toBeTruthy();
 
     const policyForm = screen.getByRole("form", { name: "New retention policy" });
     fireEvent.change(policyForm.querySelector("input")!, { target: { value: "Chats 1 year" } });
     fireEvent.click(screen.getByRole("button", { name: "Add policy" }));
-    await waitFor(() => expect(compliance.createPolicy).toHaveBeenCalledWith({ name: "Chats 1 year", locations: 1, action: 1, days: 365, enabled: true }));
+    await waitFor(() => expect(compliance.createPolicy).toHaveBeenCalledWith({ name: "Chats 1 year", locations: 1, action: 1, days: 365, enabled: true, userIds: [], teamIds: [] }));
 
     const holdForm = screen.getByRole("form", { name: "New legal hold" });
     fireEvent.change(holdForm.querySelector("input")!, { target: { value: "Case 7" } });
-    fireEvent.change(screen.getByPlaceholderText("Type at least 2 letters"), { target: { value: "Cy" } });
+    fireEvent.change(within(holdForm).getByPlaceholderText("Type at least 2 letters"), { target: { value: "Cy" } });
     fireEvent.click(await screen.findByRole("button", { name: "Cy" }));
     compliance.teams.mockResolvedValue([{ id: "t1", name: "Legal", archived: false }]);
-    fireEvent.change(screen.getByPlaceholderText("Find a team"), { target: { value: "Leg" } });
+    fireEvent.change(within(holdForm).getByPlaceholderText("Find a team"), { target: { value: "Leg" } });
     fireEvent.click(await screen.findByRole("button", { name: "Legal" }));
     fireEvent.click(screen.getByRole("button", { name: "Put on hold" }));
     await waitFor(() => expect(compliance.createHold).toHaveBeenCalledWith("Case 7", ["u1"], ["t1"]));

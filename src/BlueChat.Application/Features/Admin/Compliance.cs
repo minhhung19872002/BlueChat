@@ -11,7 +11,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BlueChat.Application.Features.Admin;
 
-public sealed record RetentionPolicyDto(Guid Id, string Name, RetentionLocations Locations, RetentionAction Action, int Days, bool Enabled);
+public sealed record RetentionPolicyDto(Guid Id, string Name, RetentionLocations Locations, RetentionAction Action, int Days, bool Enabled,
+    IReadOnlyList<Guid>? UserIds = null, IReadOnlyList<Guid>? TeamIds = null);
 
 public sealed record LegalHoldDto(Guid Id, string Name, IReadOnlyList<Guid> UserIds, IReadOnlyList<Guid> TeamIds, DateTimeOffset CreatedAt, DateTimeOffset? ReleasedAt);
 
@@ -20,7 +21,8 @@ public sealed record RetentionPreviewDto(int? ChatsAfterDays, int ChatMessages, 
 
 public sealed record GetRetentionPolicies : IRequest<IReadOnlyList<RetentionPolicyDto>>;
 
-public sealed record SaveRetentionPolicy(Guid? Id, string Name, RetentionLocations Locations, RetentionAction Action, int Days, bool Enabled)
+public sealed record SaveRetentionPolicy(Guid? Id, string Name, RetentionLocations Locations, RetentionAction Action, int Days, bool Enabled,
+    IReadOnlyList<Guid>? UserIds = null, IReadOnlyList<Guid>? TeamIds = null)
     : IRequest<RetentionPolicyDto>;
 
 public sealed record DeleteRetentionPolicy(Guid Id) : IRequest;
@@ -48,6 +50,7 @@ public sealed class SaveRetentionPolicyValidator : AbstractValidator<SaveRetenti
             .WithErrorCode("retention_invalid");
         RuleFor(r => r.Action).IsInEnum();
         RuleFor(r => r.Days).InclusiveBetween(1, 36_500).WithErrorCode("retention_invalid");
+        RuleFor(r => r).Must(r => (r.UserIds?.Count ?? 0) <= 1000 && (r.TeamIds?.Count ?? 0) <= 1000).WithErrorCode("retention_invalid");
     }
 }
 
@@ -63,7 +66,8 @@ public sealed class SaveLegalHoldValidator : AbstractValidator<SaveLegalHold>
 
 internal static class ComplianceViews
 {
-    public static RetentionPolicyDto Dto(RetentionPolicy p) => new(p.Id, p.Name, p.Locations, p.Action, p.Days, p.Enabled);
+    public static RetentionPolicyDto Dto(RetentionPolicy p) => new(p.Id, p.Name, p.Locations, p.Action, p.Days, p.Enabled,
+        RetentionRules.Users(p), RetentionRules.Teams(p));
 
     public static LegalHoldDto Dto(LegalHold h) => new(h.Id, h.Name, JsonSerializer.Deserialize<List<Guid>>(h.UserIds) ?? [],
         JsonSerializer.Deserialize<List<Guid>>(h.TeamIds) ?? [], h.CreatedAt, h.ReleasedAt);
@@ -98,6 +102,16 @@ public sealed class SaveRetentionPolicyHandler(BlueChatDbContext db, ICurrentUse
         policy.Action = request.Action;
         policy.Days = request.Days;
         policy.Enabled = request.Enabled;
+        // Scope (T-250): people of this organisation for chats, its teams for channel messages; none of either is everyone.
+        var users = (request.UserIds ?? []).Distinct().ToList();
+        var teams = (request.TeamIds ?? []).Distinct().ToList();
+        if (await db.Users.CountAsync(u => users.Contains(u.Id), ct) != users.Count || await db.Teams.CountAsync(t => teams.Contains(t.Id), ct) != teams.Count)
+        {
+            throw AppException.BadRequest("retention_invalid");
+        }
+
+        policy.UserIds = JsonSerializer.Serialize(users);
+        policy.TeamIds = JsonSerializer.Serialize(teams);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.SaveChangesAsync(ct);
         var dto = ComplianceViews.Dto(policy);
@@ -122,33 +136,21 @@ public sealed class DeleteRetentionPolicyHandler(BlueChatDbContext db, ICurrentU
 
 public sealed class PreviewRetentionHandler(BlueChatDbContext db, ICurrentUser user, TimeProvider clock) : IRequestHandler<PreviewRetention, RetentionPreviewDto>
 {
+    /// <summary>What the next sweep would remove now, by location; the periods shown are the organisation-wide ones (T-250).</summary>
     public async Task<RetentionPreviewDto> Handle(PreviewRetention request, CancellationToken ct)
     {
         var policies = await db.RetentionPolicies.AsNoTracking().ToListAsync(ct);
         var (heldUsers, heldTeams) = RetentionRules.Held(await db.LegalHolds.AsNoTracking().ToListAsync(ct));
-        var users = heldUsers.ToList();
-        var teams = heldTeams.ToList();
         var now = clock.GetUtcNow();
-        async Task<int> CountAsync(bool channel, int? days)
+        var counts = new Dictionary<RetentionLocations, int> { [RetentionLocations.Chats] = 0, [RetentionLocations.ChannelMessages] = 0 };
+        foreach (var job in await RetentionRules.PlanAsync(db, user.TenantId, policies, ct))
         {
-            if (days is not { } d)
-            {
-                return 0;
-            }
-
-            var cutoff = now.AddDays(-d);
-            return await (from m in db.Messages.IgnoreQueryFilters()
-                          join c in db.Conversations.IgnoreQueryFilters() on m.ConversationId equals c.Id
-                          where m.TenantId == user.TenantId && m.PurgedAt == null && m.Kind == MessageKind.Text && m.CreatedAt < cutoff
-                                && (channel ? c.Type == ConversationType.ChannelThread : c.Type != ConversationType.ChannelThread)
-                                && !(channel && c.TeamId != null && teams.Contains(c.TeamId.Value))
-                                && !(!channel && db.ConversationMembers.IgnoreQueryFilters().Any(cm => cm.ConversationId == c.Id && users.Contains(cm.UserId)))
-                          select m.Id).CountAsync(ct);
+            counts[job.Location] += await RetentionRules.Candidates(db, user.TenantId, job, heldUsers, heldTeams, now).CountAsync(ct);
         }
 
-        var chats = RetentionRules.RemoveAfterDays(policies, RetentionLocations.Chats);
-        var channels = RetentionRules.RemoveAfterDays(policies, RetentionLocations.ChannelMessages);
-        return new RetentionPreviewDto(chats, await CountAsync(false, chats), channels, await CountAsync(true, channels));
+        var orgWide = policies.Where(RetentionRules.OrgWide).ToList();
+        return new RetentionPreviewDto(RetentionRules.RemoveAfterDays(orgWide, RetentionLocations.Chats), counts[RetentionLocations.Chats],
+            RetentionRules.RemoveAfterDays(orgWide, RetentionLocations.ChannelMessages), counts[RetentionLocations.ChannelMessages]);
     }
 }
 
