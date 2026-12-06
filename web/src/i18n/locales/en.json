@@ -746,6 +746,9 @@
       "slate": "Slate"
     },
     "crossPost": "Post in more channels",
+    "channels": "Channels",
+    "postIn": "Post in",
+    "thisChannel": "This channel",
     "crossPostTo": "Also post in",
     "attach": "Attach files",
     "uploading": "Uploading…",

@@ -23,6 +23,24 @@ const posts: ChannelPostView[] = [
 const base = { loading: false, nameOf: (id: string) => id.toUpperCase(), formatTime: () => "today", canPost: true, onShowAllReplies: vi.fn(), onOrderChange: vi.fn() };
 
 describe("channel posts", () => {
+  it("lets the author add and remove channels of their post (T-080)", async () => {
+    const load = vi.fn().mockResolvedValue(["here", "c9"]);
+    const save = vi.fn().mockResolvedValue(undefined);
+    render(<ChannelPosts {...base} posts={posts} newestFirst onPost={vi.fn()} onReply={vi.fn()} currentUserId="ann"
+      otherChannels={[{ id: "c9", label: "News · Readers" }, { id: "c7", label: "Ideas · Readers" }]}
+      postChannels={{ thisChannel: { id: "here", label: "This channel" }, load, save }} />);
+    expect(screen.getAllByRole("button", { name: "posts.channels" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "posts.channels" }));
+    await waitFor(() => expect(load).toHaveBeenCalledWith("p1"));
+    const form = await screen.findByRole("form", { name: "posts.channels" });
+    expect((within(form).getByLabelText("News · Readers") as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(within(form).getByLabelText("News · Readers"));
+    fireEvent.click(within(form).getByLabelText("Ideas · Readers"));
+    fireEvent.click(within(form).getByRole("button", { name: "posts.saveEdit" }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith("p1", ["here", "c7"]));
+    await waitFor(() => expect(screen.queryByRole("form", { name: "posts.channels" })).toBeNull());
+  });
+
   it("shows posts with subject, author, newest replies, deleted replies and a link to every reply", () => {
     const onShowAllReplies = vi.fn();
     render(<ChannelPosts {...base} posts={posts} newestFirst onPost={vi.fn()} onReply={vi.fn()} onShowAllReplies={onShowAllReplies} />);

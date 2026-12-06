@@ -219,6 +219,33 @@ public sealed class ChannelPostsTests(StackFixture stack)
         {
             clientMessageId = Guid.CreateVersion7(), text = "một kênh", channels = new[] { new { teamId = team, channelId = news } },
         }), HttpStatusCode.BadRequest, null);
+
+        // T-080: editing the post adds and removes channels; the copies stay one cross-post.
+        var inGeneral = posted[0].GetProperty("postId").GetGuid();
+        posted[0].GetProperty("crossPostId").GetGuid().Should().Be(posted[2].GetProperty("crossPostId").GetGuid());
+        var channelsUrl = $"{Base(team, general)}/posts/{inGeneral}/channels";
+        object Channels(params (Guid Team, Guid Channel)[] channels) => new { channels = channels.Select(c => new { teamId = c.Team, channelId = c.Channel }).ToArray() };
+        (await StackFixture.DataAsync(await ann.Client.GetAsync(channelsUrl))).GetArrayLength().Should().Be(3);
+        await Expect(await ben.Client.PutAsJsonAsync(channelsUrl, Channels((team, general))), HttpStatusCode.Forbidden, "message_not_own");
+        var third = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels", new { name = "Ba" }))).GetProperty("id").GetGuid();
+        var now = await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync(channelsUrl, Channels((team, general), (team, news), (team, third))));
+        now.EnumerateArray().Select(c => c.GetProperty("channelId").GetGuid()).Should().BeEquivalentTo([general, news, third]);
+        var copy = (await StackFixture.DataAsync(await ann.Client.GetAsync($"{Base(team, third)}/posts"))).EnumerateArray().Single();
+        copy.GetProperty("subject").GetString().Should().Be("Chung cho mọi nơi");
+        copy.GetProperty("post").GetProperty("bodyText").GetString().Should().Be("Họp toàn công ty thứ Sáu");
+        // The other team's post is deleted (it stays as a deleted post) and leaves the cross-post.
+        var gone = (await StackFixture.DataAsync(await ann.Client.GetAsync($"{Base(otherTeam, otherGeneral)}/posts"))).EnumerateArray().Single();
+        gone.GetProperty("post").GetProperty("isDeleted").GetBoolean().Should().BeTrue();
+        (await StackFixture.DataAsync(await ann.Client.GetAsync($"{Base(team, third)}/posts/{copy.GetProperty("postId").GetGuid()}/channels")))
+            .GetArrayLength().Should().Be(3);
+
+        // A post on its own becomes a cross-post the same way.
+        var alone = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"{Base(team, news)}/posts",
+            new { clientMessageId = Guid.CreateVersion7(), subject = (string?)null, text = "riêng" }))).GetProperty("postId").GetGuid();
+        (await StackFixture.DataAsync(await ann.Client.GetAsync($"{Base(team, news)}/posts/{alone}/channels"))).GetArrayLength().Should().Be(1);
+        (await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"{Base(team, news)}/posts/{alone}/channels", Channels((team, news), (team, general)))))
+            .GetArrayLength().Should().Be(2);
+        await Expect(await ann.Client.PutAsJsonAsync($"{Base(team, news)}/posts/{alone}/channels", Channels()), HttpStatusCode.BadRequest, null);
     }
 
     [Fact]

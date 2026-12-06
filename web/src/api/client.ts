@@ -197,6 +197,11 @@ export const api = {
     : request<ChatMessage>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/messages/${messageId}/restore`),
   reactToPostMessage: (teamId: string, channelId: string, postId: string, messageId: string, emoji: string, present: boolean) =>
     request<ChatMessage>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/messages/${messageId}/reactions`, { emoji, present }),
+  /** The channels one's own post is in, and setting them (T-080). */
+  postChannels: (teamId: string, channelId: string, postId: string) =>
+    request<{ teamId: string; channelId: string }[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/channels`),
+  setPostChannels: (teamId: string, channelId: string, postId: string, channels: { teamId: string; channelId: string }[]) =>
+    request<{ teamId: string; channelId: string }[]>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/channels`, { channels }),
   crossPost: (clientMessageId: string, channels: { teamId: string; channelId: string }[], subject: string | null, text: string, html: string | null = null) =>
     request<ChannelPost[]>("POST", "/api/v1/teams/cross-post", { clientMessageId, channels, subject, text, html }),
   replyToPost: (teamId: string, channelId: string, postId: string, clientMessageId: string, text: string, html: string | null = null, dlpOverrideReason?: string,

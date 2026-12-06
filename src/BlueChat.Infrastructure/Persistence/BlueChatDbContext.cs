@@ -230,6 +230,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.HasIndex(x => new { x.TenantId, x.SelfUserId }).IsUnique()
                 .HasFilter("type = 'Self' AND deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.LastMessageAt });
+            e.HasIndex(x => new { x.TenantId, x.CrossPostId }).HasFilter("cross_post_id IS NOT NULL");
             e.HasIndex(x => new { x.TenantId, x.ChannelId, x.LastMessageAt }).HasFilter("channel_id IS NOT NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });

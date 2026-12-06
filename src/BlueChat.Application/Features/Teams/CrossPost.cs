@@ -1,7 +1,12 @@
 using System.Security.Cryptography;
 using System.Text;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Common;
+using BlueChat.Infrastructure.Identity;
+using BlueChat.Infrastructure.Persistence;
 using FluentValidation;
 using MediatR;
+using Microsoft.EntityFrameworkCore;
 
 namespace BlueChat.Application.Features.Teams;
 
@@ -15,6 +20,110 @@ public sealed record CrossPostChannels(Guid ClientMessageId, IReadOnlyList<Chann
     : IRequest<IReadOnlyList<ChannelPostDto>>;
 
 public sealed record ChannelRef(Guid TeamId, Guid ChannelId);
+
+/// <summary>The channels a post is in (itself and its cross-post copies), for its author to edit (T-080).</summary>
+public sealed record GetCrossPostChannels(Guid TeamId, Guid ChannelId, Guid PostId) : IRequest<IReadOnlyList<ChannelRef>>;
+
+/// <summary>
+/// Adds and removes channels of a post by editing it (T-080). Microsoft: "You can also add or remove channels. To add a channel,
+/// select [+] and choose a channel. To remove a channel, select X next to the channel name"; "You can turn any existing post into a
+/// cross-post by selecting Actions and apps > Post in other channels" (same page, read 2026-12-06). Only the author, only text
+/// posts. An added channel gets a copy of the post's subject and text (not its files); a removed channel's post is deleted (its
+/// replies stay, as when the author deletes a post). Every added channel is checked before anything changes.
+/// </summary>
+public sealed record SetCrossPostChannels(Guid TeamId, Guid ChannelId, Guid PostId, IReadOnlyList<ChannelRef> Channels) : IRequest<IReadOnlyList<ChannelRef>>;
+
+public sealed class SetCrossPostChannelsValidator : AbstractValidator<SetCrossPostChannels>
+{
+    public SetCrossPostChannelsValidator()
+    {
+        RuleFor(request => request.Channels).NotNull()
+            .Must(channels => channels.Count is >= 1 and <= CrossPostLimits.MaxChannels
+                && channels.All(channel => channel.TeamId != Guid.Empty && channel.ChannelId != Guid.Empty)
+                && channels.Select(channel => channel.ChannelId).Distinct().Count() == channels.Count)
+            .WithErrorCode("crosspost_channels_invalid");
+    }
+}
+
+internal static class CrossPosts
+{
+    /// <summary>The live posts of a cross-post by its author, with their first message.</summary>
+    public static async Task<List<(Conversation Post, ChatMessage Root)>> GroupAsync(BlueChatDbContext db, Conversation post, Guid author, CancellationToken ct)
+    {
+        var posts = post.CrossPostId is { } group
+            ? await db.Conversations.AsNoTracking().Where(item => item.CrossPostId == group && item.Type == ConversationType.ChannelThread).ToListAsync(ct)
+            : [post];
+        var ids = posts.Select(item => item.Id).ToList();
+        var roots = await db.Messages.AsNoTracking().Where(message => ids.Contains(message.ConversationId) && message.Sequence == 1
+            && message.SenderId == author && message.DeletedAt == null).ToListAsync(ct);
+        return posts.Join(roots, item => item.Id, root => root.ConversationId, (item, root) => (item, root)).OrderBy(pair => pair.root.CreatedAt).ToList();
+    }
+
+    public static async Task<(Conversation Post, ChatMessage Root)> RequireOwnAsync(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess access,
+        Guid teamId, Guid channelId, Guid postId, CancellationToken ct)
+    {
+        var post = await access.RequirePostAsync(teamId, channelId, postId, ct);
+        var root = await db.Messages.AsNoTracking().FirstOrDefaultAsync(message => message.ConversationId == post.Id && message.Sequence == 1, ct);
+        if (root is null || root.SenderId != currentUser.UserId || root.Kind != MessageKind.Text || root.DeletedAt is not null)
+        {
+            throw AppException.Forbidden("message_not_own");
+        }
+
+        return (post, root);
+    }
+}
+
+public sealed class GetCrossPostChannelsHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess access)
+    : IRequestHandler<GetCrossPostChannels, IReadOnlyList<ChannelRef>>
+{
+    public async Task<IReadOnlyList<ChannelRef>> Handle(GetCrossPostChannels request, CancellationToken ct)
+    {
+        await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: false, ct);
+        var (post, _) = await CrossPosts.RequireOwnAsync(db, currentUser, access, request.TeamId, request.ChannelId, request.PostId, ct);
+        return (await CrossPosts.GroupAsync(db, post, currentUser.UserId, ct)).Select(pair => new ChannelRef(pair.Post.TeamId!.Value, pair.Post.ChannelId!.Value)).ToList();
+    }
+}
+
+public sealed class SetCrossPostChannelsHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess access, ISender mediator)
+    : IRequestHandler<SetCrossPostChannels, IReadOnlyList<ChannelRef>>
+{
+    public async Task<IReadOnlyList<ChannelRef>> Handle(SetCrossPostChannels request, CancellationToken ct)
+    {
+        await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
+        var (post, root) = await CrossPosts.RequireOwnAsync(db, currentUser, access, request.TeamId, request.ChannelId, request.PostId, ct);
+        var current = await CrossPosts.GroupAsync(db, post, currentUser.UserId, ct);
+        var added = request.Channels.Where(channel => current.All(pair => pair.Post.ChannelId != channel.ChannelId)).ToList();
+        var removed = current.Where(pair => request.Channels.All(channel => channel.ChannelId != pair.Post.ChannelId)).ToList();
+        foreach (var target in added)
+        {
+            var (_, channel) = await access.RequireChannelAsync(target.TeamId, target.ChannelId, write: true, ct);
+            await access.RequireMayWriteAsync(target.TeamId, channel, reply: false, ct);
+        }
+
+        // A post that was alone becomes a cross-post: the group is named after it.
+        var group = post.CrossPostId ?? post.Id;
+        if (post.CrossPostId is null)
+        {
+            await db.Conversations.Where(item => item.Id == post.Id).ExecuteUpdateAsync(setters => setters.SetProperty(item => item.CrossPostId, group), ct);
+        }
+
+        foreach (var target in added)
+        {
+            await mediator.Send(new CreateChannelPost(target.TeamId, target.ChannelId, Guid.CreateVersion7(), post.Title, root.BodyText, root.BodyHtml,
+                CrossPostId: group), ct);
+        }
+
+        foreach (var (gone, goneRoot) in removed)
+        {
+            await mediator.Send(new SetChannelMessageDeleted(gone.TeamId!.Value, gone.ChannelId!.Value, gone.Id, goneRoot.Id, true), ct);
+            await db.Conversations.Where(item => item.Id == gone.Id).ExecuteUpdateAsync(setters => setters.SetProperty(item => item.CrossPostId, (Guid?)null), ct);
+        }
+
+        var after = await db.Conversations.AsNoTracking().SingleAsync(item => item.Id == post.Id, ct);
+        return (await CrossPosts.GroupAsync(db, after, currentUser.UserId, ct))
+            .Select(pair => new ChannelRef(pair.Post.TeamId!.Value, pair.Post.ChannelId!.Value)).ToList();
+    }
+}
 
 public static class CrossPostLimits
 {
@@ -55,11 +164,13 @@ public sealed class CrossPostChannelsHandler(ChannelPostAccess access, ISender m
             await access.RequireMayWriteAsync(target.TeamId, channel, reply: false, ct);
         }
 
+        // The copies share a group id derived from the request, so a repeated request joins the same group.
+        var group = CrossPostLimits.CopyId(request.ClientMessageId, Guid.Empty);
         var posts = new List<ChannelPostDto>();
         foreach (var target in request.Channels)
         {
             posts.Add(await mediator.Send(new CreateChannelPost(target.TeamId, target.ChannelId, CrossPostLimits.CopyId(request.ClientMessageId, target.ChannelId),
-                request.Subject, request.Text, request.Html), ct));
+                request.Subject, request.Text, request.Html, CrossPostId: group), ct));
         }
 
         return posts;

@@ -371,6 +371,20 @@ export default function TeamsPage() {
     otherChannels={list.filter((team) => !team.archived).flatMap((team) => team.channels.filter((channel) => channel.id !== selected.channelId)
       .map((channel) => ({ id: channel.id, label: `${channel.name} · ${team.name}` })))}
     onUpload={(file) => uploadFile({ teamId: selected.teamId, channelId: selected.channelId }, file)}
+    postChannels={{
+      thisChannel: { id: selected.channelId, label: t("posts.thisChannel") },
+      load: async (postId) => (await api.postChannels(selected.teamId, selected.channelId, postId)).map((ref) => ref.channelId),
+      save: async (postId, channelIds) => {
+        // Shared channels are reached through their host team, as when cross-posting.
+        const refs = channelIds.map((channelId) => {
+          if (channelId === selected.channelId) return { teamId: selected.teamId, channelId };
+          const team = list.find((item) => item.channels.some((channel) => channel.id === channelId))!;
+          return { teamId: team.channels.find((channel) => channel.id === channelId)!.hostTeamId ?? team.id, channelId };
+        });
+        await api.setPostChannels(selected.teamId, selected.channelId, postId, refs);
+        await queryClient.invalidateQueries({ queryKey: ["teams"] });
+      },
+    }}
     mentionItems={mentionItems}
     onPost={async (subject, text, announcementColor, alsoIn, attachmentIds, html) => {
       if (alsoIn.length > 0) {

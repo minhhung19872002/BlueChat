@@ -17,7 +17,7 @@ namespace BlueChat.Application.Features.Teams;
 /// <c>AnnouncementColor</c> is set for an announcement (T-079), whose headline is <c>Subject</c>.</summary>
 public sealed record ChannelPostDto(Guid PostId, string? Subject, MessageDto Post, int ReplyCount, DateTimeOffset LastActivityAt,
     IReadOnlyList<MessageDto> Replies, string? AnnouncementColor = null, bool Following = false, Guid? MeetingId = null, bool MeetingLive = false,
-    Guid? RepliedInPostId = null);
+    Guid? RepliedInPostId = null, Guid? CrossPostId = null);
 
 /// <summary>Announcement banner colours. Microsoft: announcements are "only in channels"; "type a headline", then "Color
 /// scheme" or "Upload an image" (support.microsoft.com/en-us/teams/teams-channels/send-an-announcement-to-a-channel-in-microsoft-teams,
@@ -44,7 +44,7 @@ public sealed record GetChannelPost(Guid TeamId, Guid ChannelId, Guid PostId) : 
 /// <summary>Starts a post. Repeating the same <c>ClientMessageId</c> returns the post already made.</summary>
 public sealed record CreateChannelPost(Guid TeamId, Guid ChannelId, Guid ClientMessageId, string? Subject, string Text, string? Html,
     string? AnnouncementColor = null, IReadOnlyList<Guid>? AttachmentIds = null, PollDraft? Poll = null, string? Card = null, string? Via = null,
-    string? DlpOverrideReason = null, Guid? RepliedInPostId = null, IReadOnlyList<ForwardSource>? Forward = null) : IRequest<ChannelPostDto>;
+    string? DlpOverrideReason = null, Guid? RepliedInPostId = null, IReadOnlyList<ForwardSource>? Forward = null, Guid? CrossPostId = null) : IRequest<ChannelPostDto>;
 
 public sealed record ReplyToChannelPost(Guid TeamId, Guid ChannelId, Guid PostId, Guid ClientMessageId, string Text, string? Html,
     IReadOnlyList<Guid>? AttachmentIds = null, string? Card = null, string? Via = null, string? DlpOverrideReason = null, bool AlsoToChannel = false)
@@ -332,7 +332,7 @@ public sealed class ChannelPostAccess(BlueChatDbContext db, ICurrentUser current
                 post.LastMessageAt ?? root.CreatedAt,
                 latest.Where(message => message.ConversationId == post.Id).Select(message => SendMessageHandler.ToDto(views[message.Id])).ToList(),
                 post.AnnouncementColor, following.Contains(post.Id), meetings.TryGetValue(post.Id, out var meetingId) ? meetingId : null,
-                live.Contains(post.Id), post.RepliedInPostId);
+                live.Contains(post.Id), post.RepliedInPostId, post.CrossPostId);
         }).ToList();
     }
 }
@@ -388,6 +388,7 @@ public sealed class CreateChannelPostHandler(BlueChatDbContext db, ICurrentUser 
         {
             Type = ConversationType.ChannelThread, Title = string.IsNullOrWhiteSpace(request.Subject) ? null : request.Subject.Trim(),
             TeamId = request.TeamId, ChannelId = request.ChannelId, AnnouncementColor = request.AnnouncementColor, RepliedInPostId = request.RepliedInPostId,
+            CrossPostId = request.CrossPostId,
         };
         db.Conversations.Add(post);
         db.ConversationMembers.Add(new ConversationMember { ConversationId = post.Id, UserId = currentUser.UserId, Role = ConversationMemberRole.Owner, JoinedAt = clock.GetUtcNow() });

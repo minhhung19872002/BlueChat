@@ -53,6 +53,18 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         return ApiResponse.Ok<object>(new { following = false });
     }
 
+    /// <summary>The channels one's own post is in (T-080).</summary>
+    [HttpGet("{teamId:guid}/channels/{channelId:guid}/posts/{postId:guid}/channels")]
+    public async Task<ApiResponse<IReadOnlyList<ChannelRef>>> CrossPostChannels(Guid teamId, Guid channelId, Guid postId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetCrossPostChannels(teamId, channelId, postId), ct));
+
+    /// <summary>Adds or removes channels of one's own post, or turns it into a cross-post (T-080).</summary>
+    [HttpPut("{teamId:guid}/channels/{channelId:guid}/posts/{postId:guid}/channels")]
+    public async Task<ApiResponse<IReadOnlyList<ChannelRef>>> SetCrossPostChannels(Guid teamId, Guid channelId, Guid postId, CrossPostChannelsRequest request,
+        CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetCrossPostChannels(teamId, channelId, postId,
+            (request.Channels ?? []).Select(channel => new ChannelRef(channel.TeamId, channel.ChannelId)).ToList()), ct));
+
     [HttpPost("cross-post")]
     public async Task<ApiResponse<IReadOnlyList<ChannelPostDto>>> CrossPost(CrossPostRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new CrossPostChannels(request.ClientMessageId,
@@ -406,6 +418,8 @@ public sealed record ChannelRoleRequest(ChannelMemberRole Role);
 public sealed record CopyTeamRequest(string Name, string? Description, TeamVisibility? Visibility, bool? CopyChannels, bool? CopySettings, bool? CopyMembers);
 
 public sealed record CrossPostTarget(Guid TeamId, Guid ChannelId);
+
+public sealed record CrossPostChannelsRequest(IReadOnlyList<CrossPostTarget>? Channels);
 
 public sealed record CrossPostRequest(Guid ClientMessageId, IReadOnlyList<CrossPostTarget>? Channels, string? Subject, string? Text, string? Html);
 

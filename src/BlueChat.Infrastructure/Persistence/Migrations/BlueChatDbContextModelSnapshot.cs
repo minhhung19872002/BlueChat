@@ -1494,6 +1494,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("created_by");
 
+                    b.Property<Guid?>("CrossPostId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cross_post_id");
+
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deleted_at");
@@ -1562,6 +1566,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_conversations_tenant_id");
+
+                    b.HasIndex("TenantId", "CrossPostId")
+                        .HasDatabaseName("ix_conversations_tenant_id_cross_post_id")
+                        .HasFilter("cross_post_id IS NOT NULL");
 
                     b.HasIndex("TenantId", "LastMessageAt")
                         .HasDatabaseName("ix_conversations_tenant_id_last_message_at");
