@@ -427,7 +427,8 @@
     "membersCanManageTabs": "Add and remove tabs",
     "guestPermissions": "Guest permissions",
     "guestsCanCreate": "Guests can create and update channels",
-    "guestsCanDelete": "Guests can delete channels"
+    "guestsCanDelete": "Guests can delete channels",
+    "notifyOff": "Turn off"
   },
   "calendar": {
     "workspace": "YOUR WORKSPACE",

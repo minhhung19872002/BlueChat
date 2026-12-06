@@ -427,7 +427,8 @@
     "membersCanManageTabs": "Thêm và bỏ tab",
     "guestPermissions": "Quyền của khách",
     "guestsCanCreate": "Khách được tạo và sửa kênh",
-    "guestsCanDelete": "Khách được xoá kênh"
+    "guestsCanDelete": "Khách được xoá kênh",
+    "notifyOff": "Tắt hết"
   },
   "calendar": {
     "workspace": "KHÔNG GIAN CỦA BẠN",

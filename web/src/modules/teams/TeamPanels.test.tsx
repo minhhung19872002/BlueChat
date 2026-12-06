@@ -258,6 +258,8 @@ describe("team panels", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith({ notifyNewPosts: true }));
     fireEvent.click(screen.getByRole("radio", { name: "teams.notifyFeedOnly" }));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith({ notifyBanner: false }));
+    fireEvent.click(screen.getByRole("button", { name: "teams.notifyOff" }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith({ notifyNewPosts: false, includeThreadReplies: false, notifyBanner: false }));
   });
 
   it("saves a channel name and description", async () => {

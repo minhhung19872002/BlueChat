@@ -115,6 +115,9 @@ export function ChannelNotificationsPanel({ channelName, notifications, onChange
       <label><input type="radio" name="bc-channel-banner" checked={!notifications.banner} disabled={busy} onChange={() => void run(() => onChange({ notifyBanner: false }))} />{t("teams.notifyFeedOnly")}</label>
     </fieldset>
     <small>{t("teams.notifyHint")}</small>
+    {/* One press for the quietest setting (T-096): no new posts, no replies, nothing beyond the activity feed. */}
+    <button type="button" disabled={busy || (!notifications.newPosts && !notifications.includeThreadReplies && !notifications.banner)}
+      onClick={() => void run(() => onChange({ notifyNewPosts: false, includeThreadReplies: false, notifyBanner: false }))}>{t("teams.notifyOff")}</button>
     {error && <p className="bc-composer-error" role="alert">{error}</p>}
   </Panel>;
 }
