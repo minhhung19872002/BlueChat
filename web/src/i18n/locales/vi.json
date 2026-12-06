@@ -88,7 +88,11 @@
     "goTo": "Mở {app}",
     "settings": "Mở cài đặt",
     "close": "Đóng",
-    "search": "Tới ô tìm kiếm"
+    "search": "Tới ô tìm kiếm",
+    "findInChat": "Tìm trong chat đang mở",
+    "mic": "Bật/tắt micro (trong cuộc gọi)",
+    "camera": "Bật/tắt camera (trong cuộc gọi)",
+    "hand": "Giơ/hạ tay (trong cuộc họp)"
   },
   "settings": {
     "title": "Cài đặt",

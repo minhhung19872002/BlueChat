@@ -315,9 +315,9 @@ Cột "Hành vi" và "Nguồn" điền khi làm chức năng đó (không ghi th
 
 | Mã | Chức năng | Mục | Hành vi của Teams | Nguồn | BlueChat | Khác biệt | Bằng chứng |
 |---|---|---|---|---|---|---|---|
-| T-200 | Phím tắt chính; bảng phím tắt `Ctrl+.` | 7.1 | | | Chưa làm | | |
-| T-201 | Chủ đề sáng/tối/tương phản cao; mật độ; cỡ chữ | 7.1 | | | Chưa làm | | |
-| T-202 | Chạy ở 1366×768 và 375×812 (PWA) | 7.1 | | | Chưa làm | | |
+| T-200 | Phím tắt chính; bảng phím tắt `Ctrl+.` | 7.1 | Spec 7.1 | | Đang làm — `Ctrl+.` mở bảng phím tắt, `Ctrl+,` cài đặt, `Ctrl+E` tìm, `Ctrl+Shift+1…` chuyển ứng dụng, `Ctrl+F` tìm trong chat, `Ctrl+Shift+M/O/K` mic/camera/giơ tay trong cuộc gọi; bảng chỉ liệt kê phím có thật (⌘ trên Mac) | Chưa đối chiếu danh sách phím của Teams | `ShortcutsDialog.test.tsx` |
+| T-201 | Chủ đề sáng/tối/tương phản cao; mật độ; cỡ chữ | 7.1 | Spec 7.1 | | Đang làm — Cài đặt: giao diện sáng / tối / tương phản cao, mật độ thường/gọn, cỡ chữ; lưu theo người, áp ngay và đồng bộ sang phiên khác (`settings.changed`) | Chưa đối chiếu Teams | `SettingsPage.test.tsx` |
+| T-202 | Chạy ở 1366×768 và 375×812 (PWA) | 7.1 | Spec 7.1 | | Đang làm — PWA (manifest standalone, service worker); dưới 720 px thanh ứng dụng chuyển xuống đáy, một cột; màn chat và cuộc gọi (kể cả chia sẻ màn hình) không có gì vượt mép ở cả hai cỡ, nút rời cuộc gọi luôn chạm được (BUG-068) | Mới kiểm trên trang xem trước, chưa đi hết mọi màn | `tests/phase0/layout-sizes.mjs` |
 
 ### 10.1 Ứng dụng và tích hợp
 

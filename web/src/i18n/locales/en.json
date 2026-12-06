@@ -88,7 +88,11 @@
     "goTo": "Go to {app}",
     "settings": "Open settings",
     "close": "Close",
-    "search": "Go to search"
+    "search": "Go to search",
+    "findInChat": "Find in the open chat",
+    "mic": "Turn your microphone on or off (in a call)",
+    "camera": "Turn your camera on or off (in a call)",
+    "hand": "Raise or lower your hand (in a meeting)"
   },
   "settings": {
     "title": "Settings",

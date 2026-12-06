@@ -58,7 +58,7 @@ function Preview() {
   }, [settings]);
   return (
     <ConfigProvider theme={antdTheme(settings.theme, settings.density)}>
-      <AntApp><QueryClientProvider client={queryClient}><MemoryRouter initialEntries={["/chat"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <AntApp className="bc-root"><QueryClientProvider client={queryClient}><MemoryRouter initialEntries={["/chat"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <div className="preview-layout">
         <header className="preview-bar">
           <span><strong>{t("preview.title")}</strong> · {t("preview.offline")}</span>
