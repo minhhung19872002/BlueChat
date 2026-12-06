@@ -601,6 +601,16 @@
     "badge": "{count} cuộc trò chuyện có tin chưa đọc"
   },
   "composer": {
+    "commands": "Lệnh",
+    "command": {
+      "reset": "Đặt lại trạng thái",
+      "code": "Chèn khối mã",
+      "schedulemessage": "Hẹn giờ gửi tin này",
+      "shortcuts": "Xem phím tắt",
+      "mute": "Tắt tiếng chat này",
+      "unmute": "Bật tiếng chat này",
+      "hide": "Ẩn chat này"
+    },
     "label": "Soạn tin nhắn",
     "placeholder": "Viết tin nhắn…",
     "chooseEmoji": "Chọn biểu cảm",

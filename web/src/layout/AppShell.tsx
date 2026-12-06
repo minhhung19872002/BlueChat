@@ -40,6 +40,13 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
   const search = useRef<GlobalSearchHandle>(null);
   const isAdmin = me?.permissions.some((p) => p.startsWith("chat.admin.") || p.startsWith("chat.platform.")) ?? false;
 
+  // The /shortcuts command of the chat composer (T-114).
+  useEffect(() => {
+    const open = () => setShortcutsOpen(true);
+    window.addEventListener("bc:open-shortcuts", open);
+    return () => window.removeEventListener("bc:open-shortcuts", open);
+  }, []);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;

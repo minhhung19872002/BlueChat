@@ -601,6 +601,16 @@
     "badge": "{count} chats with unread messages"
   },
   "composer": {
+    "commands": "Commands",
+    "command": {
+      "reset": "Reset your status",
+      "code": "Insert a code block",
+      "schedulemessage": "Schedule this message",
+      "shortcuts": "Show keyboard shortcuts",
+      "mute": "Mute this chat",
+      "unmute": "Unmute this chat",
+      "hide": "Hide this chat"
+    },
     "label": "Compose message",
     "placeholder": "Write a message…",
     "chooseEmoji": "Choose emoji",

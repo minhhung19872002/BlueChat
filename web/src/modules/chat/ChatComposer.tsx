@@ -6,6 +6,8 @@ import { EmojiPicker } from "./EmojiPicker";
 import { isCustomEmoji, useCustomEmojis } from "../../api/customEmojis";
 import { RichEditor, type MentionItem, type RichEditorHandle } from "./RichEditor";
 import { MentionedStatusNotes } from "../../presence/PeerStatusNote";
+import { chooseStatus } from "../../presence/StatusMenu";
+import { Availability } from "../../api/presence";
 import "./ChatComposer.css";
 
 export interface ComposedMessage {
@@ -19,6 +21,17 @@ export interface ComposedMessage {
   /** Revision of the last draft save of this text, so the server ignores a save of it that arrives after the send. */
   draftRevision: number;
 }
+
+/** One command of the "/" menu: its name, what it does, and doing it. */
+export interface ComposerCommand { name: string; label: string; run: () => void }
+
+/** The window event that opens the keyboard shortcuts (the /shortcuts command). */
+export const OPEN_SHORTCUTS = "bc:open-shortcuts";
+
+const STATUS_COMMANDS = [
+  { name: "available", status: Availability.Available }, { name: "away", status: Availability.Away }, { name: "brb", status: Availability.BeRightBack },
+  { name: "busy", status: Availability.Busy }, { name: "dnd", status: Availability.DoNotDisturb }, { name: "offline", status: Availability.Offline },
+] as const;
 
 interface ChatComposerProps {
   onSend: (message: ComposedMessage) => void | Promise<void>;
@@ -39,6 +52,8 @@ interface ChatComposerProps {
   onSchedule?: (message: ComposedMessage, sendAt: Date) => void | Promise<void>;
   /** People who can be mentioned with @. */
   mentionItems?: MentionItem[];
+  /** Commands of this chat for the "/" menu (T-114): mute, hide and the like. */
+  commands?: ComposerCommand[];
   /** Offers making a poll (T-041). */
   onCreatePoll?: () => void;
 }
@@ -48,7 +63,7 @@ const DRAFT_SAVE_DELAY_MS = 800;
 const emojis = ["😀", "😊", "👍", "❤️", "🎉", "👀"];
 
 /** Reusable composer. The caller owns delivery; a failed delivery leaves the draft intact. */
-export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true, initialHtml = "", initialImportance = 0, draftClearedSignal = 0, onDraftChange, importanceEnabled = false, onSchedule, mentionItems, onCreatePoll }: ChatComposerProps) {
+export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true, initialHtml = "", initialImportance = 0, draftClearedSignal = 0, onDraftChange, importanceEnabled = false, onSchedule, mentionItems, onCreatePoll, commands = [] }: ChatComposerProps) {
   const { t } = useTranslation();
   const editor = useRef<RichEditorHandle>(null);
   const [body, setBody] = useState({ html: initialHtml, text: textOf(initialHtml) });
@@ -93,8 +108,29 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
     draftTimer.current = window.setTimeout(save, DRAFT_SAVE_DELAY_MS);
   }
 
+  // "/" at the start of the box lists the commands (T-114); Microsoft: "In the message box, type / to open the list of
+  // available commands" (support.microsoft.com/en-us/article/use-commands-in-teams-88f61508-284d-417f-a53d-9e082164050b,
+  // read 2026-12-06).
+  const allCommands: ComposerCommand[] = [
+    ...STATUS_COMMANDS.map(({ name, status }) => ({ name, label: t(`search.command.${name}`), run: () => void chooseStatus(status).catch(() => undefined) })),
+    { name: "reset", label: t("composer.command.reset"), run: () => void chooseStatus(null).catch(() => undefined) },
+    { name: "code", label: t("composer.command.code"), run: () => editor.current?.codeBlock() },
+    ...(onSchedule ? [{ name: "schedulemessage", label: t("composer.command.schedulemessage"), run: () => setScheduling(true) }] : []),
+    { name: "shortcuts", label: t("composer.command.shortcuts"), run: () => window.dispatchEvent(new Event(OPEN_SHORTCUTS)) },
+    ...commands,
+  ];
+  const typed = /^\/(\w*)$/.exec(body.text.trim())?.[1]?.toLowerCase();
+  const matching = typed === undefined ? [] : allCommands.filter((command) => command.name.startsWith(typed));
+  function runCommand(command: ComposerCommand) {
+    editor.current?.clear();
+    setBody({ html: "", text: "" });
+    command.run();
+  }
+
   async function send() {
     const text = latest.current.text.trim();
+    const exact = allCommands.find((command) => `/${command.name}` === text.toLowerCase());
+    if (exact && files.length === 0) { runCommand(exact); return; }
     if (inFlight.current || (!text && (!attachmentsEnabled || files.length === 0))) return;
     inFlight.current = true;
     setSending(true);
@@ -164,6 +200,11 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
         event.preventDefault();
         void send();
       }}>
+      {matching.length > 0 && <ul className="bc-composer-commands" role="listbox" aria-label={t("composer.commands")}>
+        {matching.map((command) => <li key={command.name} role="option" aria-selected="false">
+          <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => runCommand(command)}><strong>/{command.name}</strong><span>{command.label}</span></button>
+        </li>)}
+      </ul>}
       <MentionedStatusNotes html={body.html} nameOf={(userId) => mentionItems?.find((item) => item.id === userId)?.label ?? ""} />
       <RichEditor ref={editor} label={t("composer.label")} placeholder={t("composer.placeholder")} initialHtml={initialHtml} disabled={sending}
         mentionItems={mentionItems} showToolbar={expanded} onChange={changeBody} onSubmit={() => void send()}

@@ -4,9 +4,34 @@ import { ChatComposer } from "./ChatComposer";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("./RichEditor", () => import("./richEditorStub"));
+const { chooseStatus } = vi.hoisted(() => ({ chooseStatus: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("../../presence/StatusMenu", () => ({ chooseStatus }));
 afterEach(cleanup);
 
 describe("chat composer", () => {
+  it("lists the / commands, runs one on a click or on send, and sends nothing (T-114)", async () => {
+    const send = vi.fn().mockResolvedValue(undefined);
+    const mute = vi.fn();
+    render(<ChatComposer onSend={send} commands={[{ name: "mute", label: "composer.command.mute", run: mute }]} />);
+    const input = screen.getByRole("textbox") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "/" } });
+    expect(screen.getByRole("listbox", { name: "composer.commands" })).toBeTruthy();
+    fireEvent.change(input, { target: { value: "/b" } });
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["/brbsearch.command.brb", "/busysearch.command.busy"]);
+    fireEvent.click(screen.getByRole("button", { name: /\/busy/ }));
+    expect(chooseStatus).toHaveBeenCalledWith(1);
+    expect(input.value).toBe("");
+    fireEvent.change(input, { target: { value: "/mute" } });
+    fireEvent.click(screen.getByRole("button", { name: "composer.send" }));
+    expect(mute).toHaveBeenCalledTimes(1);
+    expect(send).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: "/nothing here" } });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    fireEvent.change(input, { target: { value: "/code" } });
+    fireEvent.click(screen.getByRole("button", { name: /\/code/ }));
+    expect(input.value).toBe("<pre><code></code></pre>");
+  });
+
   it("preserves the draft when sending fails and clears it after a retry succeeds", async () => {
     const send = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(undefined);
     render(<ChatComposer onSend={send} />);

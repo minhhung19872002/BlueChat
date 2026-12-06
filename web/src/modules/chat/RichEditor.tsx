@@ -26,6 +26,8 @@ export interface RichEditorHandle {
   insertCustomEmoji: (key: string, name: string) => void;
   clear: () => void;
   focus: () => void;
+  /** Turns the current paragraph into a code block (the /code command). */
+  codeBlock: () => void;
 }
 
 interface RichEditorProps {
@@ -102,6 +104,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
     },
     clear: () => { editor?.commands.clearContent(true); },
     focus: () => { editor?.commands.focus(); },
+    codeBlock: () => { editor?.chain().focus().setCodeBlock().run(); },
   }), [editor]);
 
   return (
