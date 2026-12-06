@@ -111,6 +111,23 @@ public sealed class GuestJoinTests(StackFixture stack)
         claims.GetProperty("name").GetString().Should().Be("Visitor Vy");
         (await guest.JoinAsync()).GetProperty("ticket").GetProperty("participant").GetString().Should().Be(guestId.ToString("N"));
 
+        // In the room, the guest is on the attendance report under the name they gave (T-176).
+        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
+        {
+            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-guest", "wss://node-guest.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
+                new Dictionary<Guid, int>());
+            await MediaNodes.ReportPeopleAsync(valkey.GetDatabase(), "node-guest", callId, [org.Id, guestId]);
+        }
+
+        await using (var sweepScope = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.CreateAsyncScope(stack.Api.Services))
+        {
+            await Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<CallSweep>(sweepScope.ServiceProvider)
+                .RunAsync(DateTimeOffset.UtcNow, CancellationToken.None);
+        }
+
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}/attendance"))).GetProperty("people").EnumerateArray()
+            .Select(p => p.GetProperty("displayName").GetString()).Should().Contain("Visitor Vy");
+
         // The pass opens nothing else: no chat of the meeting, no call through the signed-in routes.
         var anonymous = stack.Client(language: "en");
         anonymous.DefaultRequestHeaders.Add(GuestPasses.Header, guest.Pass);

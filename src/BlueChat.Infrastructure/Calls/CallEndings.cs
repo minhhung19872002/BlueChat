@@ -182,9 +182,12 @@ public static class CallAttendanceLog
             gone.LeftAt = now;
         }
 
-        // Only people of the call's own organisation: the node reports ticket subjects, which the API issued in this tenant.
+        // Only people of the call's own organisation, and the anonymous guests let into this call (T-176, T-178): the node reports
+        // ticket subjects, which the API issued in this tenant.
         var arrived = present.Where(id => open.All(a => a.UserId != id)).ToList();
-        var known = await db.Users.Where(u => arrived.Contains(u.Id)).Select(u => u.Id).ToListAsync(ct);
+        var known = await db.Users.Where(u => arrived.Contains(u.Id)).Select(u => u.Id)
+            .Union(db.CallParticipants.Where(p => p.CallId == callId && p.GuestName != null && arrived.Contains(p.UserId)).Select(p => p.UserId))
+            .ToListAsync(ct);
         foreach (var userId in known)
         {
             db.CallAttendance.Add(new CallAttendance { CallId = callId, UserId = userId, JoinedAt = now });
