@@ -14,6 +14,20 @@ describe("chat workspace", () => {
     expect(screen.queryByRole("button", { name: "composer.send" })).toBeNull();
   });
 
+  it("with chats and channels together, filters to the channels alone or to chats without them", () => {
+    render(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }]} selectedId={null} messages={[]} channelsSection={<p>the channels</p>} />);
+    expect(screen.getByText("the channels")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "chat.filter.channels" }));
+    expect(screen.getByText("the channels")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Alpha" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "chat.filter.chats" }));
+    expect(screen.queryByText("the channels")).toBeNull();
+    expect(screen.getByRole("button", { name: "Alpha" })).toBeTruthy();
+    cleanup();
+    render(<ChatWorkspace conversations={[]} selectedId={null} messages={[]} />);
+    expect(screen.queryByRole("button", { name: "chat.filter.channels" })).toBeNull();
+  });
+
   it("filters the list and reports the chosen conversation", () => {
     const onSelect = vi.fn();
     render(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }, { id: "b", title: "Beta" }]} selectedId={null} messages={[]} onSelect={onSelect} />);

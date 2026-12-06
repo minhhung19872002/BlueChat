@@ -507,7 +507,8 @@
       "unread": "Unread",
       "chats": "Chats",
       "meetings": "Meetings",
-      "muted": "Muted"
+      "muted": "Muted",
+      "channels": "Channels"
     },
     "reply": "Reply",
     "replyingTo": "Replying to {author}",

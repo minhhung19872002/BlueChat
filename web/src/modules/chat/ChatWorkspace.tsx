@@ -31,7 +31,7 @@ export type SectionAction =
   | { type: "reorder"; ids: string[] }
   | { type: "assign"; conversationId: string; sectionId: string | null }
   | { type: "order"; sectionId: string; conversationIds: string[] };
-type ListFilter = "all" | "unread" | "chats" | "meetings" | "muted";
+type ListFilter = "all" | "unread" | "chats" | "meetings" | "muted" | "channels";
 const FILTERS: ListFilter[] = ["all", "unread", "chats", "meetings", "muted"];
 /** A system view is a centred notice (people added, removed, chat renamed) without an author. */
 export interface ReactionView { emoji: string; count: number; mine: boolean }
@@ -353,7 +353,8 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           {hasMoreSaved && onLoadMoreSaved && <button type="button" className="bc-chat-action" onClick={onLoadMoreSaved}>{t("chat.savedMore")}</button>}
         </div> : unavailable ? <p className="bc-chat-status">{t("chat.unavailable")}</p> : <>
           <div className="bc-chat-filters" role="group" aria-label={t("chat.filterLabel")}>
-            {FILTERS.map((value) => <button key={value} type="button" className="bc-chat-filter" aria-pressed={listFilter === value} onClick={() => setListFilter(value)}>{t(`chat.filter.${value}`)}</button>)}
+            {/* With chats and channels together (D66), "Channels" shows only the teams and channels (T-015). */}
+            {[...FILTERS, ...(channelsSection ? ["channels" as const] : [])].map((value) => <button key={value} type="button" className="bc-chat-filter" aria-pressed={listFilter === value} onClick={() => setListFilter(value)}>{t(`chat.filter.${value}`)}</button>)}
           </div>
           {hiddenMatches.length > 0 && <div className="bc-chat-custom-section" role="group" aria-label={t("chat.hiddenChats")}>
             <div className="bc-chat-section-label">{t("chat.hiddenChats")}</div>
@@ -362,7 +363,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
               <button type="button" className="bc-chat-action" aria-label={t("chat.unhideChat", { title: chat.title })} onClick={() => void onUnhide!(chat.id)}>{t("chat.unhide")}</button>
             </div>)}
           </div>}
-          {loading ? <p className="bc-chat-status">{t("app.loading")}</p> : visible.length === 0 && hiddenMatches.length === 0 ? <p className="bc-chat-status">{query || listFilter !== "all" ? t("chat.noResults") : t("empty.chat.title")}</p> : <>
+          {listFilter === "channels" ? null : loading ? <p className="bc-chat-status">{t("app.loading")}</p> : visible.length === 0 && hiddenMatches.length === 0 ? <p className="bc-chat-status">{query || listFilter !== "all" ? t("chat.noResults") : t("empty.chat.title")}</p> : <>
             {pinned.length > 0 && <><div className="bc-chat-section-label">{t("chat.pinned")}</div>{pinned.map(item)}</>}
             {sections.map((section, index) => {
               const chats = section.conversationIds.map((id) => byId.get(id)).filter((chat): chat is ConversationSummary => Boolean(chat) && !chat!.pinned);
@@ -387,7 +388,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
             {onSectionAction && <button type="button" className="bc-chat-jump" onClick={() => sectionAct({ type: "create" })}>{t("chat.sections.new")}</button>}
             {(others.length > 0 || draggingChat) && <div className="bc-chat-plain-list" {...dropTarget(null)}><div className="bc-chat-section-label">{t("chat.conversations")}</div>{others.map(item)}</div>}
           </>}
-          {!loading && channelsSection}
+          {!loading && (listFilter === "all" || listFilter === "channels") && channelsSection}
         </>}
       </aside>
       <section className="bc-chat-thread" aria-label={selected?.title ?? t("shell.content")}>
@@ -487,5 +488,6 @@ function matches(conversation: ConversationSummary, filter: ListFilter): boolean
     case "chats": return !conversation.meeting;
     case "meetings": return Boolean(conversation.meeting);
     case "muted": return Boolean(conversation.muted);
+    case "channels": return false;
   }
 }

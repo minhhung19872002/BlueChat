@@ -507,7 +507,8 @@
       "unread": "Chưa đọc",
       "chats": "Chat",
       "meetings": "Cuộc họp",
-      "muted": "Đã tắt thông báo"
+      "muted": "Đã tắt thông báo",
+      "channels": "Kênh"
     },
     "reply": "Trả lời",
     "replyingTo": "Đang trả lời {author}",
