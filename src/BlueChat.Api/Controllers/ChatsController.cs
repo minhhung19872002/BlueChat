@@ -187,7 +187,7 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
     [HttpPut("{conversationId:guid}/messages/{messageId:guid}")]
     public async Task<ApiResponse<MessageDto>> Edit(Guid conversationId, Guid messageId, EditChatMessageRequest request,
         CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new EditMessage(conversationId, messageId, request.Text, request.Importance, request.Html), ct));
+        ApiResponse.Ok(await mediator.Send(new EditMessage(conversationId, messageId, request.Text, request.Importance, request.Html, request.DlpOverrideReason), ct));
 
     [HttpPost("{conversationId:guid}/scheduled")]
     public async Task<ApiResponse<ScheduledMessageDto>> Schedule(Guid conversationId, ScheduleMessageRequest request, CancellationToken ct) =>
@@ -298,7 +298,8 @@ public sealed record SendChatMessageRequest(
 public sealed record PinMessageRequest(Guid MessageId);
 
 /// <summary><c>Html</c>, when given, is the rich body and <c>Text</c> may be empty.</summary>
-public sealed record EditChatMessageRequest(string Text, MessageImportance? Importance = null, string? Html = null);
+/// <summary><c>DlpOverrideReason</c>: why the edit goes out past a DLP policy that allows it (T-254).</summary>
+public sealed record EditChatMessageRequest(string Text, MessageImportance? Importance = null, string? Html = null, string? DlpOverrideReason = null);
 
 public sealed record SaveDraftRequest(string Text, Guid? ReplyToMessageId = null, MessageImportance Importance = MessageImportance.Normal,
     string? Html = null, long Revision = 0, string? Device = null);

@@ -1517,8 +1517,11 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   cùng cuộc họp, chặn chia sẻ màn hình.
 - DLP: chính sách với loại dữ liệu (số thẻ tín dụng 13–19 chữ số qua kiểm Luhn; số CCCD 12 chữ số có mã tỉnh 001–096) và từ
   khoá (nguyên từ, bỏ dấu, không phân biệt hoa thường), vị trí chat/tin kênh. Tin vi phạm bị chặn **trước khi đăng** khi gửi
-  và khi sửa (422 `dlp_blocked`, người gửi thấy lý do; người nhận không nhận được gì). Chưa làm: "block with override", báo cho
-  quản trị viên, tệp đính kèm, các loại dữ liệu khác. Regex có giới hạn thời gian.
+  và khi sửa (422 `dlp_blocked`, người gửi thấy lý do; người nhận không nhận được gì). Regex có giới hạn thời gian.
+- Gửi đè có lý do (T-254, "block with override"): chính sách có `allowOverride`; khi mọi chính sách bị chạm đều cho phép, máy
+  chủ trả 422 `dlp_override_needed` và nhận lại với `dlpOverrideReason` (1–500 ký tự), ghi kiểm toán `dlp.override` kèm
+  chính sách và lý do. Áp dụng như nhau cho gửi và sửa tin chat, tạo bài, trả lời và sửa trong kênh (2026-12-06); web hỏi lý
+  do ở mọi chỗ đó (`withDlpReason`). Chưa làm: báo cho quản trị viên, tệp đính kèm, các loại dữ liệu khác.
 - Quản trị: quyền tuân thủ (D57); mọi thay đổi ghi kiểm toán; trang Quản trị có phần riêng.
 
 ## D60. Webinar, lát 1: đăng ký (T-185, T-186, T-188 phần đăng ký, 2026-12-06)

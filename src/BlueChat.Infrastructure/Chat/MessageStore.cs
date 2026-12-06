@@ -25,7 +25,7 @@ public interface IMessageStore
     /// <summary>Replaces the body of the caller's own text message and keeps the previous body as a version; a given
     /// <paramref name="importance"/> (normal or important) replaces the delivery option too.</summary>
     Task<StoredMessage> EditAsync(Guid conversationId, Guid messageId, string bodyText, MessageImportance? importance = null,
-        string? bodyHtml = null, MentionScope? scope = null, CancellationToken ct = default);
+        string? bodyHtml = null, MentionScope? scope = null, string? dlpOverrideReason = null, CancellationToken ct = default);
 
     /// <summary>Deletes (<paramref name="deleted"/> true) or restores the caller's own text message.</summary>
     Task<StoredMessage> SetDeletedAsync(Guid conversationId, Guid messageId, bool deleted, CancellationToken ct = default);
@@ -552,7 +552,7 @@ public sealed class MessageStore(
     }
 
     public async Task<StoredMessage> EditAsync(Guid conversationId, Guid messageId, string bodyText, MessageImportance? importance = null,
-        string? bodyHtml = null, MentionScope? scope = null, CancellationToken ct = default)
+        string? bodyHtml = null, MentionScope? scope = null, string? dlpOverrideReason = null, CancellationToken ct = default)
     {
         var body = await BodyAsync(conversationId, bodyText, bodyHtml, scope, ct);
         if (body.Text.Length == 0)
@@ -575,7 +575,7 @@ public sealed class MessageStore(
         return await ChangeAsync(conversationId, messageId, async (message, _) =>
         {
             RequireOwnText(message);
-            await RequireCompliantAsync(conversationId, body.Text, ct); // after the access checks
+            await RequireCompliantAsync(conversationId, body.Text, ct, dlpOverrideReason); // after the access checks
             if (message.DeletedAt is not null)
             {
                 throw AppException.Conflict("message_deleted");

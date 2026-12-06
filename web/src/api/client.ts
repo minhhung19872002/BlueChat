@@ -185,12 +185,12 @@ export const api = {
   channelPosts: (teamId: string, channelId: string) => request<ChannelPost[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/posts?limit=50`),
   channelPost: (teamId: string, channelId: string, postId: string) => request<ChannelPost>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}`),
   createPost: (teamId: string, channelId: string, clientMessageId: string, subject: string | null, text: string, announcementColor: string | null = null,
-    attachmentIds: string[] = [], html: string | null = null) =>
-    request<ChannelPost>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts`, { clientMessageId, subject, text, announcementColor, attachmentIds, html }),
+    attachmentIds: string[] = [], html: string | null = null, dlpOverrideReason?: string) =>
+    request<ChannelPost>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts`, { clientMessageId, subject, text, announcementColor, attachmentIds, html, dlpOverrideReason }),
   channelMentions: (teamId: string, channelId: string) => request<ChannelMentions>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/mentions`),
   channelFiles: (teamId: string, channelId: string) => request<SharedFile[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/files`),
-  editPostMessage: (teamId: string, channelId: string, postId: string, messageId: string, text: string, html: string | null = null) =>
-    request<ChatMessage>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/messages/${messageId}`, { text, html }),
+  editPostMessage: (teamId: string, channelId: string, postId: string, messageId: string, text: string, html: string | null = null, dlpOverrideReason?: string) =>
+    request<ChatMessage>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/messages/${messageId}`, { text, html, dlpOverrideReason }),
   setPostMessageDeleted: (teamId: string, channelId: string, postId: string, messageId: string, deleted: boolean) => deleted
     ? request<ChatMessage>("DELETE", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/messages/${messageId}`)
     : request<ChatMessage>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/messages/${messageId}/restore`),
@@ -198,8 +198,8 @@ export const api = {
     request<ChatMessage>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/messages/${messageId}/reactions`, { emoji, present }),
   crossPost: (clientMessageId: string, channels: { teamId: string; channelId: string }[], subject: string | null, text: string, html: string | null = null) =>
     request<ChannelPost[]>("POST", "/api/v1/teams/cross-post", { clientMessageId, channels, subject, text, html }),
-  replyToPost: (teamId: string, channelId: string, postId: string, clientMessageId: string, text: string, html: string | null = null) =>
-    request<ChatMessage>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/replies`, { clientMessageId, text, html }),
+  replyToPost: (teamId: string, channelId: string, postId: string, clientMessageId: string, text: string, html: string | null = null, dlpOverrideReason?: string) =>
+    request<ChatMessage>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/replies`, { clientMessageId, text, html, dlpOverrideReason }),
   directConversation: (userId: string) => request<Conversation>("POST", "/api/v1/chats/direct", { userId }),
   groupConversation: (title: string, participantIds: string[]) => request<Conversation>("POST", "/api/v1/chats/group", { title, participantIds }),
   /** history: 0 none, 1 the last `days` days, 2 all (server numbering). */
@@ -231,8 +231,8 @@ export const api = {
     request<{ saved: boolean }>(saved ? "PUT" : "DELETE", `/api/v1/chats/${conversationId}/messages/${messageId}/saved`),
   changes: (conversationId: string, after: number) =>
     request<MessageChanges>("GET", `/api/v1/chats/${conversationId}/changes?after=${after}`),
-  editMessage: (conversationId: string, messageId: string, text: string, html?: string, importance?: number) =>
-    request<ChatMessage>("PUT", `/api/v1/chats/${conversationId}/messages/${messageId}`, { text, html: html || null, importance }),
+  editMessage: (conversationId: string, messageId: string, text: string, html?: string, importance?: number, dlpOverrideReason?: string) =>
+    request<ChatMessage>("PUT", `/api/v1/chats/${conversationId}/messages/${messageId}`, { text, html: html || null, importance, dlpOverrideReason }),
   deleteMessage: (conversationId: string, messageId: string) =>
     request<ChatMessage>("DELETE", `/api/v1/chats/${conversationId}/messages/${messageId}`),
   restoreMessage: (conversationId: string, messageId: string) =>

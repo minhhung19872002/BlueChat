@@ -325,7 +325,7 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     [HttpPost("{teamId:guid}/channels/{channelId:guid}/posts")]
     public async Task<ApiResponse<ChannelPostDto>> CreatePost(Guid teamId, Guid channelId, ChannelPostRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new CreateChannelPost(teamId, channelId, request.ClientMessageId, request.Subject, request.Text ?? "", request.Html,
-            request.AnnouncementColor, request.AttachmentIds), ct));
+            request.AnnouncementColor, request.AttachmentIds, DlpOverrideReason: request.DlpOverrideReason), ct));
 
     public sealed record MeetNowBody(string? Title, bool Video);
 
@@ -346,7 +346,8 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     [HttpPost("{teamId:guid}/channels/{channelId:guid}/posts/{postId:guid}/replies")]
     public async Task<ApiResponse<Application.Features.Chat.MessageDto>> Reply(Guid teamId, Guid channelId, Guid postId, ChannelReplyRequest request,
         CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new ReplyToChannelPost(teamId, channelId, postId, request.ClientMessageId, request.Text ?? "", request.Html, request.AttachmentIds), ct));
+        ApiResponse.Ok(await mediator.Send(new ReplyToChannelPost(teamId, channelId, postId, request.ClientMessageId, request.Text ?? "", request.Html, request.AttachmentIds,
+            DlpOverrideReason: request.DlpOverrideReason), ct));
 
     [HttpGet("{teamId:guid}/channels/{channelId:guid}/files")]
     public async Task<ApiResponse<IReadOnlyList<Application.Features.Files.SharedFileDto>>> ChannelFiles(Guid teamId, Guid channelId, CancellationToken ct) =>
@@ -355,7 +356,7 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     [HttpPut("{teamId:guid}/channels/{channelId:guid}/posts/{postId:guid}/messages/{messageId:guid}")]
     public async Task<ApiResponse<Application.Features.Chat.MessageDto>> EditPostMessage(Guid teamId, Guid channelId, Guid postId, Guid messageId,
         ChannelEditRequest request, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new EditChannelMessage(teamId, channelId, postId, messageId, request.Text ?? "", request.Html), ct));
+        ApiResponse.Ok(await mediator.Send(new EditChannelMessage(teamId, channelId, postId, messageId, request.Text ?? "", request.Html, request.DlpOverrideReason), ct));
 
     [HttpDelete("{teamId:guid}/channels/{channelId:guid}/posts/{postId:guid}/messages/{messageId:guid}")]
     public async Task<ApiResponse<Application.Features.Chat.MessageDto>> DeletePostMessage(Guid teamId, Guid channelId, Guid postId, Guid messageId,
@@ -414,11 +415,13 @@ public sealed record OrderRequest(IReadOnlyList<Guid>? Ids);
 
 public sealed record ChannelPreferenceRequest(bool? Hidden, bool? Pinned, bool? NotifyNewPosts = null, bool? NotifyBanner = null, bool? IncludeThreadReplies = null);
 
+/// <summary><c>DlpOverrideReason</c> (here and in replies and edits): why it goes out past a DLP policy that allows it (T-254).</summary>
 public sealed record ChannelPostRequest(Guid ClientMessageId, string? Subject, string? Text, string? Html, string? AnnouncementColor = null,
-    IReadOnlyList<Guid>? AttachmentIds = null);
+    IReadOnlyList<Guid>? AttachmentIds = null, string? DlpOverrideReason = null);
 
-public sealed record ChannelReplyRequest(Guid ClientMessageId, string? Text, string? Html, IReadOnlyList<Guid>? AttachmentIds = null);
+public sealed record ChannelReplyRequest(Guid ClientMessageId, string? Text, string? Html, IReadOnlyList<Guid>? AttachmentIds = null,
+    string? DlpOverrideReason = null);
 
-public sealed record ChannelEditRequest(string? Text, string? Html);
+public sealed record ChannelEditRequest(string? Text, string? Html, string? DlpOverrideReason = null);
 
 public sealed record ChannelReactionRequest(string? Emoji, bool Present);

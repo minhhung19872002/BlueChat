@@ -18,7 +18,7 @@ public sealed record GetMessageChanges(Guid ConversationId, long AfterChange, in
 public sealed record MessageChangesDto(IReadOnlyList<MessageDto> Messages, bool HasMore, long ChangeCursor);
 
 public sealed record EditMessage(Guid ConversationId, Guid MessageId, string Text, BlueChat.Domain.MessageImportance? Importance = null,
-    string? Html = null) : IRequest<MessageDto>;
+    string? Html = null, string? DlpOverrideReason = null) : IRequest<MessageDto>;
 
 /// <summary>Deletes (<c>Deleted</c> true) or restores ("Undo") the caller's own message.</summary>
 public sealed record SetMessageDeleted(Guid ConversationId, Guid MessageId, bool Deleted) : IRequest<MessageDto>;
@@ -154,7 +154,8 @@ public sealed class GetMessageChangesHandler(BlueChatDbContext db, ICurrentUser 
 public sealed class EditMessageHandler(IMessageStore store) : IRequestHandler<EditMessage, MessageDto>
 {
     public async Task<MessageDto> Handle(EditMessage request, CancellationToken ct) =>
-        SendMessageHandler.ToDto(await store.EditAsync(request.ConversationId, request.MessageId, request.Text, request.Importance, request.Html, ct: ct));
+        SendMessageHandler.ToDto(await store.EditAsync(request.ConversationId, request.MessageId, request.Text, request.Importance, request.Html, ct: ct,
+            dlpOverrideReason: request.DlpOverrideReason));
 }
 
 public sealed class SetMessageDeletedHandler(IMessageStore store) : IRequestHandler<SetMessageDeleted, MessageDto>

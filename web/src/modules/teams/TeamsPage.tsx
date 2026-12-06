@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
+import { withDlpReason } from "../../api/dlp";
 import { ChannelRole, ChannelType, TeamRole, type ChannelShare, type ChannelPost, type Team, type UserEvent } from "../../api/types";
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
@@ -49,6 +50,8 @@ function channelRights(team: Team) {
 export default function TeamsPage() {
   const calls = useCalls();
   const { t, i18n } = useTranslation();
+  // A DLP policy that allows overriding asks why a post goes out anyway (T-254).
+  const askDlp = (title: string) => window.prompt(title || t("chat.dlpReason"));
   const queryClient = useQueryClient();
   const currentUserId = useSession((state) => state.me?.userId) ?? null;
   // Guests neither create teams nor discover public ones (docs/00 D65).
@@ -380,17 +383,22 @@ export default function TeamsPage() {
         await queryClient.invalidateQueries({ queryKey: ["teams"] });
         return;
       }
-      await api.createPost(selected.teamId, selected.channelId, crypto.randomUUID(), subject, text, announcementColor, attachmentIds, html ?? null);
+      const clientMessageId = crypto.randomUUID();
+      await withDlpReason((reason) => api.createPost(selected.teamId, selected.channelId, clientMessageId, subject, text, announcementColor, attachmentIds, html ?? null, reason), askDlp);
       await queryClient.invalidateQueries({ queryKey: postsKey });
     }}
     currentUserId={currentUserId}
-    onEdit={async (postId, messageId, text, html) => { await api.editPostMessage(selected.teamId, selected.channelId, postId, messageId, text, html ?? null); await reloadPost(postId); }}
+    onEdit={async (postId, messageId, text, html) => {
+      await withDlpReason((reason) => api.editPostMessage(selected.teamId, selected.channelId, postId, messageId, text, html ?? null, reason), askDlp);
+      await reloadPost(postId);
+    }}
     onDelete={async (postId, messageId, deleted) => { await api.setPostMessageDeleted(selected.teamId, selected.channelId, postId, messageId, deleted); await reloadPost(postId); }}
     onReact={async (postId, messageId, emoji, present) => { await api.reactToPostMessage(selected.teamId, selected.channelId, postId, messageId, emoji, present); await reloadPost(postId); }}
     onCreatePoll={pollsAllowed ? () => setPollOpen(true) : undefined}
     onFollow={async (postId, following) => { await api.followPost(selected.teamId, selected.channelId, postId, following); await reloadPost(postId); }}
     onReply={async (postId, text, html) => {
-      await api.replyToPost(selected.teamId, selected.channelId, postId, crypto.randomUUID(), text, html ?? null);
+      const clientMessageId = crypto.randomUUID();
+      await withDlpReason((reason) => api.replyToPost(selected.teamId, selected.channelId, postId, clientMessageId, text, html ?? null, reason), askDlp);
       if (fullPosts[postId]) await loadFull(postId);
       await queryClient.invalidateQueries({ queryKey: postsKey });
     }} />} /> : undefined;

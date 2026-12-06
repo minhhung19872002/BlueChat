@@ -118,6 +118,36 @@ public sealed class BarriersAndDlpTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task In_channels_posts_replies_and_edits_take_a_reason_too()
+    {
+        var tenant = "dlp-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var officer = await PersonAsync(tenant, "Officer", ["Chat.ComplianceReader"]);
+        await DataAsync(await officer.Client.PostAsJsonAsync("/api/v1/admin/compliance/dlp", new
+        {
+            name = "Codenames", types = 0, keywords = new[] { "Bình Minh" }, locations = (int)RetentionLocations.ChannelMessages, allowOverride = true,
+        }));
+        var team = await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "T", firstChannelName = "General", memberIds = Array.Empty<Guid>() }));
+        var posts = $"/api/v1/teams/{team.GetProperty("id").GetGuid()}/channels/{team.GetProperty("channels")[0].GetProperty("id").GetGuid()}/posts";
+
+        (await RefusedAsync(await ann.Client.PostAsJsonAsync(posts, new { clientMessageId = Guid.NewGuid(), text = "Bình Minh plan" }))).Should()
+            .Be(((HttpStatusCode)422, "dlp_override_needed"));
+        var post = await DataAsync(await ann.Client.PostAsJsonAsync(posts, new { clientMessageId = Guid.NewGuid(), text = "Bình Minh plan", dlpOverrideReason = "team only" }));
+        var postId = post.GetProperty("postId").GetGuid();
+        (await RefusedAsync(await ann.Client.PostAsJsonAsync($"{posts}/{postId}/replies", new { clientMessageId = Guid.NewGuid(), text = "Bình Minh again" }))).Should()
+            .Be(((HttpStatusCode)422, "dlp_override_needed"));
+        var reply = await DataAsync(await ann.Client.PostAsJsonAsync($"{posts}/{postId}/replies",
+            new { clientMessageId = Guid.NewGuid(), text = "Bình Minh again", dlpOverrideReason = "still the team" }));
+        var edit = $"{posts}/{postId}/messages/{reply.GetProperty("id").GetGuid()}";
+        (await RefusedAsync(await ann.Client.PutAsJsonAsync(edit, new { text = "Bình Minh, edited" }))).Should().Be(((HttpStatusCode)422, "dlp_override_needed"));
+        (await DataAsync(await ann.Client.PutAsJsonAsync(edit, new { text = "Bình Minh, edited", dlpOverrideReason = "fixing a typo" })))
+            .GetProperty("bodyText").GetString().Should().Be("Bình Minh, edited");
+        var audit = await DataAsync(await officer.Client.GetAsync("/api/v1/admin/audit?action=dlp.override"));
+        (audit.ValueKind == JsonValueKind.Array ? audit : audit.GetProperty("items")).GetRawText().Should()
+            .Contain("team only").And.Contain("still the team").And.Contain("fixing a typo");
+    }
+
+    [Fact]
     public async Task A_policy_that_allows_it_lets_people_send_with_a_reason_and_the_override_is_audited()
     {
         var tenant = "dlp-" + Guid.NewGuid().ToString("N")[..10];
@@ -140,6 +170,16 @@ public sealed class BarriersAndDlpTests(StackFixture stack)
         var row = (audit.ValueKind == JsonValueKind.Array ? audit : audit.GetProperty("items")).EnumerateArray()
             .First(r => r.GetProperty("action").GetString() == "dlp.override");
         row.GetRawText().Should().Contain("Bob is on the project").And.Contain("Project names");
+
+        // Editing into covered data asks the same, and takes a reason the same way.
+        var plain = await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", Text("starts Monday")));
+        var edit = $"/api/v1/chats/{chat}/messages/{plain.GetProperty("id").GetGuid()}";
+        (await RefusedAsync(await ann.Client.PutAsJsonAsync(edit, new { text = "Bình Minh: starts Monday" }))).Should()
+            .Be(((HttpStatusCode)422, "dlp_override_needed"));
+        (await DataAsync(await ann.Client.PutAsJsonAsync(edit, new { text = "Bình Minh: starts Monday", dlpOverrideReason = "named on purpose" })))
+            .GetProperty("bodyText").GetString().Should().Be("Bình Minh: starts Monday");
+        var edited = await DataAsync(await officer.Client.GetAsync("/api/v1/admin/audit?action=dlp.override"));
+        (edited.ValueKind == JsonValueKind.Array ? edited : edited.GetProperty("items")).GetRawText().Should().Contain("named on purpose");
 
         // A policy that does not allow it still blocks, reason or not.
         await DataAsync(await officer.Client.PostAsJsonAsync("/api/v1/admin/compliance/dlp", new
