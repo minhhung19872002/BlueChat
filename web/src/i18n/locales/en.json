@@ -1579,6 +1579,11 @@
       "newDlp": "New DLP policy",
       "addDlp": "Add DLP policy",
       "allowOverride": "Let people send anyway with a reason (audited)",
+      "matches": "Recent DLP matches",
+      "noMatches": "No message has matched a DLP policy yet.",
+      "matchBlocked": "Blocked",
+      "matchOverridden": "Sent anyway",
+      "matchReason": "reason: {reason}",
       "overridable": "sending with a reason allowed"
     }
   },

@@ -1579,6 +1579,11 @@
       "newDlp": "Chính sách DLP mới",
       "addDlp": "Thêm chính sách DLP",
       "allowOverride": "Cho gửi đè nếu nêu lý do (có ghi kiểm toán)",
+      "matches": "Lần khớp DLP gần đây",
+      "noMatches": "Chưa có tin nào khớp chính sách DLP.",
+      "matchBlocked": "Bị chặn",
+      "matchOverridden": "Vẫn gửi",
+      "matchReason": "lý do: {reason}",
       "overridable": "cho gửi đè có lý do"
     }
   },

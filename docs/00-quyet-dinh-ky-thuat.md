@@ -1527,14 +1527,21 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   người vi phạm khỏi chat nhóm ("removes the users who are affected by the policy from group chat … They can still see old
   conversations") — kèm thông báo hệ thống "đã xoá", lịch sử tới thông báo đó vẫn đọc được — và khỏi nhóm ("removes the
   non-compliant users from the group and team", rời kênh riêng, bỏ thẻ, đóng bài như khi bị xoá). Trang không nói chọn ai:
-  BlueChat lấy thành viên theo thứ tự vào (chủ nhóm trước), ai bị chặn với người đã giữ thì bị gỡ — cố định, không đoán.
+  BlueChat lấy thành viên theo thứ tự vào (cùng lúc thì người tạo chat trước; ở nhóm thì chủ nhóm trước), ai bị chặn với người
+  đã giữ thì bị gỡ — cố định, không đoán.
 - DLP: chính sách với loại dữ liệu (số thẻ tín dụng 13–19 chữ số qua kiểm Luhn; số CCCD 12 chữ số có mã tỉnh 001–096) và từ
   khoá (nguyên từ, bỏ dấu, không phân biệt hoa thường), vị trí chat/tin kênh. Tin vi phạm bị chặn **trước khi đăng** khi gửi
   và khi sửa (422 `dlp_blocked`, người gửi thấy lý do; người nhận không nhận được gì). Regex có giới hạn thời gian.
 - Gửi đè có lý do (T-254, "block with override"): chính sách có `allowOverride`; khi mọi chính sách bị chạm đều cho phép, máy
   chủ trả 422 `dlp_override_needed` và nhận lại với `dlpOverrideReason` (1–500 ký tự), ghi kiểm toán `dlp.override` kèm
   chính sách và lý do. Áp dụng như nhau cho gửi và sửa tin chat, tạo bài, trả lời và sửa trong kênh (2026-12-06); web hỏi lý
-  do ở mọi chỗ đó (`withDlpReason`). Chưa làm: báo cho quản trị viên, tệp đính kèm, các loại dữ liệu khác.
+  do ở mọi chỗ đó (`withDlpReason`).
+- Báo cho cán bộ tuân thủ (2026-12-06): Learn "dlp-microsoft-teams" (`updated_at` 2026-08-28) nói Teams không gửi thư cho người
+  dùng, chỉ gắn cờ tin; "dlp-policy-reference" (2026-11-25) mô tả cảnh báo cho "compliance officer" trên bảng DLP Alerts. BlueChat:
+  mỗi lần chặn ghi kiểm toán `dlp.blocked` (người, chat/kênh, các chính sách — không ghi nội dung nhạy cảm) trên kết nối riêng để
+  còn lại dù yêu cầu bị huỷ; trang Quản trị → Rào thông tin và DLP có "Lần khớp DLP gần đây" (chặn và gửi đè kèm lý do) cho ai có
+  quyền xem kiểm toán. Không gửi thư (BlueChat chưa gửi thư cảnh báo cho quản trị).
+- Chưa làm: tệp đính kèm, các loại dữ liệu khác.
 - Quản trị: quyền tuân thủ (D57); mọi thay đổi ghi kiểm toán; trang Quản trị có phần riêng.
 
 ## D60. Webinar, lát 1: đăng ký (T-185, T-186, T-188 phần đăng ký, 2026-12-06)

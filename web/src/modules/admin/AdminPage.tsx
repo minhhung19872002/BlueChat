@@ -26,7 +26,7 @@ export default function AdminPage() {
     {reports && <UsageAdmin />}
     {reports && <CallQualityAdmin />}
     {compliance && <ComplianceAdmin canEdit={permissions.includes("chat.admin.compliance.edit")} />}
-    {compliance && <BarriersDlpAdmin canEdit={permissions.includes("chat.admin.compliance.edit")} />}
+    {compliance && <BarriersDlpAdmin canEdit={permissions.includes("chat.admin.compliance.edit")} canSeeMatches={audit} />}
     {ediscovery && <EDiscoveryAdmin />}
     {audit && <AuditAdmin />}
   </div>;

@@ -56,7 +56,8 @@ public sealed class BarrierEnforcement(BlueChatDbContext db, ICurrentUser curren
         foreach (var chat in chats)
         {
             var members = await db.ConversationMembers.AsNoTracking().Where(member => member.ConversationId == chat && member.LeftAt == null)
-                .OrderBy(member => member.JoinedAt).ThenBy(member => member.Id).Select(member => member.UserId).ToListAsync(ct);
+                .OrderBy(member => member.JoinedAt).ThenBy(member => member.Role == ConversationMemberRole.Owner ? 0 : 1).ThenBy(member => member.Id)
+                .Select(member => member.UserId).ToListAsync(ct);
             var removed = Conflicting(members, blocked);
             if (removed.Count == 0)
             {

@@ -6,6 +6,8 @@ import "../../i18n";
 const barriers = { list: vi.fn(), createSegment: vi.fn(), deleteSegment: vi.fn(), createBarrier: vi.fn(), deleteBarrier: vi.fn(), dlp: vi.fn(), createDlp: vi.fn(), deleteDlp: vi.fn() };
 vi.mock("../../api/compliance", async (original) => ({ ...(await original<typeof import("../../api/compliance")>()), barriersApi: barriers }));
 vi.mock("../../api/client", async (original) => ({ ...(await original<typeof import("../../api/client")>()), api: { people: () => Promise.resolve([]) } }));
+const audit = { list: vi.fn() };
+vi.mock("../../api/audit", () => ({ auditApi: audit }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const { BarriersDlpAdmin } = await import("./BarriersDlpAdmin");
@@ -30,5 +32,23 @@ describe("barriers and DLP admin", () => {
     fireEvent.change(screen.getByLabelText("Words or phrases (comma-separated)"), { target: { value: "Bình Minh, ,  launch " } });
     fireEvent.click(screen.getByRole("button", { name: "Add DLP policy" }));
     await waitFor(() => expect(barriers.createDlp).toHaveBeenCalledWith({ name: "Project words", types: 2, keywords: ["Bình Minh", "launch"], locations: 3, enabled: true, allowOverride: false }));
+    expect(audit.list).not.toHaveBeenCalled();
+  });
+
+  it("shows recent DLP matches to those who may read the audit log, without policy edits (T-254)", async () => {
+    barriers.list.mockResolvedValue({ segments: [], barriers: [] });
+    barriers.dlp.mockResolvedValue([]);
+    const row = (id: number, action: string, newValue: string) => ({ id, occurredAt: "2026-12-06T08:00:00Z", action, result: 0, userId: "u1", actor: "Ann",
+      ip: null, entity: "conversation", entityId: "c1", oldValue: null, newValue });
+    audit.list.mockResolvedValue([row(3, "dlp.override", JSON.stringify({ policies: [{ Id: "p", Name: "Codenames" }], reason: "client asked" })),
+      row(2, "dlp.blocked", JSON.stringify({ policies: [{ Id: "q", Name: "Cards" }] })), row(1, "dlp.create", "{}")]);
+    render(<QueryClientProvider client={new QueryClient()}><BarriersDlpAdmin canEdit={false} canSeeMatches /></QueryClientProvider>);
+    const list = await screen.findByRole("list", { name: "Recent DLP matches" });
+    expect(list.querySelectorAll("li")).toHaveLength(2);
+    expect(list.textContent).toContain("Sent anyway");
+    expect(list.textContent).toContain("Codenames");
+    expect(list.textContent).toContain("reason: client asked");
+    expect(list.textContent).toContain("Blocked");
+    expect(audit.list).toHaveBeenCalledWith({ action: "dlp." });
   });
 });

@@ -134,6 +134,13 @@ public sealed class BarriersAndDlpTests(StackFixture stack)
                 .Be(((HttpStatusCode)422, "dlp_blocked"), text);
         }
 
+        // Each block is a match the compliance officers see: who, where, which policy — not the sensitive text.
+        var matches = await DataAsync(await officer.Client.GetAsync("/api/v1/admin/audit?action=dlp.blocked"));
+        var rows = (matches.ValueKind == JsonValueKind.Array ? matches : matches.GetProperty("items")).EnumerateArray().ToList();
+        rows.Should().HaveCount(3);
+        rows.Should().OnlyContain(row => row.GetProperty("userId").GetGuid() == ann.Id && row.GetProperty("entityId").GetString() == chat.ToString());
+        string.Join(" ", rows.Select(row => row.GetRawText())).Should().Contain("Card and ID data").And.NotContain("4111").And.NotContain("001095012345");
+
         // Look-alikes pass: a number failing Luhn, twelve digits without a province code, the words apart.
         foreach (var text in new[] { "order 4111 1111 1111 1112", "ticket 999912345678", "binh and minh went to the du an" })
         {

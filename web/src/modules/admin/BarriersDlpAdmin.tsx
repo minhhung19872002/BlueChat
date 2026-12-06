@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../../api/client";
+import { auditApi, type AuditRow } from "../../api/audit";
 import { barriersApi, RetentionLocation, SensitiveInfo } from "../../api/compliance";
 import type { Person } from "../../api/types";
 
@@ -9,8 +10,11 @@ import type { Person } from "../../api/types";
  * Information barriers and data loss prevention at the basic level (spec §10.3, T-253, T-254, docs/00 D59): segments of
  * people, barriers between two segments, and DLP policies that block messages with card numbers, citizen IDs or keywords.
  */
-export function BarriersDlpAdmin({ canEdit }: { canEdit: boolean }) {
-  const { t } = useTranslation();
+export function BarriersDlpAdmin({ canEdit, canSeeMatches = false }: { canEdit: boolean; canSeeMatches?: boolean }) {
+  const { t, i18n } = useTranslation();
+  // Recent DLP matches (T-254): blocked messages and messages sent anyway with a reason, from the audit log.
+  const matches = useQuery({ queryKey: ["admin-dlp-matches"], enabled: canSeeMatches,
+    queryFn: async () => (await auditApi.list({ action: "dlp." })).filter((row) => row.action === "dlp.blocked" || row.action === "dlp.override").slice(0, 50) });
   const queryClient = useQueryClient();
   const data = useQuery({ queryKey: ["admin-barriers"], queryFn: barriersApi.list });
   const dlp = useQuery({ queryKey: ["admin-dlp"], queryFn: barriersApi.dlp });
@@ -89,6 +93,24 @@ export function BarriersDlpAdmin({ canEdit }: { canEdit: boolean }) {
         <button type="submit" disabled={!policy.name.trim() || (!policy.chats && !policy.channels) || (!policy.card && !policy.id && !policy.keywords.trim())}>
           {t("admin.barriers.addDlp")}</button>
       </form>}
+      {canSeeMatches && <>
+        <h3>{t("admin.barriers.matches")}</h3>
+        {(matches.data ?? []).length === 0 ? <p>{t("admin.barriers.noMatches")}</p>
+          : <ul className="bc-admin-list" aria-label={t("admin.barriers.matches")}>{matches.data!.map((row) => <DlpMatch key={row.id} row={row} locale={i18n.language} />)}</ul>}
+      </>}
     </section>
   );
+}
+
+/** One DLP match: when, who, which policies, and the reason given when it was sent anyway. Never the text itself. */
+function DlpMatch({ row, locale }: { row: AuditRow; locale: string }) {
+  const { t } = useTranslation();
+  let detail: { policies?: { Name?: string; name?: string }[]; reason?: string } = {};
+  try { detail = row.newValue ? JSON.parse(row.newValue) as typeof detail : {}; } catch { detail = {}; }
+  const policies = (detail.policies ?? []).map((p) => p.Name ?? p.name ?? "").filter(Boolean).join(", ");
+  return <li>
+    <strong>{t(row.action === "dlp.blocked" ? "admin.barriers.matchBlocked" : "admin.barriers.matchOverridden")}</strong>
+    <span>{new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(row.occurredAt))} · {row.actor ?? row.userId ?? ""}
+      {policies && ` · ${policies}`}{detail.reason && ` · ${t("admin.barriers.matchReason", { reason: detail.reason })}`}</span>
+  </li>;
 }

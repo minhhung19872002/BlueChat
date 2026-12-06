@@ -7,6 +7,7 @@ using BlueChat.Infrastructure.Policies;
 using BlueChat.Infrastructure.Realtime;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BlueChat.Infrastructure.Chat;
 
@@ -152,7 +153,8 @@ public sealed class MessageStore(
     Push.PushOutbox push,
     Compliance.InformationBarriers barriers,
     Compliance.DataLossPrevention dlp,
-    Audit.AuditWriter audit) : IMessageStore
+    Audit.AuditWriter audit,
+    IServiceScopeFactory scopes) : IMessageStore
 {
     /// <summary>
     /// Compliance before anything is posted (docs/00 D59): a chat between people an information barrier separates is read-only;
@@ -186,6 +188,13 @@ public sealed class MessageStore(
         // Every policy broken lets people override with a reason (T-254): ask for one, or send and keep a record of it.
         if (!broken.All(p => p.AllowOverride))
         {
+            // A match for the compliance officers (T-254), as Purview lists DLP matches: who, where, which policies — never the
+            // text itself. Written on its own connection, since the refusal rolls back whatever this request had begun.
+            await using var scope = scopes.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<Audit.AuditWriter>()
+                .WriteAsync(new Audit.AuditEntry("dlp.blocked", AuditResult.Denied, currentUser.TenantId, currentUser.UserId,
+                    Entity: "conversation", EntityId: conversationId.ToString(),
+                    NewValueJson: JsonSerializer.Serialize(new { policies = broken.Select(p => new { p.Id, p.Name }) })), CancellationToken.None);
             throw new AppException(422, "dlp_blocked");
         }
 
