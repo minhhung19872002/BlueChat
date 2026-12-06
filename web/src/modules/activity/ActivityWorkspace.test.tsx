@@ -17,6 +17,16 @@ describe("activity workspace", () => {
     expect(screen.queryByRole("combobox")).toBeNull();
   });
 
+  it("finds items by words in their title or text, ignoring case and accents", () => {
+    render(<ActivityWorkspace items={[...items, { id: "three", kind: "reply", title: "Lan trả lời", description: "Kế hoạch quý một", occurredAt: "2026-11-27T10:00:00Z", read: true }]}
+      selectedId={null} />);
+    fireEvent.change(screen.getByRole("searchbox", { name: "activity.search" }), { target: { value: "KE HOACH" } });
+    expect(screen.getByText("Lan trả lời")).toBeTruthy();
+    expect(screen.queryByText("Mention")).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox", { name: "activity.search" }), { target: { value: "nothing like it" } });
+    expect(screen.getByText("activity.noResults")).toBeTruthy();
+  });
+
   it("filters unread items and invokes the supplied read actions", () => {
     const onSelect = vi.fn();
     const onMarkRead = vi.fn();

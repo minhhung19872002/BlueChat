@@ -26,9 +26,14 @@ export function ActivityWorkspace({ items, selectedId, onSelect, onMarkRead, onM
   const timeZone = useSession((state) => state.settings.timeZone);
   const hourCycle = useSession((state) => state.settings.hourCycle);
   const [filter, setFilter] = useState<"all" | "unread" | ActivityKind>("all");
+  const [query, setQuery] = useState("");
+  // Words match in the title or the text, ignoring case and accents ("hoach" finds "hoạch").
+  const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
+  const words = fold(query.trim()).split(/\s+/).filter(Boolean);
   const [mobileDetail, setMobileDetail] = useState(Boolean(selectedId));
   const selected = items.find((item) => item.id === selectedId);
-  const visible = items.filter((item) => filter === "all" || (filter === "unread" ? !item.read : item.kind === filter));
+  const visible = items.filter((item) => (filter === "all" || (filter === "unread" ? !item.read : item.kind === filter))
+    && (words.length === 0 || words.every((word) => fold(`${item.title} ${item.description}`).includes(word))));
   const hasUnread = items.some((item) => !item.read);
   useEffect(() => { if (selectedId) setMobileDetail(true); }, [selectedId]);
 
@@ -42,8 +47,8 @@ export function ActivityWorkspace({ items, selectedId, onSelect, onMarkRead, onM
       <aside className="bc-activity-list" aria-label={t("activity.listLabel")}>
         <span className="bc-activity-kicker">{t("activity.workspace")}</span><h1>{t("nav.activity")}</h1>
         {unavailable ? <p className="bc-activity-status">{t("activity.unavailable")}</p> : <>
-          <div className="bc-activity-toolbar"><label><span className="bc-activity-sr">{t("activity.filter")}</span><select value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)}><option value="all">{t("activity.all")}</option><option value="unread">{t("activity.unread")}</option>{kinds.map((kind) => <option key={kind} value={kind}>{t(`activity.kind.${kind}`)}</option>)}</select></label>{onMarkAllRead && <button type="button" disabled={!hasUnread} onClick={onMarkAllRead}>{t("activity.markAllRead")}</button>}</div>
-          {visible.length === 0 ? <p className="bc-activity-status">{filter === "all" ? t("empty.activity.title") : t("activity.noResults")}</p> : <ul className="bc-activity-items">{visible.map((item) => <li key={item.id}><button type="button" className={selectedId === item.id ? "is-selected" : ""} aria-current={selectedId === item.id ? "true" : undefined} onClick={() => { onSelect?.(item.id); setMobileDetail(true); }}><span className="bc-activity-icon"><BellOutlined aria-hidden="true" /></span><span className="bc-activity-copy"><strong>{item.title}</strong><span>{item.description}</span><small>{dateLabel(item.occurredAt)}</small></span>{!item.read && <span className="bc-activity-unread">{t("activity.unread")}</span>}</button></li>)}</ul>}
+          <div className="bc-activity-toolbar"><label><span className="bc-activity-sr">{t("activity.filter")}</span><select value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)}><option value="all">{t("activity.all")}</option><option value="unread">{t("activity.unread")}</option>{kinds.map((kind) => <option key={kind} value={kind}>{t(`activity.kind.${kind}`)}</option>)}</select></label><input type="search" className="bc-activity-search" aria-label={t("activity.search")} placeholder={t("activity.search")} value={query} onChange={(event) => setQuery(event.target.value)} />{onMarkAllRead && <button type="button" disabled={!hasUnread} onClick={onMarkAllRead}>{t("activity.markAllRead")}</button>}</div>
+          {visible.length === 0 ? <p className="bc-activity-status">{filter === "all" && words.length === 0 ? t("empty.activity.title") : t("activity.noResults")}</p> : <ul className="bc-activity-items">{visible.map((item) => <li key={item.id}><button type="button" className={selectedId === item.id ? "is-selected" : ""} aria-current={selectedId === item.id ? "true" : undefined} onClick={() => { onSelect?.(item.id); setMobileDetail(true); }}><span className="bc-activity-icon"><BellOutlined aria-hidden="true" /></span><span className="bc-activity-copy"><strong>{item.title}</strong><span>{item.description}</span><small>{dateLabel(item.occurredAt)}</small></span>{!item.read && <span className="bc-activity-unread">{t("activity.unread")}</span>}</button></li>)}</ul>}
         </>}
       </aside>
       <section className="bc-activity-detail" aria-label={selected?.title ?? t("shell.content")}>

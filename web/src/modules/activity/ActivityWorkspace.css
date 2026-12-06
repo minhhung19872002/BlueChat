@@ -10,3 +10,8 @@
 .bc-activity-empty { margin: auto; padding: 2rem; max-inline-size: 30rem; text-align: center; }.bc-activity-empty h2 { margin: 0; font-size: 1.4rem; }.bc-activity-empty p { color: var(--bc-textMuted); line-height: 1.5; }.bc-activity-empty-icon { inline-size: 4rem; block-size: 4rem; margin: 0 auto 1rem; font-size: 1.6rem; }
 .bc-activity-back { display: none; border: 0; background: transparent; color: var(--bc-text); font-size: 1.2rem; padding: 0.5rem; cursor: pointer; }.bc-activity-sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (max-width: 720px) { .bc-activity { grid-template-columns: minmax(0, 1fr); }.bc-activity-list { padding: 1rem; border: 0; }.bc-activity-detail { display: none; }.bc-activity-detail-open .bc-activity-list { display: none; }.bc-activity-detail-open .bc-activity-detail { display: flex; }.bc-activity-detail-header { padding: 0.75rem 1rem; }.bc-activity-back { display: inline-grid; } }
+
+.bc-activity-search {
+  flex: 1 1 8rem;
+  min-inline-size: 0;
+}

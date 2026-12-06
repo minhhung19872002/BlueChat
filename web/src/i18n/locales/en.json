@@ -235,7 +235,8 @@
       "newPost": "{name} posted in {place}",
       "threadReply": "{name} replied in a post you follow",
       "missedCall": "Missed call from {name}"
-    }
+    },
+    "search": "Find in activity"
   },
   "preview": {
     "title": "Interface preview",
