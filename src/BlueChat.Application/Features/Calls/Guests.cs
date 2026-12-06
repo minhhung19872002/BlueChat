@@ -83,6 +83,12 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
         }
 
         // A registrant is always the same guest (their registration's id), named as they registered.
+        // A town hall's link needs no passcode, so one kept to the organisation takes no anonymous people at all (BUG-074).
+        if (meeting.Type == MeetingType.TownHall && MeetingOptionsDto.Read(meeting.Options).LobbyBypass != LobbyBypass.Everyone)
+        {
+            throw AppException.Forbidden("anonymous_join_disabled");
+        }
+
         var name = registration?.Name ?? request.Name.Trim();
         var known = passes.Read(request.Pass);
         var (pass, sealedPass) = passes.Issue(meeting.TenantId, meeting.Id, registration?.Id ?? (known?.MeetingId == meeting.Id ? known.GuestId : null), name);

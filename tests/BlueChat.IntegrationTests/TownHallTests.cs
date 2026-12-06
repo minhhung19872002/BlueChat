@@ -97,6 +97,12 @@ public sealed class TownHallTests(StackFixture stack)
         (await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}"))).GetProperty("participants").EnumerateArray()
             .Select(p => p.GetProperty("userId").GetGuid()).Should().Contain([ann.Id, bob.Id]);
 
+        // A town hall kept to the organisation takes nobody without an account, even with its link (BUG-074).
+        using (var guest = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/guest/meetings/{code}/join") { Content = JsonContent.Create(new { name = "Outsider" }) })
+        {
+            (await RefusedAsync(await stack.Client(language: "en").SendAsync(guest))).Should().Be((HttpStatusCode.Forbidden, "anonymous_join_disabled"));
+        }
+
         // Ann's question waits for a moderator before Bob sees it.
         await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/questions", new { text = "When is the next release?" }));
         (await DataAsync(await bob.Client.GetAsync($"/api/v1/meetings/{id}/questions"))).GetArrayLength().Should().Be(0);
