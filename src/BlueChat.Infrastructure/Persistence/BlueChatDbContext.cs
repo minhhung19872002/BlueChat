@@ -105,6 +105,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<IncomingWebhook> IncomingWebhooks => Set<IncomingWebhook>();
 
+    public DbSet<CallQualityReport> CallQualityReports => Set<CallQualityReport>();
+
     public DbSet<OutgoingWebhook> OutgoingWebhooks => Set<OutgoingWebhook>();
 
     public DbSet<OutgoingWebhookCall> OutgoingWebhookCalls => Set<OutgoingWebhookCall>();
@@ -405,6 +407,16 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Error).HasMaxLength(500);
             e.HasIndex(x => new { x.Status, x.CreatedAt }).HasFilter("status = 'Pending'");
             e.HasIndex(x => new { x.TenantId, x.WebhookId, x.MessageId }).IsUnique();
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<CallQualityReport>(e =>
+        {
+            e.ToTable("call_quality_reports", "chat");
+            e.Property(x => x.Connection).HasMaxLength(10);
+            e.Property(x => x.Quality).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => new { x.TenantId, x.From });
+            e.HasIndex(x => new { x.TenantId, x.CallId, x.UserId });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

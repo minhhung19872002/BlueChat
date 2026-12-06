@@ -1,0 +1,83 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Calls;
+using BlueChat.TestSupport;
+using StackExchange.Redis;
+using static BlueChat.IntegrationTests.StackFixture;
+
+namespace BlueChat.IntegrationTests;
+
+/// <summary>Browsers report their call quality each minute; admins see it classified (T-242, docs/00 D53).</summary>
+[Collection(StackCollection.Name)]
+public sealed class CallQualityTests(StackFixture stack)
+{
+    private sealed record Person(HttpClient Client, Guid Id);
+
+    private async Task<Person> PersonAsync(string tenant, string name, string[]? roles = null)
+    {
+        var user = TestUser.New(tenant, name);
+        var client = stack.Client(stack.BlueId.Token(roles is null ? user : user with { Roles = roles }), "en");
+        return new Person(client, (await DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid());
+    }
+
+    private static object Minute(DateTimeOffset at, int packets, double rtt, double loss, double jitter, string connection) => new
+    {
+        from = at, to = at.AddMinutes(1), audioPackets = packets, rttMsAvg = rtt, rttMsMax = rtt * 1.5, lossUpAvg = loss / 2, lossDownAvg = loss,
+        jitterMsAvg = jitter, connection,
+    };
+
+    [Fact]
+    public async Task People_in_a_call_report_minutes_that_admins_see_classified_by_Microsofts_thresholds()
+    {
+        var tenant = "cq-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var bob = await PersonAsync(tenant, "Bob");
+        var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
+        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
+        {
+            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-cq", "wss://node-cq.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
+                new Dictionary<Guid, int>());
+        }
+
+        var chat = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+        var callId = (await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+
+        // Bob has not joined: no report from him.
+        var now = DateTimeOffset.UtcNow.AddMinutes(-5);
+        (await bob.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/quality", Minute(now, 3000, 40, 0, 5, "udp"))).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await DataAsync(await ann.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+
+        // Good, poor by round trip, poor by loss, poor by jitter, and a quiet minute (too few packets to judge).
+        foreach (var minute in new[]
+                 {
+                     Minute(now, 3000, 40, 0.01, 5, "udp"), Minute(now.AddMinutes(1), 3000, 650, 0.01, 5, "relay"), Minute(now.AddMinutes(2), 3000, 40, 0.2, 5, "tcp"),
+                     Minute(now.AddMinutes(3), 3000, 40, 0.01, 45, "udp"), Minute(now.AddMinutes(4), 200, 900, 0.5, 90, "udp"),
+                 })
+        {
+            (await bob.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/quality", minute)).StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        (await ann.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/quality", new { from = now, to = now.AddMinutes(1), audioPackets = 3000, lossUpAvg = 1.5 }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest, "a loss above 100 % is not a measurement");
+
+        // Admins see it; others do not.
+        var period = $"from={Uri.EscapeDataString(now.AddHours(-1).ToString("O"))}&to={Uri.EscapeDataString(now.AddHours(1).ToString("O"))}";
+        (await ann.Client.GetAsync($"/api/v1/admin/reports/call-quality?{period}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var summary = await DataAsync(await admin.Client.GetAsync($"/api/v1/admin/reports/call-quality?{period}"));
+        var totals = summary.GetProperty("totals");
+        (totals.GetProperty("reports").GetInt32(), totals.GetProperty("poor").GetInt32(), totals.GetProperty("unclassified").GetInt32()).Should().Be((5, 3, 1));
+        totals.GetProperty("poorShare").GetDouble().Should().Be(0.75);
+        summary.GetProperty("byConnection").EnumerateArray().Single(c => c.GetProperty("connection").GetString() == "relay")
+            .GetProperty("poor").GetInt32().Should().Be(1);
+        var worst = summary.GetProperty("worstCalls").EnumerateArray().Single();
+        (worst.GetProperty("callId").GetGuid(), worst.GetProperty("poor").GetInt32()).Should().Be((callId, 3));
+
+        var detail = (await DataAsync(await admin.Client.GetAsync($"/api/v1/admin/reports/call-quality/calls/{callId}"))).EnumerateArray().ToList();
+        detail.Should().HaveCount(5).And.OnlyContain(r => r.GetProperty("displayName").GetString() == "Bob");
+        detail.Select(r => (StreamQuality)r.GetProperty("quality").GetInt32()).Should()
+            .Equal(StreamQuality.Good, StreamQuality.Poor, StreamQuality.Poor, StreamQuality.Poor, StreamQuality.Unclassified);
+    }
+}

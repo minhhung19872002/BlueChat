@@ -648,6 +648,102 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.ToTable("call_participants", "chat");
                 });
 
+            modelBuilder.Entity("BlueChat.Domain.CallQualityReport", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("AudioPackets")
+                        .HasColumnType("integer")
+                        .HasColumnName("audio_packets");
+
+                    b.Property<Guid>("CallId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("call_id");
+
+                    b.Property<string>("Connection")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("connection");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<DateTimeOffset>("From")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("from");
+
+                    b.Property<double?>("JitterMsAvg")
+                        .HasColumnType("double precision")
+                        .HasColumnName("jitter_ms_avg");
+
+                    b.Property<double?>("LossDownAvg")
+                        .HasColumnType("double precision")
+                        .HasColumnName("loss_down_avg");
+
+                    b.Property<double?>("LossUpAvg")
+                        .HasColumnType("double precision")
+                        .HasColumnName("loss_up_avg");
+
+                    b.Property<string>("Quality")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("quality");
+
+                    b.Property<double?>("RttMsAvg")
+                        .HasColumnType("double precision")
+                        .HasColumnName("rtt_ms_avg");
+
+                    b.Property<double?>("RttMsMax")
+                        .HasColumnType("double precision")
+                        .HasColumnName("rtt_ms_max");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("To")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("to");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_call_quality_reports");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_call_quality_reports_tenant_id");
+
+                    b.HasIndex("TenantId", "From")
+                        .HasDatabaseName("ix_call_quality_reports_tenant_id_from");
+
+                    b.HasIndex("TenantId", "CallId", "UserId")
+                        .HasDatabaseName("ix_call_quality_reports_tenant_id_call_id_user_id");
+
+                    b.ToTable("call_quality_reports", "chat");
+                });
+
             modelBuilder.Entity("BlueChat.Domain.Channel", b =>
                 {
                     b.Property<Guid>("Id")

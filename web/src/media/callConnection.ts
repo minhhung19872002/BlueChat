@@ -2,7 +2,7 @@
 // up on the first audio and video sections; every section brings one "slot" down (three audio slots for the loudest
 // others, one video slot per visible tile). The node says which participant each slot carries; tiles follow that.
 
-import { MutedSpeechDetector, qualityOf, sampleOf, type Quality } from "./callHealth";
+import { MutedSpeechDetector, QualityWindow, qualityOf, sampleOf, streamOf, type Quality, type QualitySummary } from "./callHealth";
 
 export interface CallParticipant { id: string; name: string }
 
@@ -243,6 +243,9 @@ export class CallConnection {
   }
 
   private healthTimer: ReturnType<typeof setInterval> | null = null;
+  private readonly qualityWindow = new QualityWindow();
+  /** Receives my connection's quality summaries (every minute, and the rest when I leave) for the API (T-242). */
+  onQuality: ((summary: QualitySummary) => void) | null = null;
   private levelTimer: ReturnType<typeof setInterval> | null = null;
   private meter: { context: AudioContext; track: MediaStreamTrack } | null = null;
 
@@ -258,6 +261,9 @@ export class CallConnection {
         totals = read.totals;
         const quality = qualityOf(read.sample);
         if (quality !== this.snapshot.quality) this.update({ quality });
+        // The call quality report (T-242): a summary every minute.
+        const summary = this.qualityWindow.feed(read.sample, streamOf(report), new Date());
+        if (summary) this.onQuality?.(summary);
       }).catch(() => undefined);
     }, 2000);
     if (mic) mic.onended = () => this.update({ deviceProblem: "microphone" });
@@ -389,6 +395,8 @@ export class CallConnection {
   leave(): void {
     this.leaving = true;
     if (this.healthTimer) clearInterval(this.healthTimer);
+    const rest = this.qualityWindow.flush(new Date());
+    if (rest) this.onQuality?.(rest);
     if (this.levelTimer) clearInterval(this.levelTimer);
     this.meter?.track.stop();
     void this.meter?.context.close().catch(() => undefined);

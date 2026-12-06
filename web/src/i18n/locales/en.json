@@ -1284,6 +1284,33 @@
       "failure": "Failed",
       "none": "No rows.",
       "more": "Load more"
+    },
+    "quality": {
+      "title": "Call quality",
+      "intro": "Browsers report each minute of a call. A minute is poor when round trip is above 500 ms, loss above 10 % or jitter above 30 ms (with more than 500 audio packets; fewer cannot be judged).",
+      "period": "Period",
+      "days": "Last {count} days",
+      "totals": "{calls} calls, {reports} minutes reported: {poor} poor ({share} of those judged), {unclassified} too quiet to judge.",
+      "byConnection": "By connection",
+      "connection": "Connection",
+      "minutes": "Minutes",
+      "poorShare": "Poor",
+      "noPoor": "No poor minutes in this period.",
+      "worst": "Calls with the most poor minutes",
+      "started": "Started",
+      "people": "People",
+      "poorMinutes": "Poor minutes",
+      "loss": "Loss",
+      "details": "Minutes",
+      "perMinute": "Each person's minutes",
+      "person": "Person",
+      "time": "Time",
+      "result": "Quality",
+      "good": "Good",
+      "poor": "Poor",
+      "unclassified": "Not judged",
+      "rtt": "Round trip",
+      "jitter": "Jitter"
     }
   }
 }

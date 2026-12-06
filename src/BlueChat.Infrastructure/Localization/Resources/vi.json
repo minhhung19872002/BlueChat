@@ -285,5 +285,7 @@
   "error.policy_not_found": "Chính sách này không tồn tại.",
   "error.policy_is_default": "Đặt chính sách khác làm mặc định trước khi xoá chính sách này.",
   "error.policy_users_invalid": "Chọn người trong tổ chức (tối đa 1000).",
-  "error.policy_assignment_not_found": "Người này chưa được gán chính sách loại đó."
+  "error.policy_assignment_not_found": "Người này chưa được gán chính sách loại đó.",
+  "error.quality_report_invalid": "Báo cáo chất lượng không hợp lệ.",
+  "error.report_period_invalid": "Chọn khoảng thời gian tối đa 93 ngày."
 }

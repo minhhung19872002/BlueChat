@@ -1,0 +1,65 @@
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { reportsApi } from "../../api/reports";
+
+const DAY = 86_400_000;
+const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 1000) / 10} %`);
+const ms = (v: number | null) => (v === null ? "—" : `${Math.round(v)} ms`);
+
+/**
+ * Call quality for admins (spec §10.2, T-242, docs/00 D53): over a period, how many minutes of calls were poor by
+ * Microsoft's audio thresholds, by connection type, and the calls with the most poor minutes, each opening its per-person minutes.
+ */
+export function CallQualityAdmin() {
+  const { t, i18n } = useTranslation();
+  const [days, setDays] = useState(7);
+  // The period ends at the start of the next minute, so the query key stays the same while the page is open.
+  const [to] = useState(() => new Date(Math.ceil(Date.now() / 60_000) * 60_000));
+  const from = new Date(to.getTime() - days * DAY);
+  const summary = useQuery({ queryKey: ["admin-call-quality", days], queryFn: () => reportsApi.callQuality(from.toISOString(), to.toISOString()) });
+  const [call, setCall] = useState<string | null>(null);
+  const detail = useQuery({ queryKey: ["admin-call-quality-call", call], queryFn: () => reportsApi.callQualityOfCall(call!), enabled: call !== null });
+  const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "short" });
+  const s = summary.data;
+  return (
+    <section className="bc-admin-section" aria-label={t("admin.quality.title")}>
+      <h2>{t("admin.quality.title")}</h2>
+      <p>{t("admin.quality.intro")}</p>
+      <label>{t("admin.quality.period")}
+        <select value={days} onChange={(e) => { setDays(Number(e.target.value)); setCall(null); }}>
+          {[1, 7, 30, 90].map((d) => <option key={d} value={d}>{t("admin.quality.days", { count: d })}</option>)}
+        </select>
+      </label>
+      {s && <>
+        <p role="status">{t("admin.quality.totals", { calls: s.totals.calls, reports: s.totals.reports, poor: s.totals.poor, share: pct(s.totals.poorShare),
+          unclassified: s.totals.unclassified })}</p>
+        {s.byConnection.length > 0 && <table className="bc-admin-table">
+          <caption>{t("admin.quality.byConnection")}</caption>
+          <thead><tr><th>{t("admin.quality.connection")}</th><th>{t("admin.quality.minutes")}</th><th>{t("admin.quality.poorShare")}</th></tr></thead>
+          <tbody>{s.byConnection.map((c) => <tr key={c.connection}><td>{c.connection}</td><td>{c.reports}</td><td>{pct(c.poorShare)}</td></tr>)}</tbody>
+        </table>}
+        {s.worstCalls.length === 0 ? <p>{t("admin.quality.noPoor")}</p> : <table className="bc-admin-table">
+          <caption>{t("admin.quality.worst")}</caption>
+          <thead><tr><th>{t("admin.quality.started")}</th><th>{t("admin.quality.people")}</th><th>{t("admin.quality.poorMinutes")}</th><th>{t("admin.quality.rtt")}</th>
+            <th>{t("admin.quality.loss")}</th><th>{t("admin.quality.jitter")}</th><th /></tr></thead>
+          <tbody>{s.worstCalls.map((c) => <tr key={c.callId}>
+            <td>{when.format(new Date(c.startedAt))}</td><td>{c.people}</td><td>{c.poor} / {c.reports}</td><td>{ms(c.rttMsMax)}</td><td>{pct(c.lossMax)}</td>
+            <td>{ms(c.jitterMsMax)}</td>
+            <td><button type="button" aria-expanded={call === c.callId} onClick={() => setCall(call === c.callId ? null : c.callId)}>{t("admin.quality.details")}</button></td>
+          </tr>)}</tbody>
+        </table>}
+      </>}
+      {call && detail.data && <table className="bc-admin-table">
+        <caption>{t("admin.quality.perMinute")}</caption>
+        <thead><tr><th>{t("admin.quality.person")}</th><th>{t("admin.quality.time")}</th><th>{t("admin.quality.result")}</th><th>{t("admin.quality.rtt")}</th>
+          <th>{t("admin.quality.loss")}</th><th>{t("admin.quality.jitter")}</th><th>{t("admin.quality.connection")}</th></tr></thead>
+        <tbody>{detail.data.map((r, i) => <tr key={i}>
+          <td>{r.displayName}</td><td>{when.format(new Date(r.from))}</td>
+          <td>{t(r.quality === 0 ? "admin.quality.good" : r.quality === 1 ? "admin.quality.poor" : "admin.quality.unclassified")}</td>
+          <td>{ms(r.rttMsAvg)}</td><td>{pct(Math.max(r.lossUpAvg ?? 0, r.lossDownAvg ?? 0))}</td><td>{ms(r.jitterMsAvg)}</td><td>{r.connection ?? "—"}</td>
+        </tr>)}</tbody>
+      </table>}
+    </section>
+  );
+}

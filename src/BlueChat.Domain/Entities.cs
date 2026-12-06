@@ -1137,6 +1137,47 @@ public sealed class Recording : Entity
     public DateTimeOffset? ExpiresAt { get; set; }
 }
 
+public enum StreamQuality
+{
+    Good,
+    Poor,
+
+    /// <summary>Too few packets to judge (a muted listener, a very short window).</summary>
+    Unclassified,
+}
+
+/// <summary>
+/// chat.call_quality_reports (T-242, docs/00 D53): one person's connection to a call over about a minute, as their browser
+/// measured it (getStats), classified on arrival.
+/// </summary>
+public sealed class CallQualityReport : Entity
+{
+    public Guid CallId { get; set; }
+
+    public Guid UserId { get; set; }
+
+    public DateTimeOffset From { get; set; }
+
+    public DateTimeOffset To { get; set; }
+
+    public int AudioPackets { get; set; }
+
+    public double? RttMsAvg { get; set; }
+
+    public double? RttMsMax { get; set; }
+
+    public double? LossUpAvg { get; set; }
+
+    public double? LossDownAvg { get; set; }
+
+    public double? JitterMsAvg { get; set; }
+
+    /// <summary>udp, tcp or relay.</summary>
+    public string? Connection { get; set; }
+
+    public StreamQuality Quality { get; set; }
+}
+
 /// <summary>chat.call_attendance: one stretch of someone in a call's room, as its media node saw it (T-176).</summary>
 public sealed class CallAttendance : Entity
 {

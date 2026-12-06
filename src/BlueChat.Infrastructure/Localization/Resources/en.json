@@ -285,5 +285,7 @@
   "error.policy_not_found": "This policy does not exist.",
   "error.policy_is_default": "Make another policy the default before deleting this one.",
   "error.policy_users_invalid": "Choose people of the organization (up to 1000).",
-  "error.policy_assignment_not_found": "This person has no policy of that kind assigned."
+  "error.policy_assignment_not_found": "This person has no policy of that kind assigned.",
+  "error.quality_report_invalid": "This quality report is not valid.",
+  "error.report_period_invalid": "Choose a period of up to 93 days."
 }

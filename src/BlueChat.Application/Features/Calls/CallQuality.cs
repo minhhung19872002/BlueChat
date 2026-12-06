@@ -1,0 +1,140 @@
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Common;
+using BlueChat.Infrastructure.Identity;
+using BlueChat.Infrastructure.Persistence;
+using FluentValidation;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueChat.Application.Features.Calls;
+
+/// <summary>About a minute of one person's connection to a call, from their browser's getStats (spec §6.8, T-242).</summary>
+public sealed record ReportCallQuality(Guid CallId, DateTimeOffset From, DateTimeOffset To, int AudioPackets, double? RttMsAvg, double? RttMsMax,
+    double? LossUpAvg, double? LossDownAvg, double? JitterMsAvg, string? Connection) : IRequest;
+
+/// <summary>
+/// How a report is classified (docs/00 D53), after Microsoft Learn "Stream Classification in Call Quality Dashboard"
+/// (learn.microsoft.com/microsoftteams/stream-classification-in-call-quality-dashboard, updated 2026-06-18, read 2026-12-06):
+/// audio is poor when "Packet Utilization is &gt; 500 packets" and any of Round Trip &gt; 500 ms, Packet Loss Rate &gt; 0.1,
+/// Jitter &gt; 30 ms; with fewer packets it is unclassified ("packet utilization was too low").
+/// </summary>
+public static class CallQualityRules
+{
+    public const int MinPackets = 500;
+    public const double PoorRttMs = 500;
+    public const double PoorLoss = 0.1;
+    public const double PoorJitterMs = 30;
+
+    /// <summary>One person sends one report a minute; this caps a call's reports from one person (about five hours).</summary>
+    public const int MaxReportsPerCallAndUser = 300;
+
+    public static StreamQuality Classify(int audioPackets, double? rttMs, double? lossUp, double? lossDown, double? jitterMs) =>
+        audioPackets <= MinPackets ? StreamQuality.Unclassified
+        : (rttMs ?? 0) > PoorRttMs || Math.Max(lossUp ?? 0, lossDown ?? 0) > PoorLoss || (jitterMs ?? 0) > PoorJitterMs ? StreamQuality.Poor
+        : StreamQuality.Good;
+}
+
+public sealed class ReportCallQualityValidator : AbstractValidator<ReportCallQuality>
+{
+    public ReportCallQualityValidator()
+    {
+        RuleFor(r => r).Must(r => r.To >= r.From && r.To - r.From <= TimeSpan.FromMinutes(10)).WithErrorCode("quality_report_invalid");
+        RuleFor(r => r.AudioPackets).InclusiveBetween(0, 1_000_000);
+        RuleFor(r => r.RttMsAvg).InclusiveBetween(0, 60_000);
+        RuleFor(r => r.RttMsMax).InclusiveBetween(0, 60_000);
+        RuleFor(r => r.LossUpAvg).InclusiveBetween(0, 1);
+        RuleFor(r => r.LossDownAvg).InclusiveBetween(0, 1);
+        RuleFor(r => r.JitterMsAvg).InclusiveBetween(0, 60_000);
+        RuleFor(r => r.Connection).Must(c => c is null or "udp" or "tcp" or "relay").WithErrorCode("quality_report_invalid");
+    }
+}
+
+public sealed class ReportCallQualityHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock) : IRequestHandler<ReportCallQuality>
+{
+    public async Task Handle(ReportCallQuality request, CancellationToken ct)
+    {
+        // Only someone who was in the call reports on it.
+        if (!await db.CallParticipants.AnyAsync(p => p.CallId == request.CallId && p.UserId == currentUser.UserId && p.JoinedAt != null, ct))
+        {
+            throw AppException.NotFound("call_not_found");
+        }
+
+        if (await db.CallQualityReports.CountAsync(r => r.CallId == request.CallId && r.UserId == currentUser.UserId, ct) >= CallQualityRules.MaxReportsPerCallAndUser)
+        {
+            return; // enough of this call from this person; more is dropped quietly
+        }
+
+        // Times come from the browser's clock: kept within the last day, so a wrong clock cannot place reports anywhere.
+        var now = clock.GetUtcNow();
+        var to = request.To > now || request.To < now.AddDays(-1) ? now : request.To;
+        var from = to - (request.To - request.From);
+        db.CallQualityReports.Add(new CallQualityReport
+        {
+            CallId = request.CallId, UserId = currentUser.UserId, From = from, To = to, AudioPackets = request.AudioPackets, RttMsAvg = request.RttMsAvg,
+            RttMsMax = request.RttMsMax, LossUpAvg = request.LossUpAvg, LossDownAvg = request.LossDownAvg, JitterMsAvg = request.JitterMsAvg,
+            Connection = request.Connection,
+            Quality = CallQualityRules.Classify(request.AudioPackets, request.RttMsAvg, request.LossUpAvg, request.LossDownAvg, request.JitterMsAvg),
+        });
+        await db.SaveChangesAsync(ct);
+    }
+}
+
+public sealed record CallQualityTotalsDto(int Calls, int Reports, int Poor, int Unclassified, double PoorShare);
+
+public sealed record CallQualityByConnectionDto(string Connection, int Reports, int Poor, double PoorShare);
+
+public sealed record CallQualityCallDto(Guid CallId, DateTimeOffset StartedAt, int People, int Reports, int Poor, double? RttMsMax, double? LossMax, double? JitterMsMax);
+
+public sealed record CallQualitySummaryDto(CallQualityTotalsDto Totals, IReadOnlyList<CallQualityByConnectionDto> ByConnection, IReadOnlyList<CallQualityCallDto> WorstCalls);
+
+public sealed record CallQualityReportDto(Guid UserId, string DisplayName, DateTimeOffset From, DateTimeOffset To, StreamQuality Quality, int AudioPackets,
+    double? RttMsAvg, double? RttMsMax, double? LossUpAvg, double? LossDownAvg, double? JitterMsAvg, string? Connection);
+
+/// <summary>The organisation's call quality over a period (T-242): totals, by connection type, the calls with most poor minutes.</summary>
+public sealed record GetCallQualitySummary(DateTimeOffset From, DateTimeOffset To) : IRequest<CallQualitySummaryDto>;
+
+/// <summary>Every report of one call, per person and minute.</summary>
+public sealed record GetCallQualityOfCall(Guid CallId) : IRequest<IReadOnlyList<CallQualityReportDto>>;
+
+public sealed class GetCallQualitySummaryHandler(BlueChatDbContext db) : IRequestHandler<GetCallQualitySummary, CallQualitySummaryDto>
+{
+    public async Task<CallQualitySummaryDto> Handle(GetCallQualitySummary request, CancellationToken ct)
+    {
+        if (request.To <= request.From || request.To - request.From > TimeSpan.FromDays(93))
+        {
+            throw AppException.BadRequest("report_period_invalid");
+        }
+
+        var reports = db.CallQualityReports.AsNoTracking().Where(r => r.From >= request.From && r.From < request.To);
+        static double Share(int poor, int classified) => classified == 0 ? 0 : Math.Round((double)poor / classified, 4);
+        var totals = await reports.GroupBy(_ => 1).Select(g => new
+        {
+            Calls = g.Select(r => r.CallId).Distinct().Count(), Reports = g.Count(),
+            Poor = g.Count(r => r.Quality == StreamQuality.Poor), Unclassified = g.Count(r => r.Quality == StreamQuality.Unclassified),
+        }).FirstOrDefaultAsync(ct);
+        var byConnection = await reports.Where(r => r.Quality != StreamQuality.Unclassified).GroupBy(r => r.Connection ?? "unknown")
+            .Select(g => new { g.Key, Reports = g.Count(), Poor = g.Count(r => r.Quality == StreamQuality.Poor) }).ToListAsync(ct);
+        var worst = await reports.GroupBy(r => r.CallId).Select(g => new
+            {
+                CallId = g.Key, People = g.Select(r => r.UserId).Distinct().Count(), Reports = g.Count(), Poor = g.Count(r => r.Quality == StreamQuality.Poor),
+                RttMsMax = g.Max(r => r.RttMsMax), LossMax = g.Max(r => r.LossDownAvg > r.LossUpAvg ? r.LossDownAvg : r.LossUpAvg), JitterMsMax = g.Max(r => r.JitterMsAvg),
+            })
+            .Where(x => x.Poor > 0).OrderByDescending(x => x.Poor).ThenByDescending(x => x.RttMsMax).Take(50).ToListAsync(ct);
+        var ids = worst.Select(w => w.CallId).ToList();
+        var started = await db.Calls.AsNoTracking().Where(c => ids.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.CreatedAt, ct);
+        var classified = (totals?.Reports ?? 0) - (totals?.Unclassified ?? 0);
+        return new CallQualitySummaryDto(
+            new CallQualityTotalsDto(totals?.Calls ?? 0, totals?.Reports ?? 0, totals?.Poor ?? 0, totals?.Unclassified ?? 0, Share(totals?.Poor ?? 0, classified)),
+            byConnection.OrderBy(c => c.Key).Select(c => new CallQualityByConnectionDto(c.Key, c.Reports, c.Poor, Share(c.Poor, c.Reports))).ToList(),
+            worst.Select(w => new CallQualityCallDto(w.CallId, started.GetValueOrDefault(w.CallId), w.People, w.Reports, w.Poor, w.RttMsMax, w.LossMax, w.JitterMsMax)).ToList());
+    }
+}
+
+public sealed class GetCallQualityOfCallHandler(BlueChatDbContext db) : IRequestHandler<GetCallQualityOfCall, IReadOnlyList<CallQualityReportDto>>
+{
+    public async Task<IReadOnlyList<CallQualityReportDto>> Handle(GetCallQualityOfCall request, CancellationToken ct) =>
+        await db.CallQualityReports.AsNoTracking().Where(r => r.CallId == request.CallId).OrderBy(r => r.UserId).ThenBy(r => r.From)
+            .Select(r => new CallQualityReportDto(r.UserId, db.Users.Where(u => u.Id == r.UserId).Select(u => u.DisplayName).FirstOrDefault() ?? "", r.From, r.To,
+                r.Quality, r.AudioPackets, r.RttMsAvg, r.RttMsMax, r.LossUpAvg, r.LossDownAvg, r.JitterMsAvg, r.Connection))
+            .ToListAsync(ct);
+}

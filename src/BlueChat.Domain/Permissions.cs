@@ -22,12 +22,15 @@ public static class Permissions
     public const string PoliciesView = "chat.admin.policies.view";
     public const string PoliciesEdit = "chat.admin.policies.edit";
 
+    /// <summary>Reports: usage, call quality (spec §10.2, T-241, T-242).</summary>
+    public const string ReportsView = "chat.admin.reports.view";
+
     /// <summary>Platform operator (all tenants).</summary>
     public const string PlatformTenants = "chat.platform.tenants.edit";
 
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
-        AuditView, TenantView, TenantEdit, RolesView, RolesEdit, TeamTemplatesEdit, CustomEmojisDelete, PoliciesView, PoliciesEdit, PlatformTenants,
+        AuditView, TenantView, TenantEdit, RolesView, RolesEdit, TeamTemplatesEdit, CustomEmojisDelete, PoliciesView, PoliciesEdit, ReportsView, PlatformTenants,
     };
 }
 
@@ -38,7 +41,7 @@ public static class RolePermissions
         AdminRole.TenantAdmin => new HashSet<string>(StringComparer.Ordinal)
         {
             Permissions.AuditView, Permissions.TenantView, Permissions.TenantEdit, Permissions.RolesView, Permissions.RolesEdit,
-            Permissions.TeamTemplatesEdit, Permissions.CustomEmojisDelete, Permissions.PoliciesView, Permissions.PoliciesEdit,
+            Permissions.TeamTemplatesEdit, Permissions.CustomEmojisDelete, Permissions.PoliciesView, Permissions.PoliciesEdit, Permissions.ReportsView,
         },
         AdminRole.ComplianceOfficer => new HashSet<string>(StringComparer.Ordinal) { Permissions.AuditView, Permissions.TenantView, Permissions.PoliciesView },
         AdminRole.PlatformAdmin => Permissions.All,

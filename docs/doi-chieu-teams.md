@@ -346,7 +346,7 @@ Cột "Hành vi" và "Nguồn" điền khi làm chức năng đó (không ghi th
 | T-239 | Truy cập bên ngoài (tất cả / cho phép / chặn) | 10.2 | | | Chưa làm | | |
 | T-240 | Khách mời | 10.2 | | | Chưa làm | | |
 | T-241 | Báo cáo sử dụng, xuất Excel/CSV | 10.2 | | | Chưa làm | | |
-| T-242 | Bảng chất lượng cuộc gọi | 10.2 | | | Chưa làm | | |
+| T-242 | Bảng chất lượng cuộc gọi | 10.2 | learn.microsoft.com/microsoftteams/stream-classification-in-call-quality-dashboard (cập nhật 2026-06-18, đọc 2026-12-06) | | Đang làm (D53) — trình duyệt gửi tóm tắt từng phút (khứ hồi, mất gói, jitter, kiểu kết nối); phân loại tốt/kém/chưa phân loại theo ngưỡng âm thanh của Microsoft; quản trị viên xem tổng, theo kiểu kết nối, cuộc gọi tệ nhất và từng phút | Chưa phân loại video, chưa có số liệu phía nút media, khách ẩn danh không gửi | `CallQualityTests`, `callHealth.test.ts`, `CallQualityAdmin.test.tsx` |
 | T-243 | Nhật ký kiểm toán | 10.2 | Spec 10.2 | | Đang làm (D52) — nhật ký chỉ ghi thêm, chuỗi băm (kiểm được); quản trị viên lọc theo hành động/ngày/người, xem thêm, tải CSV an toàn | Chưa đối chiếu Teams (Purview) | `AdminAuditLogTests`, `AuditAdmin.test.tsx` |
 
 ### 10.3 Tuân thủ

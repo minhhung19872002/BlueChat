@@ -88,6 +88,9 @@ export const callsApi = {
   setRole: (callId: string, userId: string, role: number) => request<CallInfo>("PUT", `/api/v1/calls/${callId}/participants/${userId}/role`, { role }),
   /** End the meeting for everyone (T-165). */
   end: (callId: string) => request<CallInfo>("POST", `/api/v1/calls/${callId}/end`),
+  /** My connection's quality over the last minute (T-242). */
+  reportQuality: (callId: string, summary: import("../media/callHealth").QualitySummary) =>
+    request<boolean>("POST", `/api/v1/calls/${callId}/quality`, summary),
   /** Start or stop recording the call (T-174). */
   setRecording: (callId: string, on: boolean) => request<CallInfo>("POST", `/api/v1/calls/${callId}/recording`, { on }),
   /** A meeting's lobby (T-151): let people in (none named: everyone waiting) or turn them away. */

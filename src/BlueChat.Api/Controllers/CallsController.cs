@@ -140,6 +140,18 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<GuestJoinDto>> GuestJoin(string code, GuestJoinBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GuestJoinMeeting(code, body.Name ?? "", body.Passcode ?? "", Request.Headers[GuestPasses.Header].FirstOrDefault()), ct));
 
+    public sealed record QualityBody(DateTimeOffset From, DateTimeOffset To, int AudioPackets, double? RttMsAvg, double? RttMsMax, double? LossUpAvg,
+        double? LossDownAvg, double? JitterMsAvg, string? Connection);
+
+    /// <summary>About a minute of my connection to the call, from my browser (spec §6.8, T-242).</summary>
+    [HttpPost("calls/{callId:guid}/quality")]
+    public async Task<ApiResponse<bool>> Quality(Guid callId, QualityBody body, CancellationToken ct)
+    {
+        await mediator.Send(new ReportCallQuality(callId, body.From, body.To, body.AudioPackets, body.RttMsAvg, body.RttMsMax, body.LossUpAvg, body.LossDownAvg,
+            body.JitterMsAvg, body.Connection), ct);
+        return ApiResponse.Ok(true);
+    }
+
     /// <summary>The public key media nodes check call tickets with (JWKS, RFC 7517); no secret in it.</summary>
     [AllowAnonymous]
     [HttpGet("calls/ticket-keys")]

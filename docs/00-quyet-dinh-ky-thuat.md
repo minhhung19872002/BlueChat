@@ -1401,3 +1401,18 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
 - Bảng `audit.audit_logs` không có bộ lọc tenant tự động (chuỗi băm nối mọi tenant), nên truy vấn luôn lọc `tenant_id` của
   người xem trong mã; test kiểm hàng của tổ chức khác không lộ.
 - Web: phần "Nhật ký kiểm toán" trong trang Quản trị cho người có quyền xem: lọc, xem thêm, tải CSV, kiểm chuỗi.
+
+## D53. Số liệu chất lượng cuộc gọi và bảng cho quản trị (spec §6.8, T-242, 2026-12-06)
+
+- Web: vòng đo 2 giây (T-166) đọc thêm jitter và số gói âm thanh nhận, kiểu kết nối (cặp ứng viên được chọn: udp, tcp hay
+  relay); `QualityWindow` gom 30 lần đo thành một bản tóm tắt mỗi phút (khứ hồi trung bình/lớn nhất, mất gói lên/xuống,
+  jitter, số gói), phần còn lại gửi khi rời cuộc gọi. Gửi `POST /calls/{id}/quality`; mất thì thôi, không gửi lại.
+- API: chỉ người đã vào cuộc gọi gửi được; tối đa 300 báo cáo mỗi người mỗi cuộc gọi; thời điểm theo đồng hồ trình duyệt
+  được kẹp trong 24 giờ qua. Phân loại lúc nhận theo Microsoft Learn "Stream Classification in Call Quality Dashboard"
+  (learn.microsoft.com/microsoftteams/stream-classification-in-call-quality-dashboard, cập nhật 2026-06-18, đọc
+  2026-12-06): âm thanh **kém** khi trên 500 gói và một trong khứ hồi > 500 ms, mất gói > 0,1, jitter > 30 ms; ≤ 500 gói là
+  **chưa phân loại**. Video chưa phân loại riêng (chỉ số khung hình của Microsoft cần đo phía nhận từng luồng).
+- Quản trị (`chat.admin.reports.view`): `GET admin/reports/call-quality?from&to` (≤ 93 ngày): tổng số cuộc gọi/phút/phút kém,
+  tỉ lệ kém theo kiểu kết nối, 50 cuộc gọi nhiều phút kém nhất; `…/calls/{id}` từng phút của từng người. Trang Quản trị có
+  phần "Chất lượng cuộc gọi".
+- Khách ẩn danh (D47) không gửi được (không đăng nhập); khi cần sẽ dùng thẻ khách.

@@ -1284,6 +1284,33 @@
       "failure": "Lỗi",
       "none": "Không có dòng nào.",
       "more": "Xem thêm"
+    },
+    "quality": {
+      "title": "Chất lượng cuộc gọi",
+      "intro": "Trình duyệt báo cáo từng phút của cuộc gọi. Một phút là kém khi thời gian khứ hồi trên 500 ms, mất gói trên 10 % hoặc jitter trên 30 ms (khi có trên 500 gói âm thanh; ít hơn thì không đánh giá được).",
+      "period": "Khoảng thời gian",
+      "days": "{count} ngày qua",
+      "totals": "{calls} cuộc gọi, {reports} phút được báo cáo: {poor} phút kém ({share} số phút đánh giá được), {unclassified} phút quá ít dữ liệu.",
+      "byConnection": "Theo kiểu kết nối",
+      "connection": "Kết nối",
+      "minutes": "Số phút",
+      "poorShare": "Kém",
+      "noPoor": "Không có phút kém nào trong khoảng này.",
+      "worst": "Cuộc gọi nhiều phút kém nhất",
+      "started": "Bắt đầu",
+      "people": "Số người",
+      "poorMinutes": "Phút kém",
+      "loss": "Mất gói",
+      "details": "Từng phút",
+      "perMinute": "Từng phút của mỗi người",
+      "person": "Người",
+      "time": "Thời gian",
+      "result": "Chất lượng",
+      "good": "Tốt",
+      "poor": "Kém",
+      "unclassified": "Chưa đánh giá",
+      "rtt": "Khứ hồi",
+      "jitter": "Jitter"
     }
   }
 }

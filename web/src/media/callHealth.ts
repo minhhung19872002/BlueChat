@@ -45,6 +45,86 @@ export function sampleOf(report: RTCStatsReport, previous: { received: number; l
   return { sample: { rtt, upLoss, downLoss }, totals: { received, lost } };
 }
 
+/** What else one getStats() round says, for the call quality report (T-242): jitter and packets of the audio I receive,
+ * and how I am connected to the node (the selected pair's local candidate). */
+export interface StreamSample {
+  jitter: number | null;
+  audioPackets: number;
+  connection: "udp" | "tcp" | "relay" | null;
+}
+
+export function streamOf(report: RTCStatsReport): StreamSample {
+  let jitter: number | null = null;
+  let audioPackets = 0;
+  let localId: string | null = null;
+  const candidates = new Map<string, Record<string, unknown>>();
+  report.forEach((stat: Record<string, unknown>) => {
+    if (stat.type === "inbound-rtp" && stat.kind === "audio") {
+      if (typeof stat.jitter === "number") jitter = Math.max(jitter ?? 0, stat.jitter);
+      audioPackets += typeof stat.packetsReceived === "number" ? stat.packetsReceived : 0;
+    }
+    if (stat.type === "candidate-pair" && stat.nominated === true && typeof stat.localCandidateId === "string") localId = stat.localCandidateId;
+    if (stat.type === "local-candidate" && typeof stat.id === "string") candidates.set(stat.id, stat);
+  });
+  const local = localId ? candidates.get(localId) : undefined;
+  const connection = !local ? null : local.candidateType === "relay" ? "relay" : local.protocol === "tcp" ? "tcp" : "udp";
+  return { jitter, audioPackets, connection };
+}
+
+/** One minute (or the rest of a call) of my connection, as reported to the API (T-242, docs/00 D53). */
+export interface QualitySummary {
+  from: string; to: string;
+  /** Audio packets received in the window. */
+  audioPackets: number;
+  rttMsAvg: number | null; rttMsMax: number | null;
+  lossUpAvg: number | null; lossDownAvg: number | null;
+  jitterMsAvg: number | null;
+  connection: "udp" | "tcp" | "relay" | null;
+}
+
+/** Gathers 2-second samples into a summary every <see cref="QualityWindow.Length"/> samples (one minute). */
+export class QualityWindow {
+  static readonly Length = 30;
+  private rtts: number[] = [];
+  private ups: number[] = [];
+  private downs: number[] = [];
+  private jitters: number[] = [];
+  private packetsAtStart: number | null = null;
+  private packetsNow = 0;
+  private connection: StreamSample["connection"] = null;
+  private from: Date | null = null;
+  private count = 0;
+
+  /** Feeds one round; returns a summary when the window is full. */
+  feed(link: LinkSample, stream: StreamSample, at: Date): QualitySummary | null {
+    this.from ??= at;
+    this.packetsAtStart ??= stream.audioPackets;
+    this.packetsNow = stream.audioPackets;
+    if (link.rtt !== null) this.rtts.push(link.rtt * 1000);
+    if (link.upLoss !== null) this.ups.push(link.upLoss);
+    if (link.downLoss !== null) this.downs.push(link.downLoss);
+    if (stream.jitter !== null) this.jitters.push(stream.jitter * 1000);
+    this.connection = stream.connection ?? this.connection;
+    return ++this.count >= QualityWindow.Length ? this.flush(at) : null;
+  }
+
+  /** What was gathered so far (the call ends), or null when nothing was. */
+  flush(at: Date): QualitySummary | null {
+    if (this.from === null) return null;
+    const avg = (v: number[]) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : null);
+    const summary: QualitySummary = {
+      from: this.from.toISOString(), to: at.toISOString(), audioPackets: Math.max(0, this.packetsNow - (this.packetsAtStart ?? 0)),
+      rttMsAvg: avg(this.rtts), rttMsMax: this.rtts.length ? Math.max(...this.rtts) : null, lossUpAvg: avg(this.ups), lossDownAvg: avg(this.downs),
+      jitterMsAvg: avg(this.jitters), connection: this.connection,
+    };
+    this.rtts = []; this.ups = []; this.downs = []; this.jitters = [];
+    this.packetsAtStart = this.packetsNow;
+    this.from = null;
+    this.count = 0;
+    return summary;
+  }
+}
+
 /**
  * "You're muted" (T-167): true once my microphone has heard speech for a while while I am muted, false again when I unmute
  * or stay quiet. Levels are RMS 0–1 from the analyser, fed with their time in milliseconds.

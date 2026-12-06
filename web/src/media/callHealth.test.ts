@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MutedSpeechDetector, qualityOf, sampleOf } from "./callHealth";
+import { MutedSpeechDetector, QualityWindow, qualityOf, sampleOf, streamOf } from "./callHealth";
 
 function report(stats: Record<string, unknown>[]): RTCStatsReport {
   return { forEach: (fn: (s: Record<string, unknown>) => void) => stats.forEach(fn) } as unknown as RTCStatsReport;
@@ -38,5 +38,37 @@ describe("call health", () => {
     expect(d.feed(0.2, true, 4000)).toBe(true);
     expect(d.feed(0.2, false, 4100)).toBe(false);
     expect(d.feed(0.001, false, 4200)).toBe(false);
+  });
+});
+
+describe("call quality report (T-242)", () => {
+  const report = (stats: Record<string, unknown>[]) => ({ forEach: (f: (s: Record<string, unknown>) => void) => stats.forEach(f) }) as unknown as RTCStatsReport;
+
+  it("reads audio jitter and packets, and the selected pair's connection", () => {
+    expect(streamOf(report([
+      { type: "inbound-rtp", kind: "audio", jitter: 0.012, packetsReceived: 900 },
+      { type: "inbound-rtp", kind: "video", jitter: 0.5, packetsReceived: 3000 },
+      { type: "candidate-pair", nominated: true, localCandidateId: "L2" },
+      { type: "local-candidate", id: "L1", candidateType: "host", protocol: "udp" },
+      { type: "local-candidate", id: "L2", candidateType: "host", protocol: "tcp" },
+    ]))).toEqual({ jitter: 0.012, audioPackets: 900, connection: "tcp" });
+    expect(streamOf(report([{ type: "candidate-pair", nominated: true, localCandidateId: "R" }, { type: "local-candidate", id: "R", candidateType: "relay", protocol: "udp" }]))
+      .connection).toBe("relay");
+  });
+
+  it("sums a minute of samples, then starts again; the rest is flushed when the call ends", () => {
+    const window = new QualityWindow();
+    const t0 = new Date("2026-12-06T08:00:00Z");
+    let summary = null;
+    for (let i = 0; i < QualityWindow.Length; i++) {
+      summary = window.feed({ rtt: i % 2 ? 0.1 : 0.3, upLoss: 0.02, downLoss: null }, { jitter: 0.02, audioPackets: 1000 + i * 50, connection: "udp" },
+        new Date(t0.getTime() + i * 2000));
+      if (i < QualityWindow.Length - 1) expect(summary).toBeNull();
+    }
+    expect(summary).toMatchObject({ from: "2026-12-06T08:00:00.000Z", audioPackets: 1450, rttMsAvg: 200, rttMsMax: 300, lossUpAvg: expect.closeTo(0.02, 9), lossDownAvg: null,
+      jitterMsAvg: 20, connection: "udp" });
+    window.feed({ rtt: 0.05, upLoss: null, downLoss: 0.5 }, { jitter: null, audioPackets: 2500, connection: null }, new Date(t0.getTime() + 62_000));
+    expect(window.flush(new Date(t0.getTime() + 63_000))).toMatchObject({ audioPackets: 50, rttMsAvg: 50, lossDownAvg: 0.5, connection: "udp" });
+    expect(window.flush(new Date())).toBeNull();
   });
 });
