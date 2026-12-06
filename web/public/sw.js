@@ -39,6 +39,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(self.registration.showNotification(title, {
     body: typeof data.body === "string" ? data.body : "",
     tag: typeof data.tag === "string" ? data.tag : undefined,
+    // An urgent message's reminders replace its notification and alert again (T-032).
+    renotify: data.renotify === true && typeof data.tag === "string",
     icon: "/icons/bluechat-192.png",
     badge: "/icons/bluechat-192.png",
     data: { url: ownPath(data.url) ? data.url : "/activity" },

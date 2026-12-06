@@ -43,6 +43,18 @@ describe("in-app notifications", () => {
     expect(await screen.findByText("activity.text.meetingInvite:Cy")).toBeTruthy();
   });
 
+  it("ring again with each urgent reminder, with a pop-up outside Chat (T-032)", async () => {
+    sound.on = true;
+    const view = render(<MemoryRouter initialEntries={["/teams"]}><InAppNotifications /></MemoryRouter>);
+    await act(async () => { handler.call({ type: "chat.urgent.reminder", payload: { conversationId: "c1", messageId: "m1", remaining: 9 } }); await Promise.resolve(); });
+    expect(await screen.findByText("notify.urgentReminder")).toBeTruthy();
+    expect(playChime).toHaveBeenCalledTimes(1);
+    view.unmount();
+    render(<MemoryRouter initialEntries={["/chat"]}><InAppNotifications /></MemoryRouter>);
+    await act(async () => { handler.call({ type: "chat.urgent.reminder", payload: { conversationId: "c1", messageId: "m1", remaining: 8 } }); await Promise.resolve(); });
+    expect(playChime).toHaveBeenCalledTimes(2);
+  });
+
   it("show a chat message from someone else outside Chat, but not one that mentions the user", async () => {
     sound.on = true;
     chatMessageNotice.mockResolvedValueOnce({ sender: "Ann", text: "xin chào", mentionsMe: false }).mockResolvedValueOnce({ sender: "Ann", text: "@me", mentionsMe: true });

@@ -883,7 +883,8 @@
     "seeAll": "See all results"
   },
   "notify": {
-    "newMessage": "New message"
+    "newMessage": "New message",
+    "urgentReminder": "An urgent message is waiting for you"
   },
   "poll": {
     "label": "Poll: {question}",

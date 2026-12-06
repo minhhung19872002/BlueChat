@@ -363,7 +363,9 @@ healthcare](https://learn.microsoft.com/en-us/microsoft-365/frontline/messaging-
   lần). `UrgentReminderWorker` (mỗi 10 giây, trong tiến trình API) lấy hàng đến hạn bằng `FOR UPDATE SKIP LOCKED` nên
   chạy nhiều nút không gửi trùng; mỗi lần phát `chat.urgent.reminder`, dừng khi người nhận đã đọc tới tin đó, đã rời, tin
   bị xoá hoặc hết 10 lần (Microsoft: "every 2 minutes for 20 minutes or until … read"). Chính sách `allowUrgentMessages`
-  ("Priority notifications") mặc định bật. Thông báo đẩy/âm thanh khi nhắc thuộc Phase 4; web hiện thanh cảnh báo.
+  ("Priority notifications") mặc định bật. Mỗi lần nhắc cũng xếp một thông báo đẩy `UrgentReminder` (cùng giao dịch) cho
+  thiết bị không mở BlueChat: tiêu đề "… gửi bạn một tin khẩn", cùng `tag` với thông báo của tin nên thay chỗ nó, `renotify`
+  để kêu lại (2026-12-06). Trong app: âm báo mỗi lần nhắc (nếu bật âm), thanh cảnh báo ở Chat, thông báo bật lên ở trang khác.
 
 ## D8. Hẹn giờ gửi (Phase 2, 2026-11-29)
 

@@ -96,6 +96,35 @@ public sealed class WebPushTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Each_reminder_of_an_unread_urgent_message_alerts_again_under_its_notification()
+    {
+        var (ann, ben, _) = await PeopleAsync();
+        var browser = await SubscribeAsync(ben, $"ben/{Guid.NewGuid():N}");
+        var chat = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = ben.Id }))).GetProperty("id").GetGuid();
+        var urgent = await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "server room is flooding", importance = (int)MessageImportance.Urgent }));
+        var messageId = urgent.GetProperty("id").GetGuid();
+        var first = Decrypt((await NextPushAsync(browser.Path, 1)).Body, browser.Key, browser.Auth);
+        first.GetProperty("tag").GetString().Should().Be(messageId.ToString());
+
+        // Two minutes on, unread: the reminder (T-032) comes as a push too, under the same tag, alerting again.
+        await using (var scope = stack.Api.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<BlueChat.Infrastructure.Chat.UrgentReminders>()
+                .ProcessDueAsync(urgent.GetProperty("sentAt").GetDateTimeOffset().AddMinutes(2), CancellationToken.None);
+        }
+
+        var reminder = await NextPushAsync(browser.Path, 2);
+        reminder.Urgency.Should().Be("high");
+        var payload = Decrypt(reminder.Body, browser.Key, browser.Auth);
+        payload.GetProperty("title").GetString().Should().Be("Ann sent you an urgent message");
+        payload.GetProperty("body").GetString().Should().Be("server room is flooding");
+        payload.GetProperty("tag").GetString().Should().Be(messageId.ToString());
+        payload.GetProperty("renotify").GetBoolean().Should().BeTrue();
+        first.GetProperty("renotify").GetBoolean().Should().BeFalse("the message itself alerts once");
+    }
+
+    [Fact]
     public async Task Quiet_time_holds_pushes_and_bad_quiet_hours_are_refused()
     {
         var (ann, ben, _) = await PeopleAsync();

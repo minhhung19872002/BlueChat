@@ -883,7 +883,8 @@
     "seeAll": "Xem mọi kết quả"
   },
   "notify": {
-    "newMessage": "Tin nhắn mới"
+    "newMessage": "Tin nhắn mới",
+    "urgentReminder": "Có tin khẩn đang chờ bạn đọc"
   },
   "poll": {
     "label": "Thăm dò: {question}",

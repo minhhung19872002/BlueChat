@@ -43,6 +43,19 @@ export function InAppNotifications() {
       });
     });
   }), [location.pathname, me, navigate, sound, t]);
+  // An urgent message still unread rings again with every reminder (T-032); on Chat its warning bar shows it, elsewhere a pop-up.
+  useEffect(() => onEvent((event) => {
+    if (event.type !== "chat.urgent.reminder") return;
+    const payload = event.payload as { conversationId?: string; messageId?: string } | undefined;
+    if (!payload?.conversationId) return;
+    if (sound) playChime();
+    if (location.pathname.startsWith("/chat")) return;
+    const key = `urgent:${payload.messageId ?? payload.conversationId}`;
+    notification.open({
+      key, message: t("notify.urgentReminder"), placement: "bottomRight",
+      onClick: () => { notification.destroy(key); navigate(`/chat?c=${payload.conversationId}`); },
+    });
+  }), [location.pathname, navigate, sound, t]);
   useEffect(() => onEvent((event) => {
     if (event.type !== "activity.new" || location.pathname.startsWith("/activity")) return;
     const payload = event.payload as { id?: string; banner?: boolean } | undefined;

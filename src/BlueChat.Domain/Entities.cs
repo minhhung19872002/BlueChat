@@ -884,6 +884,9 @@ public enum PushKind
 
     /// <summary>An incoming call (T-132): rings on devices where BlueChat is not open; lives only as long as the ringing.</summary>
     Call,
+
+    /// <summary>A reminder of an urgent message not read yet (T-032): alerts again under the message's own notification.</summary>
+    UrgentReminder,
 }
 
 /// <summary>push.messages: a push waiting to go out (outbox), written with what caused it.</summary>

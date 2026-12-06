@@ -10,8 +10,9 @@ namespace BlueChat.Infrastructure.Chat;
 
 /// <summary>Sends the due reminders of urgent messages (T-032). Rows are claimed with <c>FOR UPDATE SKIP LOCKED</c>, so
 /// any number of API nodes can run it and each reminder goes out once. A reminder stops when the recipient has read the
-/// message, left the chat, the message was deleted, or the ten reminders are used up.</summary>
-public sealed class UrgentReminders(BlueChatDbContext db, IUserEventPublisher events)
+/// message, left the chat, the message was deleted, or the ten reminders are used up. Each reminder is also a push for the
+/// recipient's devices where BlueChat is not open, queued in the same transaction.</summary>
+public sealed class UrgentReminders(BlueChatDbContext db, IUserEventPublisher events, Push.PushOutbox pushes)
 {
     public const int BatchSize = 200;
 
@@ -45,8 +46,8 @@ public sealed class UrgentReminders(BlueChatDbContext db, IUserEventPublisher ev
             var messageIds = due.Select(row => row.MessageId).Distinct().ToArray();
             var conversationIds = due.Select(row => row.ConversationId).Distinct().ToArray();
             var live = (await db.Messages.IgnoreQueryFilters().Where(message => messageIds.Contains(message.Id) && message.DeletedAt == null)
-                    .Select(message => new { message.TenantId, message.Id }).ToListAsync(ct))
-                .Select(message => (message.TenantId, message.Id)).ToHashSet();
+                    .Select(message => new { message.TenantId, message.Id, message.SenderId }).ToListAsync(ct))
+                .ToDictionary(message => (message.TenantId, message.Id), message => message.SenderId);
             var members = (await db.ConversationMembers.IgnoreQueryFilters().Where(member => conversationIds.Contains(member.ConversationId)
                     && member.DeletedAt == null)
                 .Select(member => new { member.TenantId, member.ConversationId, member.UserId, member.LastReadSequence, member.LeftAt })
@@ -55,7 +56,7 @@ public sealed class UrgentReminders(BlueChatDbContext db, IUserEventPublisher ev
 
             foreach (var row in due)
             {
-                var stillDue = live.Contains((row.TenantId, row.MessageId))
+                var stillDue = live.TryGetValue((row.TenantId, row.MessageId), out var sender)
                     && members.TryGetValue((row.TenantId, row.ConversationId, row.RecipientId), out var member)
                     && member.LeftAt is null && member.LastReadSequence < row.Sequence && row.Remaining > 0;
                 if (!stillDue)
@@ -67,6 +68,7 @@ public sealed class UrgentReminders(BlueChatDbContext db, IUserEventPublisher ev
                 outgoing.Add(new UserEvent(Guid.CreateVersion7(), row.TenantId, row.RecipientId, "chat.urgent.reminder",
                     JsonSerializer.SerializeToElement(new { conversationId = row.ConversationId, messageId = row.MessageId, remaining = row.Remaining - 1 }),
                     now));
+                pushes.Enqueue(row.TenantId, row.RecipientId, Domain.PushKind.UrgentReminder, sender, null, row.MessageId, row.ConversationId);
                 row.Remaining--;
                 row.NextAt = now + MessageLimits.UrgentReminderInterval;
                 if (row.Remaining == 0)

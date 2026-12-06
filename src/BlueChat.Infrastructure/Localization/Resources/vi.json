@@ -262,6 +262,7 @@
   "error.call_role_invalid": "Không thể giao vai trò đó ở đây.",
   "error.call_participant_not_found": "Người này không ở trong cuộc họp.",
   "error.media_unavailable": "Hiện chưa gọi được. Hãy thử lại sau ít phút.",
+  "push.urgent": "{0} gửi bạn một tin khẩn",
   "push.call": "{0} đang gọi cho bạn",
   "push.callAnswer": "Nghe",
   "push.callDecline": "Từ chối",

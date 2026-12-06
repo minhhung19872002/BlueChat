@@ -215,7 +215,12 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
         var activity = message.ActivityId is { } id
             ? await db.ActivityItems.IgnoreQueryFilters().Where(item => item.Id == id).Select(item => new { item.Kind, item.TeamId, item.ChannelId, item.ConversationId }).FirstOrDefaultAsync(ct)
             : null;
-        var kind = message.Kind == PushKind.Call ? "call" : (activity?.Kind.ToString() ?? "Message").ToLowerInvariant();
+        var kind = message.Kind switch
+        {
+            PushKind.Call => "call",
+            PushKind.UrgentReminder => "urgent",
+            _ => (activity?.Kind.ToString() ?? "Message").ToLowerInvariant(),
+        };
         var title = string.Format(culture, JsonStringLocalizerFactory.Get($"push.{kind}", culture), actor);
         var url = message.Kind == PushKind.Call && message.ConversationId is { } callChat ? $"/chat?c={callChat}"
             : activity is { Kind: ActivityKind.MissedCall, ConversationId: { } missedChat } ? $"/chat?c={missedChat}"
@@ -245,7 +250,12 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
             }
         }
 
-        return new { title, body, url, tag = message.MessageId?.ToString() ?? message.ActivityId?.ToString() ?? message.ConversationId?.ToString() };
+        // A reminder takes the place of the message's notification and alerts again (renotify).
+        return new
+        {
+            title, body, url, tag = message.MessageId?.ToString() ?? message.ActivityId?.ToString() ?? message.ConversationId?.ToString(),
+            renotify = message.Kind == PushKind.UrgentReminder,
+        };
     }
 
     private static string? Language(string json)
