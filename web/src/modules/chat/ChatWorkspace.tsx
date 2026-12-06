@@ -3,7 +3,7 @@ import { PeerStatusNote } from "../../presence/PeerStatusNote";
 import { ArrowLeftOutlined, CloseOutlined, EditOutlined, FolderOutlined, MessageOutlined, TeamOutlined, MutedOutlined, MoreOutlined, PaperClipOutlined, PushpinOutlined, SearchOutlined, PhoneOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { type DragEvent, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ChatComposer, type ComposedMessage } from "./ChatComposer";
+import { ChatComposer, type ComposedMessage, type ComposerCommand } from "./ChatComposer";
 import { ChatMessageItem, type MessageActions } from "./ChatMessageItem";
 import { ChatAvatar } from "./ChatAvatar";
 import { ForwardBar, MAX_FORWARD } from "./ForwardBar";
@@ -145,6 +145,8 @@ interface ChatWorkspaceProps extends MessageActions {
   tabContent?: ReactNode;
   /** Opens the members panel of a group chat. */
   onShowMembers?: () => void;
+  /** More commands for the composer's "/" menu, from the page (T-114). */
+  composerCommands?: ComposerCommand[];
   /** Shown above the messages, for example the members panel. */
   threadPanel?: ReactNode;
   /** Paging of the thread window. */
@@ -183,7 +185,7 @@ function searchTooShort(search: { query: string; hasAttachment?: boolean }): boo
   return search.hasAttachment ? length === 1 : length < 2;
 }
 
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardChannels, onListAction, onWebhooks, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, uploadProgress, onReadBy, onShowFiles, onCall, tab = "chat", onTabChange, tabContent, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onSearchFilesChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardChannels, onListAction, onWebhooks, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, uploadProgress, onReadBy, onShowFiles, onCall, tab = "chat", onTabChange, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onSearchFilesChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const searching = filter.trim().length > 0;
@@ -493,11 +495,11 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           {selected.presenceUserId && !selected.readOnlyNotice && <PeerStatusNote userId={selected.presenceUserId} name={selected.title} />}
           {selected.readOnlyNotice ? <p className="bc-chat-readonly" role="status">{selected.readOnlyNotice}</p> : onSend && <ChatComposer key={`${selected.id}:${draftsReady}`} hint={previewHint} attachmentsEnabled={attachmentsEnabled} onSend={onSend} onTyping={onTyping}
             initialHtml={draft?.html} initialImportance={draft?.importance} draftClearedSignal={draftClearedSignal} onDraftChange={onDraftChange} importanceEnabled={Boolean(onDraftChange)} onSchedule={onSchedule} onCreatePoll={onCreatePoll}
-            mentionItems={mentionItems} commands={onListAction ? [
+            mentionItems={mentionItems} commands={(onListAction ? [
               selected.muted ? { name: "unmute", label: t("composer.command.unmute"), run: () => act(selected.id, "unmute") }
                 : { name: "mute", label: t("composer.command.mute"), run: () => act(selected.id, "mute") },
               { name: "hide", label: t("composer.command.hide"), run: () => act(selected.id, "hide") },
-            ] : []} />}
+            ] : []).concat(selected.group && onShowMembers ? [{ name: "participants", label: t("composer.command.participants"), run: onShowMembers }] : [], composerCommands)} />}
           </div>
         </> : <div className="bc-chat-no-selection"><span className="bc-chat-intro-icon"><MessageOutlined aria-hidden="true" /></span><h2>{unavailable ? t("chat.unavailableTitle") : loading ? t("app.loading") : t("chat.selectTitle")}</h2><p>{unavailable ? t("chat.unavailable") : loading ? t("app.loading") : t("chat.selectBody")}</p></div>}
       </section>

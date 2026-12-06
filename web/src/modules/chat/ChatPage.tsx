@@ -543,6 +543,7 @@ export default function ChatPage() {
     onNewChat={() => setNewChat((open) => !open)}
     listPanel={newChat ? <NewChatPanel search={api.people} searchTags={searchTags} onCreate={createChat} onClose={() => setNewChat(false)} /> : null}
     onShowMembers={() => setShowMembers((open) => !open)}
+    composerCommands={[{ name: "settings", label: t("composer.command.settings"), run: () => navigate("/settings") }]}
     tab={tab} onTabChange={setTab}
     tabContent={<FilesPanel photos={photosOnly} loading={sharedFiles.isLoading}
       files={(sharedFiles.data ?? []).map((file) => ({ ...file, author: person(file.sentBy), when: formatWhen(file.sentAt) }))} />}

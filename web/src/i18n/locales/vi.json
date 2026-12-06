@@ -603,6 +603,8 @@
   "composer": {
     "commands": "Lệnh",
     "command": {
+      "settings": "Mở cài đặt",
+      "participants": "Xem người trong chat này",
       "reset": "Đặt lại trạng thái",
       "code": "Chèn khối mã",
       "schedulemessage": "Hẹn giờ gửi tin này",
