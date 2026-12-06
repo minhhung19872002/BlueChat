@@ -29,6 +29,7 @@ const FilesPage = lazy(() => import("./modules/files/FilesPage"));
 const AppsPage = lazy(() => import("./modules/apps/AppsPage"));
 const SettingsPage = lazy(() => import("./modules/settings/SettingsPage"));
 const AdminPage = lazy(() => import("./modules/admin/AdminPage"));
+const SearchPage = lazy(() => import("./modules/search/SearchPage"));
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
 
@@ -162,6 +163,7 @@ function Body({ phase }: { phase: Phase }) {
               <Route path="/apps" element={<AppsPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/admin" element={<AdminPage />} />
+              <Route path="/search" element={<SearchPage />} />
               <Route path="*" element={<Navigate to="/activity" replace />} />
             </Routes>
           </Suspense>

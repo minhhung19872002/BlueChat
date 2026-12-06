@@ -68,7 +68,11 @@ export const GlobalSearch = forwardRef<GlobalSearchHandle>(function GlobalSearch
   const chat = (conversationId: string, sequence: number, messageId: string) => `/chat?c=${conversationId}&s=${sequence}&m=${messageId}`;
   const post = (teamId: string, channelId: string, postId: string) => `/teams?team=${teamId}&channel=${channelId}&post=${postId}`;
   const any = results.messages.length + results.people.length + results.teams.length + results.files.length > 0;
-  return <div className="bc-search" onKeyDown={(event) => { if (event.key === "Escape") { setOpen(false); input.current?.blur(); } }}>
+  return <div className="bc-search" onKeyDown={(event) => {
+    if (event.key === "Escape") { setOpen(false); input.current?.blur(); }
+    // Enter shows every result on a page of its own (T-110).
+    if (event.key === "Enter" && event.target === input.current && !command && query.trim().length >= 2) go(`/search?q=${encodeURIComponent(query.trim())}`);
+  }}>
     <label className="bc-search-box"><SearchOutlined aria-hidden="true" />
       <input ref={input} type="search" aria-label={t("search.label")} placeholder={t("search.placeholder")} value={query}
         onFocus={() => setOpen(true)} onChange={(event) => { setQuery(event.target.value); setOpen(true); }} />
@@ -99,6 +103,8 @@ export const GlobalSearch = forwardRef<GlobalSearchHandle>(function GlobalSearch
           {t("search.from", { name: sender.name })} ×</button>}
       </div>
       {!any && <p className="bc-search-empty">{t("search.none")}</p>}
+      {query.trim().length >= 2 && <button type="button" className="bc-search-all" onClick={() => go(`/search?q=${encodeURIComponent(query.trim())}`)}>
+        {t("search.seeAll")}</button>}
       {results.messages.length > 0 && <section><h3>{t("search.messages")}</h3><ul>{results.messages.map((hit) => <li key={hit.messageId}>
         <button type="button" onClick={() => go(hit.channelId && hit.teamId && hit.postId ? post(hit.teamId, hit.channelId, hit.postId) : chat(hit.conversationId, hit.sequence, hit.messageId))}>
           <strong>{hit.senderName}</strong>{hit.place && <small> · {hit.place}</small>}<span>{hit.text}</span></button></li>)}</ul></section>}

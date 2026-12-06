@@ -865,7 +865,11 @@
     "from": "Từ {name}",
     "fromClear": "Bỏ lọc theo {name}",
     "messagesFrom": "Tin nhắn của {name}",
-    "fromShort": "Tin nhắn"
+    "fromShort": "Tin nhắn",
+    "go": "Tìm",
+    "kinds": "Loại kết quả",
+    "failed": "Không tìm được. Hãy thử lại.",
+    "seeAll": "Xem mọi kết quả"
   },
   "notify": {
     "newMessage": "Tin nhắn mới"

@@ -865,7 +865,11 @@
     "from": "From {name}",
     "fromClear": "Stop filtering by {name}",
     "messagesFrom": "Messages from {name}",
-    "fromShort": "Messages"
+    "fromShort": "Messages",
+    "go": "Search",
+    "kinds": "Kinds of results",
+    "failed": "The search did not work. Try again.",
+    "seeAll": "See all results"
   },
   "notify": {
     "newMessage": "New message"

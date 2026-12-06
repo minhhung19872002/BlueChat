@@ -496,3 +496,13 @@ html[data-density="compact"] .bc-page {
   margin: 0;
   padding-inline-start: 1.25rem;
 }
+
+/* Full search results (T-110). */
+.bc-search-page .bc-content { align-items: stretch; justify-content: flex-start; padding: 1.5rem; gap: 1rem; }
+.bc-search-page-form { display: flex; gap: 0.5rem; }
+.bc-search-page-form input { flex: 1; }
+.bc-search-page-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
+.bc-search-page-list button { display: grid; gap: 0.15rem; inline-size: 100%; text-align: start; padding: 0.5rem 0.75rem;
+  background: none; border: 0; border-radius: 0.5rem; color: inherit; font: inherit; cursor: pointer; }
+.bc-search-page-list button:hover { background: var(--bc-surfaceRaised); }
+
