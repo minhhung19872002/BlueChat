@@ -20,7 +20,7 @@ export function parseCommand(text: string): { command: string; rest: string } | 
   return match ? { command: match[1]!.toLowerCase(), rest: match[2]!.trim() } : null;
 }
 
-export interface GlobalSearchHandle { focus: () => void }
+export interface GlobalSearchHandle { focus: () => void; /** Opens the box with this text typed, such as "/goto ". */ start: (text: string) => void }
 
 const empty: SearchResults = { messages: [], people: [], teams: [], files: [] };
 
@@ -55,7 +55,10 @@ export const GlobalSearch = forwardRef<GlobalSearchHandle>(function GlobalSearch
       setQuickText("");
     } catch { setQuickState("failed"); }
   };
-  useImperativeHandle(ref, () => ({ focus: () => { input.current?.focus(); setOpen(true); } }));
+  useImperativeHandle(ref, () => ({
+    focus: () => { input.current?.focus(); setOpen(true); },
+    start: (text) => { setQuery(text); setOpen(true); input.current?.focus(); },
+  }));
   const command = parseCommand(query);
   const known = command ? COMMANDS.find((item) => item.name === command.command) : undefined;
   // /goto and /chat look for what follows them; other commands search nothing.

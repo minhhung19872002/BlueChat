@@ -117,6 +117,7 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
     { name: "code", label: t("composer.command.code"), run: () => editor.current?.codeBlock() },
     ...(onSchedule ? [{ name: "schedulemessage", label: t("composer.command.schedulemessage"), run: () => setScheduling(true) }] : []),
     { name: "shortcuts", label: t("composer.command.shortcuts"), run: () => window.dispatchEvent(new Event(OPEN_SHORTCUTS)) },
+    { name: "goto", label: t("search.command.goto"), run: () => window.dispatchEvent(new Event("bc:goto")) },
     ...commands,
   ];
   const typed = /^\/(\w*)$/.exec(body.text.trim())?.[1]?.toLowerCase();

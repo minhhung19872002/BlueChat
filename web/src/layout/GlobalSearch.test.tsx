@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { createRef } from "react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GlobalSearch } from "./GlobalSearch";
+import { GlobalSearch, type GlobalSearchHandle } from "./GlobalSearch";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 const { searchApi } = vi.hoisted(() => ({ searchApi: { search: vi.fn(), chatWith: vi.fn(), quickMessage: vi.fn() } }));
@@ -63,6 +64,15 @@ describe("global search", () => {
     await waitFor(() => expect(searchApi.search).toHaveBeenCalledWith("lead", {}));
     fireEvent.click(await screen.findByRole("button", { name: /Leads/ }));
     expect(await screen.findByText("at /teams?team=t1&channel=c1")).toBeTruthy();
+  });
+
+  it("opens with text typed when started from elsewhere, as /goto from the composer (T-114)", () => {
+    const handle = createRef<GlobalSearchHandle>();
+    render(<MemoryRouter><GlobalSearch ref={handle} /></MemoryRouter>);
+    act(() => handle.current!.start("/goto "));
+    const box = screen.getByRole("searchbox", { name: "search.label" }) as HTMLInputElement;
+    expect(box.value).toBe("/goto ");
+    expect(document.activeElement).toBe(box);
   });
 
   it("sends a quick message with /chat without leaving the page (T-114)", async () => {

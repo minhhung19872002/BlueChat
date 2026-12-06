@@ -43,8 +43,11 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
   // The /shortcuts command of the chat composer (T-114).
   useEffect(() => {
     const open = () => setShortcutsOpen(true);
+    // /goto from the composer carries on in the search box, where Microsoft's /goto works too.
+    const goTo = () => search.current?.start("/goto ");
     window.addEventListener("bc:open-shortcuts", open);
-    return () => window.removeEventListener("bc:open-shortcuts", open);
+    window.addEventListener("bc:goto", goTo);
+    return () => { window.removeEventListener("bc:open-shortcuts", open); window.removeEventListener("bc:goto", goTo); };
   }, []);
 
   useEffect(() => {
