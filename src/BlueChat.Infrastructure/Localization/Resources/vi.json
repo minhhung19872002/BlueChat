@@ -293,5 +293,6 @@
   "error.retention_invalid": "Chọn tin chat và/hoặc tin kênh và thời hạn từ 1 đến 36500 ngày.",
   "error.legal_hold_invalid": "Chọn người hoặc nhóm trong tổ chức (tối đa 1000).",
   "error.legal_hold_not_found": "Lệnh giữ này không tồn tại hoặc đã được gỡ.",
-  "error.message_purged": "Tin đã bị xoá theo chính sách lưu giữ, không khôi phục được."
+  "error.message_purged": "Tin đã bị xoá theo chính sách lưu giữ, không khôi phục được.",
+  "error.ediscovery_query_invalid": "Nhập từ cần tìm hoặc chọn người, và ít nhất một vị trí (tối đa 200 ký tự)."
 }

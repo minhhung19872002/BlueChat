@@ -1,3 +1,5 @@
+import { sessionHeaders } from "../auth/auth";
+import { config } from "../config";
 import { request } from "./client";
 
 /** Locations as server flags: 1 chats, 2 channel messages. Actions as numbered: 0 retain, 1 delete, 2 retain then delete. */
@@ -17,4 +19,20 @@ export const complianceApi = {
   holds: () => request<LegalHold[]>("GET", "/api/v1/admin/compliance/holds"),
   createHold: (name: string, userIds: string[], teamIds: string[]) => request<LegalHold>("POST", "/api/v1/admin/compliance/holds", { name, userIds, teamIds }),
   releaseHold: (id: string) => request<LegalHold>("POST", `/api/v1/admin/compliance/holds/${id}/release`),
+};
+
+export interface EDiscoveryQuery { text?: string; senderIds?: string[]; from?: string; to?: string; locations: number }
+export interface EDiscoveryHit { messageId: string; conversationId: string; where: string; senderId: string; senderName: string; sentAt: string; text: string;
+  deleted: boolean; versions: number }
+
+export const ediscoveryApi = {
+  search: (q: EDiscoveryQuery) => request<{ total: number; first: EDiscoveryHit[] }>("POST", "/api/v1/admin/compliance/ediscovery/search", q),
+  /** The export is a ZIP: fetched as bytes (a POST carries the query and the session's CSRF header). */
+  export: async (q: EDiscoveryQuery): Promise<Blob> => {
+    const res = await fetch(`${config().apiUrl}/api/v1/admin/compliance/ediscovery/export`, {
+      method: "POST", headers: { "Content-Type": "application/json", ...sessionHeaders() }, body: JSON.stringify(q),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.blob();
+  },
 };

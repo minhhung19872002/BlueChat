@@ -33,12 +33,15 @@ public static class Permissions
     public const string ComplianceView = "chat.admin.compliance.view";
     public const string ComplianceEdit = "chat.admin.compliance.edit";
 
+    /// <summary>Searching and exporting anyone's messages (spec §10.3, T-252): its own permission, every use audited.</summary>
+    public const string EDiscovery = "chat.admin.ediscovery.run";
+
     /// <summary>Platform operator (all tenants).</summary>
     public const string PlatformTenants = "chat.platform.tenants.edit";
 
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
-        AuditView, TenantView, TenantEdit, RolesView, RolesEdit, TeamTemplatesEdit, CustomEmojisDelete, PoliciesView, PoliciesEdit, ReportsView, TeamsView, TeamsEdit, ComplianceView, ComplianceEdit, PlatformTenants,
+        AuditView, TenantView, TenantEdit, RolesView, RolesEdit, TeamTemplatesEdit, CustomEmojisDelete, PoliciesView, PoliciesEdit, ReportsView, TeamsView, TeamsEdit, ComplianceView, ComplianceEdit, EDiscovery, PlatformTenants,
     };
 }
 
@@ -55,6 +58,7 @@ public static class RolePermissions
         AdminRole.ComplianceOfficer => new HashSet<string>(StringComparer.Ordinal)
         {
             Permissions.AuditView, Permissions.TenantView, Permissions.PoliciesView, Permissions.ComplianceView, Permissions.ComplianceEdit,
+            Permissions.EDiscovery,
         },
         AdminRole.PlatformAdmin => Permissions.All,
         _ => new HashSet<string>(),

@@ -1466,3 +1466,14 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   đổi ghi kiểm toán. API có xem trước số tin sẽ bị xoá; giao diện hỏi xác nhận trước khi thêm chính sách.
 - Chưa làm: phạm vi theo người/nhóm cho chính sách lưu giữ, tệp và bản ghi (bản ghi đã có hạn riêng, D46), báo cho ứng dụng
   đang mở (tin bị xoá hiện ra ở lần tải sau).
+
+## D58. eDiscovery: tìm và xuất kèm kê khai SHA-256 (T-252, 2026-12-06)
+
+- Quyền riêng `chat.admin.ediscovery.run`, chỉ cho vai trò tuân thủ (BlueID `Chat.ComplianceReader`): quản trị tenant không tự
+  có quyền đọc tin của mọi người (tách nhiệm vụ như vai trò eDiscovery Manager của Microsoft Purview).
+- Tìm (`POST admin/compliance/ediscovery/search`): từ khoá (bỏ dấu, không phân biệt hoa thường như mọi tìm kiếm của BlueChat;
+  `%`, `_` khớp đúng ký tự), người gửi, khoảng thời gian, vị trí (chat, tin kênh). Gồm tin người dùng đã xoá và các phiên bản
+  trước (sửa tin không giấu được từ); không gồm tin đã bị lưu giữ xoá vĩnh viễn (D57). Trả tổng và 100 tin mới nhất.
+- Xuất (`…/export`): ZIP gồm `messages.jsonl` (mỗi dòng một tin: chỗ, người gửi, thời điểm, sửa/xoá, văn bản, HTML, thẻ, mọi
+  phiên bản trước) và `manifest.json` (thời điểm, người xuất, truy vấn, số tin, có bị cắt ở 50 000 không, SHA-256 và cỡ của
+  `messages.jsonl`). Mỗi lần tìm và xuất ghi nhật ký kiểm toán (kèm SHA-256).

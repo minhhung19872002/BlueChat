@@ -43,6 +43,18 @@ public sealed class AdminComplianceController(IMediator mediator) : ControllerBa
         return ApiResponse.Ok(true);
     }
 
+    /// <summary>eDiscovery (T-252): count and the newest 100 hits.</summary>
+    [HttpPost("ediscovery/search")]
+    [RequirePermission(Permissions.EDiscovery)]
+    public async Task<ApiResponse<EDiscoveryResultDto>> Search(EDiscoveryQuery body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SearchEDiscovery(body), ct));
+
+    /// <summary>eDiscovery export: a ZIP with messages.jsonl and a manifest of SHA-256 digests.</summary>
+    [HttpPost("ediscovery/export")]
+    [RequirePermission(Permissions.EDiscovery)]
+    public async Task<IActionResult> Export(EDiscoveryQuery body, CancellationToken ct) =>
+        File(await mediator.Send(new ExportEDiscovery(body), ct), "application/zip", "ediscovery.zip");
+
     [HttpGet("holds")]
     [RequirePermission(Permissions.ComplianceView)]
     public async Task<ApiResponse<IReadOnlyList<LegalHoldDto>>> Holds(CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetLegalHolds(), ct));

@@ -1381,6 +1381,19 @@
       "release": "Release",
       "newHold": "New legal hold",
       "addHold": "Put on hold"
+    },
+    "ediscovery": {
+      "title": "eDiscovery",
+      "intro": "Find messages across the organization, including earlier versions and messages people deleted. Each search and export is recorded in the audit log.",
+      "words": "Words",
+      "search": "Search",
+      "export": "Download results",
+      "found": "{count} messages found (the newest 100 shown).",
+      "sender": "Sender",
+      "where": "Where",
+      "text": "Message",
+      "deleted": "deleted",
+      "versions": "{count} earlier versions"
     }
   }
 }

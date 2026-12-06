@@ -1381,6 +1381,19 @@
       "release": "Gỡ",
       "newHold": "Lệnh giữ mới",
       "addHold": "Giữ"
+    },
+    "ediscovery": {
+      "title": "eDiscovery",
+      "intro": "Tìm tin trong toàn tổ chức, kể cả phiên bản trước và tin người dùng đã xoá. Mỗi lần tìm và xuất đều được ghi vào nhật ký kiểm toán.",
+      "words": "Từ khoá",
+      "search": "Tìm",
+      "export": "Tải kết quả",
+      "found": "Tìm thấy {count} tin (hiện 100 tin mới nhất).",
+      "sender": "Người gửi",
+      "where": "Ở đâu",
+      "text": "Tin",
+      "deleted": "đã xoá",
+      "versions": "{count} phiên bản trước"
     }
   }
 }

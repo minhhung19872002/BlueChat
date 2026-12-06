@@ -293,5 +293,6 @@
   "error.retention_invalid": "Choose chats and/or channel messages and a period of 1 to 36500 days.",
   "error.legal_hold_invalid": "Choose people or teams of the organization (up to 1000).",
   "error.legal_hold_not_found": "This hold does not exist or was released.",
-  "error.message_purged": "This message was removed by a retention policy and cannot be restored."
+  "error.message_purged": "This message was removed by a retention policy and cannot be restored.",
+  "error.ediscovery_query_invalid": "Give words to look for or people, and at least one location (up to 200 characters)."
 }

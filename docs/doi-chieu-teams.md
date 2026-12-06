@@ -355,7 +355,7 @@ Cột "Hành vi" và "Nguồn" điền khi làm chức năng đó (không ghi th
 |---|---|---|---|---|---|---|---|
 | T-250 | Lưu giữ tin nhắn, tệp, bản ghi | 10.3 | learn.microsoft.com/purview/retention-policies-teams (cập nhật 2026-06-25, đọc 2026-12-06) | | Đang làm (D57) — chính sách cho chat và tin kênh: giữ / xoá / giữ rồi xoá sau N ngày, giữ thắng xoá, xem trước số tin, quét mỗi giờ, xoá vĩnh viễn cả phiên bản cũ, người đọc thấy tin đã bị xoá theo chính sách | Chưa có phạm vi theo người/nhóm, tệp; bản ghi theo hạn riêng (D46) | `RetentionTests`, `ComplianceAdmin.test.tsx` |
 | T-251 | Giữ pháp lý theo người/nhóm (giữ mọi phiên bản) | 10.3 | learn.microsoft.com/purview/retention-policies-teams (đọc 2026-12-06) | | Đang làm (D57) — giữ theo người (mọi chat của họ) và theo nhóm (mọi kênh); đang giữ thì không gì bị xoá vĩnh viễn (phiên bản cũ được giữ vì tin chỉ xoá mềm); gỡ giữ; kiểm toán | Giao diện mới giữ theo người (API nhận cả nhóm) | `RetentionTests` |
-| T-252 | eDiscovery: tìm và xuất kèm kê khai SHA-256 | 10.3 | | | Chưa làm | | |
+| T-252 | eDiscovery: tìm và xuất kèm kê khai SHA-256 | 10.3 | Spec 10.3 | | Đang làm (D58) — vai trò tuân thủ tìm theo từ khoá/người/thời gian/vị trí, gồm tin đã xoá và phiên bản trước; xuất ZIP (messages.jsonl + manifest SHA-256); kiểm toán mỗi lần | Chưa có tệp đính kèm trong bản xuất, chưa đối chiếu Purview | `EDiscoveryTests`, `EDiscoveryAdmin.test.tsx` |
 | T-253 | Rào thông tin | 10.3 | | | Chưa làm | | |
 | T-254 | Ngăn rò rỉ dữ liệu theo mẫu | 10.3 | | | Chưa làm | | |
 
