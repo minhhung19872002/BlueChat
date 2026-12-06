@@ -78,6 +78,7 @@ public static class InfrastructureServices
         services.AddSingleton<Calls.CallTicketKeys>();
         services.AddSingleton<Calls.GuestPasses>();
         services.AddSingleton<Chat.WebhookRateLimit>();
+        services.AddSingleton<Common.PublicFormLimit>();
         services.AddSingleton(new Chat.OutgoingWebhookOptions());
         services.AddSingleton<Chat.OutgoingWebhookSender>();
         services.AddSingleton<Chat.OutgoingWebhookKeys>();

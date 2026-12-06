@@ -54,7 +54,7 @@ public sealed class WebinarsController(IMediator mediator) : ControllerBase
     [AllowAnonymous]
     [HttpPost("webinars/{code}/register")]
     public async Task<ApiResponse<RegistrationStatus>> Register(string code, RegisterBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new RegisterForWebinar(code, body.Name, body.Email, body.Answers), ct));
+        ApiResponse.Ok(await mediator.Send(new RegisterForWebinar(code, body.Name, body.Email, body.Answers, HttpContext.Connection.RemoteIpAddress?.ToString()), ct));
 
     [AllowAnonymous]
     [HttpPost("webinars/{code}/cancel")]

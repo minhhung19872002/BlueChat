@@ -169,4 +169,26 @@ public sealed class WebinarTests(StackFixture stack)
         Mails().Last().Method.Should().Be("CANCEL");
         (await anon.PostAsJsonAsync($"/api/v1/guest/meetings/{code}/join", new { webinarToken = token })).StatusCode.Should().Be(HttpStatusCode.Conflict);
     }
+    [Fact]
+    public async Task One_mailbox_is_registered_by_strangers_only_a_few_times_a_day()
+    {
+        var tenant = "web-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var anon = stack.Client(language: "en");
+        var email = $"target-{Guid.NewGuid():N}@ext.test";
+        for (var i = 0; i < 4; i++)
+        {
+            var code = (await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/webinars", Webinar($"Talk {i}", true, null, false, false, [], []))))
+                .GetProperty("joinCode").GetString();
+            var response = await anon.PostAsJsonAsync($"/api/v1/webinars/{code}/register", new { name = "Someone", email });
+            if (i < 3)
+            {
+                await DataAsync(response);
+            }
+            else
+            {
+                ((int)response.StatusCode, await CodeAsync(response)).Should().Be((429, "rate_limited"), "the fourth confirmation mail to one address in a day");
+            }
+        }
+    }
 }

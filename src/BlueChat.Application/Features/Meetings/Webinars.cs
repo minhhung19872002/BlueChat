@@ -42,7 +42,8 @@ public sealed record GetWebinarSettings(Guid MeetingId) : IRequest<WebinarSettin
 public sealed record GetWebinarPage(string Code) : IRequest<WebinarPageDto>;
 
 /// <summary>Registers; in a private webinar the signed-in person registers themselves (name and address from the directory).</summary>
-public sealed record RegisterForWebinar(string Code, string? Name, string? Email, IReadOnlyDictionary<string, string>? Answers) : IRequest<RegistrationStatus>;
+public sealed record RegisterForWebinar(string Code, string? Name, string? Email, IReadOnlyDictionary<string, string>? Answers, string? ClientAddress = null)
+    : IRequest<RegistrationStatus>;
 
 /// <summary>Cancels one's own registration with the secret from the join link.</summary>
 public sealed record CancelWebinarRegistration(string Code, string Token) : IRequest;
@@ -298,7 +299,7 @@ public sealed class RegisterForWebinarValidator : AbstractValidator<RegisterForW
 }
 
 public sealed class RegisterForWebinarHandler(BlueChatDbContext db, WebinarLookup lookup, WebinarRegistrations registrations, ICurrentUser user,
-    IPolicyResolver policies) : IRequestHandler<RegisterForWebinar, RegistrationStatus>
+    IPolicyResolver policies, PublicFormLimit limit) : IRequestHandler<RegisterForWebinar, RegistrationStatus>
 {
     public async Task<RegistrationStatus> Handle(RegisterForWebinar request, CancellationToken ct)
     {
@@ -318,6 +319,12 @@ public sealed class RegisterForWebinarHandler(BlueChatDbContext db, WebinarLooku
             if (name.Length == 0 || !System.Net.Mail.MailAddress.TryCreate(email, out var parsed) || parsed.Address != email)
             {
                 throw AppException.BadRequest("webinar_email_invalid");
+            }
+
+            // Anyone may send this form and it sends mail: a few per address and per mailbox (docs/00 D60).
+            if (!await limit.TryTakeAsync("webinar", request.ClientAddress, email))
+            {
+                throw new AppException(429, "rate_limited");
             }
         }
         else
