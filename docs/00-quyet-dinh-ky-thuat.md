@@ -1182,6 +1182,9 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   không có tuỳ chọn chặn chuyển tiếp lời mời. BlueChat hiểu công tắc theo nghĩa đó: tắt thì máy chủ từ chối chuyển tiếp tin
   ra khỏi chat cuộc họp với mọi người, cả người tổ chức (`403 meeting_forwarding_off`); danh sách chat mang `forwardingOff`
   để web bỏ nút Chuyển tiếp. Chặn sao chép trong trình duyệt không làm được thật (bài học 3) nên không làm giả.
+- "Thông báo vào/ra": cùng trang ghi "Announce when people dialing in join or leave" — báo người tổ chức khi "people calling
+  in by phone" vào hoặc ra. Chỉ người gọi bằng điện thoại; PSTN ngoài phạm vi (đặc tả 11, T-139) nên BlueChat không có tuỳ
+  chọn này (đọc 2026-12-06). Ai đang trong cuộc họp thì xem ở danh sách người tham gia và báo cáo điểm danh.
 
 ## D38. Kênh điều khiển Api → nút media cho việc điều hành cuộc họp (Phase 7, 2026-12-05)
 
