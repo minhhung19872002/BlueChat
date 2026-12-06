@@ -24,8 +24,12 @@ export interface GlobalSearchHandle { focus: () => void }
 
 const empty: SearchResults = { messages: [], people: [], teams: [], files: [] };
 
+const PERIODS = { any: 0, week: 7, month: 31, year: 365 } as const;
+type Period = keyof typeof PERIODS;
+
 /** The search box of the top bar (spec 8.6, Ctrl+E): suggestions of each kind while typing, each opening where it is.
- * Filters narrow to messages with files or mentioning the user. */
+ * Filters narrow to messages with files or mentioning the user, from one person (picked among the people found), and from
+ * a recent period (T-111). */
 export const GlobalSearch = forwardRef<GlobalSearchHandle>(function GlobalSearch(_, ref) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -33,6 +37,9 @@ export const GlobalSearch = forwardRef<GlobalSearchHandle>(function GlobalSearch
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<"none" | "files" | "mentions">("none");
+  const [sender, setSender] = useState<{ id: string; name: string } | null>(null);
+  const [period, setPeriod] = useState<Period>("any");
+  const narrowed = filter !== "none" || sender !== null || period !== "any";
   const [results, setResults] = useState<SearchResults>(empty);
   useImperativeHandle(ref, () => ({ focus: () => { input.current?.focus(); setOpen(true); } }));
   const command = parseCommand(query);
@@ -43,14 +50,19 @@ export const GlobalSearch = forwardRef<GlobalSearchHandle>(function GlobalSearch
   useEffect(() => {
     const text = searchText;
     if (isCommand && text.length < 2) { setResults(empty); return; }
-    if (text.length < 2 && filter === "none") { setResults(empty); return; }
+    if (text.length < 2 && !narrowed) { setResults(empty); return; }
     let live = true;
     const timer = window.setTimeout(() => {
-      void searchApi.search(text, filter === "none" ? {} : filter === "files" ? { hasFile: true, scope: "all" } : { mentionsMe: true, scope: "messages" })
+      const base = filter === "none" ? {} : filter === "files" ? { hasFile: true, scope: "all" as const } : { mentionsMe: true, scope: "messages" as const };
+      const extra = {
+        ...(sender ? { from: sender.id, scope: "messages" as const } : {}),
+        ...(period !== "any" ? { after: new Date(Date.now() - PERIODS[period] * 86_400_000).toISOString() } : {}),
+      };
+      void searchApi.search(text, { ...base, ...extra })
         .then((found) => { if (live) setResults(found); }).catch(() => { if (live) setResults(empty); });
     }, 250);
     return () => { live = false; window.clearTimeout(timer); };
-  }, [isCommand, filter, searchText]);
+  }, [isCommand, filter, searchText, sender, period, narrowed]);
   const runStatus = (status: number) => { void chooseStatus(status); setOpen(false); setQuery(""); };
   const go = (path: string) => { setOpen(false); setQuery(""); navigate(path); };
   const chat = (conversationId: string, sequence: number, messageId: string) => `/chat?c=${conversationId}&s=${sequence}&m=${messageId}`;
@@ -76,10 +88,15 @@ export const GlobalSearch = forwardRef<GlobalSearchHandle>(function GlobalSearch
         <button type="button" onClick={() => void searchApi.chatWith(hit.userId).then((found) => go(`/chat?c=${found.id}`))}>
           <strong>{hit.displayName}</strong><span>{t("search.command.chatWith")}</span></button></li>)}</ul>}
     </div>}
-    {open && !command && (query.trim().length >= 2 || filter !== "none") && <div className="bc-search-results" role="region" aria-label={t("search.results")}>
+    {open && !command && (query.trim().length >= 2 || narrowed) && <div className="bc-search-results" role="region" aria-label={t("search.results")}>
       <div className="bc-search-filters" role="group" aria-label={t("search.filters")}>
         {(["none", "files", "mentions"] as const).map((value) => <button key={value} type="button" aria-pressed={filter === value}
           onClick={() => setFilter(value)}>{t(`search.filter.${value}`)}</button>)}
+        <select aria-label={t("search.period")} value={period} onChange={(event) => setPeriod(event.target.value as Period)}>
+          {(Object.keys(PERIODS) as Period[]).map((value) => <option key={value} value={value}>{t(`search.periods.${value}`)}</option>)}
+        </select>
+        {sender && <button type="button" aria-pressed="true" aria-label={t("search.fromClear", { name: sender.name })} onClick={() => setSender(null)}>
+          {t("search.from", { name: sender.name })} ×</button>}
       </div>
       {!any && <p className="bc-search-empty">{t("search.none")}</p>}
       {results.messages.length > 0 && <section><h3>{t("search.messages")}</h3><ul>{results.messages.map((hit) => <li key={hit.messageId}>
@@ -87,7 +104,9 @@ export const GlobalSearch = forwardRef<GlobalSearchHandle>(function GlobalSearch
           <strong>{hit.senderName}</strong>{hit.place && <small> · {hit.place}</small>}<span>{hit.text}</span></button></li>)}</ul></section>}
       {results.people.length > 0 && <section><h3>{t("search.people")}</h3><ul>{results.people.map((hit) => <li key={hit.userId}>
         <button type="button" onClick={() => void searchApi.chatWith(hit.userId).then((found) => go(`/chat?c=${found.id}`))}>
-          <strong>{hit.displayName}</strong>{hit.email && <small> · {hit.email}</small>}</button></li>)}</ul></section>}
+          <strong>{hit.displayName}</strong>{hit.email && <small> · {hit.email}</small>}</button>
+        <button type="button" className="bc-search-from" aria-label={t("search.messagesFrom", { name: hit.displayName })}
+          onClick={() => { setSender({ id: hit.userId, name: hit.displayName }); setQuery(""); input.current?.focus(); }}>{t("search.fromShort")}</button></li>)}</ul></section>}
       {results.teams.length > 0 && <section><h3>{t("search.teams")}</h3><ul>{results.teams.map((hit) => <li key={`${hit.teamId}-${hit.channelId ?? ""}`}>
         <button type="button" onClick={() => go(hit.channelId ? `/teams?team=${hit.teamId}&channel=${hit.channelId}` : `/teams?team=${hit.teamId}`)}>
           <strong>{hit.channelName ?? hit.teamName}</strong>{hit.channelName && <small> · {hit.teamName}</small>}</button></li>)}</ul></section>}

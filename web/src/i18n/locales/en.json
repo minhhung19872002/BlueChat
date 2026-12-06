@@ -846,7 +846,18 @@
       "goto": "Go to a channel, team or person",
       "chat": "Chat with someone",
       "chatWith": "Open the chat"
-    }
+    },
+    "period": "When",
+    "periods": {
+      "any": "Any time",
+      "week": "Past week",
+      "month": "Past month",
+      "year": "Past year"
+    },
+    "from": "From {name}",
+    "fromClear": "Stop filtering by {name}",
+    "messagesFrom": "Messages from {name}",
+    "fromShort": "Messages"
   },
   "notify": {
     "newMessage": "New message"

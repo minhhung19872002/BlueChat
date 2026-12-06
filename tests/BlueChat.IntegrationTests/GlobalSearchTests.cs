@@ -32,6 +32,11 @@ public sealed class GlobalSearchTests(StackFixture stack)
         (await SearchAsync(ann, "hoach", $"&from={ann.Id}&scope=messages")).GetProperty("messages").EnumerateArray().Single()
             .GetProperty("text").GetString().Should().Be("Kế hoạch quý một");
         (await ann.Client.GetAsync("/api/v1/search?q=k")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        // A period alone (no words): the recent messages the searcher may read; one before them is not found.
+        var lastWeek = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddDays(-7).ToString("O"));
+        (await SearchAsync(ben, "", $"&after={lastWeek}&scope=messages")).GetProperty("messages").GetArrayLength().Should().Be(2);
+        var later = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddMinutes(5).ToString("O"));
+        (await SearchAsync(ben, "", $"&after={later}&scope=messages")).GetProperty("messages").GetArrayLength().Should().Be(0);
 
         // Someone added later without the history sees only what comes after.
         await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/members", new { userIds = new[] { cat.Id }, history = 0 }));

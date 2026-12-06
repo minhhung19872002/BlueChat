@@ -846,7 +846,18 @@
       "goto": "Tới một kênh, nhóm hoặc người",
       "chat": "Trò chuyện với một người",
       "chatWith": "Mở chat"
-    }
+    },
+    "period": "Thời gian",
+    "periods": {
+      "any": "Bất kỳ lúc nào",
+      "week": "Tuần qua",
+      "month": "Tháng qua",
+      "year": "Năm qua"
+    },
+    "from": "Từ {name}",
+    "fromClear": "Bỏ lọc theo {name}",
+    "messagesFrom": "Tin nhắn của {name}",
+    "fromShort": "Tin nhắn"
   },
   "notify": {
     "newMessage": "Tin nhắn mới"

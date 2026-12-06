@@ -46,7 +46,7 @@ public sealed class GlobalSearchValidator : AbstractValidator<GlobalSearch>
         {
             var length = query.Trim().Length;
             // A filter alone may search with no words (all files, all mentions of me…).
-            return length <= 200 && (length >= 2 || (length == 0 && (request.HasFile || request.MentionsMe || request.From is not null)));
+            return length <= 200 && (length >= 2 || (length == 0 && (request.HasFile || request.MentionsMe || request.From is not null || request.After is not null)));
         }).WithErrorCode("search_query_invalid");
         RuleFor(request => request.Scope).IsInEnum();
         RuleFor(request => request.Limit).InclusiveBetween(1, 50);

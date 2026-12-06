@@ -36,6 +36,20 @@ describe("global search", () => {
     await waitFor(() => expect(searchApi.search).toHaveBeenLastCalledWith("", { mentionsMe: true, scope: "messages" }));
   });
 
+  it("narrows to messages from a person found and to a recent period", async () => {
+    searchApi.search.mockResolvedValue({ messages: [], people: [{ userId: "u2", displayName: "Ben", email: null }], teams: [], files: [] });
+    render(<MemoryRouter><GlobalSearch /></MemoryRouter>);
+    fireEvent.change(screen.getByRole("searchbox", { name: "search.label" }), { target: { value: "ben" } });
+    fireEvent.click(await screen.findByRole("button", { name: "search.messagesFrom" }));
+    await waitFor(() => expect(searchApi.search).toHaveBeenLastCalledWith("", { from: "u2", scope: "messages" }));
+    fireEvent.change(screen.getByLabelText("search.period"), { target: { value: "week" } });
+    await waitFor(() => expect(searchApi.search).toHaveBeenLastCalledWith("", expect.objectContaining({ from: "u2", after: expect.any(String) })));
+    const after = new Date((searchApi.search.mock.lastCall![1] as { after: string }).after).getTime();
+    expect(Math.round((Date.now() - after) / 86_400_000)).toBe(7);
+    fireEvent.click(screen.getByRole("button", { name: "search.fromClear" }));
+    await waitFor(() => expect(searchApi.search).toHaveBeenLastCalledWith("", { after: expect.any(String) }));
+  });
+
   it("runs the search box commands: a status, and /goto a channel", async () => {
     searchApi.search.mockResolvedValue({ messages: [], people: [], files: [], teams: [{ teamId: "t1", teamName: "Sales", channelId: "c1", channelName: "Leads" }] });
     render(<MemoryRouter initialEntries={["/activity"]}><GlobalSearch /><Routes><Route path="*" element={<Where />} /></Routes></MemoryRouter>);

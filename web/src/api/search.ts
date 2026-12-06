@@ -11,7 +11,11 @@ export interface SearchResults {
     sentAt: string; place: string | null }[];
 }
 
-export interface SearchFilters { scope?: "all" | "messages" | "people" | "teams" | "files"; hasFile?: boolean; mentionsMe?: boolean }
+export interface SearchFilters {
+  scope?: "all" | "messages" | "people" | "teams" | "files"; hasFile?: boolean; mentionsMe?: boolean;
+  /** Messages by this person; messages sent after this instant (T-111). */
+  from?: string; after?: string;
+}
 
 // The shell's search box loads with every page, so it calls the API without the full client.
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -28,6 +32,8 @@ export const searchApi = {
     const params = new URLSearchParams({ q: query, scope: filters.scope ?? "all" });
     if (filters.hasFile) params.set("hasFile", "true");
     if (filters.mentionsMe) params.set("mentionsMe", "true");
+    if (filters.from) params.set("from", filters.from);
+    if (filters.after) params.set("after", filters.after);
     return call<SearchResults>("GET", `/api/v1/search?${params.toString()}`);
   },
   /** A person found by search opens the one-on-one chat with them. */
