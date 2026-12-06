@@ -1,6 +1,6 @@
 import { LogoutOutlined, SettingOutlined, SafetyOutlined, UserOutlined } from "@ant-design/icons";
 import { Avatar, Dropdown, Tooltip, type MenuProps } from "antd";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink, useNavigate } from "react-router-dom";
 import { CallProvider } from "../media/CallProvider";
@@ -15,7 +15,8 @@ import { PresenceHeartbeat } from "../presence/PresenceHeartbeat";
 import { InAppNotifications } from "../notify/InAppNotifications";
 import { SETTABLE, StatusMessageDialog, chooseStatus, statusLabelKey } from "../presence/StatusMenu";
 import { Logo } from "./Logo";
-import { ShortcutsDialog } from "./ShortcutsDialog";
+// The shortcuts list (an antd table) loads when first opened, not with every page (docs/00 D71).
+const ShortcutsDialog = lazy(() => import("./ShortcutsDialog").then((m) => ({ default: m.ShortcutsDialog })));
 import { appForShortcut, railApps } from "./apps";
 
 /**
@@ -135,7 +136,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
       <main id="bc-main" className="bc-main" tabIndex={-1}>
         {preview ? children : <CallProvider me={me?.userId}>{children}</CallProvider>}
       </main>
-      <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      {shortcutsOpen && <Suspense fallback={null}><ShortcutsDialog open onClose={() => setShortcutsOpen(false)} /></Suspense>}
     </div>
   );
 }

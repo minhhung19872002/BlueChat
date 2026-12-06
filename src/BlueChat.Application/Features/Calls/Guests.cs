@@ -28,7 +28,8 @@ public sealed record GuestJoinDto(string Pass, GuestState State, string Title, C
 /// Someone without an account joins a meeting by its link with a name (T-178, docs/00 D47). The browser calls this again
 /// (with its pass) while it waits; each call answers where they stand and, once let in, gives a fresh ticket.
 /// </summary>
-public sealed record GuestJoinMeeting(string Code, string Name, string Passcode, string? Pass, string? WebinarToken = null) : IRequest<GuestJoinDto>;
+public sealed record GuestJoinMeeting(string Code, string Name, string Passcode, string? Pass, string? WebinarToken = null, string? ClientAddress = null)
+    : IRequest<GuestJoinDto>;
 
 public sealed class GuestJoinMeetingValidator : AbstractValidator<GuestJoinMeeting>
 {
@@ -43,7 +44,7 @@ public sealed class GuestJoinMeetingValidator : AbstractValidator<GuestJoinMeeti
 }
 
 public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext tenant, GuestPasses passes, IPolicyResolver policies, CallPlacement placement,
-    CallTicketKeys keys, CallAccess access, TimeProvider clock) : IRequestHandler<GuestJoinMeeting, GuestJoinDto>
+    CallTicketKeys keys, CallAccess access, GuestJoinLimit limit, TimeProvider clock) : IRequestHandler<GuestJoinMeeting, GuestJoinDto>
 {
     public async Task<GuestJoinDto> Handle(GuestJoinMeeting request, CancellationToken ct)
     {
@@ -60,9 +61,17 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
                 && r.MeetingId == meeting.Id && r.TokenHash == hash && r.Status == RegistrationStatus.Registered && r.DeletedAt == null, ct);
         }
 
-        if (meeting is null || (registration is null && meeting.Type != MeetingType.TownHall
-                && !MeetingRules.PasscodeMatches((request.Passcode ?? "").Trim(), meeting.PasscodeHash)))
+        // Guessing codes or passcodes is limited before any hashing (BUG-078).
+        if (!await limit.MayTryAsync(request.ClientAddress, meeting?.Id))
         {
+            throw new AppException(429, "rate_limited");
+        }
+
+        // An unknown code costs the same hashing as a wrong passcode, so timing does not tell which codes exist.
+        var passcodeOk = MeetingRules.PasscodeMatches((request.Passcode ?? "").Trim(), meeting?.PasscodeHash ?? MeetingRules.UnknownPasscodeHash);
+        if (meeting is null || (registration is null && meeting.Type != MeetingType.TownHall && !passcodeOk))
+        {
+            await limit.FailedAsync(request.ClientAddress, meeting?.Id);
             throw AppException.NotFound("meeting_not_found"); // a wrong passcode or link reads like a wrong link
         }
 
@@ -78,6 +87,14 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
         if (!(await policies.MeetingAsync(meeting.OrganizerId, ct)).AllowAnonymousUsersToJoinMeeting
             || (meeting.Type == MeetingType.TownHall && events!.TownhallEventAttendeeAccess != EventAccess.Everyone)
             || (meeting.Type == MeetingType.Webinar && events!.EventAccessType != EventAccess.Everyone))
+        {
+            throw AppException.Forbidden("anonymous_join_disabled");
+        }
+
+        // A webinar made private since its outside registrants got their links: they no longer get in (BUG-078).
+        if (meeting.Type == MeetingType.Webinar
+            && await db.Webinars.IgnoreQueryFilters().FirstOrDefaultAsync(w => w.TenantId == meeting.TenantId && w.MeetingId == meeting.Id && w.DeletedAt == null, ct)
+                is { } webinar && !BlueChat.Application.Features.Meetings.WebinarRules.OpenToEveryone(webinar, events!))
         {
             throw AppException.Forbidden("anonymous_join_disabled");
         }

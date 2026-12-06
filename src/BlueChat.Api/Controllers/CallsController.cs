@@ -139,7 +139,7 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     [HttpPost("guest/meetings/{code}/join")]
     public async Task<ApiResponse<GuestJoinDto>> GuestJoin(string code, GuestJoinBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GuestJoinMeeting(code, body.Name ?? "", body.Passcode ?? "", Request.Headers[GuestPasses.Header].FirstOrDefault(),
-            body.WebinarToken), ct));
+            body.WebinarToken, HttpContext.Connection.RemoteIpAddress?.ToString()), ct));
 
     public sealed record QualityBody(DateTimeOffset From, DateTimeOffset To, int AudioPackets, double? RttMsAvg, double? RttMsMax, double? LossUpAvg,
         double? LossDownAvg, double? JitterMsAvg, string? Connection);

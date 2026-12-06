@@ -84,6 +84,13 @@ public static class MeetingRules
         return $"pbkdf2${Iterations}${Convert.ToBase64String(salt)}${Convert.ToBase64String(hash)}";
     }
 
+    /// <summary>The same allow-list as message bodies (a webinar's description is shown to anyone with its link, BUG-078).</summary>
+    public static string? CleanDescription(string? html) => string.IsNullOrWhiteSpace(html) ? null
+        : BlueChat.Infrastructure.Chat.MessageContent.FromHtml(html, new Dictionary<Guid, string?>()).Html is { Length: > 0 } clean ? clean : null;
+
+    /// <summary>A stored passcode hash no passcode matches, hashed against when a code is unknown (same cost, BUG-078).</summary>
+    public static readonly string UnknownPasscodeHash = HashPasscode(Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24)));
+
     public static bool PasscodeMatches(string passcode, string stored)
     {
         var parts = stored.Split('$');
@@ -280,7 +287,7 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
             {
                 OrganizerId = currentUser.UserId,
                 Title = request.Title.Trim(),
-                DescriptionHtml = string.IsNullOrWhiteSpace(request.DescriptionHtml) ? null : request.DescriptionHtml,
+                DescriptionHtml = MeetingRules.CleanDescription(request.DescriptionHtml),
                 StartAt = request.StartAt.ToUniversalTime(), // timestamptz holds UTC; the time zone is kept apart
                 EndAt = request.EndAt.ToUniversalTime(),
                 TimeZone = request.TimeZone,
@@ -327,7 +334,7 @@ public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess acc
 
         await access.CheckInviteesAsync(request.Invitees, meeting.OrganizerId, ct);
         meeting.Title = request.Title.Trim();
-        meeting.DescriptionHtml = string.IsNullOrWhiteSpace(request.DescriptionHtml) ? null : request.DescriptionHtml;
+        meeting.DescriptionHtml = MeetingRules.CleanDescription(request.DescriptionHtml);
         meeting.StartAt = request.StartAt.ToUniversalTime();
         meeting.EndAt = request.EndAt.ToUniversalTime();
         meeting.TimeZone = request.TimeZone;

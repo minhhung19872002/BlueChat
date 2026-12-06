@@ -86,7 +86,15 @@ lấy theo **người tổ chức**; truy cập của khách chỉ áp cho tài 
 - Số đo tải tham khảo (docs/00 D68): chat ~340 tin/s trên một máy phát triển khi mọi thứ chung máy; gateway 10 000 kết nối,
   mọi sự kiện tới đủ.
 
-## 8. Sự cố thường gặp
+## 8. Địa chỉ người dùng và proxy
+
+Các giới hạn chống lạm dụng theo địa chỉ máy khách (đăng ký webinar, đoán mã/mật mã cuộc họp, giới hạn nhịp chung) cần API
+thấy **địa chỉ thật** của người dùng. Caddy tin `X-Forwarded-For` từ các dải riêng (`trusted_proxies static private_ranges`) và
+API tin `BC_TRUSTED_PROXIES`. Nếu trước Caddy còn bộ cân bằng tải, NAT hay proxy của Docker làm mọi kết nối hiện ra từ một
+địa chỉ `172.x`, mọi người sẽ dùng chung một hạn mức: đặt cả hai về đúng dải của proxy thật (không để cả dải riêng tư) và để
+proxy đó chuyển `X-Forwarded-For`.
+
+## 9. Sự cố thường gặp
 
 | Hiện tượng | Kiểm tra |
 |---|---|

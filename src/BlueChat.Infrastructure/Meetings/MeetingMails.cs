@@ -101,7 +101,9 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
 
         // A webinar registrant's own link (T-186) stands in for the code and passcode.
         var joinUrl = mail.JoinUrl ?? $"{settings.WebUrl}/meet/{meeting.JoinCode}";
-        var attendees = invitees.Select(i => i.UserId is { } id && users.TryGetValue(id, out var u)
+        // A webinar registrant's mail (it has their own link) names only them, never the organisation's people (BUG-078).
+        var attendees = mail.JoinUrl is not null ? [new ICalendarAttendee(mail.Email, mail.Name, true, "NEEDS-ACTION")]
+            : invitees.Select(i => i.UserId is { } id && users.TryGetValue(id, out var u)
                 ? (u.Email is { } e ? new ICalendarAttendee(e, u.DisplayName, i.Required, PartStat(i.Response)) : null)
                 : i.Email is { } email ? new ICalendarAttendee(email, null, i.Required, PartStat(i.Response)) : null)
             .OfType<ICalendarAttendee>().ToList();
@@ -122,7 +124,8 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         var occurrence = mail.OccurrenceStart is { } original ? exceptions.FirstOrDefault(o => o.OriginalStart == original) : null;
         var (start, end) = occurrence is null ? (meeting.StartAt, meeting.EndAt) : (occurrence.StartAt, occurrence.EndAt);
         var e = new ICalendarEvent(meeting.IcsUid, mail.Sequence, start, end, meeting.TimeZone, meeting.Recurrence,
-            meeting.Title, description.ToString().TrimEnd(), joinUrl, organizer?.Email ?? settings.Smtp!.From, organizer?.DisplayName, attendees,
+            meeting.Title, description.ToString().TrimEnd(), joinUrl, mail.JoinUrl is null ? organizer?.Email ?? settings.Smtp!.From : settings.Smtp!.From,
+            organizer?.DisplayName, attendees,
             mail.OccurrenceStart, exceptions.Where(o => o.Cancelled).Select(o => o.OriginalStart).Order().ToList());
         var cancel = mail.Method == "CANCEL";
         var calendar = cancel ? ICalendar.Cancel(e, now) : ICalendar.Request(e, now);

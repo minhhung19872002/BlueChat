@@ -346,6 +346,9 @@ public sealed class RegisterForWebinarHandler(BlueChatDbContext db, WebinarLooku
         }
 
         email = email.ToLowerInvariant();
+        // One registration of this webinar at a time: the last seat goes to one person (BUG-078).
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"webinar:" + meeting.Id.ToString("N")}, 0))", ct);
         if (await db.WebinarRegistrations.AnyAsync(r => r.MeetingId == meeting.Id && r.Email == email && r.Status != RegistrationStatus.Cancelled, ct))
         {
             throw AppException.Conflict("webinar_already_registered");
@@ -374,6 +377,7 @@ public sealed class RegisterForWebinarHandler(BlueChatDbContext db, WebinarLooku
         try
         {
             await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
         }
         catch (DbUpdateException error) when (IdentityResolver.IsUniqueViolation(error))
         {
