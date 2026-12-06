@@ -121,4 +121,56 @@ public sealed class BreakoutRoomTests(StackFixture stack)
         again.GetProperty("rooms").GetArrayLength().Should().Be(3);
         again.GetProperty("rooms").EnumerateArray().Should().OnlyContain(r => r.GetProperty("people").GetArrayLength() == 0);
     }
+
+    [Fact]
+    public async Task When_people_choose_they_see_the_open_rooms_join_one_switch_and_go_back_to_the_main_meeting()
+    {
+        var tenant = "bo-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var outsider = await PersonAsync(tenant, "Outsider");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Fair", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new[] { new { userId = an.Id, required = true } },
+        }));
+        var id = created.GetProperty("meeting").GetProperty("id").GetGuid();
+        var mine = $"/api/v1/meetings/{id}/breakouts/mine";
+
+        // Assigned rooms: nobody chooses.
+        var assigned = await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/breakouts", new { count = 2, automatic = false }));
+        assigned.GetProperty("selfSelect").GetBoolean().Should().BeFalse();
+        var someRoom = assigned.GetProperty("rooms")[0].GetProperty("id").GetGuid();
+        await RefusedAsync(await an.Client.PutAsJsonAsync(mine, new { roomId = someRoom }), HttpStatusCode.Forbidden, "breakout_choose_denied");
+
+        // Self-select: nobody is placed, closed rooms cannot be chosen nor are they listed to people.
+        var state = await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/breakouts", new { count = 2, automatic = true, selfSelect = true }));
+        state.GetProperty("selfSelect").GetBoolean().Should().BeTrue();
+        state.GetProperty("rooms").EnumerateArray().Should().OnlyContain(r => r.GetProperty("people").GetArrayLength() == 0);
+        var (room1, room2) = (state.GetProperty("rooms")[0].GetProperty("id").GetGuid(), state.GetProperty("rooms")[1].GetProperty("id").GetGuid());
+        (await DataAsync(await an.Client.GetAsync($"/api/v1/meetings/{id}/breakouts"))).GetProperty("rooms").GetArrayLength().Should().Be(0);
+        await RefusedAsync(await an.Client.PutAsJsonAsync(mine, new { roomId = room1 }), HttpStatusCode.Conflict, "breakout_closed");
+
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/breakouts/open", new { minutes = (int?)null }));
+        var seen = await DataAsync(await an.Client.GetAsync($"/api/v1/meetings/{id}/breakouts"));
+        seen.GetProperty("rooms").GetArrayLength().Should().Be(2);
+        var joined = await DataAsync(await an.Client.PutAsJsonAsync(mine, new { roomId = room1 }));
+        joined.GetProperty("myRoomId").GetGuid().Should().Be(room1);
+        var room1Chat = joined.GetProperty("rooms")[0].GetProperty("conversationId").GetGuid();
+
+        // Switching: the earlier room's chat history stays, but An is no longer in it.
+        var switched = await DataAsync(await an.Client.PutAsJsonAsync(mine, new { roomId = room2 }));
+        switched.GetProperty("myRoomId").GetGuid().Should().Be(room2);
+        switched.GetProperty("rooms")[1].GetProperty("people").EnumerateArray().Select(p => p.GetProperty("userId").GetGuid()).Should().Equal(an.Id);
+        switched.GetProperty("rooms")[0].GetProperty("people").GetArrayLength().Should().Be(0);
+        (await an.Client.PostAsJsonAsync($"/api/v1/chats/{room1Chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "hi", importance = 0 }))
+            .IsSuccessStatusCode.Should().BeFalse();
+
+        // Back to the main meeting; those outside the meeting and those who run it do not choose.
+        var back = await DataAsync(await an.Client.PutAsJsonAsync(mine, new { roomId = (Guid?)null }));
+        back.ValueKind.Should().Be(JsonValueKind.Object);
+        (back.TryGetProperty("myRoomId", out var none) ? none.ValueKind : JsonValueKind.Null).Should().Be(JsonValueKind.Null);
+        (await outsider.Client.PutAsJsonAsync(mine, new { roomId = room1 })).IsSuccessStatusCode.Should().BeFalse();
+        await RefusedAsync(await org.Client.PutAsJsonAsync(mine, new { roomId = room1 }), HttpStatusCode.Forbidden, "breakout_choose_denied");
+    }
 }

@@ -23,12 +23,22 @@ public sealed record BreakoutRoomDto(Guid Id, int Number, string Name, Guid Conv
 /// A meeting's breakout rooms as one of its people sees them (T-168–T-170): those who run the meeting see every room and
 /// who is in it; everyone else sees only the room they are in. <see cref="MainConversationId"/> is where to come back.
 /// </summary>
-public sealed record BreakoutStateDto(Guid MeetingId, Guid MainConversationId, IReadOnlyList<BreakoutRoomDto> Rooms, Guid? MyRoomId);
+/// With <see cref="SelfSelect"/>, everyone sees the open rooms too, to choose one.
+public sealed record BreakoutStateDto(Guid MeetingId, Guid MainConversationId, IReadOnlyList<BreakoutRoomDto> Rooms, Guid? MyRoomId, bool SelfSelect = false);
 
 public sealed record GetBreakouts(Guid MeetingId) : IRequest<BreakoutStateDto>;
 
-/// <summary>Creates the rooms (replacing closed ones); automatic: the people in the meeting's room now, spread evenly.</summary>
-public sealed record CreateBreakouts(Guid MeetingId, int Count, bool Automatic) : IRequest<BreakoutStateDto>;
+/// <summary>Creates the rooms (replacing closed ones); automatic: the people in the meeting's room now, spread evenly.
+/// <c>SelfSelect</c>: people choose their room (T-168).</summary>
+public sealed record CreateBreakouts(Guid MeetingId, int Count, bool Automatic, bool SelfSelect = false) : IRequest<BreakoutStateDto>;
+
+/// <summary>
+/// Joins or switches to an open room by oneself (T-168). Microsoft Support "Join a breakout room in Microsoft Teams" (read
+/// 2026-12-06): "If you can self-select a room, you'll be able to view the list of open rooms and join from there. You'll also be
+/// able to switch between open rooms while breakout rooms are in session"; the previous room's chat history stays readable but
+/// takes no new messages. Without a room, back to the main meeting.
+/// </summary>
+public sealed record ChooseBreakout(Guid MeetingId, Guid? RoomId) : IRequest<BreakoutStateDto>;
 
 /// <summary>Puts someone in a room, moves them, or takes them out (no room).</summary>
 public sealed record AssignBreakout(Guid MeetingId, Guid UserId, Guid? RoomId) : IRequest<BreakoutStateDto>;
@@ -99,9 +109,11 @@ public sealed class Breakouts(BlueChatDbContext db, ICurrentUser currentUser, Me
             .ToDictionaryAsync(m => m.Id, m => m.ConversationId, ct);
         var mine = assignments.FirstOrDefault(a => a.UserId == currentUser.UserId)?.RoomId;
         var runs = Organizers.Includes(meeting, currentUser.UserId);
-        return new BreakoutStateDto(meeting.Id, meeting.ConversationId, rooms.Where(r => runs || r.Id == mine).Select(r => new BreakoutRoomDto(r.Id, r.Number,
+        var selfSelect = rooms.Count > 0 && rooms.All(r => r.SelfSelect);
+        return new BreakoutStateDto(meeting.Id, meeting.ConversationId, rooms.Where(r => runs || r.Id == mine || (selfSelect && r.Open)).Select(r => new BreakoutRoomDto(r.Id, r.Number,
             r.Name, roomChats[r.RoomMeetingId], r.Open, r.ClosesAt,
-            assignments.Where(a => a.RoomId == r.Id).Select(a => new BreakoutPersonDto(a.UserId, names.GetValueOrDefault(a.UserId, ""))).ToList())).ToList(), mine);
+            assignments.Where(a => a.RoomId == r.Id).Select(a => new BreakoutPersonDto(a.UserId, names.GetValueOrDefault(a.UserId, ""))).ToList())).ToList(), mine,
+            selfSelect);
     }
 
     /// <summary>Everyone in the meeting's chat and in the rooms' chats looks again ("meeting.breakout"); with a text, it is an announcement.</summary>
@@ -209,12 +221,13 @@ public sealed class CreateBreakoutsHandler(BlueChatDbContext db, Breakouts break
                 }, MeetingOptionsDto.Json),
             };
             db.Meetings.Add(child);
-            var room = new BreakoutRoom { MeetingId = meeting.Id, RoomMeetingId = child.Id, Number = number, Name = $"{number}" };
+            var room = new BreakoutRoom { MeetingId = meeting.Id, RoomMeetingId = child.Id, Number = number, Name = $"{number}", SelfSelect = request.SelfSelect };
             db.BreakoutRooms.Add(room);
             rooms.Add(room);
         }
 
-        if (request.Automatic)
+        // People choose for themselves: nobody is placed beforehand.
+        if (request.Automatic && !request.SelfSelect)
         {
             // The people in the meeting's room now, except those who run it, spread evenly in the order they came.
             var call = await db.Calls.AsNoTracking().FirstOrDefaultAsync(c => c.ConversationId == meeting.ConversationId && c.State != CallState.Ended, ct);
@@ -267,6 +280,60 @@ public sealed class AssignBreakoutHandler(BlueChatDbContext db, Breakouts breako
         if (target is not null && current?.RoomId != target.Id)
         {
             db.BreakoutAssignments.Add(new BreakoutAssignment { MeetingId = meeting.Id, RoomId = target.Id, UserId = request.UserId });
+        }
+
+        await db.SaveChangesAsync(ct);
+        foreach (var room in new[] { previousRoom, target }.OfType<BreakoutRoom>().DistinctBy(r => r.Id))
+        {
+            await breakouts.SyncMembersAsync(meeting, room, ct);
+        }
+
+        await db.SaveChangesAsync(ct);
+        await breakouts.PublishAsync(meeting, null, ct);
+        return await breakouts.StateAsync(meeting, ct);
+    }
+}
+
+public sealed class ChooseBreakoutHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, Breakouts breakouts, TimeProvider clock)
+    : IRequestHandler<ChooseBreakout, BreakoutStateDto>
+{
+    public async Task<BreakoutStateDto> Handle(ChooseBreakout request, CancellationToken ct)
+    {
+        var meeting = await access.RequireAsync(request.MeetingId, ct);
+        var me = currentUser.UserId;
+        // Those who run the meeting join any room as managers; choosing is for the people of the meeting (its chat).
+        if (Organizers.Includes(meeting, me)
+            || !await db.ConversationMembers.AnyAsync(m => m.ConversationId == meeting.ConversationId && m.UserId == me && m.LeftAt == null, ct))
+        {
+            throw AppException.Forbidden("breakout_choose_denied");
+        }
+
+        var rooms = await db.BreakoutRooms.Where(r => r.MeetingId == meeting.Id).ToListAsync(ct);
+        if (rooms.Count == 0 || !rooms.All(r => r.SelfSelect))
+        {
+            throw AppException.Forbidden("breakout_choose_denied");
+        }
+
+        BreakoutRoom? target = null;
+        if (request.RoomId is { } roomId)
+        {
+            target = rooms.FirstOrDefault(r => r.Id == roomId) ?? throw AppException.NotFound("breakout_not_found");
+            if (!target.Open)
+            {
+                throw AppException.Conflict("breakout_closed");
+            }
+        }
+
+        var current = await db.BreakoutAssignments.FirstOrDefaultAsync(a => a.MeetingId == meeting.Id && a.UserId == me, ct);
+        var previousRoom = current is null ? null : rooms.FirstOrDefault(r => r.Id == current.RoomId);
+        if (current is not null && current.RoomId != target?.Id)
+        {
+            current.DeletedAt = clock.GetUtcNow();
+        }
+
+        if (target is not null && current?.RoomId != target.Id)
+        {
+            db.BreakoutAssignments.Add(new BreakoutAssignment { MeetingId = meeting.Id, RoomId = target.Id, UserId = me });
         }
 
         await db.SaveChangesAsync(ct);

@@ -3,6 +3,7 @@ import { AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, L
 import { CallChat } from "./CallChat";
 import { QaPanel } from "./QaPanel";
 import { BreakoutPanel } from "./BreakoutPanel";
+import { BreakoutChooser, useChoosableRooms } from "./BreakoutChooser";
 import { MeetingNotesPanel } from "./MeetingNotesPanel";
 import { startHoldTone } from "./ringtone";
 import { playChime } from "../notify/chime";
@@ -237,6 +238,9 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   const [noting, setNoting] = useState(false);
   // Breakout rooms are run from the meeting they belong to, also while its organiser is in one of them.
   const breakoutMeeting = breakoutOf ?? meetingId;
+  // People of the meeting choose their own room when the organiser lets them (T-168).
+  const choosable = useChoosableRooms(breakoutMeeting ?? null, !runsMeeting(role));
+  const [choosing, setChoosing] = useState(false);
   const local = connection.localStream;
   return (
     <section className={`bc-call${snapshot.sharingScreen ? " bc-call-presenting" : ""}`} aria-label={t("call.title")}>
@@ -334,6 +338,8 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         </button>}
         {breakoutMeeting && runsMeeting(role) && onSwitch && call && <button type="button" aria-pressed={breaking} aria-label={t("breakout.title")}
           onClick={() => setBreaking((open) => !open)}><ApartmentOutlined aria-hidden="true" /></button>}
+        {choosable && <button type="button" aria-pressed={choosing} aria-label={t("breakout.chooseTitle")}
+          onClick={() => setChoosing((open) => !open)}><ApartmentOutlined aria-hidden="true" /></button>}
         {call && (role === null || runsMeeting(role) || role === CallRole.Presenter) && <button type="button" aria-pressed={!!call.recording}
           aria-label={t(call.recording ? "recording.stop" : "recording.start")}
           onClick={() => void callsApi.setRecording(callId, !call.recording).catch(() => undefined)}><VideoCameraAddOutlined aria-hidden="true" /></button>}
@@ -378,6 +384,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
       {breaking && breakoutMeeting && call && onSwitch && <BreakoutPanel meetingId={breakoutMeeting} call={call} inConversation={call.conversationId}
         onSwitch={(conversationId) => onSwitch(conversationId, conversationId === call.conversationId ? breakoutOf : breakoutMeeting)}
         onClose={() => setBreaking(false)} />}
+      {choosing && choosable && <BreakoutChooser state={choosable} onChosen={() => setChoosing(false)} onClose={() => setChoosing(false)} />}
       {noting && meetingId && <MeetingNotesPanel meetingId={meetingId} call={call} onClose={() => setNoting(false)} />}
       {asking && meetingId && <QaPanel meetingId={meetingId} organizer={runsMeeting(role)} presenter={role === CallRole.Presenter} onClose={() => setAsking(false)} />}
       {chatting && conversationId && <CallChat conversationId={conversationId} meetingId={meetingId} runsMeeting={runsMeeting(role)} onClose={() => setChatting(false)}

@@ -68,17 +68,24 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<BreakoutStateDto>> Breakouts(Guid meetingId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetBreakouts(meetingId), ct));
 
-    public sealed record CreateBreakoutsBody(int Count, bool Automatic);
+    public sealed record CreateBreakoutsBody(int Count, bool Automatic, bool SelfSelect = false);
 
     [HttpPost("{meetingId:guid}/breakouts")]
     public async Task<ApiResponse<BreakoutStateDto>> CreateBreakouts(Guid meetingId, CreateBreakoutsBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new CreateBreakouts(meetingId, body.Count, body.Automatic), ct));
+        ApiResponse.Ok(await mediator.Send(new CreateBreakouts(meetingId, body.Count, body.Automatic, body.SelfSelect), ct));
 
     public sealed record AssignBody(Guid UserId, Guid? RoomId);
 
     [HttpPut("{meetingId:guid}/breakouts/assignments")]
     public async Task<ApiResponse<BreakoutStateDto>> Assign(Guid meetingId, AssignBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new AssignBreakout(meetingId, body.UserId, body.RoomId), ct));
+
+    public sealed record ChooseRoomBody(Guid? RoomId);
+
+    /// <summary>Joins or switches to an open room by oneself, or goes back to the main meeting (no room), when people choose (T-168).</summary>
+    [HttpPut("{meetingId:guid}/breakouts/mine")]
+    public async Task<ApiResponse<BreakoutStateDto>> ChooseBreakout(Guid meetingId, ChooseRoomBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new ChooseBreakout(meetingId, body.RoomId), ct));
 
     public sealed record OpenBody(int? Minutes);
 

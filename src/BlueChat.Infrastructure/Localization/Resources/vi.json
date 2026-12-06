@@ -30,6 +30,8 @@
   "error.reply_target_invalid": "Chỉ trả lời được tin nhắn còn khả dụng trong chat này.",
   "error.forward_source_invalid": "Hãy chọn tối đa năm tin nhắn bạn xem được để chuyển tiếp.",
   "error.meeting_forwarding_off": "Người tổ chức đã tắt chuyển tiếp cho chat của cuộc họp này.",
+  "error.breakout_choose_denied": "Phòng nhóm của cuộc họp này do người tổ chức xếp.",
+  "error.breakout_closed": "Phòng nhóm đó chưa mở.",
   "error.search_cursor_invalid": "Trang kết quả này không còn dùng được; hãy tìm lại.",
   "error.thread_and_channel_needs_threads": "Chỉ kênh dùng bố cục luồng mới trả lời được vào cả luồng và kênh.",
   "error.qa_anonymous_off": "Cuộc họp này không cho hỏi ẩn danh.",

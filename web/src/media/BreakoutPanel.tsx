@@ -14,7 +14,9 @@ export function BreakoutPanel({ meetingId, call, inConversation, onSwitch, onClo
   const { t, i18n } = useTranslation();
   const [state, setState] = useState<BreakoutState | null>(null);
   const [count, setCount] = useState(2);
-  const [automatic, setAutomatic] = useState(true);
+  const [mode, setMode] = useState<"automatic" | "manual" | "choose">("automatic");
+  const automatic = mode === "automatic";
+  const create = (n: number) => act(meetingsApi.createBreakouts(meetingId, n, automatic, mode === "choose"));
   const [minutes, setMinutes] = useState("");
   const [text, setText] = useState("");
   const [failed, setFailed] = useState(false);
@@ -44,13 +46,15 @@ export function BreakoutPanel({ meetingId, call, inConversation, onSwitch, onClo
         <button type="button" onClick={onClose}>{t("call.dismiss")}</button>
       </header>
       <div className="bc-call-breakouts-body">
-        {state && rooms.length === 0 && <form onSubmit={(e) => { e.preventDefault(); act(meetingsApi.createBreakouts(meetingId, count, automatic)); }}>
+        {state && rooms.length === 0 && <form onSubmit={(e) => { e.preventDefault(); create(count); }}>
           <label>{t("breakout.count")}<input type="number" min={1} max={50} value={count} onChange={(e) => setCount(Number(e.target.value) || 1)} /></label>
-          <label><input type="radio" name="bc-breakout-mode" checked={automatic} onChange={() => setAutomatic(true)} />{t("breakout.automatic")}</label>
-          <label><input type="radio" name="bc-breakout-mode" checked={!automatic} onChange={() => setAutomatic(false)} />{t("breakout.manual")}</label>
+          <label><input type="radio" name="bc-breakout-mode" checked={mode === "automatic"} onChange={() => setMode("automatic")} />{t("breakout.automatic")}</label>
+          <label><input type="radio" name="bc-breakout-mode" checked={mode === "manual"} onChange={() => setMode("manual")} />{t("breakout.manual")}</label>
+          <label><input type="radio" name="bc-breakout-mode" checked={mode === "choose"} onChange={() => setMode("choose")} />{t("breakout.selfSelect")}</label>
           <button type="submit" className="bc-primary">{t("breakout.create")}</button>
         </form>}
         {rooms.length > 0 && <>
+          {state?.selfSelect && <p className="bc-call-breakout-note">{t("breakout.peopleChoose")}</p>}
           <ul className="bc-call-breakout-rooms">
             {rooms.map((r) => (
               <li key={r.id}>
@@ -81,7 +85,7 @@ export function BreakoutPanel({ meetingId, call, inConversation, onSwitch, onClo
             <label>{t("breakout.timer")}<input type="number" min={1} max={240} value={minutes} placeholder={t("breakout.noTimer")}
               onChange={(e) => setMinutes(e.target.value)} /></label>
             <button type="submit" className="bc-primary">{t("breakout.openRooms")}</button>
-            <button type="button" onClick={() => act(meetingsApi.createBreakouts(meetingId, rooms.length, automatic))}>{t("breakout.recreate")}</button>
+            <button type="button" onClick={() => create(rooms.length)}>{t("breakout.recreate")}</button>
           </form> : <>
             <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) { act(meetingsApi.announceToBreakouts(meetingId, text.trim())); setText(""); } }}>
               <input aria-label={t("breakout.announce")} placeholder={t("breakout.announce")} value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} />

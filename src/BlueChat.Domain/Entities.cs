@@ -1127,6 +1127,9 @@ public sealed class BreakoutRoom : Entity
 
     /// <summary>When an open room closes by itself (the organiser's timer, T-169).</summary>
     public DateTimeOffset? ClosesAt { get; set; }
+
+    /// <summary>People choose their room themselves (T-168): every room of a set shares the setting.</summary>
+    public bool SelfSelect { get; set; }
 }
 
 /// <summary>meeting.breakout_assignments: who is in which room; one room per person per meeting.</summary>

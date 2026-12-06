@@ -15,17 +15,20 @@ const openBreakouts = vi.fn();
 const closeBreakouts = vi.fn();
 const announceToBreakouts = vi.fn();
 const renameBreakout = vi.fn();
+const chooseBreakout = vi.fn();
 vi.mock("../api/meetings", async (original) => ({
   ...(await original<typeof import("../api/meetings")>()),
   meetingsApi: {
     breakouts: (id: string) => breakouts(id), createBreakouts: (...a: unknown[]) => createBreakouts(...a), assignBreakout: (...a: unknown[]) => assignBreakout(...a),
     openBreakouts: (...a: unknown[]) => openBreakouts(...a), closeBreakouts: (...a: unknown[]) => closeBreakouts(...a),
     announceToBreakouts: (...a: unknown[]) => announceToBreakouts(...a), renameBreakout: (...a: unknown[]) => renameBreakout(...a),
+    chooseBreakout: (...a: unknown[]) => chooseBreakout(...a),
   },
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); handlers.clear(); });
 
 const { BreakoutPanel } = await import("./BreakoutPanel");
+const { BreakoutChooser, useChoosableRooms } = await import("./BreakoutChooser");
 
 const call: CallInfo = {
   id: "c1", conversationId: "main", video: true, state: 1, startedBy: "org", startedAt: "", answeredAt: "", endedAt: null,
@@ -44,6 +47,46 @@ const rooms = (open: boolean): BreakoutState => ({
 });
 
 describe("breakout rooms panel", () => {
+  it("lets the organiser create rooms people choose themselves (T-168)", async () => {
+    breakouts.mockResolvedValueOnce({ meetingId: "m1", mainConversationId: "main", myRoomId: null, rooms: [] });
+    createBreakouts.mockResolvedValue({ ...rooms(false), selfSelect: true });
+    render(<BreakoutPanel meetingId="m1" call={call} inConversation="main" onSwitch={() => undefined} onClose={() => undefined} />);
+    fireEvent.click(await screen.findByLabelText("Let people choose a room"));
+    fireEvent.click(screen.getByRole("button", { name: "Create rooms" }));
+    await waitFor(() => expect(createBreakouts).toHaveBeenCalledWith("m1", 2, false, true));
+    expect(await screen.findByText("People choose their own room.")).toBeTruthy();
+  });
+
+  it("shows people the open rooms to join, switch between and leave when they choose (T-168)", async () => {
+    const Probe = ({ enabled }: { enabled: boolean }) => {
+      const state = useChoosableRooms("m1", enabled);
+      return state ? <BreakoutChooser state={state} onChosen={() => undefined} onClose={() => undefined} /> : <p>none</p>;
+    };
+    breakouts.mockResolvedValue(rooms(true));
+    const { unmount } = render(<Probe enabled />);
+    expect(await screen.findByText("none")).toBeTruthy();
+    unmount();
+    expect(breakouts).toHaveBeenCalledTimes(1);
+
+    breakouts.mockResolvedValue({ ...rooms(true), selfSelect: true });
+    chooseBreakout.mockResolvedValue({ ...rooms(true), selfSelect: true, myRoomId: "r1" });
+    render(<Probe enabled />);
+    fireEvent.click(await screen.findByRole("button", { name: "Join room 2" }));
+    await waitFor(() => expect(chooseBreakout).toHaveBeenCalledWith("m1", "r2"));
+
+    breakouts.mockResolvedValue({ ...rooms(true), selfSelect: true, myRoomId: "r1" });
+    act(() => handlers.forEach((h) => h({ type: "meeting.breakout", payload: { meetingId: "m1" } })));
+    expect(await screen.findByText("You're here")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Switch to room 2" }));
+    await waitFor(() => expect(chooseBreakout).toHaveBeenCalledWith("m1", "r2"));
+    fireEvent.click(screen.getByRole("button", { name: "Back to the main room" }));
+    await waitFor(() => expect(chooseBreakout).toHaveBeenCalledWith("m1", null));
+
+    breakouts.mockResolvedValue({ ...rooms(false), selfSelect: true });
+    act(() => handlers.forEach((h) => h({ type: "meeting.breakout", payload: { meetingId: "m1" } })));
+    expect(await screen.findByText("none")).toBeTruthy();
+  });
+
   it("creates rooms, moves people, opens with a timer, announces, joins a room and closes them", async () => {
     breakouts.mockResolvedValueOnce({ meetingId: "m1", mainConversationId: "main", myRoomId: null, rooms: [] });
     createBreakouts.mockResolvedValue(rooms(false));
@@ -56,7 +99,7 @@ describe("breakout rooms panel", () => {
 
     fireEvent.change(await screen.findByLabelText("Rooms"), { target: { value: "2" } });
     fireEvent.click(screen.getByRole("button", { name: "Create rooms" }));
-    await waitFor(() => expect(createBreakouts).toHaveBeenCalledWith("m1", 2, true));
+    await waitFor(() => expect(createBreakouts).toHaveBeenCalledWith("m1", 2, true, false));
     expect((await screen.findAllByText("Room 1")).length).toBeGreaterThan(0);
 
     // Only people who do not run the meeting are placed; An is in room 1, Bo moves to room 2.

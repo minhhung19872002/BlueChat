@@ -120,7 +120,7 @@ export interface BreakoutRoom {
   people: { userId: string; displayName: string }[];
 }
 
-export interface BreakoutState { meetingId: string; mainConversationId: string; rooms: BreakoutRoom[]; myRoomId: string | null }
+export interface BreakoutState { meetingId: string; mainConversationId: string; rooms: BreakoutRoom[]; myRoomId: string | null; selfSelect?: boolean }
 
 /** Each time a meeting met (one call of its chat), for picking an attendance report (T-176). */
 export interface MeetingRoom { callId: string; startedAt: string; endedAt: string | null; people: number }
@@ -168,7 +168,10 @@ export const meetingsApi = {
   saveNotes: (id: string, html: string, baseVersion: number) =>
     request<import("./types").ChannelNote>("PUT", `/api/v1/meetings/${id}/notes`, { html, baseVersion }),
   breakouts: (id: string) => request<BreakoutState>("GET", `/api/v1/meetings/${id}/breakouts`),
-  createBreakouts: (id: string, count: number, automatic: boolean) => request<BreakoutState>("POST", `/api/v1/meetings/${id}/breakouts`, { count, automatic }),
+  createBreakouts: (id: string, count: number, automatic: boolean, selfSelect = false) =>
+    request<BreakoutState>("POST", `/api/v1/meetings/${id}/breakouts`, { count, automatic, selfSelect }),
+  /** Join or switch to an open room by oneself, or back to the main meeting (null), when people choose (T-168). */
+  chooseBreakout: (id: string, roomId: string | null) => request<BreakoutState>("PUT", `/api/v1/meetings/${id}/breakouts/mine`, { roomId }),
   assignBreakout: (id: string, userId: string, roomId: string | null) =>
     request<BreakoutState>("PUT", `/api/v1/meetings/${id}/breakouts/assignments`, { userId, roomId }),
   openBreakouts: (id: string, minutes: number | null) => request<BreakoutState>("POST", `/api/v1/meetings/${id}/breakouts/open`, { minutes }),

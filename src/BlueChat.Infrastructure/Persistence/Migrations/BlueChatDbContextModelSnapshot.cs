@@ -398,6 +398,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("room_meeting_id");
 
+                    b.Property<bool>("SelfSelect")
+                        .HasColumnType("boolean")
+                        .HasColumnName("self_select");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");

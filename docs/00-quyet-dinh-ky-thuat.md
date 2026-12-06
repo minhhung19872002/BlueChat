@@ -1847,3 +1847,16 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   thấy câu của mình đang chờ duyệt; không API, xuất, báo cáo hay kiểm toán nào trả nó ra. "Anonymous comments" không làm (BlueChat
   không có bình luận riêng ngoài trả lời).
 
+## D80. Phòng nhóm: người dự tự chọn phòng (T-168, 2026-12-06)
+
+- Nguồn: Microsoft Support "Join a breakout room in Microsoft Teams" (support.microsoft.com/en-us/office/join-a-breakout-room-in-
+  microsoft-teams-428e95a6-bd4d-49ba-bbeb-ed62098ee0f9) và "Manage breakout rooms in Microsoft Teams", đọc 2026-12-06: "If you can
+  self-select a room, you'll be able to view the list of open rooms and join from there. You'll also be able to switch between open
+  rooms while breakout rooms are in session"; chuyển phòng thì lịch sử chat phòng cũ còn xem được nhưng không gửi/nhận tin mới;
+  người tổ chức chọn cách xếp khi tạo phòng.
+- BlueChat: khi tạo phòng, người tổ chức chọn "Để mọi người tự chọn phòng" (`selfSelect`, lưu trên từng phòng của bộ phòng); không
+  ai được xếp sẵn. Khi phòng mở, người của cuộc họp (thành viên chat cuộc họp, không phải người điều hành) thấy các phòng đang mở và
+  `PUT /meetings/{id}/breakouts/mine` để vào, chuyển (rời phòng cũ: thôi là thành viên chat phòng đó, lịch sử vẫn ở lại) hoặc về
+  phòng chính (`roomId: null`). Bộ phòng xếp sẵn: 403 `breakout_choose_denied`; phòng chưa mở: 409 `breakout_closed`. Cuộc gọi đi
+  theo sự kiện "meeting.breakout" như khi người tổ chức xếp. Người tổ chức vẫn xếp/chuyển người bằng tay được.
+
