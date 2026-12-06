@@ -61,6 +61,22 @@ public sealed record SetChannelMessageDeleted(Guid TeamId, Guid ChannelId, Guid 
 
 public sealed record ReactToChannelMessage(Guid TeamId, Guid ChannelId, Guid PostId, Guid MessageId, string Emoji, bool Present) : IRequest<MessageDto>;
 
+/// <summary>Saves or unsaves a channel message (T-027) for oneself: anyone who reads the channel may.</summary>
+public sealed record SaveChannelMessage(Guid TeamId, Guid ChannelId, Guid PostId, Guid MessageId, bool Saved) : IRequest;
+
+public sealed class SaveChannelMessageHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess access, TimeProvider clock)
+    : IRequestHandler<SaveChannelMessage>
+{
+    public async Task Handle(SaveChannelMessage request, CancellationToken ct)
+    {
+        await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: false, ct);
+        var post = await access.RequirePostAsync(request.TeamId, request.ChannelId, request.PostId, ct);
+        // Every reader of the channel reads the whole post.
+        var window = new ConversationMember { ConversationId = post.Id, UserId = currentUser.UserId, HistoryFromSequence = 0 };
+        await SavedMessages.SetAsync(db, currentUser, clock, window, request.MessageId, request.Saved, ct);
+    }
+}
+
 internal static class ChannelPostValidation
 {
     public static void Ids<T>(AbstractValidator<T> validator, Func<T, Guid> team, Func<T, Guid> channel)

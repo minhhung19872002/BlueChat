@@ -371,6 +371,10 @@ export default function TeamsPage() {
     otherChannels={list.filter((team) => !team.archived).flatMap((team) => team.channels.filter((channel) => channel.id !== selected.channelId)
       .map((channel) => ({ id: channel.id, label: `${channel.name} · ${team.name}` })))}
     onUpload={(file) => uploadFile({ teamId: selected.teamId, channelId: selected.channelId }, file)}
+    onSave={async (postId, messageId) => {
+      await api.setPostMessageSaved(selected.teamId, selected.channelId, postId, messageId, true);
+      await queryClient.invalidateQueries({ queryKey: ["chat", "saved"] });
+    }}
     postChannels={{
       thisChannel: { id: selected.channelId, label: t("posts.thisChannel") },
       load: async (postId) => (await api.postChannels(selected.teamId, selected.channelId, postId)).map((ref) => ref.channelId),

@@ -183,6 +183,31 @@ describe("chat messages", () => {
     await vi.waitFor(() => expect(onForward).toHaveBeenCalledWith(["m1"], "channel:t1:ch1", ""));
   });
 
+  it("filters saved messages by chats and channels and opens a channel message in its channel (T-027)", () => {
+    const onWhere = vi.fn();
+    const open = vi.fn();
+    const unsave = vi.fn();
+    const onSelect = vi.fn();
+    const onUnsave = vi.fn();
+    const saved = [
+      { id: "s1", conversationId: "p1", conversationTitle: "# General · Sales", author: "Ann", text: "plan", deleted: false, open, unsave },
+      { id: "s2", conversationId: "c1", conversationTitle: "Chat", author: "Bo", text: "hi", deleted: false },
+    ];
+    render(<ChatWorkspace conversations={[]} selectedId={null} messages={[]} saved={saved} onToggleSaved={vi.fn()} onSelect={onSelect} onUnsave={onUnsave}
+      savedWhere="All" onSavedWhereChange={onWhere} />);
+    expect(screen.getByRole("radio", { name: "chat.savedWhereAll" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByRole("radio", { name: "chat.savedWhereChannels" }));
+    expect(onWhere).toHaveBeenCalledWith("Channels");
+    fireEvent.click(screen.getByText("# General · Sales"));
+    expect(open).toHaveBeenCalled();
+    expect(onSelect).not.toHaveBeenCalled();
+    const unsaves = screen.getAllByRole("button", { name: "chat.unsave" });
+    fireEvent.click(unsaves[0]!);
+    expect(unsave).toHaveBeenCalled();
+    fireEvent.click(unsaves[1]!);
+    expect(onUnsave).toHaveBeenCalledWith("c1", "s2");
+  });
+
   it("offers more saved messages when the list has another page", () => {
     const onLoadMoreSaved = vi.fn();
     const saved = [{ id: "s1", conversationId: "c1", conversationTitle: "Chat", author: "Ann", text: "keep", deleted: false }];

@@ -34,6 +34,7 @@ const SAVED_PAGE = 50;
 export default function ChatPage() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const currentUserId = useSession((state) => state.me?.userId);
   // Combined view (T-015, docs/00 D66): the teams and channels I am in, under my chats; a channel opens in its team.
   const combined = useSession((state) => state.settings?.chatLayout) === "combined";
@@ -68,6 +69,7 @@ export default function ChatPage() {
   const [upload, setUpload] = useState<{ sent: number; total: number } | null>(null);
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [showSaved, setShowSaved] = useState(false);
+  const [savedWhere, setSavedWhere] = useState<"All" | "Chats" | "Channels">("All");
   const [urgentAlert, setUrgentAlert] = useState<{ conversationId: string; text: string } | null>(null);
   const typingTimeout = useRef<number>();
   const self = useQuery({ queryKey: ["chat", "self"], queryFn: api.selfConversation, staleTime: Infinity });
@@ -89,8 +91,8 @@ export default function ChatPage() {
   const pinned = useQuery({ queryKey: ["chat", selectedId ?? "none", "pinned"], queryFn: () => api.pinnedMessage(selectedId!), enabled: selectedId !== null });
   // Newest saved first, 50 per page; the next page starts before the oldest one shown.
   const saved = useInfiniteQuery({
-    queryKey: ["chat", "saved"],
-    queryFn: ({ pageParam }) => api.savedMessages(pageParam),
+    queryKey: ["chat", "saved", savedWhere],
+    queryFn: ({ pageParam }) => api.savedMessages(pageParam, savedWhere),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.length === SAVED_PAGE ? last[last.length - 1]!.savedAt : undefined,
     enabled: showSaved,
@@ -183,14 +185,27 @@ export default function ChatPage() {
     sequence: pinned.data.message.sequence,
     id: pinned.data.message.id,
   } : null;
-  const savedViews = useMemo(() => showSaved ? (saved.data?.pages.flat() ?? []).map((item) => ({
-    id: item.message.id,
-    conversationId: item.conversationId,
-    conversationTitle: titles.get(item.conversationId) ?? t("chat.conversation"),
-    author: person(item.message.senderId),
-    text: item.message.bodyText,
-    deleted: item.message.isDeleted,
-  })) : null, [person, saved.data, showSaved, t, titles]);
+  const savedViews = useMemo(() => showSaved ? (saved.data?.pages.flat() ?? []).map((item) => {
+    const channelOf = item.teamId && item.channelId ? { teamId: item.teamId, channelId: item.channelId } : null;
+    const team = channelOf ? myTeams.data?.find((entry) => entry.id === channelOf.teamId) : undefined;
+    const channel = team?.channels.find((entry) => entry.id === channelOf?.channelId);
+    return {
+      id: item.message.id,
+      conversationId: item.conversationId,
+      conversationTitle: channelOf ? (team && channel ? `# ${channel.name} · ${team.name}` : t("chat.savedChannel")) : titles.get(item.conversationId) ?? t("chat.conversation"),
+      author: person(item.message.senderId),
+      text: item.message.bodyText,
+      deleted: item.message.isDeleted,
+      // A channel message opens at its post in the channel and is unsaved through the channel (T-027).
+      ...(channelOf ? {
+        open: () => navigate(`/teams?team=${channelOf.teamId}&channel=${channelOf.channelId}&post=${item.conversationId}`),
+        unsave: async () => {
+          await api.setPostMessageSaved(channelOf.teamId, channelOf.channelId, item.conversationId, item.message.id, false);
+          await queryClient.invalidateQueries({ queryKey: ["chat", "saved"] });
+        },
+      } : {}),
+    };
+  }) : null, [myTeams.data, navigate, person, queryClient, saved.data, showSaved, t, titles]);
 
   useEffect(() => {
     setReplyingTo(null);
@@ -498,7 +513,8 @@ export default function ChatPage() {
     onCall={selectedId && !calls.inCall && selectedChat && !selectedChat.hasLeft
       && (selectedChat.type === ConversationType.OneOnOne || selectedChat.type === ConversationType.Group)
       ? (video) => void calls.start(selectedId, video) : undefined}
-    saved={savedViews} hasMoreSaved={saved.hasNextPage} onLoadMoreSaved={() => void saved.fetchNextPage()} onToggleSaved={() => setShowSaved((open) => !open)} onUnsave={unsave} attachmentsEnabled
+    saved={savedViews} hasMoreSaved={saved.hasNextPage} onLoadMoreSaved={() => void saved.fetchNextPage()} onToggleSaved={() => setShowSaved((open) => !open)} onUnsave={unsave}
+    savedWhere={savedWhere} onSavedWhereChange={setSavedWhere} attachmentsEnabled
     typingText={typing?.conversationId === selectedId ? t("chat.typingName", { name: person(typing.userId) }) : undefined}
     hasOlder={thread.hasOlder} hasNewer={thread.hasNewer} onLoadOlder={thread.loadOlder} onLoadNewer={thread.loadNewer}
     onJumpLatest={anchor !== null ? () => { setAnchor(null); setFocusId(null); } : undefined}

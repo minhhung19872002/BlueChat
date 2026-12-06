@@ -62,7 +62,11 @@ export interface ChatMessageView {
   link?: { href: string; label: string };
 }
 /** A saved message as listed in the saved view. */
-export interface SavedView { id: string; conversationId: string; conversationTitle: string; author: string; text: string; deleted: boolean }
+/** `open` and `unsave` replace the defaults for a channel message (T-027), which opens in its channel. */
+export interface SavedView { id: string; conversationId: string; conversationTitle: string; author: string; text: string; deleted: boolean;
+  open?: () => void; unsave?: () => void | Promise<void> }
+
+export type SavedWhere = "All" | "Chats" | "Channels";
 
 interface ChatWorkspaceProps extends MessageActions {
   conversations: ConversationSummary[];
@@ -95,6 +99,9 @@ interface ChatWorkspaceProps extends MessageActions {
   onLoadMoreSaved?: () => void;
   onToggleSaved?: () => void;
   onUnsave?: (conversationId: string, messageId: string) => void | Promise<void>;
+  /** Saved messages from chats, channels or both (T-027). */
+  savedWhere?: SavedWhere;
+  onSavedWhereChange?: (where: SavedWhere) => void;
   /** Saved draft of the selected chat; the composer opens with it once drafts have loaded. */
   draft?: { html: string; importance: number } | null;
   /** See ChatComposer: the saved draft of the selected chat went away elsewhere. */
@@ -176,7 +183,7 @@ function searchTooShort(search: { query: string; hasAttachment?: boolean }): boo
   return search.hasAttachment ? length === 1 : length < 2;
 }
 
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardChannels, onListAction, onWebhooks, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, uploadProgress, onReadBy, onShowFiles, onCall, tab = "chat", onTabChange, tabContent, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onSearchFilesChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardChannels, onListAction, onWebhooks, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, uploadProgress, onReadBy, onShowFiles, onCall, tab = "chat", onTabChange, tabContent, onShowMembers, threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onSearchFilesChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const searching = filter.trim().length > 0;
@@ -344,12 +351,17 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
         {onToggleSaved && <button type="button" className="bc-chat-filter bc-chat-saved-toggle" aria-pressed={Boolean(saved)} onClick={onToggleSaved}>{t("chat.saved")}</button>}
         {!unavailable && <label className="bc-chat-search"><SearchOutlined aria-hidden="true" /><span className="bc-chat-sr">{t("chat.search")}</span><input value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={t("chat.search")} /></label>}
         {saved ? <div className="bc-chat-saved" aria-label={t("chat.saved")}>
+          {onSavedWhereChange && <div className="bc-chat-filters" role="radiogroup" aria-label={t("chat.savedWhere")}>
+            {(["All", "Chats", "Channels"] as const).map((where) => <button key={where} type="button" role="radio" aria-checked={savedWhere === where}
+              className="bc-chat-filter" onClick={() => onSavedWhereChange(where)}>{t(`chat.savedWhere${where}`)}</button>)}
+          </div>}
           {saved.length === 0 ? <p className="bc-chat-status">{t("chat.savedEmpty")}</p> : saved.map((item) => (
             <div className="bc-chat-saved-item" key={item.id}>
-              <button type="button" className="bc-chat-conversation" onClick={() => { onSelect?.(item.conversationId); setMobileThread(true); }}>
+              <button type="button" className="bc-chat-conversation" onClick={() => { if (item.open) { item.open(); return; } onSelect?.(item.conversationId); setMobileThread(true); }}>
                 <span className="bc-chat-conversation-copy"><strong>{item.conversationTitle}</strong><span>{item.author}: {item.deleted ? t("chat.savedDeleted") : item.text}</span></span>
               </button>
-              {onUnsave && <button type="button" className="bc-chat-action" onClick={() => void onUnsave(item.conversationId, item.id)}>{t("chat.unsave")}</button>}
+              {(item.unsave || onUnsave) && <button type="button" className="bc-chat-action"
+                onClick={() => void (item.unsave ? item.unsave() : onUnsave?.(item.conversationId, item.id))}>{t("chat.unsave")}</button>}
             </div>
           ))}
           {hasMoreSaved && onLoadMoreSaved && <button type="button" className="bc-chat-action" onClick={onLoadMoreSaved}>{t("chat.savedMore")}</button>}

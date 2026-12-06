@@ -396,6 +396,39 @@ public sealed class ChannelPostsTests(StackFixture stack)
 
     private sealed record Person(HttpClient Client, Guid Id);
 
+    [Fact]
+    public async Task Channel_messages_are_saved_by_their_readers_and_the_saved_view_filters_chats_and_channels()
+    {
+        var (ann, ben, outsider, team, channel) = await TeamAsync();
+        var post = await PostAsync(ann, team, channel, "Kế hoạch", "Đọc kỹ nhé");
+        var (postId, root) = (post.GetProperty("postId").GetGuid(), post.GetProperty("post").GetProperty("id").GetGuid());
+        var chat = (await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = ann.Id }))).GetProperty("id").GetGuid();
+        var said = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "trong chat", importance = 0 }))).GetProperty("id").GetGuid();
+
+        // Ben reads the channel without ever writing in the post: he may save its message; someone outside the team may not.
+        await StackFixture.DataAsync(await ben.Client.PutAsync($"{Base(team, channel)}/posts/{postId}/messages/{root}/saved", null));
+        await Expect(await outsider.Client.PutAsync($"{Base(team, channel)}/posts/{postId}/messages/{root}/saved", null), HttpStatusCode.NotFound, null);
+        (await ben.Client.PutAsync($"/api/v1/chats/{postId}/messages/{root}/saved", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await StackFixture.DataAsync(await ben.Client.PutAsync($"/api/v1/chats/{chat}/messages/{said}/saved", null));
+
+        var all = (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/chats/saved"))).EnumerateArray().ToList();
+        all.Select(item => item.GetProperty("message").GetProperty("id").GetGuid()).Should().Equal(said, root);
+        all[1].GetProperty("teamId").GetGuid().Should().Be(team);
+        all[1].GetProperty("channelId").GetGuid().Should().Be(channel);
+        (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/chats/saved?where=Channels"))).EnumerateArray()
+            .Select(item => item.GetProperty("message").GetProperty("id").GetGuid()).Should().Equal(root);
+        (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/chats/saved?where=Chats"))).EnumerateArray()
+            .Select(item => item.GetProperty("message").GetProperty("id").GetGuid()).Should().Equal(said);
+
+        // Unsaving and saving again; out of the team, the channel's saved message is gone from the list.
+        await StackFixture.DataAsync(await ben.Client.DeleteAsync($"{Base(team, channel)}/posts/{postId}/messages/{root}/saved"));
+        (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/chats/saved?where=Channels"))).GetArrayLength().Should().Be(0);
+        await StackFixture.DataAsync(await ben.Client.PutAsync($"{Base(team, channel)}/posts/{postId}/messages/{root}/saved", null));
+        await StackFixture.DataAsync(await ann.Client.DeleteAsync($"/api/v1/teams/{team}/members/{ben.Id}"));
+        (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/chats/saved?where=Channels"))).GetArrayLength().Should().Be(0);
+    }
+
     private static string Base(Guid team, Guid channel) => $"/api/v1/teams/{team}/channels/{channel}";
 
     private static async Task<JsonElement> PostAsync(Person person, Guid team, Guid channel, string? subject, string text) =>

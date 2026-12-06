@@ -234,7 +234,11 @@ export const api = {
   setPinnedMessage: (conversationId: string, messageId: string | null) => messageId
     ? request<PinnedMessage | null>("PUT", `/api/v1/chats/${conversationId}/pinned-message`, { messageId })
     : request<PinnedMessage | null>("DELETE", `/api/v1/chats/${conversationId}/pinned-message`),
-  savedMessages: (before?: string) => request<SavedMessage[]>("GET", `/api/v1/chats/saved${before ? `?before=${encodeURIComponent(before)}` : ""}`),
+  savedMessages: (before?: string, where: "All" | "Chats" | "Channels" = "All") =>
+    request<SavedMessage[]>("GET", `/api/v1/chats/saved?where=${where}${before ? `&before=${encodeURIComponent(before)}` : ""}`),
+  /** Saves or unsaves a channel message for oneself (T-027). */
+  setPostMessageSaved: (teamId: string, channelId: string, postId: string, messageId: string, saved: boolean) =>
+    request<{ saved: boolean }>(saved ? "PUT" : "DELETE", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/messages/${messageId}/saved`),
   setMessageSaved: (conversationId: string, messageId: string, saved: boolean) =>
     request<{ saved: boolean }>(saved ? "PUT" : "DELETE", `/api/v1/chats/${conversationId}/messages/${messageId}/saved`),
   changes: (conversationId: string, after: number) =>

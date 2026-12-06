@@ -25,6 +25,17 @@ const posts: ChannelPostView[] = [
 const base = { loading: false, nameOf: (id: string) => id.toUpperCase(), formatTime: () => "today", canPost: true, onShowAllReplies: vi.fn(), onOrderChange: vi.fn() };
 
 describe("channel posts", () => {
+  it("saves a channel message for oneself (T-027)", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(<ChannelPosts {...base} posts={posts} newestFirst onPost={vi.fn()} onReply={vi.fn()} onSave={onSave} />);
+    const first = screen.getByRole("article", { name: "Plan" });
+    // The post and its live reply can be saved; the deleted reply cannot.
+    expect(within(first).getAllByRole("button", { name: "posts.save" })).toHaveLength(2);
+    fireEvent.click(within(first).getAllByRole("button", { name: "posts.save" })[0]!);
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith("p1", "m1"));
+    expect(await within(first).findByRole("button", { name: "posts.saved" })).toBeTruthy();
+  });
+
   it("lets the author add and remove channels of their post (T-080)", async () => {
     const load = vi.fn().mockResolvedValue(["here", "c9"]);
     const save = vi.fn().mockResolvedValue(undefined);

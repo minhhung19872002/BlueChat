@@ -162,8 +162,8 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
 
     [HttpGet("saved")]
     public async Task<ApiResponse<IReadOnlyList<SavedMessageDto>>> Saved([FromQuery] DateTimeOffset? before = null,
-        [FromQuery] int limit = 50, CancellationToken ct = default) =>
-        ApiResponse.Ok(await mediator.Send(new GetSavedMessages(before, limit), ct));
+        [FromQuery] int limit = 50, [FromQuery] SavedPlace where = SavedPlace.All, CancellationToken ct = default) =>
+        ApiResponse.Ok(await mediator.Send(new GetSavedMessages(before, limit, where), ct));
 
     [HttpPut("{conversationId:guid}/messages/{messageId:guid}/saved")]
     public async Task<ApiResponse<object>> Save(Guid conversationId, Guid messageId, CancellationToken ct)

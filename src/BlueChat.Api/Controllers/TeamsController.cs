@@ -381,6 +381,21 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SetChannelMessageDeleted(teamId, channelId, postId, messageId, false), ct));
 
+    /// <summary>Saves a channel message for oneself (T-027); it then shows in the Saved list.</summary>
+    [HttpPut("{teamId:guid}/channels/{channelId:guid}/posts/{postId:guid}/messages/{messageId:guid}/saved")]
+    public async Task<ApiResponse<object>> SavePostMessage(Guid teamId, Guid channelId, Guid postId, Guid messageId, CancellationToken ct)
+    {
+        await mediator.Send(new SaveChannelMessage(teamId, channelId, postId, messageId, true), ct);
+        return ApiResponse.Ok<object>(new { saved = true });
+    }
+
+    [HttpDelete("{teamId:guid}/channels/{channelId:guid}/posts/{postId:guid}/messages/{messageId:guid}/saved")]
+    public async Task<ApiResponse<object>> UnsavePostMessage(Guid teamId, Guid channelId, Guid postId, Guid messageId, CancellationToken ct)
+    {
+        await mediator.Send(new SaveChannelMessage(teamId, channelId, postId, messageId, false), ct);
+        return ApiResponse.Ok<object>(new { saved = false });
+    }
+
     [HttpPut("{teamId:guid}/channels/{channelId:guid}/posts/{postId:guid}/messages/{messageId:guid}/reactions")]
     public async Task<ApiResponse<Application.Features.Chat.MessageDto>> ReactPostMessage(Guid teamId, Guid channelId, Guid postId, Guid messageId,
         ChannelReactionRequest request, CancellationToken ct) =>

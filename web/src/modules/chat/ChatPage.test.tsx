@@ -1,3 +1,4 @@
+import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -52,7 +53,7 @@ describe("chat page", () => {
     api.markConversationRead.mockResolvedValue({ lastReadSequence: 0 });
     api.notifyTyping.mockResolvedValue({});
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(<QueryClientProvider client={queryClient}><ChatPage /></QueryClientProvider>);
+    render(<MemoryRouter><QueryClientProvider client={queryClient}><ChatPage /></QueryClientProvider></MemoryRouter>);
 
     await screen.findByRole("heading", { name: "chat.self" });
     expect(api.selfConversation).toHaveBeenCalledOnce();
@@ -75,7 +76,7 @@ describe("chat page", () => {
     api.messages.mockResolvedValue({ messages: [], hasMore: false, lastSequence: 0, changeCursor: 0, newestSequence: 0 });
     api.markConversationRead.mockResolvedValue({ lastReadSequence: 0 });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(<QueryClientProvider client={queryClient}><ChatPage /></QueryClientProvider>);
+    render(<MemoryRouter><QueryClientProvider client={queryClient}><ChatPage /></QueryClientProvider></MemoryRouter>);
     await waitFor(() => expect(api.conversations).toHaveBeenCalled());
     loaded([{ ...row, id: "self", type: 2, title: null }, { ...row, id: "ana", title: "Ana" }]);
     expect(await screen.findByRole("heading", { name: "Ana" })).toBeTruthy();
@@ -93,14 +94,14 @@ describe("chat page", () => {
       isDeleted: false, replyTo: null, forwarded: null, mentions: [], attachments: [] }], hasMore: false, lastSequence: 1, changeCursor: 1, newestSequence: 1 });
     api.markConversationRead.mockResolvedValue({ lastReadSequence: 1 });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const { unmount } = render(<QueryClientProvider client={queryClient}><ChatPage /></QueryClientProvider>);
+    const { unmount } = render(<MemoryRouter><QueryClientProvider client={queryClient}><ChatPage /></QueryClientProvider></MemoryRouter>);
     expect(await screen.findByText("numbers")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "chat.forward" })).toBeNull();
     unmount();
 
     window.history.replaceState(null, "", "/chat?c=board");
     api.conversations.mockResolvedValue(conversations(false));
-    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChatPage /></QueryClientProvider>);
+    render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChatPage /></QueryClientProvider></MemoryRouter>);
     expect(await screen.findByRole("button", { name: "chat.forward" })).toBeTruthy();
   });
 
@@ -111,7 +112,7 @@ describe("chat page", () => {
     api.drafts.mockResolvedValue([{ conversationId: "self", text: "half written", replyToMessageId: null, importance: 0, updatedAt: "", html: null }]);
     api.messages.mockResolvedValue({ messages: [], hasMore: false, lastSequence: 0, changeCursor: 0, newestSequence: 0 });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(<QueryClientProvider client={queryClient}><ChatPage /></QueryClientProvider>);
+    render(<MemoryRouter><QueryClientProvider client={queryClient}><ChatPage /></QueryClientProvider></MemoryRouter>);
     expect(await screen.findByText("chat.draftLabel")).toBeTruthy();
     expect(screen.queryByText("chat.unread")).toBeNull();
   });
@@ -123,7 +124,7 @@ describe("chat page", () => {
     api.drafts.mockResolvedValue([]);
     api.messages.mockResolvedValue({ messages: [], hasMore: false, lastSequence: 0, changeCursor: 0, newestSequence: 0 });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(<QueryClientProvider client={queryClient}><ChatPage /></QueryClientProvider>);
+    render(<MemoryRouter><QueryClientProvider client={queryClient}><ChatPage /></QueryClientProvider></MemoryRouter>);
     expect(await screen.findByText("chat.unreadMany")).toBeTruthy();
   });
 });
@@ -142,7 +143,7 @@ describe("reading the open chat", () => {
     api.messages.mockResolvedValue({ messages: [sent(1), sent(2), sent(3)], hasMore: false, lastSequence: 3, changeCursor: 3, newestSequence: 3 });
     api.markConversationRead.mockResolvedValue({ lastReadSequence: 3 });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(<QueryClientProvider client={queryClient}><ChatPage /></QueryClientProvider>);
+    render(<MemoryRouter><QueryClientProvider client={queryClient}><ChatPage /></QueryClientProvider></MemoryRouter>);
 
     await waitFor(() => expect(api.markConversationRead).toHaveBeenCalledWith("self", 3));
     await waitFor(() => expect(queryClient.getQueryData<{ unreadCount: number }[]>(["chats"])![0]!.unreadCount).toBe(0));

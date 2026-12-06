@@ -67,6 +67,8 @@ interface ChannelPostsProps {
   onEdit?: (postId: string, messageId: string, text: string, html?: string | null) => Promise<void>;
   onDelete?: (postId: string, messageId: string, deleted: boolean) => Promise<void>;
   onReact?: (postId: string, messageId: string, emoji: string, present: boolean) => Promise<void>;
+  /** Saves a message for oneself (T-027); it then shows in the chat list's Saved view. */
+  onSave?: (postId: string, messageId: string) => Promise<void>;
   /** "threads" (T-078): messages flow like a chat, newest at the bottom, and replies open in a side panel. */
   layout?: "posts" | "threads";
   /** The channels one's own post is in, and changing them (T-080: add or remove channels, or cross-post an existing post). */
@@ -112,10 +114,10 @@ function useFileUrl(fileId: string | null | undefined): string | null {
 function Banner({ color, imageId, children }: { color: string; imageId?: string | null; children: React.ReactNode }) {
   const url = useFileUrl(imageId);
   return <h3 className={`bc-post-banner bc-banner-${color}${url ? " bc-post-banner-image" : ""}`}
-    style={url ? { backgroundImage: `linear-gradient(rgb(0 0 0 / 0.35), rgb(0 0 0 / 0.35)), url("${url}")` } : undefined}>{children}</h3>;
+    style={url ? { "--bc-banner-image": `url("${url}")` } as React.CSSProperties : undefined}>{children}</h3>;
 }
 
-type MessageActions = Pick<ChannelPostsProps, "currentUserId" | "onEdit" | "onDelete" | "onReact" | "nameOf" | "formatTime" | "mentionItems" | "otherChannels" | "postChannels">;
+type MessageActions = Pick<ChannelPostsProps, "currentUserId" | "onEdit" | "onDelete" | "onReact" | "onSave" | "nameOf" | "formatTime" | "mentionItems" | "otherChannels" | "postChannels">;
 
 /** Choosing the channels of one's own post (T-080): this channel and the others the person may post in. */
 function PostChannelsEditor({ postId, postChannels, otherChannels, onDone }: {
@@ -151,8 +153,9 @@ function PostChannelsEditor({ postId, postChannels, otherChannels, onDone }: {
 /** One message of a post (the post itself or a reply): who and when, the body or its editor, reactions and actions. */
 function MessageBlock({ postId, message, actions }: { postId: string; message: ChatMessage; actions: MessageActions }) {
   const { t } = useTranslation();
-  const { currentUserId, onEdit, onDelete, onReact, nameOf, formatTime, mentionItems, postChannels, otherChannels = [] } = actions;
+  const { currentUserId, onEdit, onDelete, onReact, onSave, nameOf, formatTime, mentionItems, postChannels, otherChannels = [] } = actions;
   const [editing, setEditing] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [placing, setPlacing] = useState(false);
   const { body, setBody, editor } = useBody();
   const form = useRef<HTMLFormElement>(null);
@@ -171,8 +174,10 @@ function MessageBlock({ postId, message, actions }: { postId: string; message: C
       {error && <p className="bc-composer-error" role="alert">{error}</p>}
     </form> : <Body message={message} />}
     {!message.isDeleted && message.reactions.length > 0 && <p className="bc-post-reactions">{message.reactions.map((reaction) => <span key={reaction.emoji}><EmojiGlyph value={reaction.emoji} /> {reaction.userIds.length}</span>)}</p>}
-    {!editing && (onReact || (own && (onEdit || onDelete || postChannels))) && <div className="bc-post-tools">
+    {!editing && (onReact || onSave || (own && (onEdit || onDelete || postChannels))) && <div className="bc-post-tools">
       {onReact && !message.isDeleted && <button type="button" aria-pressed={mine} aria-label={t("posts.like")} onClick={() => void onReact(postId, message.id, QUICK_REACTION, !mine)}>{QUICK_REACTION}</button>}
+      {onSave && !message.isDeleted && message.kind === 0 && <button type="button" disabled={saved}
+        onClick={() => void onSave(postId, message.id).then(() => setSaved(true)).catch(() => undefined)}>{t(saved ? "posts.saved" : "posts.save")}</button>}
       {own && onEdit && !message.isDeleted && <button type="button" onClick={() => { setBody({ html: message.bodyHtml || plainHtml(message.bodyText), text: message.bodyText }); setEditing(true); }}>{t("posts.edit")}</button>}
       {own && postChannels && message.sequence === 1 && message.kind === 0 && !message.isDeleted && <button type="button" aria-pressed={placing}
         onClick={() => setPlacing((open) => !open)}>{t("posts.channels")}</button>}
@@ -240,9 +245,9 @@ export function ChannelPosts(props: ChannelPostsProps) {
  * opens "the threaded conversation in a side panel"
  * (support.microsoft.com/en-us/teams/teams-channels/send-or-reply-to-a-channel-message-in-microsoft-teams, read 2026-11-29). */
 function ChannelThreads({ posts, loading, nameOf, formatTime, canPost, canReply = canPost, onUpload, onPost, onReply, onShowAllReplies, currentUserId,
-  onEdit, onDelete, onReact, mentionItems, onFollow, otherChannels, postChannels }: ChannelPostsProps) {
+  onEdit, onDelete, onReact, onSave, mentionItems, onFollow, otherChannels, postChannels }: ChannelPostsProps) {
   const { t } = useTranslation();
-  const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, nameOf, formatTime, mentionItems, otherChannels, postChannels };
+  const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, onSave, nameOf, formatTime, mentionItems, otherChannels, postChannels };
   const { body, setBody, editor, reset } = useBody();
   const form = useRef<HTMLFormElement>(null);
   const [files, setFiles] = useState<{ id: string; name: string }[]>([]);
@@ -298,9 +303,9 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, canPost, canReply 
 }
 
 function ChannelPostList({ posts, loading, nameOf, formatTime, canPost, canReply = canPost, otherChannels = [], onUpload, onPost, onReply, onShowAllReplies, newestFirst, onOrderChange, currentUserId,
-  onEdit, onDelete, onReact, mentionItems, onFollow, onCreatePoll , onJoinMeeting, postChannels }: ChannelPostsProps) {
+  onEdit, onDelete, onReact, onSave, mentionItems, onFollow, onCreatePoll , onJoinMeeting, postChannels }: ChannelPostsProps) {
   const { t } = useTranslation();
-  const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, nameOf, formatTime, mentionItems, otherChannels, postChannels };
+  const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, onSave, nameOf, formatTime, mentionItems, otherChannels, postChannels };
   const [composing, setComposing] = useState(false);
   const [subject, setSubject] = useState("");
   const { body, setBody, editor, reset } = useBody();

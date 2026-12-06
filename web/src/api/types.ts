@@ -248,6 +248,9 @@ export interface SavedMessage {
   conversationId: string;
   savedAt: string;
   message: ChatMessage;
+  /** Set for a channel message (T-027); its conversation is the post. */
+  teamId?: string | null;
+  channelId?: string | null;
 }
 
 export interface Reaction {

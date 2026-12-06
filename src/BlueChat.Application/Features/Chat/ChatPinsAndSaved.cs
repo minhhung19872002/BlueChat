@@ -20,9 +20,18 @@ public sealed record GetPinnedMessage(Guid ConversationId) : IRequest<PinnedMess
 public sealed record SetPinnedMessage(Guid ConversationId, Guid? MessageId) : IRequest<PinnedMessageDto?>;
 
 /// <summary>A message the caller saved (T-027), in its current state.</summary>
-public sealed record SavedMessageDto(Guid ConversationId, DateTimeOffset SavedAt, MessageDto Message);
+/// <summary>A saved message; <c>TeamId</c>/<c>ChannelId</c> are set for a channel message, whose conversation is its post.</summary>
+public sealed record SavedMessageDto(Guid ConversationId, DateTimeOffset SavedAt, MessageDto Message, Guid? TeamId = null, Guid? ChannelId = null);
 
-public sealed record GetSavedMessages(DateTimeOffset? Before, int Limit = 50) : IRequest<IReadOnlyList<SavedMessageDto>>;
+/// <summary>Where the saved messages were sent (T-027): Microsoft's Saved view filters chats and channels.</summary>
+public enum SavedPlace
+{
+    All,
+    Chats,
+    Channels,
+}
+
+public sealed record GetSavedMessages(DateTimeOffset? Before, int Limit = 50, SavedPlace Where = SavedPlace.All) : IRequest<IReadOnlyList<SavedMessageDto>>;
 
 public sealed record SetMessageSaved(Guid ConversationId, Guid MessageId, bool Saved) : IRequest;
 
@@ -42,7 +51,11 @@ public sealed class SetPinnedMessageValidator : AbstractValidator<SetPinnedMessa
 
 public sealed class GetSavedMessagesValidator : AbstractValidator<GetSavedMessages>
 {
-    public GetSavedMessagesValidator() => RuleFor(request => request.Limit).InclusiveBetween(1, 100);
+    public GetSavedMessagesValidator()
+    {
+        RuleFor(request => request.Limit).InclusiveBetween(1, 100);
+        RuleFor(request => request.Where).IsInEnum();
+    }
 }
 
 public sealed class SetMessageSavedValidator : AbstractValidator<SetMessageSaved>
@@ -132,24 +145,40 @@ public sealed class GetSavedMessagesHandler(BlueChatDbContext db, ICurrentUser c
     public async Task<IReadOnlyList<SavedMessageDto>> Handle(GetSavedMessages request, CancellationToken ct)
     {
         var before = request.Before?.ToUniversalTime();
-        // Only messages the caller may still read: the membership window applies even after leaving.
-        var rows = await (
+        var me = currentUser.UserId;
+        // Chats: only messages the caller may still read, the membership window applying even after leaving.
+        var chats = request.Where == SavedPlace.Channels ? [] : await (
             from saved in db.SavedMessages
             join message in db.Messages on saved.MessageId equals message.Id
+            join conversation in db.Conversations on message.ConversationId equals conversation.Id
             join member in db.ConversationMembers on message.ConversationId equals member.ConversationId
-            where saved.UserId == currentUser.UserId && member.UserId == currentUser.UserId
+            where saved.UserId == me && member.UserId == me && conversation.Type != ConversationType.ChannelThread
                 && message.Sequence >= member.HistoryFromSequence
                 && (member.HistoryToSequence == null || message.Sequence <= member.HistoryToSequence)
                 && (before == null || saved.CreatedAt < before)
             orderby saved.CreatedAt descending, saved.Id descending
-            select new { saved.CreatedAt, Message = message, From = member.HistoryFromSequence, To = member.HistoryToSequence })
+            select new Row(saved.Id, saved.CreatedAt, message, member.HistoryFromSequence, member.HistoryToSequence, null, null))
             .Take(request.Limit).ToListAsync(ct);
+        // Channels (T-027): messages of posts in channels the caller reads now, as every channel read (docs/00 D20).
+        var readable = ChannelReaders.Readable(db, me).Select(channel => channel.Id);
+        var channels = request.Where == SavedPlace.Chats ? [] : await (
+            from saved in db.SavedMessages
+            join message in db.Messages on saved.MessageId equals message.Id
+            join post in db.Conversations on message.ConversationId equals post.Id
+            where saved.UserId == me && post.Type == ConversationType.ChannelThread && readable.Contains(post.ChannelId!.Value)
+                && (before == null || saved.CreatedAt < before)
+            orderby saved.CreatedAt descending, saved.Id descending
+            select new Row(saved.Id, saved.CreatedAt, message, 0L, (long?)null, post.TeamId, post.ChannelId))
+            .Take(request.Limit).ToListAsync(ct);
+        var rows = chats.Concat(channels).OrderByDescending(row => row.SavedAt).ThenByDescending(row => row.Id).Take(request.Limit).ToList();
         var windows = rows.GroupBy(row => row.Message.ConversationId)
             .ToDictionary(group => group.Key, group => new MessageViews.ReadWindow(group.First().From, group.First().To));
         var views = await MessageViews.LoadAsync(db, rows.Select(row => row.Message).ToList(), ct, windows);
-        return rows.Select((row, index) => new SavedMessageDto(row.Message.ConversationId, row.CreatedAt,
-            SendMessageHandler.ToDto(views[index]))).ToList();
+        return rows.Select((row, index) => new SavedMessageDto(row.Message.ConversationId, row.SavedAt,
+            SendMessageHandler.ToDto(views[index]), row.TeamId, row.ChannelId)).ToList();
     }
+
+    private sealed record Row(Guid Id, DateTimeOffset SavedAt, ChatMessage Message, long From, long? To, Guid? TeamId, Guid? ChannelId);
 }
 
 public sealed class SetMessageSavedHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock)
@@ -158,9 +187,19 @@ public sealed class SetMessageSavedHandler(BlueChatDbContext db, ICurrentUser cu
     public async Task Handle(SetMessageSaved request, CancellationToken ct)
     {
         var member = await MessageAccess.RequireReaderAsync(db, currentUser, request.ConversationId, ct);
+        await SavedMessages.SetAsync(db, currentUser, clock, member, request.MessageId, request.Saved, ct);
+    }
+}
+
+/// <summary>Saving and unsaving, for chats and (T-027) channel posts alike: <paramref name="window"/> is what the caller reads.</summary>
+internal static class SavedMessages
+{
+    public static async Task SetAsync(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock, ConversationMember window, Guid messageId, bool save,
+        CancellationToken ct)
+    {
         var existing = await db.SavedMessages.FirstOrDefaultAsync(saved => saved.UserId == currentUser.UserId
-            && saved.MessageId == request.MessageId, ct);
-        if (!request.Saved)
+            && saved.MessageId == messageId, ct);
+        if (!save)
         {
             if (existing is not null)
             {
@@ -176,16 +215,16 @@ public sealed class SetMessageSavedHandler(BlueChatDbContext db, ICurrentUser cu
             return;
         }
 
-        var readable = await db.Messages.AnyAsync(message => message.Id == request.MessageId
-            && message.ConversationId == request.ConversationId && message.Kind == MessageKind.Text && message.DeletedAt == null
-            && message.Sequence >= member.HistoryFromSequence
-            && (member.HistoryToSequence == null || message.Sequence <= member.HistoryToSequence), ct);
+        var readable = await db.Messages.AnyAsync(message => message.Id == messageId
+            && message.ConversationId == window.ConversationId && message.Kind == MessageKind.Text && message.DeletedAt == null
+            && message.Sequence >= window.HistoryFromSequence
+            && (window.HistoryToSequence == null || message.Sequence <= window.HistoryToSequence), ct);
         if (!readable)
         {
             throw AppException.NotFound("message_not_found");
         }
 
-        db.SavedMessages.Add(new SavedMessage { UserId = currentUser.UserId, ConversationId = request.ConversationId, MessageId = request.MessageId });
+        db.SavedMessages.Add(new SavedMessage { UserId = currentUser.UserId, ConversationId = window.ConversationId, MessageId = messageId });
         try
         {
             await db.SaveChangesAsync(ct);
