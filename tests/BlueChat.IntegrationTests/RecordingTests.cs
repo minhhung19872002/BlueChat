@@ -38,6 +38,55 @@ public sealed class RecordingTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_meeting_set_to_record_automatically_starts_recording_when_its_organiser_comes_in_and_only_once()
+    {
+        var tenant = "autorec-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var recorderId = "rec-" + Guid.NewGuid().ToString("N")[..6];
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-autorec", "wss://node-autorec.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow,
+            "ws://media-autorec:8080"), new Dictionary<Guid, int>());
+        await Recorders.ReportAsync(valkey.GetDatabase(), new RecorderInfo(recorderId, 0, 10, DateTimeOffset.UtcNow));
+        var commands = new ConcurrentQueue<RecorderCommand>();
+        // Other tests' recorders may be live too: whichever is picked, the command is for this call.
+        await valkey.GetSubscriber().SubscribeAsync(RedisChannel.Pattern(RecorderProtocol.ControlChannelFor("*")), (_, value) =>
+        {
+            var command = JsonSerializer.Deserialize<RecorderCommand>(value.ToString(), RecorderProtocol.Json)!;
+            if (command.Action == RecorderAction.Start)
+            {
+                commands.Enqueue(command);
+            }
+        });
+
+        var meeting = (await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Board", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true } },
+        }))).GetProperty("meeting");
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new
+        {
+            lobbyBypass = "Organization", presenters = "Organizers", presenterIds = Array.Empty<Guid>(), attendeeMic = true, attendeeCamera = true,
+            chat = "On", reactions = true, recordAutomatically = true, locked = false, hideAttendeeNames = false, allowForwarding = true,
+        }));
+
+        // An (an attendee) comes first: nothing records; the organiser comes in and the recorder is told to start.
+        var callId = (await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
+        await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        (await DataAsync(await an.Client.GetAsync($"/api/v1/calls/{callId}"))).GetProperty("recording").GetBoolean().Should().BeFalse();
+        await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        (await DataAsync(await an.Client.GetAsync($"/api/v1/calls/{callId}"))).GetProperty("recording").GetBoolean().Should().BeTrue();
+        for (var i = 0; i < 200 && !commands.Any(c => c.CallId == callId); i++) await Task.Delay(25);
+        commands.Should().Contain(c => c.CallId == callId, "a recorder was told to start");
+
+        // Stopped by the organiser, it stays stopped when they come back.
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = false }));
+        await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        (await DataAsync(await an.Client.GetAsync($"/api/v1/calls/{callId}"))).GetProperty("recording").GetBoolean().Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Those_allowed_start_and_stop_recording_through_a_recorder_and_the_ready_recording_lands_in_the_chat()
     {
         var tenant = "rec-" + Guid.NewGuid().ToString("N")[..10];

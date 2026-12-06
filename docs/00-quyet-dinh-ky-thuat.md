@@ -1772,3 +1772,12 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   không đọc được tin của kênh riêng từ đây. Mỗi thay đổi ghi nhật ký kiểm toán (`channel.update|delete|restore`).
 - Cùng luật tên kênh như chủ nhóm (không trùng tên còn giữ 30 ngày, không đổi tên General).
 
+## D77. Tự ghi hình cuộc họp (T-148, 2026-12-06)
+
+- Tuỳ chọn "Tự ghi" của cuộc họp: lần đầu một người được phép ghi (người tổ chức, đồng tổ chức, người trình bày) lấy vé
+  vào phòng, máy chủ bắt đầu ghi như người đó bấm Ghi — cùng chính sách (ghi hình của người đó và người tổ chức, sự kiện).
+  Người dự vào trước không làm bắt đầu ghi. Cuộc gọi đã từng có bản ghi thì không tự ghi lại (ai đó đã dừng thì giữ dừng).
+- Không có bộ ghi hay chính sách tắt: cuộc họp không được ghi, người vào vẫn vào (ghi nhật ký thông tin).
+- Vé được cấp ngay trước khi người đó tới nút media, nên bộ ghi thử kết nối lại mỗi giây trong 20 s khi nút chưa có phòng
+  (trước đây thất bại ngay).
+

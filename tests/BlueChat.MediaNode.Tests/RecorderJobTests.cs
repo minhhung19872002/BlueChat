@@ -106,8 +106,21 @@ public sealed class RecorderJobTests : IAsyncLifetime
         var store = new MemoryStore();
         var reports = new List<RecorderEvent>();
         var settings = new RecorderSettings("rec-test", 4, Path.Combine(Path.GetTempPath(), "bc-recorder-test-" + Guid.NewGuid().ToString("N")), "bc-recordings");
-        var job = new RecordingJob(command, settings, store, (uri, ct) => _app.GetTestServer().CreateWebSocketClient().ConnectAsync(uri, ct),
-            e => { reports.Add(e); return Task.CompletedTask; }, TimeProvider.System, NullLogger.Instance);
+        // The test server refuses a handshake with InvalidOperationException; a real ClientWebSocket with WebSocketException.
+        async Task<WebSocket> ConnectAsync(Uri uri, CancellationToken ct)
+        {
+            try
+            {
+                return await _app.GetTestServer().CreateWebSocketClient().ConnectAsync(uri, ct);
+            }
+            catch (InvalidOperationException refused)
+            {
+                throw new WebSocketException(refused.Message);
+            }
+        }
+
+        var job = new RecordingJob(command, settings, store, ConnectAsync, e => { reports.Add(e); return Task.CompletedTask; }, TimeProvider.System,
+            NullLogger.Instance, TimeSpan.FromSeconds(3));
         return (job, store, reports, command);
     }
 
@@ -148,6 +161,20 @@ public sealed class RecorderJobTests : IAsyncLifetime
         await running.WaitAsync(TimeSpan.FromSeconds(10));
         reports.Should().ContainSingle().Which.Outcome.Should().Be(RecordingOutcome.Ready);
         lan.State.Should().Be(WebSocketState.Open, "the call goes on");
+    }
+
+    [Fact]
+    public async Task A_recorder_started_a_moment_before_the_room_opens_waits_for_it()
+    {
+        var call = Guid.NewGuid();
+        var (job, _, reports, _) = Job(call);
+        var running = job.RunAsync(CancellationToken.None);
+        await Task.Delay(1200); // "Record automatically": the organiser's ticket comes before their socket
+        var lan = await JoinAsync(call);
+        await Task.Delay(1500);
+        await lan.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        await running.WaitAsync(TimeSpan.FromSeconds(10));
+        reports.Should().ContainSingle().Which.Outcome.Should().Be(RecordingOutcome.Ready);
     }
 
     [Fact]

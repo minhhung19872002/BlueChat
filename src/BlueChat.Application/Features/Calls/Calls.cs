@@ -359,7 +359,8 @@ public sealed class GetCallHandler(CallAccess access, ICurrentUser currentUser) 
 }
 
 public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, CallPlacement placement, CallTicketKeys keys,
-    MeetingRooms rooms, BlueChat.Infrastructure.Policies.IPolicyResolver policies, TimeProvider clock) : IRequestHandler<GetCallTicket, CallTicketDto>
+    MeetingRooms rooms, BlueChat.Infrastructure.Policies.IPolicyResolver policies, TimeProvider clock, IMediator mediator,
+    Microsoft.Extensions.Logging.ILogger<GetCallTicketHandler> logger) : IRequestHandler<GetCallTicket, CallTicketDto>
 {
     public async Task<CallTicketDto> Handle(GetCallTicket request, CancellationToken ct)
     {
@@ -435,7 +436,32 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
         var node = await placement.PlaceAsync(call, meeting, participant.Role, now);
         var ticket = await keys.SignAsync(new CallTicketClaims(call.Id, currentUser.TenantId, currentUser.UserId, name, permissions, node.Id,
             now.ToUnixTimeSeconds(), expires.ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")));
+        await RecordAutomaticallyAsync(call, meeting, participant, ct);
         return new CallTicketDto(call.Id, ticket, node.SignalUrl, currentUser.UserId.ToString("N"), expires, participant.Role, permissions, meetingId);
+    }
+
+    /// <summary>
+    /// "Record automatically" (T-148): the first time someone who may record (those who run the meeting, presenters) comes in,
+    /// the recording starts as theirs, under the same policies as pressing Record. A meeting recorded once is not restarted
+    /// when someone stopped it. Nothing to record with (no recorder, policy off) leaves the meeting unrecorded, not the person out.
+    /// </summary>
+    private async Task RecordAutomaticallyAsync(Call call, Meeting? meeting, CallParticipant participant, CancellationToken ct)
+    {
+        if (meeting is null || !MeetingOptionsDto.Read(meeting.Options).RecordAutomatically
+            || participant.Role is not (CallRole.Organizer or CallRole.CoOrganizer or CallRole.Presenter)
+            || await db.Recordings.AnyAsync(r => r.CallId == call.Id, ct))
+        {
+            return;
+        }
+
+        try
+        {
+            await mediator.Send(new SetRecording(call.Id, true), ct);
+        }
+        catch (AppException error)
+        {
+            Microsoft.Extensions.Logging.LoggerExtensions.LogInformation(logger, "Automatic recording of call {Call} did not start: {Code}", call.Id, error.Code);
+        }
     }
 
     /// <summary>

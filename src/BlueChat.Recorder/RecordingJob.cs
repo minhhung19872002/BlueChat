@@ -22,10 +22,33 @@ public sealed record RecorderSettings(string RecorderId, int Capacity, string Wo
 /// manifest into the bucket under the recording and reports ready — or failed, with why. The folder is removed either way.
 /// </summary>
 public sealed class RecordingJob(RecorderCommand command, RecorderSettings settings, IObjectStore store,
-    Func<Uri, CancellationToken, Task<WebSocket>> connect, Func<RecorderEvent, Task> report, TimeProvider clock, ILogger log)
+    Func<Uri, CancellationToken, Task<WebSocket>> connect, Func<RecorderEvent, Task> report, TimeProvider clock, ILogger log, TimeSpan? connectWindow = null)
 {
     /// <summary>S3 parts of 8 MB (S3 wants at least 5 MB per part except the last).</summary>
     private const int PartSize = 8 * 1024 * 1024;
+
+    /// <summary>
+    /// A meeting that records automatically starts its recording as the first organiser or presenter gets a ticket, a moment
+    /// before they reach the node: the node refuses until the room is open, so the recorder tries again for a short while.
+    /// </summary>
+    public static readonly TimeSpan ConnectWindow = TimeSpan.FromSeconds(20);
+
+    private async Task<WebSocket> ConnectAsync(CancellationToken stop)
+    {
+        var uri = new Uri($"{command.Url}?ticket={Uri.EscapeDataString(command.Ticket ?? "")}");
+        var until = clock.GetUtcNow() + (connectWindow ?? ConnectWindow);
+        while (true)
+        {
+            try
+            {
+                return await connect(uri, stop);
+            }
+            catch (WebSocketException) when (clock.GetUtcNow() < until && !stop.IsCancellationRequested)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1), clock, stop);
+            }
+        }
+    }
 
     public async Task RunAsync(CancellationToken stop)
     {
@@ -34,7 +57,7 @@ public sealed class RecordingJob(RecorderCommand command, RecorderSettings setti
         try
         {
             var session = new RecordingSession(name => File.Create(Path.Combine(folder, name)), clock.GetUtcNow());
-            using (var socket = await connect(new Uri($"{command.Url}?ticket={Uri.EscapeDataString(command.Ticket ?? "")}"), stop))
+            using (var socket = await ConnectAsync(stop))
             {
                 await ReceiveAsync(socket, session, stop);
             }
