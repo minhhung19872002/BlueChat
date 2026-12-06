@@ -1541,7 +1541,9 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   mỗi lần chặn ghi kiểm toán `dlp.blocked` (người, chat/kênh, các chính sách — không ghi nội dung nhạy cảm) trên kết nối riêng để
   còn lại dù yêu cầu bị huỷ; trang Quản trị → Rào thông tin và DLP có "Lần khớp DLP gần đây" (chặn và gửi đè kèm lý do) cho ai có
   quyền xem kiểm toán. Không gửi thư (BlueChat chưa gửi thư cảnh báo cho quản trị).
-- Chưa làm: tệp đính kèm, các loại dữ liệu khác.
+- Thêm 2026-12-07: loại IBAN (mẫu + mod 97, ISO 13616); tệp văn bản thuần gửi kèm (text/*, JSON, XML, CSV, theo kiểu hoặc đuôi)
+  được đọc tối đa 1 MB mỗi tệp cùng tên tệp và xét chung với nội dung tin (chỉ khi tổ chức có chính sách DLP bật).
+- Chưa làm: tệp Office/PDF/ảnh (cần trích văn bản), các loại dữ liệu khác.
 - Quản trị: quyền tuân thủ (D57); mọi thay đổi ghi kiểm toán; trang Quản trị có phần riêng.
 
 ## D60. Webinar, lát 1: đăng ký (T-185, T-186, T-188 phần đăng ký, 2026-12-06)

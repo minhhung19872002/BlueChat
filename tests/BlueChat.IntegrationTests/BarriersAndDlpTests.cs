@@ -134,10 +134,19 @@ public sealed class BarriersAndDlpTests(StackFixture stack)
                 .Be(((HttpStatusCode)422, "dlp_blocked"), text);
         }
 
+        // A plain-text file sent with the message is read too (T-254); a file of another kind is not opened.
+        var sheet = await FileUploadTests.UploadAsync(ann.Client, chat, "khách-hàng.csv", "tên,iban\nAn,DE89370400440532013000\n"u8.ToArray());
+        (await RefusedAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.NewGuid(), text = "danh sách", importance = 0, attachmentIds = new[] { sheet } }))).Should()
+            .Be(((HttpStatusCode)422, "dlp_blocked"));
+        var clean = await FileUploadTests.UploadAsync(ann.Client, chat, "ghi-chú.txt", "không có gì nhạy cảm"u8.ToArray());
+        await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.NewGuid(), text = "ghi chú", importance = 0, attachmentIds = new[] { clean } }));
+
         // Each block is a match the compliance officers see: who, where, which policy — not the sensitive text.
         var matches = await DataAsync(await officer.Client.GetAsync("/api/v1/admin/audit?action=dlp.blocked"));
         var rows = (matches.ValueKind == JsonValueKind.Array ? matches : matches.GetProperty("items")).EnumerateArray().ToList();
-        rows.Should().HaveCount(3);
+        rows.Should().HaveCount(4, "three texts and one file");
         rows.Should().OnlyContain(row => row.GetProperty("userId").GetGuid() == ann.Id && row.GetProperty("entityId").GetString() == chat.ToString());
         string.Join(" ", rows.Select(row => row.GetRawText())).Should().Contain("Card and ID data").And.NotContain("4111").And.NotContain("001095012345");
 

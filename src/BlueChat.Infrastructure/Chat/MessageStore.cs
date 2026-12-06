@@ -160,8 +160,50 @@ public sealed class MessageStore(
     Compliance.InformationBarriers barriers,
     Compliance.DataLossPrevention dlp,
     Audit.AuditWriter audit,
-    IServiceScopeFactory scopes) : IMessageStore
+    IServiceScopeFactory scopes,
+    Storage.IObjectStore objects,
+    Configuration.BcSettings settings) : IMessageStore
 {
+    /// <summary>How much of an attached text file DLP reads (T-254); the rest of a larger file is not scanned.</summary>
+    public const int DlpFileScanBytes = 1024 * 1024;
+
+    /// <summary>
+    /// The text of attached files DLP can read (T-254): Microsoft's DLP for Teams covers files shared in chats and channels
+    /// (learn.microsoft.com/purview/dlp-microsoft-teams). BlueChat reads plain-text files (text/*, JSON, XML, CSV, by type or
+    /// name), up to <see cref="DlpFileScanBytes"/> each; other formats (Office, PDF, images) are not opened.
+    /// </summary>
+    private async Task<IEnumerable<string>> AttachedTextAsync(IReadOnlyList<Guid> fileIds, CancellationToken ct)
+    {
+        if (fileIds.Count == 0 || !await db.DlpPolicies.AnyAsync(p => p.Enabled, ct))
+        {
+            return [];
+        }
+
+        var files = await db.Files.AsNoTracking().Where(f => fileIds.Contains(f.Id)).Select(f => new { f.ObjectKey, f.ContentType, f.Name }).ToListAsync(ct);
+        var texts = new List<string>();
+        foreach (var file in files.Where(f => IsPlainText(f.ContentType, f.Name)))
+        {
+            await using var part = await objects.GetRangeAsync(settings.FilesBucket, file.ObjectKey, 0, DlpFileScanBytes - 1, ct);
+            if (part is null)
+            {
+                continue;
+            }
+
+            using var reader = new StreamReader(part.Content, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            texts.Add(file.Name + '\n' + await reader.ReadToEndAsync(ct));
+        }
+
+        return texts;
+    }
+
+    private static bool IsPlainText(string contentType, string name)
+    {
+        var type = contentType.Split(';')[0].Trim().ToLowerInvariant();
+        var extension = Path.GetExtension(name).ToLowerInvariant();
+        return type.StartsWith("text/", StringComparison.Ordinal) || type is "application/json" or "application/xml" or "application/csv"
+            || extension is ".txt" or ".csv" or ".tsv" or ".md" or ".json" or ".xml" or ".log";
+    }
+
     /// <summary>
     /// Compliance before anything is posted (docs/00 D59): a chat between people an information barrier separates is read-only;
     /// text with data a DLP policy covers is refused with the policies it breaks.
@@ -275,6 +317,7 @@ public sealed class MessageStore(
             .Concat(forwarded?.Select(f => f.BodyText) ?? [])
             .Concat(request.Poll is { } drafted ? drafted.Options.Prepend(drafted.Question) : [])
             .Append(request.Card ?? "")
+            .Concat(await AttachedTextAsync(attachments, ct))
             .Where(part => part.Length > 0));
         await RequireCompliantAsync(request.ConversationId, checkedText, ct, request.DlpOverrideReason);
 
