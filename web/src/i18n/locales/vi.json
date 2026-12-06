@@ -1497,7 +1497,9 @@
       "released": "đã gỡ",
       "release": "Gỡ",
       "newHold": "Lệnh giữ mới",
-      "addHold": "Giữ"
+      "addHold": "Giữ",
+      "holdTeams": "Nhóm",
+      "searchTeams": "Tìm nhóm"
     },
     "ediscovery": {
       "title": "eDiscovery",

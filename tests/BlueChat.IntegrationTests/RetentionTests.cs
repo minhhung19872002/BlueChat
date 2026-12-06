@@ -74,6 +74,12 @@ public sealed class RetentionTests(StackFixture stack)
         // The retain policy goes; Cy is on hold: Ann and Bob's old message goes, Ann and Cy's stays, the channel is not covered.
         await DataAsync(await officer.Client.DeleteAsync($"/api/v1/admin/compliance/retention/{retain.GetProperty("id").GetGuid()}"));
         var hold = await DataAsync(await officer.Client.PostAsJsonAsync("/api/v1/admin/compliance/holds", new { name = "Case 7", userIds = new[] { cy.Id } }));
+        // Teams to hold are found by name, private ones too, within the officer's organisation only.
+        await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Secret deals", firstChannelName = "General", visibility = 1 }));
+        await DataAsync(await elsewhere.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Secret elsewhere", firstChannelName = "General" }));
+        (await DataAsync(await officer.Client.GetAsync("/api/v1/admin/compliance/teams?q=secret"))).EnumerateArray()
+            .Select(t => t.GetProperty("name").GetString()).Should().Equal("Secret deals");
+        (await ann.Client.GetAsync("/api/v1/admin/compliance/teams?q=secret")).StatusCode.Should().Be(System.Net.HttpStatusCode.Forbidden);
         (await DataAsync(await officer.Client.GetAsync("/api/v1/admin/compliance/retention/preview"))).GetProperty("chatMessages").GetInt32().Should().Be(1);
         (await SweepAsync()).Should().Be(1);
 

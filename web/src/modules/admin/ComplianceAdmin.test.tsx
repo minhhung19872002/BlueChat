@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 
-const compliance = { policies: vi.fn(), preview: vi.fn(), createPolicy: vi.fn(), updatePolicy: vi.fn(), deletePolicy: vi.fn(), holds: vi.fn(), createHold: vi.fn(), releaseHold: vi.fn() };
+const compliance = { policies: vi.fn(), preview: vi.fn(), createPolicy: vi.fn(), updatePolicy: vi.fn(), deletePolicy: vi.fn(), holds: vi.fn(), createHold: vi.fn(), releaseHold: vi.fn(), teams: vi.fn() };
 const people = vi.fn();
 vi.mock("../../api/compliance", async (original) => ({ ...(await original<typeof import("../../api/compliance")>()), complianceApi: compliance }));
 vi.mock("../../api/client", async (original) => ({ ...(await original<typeof import("../../api/client")>()), api: { people: (q: string) => people(q) } }));
@@ -33,7 +33,10 @@ describe("retention and holds admin", () => {
     fireEvent.change(holdForm.querySelector("input")!, { target: { value: "Case 7" } });
     fireEvent.change(screen.getByPlaceholderText("Type at least 2 letters"), { target: { value: "Cy" } });
     fireEvent.click(await screen.findByRole("button", { name: "Cy" }));
+    compliance.teams.mockResolvedValue([{ id: "t1", name: "Legal", archived: false }]);
+    fireEvent.change(screen.getByPlaceholderText("Find a team"), { target: { value: "Leg" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Legal" }));
     fireEvent.click(screen.getByRole("button", { name: "Put on hold" }));
-    await waitFor(() => expect(compliance.createHold).toHaveBeenCalledWith("Case 7", ["u1"], []));
+    await waitFor(() => expect(compliance.createHold).toHaveBeenCalledWith("Case 7", ["u1"], ["t1"]));
   });
 });

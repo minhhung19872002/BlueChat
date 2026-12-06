@@ -17,8 +17,10 @@ export function ComplianceAdmin({ canEdit }: { canEdit: boolean }) {
   const holds = useQuery({ queryKey: ["admin-holds"], queryFn: complianceApi.holds });
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState({ name: "", chats: true, channels: false, action: RetentionAction.Delete as number, days: 365 });
-  const [hold, setHold] = useState<{ name: string; people: Person[] }>({ name: "", people: [] });
+  const [hold, setHold] = useState<{ name: string; people: Person[]; teams: { id: string; name: string }[] }>({ name: "", people: [], teams: [] });
   const [query, setQuery] = useState("");
+  const [teamQuery, setTeamQuery] = useState("");
+  const teamsFound = useQuery({ queryKey: ["admin-hold-teams", teamQuery], queryFn: () => complianceApi.teams(teamQuery), enabled: teamQuery.trim().length >= 2 });
   const found = useQuery({ queryKey: ["admin-people", query], queryFn: () => api.people(query), enabled: query.trim().length >= 2 });
   const run = (work: Promise<unknown>) => {
     setError(null);
@@ -72,14 +74,19 @@ export function ComplianceAdmin({ canEdit }: { canEdit: boolean }) {
       </li>)}</ul>
       {canEdit && <form className="bc-admin-form" aria-label={t("admin.compliance.newHold")} onSubmit={(e) => {
         e.preventDefault();
-        void run(complianceApi.createHold(hold.name.trim(), hold.people.map((x) => x.userId), [])).then(() => setHold({ name: "", people: [] }));
+        void run(complianceApi.createHold(hold.name.trim(), hold.people.map((x) => x.userId), hold.teams.map((x) => x.id)))
+          .then(() => setHold({ name: "", people: [], teams: [] }));
       }}>
         <label>{t("admin.policies.name")}<input value={hold.name} maxLength={200} onChange={(e) => setHold({ ...hold, name: e.target.value })} /></label>
         <label>{t("admin.policies.people")}<input value={query} placeholder={t("admin.policies.searchPeople")} onChange={(e) => setQuery(e.target.value)} /></label>
         <ul>{(found.data ?? []).filter((x) => !hold.people.some((y) => y.userId === x.userId)).map((x) => <li key={x.userId}>
           <button type="button" onClick={() => { setHold({ ...hold, people: [...hold.people, x] }); setQuery(""); }}>{x.displayName}</button></li>)}</ul>
         <p>{hold.people.map((x) => x.displayName).join(", ")}</p>
-        <button type="submit" className="bc-primary" disabled={!hold.name.trim() || hold.people.length === 0}>{t("admin.compliance.addHold")}</button>
+        <label>{t("admin.compliance.holdTeams")}<input value={teamQuery} placeholder={t("admin.compliance.searchTeams")} onChange={(e) => setTeamQuery(e.target.value)} /></label>
+        <ul>{(teamsFound.data ?? []).filter((x) => !hold.teams.some((y) => y.id === x.id)).map((x) => <li key={x.id}>
+          <button type="button" onClick={() => { setHold({ ...hold, teams: [...hold.teams, { id: x.id, name: x.name }] }); setTeamQuery(""); }}>{x.name}</button></li>)}</ul>
+        <p>{hold.teams.map((x) => x.name).join(", ")}</p>
+        <button type="submit" className="bc-primary" disabled={!hold.name.trim() || (hold.people.length === 0 && hold.teams.length === 0)}>{t("admin.compliance.addHold")}</button>
       </form>}
     </section>
   );

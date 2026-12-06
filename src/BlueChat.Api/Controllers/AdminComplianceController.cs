@@ -17,6 +17,12 @@ public sealed class AdminComplianceController(IMediator mediator) : ControllerBa
 
     public sealed record HoldBody(string Name, IReadOnlyList<Guid>? UserIds, IReadOnlyList<Guid>? TeamIds);
 
+    /// <summary>Teams by name, to place on hold (T-251).</summary>
+    [HttpGet("teams")]
+    [RequirePermission(Permissions.ComplianceView)]
+    public async Task<ApiResponse<IReadOnlyList<ComplianceTeamDto>>> Teams([FromQuery] string? q, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new FindTeamsForCompliance(q ?? ""), ct));
+
     [HttpGet("retention")]
     [RequirePermission(Permissions.ComplianceView)]
     public async Task<ApiResponse<IReadOnlyList<RetentionPolicyDto>>> Retention(CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetRetentionPolicies(), ct));

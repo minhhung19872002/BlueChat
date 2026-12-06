@@ -1497,7 +1497,9 @@
       "released": "released",
       "release": "Release",
       "newHold": "New legal hold",
-      "addHold": "Put on hold"
+      "addHold": "Put on hold",
+      "holdTeams": "Teams",
+      "searchTeams": "Find a team"
     },
     "ediscovery": {
       "title": "eDiscovery",

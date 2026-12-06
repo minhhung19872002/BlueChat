@@ -17,6 +17,8 @@ export const complianceApi = {
   updatePolicy: (p: RetentionPolicy) => request<RetentionPolicy>("PUT", `/api/v1/admin/compliance/retention/${p.id}`, p),
   deletePolicy: (id: string) => request<boolean>("DELETE", `/api/v1/admin/compliance/retention/${id}`),
   holds: () => request<LegalHold[]>("GET", "/api/v1/admin/compliance/holds"),
+  /** Teams by name (private ones too), to place on hold (T-251). */
+  teams: (q: string) => request<{ id: string; name: string; archived: boolean }[]>("GET", `/api/v1/admin/compliance/teams?q=${encodeURIComponent(q)}`),
   createHold: (name: string, userIds: string[], teamIds: string[]) => request<LegalHold>("POST", "/api/v1/admin/compliance/holds", { name, userIds, teamIds }),
   releaseHold: (id: string) => request<LegalHold>("POST", `/api/v1/admin/compliance/holds/${id}/release`),
 };

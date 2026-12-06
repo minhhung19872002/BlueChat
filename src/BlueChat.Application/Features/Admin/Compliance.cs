@@ -29,6 +29,11 @@ public sealed record PreviewRetention : IRequest<RetentionPreviewDto>;
 
 public sealed record GetLegalHolds : IRequest<IReadOnlyList<LegalHoldDto>>;
 
+/// <summary>Teams of the organisation by name, private ones too, for placing them on hold (T-251): names only, no content.</summary>
+public sealed record FindTeamsForCompliance(string Query) : IRequest<IReadOnlyList<ComplianceTeamDto>>;
+
+public sealed record ComplianceTeamDto(Guid Id, string Name, bool Archived);
+
 public sealed record SaveLegalHold(Guid? Id, string Name, IReadOnlyList<Guid> UserIds, IReadOnlyList<Guid> TeamIds) : IRequest<LegalHoldDto>;
 
 /// <summary>Ends a hold; its people and teams fall back under the retention policies.</summary>
@@ -201,3 +206,19 @@ public sealed class ReleaseLegalHoldHandler(BlueChatDbContext db, ICurrentUser u
         return dto;
     }
 }
+
+public sealed class FindTeamsForComplianceHandler(BlueChatDbContext db) : IRequestHandler<FindTeamsForCompliance, IReadOnlyList<ComplianceTeamDto>>
+{
+    public async Task<IReadOnlyList<ComplianceTeamDto>> Handle(FindTeamsForCompliance request, CancellationToken ct)
+    {
+        var query = request.Query.Trim().ToLower();
+        if (query.Length is < 2 or > 100)
+        {
+            return [];
+        }
+
+        return await db.Teams.AsNoTracking().Where(t => t.Name.ToLower().Contains(query)).OrderBy(t => t.Name).Take(20)
+            .Select(t => new ComplianceTeamDto(t.Id, t.Name, t.ArchivedAt != null)).ToListAsync(ct);
+    }
+}
+
