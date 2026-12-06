@@ -126,11 +126,14 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
                 throw AppException.Forbidden("meeting_locked");
             }
 
-            // Only "Everyone" lets anonymous people past the lobby.
+            // Only "Everyone" lets anonymous people past the lobby — and not once a guest has been removed or had their mic or
+            // camera taken in this call: a guest who drops their pass comes back as someone new, so new guests wait (BUG-086).
+            var guestsCurbed = await db.CallParticipants.AnyAsync(p => p.CallId == call.Id && p.GuestName != null
+                && (p.Response == CallResponse.Denied || p.MicDisabled || p.CameraDisabled), ct);
             participant = new CallParticipant
             {
                 CallId = call.Id, UserId = pass.GuestId, GuestName = name, Role = GuestRole(options),
-                Response = options.LobbyBypass == LobbyBypass.Everyone && !(meeting.Type == MeetingType.TownHall && meeting.EventStartedAt is null)
+                Response = options.LobbyBypass == LobbyBypass.Everyone && !guestsCurbed && !(meeting.Type == MeetingType.TownHall && meeting.EventStartedAt is null)
                     ? CallResponse.Admitted : CallResponse.Lobby,
             };
             db.CallParticipants.Add(participant);
@@ -150,7 +153,12 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
         var first = participant.JoinedAt is null;
         participant.Response = CallResponse.Joined;
         participant.JoinedAt ??= now;
-        participant.Role = GuestRole(options);
+        // A role the organiser set during the meeting stays (BUG-086), as for people with accounts (BUG-079).
+        if (!participant.RoleSetInMeeting || participant.Role is null)
+        {
+            participant.Role = GuestRole(options);
+        }
+
         await db.SaveChangesAsync(ct);
         if (first)
         {

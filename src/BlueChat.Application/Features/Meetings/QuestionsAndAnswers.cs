@@ -68,7 +68,7 @@ public sealed class MeetingQuestions(BlueChatDbContext db, ICurrentUser currentU
     public const int MaxReplies = 200;
 
     /// <summary>Who manages the Q&amp;A: those running the meeting, and presenters when the organiser allows it.</summary>
-    public static bool Manages(Meeting meeting, Guid userId)
+    public async Task<bool> ManagesAsync(Meeting meeting, Guid userId, CancellationToken ct)
     {
         if (Organizers.Includes(meeting, userId))
         {
@@ -76,7 +76,17 @@ public sealed class MeetingQuestions(BlueChatDbContext db, ICurrentUser currentU
         }
 
         var options = MeetingOptionsDto.Read(meeting.Options);
-        return options.QaPresentersManage && BlueChat.Application.Features.Calls.MeetingRooms.RoleOf(meeting, options, userId) == CallRole.Presenter;
+        if (!options.QaPresentersManage)
+        {
+            return false;
+        }
+
+        // A role the organiser set during the meeting (made an attendee, say) counts over the options' (BUG-086).
+        var setInMeeting = await (from p in db.CallParticipants.AsNoTracking()
+                                  join c in db.Calls.AsNoTracking() on p.CallId equals c.Id
+                                  where c.ConversationId == meeting.ConversationId && c.State != CallState.Ended && p.UserId == userId && p.RoleSetInMeeting
+                                  select p.Role).FirstOrDefaultAsync(ct);
+        return (setInMeeting ?? BlueChat.Application.Features.Calls.MeetingRooms.RoleOf(meeting, options, userId)) == CallRole.Presenter;
     }
 
     public async Task<(MeetingQuestion Question, Meeting Meeting)> RequireAsync(Guid questionId, CancellationToken ct)
@@ -84,7 +94,7 @@ public sealed class MeetingQuestions(BlueChatDbContext db, ICurrentUser currentU
         var question = await db.MeetingQuestions.FirstOrDefaultAsync(q => q.Id == questionId, ct) ?? throw AppException.NotFound("question_not_found");
         var meeting = await access.RequireAsync(question.MeetingId, ct);
         // Waiting for review or dismissed: only its author and the organiser know it exists.
-        if (question.State != QuestionState.Published && question.AuthorId != currentUser.UserId && !Manages(meeting, currentUser.UserId))
+        if (question.State != QuestionState.Published && question.AuthorId != currentUser.UserId && !await ManagesAsync(meeting, currentUser.UserId, ct))
         {
             throw AppException.NotFound("question_not_found");
         }
@@ -139,10 +149,11 @@ public sealed class GetMeetingQuestionsHandler(BlueChatDbContext db, ICurrentUse
     {
         var meeting = await access.RequireAsync(request.MeetingId, ct);
         var me = currentUser.UserId;
-        var organizer = MeetingQuestions.Manages(meeting, me);
+        var organizer = await questions.ManagesAsync(meeting, me, ct);
         var list = await db.MeetingQuestions.AsNoTracking().Where(q => q.MeetingId == meeting.Id
                 && (organizer || q.State == QuestionState.Published || q.AuthorId == me))
-            .OrderBy(q => q.CreatedAt).Take(500).ToListAsync(ct);
+            // The newest 500, oldest first (a flood of old questions cannot hide new ones; BUG-086).
+            .OrderByDescending(q => q.CreatedAt).Take(500).OrderBy(q => q.CreatedAt).ToListAsync(ct);
         return await questions.DtosAsync(meeting, list, ct);
     }
 }
@@ -156,6 +167,13 @@ public sealed class AskMeetingQuestionHandler(BlueChatDbContext db, ICurrentUser
         if (meeting.CancelledAt is not null)
         {
             throw AppException.Conflict("meeting_cancelled");
+        }
+
+        // At most 50 questions per person per meeting, and 2 000 in all (BlueChat's bounds; Microsoft states none; BUG-086).
+        if (await db.MeetingQuestions.CountAsync(q => q.MeetingId == meeting.Id && q.AuthorId == currentUser.UserId, ct) >= 50
+            || await db.MeetingQuestions.CountAsync(q => q.MeetingId == meeting.Id, ct) >= 2000)
+        {
+            throw AppException.Conflict("questions_full");
         }
 
         // Moderated Q&A: a question waits for the organiser, except the organiser's own.
@@ -213,7 +231,7 @@ public sealed class ModerateMeetingQuestionHandler(BlueChatDbContext db, ICurren
     public async Task<MeetingQuestionDto> Handle(ModerateMeetingQuestion request, CancellationToken ct)
     {
         var (question, meeting) = await questions.RequireAsync(request.QuestionId, ct);
-        if (!MeetingQuestions.Manages(meeting, currentUser.UserId))
+        if (!await questions.ManagesAsync(meeting, currentUser.UserId, ct))
         {
             throw AppException.Forbidden("meeting_organizer_only");
         }

@@ -94,7 +94,7 @@ public sealed class RecordingTests(StackFixture stack)
         var an = await PersonAsync(tenant, "An");
         var recorderId = "rec-" + Guid.NewGuid().ToString("N")[..6];
         await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
-        await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-rec", "wss://node-rec.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow,
+        await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-0rec", "wss://node-0rec.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow,
             "ws://media-rec:8080"), new Dictionary<Guid, int>());
         await Recorders.ReportAsync(valkey.GetDatabase(), new RecorderInfo(recorderId, 0, 10, DateTimeOffset.UtcNow));
         var commands = new ConcurrentQueue<RecorderCommand>();
@@ -154,7 +154,7 @@ public sealed class RecordingTests(StackFixture stack)
         start.Url.Should().Be("ws://media-rec:8080/media/record", "the recorder reaches the node inside the deployment");
         var claims = JsonDocument.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(Pad(start.Ticket!.Split('.')[1])))).RootElement;
         claims.GetProperty("perm").GetInt32().Should().Be((int)CallPermissions.Record, "the recorder's ticket carries only the Record right");
-        claims.GetProperty("node").GetString().Should().Be("node-rec");
+        claims.GetProperty("node").GetString().Should().Be("node-0rec");
 
         // Pressing again changes nothing; stopping tells the recorder.
         await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = true }));

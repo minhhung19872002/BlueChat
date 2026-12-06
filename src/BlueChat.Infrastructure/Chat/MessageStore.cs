@@ -255,7 +255,13 @@ public sealed class MessageStore(
             throw AppException.Forbidden("policy_denied");
         }
 
-        await RequireCompliantAsync(request.ConversationId, body.Text, ct, request.DlpOverrideReason);
+        // Everything the message carries is checked, not only its text (BUG-086): forwarded copies, a poll's answers, a card.
+        var checkedText = string.Join('\n', new[] { body.Text }
+            .Concat(forwarded?.Select(f => f.BodyText) ?? [])
+            .Concat(request.Poll is { } drafted ? drafted.Options.Prepend(drafted.Question) : [])
+            .Append(request.Card ?? "")
+            .Where(part => part.Length > 0));
+        await RequireCompliantAsync(request.ConversationId, checkedText, ct, request.DlpOverrideReason);
 
         var sentAt = clock.GetUtcNow();
         ChatMessage message;

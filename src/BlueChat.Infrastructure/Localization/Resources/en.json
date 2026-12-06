@@ -339,5 +339,6 @@
   "error.poll_draft_launched": "This poll was already launched.",
   "error.dlp_override_needed": "This message has information your organization protects. Give a reason to send it anyway.",
   "push.meetinginvite": "{0} invited you to a meeting",
-  "digest.unreadChats": "Chats with unread messages: {0}"
+  "digest.unreadChats": "Chats with unread messages: {0}",
+  "error.questions_full": "This meeting has as many questions as it can take from you."
 }

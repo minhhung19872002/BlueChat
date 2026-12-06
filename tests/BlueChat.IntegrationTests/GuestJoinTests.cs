@@ -60,6 +60,44 @@ public sealed class GuestJoinTests(StackFixture stack)
     private static GuestState State(JsonElement join) => (GuestState)join.GetProperty("state").GetInt32();
 
     [Fact]
+    public async Task A_guest_keeps_the_role_set_in_the_meeting_and_after_a_guest_is_removed_new_guests_wait_in_the_lobby()
+    {
+        var tenant = "guest-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
+        {
+            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-guest2", "wss://node-guest2.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
+                new Dictionary<Guid, int>());
+        }
+
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Open house", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC", invitees = Array.Empty<object>(),
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (id, chat, code, passcode) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid(),
+            meeting.GetProperty("joinCode").GetString()!, created.GetProperty("passcode").GetString()!);
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new
+        {
+            lobbyBypass = "Everyone", presenters = "Everyone", presenterIds = Array.Empty<Guid>(), attendeeMic = true, attendeeCamera = true,
+            chat = "On", reactions = true, recordAutomatically = false, locked = false, hideAttendeeNames = false, allowForwarding = true,
+        }));
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+
+        var vy = new Guest(stack.Client(language: "en"), code, passcode, "Vy");
+        var admitted = await vy.JoinAsync();
+        State(admitted).Should().Be(GuestState.Admitted, "everyone goes straight in");
+        var vyId = Guid.ParseExact(admitted.GetProperty("ticket").GetProperty("participant").GetString()!, "N");
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/participants/{vyId}/role", new { role = (int)CallRole.Attendee }));
+        ((CallRole)(await vy.JoinAsync()).GetProperty("ticket").GetProperty("role").GetInt32()).Should().Be(CallRole.Attendee, "the role set in the meeting stays");
+
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/moderate", new { action = "Remove", userIds = new[] { vyId } }));
+        State(await new Guest(stack.Client(language: "en"), code, passcode, "Vy again").JoinAsync()).Should()
+            .Be(GuestState.Lobby, "a removed guest dropping their pass is someone new: new guests wait now");
+    }
+
+    [Fact]
     public async Task A_guest_waits_for_the_meeting_to_start_then_in_the_lobby_and_joins_as_an_unverified_attendee_once_let_in()
     {
         var tenant = "guest-" + Guid.NewGuid().ToString("N")[..10];

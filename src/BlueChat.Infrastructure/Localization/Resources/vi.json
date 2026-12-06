@@ -339,5 +339,6 @@
   "error.poll_draft_launched": "Thăm dò này đã được phát.",
   "error.dlp_override_needed": "Tin này có thông tin tổ chức bảo vệ. Nêu lý do để vẫn gửi.",
   "push.meetinginvite": "{0} đã mời bạn họp",
-  "digest.unreadChats": "Cuộc trò chuyện có tin chưa đọc: {0}"
+  "digest.unreadChats": "Cuộc trò chuyện có tin chưa đọc: {0}",
+  "error.questions_full": "Bạn đã đặt đủ số câu hỏi tối đa cho cuộc họp này."
 }

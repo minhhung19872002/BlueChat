@@ -212,7 +212,7 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
         if (userId != currentUser.UserId)
         {
             Add(new ActivityItem { UserId = userId, Kind = ActivityKind.MeetingInvite, ActorId = currentUser.UserId, ConversationId = conversationId,
-                Detail = title.Length > 200 ? title[..200] : title });
+                Detail = title.Length > 64 ? title[..63] + "…" : title }); // the detail column holds 64 (BUG-086)
         }
     }
 

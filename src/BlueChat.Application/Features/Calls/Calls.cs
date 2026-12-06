@@ -423,6 +423,9 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
         }
 
         // An information barrier keeps apart in calls and meetings as in chats (T-253): not into a room with someone it separates.
+        // One join at a time per call, so two people a barrier separates cannot both get in by asking at once (BUG-086).
+        await using var joining = await db.Database.BeginTransactionAsync(ct);
+        await UserLock.AcquireAsync(db, currentUser.TenantId, call.Id, "call-join", ct);
         var inRoom = await db.CallParticipants.AsNoTracking().Where(p => p.CallId == call.Id && p.Response == CallResponse.Joined && p.UserId != currentUser.UserId)
             .Select(p => p.UserId).ToListAsync(ct);
         if (inRoom.Count > 0 && (await barriers.BlockedForAsync(currentUser.UserId, ct)).Overlaps(inRoom))
@@ -440,6 +443,7 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
         }
 
         await db.SaveChangesAsync(ct);
+        await joining.CommitAsync(ct);
         if (answered)
         {
             // Other devices of this person stop ringing; everyone sees who is in.
@@ -842,7 +846,7 @@ public sealed class InviteToCallValidator : AbstractValidator<InviteToCall>
 }
 
 public sealed class InviteToCallHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, BlueChat.Infrastructure.Push.PushOutbox push,
-    MeetingRooms rooms) : IRequestHandler<InviteToCall, CallDto>
+    MeetingRooms rooms, BlueChat.Infrastructure.Compliance.InformationBarriers barriers) : IRequestHandler<InviteToCall, CallDto>
 {
     public async Task<CallDto> Handle(InviteToCall request, CancellationToken ct)
     {
@@ -872,12 +876,33 @@ public sealed class InviteToCallHandler(BlueChatDbContext db, ICurrentUser curre
             return await access.DtoAsync(call, ct);
         }
 
+        // Someone removed from the meeting or turned away comes back only on the word of those running it, and then through
+        // the lobby like anyone new (BUG-086).
+        var running = await rooms.ForChatAsync(call.ConversationId, ct);
+        if (row is { Response: CallResponse.Denied } && running is not null && !Organizers.Includes(running, currentUser.UserId))
+        {
+            throw AppException.Forbidden("call_invite_forbidden");
+        }
+
+        // Not into a room with someone an information barrier separates them from (T-253): no ringing either.
+        var inRoom = await db.CallParticipants.AsNoTracking().Where(p => p.CallId == call.Id && p.Response == CallResponse.Joined)
+            .Select(p => p.UserId).ToListAsync(ct);
+        if ((await barriers.BlockedForAsync(request.UserId, ct)).Overlaps(inRoom))
+        {
+            throw AppException.Forbidden("barrier_blocked");
+        }
+
         if (row is null)
         {
             db.CallParticipants.Add(new CallParticipant { CallId = call.Id, UserId = request.UserId });
         }
         else
         {
+            if (row.Response == CallResponse.Denied)
+            {
+                row.JoinedAt = null; // through the lobby again
+            }
+
             row.Response = CallResponse.Pending; // rung again after declining or missing it
         }
 

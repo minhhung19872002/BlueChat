@@ -276,7 +276,9 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
             var conversationId = post ?? Guid.Empty;
             if (post is null)
             {
-                var conversation = new Conversation { Type = ConversationType.Meeting, Title = request.Title.Trim() };
+                // A meeting's title may be 256 characters; its chat's title holds 200 (BUG-086).
+                var chatTitle = request.Title.Trim();
+                var conversation = new Conversation { Type = ConversationType.Meeting, Title = chatTitle.Length > 200 ? chatTitle[..200] : chatTitle };
                 db.Conversations.Add(conversation);
                 conversationId = conversation.Id;
                 db.ConversationMembers.Add(new ConversationMember

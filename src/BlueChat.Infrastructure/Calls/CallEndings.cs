@@ -197,7 +197,12 @@ public static class CallAttendanceLog
         // In a call / in a meeting changed for these people (T-101): those watching them, and they themselves, look again.
         if (presence is not null && events is not null && tenantId is { } tenant)
         {
-            foreach (var userId in open.Where(a => a.LeftAt is not null).Select(a => a.UserId).Concat(known).Distinct())
+            // Someone showing as offline or in Do not disturb by choice: their watchers are not told they came or went (BUG-086).
+            var changed = open.Where(a => a.LeftAt is not null).Select(a => a.UserId).Concat(known).Distinct().ToList();
+            var hidden = await db.PresenceSettings.AsNoTracking().Where(p => changed.Contains(p.UserId)
+                    && (p.Status == PresenceAvailability.Offline || p.Status == PresenceAvailability.DoNotDisturb) && (p.StatusUntil == null || p.StatusUntil > now))
+                .Select(p => p.UserId).ToListAsync(ct);
+            foreach (var userId in changed.Except(hidden))
             {
                 var payload = JsonSerializer.SerializeToElement(new { userId }, ValkeyUserEventPublisher.Json);
                 var recipients = (await presence.WatchersAsync(tenant, userId, now)).Append(userId).Distinct();

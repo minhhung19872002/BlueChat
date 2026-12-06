@@ -72,6 +72,15 @@ public sealed class AnnounceToBreakoutsValidator : AbstractValidator<AnnounceToB
 public sealed class Breakouts(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, IUserEventPublisher events, MediaNodes nodes,
     CallEndings endings, TimeProvider clock)
 {
+    /// <summary>"Meeting · room", within the chat title's 200 characters (the meeting's title is cut, the room name kept; BUG-086).</summary>
+    public static string RoomTitle(string meetingTitle, string room)
+    {
+        var suffix = " · " + room;
+        var room200 = suffix.Length >= 200 ? suffix[..200] : suffix;
+        var keep = Math.Max(0, 200 - room200.Length);
+        return (meetingTitle.Length > keep ? meetingTitle[..keep] : meetingTitle) + room200;
+    }
+
     public const int MaxRooms = 50;
 
     public async Task<Meeting> RequireRunAsync(Guid meetingId, CancellationToken ct)
@@ -185,7 +194,7 @@ public sealed class CreateBreakoutsHandler(BlueChatDbContext db, Breakouts break
         var rooms = new List<BreakoutRoom>();
         for (var number = 1; number <= request.Count; number++)
         {
-            var title = $"{meeting.Title} · {number}";
+            var title = Breakouts.RoomTitle(meeting.Title, number.ToString(System.Globalization.CultureInfo.InvariantCulture));
             var chat = new Conversation { Type = ConversationType.Meeting, Title = title };
             db.Conversations.Add(chat);
             var child = new Meeting
@@ -338,7 +347,7 @@ public sealed class RenameBreakoutHandler(BlueChatDbContext db, Breakouts breako
         var name = request.Name.Trim();
         room.Name = name;
         var roomMeeting = await db.Meetings.FirstAsync(m => m.Id == room.RoomMeetingId, ct);
-        roomMeeting.Title = $"{meeting.Title} · {name}";
+        roomMeeting.Title = Breakouts.RoomTitle(meeting.Title, name);
         await db.Conversations.Where(c => c.Id == roomMeeting.ConversationId).ExecuteUpdateAsync(u => u.SetProperty(c => c.Title, roomMeeting.Title), ct);
         await db.SaveChangesAsync(ct);
         await breakouts.PublishAsync(meeting, null, ct);
