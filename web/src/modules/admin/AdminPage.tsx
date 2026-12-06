@@ -2,6 +2,7 @@ import { useSession } from "../../store/session";
 import { EmptyModule } from "../../layout/EmptyModule";
 import { AuditAdmin } from "./AuditAdmin";
 import { CallQualityAdmin } from "./CallQualityAdmin";
+import { UsageAdmin } from "./UsageAdmin";
 import { PoliciesAdmin } from "./PoliciesAdmin";
 import "./AdminPage.css";
 
@@ -14,6 +15,7 @@ export default function AdminPage() {
   if (!policies && !audit && !reports) return <EmptyModule module="admin" />;
   return <div className="bc-admin">
     {policies && <PoliciesAdmin canEdit={permissions.includes("chat.admin.policies.edit")} />}
+    {reports && <UsageAdmin />}
     {reports && <CallQualityAdmin />}
     {audit && <AuditAdmin />}
   </div>;

@@ -1311,6 +1311,19 @@
       "unclassified": "Not judged",
       "rtt": "Round trip",
       "jitter": "Jitter"
+    },
+    "usage": {
+      "title": "Usage",
+      "totals": "{active} of {people} people active: {chat} chat messages, {channel} channel messages, {calls} calls joined, {minutes} minutes in calls.",
+      "person": "Person",
+      "last": "Last activity",
+      "chat": "Chat messages",
+      "channel": "Channel messages",
+      "calls": "Calls joined",
+      "organized": "Meetings organized",
+      "attended": "Meetings attended",
+      "minutes": "Minutes in calls",
+      "never": "No activity"
     }
   }
 }

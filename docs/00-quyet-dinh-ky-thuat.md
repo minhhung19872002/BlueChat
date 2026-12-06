@@ -1416,3 +1416,13 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   tỉ lệ kém theo kiểu kết nối, 50 cuộc gọi nhiều phút kém nhất; `…/calls/{id}` từng phút của từng người. Trang Quản trị có
   phần "Chất lượng cuộc gọi".
 - Khách ẩn danh (D47) không gửi được (không đăng nhập); khi cần sẽ dùng thẻ khách.
+
+## D54. Báo cáo sử dụng (T-241, 2026-12-06)
+
+- `GET admin/reports/usage?from&to` (≤ 93 ngày, quyền `chat.admin.reports.view`) và `…/usage/export` (CSV UTF-8 có BOM, ô an
+  toàn): mọi người đang hoạt động của tổ chức (cả người không làm gì), với hoạt động gần nhất (tin hoặc vào cuộc gọi), số tin
+  trong chat, số tin trong kênh (bài và trả lời), số lần vào cuộc gọi, số cuộc họp đã tổ chức (tạo trong khoảng), số cuộc họp
+  đã dự (phòng họp đã vào), số phút trong cuộc gọi (theo điểm danh của nút media, cắt ở cuối khoảng); tổng số người có hoạt
+  động. Chỉ tin người viết (không tính tin hệ thống).
+- Excel đọc thẳng CSV này; không làm tệp .xlsx riêng.
+- Trang Quản trị có phần "Báo cáo sử dụng" (7/30/90 ngày, tải CSV).

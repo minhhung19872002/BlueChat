@@ -1311,6 +1311,19 @@
       "unclassified": "Chưa đánh giá",
       "rtt": "Khứ hồi",
       "jitter": "Jitter"
+    },
+    "usage": {
+      "title": "Báo cáo sử dụng",
+      "totals": "{active}/{people} người có hoạt động: {chat} tin chat, {channel} tin kênh, {calls} lần vào cuộc gọi, {minutes} phút trong cuộc gọi.",
+      "person": "Người",
+      "last": "Hoạt động gần nhất",
+      "chat": "Tin chat",
+      "channel": "Tin kênh",
+      "calls": "Lần vào cuộc gọi",
+      "organized": "Họp đã tổ chức",
+      "attended": "Họp đã dự",
+      "minutes": "Phút trong cuộc gọi",
+      "never": "Chưa hoạt động"
     }
   }
 }

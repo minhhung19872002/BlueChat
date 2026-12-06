@@ -1,3 +1,4 @@
+import { config } from "../config";
 import { request } from "./client";
 
 export interface CallQualitySummary {
@@ -10,7 +11,17 @@ export interface CallQualityReport {
   lossUpAvg: number | null; lossDownAvg: number | null; jitterMsAvg: number | null; connection: string | null;
 }
 
+export interface UsageRow {
+  userId: string; displayName: string; email: string | null; lastActivity: string | null; chatMessages: number; channelMessages: number;
+  callsJoined: number; meetingsOrganized: number; meetingsAttended: number; callMinutes: number;
+}
+export interface UsageReport { from: string; to: string; activeUsers: number; chatMessages: number; channelMessages: number; callsJoined: number; callMinutes: number; people: UsageRow[] }
+
+const period = (from: string, to: string) => `from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
+
 export const reportsApi = {
+  usage: (from: string, to: string) => request<UsageReport>("GET", `/api/v1/admin/reports/usage?${period(from, to)}`),
+  usageCsvUrl: (from: string, to: string) => `${config().apiUrl}/api/v1/admin/reports/usage/export?${period(from, to)}`,
   callQuality: (from: string, to: string) =>
     request<CallQualitySummary>("GET", `/api/v1/admin/reports/call-quality?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
   callQualityOfCall: (callId: string) => request<CallQualityReport[]>("GET", `/api/v1/admin/reports/call-quality/calls/${callId}`),
