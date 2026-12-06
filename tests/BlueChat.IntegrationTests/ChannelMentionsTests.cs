@@ -53,6 +53,34 @@ public sealed class ChannelMentionsTests(StackFixture stack)
         Kinds(reply).Should().Equal("user", "team", "channel", "tag");
     }
 
+    [Fact]
+    public async Task A_cross_post_keeps_its_mentions_in_every_channel_where_they_still_hold()
+    {
+        var (owner, ann, ben, team, channel) = await SetupAsync();
+        var second = (await StackFixture.DataAsync(await owner.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels", new { name = "Tin" })))
+            .GetProperty("id").GetGuid();
+        // A private channel without Ben: his mention cannot hold there, @channel names that channel.
+        var secret = (await StackFixture.DataAsync(await owner.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels",
+            new { name = "Kín", type = (int)ChannelType.Private, memberIds = new[] { ann.Id } }))).GetProperty("id").GetGuid();
+        var html = $"""<p><span data-type="mention" data-id="{ben.Id}">@x</span> <span data-type="mention" data-id="channel">@x</span> xem nhé</p>""";
+        var posted = await StackFixture.DataAsync(await owner.Client.PostAsJsonAsync("/api/v1/teams/cross-post", new
+        {
+            clientMessageId = Guid.CreateVersion7(), text = "x", html,
+            channels = new[] { new { teamId = team, channelId = channel }, new { teamId = team, channelId = second }, new { teamId = team, channelId = secret } },
+        }));
+        // In the order the channels were chosen.
+        var copies = posted.EnumerateArray().Select(post => post.GetProperty("post")).ToList();
+        Kinds(copies[0]).Should().Equal("user", "channel");
+        Kinds(copies[1]).Should().Equal("user", "channel");
+        copies[1].GetProperty("bodyText").GetString().Should().Be("@Ben @Tin xem nhé");
+        Kinds(copies[2]).Should().Equal("channel");
+        copies[2].GetProperty("bodyText").GetString().Should().Be("@x @Kín xem nhé");
+
+        // Ben hears of it once for each channel he reads.
+        var feed = await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/activity"));
+        feed.EnumerateArray().Count(item => item.GetProperty("kind").GetInt32() == (int)ActivityKind.Mention).Should().Be(2);
+    }
+
     private sealed record Person(HttpClient Client, Guid Id);
 
     private static List<string?> Kinds(JsonElement message) =>
