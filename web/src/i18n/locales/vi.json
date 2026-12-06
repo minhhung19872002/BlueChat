@@ -605,6 +605,8 @@
   "composer": {
     "commands": "Lệnh",
     "command": {
+      "leaveConfirm": "Rời chat này? Bạn sẽ không gửi và đọc được tin mới trong đó nữa.",
+      "leavechat": "Rời chat này",
       "settings": "Mở cài đặt",
       "participants": "Xem người trong chat này",
       "reset": "Đặt lại trạng thái",

@@ -543,7 +543,13 @@ export default function ChatPage() {
     onNewChat={() => setNewChat((open) => !open)}
     listPanel={newChat ? <NewChatPanel search={api.people} searchTags={searchTags} onCreate={createChat} onClose={() => setNewChat(false)} /> : null}
     onShowMembers={() => setShowMembers((open) => !open)}
-    composerCommands={[{ name: "settings", label: t("composer.command.settings"), run: () => navigate("/settings") }]}
+    composerCommands={[
+      { name: "settings", label: t("composer.command.settings"), run: () => navigate("/settings") },
+      // "/leavechat — Leave the current chat" (T-114): group chats, after asking, as the people panel's Leave does.
+      ...(selectedId && selectedChat?.type === ConversationType.Group ? [{ name: "leavechat", label: t("composer.command.leavechat"), run: () => {
+        if (window.confirm(t("composer.command.leaveConfirm"))) void api.leave(selectedId).then(refreshMembers).catch(() => undefined);
+      } }] : []),
+    ]}
     tab={tab} onTabChange={setTab}
     tabContent={<FilesPanel photos={photosOnly} loading={sharedFiles.isLoading}
       files={(sharedFiles.data ?? []).map((file) => ({ ...file, author: person(file.sentBy), when: formatWhen(file.sentAt) }))} />}

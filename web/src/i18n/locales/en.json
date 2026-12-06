@@ -605,6 +605,8 @@
   "composer": {
     "commands": "Commands",
     "command": {
+      "leaveConfirm": "Leave this chat? You can no longer send or read new messages in it.",
+      "leavechat": "Leave this chat",
       "settings": "Open settings",
       "participants": "See the people in this chat",
       "reset": "Reset your status",
