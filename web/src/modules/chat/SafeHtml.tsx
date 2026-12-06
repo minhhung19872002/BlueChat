@@ -1,6 +1,7 @@
 import DOMPurify from "dompurify";
 import hljs from "highlight.js/lib/common";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { customEmojiImage } from "../../api/customEmojis";
 
 const ALLOWED_TAGS = ["p", "br", "strong", "b", "em", "i", "u", "s", "strike", "del", "span", "h1", "h2", "h3", "ul", "ol", "li",
   "blockquote", "pre", "code", "a", "table", "thead", "tbody", "tr", "th", "td", "hr"];
@@ -23,6 +24,8 @@ const LANGUAGE_CLASS = /^language-[a-z0-9+#-]{1,30}$/;
 const ABSOLUTE_LINK = /^(?:https?:\/\/\S|mailto:\S)/i;
 /** A mention points at a person (GUID) or at everyone in the chat. */
 const MENTION_ID = /^(?:everyone|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+/** An organisation emoji (T-062), as the server keeps it. */
+const EMOJI_ID = /^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Second line of defence (spec §1: DOMPurify in the browser) for HTML the server already sanitised, held to the server's
  * own rules so an older stored message gets the same treatment, plus syntax colouring of code blocks. */
@@ -46,7 +49,8 @@ export function sanitizeMessageHtml(html: string): string {
     }
     // Mention markers on spans only.
     const mention = element.localName === "span" && element.getAttribute("data-type") === "mention" && MENTION_ID.test(element.getAttribute("data-id") ?? "");
-    if (!mention) { element.removeAttribute("data-id"); element.removeAttribute("data-type"); }
+    const emoji = element.localName === "span" && element.getAttribute("data-type") === "emoji" && EMOJI_ID.test(element.getAttribute("data-id") ?? "");
+    if (!mention && !emoji) { element.removeAttribute("data-id"); element.removeAttribute("data-type"); }
     // DOMPurify keeps style as it is; keep only the allowed properties with their allowed values.
     const style = element.getAttribute("style");
     if (style !== null) {
@@ -68,5 +72,25 @@ export function sanitizeMessageHtml(html: string): string {
 
 export function SafeHtml({ html, className }: { html: string; className?: string }) {
   const clean = useMemo(() => sanitizeMessageHtml(html), [html]);
-  return <div className={className} dangerouslySetInnerHTML={{ __html: clean }} />;
+  const box = useRef<HTMLDivElement>(null);
+  // Organisation emojis show their image (fetched with the session, as an object URL); the name stays for screen readers.
+  useEffect(() => {
+    const spans = [...(box.current?.querySelectorAll<HTMLElement>("span[data-type='emoji']") ?? [])];
+    if (spans.length === 0) return;
+    let live = true;
+    for (const span of spans) {
+      const key = span.getAttribute("data-id") ?? "";
+      void customEmojiImage(key).then((url) => {
+        if (!live || span.querySelector("img")) return;
+        const img = document.createElement("img");
+        img.src = url;
+        img.alt = span.textContent ?? "";
+        img.className = "bc-custom-emoji";
+        span.setAttribute("aria-label", span.textContent ?? "");
+        span.replaceChildren(img);
+      }).catch(() => undefined);
+    }
+    return () => { live = false; };
+  }, [clean]);
+  return <div ref={box} className={className} dangerouslySetInnerHTML={{ __html: clean }} />;
 }

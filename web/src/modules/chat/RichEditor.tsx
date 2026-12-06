@@ -12,6 +12,7 @@ import { common, createLowlight } from "lowlight";
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import "./RichEditor.css";
+import { CustomEmojiNode } from "./customEmojiNode";
 
 const lowlight = createLowlight(common);
 /** The languages highlighting knows; the server keeps the class only when it is a plain language name. */
@@ -21,6 +22,8 @@ export interface MentionItem { id: string; label: string }
 
 export interface RichEditorHandle {
   insertText: (text: string) => void;
+  /** An organisation emoji (T-062), by its key and name. */
+  insertCustomEmoji: (key: string, name: string) => void;
   clear: () => void;
   focus: () => void;
 }
@@ -69,6 +72,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
       TableKit.configure({ table: { resizable: false } }),
       Placeholder.configure({ placeholder: placeholder ?? "" }),
       Mention.configure({ suggestion: mentionSuggestion(() => items.current, suggesting) }),
+      CustomEmojiNode,
     ],
     content: initialHtml,
     editable: !disabled,
@@ -93,6 +97,9 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
 
   useImperativeHandle(ref, () => ({
     insertText: (text) => { editor?.chain().focus().insertContent(text).run(); },
+    insertCustomEmoji: (key, name) => {
+      editor?.chain().focus().insertContent([{ type: "customEmoji", attrs: { id: key, label: `:${name}:` } }, { type: "text", text: " " }]).run();
+    },
     clear: () => { editor?.commands.clearContent(true); },
     focus: () => { editor?.commands.focus(); },
   }), [editor]);

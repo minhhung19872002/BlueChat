@@ -79,6 +79,19 @@ public sealed class MessageContentTests
     public void Only_the_editors_css_values_are_kept(string html, string value, bool kept) =>
         MessageContent.FromHtml(html, NoMembers).Html.Contains(value, StringComparison.Ordinal).Should().Be(kept);
 
+    [Theory]
+    [InlineData("<p>hi <span data-type=\"emoji\" data-id=\"custom:0b9e2c1a-8d1f-4c3a-9b8e-1f2a3b4c5d6e\">:party:</span></p>",
+        "<span data-type=\"emoji\" data-id=\"custom:0b9e2c1a-8d1f-4c3a-9b8e-1f2a3b4c5d6e\">:party:</span>", "hi :party:")]
+    [InlineData("<p><span data-type=\"emoji\" data-id=\"custom:0b9e2c1a-8d1f-4c3a-9b8e-1f2a3b4c5d6e\"><b>x</b> evil</span></p>",
+        "<span data-type=\"emoji\" data-id=\"custom:0b9e2c1a-8d1f-4c3a-9b8e-1f2a3b4c5d6e\">:emoji:</span>", ":emoji:")]
+    [InlineData("<p><span data-type=\"emoji\" data-id=\"javascript:alert(1)\">:x:</span></p>", "<span>:x:</span>", ":x:")]
+    public void Organisation_emojis_in_text_keep_a_well_formed_key_and_label(string html, string expected, string text)
+    {
+        var body = MessageContent.FromHtml(html, NoMembers);
+        body.Html.Should().Contain(expected);
+        body.Text.Should().Be(text);
+    }
+
     /// <summary>Fuzz (spec §12): random mixes of tags, attributes, protocols, entities and broken nesting, repeatable by
     /// the seed; whatever comes in, nothing dangerous comes out.</summary>
     [Fact]

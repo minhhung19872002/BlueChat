@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "rea
 import { useTranslation } from "react-i18next";
 import { nextDraftRevision } from "../../api/draftRevision";
 import { EmojiPicker } from "./EmojiPicker";
+import { isCustomEmoji, useCustomEmojis } from "../../api/customEmojis";
 import { RichEditor, type MentionItem, type RichEditorHandle } from "./RichEditor";
 import "./ChatComposer.css";
 
@@ -58,6 +59,8 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
   const [files, setFiles] = useState<File[]>([]);
   const [showEmoji, setShowEmoji] = useState(false);
   const [allEmoji, setAllEmoji] = useState(false);
+  // The organisation's emojis go into the text too (T-062), loaded when the full picker opens.
+  const customLibrary = useCustomEmojis(allEmoji);
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
   const inFlight = useRef(false);
@@ -135,7 +138,9 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
   }
 
   function insertEmoji(emoji: string) {
-    editor.current?.insertText(emoji);
+    const custom = isCustomEmoji(emoji) ? customLibrary?.emojis.find((item) => item.key === emoji) : undefined;
+    if (custom) editor.current?.insertCustomEmoji(custom.key, custom.name);
+    else if (!isCustomEmoji(emoji)) editor.current?.insertText(emoji);
     setShowEmoji(false);
   }
 
@@ -164,7 +169,7 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
       {attachmentsEnabled && files.length > 0 && <ul className="bc-composer-attachments">{files.map((file, index) => <li key={`${file.name}-${index}`}><PaperClipOutlined aria-hidden="true" /> {file.name}<button type="button" disabled={sending} onClick={() => setFiles((current) => current.filter((_, i) => i !== index))} aria-label={t("composer.removeFile", { name: file.name })}>×</button></li>)}</ul>}
       {showEmoji && <div className="bc-composer-emoji" role="group" aria-label={t("composer.chooseEmoji")}>{emojis.map((emoji) => <button key={emoji} type="button" disabled={sending} onClick={() => insertEmoji(emoji)} aria-label={t("composer.insertEmoji", { emoji })}>{emoji}</button>)}
         <button type="button" disabled={sending} aria-expanded={allEmoji} onClick={() => setAllEmoji((open) => !open)}>{t("composer.moreEmoji")}</button></div>}
-      {showEmoji && allEmoji && <EmojiPicker label={t("composer.chooseEmoji")} onClose={() => setAllEmoji(false)} onPick={(emoji) => insertEmoji(emoji)} />}
+      {showEmoji && allEmoji && <EmojiPicker label={t("composer.chooseEmoji")} custom onClose={() => setAllEmoji(false)} onPick={(emoji) => insertEmoji(emoji)} />}
       {failed && <p className="bc-composer-error" role="alert">{t("composer.sendFailed")}</p>}
       <div className="bc-composer-footer">
         <div className="bc-composer-actions">

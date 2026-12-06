@@ -15,6 +15,12 @@ export const RichEditor = forwardRef<RichEditorHandle, StubProps>(function RichE
   const [value, setValue] = useState(initialHtml);
   useImperativeHandle(ref, () => ({
     insertText: (text) => setValue((current) => { onChange(current + text, current + text); return current + text; }),
+    // The real node is exercised in the browser; here it becomes the HTML the server receives.
+    insertCustomEmoji: (key, name) => setValue((current) => {
+      const html = `${current}<span data-type="emoji" data-id="${key}">:${name}:</span>`;
+      onChange(html, `${current}:${name}:`);
+      return html;
+    }),
     clear: () => setValue(""),
     focus: () => undefined,
   }));

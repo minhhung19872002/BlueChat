@@ -61,6 +61,14 @@ public static partial class MessageContent
     [GeneratedRegex("^language-[a-z0-9+#-]{1,30}$")]
     private static partial Regex LanguageClass();
 
+    /// <summary>An organisation emoji's key, <c>custom:&lt;guid&gt;</c> (T-062).</summary>
+    [GeneratedRegex("^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")]
+    private static partial Regex CustomEmojiKey();
+
+    /// <summary>How it reads as text: <c>:name:</c> with the names the library allows.</summary>
+    [GeneratedRegex("^:[a-z0-9_-]{2,32}:$")]
+    private static partial Regex CustomEmojiLabel();
+
     [GeneratedRegex(@"^(?:[a-z]{3,20}|#[0-9a-f]{3,8}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(?:,\s*(?:0|1|0?\.\d+)\s*)?\))$", RegexOptions.IgnoreCase)]
     private static partial Regex Colour();
 
@@ -101,6 +109,21 @@ public static partial class MessageContent
         foreach (var span in body.QuerySelectorAll("span[data-type], span[data-id]").ToList())
         {
             var id = span.GetAttribute("data-id");
+            // An organisation emoji (T-062): <span data-type="emoji" data-id="custom:<guid>">:name:</span>; readers show its image.
+            if (span.GetAttribute("data-type") == "emoji")
+            {
+                if (id is not null && CustomEmojiKey().IsMatch(id))
+                {
+                    var label = span.TextContent.Trim();
+                    span.TextContent = CustomEmojiLabel().IsMatch(label) ? label : ":emoji:";
+                    continue;
+                }
+
+                span.RemoveAttribute("data-type");
+                span.RemoveAttribute("data-id");
+                continue;
+            }
+
             var group = id is not null && groups is not null && groups.TryGetValue(id, out var found) ? found : null;
             MessageMention? mention = group is not null ? new MessageMention(group.Kind, null, group.Id)
                 : id == MessageMention.Everyone && groups is null ? new MessageMention(MessageMention.Everyone, null)

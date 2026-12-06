@@ -21,3 +21,6 @@
 .hljs-string, .hljs-attr { color: var(--bc-success, var(--bc-text)); }
 .hljs-comment { color: var(--bc-textMuted); font-style: italic; }
 .hljs-number, .hljs-literal { color: var(--bc-danger); }
+
+/* An organisation emoji in the box (T-062): its name, as one unit. */
+.bc-inline-emoji { padding: 0 0.15em; border-radius: 0.25em; background: var(--bc-surfaceRaised); }
