@@ -39,6 +39,12 @@ public interface IMessageStore
     /// forwarded copies and every earlier version — keeping the rows (sequences stay whole) marked purged and deleted.
     /// </summary>
     Task PurgeAsync(Guid tenantId, IReadOnlyList<Guid> messageIds, DateTimeOffset now, CancellationToken ct = default);
+
+    /// <summary>
+    /// Something these messages show changed outside them (a file renamed or deleted, T-122): each takes a new change number,
+    /// so the change feed hands it out again, and readers are told ("chat.message.updated"). Neither edited nor reordered.
+    /// </summary>
+    Task RefreshAsync(IReadOnlyCollection<Guid> messageIds, CancellationToken ct = default);
 }
 
 /// <summary>Payload of a system message. <c>Type</c> is one of <see cref="SystemEventTypes"/>.</summary>
@@ -361,6 +367,29 @@ public sealed class MessageStore(
     }
 
     /// <summary>The only saves allowed to add or change chat messages (see <see cref="MessageWriteScope"/>).</summary>
+    public async Task RefreshAsync(IReadOnlyCollection<Guid> messageIds, CancellationToken ct = default)
+    {
+        var messages = await db.Messages.Where(message => messageIds.Contains(message.Id)).ToListAsync(ct);
+        foreach (var conversation in messages.GroupBy(message => message.ConversationId))
+        {
+            await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+            {
+                foreach (var message in conversation)
+                {
+                    message.ChangeSequence = await AllocateChangeAsync(conversation.Key, ct);
+                }
+
+                await SaveMessagesAsync(ct);
+                await transaction.CommitAsync(ct);
+            }
+
+            foreach (var stored in await MessageViews.LoadAsync(db, conversation.ToList(), ct))
+            {
+                await PublishAsync(stored, "chat.message.updated", ct);
+            }
+        }
+    }
+
     private async Task SaveMessagesAsync(CancellationToken ct)
     {
         using (MessageWriteScope.Enter())

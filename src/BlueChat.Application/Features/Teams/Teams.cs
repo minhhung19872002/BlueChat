@@ -875,9 +875,20 @@ public sealed class RequestTeamMembersHandler(BlueChatDbContext db, ICurrentUser
         }
 
         var open = await db.TeamJoinRequests.Where(item => item.TeamId == team.Id && request.UserIds.Contains(item.UserId)).Select(item => item.UserId).ToListAsync(ct);
-        foreach (var userId in request.UserIds.Except(open))
+        var added = request.UserIds.Except(open).ToList();
+        foreach (var userId in added)
         {
             db.TeamJoinRequests.Add(new TeamJoinRequest { TeamId = team.Id, UserId = userId, RequestedBy = currentUser.UserId });
+        }
+
+        // The owners hear of new requests in their activity (one entry per request made, however many people it names).
+        if (added.Count > 0)
+        {
+            var owners = await db.TeamMembers.Where(item => item.TeamId == team.Id && item.Role == TeamMemberRole.Owner).Select(item => item.UserId).ToListAsync(ct);
+            foreach (var owner in owners)
+            {
+                access.Activity.Team(owner, team.Id, ActivityKind.TeamJoinRequest);
+            }
         }
 
         await db.SaveChangesAsync(ct);

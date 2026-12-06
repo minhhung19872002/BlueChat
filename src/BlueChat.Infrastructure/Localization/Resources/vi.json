@@ -215,6 +215,7 @@
   "push.reply": "{0} đã trả lời bài của bạn",
   "push.reaction": "{0} đã thả cảm xúc vào tin của bạn",
   "push.addedtoteam": "{0} đã thêm bạn vào một nhóm",
+  "push.teamjoinrequest": "{0} đề nghị thêm người vào một nhóm bạn làm chủ",
   "push.madeteamowner": "{0} đã đặt bạn làm chủ nhóm",
   "push.message": "{0}",
   "push.newpost": "{0} đã đăng bài trong kênh",

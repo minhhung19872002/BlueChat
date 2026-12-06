@@ -18,7 +18,9 @@ public sealed class FilesOverviewTests(StackFixture stack)
         var outsider = await PersonAsync(tenant, "Out");
         var chat = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = ben.Id }))).GetProperty("id").GetGuid();
         var chatFile = await FileUploadTests.UploadAsync(ann.Client, chat, "hop-dong.pdf", Encoding.ASCII.GetBytes("%PDF-1.4\n%%EOF"));
-        await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.CreateVersion7(), text = "hợp đồng", attachmentIds = new[] { chatFile } }));
+        var carrying = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "hợp đồng", attachmentIds = new[] { chatFile } }))).GetProperty("id").GetGuid();
+        var cursor = (await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/chats/{chat}/messages"))).GetProperty("changeCursor").GetInt64();
 
         var team = await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Pháp chế", firstChannelName = "Chung", memberIds = new[] { ann.Id } }));
         var (teamId, channel) = (team.GetProperty("id").GetGuid(), team.GetProperty("channels")[0].GetProperty("id").GetGuid());
@@ -39,8 +41,18 @@ public sealed class FilesOverviewTests(StackFixture stack)
         (await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/files/{chatFile}/name", new { name = "hop-dong-da-ky.pdf" })))
             .GetProperty("name").GetString().Should().Be("hop-dong-da-ky.pdf");
         (await ViewAsync(ben, "recent")).Select(Name).Should().Contain("hop-dong-da-ky.pdf");
+        // A chat already open learns of it: the message comes back through the change feed with the new name, unedited.
+        var renamed = await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/chats/{chat}/changes?after={cursor}"));
+        var again = renamed.GetProperty("messages").EnumerateArray().Single();
+        again.GetProperty("id").GetGuid().Should().Be(carrying);
+        again.GetProperty("attachments")[0].GetProperty("name").GetString().Should().Be("hop-dong-da-ky.pdf");
+        again.GetProperty("editedAt").ValueKind.Should().Be(JsonValueKind.Null);
+        cursor = renamed.GetProperty("changeCursor").GetInt64();
         await StackFixture.DataAsync(await ann.Client.DeleteAsync($"/api/v1/files/{chatFile}"));
         (await ViewAsync(ben, "recent")).Select(Name).Should().Equal("quy-dinh.txt");
+        var deleted = (await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/chats/{chat}/changes?after={cursor}"))).GetProperty("messages")
+            .EnumerateArray().Single();
+        deleted.GetProperty("attachments").GetArrayLength().Should().Be(0);
         (await ben.Client.GetAsync($"/api/v1/files/{chatFile}/content")).StatusCode.Should().Be(System.Net.HttpStatusCode.NotFound);
     }
 

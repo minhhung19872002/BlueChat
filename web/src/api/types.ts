@@ -475,7 +475,7 @@ export interface ChannelMentions {
 }
 
 /** Activity kinds as the API numbers them. */
-export const ActivityKind = { Mention: 0, TeamMention: 1, ChannelMention: 2, TagMention: 3, EveryoneMention: 4, Reply: 5, Reaction: 6, AddedToTeam: 7, MadeTeamOwner: 8, NewPost: 9, ThreadReply: 10, MissedCall: 11, MeetingInvite: 12 } as const;
+export const ActivityKind = { Mention: 0, TeamMention: 1, ChannelMention: 2, TagMention: 3, EveryoneMention: 4, Reply: 5, Reaction: 6, AddedToTeam: 7, MadeTeamOwner: 8, NewPost: 9, ThreadReply: 10, MissedCall: 11, MeetingInvite: 12, TeamJoinRequest: 13 } as const;
 
 /** One entry of the activity feed (spec 8.4). */
 export interface ActivityEntry {

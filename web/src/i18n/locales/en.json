@@ -232,6 +232,7 @@
       "reaction": "{name} reacted {emoji} to your message",
       "addedToTeam": "{name} added you to {place}",
       "madeTeamOwner": "{name} made you an owner of {place}",
+      "teamJoinRequest": "{name} asked to add people to {place}",
       "other": "Something happened",
       "newPost": "{name} posted in {place}",
       "threadReply": "{name} replied in a post you follow",

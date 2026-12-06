@@ -232,6 +232,7 @@
       "reaction": "{name} đã thả {emoji} vào tin của bạn",
       "addedToTeam": "{name} đã thêm bạn vào {place}",
       "madeTeamOwner": "{name} đã đặt bạn làm chủ nhóm {place}",
+      "teamJoinRequest": "{name} đề nghị thêm người vào {place}",
       "other": "Có hoạt động mới",
       "newPost": "{name} đã đăng bài trong {place}",
       "threadReply": "{name} đã trả lời trong bài bạn theo dõi",

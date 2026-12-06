@@ -798,6 +798,9 @@ public enum ActivityKind
 
     /// <summary>Invited to a meeting by its organiser (T-090, "meeting invitations" in the feed).</summary>
     MeetingInvite,
+
+    /// <summary>A member asked to add people to a team this person owns (T-056): the request waits for an owner.</summary>
+    TeamJoinRequest,
 }
 
 /// <summary>activity.items: one entry of a person's activity feed (spec 8.4). What it points at (conversation, message,

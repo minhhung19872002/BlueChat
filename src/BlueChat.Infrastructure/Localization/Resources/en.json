@@ -215,6 +215,7 @@
   "push.reply": "{0} replied to your post",
   "push.reaction": "{0} reacted to your message",
   "push.addedtoteam": "{0} added you to a team",
+  "push.teamjoinrequest": "{0} asked to add people to a team you own",
   "push.madeteamowner": "{0} made you a team owner",
   "push.message": "{0}",
   "push.newpost": "{0} posted in a channel",

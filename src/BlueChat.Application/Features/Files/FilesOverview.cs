@@ -80,7 +80,8 @@ public sealed class DeleteFileValidator : AbstractValidator<DeleteFile>
     public DeleteFileValidator() => RuleFor(request => request.FileId).NotEmpty();
 }
 
-public sealed class RenameFileHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<RenameFile, FileDto>
+public sealed class RenameFileHandler(BlueChatDbContext db, ICurrentUser currentUser, BlueChat.Infrastructure.Chat.IMessageStore messages)
+    : IRequestHandler<RenameFile, FileDto>
 {
     public async Task<FileDto> Handle(RenameFile request, CancellationToken ct)
     {
@@ -94,12 +95,14 @@ public sealed class RenameFileHandler(BlueChatDbContext db, ICurrentUser current
 
         file.Name = name;
         await db.SaveChangesAsync(ct);
+        // Chats open on a message carrying the file show the new name at once.
+        await messages.RefreshAsync(await db.Attachments.Where(a => a.FileId == file.Id).Select(a => a.MessageId).ToListAsync(ct), ct);
         return FileDto.From(file);
     }
 }
 
 public sealed class DeleteFileHandler(BlueChatDbContext db, ICurrentUser currentUser, BlueChat.Infrastructure.Storage.IObjectStore store,
-    BlueChat.Infrastructure.Configuration.BcSettings settings, TimeProvider clock) : IRequestHandler<DeleteFile>
+    BlueChat.Infrastructure.Configuration.BcSettings settings, TimeProvider clock, BlueChat.Infrastructure.Chat.IMessageStore messages) : IRequestHandler<DeleteFile>
 {
     public async Task Handle(DeleteFile request, CancellationToken ct)
     {
@@ -108,5 +111,7 @@ public sealed class DeleteFileHandler(BlueChatDbContext db, ICurrentUser current
         file.DeletedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(ct);
         await store.DeleteAsync(settings.FilesBucket, file.ObjectKey, ct);
+        // The file disappears from the messages that carried it in open chats too.
+        await messages.RefreshAsync(await db.Attachments.Where(a => a.FileId == file.Id).Select(a => a.MessageId).ToListAsync(ct), ct);
     }
 }

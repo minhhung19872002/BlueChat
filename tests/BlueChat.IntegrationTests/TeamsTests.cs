@@ -303,8 +303,14 @@ public sealed class TeamsTests(StackFixture stack)
         await ExpectAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{id}/requests", new { userIds = new[] { cat.Id } }), HttpStatusCode.BadRequest, "team_owner_adds_directly");
         var asked = await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"/api/v1/teams/{id}/requests", new { userIds = new[] { cat.Id, dan.Id } }));
         asked.GetArrayLength().Should().Be(2);
-        // Asking again changes nothing; a member cannot be asked for.
+        // Asking again changes nothing (nor tells the owner again); a member cannot be asked for.
         (await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"/api/v1/teams/{id}/requests", new { userIds = new[] { cat.Id } }))).GetArrayLength().Should().Be(2);
+        // The owner hears of it in the activity feed, once for the request (T-056); the member who asked does not.
+        var told = (await StackFixture.DataAsync(await ann.Client.GetAsync("/api/v1/activity"))).EnumerateArray()
+            .Where(item => item.GetProperty("kind").GetInt32() == (int)ActivityKind.TeamJoinRequest).ToList();
+        told.Should().ContainSingle();
+        told[0].GetProperty("actorId").GetGuid().Should().Be(ben.Id);
+        told[0].GetProperty("teamId").GetGuid().Should().Be(id);
         await ExpectAsync(await ben.Client.PostAsJsonAsync($"/api/v1/teams/{id}/requests", new { userIds = new[] { ann.Id } }), HttpStatusCode.Conflict, "already_team_member");
 
         // Asking does not let anyone in.
