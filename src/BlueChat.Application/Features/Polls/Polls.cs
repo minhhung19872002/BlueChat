@@ -52,10 +52,12 @@ public sealed class CreateChatPollValidator : AbstractValidator<CreateChatPoll>
     }
 }
 
-public sealed class CreateChatPollHandler(IMessageStore store, BlueChatDbContext db) : IRequestHandler<CreateChatPoll, MessageDto>
+public sealed class CreateChatPollHandler(IMessageStore store, BlueChatDbContext db, BlueChat.Infrastructure.Policies.IPolicyResolver policies,
+    BlueChat.Infrastructure.Identity.ICurrentUser currentUser) : IRequestHandler<CreateChatPoll, MessageDto>
 {
     public async Task<MessageDto> Handle(CreateChatPoll request, CancellationToken ct)
     {
+        await BlueChat.Application.Features.Apps.AppAccess.RequireAsync(policies, currentUser, BlueChat.Infrastructure.Policies.BuiltInApps.Polls, ct);
         // Channel posts take their polls through the channel route (and its rights).
         if (await db.Conversations.AnyAsync(conversation => conversation.Id == request.ConversationId && conversation.Type == ConversationType.ChannelThread, ct))
         {

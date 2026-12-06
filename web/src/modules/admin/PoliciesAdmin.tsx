@@ -4,10 +4,11 @@ import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../../api/client";
 import { PolicyType, policiesApi, type EffectivePolicy, type Policy } from "../../api/policies";
 import type { Person } from "../../api/types";
+import { BUILT_IN_APPS } from "../apps/appAccess";
 
 /** One setting of a policy type, as the form shows it; an absent key means "the platform's value". */
 type Field = { key: string; kind: "bool" } | { key: string; kind: "number"; min: number; max: number } | { key: string; kind: "choice"; options: string[] }
-  | { key: string; kind: "list" };
+  | { key: string; kind: "list" } | { key: string; kind: "set"; options: readonly string[] };
 
 /** The settings of each type BlueChat applies (server: PolicySettingsSchemas, docs/00 D51). */
 export const POLICY_FIELDS: Record<number, Field[]> = {
@@ -18,6 +19,7 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "allowDeleteCustomEmojis", kind: "bool" }, { key: "maxChatFileMegabytes", kind: "number", min: 1, max: 250000 },
   ],
   [PolicyType.Teams]: [{ key: "allowCreateTeams", kind: "bool" }, { key: "websiteTabDomains", kind: "list" }],
+  [PolicyType.AppPermission]: [{ key: "blockedApps", kind: "set", options: BUILT_IN_APPS }],
   [PolicyType.Meeting]: [
     { key: "allowCloudRecording", kind: "bool" }, { key: "newMeetingRecordingExpirationDays", kind: "number", min: -1, max: 99999 },
     { key: "allowAnonymousUsersToJoinMeeting", kind: "bool" },
@@ -36,9 +38,10 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
   ],
 };
 
-const TYPES = [PolicyType.Messaging, PolicyType.Meeting, PolicyType.Calling, PolicyType.Events, PolicyType.Guest, PolicyType.Teams];
+const TYPES = [PolicyType.Messaging, PolicyType.Meeting, PolicyType.Calling, PolicyType.Events, PolicyType.Guest, PolicyType.Teams, PolicyType.AppPermission];
 const typeName = (type: number) => (type === PolicyType.Messaging ? "messaging" : type === PolicyType.Meeting ? "meeting"
-  : type === PolicyType.Calling ? "calling" : type === PolicyType.Events ? "events" : type === PolicyType.Guest ? "guest" : "teams");
+  : type === PolicyType.Calling ? "calling" : type === PolicyType.Events ? "events" : type === PolicyType.Guest ? "guest"
+  : type === PolicyType.AppPermission ? "apps" : "teams");
 
 /**
  * The organisation's policies (spec §10.2, T-231–T-238): per type, its policies, the default, editing their settings,
@@ -123,6 +126,17 @@ function PolicyEditor({ type, policy, onSave, onCancel }: { type: number; policy
           return <label key={f.key}>{label}
             <input type="number" min={f.min} max={f.max} placeholder={t("admin.policies.platform")} value={value === undefined ? "" : String(value)}
               onChange={(e) => set(f.key, e.target.value === "" ? undefined : Number(e.target.value))} /></label>;
+        }
+        if (f.kind === "set") {
+          // Each ticked option is in the list; nothing ticked leaves the platform's value (nothing blocked).
+          const chosen = Array.isArray(value) ? value as string[] : [];
+          return <fieldset key={f.key}><legend>{label}</legend>
+            {f.options.map((o) => <label key={o}><input type="checkbox" checked={chosen.includes(o)}
+              onChange={(e) => {
+                const next = e.target.checked ? [...chosen, o] : chosen.filter((c) => c !== o);
+                set(f.key, next.length ? next : undefined);
+              }} />{t(`admin.policies.choice.${o}`)}</label>)}
+          </fieldset>;
         }
         return <label key={f.key}>{label}
           <input placeholder={t("admin.policies.platform")} value={Array.isArray(value) ? value.join(", ") : ""}

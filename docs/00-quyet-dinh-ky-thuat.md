@@ -1732,3 +1732,14 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
 - Ghi nhận không sửa (đủ nhỏ, có giới hạn): trả 409 khi email đã đăng ký webinar; ảnh https trong thẻ của webhook đến có
   thể dùng đếm người xem (chỉ người có bí mật webhook đăng được).
 
+## D73. Chính sách ứng dụng (T-237, 2026-12-06)
+
+- Nguồn: Microsoft Learn "Manage app permission policies in Microsoft Teams" (cập nhật 2026-02-27) và "Manage agents and app
+  setup policies in Microsoft Teams" (2026-08-18), đọc 2026-12-06: quyền ứng dụng kiểm soát "on a per-user and per-app basis";
+  "A user can't interact with any functionality of an app that the user isn't allowed to use".
+- BlueChat chỉ có ứng dụng của chính nó (webhook đến, webhook đi, tab trang web, thăm dò), nên chính sách là một danh sách
+  `blockedApps` ("chặn ứng dụng cụ thể, cho phép phần còn lại"); giá trị nền: không chặn gì. Tên lạ bị từ chối khi lưu.
+- Áp ở máy chủ tại chỗ tạo (thêm webhook, thêm tab, tạo thăm dò → 403 `app_blocked`); thứ đã có vẫn chạy (người khác dùng).
+  `/me` trả `blockedApps` để web ẩn lối vào; trang Ứng dụng liệt kê ứng dụng và đánh dấu "Bị chặn".
+- Chính sách thiết lập ứng dụng (ghim, thứ tự, cài sẵn, tải ứng dụng tuỳ chỉnh) chưa làm: chưa có ứng dụng bên thứ ba để ghim.
+

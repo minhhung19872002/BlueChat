@@ -49,11 +49,12 @@ public sealed class CreateIncomingWebhookValidator : AbstractValidator<CreateInc
     }
 }
 
-public sealed class CreateIncomingWebhookHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess channels, BlueChat.Infrastructure.Configuration.BcSettings settings)
-    : IRequestHandler<CreateIncomingWebhook, IncomingWebhookDto>
+public sealed class CreateIncomingWebhookHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess channels, BlueChat.Infrastructure.Configuration.BcSettings settings,
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies) : IRequestHandler<CreateIncomingWebhook, IncomingWebhookDto>
 {
     public async Task<IncomingWebhookDto> Handle(CreateIncomingWebhook request, CancellationToken ct)
     {
+        await AppAccess.RequireAsync(policies, currentUser, BlueChat.Infrastructure.Policies.BuiltInApps.IncomingWebhook, ct);
         await BlueChat.Application.Features.People.GuestRules.RequireMemberAsync(db, currentUser, ct);
         // The owner must be able to post there now; each post checks again as the owner.
         if (request.ConversationId is { } chat)

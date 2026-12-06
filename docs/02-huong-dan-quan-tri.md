@@ -51,7 +51,7 @@ Mở **Quản trị** trên thanh ứng dụng (chỉ người có quyền thấ
 | Mục | Ai | Làm gì |
 |---|---|---|
 | Nhóm | quản trị viên | Xem mọi nhóm, chủ nhóm, lưu trữ/khôi phục/xoá, đổi chủ |
-| Chính sách | quản trị viên | Nhắn tin, Cuộc họp, Cuộc gọi, Webinar và town hall, Truy cập của khách, Nhóm: tạo chính sách, đặt mặc định, gán cho người; xem chính sách hiệu lực của một người |
+| Chính sách | quản trị viên | Nhắn tin, Cuộc họp, Cuộc gọi, Webinar và town hall, Truy cập của khách, Nhóm, Ứng dụng (chặn từng ứng dụng sẵn có): tạo chính sách, đặt mặc định, gán cho người; xem chính sách hiệu lực của một người |
 | Sử dụng | quản trị viên | Người hoạt động, tin nhắn, cuộc gọi/họp theo ngày; xuất CSV |
 | Chất lượng cuộc gọi | quản trị viên | Mất gói, độ trễ, rung pha theo cuộc gọi và người; đánh dấu cuộc gọi kém |
 | Tuân thủ | tuân thủ | Chính sách lưu giữ (giữ/xoá sau N ngày), giữ pháp lý theo người/nhóm |

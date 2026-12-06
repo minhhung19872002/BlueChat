@@ -15,6 +15,7 @@ import { uploadFile } from "../../api/tus";
 import { MembersPanel, NewChatPanel } from "./ChatPeople";
 import { FilesPanel } from "./FilesPanel";
 import { PollDialog } from "./PollDialog";
+import { useAppAllowed } from "../apps/appAccess";
 import { pollsApi } from "../../api/polls";
 import { useCalls } from "../../media/CallProvider";
 import { callDuration } from "../../media/duration";
@@ -35,6 +36,8 @@ export default function ChatPage() {
   const currentUserId = useSession((state) => state.me?.userId);
   // Combined view (T-015, docs/00 D66): the teams and channels I am in, under my chats; a channel opens in its team.
   const combined = useSession((state) => state.settings?.chatLayout) === "combined";
+  const pollsAllowed = useAppAllowed("polls");
+  const webhooksAllowed = useAppAllowed("incomingWebhook");
   const myTeams = useQuery({ queryKey: ["teams"], queryFn: () => api.teams(), enabled: combined });
   // A link (from the activity feed) opens a chat at a message: ?c=<chat>&s=<sequence>&m=<message>.
   const params = useLinkParams();
@@ -467,14 +470,14 @@ export default function ChatPage() {
 
   return <>
     {webhooksFor && <WebhooksDialog target={{ conversationId: webhooksFor }} onClose={() => setWebhooksFor(null)} />}
-    <ChatWorkspace conversations={conversations} selectedId={selectedId} messages={messageViews} onSelect={setSelectedId} onWebhooks={setWebhooksFor}
+    <ChatWorkspace conversations={conversations} selectedId={selectedId} messages={messageViews} onSelect={setSelectedId} onWebhooks={webhooksAllowed ? setWebhooksFor : undefined}
     channelsSection={combined && (myTeams.data ?? []).length > 0 ? <TeamsAndChannels teams={myTeams.data!} /> : null}
     onSend={send} onTyping={notifyTyping} onEdit={edit} onDelete={remove} onRestore={restore} onReact={react} onListAction={listAction} onMovePinned={movePinned} onReorderPinned={reorderPinned} hiddenChats={hiddenChats} onUnhide={unhide} onListSearching={setListSearching}
     onReply={setReplyingTo} onPin={(id) => pin(id)} onUnpin={() => pin(null)} onSave={saveMessage} onForward={forward}
     pinnedMessage={pinnedView} replyingTo={replyMessage ? { author: person(replyMessage.senderId), text: replyMessage.bodyText } : null}
     onCancelReply={() => setReplyingTo(null)} draft={draft ? { html: draft.html ?? escapeDraft(draft.text), importance: draft.importance } : null} draftsReady={!drafts.isLoading} mentionItems={mentionItems} onDraftChange={saveDraft} draftClearedSignal={draftClearedSignal} urgentAlert={urgentAlert}
     scheduled={scheduledViews} onSchedule={schedule} onCancelScheduled={cancelScheduled} onUpdateScheduled={updateScheduled}
-    onCreatePoll={selectedId ? () => setPollOpen(true) : undefined}
+    onCreatePoll={selectedId && pollsAllowed ? () => setPollOpen(true) : undefined}
     onCall={selectedId && !calls.inCall && selectedChat && !selectedChat.hasLeft
       && (selectedChat.type === ConversationType.OneOnOne || selectedChat.type === ConversationType.Group)
       ? (video) => void calls.start(selectedId, video) : undefined}

@@ -4,6 +4,7 @@ import { api } from "../api/client";
 import { pollsApi } from "../api/polls";
 import type { ChatMessage } from "../api/types";
 import { PollCard } from "../modules/chat/PollCard";
+import { useAppAllowed } from "../modules/apps/appAccess";
 import { PollDialog } from "../modules/chat/PollDialog";
 import { onEvent } from "../realtime/gateway";
 
@@ -16,6 +17,7 @@ const PAGE = 30;
  */
 export function CallChat({ conversationId, canPoll = false, onClose }: { conversationId: string; canPoll?: boolean; onClose: () => void }) {
   const [polling, setPolling] = useState(false);
+  const pollsAllowed = useAppAllowed("polls");
   const { t } = useTranslation();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [names, setNames] = useState<Map<string, string>>(new Map());
@@ -64,7 +66,7 @@ export function CallChat({ conversationId, canPoll = false, onClose }: { convers
     <aside className="bc-call-chat" aria-label={t("call.chat")}>
       <header>
         <h2>{t("call.chat")}</h2>
-        {canPoll && <button type="button" onClick={() => setPolling(true)}>{t("poll.new")}</button>}
+        {canPoll && pollsAllowed && <button type="button" onClick={() => setPolling(true)}>{t("poll.new")}</button>}
         <button type="button" onClick={onClose}>{t("call.dismiss")}</button>
       </header>
       <ol ref={list}>

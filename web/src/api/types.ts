@@ -52,6 +52,8 @@ export interface Me {
   isGuest: boolean;
   permissions: string[];
   settings: UserSettings;
+  /** BlueChat's apps the person's app permission policy blocks (T-237). */
+  blockedApps?: string[];
 }
 
 export interface Conversation {

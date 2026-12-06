@@ -49,11 +49,13 @@ public sealed class CreateOutgoingWebhookValidator : AbstractValidator<CreateOut
     }
 }
 
-public sealed class CreateOutgoingWebhookHandler(BlueChatDbContext db, TeamAccess teams, OutgoingWebhookKeys keys)
+public sealed class CreateOutgoingWebhookHandler(BlueChatDbContext db, TeamAccess teams, OutgoingWebhookKeys keys,
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies, BlueChat.Infrastructure.Identity.ICurrentUser currentUser)
     : IRequestHandler<CreateOutgoingWebhook, OutgoingWebhookDto>
 {
     public async Task<OutgoingWebhookDto> Handle(CreateOutgoingWebhook request, CancellationToken ct)
     {
+        await AppAccess.RequireAsync(policies, currentUser, BlueChat.Infrastructure.Policies.BuiltInApps.OutgoingWebhook, ct);
         await teams.RequireOwnerAsync(request.TeamId, ct);
         var name = request.Name.Trim();
         if (await db.OutgoingWebhooks.AnyAsync(w => w.TeamId == request.TeamId && w.Name.ToLower() == name.ToLower(), ct))

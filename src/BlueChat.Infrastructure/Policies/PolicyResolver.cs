@@ -160,6 +160,31 @@ public sealed record GuestPolicySettings
     public bool AllowChat { get; init; } = true;
 }
 
+/// <summary>
+/// App permission policy (T-237, docs/00 D73), from Microsoft Learn "Manage app permission policies in Microsoft Teams"
+/// (learn.microsoft.com/microsoftteams/teams-app-permission-policies, updated 2026-02-27, read 2026-12-06): "You control the
+/// access on a per-user and per-app basis"; "A user can't interact with any functionality of an app that the user isn't allowed
+/// to use". BlueChat's apps are its own (<see cref="BuiltInApps"/>); a policy blocks some of them (Teams' "Block specific apps
+/// and allow all others"). Nothing is blocked on the platform.
+/// </summary>
+public sealed record AppPermissionPolicySettings
+{
+    public IReadOnlyList<string> BlockedApps { get; init; } = [];
+
+    public bool Allows(string app) => !BlockedApps.Contains(app, StringComparer.Ordinal);
+}
+
+/// <summary>The apps BlueChat comes with (the Apps page lists them).</summary>
+public static class BuiltInApps
+{
+    public const string IncomingWebhook = "incomingWebhook";
+    public const string OutgoingWebhook = "outgoingWebhook";
+    public const string Website = "website";
+    public const string Polls = "polls";
+
+    public static readonly IReadOnlyList<string> All = [IncomingWebhook, OutgoingWebhook, Website, Polls];
+}
+
 [JsonConverter(typeof(JsonStringEnumConverter<ScreenSharingMode>))]
 public enum ScreenSharingMode
 {
@@ -206,6 +231,8 @@ public interface IPolicyResolver
 
     /// <summary>Guest access for a guest account; null for a member (docs/00 D64).</summary>
     Task<GuestPolicySettings?> GuestAsync(Guid userId, CancellationToken ct = default);
+
+    Task<AppPermissionPolicySettings> AppsAsync(Guid userId, CancellationToken ct = default);
 }
 
 /// <summary>Resolves the effective policy of a user: the directly assigned policy, else the tenant default, else the
@@ -226,6 +253,9 @@ public sealed class PolicyResolver(BlueChatDbContext db, Microsoft.Extensions.Ca
             }
             : settings;
     }
+
+    public async Task<AppPermissionPolicySettings> AppsAsync(Guid userId, CancellationToken ct = default) =>
+        Parse<AppPermissionPolicySettings>(await EffectiveSettingsAsync(PolicyType.AppPermission, userId, ct));
 
     public async Task<GuestPolicySettings?> GuestAsync(Guid userId, CancellationToken ct = default)
     {

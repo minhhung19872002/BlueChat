@@ -1228,7 +1228,8 @@
         "teams": "Teams",
         "calling": "Calls",
         "events": "Webinars and town halls",
-        "guest": "Guest access"
+        "guest": "Guest access",
+        "apps": "Apps"
       },
       "default": "default",
       "assigned": "{count} people assigned",
@@ -1263,7 +1264,11 @@
         "Everyone": "Everyone",
         "EveryoneInCompanyExcludingGuests": "My organization only",
         "SingleApplication": "Single application",
-        "EntireScreen": "Entire screen"
+        "EntireScreen": "Entire screen",
+        "incomingWebhook": "Incoming webhook",
+        "outgoingWebhook": "Outgoing webhook",
+        "website": "Website",
+        "polls": "Polls"
       },
       "setting": {
         "allowEditSentMessages": "Edit sent messages",
@@ -1293,7 +1298,8 @@
         "allowVideo": "Video in calls and meetings",
         "screenSharing": "Screen sharing",
         "allowMeetNow": "Meet now in channels",
-        "allowChat": "Chat"
+        "allowChat": "Chat",
+        "blockedApps": "Blocked apps"
       }
     },
     "audit": {
@@ -1511,5 +1517,32 @@
     "public": "Also people without an account",
     "viewOnly": "Attendees watch, react and ask questions (moderated); only presenters and organizers use audio and video.",
     "start": "Start town hall"
+  },
+  "apps": {
+    "builtIn": "Apps in BlueChat",
+    "blocked": "Blocked",
+    "blockedBody": "Your organization's policy blocks this app for you.",
+    "app": {
+      "incomingWebhook": {
+        "name": "Incoming webhook",
+        "body": "Lets another service post messages and cards into a chat or channel through a secret address.",
+        "where": "Add it from a chat's or channel's menu: Webhooks."
+      },
+      "outgoingWebhook": {
+        "name": "Outgoing webhook",
+        "body": "Sends a channel message to your service when someone @mentions it, and posts the service's reply.",
+        "where": "Team owners add it in the team's settings, under Apps."
+      },
+      "website": {
+        "name": "Website",
+        "body": "Pins a web page as a tab of a channel, from the domains your organization allows.",
+        "where": "Add it with + next to a channel's tabs."
+      },
+      "polls": {
+        "name": "Polls",
+        "body": "Ask a question with choices in a chat, a channel or a meeting and see the answers come in.",
+        "where": "Start one from the message box or the meeting chat."
+      }
+    }
   }
 }

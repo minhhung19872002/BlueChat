@@ -408,3 +408,67 @@ html[data-density="compact"] .bc-page {
 .bc-search-filters button { border: 1px solid var(--bc-border); border-radius: 999px; padding: 0.15rem 0.6rem; background: transparent; color: var(--bc-text); cursor: pointer; }
 .bc-search-filters button[aria-pressed="true"] { background: var(--bc-primary); color: var(--bc-onPrimary); border-color: var(--bc-primary); }
 .bc-search-empty { margin: 0.5rem; color: var(--bc-textMuted); }
+
+/* Apps page (T-237): BlueChat's own apps and whether a policy blocks them. */
+.bc-apps-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bc-apps-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  inline-size: 100%;
+  padding: 0.5rem 0.75rem;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  background: none;
+  border: 0;
+  border-radius: 0.625rem;
+  cursor: pointer;
+}
+
+.bc-apps-item:hover,
+.bc-apps-item[aria-current="true"] {
+  background: var(--bc-surfaceRaised);
+}
+
+.bc-apps-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  color: var(--bc-primary);
+  background: var(--bc-surfaceRaised);
+  border-radius: 0.75rem;
+}
+
+.bc-apps-icon-large {
+  inline-size: 3.5rem;
+  block-size: 3.5rem;
+  font-size: 1.6rem;
+  margin-block-end: 1rem;
+}
+
+.bc-apps-name {
+  flex: 1;
+}
+
+.bc-apps-blocked {
+  padding: 0 0.5rem;
+  font-size: 0.8em;
+  border: 1px solid var(--bc-border);
+  border-radius: 999px;
+}
+
+.bc-apps-detail {
+  max-inline-size: 36rem;
+  padding: 2rem;
+}

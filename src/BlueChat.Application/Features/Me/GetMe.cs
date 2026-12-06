@@ -7,11 +7,12 @@ namespace BlueChat.Application.Features.Me;
 
 public sealed record MeDto(
     Guid UserId, Guid TenantId, string TenantName, string DisplayName, string? Email, bool IsGuest,
-    IReadOnlyList<string> Permissions, UserSettingsDto Settings);
+    IReadOnlyList<string> Permissions, UserSettingsDto Settings, IReadOnlyList<string>? BlockedApps = null);
 
 public sealed record GetMe : IRequest<MeDto>;
 
-public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediator mediator) : IRequestHandler<GetMe, MeDto>
+public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediator mediator, BlueChat.Infrastructure.Policies.IPolicyResolver policies)
+    : IRequestHandler<GetMe, MeDto>
 {
     public async Task<MeDto> Handle(GetMe request, CancellationToken ct)
     {
@@ -19,6 +20,7 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
         var isGuest = await db.Users.Where(u => u.Id == me.UserId).Select(u => u.IsGuest).FirstAsync(ct);
         var settings = await mediator.Send(new GetMySettings(), ct);
         return new MeDto(me.UserId, me.TenantId, tenantName, me.DisplayName, me.Email, isGuest,
-            me.Permissions.OrderBy(p => p, StringComparer.Ordinal).ToList(), settings);
+            me.Permissions.OrderBy(p => p, StringComparer.Ordinal).ToList(), settings,
+            (await policies.AppsAsync(me.UserId, ct)).BlockedApps.Intersect(BlueChat.Infrastructure.Policies.BuiltInApps.All).ToList());
     }
 }

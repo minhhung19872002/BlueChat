@@ -324,5 +324,6 @@
   "error.guest_not_allowed": "Guests can't do this here.",
   "error.audience_chat_disabled": "The audience of this event can't write in its chat.",
   "error.call_invite_forbidden": "Only the organizers and presenters bring people into this meeting.",
-  "error.webinar_other_organization": "You're signed in to another organization. Sign out to register as a guest."
+  "error.webinar_other_organization": "You're signed in to another organization. Sign out to register as a guest.",
+  "error.app_blocked": "Your organization's policy blocks this app."
 }

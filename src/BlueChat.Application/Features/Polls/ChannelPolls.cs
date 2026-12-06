@@ -19,9 +19,13 @@ public sealed class CreateChannelPollValidator : AbstractValidator<CreateChannel
     }
 }
 
-public sealed class CreateChannelPollHandler(ISender mediator) : IRequestHandler<CreateChannelPoll, ChannelPostDto>
+public sealed class CreateChannelPollHandler(ISender mediator, BlueChat.Infrastructure.Policies.IPolicyResolver policies,
+    BlueChat.Infrastructure.Identity.ICurrentUser currentUser) : IRequestHandler<CreateChannelPoll, ChannelPostDto>
 {
-    public Task<ChannelPostDto> Handle(CreateChannelPoll request, CancellationToken ct) =>
-        mediator.Send(new CreateChannelPost(request.TeamId, request.ChannelId, request.ClientMessageId, null, request.Question.Trim(), null,
+    public async Task<ChannelPostDto> Handle(CreateChannelPoll request, CancellationToken ct)
+    {
+        await BlueChat.Application.Features.Apps.AppAccess.RequireAsync(policies, currentUser, BlueChat.Infrastructure.Policies.BuiltInApps.Polls, ct);
+        return await mediator.Send(new CreateChannelPost(request.TeamId, request.ChannelId, request.ClientMessageId, null, request.Question.Trim(), null,
             Poll: PollRules.Draft(request.Question, request.Options, request.MultipleSelections, request.RecordNames, request.ShareResults)), ct);
+    }
 }

@@ -1,5 +1,6 @@
 import { PlusOutlined, UsergroupAddOutlined } from "@ant-design/icons";
 import { OutgoingWebhooksSection } from "./OutgoingWebhooksSection";
+import { useAppAllowed } from "../apps/appAccess";
 import { WebhooksDialog } from "../chat/WebhooksDialog";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -54,6 +55,10 @@ export default function TeamsPage() {
   const isGuest = useSession((state) => state.me?.isGuest) ?? false;
   const [selected, setSelected] = useState<ChannelSelection | null>(null);
   const [webhooks, setWebhooks] = useState<{ teamId: string; channelId: string } | null>(null);
+  const pollsAllowed = useAppAllowed("polls");
+  const incomingAllowed = useAppAllowed("incomingWebhook");
+  const outgoingAllowed = useAppAllowed("outgoingWebhook");
+  const websiteAllowed = useAppAllowed("website");
   // A link (from the activity feed): ?team=<id>&channel=<id>&post=<id>, or a team alone (its first channel).
   const linkParams = useLinkParams();
   const [link, setLink] = useState(() => {
@@ -282,7 +287,7 @@ export default function TeamsPage() {
           await api.setTeamImage(team.id, fileId);
           await refresh();
         }}
-        appsSection={<OutgoingWebhooksSection teamId={team.id} canManage={!team.archived && team.myRole === TeamRole.Owner} />}
+        appsSection={<OutgoingWebhooksSection teamId={team.id} canManage={!team.archived && team.myRole === TeamRole.Owner && outgoingAllowed} />}
         tagsSection={<TagsSection tags={teamTags.data ?? []} members={members.data ?? []}
           canManage={!team.archived && (team.myRole === TeamRole.Owner || (team.myRole === TeamRole.Member && team.settings.membersCanManageTags))}
           onCreate={async (name, userIds) => { await api.createTeamTag(team.id, name, userIds); await reloadManaged(team.id); }}
@@ -339,8 +344,8 @@ export default function TeamsPage() {
     onMeetNow={!selectedTeam.archived && !calls.inCall ? () => void api.meetNow(selected.teamId, selected.channelId, null)
       .then((m) => calls.prepare(m.postId, m.title)).catch(() => undefined) : undefined}
     websiteTabs={channelTabs.data ?? []}
-    onWebhooks={!selectedTeam.archived ? () => setWebhooks({ teamId: selected.teamId, channelId: selected.channelId }) : undefined}
-    onAddTab={mayManageTabs ? async (name, url) => { await api.addChannelTab(selected.teamId, selected.channelId, name, url); await queryClient.invalidateQueries({ queryKey: tabsKey }); } : undefined}
+    onWebhooks={!selectedTeam.archived && incomingAllowed ? () => setWebhooks({ teamId: selected.teamId, channelId: selected.channelId }) : undefined}
+    onAddTab={mayManageTabs && websiteAllowed ? async (name, url) => { await api.addChannelTab(selected.teamId, selected.channelId, name, url); await queryClient.invalidateQueries({ queryKey: tabsKey }); } : undefined}
     onRemoveTab={mayManageTabs ? async (id) => { await api.removeChannelTab(selected.teamId, selected.channelId, id); await queryClient.invalidateQueries({ queryKey: tabsKey }); } : undefined}
     notes={<ChannelNotePanel note={channelNote.data} loading={channelNote.isLoading} canEdit={!selectedTeam.archived} nameOf={nameOf} formatTime={formatTime}
       onReload={() => void channelNote.refetch()}
@@ -382,7 +387,7 @@ export default function TeamsPage() {
     onEdit={async (postId, messageId, text, html) => { await api.editPostMessage(selected.teamId, selected.channelId, postId, messageId, text, html ?? null); await reloadPost(postId); }}
     onDelete={async (postId, messageId, deleted) => { await api.setPostMessageDeleted(selected.teamId, selected.channelId, postId, messageId, deleted); await reloadPost(postId); }}
     onReact={async (postId, messageId, emoji, present) => { await api.reactToPostMessage(selected.teamId, selected.channelId, postId, messageId, emoji, present); await reloadPost(postId); }}
-    onCreatePoll={() => setPollOpen(true)}
+    onCreatePoll={pollsAllowed ? () => setPollOpen(true) : undefined}
     onFollow={async (postId, following) => { await api.followPost(selected.teamId, selected.channelId, postId, following); await reloadPost(postId); }}
     onReply={async (postId, text, html) => {
       await api.replyToPost(selected.teamId, selected.channelId, postId, crypto.randomUUID(), text, html ?? null);

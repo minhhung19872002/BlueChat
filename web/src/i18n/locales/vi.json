@@ -1228,7 +1228,8 @@
         "teams": "Nhóm",
         "calling": "Cuộc gọi",
         "events": "Webinar và town hall",
-        "guest": "Truy cập của khách"
+        "guest": "Truy cập của khách",
+        "apps": "Ứng dụng"
       },
       "default": "mặc định",
       "assigned": "{count} người được gán",
@@ -1263,7 +1264,11 @@
         "Everyone": "Mọi người",
         "EveryoneInCompanyExcludingGuests": "Chỉ tổ chức của tôi",
         "SingleApplication": "Một ứng dụng",
-        "EntireScreen": "Toàn màn hình"
+        "EntireScreen": "Toàn màn hình",
+        "incomingWebhook": "Webhook đến",
+        "outgoingWebhook": "Webhook đi",
+        "website": "Trang web",
+        "polls": "Thăm dò"
       },
       "setting": {
         "allowEditSentMessages": "Sửa tin đã gửi",
@@ -1293,7 +1298,8 @@
         "allowVideo": "Video trong cuộc gọi và cuộc họp",
         "screenSharing": "Chia sẻ màn hình",
         "allowMeetNow": "Họp ngay trong kênh",
-        "allowChat": "Chat"
+        "allowChat": "Chat",
+        "blockedApps": "Ứng dụng bị chặn"
       }
     },
     "audit": {
@@ -1511,5 +1517,32 @@
     "public": "Cả người không có tài khoản",
     "viewOnly": "Người dự xem, thả cảm xúc và đặt câu hỏi (có kiểm duyệt); chỉ người trình bày và người tổ chức dùng âm thanh và video.",
     "start": "Bắt đầu town hall"
+  },
+  "apps": {
+    "builtIn": "Ứng dụng trong BlueChat",
+    "blocked": "Bị chặn",
+    "blockedBody": "Chính sách của tổ chức chặn ứng dụng này với bạn.",
+    "app": {
+      "incomingWebhook": {
+        "name": "Webhook đến",
+        "body": "Cho dịch vụ khác đăng tin và thẻ vào chat hoặc kênh qua một địa chỉ bí mật.",
+        "where": "Thêm từ menu của chat hoặc kênh: Webhook."
+      },
+      "outgoingWebhook": {
+        "name": "Webhook đi",
+        "body": "Gửi tin của kênh tới dịch vụ của bạn khi có người @nhắc đến nó, rồi đăng câu trả lời của dịch vụ.",
+        "where": "Chủ nhóm thêm trong cài đặt nhóm, mục Ứng dụng."
+      },
+      "website": {
+        "name": "Trang web",
+        "body": "Ghim một trang web làm tab của kênh, từ các tên miền tổ chức cho phép.",
+        "where": "Thêm bằng nút + cạnh các tab của kênh."
+      },
+      "polls": {
+        "name": "Thăm dò",
+        "body": "Hỏi một câu có lựa chọn trong chat, kênh hoặc cuộc họp và xem câu trả lời.",
+        "where": "Tạo từ ô soạn tin hoặc chat của cuộc họp."
+      }
+    }
   }
 }
