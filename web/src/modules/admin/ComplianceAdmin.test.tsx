@@ -14,7 +14,8 @@ const { ComplianceAdmin } = await import("./ComplianceAdmin");
 describe("retention and holds admin", () => {
   it("shows what would be removed, adds a policy after confirming, and holds people", async () => {
     compliance.policies.mockResolvedValue([{ id: "r1", name: "Keep 7 years", locations: 3, action: 0, days: 2555, enabled: true }]);
-    compliance.preview.mockResolvedValue({ chatsAfterDays: 365, chatMessages: 42, channelsAfterDays: null, channelMessages: 0 });
+    compliance.preview.mockResolvedValue({ chatsAfterDays: 365, chatMessages: 42, channelsAfterDays: null, channelMessages: 0, chatFilesAfterDays: 30, chatFiles: 5,
+      channelFilesAfterDays: null, channelFiles: 0 });
     compliance.holds.mockResolvedValue([]);
     compliance.createPolicy.mockResolvedValue({});
     compliance.createHold.mockResolvedValue({});
@@ -23,11 +24,13 @@ describe("retention and holds admin", () => {
     render(<QueryClientProvider client={new QueryClient()}><ComplianceAdmin canEdit /></QueryClientProvider>);
     expect(await screen.findByText(/Chats, Channel messages: Keep after 2555 days · everyone/)).toBeTruthy();
     expect(await screen.findByText(/Chats: removed after 365 days \(42 now\)\. Channel messages: never removed/)).toBeTruthy();
+    expect(screen.getByText(/Files in chats: removed after 30 days \(5 now\)\. Files in channels: never removed/)).toBeTruthy();
 
     const policyForm = screen.getByRole("form", { name: "New retention policy" });
     fireEvent.change(policyForm.querySelector("input")!, { target: { value: "Chats 1 year" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Files in chats" }));
     fireEvent.click(screen.getByRole("button", { name: "Add policy" }));
-    await waitFor(() => expect(compliance.createPolicy).toHaveBeenCalledWith({ name: "Chats 1 year", locations: 1, action: 1, days: 365, enabled: true, userIds: [], teamIds: [] }));
+    await waitFor(() => expect(compliance.createPolicy).toHaveBeenCalledWith({ name: "Chats 1 year", locations: 5, action: 1, days: 365, enabled: true, userIds: [], teamIds: [] }));
 
     const holdForm = screen.getByRole("form", { name: "New legal hold" });
     fireEvent.change(holdForm.querySelector("input")!, { target: { value: "Case 7" } });

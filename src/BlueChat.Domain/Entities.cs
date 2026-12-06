@@ -275,6 +275,12 @@ public enum RetentionLocations
 
     /// <summary>Posts and replies in channels (standard, private and shared).</summary>
     ChannelMessages = 2,
+
+    /// <summary>Files shared in chats (in Microsoft 365 they live in the sender's OneDrive, a location of its own).</summary>
+    ChatFiles = 4,
+
+    /// <summary>Files shared in channels (in Microsoft 365 the team's SharePoint site).</summary>
+    ChannelFiles = 8,
 }
 
 public enum RetentionAction

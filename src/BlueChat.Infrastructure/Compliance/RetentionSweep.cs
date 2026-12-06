@@ -34,6 +34,14 @@ public static class RetentionRules
         return Math.Max(deletes.Min(), retains.Max());
     }
 
+    /// <summary>Every location a policy can name.</summary>
+    public static readonly RetentionLocations[] All =
+        [RetentionLocations.Chats, RetentionLocations.ChannelMessages, RetentionLocations.ChatFiles, RetentionLocations.ChannelFiles];
+
+    public static bool InChannels(RetentionLocations location) => location is RetentionLocations.ChannelMessages or RetentionLocations.ChannelFiles;
+
+    public static bool OfFiles(RetentionLocations location) => location is RetentionLocations.ChatFiles or RetentionLocations.ChannelFiles;
+
     public static IReadOnlyList<Guid> Users(RetentionPolicy policy) => JsonSerializer.Deserialize<List<Guid>>(policy.UserIds) ?? [];
 
     public static IReadOnlyList<Guid> Teams(RetentionPolicy policy) => JsonSerializer.Deserialize<List<Guid>>(policy.TeamIds) ?? [];
@@ -52,9 +60,9 @@ public static class RetentionRules
         var enabled = policies.Where(p => p.Enabled).ToList();
         var orgWide = enabled.Where(OrgWide).ToList();
         var jobs = new List<RetentionJob>();
-        foreach (var location in new[] { RetentionLocations.Chats, RetentionLocations.ChannelMessages })
+        foreach (var location in All)
         {
-            var channel = location == RetentionLocations.ChannelMessages;
+            var channel = InChannels(location);
             var scoped = enabled.Where(p => !OrgWide(p) && p.Locations.HasFlag(location) && (channel ? Teams(p).Count > 0 : Users(p).Count > 0)).ToList();
             var scopedUsers = channel ? [] : scoped.SelectMany(Users).Distinct().ToList();
             var scopedTeams = channel ? scoped.SelectMany(Teams).Distinct().ToList() : [];
@@ -96,7 +104,7 @@ public static class RetentionRules
     public static IQueryable<ChatMessage> Candidates(BlueChatDbContext db, Guid tenantId, RetentionJob job, IReadOnlyCollection<Guid> heldUsers,
         IReadOnlyCollection<Guid> heldTeams, DateTimeOffset now)
     {
-        var channel = job.Location == RetentionLocations.ChannelMessages;
+        var channel = InChannels(job.Location);
         var cutoff = now.AddDays(-job.Days);
         var users = heldUsers.Concat(job.ExceptUsers).ToList();
         var teams = heldTeams.Concat(job.ExceptTeams).ToList();
@@ -110,6 +118,27 @@ public static class RetentionRules
                      && !(!channel && db.ConversationMembers.IgnoreQueryFilters().Any(cm => cm.ConversationId == c.Id && users.Contains(cm.UserId)))
                      && !(only != null && channel && c.TeamId != null && heldTeams.Contains(c.TeamId.Value))
                select m;
+    }
+
+    /// <summary>The files a job removes now: shared in its chats or channels, older than its period, outside every hold. A file
+    /// still uploading is left to the upload cleanup.</summary>
+    public static IQueryable<FileItem> FileCandidates(BlueChatDbContext db, Guid tenantId, RetentionJob job, IReadOnlyCollection<Guid> heldUsers,
+        IReadOnlyCollection<Guid> heldTeams, DateTimeOffset now)
+    {
+        var channel = InChannels(job.Location);
+        var cutoff = now.AddDays(-job.Days);
+        var users = heldUsers.Concat(job.ExceptUsers).ToList();
+        var teams = heldTeams.Concat(job.ExceptTeams).ToList();
+        var only = job.Conversations?.ToList();
+        return from f in db.Files.IgnoreQueryFilters()
+               join c in db.Conversations.IgnoreQueryFilters() on f.ConversationId equals c.Id
+               where f.TenantId == tenantId && f.DeletedAt == null && f.Status != FileStatus.Uploading && f.CreatedAt < cutoff
+                     && (channel ? c.Type == ConversationType.ChannelThread : c.Type != ConversationType.ChannelThread)
+                     && (only == null || only.Contains(c.Id))
+                     && !(channel && c.TeamId != null && teams.Contains(c.TeamId.Value))
+                     && !(!channel && db.ConversationMembers.IgnoreQueryFilters().Any(cm => cm.ConversationId == c.Id && users.Contains(cm.UserId)))
+                     && !(only != null && channel && c.TeamId != null && heldTeams.Contains(c.TeamId.Value))
+               select f;
     }
 
     public static (HashSet<Guid> Users, HashSet<Guid> Teams) Held(IEnumerable<LegalHold> holds)
@@ -129,9 +158,12 @@ public static class RetentionRules
 /// <summary>
 /// Removes messages past their organisation's retention (T-250, docs/00 D57): body, card, mentions, forwarded copies and every
 /// earlier version go for good; the row stays (sequence numbers stay whole) marked purged and deleted, so readers no longer
-/// see the message. Messages in a chat a held person is or was in, or in a held team's channels, are never removed (T-251).
+/// see the message. Files shared in chats or channels go the same way when a policy names them: the stored bytes are deleted
+/// and the file is gone from the message, the Files lists and downloads. Messages and files in a chat a held person is or was
+/// in, or in a held team's channels, are never removed (T-251).
 /// </summary>
-public sealed class RetentionSweep(BlueChatDbContext db, ITenantContext tenant, Chat.IMessageStore store, IServiceScopeFactory scopes, ILogger<RetentionSweep> log)
+public sealed class RetentionSweep(BlueChatDbContext db, ITenantContext tenant, Chat.IMessageStore store, IServiceScopeFactory scopes, ILogger<RetentionSweep> log,
+    Storage.IObjectStore objects, Configuration.BcSettings settings)
 {
     public const int BatchSize = 500;
 
@@ -163,6 +195,12 @@ public sealed class RetentionSweep(BlueChatDbContext db, ITenantContext tenant, 
         var (heldUsers, heldTeams) = RetentionRules.Held(await db.LegalHolds.AsNoTracking().ToListAsync(ct));
         foreach (var job in await RetentionRules.PlanAsync(db, tenantId, policies, ct))
         {
+            if (RetentionRules.OfFiles(job.Location))
+            {
+                removed += await RemoveFilesAsync(tenantId, job, heldUsers, heldTeams, now, ct);
+                continue;
+            }
+
             int batch;
             do
             {
@@ -182,6 +220,32 @@ public sealed class RetentionSweep(BlueChatDbContext db, ITenantContext tenant, 
         return removed;
     }
 
+    private async Task<int> RemoveFilesAsync(Guid tenantId, RetentionJob job, HashSet<Guid> heldUsers, HashSet<Guid> heldTeams, DateTimeOffset now,
+        CancellationToken ct)
+    {
+        var removed = 0;
+        List<FileItem> batch;
+        do
+        {
+            batch = await RetentionRules.FileCandidates(db, tenantId, job, heldUsers, heldTeams, now).OrderBy(f => f.CreatedAt).Take(BatchSize).ToListAsync(ct);
+            foreach (var file in batch)
+            {
+                file.DeletedAt = now;
+            }
+
+            // The rows first: once marked, nobody is handed the file again, even if deleting the bytes fails and waits for the next pass.
+            await db.SaveChangesAsync(ct);
+            foreach (var file in batch)
+            {
+                await objects.DeleteAsync(settings.FilesBucket, file.ObjectKey, ct);
+            }
+
+            removed += batch.Count;
+        }
+        while (batch.Count == BatchSize);
+
+        return removed;
+    }
 }
 
 /// <summary>Runs the retention sweep every hour (Purview's own timer runs every 1–7 days).</summary>

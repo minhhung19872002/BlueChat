@@ -30,6 +30,54 @@ public sealed class RetentionTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_policy_on_chat_files_removes_old_files_shared_in_chats_and_leaves_messages_and_held_chats()
+    {
+        var tenant = "retf-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var bob = await PersonAsync(tenant, "Bob");
+        var cy = await PersonAsync(tenant, "Cy");
+        var officer = await PersonAsync(tenant, "Officer", ["Chat.ComplianceReader"]);
+        var annBob = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+        var annCy = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = cy.Id }))).GetProperty("id").GetGuid();
+        async Task<(Guid File, Guid Message)> ShareAsync(Guid chat, string name)
+        {
+            var file = await FileUploadTests.UploadAsync(ann.Client, chat, name, "quarterly numbers"u8.ToArray());
+            var message = await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+                new { clientMessageId = Guid.NewGuid(), text = "the report", attachmentIds = new[] { file } }));
+            return (file, message.GetProperty("id").GetGuid());
+        }
+
+        var (old, oldMessage) = await ShareAsync(annBob, "old.txt");
+        var (held, _) = await ShareAsync(annCy, "held.txt");
+        var tenantId = (await DataAsync(await officer.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            await db.Files.IgnoreQueryFilters().Where(f => f.TenantId == tenantId).ExecuteUpdateAsync(s => s.SetProperty(f => f.CreatedAt, DateTimeOffset.UtcNow.AddDays(-40)));
+            await db.Messages.IgnoreQueryFilters().Where(m => m.TenantId == tenantId).ExecuteUpdateAsync(s => s.SetProperty(m => m.CreatedAt, DateTimeOffset.UtcNow.AddDays(-40)));
+        }
+
+        var (recent, _) = await ShareAsync(annBob, "recent.txt");
+        await DataAsync(await officer.Client.PostAsJsonAsync("/api/v1/admin/compliance/holds", new { name = "Cy", userIds = new[] { cy.Id }, teamIds = Array.Empty<Guid>() }));
+        await DataAsync(await officer.Client.PostAsJsonAsync("/api/v1/admin/compliance/retention",
+            new { name = "Chat files 30 days", locations = (int)RetentionLocations.ChatFiles, action = (int)RetentionAction.Delete, days = 30 }));
+        var preview = await DataAsync(await officer.Client.GetAsync("/api/v1/admin/compliance/retention/preview"));
+        preview.GetProperty("chatFiles").GetInt32().Should().Be(1, "the held chat's file stays");
+        preview.GetProperty("chatFilesAfterDays").GetInt32().Should().Be(30);
+        preview.GetProperty("chatMessages").GetInt32().Should().Be(0, "messages are a location of their own");
+        await SweepAsync();
+
+        (await bob.Client.GetAsync($"/api/v1/files/{old}/content")).StatusCode.Should().Be(System.Net.HttpStatusCode.NotFound);
+        (await bob.Client.GetAsync($"/api/v1/files/{recent}/content")).IsSuccessStatusCode.Should().BeTrue();
+        (await cy.Client.GetAsync($"/api/v1/files/{held}/content")).IsSuccessStatusCode.Should().BeTrue("a held person's chats keep their files");
+        var (check, read) = stack.Db(tenantId);
+        await using (check)
+        {
+            (await read.Messages.IgnoreQueryFilters().SingleAsync(m => m.Id == oldMessage)).PurgedAt.Should().BeNull();
+        }
+    }
+
+    [Fact]
     public async Task A_policy_scoped_to_people_removes_only_their_chats_and_the_organisation_wide_one_the_rest()
     {
         var tenant = "rets-" + Guid.NewGuid().ToString("N")[..10];

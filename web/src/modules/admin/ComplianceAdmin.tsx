@@ -16,7 +16,7 @@ export function ComplianceAdmin({ canEdit }: { canEdit: boolean }) {
   const preview = useQuery({ queryKey: ["admin-retention-preview"], queryFn: complianceApi.preview });
   const holds = useQuery({ queryKey: ["admin-holds"], queryFn: complianceApi.holds });
   const [error, setError] = useState<string | null>(null);
-  const [draft, setDraft] = useState({ name: "", chats: true, channels: false, action: RetentionAction.Delete as number, days: 365 });
+  const [draft, setDraft] = useState({ name: "", chats: true, channels: false, chatFiles: false, channelFiles: false, action: RetentionAction.Delete as number, days: 365 });
   const [scope, setScope] = useState<Scope>({ people: [], teams: [] });
   const [hold, setHold] = useState<{ name: string; people: Person[]; teams: { id: string; name: string }[] }>({ name: "", people: [], teams: [] });
   const [query, setQuery] = useState("");
@@ -29,7 +29,10 @@ export function ComplianceAdmin({ canEdit }: { canEdit: boolean }) {
       .catch((e: unknown) => setError(e instanceof ApiError && e.title ? e.title : t("error.generic")));
   };
   const locations = (flags: number) => [flags & RetentionLocation.Chats ? t("admin.compliance.chats") : null,
-    flags & RetentionLocation.ChannelMessages ? t("admin.compliance.channels") : null].filter(Boolean).join(", ");
+    flags & RetentionLocation.ChannelMessages ? t("admin.compliance.channels") : null, flags & RetentionLocation.ChatFiles ? t("admin.compliance.chatFiles") : null,
+    flags & RetentionLocation.ChannelFiles ? t("admin.compliance.channelFiles") : null].filter(Boolean).join(", ");
+  const after = (days: number | null | undefined, count: number | undefined) =>
+    days === null || days === undefined ? t("admin.compliance.never") : t("admin.compliance.after", { days, count: count ?? 0 });
   const actionName = (a: number) => t(a === RetentionAction.Retain ? "admin.compliance.retain" : a === RetentionAction.Delete ? "admin.compliance.delete"
     : "admin.compliance.retainThenDelete");
   const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" });
@@ -47,12 +50,12 @@ export function ComplianceAdmin({ canEdit }: { canEdit: boolean }) {
           <button type="button" onClick={() => void run(complianceApi.deletePolicy(r.id))}>{t("admin.policies.delete")}</button></span>}
       </li>)}</ul>
       {p && <p role="status">{t("admin.compliance.preview", {
-        chats: p.chatsAfterDays === null ? t("admin.compliance.never") : t("admin.compliance.after", { days: p.chatsAfterDays, count: p.chatMessages }),
-        channels: p.channelsAfterDays === null ? t("admin.compliance.never") : t("admin.compliance.after", { days: p.channelsAfterDays, count: p.channelMessages }),
-      })}</p>}
+        chats: after(p.chatsAfterDays, p.chatMessages), channels: after(p.channelsAfterDays, p.channelMessages),
+      })} {t("admin.compliance.filesPreview", { chats: after(p.chatFilesAfterDays, p.chatFiles), channels: after(p.channelFilesAfterDays, p.channelFiles) })}</p>}
       {canEdit && <form className="bc-admin-form" aria-label={t("admin.compliance.newPolicy")} onSubmit={(e) => {
         e.preventDefault();
-        const flags = (draft.chats ? RetentionLocation.Chats : 0) | (draft.channels ? RetentionLocation.ChannelMessages : 0);
+        const flags = (draft.chats ? RetentionLocation.Chats : 0) | (draft.channels ? RetentionLocation.ChannelMessages : 0)
+          | (draft.chatFiles ? RetentionLocation.ChatFiles : 0) | (draft.channelFiles ? RetentionLocation.ChannelFiles : 0);
         if (!window.confirm(t("admin.compliance.confirm"))) return;
         void run(complianceApi.createPolicy({ name: draft.name.trim(), locations: flags, action: draft.action, days: draft.days, enabled: true,
           userIds: scope.people.map((x) => x.userId), teamIds: scope.teams.map((x) => x.id) }))
@@ -61,13 +64,15 @@ export function ComplianceAdmin({ canEdit }: { canEdit: boolean }) {
         <label>{t("admin.policies.name")}<input value={draft.name} maxLength={200} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
         <label><input type="checkbox" checked={draft.chats} onChange={(e) => setDraft({ ...draft, chats: e.target.checked })} />{t("admin.compliance.chats")}</label>
         <label><input type="checkbox" checked={draft.channels} onChange={(e) => setDraft({ ...draft, channels: e.target.checked })} />{t("admin.compliance.channels")}</label>
+        <label><input type="checkbox" checked={draft.chatFiles} onChange={(e) => setDraft({ ...draft, chatFiles: e.target.checked })} />{t("admin.compliance.chatFiles")}</label>
+        <label><input type="checkbox" checked={draft.channelFiles} onChange={(e) => setDraft({ ...draft, channelFiles: e.target.checked })} />{t("admin.compliance.channelFiles")}</label>
         <label>{t("admin.compliance.action")}
           <select value={draft.action} onChange={(e) => setDraft({ ...draft, action: Number(e.target.value) })}>
             {[RetentionAction.Retain, RetentionAction.Delete, RetentionAction.RetainThenDelete].map((a) => <option key={a} value={a}>{actionName(a)}</option>)}
           </select></label>
         <label>{t("admin.compliance.days")}<input type="number" min={1} max={36500} value={draft.days} onChange={(e) => setDraft({ ...draft, days: Number(e.target.value) })} /></label>
         <ScopePicker value={scope} onChange={setScope} />
-        <button type="submit" className="bc-primary" disabled={!draft.name.trim() || (!draft.chats && !draft.channels)}>{t("admin.compliance.add")}</button>
+        <button type="submit" className="bc-primary" disabled={!draft.name.trim() || (!draft.chats && !draft.channels && !draft.chatFiles && !draft.channelFiles)}>{t("admin.compliance.add")}</button>
       </form>}
 
       <h3>{t("admin.compliance.holds")}</h3>

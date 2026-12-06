@@ -1492,8 +1492,12 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
 - Giữ pháp lý: theo người (mọi chat người đó đang hoặc đã ở) và theo nhóm (mọi kênh của nhóm); đang giữ thì không gì bị xoá
   vĩnh viễn; gỡ giữ thì chính sách áp lại. Quyền `chat.admin.compliance.view/edit` (quản trị tenant, cán bộ tuân thủ); mọi thay
   đổi ghi kiểm toán. API có xem trước số tin sẽ bị xoá; giao diện hỏi xác nhận trước khi thêm chính sách.
-- Chưa làm: phạm vi theo người/nhóm cho chính sách lưu giữ, tệp và bản ghi (bản ghi đã có hạn riêng, D46), báo cho ứng dụng
-  đang mở (tin bị xoá hiện ra ở lần tải sau).
+- Tệp (2026-12-06): Microsoft giữ tệp chia sẻ trong chat ở OneDrive của người gửi, tệp trong kênh ở site SharePoint của nhóm —
+  hai vị trí riêng ngoài vị trí Teams. BlueChat làm tương ứng hai vị trí riêng trong cùng chính sách: "Tệp trong chat"
+  (`ChatFiles` = 4) và "Tệp trong kênh" (`ChannelFiles` = 8), cùng quy tắc giữ thắng xoá, cùng phạm vi (người/nhóm) và giữ pháp
+  lý như tin. Đến hạn thì dòng tệp bị đánh dấu xoá trước (không ai được trao tệp nữa) rồi xoá byte trong kho đối tượng; tin
+  mang tệp vẫn còn (tin là vị trí khác). Xem trước có thêm số tệp.
+- Chưa làm: bản ghi (đã có hạn riêng, D46), báo cho ứng dụng đang mở (tin bị xoá hiện ra ở lần tải sau).
 
 ## D58. eDiscovery: tìm và xuất kèm kê khai SHA-256 (T-252, 2026-12-06)
 

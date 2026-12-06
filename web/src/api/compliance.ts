@@ -2,14 +2,16 @@ import { sessionHeaders } from "../auth/auth";
 import { config } from "../config";
 import { request } from "./client";
 
-/** Locations as server flags: 1 chats, 2 channel messages. Actions as numbered: 0 retain, 1 delete, 2 retain then delete. */
-export const RetentionLocation = { Chats: 1, ChannelMessages: 2 } as const;
+/** Locations as server flags: 1 chats, 2 channel messages, 4 files shared in chats, 8 files shared in channels. Actions as
+ * numbered: 0 retain, 1 delete, 2 retain then delete. */
+export const RetentionLocation = { Chats: 1, ChannelMessages: 2, ChatFiles: 4, ChannelFiles: 8 } as const;
 export const RetentionAction = { Retain: 0, Delete: 1, RetainThenDelete: 2 } as const;
 
 export interface RetentionPolicy { id: string; name: string; locations: number; action: number; days: number; enabled: boolean;
   /** Scope (T-250): the people whose chats, the teams whose channels it covers; none of either covers everyone. */
   userIds?: string[]; teamIds?: string[] }
-export interface RetentionPreview { chatsAfterDays: number | null; chatMessages: number; channelsAfterDays: number | null; channelMessages: number }
+export interface RetentionPreview { chatsAfterDays: number | null; chatMessages: number; channelsAfterDays: number | null; channelMessages: number;
+  chatFilesAfterDays?: number | null; chatFiles?: number; channelFilesAfterDays?: number | null; channelFiles?: number }
 export interface LegalHold { id: string; name: string; userIds: string[]; teamIds: string[]; createdAt: string; releasedAt: string | null }
 
 export const complianceApi = {

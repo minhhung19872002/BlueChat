@@ -17,7 +17,8 @@ public sealed record RetentionPolicyDto(Guid Id, string Name, RetentionLocations
 public sealed record LegalHoldDto(Guid Id, string Name, IReadOnlyList<Guid> UserIds, IReadOnlyList<Guid> TeamIds, DateTimeOffset CreatedAt, DateTimeOffset? ReleasedAt);
 
 /// <summary>What the policies would remove now, per location (nothing is removed by asking).</summary>
-public sealed record RetentionPreviewDto(int? ChatsAfterDays, int ChatMessages, int? ChannelsAfterDays, int ChannelMessages);
+public sealed record RetentionPreviewDto(int? ChatsAfterDays, int ChatMessages, int? ChannelsAfterDays, int ChannelMessages,
+    int? ChatFilesAfterDays = null, int ChatFiles = 0, int? ChannelFilesAfterDays = null, int ChannelFiles = 0);
 
 public sealed record GetRetentionPolicies : IRequest<IReadOnlyList<RetentionPolicyDto>>;
 
@@ -46,7 +47,8 @@ public sealed class SaveRetentionPolicyValidator : AbstractValidator<SaveRetenti
     public SaveRetentionPolicyValidator()
     {
         RuleFor(r => r.Name).Must(n => n is not null && n.Trim().Length is > 0 and <= 200).WithErrorCode("policy_name_invalid");
-        RuleFor(r => r.Locations).Must(l => l != RetentionLocations.None && (l & ~(RetentionLocations.Chats | RetentionLocations.ChannelMessages)) == 0)
+        RuleFor(r => r.Locations).Must(l => l != RetentionLocations.None
+                && (l & ~(RetentionLocations.Chats | RetentionLocations.ChannelMessages | RetentionLocations.ChatFiles | RetentionLocations.ChannelFiles)) == 0)
             .WithErrorCode("retention_invalid");
         RuleFor(r => r.Action).IsInEnum();
         RuleFor(r => r.Days).InclusiveBetween(1, 36_500).WithErrorCode("retention_invalid");
@@ -142,15 +144,19 @@ public sealed class PreviewRetentionHandler(BlueChatDbContext db, ICurrentUser u
         var policies = await db.RetentionPolicies.AsNoTracking().ToListAsync(ct);
         var (heldUsers, heldTeams) = RetentionRules.Held(await db.LegalHolds.AsNoTracking().ToListAsync(ct));
         var now = clock.GetUtcNow();
-        var counts = new Dictionary<RetentionLocations, int> { [RetentionLocations.Chats] = 0, [RetentionLocations.ChannelMessages] = 0 };
+        var counts = RetentionRules.All.ToDictionary(location => location, _ => 0);
         foreach (var job in await RetentionRules.PlanAsync(db, user.TenantId, policies, ct))
         {
-            counts[job.Location] += await RetentionRules.Candidates(db, user.TenantId, job, heldUsers, heldTeams, now).CountAsync(ct);
+            counts[job.Location] += RetentionRules.OfFiles(job.Location)
+                ? await RetentionRules.FileCandidates(db, user.TenantId, job, heldUsers, heldTeams, now).CountAsync(ct)
+                : await RetentionRules.Candidates(db, user.TenantId, job, heldUsers, heldTeams, now).CountAsync(ct);
         }
 
         var orgWide = policies.Where(RetentionRules.OrgWide).ToList();
-        return new RetentionPreviewDto(RetentionRules.RemoveAfterDays(orgWide, RetentionLocations.Chats), counts[RetentionLocations.Chats],
-            RetentionRules.RemoveAfterDays(orgWide, RetentionLocations.ChannelMessages), counts[RetentionLocations.ChannelMessages]);
+        int? After(RetentionLocations location) => RetentionRules.RemoveAfterDays(orgWide, location);
+        return new RetentionPreviewDto(After(RetentionLocations.Chats), counts[RetentionLocations.Chats],
+            After(RetentionLocations.ChannelMessages), counts[RetentionLocations.ChannelMessages],
+            After(RetentionLocations.ChatFiles), counts[RetentionLocations.ChatFiles], After(RetentionLocations.ChannelFiles), counts[RetentionLocations.ChannelFiles]);
     }
 }
 
