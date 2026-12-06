@@ -13,6 +13,8 @@ services:
     environment:
       ASPNETCORE_URLS: http://0.0.0.0:8080
       BC_TEST_BLUEID_ISSUER: ${BC_TEST_BLUEID_URL:-http://test-blueid:8080}
+      # http://api:8080 fills the stack with the sample data of spec 14.2 once the API is up (docs/00 D70); empty: none.
+      BC_TEST_SEED_API: ${BC_TEST_SEED_API:-}
     command: >
       sh -c "mkdir -p /w && cd /src && tar --exclude='*/bin' --exclude='*/obj' --exclude='*/node_modules' -cf - . | tar -C /w -xf -
       && cd /w && dotnet run --project tools/TestBlueIdRunner -- --port 8080 --listen 0.0.0.0 --client-key-out /keys/bluechat.key.pem"

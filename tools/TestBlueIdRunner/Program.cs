@@ -1,5 +1,5 @@
 // TEST ONLY. Stand-in BlueID for the E2E stack:
-//   dotnet run --project tools/TestBlueIdRunner -- [--port 5190] [--access-seconds 900] [--client-key-out path]
+//   dotnet run --project tools/TestBlueIdRunner -- [--port 5190] [--access-seconds 900] [--client-key-out path] [--seed-api url]
 // Users (login → tenant): alice, bob (tenant "acme"), carol (tenant "globex"). Pick one with the cookie test_login on the
 // issuer's origin, or login_hint. --client-key-out writes BlueChat's client key (BC_BLUEID_KEY_FILE of the API).
 using System.Globalization;
@@ -25,6 +25,25 @@ if (opts.GetValueOrDefault("client-key-out") is { Length: > 0 } keyOut)
 }
 
 Console.WriteLine($"TEST BlueID ready at {server.Authority} (access tokens {seconds} s, client {TestBlueId.ClientId})");
+// --seed-api http://api:8080 (or BC_TEST_SEED_API): fill the stack with the sample data of spec 14.2 once it is up (docs/00 D70).
+var seedApi = opts.GetValueOrDefault("seed-api") is { Length: > 0 } seedArg ? seedArg : Environment.GetEnvironmentVariable("BC_TEST_SEED_API");
+if (!string.IsNullOrWhiteSpace(seedApi))
+{
+    _ = Task.Run(async () =>
+    {
+        try
+        {
+            foreach (var (tenant, people) in await SampleData.For(server, new Uri(seedApi)).RunAsync(CancellationToken.None))
+            {
+                Console.WriteLine(people > 0 ? $"Sample data for {tenant}: {people} people." : $"Sample data for {tenant} was there already.");
+            }
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine($"Sample data failed: {error.Message}");
+        }
+    });
+}
 using var stop = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
 try

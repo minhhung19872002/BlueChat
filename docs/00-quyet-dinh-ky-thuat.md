@@ -1682,3 +1682,17 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   ký đúng. Lỗi tìm thấy khi chạy thật: `Main` cần `[STAThread]` cho WebView2.
 - Biểu tượng ứng dụng, khay và thông báo: dấu riêng của BlueChat (`app.ico` 16–256 px dựng từ `web/public/icons/bluechat-512.png`).
 - **Chưa làm**: macOS (WKWebView, .NET for macOS) cần máy Mac để build và thử; trình cài đặt (hiện chạy thẳng thư mục publish).
+
+## D70. Dữ liệu mẫu (đặc tả 14.2, 2026-12-06)
+
+- `BlueChat.TestSupport.SampleData`: nạp **qua API, như chính những người dùng** (không ghi thẳng CSDL, nên mọi luật nghiệp vụ,
+  sự kiện, chỉ mục tìm kiếm đều như thật). Người dùng đến từ bộ phát thẻ thử (TestBlueId) — với BlueID thật, người dùng
+  phải có trong danh bạ BlueID nên dữ liệu mẫu chỉ dành cho stack thử/trình diễn.
+- Nội dung: hai tổ chức — "Northwind Labs" (tiếng Anh, Europe/London) và "Công ty Sao Mai" (tiếng Việt, Asia/Ho_Chi_Minh),
+  mỗi tổ chức 20 người tên nhiều nước không trùng (tổng 40); ba nhóm mỗi tổ chức (toàn công ty, dự án, kinh doanh) với kênh
+  chuẩn và kênh riêng tư, bài và trả lời; 8 chat 1-1 và 3 chat nhóm có lịch sử nhiều ngôn ngữ (Anh, Việt, Ý, Nhật, Tây Ban
+  Nha, Đức, Pháp, Thái), cảm xúc, một tệp, một thăm dò có phiếu; cuộc họp ngày mai, một cuộc họp lặp hằng tuần, một cuộc họp
+  của kênh. Thời gian tính từ lúc nạp, không tin nào ở tương lai.
+- Chạy: `scripts/dev-up.sh --test --sample` (bộ phát thẻ thử nạp khi API sẵn sàng); người mẫu đăng nhập web bằng login hint
+  là tên đăng nhập (ví dụ `amara.okafor`, `nguyen.thi.lan`). Chạy lại không nạp thêm. Phép thử: `SampleDataTests`.
+- Chưa có: bản ghi hình mẫu (cần một cuộc họp có media thật qua bộ ghi).
