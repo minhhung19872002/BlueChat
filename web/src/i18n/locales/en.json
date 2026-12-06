@@ -1465,6 +1465,9 @@
         "allowChannelMeetingScheduling": "Schedule channel meetings",
         "autoAdmittedUsers": "Who goes straight in (new meetings)",
         "designatedPresenterRoleMode": "Who presents (new meetings)",
+        "screenSharingMode": "Their screen sharing in calls and meetings",
+        "allowIPVideo": "Their camera in calls and meetings",
+        "allowIPAudio": "Their microphone in calls and meetings",
         "allowPrivateChannelCreation": "Create private channels",
         "allowSharedChannelCreation": "Create shared channels"
       }

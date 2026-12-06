@@ -1465,6 +1465,9 @@
         "allowChannelMeetingScheduling": "Lên lịch cuộc họp trong kênh",
         "autoAdmittedUsers": "Ai vào thẳng (cuộc họp mới)",
         "designatedPresenterRoleMode": "Ai trình bày (cuộc họp mới)",
+        "screenSharingMode": "Chia sẻ màn hình của họ trong cuộc gọi và cuộc họp",
+        "allowIPVideo": "Camera của họ trong cuộc gọi và cuộc họp",
+        "allowIPAudio": "Micro của họ trong cuộc gọi và cuộc họp",
         "allowPrivateChannelCreation": "Tạo kênh riêng",
         "allowSharedChannelCreation": "Tạo kênh chia sẻ"
       }

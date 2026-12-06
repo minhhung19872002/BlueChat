@@ -27,6 +27,8 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "allowPrivateMeetingScheduling", kind: "bool" }, { key: "allowChannelMeetingScheduling", kind: "bool" },
     { key: "autoAdmittedUsers", kind: "choice", options: ["OrganizerOnly", "InvitedUsers", "EveryoneInCompany", "Everyone"] },
     { key: "designatedPresenterRoleMode", kind: "choice", options: ["OrganizerOnlyUserOverride", "EveryoneInCompanyUserOverride", "EveryoneUserOverride"] },
+    { key: "allowIPAudio", kind: "bool" }, { key: "allowIPVideo", kind: "bool" },
+    { key: "screenSharingMode", kind: "choice", options: ["Disabled", "SingleApplication", "EntireScreen"] },
   ],
   [PolicyType.Calling]: [{ key: "allowPrivateCalling", kind: "bool" }, { key: "busyOnBusy", kind: "choice", options: ["Disabled", "Enabled"] }],
   [PolicyType.Events]: [

@@ -1298,6 +1298,11 @@ public sealed class CallParticipant : Entity
     /// <summary>The same for the camera.</summary>
     public bool CameraDisabled { get; set; }
 
+    /// <summary>What this person's own policies take away (call permission flags: microphone, camera, screen sharing — the meeting
+    /// policy's AllowIPAudio, AllowIPVideo, ScreenSharingMode and the guest access settings, T-232), worked out when they join so that
+    /// rights given again by new meeting options never hand them back.</summary>
+    public int PolicyDenied { get; set; }
+
     public string? GuestName { get; set; }
 }
 

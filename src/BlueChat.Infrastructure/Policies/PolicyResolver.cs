@@ -111,6 +111,18 @@ public sealed record MeetingPolicySettings
 
     /// <summary>Who presents in the organiser's new meetings by default ("UserOverride": the organiser can change it).</summary>
     public PresenterRoleMode DesignatedPresenterRoleMode { get; init; } = PresenterRoleMode.EveryoneUserOverride;
+
+    /// <summary>"AllowIPAudio: Determines whether audio is enabled in a user's meetings or calls. Set this to FALSE to prohibit the
+    /// user from sharing their audio." Default True. The user's own policy: they still hear the others.</summary>
+    public bool AllowIPAudio { get; init; } = true;
+
+    /// <summary>"AllowIPVideo: Determines whether video is enabled in a user's meetings or calls. … FALSE to prohibit the user from
+    /// sharing their video." They still see the others.</summary>
+    public bool AllowIPVideo { get; init; } = true;
+
+    /// <summary>"ScreenSharingMode: Determines the mode in which a user can share a screen in calls or meetings": SingleApplication,
+    /// EntireScreen, Disabled. The browser lets the person pick what to share, so both share values allow sharing.</summary>
+    public ScreenSharingMode ScreenSharingMode { get; init; } = ScreenSharingMode.EntireScreen;
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<AutoAdmittedUsers>))]

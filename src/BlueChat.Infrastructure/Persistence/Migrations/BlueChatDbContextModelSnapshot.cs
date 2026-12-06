@@ -620,6 +620,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("mic_disabled");
 
+                    b.Property<int>("PolicyDenied")
+                        .HasColumnType("integer")
+                        .HasColumnName("policy_denied");
+
                     b.Property<string>("Response")
                         .IsRequired()
                         .HasMaxLength(20)

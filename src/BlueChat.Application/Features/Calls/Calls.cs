@@ -309,7 +309,25 @@ public sealed class MeetingRooms(BlueChatDbContext db, MediaNodes nodes)
     public static CallPermissions PermissionsFor(CallParticipant participant, MeetingOptionsDto options) =>
         PermissionsOf(participant.Role ?? CallRole.Attendee, options)
         & ~(participant.MicDisabled ? CallPermissions.Microphone : CallPermissions.None)
-        & ~(participant.CameraDisabled ? CallPermissions.Camera : CallPermissions.None);
+        & ~(participant.CameraDisabled ? CallPermissions.Camera : CallPermissions.None)
+        & ~(CallPermissions)participant.PolicyDenied;
+
+    /// <summary>What a person's own policies take away in calls and meetings (T-232): the meeting policy's audio, video and screen
+    /// sharing, and for a guest the organisation's guest access (docs/00 D64).</summary>
+    public static async Task<CallPermissions> PolicyDeniedAsync(BlueChat.Infrastructure.Policies.IPolicyResolver policies, Guid userId, CancellationToken ct)
+    {
+        var meeting = await policies.MeetingAsync(userId, ct);
+        var denied = (meeting.AllowIPAudio ? CallPermissions.None : CallPermissions.Microphone)
+            | (meeting.AllowIPVideo ? CallPermissions.None : CallPermissions.Camera)
+            | (meeting.ScreenSharingMode == BlueChat.Infrastructure.Policies.ScreenSharingMode.Disabled ? CallPermissions.ScreenShare : CallPermissions.None);
+        if (await policies.GuestAsync(userId, ct) is { } guest)
+        {
+            denied |= (guest.AllowVideo ? CallPermissions.None : CallPermissions.Camera)
+                | (guest.ScreenSharing == BlueChat.Infrastructure.Policies.ScreenSharingMode.Disabled ? CallPermissions.ScreenShare : CallPermissions.None);
+        }
+
+        return denied;
+    }
 
     public static CallPermissions PermissionsOf(CallRole role, MeetingOptionsDto options) => (options.Reactions ? CallPermissions.React : CallPermissions.None)
         | role switch
@@ -408,19 +426,11 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
             throw AppException.Forbidden("calling_disabled"); // calling off: no answering either (docs/00 D56)
         }
 
-        // A guest's camera and screen sharing follow the organisation's guest access (docs/00 D64).
-        if (await policies.GuestAsync(currentUser.UserId, ct) is { } guest)
-        {
-            if (!guest.AllowVideo)
-            {
-                permissions &= ~CallPermissions.Camera;
-            }
-
-            if (guest.ScreenSharing == BlueChat.Infrastructure.Policies.ScreenSharingMode.Disabled)
-            {
-                permissions &= ~CallPermissions.ScreenShare;
-            }
-        }
+        // The person's own policies (T-232; a guest's also the guest access, docs/00 D64), kept on the participant so that new
+        // meeting options do not give back what they take away.
+        var denied = await MeetingRooms.PolicyDeniedAsync(policies, currentUser.UserId, ct);
+        participant.PolicyDenied = (int)denied;
+        permissions &= ~denied;
 
         // An information barrier keeps apart in calls and meetings as in chats (T-253): not into a room with someone it separates.
         // One join at a time per call, so two people a barrier separates cannot both get in by asking at once (BUG-086).

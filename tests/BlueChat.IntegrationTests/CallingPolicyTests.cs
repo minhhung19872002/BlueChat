@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Calls;
+using BlueChat.Media;
 using BlueChat.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using StackExchange.Redis;
@@ -76,5 +77,46 @@ public sealed class CallingPolicyTests(StackFixture stack)
         (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "calling_disabled"));
         var fromBob = await bob.Client.PostAsJsonAsync($"/api/v1/chats/{annBob}/calls", new { video = false });
         (fromBob.StatusCode, await CodeAsync(fromBob)).Should().Be((HttpStatusCode.Conflict, "call_nobody_available"), "Ann cannot be rung");
+    }
+
+    [Fact]
+    public async Task The_meeting_policy_takes_away_someones_camera_microphone_or_screen_sharing_in_calls()
+    {
+        var tenant = "mpol-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var bob = await PersonAsync(tenant, "Bob");
+        var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
+        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
+        {
+            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-mpol", "wss://node-mpol.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
+                new Dictionary<Guid, int>());
+        }
+
+        // T-232: Set-CsTeamsMeetingPolicy AllowIPVideo, ScreenSharingMode, AllowIPAudio — "in a user's meetings or calls".
+        await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.Meeting, name = "Global", settings = new { } }));
+        var policy = (await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.Meeting, name = "No video", settings = new { allowIPVideo = false, screenSharingMode = "Disabled" } }))).GetProperty("id").GetGuid();
+        await DataAsync(await admin.Client.PostAsJsonAsync($"/api/v1/admin/policies/{policy}/assignments", new { userIds = new[] { bob.Id } }));
+        var chat = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+        var call = (await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
+        var annRights = (CallPermissions)(await DataAsync(await ann.Client.PostAsync($"/api/v1/calls/{call}/ticket", null))).GetProperty("permissions").GetInt32();
+        var bobRights = (CallPermissions)(await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{call}/ticket", null))).GetProperty("permissions").GetInt32();
+        annRights.Should().HaveFlag(CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.Microphone);
+        bobRights.Should().HaveFlag(CallPermissions.Microphone);
+        bobRights.HasFlag(CallPermissions.Camera).Should().BeFalse();
+        bobRights.HasFlag(CallPermissions.ScreenShare).Should().BeFalse();
+
+        // Audio off too: no microphone, and it is kept on him for the call (new meeting options would not give it back).
+        await DataAsync(await admin.Client.PutAsJsonAsync($"/api/v1/admin/policies/{policy}",
+            new { type = (int)PolicyType.Meeting, name = "No video", settings = new { allowIPVideo = false, allowIPAudio = false, screenSharingMode = "Disabled" } }));
+        bobRights = (CallPermissions)(await DataAsync(await bob.Client.PostAsync($"/api/v1/calls/{call}/ticket", null))).GetProperty("permissions").GetInt32();
+        bobRights.HasFlag(CallPermissions.Microphone).Should().BeFalse();
+        var tenantId = (await DataAsync(await admin.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            ((CallPermissions)(await db.CallParticipants.SingleAsync(p => p.CallId == call && p.UserId == bob.Id)).PolicyDenied)
+                .Should().Be(CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare);
+        }
     }
 }
