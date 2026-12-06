@@ -332,5 +332,6 @@
   "error.private_channel_creation_disabled": "Chính sách của tổ chức không cho bạn tạo kênh riêng.",
   "error.shared_channel_creation_disabled": "Chính sách của tổ chức không cho bạn tạo kênh chia sẻ.",
   "error.question_replies_full": "Câu hỏi này đã đủ số câu trả lời tối đa.",
-  "error.breakout_room_not_found": "Phòng nhóm này không còn nữa."
+  "error.breakout_room_not_found": "Phòng nhóm này không còn nữa.",
+  "error.poll_deadline_invalid": "Hạn chót của thăm dò phải ở tương lai và trong vòng một năm."
 }

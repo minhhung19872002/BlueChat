@@ -12,6 +12,8 @@ export interface PollInfo {
   shareResults: boolean;
   closed: boolean;
   createdBy: string;
+  /** The deadline, when the creator set one: no votes from then on. */
+  closesAt?: string | null;
 }
 
 /** Results as the user may see them: counts (creator, or respondents when shared), voters (creator, names recorded). */
@@ -23,9 +25,10 @@ export interface PollResults {
   responses: number;
   counts: Record<string, number> | null;
   voters: { userId: string; displayName: string | null; choices: number[] }[] | null;
+  closesAt?: string | null;
 }
 
-export interface NewPoll { question: string; options: string[]; multipleSelections: boolean; recordNames: boolean; shareResults: boolean }
+export interface NewPoll { question: string; options: string[]; multipleSelections: boolean; recordNames: boolean; shareResults: boolean; closesAt?: string | null }
 
 // Polls show inside messages everywhere, so they call the API without the full client.
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -48,4 +51,12 @@ export const pollsApi = {
   results: (pollId: string) => call<PollResults>("GET", `/api/v1/polls/${pollId}`),
   vote: (pollId: string, choices: number[]) => call<PollResults>("PUT", `/api/v1/polls/${pollId}/vote`, { choices }),
   close: (pollId: string) => call<PollResults>("POST", `/api/v1/polls/${pollId}/close`),
+  /** The results as CSV, for the creator (T-041). */
+  exportCsv: async (pollId: string): Promise<Blob> => {
+    const headers: Record<string, string> = { Accept: "text/csv" };
+    Object.assign(headers, sessionHeaders());
+    const response = await fetch(`${config().apiUrl}/api/v1/polls/${pollId}/export`, { headers });
+    if (!response.ok) throw new ApiError(response.status, `http_${response.status}`, response.statusText);
+    return response.blob();
+  },
 };

@@ -132,13 +132,14 @@ public sealed record StoredMessage(
     bool Purged = false);
 
 /// <summary>A poll as it is sent (T-041); the application layer has checked it.</summary>
-public sealed record PollDraft(string Question, IReadOnlyList<string> Options, bool MultipleSelections, bool RecordNames, bool ShareResults);
+public sealed record PollDraft(string Question, IReadOnlyList<string> Options, bool MultipleSelections, bool RecordNames, bool ShareResults,
+    DateTimeOffset? ClosesAt = null);
 
 public sealed record PollOption(int Id, string Text);
 
 /// <summary>A poll as readers see it on its message; results come from the poll's own endpoint.</summary>
 public sealed record PollView(Guid Id, string Question, IReadOnlyList<PollOption> Options, bool MultipleSelections, bool RecordNames, bool ShareResults,
-    bool Closed, Guid CreatedBy);
+    bool Closed, Guid CreatedBy, DateTimeOffset? ClosesAt = null);
 
 public sealed class MessageStore(
     BlueChatDbContext db,
@@ -283,6 +284,7 @@ public sealed class MessageStore(
                         MessageId = message.Id, ConversationId = message.ConversationId, Question = poll.Question,
                         Options = JsonSerializer.Serialize(poll.Options.Select((text, index) => new PollOption(index + 1, text)), MessageViews.EventJson),
                         MultipleSelections = poll.MultipleSelections, RecordNames = poll.RecordNames, ShareResults = poll.ShareResults,
+                        ClosesAt = poll.ClosesAt,
                     });
                 }
 
@@ -848,7 +850,7 @@ public static class MessageViews
         var polls = ids.Length == 0 || fresh is { HasPoll: false } ? [] : await db.Polls.AsNoTracking().Where(poll => ids.Contains(poll.MessageId)).ToListAsync(ct);
         var pollOf = polls.ToDictionary(poll => poll.MessageId, poll => new PollView(poll.Id, poll.Question,
             JsonSerializer.Deserialize<List<PollOption>>(poll.Options, EventJson) ?? [], poll.MultipleSelections, poll.RecordNames, poll.ShareResults,
-            poll.ClosedAt is not null, poll.CreatedBy ?? Guid.Empty));
+            poll.ClosedAt is not null, poll.CreatedBy ?? Guid.Empty, poll.ClosesAt));
         var quoted = replyIds.Length == 0 ? new Dictionary<Guid, ChatMessage>()
             : await db.Messages.AsNoTracking().Where(message => replyIds.Contains(message.Id)).ToDictionaryAsync(message => message.Id, ct);
         return messages.Select(message => ToStored(message, byMessage[message.Id]

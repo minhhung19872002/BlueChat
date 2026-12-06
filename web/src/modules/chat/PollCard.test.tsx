@@ -5,7 +5,7 @@ import { PollDialog } from "./PollDialog";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("../../realtime/gateway", () => ({ onEvent: () => () => undefined }));
-const { pollsApi } = vi.hoisted(() => ({ pollsApi: { results: vi.fn(), vote: vi.fn(), close: vi.fn() } }));
+const { pollsApi } = vi.hoisted(() => ({ pollsApi: { results: vi.fn(), vote: vi.fn(), close: vi.fn(), exportCsv: vi.fn() } }));
 vi.mock("../../api/polls", () => ({ pollsApi }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -24,6 +24,18 @@ describe("poll card", () => {
     await waitFor(() => expect(pollsApi.vote).toHaveBeenCalledWith("p1", [2]));
     expect(await screen.findAllByLabelText("poll.share")).toHaveLength(2);
     expect(screen.getByRole("button", { name: "poll.change" })).toBeTruthy();
+  });
+
+  it("is closed past its deadline, and its creator downloads the results", async () => {
+    pollsApi.results.mockResolvedValue({ ...base, isCreator: true, closesAt: new Date(Date.now() - 1000).toISOString() });
+    pollsApi.exportCsv.mockResolvedValue(new Blob(["x"]));
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    URL.revokeObjectURL = vi.fn();
+    render(<PollCard poll={{ ...poll, closesAt: new Date(Date.now() - 1000).toISOString() }} />);
+    expect(await screen.findByText("poll.closed")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "poll.vote" })).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "poll.export" }));
+    await waitFor(() => expect(pollsApi.exportCsv).toHaveBeenCalledWith("p1"));
   });
 
   it("lets the creator see who voted and close it", async () => {
@@ -49,6 +61,6 @@ describe("poll dialog", () => {
     fireEvent.change(options[1]!, { target: { value: "Rice" } });
     fireEvent.click(screen.getByRole("checkbox", { name: "poll.multiple" }));
     fireEvent.click(send);
-    await waitFor(() => expect(onCreate).toHaveBeenCalledWith({ question: "Lunch?", options: ["Pho", "Rice"], multipleSelections: true, recordNames: false, shareResults: true }));
+    await waitFor(() => expect(onCreate).toHaveBeenCalledWith({ question: "Lunch?", options: ["Pho", "Rice"], multipleSelections: true, recordNames: false, shareResults: true, closesAt: null }));
   });
 });

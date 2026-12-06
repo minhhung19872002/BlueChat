@@ -332,5 +332,6 @@
   "error.private_channel_creation_disabled": "Your organization's policy doesn't let you create private channels.",
   "error.shared_channel_creation_disabled": "Your organization's policy doesn't let you create shared channels.",
   "error.question_replies_full": "This question has as many replies as it can take.",
-  "error.breakout_room_not_found": "That breakout room no longer exists."
+  "error.breakout_room_not_found": "That breakout room no longer exists.",
+  "error.poll_deadline_invalid": "A poll's deadline must be in the future and within a year."
 }

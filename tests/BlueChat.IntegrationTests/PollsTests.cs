@@ -60,6 +60,33 @@ public sealed class PollsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_poll_closes_at_its_deadline_and_its_creator_exports_the_results()
+    {
+        var (ann, ben, cat, _) = await PeopleAsync();
+        var chat = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/group",
+            new { title = "Họp", participantIds = new[] { ben.Id, cat.Id } }))).GetProperty("id").GetGuid();
+        Task<HttpResponseMessage> WithDeadline(DateTimeOffset closesAt) => ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/polls",
+            new { clientMessageId = Guid.CreateVersion7(), question = "=Ngày nào?", options = new[] { "Thứ hai", "@Thứ ba" }, recordNames = true, closesAt });
+        await Expect(await WithDeadline(DateTimeOffset.UtcNow.AddMinutes(-1)), HttpStatusCode.BadRequest);
+        await Expect(await WithDeadline(DateTimeOffset.UtcNow.AddYears(2)), HttpStatusCode.BadRequest);
+
+        var poll = (await StackFixture.DataAsync(await WithDeadline(DateTimeOffset.UtcNow.AddSeconds(3)))).GetProperty("poll");
+        poll.GetProperty("closesAt").ValueKind.Should().Be(JsonValueKind.String);
+        var id = poll.GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync($"/api/v1/polls/{id}/vote", new { choices = new[] { 2 } }));
+
+        // Others cannot export; the creator gets counts and names, with cells that cannot run as formulas.
+        (await cat.Client.GetAsync($"/api/v1/polls/{id}/export")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var csv = await ann.Client.GetStringAsync($"/api/v1/polls/{id}/export");
+        csv.Should().Contain("'=Ngày nào?").And.Contain("Thứ hai,0").And.Contain("'@Thứ ba,1").And.Contain("Ben");
+
+        await Task.Delay(3500);
+        (await ResultsAsync(ben, id)).GetProperty("closed").GetBoolean().Should().BeTrue("the deadline passed");
+        var late = await cat.Client.PutAsJsonAsync($"/api/v1/polls/{id}/vote", new { choices = new[] { 1 } });
+        (late.StatusCode, (await late.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()).Should().Be((HttpStatusCode.Conflict, "poll_closed"));
+    }
+
+    [Fact]
     public async Task A_channel_poll_is_for_the_channels_readers()
     {
         var (ann, ben, cat, _) = await PeopleAsync();

@@ -20,7 +20,26 @@ export function PollCard({ poll }: { poll: PollInfo }) {
     const off = onEvent((event) => { if (event.type === "poll.changed" && (event.payload as { pollId?: string } | undefined)?.pollId === poll.id) load(); });
     return () => { live = false; off(); };
   }, [poll.id]);
-  const closed = results?.closed ?? poll.closed;
+  const closesAt = results?.closesAt ?? poll.closesAt ?? null;
+  // Past its deadline it is closed here too, before anyone reloads it.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!closesAt) return;
+    const wait = new Date(closesAt).getTime() - Date.now();
+    if (wait <= 0 || wait > 86_400_000) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), wait + 100);
+    return () => window.clearTimeout(timer);
+  }, [closesAt]);
+  const closed = (results?.closed ?? poll.closed) || (closesAt !== null && new Date(closesAt).getTime() <= now);
+  const download = async () => {
+    const blob = await pollsApi.exportCsv(poll.id);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "poll-results.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
   const toggle = (id: number) => setChosen((current) => poll.multipleSelections
     ? current.includes(id) ? current.filter((item) => item !== id) : [...current, id]
     : [id]);
@@ -44,10 +63,12 @@ export function PollCard({ poll }: { poll: PollInfo }) {
     })}</ul>
     {!closed && <button type="button" className="bc-people-primary" disabled={busy || chosen.length === 0}
       onClick={() => void run(() => pollsApi.vote(poll.id, chosen))}>{t(voted ? "poll.change" : "poll.vote")}</button>}
-    <p className="bc-poll-status">{t("poll.responses", { count: results?.responses ?? 0 })}{voted && !results?.counts ? ` · ${t("poll.voted")}` : ""}</p>
+    <p className="bc-poll-status">{t("poll.responses", { count: results?.responses ?? 0 })}{voted && !results?.counts ? ` · ${t("poll.voted")}` : ""}
+      {closesAt && !closed && ` · ${t("poll.closesAt", { time: new Date(closesAt).toLocaleString() })}`}</p>
     {results?.voters && results.voters.length > 0 && <details><summary>{t("poll.whoVoted")}</summary><ul>{results.voters.map((voter) =>
       <li key={voter.userId}>{voter.displayName}: {voter.choices.map((choice) => poll.options.find((option) => option.id === choice)?.text).join(", ")}</li>)}</ul></details>}
     {results?.isCreator && !closed && <button type="button" className="bc-chat-action" disabled={busy} onClick={() => void run(() => pollsApi.close(poll.id))}>{t("poll.close")}</button>}
+    {results?.isCreator && <button type="button" className="bc-chat-action" onClick={() => void download().catch(() => setError(t("people.failed")))}>{t("poll.export")}</button>}
     {error && <p className="bc-composer-error" role="alert">{error}</p>}
   </section>;
 }

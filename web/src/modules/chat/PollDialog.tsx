@@ -14,15 +14,21 @@ export function PollDialog({ open, onCreate, onClose }: { open: boolean; onCreat
   const [multipleSelections, setMultiple] = useState(false);
   const [recordNames, setRecordNames] = useState(false);
   const [shareResults, setShareResults] = useState(true);
+  const [deadline, setDeadline] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const filled = options.map((option) => option.trim()).filter(Boolean);
-  const valid = question.trim().length > 0 && filled.length >= 2;
-  const reset = () => { setQuestion(""); setOptions(["", ""]); setMultiple(false); setRecordNames(false); setShareResults(true); setError(null); };
+  const deadlinePast = deadline !== "" && new Date(deadline).getTime() <= Date.now();
+  const valid = question.trim().length > 0 && filled.length >= 2 && !deadlinePast;
+  const reset = () => { setQuestion(""); setOptions(["", ""]); setMultiple(false); setRecordNames(false); setShareResults(true); setDeadline(""); setError(null); };
   const send = async () => {
     setBusy(true);
     setError(null);
-    try { await onCreate({ question: question.trim(), options: filled, multipleSelections, recordNames, shareResults }); reset(); onClose(); }
+    try {
+      await onCreate({ question: question.trim(), options: filled, multipleSelections, recordNames, shareResults,
+        closesAt: deadline ? new Date(deadline).toISOString() : null });
+      reset(); onClose();
+    }
     catch (failure) { setError(failure instanceof ApiError ? failure.title : t("people.failed")); }
     finally { setBusy(false); }
   };
@@ -40,6 +46,8 @@ export function PollDialog({ open, onCreate, onClose }: { open: boolean; onCreat
       <label><input type="checkbox" checked={multipleSelections} onChange={(event) => setMultiple(event.target.checked)} />{t("poll.multiple")}</label>
       <label><input type="checkbox" checked={recordNames} onChange={(event) => setRecordNames(event.target.checked)} />{t("poll.recordNames")}</label>
       <label><input type="checkbox" checked={shareResults} onChange={(event) => setShareResults(event.target.checked)} />{t("poll.shareResults")}</label>
+      <label className="bc-poll-deadline">{t("poll.deadline")}<input type="datetime-local" value={deadline} onChange={(event) => setDeadline(event.target.value)} /></label>
+      {deadlinePast && <p className="bc-composer-error" role="alert">{t("poll.deadlinePast")}</p>}
       {error && <p className="bc-composer-error" role="alert">{error}</p>}
     </div>
   </Modal>;

@@ -881,7 +881,11 @@
     "addOption": "Thêm lựa chọn",
     "multiple": "Cho chọn nhiều",
     "recordNames": "Ghi tên người trả lời (chỉ bạn thấy)",
-    "shareResults": "Chia sẻ kết quả với người trả lời"
+    "shareResults": "Chia sẻ kết quả với người trả lời",
+    "deadline": "Tự đóng lúc (không bắt buộc)",
+    "deadlinePast": "Hãy chọn một thời điểm trong tương lai.",
+    "closesAt": "đóng lúc {time}",
+    "export": "Tải kết quả"
   },
   "call": {
     "video": "Gọi video",

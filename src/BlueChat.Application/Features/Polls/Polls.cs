@@ -34,21 +34,30 @@ public static class PollRules
             .WithErrorCode("poll_invalid");
     }
 
-    public static PollDraft Draft(string question, IReadOnlyList<string> options, bool multiple, bool recordNames, bool shareResults) =>
-        new(question.Trim(), options.Select(option => option.Trim()).ToList(), multiple, recordNames, shareResults);
+    public static PollDraft Draft(string question, IReadOnlyList<string> options, bool multiple, bool recordNames, bool shareResults,
+        DateTimeOffset? closesAt = null) =>
+        new(question.Trim(), options.Select(option => option.Trim()).ToList(), multiple, recordNames, shareResults, closesAt?.ToUniversalTime());
+
+    /// <summary>A deadline, when given, lies ahead and within a year (BlueChat's bound).</summary>
+    public static bool DeadlineValid(DateTimeOffset? closesAt, DateTimeOffset now) =>
+        closesAt is null || (closesAt > now && closesAt <= now.AddYears(1));
+
+    /// <summary>Closed by its creator or past its deadline.</summary>
+    public static bool IsClosed(Poll poll, DateTimeOffset now) => poll.ClosedAt is not null || poll.ClosesAt <= now;
 }
 
 /// <summary>A poll sent in a chat; the message's text is its question.</summary>
 public sealed record CreateChatPoll(Guid ConversationId, Guid ClientMessageId, string Question, IReadOnlyList<string> Options, bool MultipleSelections,
-    bool RecordNames, bool ShareResults) : IRequest<MessageDto>;
+    bool RecordNames, bool ShareResults, DateTimeOffset? ClosesAt = null) : IRequest<MessageDto>;
 
 public sealed class CreateChatPollValidator : AbstractValidator<CreateChatPoll>
 {
-    public CreateChatPollValidator()
+    public CreateChatPollValidator(TimeProvider clock)
     {
         RuleFor(request => request.ConversationId).NotEmpty();
         RuleFor(request => request.ClientMessageId).NotEmpty();
         PollRules.Validate(this, request => request.Question, request => request.Options);
+        RuleFor(request => request.ClosesAt).Must(at => PollRules.DeadlineValid(at, clock.GetUtcNow())).WithErrorCode("poll_deadline_invalid");
     }
 }
 
@@ -65,14 +74,18 @@ public sealed class CreateChatPollHandler(IMessageStore store, BlueChatDbContext
         }
 
         return SendMessageHandler.ToDto(await store.StoreAsync(new StoreMessageRequest(request.ConversationId, request.ClientMessageId, request.Question.Trim(),
-            MessageImportance.Normal, Poll: PollRules.Draft(request.Question, request.Options, request.MultipleSelections, request.RecordNames, request.ShareResults)), ct));
+            MessageImportance.Normal, Poll: PollRules.Draft(request.Question, request.Options, request.MultipleSelections, request.RecordNames, request.ShareResults,
+            request.ClosesAt)), ct));
     }
 }
 
 /// <summary>Results as the caller may see them. Counts: the creator always; respondents when the creator shares them.
 /// Voters with their choices: the creator only, and only when names are recorded.</summary>
 public sealed record PollResultsDto(Guid PollId, bool Closed, bool IsCreator, IReadOnlyList<int> MyChoices, int Responses,
-    IReadOnlyDictionary<int, int>? Counts, IReadOnlyList<PollVoterDto>? Voters);
+    IReadOnlyDictionary<int, int>? Counts, IReadOnlyList<PollVoterDto>? Voters, DateTimeOffset? ClosesAt = null);
+
+/// <summary>The results as a CSV file for the poll's creator (T-041): counts per answer, and who chose what when names are recorded.</summary>
+public sealed record ExportPollResults(Guid PollId) : IRequest<string>;
 
 public sealed record PollVoterDto(Guid UserId, string? DisplayName, IReadOnlyList<int> Choices);
 
@@ -132,7 +145,7 @@ public sealed class PollAccess(BlueChatDbContext db, ICurrentUser currentUser, I
             voters = parsed.Select(vote => new PollVoterDto(vote.UserId, names.GetValueOrDefault(vote.UserId), vote.Choices)).ToList();
         }
 
-        return new PollResultsDto(poll.Id, poll.ClosedAt is not null, creator, mine, parsed.Count, counts, voters);
+        return new PollResultsDto(poll.Id, PollRules.IsClosed(poll, clock.GetUtcNow()), creator, mine, parsed.Count, counts, voters, poll.ClosesAt);
     }
 
     /// <summary>"poll.changed" to everyone who reads the poll's message: they reload its results.</summary>
@@ -154,12 +167,12 @@ public sealed class GetPollResultsHandler(PollAccess access) : IRequestHandler<G
         await access.ResultsAsync(await access.RequireAsync(request.PollId, tracked: false, ct), ct);
 }
 
-public sealed class VotePollHandler(BlueChatDbContext db, ICurrentUser currentUser, PollAccess access) : IRequestHandler<VotePoll, PollResultsDto>
+public sealed class VotePollHandler(BlueChatDbContext db, ICurrentUser currentUser, PollAccess access, TimeProvider clock) : IRequestHandler<VotePoll, PollResultsDto>
 {
     public async Task<PollResultsDto> Handle(VotePoll request, CancellationToken ct)
     {
         var poll = await access.RequireAsync(request.PollId, tracked: false, ct);
-        if (poll.ClosedAt is not null)
+        if (PollRules.IsClosed(poll, clock.GetUtcNow()))
         {
             throw AppException.Conflict("poll_closed");
         }
@@ -206,3 +219,38 @@ public sealed class ClosePollHandler(BlueChatDbContext db, ICurrentUser currentU
         return await access.ResultsAsync(poll, ct);
     }
 }
+
+public sealed class ExportPollResultsHandler(ICurrentUser currentUser, PollAccess access) : IRequestHandler<ExportPollResults, string>
+{
+    public async Task<string> Handle(ExportPollResults request, CancellationToken ct)
+    {
+        var poll = await access.RequireAsync(request.PollId, tracked: false, ct);
+        if (poll.CreatedBy != currentUser.UserId)
+        {
+            throw AppException.Forbidden("poll_not_creator");
+        }
+
+        var results = await access.ResultsAsync(poll, ct);
+        var options = JsonSerializer.Deserialize<List<PollOption>>(poll.Options, PollRules.Json) ?? [];
+        var csv = new System.Text.StringBuilder("\uFEFF");
+        csv.Append(CsvCells.Text(poll.Question)).Append("\r\n");
+        csv.Append("answer,votes\r\n");
+        foreach (var option in options)
+        {
+            csv.Append(CsvCells.Text(option.Text)).Append(',').Append(results.Counts?.GetValueOrDefault(option.Id) ?? 0).Append("\r\n");
+        }
+
+        if (results.Voters is { Count: > 0 } voters)
+        {
+            csv.Append("\r\nperson,answers\r\n");
+            foreach (var voter in voters.OrderBy(v => v.DisplayName, StringComparer.CurrentCulture))
+            {
+                var chosen = string.Join("; ", voter.Choices.Select(id => options.FirstOrDefault(o => o.Id == id)?.Text ?? ""));
+                csv.Append(CsvCells.Text(voter.DisplayName)).Append(',').Append(CsvCells.Text(chosen)).Append("\r\n");
+            }
+        }
+
+        return csv.ToString();
+    }
+}
+

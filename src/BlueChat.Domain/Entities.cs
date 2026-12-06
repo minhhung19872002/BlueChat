@@ -922,6 +922,9 @@ public sealed class Poll : Entity
     public bool ShareResults { get; set; }
 
     public DateTimeOffset? ClosedAt { get; set; }
+
+    /// <summary>The deadline the creator set (T-041): from then on the poll takes no votes, as if closed.</summary>
+    public DateTimeOffset? ClosesAt { get; set; }
 }
 
 /// <summary>chat.poll_votes: one person's choice in a poll (a JSON array of option ids); changed until the poll closes.</summary>

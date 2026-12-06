@@ -881,7 +881,11 @@
     "addOption": "Add option",
     "multiple": "Multiple selections",
     "recordNames": "Record names of respondents (only you see them)",
-    "shareResults": "Share results with respondents"
+    "shareResults": "Share results with respondents",
+    "deadline": "Close automatically at (optional)",
+    "deadlinePast": "Pick a time in the future.",
+    "closesAt": "closes {time}",
+    "export": "Download results"
   },
   "call": {
     "video": "Video call",
