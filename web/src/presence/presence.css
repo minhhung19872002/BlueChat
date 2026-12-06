@@ -8,3 +8,9 @@
 .bc-presence-oof { outline: 2px solid #9b59b6; outline-offset: 1px; }
 .bc-presence-anchor { position: relative; display: inline-flex; }
 .bc-presence-anchor > .bc-presence { position: absolute; inset-block-end: -1px; inset-inline-end: -1px; }
+
+/* The other person's status or out-of-office message above the box of a one-on-one chat (T-103). */
+.bc-chat-peer-note { margin: 0 1rem 0.5rem; padding: 0.5rem 0.75rem; border: 1px solid var(--bc-border); border-radius: 0.625rem;
+  background: var(--bc-surfaceRaised); font-size: 0.9em; }
+.bc-chat-peer-note p { margin: 0; }
+

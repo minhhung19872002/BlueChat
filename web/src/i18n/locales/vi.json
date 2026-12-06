@@ -829,7 +829,9 @@
     "add": "Thêm",
     "failed": "Không thực hiện được. Hãy thử lại.",
     "inACall": "Đang gọi",
-    "inAMeeting": "Đang họp"
+    "inAMeeting": "Đang họp",
+    "peerMessage": "{name}: {message}",
+    "peerOutOfOffice": "{name} đang vắng mặt. {message}"
   },
   "search": {
     "label": "Tìm tin nhắn, người, nhóm và tệp",

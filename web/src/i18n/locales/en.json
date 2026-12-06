@@ -829,7 +829,9 @@
     "add": "Add",
     "failed": "That did not work. Try again.",
     "inACall": "In a call",
-    "inAMeeting": "In a meeting"
+    "inAMeeting": "In a meeting",
+    "peerMessage": "{name}: {message}",
+    "peerOutOfOffice": "{name} is out of office. {message}"
   },
   "search": {
     "label": "Search messages, people, teams and files",
