@@ -1,6 +1,6 @@
 ---
 name: bluechat-media-acceptance
-description: Use this skill when running BlueChat media acceptance or interop tests — DtlsProbe, the MediaLoopback browser loopback (Chromium/Firefox via Playwright, UDP / ICE-TCP / ICE restart), Linux-container media node runs, the interop rigs (Pion, aiortc, coturn turnutils, libsrtp, tshark, tc netem), or hunting flaky media tests with ONLY/REPEAT. Triggers: "chạy vòng lặp media", "thử với trình duyệt thật", "đối chứng Pion/coturn/libsrtp", "loopback test", "run-z4", "run-turn", "flaky ICE-TCP".
+description: Use this skill when running BlueChat media acceptance or interop tests — DtlsProbe, the MediaLoopback browser loopback (Chromium/Firefox via Playwright, UDP / ICE-TCP / ICE restart), Linux-container media node runs, the interop rigs (Pion, aiortc, coturn turnutils, libsrtp, tshark, tc netem), or hunting flaky media tests with ONLY/REPEAT. Also the SFU cascading lab (origin + edge CallLab, cascade-browsers.mjs). Triggers: "chạy vòng lặp media", "thử với trình duyệt thật", "đối chứng Pion/coturn/libsrtp", "loopback test", "run-z4", "run-turn", "flaky ICE-TCP", "ghép tầng", "cascade", "nút biên".
 ---
 
 # BlueChat media acceptance
@@ -22,7 +22,12 @@ description: Use this skill when running BlueChat media acceptance or interop te
    - Pion + aiortc + tshark + netem với nguyên mẫu DTLS: `docker compose -f tests/interop/compose.yml up -d --build && sh tests/interop/run-z4.sh`, dọn bằng `docker compose -f tests/interop/compose.yml down`.
    - TURN với coturn + Pion: `docker compose -f tests/interop/turn-compose.yml up -d && sh tests/interop/run-turn.sh`, dọn bằng `… down`.
    - SRTP với libsrtp: vector đã nằm trong `tests/BlueChat.Media.Srtp.Tests/Interop/`; sinh lại theo README của thư viện đó.
-4. **Ghi kết quả**: thêm/cập nhật dòng ở `docs/06-kich-ban-kiem-thu.md`, bảng bằng chứng ở `docs/07-giao-thuc-media.md`; lỗi (kể cả của mình hay của môi trường) vào `docs/08-so-loi.md`.
+4. **Ghép tầng SFU** (docs/00 D62) — hai CallLab dùng chung khoá ký (tệp PEM trong scratchpad, tự tạo nếu chưa có):
+   - gốc: `dotnet run --project tools/CallLab -- --key <pem> --node origin`
+   - biên: `dotnet run --project tools/CallLab -- --key <pem> --node edge --http 5299 --udp 50020 --tcp 50021 --origin ws://127.0.0.1:5298 --origin-node origin`
+   - `cd tests/phase0 && SIMULCAST=1 VIEWERS=24 node cascade-browsers.mjs` (`LAYER=0` kiểm gốc giữ lớp lớn; `VERBOSE=1` in từng trang mở);
+     kết quả `out/cascade-<n>.json` (`originStatus[].relays`, `edgeStatus[].upstream`); dừng bằng `Get-Process CallLab | Stop-Process`.
+5. **Ghi kết quả**: thêm/cập nhật dòng ở `docs/06-kich-ban-kiem-thu.md`, bảng bằng chứng ở `docs/07-giao-thuc-media.md`; lỗi (kể cả của mình hay của môi trường) vào `docs/08-so-loi.md`.
 
 ## Đọc chẩn đoán
 - `GET http://127.0.0.1:5299/node`: `tcpAccepted`, `tcpOpen`, `tcpFrames`, `tcpClosedByProtocolError`, `stunUnrouted`.
@@ -42,4 +47,6 @@ description: Use this skill when running BlueChat media acceptance or interop te
 - **Firefox cần secure context** cho `getUserMedia`: dùng trang trên `http://127.0.0.1`, không dùng `about:blank`.
 - **Firefox max-bundle** gửi `m=video 0` + `a=bundle-only` — phải được trả lời là chấp nhận (BUG-005).
 - **Tiến trình `DtlsProbe`/`MediaLoopback` còn chạy sẽ khoá `bin/`**: dừng trước khi build (script đã làm).
+- **Ghép tầng**: người trình bày cần nguồn lớn (script đặt 1280×720) — Chrome bỏ lớp simulcast khi nguồn nhỏ (320×180 chỉ gửi
+  một lớp, người xem thấy 80 px dù mã đúng). Một tiến trình Chromium giữ khoảng 15 trang gọi: script mở trình duyệt mới mỗi 8 người xem.
 - Ảnh chụp/kết quả chứa dữ liệu thật không đưa vào kho mã; thư mục `out/` đã nằm trong `.gitignore`.
