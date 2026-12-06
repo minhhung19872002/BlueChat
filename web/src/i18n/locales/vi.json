@@ -699,6 +699,8 @@
     "image": "Đổi ảnh nhóm",
     "imageRemove": "Bỏ ảnh",
     "imageFailed": "Không đổi được ảnh nhóm.",
+    "illustration": "Hình minh hoạ {number}",
+    "imageIllustration": "Dùng hình minh hoạ",
     "imageEmoji": "Dùng emoji"
   },
   "emoji": {

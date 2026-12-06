@@ -8,8 +8,8 @@ vi.mock("../../api/client", () => ({
   },
 }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
-const { emojiImage } = vi.hoisted(() => ({ emojiImage: vi.fn() }));
-vi.mock("./emojiImage", () => ({ emojiImage }));
+const { emojiImage, illustrationImage } = vi.hoisted(() => ({ emojiImage: vi.fn(), illustrationImage: vi.fn() }));
+vi.mock("./emojiImage", () => ({ emojiImage, illustrationImage }));
 afterEach(cleanup);
 
 const { ApiError } = await import("../../api/client");
@@ -81,5 +81,18 @@ describe("people panels", () => {
     fireEvent.click(await screen.findByRole("button", { name: "grinning face" }));
     await waitFor(() => expect(onImage).toHaveBeenCalledWith(file));
     expect(emojiImage.mock.calls[0]![0]).toBe("😀");
+  });
+
+  it("uses one of BlueChat's illustrations as the group image (T-004)", async () => {
+    const file = new File(["png"], "chat-illustration.png", { type: "image/png" });
+    illustrationImage.mockResolvedValue(file);
+    const onImage = vi.fn().mockResolvedValue(undefined);
+    render(<MembersPanel title="Team" members={[]} search={vi.fn().mockResolvedValue([])} onAdd={vi.fn()} onRemove={vi.fn()} onRename={vi.fn()}
+      onLeave={vi.fn()} onClose={vi.fn()} onImage={onImage} />);
+    fireEvent.click(screen.getByRole("button", { name: "people.imageIllustration" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "people.illustration" })[0]!);
+    await waitFor(() => expect(onImage).toHaveBeenCalledWith(file));
+    expect(illustrationImage.mock.calls[0]![0]).toBe(1);
+    expect((illustrationImage.mock.calls[0]![1] as Element).tagName.toLowerCase()).toBe("svg");
   });
 });

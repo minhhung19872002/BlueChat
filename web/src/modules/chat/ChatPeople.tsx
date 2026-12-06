@@ -2,7 +2,9 @@ import { CloseOutlined, UserAddOutlined } from "@ant-design/icons";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { EmojiPicker } from "./EmojiPicker";
-import { emojiImage } from "./emojiImage";
+import { emojiImage, illustrationImage } from "./emojiImage";
+import { BuiltInAvatar, TEAM_AVATARS } from "../teams/TeamAvatar";
+import "../teams/TeamsWorkspace.css";
 import { palettes } from "../../theme/tokens";
 import { ApiError } from "../../api/client";
 import type { Person } from "../../api/types";
@@ -109,6 +111,7 @@ export function MembersPanel({ title, members, search, onAdd, onRemove, onRename
   onClose: () => void;
 }) {
   const [choosingEmoji, setChoosingEmoji] = useState(false);
+  const [choosingIllustration, setChoosingIllustration] = useState(false);
   const { t } = useTranslation();
   const [adding, setAdding] = useState<Person[]>([]);
   const [history, setHistory] = useState<"none" | "days" | "all">("all");
@@ -133,7 +136,15 @@ export function MembersPanel({ title, members, search, onAdd, onRemove, onRename
             onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (file) void run(() => onImage(file), "people.imageFailed"); }} />
         </label>
         <button type="button" className="bc-chat-action" aria-expanded={choosingEmoji} onClick={() => setChoosingEmoji((open) => !open)}>{t("people.imageEmoji")}</button>
+        <button type="button" className="bc-chat-action" aria-expanded={choosingIllustration} onClick={() => setChoosingIllustration((open) => !open)}>{t("people.imageIllustration")}</button>
         <button type="button" className="bc-chat-action" onClick={() => void run(() => onImage(null), "people.imageFailed")}>{t("people.imageRemove")}</button>
+      </div>}
+      {onImage && choosingIllustration && <div className="bc-team-avatar-choices" role="group" aria-label={t("people.imageIllustration")}>
+        {TEAM_AVATARS.map((_, index) => <button key={index} type="button" aria-label={t("people.illustration", { number: index + 1 })} onClick={(event) => {
+          const svg = event.currentTarget.querySelector("svg");
+          setChoosingIllustration(false);
+          if (svg) void run(async () => onImage(await illustrationImage(index + 1, svg)), "people.imageFailed");
+        }}><BuiltInAvatar number={index + 1} /></button>)}
       </div>}
       {onImage && choosingEmoji && <EmojiPicker label={t("people.imageEmoji")} onClose={() => setChoosingEmoji(false)} onPick={(emoji) => {
         setChoosingEmoji(false);

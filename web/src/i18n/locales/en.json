@@ -699,6 +699,8 @@
     "image": "Change group image",
     "imageRemove": "Remove image",
     "imageFailed": "The group image could not be changed.",
+    "illustration": "Illustration {number}",
+    "imageIllustration": "Use an illustration",
     "imageEmoji": "Use an emoji"
   },
   "emoji": {
