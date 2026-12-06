@@ -290,7 +290,7 @@ export class CallConnection {
   /** I am "me" in hands and states (the node's participant id). */
   get selfId(): string { return this.self; }
 
-  /** Raise or lower my hand (T-154); the organiser may lower someone else's. */
+  /** Raise or lower my hand (T-154); organisers and presenters may lower someone else's. */
   setHand(up: boolean, participant?: string): void {
     this.send(participant ? { type: "hand", up, participant } : { type: "hand", up });
   }

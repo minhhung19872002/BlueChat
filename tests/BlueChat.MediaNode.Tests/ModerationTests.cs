@@ -187,7 +187,7 @@ public sealed class ModerationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Hands_keep_the_order_they_went_up_in_and_only_the_organiser_lowers_someone_elses()
+    public async Task Hands_keep_the_order_they_went_up_in_and_only_organisers_and_presenters_lower_someone_elses()
     {
         var call = Guid.NewGuid();
         var org = await JoinAsync(call, "Organiser", CallPermissions.Microphone | CallPermissions.Moderate);
@@ -205,6 +205,13 @@ public sealed class ModerationTests : IAsyncLifetime
         await HandsAsync(lan.Socket, lan.Id);
         var late = await JoinAsync(call, "Late");
         await HandsAsync(late.Socket, lan.Id);
+
+        // A presenter (who may share) lowers an attendee's hand too.
+        var presenter = await JoinAsync(call, "Presenter", CallPermissions.Microphone | CallPermissions.ScreenShare);
+        await SendAsync(late.Socket, new { v = 1, type = "hand", up = true });
+        await HandsAsync(org.Socket, lan.Id, late.Id);
+        await SendAsync(presenter.Socket, new { v = 1, type = "hand", up = false, participant = late.Id });
+        await HandsAsync(org.Socket, lan.Id);
 
         // Leaving lowers the hand.
         await lan.Socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);

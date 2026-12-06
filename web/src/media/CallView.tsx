@@ -136,7 +136,7 @@ function People({ call, me, role, inRoom, snapshot, connection }: {
               {snapshot.states[nodeId(p.userId)]?.mic === false && <AudioMutedOutlined aria-label={t("call.micOffOf", { name })} />}
               {snapshot.states[nodeId(p.userId)]?.camera === false && <span className="bc-call-cam-off" aria-label={t("call.cameraOffOf", { name })}>
                 <VideoCameraOutlined aria-hidden="true" /></span>}
-              {p.hand > 0 && runsMeeting(role) && p.userId !== me && <button type="button" aria-label={t("call.lowerHandOf", { name })}
+              {p.hand > 0 && moderates && p.userId !== me && <button type="button" aria-label={t("call.lowerHandOf", { name })}
                 onClick={() => connection.setHand(false, nodeId(p.userId))}>{t("call.lowerHand")}</button>}
               {target && <button type="button" aria-label={t("call.muteOne", { name })} onClick={() => act(callsApi.moderate(call.id, "Mute", [p.userId]))}>
                 <AudioMutedOutlined aria-hidden="true" /></button>}

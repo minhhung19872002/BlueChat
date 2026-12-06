@@ -167,7 +167,8 @@ public sealed class CallRoom : IDisposable
     {
         if (participant is not null && participant != session.Participant.Id)
         {
-            if (up || !session.Participant.Permissions.HasFlag(CallPermissions.Moderate))
+            // Organisers and presenters lower others' hands (T-154): presenting is the right to share, which attendees lack.
+            if (up || (session.Participant.Permissions & (CallPermissions.Moderate | CallPermissions.ScreenShare)) == 0)
             {
                 return;
             }
