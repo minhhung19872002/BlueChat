@@ -114,6 +114,7 @@ export const api = {
   setChannelPreference: (teamId: string, channelId: string, change: { hidden?: boolean; pinned?: boolean }) =>
     request<TeamChannel>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/preference`, change),
   reorderTeams: (ids: string[]) => request<unknown>("PUT", "/api/v1/teams/order", { ids }),
+  reorderPinnedChannels: (ids: string[]) => request<unknown>("PUT", "/api/v1/teams/pinned-channels/order", { ids }),
   joinTeam: (teamId: string) => request<Team>("POST", `/api/v1/teams/${teamId}/join`),
   leaveTeam: (teamId: string) => request<unknown>("POST", `/api/v1/teams/${teamId}/leave`),
   teamMembers: (teamId: string) => request<TeamMember[]>("GET", `/api/v1/teams/${teamId}/members`),

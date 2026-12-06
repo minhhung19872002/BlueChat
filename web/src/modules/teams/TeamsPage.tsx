@@ -152,6 +152,17 @@ export default function TeamsPage() {
     ids.splice(to, 0, teamId);
     void api.reorderTeams([...ids, ...list.filter((team) => team.archived && !team.sharedOnly).map((team) => team.id)]).then(refresh);
   };
+  // A pinned channel dragged onto another (T-075): it takes that channel's place in the "Pinned" section.
+  const onMovePinned = (channelId: string, toChannelId: string) => {
+    const ids = [...new Map(list.flatMap((team) => team.channels).filter((channel) => channel.pinnedOrder != null)
+      .map((channel) => [channel.id, channel.pinnedOrder!] as const)).entries()].sort((a, b) => a[1] - b[1]).map(([id]) => id);
+    const from = ids.indexOf(channelId);
+    const to = ids.indexOf(toChannelId);
+    if (from < 0 || to < 0 || from === to) return;
+    ids.splice(from, 1);
+    ids.splice(to, 0, channelId);
+    void api.reorderPinnedChannels(ids).then(refresh);
+  };
   const onTeamAction = (teamId: string, action: TeamAction) => {
     if (action === "moveUp" || action === "moveDown") {
       // The user's own order of the active teams; archived ones stay last.
@@ -445,7 +456,7 @@ export default function TeamsPage() {
   return <>
     {webhooks && <WebhooksDialog target={webhooks} onClose={() => setWebhooks(null)} />}
     <TeamsWorkspace teams={summaries} channelContent={channelContent} selected={selected} onSelect={(selection) => { setPanel(null); setSelected(selection); }}
-    unavailable={teams.isError} panel={panelView} onTeamAction={onTeamAction} onMoveTeam={onMoveTeam} onChannelAction={onChannelAction}
+    unavailable={teams.isError} panel={panelView} onTeamAction={onTeamAction} onMoveTeam={onMoveTeam} onMovePinned={onMovePinned} onChannelAction={onChannelAction}
     actions={isGuest ? null : <>
       <button type="button" onClick={() => setPanel({ kind: "create" })}><PlusOutlined aria-hidden="true" />{t("teams.create")}</button>
       <button type="button" onClick={() => setPanel({ kind: "join" })}><UsergroupAddOutlined aria-hidden="true" />{t("teams.join")}</button>

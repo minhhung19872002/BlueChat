@@ -104,6 +104,20 @@ describe("teams workspace actions", () => {
     expect(onTeamAction).toHaveBeenLastCalledWith("t2", "moveUp");
   });
 
+  it("moves a pinned channel dragged onto another (T-075)", () => {
+    const onMovePinned = vi.fn();
+    const teams = [{ id: "t1", name: "Alpha", channels: [{ id: "c1", name: "General" }, { id: "c2", name: "Plans", pinnedOrder: 0 }, { id: "c3", name: "News", pinnedOrder: 1 }] }];
+    render(<TeamsWorkspace teams={teams} selected={null} onMovePinned={onMovePinned} />);
+    const items = Array.from(screen.getByRole("list", { name: "teams.pinnedSection" }).querySelectorAll("li"));
+    const data = new Map<string, string>();
+    const dataTransfer = { setData: (type: string, value: string) => data.set(type, value), getData: (type: string) => data.get(type) ?? "",
+      get types() { return [...data.keys()]; }, effectAllowed: "" };
+    fireEvent.dragStart(items[1]!, { dataTransfer });
+    fireEvent.dragOver(items[0]!, { dataTransfer });
+    fireEvent.drop(items[0]!, { dataTransfer });
+    expect(onMovePinned).toHaveBeenCalledWith("c3", "c2");
+  });
+
   it("moves a team dragged onto another (T-075)", () => {
     const onMoveTeam = vi.fn();
     const teams = [

@@ -38,6 +38,8 @@ interface TeamsWorkspaceProps {
   onTeamAction?: (teamId: string, action: TeamAction) => void;
   /** A team dragged onto another takes its place in the user's order (T-075: drag teams "anywhere on your list"). */
   onMoveTeam?: (teamId: string, toTeamId: string) => void;
+  /** A pinned channel dragged onto another takes its place in the "Pinned" section (T-075). */
+  onMovePinned?: (channelId: string, toChannelId: string) => void;
   onChannelAction?: (selection: ChannelSelection, action: ChannelAction) => void;
   /** What the selected channel shows (its posts); without it the channel shows that its content is not ready. */
   channelContent?: ReactNode;
@@ -46,8 +48,10 @@ interface TeamsWorkspaceProps {
 /** Groups and channels supplied by the caller; no local representation of server state. */
 /** The drag data type of a team being moved in the list. */
 const TEAM_DRAG = "application/x-bluechat-team";
+/** The drag data type of a pinned channel being moved in the "Pinned" section. */
+const PIN_DRAG = "application/x-bluechat-pinned-channel";
 
-export function TeamsWorkspace({ teams, selected, onSelect, unavailable = false, actions, panel, onTeamAction, onMoveTeam, onChannelAction, channelContent }: TeamsWorkspaceProps) {
+export function TeamsWorkspace({ teams, selected, onSelect, unavailable = false, actions, panel, onTeamAction, onMoveTeam, onMovePinned, onChannelAction, channelContent }: TeamsWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
@@ -88,7 +92,17 @@ export function TeamsWorkspace({ teams, selected, onSelect, unavailable = false,
               .sort((a, b) => (a.channel.pinnedOrder ?? 0) - (b.channel.pinnedOrder ?? 0));
             return pinned.length > 0 && <>
               <p className="bc-teams-section">{t("teams.pinnedSection")}</p>
-              <ul className="bc-channel-list bc-channel-pinned" aria-label={t("teams.pinnedSection")}>{pinned.map(({ team, channel }) => <li key={channel.id}>
+              <ul className="bc-channel-list bc-channel-pinned" aria-label={t("teams.pinnedSection")}>{pinned.map(({ team, channel }) => <li key={channel.id} className={dropOn === `pin:${channel.id}` ? "is-drop-target" : undefined}
+                draggable={onMovePinned && !query ? true : undefined}
+                onDragStart={onMovePinned && !query ? (event) => { event.dataTransfer.setData(PIN_DRAG, channel.id); event.dataTransfer.effectAllowed = "move"; } : undefined}
+                onDragOver={onMovePinned && !query ? (event) => { if (event.dataTransfer.types.includes(PIN_DRAG)) { event.preventDefault(); setDropOn(`pin:${channel.id}`); } } : undefined}
+                onDragLeave={onMovePinned && !query ? () => setDropOn((current) => current === `pin:${channel.id}` ? null : current) : undefined}
+                onDrop={onMovePinned && !query ? (event) => {
+                  event.preventDefault();
+                  setDropOn(null);
+                  const dragged = event.dataTransfer.getData(PIN_DRAG);
+                  if (dragged && dragged !== channel.id) onMovePinned(dragged, channel.id);
+                } : undefined}>
                 <button type="button" className={selected?.channelId === channel.id ? "is-selected" : ""} aria-current={selected?.channelId === channel.id ? "true" : undefined}
                   onClick={() => { onSelect?.({ teamId: homeOf(team, channel), channelId: channel.id }); setMobileDetail(true); }}>
                   <PushpinOutlined aria-hidden="true" /><span>{channel.name}<small> · {team.name}</small></span></button>
