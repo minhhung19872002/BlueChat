@@ -66,7 +66,7 @@ internal static class ActivityQueries
         ActivityFilter.Unread => items.Where(item => item.ReadAt == null),
         ActivityFilter.Mentions => items.Where(item => MentionKinds.Contains(item.Kind)),
         ActivityFilter.TagMentions => items.Where(item => item.Kind == ActivityKind.TagMention),
-        ActivityFilter.Replies => items.Where(item => item.Kind == ActivityKind.Reply),
+        ActivityFilter.Replies => items.Where(item => item.Kind == ActivityKind.Reply || item.Kind == ActivityKind.ThreadReply),
         ActivityFilter.Reactions => items.Where(item => item.Kind == ActivityKind.Reaction),
         _ => items,
     };
