@@ -11,21 +11,27 @@ Mở địa chỉ BlueChat của tổ chức (ví dụ `https://chat.congty.vn`)
 ## Thanh ứng dụng
 
 Hoạt động · Chat · Nhóm · Lịch · Cuộc gọi · Tệp · Ứng dụng (và Quản trị nếu bạn có quyền). `Ctrl+Shift+1…7` mở từng mục,
-`Ctrl+E` tìm kiếm, `Ctrl+,` cài đặt, `Ctrl+.` danh sách phím tắt.
+`Ctrl+E` tìm kiếm (lọc theo người gửi, thời gian, có tệp, nhắc tôi; Enter mở trang mọi kết quả), `Ctrl+,` cài đặt,
+`Ctrl+.` danh sách phím tắt. Số trên Chat là số cuộc trò chuyện có tin chưa đọc. Menu tài khoản › **Cài đặt trạng thái**:
+trạng thái có thời hạn, vắng mặt (thời gian, lời nhắn), những người vẫn liên lạc được khi Không làm phiền. Khi bạn đang
+trong cuộc gọi hay cuộc họp, trạng thái tự thành "Đang gọi"/"Đang họp".
 
 ## Hoạt động
 
-Nhắc tên bạn, trả lời, cảm xúc, được thêm vào nhóm, bài mới ở kênh bạn theo dõi. Số trên biểu tượng là mục chưa xem. Khi
+Nhắc tên bạn, trả lời, cảm xúc, cuộc gọi nhỡ, lời mời họp, được thêm vào nhóm, bài mới ở kênh bạn theo dõi; lọc theo loại
+(cả nhắc nhãn) và tìm trong dòng hoạt động. Số trên biểu tượng là mục chưa xem. Khi
 BlueChat mở ở mục khác, hoạt động mới hiện thành thông báo nhỏ (có âm thanh nếu bật); khi trình duyệt đóng là thông báo đẩy
 (nếu cho phép), trong giờ yên lặng thì không.
 
 ## Chat
 
 - **Chat mới**: nút bút ở đầu danh sách; chọn một hay nhiều người (chat nhóm). Chat với chính mình để ghi chú.
-- **Soạn**: định dạng, nhắc tên `@`, emoji, tệp (kéo thả, tối đa theo chính sách), thăm dò, tin quan trọng/khẩn (khẩn nhắc
+- **Soạn**: định dạng, nhắc tên `@`, emoji (cả emoji riêng của tổ chức), tệp (kéo thả, tối đa theo chính sách), thăm dò (có
+  hạn chót tự đóng; người tạo tải kết quả CSV), tin quan trọng/khẩn (khẩn nhắc
   người nhận 2 phút một lần tới khi đọc), hẹn giờ gửi. Nháp được giữ trên mọi thiết bị.
 - **Trên mỗi tin**: trả lời trích dẫn, cảm xúc, chuyển tiếp, ghim, lưu, sửa/xoá (theo chính sách), xem ai đã đọc.
-- **Danh sách**: ghim, ẩn, tắt tiếng, đánh dấu chưa đọc, mục tự tạo (kéo chat vào), bộ lọc chưa đọc/chat/cuộc họp.
+- **Danh sách**: ghim, ẩn, tắt tiếng, đánh dấu chưa đọc, mục tự tạo (kéo chat vào), bộ lọc chưa đọc/chat/cuộc họp (và
+  kênh khi gộp chung). Chat 1-1 hiện lời nhắn trạng thái hoặc vắng mặt của người kia phía trên ô soạn.
 - **Tìm trong chat**: `Ctrl+F`; lọc tin có tệp.
 - **Chat và kênh gộp chung**: Cài đặt › Chat và kênh › Gộp chung — danh sách chat có thêm "Nhóm và kênh".
 
@@ -40,10 +46,13 @@ BlueChat mở ở mục khác, hoạt động mới hiện thành thông báo nh
 
 - **Cuộc họp mới**: tiêu đề, ngày giờ (theo múi giờ của bạn), lặp lại, người mời trong tổ chức hoặc theo email, gắn vào một
   kênh. Người mời nhận thư lịch (iCalendar). Mã và mật mã cuộc họp hiện một lần khi tạo.
-- **Tuỳ chọn cuộc họp**: ai vào thẳng, ai trình bày, mic/camera của người dự, chat, cảm xúc, tự ghi hình, khoá cuộc họp, người
-  đồng tổ chức.
-- **Trong cuộc họp**: phòng chờ, giơ tay (`Ctrl+Shift+K`), cảm xúc, chia sẻ màn hình, bố cục, làm nổi bật, phòng nhóm nhỏ,
-  thăm dò, Hỏi & Đáp (có thể kiểm duyệt), ghi chú cuộc họp, ghi hình; `Ctrl+Shift+M` mic, `Ctrl+Shift+O` camera.
+- **Tuỳ chọn cuộc họp**: ai vào thẳng, ai trình bày, mic/camera của người dự, chat, cảm xúc, tự ghi hình (bắt đầu khi người
+  tổ chức hoặc người trình bày vào), khoá cuộc họp, người đồng tổ chức, người trình bày quản lý Hỏi & Đáp, thăm dò soạn trước
+  (phát trong cuộc họp từ chat của cuộc gọi).
+- **Trong cuộc họp**: phòng chờ (có âm báo khi có người chờ), giơ tay (`Ctrl+Shift+K`; người trình bày hạ tay người khác),
+  cảm xúc, chia sẻ màn hình, bố cục, làm nổi bật, khoá mic/camera từng người, phòng nhóm nhỏ (đặt tên, hẹn giờ với đồng hồ
+  đếm ngược), thăm dò, Hỏi & Đáp (kiểm duyệt, trả lời bằng chữ, trả lời với tư cách Người tổ chức), ghi chú cuộc họp, ghi
+  hình; `Ctrl+Shift+M` mic, `Ctrl+Shift+O` camera.
 - **Sau họp**: Tổng kết (bản ghi, chat, ghi chú, điểm danh), báo cáo điểm danh CSV.
 - **Webinar**: Lịch › Webinar mới — người trình bày, công khai hay chỉ tổ chức, sức chứa, danh sách chờ, duyệt tay, câu hỏi
   đăng ký. Chia sẻ trang đăng ký; người đăng ký nhận thư với liên kết vào riêng và thư nhắc. Nút **Đăng ký** để duyệt và xuất
@@ -58,7 +67,8 @@ cuộc gọi, cuộc gọi mới có thể bị từ chối "bận" theo chính 
 
 ## Tệp
 
-Mọi tệp bạn đã gửi/nhận trong chat và kênh; lọc theo loại; xem trước ảnh, video, PDF. Tệp chương trình bị chặn.
+Mọi tệp bạn đã gửi/nhận trong chat và kênh; lọc theo loại; xem trước ảnh, PDF, video, âm thanh, văn bản nhỏ ngay tại chỗ.
+Tệp chương trình bị chặn.
 
 ## Cài đặt
 
