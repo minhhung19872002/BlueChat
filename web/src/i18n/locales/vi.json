@@ -587,7 +587,8 @@
     "purged": "Tin này đã bị xoá theo chính sách lưu giữ của tổ chức.",
     "teamsAndChannels": "Nhóm và kênh",
     "openChannel": "Mở {channel} trong {team}",
-    "dlpReason": "Nêu lý do để vẫn gửi tin này"
+    "dlpReason": "Nêu lý do để vẫn gửi tin này",
+    "badge": "{count} cuộc trò chuyện có tin chưa đọc"
   },
   "composer": {
     "label": "Soạn tin nhắn",

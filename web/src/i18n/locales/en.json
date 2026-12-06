@@ -587,7 +587,8 @@
     "purged": "This message was removed by your organization's retention policy.",
     "teamsAndChannels": "Teams and channels",
     "openChannel": "Open {channel} in {team}",
-    "dlpReason": "Give a reason to send this message anyway"
+    "dlpReason": "Give a reason to send this message anyway",
+    "badge": "{count} chats with unread messages"
   },
   "composer": {
     "label": "Compose message",

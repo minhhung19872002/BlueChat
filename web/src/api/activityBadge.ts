@@ -16,6 +16,12 @@ export async function latestActivity(id: string): Promise<{ id: string; kind: nu
   return entries.find((entry) => entry.id === id) ?? null;
 }
 
+/** Chats with something unread (T-092): unread messages or marked unread, muted chats aside, hidden ones too. */
+export async function unreadChatCount(now = new Date()): Promise<number> {
+  const chats = await getJson<{ unreadCount: number; markedUnread: boolean; mutedUntil: string | null }[]>("/api/v1/chats?includeHidden=true");
+  return chats.filter((chat) => (chat.unreadCount > 0 || chat.markedUnread) && !(chat.mutedUntil && new Date(chat.mutedUntil) > now)).length;
+}
+
 async function getJson<T>(path: string): Promise<T> {
   const response = await fetch(`${config().apiUrl}${path}`, { headers: sessionHeaders() });
   if (!response.ok) throw new Error(`http_${response.status}`);
