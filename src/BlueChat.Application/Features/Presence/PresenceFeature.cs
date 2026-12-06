@@ -14,7 +14,29 @@ namespace BlueChat.Application.Features.Presence;
 /// <summary>Presence as others see it (spec 8.5, docs/00 D25). <c>Message</c> is the status message while it lasts;
 /// <c>OutOfOffice</c> while the out-of-office period runs.</summary>
 public sealed record PresenceDto(Guid UserId, PresenceAvailability Availability, string? Message, bool ShowMessageWhenMessaging,
-    bool OutOfOffice, string? OutOfOfficeMessage);
+    bool OutOfOffice, string? OutOfOfficeMessage, string? Activity = null);
+
+/// <summary>
+/// What someone is doing that sets their presence by itself (T-101): in a call or in a meeting (Microsoft Learn presence-admins:
+/// "In a call", "In a meeting" are set automatically and rank between Busy and Do not disturb). Read from the rooms the media
+/// nodes report them in (attendance, refreshed every few seconds).
+/// </summary>
+public static class PresenceActivities
+{
+    public const string InACall = "InACall";
+    public const string InAMeeting = "InAMeeting";
+
+    public static async Task<IReadOnlyDictionary<Guid, string>> OfAsync(BlueChatDbContext db, IReadOnlyCollection<Guid> userIds, CancellationToken ct)
+    {
+        var rows = await (
+            from attendance in db.CallAttendance.AsNoTracking()
+            join call in db.Calls.AsNoTracking() on attendance.CallId equals call.Id
+            where userIds.Contains(attendance.UserId) && attendance.LeftAt == null && call.State != CallState.Ended
+            select new { attendance.UserId, Meeting = db.Meetings.Any(m => m.ConversationId == call.ConversationId) })
+            .ToListAsync(ct);
+        return rows.GroupBy(r => r.UserId).ToDictionary(g => g.Key, g => g.Any(r => r.Meeting) ? InAMeeting : InACall);
+    }
+}
 
 /// <summary>The caller's own presence and what they set.</summary>
 public sealed record MyPresenceDto(PresenceDto Presence, PresenceAvailability? SetStatus, DateTimeOffset? SetStatusUntil, DateTimeOffset? MessageUntil,
@@ -51,10 +73,16 @@ public static class PresenceRules
     /// <summary>"The device where they were active most recently determines their presence": in use → Available, idle →
     /// Away, nothing open → Offline. A status the person set can only make them less available ("a more available status
     /// will not override a less available status"); "Appear offline" always shows Offline.</summary>
-    public static PresenceAvailability Effective(PresenceSettings? settings, IReadOnlyList<DevicePresence> devices, DateTimeOffset now)
+    public static PresenceAvailability Effective(PresenceSettings? settings, IReadOnlyList<DevicePresence> devices, DateTimeOffset now, string? activity = null)
     {
         var latest = devices.OrderByDescending(device => device.LastActiveAt).FirstOrDefault();
         var auto = latest is null ? PresenceAvailability.Offline : latest.Active ? PresenceAvailability.Available : PresenceAvailability.Away;
+        // In a call or a meeting: busy, whatever the device says (a call keeps going while the person looks elsewhere).
+        if (activity is not null)
+        {
+            auto = PresenceAvailability.Busy;
+        }
+
         if (settings?.Status is not { } set || settings.StatusUntil is { } until && until <= now)
         {
             return auto;
@@ -63,12 +91,15 @@ public static class PresenceRules
         return set == PresenceAvailability.Offline || Rank(set) > Rank(auto) ? set : auto;
     }
 
-    public static PresenceDto ToDto(Guid userId, PresenceSettings? settings, IReadOnlyList<DevicePresence> devices, DateTimeOffset now)
+    public static PresenceDto ToDto(Guid userId, PresenceSettings? settings, IReadOnlyList<DevicePresence> devices, DateTimeOffset now, string? activity = null)
     {
         var messageLive = settings?.Message is not null && (settings.MessageUntil is null || settings.MessageUntil > now);
         var outOfOffice = settings?.OutOfOfficeStart is { } start && start <= now && (settings.OutOfOfficeEnd is null || settings.OutOfOfficeEnd > now);
-        return new PresenceDto(userId, Effective(settings, devices, now), messageLive ? settings!.Message : null,
-            messageLive && settings!.ShowMessageWhenMessaging, outOfOffice, outOfOffice ? settings!.OutOfOfficeMessage : null);
+        var availability = Effective(settings, devices, now, activity);
+        // The activity shows only while it is what others see ("Appear offline" or Do not disturb hide it).
+        return new PresenceDto(userId, availability, messageLive ? settings!.Message : null,
+            messageLive && settings!.ShowMessageWhenMessaging, outOfOffice, outOfOffice ? settings!.OutOfOfficeMessage : null,
+            availability == PresenceAvailability.Busy ? activity : null);
     }
 }
 
@@ -81,7 +112,8 @@ public sealed class PresenceService(BlueChatDbContext db, ICurrentUser currentUs
     {
         var now = clock.GetUtcNow();
         var settings = await db.PresenceSettings.AsNoTracking().FirstOrDefaultAsync(item => item.UserId == userId, ct);
-        return PresenceRules.ToDto(userId, settings, await store.DevicesAsync(currentUser.TenantId, userId, now), now);
+        var activity = (await PresenceActivities.OfAsync(db, [userId], ct)).GetValueOrDefault(userId);
+        return PresenceRules.ToDto(userId, settings, await store.DevicesAsync(currentUser.TenantId, userId, now), now, activity);
     }
 
     /// <summary>Runs a change of the caller's presence and tells their watchers (and their own sessions) if what others
@@ -183,10 +215,12 @@ public sealed class GetPresenceHandler(BlueChatDbContext db, ICurrentUser curren
         var known = await db.Users.AsNoTracking().Where(user => ids.Contains(user.Id)).Select(user => user.Id).ToListAsync(ct);
         var settings = await db.PresenceSettings.AsNoTracking().Where(item => known.Contains(item.UserId)).ToDictionaryAsync(item => item.UserId, ct);
         await store.WatchAsync(currentUser.TenantId, currentUser.UserId, known, now);
+        var activities = await PresenceActivities.OfAsync(db, known, ct);
         var result = new List<PresenceDto>();
         foreach (var id in known)
         {
-            result.Add(PresenceRules.ToDto(id, settings.GetValueOrDefault(id), await store.DevicesAsync(currentUser.TenantId, id, now), now));
+            result.Add(PresenceRules.ToDto(id, settings.GetValueOrDefault(id), await store.DevicesAsync(currentUser.TenantId, id, now), now,
+                activities.GetValueOrDefault(id)));
         }
 
         return result;

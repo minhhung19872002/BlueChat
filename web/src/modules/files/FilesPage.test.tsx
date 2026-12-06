@@ -8,8 +8,8 @@ vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => k
 vi.mock("../../store/session", () => ({ useSession: (pick: (state: { settings: { timeZone: null; hourCycle: null } }) => unknown) => pick({ settings: { timeZone: null, hourCycle: null } }) }));
 const { api } = vi.hoisted(() => ({ api: { filesOverview: vi.fn() } }));
 vi.mock("../../api/client", () => ({ api }));
-const { fileText } = vi.hoisted(() => ({ fileText: vi.fn() }));
-vi.mock("../../api/tus", () => ({ fileObjectUrl: vi.fn(), fileText }));
+const { fileText, fileObjectUrl } = vi.hoisted(() => ({ fileText: vi.fn(), fileObjectUrl: vi.fn() }));
+vi.mock("../../api/tus", () => ({ fileObjectUrl, fileText }));
 afterEach(cleanup);
 
 function Where() { const location = useLocation(); return <p>at {location.pathname + location.search}</p>; }
@@ -35,5 +35,22 @@ describe("files page", () => {
     fireEvent.click(await screen.findByRole("button", { name: /notes\.txt/ }));
     fireEvent.click(screen.getByRole("button", { name: "files.preview" }));
     expect((await screen.findByLabelText("files.previewOf")).textContent).toBe("<b>not html</b>");
+  });
+
+  it("shows an image the server marked safe in place, and offers nothing for unsafe types", async () => {
+    api.filesOverview.mockResolvedValue([
+      { fileId: "f3", name: "chart.png", size: 5000, messageId: "m3", conversationId: "c3", sequence: 1, teamId: null, channelId: null,
+        sentAt: "2026-11-30T00:00:00Z", place: "Chat", contentType: "image/png", inline: true },
+      { fileId: "f4", name: "page.svg", size: 500, messageId: "m4", conversationId: "c3", sequence: 2, teamId: null, channelId: null,
+        sentAt: "2026-11-30T00:00:00Z", place: "Chat", contentType: "image/svg+xml", inline: false },
+    ]);
+    fileObjectUrl.mockResolvedValue("blob:chart");
+    URL.revokeObjectURL = vi.fn();
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><FilesPage /></MemoryRouter></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: /chart\.png/ }));
+    fireEvent.click(screen.getByRole("button", { name: "files.preview" }));
+    expect((await screen.findByRole("img", { name: "chart.png" })).getAttribute("src")).toBe("blob:chart");
+    fireEvent.click(screen.getByRole("button", { name: /page\.svg/ }));
+    expect(screen.queryByRole("button", { name: "files.preview" })).toBeNull();
   });
 });

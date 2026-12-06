@@ -17,5 +17,11 @@ describe("presence dots", () => {
     expect(presenceApi.get).toHaveBeenCalledWith(["u1"]);
     act(() => handler?.({ type: "presence.changed", payload: { userId: "u1", availability: 4, message: null, showMessageWhenMessaging: false, outOfOffice: true, outOfOfficeMessage: "x" } }));
     expect(screen.getByRole("img", { name: "presence.away · presence.outOfOffice" })).toBeTruthy();
+
+    // Joining a meeting: the server says to look again, and the dot reads "In a meeting".
+    presenceApi.get.mockResolvedValue([{ userId: "u1", availability: 1, message: null, showMessageWhenMessaging: false, outOfOffice: false, outOfOfficeMessage: null,
+      activity: "InAMeeting" }]);
+    act(() => handler?.({ type: "presence.stale", payload: { userId: "u1" } }));
+    expect(await screen.findByRole("img", { name: "presence.inAMeeting" })).toBeTruthy();
   });
 });

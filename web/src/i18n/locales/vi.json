@@ -823,7 +823,9 @@
     "remove": "Gỡ",
     "addPerson": "Thêm người",
     "add": "Thêm",
-    "failed": "Không thực hiện được. Hãy thử lại."
+    "failed": "Không thực hiện được. Hãy thử lại.",
+    "inACall": "Đang gọi",
+    "inAMeeting": "Đang họp"
   },
   "search": {
     "label": "Tìm tin nhắn, người, nhóm và tệp",

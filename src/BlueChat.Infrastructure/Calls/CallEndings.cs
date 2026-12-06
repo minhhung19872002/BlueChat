@@ -108,7 +108,9 @@ public sealed class CallSweep(BlueChatDbContext db, MediaNodes nodes, IServiceSc
         await using var scope = scopes.CreateAsyncScope();
         if (await scope.ServiceProvider.GetRequiredService<JobIdentity>().ActAsAsync(call.TenantId, call.StartedBy, ct) == ResolveFailure.None)
         {
-            await CallAttendanceLog.RecordAsync(scope.ServiceProvider.GetRequiredService<BlueChatDbContext>(), call.Id, present, now, ct);
+            await CallAttendanceLog.RecordAsync(scope.ServiceProvider.GetRequiredService<BlueChatDbContext>(), call.Id, present, now, ct,
+                scope.ServiceProvider.GetRequiredService<BlueChat.Infrastructure.Presence.PresenceStore>(),
+                scope.ServiceProvider.GetRequiredService<IUserEventPublisher>(), call.TenantId);
         }
     }
 
@@ -171,7 +173,8 @@ public sealed class CallSweep(BlueChatDbContext db, MediaNodes nodes, IServiceSc
 /// </summary>
 public static class CallAttendanceLog
 {
-    public static async Task RecordAsync(BlueChatDbContext db, Guid callId, IReadOnlySet<Guid> present, DateTimeOffset now, CancellationToken ct)
+    public static async Task RecordAsync(BlueChatDbContext db, Guid callId, IReadOnlySet<Guid> present, DateTimeOffset now, CancellationToken ct,
+        BlueChat.Infrastructure.Presence.PresenceStore? presence = null, IUserEventPublisher? events = null, Guid? tenantId = null)
     {
         var open = await db.CallAttendance.Where(a => a.CallId == callId && a.LeftAt == null).ToListAsync(ct);
         foreach (var gone in open.Where(a => !present.Contains(a.UserId)))
@@ -188,6 +191,16 @@ public static class CallAttendanceLog
         }
 
         await db.SaveChangesAsync(ct);
+        // In a call / in a meeting changed for these people (T-101): those watching them, and they themselves, look again.
+        if (presence is not null && events is not null && tenantId is { } tenant)
+        {
+            foreach (var userId in open.Where(a => a.LeftAt is not null).Select(a => a.UserId).Concat(known).Distinct())
+            {
+                var payload = JsonSerializer.SerializeToElement(new { userId }, ValkeyUserEventPublisher.Json);
+                var recipients = (await presence.WatchersAsync(tenant, userId, now)).Append(userId).Distinct();
+                await events.PublishManyAsync(recipients.Select(to => new UserEvent(Guid.CreateVersion7(), tenant, to, "presence.stale", payload, now)).ToList(), ct);
+            }
+        }
     }
 }
 

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
@@ -8,6 +8,8 @@ import { fileObjectUrl, fileText } from "../../api/tus";
 /** Text files shown in place (T-121): small ones, as plain text. */
 const TEXT_PREVIEW = /\.(txt|csv|md|log|json)$/i;
 const TEXT_PREVIEW_MAX = 256 * 1024;
+/** Larger files are downloaded rather than loaded into the page. */
+const MEDIA_PREVIEW_MAX = 100 * 1024 * 1024;
 import { FilesWorkspace, type FileSummary } from "./FilesWorkspace";
 
 const VIEWS = ["recent", "sharedByMe", "inTeams"] as const;
@@ -23,6 +25,18 @@ export default function FilesPage() {
   const queryClient = useQueryClient();
   const [notice, setNotice] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ id: string; text: string } | null>(null);
+  /** Images, PDF, video and audio the server marked safe to show (T-121), loaded when asked, released when closed. */
+  const [media, setMedia] = useState<{ id: string; url: string; type: string } | null>(null);
+  useEffect(() => () => { if (media) URL.revokeObjectURL(media.url); }, [media]);
+  const showMedia = async (id: string) => {
+    const hit = hitOf(id);
+    if (!hit?.contentType) return;
+    try { setMedia({ id, url: await fileObjectUrl(hit.fileId), type: hit.contentType }); } catch { setNotice(t("files.previewFailed")); }
+  };
+  const previewable = (id: string) => {
+    const hit = hitOf(id);
+    return !!hit?.inline && !!hit.contentType && /^(image|video|audio)\/|^application\/pdf$/.test(hit.contentType) && hit.size <= MEDIA_PREVIEW_MAX;
+  };
   const showText = async (id: string) => {
     const hit = hitOf(id);
     if (!hit) return;
@@ -71,7 +85,7 @@ export default function FilesPage() {
     setSelectedId(null);
     await reload();
   };
-  return <FilesWorkspace files={summaries} selectedId={selectedId} onSelect={(id) => { setSelectedId(id); setPreview(null); setNotice(null); }} unavailable={files.isError}
+  return <FilesWorkspace files={summaries} selectedId={selectedId} onSelect={(id) => { setSelectedId(id); setPreview(null); setMedia(null); setNotice(null); }} unavailable={files.isError}
     views={<div className="bc-files-views" role="group" aria-label={t("files.views")}>
       {VIEWS.map((item) => <button key={item} type="button" aria-pressed={view === item} onClick={() => { setView(item); setSelectedId(null); }}>{t(`files.view.${item}`)}</button>)}
     </div>}
@@ -81,6 +95,14 @@ export default function FilesPage() {
       <button type="button" onClick={() => void copyLink(file.id)}>{t("files.copyLink")}</button>
       {TEXT_PREVIEW.test(file.name) && file.sizeBytes <= TEXT_PREVIEW_MAX && <button type="button" onClick={() => void showText(file.id)}>{t("files.preview")}</button>}
       {preview?.id === file.id && <pre className="bc-files-text" aria-label={t("files.previewOf", { name: file.name })}>{preview.text}</pre>}
+      {previewable(file.id) && media?.id !== file.id && <button type="button" onClick={() => void showMedia(file.id)}>{t("files.preview")}</button>}
+      {media?.id === file.id && <div className="bc-files-media">
+        {media.type.startsWith("image/") ? <img src={media.url} alt={file.name} />
+          : media.type.startsWith("video/") ? <video src={media.url} controls aria-label={file.name} />
+          : media.type.startsWith("audio/") ? <audio src={media.url} controls aria-label={file.name} />
+          : <iframe src={media.url} referrerPolicy="no-referrer" title={t("files.pdfPreview", { name: file.name })} />}
+        <button type="button" onClick={() => setMedia(null)}>{t("files.hidePreview")}</button>
+      </div>}
       {view === "sharedByMe" && <button type="button" onClick={() => void rename(file.id)}>{t("files.rename")}</button>}
       {view === "sharedByMe" && <button type="button" onClick={() => void remove(file.id)}>{t("files.delete")}</button>}
       {notice && <p role="status">{notice}</p>}

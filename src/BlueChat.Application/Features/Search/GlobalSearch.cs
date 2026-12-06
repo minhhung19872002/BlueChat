@@ -33,7 +33,7 @@ public sealed record PersonHitDto(Guid UserId, string DisplayName, string? Email
 public sealed record ChannelHitDto(Guid TeamId, string TeamName, Guid? ChannelId, string? ChannelName);
 
 public sealed record FileHitDto(Guid FileId, string Name, long Size, Guid MessageId, Guid ConversationId, long Sequence, Guid? TeamId, Guid? ChannelId,
-    DateTimeOffset SentAt, string? Place);
+    DateTimeOffset SentAt, string? Place, string? ContentType = null, bool Inline = false);
 
 public sealed record SearchResultsDto(IReadOnlyList<MessageHitDto> Messages, IReadOnlyList<PersonHitDto> People, IReadOnlyList<ChannelHitDto> Teams,
     IReadOnlyList<FileHitDto> Files);

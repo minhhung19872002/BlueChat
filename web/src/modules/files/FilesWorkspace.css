@@ -13,3 +13,9 @@
 
 .bc-files-text { flex-basis: 100%; max-block-size: 50vh; overflow: auto; padding: 0.75rem; margin: 0; border: 1px solid var(--bc-border); border-radius: 8px;
   background: var(--bc-surface); color: var(--bc-text); font-size: 0.8125rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Images, PDF, video and audio shown in place (T-121). */
+.bc-files-media { display: grid; gap: 0.5rem; inline-size: 100%; }
+.bc-files-media img, .bc-files-media video { max-inline-size: 100%; max-block-size: 60vh; object-fit: contain; border-radius: 0.5rem; }
+.bc-files-media iframe { inline-size: 100%; block-size: 70vh; border: 1px solid var(--bc-border); border-radius: 0.5rem; }
+.bc-files-media button { justify-self: start; }

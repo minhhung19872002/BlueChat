@@ -823,7 +823,9 @@
     "remove": "Remove",
     "addPerson": "Add someone",
     "add": "Add",
-    "failed": "That did not work. Try again."
+    "failed": "That did not work. Try again.",
+    "inACall": "In a call",
+    "inAMeeting": "In a meeting"
   },
   "search": {
     "label": "Search messages, people, teams and files",

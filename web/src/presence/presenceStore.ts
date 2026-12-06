@@ -29,6 +29,12 @@ async function refresh(ids: string[]) {
 
 function start() {
   unsubscribe ??= onEvent((event) => {
+    // Someone came into or left a call or meeting: ask again (the server works out what each watcher sees).
+    if (event.type === "presence.stale") {
+      const userId = (event.payload as { userId?: string } | null)?.userId;
+      if (userId) void refresh([userId]);
+      return;
+    }
     if (event.type !== "presence.changed") return;
     const presence = event.payload as Presence;
     known.set(presence.userId, presence);

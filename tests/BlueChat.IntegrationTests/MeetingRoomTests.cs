@@ -279,8 +279,13 @@ public sealed class MeetingRoomTests(StackFixture stack)
         }
 
         await InRoomAsync(t0, org, an);
+        // In the room, presence says so by itself (T-101): busy, in a meeting; it goes back when they leave.
+        var presence = (await DataAsync(await org.Client.GetAsync($"/api/v1/presence?ids={an.Id}")))[0];
+        ((PresenceAvailability)presence.GetProperty("availability").GetInt32(), presence.GetProperty("activity").GetString())
+            .Should().Be((PresenceAvailability.Busy, "InAMeeting"));
         await InRoomAsync(t0.AddSeconds(5), org, an); // nothing changed: nothing written
         await InRoomAsync(t0.AddSeconds(60), org);
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/presence?ids={an.Id}")))[0].GetProperty("activity").ValueKind.Should().Be(JsonValueKind.Null);
         await InRoomAsync(t0.AddSeconds(120), org, an);
         await InRoomAsync(t0.AddSeconds(180));
 

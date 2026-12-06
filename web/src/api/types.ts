@@ -507,4 +507,7 @@ export interface FileHit {
   channelId: string | null;
   sentAt: string;
   place: string | null;
+  /** The type the server found in the bytes; inline when it is safe to show in the page (images, PDF, video, audio). */
+  contentType?: string | null;
+  inline?: boolean;
 }

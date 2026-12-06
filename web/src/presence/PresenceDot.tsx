@@ -16,6 +16,7 @@ export function PresenceDot({ userId }: { userId: string | null | undefined }) {
   const presence = usePresence(userId);
   if (!presence) return null;
   const name = availabilityName(presence.availability);
-  const label = t(`presence.${name}`) + (presence.outOfOffice ? ` · ${t("presence.outOfOffice")}` : "");
+  const activity = presence.activity === "InAMeeting" ? "inAMeeting" : presence.activity === "InACall" ? "inACall" : null;
+  const label = t(activity ? `presence.${activity}` : `presence.${name}`) + (presence.outOfOffice ? ` · ${t("presence.outOfOffice")}` : "");
   return <span className={`bc-presence bc-presence-${name}${presence.outOfOffice ? " bc-presence-oof" : ""}`} role="img" aria-label={label} title={label} />;
 }
