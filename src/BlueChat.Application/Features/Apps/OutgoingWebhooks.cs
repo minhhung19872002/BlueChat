@@ -85,9 +85,11 @@ public sealed class GetOutgoingWebhooksHandler(BlueChatDbContext db, TeamAccess 
 {
     public async Task<IReadOnlyList<OutgoingWebhookDto>> Handle(GetOutgoingWebhooks request, CancellationToken ct)
     {
-        await teams.RequireMemberAsync(request.TeamId, ct);
+        // Members see which outgoing webhooks they can @mention; where they call (a URL may hold a token) is for owners (BUG-079).
+        var (_, member) = await teams.RequireMemberAsync(request.TeamId, ct);
+        var owner = member.Role == TeamMemberRole.Owner;
         return await db.OutgoingWebhooks.AsNoTracking().Where(w => w.TeamId == request.TeamId).OrderBy(w => w.Name)
-            .Select(w => new OutgoingWebhookDto(w.Id, w.TeamId, w.Name, w.Description, w.CallbackUrl, w.CreatedAt, null)).ToListAsync(ct);
+            .Select(w => new OutgoingWebhookDto(w.Id, w.TeamId, w.Name, w.Description, owner ? w.CallbackUrl : "", w.CreatedAt, null)).ToListAsync(ct);
     }
 }
 

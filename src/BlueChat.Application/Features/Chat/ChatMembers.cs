@@ -310,17 +310,15 @@ public sealed class GetConversationMembersHandler(BlueChatDbContext db, ICurrent
 {
     public async Task<IReadOnlyList<ConversationMemberDto>> Handle(GetConversationMembers request, CancellationToken ct)
     {
-        var isMember = await db.ConversationMembers.AnyAsync(member => member.ConversationId == request.ConversationId
-            && member.UserId == currentUser.UserId, ct);
-        if (!isMember)
-        {
-            throw AppException.NotFound("conversation_not_found");
-        }
-
+        var me = await db.ConversationMembers.AsNoTracking().FirstOrDefaultAsync(member => member.ConversationId == request.ConversationId
+            && member.UserId == currentUser.UserId, ct) ?? throw AppException.NotFound("conversation_not_found");
+        // An audience member sees the organisers and presenters, and themselves, not the rest of the audience (BUG-079).
+        var audience = me.Role == ConversationMemberRole.Audience;
         return await (
             from member in db.ConversationMembers
             join user in db.Users on member.UserId equals user.Id
             where member.ConversationId == request.ConversationId && member.LeftAt == null
+                && (!audience || member.Role != ConversationMemberRole.Audience || member.UserId == currentUser.UserId)
             orderby user.DisplayName, user.Id
             select new ConversationMemberDto(user.Id, user.DisplayName, user.Email, member.Role, user.IsGuest)).ToListAsync(ct);
     }

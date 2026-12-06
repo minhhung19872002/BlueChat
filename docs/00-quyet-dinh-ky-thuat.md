@@ -1720,3 +1720,15 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   nằm ở gói riêng, chỉ tải khi mở chat/kênh/cuộc gọi. Tổng JS tải sẵn của trang đầu ~700 KB → ~400 KB gzip.
 - Bước 2: hộp phím tắt (antd Table kéo theo rc-table/tree/select) và hộp lời nhắn trạng thái (Select, Input, Modal) tải khi mở.
   Tổng JS tải sẵn của trang đầu (đo gzip mọi tệp `modulepreload` + `index`): **333 KB** (trước các bước ~700 KB).
+
+## D72. Rà an ninh Phase 14 (2026-12-06)
+
+- Ba lượt rà độc lập (agent chỉ đọc mã, kết quả kiểm lại trước khi sửa): ghép tầng SFU và ứng dụng desktop (BUG-076, BUG-077),
+  các endpoint không cần đăng nhập (BUG-078), quyền và cách ly tổ chức của các tính năng từ Phase 8 (BUG-079). Mỗi lỗi có
+  phép thử hỏng trên mã cũ và đạt sau khi sửa.
+- Thay đổi chính sách: sửa lưu giữ, giữ pháp lý, rào chắn thông tin và DLP chỉ cho vai trò tuân thủ (`Chat.ComplianceReader`);
+  quản trị viên tổ chức vẫn xem được (tách vai trò như Purview, sửa D57/D59). Khán giả town hall/webinar là thành viên chat
+  vai trò `Audience` chỉ để vào cuộc gọi (D61).
+- Ghi nhận không sửa (đủ nhỏ, có giới hạn): trả 409 khi email đã đăng ký webinar; ảnh https trong thẻ của webhook đến có
+  thể dùng đếm người xem (chỉ người có bí mật webhook đăng được).
+

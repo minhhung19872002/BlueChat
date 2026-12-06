@@ -36,9 +36,9 @@ public sealed class RetentionTests(StackFixture stack)
         var ann = await PersonAsync(tenant, "Ann");
         var bob = await PersonAsync(tenant, "Bob");
         var cy = await PersonAsync(tenant, "Cy");
-        var officer = await PersonAsync(tenant, "Officer", ["Chat.Admin"]);
+        var officer = await PersonAsync(tenant, "Officer", ["Chat.ComplianceReader"]);
         // Another organisation with a policy of its own: the sweep goes through both (BUG-070).
-        var elsewhere = await PersonAsync("ret-" + Guid.NewGuid().ToString("N")[..10], "Officer", ["Chat.Admin"]);
+        var elsewhere = await PersonAsync("ret-" + Guid.NewGuid().ToString("N")[..10], "Officer", ["Chat.ComplianceReader"]);
         await DataAsync(await elsewhere.Client.PostAsJsonAsync("/api/v1/admin/compliance/retention",
             new { name = "Their chats", locations = (int)RetentionLocations.Chats, action = (int)RetentionAction.Delete, days = 365 }));
         var annBob = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();

@@ -112,6 +112,12 @@ public enum ConversationMemberRole
     Owner,
     Member,
     Guest,
+
+    /// <summary>
+    /// The audience of a town hall or webinar (BUG-079): in the event's chat only to reach its call — they neither read nor
+    /// write the organisers' chat and see only the organisers and presenters among its members.
+    /// </summary>
+    Audience,
 }
 
 public enum MessageKind
@@ -1238,6 +1244,9 @@ public sealed class CallParticipant : Entity
     public CallRole? Role { get; set; }
 
     /// <summary>An anonymous guest's name (T-178): <see cref="UserId"/> is then their pass's id, not a person of the directory.</summary>
+    /// <summary>The organiser set this role during the meeting: a new ticket keeps it instead of the options' role (BUG-079).</summary>
+    public bool RoleSetInMeeting { get; set; }
+
     public string? GuestName { get; set; }
 }
 

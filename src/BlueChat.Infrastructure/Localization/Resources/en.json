@@ -321,5 +321,8 @@
   "error.guest_access_disabled": "Guest access to this organization is turned off.",
   "error.guest_chat_disabled": "Guests in this organization can't chat.",
   "error.guest_meet_now_disabled": "Guests in this organization can't start meetings in channels.",
-  "error.guest_not_allowed": "Guests can't do this here."
+  "error.guest_not_allowed": "Guests can't do this here.",
+  "error.audience_chat_disabled": "The audience of this event can't write in its chat.",
+  "error.call_invite_forbidden": "Only the organizers and presenters bring people into this meeting.",
+  "error.webinar_other_organization": "You're signed in to another organization. Sign out to register as a guest."
 }

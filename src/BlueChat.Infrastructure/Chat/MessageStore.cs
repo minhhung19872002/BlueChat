@@ -204,6 +204,11 @@ public sealed class MessageStore(
         }
 
         await Meetings.MeetingChatGate.RequireOpenAsync(db, request.ConversationId, ct);
+        if (member.Role == ConversationMemberRole.Audience)
+        {
+            throw AppException.Forbidden("audience_chat_disabled"); // a town hall's or webinar's audience (BUG-079)
+        }
+
         // Guest access "Chat" off (docs/00 D64): a guest still posts in their teams' channels, not in chats.
         if (await policies.GuestAsync(currentUser.UserId, ct) is { AllowChat: false }
             && await db.Conversations.AnyAsync(c => c.Id == request.ConversationId && c.Type != ConversationType.ChannelThread, ct))

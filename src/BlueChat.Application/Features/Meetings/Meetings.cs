@@ -9,6 +9,8 @@ using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
+using BlueChat.Application.Features.Calls;
+
 namespace BlueChat.Application.Features.Meetings;
 
 /// <summary>Someone invited: from the organisation (UserId) or outside it (Email).</summary>
@@ -208,10 +210,13 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
         return meetings.Select(m =>
         {
             var mine = invitees.Where(i => i.MeetingId == m.Id).ToList();
+            // A webinar's or town hall's audience sees itself among the invitees, not the other registrants (BUG-079).
+            var shown = m.Type is MeetingType.Webinar or MeetingType.TownHall && !Organizers.Includes(m, me)
+                && !MeetingOptionsDto.Read(m.Options).PresenterIds.Contains(me) ? mine.Where(i => i.UserId == me).ToList() : mine;
             return new MeetingDto(m.Id, m.Title, m.DescriptionHtml, m.StartAt, m.EndAt, m.TimeZone, m.Recurrence, m.Type, m.OrganizerId,
                 m.ConversationId, m.JoinCode, m.IcsSequence, m.CancelledAt is not null,
                 m.OrganizerId == me ? MeetingResponse.Accepted : mine.FirstOrDefault(i => i.UserId == me)?.Response,
-                mine.OrderByDescending(i => i.Required).ThenBy(i => i.Email).Select(i => new MeetingInviteeDto(i.UserId, i.Email,
+                shown.OrderByDescending(i => i.Required).ThenBy(i => i.Email).Select(i => new MeetingInviteeDto(i.UserId, i.Email,
                     i.UserId is { } id ? names.GetValueOrDefault(id) : null, i.Required, i.Response)).ToList(), EventStartedAt: m.EventStartedAt);
         }).ToList();
     }
@@ -470,7 +475,7 @@ public sealed class CancelMeetingHandler(BlueChatDbContext db, MeetingAccess acc
             foreach (var registration in await db.WebinarRegistrations.Where(r => r.MeetingId == meeting.Id && r.Status == RegistrationStatus.Registered
                          && r.UserId == null).ToListAsync(ct))
             {
-                registrations.Withdraw(meeting, registration);
+                await registrations.WithdrawAsync(meeting, registration, ct);
             }
 
             await db.SaveChangesAsync(ct);
@@ -564,10 +569,14 @@ public sealed class JoinMeetingByCodeHandler(BlueChatDbContext db, ICurrentUser 
                 throw AppException.Forbidden("meeting_passcode_wrong");
             }
 
-            // In with the passcode: a member of the meeting's chat from now on (its call is the meeting room).
+            // In with the passcode: a member of the meeting's chat from now on (its call is the meeting room). A town hall's
+            // audience is in it only to reach the call: no history, no chat, nobody else's name (BUG-079).
+            var audience = meeting.Type is MeetingType.TownHall or MeetingType.Webinar
+                && MeetingRooms.RoleOf(meeting, MeetingOptionsDto.Read(meeting.Options), currentUser.UserId) == CallRole.Attendee;
             db.ConversationMembers.Add(new ConversationMember
             {
-                ConversationId = meeting.ConversationId, UserId = currentUser.UserId, Role = ConversationMemberRole.Member, JoinedAt = clock.GetUtcNow(),
+                ConversationId = meeting.ConversationId, UserId = currentUser.UserId, JoinedAt = clock.GetUtcNow(),
+                Role = audience ? ConversationMemberRole.Audience : ConversationMemberRole.Member, HistoryToSequence = audience ? 0 : null,
             });
             try
             {

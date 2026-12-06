@@ -615,6 +615,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("role");
 
+                    b.Property<bool>("RoleSetInMeeting")
+                        .HasColumnType("boolean")
+                        .HasColumnName("role_set_in_meeting");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");

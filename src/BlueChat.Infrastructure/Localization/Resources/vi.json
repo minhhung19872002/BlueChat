@@ -321,5 +321,8 @@
   "error.guest_access_disabled": "Tổ chức này đã tắt quyền truy cập của khách.",
   "error.guest_chat_disabled": "Khách trong tổ chức này không được chat.",
   "error.guest_meet_now_disabled": "Khách trong tổ chức này không được họp ngay trong kênh.",
-  "error.guest_not_allowed": "Khách không làm được việc này ở đây."
+  "error.guest_not_allowed": "Khách không làm được việc này ở đây.",
+  "error.audience_chat_disabled": "Khán giả của sự kiện này không viết được trong chat.",
+  "error.call_invite_forbidden": "Chỉ người tổ chức và người trình bày được mời người vào cuộc họp này.",
+  "error.webinar_other_organization": "Bạn đang đăng nhập tổ chức khác. Đăng xuất để đăng ký với tư cách khách."
 }

@@ -70,7 +70,8 @@ public sealed class MeetingQuestions(BlueChatDbContext db, ICurrentUser currentU
         var names = await db.Users.AsNoTracking().Where(u => authors.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
         // The meeting option "hide attendee names" also hides who asked, except from the organiser and the author.
         var hide = MeetingOptionsDto.Read(meeting.Options).HideAttendeeNames && !Organizers.Includes(meeting, currentUser.UserId);
-        return questions.Select(q => new MeetingQuestionDto(q.Id, q.AuthorId,
+        // Hidden means by id too: an id could be looked up in the directory (BUG-079).
+        return questions.Select(q => new MeetingQuestionDto(q.Id, hide && q.AuthorId != currentUser.UserId ? Guid.Empty : q.AuthorId,
             hide && q.AuthorId != currentUser.UserId ? "" : names.GetValueOrDefault(q.AuthorId, ""), q.Text, q.State, q.Answered,
             votes.Count(v => v.QuestionId == q.Id), votes.Any(v => v.QuestionId == q.Id && v.UserId == currentUser.UserId), q.CreatedAt)).ToList();
     }

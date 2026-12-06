@@ -74,7 +74,11 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
     public Task<bool> IsMemberAsync(Guid conversationId, Guid userId, CancellationToken ct) =>
         db.ConversationMembers.AnyAsync(m => m.ConversationId == conversationId && m.UserId == userId && m.LeftAt == null, ct);
 
-    public async Task<CallDto> DtoAsync(Call call, CancellationToken ct)
+    /// <summary>The call as the caller may see it (a town hall's audience gets the short view, BUG-079).</summary>
+    public Task<CallDto> DtoAsync(Call call, CancellationToken ct) =>
+        currentUser.IsResolved ? DtoForAsync(call, currentUser.UserId, ct) : FullDtoAsync(call, ct);
+
+    private async Task<CallDto> FullDtoAsync(Call call, CancellationToken ct)
     {
         // Names too: the lobby lists people the organiser may not share a chat with yet.
         var participants = await db.CallParticipants.AsNoTracking().Where(p => p.CallId == call.Id)
@@ -92,7 +96,7 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
     /// </summary>
     public async Task<CallDto> DtoForAsync(Call call, Guid viewer, CancellationToken ct)
     {
-        var dto = await DtoAsync(call, ct);
+        var dto = await FullDtoAsync(call, ct);
         var meeting = await db.Meetings.AsNoTracking().FirstOrDefaultAsync(m => m.ConversationId == call.ConversationId, ct);
         return meeting?.Type == MeetingType.TownHall && IsAudience(meeting, viewer) ? Audience(dto, viewer) : dto;
     }
@@ -109,7 +113,7 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
     /// <summary>Tells every device of every member (ringing starts, stops, the call changes): one event type, the call inside.</summary>
     public async Task PublishAsync(Call call, string type, CancellationToken ct)
     {
-        var dto = await DtoAsync(call, ct);
+        var dto = await FullDtoAsync(call, ct);
         var members = await db.ConversationMembers.AsNoTracking().Where(m => m.ConversationId == call.ConversationId && m.LeftAt == null)
             .Select(m => m.UserId)
             .Union(db.CallParticipants.AsNoTracking().Where(p => p.CallId == call.Id).Select(p => p.UserId))
@@ -321,7 +325,7 @@ public sealed class MeetingRooms(BlueChatDbContext db, MediaNodes nodes)
         }
 
         var inRoom = await db.CallParticipants.Where(p => p.CallId == call.Id && p.Response == CallResponse.Joined).ToListAsync(ct);
-        foreach (var participant in inRoom)
+        foreach (var participant in inRoom.Where(p => !p.RoleSetInMeeting))
         {
             participant.Role = RoleOf(meeting, options, participant.UserId);
         }
@@ -382,7 +386,12 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
             meetingId = meeting.Id;
             var options = MeetingOptionsDto.Read(meeting.Options);
             await PastTheDoorAsync(call, meeting, options, participant, ct);
-            participant.Role = MeetingRooms.RoleOf(meeting, options, currentUser.UserId);
+            // A role the organiser set during the meeting stays; otherwise the options decide (BUG-079).
+            if (!participant.RoleSetInMeeting || participant.Role is null)
+            {
+                participant.Role = MeetingRooms.RoleOf(meeting, options, currentUser.UserId);
+            }
+
             permissions = MeetingRooms.PermissionsOf(participant.Role.Value, options);
         }
         else if (!(await policies.CallingAsync(currentUser.UserId, ct)).AllowPrivateCalling)
@@ -689,6 +698,7 @@ public sealed class SetCallRoleHandler(BlueChatDbContext db, CallAccess access, 
         }
 
         target.Role = request.Role;
+        target.RoleSetInMeeting = true;
         await db.SaveChangesAsync(ct);
         if (target.Response == CallResponse.Joined)
         {
@@ -758,8 +768,8 @@ public sealed class InviteToCallValidator : AbstractValidator<InviteToCall>
     }
 }
 
-public sealed class InviteToCallHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, BlueChat.Infrastructure.Push.PushOutbox push)
-    : IRequestHandler<InviteToCall, CallDto>
+public sealed class InviteToCallHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, BlueChat.Infrastructure.Push.PushOutbox push,
+    MeetingRooms rooms) : IRequestHandler<InviteToCall, CallDto>
 {
     public async Task<CallDto> Handle(InviteToCall request, CancellationToken ct)
     {
@@ -767,6 +777,14 @@ public sealed class InviteToCallHandler(BlueChatDbContext db, ICurrentUser curre
         if (call.State == CallState.Ended)
         {
             throw AppException.Conflict("call_ended");
+        }
+
+        // In a meeting, those who run it and presenters in the room bring people in, as they let them in from the lobby (BUG-079).
+        if (await rooms.ForChatAsync(call.ConversationId, ct) is { } meeting && !Organizers.Includes(meeting, currentUser.UserId)
+            && !await db.CallParticipants.AnyAsync(p => p.CallId == call.Id && p.UserId == currentUser.UserId && p.Response == CallResponse.Joined
+                && p.Role == CallRole.Presenter, ct))
+        {
+            throw AppException.Forbidden("call_invite_forbidden");
         }
 
         // Someone in this organisation with an active account (the tenant filter keeps it to this tenant).

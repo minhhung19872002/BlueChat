@@ -53,7 +53,9 @@ public static class RolePermissions
         {
             Permissions.AuditView, Permissions.TenantView, Permissions.TenantEdit, Permissions.RolesView, Permissions.RolesEdit,
             Permissions.TeamTemplatesEdit, Permissions.CustomEmojisDelete, Permissions.PoliciesView, Permissions.PoliciesEdit, Permissions.ReportsView,
-            Permissions.TeamsView, Permissions.TeamsEdit, Permissions.ComplianceView, Permissions.ComplianceEdit,
+            // Retention, legal holds, barriers and DLP are changed by compliance officers only, so an administrator cannot release
+            // a hold and purge what it kept (separation of duties, as Purview roles; BUG-079). Administrators still see them.
+            Permissions.TeamsView, Permissions.TeamsEdit, Permissions.ComplianceView,
         },
         AdminRole.ComplianceOfficer => new HashSet<string>(StringComparer.Ordinal)
         {

@@ -188,6 +188,12 @@ public sealed class WebinarLookup(BlueChatDbContext db, ITenantContext tenant)
             throw AppException.NotFound("webinar_not_found");
         }
 
+        // Someone signed in to another organisation: their session's organisation cannot change in this request (BUG-079).
+        if (tenant.TenantId is { } signedIn && signedIn != meeting.TenantId)
+        {
+            throw AppException.Forbidden("webinar_other_organization");
+        }
+
         tenant.Set(meeting.TenantId, tenant.UserId);
         var webinar = await db.Webinars.FirstAsync(w => w.MeetingId == meeting.Id, ct);
         return (meeting, webinar);
@@ -228,8 +234,30 @@ public sealed class WebinarRegistrations(BlueChatDbContext db, BcSettings settin
     public string? LinkOf(Meeting meeting, WebinarRegistration registration) =>
         registration.SealedToken is { } sealedToken ? LinkOf(meeting, _tokens.Unprotect(sealedToken)) : null;
 
-    /// <summary>Tells a registrant their seat is gone (cancelled or rejected): the invitation is withdrawn.</summary>
-    public void Withdraw(Meeting meeting, WebinarRegistration registration)
+    /// <summary>
+    /// Tells a registrant their seat is gone (cancelled or rejected): the invitation is withdrawn, and someone of the
+    /// organisation loses what the registration gave them — the invitation and the way into the call (BUG-079).
+    /// </summary>
+    public async Task WithdrawAsync(Meeting meeting, WebinarRegistration registration, CancellationToken ct)
+    {
+        if (registration.UserId is { } userId)
+        {
+            var now = clock.GetUtcNow();
+            await db.MeetingInvitees.Where(i => i.MeetingId == meeting.Id && i.UserId == userId).ExecuteUpdateAsync(u => u.SetProperty(i => i.DeletedAt, now), ct);
+            await db.ConversationMembers.Where(m => m.ConversationId == meeting.ConversationId && m.UserId == userId && m.LeftAt == null
+                && m.Role == ConversationMemberRole.Audience).ExecuteUpdateAsync(u => u.SetProperty(m => m.LeftAt, now), ct);
+            var call = await db.Calls.Where(c => c.ConversationId == meeting.ConversationId && c.State != CallState.Ended).Select(c => (Guid?)c.Id).FirstOrDefaultAsync(ct);
+            if (call is { } callId)
+            {
+                await db.CallParticipants.Where(p => p.CallId == callId && p.UserId == userId)
+                    .ExecuteUpdateAsync(u => u.SetProperty(p => p.Response, CallResponse.Denied), ct);
+            }
+        }
+
+        Withdraw(meeting, registration);
+    }
+
+    private void Withdraw(Meeting meeting, WebinarRegistration registration)
     {
         if (!registration.Email.EndsWith(WebinarRules.NoMailDomain, StringComparison.Ordinal))
         {
@@ -256,7 +284,8 @@ public sealed class WebinarRegistrations(BlueChatDbContext db, BcSettings settin
             {
                 db.ConversationMembers.Add(new ConversationMember
                 {
-                    ConversationId = meeting.ConversationId, UserId = userId, Role = ConversationMemberRole.Member, JoinedAt = clock.GetUtcNow(),
+                    ConversationId = meeting.ConversationId, UserId = userId, Role = ConversationMemberRole.Audience, JoinedAt = clock.GetUtcNow(),
+                    HistoryToSequence = 0, // the audience reaches the call, not the organisers' chat (BUG-079)
                 });
             }
         }
@@ -398,7 +427,7 @@ public sealed class CancelWebinarRegistrationHandler(BlueChatDbContext db, Webin
         var registration = await db.WebinarRegistrations.FirstOrDefaultAsync(r => r.MeetingId == meeting.Id && r.TokenHash == hash
             && r.Status == RegistrationStatus.Registered, ct) ?? throw AppException.NotFound("webinar_registration_not_found");
         registration.Status = RegistrationStatus.Cancelled;
-        registrations.Withdraw(meeting, registration);
+        await registrations.WithdrawAsync(meeting, registration, ct);
         await db.SaveChangesAsync(ct); // the seat is free before anyone moves up into it
         await registrations.PromoteAsync(meeting, webinar, ct);
         await db.SaveChangesAsync(ct);
@@ -451,7 +480,7 @@ public sealed class AnswerWebinarRegistrationHandler(BlueChatDbContext db, Meeti
             case RegistrationStatus.Cancelled when registration.Status is not RegistrationStatus.Cancelled:
                 if (wasSeated)
                 {
-                    registrations.Withdraw(meeting, registration);
+                    await registrations.WithdrawAsync(meeting, registration, ct);
                 }
 
                 registration.Status = request.Status;
