@@ -1645,6 +1645,11 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   Release: 1 người gửi 30 ms/tin, 12,8 giao dịch/tin; 64 song song **339 tin/s**, tới người nhận p50 178 ms / p99 264 ms. Một
   vòng tới PostgreSQL từ tiến trình API đo được 0,95 ms (Docker Desktop): khoảng hai phần ba thời gian một tin là các vòng
   tuần tự, phần còn lại là xử lý trong API.
+- **Gateway** (`GatewayLoadTests`, `BC_LOAD=1`, `GW_CONNECTIONS`, `GW_ROUNDS`): hai nút Gateway thật (Kestrel, SignalR qua
+  WebSocket) và client trong cùng tiến trình, mỗi người một kết nối, mỗi đợt mỗi người một sự kiện qua Valkey. 10 000 kết nối
+  trong 18,5 s (542 kết nối/s, gồm cấp tài khoản lần đầu), ~131 KB mỗi kết nối tính **cả hai đầu** (client và máy chủ chung
+  tiến trình), 5 đợt × 10 000 sự kiện: 50 000/50 000 tới, p50 164 ms / p99 378 ms tính từ lúc đẩy cả đợt. Ước lượng Z7
+  (50 000 kết nối/nút, 20–40 KB/kết nối phía máy chủ) cần đo bằng client ở máy khác.
 - **Chưa đạt ước lượng Z7** (2 000 tin/s trên máy 8 nhân riêng): cần đo lại với API chạy riêng (container, Release) và
   PostgreSQL trên máy riêng; bước tối ưu tiếp theo: bỏ các truy vấn nạp lại tin vừa tạo (cảm xúc, tệp, thăm dò rỗng) và gộp
   các kiểm tra trước khi ghi.

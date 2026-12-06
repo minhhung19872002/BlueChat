@@ -47,8 +47,15 @@ public sealed class ValkeyRelay(
         }
         finally
         {
-            await events.UnsubscribeAsync();
-            await control.UnsubscribeAsync();
+            try
+            {
+                await events.UnsubscribeAsync();
+                await control.UnsubscribeAsync();
+            }
+            catch (Exception error) when (error is ObjectDisposedException or RedisConnectionException)
+            {
+                // Shutting down: the connection went first (BUG-073); there is nothing left to unsubscribe from.
+            }
         }
     }
 
