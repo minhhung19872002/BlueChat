@@ -18,7 +18,9 @@ vi.mock("../../api/meetings", async (original) => ({
     cancelOccurrence: (id: string, at: string) => cancelOccurrence(id, at),
     moveOccurrence: (id: string, at: string, start: Date, end: Date) => moveOccurrence(id, at, start, end) },
 }));
-vi.mock("../../api/client", () => ({ api: { people: () => Promise.resolve([]) } }));
+vi.mock("../../api/client", () => ({ api: { people: () => Promise.resolve([]), teams: () => Promise.resolve([
+  { id: "t1", name: "Ops", archived: false, channels: [{ id: "c1", name: "General", type: 0 }, { id: "c2", name: "Secret", type: 1 }] },
+]) } }));
 const prepare = vi.fn((_chat: string, _title: string) => undefined);
 vi.mock("../../media/CallProvider", () => ({ useCalls: () => ({ prepare, inCall: false }) }));
 vi.mock("../../store/session", () => ({
@@ -133,6 +135,11 @@ describe("calendar", () => {
     fireEvent.change(screen.getByLabelText("Repeat"), { target: { value: "weekly" } });
     fireEvent.change(screen.getByLabelText("People"), { target: { value: "guest@example.com" } });
     fireEvent.click(screen.getByRole("button", { name: "Invite guest@example.com" }));
+    // Private channels are not offered (they cannot hold meetings).
+    const channels = await screen.findByLabelText("Add channel");
+    await waitFor(() => expect(screen.getByRole("option", { name: "Ops › General" })).toBeTruthy());
+    expect(screen.queryByRole("option", { name: "Ops › Secret" })).toBeNull();
+    fireEvent.change(channels, { target: { value: "t1/c1" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(create).toHaveBeenCalled());
     const input = create.mock.calls[0]![0] as { title: string; startAt: string; endAt: string; timeZone: string; invitees: unknown[] };
@@ -142,6 +149,7 @@ describe("calendar", () => {
     expect(input.timeZone).toBe("Asia/Ho_Chi_Minh");
     expect((input as unknown as { recurrence: string }).recurrence).toBe("FREQ=WEEKLY;BYDAY=TH;COUNT=10"); // 10 Dec 2026 is a Thursday
     expect(input.invitees).toEqual([{ email: "guest@example.com", required: true }]);
+    expect(input).toMatchObject({ teamId: "t1", channelId: "c1" });
     expect(await screen.findByText("Ab3dEf")).toBeTruthy();
     expect(screen.getByText("987 654 321 012")).toBeTruthy();
   });

@@ -42,6 +42,9 @@ export interface MeetingInput {
   timeZone: string;
   recurrence: string | null;
   invitees: { userId?: string; email?: string; required: boolean }[];
+  /** A channel meeting (T-142): posted in this channel, its thread is the meeting's chat. */
+  teamId?: string;
+  channelId?: string;
 }
 
 /** Meeting options (T-148); enums as the server names them. */

@@ -273,5 +273,7 @@
   "error.webhook_payload_invalid": "Gửi JSON có \"text\" hoặc một thẻ Adaptive Card.",
   "error.webhook_payload_too_large": "Tin lớn hơn 28 KB.",
   "error.card_invalid": "Phần này của thẻ không được hỗ trợ hoặc không hợp lệ.",
-  "error.card_not_editable": "Không sửa được tin có thẻ."
+  "error.card_not_editable": "Không sửa được tin có thẻ.",
+  "error.meeting_channel_invalid": "Chọn một nhóm và một kênh của nhóm đó.",
+  "error.channel_meeting_private": "Không lên lịch họp được trong kênh riêng tư."
 }

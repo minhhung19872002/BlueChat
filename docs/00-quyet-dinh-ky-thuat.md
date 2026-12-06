@@ -1342,3 +1342,18 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   (**đậm**, _nghiêng_, [liên kết](https://…), danh sách); liên kết mở tab mới `noopener noreferrer`; ảnh `no-referrer`;
   căn trái/phải theo hướng chữ (start/end).
 - Chưa làm: Action.Execute/Submit (cần Bot API, T-212), thẻ do bot cập nhật, webhook đi (T-211).
+
+## D49. Lên lịch họp vào kênh (T-142, T-088, 2026-12-06)
+
+- Nguồn: Microsoft Support "Schedule a meeting in Microsoft Teams" (support.microsoft.com/office/schedule-a-meeting-in-microsoft-teams-
+  943507a9-8583-4c58-b5d2-8ec8265e04e5, đọc 2026-12-06, trang không ghi ngày): ô "Add channel"; "everyone in the team will be
+  able to see it and join it in that channel"; "This feature isn't available in private channels"; "Add other attendees who
+  are outside the team"; "Channels can't be edited or added once the invite is sent".
+- Hộp tạo cuộc họp có ô "Thêm kênh" (một kênh chuẩn hoặc kênh chia sẻ của nhóm chưa lưu trữ). Lúc tạo: một bài đăng trong
+  kênh (qua đúng luật đăng của kênh) báo cuộc họp, luồng bài là chat của cuộc họp (như "họp ngay", D-T146); người được mời,
+  kể cả ngoài nhóm, là thành viên luồng đó và nhận thư mời như thường. Kênh riêng tư → 400 `channel_meeting_private`. Sửa
+  cuộc họp không đổi kênh.
+- Vào họp từ bài đăng: người đọc được kênh vào luồng; nếu phòng chưa mở thì người vào đầu tiên mở phòng (cuộc họp đã lên
+  lịch); "họp ngay" đã kết thúc thì không mở lại (409 `call_ended`, như trước).
+- Khác Teams có chủ ý: không gửi thư mời riêng cho mọi người trong nhóm (Teams nói vậy cho đường "Schedule a channel meeting";
+  với nhóm lớn đó là thư hàng loạt) — người trong nhóm thấy bài đăng trong kênh.

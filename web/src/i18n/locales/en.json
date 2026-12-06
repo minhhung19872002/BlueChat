@@ -1035,7 +1035,9 @@
     "repeatCount": "Number of meetings",
     "repeatTimes": "meetings",
     "repeatOn": "On",
-    "repeatUntil": "Last day"
+    "repeatUntil": "Last day",
+    "channel": "Add channel",
+    "noChannel": "No channel"
   },
   "meetingOptions": {
     "title": "Meeting options",

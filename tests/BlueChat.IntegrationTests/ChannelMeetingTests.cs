@@ -78,4 +78,53 @@ public sealed class ChannelMeetingTests(StackFixture stack)
             .GetProperty("meetingLive").GetBoolean().Should().BeFalse();
         await RefusedAsync(await ben.Client.PostAsync($"{channel}/posts/{postId}/join-meeting", null), HttpStatusCode.Conflict, "call_ended");
     }
+    [Fact]
+    public async Task A_meeting_scheduled_into_a_channel_posts_there_and_opens_its_room_when_someone_joins_from_the_post()
+    {
+        var tenant = "chsched-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var ben = await PersonAsync(tenant, "Ben");
+        var guest = await PersonAsync(tenant, "Guest");
+        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
+        {
+            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-channel", "wss://node-channel.media.test/media/ws", 0, 300,
+                DateTimeOffset.UtcNow), new Dictionary<Guid, int>());
+        }
+
+        var team = await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Team", firstChannelName = "General", memberIds = new[] { ben.Id } }));
+        var (teamId, channelId) = (team.GetProperty("id").GetGuid(), team.GetProperty("channels")[0].GetProperty("id").GetGuid());
+        var channel = $"/api/v1/teams/{teamId}/channels/{channelId}";
+
+        // Scheduled for tomorrow into General, with someone outside the team invited too.
+        var created = await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Planning", startAt = DateTimeOffset.UtcNow.AddDays(1), endAt = DateTimeOffset.UtcNow.AddDays(1).AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = guest.Id, required = true } }, teamId, channelId,
+        }));
+        var meeting = created.GetProperty("meeting");
+        var postId = meeting.GetProperty("conversationId").GetGuid();
+        var post = (await DataAsync(await ben.Client.GetAsync($"{channel}/posts"))).EnumerateArray().Single(p => p.GetProperty("postId").GetGuid() == postId);
+        post.GetProperty("meetingId").GetGuid().Should().Be(meeting.GetProperty("id").GetGuid());
+        post.GetProperty("meetingLive").GetBoolean().Should().BeFalse("nobody has joined yet");
+
+        // Ben reads the channel and joins from the post: the room opens; the invitee from outside the team joins it too.
+        var joined = await DataAsync(await ben.Client.PostAsync($"{channel}/posts/{postId}/join-meeting", null));
+        var callId = joined.GetProperty("call").GetProperty("id").GetGuid();
+        ((CallState)joined.GetProperty("call").GetProperty("state").GetInt32()).Should().Be(CallState.Active);
+        await DataAsync(await ben.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        (await guest.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null)).StatusCode.Should().Be(HttpStatusCode.OK, "invited people are in the meeting's chat");
+
+        // Private channels cannot hold meetings; half a channel is refused.
+        var priv = await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels", new { name = "Secret", type = (int)ChannelType.Private }));
+        await RefusedAsync(await ann.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Hidden", startAt = DateTimeOffset.UtcNow.AddDays(1), endAt = DateTimeOffset.UtcNow.AddDays(1).AddHours(1), timeZone = "UTC",
+            invitees = Array.Empty<object>(), teamId, channelId = priv.GetProperty("id").GetGuid(),
+        }), HttpStatusCode.BadRequest, "channel_meeting_private");
+        (await ann.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Half", startAt = DateTimeOffset.UtcNow.AddDays(1), endAt = DateTimeOffset.UtcNow.AddDays(1).AddHours(1), timeZone = "UTC",
+            invitees = Array.Empty<object>(), teamId,
+        })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
 }

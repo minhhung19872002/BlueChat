@@ -273,5 +273,7 @@
   "error.webhook_payload_invalid": "Send JSON with \"text\" or one Adaptive Card attachment.",
   "error.webhook_payload_too_large": "The message is larger than 28 KB.",
   "error.card_invalid": "This part of the card is not supported or not valid.",
-  "error.card_not_editable": "A message with a card can't be edited."
+  "error.card_not_editable": "A message with a card can't be edited.",
+  "error.meeting_channel_invalid": "Choose a team and one of its channels.",
+  "error.channel_meeting_private": "Meetings can't be scheduled in private channels."
 }

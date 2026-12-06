@@ -52,7 +52,7 @@ public sealed class MeetInChannelHandler(BlueChatDbContext db, ICurrentUser curr
     }
 }
 
-public sealed class JoinChannelMeetingHandler(BlueChatDbContext db, ChannelPostAccess posts, CallAccess calls)
+public sealed class JoinChannelMeetingHandler(BlueChatDbContext db, ChannelPostAccess posts, CallAccess calls, IMediator mediator)
     : IRequestHandler<JoinChannelMeeting, ChannelMeetingDto>
 {
     public async Task<ChannelMeetingDto> Handle(JoinChannelMeeting request, CancellationToken ct)
@@ -61,9 +61,20 @@ public sealed class JoinChannelMeetingHandler(BlueChatDbContext db, ChannelPostA
         await posts.RequirePostAsync(request.TeamId, request.ChannelId, request.PostId, ct);
         var meeting = await db.Meetings.AsNoTracking().FirstOrDefaultAsync(m => m.ConversationId == request.PostId, ct)
             ?? throw AppException.NotFound("meeting_not_found");
-        var call = await db.Calls.AsNoTracking().FirstOrDefaultAsync(c => c.ConversationId == request.PostId && c.State != CallState.Ended, ct)
-            ?? throw AppException.Conflict("call_ended");
+        if (meeting.CancelledAt is not null)
+        {
+            throw AppException.Conflict("meeting_cancelled");
+        }
+
+        var call = await db.Calls.AsNoTracking().FirstOrDefaultAsync(c => c.ConversationId == request.PostId && c.State != CallState.Ended, ct);
+        // "Meet now" ends with its room; a scheduled channel meeting's room opens with whoever joins first (docs/00 D49).
+        if (call is null && meeting.Type == MeetingType.MeetNow)
+        {
+            throw AppException.Conflict("call_ended");
+        }
+
         await posts.EnsureMemberAsync(request.PostId, ct);
-        return new ChannelMeetingDto(request.PostId, meeting.Id, meeting.Title, await calls.DtoAsync(call, ct));
+        var dto = call is null ? await mediator.Send(new StartCall(request.PostId, true), ct) : await calls.DtoAsync(call, ct);
+        return new ChannelMeetingDto(request.PostId, meeting.Id, meeting.Title, dto);
     }
 }

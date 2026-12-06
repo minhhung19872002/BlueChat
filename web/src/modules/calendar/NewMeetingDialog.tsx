@@ -1,6 +1,8 @@
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
+import { ChannelType } from "../../api/types";
 import { meetingsApi, type Meeting } from "../../api/meetings";
 import { zonedInstant } from "./calendarDates";
 
@@ -43,6 +45,11 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
   const [end, setEnd] = useState<RepeatEnd>({ kind: "count", count: 10 });
   const [details, setDetails] = useState("");
   const [invitees, setInvitees] = useState<Invitee[]>([]);
+  // "Add channel" (T-142): one standard or shared channel of a team I am in; private channels cannot hold meetings.
+  const [channel, setChannel] = useState("");
+  const teams = useQuery({ queryKey: ["teams"], queryFn: () => api.teams() });
+  const channels = (teams.data ?? []).filter((team) => !team.archived).flatMap((team) => team.channels
+    .filter((c) => c.type !== ChannelType.Private).map((c) => ({ key: `${team.id}/${c.id}`, label: `${team.name} › ${c.name}` })));
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ userId: string; displayName: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -73,6 +80,7 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
         startAt: start.toISOString(), endAt: new Date(start.getTime() + minutes * 60_000).toISOString(), timeZone,
         recurrence: withEnd(REPEATS[repeat]!(new Date(`${date}T00:00:00Z`)), end, timeZone),
         invitees: invitees.map((i) => (i.userId ? { userId: i.userId, required: i.required } : { email: i.email, required: i.required })),
+        ...(channel ? { teamId: channel.split("/")[0], channelId: channel.split("/")[1] } : {}),
       });
       setCreated(result);
       onCreated(result.meeting);
@@ -145,6 +153,12 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
           </li>
         ))}
       </ul>}
+      <label>{t("meeting.channel")}
+        <select value={channel} onChange={(e) => setChannel(e.target.value)}>
+          <option value="">{t("meeting.noChannel")}</option>
+          {channels.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+        </select>
+      </label>
       <label>{t("meeting.details")}<textarea value={details} maxLength={4000} onChange={(e) => setDetails(e.target.value)} /></label>
       {error && <p role="alert">{error}</p>}
       <div className="bc-meeting-actions">

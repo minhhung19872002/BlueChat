@@ -1035,7 +1035,9 @@
     "repeatCount": "Số lần họp",
     "repeatTimes": "lần",
     "repeatOn": "Vào ngày",
-    "repeatUntil": "Ngày cuối"
+    "repeatUntil": "Ngày cuối",
+    "channel": "Thêm kênh",
+    "noChannel": "Không có kênh"
   },
   "meetingOptions": {
     "title": "Tuỳ chọn cuộc họp",

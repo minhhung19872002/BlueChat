@@ -113,7 +113,9 @@ public sealed record CreateMeeting(
     DateTimeOffset EndAt,
     string TimeZone,
     string? Recurrence,
-    IReadOnlyList<MeetingInviteeInput> Invitees)
+    IReadOnlyList<MeetingInviteeInput> Invitees,
+    Guid? TeamId = null,
+    Guid? ChannelId = null)
     : MeetingInput(Title, DescriptionHtml, StartAt, EndAt, TimeZone, Recurrence, Invitees), IRequest<CreatedMeetingDto>;
 
 public sealed record UpdateMeeting(
@@ -156,7 +158,12 @@ public abstract class MeetingInputValidator<T> : AbstractValidator<T>
     }
 }
 
-public sealed class CreateMeetingValidator(TimeProvider clock) : MeetingInputValidator<CreateMeeting>(clock);
+public sealed class CreateMeetingValidator : MeetingInputValidator<CreateMeeting>
+{
+    public CreateMeetingValidator(TimeProvider clock) : base(clock) =>
+        // One channel, given whole (team and channel), or none.
+        RuleFor(x => x).Must(x => (x.TeamId is null) == (x.ChannelId is null)).WithErrorCode("meeting_channel_invalid");
+}
 
 public sealed class UpdateMeetingValidator(TimeProvider clock) : MeetingInputValidator<UpdateMeeting>(clock);
 
@@ -219,7 +226,7 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
     }
 }
 
-public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, TimeProvider clock)
+public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, IMediator mediator, TimeProvider clock)
     : IRequestHandler<CreateMeeting, CreatedMeetingDto>
 {
     public async Task<CreatedMeetingDto> Handle(CreateMeeting request, CancellationToken ct)
@@ -227,20 +234,43 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
         await access.CheckInviteesAsync(request.Invitees, currentUser.UserId, ct);
         var now = clock.GetUtcNow();
         var passcode = MeetingRules.NewPasscode();
+        // A channel meeting (T-142, docs/00 D49): a post in the channel announces it and its thread is the meeting's chat.
+        Guid? post = null;
+        if (request.TeamId is { } teamId && request.ChannelId is { } channelId)
+        {
+            var type = await db.Channels.AsNoTracking().Where(c => c.Id == channelId && c.TeamId == teamId).Select(c => (ChannelType?)c.Type).FirstOrDefaultAsync(ct);
+            if (type == ChannelType.Private)
+            {
+                throw AppException.BadRequest("channel_meeting_private"); // "This feature isn't available in private channels."
+            }
+
+            // The post goes through the channel's own rules (who may read and post, moderation, archived team).
+            post = (await mediator.Send(new Teams.CreateChannelPost(teamId, channelId, Guid.NewGuid(), request.Title.Trim(), request.Title.Trim(), null), ct)).PostId;
+        }
+
         for (var attempt = 0; ; attempt++)
         {
             // The meeting's chat: the organiser and the people of the organisation invited (spec §9.2 "chat của cuộc họp").
-            var conversation = new Conversation { Type = ConversationType.Meeting, Title = request.Title.Trim() };
-            db.Conversations.Add(conversation);
-            db.ConversationMembers.Add(new ConversationMember
+            // In a channel it is the post's thread: the organiser is in it already, invitees join it as members.
+            var conversationId = post ?? Guid.Empty;
+            if (post is null)
             {
-                ConversationId = conversation.Id, UserId = currentUser.UserId, Role = ConversationMemberRole.Owner, JoinedAt = now,
-            });
-            foreach (var invitee in request.Invitees.Where(i => i.UserId is not null))
+                var conversation = new Conversation { Type = ConversationType.Meeting, Title = request.Title.Trim() };
+                db.Conversations.Add(conversation);
+                conversationId = conversation.Id;
+                db.ConversationMembers.Add(new ConversationMember
+                {
+                    ConversationId = conversation.Id, UserId = currentUser.UserId, Role = ConversationMemberRole.Owner, JoinedAt = now,
+                });
+            }
+
+            var already = post is null ? []
+                : await db.ConversationMembers.Where(m => m.ConversationId == conversationId).Select(m => m.UserId).ToListAsync(ct);
+            foreach (var invitee in request.Invitees.Where(i => i.UserId is not null && !already.Contains(i.UserId!.Value)))
             {
                 db.ConversationMembers.Add(new ConversationMember
                 {
-                    ConversationId = conversation.Id, UserId = invitee.UserId!.Value, Role = ConversationMemberRole.Member, JoinedAt = now,
+                    ConversationId = conversationId, UserId = invitee.UserId!.Value, Role = ConversationMemberRole.Member, JoinedAt = now,
                 });
             }
 
@@ -253,7 +283,7 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
                 EndAt = request.EndAt.ToUniversalTime(),
                 TimeZone = request.TimeZone,
                 Recurrence = request.Recurrence,
-                ConversationId = conversation.Id,
+                ConversationId = conversationId,
                 JoinCode = MeetingRules.NewJoinCode(),
                 PasscodeHash = MeetingRules.HashPasscode(passcode),
                 IcsUid = $"{Guid.CreateVersion7():N}@bluechat",
