@@ -1,4 +1,5 @@
 using System.Text.Json;
+using BlueChat.Application.Features.Meetings;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Identity;
@@ -28,7 +29,8 @@ public static class PresenceActivities
     public const string InAMeeting = "InAMeeting";
     public const string Presenting = "Presenting";
 
-    public static async Task<IReadOnlyDictionary<Guid, string>> OfAsync(BlueChatDbContext db, IReadOnlyCollection<Guid> userIds, CancellationToken ct)
+    public static async Task<IReadOnlyDictionary<Guid, string>> OfAsync(BlueChatDbContext db, IReadOnlyCollection<Guid> userIds, DateTimeOffset now,
+        CancellationToken ct)
     {
         var rows = await (
             from attendance in db.CallAttendance.AsNoTracking()
@@ -36,7 +38,60 @@ public static class PresenceActivities
             where userIds.Contains(attendance.UserId) && attendance.LeftAt == null && call.State != CallState.Ended
             select new { attendance.UserId, attendance.Presenting, Meeting = db.Meetings.Any(m => m.ConversationId == call.ConversationId) })
             .ToListAsync(ct);
-        return rows.GroupBy(r => r.UserId).ToDictionary(g => g.Key, g => g.Any(r => r.Presenting) ? Presenting : g.Any(r => r.Meeting) ? InAMeeting : InACall);
+        var activities = rows.GroupBy(r => r.UserId).ToDictionary(g => g.Key, g => g.Any(r => r.Presenting) ? Presenting : g.Any(r => r.Meeting) ? InAMeeting : InACall);
+        foreach (var userId in await InCalendarMeetingAsync(db, userIds.Where(id => !activities.ContainsKey(id)).ToList(), now, ct))
+        {
+            activities[userId] = InAMeeting;
+        }
+
+        return activities;
+    }
+
+    /// <summary>People whose calendar has a meeting going on now (T-101): Microsoft Learn presence-admins (updated 2026-07-28, read
+    /// 2026-12-06): status is based "on their Outlook calendar (for example, whether they're In a meeting)". A meeting counts for its
+    /// organiser and for invitees who did not decline it, unless it (or that occurrence) was cancelled.</summary>
+    private static async Task<IReadOnlyList<Guid>> InCalendarMeetingAsync(BlueChatDbContext db, IReadOnlyList<Guid> userIds, DateTimeOffset now, CancellationToken ct)
+    {
+        if (userIds.Count == 0)
+        {
+            return [];
+        }
+
+        var invited = db.MeetingInvitees.Where(i => i.UserId != null && userIds.Contains(i.UserId.Value) && i.Response != MeetingResponse.Declined);
+        var meetings = await db.Meetings.AsNoTracking()
+            .Where(m => m.Type != MeetingType.Breakout && m.CancelledAt == null && m.StartAt <= now
+                && (m.Recurrence != null || m.EndAt > now)
+                && (userIds.Contains(m.OrganizerId) || invited.Any(i => i.MeetingId == m.Id)))
+            .OrderByDescending(m => m.StartAt).Take(500).ToListAsync(ct);
+        var live = new List<Meeting>();
+        var recurringIds = meetings.Where(m => m.Recurrence is not null).Select(m => m.Id).ToList();
+        var exceptions = await db.MeetingOccurrences.AsNoTracking().Where(o => recurringIds.Contains(o.MeetingId)).ToListAsync(ct);
+        foreach (var meeting in meetings)
+        {
+            if (meeting.Recurrence is null)
+            {
+                live.Add(meeting);
+                continue;
+            }
+
+            var length = meeting.EndAt - meeting.StartAt;
+            var changed = exceptions.Where(o => o.MeetingId == meeting.Id).ToDictionary(o => o.OriginalStart);
+            var regular = Recurrence.Occurrences(meeting.StartAt, meeting.TimeZone, meeting.Recurrence, now - length, now.AddSeconds(1))
+                .Any(start => !changed.ContainsKey(start) && start <= now && start + length > now);
+            if (regular || changed.Values.Any(o => !o.Cancelled && o.StartAt <= now && o.EndAt > now))
+            {
+                live.Add(meeting);
+            }
+        }
+
+        if (live.Count == 0)
+        {
+            return [];
+        }
+
+        var liveIds = live.Select(m => m.Id).ToList();
+        var invitees = await invited.Where(i => liveIds.Contains(i.MeetingId)).Select(i => i.UserId!.Value).ToListAsync(ct);
+        return live.Select(m => m.OrganizerId).Where(userIds.Contains).Concat(invitees).Distinct().ToList();
     }
 }
 
@@ -118,7 +173,7 @@ public sealed class PresenceService(BlueChatDbContext db, ICurrentUser currentUs
     {
         var now = clock.GetUtcNow();
         var settings = await db.PresenceSettings.AsNoTracking().FirstOrDefaultAsync(item => item.UserId == userId, ct);
-        var activity = (await PresenceActivities.OfAsync(db, [userId], ct)).GetValueOrDefault(userId);
+        var activity = (await PresenceActivities.OfAsync(db, [userId], now, ct)).GetValueOrDefault(userId);
         return PresenceRules.ToDto(userId, settings, await store.DevicesAsync(currentUser.TenantId, userId, now), now, activity);
     }
 
@@ -221,7 +276,7 @@ public sealed class GetPresenceHandler(BlueChatDbContext db, ICurrentUser curren
         var known = await db.Users.AsNoTracking().Where(user => ids.Contains(user.Id)).Select(user => user.Id).ToListAsync(ct);
         var settings = await db.PresenceSettings.AsNoTracking().Where(item => known.Contains(item.UserId)).ToDictionaryAsync(item => item.UserId, ct);
         await store.WatchAsync(currentUser.TenantId, currentUser.UserId, known, now);
-        var activities = await PresenceActivities.OfAsync(db, known, ct);
+        var activities = await PresenceActivities.OfAsync(db, known, now, ct);
         var result = new List<PresenceDto>();
         foreach (var id in known)
         {

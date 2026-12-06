@@ -264,9 +264,10 @@ public sealed class MeetingRoomTests(StackFixture stack)
         var org = await PersonAsync(tenant, "Organiser");
         var an = await PersonAsync(tenant, "An, \"the\" =lead");
         await NodeUpAsync("node-attend");
+        // Booked for later, so the calendar does not make them "in a meeting" by itself (T-101): only the room does here.
         var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
         {
-            title = "Weekly", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            title = "Weekly", startAt = DateTimeOffset.UtcNow.AddHours(3), endAt = DateTimeOffset.UtcNow.AddHours(4), timeZone = "UTC",
             invitees = new object[] { new { userId = an.Id, required = true } },
         }));
         var meeting = created.GetProperty("meeting");

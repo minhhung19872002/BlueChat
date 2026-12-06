@@ -86,6 +86,36 @@ public sealed class PresenceTests(StackFixture stack)
         (await StackFixture.DataAsync(await stranger.Client.GetAsync($"/api/v1/presence?ids={ann.Id}"))).GetArrayLength().Should().Be(0);
     }
 
+    [Fact]
+    public async Task A_meeting_on_the_calendar_makes_its_people_in_a_meeting_unless_they_declined()
+    {
+        var tenant = "pr-" + Guid.NewGuid().ToString("N")[..10];
+        var (ann, ben, cat) = (await PersonAsync(tenant, "Ann"), await PersonAsync(tenant, "Ben"), await PersonAsync(tenant, "Cat"));
+        await BeatAsync(ann, "a", true);
+        await BeatAsync(ben, "b", true);
+        await BeatAsync(cat, "c", true);
+        var meeting = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Standup", startAt = DateTimeOffset.UtcNow.AddMinutes(-5), endAt = DateTimeOffset.UtcNow.AddMinutes(25), timeZone = "UTC",
+            invitees = new object[] { new { userId = ben.Id, required = true }, new { userId = cat.Id, required = false } },
+        }))).GetProperty("meeting").GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await cat.Client.PostAsJsonAsync($"/api/v1/meetings/{meeting}/response", new { response = (int)MeetingResponse.Declined }));
+
+        (await ActivityAsync(ben, ann)).Should().Be((PresenceAvailability.Busy, "InAMeeting"));
+        (await ActivityAsync(ann, ben)).Should().Be((PresenceAvailability.Busy, "InAMeeting"));
+        (await ActivityAsync(ann, cat)).Should().Be((PresenceAvailability.Available, null));
+
+        // Cancelled, it no longer counts.
+        await StackFixture.DataAsync(await ann.Client.PostAsync($"/api/v1/meetings/{meeting}/cancel", null));
+        (await ActivityAsync(ann, ben)).Should().Be((PresenceAvailability.Available, null));
+    }
+
+    private static async Task<(PresenceAvailability, string?)> ActivityAsync(Person viewer, Person target)
+    {
+        var seen = (await StackFixture.DataAsync(await viewer.Client.GetAsync($"/api/v1/presence?ids={target.Id}"))).EnumerateArray().Single();
+        return ((PresenceAvailability)seen.GetProperty("availability").GetInt32(), seen.GetProperty("activity").GetString());
+    }
+
     private sealed record Person(HttpClient Client, Guid Id);
 
     private async Task<(Person Ann, Person Ben)> PeopleAsync()
