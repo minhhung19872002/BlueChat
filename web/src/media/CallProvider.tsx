@@ -9,6 +9,7 @@ import { CallConnection, VIDEO_TILES, type CallSnapshot } from "./callConnection
 // The call screen (and the meeting chat, notes and editor it brings) loads when a call starts, not with every page (Phase 14).
 const CallView = lazy(() => import("./CallView").then((m) => ({ default: m.CallView })));
 import { breakoutTarget } from "./breakoutTarget";
+import { RoomCountdown } from "./RoomCountdown";
 import { IncomingCall } from "./IncomingCall";
 import { PreJoin, type PreJoinChoice } from "./PreJoin";
 import "./calls.css";
@@ -54,6 +55,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   const breakoutOf = useRef<string | null>(null);
   /** An announcement from the organiser to the breakout rooms (T-169). */
   const [notice, setNotice] = useState<string | null>(null);
+  /** When the breakout room I am in closes, if the organiser set a timer (T-169). */
+  const [roomClosesAt, setRoomClosesAt] = useState<string | null>(null);
 
   const join = useCallback(async (call: CallInfo, video: boolean, prepared?: PreJoinChoice) => {
     if (!me || activeRef.current) {
@@ -223,6 +226,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     void meetingsApi.breakouts(meetingId).then((state) => {
       const here = activeRef.current?.call.conversationId ?? null;
       const target = breakoutTarget(state, here, runsMeeting(activeRef.current?.role), breakoutOf.current === meetingId);
+      setRoomClosesAt(state.rooms.find((room) => room.open && room.conversationId === target)?.closesAt ?? null);
       if (target !== here) void switchTo(target, target === state.mainConversationId ? null : meetingId);
     }).catch(() => undefined);
   }), [switchTo]);
@@ -256,6 +260,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       {active && snapshot && snapshot.state !== "closed" && <Suspense fallback={null}><CallView snapshot={snapshot} connection={active.connection} callId={active.call.id}
         conversationId={active.call.conversationId} call={active.call} role={active.role} permissions={active.permissions} me={me} meetingId={active.meetingId} speaker={active.speaker} breakoutOf={breakoutOf.current}
         onSwitch={(conversationId, parent) => void switchTo(conversationId, parent)} onHangUp={hangUp} /></Suspense>}
+      {active && roomClosesAt && <RoomCountdown closesAt={roomClosesAt} />}
       {notice && <div className="bc-call-announce" role="status"><strong>{t("breakout.fromOrganizer")}</strong> {notice}
         <button type="button" onClick={() => setNotice(null)}>{t("call.dismiss")}</button></div>}
       {error && <div className="bc-call-error" role="alert">{error}<button type="button" onClick={() => setError(null)}>{t("call.dismiss")}</button></div>}

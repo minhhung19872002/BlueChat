@@ -394,3 +394,8 @@
 .bc-call-qa-list .bc-call-qa-replies li { background: #1c2a40; }
 .bc-call-qa-reply { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
 .bc-call-qa-reply input[type="text"], .bc-call-qa-reply > input { flex: 1 1 10rem; }
+.bc-room-countdown {
+  position: fixed; inset-block-start: 0.75rem; inset-inline-end: 0.75rem; z-index: 1001;
+  padding: 0.3rem 0.75rem; border-radius: 999px; background: #24344f; color: #fff; font-variant-numeric: tabular-nums;
+}
+.bc-room-countdown.is-ending { background: #8a3b12; }

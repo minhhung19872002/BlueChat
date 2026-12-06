@@ -1174,7 +1174,9 @@
     "announce": "Message to every room",
     "send": "Send",
     "closeRooms": "Close rooms",
-    "fromOrganizer": "From the organiser:"
+    "fromOrganizer": "From the organiser:",
+    "timeLeft": "Time left in this room",
+    "closesIn": "Room closes in {time}"
   },
   "meetingNotes": {
     "title": "Meeting notes"

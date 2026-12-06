@@ -1174,7 +1174,9 @@
     "announce": "Gửi tin tới mọi phòng",
     "send": "Gửi",
     "closeRooms": "Đóng các phòng",
-    "fromOrganizer": "Từ người tổ chức:"
+    "fromOrganizer": "Từ người tổ chức:",
+    "timeLeft": "Thời gian còn lại của phòng",
+    "closesIn": "Phòng đóng sau {time}"
   },
   "meetingNotes": {
     "title": "Ghi chú cuộc họp"
