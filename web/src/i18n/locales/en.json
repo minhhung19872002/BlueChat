@@ -735,6 +735,8 @@
     "like": "Like",
     "announcement": "Announcement",
     "bannerColor": "Banner colour",
+    "bannerImage": "Upload an image",
+    "bannerImageChange": "Choose another image",
     "headline": "Headline",
     "color": {
       "blue": "Blue",

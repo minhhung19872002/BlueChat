@@ -33,6 +33,8 @@
 .bc-banner-amber { --bc-banner: #7d5200; } .bc-banner-red { --bc-banner: #9c2328; } .bc-banner-violet { --bc-banner: #563889; } .bc-banner-slate { --bc-banner: #3b4656; }
 .bc-post h3.bc-post-banner { display: grid; gap: 0.2rem; margin: -0.9rem -1rem 0.4rem; padding: 1.4rem 1rem 1.1rem; border-radius: 0.8rem 0.8rem 0 0; background: var(--bc-banner); color: #fff; font-size: 1.3rem; }
 .bc-post-banner small { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.9; }
+.bc-post h3.bc-post-banner-image { background-size: cover; background-position: center; min-height: 6rem; align-content: end; }
+.bc-post-banner-upload { display: flex; align-items: center; gap: 0.6rem; margin: 0; }
 .bc-post-headline-input { background: var(--bc-banner) !important; color: #fff !important; font-size: 1.1rem; }
 .bc-post-headline-input::placeholder { color: rgb(255 255 255 / 80%); }
 .bc-post-colors { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0; padding: 0.4rem 0.6rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; }

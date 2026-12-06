@@ -386,7 +386,7 @@ export default function TeamsPage() {
       },
     }}
     mentionItems={mentionItems}
-    onPost={async (subject, text, announcementColor, alsoIn, attachmentIds, html) => {
+    onPost={async (subject, text, announcementColor, alsoIn, attachmentIds, html, announcementImageId) => {
       if (alsoIn.length > 0) {
         // Each channel gets its own post; the server checks every channel before posting any.
         const targets = [selected, ...alsoIn.map((channelId) => {
@@ -398,7 +398,8 @@ export default function TeamsPage() {
         return;
       }
       const clientMessageId = crypto.randomUUID();
-      await withDlpReason((reason) => api.createPost(selected.teamId, selected.channelId, clientMessageId, subject, text, announcementColor, attachmentIds, html ?? null, reason), askDlp);
+      await withDlpReason((reason) => api.createPost(selected.teamId, selected.channelId, clientMessageId, subject, text, announcementColor, attachmentIds, html ?? null, reason,
+        undefined, announcementImageId ?? null), askDlp);
       await queryClient.invalidateQueries({ queryKey: postsKey });
     }}
     currentUserId={currentUserId}

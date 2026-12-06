@@ -2,6 +2,7 @@ import { CloseOutlined, MessageOutlined, PaperClipOutlined, SendOutlined } from 
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../../api/client";
+import { fileObjectUrl } from "../../api/tus";
 import type { ChatMessage } from "../../api/types";
 import { SafeHtml } from "../chat/SafeHtml";
 import { AttachmentList } from "../chat/Attachments";
@@ -19,6 +20,8 @@ export interface ChannelPostView {
   replies: ChatMessage[];
   /** An announcement's banner colour; its headline is the subject. */
   announcementColor?: string | null;
+  /** An announcement's uploaded banner image (T-079), shown instead of the colour. */
+  announcementImageId?: string | null;
   following?: boolean;
   meetingId?: string | null;
   meetingLive?: boolean;
@@ -41,7 +44,8 @@ interface ChannelPostsProps {
   /** Whether the user may reply (moderation can close replies); defaults to `canPost`. */
   canReply?: boolean;
   /** `alsoIn`: other channels to post the same message in (cross-post); empty for one channel. */
-  onPost: (subject: string | null, text: string, announcementColor: string | null, alsoIn: string[], attachmentIds: string[], html?: string | null) => Promise<void>;
+  onPost: (subject: string | null, text: string, announcementColor: string | null, alsoIn: string[], attachmentIds: string[], html?: string | null,
+    announcementImageId?: string | null) => Promise<void>;
   /** People and groups (@team, @channel, tags) the composers offer after "@" (T-035, T-036, T-061). */
   mentionItems?: MentionItem[];
   /** Uploads a file for a new post; without it posts carry no files. */
@@ -88,6 +92,27 @@ function Byline({ message, nameOf, formatTime }: { message: ChatMessage; nameOf:
   const { t } = useTranslation();
   return <p className="bc-post-byline"><strong>{nameOf(message.senderId)}</strong>{message.via && <span className="bc-msg-via">{t("chat.via", { app: message.via })}</span>} <time dateTime={message.sentAt}>{formatTime(message.sentAt)}</time>
     {message.editedAt && !message.isDeleted && <span> · {t("chat.edited")}</span>}</p>;
+}
+
+/** A file's bytes as an object URL while shown (the image request needs the session, which an <img> cannot send). */
+function useFileUrl(fileId: string | null | undefined): string | null {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    setUrl(null);
+    if (!fileId) return;
+    let live = true;
+    let made: string | null = null;
+    void fileObjectUrl(fileId).then((value) => { made = value; if (live) setUrl(value); else URL.revokeObjectURL(value); }).catch(() => undefined);
+    return () => { live = false; if (made) URL.revokeObjectURL(made); };
+  }, [fileId]);
+  return url;
+}
+
+/** An announcement's banner: its colour, or the uploaded image over it (T-079). */
+function Banner({ color, imageId, children }: { color: string; imageId?: string | null; children: React.ReactNode }) {
+  const url = useFileUrl(imageId);
+  return <h3 className={`bc-post-banner bc-banner-${color}${url ? " bc-post-banner-image" : ""}`}
+    style={url ? { backgroundImage: `linear-gradient(rgb(0 0 0 / 0.35), rgb(0 0 0 / 0.35)), url("${url}")` } : undefined}>{children}</h3>;
 }
 
 type MessageActions = Pick<ChannelPostsProps, "currentUserId" | "onEdit" | "onDelete" | "onReact" | "nameOf" | "formatTime" | "mentionItems" | "otherChannels" | "postChannels">;
@@ -283,9 +308,16 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, canPost, canReply
   const [announcement, setAnnouncement] = useState<string | null>(null);
   const [alsoIn, setAlsoIn] = useState<Set<string> | null>(null);
   const [files, setFiles] = useState<{ id: string; name: string }[]>([]);
+  const [bannerImage, setBannerImage] = useState<{ id: string; name: string } | null>(null);
   const [uploading, setUploading] = useState(false);
   const { error, busy, send } = useSend((value, html) => onPost(subject.trim() || null, value, announcement, announcement || files.length > 0 ? [] : [...(alsoIn ?? [])],
-    files.map((file) => file.id), html));
+    files.map((file) => file.id), html, ...(announcement && bannerImage ? [bannerImage.id] : [])));
+  const uploadBanner = async (chosen: FileList | null) => {
+    const file = chosen?.[0];
+    if (!file || !onUpload) return;
+    setUploading(true);
+    try { setBannerImage({ id: await onUpload(file), name: file.name }); } finally { setUploading(false); }
+  };
   const attach = async (chosen: FileList | null) => {
     if (!chosen || !onUpload) return;
     setUploading(true);
@@ -300,13 +332,20 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, canPost, canReply
   const composer = canPost && (composing
     ? <form ref={form} className="bc-post-new" aria-label={t("posts.new")} onSubmit={(event) => {
       event.preventDefault();
-      void send(body.text.trim(), body.html).then((sent) => { if (sent) { setSubject(""); reset(); setAnnouncement(null); setAlsoIn(null); setFiles([]); setComposing(false); } });
+      void send(body.text.trim(), body.html).then((sent) => { if (sent) { setSubject(""); reset(); setAnnouncement(null); setBannerImage(null); setAlsoIn(null); setFiles([]); setComposing(false); } });
     }}>
       <label className="bc-team-toggle"><input type="checkbox" checked={announcement !== null} onChange={(event) => setAnnouncement(event.target.checked ? "blue" : null)} />{t("posts.announcement")}</label>
       {announcement !== null && <fieldset className="bc-post-colors"><legend>{t("posts.bannerColor")}</legend>
         {ANNOUNCEMENT_COLORS.map((color) => <label key={color} className={`bc-post-swatch bc-banner-${color}`}>
           <input type="radio" name="bc-announcement-color" checked={announcement === color} onChange={() => setAnnouncement(color)} /><span>{t(`posts.color.${color}`)}</span></label>)}
       </fieldset>}
+      {announcement !== null && onUpload && <p className="bc-post-banner-upload">
+        <label className="bc-chat-action"><PaperClipOutlined aria-hidden="true" />{t(bannerImage ? "posts.bannerImageChange" : "posts.bannerImage")}
+          <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" className="bc-teams-sr" disabled={uploading}
+            onChange={(event) => { void uploadBanner(event.target.files); event.target.value = ""; }} /></label>
+        {bannerImage && <span>{bannerImage.name} <button type="button" aria-label={t("posts.removeFile", { name: bannerImage.name })}
+          onClick={() => setBannerImage(null)}><CloseOutlined aria-hidden="true" /></button></span>}
+      </p>}
       <input aria-label={t(announcement ? "posts.headline" : "posts.subject")} placeholder={t(announcement ? "posts.headline" : "posts.subject")} value={subject} maxLength={200}
         className={announcement ? `bc-post-headline-input bc-banner-${announcement}` : undefined} onChange={(event) => setSubject(event.target.value)} />
       <RichEditor ref={editor} label={t("posts.message")} placeholder={t("posts.message")} mentionItems={mentionItems}
@@ -339,7 +378,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, canPost, canReply
     {loading ? <p className="bc-teams-status">{t("app.loading")}</p> : posts.length === 0 ? <div className="bc-teams-empty"><h3>{t("posts.emptyTitle")}</h3><p>{t("posts.emptyBody")}</p></div>
       : <ol className="bc-post-list">{ordered.map((item) => <li key={item.postId}>
         <article className="bc-post" aria-label={item.subject ?? t("posts.untitled", { name: nameOf(item.post.senderId) })}>
-          {item.announcementColor ? <h3 className={`bc-post-banner bc-banner-${item.announcementColor}`}><small>{t("posts.announcement")}</small>{item.subject}</h3>
+          {item.announcementColor ? <Banner color={item.announcementColor} imageId={item.announcementImageId}><small>{t("posts.announcement")}</small>{item.subject}</Banner>
             : item.subject && <h3>{item.subject}</h3>}
           {item.meetingId && <p className="bc-post-meeting"><span>{t(item.meetingLive ? "posts.meetingOn" : "posts.meetingOver")}</span>
             {item.meetingLive && onJoinMeeting && <button type="button" className="bc-people-primary" onClick={() => onJoinMeeting(item.postId)}>{t("meeting.join")}</button>}</p>}

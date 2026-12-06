@@ -10,6 +10,8 @@ vi.mock("../../api/client", () => ({
 }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string, values?: Record<string, unknown>) => values?.count !== undefined ? `${key}:${String(values.count)}` : key, i18n: { language: "en" } }) }));
 vi.mock("../chat/RichEditor", () => import("../chat/richEditorStub"));
+const fileObjectUrl = vi.fn();
+vi.mock("../../api/tus", () => ({ fileObjectUrl: (id: string) => fileObjectUrl(id) }));
 afterEach(cleanup);
 
 const message = (id: string, senderId: string, bodyText: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({
@@ -130,6 +132,25 @@ describe("channel posts", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "posts.headline" }), { target: { value: "Closed" } });
     fireEvent.click(publish);
     await waitFor(() => expect(onPost).toHaveBeenCalledWith("Closed", "Office closed", "red", [], [], "Office closed"));
+  });
+
+  it("uploads an image for an announcement's banner and shows it (T-079)", async () => {
+    fileObjectUrl.mockResolvedValue("blob:banner");
+    const onPost = vi.fn().mockResolvedValue(undefined);
+    const onUpload = vi.fn().mockResolvedValue("img1");
+    const pictured = { ...posts[1]!, subject: "Party", announcementColor: "blue", announcementImageId: "f1" };
+    render(<ChannelPosts {...base} posts={[pictured]} newestFirst onPost={onPost} onReply={vi.fn()} onUpload={onUpload} />);
+    await waitFor(() => expect(screen.getByRole("heading", { name: /Party/ }).getAttribute("style")).toContain("blob:banner"));
+    expect(fileObjectUrl).toHaveBeenCalledWith("f1");
+    fireEvent.click(screen.getByRole("button", { name: "posts.start" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "posts.announcement" }));
+    const image = new File([new Uint8Array([0x89, 0x50])], "party.png", { type: "image/png" });
+    fireEvent.change(screen.getByLabelText("posts.bannerImage"), { target: { files: [image] } });
+    expect(await screen.findByText(/party\.png/)).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox", { name: "posts.headline" }), { target: { value: "Party" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "posts.message" }), { target: { value: "Friday" } });
+    fireEvent.click(screen.getByRole("button", { name: "posts.publish" }));
+    await waitFor(() => expect(onPost).toHaveBeenCalledWith("Party", "Friday", "blue", [], [], "Friday", "img1"));
   });
 
   it("cross-posts to chosen channels, but not an announcement", async () => {

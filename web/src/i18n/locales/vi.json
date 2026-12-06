@@ -735,6 +735,8 @@
     "like": "Thích",
     "announcement": "Thông báo",
     "bannerColor": "Màu nền tiêu đề",
+    "bannerImage": "Tải ảnh lên",
+    "bannerImageChange": "Chọn ảnh khác",
     "headline": "Dòng tiêu đề",
     "color": {
       "blue": "Xanh dương",

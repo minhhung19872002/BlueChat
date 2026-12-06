@@ -181,6 +181,31 @@ public sealed class ChannelPostsTests(StackFixture stack)
             new { clientMessageId = Guid.CreateVersion7(), text = "thiếu tiêu đề", announcementColor = "teal" }), HttpStatusCode.BadRequest, null);
         await Expect(await ann.Client.PostAsJsonAsync($"{Base(team, channel)}/posts",
             new { clientMessageId = Guid.CreateVersion7(), subject = "Màu lạ", text = "x", announcementColor = "url(javascript:alert(1))" }), HttpStatusCode.BadRequest, null);
+
+        // T-079 "Upload an image": an image uploaded to the channel becomes the banner; the channel's readers may load it.
+        byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0];
+        var (image, _) = await FileUploadTests.UploadToChannelAsync(ann.Client, team, channel, "banner.png", png);
+        var (text, _) = await FileUploadTests.UploadToChannelAsync(ann.Client, team, channel, "notes.txt", "ghi chú"u8.ToArray());
+        await Expect(await ann.Client.PostAsJsonAsync($"{Base(team, channel)}/posts", new
+        {
+            clientMessageId = Guid.CreateVersion7(), subject = "Ảnh", text = "x", announcementColor = "blue", announcementImageId = text,
+        }), HttpStatusCode.BadRequest, "announcement_image_invalid");
+        await Expect(await ann.Client.PostAsJsonAsync($"{Base(team, channel)}/posts", new
+        {
+            clientMessageId = Guid.CreateVersion7(), subject = "Ảnh", text = "x", announcementImageId = image,
+        }), HttpStatusCode.BadRequest, null);
+        (await ben.Client.GetAsync($"/api/v1/files/{image}/content")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var pictured = await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"{Base(team, channel)}/posts", new
+        {
+            clientMessageId = Guid.CreateVersion7(), subject = "Tiệc cuối năm", text = "Mời cả nhà", announcementColor = "blue", announcementImageId = image,
+        }));
+        pictured.GetProperty("announcementImageId").GetGuid().Should().Be(image!.Value);
+        pictured.GetProperty("post").GetProperty("attachments").GetArrayLength().Should().Be(0);
+        (await ben.Client.GetAsync($"/api/v1/files/{image}/content")).StatusCode.Should().Be(HttpStatusCode.OK);
+        // Once the announcement is deleted, the image is no longer the channel's to read.
+        var root = pictured.GetProperty("post").GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await ann.Client.DeleteAsync($"{Base(team, channel)}/posts/{pictured.GetProperty("postId").GetGuid()}/messages/{root}"));
+        (await ben.Client.GetAsync($"/api/v1/files/{image}/content")).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]

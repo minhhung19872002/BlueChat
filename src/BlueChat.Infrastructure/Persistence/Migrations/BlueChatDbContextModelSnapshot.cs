@@ -1477,6 +1477,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("announcement_color");
 
+                    b.Property<Guid?>("AnnouncementImageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("announcement_image_id");
+
                     b.Property<string>("AvatarKey")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")

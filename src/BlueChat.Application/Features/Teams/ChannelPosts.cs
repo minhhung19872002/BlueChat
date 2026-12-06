@@ -17,7 +17,7 @@ namespace BlueChat.Application.Features.Teams;
 /// <c>AnnouncementColor</c> is set for an announcement (T-079), whose headline is <c>Subject</c>.</summary>
 public sealed record ChannelPostDto(Guid PostId, string? Subject, MessageDto Post, int ReplyCount, DateTimeOffset LastActivityAt,
     IReadOnlyList<MessageDto> Replies, string? AnnouncementColor = null, bool Following = false, Guid? MeetingId = null, bool MeetingLive = false,
-    Guid? RepliedInPostId = null, Guid? CrossPostId = null);
+    Guid? RepliedInPostId = null, Guid? CrossPostId = null, Guid? AnnouncementImageId = null);
 
 /// <summary>Announcement banner colours. Microsoft: announcements are "only in channels"; "type a headline", then "Color
 /// scheme" or "Upload an image" (support.microsoft.com/en-us/teams/teams-channels/send-an-announcement-to-a-channel-in-microsoft-teams,
@@ -44,7 +44,8 @@ public sealed record GetChannelPost(Guid TeamId, Guid ChannelId, Guid PostId) : 
 /// <summary>Starts a post. Repeating the same <c>ClientMessageId</c> returns the post already made.</summary>
 public sealed record CreateChannelPost(Guid TeamId, Guid ChannelId, Guid ClientMessageId, string? Subject, string Text, string? Html,
     string? AnnouncementColor = null, IReadOnlyList<Guid>? AttachmentIds = null, PollDraft? Poll = null, string? Card = null, string? Via = null,
-    string? DlpOverrideReason = null, Guid? RepliedInPostId = null, IReadOnlyList<ForwardSource>? Forward = null, Guid? CrossPostId = null) : IRequest<ChannelPostDto>;
+    string? DlpOverrideReason = null, Guid? RepliedInPostId = null, IReadOnlyList<ForwardSource>? Forward = null, Guid? CrossPostId = null,
+    Guid? AnnouncementImageId = null) : IRequest<ChannelPostDto>;
 
 public sealed record ReplyToChannelPost(Guid TeamId, Guid ChannelId, Guid PostId, Guid ClientMessageId, string Text, string? Html,
     IReadOnlyList<Guid>? AttachmentIds = null, string? Card = null, string? Via = null, string? DlpOverrideReason = null, bool AlsoToChannel = false)
@@ -118,6 +119,10 @@ public sealed class CreateChannelPostValidator : AbstractValidator<CreateChannel
         RuleFor(request => request.AnnouncementColor).Must(color => color is null || AnnouncementColors.All.Contains(color)).WithErrorCode("announcement_invalid");
         RuleFor(request => request.Subject).Must(subject => !string.IsNullOrWhiteSpace(subject)).When(request => request.AnnouncementColor is not null)
             .WithErrorCode("announcement_invalid");
+        // An uploaded banner image belongs to an announcement (its colour stays as the fallback).
+        RuleFor(request => request.AnnouncementImageId).Must(image => image != Guid.Empty).When(request => request.AnnouncementImageId is not null)
+            .WithErrorCode("announcement_invalid");
+        RuleFor(request => request.AnnouncementColor).NotNull().When(request => request.AnnouncementImageId is not null).WithErrorCode("announcement_invalid");
     }
 }
 
@@ -332,7 +337,7 @@ public sealed class ChannelPostAccess(BlueChatDbContext db, ICurrentUser current
                 post.LastMessageAt ?? root.CreatedAt,
                 latest.Where(message => message.ConversationId == post.Id).Select(message => SendMessageHandler.ToDto(views[message.Id])).ToList(),
                 post.AnnouncementColor, following.Contains(post.Id), meetings.TryGetValue(post.Id, out var meetingId) ? meetingId : null,
-                live.Contains(post.Id), post.RepliedInPostId, post.CrossPostId);
+                live.Contains(post.Id), post.RepliedInPostId, post.CrossPostId, post.AnnouncementImageId);
         }).ToList();
     }
 }
@@ -384,11 +389,19 @@ public sealed class CreateChannelPostHandler(BlueChatDbContext db, ICurrentUser 
             return (await access.ToDtosAsync([existing], ChannelPostLimits.LatestReplies, ct)).Single();
         }
 
+        // T-079 "Upload an image": an image the author uploaded to this channel and not sent yet, one the server shows inline.
+        if (request.AnnouncementImageId is { } imageId && !await db.Files.AnyAsync(file => file.Id == imageId && file.ChannelId == request.ChannelId
+                && file.ConversationId == request.ChannelId && file.UploadedBy == currentUser.UserId && file.Status == FileStatus.Ready && file.Inline
+                && file.ContentType.StartsWith("image/"), ct))
+        {
+            throw AppException.BadRequest("announcement_image_invalid");
+        }
+
         var post = new Conversation
         {
             Type = ConversationType.ChannelThread, Title = string.IsNullOrWhiteSpace(request.Subject) ? null : request.Subject.Trim(),
             TeamId = request.TeamId, ChannelId = request.ChannelId, AnnouncementColor = request.AnnouncementColor, RepliedInPostId = request.RepliedInPostId,
-            CrossPostId = request.CrossPostId,
+            CrossPostId = request.CrossPostId, AnnouncementImageId = request.AnnouncementImageId,
         };
         db.Conversations.Add(post);
         db.ConversationMembers.Add(new ConversationMember { ConversationId = post.Id, UserId = currentUser.UserId, Role = ConversationMemberRole.Owner, JoinedAt = clock.GetUtcNow() });
@@ -396,7 +409,8 @@ public sealed class CreateChannelPostHandler(BlueChatDbContext db, ICurrentUser 
         StoredMessage first;
         try
         {
-            await access.BindFilesAsync(request.ChannelId, post.Id, request.AttachmentIds, ct);
+            await access.BindFilesAsync(request.ChannelId, post.Id, request.AnnouncementImageId is { } image
+                ? [.. request.AttachmentIds ?? [], image] : request.AttachmentIds, ct);
             first = await store.StoreAsync(new StoreMessageRequest(post.Id, request.ClientMessageId, request.Text, MessageImportance.Normal, BodyHtml: request.Html,
                 AttachmentIds: request.AttachmentIds, Scope: scope, Poll: request.Poll, Card: request.Card, Via: request.Via,
                 DlpOverrideReason: request.DlpOverrideReason, Forward: request.Forward), ct);

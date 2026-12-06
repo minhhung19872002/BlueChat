@@ -382,6 +382,8 @@ export interface ChannelPost {
   replies: ChatMessage[];
   /** Set for an announcement, whose headline is the subject. */
   announcementColor?: string | null;
+  /** An announcement's uploaded banner image (T-079). */
+  announcementImageId?: string | null;
   /** The user follows this post: its replies land in their feed. */
   following?: boolean;
   /** The post announces a channel meeting (T-146); its thread is the meeting's chat. */
