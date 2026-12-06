@@ -68,6 +68,71 @@ public sealed class GlobalSearchTests(StackFixture stack)
         (await SearchAsync(outsider, "bao-cao")).GetProperty("files").GetArrayLength().Should().Be(0);
     }
 
+    [Fact]
+    public async Task Messages_narrow_to_a_team_or_channel_and_page_past_the_first_results()
+    {
+        var (ann, ben, cat) = await PeopleAsync();
+        var team = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Kho", firstChannelName = "Chung", memberIds = new[] { ben.Id } })))
+            .GetProperty("id").GetGuid();
+        async Task<Guid> ChannelAsync(string name) => (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels",
+            new { name, type = (int)ChannelType.Standard }))).GetProperty("id").GetGuid();
+        var (inbound, outbound) = (await ChannelAsync("Nhập"), await ChannelAsync("Xuất"));
+        async Task PostAsync(Guid channel, string text) => await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels/{channel}/posts",
+            new { clientMessageId = Guid.CreateVersion7(), text }));
+        for (var i = 1; i <= 3; i++)
+        {
+            await PostAsync(inbound, $"phiếu kho số {i}");
+        }
+
+        await PostAsync(outbound, "phiếu kho xuất 1");
+        await PostAsync(outbound, "phiếu kho xuất 2");
+        var chat = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/group", new { title = "Kho", participantIds = new[] { ben.Id, cat.Id } })))
+            .GetProperty("id").GetGuid();
+        await SendAsync(ann, chat, "phiếu kho trong chat");
+
+        // In one team, in one of its channels; a channel needs its team; the team alone needs no words.
+        (await SearchAsync(ben, "phieu kho", $"&scope=messages&teamId={team}")).GetProperty("messages").GetArrayLength().Should().Be(5);
+        (await SearchAsync(ben, "phieu kho", $"&scope=messages&teamId={team}&channelId={outbound}")).GetProperty("messages").EnumerateArray()
+            .Select(hit => hit.GetProperty("text").GetString()).Should().Equal("phiếu kho xuất 2", "phiếu kho xuất 1");
+        (await SearchAsync(ben, "", $"&scope=messages&teamId={team}&channelId={inbound}")).GetProperty("messages").GetArrayLength().Should().Be(3);
+        (await ben.Client.GetAsync($"/api/v1/search?q=phieu&scope=messages&channelId={outbound}")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var outsider = await PersonAsync(ann.Tenant, "Dan");
+        (await SearchAsync(outsider, "phieu kho", $"&scope=messages&teamId={team}")).GetProperty("messages").GetArrayLength().Should().Be(0, "not in the team");
+
+        // Two at a time, newest first, each once, until nothing is left.
+        var seen = new List<string>();
+        string? cursor = null;
+        for (var page = 0; page < 5; page++)
+        {
+            var found = await SearchAsync(ben, "phieu kho", "&scope=messages&limit=2" + (cursor is null ? "" : "&cursor=" + Uri.EscapeDataString(cursor)));
+            seen.AddRange(found.GetProperty("messages").EnumerateArray().Select(hit => hit.GetProperty("text").GetString()!));
+            cursor = found.GetProperty("next").GetString();
+            if (cursor is null)
+            {
+                break;
+            }
+        }
+
+        seen.Should().Equal("phiếu kho trong chat", "phiếu kho xuất 2", "phiếu kho xuất 1", "phiếu kho số 3", "phiếu kho số 2", "phiếu kho số 1");
+        cursor.Should().BeNull();
+        (await ben.Client.GetAsync("/api/v1/search?q=phieu&scope=messages&cursor=nonsense")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ben.Client.GetAsync($"/api/v1/search?q=phieu&scope=all&cursor={DateTimeOffset.UtcNow.UtcTicks}_{Guid.Empty:N}_{Guid.Empty:N}"))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest, "a cursor goes with one list");
+
+        // Files page the same way.
+        for (var i = 0; i < 3; i++)
+        {
+            var file = await FileUploadTests.UploadAsync(ann.Client, chat, $"phieu-{i}.pdf", Encoding.ASCII.GetBytes("%PDF-1.4\n%%EOF"));
+            await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.CreateVersion7(), text = "", attachmentIds = new[] { file } }));
+        }
+
+        var first = await SearchAsync(ben, "phieu-", "&scope=files&limit=2");
+        var second = await SearchAsync(ben, "phieu-", "&scope=files&limit=2&cursor=" + Uri.EscapeDataString(first.GetProperty("next").GetString()!));
+        first.GetProperty("files").EnumerateArray().Concat(second.GetProperty("files").EnumerateArray()).Select(hit => hit.GetProperty("name").GetString())
+            .Should().Equal("phieu-2.pdf", "phieu-1.pdf", "phieu-0.pdf");
+        second.GetProperty("next").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
     private sealed record Person(HttpClient Client, Guid Id, string Tenant);
 
     private async Task<(Person Ann, Person Ben, Person Cat)> PeopleAsync()

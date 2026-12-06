@@ -1,15 +1,18 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { api } from "../../api/client";
 import { searchApi, type SearchResults, type SearchFilters } from "../../api/search";
+import type { Team } from "../../api/types";
 
 const KINDS = ["messages", "people", "teams", "files"] as const;
 type Kind = (typeof KINDS)[number];
 const PAGE = 50;
 
 /**
- * The full results of a search (T-110): up to 50 of each kind, one kind at a time, with the same filters as the search box
- * (files, mentions of me, the past week/month/year). Each hit opens where it is.
+ * The full results of a search (T-110): 50 of each kind at a time, one kind at a time, more on request for messages and files,
+ * with the same filters as the search box (files, mentions of me) and, for messages and files, one team or channel (T-111).
+ * Each hit opens where it is.
  */
 export default function SearchPage() {
   const { t } = useTranslation();
@@ -22,15 +25,33 @@ export default function SearchPage() {
   const [failed, setFailed] = useState(false);
   const [onlyFiles, setOnlyFiles] = useState(false);
   const [mentions, setMentions] = useState(false);
+  // "team" or "team/channel"; empty for everywhere.
+  const [place, setPlace] = useState("");
+  const [teams, setTeams] = useState<Team[]>([]);
+  const [more, setMore] = useState(false);
+  const placed = kind === "messages" || kind === "files";
   useEffect(() => setText(query), [query]);
+  useEffect(() => { void api.teams().then(setTeams).catch(() => undefined); }, []);
+  const filters = (): SearchFilters => {
+    const [teamId, channelId] = place.split("/");
+    return { scope: kind, limit: PAGE, ...(onlyFiles && kind === "messages" ? { hasFile: true } : {}), ...(mentions && kind === "messages" ? { mentionsMe: true } : {}),
+      ...(placed && teamId ? { teamId } : {}), ...(placed && channelId ? { channelId } : {}) };
+  };
   useEffect(() => {
-    if (query.trim().length < 2 && !onlyFiles && !mentions) { setResults(null); return; }
+    if (query.trim().length < 2 && !onlyFiles && !mentions && !(placed && place)) { setResults(null); return; }
     let live = true;
-    const filters: SearchFilters = { scope: kind, limit: PAGE, ...(onlyFiles ? { hasFile: true } : {}), ...(mentions ? { mentionsMe: true } : {}) };
     setFailed(false);
-    void searchApi.search(query.trim(), filters).then((found) => { if (live) setResults(found); }).catch(() => { if (live) setFailed(true); });
+    void searchApi.search(query.trim(), filters()).then((found) => { if (live) setResults(found); }).catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
-  }, [query, kind, onlyFiles, mentions]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, kind, onlyFiles, mentions, place]);
+  const loadMore = () => {
+    if (!results?.next || more) return;
+    setMore(true);
+    void searchApi.search(query.trim(), { ...filters(), cursor: results.next })
+      .then((found) => setResults((shown) => shown && { ...shown, messages: [...shown.messages, ...found.messages], files: [...shown.files, ...found.files], next: found.next ?? null }))
+      .catch(() => setFailed(true)).finally(() => setMore(false));
+  };
   const set = (next: { q?: string; kind?: Kind }) => setParams({ q: next.q ?? query, kind: next.kind ?? kind });
   const chat = (c: string, s: number, m: string) => `/chat?c=${c}&s=${s}&m=${m}`;
   const post = (team: string, channel: string, p: string) => `/teams?team=${team}&channel=${channel}&post=${p}`;
@@ -43,11 +64,21 @@ export default function SearchPage() {
       </form>
       <div className="bc-search-filters" role="tablist" aria-label={t("search.kinds")}>
         {KINDS.map((k) => <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => set({ kind: k })}>
-          {t(`search.${k}`)}{results && kind === k ? ` (${count(k)}${count(k) === PAGE ? "+" : ""})` : ""}</button>)}
+          {t(`search.${k}`)}{results && kind === k ? ` (${count(k)}${results.next ? "+" : ""})` : ""}</button>)}
       </div>
-      {kind === "messages" && <div className="bc-search-filters" role="group" aria-label={t("search.filters")}>
-        <label><input type="checkbox" checked={onlyFiles} onChange={(e) => setOnlyFiles(e.target.checked)} />{t("search.filter.files")}</label>
-        <label><input type="checkbox" checked={mentions} onChange={(e) => setMentions(e.target.checked)} />{t("search.filter.mentions")}</label>
+      {placed && <div className="bc-search-filters" role="group" aria-label={t("search.filters")}>
+        {kind === "messages" && <>
+          <label><input type="checkbox" checked={onlyFiles} onChange={(e) => setOnlyFiles(e.target.checked)} />{t("search.filter.files")}</label>
+          <label><input type="checkbox" checked={mentions} onChange={(e) => setMentions(e.target.checked)} />{t("search.filter.mentions")}</label>
+        </>}
+        {teams.length > 0 && <label>{t("search.place")}{" "}
+          <select value={place} onChange={(e) => setPlace(e.target.value)}>
+            <option value="">{t("search.everywhere")}</option>
+            {teams.map((team) => <optgroup key={team.id} label={team.name}>
+              <option value={team.id}>{t("search.allOfTeam", { name: team.name })}</option>
+              {team.channels.map((channel) => <option key={channel.id} value={`${team.id}/${channel.id}`}>{channel.name}</option>)}
+            </optgroup>)}
+          </select></label>}
       </div>}
       {failed && <p role="alert">{t("search.failed")}</p>}
       {results && count(kind) === 0 && <p>{t("search.none")}</p>}
@@ -65,6 +96,7 @@ export default function SearchPage() {
           onClick={() => navigate(h.channelId && h.teamId ? post(h.teamId, h.channelId, h.conversationId) : chat(h.conversationId, h.sequence, h.messageId))}>
           <strong>{h.name}</strong>{h.place && <small> · {h.place}</small>}</button></li>)}
       </ul>}
+      {results?.next && placed && <button type="button" className="bc-search-more" disabled={more} onClick={loadMore}>{t("search.more")}</button>}
     </section>
   </div>;
 }

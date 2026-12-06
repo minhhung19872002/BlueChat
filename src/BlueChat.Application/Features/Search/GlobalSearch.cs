@@ -19,9 +19,11 @@ public enum SearchScope
 
 /// <summary>One search across BlueChat (spec 8.6, docs/00 D29): messages, people, teams and channels, files, with filters.
 /// Words match without accents or case, in any language BlueChat speaks. Only what the caller may read is returned, and
-/// that is decided inside the query.</summary>
+/// that is decided inside the query. <c>TeamId</c> (and <c>ChannelId</c>) keep messages and files to one team (channel);
+/// <c>Cursor</c> is the <c>Next</c> of the page before, for messages or files alone (T-110, T-111).</summary>
 public sealed record GlobalSearch(string Query, SearchScope Scope = SearchScope.All, Guid? From = null, DateTimeOffset? After = null,
-    DateTimeOffset? Before = null, bool HasFile = false, bool MentionsMe = false, int Limit = 20) : IRequest<SearchResultsDto>;
+    DateTimeOffset? Before = null, bool HasFile = false, bool MentionsMe = false, int Limit = 20, Guid? TeamId = null, Guid? ChannelId = null,
+    string? Cursor = null) : IRequest<SearchResultsDto>;
 
 /// <summary>A message hit: a chat (<c>ConversationId</c>, <c>Sequence</c>) or a channel post (<c>TeamId</c>, <c>ChannelId</c>,
 /// <c>PostId</c>), to open in context.</summary>
@@ -35,8 +37,25 @@ public sealed record ChannelHitDto(Guid TeamId, string TeamName, Guid? ChannelId
 public sealed record FileHitDto(Guid FileId, string Name, long Size, Guid MessageId, Guid ConversationId, long Sequence, Guid? TeamId, Guid? ChannelId,
     DateTimeOffset SentAt, string? Place, string? ContentType = null, bool Inline = false);
 
+/// <summary><c>Next</c>: there may be more messages or files (the scope asked for); pass it back as <c>cursor</c>.</summary>
 public sealed record SearchResultsDto(IReadOnlyList<MessageHitDto> Messages, IReadOnlyList<PersonHitDto> People, IReadOnlyList<ChannelHitDto> Teams,
-    IReadOnlyList<FileHitDto> Files);
+    IReadOnlyList<FileHitDto> Files, string? Next = null);
+
+/// <summary>Where a page of messages or files ended: newest first by sending time, then message id, then file id (unique).</summary>
+public sealed record SearchCursor(DateTimeOffset At, Guid MessageId, Guid FileId)
+{
+    public override string ToString() => $"{At.UtcTicks}_{MessageId:N}_{FileId:N}";
+
+    public static SearchCursor? Parse(string? text)
+    {
+        var parts = text?.Split('_');
+        return parts is [var ticks, var message, var file] && long.TryParse(ticks, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var t)
+            && t >= DateTimeOffset.MinValue.UtcTicks && t <= DateTimeOffset.MaxValue.UtcTicks
+            && Guid.TryParseExact(message, "N", out var m) && Guid.TryParseExact(file, "N", out var f)
+            ? new SearchCursor(new DateTimeOffset(t, TimeSpan.Zero), m, f)
+            : null;
+    }
+}
 
 public sealed class GlobalSearchValidator : AbstractValidator<GlobalSearch>
 {
@@ -46,12 +65,19 @@ public sealed class GlobalSearchValidator : AbstractValidator<GlobalSearch>
         {
             var length = query.Trim().Length;
             // A filter alone may search with no words (all files, all mentions of me…).
-            return length <= 200 && (length >= 2 || (length == 0 && (request.HasFile || request.MentionsMe || request.From is not null || request.After is not null)));
+            return length <= 200 && (length >= 2 || (length == 0 && (request.HasFile || request.MentionsMe || request.From is not null || request.After is not null
+                || request.TeamId is not null)));
         }).WithErrorCode("search_query_invalid");
         RuleFor(request => request.Scope).IsInEnum();
         RuleFor(request => request.Limit).InclusiveBetween(1, 50);
         RuleFor(request => request).Must(request => request.After is null || request.Before is null || request.After < request.Before)
             .WithErrorCode("search_query_invalid");
+        // A channel belongs to its team; a page goes on one list only.
+        RuleFor(request => request.TeamId).NotNull().When(request => request.ChannelId is not null).WithErrorCode("search_query_invalid");
+        RuleFor(request => request.Cursor).Must(cursor => SearchCursor.Parse(cursor) is not null)
+            .When(request => request.Cursor is not null).WithErrorCode("search_cursor_invalid");
+        RuleFor(request => request.Scope).Must(scope => scope is SearchScope.Messages or SearchScope.Files)
+            .When(request => request.Cursor is not null).WithErrorCode("search_cursor_invalid");
     }
 }
 
@@ -70,18 +96,26 @@ public sealed class GlobalSearchHandler(BlueChatDbContext db, ICurrentUser curre
 
         var messages = Wants(SearchScope.Messages) ? await MessagesAsync(request, query, pattern, take, ct) : [];
         var files = Wants(SearchScope.Files) ? await FilesAsync(request, query, pattern, take, ct) : [];
+        // A full page of the one list asked for: there may be more after its last hit.
+        var next = request.Scope switch
+        {
+            SearchScope.Messages when messages.Count == take => new SearchCursor(messages[^1].SentAt, messages[^1].MessageId, Guid.Empty).ToString(),
+            SearchScope.Files when files.Count == take => new SearchCursor(files[^1].SentAt, files[^1].MessageId, files[^1].FileId).ToString(),
+            _ => null,
+        };
+        var inPlace = request.TeamId is not null;
         var hidden = (await barriers.BlockedForAsync(currentUser.UserId, ct)).ToList(); // information barriers (T-253)
-        var people = Wants(SearchScope.People) && query.Length > 0 && !request.HasFile && !request.MentionsMe
+        var people = Wants(SearchScope.People) && query.Length > 0 && !request.HasFile && !request.MentionsMe && !inPlace
             ? await db.Users.AsNoTracking().Where(user => user.Status == UserStatus.Active && !hidden.Contains(user.Id)
                     && (EF.Functions.Like(BlueChatDbContext.Fold(user.DisplayName), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter)
                         || (user.Email != null && EF.Functions.Like(BlueChatDbContext.Fold(user.Email), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter))))
                 .OrderBy(user => user.DisplayName).ThenBy(user => user.Id).Take(take)
                 .Select(user => new PersonHitDto(user.Id, user.DisplayName, user.Email)).ToListAsync(ct)
             : [];
-        var teams = Wants(SearchScope.Teams) && query.Length > 0 && !request.HasFile && !request.MentionsMe
+        var teams = Wants(SearchScope.Teams) && query.Length > 0 && !request.HasFile && !request.MentionsMe && !inPlace
             ? await TeamsAsync(pattern, take, ct)
             : [];
-        return new SearchResultsDto(messages, people, teams, files);
+        return new SearchResultsDto(messages, people, teams, files, next);
     }
 
     /// <summary>Text messages the caller may read: chats from where their history starts (and until it ends, after
@@ -117,6 +151,14 @@ public sealed class GlobalSearchHandler(BlueChatDbContext db, ICurrentUser curre
             messages = messages.Where(message => db.Attachments.Any(attachment => attachment.MessageId == message.Id));
         }
 
+        // One team's channels, or one channel (posts and replies): what the caller reads there, as everywhere.
+        if (request.TeamId is { } team)
+        {
+            var channel = request.ChannelId;
+            messages = messages.Where(message => db.Conversations.Any(conversation => conversation.Id == message.ConversationId && conversation.TeamId == team
+                && (channel == null || conversation.ChannelId == channel)));
+        }
+
         return messages;
     }
 
@@ -126,6 +168,11 @@ public sealed class GlobalSearchHandler(BlueChatDbContext db, ICurrentUser curre
         if (query.Length > 0)
         {
             messages = messages.Where(message => EF.Functions.Like(BlueChatDbContext.Fold(message.BodyText), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter));
+        }
+
+        if (SearchCursor.Parse(request.Cursor) is { } after)
+        {
+            messages = messages.Where(message => message.CreatedAt < after.At || (message.CreatedAt == after.At && message.Id.CompareTo(after.MessageId) < 0));
         }
 
         var rows = await (from message in messages.AsNoTracking()
@@ -148,12 +195,18 @@ public sealed class GlobalSearchHandler(BlueChatDbContext db, ICurrentUser curre
     private async Task<IReadOnlyList<FileHitDto>> FilesAsync(GlobalSearch request, string query, string pattern, int take, CancellationToken ct)
     {
         var messages = Filtered(request with { HasFile = false });
+        // Plain values in the query (no member of a null cursor to evaluate).
+        var cursor = SearchCursor.Parse(request.Cursor);
+        var paged = cursor is not null;
+        var (at, lastMessage, lastFile) = cursor is null ? (DateTimeOffset.MinValue, Guid.Empty, Guid.Empty) : (cursor.At, cursor.MessageId, cursor.FileId);
         var rows = await (from attachment in db.Attachments.AsNoTracking()
                           join file in db.Files.AsNoTracking() on attachment.FileId equals file.Id
                           join message in messages on attachment.MessageId equals message.Id
                           join conversation in db.Conversations.AsNoTracking() on message.ConversationId equals conversation.Id
                           where query.Length == 0 || EF.Functions.Like(BlueChatDbContext.Fold(file.Name), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter)
-                          orderby message.CreatedAt descending, file.Id
+                          where !paged || message.CreatedAt < at
+                              || (message.CreatedAt == at && (message.Id.CompareTo(lastMessage) < 0 || (message.Id == lastMessage && file.Id.CompareTo(lastFile) > 0)))
+                          orderby message.CreatedAt descending, message.Id descending, file.Id
                           select new
                           {
                               file.Id, file.Name, file.Size, MessageId = message.Id, message.ConversationId, message.Sequence, conversation.TeamId, conversation.ChannelId, message.CreatedAt,

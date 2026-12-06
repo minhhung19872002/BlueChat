@@ -857,8 +857,11 @@ Chủ sản phẩm cho bắt đầu Phase 4 trước BlueID (2026-11-30); như P
 - Bộ lọc "nhắc tới tôi" là nhắc trực tiếp, dùng `jsonb @>` trên cột `mentions`.
 - Web: ô tìm ở thanh trên cùng, `Ctrl+E` để vào ô. Gợi ý chia theo nhóm và có lọc nhanh "Có tệp", "Nhắc tới tôi". Bấm vào
   kết quả thì mở đúng tin trong chat, bài kênh, nhóm hoặc kênh; bấm vào một người thì mở chat 1-1 với người đó.
+- Nhóm/kênh và trang tiếp (T-110, T-111, 2026-12-06): `teamId` (và `channelId`, cần `teamId`) giữ tin và tệp trong một nhóm
+  hoặc một kênh (bài và trả lời), vẫn qua cùng quyền đọc; khi đó không trả người, nhóm. `cursor` = `next` của trang trước,
+  chỉ với `scope` messages hoặc files: khoá (thời điểm gửi, mã tin, mã tệp), mới trước, duy nhất nên không lặp không sót
+  (bài học 7); `next` có khi trang đầy. Trang kết quả trên web: ô "Ở đâu" (mọi nơi, cả nhóm, từng kênh) và "Xem thêm".
 - Chưa có:
-  - Trang kết quả đầy đủ (bộ lọc người gửi, thời gian, kênh có ở API nhưng chưa có trên web).
   - Lệnh gõ tắt (T-114): cần đối chiếu danh sách lệnh của Teams còn hiệu lực.
 
 ## D30. Thăm dò trong chat và kênh (T-041, Phase 9 làm trước)

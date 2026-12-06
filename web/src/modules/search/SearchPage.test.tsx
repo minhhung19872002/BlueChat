@@ -1,17 +1,36 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 
 const { searchApi } = vi.hoisted(() => ({ searchApi: { search: vi.fn(), chatWith: vi.fn() } }));
 vi.mock("../../api/search", () => ({ searchApi }));
+const { api } = vi.hoisted(() => ({ api: { teams: vi.fn() } }));
+vi.mock("../../api/client", () => ({ api }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
+beforeEach(() => api.teams.mockResolvedValue([]));
 const { default: SearchPage } = await import("./SearchPage");
 function Where() { const location = useLocation(); return <p>at {location.pathname + location.search}</p>; }
 
 const empty = { messages: [], people: [], teams: [], files: [] };
 
 describe("search results page", () => {
+  it("narrows messages to a team or channel and shows more on request", async () => {
+    api.teams.mockResolvedValue([{ id: "t1", name: "Stock", channels: [{ id: "ch1", name: "Inbound" }, { id: "ch2", name: "Outbound" }] }]);
+    const hit = (id: string) => ({ messageId: id, conversationId: "c1", sequence: 1, teamId: "t1", channelId: "ch2", postId: "p1",
+      senderId: "u1", senderName: "Ann", text: `note ${id}`, sentAt: "2026-12-06T08:00:00Z", place: "Stock · Outbound" });
+    searchApi.search.mockResolvedValue({ ...empty, messages: [hit("m1")], next: "cur1" });
+    render(<MemoryRouter initialEntries={["/search?q=note"]}><Routes><Route path="/search" element={<SearchPage />} /></Routes></MemoryRouter>);
+    fireEvent.change(await screen.findByRole("combobox"), { target: { value: "t1/ch2" } });
+    await waitFor(() => expect(searchApi.search).toHaveBeenLastCalledWith("note", { scope: "messages", limit: 50, teamId: "t1", channelId: "ch2" }));
+    searchApi.search.mockResolvedValue({ ...empty, messages: [hit("m2")], next: null });
+    fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
+    await waitFor(() => expect(searchApi.search).toHaveBeenLastCalledWith("note", { scope: "messages", limit: 50, teamId: "t1", channelId: "ch2", cursor: "cur1" }));
+    expect(await screen.findByText("note m2")).toBeTruthy();
+    expect(screen.getByText("note m1")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  });
+
   it("shows up to 50 of the kind chosen, with filters, and opens a hit where it is", async () => {
     searchApi.search.mockResolvedValue({ ...empty, messages: [{ messageId: "m1", conversationId: "c1", sequence: 3, teamId: null, channelId: null, postId: null,
       senderId: "u1", senderName: "Ann", text: "the plan", sentAt: "2026-12-06T08:00:00Z", place: "Plans" }] });

@@ -9,6 +9,8 @@ export interface SearchResults {
   teams: { teamId: string; teamName: string; channelId: string | null; channelName: string | null }[];
   files: { fileId: string; name: string; size: number; messageId: string; conversationId: string; sequence: number; teamId: string | null; channelId: string | null;
     sentAt: string; place: string | null }[];
+  /** More messages or files after these (the one kind asked for): pass it back as `cursor`. */
+  next?: string | null;
 }
 
 export interface SearchFilters {
@@ -17,6 +19,10 @@ export interface SearchFilters {
   from?: string; after?: string;
   /** Hits of each kind, 1–50 (the box shows a few; the results page more). */
   limit?: number;
+  /** Messages and files of one team, or one of its channels (T-111). */
+  teamId?: string; channelId?: string;
+  /** The `next` of the page before (messages or files only). */
+  cursor?: string;
 }
 
 // The shell's search box loads with every page, so it calls the API without the full client.
@@ -37,6 +43,9 @@ export const searchApi = {
     if (filters.from) params.set("from", filters.from);
     if (filters.after) params.set("after", filters.after);
     if (filters.limit) params.set("limit", String(filters.limit));
+    if (filters.teamId) params.set("teamId", filters.teamId);
+    if (filters.channelId) params.set("channelId", filters.channelId);
+    if (filters.cursor) params.set("cursor", filters.cursor);
     return call<SearchResults>("GET", `/api/v1/search?${params.toString()}`);
   },
   /** A person found by search opens the one-on-one chat with them. */

@@ -874,6 +874,10 @@
     "messagesFrom": "Tin nhắn của {name}",
     "fromShort": "Tin nhắn",
     "go": "Tìm",
+    "place": "Ở đâu",
+    "everywhere": "Mọi nơi",
+    "allOfTeam": "Cả nhóm {name}",
+    "more": "Xem thêm",
     "kinds": "Loại kết quả",
     "failed": "Không tìm được. Hãy thử lại.",
     "seeAll": "Xem mọi kết quả"

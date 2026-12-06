@@ -11,7 +11,8 @@ Mở địa chỉ BlueChat của tổ chức (ví dụ `https://chat.congty.vn`)
 ## Thanh ứng dụng
 
 Hoạt động · Chat · Nhóm · Lịch · Cuộc gọi · Tệp · Ứng dụng (và Quản trị nếu bạn có quyền). `Ctrl+Shift+1…7` mở từng mục,
-`Ctrl+E` tìm kiếm (lọc theo người gửi, thời gian, có tệp, nhắc tôi; Enter mở trang mọi kết quả), `Ctrl+,` cài đặt,
+`Ctrl+E` tìm kiếm (lọc theo người gửi, thời gian, có tệp, nhắc tôi; Enter mở trang mọi kết quả, nơi chọn được một nhóm hay
+kênh ở "Ở đâu" và bấm "Xem thêm"), `Ctrl+,` cài đặt,
 `Ctrl+.` danh sách phím tắt. Số trên Chat là số cuộc trò chuyện có tin chưa đọc. Menu tài khoản › **Cài đặt trạng thái**:
 trạng thái có thời hạn, vắng mặt (thời gian, lời nhắn), những người vẫn liên lạc được khi Không làm phiền. Khi bạn đang
 trong cuộc gọi hay cuộc họp, trạng thái tự thành "Đang gọi"/"Đang họp"; khi chia sẻ màn hình, "Đang trình bày" (dấu Không

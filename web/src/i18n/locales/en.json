@@ -874,6 +874,10 @@
     "messagesFrom": "Messages from {name}",
     "fromShort": "Messages",
     "go": "Search",
+    "place": "Where",
+    "everywhere": "Everywhere",
+    "allOfTeam": "All of {name}",
+    "more": "Show more",
     "kinds": "Kinds of results",
     "failed": "The search did not work. Try again.",
     "seeAll": "See all results"
