@@ -19,6 +19,16 @@ public sealed class ActivityController(IMediator mediator) : ControllerBase
     [HttpGet("badge")]
     public async Task<ApiResponse<object>> Badge(CancellationToken ct) => ApiResponse.Ok<object>(new { count = await mediator.Send(new GetActivityBadge(), ct) });
 
+    [HttpGet("teams-badge")]
+    public async Task<ApiResponse<object>> TeamsBadge(CancellationToken ct) => ApiResponse.Ok<object>(new { count = await mediator.Send(new GetTeamsBadge(), ct) });
+
+    [HttpPost("channels/{channelId:guid}/read")]
+    public async Task<ApiResponse<object>> ChannelRead(Guid channelId, CancellationToken ct)
+    {
+        await mediator.Send(new MarkChannelActivityRead(channelId), ct);
+        return ApiResponse.Ok<object>(new { read = true });
+    }
+
     [HttpPost("seen")]
     public async Task<ApiResponse<object>> Seen(CancellationToken ct)
     {

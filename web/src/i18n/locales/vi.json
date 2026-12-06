@@ -246,6 +246,7 @@
     "offline": "Chỉ dùng dữ liệu mẫu"
   },
   "teams": {
+    "badge": "{count} kênh có lượt nhắc chưa đọc",
     "workspace": "KHÔNG GIAN CỦA BẠN",
     "listLabel": "Nhóm và kênh",
     "search": "Tìm nhóm hoặc kênh",

@@ -10,6 +10,7 @@ import { useSession } from "../store/session";
 import { DesktopBridge } from "../desktop/DesktopBridge";
 import { ActivityBadge } from "./ActivityBadge";
 import { ChatBadge } from "./ChatBadge";
+import { TeamsBadge } from "./TeamsBadge";
 import { GlobalSearch, type GlobalSearchHandle } from "./GlobalSearch";
 import { PresenceDot } from "../presence/PresenceDot";
 import { PresenceHeartbeat } from "../presence/PresenceHeartbeat";
@@ -134,6 +135,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
                   <span className="bc-rail-label">{t(`nav.${a.key}`)}</span>
                   {a.key === "activity" && <ActivityBadge />}
                   {a.key === "chat" && !preview && <ChatBadge />}
+                  {a.key === "teams" && !preview && <TeamsBadge />}
                 </NavLink>
               </Tooltip>
             </li>

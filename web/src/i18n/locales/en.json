@@ -246,6 +246,7 @@
     "offline": "Sample data only"
   },
   "teams": {
+    "badge": "{count} channels with unread mentions",
     "workspace": "YOUR WORKSPACE",
     "listLabel": "Teams and channels",
     "search": "Find a team or channel",

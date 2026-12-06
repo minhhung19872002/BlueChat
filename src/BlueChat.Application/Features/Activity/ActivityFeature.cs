@@ -31,6 +31,15 @@ public sealed record GetActivity(ActivityFilter Filter = ActivityFilter.All, Dat
 /// <summary>New entries since the feed was last opened ("the number of new activity items since your last visit").</summary>
 public sealed record GetActivityBadge : IRequest<int>;
 
+/// <summary>The Teams app's badge (T-092). Microsoft Support (catch-up-with-and-manage-badge-count-activity-in-microsoft-teams,
+/// read 2026-12-06): "+1 for each channel with an unread personal @mention or an unread tag @mention" and "+1 for each unread
+/// followed thread".</summary>
+public sealed record GetTeamsBadge : IRequest<int>;
+
+/// <summary>Opening a channel: its count "clears when the channel is opened" — the caller's unread mentions and followed-thread
+/// replies in it are read.</summary>
+public sealed record MarkChannelActivityRead(Guid ChannelId) : IRequest;
+
 /// <summary>Opening the feed: the badge count "clears when you navigate to the activity app".</summary>
 public sealed record MarkActivitySeen : IRequest;
 
@@ -57,6 +66,9 @@ internal static class ActivityQueries
 {
     private static readonly ActivityKind[] MentionKinds =
         [ActivityKind.Mention, ActivityKind.TeamMention, ActivityKind.ChannelMention, ActivityKind.TagMention, ActivityKind.EveryoneMention];
+
+    /// <summary>What makes a channel count on the Teams badge: a personal or a tag mention (not @team or @channel).</summary>
+    public static readonly ActivityKind[] ChannelBadgeMentions = [ActivityKind.Mention, ActivityKind.TagMention];
 
     /// <summary>The caller's entries they may still read (one rule with the missed activity email).</summary>
     public static IQueryable<ActivityItem> Visible(BlueChatDbContext db, Guid userId, DateTimeOffset now) => ActivityVisibility.Visible(db, userId, now);
@@ -112,6 +124,28 @@ public sealed class GetActivityBadgeHandler(BlueChatDbContext db, ICurrentUser c
         var seen = await db.ActivitySeen.Where(item => item.UserId == currentUser.UserId).Select(item => (DateTimeOffset?)item.SeenAt).FirstOrDefaultAsync(ct);
         return await ActivityQueries.Visible(db, currentUser.UserId, clock.GetUtcNow())
             .CountAsync(item => item.ReadAt == null && (seen == null || item.CreatedAt > seen), ct);
+    }
+}
+
+public sealed class GetTeamsBadgeHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock) : IRequestHandler<GetTeamsBadge, int>
+{
+    public async Task<int> Handle(GetTeamsBadge request, CancellationToken ct)
+    {
+        var unread = ActivityQueries.Visible(db, currentUser.UserId, clock.GetUtcNow()).Where(item => item.ReadAt == null && item.ChannelId != null);
+        var channels = await unread.Where(item => ActivityQueries.ChannelBadgeMentions.Contains(item.Kind)).Select(item => item.ChannelId).Distinct().CountAsync(ct);
+        var threads = await unread.Where(item => item.Kind == ActivityKind.ThreadReply).Select(item => item.ConversationId).Distinct().CountAsync(ct);
+        return channels + threads;
+    }
+}
+
+public sealed class MarkChannelActivityReadHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock) : IRequestHandler<MarkChannelActivityRead>
+{
+    public async Task Handle(MarkChannelActivityRead request, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        await db.ActivityItems.Where(item => item.UserId == currentUser.UserId && item.ChannelId == request.ChannelId && item.ReadAt == null
+                && (ActivityQueries.ChannelBadgeMentions.Contains(item.Kind) || item.Kind == ActivityKind.ThreadReply))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.ReadAt, now).SetProperty(item => item.UpdatedAt, now), ct);
     }
 }
 

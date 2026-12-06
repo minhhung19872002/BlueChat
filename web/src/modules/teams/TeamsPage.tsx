@@ -21,6 +21,7 @@ import { FilesPanel } from "../chat/FilesPanel";
 import { uploadFile } from "../../api/tus";
 import { ChannelMembersPanel, ChannelNotificationsPanel, ChannelPanel, CreateTeamPanel, JoinTeamPanel, ModerationPanel, TagsSection, TeamManagePanel } from "./TeamPanels";
 import { TeamsWorkspace, type ChannelAction, type ChannelSelection, type TeamAction, type TeamSummary } from "./TeamsWorkspace";
+import { markChannelActivityRead } from "../../api/activityBadge";
 
 const teamsKey = ["teams"] as const;
 
@@ -129,6 +130,10 @@ export default function TeamsPage() {
       hidden: channel.hidden, pinnedOrder: channel.pinnedOrder, isPrivate: channel.type !== ChannelType.Standard, isShared: channel.type === ChannelType.Shared, channelOwner: channel.myChannelRole === ChannelRole.Owner,
       hostTeamId: channel.hostTeamId })),
   })), [list]);
+  // Opening a channel clears its share of the Teams badge (T-092: "The count clears when the channel is opened").
+  useEffect(() => {
+    if (selected) void markChannelActivityRead(selected.channelId).catch(() => undefined);
+  }, [selected?.channelId]);
   // A channel or team that disappeared (deleted, left, removed) is no longer selected.
   useEffect(() => {
     if (selected && !locate(selected.teamId, selected.channelId)) setSelected(null);

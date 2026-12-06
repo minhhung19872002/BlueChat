@@ -22,6 +22,21 @@ export async function unreadChatCount(now = new Date()): Promise<number> {
   return chats.filter((chat) => (chat.unreadCount > 0 || chat.markedUnread) && !(chat.mutedUntil && new Date(chat.mutedUntil) > now)).length;
 }
 
+/** The Teams app's badge (T-092): channels with an unread personal or tag mention, and unread followed threads. */
+export async function teamsBadgeCount(): Promise<number> {
+  return (await getJson<{ count: number }>("/api/v1/activity/teams-badge")).count;
+}
+
+/** The name of the window event that asks the Teams badge to look again (after a channel was opened and read). */
+export const TEAMS_BADGE_REFRESH = "bc:teams-badge";
+
+/** Opening a channel clears its count: its unread mentions and followed-thread replies are read. */
+export async function markChannelActivityRead(channelId: string): Promise<void> {
+  const response = await fetch(`${config().apiUrl}/api/v1/activity/channels/${channelId}/read`, { method: "POST", headers: sessionHeaders() });
+  if (!response.ok) throw new Error(`http_${response.status}`);
+  window.dispatchEvent(new Event(TEAMS_BADGE_REFRESH));
+}
+
 async function getJson<T>(path: string): Promise<T> {
   const response = await fetch(`${config().apiUrl}${path}`, { headers: sessionHeaders() });
   if (!response.ok) throw new Error(`http_${response.status}`);

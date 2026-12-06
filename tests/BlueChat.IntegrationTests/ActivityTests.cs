@@ -87,6 +87,17 @@ public sealed class ActivityTests(StackFixture stack)
         var reply = (await FeedAsync(ann, "replies")).Single();
         reply.GetProperty("preview").GetString().Should().Be("đã xong");
 
+        // The Teams badge (T-092): a channel with an unread personal or tag mention counts once; @channel does not count.
+        await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels/{channel}/posts", new
+        {
+            clientMessageId = Guid.CreateVersion7(), text = "x", html = $"""<p><span data-type="mention" data-id="{cat.Id}">@Cat</span> nữa</p>""",
+        }));
+        (await TeamsBadgeAsync(cat)).Should().Be(1);
+        (await TeamsBadgeAsync(ben)).Should().Be(0);
+        await StackFixture.DataAsync(await cat.Client.PostAsync($"/api/v1/activity/channels/{channel}/read", null));
+        (await TeamsBadgeAsync(cat)).Should().Be(0);
+        (await FeedAsync(cat, "mentions")).Should().OnlyContain(item => item.GetProperty("read").GetBoolean());
+
         // Leaving the team takes its entries away.
         await StackFixture.DataAsync(await ann.Client.DeleteAsync($"/api/v1/teams/{teamId}/members/{cat.Id}"));
         (await FeedAsync(cat)).Should().BeEmpty();
@@ -131,6 +142,9 @@ public sealed class ActivityTests(StackFixture stack)
 
     private static async Task<List<JsonElement>> FeedAsync(Person person, string filter = "all") =>
         (await StackFixture.DataAsync(await person.Client.GetAsync($"/api/v1/activity?filter={filter}"))).EnumerateArray().ToList();
+
+    private static async Task<int> TeamsBadgeAsync(Person person) =>
+        (await StackFixture.DataAsync(await person.Client.GetAsync("/api/v1/activity/teams-badge"))).GetProperty("count").GetInt32();
 
     private static async Task<int> BadgeAsync(Person person) =>
         (await StackFixture.DataAsync(await person.Client.GetAsync("/api/v1/activity/badge"))).GetProperty("count").GetInt32();
