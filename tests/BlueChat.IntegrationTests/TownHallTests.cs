@@ -7,6 +7,8 @@ using BlueChat.Infrastructure.Calls;
 using BlueChat.Infrastructure.Realtime;
 using BlueChat.Media;
 using BlueChat.TestSupport;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using StackExchange.Redis;
 using static BlueChat.IntegrationTests.StackFixture;
 
@@ -130,5 +132,61 @@ public sealed class TownHallTests(StackFixture stack)
         (await GuestAsync()).Should().Be(GuestState.Lobby, "before the start");
         await DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{id}/townhall/start", null));
         (await GuestAsync()).Should().Be(GuestState.Admitted);
+    }
+    [Fact]
+    public async Task Once_the_origin_is_busy_the_audience_goes_to_an_edge_that_relays_from_it_and_the_stage_stays()
+    {
+        var tenant = "th-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var viewer = await PersonAsync(tenant, "Viewer");
+        var edge = "node-e" + Guid.NewGuid().ToString("N")[..6];
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        async Task UpAsync(string id, int people, int capacity) => await MediaNodes.ReportAsync(valkey.GetDatabase(),
+            new MediaNodeInfo(id, $"wss://{id}.media.test/media/ws", people, capacity, DateTimeOffset.UtcNow, $"ws://{id}:8080"), new Dictionary<Guid, int>());
+
+        var meeting = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/townhalls", new
+        {
+            title = "Big one", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC", presenterIds = Array.Empty<Guid>(), @public = false,
+        }));
+        var (id, chat, code) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid(), meeting.GetProperty("joinCode").GetString()!);
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{id}/townhall/start", null));
+        // The node the call is hosted on (other tests' nodes are live too): its reports are what this test says.
+        string origin;
+        var (scope, db) = stack.Db();
+        await using (scope)
+        {
+            origin = db.Calls.IgnoreQueryFilters().Single(c => c.Id == callId).NodeId;
+        }
+
+        await DataAsync(await viewer.Client.PostAsJsonAsync($"/api/v1/meetings/by-code/{code}/join", new { }));
+
+        static JsonElement Claims(JsonElement ticket) => JsonDocument.Parse(System.Buffers.Text.Base64Url.DecodeFromChars(
+            ticket.GetProperty("ticket").GetString()!.Split('.')[1])).RootElement;
+
+        // With room on the origin, everyone joins there.
+        await UpAsync(origin, 5, 10);
+        await UpAsync(edge, 0, 300);
+        var early = await DataAsync(await viewer.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        Claims(early).GetProperty("node").GetString().Should().Be(origin);
+
+        // The origin at 80 %: the audience goes to the edge, whose ticket names the origin's relay and carries a Relay ticket for it.
+        await UpAsync(origin, 8, 10);
+        var later = await DataAsync(await viewer.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        var claims = Claims(later);
+        var chosen = claims.GetProperty("node").GetString();
+        chosen.Should().NotBe(origin, "an edge with room (this test's or another live one)");
+        later.GetProperty("signalUrl").GetString().Should().Be($"wss://{chosen}.media.test/media/ws");
+        claims.GetProperty("up").GetString().Should().Be($"ws://{origin}:8080/media/relay");
+        var relay = JsonDocument.Parse(System.Buffers.Text.Base64Url.DecodeFromChars(claims.GetProperty("upt").GetString()!.Split('.')[1])).RootElement;
+        (relay.GetProperty("node").GetString(), (CallPermissions)relay.GetProperty("perm").GetInt32()).Should().Be((origin, CallPermissions.Relay));
+
+        // The organiser stays on the origin.
+        Claims(await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).GetProperty("node").GetString().Should().Be(origin);
+
+        // People on both nodes count for the call (each node reports its own).
+        await MediaNodes.ReportPeopleAsync(valkey.GetDatabase(), origin, callId, [org.Id]);
+        await MediaNodes.ReportPeopleAsync(valkey.GetDatabase(), edge, callId, [viewer.Id]);
+        (await stack.Api.Services.GetRequiredService<MediaNodes>().PeopleAsync(callId)).Should().BeEquivalentTo([org.Id, viewer.Id]);
     }
 }

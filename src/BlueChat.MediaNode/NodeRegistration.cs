@@ -6,7 +6,7 @@ namespace BlueChat.MediaNode;
 
 /// <summary>
 /// Every 5 s the node tells Valkey it is alive (docs/00 D34): <c>bc:media:node:{id}</c> = its signalling URL, load and
-/// capacity, <c>bc:media:call:{callId}</c> = how many people are in each of its calls and <c>bc:media:people:{callId}</c> = who
+/// capacity, <c>bc:media:call:{callId}:{node}</c> = how many people are in each of its calls and <c>bc:media:people:{callId}:{node}</c> = who
 /// (user ids, comma-separated; attendance, T-176), all expiring after 15 s. The API
 /// (BlueChat.Infrastructure.Calls.MediaNodes) reads the same keys and JSON.
 /// </summary>
@@ -44,8 +44,9 @@ public sealed class NodeRegistration(MediaNodeHost host, IConnectionMultiplexer 
         await db.StringSetAsync("bc:media:node:" + settings.NodeId, JsonSerializer.Serialize(info), Expiry);
         foreach (var room in host.Rooms)
         {
-            await db.StringSetAsync("bc:media:call:" + room.CallId.ToString("N"), room.Count.ToString(CultureInfo.InvariantCulture), Expiry);
-            await db.StringSetAsync("bc:media:people:" + room.CallId.ToString("N"), string.Join(',', room.ParticipantIds), Expiry);
+            // Per node: a cascaded call is on several (docs/00 D62).
+            await db.StringSetAsync($"bc:media:call:{room.CallId:N}:{settings.NodeId}", room.Count.ToString(CultureInfo.InvariantCulture), Expiry);
+            await db.StringSetAsync($"bc:media:people:{room.CallId:N}:{settings.NodeId}", string.Join(',', room.ParticipantIds), Expiry);
         }
     }
 }

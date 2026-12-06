@@ -42,7 +42,7 @@ public sealed class GuestJoinMeetingValidator : AbstractValidator<GuestJoinMeeti
     }
 }
 
-public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext tenant, GuestPasses passes, IPolicyResolver policies, MediaNodes nodes,
+public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext tenant, GuestPasses passes, IPolicyResolver policies, CallPlacement placement,
     CallTicketKeys keys, CallAccess access, TimeProvider clock) : IRequestHandler<GuestJoinMeeting, GuestJoinDto>
 {
     public async Task<GuestJoinDto> Handle(GuestJoinMeeting request, CancellationToken ct)
@@ -119,7 +119,6 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
                 return new GuestJoinDto(sealedPass, GuestState.Lobby, meeting.Title, null);
         }
 
-        var node = await nodes.FindAsync(call.NodeId) ?? throw new AppException(503, "media_unavailable");
         var now = clock.GetUtcNow();
         var first = participant.JoinedAt is null;
         participant.Response = CallResponse.Joined;
@@ -133,8 +132,9 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
 
         var permissions = MeetingRooms.PermissionsOf(participant.Role.Value, options);
         var expires = now.Add(CallTicket.Lifetime);
+        var (node, upstream, upstreamTicket) = await placement.PlaceAsync(call, meeting, participant.Role, now);
         var ticket = await keys.SignAsync(new CallTicketClaims(call.Id, meeting.TenantId, pass.GuestId, name, permissions, node.Id,
-            now.ToUnixTimeSeconds(), expires.ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")));
+            now.ToUnixTimeSeconds(), expires.ToUnixTimeSeconds(), Guid.NewGuid().ToString("N"), upstream, upstreamTicket));
         return new GuestJoinDto(sealedPass, GuestState.Admitted, meeting.Title,
             new CallTicketDto(call.Id, ticket, node.SignalUrl, pass.GuestId.ToString("N"), expires, participant.Role, permissions, meeting.Id));
     }

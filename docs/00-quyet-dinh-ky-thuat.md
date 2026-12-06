@@ -1540,3 +1540,24 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   và số người đang xem (`audience`); một payload chung cho cả khán giả (trừ người đang chờ/vừa được cho vào cần dòng của
   mình). Người tổ chức/trình bày thấy đủ.
 - Lát 2: ghép tầng SFU để vượt một nút (Z7: 300 người tương tác/nút), đo số người xem đạt được.
+
+## D62. Ghép tầng SFU giữa các nút media (Phase 12, T-189, 2026-12-06)
+
+- Mục tiêu: một town hall vượt sức một nút (Z7: ~300 người/nút). Kiểu ghép: **gốc → biên, một chiều**. Nút host cuộc gọi
+  (gốc) giữ người tổ chức và người trình bày; khán giả, khi gốc đã dùng ≥ 80 % sức chứa, vào nút live có nhiều chỗ nhất
+  (biên). Họp thường và người trình bày không bao giờ sang biên (họp tương tác nhiều nút để sau).
+- **Vé**: API ký vé cho biên như thường, thêm claim `up` (địa chỉ relay của gốc, `InternalUrl/media/relay` hoặc suy ra từ
+  `SignalUrl`) và `upt` (vé cho **gốc** với quyền mới `Relay`, cùng thời hạn 2 phút). Biên tin vé người xem (API ký) nên tin
+  `up`/`upt`; gốc chỉ nhận `upt` đúng tên nút và có quyền Relay.
+- **Kết nối**: biên mở **một WebSocket mỗi cuộc gọi** tới gốc khi người xem đầu tiên đến; vé người xem sau làm mới vé dùng
+  khi nối lại (lùi 0,5–5 s). Gói ở dạng của phòng (đã giải mã, xoá phần mở rộng tiêu đề, PT âm thanh chuẩn hoá) nên phòng của
+  biên chuyển tiếp như gói của người gửi tại chỗ: slot, Last-N âm thanh theo mức âm (gửi kèm), đổi lớp simulcast ở khung
+  khoá. Nhị phân v1: `[1][cờ: khung khoá, video][mức âm][người gửi 16 octet][RTP]`; văn bản: publish (trước gói đầu của mỗi
+  luồng), leave, roster, hands, states, spotlight, reaction; chiều lên: keyframe (gộp theo luồng), layers (lớp khán giả biên
+  dùng — gốc giữ lại lớp không ai ở biên xem và tính các lớp biên dùng vào yêu cầu lớp gửi cho trình duyệt), reaction.
+- Mất relay: người của gốc rời phòng biên tới khi nối lại. Hàng đợi gửi của gốc có giới hạn, đầy thì bỏ gói cũ nhất (như
+  đường truyền nghẽn). TCP giữa hai nút trong mạng nội bộ: không mất gói, độ trễ thêm ~1 RTT nội bộ.
+- **API**: số người và danh sách người của một cuộc gọi giờ ghi **theo nút** (`bc:media:call:{call}:{node}`,
+  `bc:media:people:{call}:{node}`), API cộng/gộp qua các nút live (điểm danh, kết thúc khi trống). Lệnh điều khiển (tắt mic,
+  quyền, mời ra, kết thúc) gửi tới mọi nút live; nút không có cuộc gọi/người đó bỏ qua.
+- Đo số người xem đạt được: phép thử phòng thí nghiệm với hai nút và trình duyệt thật (ghi số đo ở đây khi chạy).

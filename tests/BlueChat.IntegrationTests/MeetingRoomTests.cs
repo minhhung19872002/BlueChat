@@ -132,12 +132,18 @@ public sealed class MeetingRoomTests(StackFixture stack)
         await NodeUpAsync(node);
         await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
         var commands = new System.Collections.Concurrent.ConcurrentQueue<NodeCommand>();
-        // The API picks whichever live node has the most room (other tests register theirs in the same Valkey): listen on every
-        // node's control channel and keep this call's commands.
+        // The API picks whichever live node has the most room (other tests register theirs in the same Valkey) and sends a call's
+        // commands to every live node (its audience may be on edges, docs/00 D62): listen on every node's control channel and
+        // keep this call's commands as one channel gets them.
         var callId = Guid.Empty;
-        await valkey.GetSubscriber().SubscribeAsync(RedisChannel.Pattern(NodeCommand.ChannelFor("*")), (_, value) =>
+        string? heardOn = null;
+        await valkey.GetSubscriber().SubscribeAsync(RedisChannel.Pattern(NodeCommand.ChannelFor("*")), (channel, value) =>
         {
-            if (NodeCommand.Parse(value.ToString()) is { } command && command.CallId == callId) commands.Enqueue(command);
+            if (NodeCommand.Parse(value.ToString()) is { } command && command.CallId == callId
+                && (Interlocked.CompareExchange(ref heardOn, channel.ToString(), null) ?? channel.ToString()) == channel.ToString())
+            {
+                commands.Enqueue(command);
+            }
         });
         async Task<List<NodeCommand>> NextAsync(int count)
         {
@@ -265,7 +271,7 @@ public sealed class MeetingRoomTests(StackFixture stack)
         var t0 = DateTimeOffset.UtcNow;
         async Task InRoomAsync(DateTimeOffset at, params Person[] people)
         {
-            await MediaNodes.ReportPeopleAsync(valkey.GetDatabase(), callId, people.Select(p => p.Id));
+            await MediaNodes.ReportPeopleAsync(valkey.GetDatabase(), "node-attend", callId, people.Select(p => p.Id));
             await using var scope = stack.Api.Services.CreateAsyncScope();
             await scope.ServiceProvider.GetRequiredService<CallSweep>().RunAsync(at, CancellationToken.None);
         }

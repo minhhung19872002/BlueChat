@@ -96,11 +96,15 @@ public sealed record MediaNodeInfo(string Id, string SignalUrl, int Participants
 {
     /// <summary>Where a recorder reaches the node's recorder socket (docs/00 D41): inside the deployment when known.</summary>
     public string RecordUrl => InternalUrl is { Length: > 0 } inside ? inside.TrimEnd('/') + "/media/record" : SignalUrl.Replace("/media/ws", "/media/record", StringComparison.Ordinal);
+
+    /// <summary>Where another node reaches this one's relay socket (cascading, docs/00 D62): inside the deployment when known.</summary>
+    public string RelayUrl => InternalUrl is { Length: > 0 } inside ? inside.TrimEnd('/') + "/media/relay" : SignalUrl.Replace("/media/ws", "/media/relay", StringComparison.Ordinal);
 }
 
 /// <summary>
 /// Media nodes in Valkey: each node writes <c>bc:media:node:{id}</c> every few seconds with a 15 s expiry, and the number of
-/// people in each of its calls under <c>bc:media:call:{callId}</c>. The API picks the live node with the most room.
+/// people in each of its calls under <c>bc:media:call:{callId}:{node}</c> (a cascaded call is on several nodes, docs/00 D62).
+/// The API picks the live node with the most room.
 /// </summary>
 public sealed class MediaNodes(IConnectionMultiplexer valkey)
 {
@@ -145,25 +149,57 @@ public sealed class MediaNodes(IConnectionMultiplexer valkey)
 
     public async Task<MediaNodeInfo?> FindAsync(string id) => (await LiveAsync()).FirstOrDefault(n => n.Id == id);
 
-    /// <summary>How many people the node reports in a call right now (0 when it reports none).</summary>
+    public static string CallKey(Guid callId, string nodeId) => $"{CallPrefix}{callId:N}:{nodeId}";
+
+    public static string PeopleKey(Guid callId, string nodeId) => $"{PeoplePrefix}{callId:N}:{nodeId}";
+
+    /// <summary>How many people the live nodes report in a call right now, all together (0 when none reports any).</summary>
     public async Task<int> OccupancyAsync(Guid callId)
     {
-        var value = await valkey.GetDatabase().StringGetAsync(CallPrefix + callId.ToString("N"));
-        return value.IsNullOrEmpty ? 0 : int.Parse(value.ToString(), CultureInfo.InvariantCulture);
+        var db = valkey.GetDatabase();
+        var total = 0;
+        foreach (var node in await LiveAsync())
+        {
+            var value = await db.StringGetAsync(CallKey(callId, node.Id));
+            total += value.IsNullOrEmpty ? 0 : int.Parse(value.ToString(), CultureInfo.InvariantCulture);
+        }
+
+        return total;
     }
 
-    /// <summary>Who the node reports in a call right now (none when it reports nothing).</summary>
+    /// <summary>Who the live nodes report in a call right now (none when nothing is reported).</summary>
     public async Task<IReadOnlySet<Guid>> PeopleAsync(Guid callId)
     {
-        var value = await valkey.GetDatabase().StringGetAsync(PeoplePrefix + callId.ToString("N"));
-        return value.IsNullOrEmpty
-            ? new HashSet<Guid>()
-            : value.ToString().Split(',').Select(id => Guid.TryParseExact(id, "N", out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).ToHashSet();
+        var db = valkey.GetDatabase();
+        var people = new HashSet<Guid>();
+        foreach (var node in await LiveAsync())
+        {
+            var value = await db.StringGetAsync(PeopleKey(callId, node.Id));
+            if (!value.IsNullOrEmpty)
+            {
+                people.UnionWith(value.ToString().Split(',').Select(id => Guid.TryParseExact(id, "N", out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty));
+            }
+        }
+
+        return people;
     }
 
     /// <summary>Tells the node hosting a call what to do (docs/00 D38); a node that is down has nobody left to act on.</summary>
     public Task SendAsync(string nodeId, NodeCommand command) =>
         valkey.GetSubscriber().PublishAsync(RedisChannel.Literal(NodeCommand.ChannelFor(nodeId)), command.Write());
+
+    /// <summary>
+    /// A command for everyone in a call wherever they are: its node and every other live node, since a cascaded call's audience
+    /// is on edges (docs/00 D62). Nodes without that call or person ignore it.
+    /// </summary>
+    public async Task SendToCallAsync(string originId, NodeCommand command)
+    {
+        var targets = (await LiveAsync()).Select(n => n.Id).Append(originId).Distinct(StringComparer.Ordinal);
+        foreach (var node in targets)
+        {
+            await SendAsync(node, command);
+        }
+    }
 
     /// <summary>What a node writes (here so the API and its tests share the format).</summary>
     public static async Task ReportAsync(IDatabase db, MediaNodeInfo node, IReadOnlyDictionary<Guid, int> calls)
@@ -172,15 +208,15 @@ public sealed class MediaNodes(IConnectionMultiplexer valkey)
         await db.StringSetAsync(NodePrefix + node.Id, JsonSerializer.Serialize(node), Expiry);
         foreach (var (call, count) in calls)
         {
-            await db.StringSetAsync(CallPrefix + call.ToString("N"), count.ToString(CultureInfo.InvariantCulture), Expiry);
+            await db.StringSetAsync(CallKey(call, node.Id), count.ToString(CultureInfo.InvariantCulture), Expiry);
         }
     }
 
     /// <summary>Who a node reports in a call (here so the API's tests write what the node writes).</summary>
-    public static async Task ReportPeopleAsync(IDatabase db, Guid call, IEnumerable<Guid> people)
+    public static async Task ReportPeopleAsync(IDatabase db, string nodeId, Guid call, IEnumerable<Guid> people)
     {
         var ids = people.Select(p => p.ToString("N")).ToList();
-        await db.StringSetAsync(CallPrefix + call.ToString("N"), ids.Count.ToString(CultureInfo.InvariantCulture), Expiry);
-        await db.StringSetAsync(PeoplePrefix + call.ToString("N"), string.Join(',', ids), Expiry);
+        await db.StringSetAsync(CallKey(call, nodeId), ids.Count.ToString(CultureInfo.InvariantCulture), Expiry);
+        await db.StringSetAsync(PeopleKey(call, nodeId), string.Join(',', ids), Expiry);
     }
 }

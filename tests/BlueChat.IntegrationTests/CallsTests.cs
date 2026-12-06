@@ -235,7 +235,7 @@ public sealed class CallsTests(StackFixture stack)
         // Nobody left (the report expired); 30 s later the call ends.
         await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
         {
-            await valkey.GetDatabase().KeyDeleteAsync(MediaNodes.CallPrefix + second.ToString("N"));
+            await valkey.GetDatabase().KeyDeleteAsync(MediaNodes.CallKey(second, "node-d"));
         }
 
         var (scope, db) = stack.Db();

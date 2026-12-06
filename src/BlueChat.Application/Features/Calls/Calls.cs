@@ -336,7 +336,7 @@ public sealed class MeetingRooms(BlueChatDbContext db, MediaNodes nodes)
     }
 
     public Task SendPermissionsAsync(Call call, CallParticipant participant, MeetingOptionsDto options) =>
-        nodes.SendAsync(call.NodeId, new NodeCommand(call.Id, NodeAction.Permissions, participant.UserId.ToString("N"),
+        nodes.SendToCallAsync(call.NodeId, new NodeCommand(call.Id, NodeAction.Permissions, participant.UserId.ToString("N"),
             PermissionsOf(participant.Role ?? CallRole.Attendee, options)));
 
     public async Task<bool> BypassesLobbyAsync(Meeting meeting, MeetingOptionsDto options, Guid userId, CancellationToken ct) =>
@@ -354,7 +354,7 @@ public sealed class GetCallHandler(CallAccess access, ICurrentUser currentUser) 
         await access.DtoForAsync(await access.RequireAsync(request.CallId, ct), currentUser.UserId, ct);
 }
 
-public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, MediaNodes nodes, CallTicketKeys keys,
+public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, CallPlacement placement, CallTicketKeys keys,
     MeetingRooms rooms, BlueChat.Infrastructure.Policies.IPolicyResolver policies, TimeProvider clock) : IRequestHandler<GetCallTicket, CallTicketDto>
 {
     public async Task<CallTicketDto> Handle(GetCallTicket request, CancellationToken ct)
@@ -365,7 +365,6 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
             throw AppException.Conflict("call_ended");
         }
 
-        var node = await nodes.FindAsync(call.NodeId) ?? throw new AppException(503, "media_unavailable");
         var now = clock.GetUtcNow();
         var participant = await db.CallParticipants.FirstOrDefaultAsync(p => p.CallId == call.Id && p.UserId == currentUser.UserId, ct);
         if (participant is null)
@@ -377,7 +376,8 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
 
         var permissions = CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React;
         Guid? meetingId = null;
-        if (await rooms.ForChatAsync(call.ConversationId, ct) is { } meeting)
+        var meeting = await rooms.ForChatAsync(call.ConversationId, ct);
+        if (meeting is not null)
         {
             meetingId = meeting.Id;
             var options = MeetingOptionsDto.Read(meeting.Options);
@@ -408,8 +408,10 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
 
         var name = await db.Users.AsNoTracking().Where(u => u.Id == currentUser.UserId).Select(u => u.DisplayName).FirstAsync(ct);
         var expires = now.Add(CallTicket.Lifetime);
+        // A town hall's audience may be served by another node relaying from this call's own (docs/00 D62).
+        var (node, upstream, upstreamTicket) = await placement.PlaceAsync(call, meeting, participant.Role, now);
         var ticket = await keys.SignAsync(new CallTicketClaims(call.Id, currentUser.TenantId, currentUser.UserId, name, permissions, node.Id,
-            now.ToUnixTimeSeconds(), expires.ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")));
+            now.ToUnixTimeSeconds(), expires.ToUnixTimeSeconds(), Guid.NewGuid().ToString("N"), upstream, upstreamTicket));
         return new CallTicketDto(call.Id, ticket, node.SignalUrl, currentUser.UserId.ToString("N"), expires, participant.Role, permissions, meetingId);
     }
 
@@ -646,7 +648,7 @@ public sealed class ModerateCallHandler(BlueChatDbContext db, ICurrentUser curre
 
         foreach (var target in targets)
         {
-            await nodes.SendAsync(call.NodeId, new NodeCommand(call.Id, request.Action == ModerationAction.Mute ? NodeAction.Mute : NodeAction.Remove,
+            await nodes.SendToCallAsync(call.NodeId, new NodeCommand(call.Id, request.Action == ModerationAction.Mute ? NodeAction.Mute : NodeAction.Remove,
                 target.UserId.ToString("N")));
         }
 
@@ -690,7 +692,7 @@ public sealed class EndCallForEveryoneHandler(CallAccess access, MeetingModerati
     public async Task<CallDto> Handle(EndCallForEveryone request, CancellationToken ct)
     {
         var (call, _) = await moderation.RequireAsync(request.CallId, organizerOnly: true, ct);
-        await nodes.SendAsync(call.NodeId, new NodeCommand(call.Id, NodeAction.End));
+        await nodes.SendToCallAsync(call.NodeId, new NodeCommand(call.Id, NodeAction.End));
         await endings.EndAsync(call, CallEndings.Ended, ct);
         return await access.DtoAsync(call, ct);
     }

@@ -140,7 +140,7 @@ public sealed class Breakouts(BlueChatDbContext db, ICurrentUser currentUser, Me
         var calls = await db.Calls.Where(c => roomChats.Contains(c.ConversationId) && c.State != CallState.Ended).ToListAsync(ct);
         foreach (var call in calls)
         {
-            await nodes.SendAsync(call.NodeId, new NodeCommand(call.Id, NodeAction.End));
+            await nodes.SendToCallAsync(call.NodeId, new NodeCommand(call.Id, NodeAction.End));
             await endings.EndAsync(call, CallEndings.Ended, ct);
         }
 
