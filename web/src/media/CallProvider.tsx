@@ -152,6 +152,10 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     const payload = event.payload as { call?: CallInfo; callerName?: string; callId?: string };
     if (event.type === "call.ringing" && payload.call && payload.call.startedBy !== me && !activeRef.current) {
       setRinging({ call: payload.call, callerName: payload.callerName ?? "" });
+    } else if (event.type === "recording.changed" && payload.callId && activeRef.current?.call.id === payload.callId) {
+      // The recorder finished or failed (BUG-085): the room's "recording" state is read again.
+      void callsApi.get(payload.callId).then((call) => setActive((current) => current?.call.id === call.id ? { ...current, call } : current))
+        .catch(() => undefined);
     } else if (event.type === "call.changed" && payload.call) {
       const call = payload.call;
       // Answered (or declined) on another of my devices: this one stops ringing.

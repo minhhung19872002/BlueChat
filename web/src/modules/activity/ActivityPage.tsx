@@ -11,6 +11,7 @@ import { ActivityWorkspace, type ActivityItem, type ActivityKind as ViewKind } f
 const activityKey = ["activity"] as const;
 
 function viewKind(kind: number): ViewKind {
+  if (kind === ActivityKind.TagMention) return "tagMention";
   if (kind <= ActivityKind.EveryoneMention) return "mention";
   if (kind === ActivityKind.Reply || kind === ActivityKind.ThreadReply) return "reply";
   if (kind === ActivityKind.Reaction) return "reaction";

@@ -17,7 +17,7 @@ describe("chat badge", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(500); });
     expect(screen.getByLabelText("2 chats with unread messages").textContent).toBe("2");
     unreadChatCount.mockResolvedValue(0);
-    act(() => { handler?.({ type: "chat.read", payload: {} }); handler?.({ type: "chat.message.created", payload: {} }); });
+    act(() => { handler?.({ type: "chat.list.changed", payload: {} }); handler?.({ type: "chat.message.created", payload: {} }); });
     await act(async () => { await vi.advanceTimersByTimeAsync(500); });
     expect(unreadChatCount).toHaveBeenCalledTimes(2);
     expect(screen.queryByLabelText(/chats with unread/)).toBeNull();

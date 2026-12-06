@@ -20,7 +20,8 @@ export function ChatBadge() {
     };
     load();
     const off = onEvent((event) => {
-      if (event.type === "chat.message.created" || event.type === "chat.read" || event.type.startsWith("chat.conversation")) load();
+      // New messages, and my own list changing (read, marked unread, muted, hidden) on any of my devices.
+      if (event.type === "chat.message.created" || event.type === "chat.list.changed") load();
     });
     return () => { live = false; off(); if (timer !== null) window.clearTimeout(timer); };
   }, []);

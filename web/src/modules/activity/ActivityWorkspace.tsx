@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useSession } from "../../store/session";
 import "./ActivityWorkspace.css";
 
-export type ActivityKind = "mention" | "reply" | "reaction" | "call" | "meeting" | "other";
+export type ActivityKind = "mention" | "tagMention" | "reply" | "reaction" | "call" | "meeting" | "other";
 export interface ActivityItem { id: string; kind: ActivityKind; title: string; description: string; occurredAt: string; read: boolean }
 
 interface ActivityWorkspaceProps {
@@ -18,7 +18,7 @@ interface ActivityWorkspaceProps {
   unavailable?: boolean;
 }
 
-const kinds: ActivityKind[] = ["mention", "reply", "reaction", "call", "meeting", "other"];
+const kinds: ActivityKind[] = ["mention", "tagMention", "reply", "reaction", "call", "meeting", "other"];
 
 /** Activity data and read state are supplied by the caller, not stored by the view. */
 export function ActivityWorkspace({ items, selectedId, onSelect, onMarkRead, onMarkAllRead, onOpen, unavailable = false }: ActivityWorkspaceProps) {
@@ -32,7 +32,9 @@ export function ActivityWorkspace({ items, selectedId, onSelect, onMarkRead, onM
   const words = fold(query.trim()).split(/\s+/).filter(Boolean);
   const [mobileDetail, setMobileDetail] = useState(Boolean(selectedId));
   const selected = items.find((item) => item.id === selectedId);
-  const visible = items.filter((item) => (filter === "all" || (filter === "unread" ? !item.read : item.kind === filter))
+  // Tag mentions are mentions too; their own filter shows only them (T-091).
+  const visible = items.filter((item) => (filter === "all" || (filter === "unread" ? !item.read
+      : filter === "mention" ? item.kind === "mention" || item.kind === "tagMention" : item.kind === filter))
     && (words.length === 0 || words.every((word) => fold(`${item.title} ${item.description}`).includes(word))));
   const hasUnread = items.some((item) => !item.read);
   useEffect(() => { if (selectedId) setMobileDetail(true); }, [selectedId]);

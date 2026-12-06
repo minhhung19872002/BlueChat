@@ -162,7 +162,8 @@ public sealed class MissedDigest(IServiceScopeFactory scopes, BcSettings setting
             var line = string.Format(culture, T($"push.{item.Kind.ToString().ToLowerInvariant()}"), item.Actor ?? "");
             var place = item.Channel is not null ? $"{item.Team} · {item.Channel}" : item.Chat ?? item.Team;
             var preview = item.Text is null ? null : item.Text.Length > 160 ? item.Text[..160] + "…" : item.Text;
-            var url = settings.WebUrl + (item.ChannelId is not null ? $"/teams?team={item.TeamId}&channel={item.ChannelId}&post={item.ConversationId}"
+            var url = settings.WebUrl + (item.Kind == ActivityKind.MeetingInvite ? "/calendar"
+                : item.ChannelId is not null ? $"/teams?team={item.TeamId}&channel={item.ChannelId}&post={item.ConversationId}"
                 : item.ConversationId is not null ? $"/chat?c={item.ConversationId}&m={item.MessageId}" : $"/teams?team={item.TeamId}");
             text.Append("- ").Append(line).Append(place is null ? "" : $" ({place})").Append(preview is null ? "" : $": {preview}").Append("\r\n  ").Append(url).Append("\r\n");
             html.Append("<li><a href=\"").Append(WebUtility.HtmlEncode(url)).Append("\">").Append(WebUtility.HtmlEncode(line)).Append("</a>")

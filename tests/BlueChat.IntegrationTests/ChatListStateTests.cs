@@ -83,6 +83,25 @@ public sealed class ChatListStateTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Reading_a_chat_tells_the_readers_own_sessions_so_badges_and_other_devices_follow()
+    {
+        var (me, others) = await PeopleAsync(1);
+        var chat = await DirectAsync(me.Client, others[0].Id);
+        var sequence = (await SendAsync(others[0].Client, chat, "news")).GetProperty("sequence").GetInt64();
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        var received = new TaskCompletionSource<UserEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await valkey.GetSubscriber().SubscribeAsync(ValkeyUserEventPublisher.ChannelFor(me.Id), (_, value) =>
+        {
+            var userEvent = JsonSerializer.Deserialize<UserEvent>((byte[])value!, ValkeyUserEventPublisher.Json)!;
+            if (userEvent.UserId == me.Id && userEvent.Type == "chat.list.changed") received.TrySetResult(userEvent);
+        });
+
+        await DataAsync(await me.Client.PutAsJsonAsync($"/api/v1/chats/{chat}/read", new { sequence }));
+        var listChanged = await received.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        listChanged.Payload.GetProperty("conversationId").GetGuid().Should().Be(chat, "BUG-085: the reader's own badge did not follow");
+    }
+
+    [Fact]
     public async Task Mark_as_unread_lasts_until_the_chat_is_read_and_reaches_the_other_sessions()
     {
         var (me, others) = await PeopleAsync(1);

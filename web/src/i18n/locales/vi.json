@@ -217,7 +217,8 @@
       "reaction": "Cảm xúc",
       "call": "Cuộc gọi",
       "meeting": "Cuộc họp",
-      "other": "Khác"
+      "other": "Khác",
+      "tagMention": "Nhắc nhãn"
     },
     "open": "Mở tới nơi đó",
     "badge": "{count} hoạt động mới",

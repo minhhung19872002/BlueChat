@@ -217,7 +217,8 @@
       "reaction": "Reactions",
       "call": "Calls",
       "meeting": "Meetings",
-      "other": "Other"
+      "other": "Other",
+      "tagMention": "Tag mentions"
     },
     "open": "Go to it",
     "badge": "{count} new in Activity",

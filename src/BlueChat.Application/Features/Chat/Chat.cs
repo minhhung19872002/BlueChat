@@ -460,7 +460,7 @@ public sealed class SendMessageHandler(IMessageStore store, BlueChatDbContext db
         stored.Forwarded, stored.Mentions ?? [], stored.Attachments ?? [], stored.Poll, stored.Card, stored.Via, stored.Purged);
 }
 
-public sealed class MarkConversationReadHandler(BlueChatDbContext db, ICurrentUser currentUser, ReadReceipts receipts)
+public sealed class MarkConversationReadHandler(BlueChatDbContext db, ICurrentUser currentUser, ReadReceipts receipts, ChatListEvents listEvents)
     : IRequestHandler<MarkConversationRead, long>
 {
     public async Task<long> Handle(MarkConversationRead request, CancellationToken ct)
@@ -481,8 +481,14 @@ public sealed class MarkConversationReadHandler(BlueChatDbContext db, ICurrentUs
                 member.VisibleReadSequence = safeSequence;
             }
 
+            var wasUnread = advanced || member.MarkedUnread;
             member.MarkedUnread = false;
             await db.SaveChangesAsync(ct);
+            if (wasUnread)
+            {
+                // The reader's own sessions: the unread badge and their other devices follow (BUG-085).
+                await listEvents.PublishAsync(request.ConversationId, ct);
+            }
         }
 
         if (visible && member.LeftAt is null)

@@ -32,6 +32,17 @@ describe("in-app notifications", () => {
     expect(latestActivity).toHaveBeenCalledTimes(1);
   });
 
+  it("name missed calls and meeting invitations rather than \"something happened\" (BUG-085)", async () => {
+    sound.on = true;
+    latestActivity.mockResolvedValueOnce({ id: "c1", kind: 11, actorName: "Bo", place: null, preview: null, detail: null })
+      .mockResolvedValueOnce({ id: "m1", kind: 12, actorName: "Cy", place: null, preview: null, detail: "Budget" });
+    render(<MemoryRouter initialEntries={["/chat"]}><InAppNotifications /></MemoryRouter>);
+    await act(async () => { handler.call({ type: "activity.new", payload: { id: "c1", banner: true } }); await Promise.resolve(); });
+    expect(await screen.findByText("activity.text.missedCall:Bo")).toBeTruthy();
+    await act(async () => { handler.call({ type: "activity.new", payload: { id: "m1", banner: true } }); await Promise.resolve(); });
+    expect(await screen.findByText("activity.text.meetingInvite:Cy")).toBeTruthy();
+  });
+
   it("show a chat message from someone else outside Chat, but not one that mentions the user", async () => {
     sound.on = true;
     chatMessageNotice.mockResolvedValueOnce({ sender: "Ann", text: "xin chào", mentionsMe: false }).mockResolvedValueOnce({ sender: "Ann", text: "@me", mentionsMe: true });
