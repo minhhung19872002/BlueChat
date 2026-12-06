@@ -130,7 +130,7 @@ public static class RetentionRules
         var users = heldUsers.Concat(job.ExceptUsers).ToList();
         var teams = heldTeams.Concat(job.ExceptTeams).ToList();
         var only = job.Conversations?.ToList();
-        return from f in db.Files.IgnoreQueryFilters()
+        var posted = from f in db.Files.IgnoreQueryFilters()
                join c in db.Conversations.IgnoreQueryFilters() on f.ConversationId equals c.Id
                where f.TenantId == tenantId && f.DeletedAt == null && f.Status != FileStatus.Uploading && f.CreatedAt < cutoff
                      && (channel ? c.Type == ConversationType.ChannelThread : c.Type != ConversationType.ChannelThread)
@@ -139,6 +139,18 @@ public static class RetentionRules
                      && !(!channel && db.ConversationMembers.IgnoreQueryFilters().Any(cm => cm.ConversationId == c.Id && users.Contains(cm.UserId)))
                      && !(only != null && channel && c.TeamId != null && heldTeams.Contains(c.TeamId.Value))
                select f;
+        if (!channel || only != null)
+        {
+            return posted;
+        }
+
+        // Files put straight into a channel's Files tab (T-083) belong to no post: the channel says which team they are in.
+        var library = from f in db.Files.IgnoreQueryFilters()
+                      join ch in db.Channels.IgnoreQueryFilters() on f.ChannelId equals ch.Id
+                      where f.TenantId == tenantId && f.DeletedAt == null && f.LibraryAt != null && f.Status != FileStatus.Uploading && f.CreatedAt < cutoff
+                            && !teams.Contains(ch.TeamId)
+                      select f;
+        return posted.Concat(library);
     }
 
     public static (HashSet<Guid> Users, HashSet<Guid> Teams) Held(IEnumerable<LegalHold> holds)

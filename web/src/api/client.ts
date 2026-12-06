@@ -194,6 +194,7 @@ export const api = {
       { clientMessageId, subject, text, announcementColor, attachmentIds, html, dlpOverrideReason, forward, announcementImageId }),
   channelMentions: (teamId: string, channelId: string) => request<ChannelMentions>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/mentions`),
   channelFiles: (teamId: string, channelId: string) => request<SharedFile[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/files`),
+  addChannelFile: (teamId: string, channelId: string, fileId: string) => request<SharedFile>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/files`, { fileId }),
   editPostMessage: (teamId: string, channelId: string, postId: string, messageId: string, text: string, html: string | null = null, dlpOverrideReason?: string) =>
     request<ChatMessage>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/messages/${messageId}`, { text, html, dlpOverrideReason }),
   setPostMessageDeleted: (teamId: string, channelId: string, postId: string, messageId: string, deleted: boolean) => deleted

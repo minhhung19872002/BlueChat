@@ -136,8 +136,9 @@ export interface SharedFile {
   size: number;
   contentType: string;
   inline: boolean;
-  messageId: string;
-  sequence: number;
+  /** Null for a file put straight into a channel's Files tab (T-083). */
+  messageId: string | null;
+  sequence: number | null;
   sentBy: string;
   sentAt: string;
 }

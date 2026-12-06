@@ -58,10 +58,10 @@ internal static class FileAccess
 
         if (file.ChannelId is { } channelId)
         {
-            // Channel files (T-083): readable by whoever reads the channel, once sent in a post that is not deleted, or as the
-            // banner image of an announcement that is not deleted (T-079).
+            // Channel files (T-083): readable by whoever reads the channel, once sent in a post that is not deleted, put straight into
+            // the channel's Files tab, or as the banner image of an announcement that is not deleted (T-079).
             var channelReadable = await ChannelReaders.Readable(db, currentUser.UserId).AnyAsync(channel => channel.Id == channelId, ct)
-                && (await (from attachment in db.Attachments
+                && (file.LibraryAt is not null || await (from attachment in db.Attachments
                            join message in db.Messages on attachment.MessageId equals message.Id
                            where attachment.FileId == fileId && message.DeletedAt == null
                            select attachment.Id).AnyAsync(ct)

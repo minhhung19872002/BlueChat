@@ -30,6 +30,35 @@ public sealed class RetentionTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_policy_on_channel_files_removes_old_files_posted_in_channels()
+    {
+        var tenant = "retc-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var officer = await PersonAsync(tenant, "Officer", ["Chat.ComplianceReader"]);
+        var team = await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Ops", firstChannelName = "Chung" }));
+        var (teamId, channel) = (team.GetProperty("id").GetGuid(), team.GetProperty("channels")[0].GetProperty("id").GetGuid());
+        var (file, _) = await FileUploadTests.UploadToChannelAsync(ann.Client, teamId, channel, "old-plan.txt", "kế hoạch cũ"u8.ToArray());
+        await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels/{channel}/posts",
+            new { clientMessageId = Guid.NewGuid(), text = "plan", attachmentIds = new[] { file } }));
+        // And one put straight into the channel's Files tab (T-083), with no post.
+        var (library, _) = await FileUploadTests.UploadToChannelAsync(ann.Client, teamId, channel, "old-notes.txt", "ghi chú cũ"u8.ToArray());
+        await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels/{channel}/files", new { fileId = library }));
+        var tenantId = (await DataAsync(await officer.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            await db.Files.IgnoreQueryFilters().Where(f => f.TenantId == tenantId).ExecuteUpdateAsync(s => s.SetProperty(f => f.CreatedAt, DateTimeOffset.UtcNow.AddDays(-40)));
+        }
+
+        await DataAsync(await officer.Client.PostAsJsonAsync("/api/v1/admin/compliance/retention",
+            new { name = "Channel files 30 days", locations = (int)RetentionLocations.ChannelFiles, action = (int)RetentionAction.Delete, days = 30 }));
+        (await DataAsync(await officer.Client.GetAsync("/api/v1/admin/compliance/retention/preview"))).GetProperty("channelFiles").GetInt32().Should().Be(2);
+        await SweepAsync();
+        (await ann.Client.GetAsync($"/api/v1/files/{file}/content")).StatusCode.Should().Be(System.Net.HttpStatusCode.NotFound);
+        (await ann.Client.GetAsync($"/api/v1/files/{library}/content")).StatusCode.Should().Be(System.Net.HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task A_policy_on_chat_files_removes_old_files_shared_in_chats_and_leaves_messages_and_held_chats()
     {
         var tenant = "retf-" + Guid.NewGuid().ToString("N")[..10];

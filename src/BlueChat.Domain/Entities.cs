@@ -601,6 +601,10 @@ public sealed class FileItem : Entity
     /// sending binds it to the post's conversation. Readers are the channel's readers.</summary>
     public Guid? ChannelId { get; set; }
 
+    /// <summary>When the file was put straight into its channel's Files tab, without a post (T-083: "upload files … directly to the
+    /// Files tab"). Such a file keeps the channel id as its <see cref="ConversationId"/> and is read by the channel's readers.</summary>
+    public DateTimeOffset? LibraryAt { get; set; }
+
     public Guid UploadedBy { get; set; }
 
     public required string Name { get; set; }

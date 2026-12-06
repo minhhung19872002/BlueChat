@@ -29,7 +29,7 @@ public sealed class FileCleanup(BlueChatDbContext db, IObjectStore store, BcSett
                 SELECT f.* FROM files.files f
                 WHERE f.deleted_at IS NULL
                   AND ((f.status = 'Uploading' AND f.updated_at < {unfinished})
-                    OR (f.status IN ('Ready', 'Blocked') AND f.created_at < {unsent}
+                    OR (f.status IN ('Ready', 'Blocked') AND f.created_at < {unsent} AND f.library_at IS NULL
                         AND NOT EXISTS (SELECT 1 FROM chat.attachments a WHERE a.file_id = f.id AND a.tenant_id = f.tenant_id AND a.deleted_at IS NULL)
                         AND NOT EXISTS (SELECT 1 FROM chat.conversations c WHERE c.tenant_id = f.tenant_id AND c.avatar_key = replace(f.id::text, '-', ''))
                         AND NOT EXISTS (SELECT 1 FROM team.teams t WHERE t.tenant_id = f.tenant_id AND t.avatar_key = replace(f.id::text, '-', '') AND t.deleted_at IS NULL)))

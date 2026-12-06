@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FilesPanel } from "./FilesPanel";
 import { ChatWorkspace } from "./ChatWorkspace";
@@ -13,6 +13,18 @@ describe("files and photos tabs", () => {
       files={[{ fileId: "f", name: "plan.pdf", size: 2048, contentType: "application/pdf", inline: true, author: "Ann", when: "today" }]} />);
     expect(screen.getByText("plan.pdf")).toBeTruthy();
     expect(screen.getByText("Ann · today")).toBeTruthy();
+  });
+
+  it("takes a file straight into a channel's Files tab, and says when it failed (T-083)", async () => {
+    const onUpload = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(undefined);
+    const { container } = render(<FilesPanel photos={false} loading={false} files={[]} onUpload={onUpload} />);
+    const input = container.querySelector('input[type="file"]')!;
+    const file = new File(["x"], "plan.txt", { type: "text/plain" });
+    fireEvent.change(input, { target: { files: [file] } });
+    expect(onUpload).toHaveBeenCalledWith(file);
+    expect((await screen.findByRole("alert")).textContent).toBe("files.uploadFailed");
+    fireEvent.change(input, { target: { files: [file] } });
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   });
 
   it("says when nothing was shared", () => {

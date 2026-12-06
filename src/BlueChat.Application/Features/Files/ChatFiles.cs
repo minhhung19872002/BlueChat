@@ -8,8 +8,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BlueChat.Application.Features.Files;
 
-/// <summary>A file shared in a chat, with who sent it and when (the chat's Files tab, T-043).</summary>
-public sealed record SharedFileDto(Guid FileId, string Name, long Size, string ContentType, bool Inline, Guid MessageId, long Sequence,
+/// <summary>A file shared in a chat, with who sent it and when (the chat's Files tab, T-043). A file put straight into a channel's
+/// Files tab (T-083) has no message: who uploaded it and when.</summary>
+public sealed record SharedFileDto(Guid FileId, string Name, long Size, string ContentType, bool Inline, Guid? MessageId, long? Sequence,
     Guid SentBy, DateTimeOffset SentAt);
 
 /// <summary>Files sent in one chat that the caller may read, newest first; <c>ImagesOnly</c> gives the Photos view.</summary>

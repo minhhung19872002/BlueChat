@@ -547,7 +547,13 @@ public sealed class GetChannelFilesHandler(BlueChatDbContext db, ChannelPostAcce
     public async Task<IReadOnlyList<BlueChat.Application.Features.Files.SharedFileDto>> Handle(GetChannelFiles request, CancellationToken ct)
     {
         await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: false, ct);
-        return await (
+        var library = await db.Files.AsNoTracking()
+            .Where(file => file.ChannelId == request.ChannelId && file.LibraryAt != null && file.Status == FileStatus.Ready)
+            .OrderByDescending(file => file.LibraryAt).Take(request.Limit)
+            .Select(file => new BlueChat.Application.Features.Files.SharedFileDto(file.Id, file.Name, file.Size, file.ContentType, file.Inline, null, null,
+                file.UploadedBy, file.LibraryAt!.Value))
+            .ToListAsync(ct);
+        var posted = await (
             from attachment in db.Attachments
             join message in db.Messages on attachment.MessageId equals message.Id
             join conversation in db.Conversations on message.ConversationId equals conversation.Id
@@ -558,6 +564,42 @@ public sealed class GetChannelFilesHandler(BlueChatDbContext db, ChannelPostAcce
             select new BlueChat.Application.Features.Files.SharedFileDto(file.Id, file.Name, file.Size, file.ContentType, file.Inline, message.Id,
                 message.Sequence, message.SenderId, message.CreatedAt))
             .Take(request.Limit).ToListAsync(ct);
+        return posted.Concat(library).OrderByDescending(file => file.SentAt).Take(request.Limit).ToList();
+    }
+}
+
+/// <summary>Puts a file the caller uploaded for this channel straight into its Files tab, without a post (T-083). Microsoft Support
+/// (add-content-and-notes-to-a-team-in-microsoft-teams, read 2026-12-06): "upload files or folders directly to the Files tab". Who may
+/// upload is who may post in the channel's team (not archived).</summary>
+public sealed record AddChannelLibraryFile(Guid TeamId, Guid ChannelId, Guid FileId) : IRequest<BlueChat.Application.Features.Files.SharedFileDto>;
+
+public sealed class AddChannelLibraryFileValidator : AbstractValidator<AddChannelLibraryFile>
+{
+    public AddChannelLibraryFileValidator()
+    {
+        ChannelPostValidation.Ids(this, request => request.TeamId, request => request.ChannelId);
+        RuleFor(request => request.FileId).NotEmpty();
+    }
+}
+
+public sealed class AddChannelLibraryFileHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess access, TimeProvider clock)
+    : IRequestHandler<AddChannelLibraryFile, BlueChat.Application.Features.Files.SharedFileDto>
+{
+    public async Task<BlueChat.Application.Features.Files.SharedFileDto> Handle(AddChannelLibraryFile request, CancellationToken ct)
+    {
+        await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
+        // Only the uploader's own finished upload for this channel that is not in a post yet (sending binds it to the post).
+        var file = await db.Files.FirstOrDefaultAsync(item => item.Id == request.FileId && item.ChannelId == request.ChannelId
+            && item.ConversationId == request.ChannelId && item.UploadedBy == currentUser.UserId, ct);
+        if (file is null || file.Status != FileStatus.Ready || await db.Attachments.AnyAsync(attachment => attachment.FileId == file.Id, ct))
+        {
+            throw AppException.BadRequest("attachments_invalid");
+        }
+
+        file.LibraryAt ??= clock.GetUtcNow();
+        await db.SaveChangesAsync(ct);
+        return new BlueChat.Application.Features.Files.SharedFileDto(file.Id, file.Name, file.Size, file.ContentType, file.Inline, null, null,
+            file.UploadedBy, file.LibraryAt.Value);
     }
 }
 

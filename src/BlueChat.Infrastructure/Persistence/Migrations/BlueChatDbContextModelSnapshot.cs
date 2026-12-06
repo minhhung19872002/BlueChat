@@ -1928,6 +1928,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("inline");
 
+                    b.Property<DateTimeOffset?>("LibraryAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("library_at");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(255)

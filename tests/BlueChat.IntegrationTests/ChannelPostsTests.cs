@@ -1,7 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using BlueChat.Infrastructure.Files;
 using BlueChat.TestSupport;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BlueChat.IntegrationTests;
 
@@ -301,6 +303,34 @@ public sealed class ChannelPostsTests(StackFixture stack)
         var chat = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = ben.Id }))).GetProperty("id").GetGuid();
         (await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.CreateVersion7(), text = "", attachmentIds = new[] { spare.Value } }))
             .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task A_file_put_straight_into_the_files_tab_is_listed_read_by_the_channels_readers_and_kept()
+    {
+        var (ann, ben, outsider, team, channel) = await TeamAsync();
+        var (budget, _) = await FileUploadTests.UploadToChannelAsync(ann.Client, team, channel, "ngân-sách.txt", "ngân sách"u8.ToArray());
+        var added = await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"{Base(team, channel)}/files", new { fileId = budget!.Value }));
+        added.GetProperty("messageId").ValueKind.Should().Be(JsonValueKind.Null);
+        var files = await StackFixture.DataAsync(await ben.Client.GetAsync($"{Base(team, channel)}/files"));
+        files.EnumerateArray().Single().GetProperty("name").GetString().Should().Be("ngân-sách.txt");
+        (await ben.Client.GetAsync($"/api/v1/files/{budget}/content")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await outsider.Client.GetAsync($"/api/v1/files/{budget}/content")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // Only the uploader's own upload, and not one already sent in a post.
+        var (benFile, _) = await FileUploadTests.UploadToChannelAsync(ben.Client, team, channel, "b.txt", "b"u8.ToArray());
+        await Expect(await ann.Client.PostAsJsonAsync($"{Base(team, channel)}/files", new { fileId = benFile!.Value }), HttpStatusCode.BadRequest, "attachments_invalid");
+        await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"{Base(team, channel)}/posts",
+            new { clientMessageId = Guid.CreateVersion7(), text = "b", attachmentIds = new[] { benFile.Value } }));
+        await Expect(await ben.Client.PostAsJsonAsync($"{Base(team, channel)}/files", new { fileId = benFile.Value }), HttpStatusCode.BadRequest, "attachments_invalid");
+
+        // Not an unsent upload: the cleanup of files never sent keeps it.
+        await using (var scope = stack.Api.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<FileCleanup>().RunAsync(DateTimeOffset.UtcNow.AddDays(8), CancellationToken.None);
+        }
+
+        (await ben.Client.GetAsync($"/api/v1/files/{budget}/content")).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]

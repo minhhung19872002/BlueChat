@@ -368,6 +368,10 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         ApiResponse.Ok(await mediator.Send(new ReplyToChannelPost(teamId, channelId, postId, request.ClientMessageId, request.Text ?? "", request.Html, request.AttachmentIds,
             DlpOverrideReason: request.DlpOverrideReason, AlsoToChannel: request.AlsoToChannel), ct));
 
+    [HttpPost("{teamId:guid}/channels/{channelId:guid}/files")]
+    public async Task<ApiResponse<Application.Features.Files.SharedFileDto>> AddChannelFile(Guid teamId, Guid channelId, ChannelFileRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new AddChannelLibraryFile(teamId, channelId, request.FileId), ct));
+
     [HttpGet("{teamId:guid}/channels/{channelId:guid}/files")]
     public async Task<ApiResponse<IReadOnlyList<Application.Features.Files.SharedFileDto>>> ChannelFiles(Guid teamId, Guid channelId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetChannelFiles(teamId, channelId), ct));
@@ -430,6 +434,8 @@ public sealed record TeamRoleRequest(TeamMemberRole Role);
 public sealed record ChannelRequest(string Name, string? Description, ChannelType? Type = null, IReadOnlyList<Guid>? MemberIds = null, ChannelLayout? Layout = null);
 
 public sealed record TeamCodeRequest(string? Code);
+
+public sealed record ChannelFileRequest(Guid FileId);
 
 public sealed record TeamImageRequest(Guid? FileId, int? Avatar = null);
 

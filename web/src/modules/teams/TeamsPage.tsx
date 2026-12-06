@@ -384,6 +384,11 @@ export default function TeamsPage() {
         await queryClient.invalidateQueries({ queryKey: noteKey });
       }} />}
     files={<FilesPanel photos={false} loading={channelFiles.isLoading}
+      onUpload={selectedTeam.archived ? undefined : async (file) => {
+        const fileId = await uploadFile({ teamId: selected.teamId, channelId: selected.channelId }, file);
+        await api.addChannelFile(selected.teamId, selected.channelId, fileId);
+        await channelFiles.refetch();
+      }}
       files={(channelFiles.data ?? []).map((file) => ({ ...file, author: nameOf(file.sentBy), when: formatTime(file.sentAt) }))} />}
     posts={<ChannelPosts layout={locate(selected.teamId, selected.channelId)?.channel.layout === 1 ? "threads" : "posts"} loading={posts.isLoading} nameOf={nameOf} formatTime={formatTime}
     onJoinMeeting={calls.inCall ? undefined : (postId) => void api.joinChannelMeeting(selected.teamId, selected.channelId, postId)
