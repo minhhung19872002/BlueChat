@@ -1,0 +1,118 @@
+import { Modal, Tabs } from "antd";
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { api } from "../api/client";
+import { presenceApi, type MyPresence } from "../api/presence";
+import type { Person } from "../api/types";
+import { rememberPresence } from "./presenceStore";
+import { SETTABLE, statusLabelKey } from "./StatusMenu";
+
+const DURATIONS = ["30m", "1h", "2h", "today", "week"] as const;
+
+/** When a status chosen "for" a while goes back to automatic (BlueChat's choices). */
+export function durationEnd(choice: (typeof DURATIONS)[number], now = new Date()): string {
+  const minutes = choice === "30m" ? 30 : choice === "1h" ? 60 : choice === "2h" ? 120 : 0;
+  if (minutes) return new Date(now.getTime() + minutes * 60_000).toISOString();
+  const end = new Date(now);
+  if (choice === "week") end.setDate(end.getDate() + ((7 - end.getDay()) % 7)); // to the end of Sunday
+  end.setHours(23, 59, 59, 0);
+  return end.toISOString();
+}
+
+/** A local date-time input value ("2026-12-06T09:30") from an ISO instant, and back. */
+const toLocalInput = (iso: string | null) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+const fromLocalInput = (value: string) => (value ? new Date(value).toISOString() : null);
+
+/**
+ * Status settings (T-102, T-104, T-105): a status for a while ("Duration"), out of office with dates and a message, and the
+ * people whose messages and calls still come through in Do not disturb ("priority access").
+ */
+export function PresenceSettingsDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
+  const [mine, setMine] = useState<MyPresence | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { void presenceApi.me().then(setMine).catch(() => setFailed(true)); }, []);
+  const apply = (work: Promise<MyPresence>) => {
+    setFailed(false);
+    return work.then((result) => { setMine(result); rememberPresence(result.presence); }).catch(() => setFailed(true));
+  };
+  return <Modal open title={t("presence.settings")} onCancel={onClose} footer={null} width={560}>
+    {failed && <p role="alert">{t("presence.failed")}</p>}
+    {mine && <Tabs items={[
+      { key: "duration", label: t("presence.duration"), children: <DurationTab mine={mine} apply={apply} /> },
+      { key: "ooo", label: t("presence.outOfOffice"), children: <OutOfOfficeTab mine={mine} apply={apply} /> },
+      { key: "priority", label: t("presence.priority"), children: <PriorityTab mine={mine} apply={apply} /> },
+    ]} />}
+  </Modal>;
+}
+
+type Tab = { mine: MyPresence; apply: (work: Promise<MyPresence>) => Promise<void> };
+
+function DurationTab({ mine, apply }: Tab) {
+  const { t } = useTranslation();
+  const [status, setStatus] = useState<number>(mine.setStatus ?? SETTABLE[1]!);
+  const [duration, setDuration] = useState<(typeof DURATIONS)[number]>("1h");
+  return <form className="bc-presence-form" onSubmit={(e) => { e.preventDefault(); void apply(presenceApi.setStatus(status, durationEnd(duration))); }}>
+    {mine.setStatusUntil && <p>{t("presence.until", { status: t(statusLabelKey(mine.setStatus ?? 0)), time: new Date(mine.setStatusUntil).toLocaleString() })}</p>}
+    <label>{t("presence.status")}
+      <select value={status} onChange={(e) => setStatus(Number(e.target.value))}>
+        {SETTABLE.map((s) => <option key={s} value={s}>{t(statusLabelKey(s))}</option>)}
+      </select></label>
+    <label>{t("presence.resetAfter")}
+      <select value={duration} onChange={(e) => setDuration(e.target.value as (typeof DURATIONS)[number])}>
+        {DURATIONS.map((d) => <option key={d} value={d}>{t(`presence.durations.${d}`)}</option>)}
+      </select></label>
+    <button type="submit" className="bc-primary">{t("presence.done")}</button>
+  </form>;
+}
+
+function OutOfOfficeTab({ mine, apply }: Tab) {
+  const { t } = useTranslation();
+  const [on, setOn] = useState(mine.outOfOfficeStart !== null);
+  const [start, setStart] = useState(toLocalInput(mine.outOfOfficeStart ?? new Date().toISOString()));
+  const [end, setEnd] = useState(toLocalInput(mine.outOfOfficeEnd));
+  const [message, setMessage] = useState(mine.presence.outOfOfficeMessage ?? "");
+  const invalid = on && (!start || (end !== "" && new Date(end) <= new Date(start)));
+  return <form className="bc-presence-form" onSubmit={(e) => {
+    e.preventDefault();
+    void apply(on ? presenceApi.setOutOfOffice(fromLocalInput(start), fromLocalInput(end), message.trim() || null) : presenceApi.setOutOfOffice(null, null, null));
+  }}>
+    <label className="bc-presence-check"><input type="checkbox" checked={on} onChange={(e) => setOn(e.target.checked)} />{t("presence.oooOn")}</label>
+    {on && <>
+      <label>{t("presence.oooStart")}<input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} /></label>
+      <label>{t("presence.oooEnd")}<input type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} /></label>
+      <label>{t("presence.oooMessage")}<textarea value={message} maxLength={280} rows={3} onChange={(e) => setMessage(e.target.value)} /></label>
+    </>}
+    {invalid && <p role="alert">{t("presence.oooInvalid")}</p>}
+    <button type="submit" className="bc-primary" disabled={invalid}>{t("presence.save")}</button>
+  </form>;
+}
+
+function PriorityTab({ mine, apply }: Tab) {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState<Person[]>([]);
+  const [names, setNames] = useState<Record<string, string>>(mine.priorityNames ?? {});
+  useEffect(() => {
+    if (query.trim().length < 2) { setFound([]); return; }
+    let live = true;
+    void api.people(query.trim()).then((list) => { if (live) setFound(list); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [query]);
+  useEffect(() => setNames((n) => ({ ...n, ...(mine.priorityNames ?? {}) })), [mine.priorityNames]);
+  const save = (ids: string[]) => apply(presenceApi.setPriority(ids));
+  return <div className="bc-presence-form">
+    <p>{t("presence.priorityIntro")}</p>
+    <ul aria-label={t("presence.priority")}>{mine.priorityAccess.map((id) => <li key={id}>{names[id] ?? "…"}{" "}
+      <button type="button" onClick={() => void save(mine.priorityAccess.filter((x) => x !== id))}>{t("presence.remove")}</button></li>)}</ul>
+    <label>{t("presence.addPerson")}<input value={query} onChange={(e) => setQuery(e.target.value)} /></label>
+    <ul>{found.filter((p) => !mine.priorityAccess.includes(p.userId)).map((p) => <li key={p.userId}>{p.displayName}{" "}
+      <button type="button" onClick={() => { setNames((n) => ({ ...n, [p.userId]: p.displayName })); setQuery(""); void save([...mine.priorityAccess, p.userId]); }}>
+        {t("presence.add")}</button></li>)}</ul>
+  </div>;
+}

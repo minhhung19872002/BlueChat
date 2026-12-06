@@ -21,6 +21,8 @@ export interface MyPresence {
   outOfOfficeStart: string | null;
   outOfOfficeEnd: string | null;
   priorityAccess: string[];
+  /** The priority people's names, by id. */
+  priorityNames?: Record<string, string>;
 }
 
 // Presence calls go out without the full API client: the shell and its heartbeat load early and on every page.
@@ -40,4 +42,7 @@ export const presenceApi = {
   setStatus: (status: number | null, until: string | null = null) => call<MyPresence>("PUT", "/api/v1/presence/status", { status, until }),
   setMessage: (message: string | null, until: string | null, showWhenMessaging: boolean) =>
     call<MyPresence>("PUT", "/api/v1/presence/message", { message, until, showWhenMessaging }),
+  setOutOfOffice: (start: string | null, end: string | null, message: string | null) =>
+    call<MyPresence>("PUT", "/api/v1/presence/out-of-office", { start, end, message }),
+  setPriority: (userIds: string[]) => call<MyPresence>("PUT", "/api/v1/presence/priority", { userIds }),
 };

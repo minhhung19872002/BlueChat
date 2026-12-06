@@ -1,0 +1,51 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import "../i18n";
+import type { MyPresence } from "../api/presence";
+
+const presence = { me: vi.fn(), setStatus: vi.fn(), setOutOfOffice: vi.fn(), setPriority: vi.fn() };
+const people = vi.fn();
+vi.mock("../api/presence", async (original) => ({ ...(await original<typeof import("../api/presence")>()), presenceApi: presence }));
+vi.mock("../api/client", async (original) => ({ ...(await original<typeof import("../api/client")>()), api: { people: (q: string) => people(q) } }));
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+const { PresenceSettingsDialog, durationEnd } = await import("./PresenceSettingsDialog");
+
+const mine = (change: Partial<MyPresence> = {}): MyPresence => ({
+  presence: { userId: "me", availability: 0, message: null, showMessageWhenMessaging: false, outOfOffice: false, outOfOfficeMessage: null },
+  setStatus: null, setStatusUntil: null, messageUntil: null, outOfOfficeStart: null, outOfOfficeEnd: null, priorityAccess: ["b"],
+  priorityNames: { b: "Bob" }, ...change,
+});
+
+describe("status settings", () => {
+  it("ends a status after the chosen time", () => {
+    const now = new Date(2026, 11, 2, 10, 0, 0); // a Wednesday
+    expect(new Date(durationEnd("30m", now)).getTime() - now.getTime()).toBe(30 * 60_000);
+    const week = new Date(durationEnd("week", now));
+    expect([week.getDay(), week.getHours()]).toEqual([0, 23]);
+  });
+
+  it("sets a status for a while, turns out of office on and manages priority access", async () => {
+    presence.me.mockResolvedValue(mine());
+    presence.setStatus.mockResolvedValue(mine({ setStatus: 1 }));
+    presence.setOutOfOffice.mockResolvedValue(mine());
+    presence.setPriority.mockResolvedValue(mine({ priorityAccess: ["b", "c"], priorityNames: { b: "Bob", c: "Cy" } }));
+    people.mockResolvedValue([{ userId: "c", displayName: "Cy", email: null, isGuest: false }]);
+    render(<PresenceSettingsDialog onClose={() => undefined} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Done" }));
+    await waitFor(() => expect(presence.setStatus).toHaveBeenCalledWith(1, expect.any(String)));
+
+    fireEvent.click(screen.getByRole("tab", { name: "Out of office" }));
+    fireEvent.click(await screen.findByLabelText("Turn on out of office"));
+    fireEvent.change(screen.getByLabelText("Message people see"), { target: { value: "Back Monday" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(presence.setOutOfOffice).toHaveBeenCalledWith(expect.any(String), null, "Back Monday"));
+
+    fireEvent.click(screen.getByRole("tab", { name: "Priority access" }));
+    expect(await screen.findByText(/Bob/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Add someone"), { target: { value: "Cy" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Add" }));
+    await waitFor(() => expect(presence.setPriority).toHaveBeenCalledWith(["b", "c"]));
+  });
+});

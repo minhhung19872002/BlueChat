@@ -795,7 +795,30 @@
       "4h": "4 giờ",
       "today": "Hôm nay",
       "week": "1 tuần"
-    }
+    },
+    "settings": "Cài đặt trạng thái",
+    "duration": "Thời hạn",
+    "resetAfter": "Đặt lại trạng thái sau",
+    "until": "{status} đến {time}",
+    "durations": {
+      "30m": "30 phút",
+      "1h": "1 giờ",
+      "2h": "2 giờ",
+      "today": "Hôm nay",
+      "week": "Tuần này"
+    },
+    "oooOn": "Bật vắng mặt",
+    "oooStart": "Bắt đầu",
+    "oooEnd": "Kết thúc (để trống: đến khi tôi tắt)",
+    "oooMessage": "Lời nhắn mọi người thấy",
+    "oooInvalid": "Thời điểm kết thúc phải sau thời điểm bắt đầu.",
+    "save": "Lưu",
+    "priority": "Ưu tiên liên hệ",
+    "priorityIntro": "Tin nhắn và cuộc gọi của những người này vẫn tới khi bạn ở trạng thái Không làm phiền.",
+    "remove": "Gỡ",
+    "addPerson": "Thêm người",
+    "add": "Thêm",
+    "failed": "Không thực hiện được. Hãy thử lại."
   },
   "search": {
     "label": "Tìm tin nhắn, người, nhóm và tệp",

@@ -18,7 +18,8 @@ public sealed record PresenceDto(Guid UserId, PresenceAvailability Availability,
 
 /// <summary>The caller's own presence and what they set.</summary>
 public sealed record MyPresenceDto(PresenceDto Presence, PresenceAvailability? SetStatus, DateTimeOffset? SetStatusUntil, DateTimeOffset? MessageUntil,
-    DateTimeOffset? OutOfOfficeStart, DateTimeOffset? OutOfOfficeEnd, IReadOnlyList<Guid> PriorityAccess);
+    DateTimeOffset? OutOfOfficeStart, DateTimeOffset? OutOfOfficeEnd, IReadOnlyList<Guid> PriorityAccess,
+    IReadOnlyDictionary<Guid, string>? PriorityNames = null);
 
 public static class PresenceRules
 {
@@ -197,9 +198,11 @@ internal static class MyPresence
     public static async Task<MyPresenceDto> LoadAsync(BlueChatDbContext db, ICurrentUser currentUser, PresenceService presence, CancellationToken ct)
     {
         var settings = await db.PresenceSettings.AsNoTracking().FirstOrDefaultAsync(item => item.UserId == currentUser.UserId, ct);
+        var priority = settings is null ? [] : JsonSerializer.Deserialize<List<Guid>>(settings.PriorityAccess) ?? [];
+        // Their names, for the settings screen (people of this organisation: the tenant filter keeps it to it).
+        var names = await db.Users.AsNoTracking().Where(u => priority.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
         return new MyPresenceDto(await presence.OfAsync(currentUser.UserId, ct), settings?.Status, settings?.StatusUntil, settings?.MessageUntil,
-            settings?.OutOfOfficeStart, settings?.OutOfOfficeEnd,
-            settings is null ? [] : JsonSerializer.Deserialize<List<Guid>>(settings.PriorityAccess) ?? []);
+            settings?.OutOfOfficeStart, settings?.OutOfOfficeEnd, priority, names);
     }
 }
 

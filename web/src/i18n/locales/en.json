@@ -795,7 +795,30 @@
       "4h": "4 hours",
       "today": "Today",
       "week": "1 week"
-    }
+    },
+    "settings": "Status settings",
+    "duration": "Duration",
+    "resetAfter": "Reset status after",
+    "until": "{status} until {time}",
+    "durations": {
+      "30m": "30 minutes",
+      "1h": "1 hour",
+      "2h": "2 hours",
+      "today": "Today",
+      "week": "This week"
+    },
+    "oooOn": "Turn on out of office",
+    "oooStart": "Start",
+    "oooEnd": "End (empty: until I turn it off)",
+    "oooMessage": "Message people see",
+    "oooInvalid": "The end must come after the start.",
+    "save": "Save",
+    "priority": "Priority access",
+    "priorityIntro": "Messages and calls from these people still reach you when you're in Do not disturb.",
+    "remove": "Remove",
+    "addPerson": "Add someone",
+    "add": "Add",
+    "failed": "That did not work. Try again."
   },
   "search": {
     "label": "Search messages, people, teams and files",

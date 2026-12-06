@@ -16,6 +16,7 @@ import { InAppNotifications } from "../notify/InAppNotifications";
 import { SETTABLE, chooseStatus, statusLabelKey } from "../presence/StatusMenu";
 // The status message dialog (antd select, input, modal) loads when first opened (docs/00 D71).
 const StatusMessageDialog = lazy(() => import("../presence/StatusMessageDialog").then((m) => ({ default: m.StatusMessageDialog })));
+const PresenceSettingsDialog = lazy(() => import("../presence/PresenceSettingsDialog").then((m) => ({ default: m.PresenceSettingsDialog })));
 import { Logo } from "./Logo";
 // The shortcuts list (an antd table) loads when first opened, not with every page (docs/00 D71).
 const ShortcutsDialog = lazy(() => import("./ShortcutsDialog").then((m) => ({ default: m.ShortcutsDialog })));
@@ -33,6 +34,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
   const navigate = useNavigate();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [messageOpen, setMessageOpen] = useState(false);
+  const [presenceSettingsOpen, setPresenceSettingsOpen] = useState(false);
   const search = useRef<GlobalSearchHandle>(null);
   const isAdmin = me?.permissions.some((p) => p.startsWith("chat.admin.") || p.startsWith("chat.platform.")) ?? false;
 
@@ -74,6 +76,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
       ],
     },
     { key: "status-message", label: t("presence.setMessage"), onClick: () => setMessageOpen(true) },
+    { key: "status-settings", label: t("presence.settings"), onClick: () => setPresenceSettingsOpen(true) },
     { type: "divider" },
     { key: "settings", icon: <SettingOutlined />, label: t("shell.settings"), onClick: () => navigate("/settings") },
     ...(isAdmin ? [{ key: "admin", icon: <SafetyOutlined />, label: t("nav.admin"), onClick: () => navigate("/admin") }] : []),
@@ -113,6 +116,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
         {!preview && me && <InAppNotifications />}
         {!preview && <DesktopBridge />}
         {!preview && messageOpen && <Suspense fallback={null}><StatusMessageDialog open onClose={() => setMessageOpen(false)} /></Suspense>}
+        {!preview && presenceSettingsOpen && <Suspense fallback={null}><PresenceSettingsDialog onClose={() => setPresenceSettingsOpen(false)} /></Suspense>}
       </header>
       <nav className="bc-rail" aria-label={t("nav.label")}>
         <div className="bc-rail-logo">
