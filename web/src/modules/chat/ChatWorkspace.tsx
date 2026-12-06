@@ -31,6 +31,9 @@ export type SectionAction =
   | { type: "reorder"; ids: string[] }
   | { type: "assign"; conversationId: string; sectionId: string | null }
   | { type: "order"; sectionId: string; conversationIds: string[] };
+/** The drag data type of a channel from the chat list's "Teams and channels" block: "teamId:channelId". */
+export const CHANNEL_DRAG = "application/x-bluechat-channel";
+
 type ListFilter = "all" | "unread" | "chats" | "meetings" | "muted" | "channels";
 const FILTERS: ListFilter[] = ["all", "unread", "chats", "meetings", "muted"];
 /** A system view is a centred notice (people added, removed, chat renamed) without an author. */
@@ -133,6 +136,8 @@ interface ChatWorkspaceProps extends MessageActions {
   channelsSection?: ReactNode;
   /** A channel filed in a section (T-014, chats and channels together): how it shows there; null when it is not a channel. */
   sectionChannel?: (id: string) => ReactNode;
+  /** A channel dragged onto a section (its drag data is CHANNEL_DRAG, "teamId:channelId"). */
+  onDropChannel?: (teamId: string, channelId: string, sectionId: string) => void;
   /** Bytes of the files being sent, while they upload. */
   uploadProgress?: { sent: number; total: number } | null;
   onReadBy?: (id: string) => Promise<string[]>;
@@ -187,7 +192,7 @@ function searchTooShort(search: { query: string; hasAttachment?: boolean }): boo
   return search.hasAttachment ? length === 1 : length < 2;
 }
 
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardChannels, onListAction, onWebhooks, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, sectionChannel, uploadProgress, onReadBy, onShowFiles, onCall, tab = "chat", onTabChange, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onSearchFilesChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardChannels, onListAction, onWebhooks, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, sectionChannel, onDropChannel, uploadProgress, onReadBy, onShowFiles, onCall, tab = "chat", onTabChange, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onSearchFilesChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const searching = filter.trim().length > 0;
@@ -245,6 +250,16 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
       event.preventDefault();
       setDragging(null);
       if ((sectionOf.get(draggingChat) ?? null) !== sectionId) sectionAct({ type: "assign", conversationId: draggingChat, sectionId });
+    },
+  } : {};
+  // A channel from the "Teams and channels" block dropped on a section is filed there (T-014).
+  const channelDrop = (sectionId: string) => onDropChannel && !draggingChat ? {
+    onDragOver: (event: DragEvent) => { if (event.dataTransfer.types.includes(CHANNEL_DRAG)) event.preventDefault(); },
+    onDrop: (event: DragEvent) => {
+      const [teamId, channelId] = event.dataTransfer.getData(CHANNEL_DRAG).split(":");
+      if (!teamId || !channelId) return;
+      event.preventDefault();
+      onDropChannel(teamId, channelId, sectionId);
     },
   } : {};
   // Within one section, dropping a chat on another puts it in that place.
@@ -394,7 +409,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
                 const channel = !query && listFilter === "all" ? sectionChannel?.(id) : null;
                 return channel ? [<Fragment key={id}>{channel}</Fragment>] : [];
               });
-              return <div key={section.id} className="bc-chat-custom-section" role="group" aria-label={section.name} {...dropTarget(section.id)}>
+              return <div key={section.id} className="bc-chat-custom-section" role="group" aria-label={section.name} {...dropTarget(section.id)} {...channelDrop(section.id)}>
                 <div className="bc-chat-section-label bc-chat-section-head" draggable={Boolean(onSectionAction)}
                   onDragStart={onSectionAction ? (event) => { event.stopPropagation(); event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", section.name); setDraggingSection(section.id); } : undefined}
                   onDragOver={draggingSection && draggingSection !== section.id ? (event) => event.preventDefault() : undefined}

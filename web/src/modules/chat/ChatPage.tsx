@@ -10,7 +10,7 @@ import { nextDraftRevision } from "../../api/draftRevision";
 import { ConversationType, Importance, MessageKind, type ChatSection, type Conversation, type Draft, type ChatMessage, type SystemEvent, type TeamTag, type UserEvent } from "../../api/types";
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
-import { ChatWorkspace, type ChatTab, type ChatMessageView, type ConversationSummary, type ListAction, type SectionAction } from "./ChatWorkspace";
+import { CHANNEL_DRAG, ChatWorkspace, type ChatTab, type ChatMessageView, type ConversationSummary, type ListAction, type SectionAction } from "./ChatWorkspace";
 import { useMessageThread } from "./useMessageThread";
 import { useLinkParams } from "../deepLink";
 import { uploadFile } from "../../api/tus";
@@ -528,7 +528,7 @@ export default function ChatPage() {
     sectionChannel={combined ? (id) => {
       const found = (myTeams.data ?? []).flatMap((team) => team.archived ? [] : team.channels.map((channel) => ({ team, channel }))).find((entry) => entry.channel.id === id);
       return found ? <ChannelEntry team={found.team} channel={found.channel} sections={sections.data ?? []} onMove={moveChannel} /> : null;
-    } : undefined} forwardChannels={channelTargets}
+    } : undefined} onDropChannel={combined ? moveChannel : undefined} forwardChannels={channelTargets}
     onSend={send} onTyping={notifyTyping} onEdit={edit} onDelete={remove} onRestore={restore} onReact={react} onListAction={listAction} onMovePinned={movePinned} onReorderPinned={reorderPinned} hiddenChats={hiddenChats} onUnhide={unhide} onListSearching={setListSearching}
     onReply={setReplyingTo} onPin={(id) => pin(id)} onUnpin={() => pin(null)} onSave={saveMessage} onForward={selectedChat?.forwardingOff ? undefined : forward}
     pinnedMessage={pinnedView} replyingTo={replyMessage ? { author: person(replyMessage.senderId), text: replyMessage.bodyText } : null}
@@ -692,7 +692,8 @@ export function ChannelEntry({ team, channel, sections, onMove }: { team: MyTeam
   const [menu, setMenu] = useState(false);
   const current = sections.find((section) => section.conversationIds.includes(channel.id));
   const move = (sectionId: string | null) => { setMenu(false); onMove?.(team.id, channel.id, sectionId); };
-  return <div className="bc-chat-conversation-row">
+  return <div className="bc-chat-conversation-row" draggable={onMove ? true : undefined}
+    onDragStart={onMove ? (event) => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData(CHANNEL_DRAG, `${team.id}:${channel.id}`); } : undefined}>
     <button type="button" className="bc-chat-conversation" aria-label={t("chat.openChannel", { channel: channel.name, team: team.name })}
       onClick={() => navigate(`/teams?team=${team.id}&channel=${channel.id}`)}>
       <span className="bc-chat-conversation-copy"><strong># {channel.name}</strong>{current && <span>{team.name}</span>}</span></button>

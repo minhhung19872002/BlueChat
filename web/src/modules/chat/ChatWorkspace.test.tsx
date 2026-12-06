@@ -70,10 +70,22 @@ describe("chat workspace", () => {
 
   it("shows a channel filed in a section among its chats, in the section's order (T-014)", () => {
     render(<ChatWorkspace selectedId={null} messages={[]} conversations={[{ id: "a", title: "Alpha" }]}
-      sections={[{ id: "s1", name: "Today", sortOrder: 0, conversationIds: ["ch1", "a"] }]}
+      sections={[{ id: "s1", name: "Today", conversationIds: ["ch1", "a"] }]}
       sectionChannel={(id) => id === "ch1" ? <p>channel one</p> : null} />);
     const section = screen.getByRole("group", { name: "Today" });
     expect(Array.from(section.querySelectorAll("p, strong")).map((node) => node.textContent)).toEqual(["channel one", "Alpha"]);
+  });
+
+  it("files a channel dropped on a section (T-014)", () => {
+    const onDropChannel = vi.fn();
+    render(<ChatWorkspace selectedId={null} messages={[]} conversations={[{ id: "a", title: "Alpha" }]}
+      sections={[{ id: "s1", name: "Today", conversationIds: ["a"] }]} onDropChannel={onDropChannel} />);
+    const data = new Map([["application/x-bluechat-channel", "t1:c9"]]);
+    const dataTransfer = { getData: (type: string) => data.get(type) ?? "", types: [...data.keys()] };
+    const section = screen.getByRole("group", { name: "Today" });
+    fireEvent.dragOver(section, { dataTransfer });
+    fireEvent.drop(section, { dataTransfer });
+    expect(onDropChannel).toHaveBeenCalledWith("t1", "c9", "s1");
   });
 
   it("searches with Ctrl+F, jumps to a result and pages the thread", () => {
