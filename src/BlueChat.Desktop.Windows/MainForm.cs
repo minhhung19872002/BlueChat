@@ -1,0 +1,286 @@
+using BlueChat.Desktop.Core;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+namespace BlueChat.Desktop.Windows;
+
+/// <summary>
+/// The app window (docs/00 D69): the organisation's web app in WebView2, signed in through the web's own sign-in (the API
+/// keeps the tokens, the web view only its session cookie). The web app talks to the host over the web view's messages
+/// (<see cref="BridgeMessage"/>): notifications become Windows notifications, the unread count shows in the title and the
+/// tray; the host sends the mute shortcut and links back. Closing the window keeps the app in the tray.
+/// </summary>
+internal sealed class MainForm : Form
+{
+    private const int MuteShortcutId = 1;
+    private readonly WebView2 _web = new() { Dock = DockStyle.Fill };
+    private readonly NotifyIcon _tray = new();
+    private readonly ToolStripMenuItem _startWithWindows = new(Texts.StartWithWindows) { CheckOnClick = true };
+    private readonly ToolStripMenuItem _restart = new(Texts.Restart) { Visible = false };
+    private readonly Uri _server;
+    private readonly Updater _updater;
+    private DesktopSettings _settings;
+    private string? _notificationPath;
+    private bool _quitting;
+    private string? _pendingPath;
+
+    public MainForm(Uri server, DesktopSettings settings, bool background, string? link)
+    {
+        _server = server;
+        _settings = settings;
+        _updater = new Updater(server, new HttpClient { Timeout = TimeSpan.FromMinutes(10) });
+        Text = "BlueChat";
+        Icon = Icon.ExtractAssociatedIcon(WindowsIntegration.Executable);
+        MinimumSize = new Size(480, 520);
+        Size = new Size(1280, 840);
+        StartPosition = FormStartPosition.CenterScreen;
+        Controls.Add(_web);
+
+        _tray.Icon = Icon;
+        _tray.Text = "BlueChat";
+        _tray.Visible = true;
+        _tray.DoubleClick += (_, _) => ShowWindow();
+        _tray.BalloonTipClicked += (_, _) => { ShowWindow(); Navigate(_notificationPath); };
+        var menu = new ContextMenuStrip();
+        menu.Items.Add(Texts.Open, null, (_, _) => ShowWindow());
+        _startWithWindows.Checked = settings.StartWithWindows;
+        _startWithWindows.CheckedChanged += (_, _) =>
+        {
+            _settings = _settings with { StartWithWindows = _startWithWindows.Checked };
+            _settings.Save();
+            WindowsIntegration.SetStartWithWindows(_startWithWindows.Checked);
+        };
+        menu.Items.Add(_startWithWindows);
+        menu.Items.Add(Texts.CheckUpdates, null, async (_, _) => await CheckUpdatesAsync(tell: true));
+        _restart.Click += (_, _) => Restart();
+        menu.Items.Add(_restart);
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(Texts.Quit, null, (_, _) => Quit());
+        _tray.ContextMenuStrip = menu;
+
+        _pendingPath = link is null ? null : DesktopLinks.ToServerUri(link, server)?.PathAndQuery;
+        if (background)
+        {
+            WindowState = FormWindowState.Minimized;
+            ShowInTaskbar = false;
+        }
+
+        Load += async (_, _) => await StartAsync(background);
+    }
+
+    private async Task StartAsync(bool background)
+    {
+        if (background)
+        {
+            Hide();
+        }
+
+        try
+        {
+            var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BlueChat", "WebView2");
+            var environment = await CoreWebView2Environment.CreateAsync(null, data);
+            await _web.EnsureCoreWebView2Async(environment);
+        }
+        catch (WebView2RuntimeNotFoundException)
+        {
+            MessageBox.Show(Texts.RuntimeMissing, "BlueChat", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Quit();
+            return;
+        }
+
+        var core = _web.CoreWebView2;
+        core.Settings.AreDevToolsEnabled = false;
+        core.Settings.IsStatusBarEnabled = false;
+        // Links that open a new window: the server's own pages here, everything else in the default browser.
+        core.NewWindowRequested += (_, e) =>
+        {
+            e.Handled = true;
+            if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var target))
+            {
+                if (DesktopLinks.IsInside(target, _server))
+                {
+                    core.Navigate(target.ToString());
+                }
+                else if (target.Scheme == Uri.UriSchemeHttps || target.Scheme == Uri.UriSchemeHttp || target.Scheme == Uri.UriSchemeMailto)
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target.ToString()) { UseShellExecute = true })?.Dispose();
+                }
+            }
+        };
+        // The microphone and camera for calls: allowed for the organisation's server only.
+        core.PermissionRequested += (_, e) =>
+        {
+            if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var origin) && DesktopLinks.IsInside(origin, _server)
+                && e.PermissionKind is CoreWebView2PermissionKind.Microphone or CoreWebView2PermissionKind.Camera)
+            {
+                e.State = CoreWebView2PermissionState.Allow;
+            }
+        };
+        core.WebMessageReceived += (_, e) => OnWebMessage(e);
+        core.Navigate(new Uri(_server, _pendingPath ?? "/").ToString());
+        _pendingPath = null;
+
+        if (!WindowsIntegration.TryRegisterShortcut(Handle, MuteShortcutId, _settings.MuteShortcut))
+        {
+            _tray.ShowBalloonTip(5000, "BlueChat", Texts.ShortcutTaken(_settings.MuteShortcut), ToolTipIcon.Warning);
+        }
+
+        _ = UpdateLoopAsync();
+    }
+
+    private void OnWebMessage(CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        // Only the organisation's own pages speak to the host.
+        if (!Uri.TryCreate(e.Source, UriKind.Absolute, out var source) || !DesktopLinks.IsInside(source, _server))
+        {
+            return;
+        }
+
+        string json;
+        try
+        {
+            json = e.TryGetWebMessageAsString();
+        }
+        catch (ArgumentException)
+        {
+            json = e.WebMessageAsJson;
+        }
+
+        switch (BridgeMessage.Parse(json))
+        {
+            case { Type: "notify", Title: { } title } message:
+                // Shown when the window is not in front, as the web app shows its own toast otherwise.
+                if (!ContainsFocus || WindowState == FormWindowState.Minimized || !Visible)
+                {
+                    _notificationPath = message.Path;
+                    _tray.ShowBalloonTip(8000, title, message.Body ?? "", ToolTipIcon.None);
+                }
+
+                break;
+            case { Type: "badge", Count: { } count }:
+                Text = count > 0 ? $"({count}) BlueChat" : "BlueChat";
+                _tray.Text = Text;
+                break;
+        }
+    }
+
+    /// <summary>A <c>bluechat:</c> link or "show" from a later start.</summary>
+    public void OnLaunch(string message)
+    {
+        ShowWindow();
+        if (DesktopLinks.ToServerUri(message, _server) is { } target)
+        {
+            Navigate(target.PathAndQuery);
+        }
+    }
+
+    private void Navigate(string? path)
+    {
+        if (path is null)
+        {
+            return;
+        }
+
+        if (_web.CoreWebView2 is null)
+        {
+            _pendingPath = path;
+            return;
+        }
+
+        // The web app moves within itself (no reload of the call or the composer).
+        _web.CoreWebView2.PostWebMessageAsJson(new BridgeMessage("navigate", Path: path).ToJson());
+    }
+
+    private void ShowWindow()
+    {
+        ShowInTaskbar = true;
+        Show();
+        if (WindowState == FormWindowState.Minimized)
+        {
+            WindowState = FormWindowState.Normal;
+        }
+
+        Activate();
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == WindowsIntegration.HotkeyMessage && m.WParam == MuteShortcutId)
+        {
+            _web.CoreWebView2?.PostWebMessageAsJson(new BridgeMessage("toggleMute").ToJson());
+        }
+
+        base.WndProc(ref m);
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (!_quitting && e.CloseReason == CloseReason.UserClosing)
+        {
+            // Closing keeps the app (and its notifications) in the tray.
+            e.Cancel = true;
+            Hide();
+            _tray.ShowBalloonTip(3000, "BlueChat", Texts.StillRunning, ToolTipIcon.None);
+            return;
+        }
+
+        WindowsIntegration.UnregisterShortcut(Handle, MuteShortcutId);
+        _tray.Visible = false;
+        base.OnFormClosing(e);
+    }
+
+    private void Quit()
+    {
+        _quitting = true;
+        Close();
+        Application.Exit();
+    }
+
+    private void Restart()
+    {
+        if (Updater.RunNewestCopy([]))
+        {
+            Quit();
+        }
+    }
+
+    private async Task UpdateLoopAsync()
+    {
+        while (!_quitting)
+        {
+            await CheckUpdatesAsync(tell: false);
+            await Task.Delay(TimeSpan.FromHours(6));
+        }
+    }
+
+    private async Task CheckUpdatesAsync(bool tell)
+    {
+        try
+        {
+            if (await _updater.CheckAsync(CancellationToken.None) is { } version)
+            {
+                _restart.Visible = true;
+                _tray.ShowBalloonTip(8000, "BlueChat", Texts.UpdateReady(version), ToolTipIcon.Info);
+            }
+            else if (tell)
+            {
+                _tray.ShowBalloonTip(4000, "BlueChat", Texts.UpToDate, ToolTipIcon.None);
+            }
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException or InvalidDataException)
+        {
+            // Offline or a broken download: try again later; nothing was installed.
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _tray.Dispose();
+            _web.Dispose();
+        }
+
+        base.Dispose(disposing);
+    }
+}

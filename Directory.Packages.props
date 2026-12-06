@@ -20,6 +20,8 @@
     <PackageVersion Include="Microsoft.AspNetCore.DataProtection.StackExchangeRedis" Version="10.0.15" />
     <PackageVersion Include="Microsoft.AspNetCore.SignalR.StackExchangeRedis" Version="10.0.15" />
     <PackageVersion Include="Swashbuckle.AspNetCore" Version="10.3.1" />
+    <!-- desktop (Phase 13, docs/00 D69) -->
+    <PackageVersion Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
     <!-- tests -->
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageVersion Include="xunit" Version="2.9.3" />

@@ -10,6 +10,7 @@ import { CallPermission, CallResponse, CallRole, callsApi, runsMeeting, type Cal
 import { useTranslation } from "react-i18next";
 import { REACTIONS, VIDEO_TILES, type CallConnection, type CallSnapshot } from "./callConnection";
 import { arrange, type Layout } from "./layout";
+import { onHost } from "../desktop/bridge";
 
 /** BlueChat's pictures for its reactions (Unicode emoji, drawn by the system font). */
 const REACTION_GLYPH: Record<string, string> = { like: "👍", love: "❤️", applause: "👏", laugh: "😆", wow: "😮" };
@@ -190,6 +191,9 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   const canCamera = (permissions & CallPermission.Camera) !== 0;
   const canShare = (permissions & CallPermission.ScreenShare) !== 0;
   const canReact = (permissions & CallPermission.React) !== 0;
+  // The desktop app's global mute shortcut (docs/00 D69), whatever window is in front.
+  useEffect(() => onHost((message) => { if (message.type === "toggleMute" && canMic) connection.setMic(!snapshot.micOn); }),
+    [canMic, connection, snapshot.micOn]);
   // Keyboard (spec 9.3): Ctrl+Shift+M microphone, Ctrl+Shift+O camera, Ctrl+Shift+K hand (T-153, T-154).
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

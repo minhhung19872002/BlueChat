@@ -1,0 +1,43 @@
+using System.Globalization;
+
+namespace BlueChat.Desktop.Windows;
+
+/// <summary>The few words the app itself shows (the web app has its own), in Vietnamese or English as Windows is set.</summary>
+internal static class Texts
+{
+    private static bool Vietnamese => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
+
+    public static string Open => Vietnamese ? "Mở BlueChat" : "Open BlueChat";
+
+    public static string StartWithWindows => Vietnamese ? "Khởi động cùng Windows" : "Start with Windows";
+
+    public static string CheckUpdates => Vietnamese ? "Kiểm tra bản cập nhật" : "Check for updates";
+
+    public static string Restart => Vietnamese ? "Khởi động lại để cập nhật" : "Restart to update";
+
+    public static string Quit => Vietnamese ? "Thoát" : "Quit";
+
+    public static string ServerTitle => Vietnamese ? "Máy chủ BlueChat" : "BlueChat server";
+
+    public static string ServerPrompt => Vietnamese ? "Địa chỉ BlueChat của tổ chức bạn (ví dụ https://chat.congty.vn):" : "Your organization's BlueChat address (for example https://chat.example.com):";
+
+    public static string ServerInvalid => Vietnamese ? "Nhập địa chỉ https đầy đủ." : "Enter a full https address.";
+
+    public static string Ok => "OK";
+
+    public static string Cancel => Vietnamese ? "Huỷ" : "Cancel";
+
+    public static string UpToDate => Vietnamese ? "Bạn đang dùng bản mới nhất." : "You have the latest version.";
+
+    public static string UpdateReady(string version) => Vietnamese ? $"Bản {version} đã sẵn sàng; khởi động lại để dùng." : $"Version {version} is ready; restart to use it.";
+
+    public static string StillRunning => Vietnamese ? "BlueChat vẫn chạy ở khay hệ thống." : "BlueChat keeps running in the notification area.";
+
+    public static string ShortcutTaken(string shortcut) => Vietnamese
+        ? $"Không đặt được phím tắt tắt mic {shortcut} (ứng dụng khác đang dùng)."
+        : $"The mute shortcut {shortcut} could not be set (another app uses it).";
+
+    public static string RuntimeMissing => Vietnamese
+        ? "Cần WebView2 Runtime của Microsoft (có sẵn trên Windows 10/11 cập nhật). Cài từ trang Microsoft rồi mở lại BlueChat."
+        : "Microsoft WebView2 Runtime is needed (included in up-to-date Windows 10/11). Install it from Microsoft and open BlueChat again.";
+}

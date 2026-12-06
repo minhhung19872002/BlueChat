@@ -54,6 +54,12 @@ Mọi gói NuGet/npm và image chạy thật phải có trong bảng này trư�
 | Testcontainers, Testcontainers.PostgreSql | 4.17.0 | MIT | kiểm thử (image `postgres:16.16-alpine`, `postgres:16-alpine`, `valkey/valkey:8.1.12-alpine3.24`) |
 | Microsoft.AspNetCore.Mvc.Testing, Microsoft.AspNetCore.SignalR.Client | 10.0.15 | MIT | kiểm thử |
 
+## Gói .NET của ứng dụng desktop (Phase 13)
+
+| Gói | Phiên bản | Giấy phép | Dùng ở |
+|---|---|---|---|
+| Microsoft.Web.WebView2 | 1.0.4370.26 | BSD-3-Clause (WebView2 SDK của Microsoft) | Khung web của ứng dụng Windows (đặc tả Phase 13 ghi rõ WebView2); trình duyệt dùng chung là WebView2 Runtime có sẵn trên Windows 10/11 |
+
 ## Gói npm của web (`web/package.json`)
 
 | Gói | Phiên bản | Giấy phép | Dùng ở |

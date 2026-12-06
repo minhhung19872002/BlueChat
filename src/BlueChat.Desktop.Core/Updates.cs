@@ -90,8 +90,11 @@ public static class UpdateVerifier
             return UpdateCheck.WrongProductOrPlatform;
         }
 
-        return offered > running ? UpdateCheck.Newer : UpdateCheck.NotNewer;
+        return Full(offered) > Full(running) ? UpdateCheck.Newer : UpdateCheck.NotNewer;
     }
+
+    /// <summary>"2.0", "2.0.0" and the assembly's "2.0.0.0" are the same version.</summary>
+    private static Version Full(Version v) => new(v.Major, v.Minor, Math.Max(v.Build, 0), Math.Max(v.Revision, 0));
 
     /// <summary>The downloaded package is the signed one: size and SHA-256 as announced.</summary>
     public static async Task<bool> PackageMatchesAsync(Stream package, UpdateManifest manifest, CancellationToken ct)

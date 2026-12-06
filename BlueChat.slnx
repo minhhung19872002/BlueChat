@@ -3,6 +3,7 @@
     <Project Path="src/BlueChat.Api/BlueChat.Api.csproj" />
     <Project Path="src/BlueChat.Application/BlueChat.Application.csproj" />
     <Project Path="src/BlueChat.Desktop.Core/BlueChat.Desktop.Core.csproj" />
+    <Project Path="src/BlueChat.Desktop.Windows/BlueChat.Desktop.Windows.csproj" />
     <Project Path="src/BlueChat.Domain/BlueChat.Domain.csproj" />
     <Project Path="src/BlueChat.Gateway/BlueChat.Gateway.csproj" />
     <Project Path="src/BlueChat.Infrastructure/BlueChat.Infrastructure.csproj" />
@@ -21,6 +22,7 @@
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/CallLab/CallLab.csproj" />
+    <Project Path="tools/DesktopRelease/DesktopRelease.csproj" />
     <Project Path="tools/DtlsProbe/DtlsProbe.csproj" />
     <Project Path="tools/MediaLoopback/MediaLoopback.csproj" />
     <Project Path="tools/WebmMux/WebmMux.csproj" />

@@ -1653,3 +1653,32 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
 - **Chưa đạt ước lượng Z7** (2 000 tin/s trên máy 8 nhân riêng): cần đo lại với API chạy riêng (container, Release) và
   PostgreSQL trên máy riêng; bước tối ưu tiếp theo: bỏ các truy vấn nạp lại tin vừa tạo (cảm xúc, tệp, thăm dò rỗng) và gộp
   các kiểm tra trước khi ghi.
+
+## D69. Ứng dụng desktop bọc web, Windows (Phase 13, 2026-12-06)
+
+- **Kiểu bọc**: cửa sổ WinForms (.NET 10) với WebView2 mở chính trang web của tổ chức. Đăng nhập đi qua đăng nhập web (BFF,
+  D32): API giữ thẻ, WebView2 chỉ giữ cookie phiên trong thư mục dữ liệu riêng (%LOCALAPPDATA%\BlueChat\WebView2). Vì vậy
+  ứng dụng **không cần** client BlueID riêng (loopback RFC 8252, R3) — chỉ cần khi sau này có client gốc không qua web.
+- **Cầu nối web ↔ ứng dụng** (`BlueChat.Desktop.Core.BridgeMessage`, web `src/desktop/bridge.ts`), chỉ nhận từ trang của đúng
+  máy chủ: web → `notify` (thông báo Windows, chỉ hiện khi cửa sổ không ở trước; bấm mở đúng trang), `badge` (số chưa đọc ở
+  tiêu đề và khay); ứng dụng → `navigate` (đường dẫn trên máy chủ, không tải lại trang), `toggleMute`.
+- **Khay**: đóng cửa sổ = ẩn xuống khay (vẫn nhận thông báo); menu Mở, Khởi động cùng Windows, Kiểm tra cập nhật, Thoát.
+  **Tự khởi động**: HKCU\…\Run (`--background`). **Liên kết `bluechat:`**: HKCU\Software\Classes\bluechat, đăng ký lại mỗi
+  lần chạy; `bluechat://chat?c=…` → `/chat?c=…` trên máy chủ đã cấu hình, không bao giờ ra máy chủ khác; một bản chạy duy
+  nhất (mutex), bản sau trao liên kết qua named pipe của người dùng. Không cần quyền quản trị.
+- **Phím tắt toàn cục tắt mic**: RegisterHotKey, mặc định Ctrl+Alt+M (đặt được trong desktop.json), gửi `toggleMute` cho
+  màn cuộc gọi (chỉ khi có quyền mic). Bị ứng dụng khác chiếm thì báo ở khay.
+- **Tự cập nhật có kiểm chữ ký** (mật mã .NET): máy chủ phục vụ `/desktop/windows-x64.json` (tệp kê) và gói zip; tệp kê ký
+  ECDSA P-256/SHA-256 trên văn bản chuẩn của mọi trường (sản phẩm, nền tảng, phiên bản, URL https, SHA-256, kích thước). Ứng
+  dụng mang khoá công khai (`src/BlueChat.Desktop.Windows/release-key.pem`); kiểm chữ ký → đúng sản phẩm/nền tảng → mới hơn →
+  tải → đúng kích thước và SHA-256 → giải nén qua thư mục tạm vào %LOCALAPPDATA%\BlueChat\app\{phiên bản} → `current.txt`. Lần
+  chạy sau, bản cũ khởi động bản mới nhất. Giữ hai bản gần nhất. Khoá bí mật **không ở trong kho**: tạo ngày 2026-12-06 tại
+  %APPDATA%\BlueChat-release\release-key.private.pem trên máy phát triển; chủ sản phẩm giữ bản sao an toàn (mất khoá thì phát
+  hành bản mới với khoá mới bằng tay).
+- Phát hành: `scripts/desktop-release.sh <phiên bản> <https://…/desktop/>` (publish win-x64 self-contained, zip,
+  `tools/DesktopRelease` ký) vào `deploy/desktop` — container web phục vụ thư mục này ở `/desktop/` (`BC_DESKTOP_DIR`).
+- Thử: `BlueChat.Desktop.Tests` (liên kết, chữ ký, cài đặt bản cập nhật kể cả gói bị sửa/khóa khác), Vitest `bridge.test.ts`;
+  chạy thật trên Windows 11 với WebView2 Runtime: trang web hiện, bản thứ hai trao liên kết cho bản đang chạy, scheme đăng
+  ký đúng. Lỗi tìm thấy khi chạy thật: `Main` cần `[STAThread]` cho WebView2.
+- **Chưa làm**: macOS (WKWebView, .NET for macOS) cần máy Mac để build và thử; biểu tượng riêng của ứng dụng (đang dùng biểu
+  tượng mặc định của tệp chạy); trình cài đặt (hiện chạy thẳng thư mục publish).

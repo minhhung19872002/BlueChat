@@ -1,0 +1,15 @@
+#!/bin/sh
+# Builds and publishes the Windows desktop app (docs/00 D69): self-contained win-x64, zipped, with its signed manifest.
+#   scripts/desktop-release.sh <version> <https://chat.example.com/desktop/> [key file] [output dir]
+# The key defaults to %APPDATA%/BlueChat-release/release-key.private.pem (the owner's; never committed).
+set -eu
+version="$1"
+base_url="$2"
+key="${3:-$APPDATA/BlueChat-release/release-key.private.pem}"
+out="${4:-deploy/desktop}"
+cd "$(dirname "$0")/.."
+work="$(mktemp -d)"
+dotnet publish src/BlueChat.Desktop.Windows -c Release -r win-x64 --self-contained -p:Version="$version" -o "$work/app"
+(cd "$work/app" && powershell -NoProfile -Command "Compress-Archive -Path * -DestinationPath '$(cygpath -w "$work")\app.zip' -Force")
+dotnet run --project tools/DesktopRelease -- --package "$work/app.zip" --version "$version" --base-url "$base_url" --key "$key" --out "$out"
+rm -rf "$work"

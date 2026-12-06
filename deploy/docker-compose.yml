@@ -160,6 +160,8 @@ services:
       BC_WEB_GATEWAY_URL: ${BC_WEB_GATEWAY_URL:-}
     read_only: true
     tmpfs: ["/run/bluechat:uid=10001,gid=10001", "/data:uid=10001,gid=10001", "/config:uid=10001,gid=10001"]
+    # Desktop app releases served at /desktop/ (docs/00 D69); empty until the first release is published.
+    volumes: ["${BC_DESKTOP_DIR:-./desktop}:/desktop:ro"]
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/config.json"]
       interval: 10s

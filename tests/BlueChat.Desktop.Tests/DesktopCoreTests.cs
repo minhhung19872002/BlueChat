@@ -82,3 +82,80 @@ public sealed class DesktopCoreTests
         new BridgeMessage("toggleMute").ToJson().Should().Be("""{"type":"toggleMute"}""");
     }
 }
+
+/// <summary>Installing a release: only a verified manifest and a matching package are unpacked (docs/00 D69).</summary>
+public sealed class UpdateInstallerTests : IDisposable
+{
+    private readonly string _apps = Path.Combine(Path.GetTempPath(), "bc-desktop-tests-" + Guid.NewGuid().ToString("N"));
+    private readonly ECDsa _key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+
+    public void Dispose()
+    {
+        _key.Dispose();
+        if (Directory.Exists(_apps))
+        {
+            Directory.Delete(_apps, recursive: true);
+        }
+    }
+
+    private sealed class Server(Dictionary<string, byte[]> files) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(files.TryGetValue(request.RequestUri!.ToString(), out var body)
+                ? new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(body) }
+                : new HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
+    }
+
+    private static byte[] Zip(params (string Name, string Text)[] entries)
+    {
+        using var memory = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZipArchive(memory, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (name, text) in entries)
+            {
+                using var writer = new StreamWriter(zip.CreateEntry(name).Open());
+                writer.Write(text);
+            }
+        }
+
+        return memory.ToArray();
+    }
+
+    private (HttpClient Http, Uri ManifestUrl) Release(byte[] package, byte[]? served = null, string version = "2.0.0")
+    {
+        const string url = "https://chat.acme.test/desktop/BlueChat-2.0.0-windows-x64.zip";
+        var manifest = new UpdateManifest(UpdateManifest.ProductName, "windows-x64", version, url, Convert.ToHexString(SHA256.HashData(package)).ToLowerInvariant(), package.Length);
+        manifest = manifest with { Signature = UpdateVerifier.Sign(manifest, _key) };
+        var manifestUrl = new Uri("https://chat.acme.test/desktop/windows-x64.json");
+        return (new HttpClient(new Server(new() { [manifestUrl.ToString()] = Encoding.UTF8.GetBytes(manifest.ToJson()), [url] = served ?? package })), manifestUrl);
+    }
+
+    [Fact]
+    public async Task A_signed_newer_release_is_unpacked_beside_the_running_copy_and_named_current()
+    {
+        var (http, manifestUrl) = Release(Zip(("BlueChat.exe", "new app"), ("readme.txt", "hi")));
+        (await UpdateInstaller.InstallAsync(http, manifestUrl, _key, "windows-x64", new Version(1, 0), _apps, "BlueChat.exe", default)).Should().Be("2.0.0");
+        File.ReadAllText(Path.Combine(_apps, "2.0.0", "BlueChat.exe")).Should().Be("new app");
+        File.ReadAllText(Path.Combine(_apps, UpdateInstaller.CurrentFile)).Should().Be("2.0.0");
+        (await UpdateInstaller.InstallAsync(http, manifestUrl, _key, "windows-x64", new Version(2, 0), _apps, "BlueChat.exe", default)).Should().BeNull("not newer");
+    }
+
+    [Fact]
+    public async Task A_changed_download_or_a_package_without_the_app_is_never_installed()
+    {
+        var package = Zip(("BlueChat.exe", "new app"));
+        var tampered = Zip(("BlueChat.exe", "evil app"));
+        var (http, manifestUrl) = Release(package, served: tampered);
+        (await UpdateInstaller.InstallAsync(http, manifestUrl, _key, "windows-x64", new Version(1, 0), _apps, "BlueChat.exe", default)).Should().BeNull();
+        Directory.Exists(Path.Combine(_apps, "2.0.0")).Should().BeFalse();
+
+        var (http2, manifestUrl2) = Release(Zip(("other.exe", "x")));
+        (await UpdateInstaller.InstallAsync(http2, manifestUrl2, _key, "windows-x64", new Version(1, 0), _apps, "BlueChat.exe", default)).Should().BeNull();
+        Directory.Exists(Path.Combine(_apps, "2.0.0")).Should().BeFalse();
+        File.Exists(Path.Combine(_apps, UpdateInstaller.CurrentFile)).Should().BeFalse();
+
+        using var other = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        (await UpdateInstaller.InstallAsync(Release(package).Http, manifestUrl, other, "windows-x64", new Version(1, 0), _apps, "BlueChat.exe", default))
+            .Should().BeNull("signed with another key");
+    }
+}

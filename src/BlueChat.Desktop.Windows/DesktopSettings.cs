@@ -1,0 +1,50 @@
+using System.Text.Json;
+
+namespace BlueChat.Desktop.Windows;
+
+/// <summary>The app's own settings in %APPDATA%\BlueChat\desktop.json: the organisation's server and the person's choices.</summary>
+public sealed record DesktopSettings
+{
+    /// <summary>The web app's address, e.g. https://chat.example.com/ (asked on first start).</summary>
+    public string? ServerUrl { get; init; }
+
+    public bool StartWithWindows { get; init; } = true;
+
+    /// <summary>The global shortcut that turns the microphone on and off during a call (docs/00 D69).</summary>
+    public string MuteShortcut { get; init; } = "Ctrl+Alt+M";
+
+    public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BlueChat");
+
+    private static string FilePath => Path.Combine(Folder, "desktop.json");
+
+    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+
+    public static DesktopSettings Load()
+    {
+        try
+        {
+            return File.Exists(FilePath) ? JsonSerializer.Deserialize<DesktopSettings>(File.ReadAllText(FilePath)) ?? new() : new();
+        }
+        catch (JsonException)
+        {
+            return new();
+        }
+    }
+
+    public void Save()
+    {
+        Directory.CreateDirectory(Folder);
+        File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Json));
+    }
+
+    /// <summary>The server as an absolute https URL (http only for localhost, to try the app against a dev server).</summary>
+    public static Uri? ParseServer(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || !Uri.TryCreate(text.Trim().TrimEnd('/') + "/", UriKind.Absolute, out var uri))
+        {
+            return null;
+        }
+
+        return uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback) ? uri : null;
+    }
+}

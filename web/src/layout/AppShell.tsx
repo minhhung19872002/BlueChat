@@ -7,6 +7,7 @@ import { CallProvider } from "../media/CallProvider";
 import { signOut } from "../auth/auth";
 import { disconnectGateway } from "../realtime/gateway";
 import { useSession } from "../store/session";
+import { DesktopBridge } from "../desktop/DesktopBridge";
 import { ActivityBadge } from "./ActivityBadge";
 import { GlobalSearch, type GlobalSearchHandle } from "./GlobalSearch";
 import { PresenceDot } from "../presence/PresenceDot";
@@ -107,6 +108,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
         {!preview && userButton}
         {!preview && me && <PresenceHeartbeat />}
         {!preview && me && <InAppNotifications />}
+        {!preview && <DesktopBridge />}
         {!preview && <StatusMessageDialog open={messageOpen} onClose={() => setMessageOpen(false)} />}
       </header>
       <nav className="bc-rail" aria-label={t("nav.label")}>

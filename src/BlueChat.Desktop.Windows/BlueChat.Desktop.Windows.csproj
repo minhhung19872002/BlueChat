@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Windows desktop app (spec Phase 13, docs/00 D69): the web app in WebView2, with system notifications, tray,
+       start with Windows, bluechat: links, a global mute shortcut and signed self-updates. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>BlueChat</AssemblyName>
+    <RootNamespace>BlueChat.Desktop.Windows</RootNamespace>
+    <Version>1.0.0</Version>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" />
+    <ProjectReference Include="..\BlueChat.Desktop.Core\BlueChat.Desktop.Core.csproj" />
+    <EmbeddedResource Include="release-key.pem" LogicalName="release-key.pem" />
+  </ItemGroup>
+</Project>

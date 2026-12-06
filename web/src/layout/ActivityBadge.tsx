@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { activityBadgeCount } from "../api/activityBadge";
 import { onEvent } from "../realtime/gateway";
+import { badgeHost } from "../desktop/bridge";
 
 /** Opening the feed clears the badge everywhere on the page. */
 export const ACTIVITY_SEEN_EVENT = "bc-activity-seen";
@@ -26,5 +27,7 @@ export function ActivityBadge() {
     window.addEventListener(ACTIVITY_SEEN_EVENT, seen);
     return () => { live = false; off(); window.removeEventListener(ACTIVITY_SEEN_EVENT, seen); };
   }, []);
+  // The desktop app shows it in its title and tray too (docs/00 D69).
+  useEffect(() => badgeHost(count), [count]);
   return count > 0 ? <span className="bc-rail-badge" aria-label={t("activity.badge", { count })}>{count > 99 ? "99+" : count}</span> : null;
 }

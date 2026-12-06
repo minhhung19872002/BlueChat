@@ -11,6 +11,12 @@
 		root * /run/bluechat
 		file_server
 	}
+	# Desktop app releases (docs/00 D69): the signed manifest and packages from tools/DesktopRelease, mounted read-only.
+	handle /desktop/* {
+		header Cache-Control "no-cache"
+		root * /
+		file_server
+	}
 	handle {
 		root * /srv
 		header /assets/* Cache-Control "public, max-age=31536000, immutable"

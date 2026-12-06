@@ -6,6 +6,7 @@ import { chatMessageNotice, latestActivity } from "../api/activityBadge";
 import { onEvent } from "../realtime/gateway";
 import { useSession } from "../store/session";
 import { playChime } from "./chime";
+import { inDesktopApp, notifyHost } from "../desktop/bridge";
 
 const TEXT_KEYS: Record<number, string> = {
   0: "mention", 1: "teamMention", 2: "channelMention", 3: "tagMention", 4: "everyoneMention", 5: "reply", 6: "reaction", 7: "addedToTeam", 8: "madeTeamOwner", 9: "newPost", 10: "threadReply",
@@ -21,18 +22,23 @@ export function InAppNotifications() {
   const me = useSession((state) => state.me?.userId ?? null);
   // A new chat message while the person is elsewhere in BlueChat (not on Chat, where the list shows it).
   useEffect(() => onEvent((event) => {
-    if (event.type !== "chat.message.created" || !me || location.pathname.startsWith("/chat")) return;
+    // On Chat the list shows it; the desktop app still hears of it, for when its window is hidden (docs/00 D69).
+    const onChat = location.pathname.startsWith("/chat");
+    if (event.type !== "chat.message.created" || !me || (onChat && !inDesktopApp())) return;
     const payload = event.payload as { conversationId: string; message: { sequence: number; senderId: string; kind: number; isDeleted: boolean } };
     if (payload.message.senderId === me || payload.message.kind !== 0 || payload.message.isDeleted) return;
     void chatMessageNotice(payload.conversationId, payload.message.sequence, payload.message.senderId, me).then((notice) => {
       // Mentions come through the activity feed's own notification.
       if (!notice || notice.mentionsMe) return;
+      const path = `/chat?c=${payload.conversationId}&s=${payload.message.sequence}`;
+      notifyHost(notice.sender || t("notify.newMessage"), notice.text, path);
+      if (onChat) return;
       if (sound) playChime();
       const key = `${payload.conversationId}:${payload.message.sequence}`;
       notification.open({
         key, message: notice.sender || t("notify.newMessage"), description: notice.text.length > 140 ? `${notice.text.slice(0, 140)}…` : notice.text,
         placement: "bottomRight",
-        onClick: () => { notification.destroy(key); navigate(`/chat?c=${payload.conversationId}&s=${payload.message.sequence}`); },
+        onClick: () => { notification.destroy(key); navigate(path); },
       });
     });
   }), [location.pathname, me, navigate, sound, t]);
@@ -44,10 +50,13 @@ export function InAppNotifications() {
     void latestActivity(payload.id).then((entry) => {
       if (!entry) return;
       if (sound) playChime();
+      const title = t(`activity.text.${TEXT_KEYS[entry.kind] ?? "other"}`, { name: entry.actorName ?? t("posts.someone"), place: entry.place ?? "", emoji: entry.detail ?? "" });
+      const description = [entry.place, entry.preview].filter(Boolean).join(" — ");
+      notifyHost(title, description, "/activity");
       notification.open({
         key: entry.id,
-        message: t(`activity.text.${TEXT_KEYS[entry.kind] ?? "other"}`, { name: entry.actorName ?? t("posts.someone"), place: entry.place ?? "", emoji: entry.detail ?? "" }),
-        description: [entry.place, entry.preview].filter(Boolean).join(" — "),
+        message: title,
+        description,
         placement: "bottomRight",
         onClick: () => { notification.destroy(entry.id); navigate("/activity"); },
       });
