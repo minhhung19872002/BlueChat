@@ -81,7 +81,12 @@ export interface MeetingQuestion {
   votes: number;
   votedByMe: boolean;
   askedAt: string;
+  /** Written answers, oldest first (T-172). */
+  replies?: MeetingQuestionReply[];
 }
+
+/** A written answer; "as Organizer" (or a hidden name) carries no person. */
+export interface MeetingQuestionReply { id: string; authorId: string; authorName: string; asOrganizer: boolean; text: string; repliedAt: string }
 
 /** A meeting by its join code, before joining (T-147). */
 export interface MeetingLobby {
@@ -144,6 +149,8 @@ export interface AttendanceReport { callId: string; meetingId: string; title: st
 export const meetingsApi = {
   questions: (id: string) => request<MeetingQuestion[]>("GET", `/api/v1/meetings/${id}/questions`),
   ask: (id: string, text: string) => request<MeetingQuestion>("POST", `/api/v1/meetings/${id}/questions`, { text }),
+  reply: (questionId: string, text: string, asOrganizer: boolean) =>
+    request<MeetingQuestion>("POST", `/api/v1/meetings/questions/${questionId}/replies`, { text, asOrganizer }),
   vote: (questionId: string, on: boolean) => request<MeetingQuestion>("PUT", `/api/v1/meetings/questions/${questionId}/vote`, { on }),
   moderateQuestion: (questionId: string, action: "Publish" | "Dismiss" | "Answered" | "Reopen") =>
     request<MeetingQuestion>("POST", `/api/v1/meetings/questions/${questionId}/moderate`, { action }),

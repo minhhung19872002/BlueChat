@@ -330,5 +330,6 @@
   "error.channel_meeting_scheduling_disabled": "Chính sách họp của tổ chức không cho bạn lên lịch cuộc họp trong kênh.",
   "error.meet_now_disabled": "Chính sách họp của tổ chức không cho bạn họp ngay.",
   "error.private_channel_creation_disabled": "Chính sách của tổ chức không cho bạn tạo kênh riêng.",
-  "error.shared_channel_creation_disabled": "Chính sách của tổ chức không cho bạn tạo kênh chia sẻ."
+  "error.shared_channel_creation_disabled": "Chính sách của tổ chức không cho bạn tạo kênh chia sẻ.",
+  "error.question_replies_full": "Câu hỏi này đã đủ số câu trả lời tối đa."
 }

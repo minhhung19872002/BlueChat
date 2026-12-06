@@ -125,6 +125,13 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<MeetingQuestionDto>> Vote(Guid questionId, VoteBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new VoteMeetingQuestion(questionId, body.On), ct));
 
+    public sealed record ReplyBody(string Text, bool AsOrganizer = false);
+
+    /// <summary>A written answer under a published question (T-172).</summary>
+    [HttpPost("questions/{questionId:guid}/replies")]
+    public async Task<ApiResponse<MeetingQuestionDto>> Reply(Guid questionId, ReplyBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new ReplyMeetingQuestion(questionId, body.Text, body.AsOrganizer), ct));
+
     public sealed record ModerateBody(QuestionAction Action);
 
     [HttpPost("questions/{questionId:guid}/moderate")]

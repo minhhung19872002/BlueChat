@@ -11,11 +11,13 @@ const questions = vi.fn();
 const ask = vi.fn();
 const vote = vi.fn();
 const moderateQuestion = vi.fn();
+const reply = vi.fn();
 vi.mock("../api/meetings", async (original) => ({
   ...(await original<typeof import("../api/meetings")>()),
   meetingsApi: {
     questions: (id: string) => questions(id), ask: (id: string, text: string) => ask(id, text), vote: (id: string, on: boolean) => vote(id, on),
     moderateQuestion: (id: string, action: string) => moderateQuestion(id, action),
+    reply: (id: string, text: string, asOrganizer: boolean) => reply(id, text, asOrganizer),
   },
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); handlers.clear(); });
@@ -67,5 +69,22 @@ describe("meeting Q&A", () => {
     moderateQuestion.mockResolvedValue(q("22", "Open one"));
     fireEvent.click(screen.getAllByRole("button", { name: "Dismiss" })[0]!);
     await waitFor(() => expect(moderateQuestion).toHaveBeenLastCalledWith(expect.any(String), "Dismiss"));
+  });
+
+  it("shows written answers and lets the organiser answer as Organizer", async () => {
+    questions.mockResolvedValue([q("q1", "When?", { replies: [{ id: "r1", authorId: "", authorName: "", asOrganizer: true, text: "Friday", repliedAt: "" }] })]);
+    reply.mockResolvedValue(q("q1", "When?", { replies: [
+      { id: "r1", authorId: "", authorName: "", asOrganizer: true, text: "Friday", repliedAt: "" },
+      { id: "r2", authorId: "o", authorName: "Olga", asOrganizer: false, text: "At ten", repliedAt: "" }] }));
+    render(<QaPanel meetingId="m1" organizer onClose={() => undefined} />);
+    const answers = await screen.findByRole("list", { name: "Replies" });
+    expect(within(answers).getByText("Organizer")).toBeTruthy();
+    expect(within(answers).getByText("Friday")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    fireEvent.change(screen.getByLabelText("Reply to: When?"), { target: { value: "At ten" } });
+    fireEvent.click(screen.getByLabelText("Reply as Organizer"));
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(reply).toHaveBeenCalledWith("q1", "At ten", true));
+    expect(await screen.findByText("At ten")).toBeTruthy();
   });
 });

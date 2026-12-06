@@ -6,13 +6,24 @@ import { onEvent } from "../realtime/gateway";
 
 /**
  * A meeting's Q&A beside the call (T-172): ask, vote (once each), see the most voted first; the organiser publishes
- * questions waiting for review, dismisses them and marks them answered. The list is refetched on "meeting.qa".
+ * questions waiting for review, dismisses them and marks them answered. Anyone answers a published question in writing; those
+ * running the meeting may answer "as Organizer". The list is refetched on "meeting.qa".
  */
 export function QaPanel({ meetingId, organizer, onClose }: { meetingId: string; organizer: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   const [questions, setQuestions] = useState<MeetingQuestion[]>([]);
   const [text, setText] = useState("");
   const [failed, setFailed] = useState(false);
+  const [replying, setReplying] = useState<string | null>(null);
+  const [reply, setReply] = useState("");
+  const [asOrganizer, setAsOrganizer] = useState(false);
+  const sendReply = (questionId: string) => {
+    const body = reply.trim();
+    if (!body) return;
+    setFailed(false);
+    void meetingsApi.reply(questionId, body, organizer && asOrganizer).then((q) => { replace(q); setReply(""); setReplying(null); })
+      .catch(() => setFailed(true));
+  };
 
   useEffect(() => {
     let live = true;
@@ -53,7 +64,20 @@ export function QaPanel({ meetingId, organizer, onClose }: { meetingId: string; 
           onClick={() => act(meetingsApi.moderateQuestion(q.id, q.answered ? "Reopen" : "Answered"))}>{t(q.answered ? "qa.reopen" : "qa.markAnswered")}</button>}
         {organizer && <button type="button" onClick={() => void meetingsApi.moderateQuestion(q.id, "Dismiss")
           .then(() => setQuestions((list) => list.filter((x) => x.id !== q.id))).catch(() => setFailed(true))}>{t("qa.dismiss")}</button>}
+        {q.state === QuestionState.Published && <button type="button" aria-expanded={replying === q.id}
+          onClick={() => { setReplying(replying === q.id ? null : q.id); setReply(""); }}>{t("qa.reply")}</button>}
       </div>
+      {(q.replies ?? []).length > 0 && <ul className="bc-call-qa-replies" aria-label={t("qa.replies")}>
+        {(q.replies ?? []).map((r) => <li key={r.id}>
+          <small>{r.asOrganizer ? t("qa.organizer") : r.authorName || t("qa.someone")}</small>
+          <p>{r.text}</p>
+        </li>)}
+      </ul>}
+      {replying === q.id && <form className="bc-call-qa-reply" onSubmit={(event) => { event.preventDefault(); sendReply(q.id); }}>
+        <input aria-label={t("qa.replyTo", { question: q.text })} value={reply} maxLength={1000} onChange={(event) => setReply(event.target.value)} />
+        {organizer && <label><input type="checkbox" checked={asOrganizer} onChange={(event) => setAsOrganizer(event.target.checked)} />{t("qa.asOrganizer")}</label>}
+        <button type="submit" disabled={!reply.trim()}>{t("qa.sendReply")}</button>
+      </form>}
     </li>
   );
 

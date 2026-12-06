@@ -1110,7 +1110,13 @@
     "yoursWaiting": "Câu hỏi của bạn đang chờ duyệt",
     "empty": "Chưa có câu hỏi nào.",
     "someone": "Một người",
-    "failed": "Không thực hiện được. Hãy thử lại."
+    "failed": "Không thực hiện được. Hãy thử lại.",
+    "reply": "Trả lời",
+    "replies": "Các câu trả lời",
+    "replyTo": "Trả lời: {question}",
+    "sendReply": "Gửi",
+    "asOrganizer": "Trả lời với tư cách Người tổ chức",
+    "organizer": "Người tổ chức"
   },
   "breakout": {
     "title": "Phòng nhóm",

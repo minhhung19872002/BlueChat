@@ -1110,7 +1110,13 @@
     "yoursWaiting": "Your questions waiting for review",
     "empty": "No questions yet.",
     "someone": "Someone",
-    "failed": "That did not work. Try again."
+    "failed": "That did not work. Try again.",
+    "reply": "Reply",
+    "replies": "Replies",
+    "replyTo": "Reply to: {question}",
+    "sendReply": "Send",
+    "asOrganizer": "Reply as Organizer",
+    "organizer": "Organizer"
   },
   "breakout": {
     "title": "Breakout rooms",

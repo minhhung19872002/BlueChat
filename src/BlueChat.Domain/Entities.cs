@@ -1280,6 +1280,19 @@ public sealed class MeetingQuestionVote : Entity
     public Guid UserId { get; set; }
 }
 
+/// <summary>meeting.question_replies: a written answer under a published question (T-172).</summary>
+public sealed class MeetingQuestionReply : Entity
+{
+    public Guid QuestionId { get; set; }
+
+    public Guid AuthorId { get; set; }
+
+    public string Text { get; set; } = "";
+
+    /// <summary>Someone running the meeting answered "as Organizer" rather than under their own name.</summary>
+    public bool AsOrganizer { get; set; }
+}
+
 public enum RecordingStatus
 {
     /// <summary>The recorder is receiving the call's streams.</summary>

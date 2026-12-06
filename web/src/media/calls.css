@@ -390,3 +390,7 @@
   .bc-call-controls { gap: 0.5rem; }
   .bc-call-controls button { inline-size: 2.6rem; block-size: 2.6rem; font-size: 1.1rem; }
 }
+.bc-call-qa-list .bc-call-qa-replies { margin-inline-start: 0.75rem; gap: 0.35rem; }
+.bc-call-qa-list .bc-call-qa-replies li { background: #1c2a40; }
+.bc-call-qa-reply { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+.bc-call-qa-reply input[type="text"], .bc-call-qa-reply > input { flex: 1 1 10rem; }

@@ -12,7 +12,22 @@ namespace BlueChat.Application.Features.Meetings;
 
 /// <summary>A question in a meeting's Q&amp;A (T-172) as one of its people sees it.</summary>
 public sealed record MeetingQuestionDto(Guid Id, Guid AuthorId, string AuthorName, string Text, QuestionState State, bool Answered, int Votes,
-    bool VotedByMe, DateTimeOffset AskedAt);
+    bool VotedByMe, DateTimeOffset AskedAt, IReadOnlyList<MeetingQuestionReplyDto>? Replies = null);
+
+/// <summary>A written answer under a question; "as Organizer" shows no person (AuthorId empty), like a hidden name.</summary>
+public sealed record MeetingQuestionReplyDto(Guid Id, Guid AuthorId, string AuthorName, bool AsOrganizer, string Text, DateTimeOffset RepliedAt);
+
+/// <summary>
+/// Answer a published question in writing (T-172). Microsoft Learn "Manage Q&amp;A for Teams meetings"
+/// (learn.microsoft.com/microsoftteams/manage-qna-for-teams, updated 2026-07-09, read 2026-12-06): moderators "can respond or
+/// post either as themselves or as Organizer". Anyone who sees the question may reply; only those running the meeting as Organizer.
+/// </summary>
+public sealed record ReplyMeetingQuestion(Guid QuestionId, string Text, bool AsOrganizer) : IRequest<MeetingQuestionDto>;
+
+public sealed class ReplyMeetingQuestionValidator : AbstractValidator<ReplyMeetingQuestion>
+{
+    public ReplyMeetingQuestionValidator() => RuleFor(r => r.Text).NotEmpty().MaximumLength(1000);
+}
 
 public sealed record GetMeetingQuestions(Guid MeetingId) : IRequest<IReadOnlyList<MeetingQuestionDto>>;
 
@@ -49,6 +64,9 @@ public sealed class ModerateMeetingQuestionValidator : AbstractValidator<Moderat
 /// <summary>Q&amp;A rules: who sees what, and the event that tells the meeting's people to look again.</summary>
 public sealed class MeetingQuestions(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, IUserEventPublisher events, TimeProvider clock)
 {
+    /// <summary>Replies kept under one question (BlueChat's bound; Microsoft states none).</summary>
+    public const int MaxReplies = 200;
+
     public async Task<(MeetingQuestion Question, Meeting Meeting)> RequireAsync(Guid questionId, CancellationToken ct)
     {
         var question = await db.MeetingQuestions.FirstOrDefaultAsync(q => q.Id == questionId, ct) ?? throw AppException.NotFound("question_not_found");
@@ -66,14 +84,25 @@ public sealed class MeetingQuestions(BlueChatDbContext db, ICurrentUser currentU
     {
         var ids = questions.Select(q => q.Id).ToList();
         var votes = await db.MeetingQuestionVotes.AsNoTracking().Where(v => ids.Contains(v.QuestionId)).Select(v => new { v.QuestionId, v.UserId }).ToListAsync(ct);
-        var authors = questions.Select(q => q.AuthorId).Distinct().ToList();
+        var replies = await db.MeetingQuestionReplies.AsNoTracking().Where(r => ids.Contains(r.QuestionId)).OrderBy(r => r.CreatedAt).ThenBy(r => r.Id)
+            .ToListAsync(ct);
+        var authors = questions.Select(q => q.AuthorId).Concat(replies.Select(r => r.AuthorId)).Distinct().ToList();
         var names = await db.Users.AsNoTracking().Where(u => authors.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
         // The meeting option "hide attendee names" also hides who asked, except from the organiser and the author.
         var hide = MeetingOptionsDto.Read(meeting.Options).HideAttendeeNames && !Organizers.Includes(meeting, currentUser.UserId);
         // Hidden means by id too: an id could be looked up in the directory (BUG-079).
+        // A reply by someone running the meeting stays named (they are known to everyone), unless sent "as Organizer".
+        MeetingQuestionReplyDto Reply(MeetingQuestionReply r)
+        {
+            var hidden = r.AsOrganizer || (hide && r.AuthorId != currentUser.UserId && !Organizers.Includes(meeting, r.AuthorId));
+            return new MeetingQuestionReplyDto(r.Id, hidden ? Guid.Empty : r.AuthorId, hidden ? "" : names.GetValueOrDefault(r.AuthorId, ""), r.AsOrganizer,
+                r.Text, r.CreatedAt);
+        }
+
         return questions.Select(q => new MeetingQuestionDto(q.Id, hide && q.AuthorId != currentUser.UserId ? Guid.Empty : q.AuthorId,
             hide && q.AuthorId != currentUser.UserId ? "" : names.GetValueOrDefault(q.AuthorId, ""), q.Text, q.State, q.Answered,
-            votes.Count(v => v.QuestionId == q.Id), votes.Any(v => v.QuestionId == q.Id && v.UserId == currentUser.UserId), q.CreatedAt)).ToList();
+            votes.Count(v => v.QuestionId == q.Id), votes.Any(v => v.QuestionId == q.Id && v.UserId == currentUser.UserId), q.CreatedAt,
+            replies.Where(r => r.QuestionId == q.Id).Take(MaxReplies).Select(Reply).ToList())).ToList();
     }
 
     public async Task<MeetingQuestionDto> DtoAsync(Meeting meeting, MeetingQuestion question, CancellationToken ct) =>
@@ -198,3 +227,35 @@ public sealed class ModerateMeetingQuestionHandler(BlueChatDbContext db, ICurren
         return await questions.DtoAsync(meeting, question, ct);
     }
 }
+
+public sealed class ReplyMeetingQuestionHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingQuestions questions)
+    : IRequestHandler<ReplyMeetingQuestion, MeetingQuestionDto>
+{
+    public async Task<MeetingQuestionDto> Handle(ReplyMeetingQuestion request, CancellationToken ct)
+    {
+        var (question, meeting) = await questions.RequireAsync(request.QuestionId, ct);
+        if (question.State != QuestionState.Published)
+        {
+            throw AppException.Conflict("question_not_published");
+        }
+
+        if (request.AsOrganizer && !Organizers.Includes(meeting, currentUser.UserId))
+        {
+            throw AppException.Forbidden("meeting_organizer_only");
+        }
+
+        if (await db.MeetingQuestionReplies.CountAsync(r => r.QuestionId == question.Id, ct) >= MeetingQuestions.MaxReplies)
+        {
+            throw AppException.Conflict("question_replies_full");
+        }
+
+        db.MeetingQuestionReplies.Add(new MeetingQuestionReply
+        {
+            QuestionId = question.Id, AuthorId = currentUser.UserId, Text = request.Text.Trim(), AsOrganizer = request.AsOrganizer,
+        });
+        await db.SaveChangesAsync(ct);
+        await questions.PublishAsync(meeting, ct);
+        return await questions.DtoAsync(meeting, question, ct);
+    }
+}
+

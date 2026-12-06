@@ -92,6 +92,37 @@ public sealed class MeetingQaTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task People_answer_a_question_in_writing_and_those_running_the_meeting_may_answer_as_organiser()
+    {
+        var tenant = "qa-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var bo = await PersonAsync(tenant, "Bo");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Town", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true }, new { userId = bo.Id, required = true } },
+        }));
+        var meeting = created.GetProperty("meeting").GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meeting}/options", Options(moderated: false, hideNames: true)));
+        var question = (await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{meeting}/questions", new { text = "When?" }))).GetProperty("id").GetGuid();
+
+        await DataAsync(await bo.Client.PostAsJsonAsync($"/api/v1/meetings/questions/{question}/replies", new { text = "Friday, I think" }));
+        await RefusedAsync(await bo.Client.PostAsJsonAsync($"/api/v1/meetings/questions/{question}/replies", new { text = "x", asOrganizer = true }),
+            HttpStatusCode.Forbidden, "meeting_organizer_only");
+        var answered = await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/questions/{question}/replies", new { text = "Friday 10:00", asOrganizer = true }));
+        answered.GetProperty("replies").GetArrayLength().Should().Be(2);
+
+        // An sees both: Bo's name hidden (attendee names are hidden), the organiser's answer as Organizer with no person.
+        var replies = (await ListAsync(an, meeting)).Single().GetProperty("replies").EnumerateArray().ToList();
+        (replies[0].GetProperty("text").GetString(), replies[0].GetProperty("authorId").GetGuid(), replies[0].GetProperty("authorName").GetString())
+            .Should().Be(("Friday, I think", Guid.Empty, ""));
+        (replies[1].GetProperty("asOrganizer").GetBoolean(), replies[1].GetProperty("authorId").GetGuid()).Should().Be((true, Guid.Empty));
+        (await ListAsync(bo, meeting)).Single().GetProperty("replies")[0].GetProperty("authorId").GetGuid().Should().Be(bo.Id, "one's own name stays");
+        await RefusedAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/questions/{question}/replies", new { text = " " }), HttpStatusCode.BadRequest, "validation_failed");
+    }
+
+    [Fact]
     public async Task Without_moderation_a_question_is_published_at_once_and_empty_ones_are_refused()
     {
         var tenant = "qa-" + Guid.NewGuid().ToString("N")[..10];

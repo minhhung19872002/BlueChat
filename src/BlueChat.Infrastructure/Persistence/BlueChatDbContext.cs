@@ -137,6 +137,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<MeetingQuestionVote> MeetingQuestionVotes => Set<MeetingQuestionVote>();
 
+    public DbSet<MeetingQuestionReply> MeetingQuestionReplies => Set<MeetingQuestionReply>();
+
     public DbSet<Meeting> Meetings => Set<Meeting>();
 
     public DbSet<MeetingInvitee> MeetingInvitees => Set<MeetingInvitee>();
@@ -400,6 +402,14 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.ToTable("question_votes", "meeting");
             // One vote per person: a constraint, not a check in code (lesson 1).
             e.HasIndex(x => new { x.TenantId, x.QuestionId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<MeetingQuestionReply>(e =>
+        {
+            e.ToTable("question_replies", "meeting");
+            e.Property(x => x.Text).HasMaxLength(1000);
+            e.HasIndex(x => new { x.TenantId, x.QuestionId, x.CreatedAt });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 
