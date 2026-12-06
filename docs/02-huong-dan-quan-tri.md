@@ -54,9 +54,9 @@ Mở **Quản trị** trên thanh ứng dụng (chỉ người có quyền thấ
 | Chính sách | quản trị viên | Nhắn tin, Cuộc họp, Cuộc gọi, Webinar và town hall, Truy cập của khách, Nhóm, Ứng dụng (chặn từng ứng dụng sẵn có): tạo chính sách, đặt mặc định, gán cho người; xem chính sách hiệu lực của một người |
 | Sử dụng | quản trị viên | Người hoạt động, tin nhắn, cuộc gọi/họp theo ngày; xuất CSV |
 | Chất lượng cuộc gọi | quản trị viên | Mất gói, độ trễ, rung pha theo cuộc gọi và người; đánh dấu cuộc gọi kém |
-| Tuân thủ | tuân thủ | Chính sách lưu giữ (giữ/xoá sau N ngày), giữ pháp lý theo người/nhóm |
-| Rào chắn thông tin, DLP | tuân thủ | Phân đoạn người, rào chắn giữa hai phân đoạn; chặn số thẻ, CCCD, từ khoá trong chat/kênh |
-| eDiscovery | tuân thủ | Tìm tin theo người, nơi, thời gian, từ; xuất kèm bảng băm SHA-256 |
+| Tuân thủ | tuân thủ (quản trị viên chỉ xem) | Chính sách lưu giữ (giữ/xoá sau N ngày; toàn tổ chức hoặc theo người — chat của họ — và theo nhóm — kênh của nhóm), giữ pháp lý theo người/nhóm |
+| Rào chắn thông tin, DLP | tuân thủ (quản trị viên chỉ xem) | Phân đoạn người, rào chắn giữa hai phân đoạn (chặn cả vào chung phòng gọi/họp); chặn số thẻ, CCCD, từ khoá trong chat/kênh, kể cả lựa chọn thăm dò, tin chuyển tiếp, thẻ webhook; chính sách có thể cho gửi đè nếu nêu lý do (ghi kiểm toán `dlp.override`) |
+| eDiscovery | tuân thủ | Tìm tin theo người, nơi, thời gian, từ; xuất kèm tệp đính kèm (tối đa 200 MB mỗi lần) và bảng băm SHA-256 |
 | Nhật ký kiểm toán | quản trị viên | Mọi thay đổi quản trị, đăng nhập, xuất dữ liệu; kiểm chuỗi băm; xuất CSV |
 
 Chính sách áp dụng theo thứ tự: gán riêng cho người → mặc định của tổ chức → giá trị nền. Chính sách cuộc họp và sự kiện
