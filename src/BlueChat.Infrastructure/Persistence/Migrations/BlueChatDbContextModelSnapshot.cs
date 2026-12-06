@@ -541,6 +541,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("left_at");
 
+                    b.Property<bool>("Presenting")
+                        .HasColumnType("boolean")
+                        .HasColumnName("presenting");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");

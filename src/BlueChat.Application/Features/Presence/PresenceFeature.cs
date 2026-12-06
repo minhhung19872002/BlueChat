@@ -18,13 +18,15 @@ public sealed record PresenceDto(Guid UserId, PresenceAvailability Availability,
 
 /// <summary>
 /// What someone is doing that sets their presence by itself (T-101): in a call or in a meeting (Microsoft Learn presence-admins:
-/// "In a call", "In a meeting" are set automatically and rank between Busy and Do not disturb). Read from the rooms the media
+/// "In a call", "In a meeting" are set automatically and rank between Busy and Do not disturb), presenting while their shared
+/// screen flows (the same page: "Presenting" is app-configured, shown with the Do not disturb mark). Read from the rooms the media
 /// nodes report them in (attendance, refreshed every few seconds).
 /// </summary>
 public static class PresenceActivities
 {
     public const string InACall = "InACall";
     public const string InAMeeting = "InAMeeting";
+    public const string Presenting = "Presenting";
 
     public static async Task<IReadOnlyDictionary<Guid, string>> OfAsync(BlueChatDbContext db, IReadOnlyCollection<Guid> userIds, CancellationToken ct)
     {
@@ -32,9 +34,9 @@ public static class PresenceActivities
             from attendance in db.CallAttendance.AsNoTracking()
             join call in db.Calls.AsNoTracking() on attendance.CallId equals call.Id
             where userIds.Contains(attendance.UserId) && attendance.LeftAt == null && call.State != CallState.Ended
-            select new { attendance.UserId, Meeting = db.Meetings.Any(m => m.ConversationId == call.ConversationId) })
+            select new { attendance.UserId, attendance.Presenting, Meeting = db.Meetings.Any(m => m.ConversationId == call.ConversationId) })
             .ToListAsync(ct);
-        return rows.GroupBy(r => r.UserId).ToDictionary(g => g.Key, g => g.Any(r => r.Meeting) ? InAMeeting : InACall);
+        return rows.GroupBy(r => r.UserId).ToDictionary(g => g.Key, g => g.Any(r => r.Presenting) ? Presenting : g.Any(r => r.Meeting) ? InAMeeting : InACall);
     }
 }
 
@@ -77,10 +79,11 @@ public static class PresenceRules
     {
         var latest = devices.OrderByDescending(device => device.LastActiveAt).FirstOrDefault();
         var auto = latest is null ? PresenceAvailability.Offline : latest.Active ? PresenceAvailability.Available : PresenceAvailability.Away;
-        // In a call or a meeting: busy, whatever the device says (a call keeps going while the person looks elsewhere).
+        // In a call or a meeting: busy, whatever the device says (a call keeps going while the person looks elsewhere); presenting:
+        // Do not disturb.
         if (activity is not null)
         {
-            auto = PresenceAvailability.Busy;
+            auto = activity == PresenceActivities.Presenting ? PresenceAvailability.DoNotDisturb : PresenceAvailability.Busy;
         }
 
         if (settings?.Status is not { } set || settings.StatusUntil is { } until && until <= now)
@@ -96,10 +99,13 @@ public static class PresenceRules
         var messageLive = settings?.Message is not null && (settings.MessageUntil is null || settings.MessageUntil > now);
         var outOfOffice = settings?.OutOfOfficeStart is { } start && start <= now && (settings.OutOfOfficeEnd is null || settings.OutOfOfficeEnd > now);
         var availability = Effective(settings, devices, now, activity);
-        // The activity shows only while it is what others see ("Appear offline" or Do not disturb hide it).
+        // The activity shows only while it is what others see ("Appear offline" or Do not disturb set by hand hide it).
+        var dndByHand = settings?.Status == PresenceAvailability.DoNotDisturb && (settings.StatusUntil is null || settings.StatusUntil > now);
+        var shown = activity == PresenceActivities.Presenting ? availability == PresenceAvailability.DoNotDisturb && !dndByHand
+            : availability == PresenceAvailability.Busy;
         return new PresenceDto(userId, availability, messageLive ? settings!.Message : null,
             messageLive && settings!.ShowMessageWhenMessaging, outOfOffice, outOfOffice ? settings!.OutOfOfficeMessage : null,
-            availability == PresenceAvailability.Busy ? activity : null);
+            shown ? activity : null);
     }
 }
 

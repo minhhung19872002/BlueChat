@@ -831,6 +831,7 @@
     "failed": "That did not work. Try again.",
     "inACall": "In a call",
     "inAMeeting": "In a meeting",
+    "presenting": "Presenting",
     "peerMessage": "{name}: {message}",
     "peerOutOfOffice": "{name} is out of office. {message}"
   },

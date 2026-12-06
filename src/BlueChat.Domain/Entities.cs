@@ -1430,4 +1430,7 @@ public sealed class CallAttendance : Entity
 
     /// <summary>Null while they are still in.</summary>
     public DateTimeOffset? LeftAt { get; set; }
+
+    /// <summary>Sharing their screen now, as the media node last reported (presence "Presenting", T-101).</summary>
+    public bool Presenting { get; set; }
 }

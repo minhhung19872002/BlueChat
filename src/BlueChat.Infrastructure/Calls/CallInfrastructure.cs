@@ -111,6 +111,7 @@ public sealed class MediaNodes(IConnectionMultiplexer valkey)
     public const string NodePrefix = "bc:media:node:";
     public const string CallPrefix = "bc:media:call:";
     public const string PeoplePrefix = "bc:media:people:";
+    public const string ScreensPrefix = "bc:media:screens:";
     public static readonly TimeSpan Expiry = TimeSpan.FromSeconds(15);
 
     public async Task<IReadOnlyList<MediaNodeInfo>> LiveAsync()
@@ -153,6 +154,8 @@ public sealed class MediaNodes(IConnectionMultiplexer valkey)
 
     public static string PeopleKey(Guid callId, string nodeId) => $"{PeoplePrefix}{callId:N}:{nodeId}";
 
+    public static string ScreensKey(Guid callId, string nodeId) => $"{ScreensPrefix}{callId:N}:{nodeId}";
+
     /// <summary>How many people the live nodes report in a call right now, all together (0 when none reports any).</summary>
     public async Task<int> OccupancyAsync(Guid callId)
     {
@@ -168,20 +171,25 @@ public sealed class MediaNodes(IConnectionMultiplexer valkey)
     }
 
     /// <summary>Who the live nodes report in a call right now (none when nothing is reported).</summary>
-    public async Task<IReadOnlySet<Guid>> PeopleAsync(Guid callId)
+    public Task<IReadOnlySet<Guid>> PeopleAsync(Guid callId) => IdsAsync(callId, PeopleKey);
+
+    /// <summary>Whose shared screen the live nodes see flowing in a call right now (T-101).</summary>
+    public Task<IReadOnlySet<Guid>> ScreensAsync(Guid callId) => IdsAsync(callId, ScreensKey);
+
+    private async Task<IReadOnlySet<Guid>> IdsAsync(Guid callId, Func<Guid, string, string> key)
     {
         var db = valkey.GetDatabase();
-        var people = new HashSet<Guid>();
+        var ids = new HashSet<Guid>();
         foreach (var node in await LiveAsync())
         {
-            var value = await db.StringGetAsync(PeopleKey(callId, node.Id));
+            var value = await db.StringGetAsync(key(callId, node.Id));
             if (!value.IsNullOrEmpty)
             {
-                people.UnionWith(value.ToString().Split(',').Select(id => Guid.TryParseExact(id, "N", out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty));
+                ids.UnionWith(value.ToString().Split(',').Select(id => Guid.TryParseExact(id, "N", out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty));
             }
         }
 
-        return people;
+        return ids;
     }
 
     /// <summary>Tells the node hosting a call what to do (docs/00 D38); a node that is down has nobody left to act on.</summary>
@@ -213,10 +221,11 @@ public sealed class MediaNodes(IConnectionMultiplexer valkey)
     }
 
     /// <summary>Who a node reports in a call (here so the API's tests write what the node writes).</summary>
-    public static async Task ReportPeopleAsync(IDatabase db, string nodeId, Guid call, IEnumerable<Guid> people)
+    public static async Task ReportPeopleAsync(IDatabase db, string nodeId, Guid call, IEnumerable<Guid> people, IEnumerable<Guid>? sharingScreen = null)
     {
         var ids = people.Select(p => p.ToString("N")).ToList();
         await db.StringSetAsync(CallKey(call, nodeId), ids.Count.ToString(CultureInfo.InvariantCulture), Expiry);
         await db.StringSetAsync(PeopleKey(call, nodeId), string.Join(',', ids), Expiry);
+        await db.StringSetAsync(ScreensKey(call, nodeId), string.Join(',', (sharingScreen ?? []).Select(p => p.ToString("N"))), Expiry);
     }
 }

@@ -278,6 +278,7 @@ public sealed class MeetingRoomTests(StackFixture stack)
         // The node reports who is in; the sweep (every 5 s in production) turns changes into stretches.
         await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
         var t0 = DateTimeOffset.UtcNow;
+        Person[] sharing = [];
         async Task InRoomAsync(DateTimeOffset at, params Person[] people)
         {
             // As the node does every 5 s: alive (its people count only while it is), and who is in — with the timer's own pass
@@ -286,7 +287,7 @@ public sealed class MeetingRoomTests(StackFixture stack)
             try
             {
                 await NodeUpAsync("node-attend");
-                await MediaNodes.ReportPeopleAsync(valkey.GetDatabase(), "node-attend", callId, people.Select(p => p.Id));
+                await MediaNodes.ReportPeopleAsync(valkey.GetDatabase(), "node-attend", callId, people.Select(p => p.Id), sharing.Select(p => p.Id));
                 await using var scope = stack.Api.Services.CreateAsyncScope();
                 await scope.ServiceProvider.GetRequiredService<CallSweep>().RunAsync(at, CancellationToken.None);
             }
@@ -296,12 +297,26 @@ public sealed class MeetingRoomTests(StackFixture stack)
             }
         }
 
+        async Task<(PresenceAvailability, string?)> PresenceOfAnAsync()
+        {
+            var seen = (await DataAsync(await org.Client.GetAsync($"/api/v1/presence?ids={an.Id}")))[0];
+            return ((PresenceAvailability)seen.GetProperty("availability").GetInt32(), seen.GetProperty("activity").GetString());
+        }
+
         await InRoomAsync(t0, org, an);
         // In the room, presence says so by itself (T-101): busy, in a meeting; it goes back when they leave.
         var presence = (await DataAsync(await org.Client.GetAsync($"/api/v1/presence?ids={an.Id}")))[0];
         ((PresenceAvailability)presence.GetProperty("availability").GetInt32(), presence.GetProperty("activity").GetString())
             .Should().Be((PresenceAvailability.Busy, "InAMeeting"));
         await InRoomAsync(t0.AddSeconds(5), org, an); // nothing changed: nothing written
+        // Sharing their screen, An is presenting: Do not disturb's mark (Learn presence-admins), back to the meeting when it stops;
+        // the stretch in the room goes on.
+        sharing = [an];
+        await InRoomAsync(t0.AddSeconds(10), org, an);
+        (await PresenceOfAnAsync()).Should().Be((PresenceAvailability.DoNotDisturb, "Presenting"));
+        sharing = [];
+        await InRoomAsync(t0.AddSeconds(20), org, an);
+        (await PresenceOfAnAsync()).Should().Be((PresenceAvailability.Busy, "InAMeeting"));
         await InRoomAsync(t0.AddSeconds(60), org);
         (await DataAsync(await org.Client.GetAsync($"/api/v1/presence?ids={an.Id}")))[0].GetProperty("activity").ValueKind.Should().Be(JsonValueKind.Null);
         await InRoomAsync(t0.AddSeconds(120), org, an);

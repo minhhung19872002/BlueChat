@@ -748,6 +748,12 @@ Chủ sản phẩm cho bắt đầu Phase 4 trước BlueID (2026-11-30); như P
   - Chỉ trả về người cùng tổ chức.
 - Danh sách ưu tiên mới được lưu. Tác dụng của nó (thông báo và cuộc gọi vẫn qua được khi đang Không làm phiền) sẽ có cùng
   Web Push (lát sau) và cuộc gọi (Phase 6). Trạng thái tự động Đang gọi, Đang họp, Đang trình bày đến ở Phase 6–7.
+- Đang trình bày (T-101, 2026-12-06): nút media ghi `bc:media:screens:{call}:{node}` (ai có luồng chia sẻ màn hình đang chảy)
+  cùng nhịp 5 giây với danh sách người; lượt quét ghi cờ `presenting` trên đoạn điểm danh đang mở và báo người theo dõi hỏi
+  lại. Learn presence-admins (cập nhật 2026-07-28, đọc 2026-12-06): "Presenting" do ứng dụng đặt, cùng dấu với Do not
+  disturb, nên BlueChat hiện Không làm phiền kèm hoạt động "Đang trình bày" (thắng Đang họp/Đang gọi). Trang không nói việc
+  tắt thông báo khi trình bày: thông báo đẩy vẫn chỉ theo Không làm phiền người đó tự đặt. Người tự đặt Không làm phiền hoặc
+  Hiện là ngoại tuyến không lộ hoạt động.
 
 ## D26. Thông báo đẩy Web Push (Phase 4, lát 3: T-093)
 

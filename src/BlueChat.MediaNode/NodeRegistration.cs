@@ -7,7 +7,8 @@ namespace BlueChat.MediaNode;
 /// <summary>
 /// Every 5 s the node tells Valkey it is alive (docs/00 D34): <c>bc:media:node:{id}</c> = its signalling URL, load and
 /// capacity, <c>bc:media:call:{callId}:{node}</c> = how many people are in each of its calls and <c>bc:media:people:{callId}:{node}</c> = who
-/// (user ids, comma-separated; attendance, T-176), all expiring after 15 s. The API
+/// (user ids, comma-separated; attendance, T-176) and <c>bc:media:screens:{callId}:{node}</c> = whose shared screen is flowing
+/// (presence "Presenting", T-101), all expiring after 15 s. The API
 /// (BlueChat.Infrastructure.Calls.MediaNodes) reads the same keys and JSON.
 /// </summary>
 public sealed class NodeRegistration(MediaNodeHost host, IConnectionMultiplexer valkey, TimeProvider clock, ILogger<NodeRegistration> log) : BackgroundService
@@ -47,6 +48,7 @@ public sealed class NodeRegistration(MediaNodeHost host, IConnectionMultiplexer 
             // Per node: a cascaded call is on several (docs/00 D62).
             await db.StringSetAsync($"bc:media:call:{room.CallId:N}:{settings.NodeId}", room.Count.ToString(CultureInfo.InvariantCulture), Expiry);
             await db.StringSetAsync($"bc:media:people:{room.CallId:N}:{settings.NodeId}", string.Join(',', room.ParticipantIds), Expiry);
+            await db.StringSetAsync($"bc:media:screens:{room.CallId:N}:{settings.NodeId}", string.Join(',', room.Room.Sharing()), Expiry);
         }
     }
 }

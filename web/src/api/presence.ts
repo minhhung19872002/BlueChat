@@ -11,7 +11,8 @@ export interface Presence {
   showMessageWhenMessaging: boolean;
   outOfOffice: boolean;
   outOfOfficeMessage: string | null;
-  /** Set by itself while they are in a room (T-101): "InACall" or "InAMeeting"; shown with Busy. */
+  /** Set by itself while they are in a room (T-101): "InACall" or "InAMeeting" (with Busy), "Presenting" while their shared
+   * screen flows (with Do not disturb). */
   activity?: string | null;
 }
 

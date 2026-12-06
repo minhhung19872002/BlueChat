@@ -14,7 +14,8 @@ Hoạt động · Chat · Nhóm · Lịch · Cuộc gọi · Tệp · Ứng dụ
 `Ctrl+E` tìm kiếm (lọc theo người gửi, thời gian, có tệp, nhắc tôi; Enter mở trang mọi kết quả), `Ctrl+,` cài đặt,
 `Ctrl+.` danh sách phím tắt. Số trên Chat là số cuộc trò chuyện có tin chưa đọc. Menu tài khoản › **Cài đặt trạng thái**:
 trạng thái có thời hạn, vắng mặt (thời gian, lời nhắn), những người vẫn liên lạc được khi Không làm phiền. Khi bạn đang
-trong cuộc gọi hay cuộc họp, trạng thái tự thành "Đang gọi"/"Đang họp".
+trong cuộc gọi hay cuộc họp, trạng thái tự thành "Đang gọi"/"Đang họp"; khi chia sẻ màn hình, "Đang trình bày" (dấu Không
+làm phiền).
 
 ## Hoạt động
 

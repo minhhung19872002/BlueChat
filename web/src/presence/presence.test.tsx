@@ -23,5 +23,12 @@ describe("presence dots", () => {
       activity: "InAMeeting" }]);
     act(() => handler?.({ type: "presence.stale", payload: { userId: "u1" } }));
     expect(await screen.findByRole("img", { name: "presence.inAMeeting" })).toBeTruthy();
+
+    // Sharing their screen: Do not disturb's dot, read as "Presenting".
+    presenceApi.get.mockResolvedValue([{ userId: "u1", availability: 2, message: null, showMessageWhenMessaging: false, outOfOffice: false, outOfOfficeMessage: null,
+      activity: "Presenting" }]);
+    act(() => handler?.({ type: "presence.stale", payload: { userId: "u1" } }));
+    const presenting = await screen.findByRole("img", { name: "presence.presenting" });
+    expect(presenting.className).toContain("bc-presence-dnd");
   });
 });

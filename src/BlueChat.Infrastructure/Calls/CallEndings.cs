@@ -102,9 +102,10 @@ public sealed class CallSweep(BlueChatDbContext db, MediaNodes nodes, IServiceSc
     private async Task RecordAttendanceAsync(Call call, DateTimeOffset now, CancellationToken ct)
     {
         var present = await nodes.PeopleAsync(call.Id);
+        var presenting = await nodes.ScreensAsync(call.Id);
         var open = await db.CallAttendance.IgnoreQueryFilters().Where(a => a.CallId == call.Id && a.LeftAt == null && a.DeletedAt == null)
-            .Select(a => a.UserId).ToListAsync(ct);
-        if (present.SetEquals(open))
+            .Select(a => new { a.UserId, a.Presenting }).ToListAsync(ct);
+        if (present.SetEquals(open.Select(a => a.UserId)) && open.All(a => a.Presenting == presenting.Contains(a.UserId)))
         {
             return; // nothing changed: no scope, no write
         }
@@ -114,7 +115,7 @@ public sealed class CallSweep(BlueChatDbContext db, MediaNodes nodes, IServiceSc
         {
             await CallAttendanceLog.RecordAsync(scope.ServiceProvider.GetRequiredService<BlueChatDbContext>(), call.Id, present, now, ct,
                 scope.ServiceProvider.GetRequiredService<BlueChat.Infrastructure.Presence.PresenceStore>(),
-                scope.ServiceProvider.GetRequiredService<IUserEventPublisher>(), call.TenantId);
+                scope.ServiceProvider.GetRequiredService<IUserEventPublisher>(), call.TenantId, presenting);
         }
     }
 
@@ -173,17 +174,28 @@ public sealed class CallSweep(BlueChatDbContext db, MediaNodes nodes, IServiceSc
 
 /// <summary>
 /// Attendance (T-176): who the media node reports in a call, compared with the stretches still open — someone new opens one,
-/// someone gone closes theirs. Measured at the sweep's pace (5 s), as the call's caller in its tenant.
+/// someone gone closes theirs. Measured at the sweep's pace (5 s), as the call's caller in its tenant. Whether each one is sharing
+/// their screen is kept on their open stretch (presence "Presenting", T-101).
 /// </summary>
 public static class CallAttendanceLog
 {
     public static async Task RecordAsync(BlueChatDbContext db, Guid callId, IReadOnlySet<Guid> present, DateTimeOffset now, CancellationToken ct,
-        BlueChat.Infrastructure.Presence.PresenceStore? presence = null, IUserEventPublisher? events = null, Guid? tenantId = null)
+        BlueChat.Infrastructure.Presence.PresenceStore? presence = null, IUserEventPublisher? events = null, Guid? tenantId = null,
+        IReadOnlySet<Guid>? presenting = null)
     {
+        presenting ??= new HashSet<Guid>();
         var open = await db.CallAttendance.Where(a => a.CallId == callId && a.LeftAt == null).ToListAsync(ct);
         foreach (var gone in open.Where(a => !present.Contains(a.UserId)))
         {
             gone.LeftAt = now;
+            gone.Presenting = false;
+        }
+
+        // Started or stopped sharing their screen while in.
+        var switched = open.Where(a => a.LeftAt is null && a.Presenting != presenting.Contains(a.UserId)).ToList();
+        foreach (var stretch in switched)
+        {
+            stretch.Presenting = !stretch.Presenting;
         }
 
         // Only people of the call's own organisation, and the anonymous guests let into this call (T-176, T-178): the node reports
@@ -194,7 +206,7 @@ public static class CallAttendanceLog
             .ToListAsync(ct);
         foreach (var userId in known)
         {
-            db.CallAttendance.Add(new CallAttendance { CallId = callId, UserId = userId, JoinedAt = now });
+            db.CallAttendance.Add(new CallAttendance { CallId = callId, UserId = userId, JoinedAt = now, Presenting = presenting.Contains(userId) });
         }
 
         await db.SaveChangesAsync(ct);
@@ -202,7 +214,7 @@ public static class CallAttendanceLog
         if (presence is not null && events is not null && tenantId is { } tenant)
         {
             // Someone showing as offline or in Do not disturb by choice: their watchers are not told they came or went (BUG-086).
-            var changed = open.Where(a => a.LeftAt is not null).Select(a => a.UserId).Concat(known).Distinct().ToList();
+            var changed = open.Where(a => a.LeftAt is not null).Concat(switched).Select(a => a.UserId).Concat(known).Distinct().ToList();
             var hidden = await db.PresenceSettings.AsNoTracking().Where(p => changed.Contains(p.UserId)
                     && (p.Status == PresenceAvailability.Offline || p.Status == PresenceAvailability.DoNotDisturb) && (p.StatusUntil == null || p.StatusUntil > now))
                 .Select(p => p.UserId).ToListAsync(ct);

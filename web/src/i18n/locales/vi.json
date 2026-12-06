@@ -831,6 +831,7 @@
     "failed": "Không thực hiện được. Hãy thử lại.",
     "inACall": "Đang gọi",
     "inAMeeting": "Đang họp",
+    "presenting": "Đang trình bày",
     "peerMessage": "{name}: {message}",
     "peerOutOfOffice": "{name} đang vắng mặt. {message}"
   },
