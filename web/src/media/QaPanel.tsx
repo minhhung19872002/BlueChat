@@ -15,13 +15,26 @@ export function QaPanel({ meetingId, organizer: runs, presenter = false, onClose
   const { t } = useTranslation();
   // A presenter manages the Q&A when the organiser allows it (T-172); the server checks it on every action.
   const [presentersManage, setPresentersManage] = useState(false);
+  // Whether people may ask anonymously ("Anonymous posts").
+  const [anonymousAllowed, setAnonymousAllowed] = useState(false);
+  const [anonymous, setAnonymous] = useState(false);
   useEffect(() => {
-    if (runs || !presenter) return;
     let live = true;
-    void meetingsApi.options(meetingId).then((o) => { if (live) setPresentersManage(o.qaPresentersManage ?? false); }).catch(() => undefined);
-    return () => { live = false; };
-  }, [meetingId, runs, presenter]);
+    void meetingsApi.options(meetingId).then((o) => {
+      if (!live) return;
+      setPresentersManage(o.qaPresentersManage ?? false);
+      setAnonymousAllowed(o.qaAnonymousPosts ?? false);
+    }).catch(() => undefined);
+    const off = onEvent((event) => {
+      if (event.type === "meeting.options" && (event.payload as { meetingId?: unknown } | null)?.meetingId === meetingId) {
+        void meetingsApi.options(meetingId).then((o) => { if (live) { setPresentersManage(o.qaPresentersManage ?? false); setAnonymousAllowed(o.qaAnonymousPosts ?? false); } })
+          .catch(() => undefined);
+      }
+    });
+    return () => { live = false; off(); };
+  }, [meetingId]);
   const organizer = runs || (presenter && presentersManage);
+  const askAnonymously = anonymousAllowed && anonymous;
   const [questions, setQuestions] = useState<MeetingQuestion[]>([]);
   const [text, setText] = useState("");
   const [failed, setFailed] = useState(false);
@@ -53,7 +66,7 @@ export function QaPanel({ meetingId, organizer: runs, presenter = false, onClose
     if (!body) return;
     setText("");
     setFailed(false);
-    void meetingsApi.ask(meetingId, body).then((q) => setQuestions((list) => [...list.filter((x) => x.id !== q.id), q]))
+    void meetingsApi.ask(meetingId, body, askAnonymously).then((q) => setQuestions((list) => [...list.filter((x) => x.id !== q.id), q]))
       .catch(() => { setText(body); setFailed(true); });
   };
 
@@ -65,7 +78,7 @@ export function QaPanel({ meetingId, organizer: runs, presenter = false, onClose
   const item = (q: MeetingQuestion) => (
     <li key={q.id} className={q.answered ? "is-answered" : ""}>
       <p>{q.text}</p>
-      <small>{q.authorName || t("qa.someone")}{q.answered && <> · <CheckOutlined aria-hidden="true" /> {t("qa.answered")}</>}</small>
+      <small>{q.anonymous ? (q.mine ? t("qa.anonymousMine") : t("qa.anonymous")) : q.authorName || t("qa.someone")}{q.answered && <> · <CheckOutlined aria-hidden="true" /> {t("qa.answered")}</>}</small>
       <div>
         {q.state === QuestionState.Published && <button type="button" aria-pressed={q.votedByMe}
           aria-label={t(q.votedByMe ? "qa.unvote" : "qa.vote", { count: q.votes })} onClick={() => act(meetingsApi.vote(q.id, !q.votedByMe))}>
@@ -109,6 +122,8 @@ export function QaPanel({ meetingId, organizer: runs, presenter = false, onClose
       <form onSubmit={(event) => { event.preventDefault(); ask(); }}>
         <input aria-label={t("qa.ask")} placeholder={t("qa.ask")} value={text} maxLength={1000} onChange={(event) => setText(event.target.value)} />
         <button type="submit" disabled={!text.trim()}>{t("qa.send")}</button>
+        {anonymousAllowed && <label className="bc-qa-anonymous"><input type="checkbox" checked={anonymous} onChange={(event) => setAnonymous(event.target.checked)} />
+          {t("qa.askAnonymously")}</label>}
       </form>
     </aside>
   );

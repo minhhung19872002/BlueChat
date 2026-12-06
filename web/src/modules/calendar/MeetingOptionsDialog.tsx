@@ -7,7 +7,7 @@ import { PollDrafts } from "../chat/PollDrafts";
 const BYPASS = ["Organizers", "Invited", "Organization", "Everyone"] as const;
 const PRESENTERS = ["Organizers", "Specific", "Organization", "Everyone"] as const;
 const CHAT = ["On", "InMeetingOnly", "Off"] as const;
-const SWITCHES = ["attendeeMic", "attendeeCamera", "reactions", "qaModerated", "qaPresentersManage", "recordAutomatically", "locked", "hideAttendeeNames", "allowForwarding"] as const;
+const SWITCHES = ["attendeeMic", "attendeeCamera", "reactions", "qaModerated", "qaPresentersManage", "qaAnonymousPosts", "recordAutomatically", "locked", "hideAttendeeNames", "allowForwarding"] as const;
 
 /**
  * Meeting options (T-148): the organiser chooses who goes straight in, who presents (specific people among the invitees),

@@ -1165,6 +1165,7 @@
     "hideAttendeeNames": "Ẩn tên người dự",
     "allowForwarding": "Cho phép chuyển tiếp lời mời",
     "qaModerated": "Kiểm duyệt hỏi & đáp (câu hỏi chờ người tổ chức duyệt)",
+    "qaAnonymousPosts": "Cho hỏi ẩn danh trong hỏi & đáp",
     "coOrganizers": "Đồng tổ chức (cùng bạn điều hành cuộc họp)",
     "coOrganizersNone": "Hãy mời người trong tổ chức để chọn đồng tổ chức.",
     "qaPresentersManage": "Người trình bày quản lý Hỏi & Đáp"
@@ -1186,6 +1187,9 @@
   },
   "qa": {
     "title": "Hỏi & đáp",
+    "askAnonymously": "Hỏi ẩn danh",
+    "anonymous": "Ẩn danh",
+    "anonymousMine": "Ẩn danh (bạn)",
     "ask": "Đặt câu hỏi",
     "send": "Hỏi",
     "vote": "Bình chọn câu hỏi này ({count})",

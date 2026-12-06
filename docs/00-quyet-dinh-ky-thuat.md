@@ -1834,3 +1834,16 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   (nguyên tắc đầu tiên của Purview). Giữ pháp lý vẫn chặn mọi việc.
 - Xem trước đếm theo cùng các việc; thời hạn hiện ở xem trước là của chính sách toàn tổ chức.
 
+## D79. Hỏi & Đáp: câu hỏi ẩn danh (T-172, 2026-12-06)
+
+- Nguồn: Microsoft Support "Q&A in Microsoft Teams" (support.microsoft.com/en-us/teams/meetings/q-a-in-microsoft-teams, đọc
+  2026-12-06): công tắc "Anonymous posts"; "A posted question or comment isn't associated with the attendee and can't be tracked
+  by the organization"; "Replies and reactions to anonymous questions aren't anonymous"; câu hỏi ẩn danh vẫn kiểm duyệt được;
+  tắt sau thì "previous anonymous questions … remain anonymous". Trang không tả giao diện người hỏi.
+- BlueChat: tuỳ chọn cuộc họp `qaAnonymousPosts` (mặc định tắt, chỉ người tổ chức đổi); khi bật, người hỏi đánh dấu "Hỏi ẩn danh"
+  (tắt thì 400 `qa_anonymous_off`). Câu hỏi ẩn danh không mang tên/id với **mọi người, kể cả người tổ chức**; người hỏi thấy
+  "Ẩn danh (bạn)" (`mine`). Trả lời vẫn mang tên. Cờ nằm trên câu hỏi nên tắt tuỳ chọn không làm lộ câu đã hỏi.
+- Khác biệt có chủ ý: máy chủ vẫn giữ người hỏi trên dòng dữ liệu, chỉ để áp giới hạn 50 câu/người (BUG-086) và cho người hỏi
+  thấy câu của mình đang chờ duyệt; không API, xuất, báo cáo hay kiểm toán nào trả nó ra. "Anonymous comments" không làm (BlueChat
+  không có bình luận riêng ngoài trả lời).
+

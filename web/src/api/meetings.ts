@@ -66,6 +66,8 @@ export interface MeetingOptions {
   qaModerated: boolean;
   /** Presenters manage the Q&A too (T-172). */
   qaPresentersManage?: boolean;
+  /** People may ask anonymously (T-172, "Anonymous posts"). */
+  qaAnonymousPosts?: boolean;
   /** Co-organisers (T-152): invitees of the organisation, at most 10; only the organiser changes the list. */
   coOrganizerIds: string[];
 }
@@ -85,6 +87,10 @@ export interface MeetingQuestion {
   askedAt: string;
   /** Written answers, oldest first (T-172). */
   replies?: MeetingQuestionReply[];
+  /** Asked anonymously: nobody is named, organisers included. */
+  anonymous?: boolean;
+  /** The user asked it. */
+  mine?: boolean;
 }
 
 /** A written answer; "as Organizer" (or a hidden name) carries no person. */
@@ -150,7 +156,7 @@ export interface AttendanceReport { callId: string; meetingId: string; title: st
 
 export const meetingsApi = {
   questions: (id: string) => request<MeetingQuestion[]>("GET", `/api/v1/meetings/${id}/questions`),
-  ask: (id: string, text: string) => request<MeetingQuestion>("POST", `/api/v1/meetings/${id}/questions`, { text }),
+  ask: (id: string, text: string, anonymous = false) => request<MeetingQuestion>("POST", `/api/v1/meetings/${id}/questions`, { text, anonymous }),
   reply: (questionId: string, text: string, asOrganizer: boolean) =>
     request<MeetingQuestion>("POST", `/api/v1/meetings/questions/${questionId}/replies`, { text, asOrganizer }),
   vote: (questionId: string, on: boolean) => request<MeetingQuestion>("PUT", `/api/v1/meetings/questions/${questionId}/vote`, { on }),

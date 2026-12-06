@@ -1305,6 +1305,9 @@ public sealed class MeetingQuestion : Entity
     public QuestionState State { get; set; } = QuestionState.Published;
 
     public bool Answered { get; set; }
+
+    /// <summary>Posted anonymously (T-172): nobody is shown who asked, organisers included; only the author sees it is theirs.</summary>
+    public bool Anonymous { get; set; }
 }
 
 /// <summary>meeting.question_votes: one person's vote for a question (one per person, T-172).</summary>

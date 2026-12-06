@@ -12,7 +12,7 @@ namespace BlueChat.Application.Features.Meetings;
 
 /// <summary>A question in a meeting's Q&amp;A (T-172) as one of its people sees it.</summary>
 public sealed record MeetingQuestionDto(Guid Id, Guid AuthorId, string AuthorName, string Text, QuestionState State, bool Answered, int Votes,
-    bool VotedByMe, DateTimeOffset AskedAt, IReadOnlyList<MeetingQuestionReplyDto>? Replies = null);
+    bool VotedByMe, DateTimeOffset AskedAt, IReadOnlyList<MeetingQuestionReplyDto>? Replies = null, bool Anonymous = false, bool Mine = false);
 
 /// <summary>A written answer under a question; "as Organizer" shows no person (AuthorId empty), like a hidden name.</summary>
 public sealed record MeetingQuestionReplyDto(Guid Id, Guid AuthorId, string AuthorName, bool AsOrganizer, string Text, DateTimeOffset RepliedAt);
@@ -31,7 +31,12 @@ public sealed class ReplyMeetingQuestionValidator : AbstractValidator<ReplyMeeti
 
 public sealed record GetMeetingQuestions(Guid MeetingId) : IRequest<IReadOnlyList<MeetingQuestionDto>>;
 
-public sealed record AskMeetingQuestion(Guid MeetingId, string Text) : IRequest<MeetingQuestionDto>;
+/// <summary>
+/// <c>Anonymous</c>: Microsoft Support "Q&amp;A in Microsoft Teams" (read 2026-12-06): with "Anonymous posts" on, "a posted question
+/// … isn't associated with the attendee"; "Replies and reactions to anonymous questions aren't anonymous"; moderated anonymous
+/// questions are still moderated; turned off, "previous anonymous questions … remain anonymous".
+/// </summary>
+public sealed record AskMeetingQuestion(Guid MeetingId, string Text, bool Anonymous = false) : IRequest<MeetingQuestionDto>;
 
 public sealed record VoteMeetingQuestion(Guid QuestionId, bool On) : IRequest<MeetingQuestionDto>;
 
@@ -121,10 +126,12 @@ public sealed class MeetingQuestions(BlueChatDbContext db, ICurrentUser currentU
                 r.Text, r.CreatedAt);
         }
 
-        return questions.Select(q => new MeetingQuestionDto(q.Id, hide && q.AuthorId != currentUser.UserId ? Guid.Empty : q.AuthorId,
-            hide && q.AuthorId != currentUser.UserId ? "" : names.GetValueOrDefault(q.AuthorId, ""), q.Text, q.State, q.Answered,
+        // An anonymous question shows nobody, to everyone, organisers included; its author is told only that it is theirs.
+        bool Hidden(MeetingQuestion q) => q.Anonymous || (hide && q.AuthorId != currentUser.UserId);
+        return questions.Select(q => new MeetingQuestionDto(q.Id, Hidden(q) ? Guid.Empty : q.AuthorId,
+            Hidden(q) ? "" : names.GetValueOrDefault(q.AuthorId, ""), q.Text, q.State, q.Answered,
             votes.Count(v => v.QuestionId == q.Id), votes.Any(v => v.QuestionId == q.Id && v.UserId == currentUser.UserId), q.CreatedAt,
-            replies.Where(r => r.QuestionId == q.Id).Take(MaxReplies).Select(Reply).ToList())).ToList();
+            replies.Where(r => r.QuestionId == q.Id).Take(MaxReplies).Select(Reply).ToList(), q.Anonymous, q.AuthorId == currentUser.UserId)).ToList();
     }
 
     public async Task<MeetingQuestionDto> DtoAsync(Meeting meeting, MeetingQuestion question, CancellationToken ct) =>
@@ -176,12 +183,18 @@ public sealed class AskMeetingQuestionHandler(BlueChatDbContext db, ICurrentUser
             throw AppException.Conflict("questions_full");
         }
 
+        var options = MeetingOptionsDto.Read(meeting.Options);
+        if (request.Anonymous && !options.QaAnonymousPosts)
+        {
+            throw AppException.BadRequest("qa_anonymous_off");
+        }
+
         // Moderated Q&A: a question waits for the organiser, except the organiser's own.
-        var moderated = MeetingOptionsDto.Read(meeting.Options).QaModerated && !Organizers.Includes(meeting, currentUser.UserId);
+        var moderated = options.QaModerated && !Organizers.Includes(meeting, currentUser.UserId);
         var question = new MeetingQuestion
         {
             MeetingId = meeting.Id, AuthorId = currentUser.UserId, Text = request.Text.Trim(),
-            State = moderated ? QuestionState.Pending : QuestionState.Published,
+            State = moderated ? QuestionState.Pending : QuestionState.Published, Anonymous = request.Anonymous,
         };
         db.MeetingQuestions.Add(question);
         await db.SaveChangesAsync(ct);

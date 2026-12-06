@@ -120,11 +120,11 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<MeetingQuestionDto>>> Questions(Guid meetingId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetMeetingQuestions(meetingId), ct));
 
-    public sealed record AskBody(string Text);
+    public sealed record AskBody(string Text, bool Anonymous = false);
 
     [HttpPost("{meetingId:guid}/questions")]
     public async Task<ApiResponse<MeetingQuestionDto>> Ask(Guid meetingId, AskBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new AskMeetingQuestion(meetingId, body.Text), ct));
+        ApiResponse.Ok(await mediator.Send(new AskMeetingQuestion(meetingId, body.Text, body.Anonymous), ct));
 
     public sealed record VoteBody(bool On);
 

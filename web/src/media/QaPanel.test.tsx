@@ -12,15 +12,18 @@ const ask = vi.fn();
 const vote = vi.fn();
 const moderateQuestion = vi.fn();
 const reply = vi.fn();
+const options = vi.fn();
 vi.mock("../api/meetings", async (original) => ({
   ...(await original<typeof import("../api/meetings")>()),
   meetingsApi: {
-    questions: (id: string) => questions(id), ask: (id: string, text: string) => ask(id, text), vote: (id: string, on: boolean) => vote(id, on),
+    questions: (id: string) => questions(id), ask: (id: string, text: string, anonymous?: boolean) => anonymous ? ask(id, text, true) : ask(id, text),
+    options: (id: string) => options(id), vote: (id: string, on: boolean) => vote(id, on),
     moderateQuestion: (id: string, action: string) => moderateQuestion(id, action),
     reply: (id: string, text: string, asOrganizer: boolean) => reply(id, text, asOrganizer),
   },
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); handlers.clear(); });
+options.mockResolvedValue({});
 
 const { QaPanel } = await import("./QaPanel");
 
@@ -29,6 +32,20 @@ const q = (id: string, text: string, change: Partial<MeetingQuestion> = {}): Mee
 });
 
 describe("meeting Q&A", () => {
+  it("asks anonymously when the meeting allows it and names nobody on anonymous questions (T-172)", async () => {
+    options.mockResolvedValue({ qaAnonymousPosts: true });
+    questions.mockResolvedValue([q("1", "Salaries?", { anonymous: true, authorId: "", authorName: "" }), q("22", "Mine?", { anonymous: true, mine: true, authorName: "" })]);
+    ask.mockResolvedValue(q("333", "Bonus?", { anonymous: true, mine: true, authorName: "" }));
+    render(<QaPanel meetingId="m1" organizer={false} onClose={() => undefined} />);
+    expect(await screen.findByText("Anonymous")).toBeTruthy();
+    expect(screen.getByText("Anonymous (you)")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Ask anonymously" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Ask a question" }), { target: { value: "Bonus?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    await waitFor(() => expect(ask).toHaveBeenCalledWith("m1", "Bonus?", true));
+    options.mockResolvedValue({});
+  });
+
   it("lists unanswered questions by votes, votes, asks, and refetches on the meeting's event", async () => {
     questions.mockResolvedValueOnce([q("1", "Budget?", { votes: 1 }), q("22", "Dates?", { votes: 3 }), q("333", "Done one", { votes: 9, answered: true })]);
     vote.mockResolvedValue(q("1", "Budget?", { votes: 2, votedByMe: true }));

@@ -1165,6 +1165,7 @@
     "hideAttendeeNames": "Hide attendee names",
     "allowForwarding": "Allow forwarding the invitation",
     "qaModerated": "Moderate Q&A (questions wait for the organiser)",
+    "qaAnonymousPosts": "Anonymous Q&A questions",
     "coOrganizers": "Co-organisers (they run the meeting with you)",
     "coOrganizersNone": "Invite people of your organisation to choose co-organisers.",
     "qaPresentersManage": "Presenters manage the Q&A"
@@ -1186,6 +1187,9 @@
   },
   "qa": {
     "title": "Q&A",
+    "askAnonymously": "Ask anonymously",
+    "anonymous": "Anonymous",
+    "anonymousMine": "Anonymous (you)",
     "ask": "Ask a question",
     "send": "Ask",
     "vote": "Vote for this question ({count})",

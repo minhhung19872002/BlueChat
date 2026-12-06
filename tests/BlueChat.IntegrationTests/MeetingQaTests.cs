@@ -25,11 +25,11 @@ public sealed class MeetingQaTests(StackFixture stack)
         (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be(code);
     }
 
-    private static object Options(bool moderated, bool hideNames = false) => new
+    private static object Options(bool moderated, bool hideNames = false, bool anonymous = false) => new
     {
         lobbyBypass = "Organization", presenters = "Everyone", presenterIds = Array.Empty<Guid>(), attendeeMic = true, attendeeCamera = true,
         chat = "On", reactions = true, recordAutomatically = false, locked = false, hideAttendeeNames = hideNames, allowForwarding = true,
-        qaModerated = moderated,
+        qaModerated = moderated, qaAnonymousPosts = anonymous,
     };
 
     private static async Task<List<JsonElement>> ListAsync(Person who, Guid meeting) =>
@@ -89,6 +89,45 @@ public sealed class MeetingQaTests(StackFixture stack)
         await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/questions/{question}/moderate", new { action = "Dismiss" }));
         (await ListAsync(bo, meeting)).Should().BeEmpty("a dismissed question is gone for everyone else");
         (await stranger.Client.GetAsync($"/api/v1/meetings/{meeting}/questions")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task With_anonymous_posts_on_a_question_names_nobody_even_to_the_organiser_and_stays_anonymous_after()
+    {
+        var tenant = "qa-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var bo = await PersonAsync(tenant, "Bo");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "All hands", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true }, new { userId = bo.Id, required = true } },
+        }));
+        var meeting = created.GetProperty("meeting").GetProperty("id").GetGuid();
+        var url = $"/api/v1/meetings/{meeting}/questions";
+        await RefusedAsync(await an.Client.PostAsJsonAsync(url, new { text = "Salaries?", anonymous = true }), HttpStatusCode.BadRequest, "qa_anonymous_off");
+
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meeting}/options", Options(moderated: true, anonymous: true)));
+        var asked = await DataAsync(await an.Client.PostAsJsonAsync(url, new { text = "Salaries?", anonymous = true }));
+        asked.GetProperty("mine").GetBoolean().Should().BeTrue();
+        asked.GetProperty("anonymous").GetBoolean().Should().BeTrue();
+        var id = asked.GetProperty("id").GetGuid();
+        // Waiting for moderation, the organiser sees the question but not who asked it.
+        var seen = (await ListAsync(org, meeting)).Single();
+        seen.GetProperty("authorId").GetGuid().Should().Be(Guid.Empty);
+        seen.GetProperty("authorName").GetString().Should().BeEmpty();
+        seen.GetProperty("mine").GetBoolean().Should().BeFalse();
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/questions/{id}/moderate", new { action = "Publish" }));
+        // A reply is not anonymous.
+        await DataAsync(await bo.Client.PostAsJsonAsync($"/api/v1/meetings/questions/{id}/replies", new { text = "Next week", asOrganizer = false }));
+
+        // Turned off later, the question stays anonymous.
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meeting}/options", Options(moderated: true)));
+        var later = (await ListAsync(bo, meeting)).Single();
+        later.GetProperty("authorName").GetString().Should().BeEmpty();
+        later.GetProperty("authorId").GetGuid().Should().Be(Guid.Empty);
+        later.GetProperty("replies")[0].GetProperty("authorName").GetString().Should().Be("Bo");
+        (await ListAsync(an, meeting)).Single().GetProperty("mine").GetBoolean().Should().BeTrue();
     }
 
     [Fact]

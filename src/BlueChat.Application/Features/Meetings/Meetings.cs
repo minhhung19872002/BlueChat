@@ -668,6 +668,10 @@ public sealed record MeetingOptionsDto
     /// <summary>Q&amp;A questions wait for the organiser before others see them (T-172).</summary>
     public bool QaModerated { get; init; }
 
+    /// <summary>People may ask a Q&amp;A question anonymously (T-172, "Anonymous posts"). Turning it off later leaves earlier anonymous
+    /// questions anonymous.</summary>
+    public bool QaAnonymousPosts { get; init; }
+
     /// <summary>Presenters manage the Q&amp;A too (Learn "Manage Q&amp;A for Teams meetings": organisers "can allow presenters to manage
     /// the Q&amp;A sessions").</summary>
     public bool QaPresentersManage { get; init; }
