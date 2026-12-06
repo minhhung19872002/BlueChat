@@ -134,6 +134,8 @@ interface ChatWorkspaceProps extends MessageActions {
   listPanel?: ReactNode;
   /** The combined view (T-015): teams and their channels under the chats. */
   channelsSection?: ReactNode;
+  /** Shown in the main pane instead of a chat: a channel opened from the combined list (T-015). */
+  mainOverride?: ReactNode;
   /** A channel filed in a section (T-014, chats and channels together): how it shows there; null when it is not a channel. */
   sectionChannel?: (id: string) => ReactNode;
   /** A channel dragged onto a section (its drag data is CHANNEL_DRAG, "teamId:channelId"). */
@@ -192,7 +194,7 @@ function searchTooShort(search: { query: string; hasAttachment?: boolean }): boo
   return search.hasAttachment ? length === 1 : length < 2;
 }
 
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardChannels, onListAction, onWebhooks, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, sectionChannel, onDropChannel, uploadProgress, onReadBy, onShowFiles, onCall, tab = "chat", onTabChange, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onSearchFilesChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardChannels, onListAction, onWebhooks, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, mainOverride, sectionChannel, onDropChannel, uploadProgress, onReadBy, onShowFiles, onCall, tab = "chat", onTabChange, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onSearchFilesChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const searching = filter.trim().length > 0;
@@ -200,6 +202,8 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   const [listFilter, setListFilter] = useState<ListFilter>("all");
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [mobileThread, setMobileThread] = useState(Boolean(selectedId));
+  const overriding = Boolean(mainOverride);
+  useEffect(() => { if (overriding) setMobileThread(true); }, [overriding]);
   const threadBody = useRef<HTMLDivElement>(null);
   const nearBottom = useRef(true);
   const previousSelection = useRef(selectedId);
@@ -365,7 +369,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   }, [onSearchChange, search?.query, selected]);
 
   return (
-    <div className={`bc-chat ${mobileThread && selected ? "bc-chat-thread-open" : ""}`}>
+    <div className={`bc-chat ${mobileThread && (selected || mainOverride) ? "bc-chat-thread-open" : ""}`}>
       <aside className="bc-chat-list" aria-label={t("chat.listLabel")}>
         <span className="bc-chat-eyebrow">{t("chat.workspace")}</span>
         <div className="bc-chat-list-title"><h1>{t("nav.chat")}</h1>
@@ -435,8 +439,11 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           {!loading && (listFilter === "all" || listFilter === "channels") && channelsSection}
         </>}
       </aside>
-      <section className="bc-chat-thread" aria-label={selected?.title ?? t("shell.content")}>
-        {selected ? <>
+      <section className="bc-chat-thread" aria-label={mainOverride ? t("shell.content") : selected?.title ?? t("shell.content")}>
+        {mainOverride ? <>
+          <header className="bc-chat-thread-header bc-chat-override-back"><button type="button" className="bc-chat-back" aria-label={t("chat.back")} onClick={() => setMobileThread(false)}><ArrowLeftOutlined aria-hidden="true" /></button></header>
+          {mainOverride}
+        </> : selected ? <>
           <header className="bc-chat-thread-header"><button type="button" className="bc-chat-back" aria-label={t("chat.back")} onClick={() => setMobileThread(false)}><ArrowLeftOutlined aria-hidden="true" /></button><ChatAvatar conversationId={selected.id} imageVersion={selected.imageVersion} /><div className="bc-chat-thread-title"><h2>{selected.title}</h2>{selected.subtitle && <p>{selected.subtitle}</p>}</div>
             {onCall && <button type="button" className="bc-chat-more" aria-label={t("call.video")} onClick={() => onCall(true)}><VideoCameraOutlined aria-hidden="true" /></button>}
             {onCall && <button type="button" className="bc-chat-more" aria-label={t("call.audio")} onClick={() => onCall(false)}><PhoneOutlined aria-hidden="true" /></button>}

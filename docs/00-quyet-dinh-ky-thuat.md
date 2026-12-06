@@ -1675,8 +1675,9 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
 - BlueChat: thiết lập cá nhân `chatLayout` = `separate` (mặc định, như trước) hoặc `combined`. Gộp: danh sách Chat thêm mục
   "Nhóm và kênh" (nhóm chưa lưu trữ, mỗi nhóm với các kênh); bấm một kênh mở kênh đó ở màn nhóm; thanh ứng dụng bỏ mục Nhóm
   (đường `/teams` vẫn dùng để hiện kênh). Đổi trong Cài đặt, mục thời gian và hiển thị.
-- Chưa có: kênh hiện ngay trong khung chat (dùng chung khung soạn và luồng tin của kênh), lọc theo chat/kênh/cuộc họp, tuỳ
-  chọn "chỉ tên kênh".
+- Kênh mở ngay trong khung chat (2026-12-07): `TeamsPage` có chế độ nhúng (`embedded`) chỉ hiện nội dung kênh (bài đăng, tệp,
+  ghi chú, tab), trang Chat đặt nó vào khung chính thay cho chat; các bảng quản lý nhóm/kênh vẫn ở màn nhóm.
+- Chưa có: lọc theo cuộc họp, tuỳ chọn "chỉ tên kênh".
 
 ## D67. Quyền của khách trong nhóm (T-060, 2026-12-06)
 

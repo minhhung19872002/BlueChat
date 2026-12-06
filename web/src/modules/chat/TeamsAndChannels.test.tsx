@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 import { TeamsAndChannels } from "./ChatPage";
+import { ChatWorkspace } from "./ChatWorkspace";
 
 afterEach(cleanup);
 
@@ -37,5 +38,22 @@ describe("chats and channels combined (T-015)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Options for General" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Move to Later" }));
     expect(onMove).toHaveBeenCalledWith("t1", "c1", "s2");
+  });
+
+  it("opens a channel right in the chat pane when the chat page asks for it, and marks it open", () => {
+    const teams = [{ id: "t1", name: "Design", archived: false, channels: [{ id: "c1", name: "General" }, { id: "c2", name: "Reviews", hostTeamId: "host" }] }] as unknown as
+      Parameters<typeof TeamsAndChannels>[0]["teams"];
+    const onOpen = vi.fn();
+    render(<MemoryRouter><TeamsAndChannels teams={teams} onOpen={onOpen} openId="c1" /></MemoryRouter>);
+    expect(screen.getByRole("button", { name: "Open General in Design" }).getAttribute("aria-current")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Open Reviews in Design" }));
+    expect(onOpen).toHaveBeenCalledWith("host", "c2");
+  });
+
+  it("shows what the chat page puts in the main pane in place of a chat", () => {
+    render(<MemoryRouter><ChatWorkspace conversations={[{ id: "g", title: "Group chat" }]} selectedId="g" messages={[]} onSend={vi.fn()}
+      mainOverride={<p>channel posts</p>} /></MemoryRouter>);
+    expect(screen.getByText("channel posts")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Group chat" })).toBeNull();
   });
 });

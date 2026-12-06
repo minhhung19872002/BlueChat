@@ -49,7 +49,8 @@ function channelRights(team: Team) {
 }
 
 /** Teams and channels of the signed-in user, with creating, joining and managing teams and channels. */
-export default function TeamsPage() {
+/** The Teams app, or one channel on its own (`embedded`: opened from the combined chat list, T-015). */
+export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } = {}) {
   const calls = useCalls();
   const { t, i18n } = useTranslation();
   // A DLP policy that allows overriding asks why a post goes out anyway (T-254).
@@ -58,7 +59,8 @@ export default function TeamsPage() {
   const currentUserId = useSession((state) => state.me?.userId) ?? null;
   // Guests neither create teams nor discover public ones (docs/00 D65).
   const isGuest = useSession((state) => state.me?.isGuest) ?? false;
-  const [selected, setSelected] = useState<ChannelSelection | null>(null);
+  const [selected, setSelected] = useState<ChannelSelection | null>(embedded ?? null);
+  useEffect(() => { if (embedded) setSelected(embedded); }, [embedded?.teamId, embedded?.channelId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [webhooks, setWebhooks] = useState<{ teamId: string; channelId: string } | null>(null);
   const pollsAllowed = useAppAllowed("polls");
   const incomingAllowed = useAppAllowed("incomingWebhook");
@@ -137,7 +139,7 @@ export default function TeamsPage() {
   }, [selected?.channelId]);
   // A channel or team that disappeared (deleted, left, removed) is no longer selected.
   useEffect(() => {
-    if (selected && !locate(selected.teamId, selected.channelId)) setSelected(null);
+    if (selected && teams.isSuccess && !locate(selected.teamId, selected.channelId)) setSelected(embedded ?? null);
     if (panel && "teamId" in panel && !("channelId" in panel ? locate(panel.teamId, panel.channelId) : list.some((team) => team.id === panel.teamId))
       && teams.isSuccess) setPanel(null);
   }, [list, panel, selected, teams.isSuccess]);
@@ -487,6 +489,16 @@ export default function TeamsPage() {
     await pollsApi.createInChannel(selected.teamId, selected.channelId, poll);
     await queryClient.invalidateQueries({ queryKey: postsKey });
   }} />;
+
+  if (embedded) {
+    const found = locate(embedded.teamId, embedded.channelId);
+    return <div className="bc-chat-channel">
+      {webhooks && <WebhooksDialog target={webhooks} onClose={() => setWebhooks(null)} />}
+      {found && <h2 className="bc-chat-channel-title"># {found.channel.name} <small>{found.team.name}</small></h2>}
+      {teams.isLoading ? <p className="bc-chat-status">{t("app.loading")}</p> : found ? channelContent : <p className="bc-chat-status">{t("chat.channelGone")}</p>}
+      {pollDialog}
+    </div>;
+  }
 
   return <>
     {webhooks && <WebhooksDialog target={webhooks} onClose={() => setWebhooks(null)} />}
