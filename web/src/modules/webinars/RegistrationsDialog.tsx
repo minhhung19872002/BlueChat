@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Meeting } from "../../api/meetings";
 import { RegistrationStatus, webinarLink, webinarsApi } from "../../api/webinars";
+import { callDuration } from "../../media/duration";
 import "./WebinarPage.css";
 
 const STATUS_KEY: Record<number, string> = {
@@ -64,7 +65,7 @@ export function RegistrationsDialog({ meeting, onClose }: { meeting: Meeting; on
       {list.data && list.data.length > 0 && <table>
         <thead><tr>
           <th scope="col">{t("attendance.name")}</th><th scope="col">{t("webinar.email")}</th><th scope="col">{t("webinar.status")}</th>
-          <th scope="col">{t("webinar.registeredAt")}</th>
+          <th scope="col">{t("webinar.registeredAt")}</th><th scope="col">{t("webinar.attended")}</th>
           {questions.map((q) => <th key={q.id} scope="col">{q.label}</th>)}
           <th scope="col"><span className="bc-visually-hidden">{t("webinar.actions")}</span></th>
         </tr></thead>
@@ -74,6 +75,7 @@ export function RegistrationsDialog({ meeting, onClose }: { meeting: Meeting; on
             <td>{r.email}</td>
             <td>{t(STATUS_KEY[r.status] ?? "webinar.statusRegistered")}</td>
             <td>{when.format(new Date(r.registeredAt))}</td>
+            <td>{r.attendedSeconds === null || r.attendedSeconds === undefined ? t("webinar.didNotAttend") : callDuration(r.attendedSeconds)}</td>
             {questions.map((q) => <td key={q.id}>{r.answers[q.id] ?? ""}</td>)}
             <td>
               {(r.status === RegistrationStatus.Pending || r.status === RegistrationStatus.Waitlisted) && <>

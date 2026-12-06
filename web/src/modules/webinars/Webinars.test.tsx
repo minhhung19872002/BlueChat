@@ -101,8 +101,8 @@ describe("webinar registrations, the organiser's", () => {
   it("lists registrations with answers, approves one waiting and closes registration", async () => {
     calls.settings.mockResolvedValue({ public: true, capacity: 2, requireApproval: true, waitlist: false, questions: [{ id: "company", label: "Company", required: false }], registrationOpen: true });
     calls.registrations.mockResolvedValue([
-      { id: "r1", name: "Ann", email: "ann@ext.test", status: 0, registeredAt: "2026-12-06T02:00:00Z", answers: { company: "Acme" } },
-      { id: "r2", name: "Bob", email: "bob@ext.test", status: 1, registeredAt: "2026-12-06T03:00:00Z", answers: {} },
+      { id: "r1", name: "Ann", email: "ann@ext.test", status: 0, registeredAt: "2026-12-06T02:00:00Z", answers: { company: "Acme" }, attendedSeconds: 600 },
+      { id: "r2", name: "Bob", email: "bob@ext.test", status: 1, registeredAt: "2026-12-06T03:00:00Z", answers: {}, attendedSeconds: null },
     ]);
     calls.answer.mockResolvedValue({});
     calls.saveSettings.mockImplementation((_: string, s: object) => Promise.resolve(s));
@@ -111,6 +111,7 @@ describe("webinar registrations, the organiser's", () => {
     </QueryClientProvider>);
     expect(await screen.findByText("Acme")).toBeTruthy();
     expect(screen.getByText("Awaiting approval")).toBeTruthy();
+    expect(screen.getByText("Did not attend")).toBeTruthy();
     expect(screen.getByText(/1 of 2 seats taken/)).toBeTruthy();
     expect((screen.getByLabelText("Registration page") as HTMLInputElement).value).toMatch(/\/webinar\/123456789012$/);
     fireEvent.click(screen.getByRole("button", { name: "Approve Bob" }));

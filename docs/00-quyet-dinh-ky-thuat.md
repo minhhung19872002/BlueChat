@@ -1521,4 +1521,5 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   đăng nhập thì đăng ký chính mình); mở bằng liên kết riêng (`?t=`) thì có "Vào webinar" (trang khách, bỏ qua tên/mật mã) và
   "Huỷ đăng ký của tôi". Lịch: "Webinar mới" (người trình bày, công khai/riêng tư, sức chứa, danh sách chờ, duyệt tay, câu
   hỏi) và với người tổ chức nút "Đăng ký" (liên kết chia sẻ, danh sách kèm câu trả lời, duyệt/từ chối/huỷ, đóng/mở, CSV).
-- Còn lại: báo cáo gộp đăng ký với điểm danh.
+- Báo cáo (T-188): danh sách đăng ký (web và CSV) kèm thời gian đã dự, cộng mọi cuộc gọi của webinar; người của tổ chức theo
+  tài khoản, người ngoài theo khách mà liên kết riêng tạo ra (mã đăng ký).

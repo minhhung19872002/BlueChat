@@ -42,6 +42,8 @@ export interface WebinarRegistration {
   status: number;
   registeredAt: string;
   answers: Record<string, string>;
+  /** Time in the webinar all told (T-188); null if they never came. */
+  attendedSeconds: number | null;
 }
 
 export interface WebinarInput {

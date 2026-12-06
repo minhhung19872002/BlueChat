@@ -1471,6 +1471,8 @@
     "close": "Đóng đăng ký",
     "reopen": "Mở lại đăng ký",
     "seatsLeft": "Còn {count} chỗ",
-    "seatedCount": "Đã đăng ký: {count}"
+    "seatedCount": "Đã đăng ký: {count}",
+    "attended": "Đã dự",
+    "didNotAttend": "Không dự"
   }
 }

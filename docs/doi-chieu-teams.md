@@ -307,7 +307,7 @@ Cột "Hành vi" và "Nguồn" điền khi làm chức năng đó (không ghi th
 | T-185 | Webinar: trang đăng ký (trường tuỳ chỉnh, duyệt, giới hạn số lượng) | 9.4 | support.microsoft.com get-started-with-microsoft-teams-webinars; learn.microsoft.com/microsoftteams/set-up-webinars (đọc 2026-12-06) | | Đang làm (D60, API + web) — công khai/riêng tư, sức chứa, duyệt tay, danh sách chờ tự lên, câu hỏi tuỳ chỉnh, một email một đăng ký | Chưa so bằng mắt với Teams | `WebinarTests`, `Webinars.test.tsx` |
 | T-186 | Webinar: email xác nhận và nhắc | 9.4 | (như T-185) | | Đang làm (D60) — thư xác nhận (iCalendar) với liên kết vào riêng; thư nhắc 1 ngày và 1 giờ trước; thư huỷ | Chưa so bằng mắt với Teams | `WebinarTests`, `Webinars.test.tsx` |
 | T-187 | Webinar: người trình bày / người dự tách biệt; người dự mặc định không mic/camera | 9.4 | (như T-185) | | Đang làm (D60) — người trình bày được mời đích danh; người dự không mic, không camera mặc định (tuỳ chọn cuộc họp) ; người ngoài vào bằng liên kết riêng, qua phòng chờ | Chưa so bằng mắt với Teams | `WebinarTests`, `Webinars.test.tsx` |
-| T-188 | Webinar: báo cáo người đăng ký và người dự | 9.4 | (như T-185) | | Đang làm — danh sách đăng ký CSV kèm câu trả lời (D60); điểm danh của cuộc họp (T-176) | Chưa gộp đăng ký với điểm danh | `WebinarTests` |
+| T-188 | Webinar: báo cáo người đăng ký và người dự | 9.4 | (như T-185) | | Đã làm (D60) — danh sách đăng ký (web, CSV) kèm câu trả lời và thời gian đã dự; điểm danh từng lần họp (T-176) | Chưa so bằng mắt với Teams | `WebinarTests` |
 | T-189 | Town hall: người dự chỉ xem, quy mô lớn, độ trễ thấp | 9.4 | | | Chưa làm | | |
 | T-190 | Town hall: Hỏi & Đáp có kiểm duyệt | 9.4 | | | Chưa làm | | |
 

@@ -78,7 +78,7 @@ public sealed class WebinarTests(StackFixture stack)
         registrations.Select(r => (r.GetProperty("email").GetString(), (RegistrationStatus)r.GetProperty("status").GetInt32())).Should().Equal(
             ("ann@ext.test", RegistrationStatus.Cancelled), ("bob@ext.test", RegistrationStatus.Registered), ("cy@ext.test", RegistrationStatus.Registered));
         var csv = await (await org.Client.GetAsync($"/api/v1/meetings/{meetingId}/webinar/registrations/export")).Content.ReadAsStringAsync();
-        csv.Should().Contain("Name,Email,Status,Registered,Company").And.Contain("Bob,bob@ext.test,Registered");
+        csv.Should().Contain("Name,Email,Status,Registered,Attended (s),Company").And.Contain("Bob,bob@ext.test,Registered");
         (await speaker.Client.GetAsync($"/api/v1/meetings/{meetingId}/webinar/registrations")).IsSuccessStatusCode.Should().BeFalse();
     }
 
@@ -145,6 +145,24 @@ public sealed class WebinarTests(StackFixture stack)
         await RemindAsync(startAt.AddMinutes(-50));
         Mails().Select(m => m.Method).Should().Equal("REQUEST", "REMINDER", "REMINDER");
         Mails().Skip(1).Select(m => m.JoinUrl).Should().AllBe(link);
+
+        // She came for ten minutes: the registrations show it (T-188).
+        var registrationId = (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{meetingId}/webinar/registrations"))).EnumerateArray().Single()
+            .GetProperty("id").GetGuid();
+        {
+            var (scope, db) = stack.Db(tenantId);
+            await using (scope)
+            {
+                var conversationId = db.Meetings.Single(m => m.Id == meetingId).ConversationId;
+                var call = new Call { ConversationId = conversationId, StartedBy = org.Id, NodeId = "node-web", EndedAt = startAt.AddHours(1) };
+                db.Calls.Add(call);
+                db.CallAttendance.Add(new CallAttendance { CallId = call.Id, UserId = registrationId, JoinedAt = startAt, LeftAt = startAt.AddMinutes(10) });
+                await db.SaveChangesAsync();
+            }
+        }
+
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{meetingId}/webinar/registrations"))).EnumerateArray().Single()
+            .GetProperty("attendedSeconds").GetInt32().Should().Be(600);
 
         // Cancelling the webinar withdraws her invitation, and the link no longer opens it.
         await DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{meetingId}/cancel", null));

@@ -25,8 +25,9 @@ public sealed record WebinarSettingsDto(bool Public, int? Capacity, bool Require
 public sealed record WebinarPageDto(string Code, string Title, string? DescriptionHtml, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone,
     string OrganizerName, bool Public, bool RegistrationOpen, int? SeatsLeft, IReadOnlyList<WebinarQuestion> Questions, bool Cancelled);
 
+/// <summary>A registration; <paramref name="AttendedSeconds"/>: time in the webinar's calls all told (T-188), null if they never came.</summary>
 public sealed record WebinarRegistrationDto(Guid Id, string Name, string Email, RegistrationStatus Status, DateTimeOffset RegisteredAt,
-    IReadOnlyDictionary<string, string> Answers);
+    IReadOnlyDictionary<string, string> Answers, int? AttendedSeconds = null);
 
 /// <summary>A webinar (T-185, docs/00 D60): a meeting people register for; presenters present, attendees watch (no mic or camera by default).</summary>
 public sealed record CreateWebinar(string Title, string? DescriptionHtml, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone,
@@ -369,14 +370,25 @@ public sealed class CancelWebinarRegistrationHandler(BlueChatDbContext db, Webin
     }
 }
 
-public sealed class GetWebinarRegistrationsHandler(BlueChatDbContext db, MeetingAccess access) : IRequestHandler<GetWebinarRegistrations, IReadOnlyList<WebinarRegistrationDto>>
+public sealed class GetWebinarRegistrationsHandler(BlueChatDbContext db, MeetingAccess access, TimeProvider clock)
+    : IRequestHandler<GetWebinarRegistrations, IReadOnlyList<WebinarRegistrationDto>>
 {
     public async Task<IReadOnlyList<WebinarRegistrationDto>> Handle(GetWebinarRegistrations request, CancellationToken ct)
     {
-        await access.RequireOrganizerAsync(request.MeetingId, ct);
-        return (await db.WebinarRegistrations.AsNoTracking().Where(r => r.MeetingId == request.MeetingId).OrderBy(r => r.CreatedAt).ToListAsync(ct))
-            .Select(r => new WebinarRegistrationDto(r.Id, r.Name, r.Email, r.Status, r.CreatedAt,
-                JsonSerializer.Deserialize<Dictionary<string, string>>(r.Answers, WebinarRules.Json) ?? [])).ToList();
+        var meeting = await access.RequireOrganizerAsync(request.MeetingId, ct);
+        var registrations = await db.WebinarRegistrations.AsNoTracking().Where(r => r.MeetingId == request.MeetingId).OrderBy(r => r.CreatedAt).ToListAsync(ct);
+        // Who came (T-188): people of the organisation by their account, others as the guest their link makes them (the registration's id).
+        var attendees = registrations.Select(r => r.UserId ?? r.Id).ToList();
+        var now = clock.GetUtcNow();
+        var stretches = await (from a in db.CallAttendance.AsNoTracking()
+                               join c in db.Calls.AsNoTracking() on a.CallId equals c.Id
+                               where c.ConversationId == meeting.ConversationId && attendees.Contains(a.UserId)
+                               select new { a.UserId, a.JoinedAt, a.LeftAt, c.EndedAt }).ToListAsync(ct);
+        var seconds = stretches.GroupBy(s => s.UserId).ToDictionary(g => g.Key,
+            g => Math.Max(0, (int)g.Sum(s => ((s.LeftAt ?? s.EndedAt ?? now) - s.JoinedAt).TotalSeconds)));
+        return registrations.Select(r => new WebinarRegistrationDto(r.Id, r.Name, r.Email, r.Status, r.CreatedAt,
+            JsonSerializer.Deserialize<Dictionary<string, string>>(r.Answers, WebinarRules.Json) ?? [],
+            seconds.TryGetValue(r.UserId ?? r.Id, out var s) ? s : null)).ToList();
     }
 }
 
@@ -432,7 +444,7 @@ public sealed class ExportWebinarRegistrationsHandler(BlueChatDbContext db, IMed
         var rows = await mediator.Send(new GetWebinarRegistrations(request.MeetingId), ct);
         var questions = WebinarRules.Questions(await db.Webinars.AsNoTracking().Where(w => w.MeetingId == request.MeetingId).Select(w => w.Questions).FirstAsync(ct));
         var csv = new StringBuilder("﻿");
-        csv.Append("Name,Email,Status,Registered");
+        csv.Append("Name,Email,Status,Registered,Attended (s)");
         foreach (var q in questions)
         {
             csv.Append(',').Append(CsvCells.Text(q.Label));
@@ -442,7 +454,7 @@ public sealed class ExportWebinarRegistrationsHandler(BlueChatDbContext db, IMed
         foreach (var r in rows)
         {
             csv.Append(CsvCells.Text(r.Name)).Append(',').Append(CsvCells.Text(r.Email)).Append(',').Append(r.Status).Append(',')
-                .Append(CsvCells.Time(r.RegisteredAt));
+                .Append(CsvCells.Time(r.RegisteredAt)).Append(',').Append(r.AttendedSeconds?.ToString(CultureInfo.InvariantCulture) ?? "");
             foreach (var q in questions)
             {
                 csv.Append(',').Append(CsvCells.Text(r.Answers.GetValueOrDefault(q.Id)));

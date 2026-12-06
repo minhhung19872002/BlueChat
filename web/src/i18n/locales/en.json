@@ -1471,6 +1471,8 @@
     "close": "Close registration",
     "reopen": "Reopen registration",
     "seatsLeft": "Seats left: {count}",
-    "seatedCount": "Registered: {count}"
+    "seatedCount": "Registered: {count}",
+    "attended": "Attended",
+    "didNotAttend": "Did not attend"
   }
 }
