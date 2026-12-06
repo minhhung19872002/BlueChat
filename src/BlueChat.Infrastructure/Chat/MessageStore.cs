@@ -89,7 +89,8 @@ public sealed record StoreMessageRequest(
     MentionScope? Scope = null,
     PollDraft? Poll = null,
     string? Card = null,
-    string? Via = null);
+    string? Via = null,
+    string? DlpOverrideReason = null);
 
 public sealed record ForwardSource(Guid ConversationId, Guid MessageId);
 
@@ -150,13 +151,14 @@ public sealed class MessageStore(
     Activity.ActivityFeed activity,
     Push.PushOutbox push,
     Compliance.InformationBarriers barriers,
-    Compliance.DataLossPrevention dlp) : IMessageStore
+    Compliance.DataLossPrevention dlp,
+    Audit.AuditWriter audit) : IMessageStore
 {
     /// <summary>
     /// Compliance before anything is posted (docs/00 D59): a chat between people an information barrier separates is read-only;
     /// text with data a DLP policy covers is refused with the policies it breaks.
     /// </summary>
-    private async Task RequireCompliantAsync(Guid conversationId, string text, CancellationToken ct)
+    private async Task RequireCompliantAsync(Guid conversationId, string text, CancellationToken ct, string? overrideReason = null)
     {
         // A conversation the caller cannot see is refused by the access checks that follow, as before (no 500 here).
         if (await db.Conversations.AsNoTracking().Where(c => c.Id == conversationId).Select(c => (ConversationType?)c.Type).FirstOrDefaultAsync(ct)
@@ -175,10 +177,27 @@ public sealed class MessageStore(
             }
         }
 
-        if ((await dlp.BreachesAsync(text, type == ConversationType.ChannelThread ? RetentionLocations.ChannelMessages : RetentionLocations.Chats, ct)).Count > 0)
+        var broken = await dlp.BrokenAsync(text, type == ConversationType.ChannelThread ? RetentionLocations.ChannelMessages : RetentionLocations.Chats, ct);
+        if (broken.Count == 0)
+        {
+            return;
+        }
+
+        // Every policy broken lets people override with a reason (T-254): ask for one, or send and keep a record of it.
+        if (!broken.All(p => p.AllowOverride))
         {
             throw new AppException(422, "dlp_blocked");
         }
+
+        var reason = overrideReason?.Trim();
+        if (reason is not { Length: > 0 and <= 500 })
+        {
+            throw new AppException(422, "dlp_override_needed");
+        }
+
+        await audit.WriteAsync(new Audit.AuditEntry("dlp.override", AuditResult.Success, currentUser.TenantId, currentUser.UserId,
+            Entity: "conversation", EntityId: conversationId.ToString(),
+            NewValueJson: JsonSerializer.Serialize(new { policies = broken.Select(p => new { p.Id, p.Name }), reason })), ct);
     }
 
     public async Task PurgeAsync(Guid tenantId, IReadOnlyList<Guid> messageIds, DateTimeOffset now, CancellationToken ct = default)
@@ -236,7 +255,7 @@ public sealed class MessageStore(
             throw AppException.Forbidden("policy_denied");
         }
 
-        await RequireCompliantAsync(request.ConversationId, body.Text, ct);
+        await RequireCompliantAsync(request.ConversationId, body.Text, ct, request.DlpOverrideReason);
 
         var sentAt = clock.GetUtcNow();
         ChatMessage message;

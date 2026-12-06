@@ -65,7 +65,8 @@ public sealed class AdminComplianceController(IMediator mediator) : ControllerBa
 
     public sealed record BarrierBody(Guid SegmentA, Guid SegmentB);
 
-    public sealed record DlpBody(string Name, SensitiveInfoTypes Types, IReadOnlyList<string>? Keywords, RetentionLocations Locations, bool Enabled = true);
+    public sealed record DlpBody(string Name, SensitiveInfoTypes Types, IReadOnlyList<string>? Keywords, RetentionLocations Locations, bool Enabled = true,
+        bool AllowOverride = false);
 
     /// <summary>Information barriers (T-253): segments and the barriers between them.</summary>
     [HttpGet("barriers")]
@@ -111,12 +112,12 @@ public sealed class AdminComplianceController(IMediator mediator) : ControllerBa
     [HttpPost("dlp")]
     [RequirePermission(Permissions.ComplianceEdit)]
     public async Task<ApiResponse<DlpPolicyDto>> CreateDlp(DlpBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new SaveDlpPolicy(null, body.Name ?? "", body.Types, body.Keywords ?? [], body.Locations, body.Enabled), ct));
+        ApiResponse.Ok(await mediator.Send(new SaveDlpPolicy(null, body.Name ?? "", body.Types, body.Keywords ?? [], body.Locations, body.Enabled, body.AllowOverride), ct));
 
     [HttpPut("dlp/{id:guid}")]
     [RequirePermission(Permissions.ComplianceEdit)]
     public async Task<ApiResponse<DlpPolicyDto>> UpdateDlp(Guid id, DlpBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new SaveDlpPolicy(id, body.Name ?? "", body.Types, body.Keywords ?? [], body.Locations, body.Enabled), ct));
+        ApiResponse.Ok(await mediator.Send(new SaveDlpPolicy(id, body.Name ?? "", body.Types, body.Keywords ?? [], body.Locations, body.Enabled, body.AllowOverride), ct));
 
     [HttpDelete("dlp/{id:guid}")]
     [RequirePermission(Permissions.ComplianceEdit)]

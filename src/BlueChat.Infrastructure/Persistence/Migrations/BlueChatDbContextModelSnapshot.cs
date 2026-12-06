@@ -1733,6 +1733,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool>("AllowOverride")
+                        .HasColumnType("boolean")
+                        .HasColumnName("allow_override");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");

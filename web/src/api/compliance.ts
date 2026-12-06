@@ -42,7 +42,9 @@ export const ediscoveryApi = {
 export const SensitiveInfo = { CreditCard: 1, VnCitizenId: 2 } as const;
 export interface Segment { id: string; name: string; userIds: string[] }
 export interface Barrier { id: string; segmentA: string; segmentB: string }
-export interface DlpPolicy { id: string; name: string; types: number; keywords: string[]; locations: number; enabled: boolean }
+export interface DlpPolicy { id: string; name: string; types: number; keywords: string[]; locations: number; enabled: boolean;
+  /** People may send anyway after giving a reason, which is audited (T-254). */
+  allowOverride?: boolean }
 
 export const barriersApi = {
   list: () => request<{ segments: Segment[]; barriers: Barrier[] }>("GET", "/api/v1/admin/compliance/barriers"),

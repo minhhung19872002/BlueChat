@@ -14,7 +14,8 @@ public sealed record SegmentDto(Guid Id, string Name, IReadOnlyList<Guid> UserId
 
 public sealed record BarrierDto(Guid Id, Guid SegmentA, Guid SegmentB);
 
-public sealed record DlpPolicyDto(Guid Id, string Name, SensitiveInfoTypes Types, IReadOnlyList<string> Keywords, RetentionLocations Locations, bool Enabled);
+public sealed record DlpPolicyDto(Guid Id, string Name, SensitiveInfoTypes Types, IReadOnlyList<string> Keywords, RetentionLocations Locations, bool Enabled,
+    bool AllowOverride = false);
 
 public sealed record BarriersDto(IReadOnlyList<SegmentDto> Segments, IReadOnlyList<BarrierDto> Barriers);
 
@@ -31,8 +32,8 @@ public sealed record DeleteBarrier(Guid Id) : IRequest;
 
 public sealed record GetDlpPolicies : IRequest<IReadOnlyList<DlpPolicyDto>>;
 
-public sealed record SaveDlpPolicy(Guid? Id, string Name, SensitiveInfoTypes Types, IReadOnlyList<string> Keywords, RetentionLocations Locations, bool Enabled)
-    : IRequest<DlpPolicyDto>;
+public sealed record SaveDlpPolicy(Guid? Id, string Name, SensitiveInfoTypes Types, IReadOnlyList<string> Keywords, RetentionLocations Locations, bool Enabled,
+    bool AllowOverride = false) : IRequest<DlpPolicyDto>;
 
 public sealed record DeleteDlpPolicy(Guid Id) : IRequest;
 
@@ -61,7 +62,8 @@ internal static class BarrierViews
 {
     public static SegmentDto Dto(Segment s) => new(s.Id, s.Name, JsonSerializer.Deserialize<List<Guid>>(s.UserIds) ?? []);
 
-    public static DlpPolicyDto Dto(DlpPolicy p) => new(p.Id, p.Name, p.Types, JsonSerializer.Deserialize<List<string>>(p.Keywords) ?? [], p.Locations, p.Enabled);
+    public static DlpPolicyDto Dto(DlpPolicy p) => new(p.Id, p.Name, p.Types, JsonSerializer.Deserialize<List<string>>(p.Keywords) ?? [], p.Locations, p.Enabled,
+        p.AllowOverride);
 
     public static async Task AuditAsync(AuditWriter audit, ICurrentUser user, string action, string entity, Guid id, object value, CancellationToken ct) =>
         await audit.WriteAsync(new AuditEntry(action, AuditResult.Success, user.TenantId, user.UserId, Entity: entity, EntityId: id.ToString(),
@@ -156,6 +158,7 @@ public sealed class SaveDlpPolicyHandler(BlueChatDbContext db, ICurrentUser user
         policy.Keywords = JsonSerializer.Serialize(request.Keywords.Select(k => k.Trim()).Where(k => k.Length > 0).Distinct().ToList());
         policy.Locations = request.Locations;
         policy.Enabled = request.Enabled;
+        policy.AllowOverride = request.AllowOverride;
         await db.SaveChangesAsync(ct);
         var dto = BarrierViews.Dto(policy);
         await BarrierViews.AuditAsync(audit, user, request.Id is null ? "dlp.create" : "dlp.update", "dlp_policy", policy.Id, dto, ct);

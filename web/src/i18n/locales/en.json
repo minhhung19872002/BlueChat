@@ -585,7 +585,8 @@
     "via": "via {app}",
     "purged": "This message was removed by your organization's retention policy.",
     "teamsAndChannels": "Teams and channels",
-    "openChannel": "Open {channel} in {team}"
+    "openChannel": "Open {channel} in {team}",
+    "dlpReason": "Give a reason to send this message anyway"
   },
   "composer": {
     "label": "Compose message",
@@ -1540,7 +1541,9 @@
       "citizenId": "Citizen ID numbers (CCCD)",
       "keywords": "Words or phrases (comma-separated)",
       "newDlp": "New DLP policy",
-      "addDlp": "Add DLP policy"
+      "addDlp": "Add DLP policy",
+      "allowOverride": "Let people send anyway with a reason (audited)",
+      "overridable": "sending with a reason allowed"
     }
   },
   "webinar": {

@@ -100,6 +100,40 @@ public sealed class BarriersAndDlpTests(StackFixture stack)
             new { clientMessageId = Guid.NewGuid(), text = "4111 1111 1111 1111" })).StatusCode.Should().Be(HttpStatusCode.OK, "channels are not covered by this policy");
     }
 
+    [Fact]
+    public async Task A_policy_that_allows_it_lets_people_send_with_a_reason_and_the_override_is_audited()
+    {
+        var tenant = "dlp-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var bob = await PersonAsync(tenant, "Bob");
+        var officer = await PersonAsync(tenant, "Officer", ["Chat.ComplianceReader"]);
+        var policy = await DataAsync(await officer.Client.PostAsJsonAsync("/api/v1/admin/compliance/dlp", new
+        {
+            name = "Project names", types = 0, keywords = new[] { "Bình Minh" }, locations = (int)RetentionLocations.Chats, allowOverride = true,
+        }));
+        policy.GetProperty("allowOverride").GetBoolean().Should().BeTrue();
+        var chat = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+
+        (await RefusedAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", Text("Bình Minh starts Monday")))).Should()
+            .Be(((HttpStatusCode)422, "dlp_override_needed"));
+        await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.NewGuid(), text = "Bình Minh starts Monday", importance = 0, dlpOverrideReason = "Bob is on the project" }));
+
+        var audit = await DataAsync(await officer.Client.GetAsync("/api/v1/admin/audit?action=dlp.override"));
+        var row = (audit.ValueKind == JsonValueKind.Array ? audit : audit.GetProperty("items")).EnumerateArray()
+            .First(r => r.GetProperty("action").GetString() == "dlp.override");
+        row.GetRawText().Should().Contain("Bob is on the project").And.Contain("Project names");
+
+        // A policy that does not allow it still blocks, reason or not.
+        await DataAsync(await officer.Client.PostAsJsonAsync("/api/v1/admin/compliance/dlp", new
+        {
+            name = "Strict", types = 0, keywords = new[] { "Hoàng Hôn" }, locations = (int)RetentionLocations.Chats,
+        }));
+        (await RefusedAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.NewGuid(), text = "Hoàng Hôn too", importance = 0, dlpOverrideReason = "please" }))).Should()
+            .Be(((HttpStatusCode)422, "dlp_blocked"));
+    }
+
     [Theory]
     [InlineData("5500 0000 0000 0004", true)]
     [InlineData("4012888888881881", true)]

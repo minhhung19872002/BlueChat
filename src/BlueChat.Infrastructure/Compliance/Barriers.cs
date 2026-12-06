@@ -76,7 +76,11 @@ public sealed partial class DataLossPrevention(BlueChatDbContext db)
     private static partial Regex TwelveDigits();
 
     /// <summary>The names of the policies the text breaks in this location (empty: it may be posted).</summary>
-    public async Task<IReadOnlyList<string>> BreachesAsync(string text, RetentionLocations location, CancellationToken ct)
+    public async Task<IReadOnlyList<string>> BreachesAsync(string text, RetentionLocations location, CancellationToken ct) =>
+        (await BrokenAsync(text, location, ct)).Select(p => p.Name).ToList();
+
+    /// <summary>The policies the text breaks in this location.</summary>
+    public async Task<IReadOnlyList<DlpPolicy>> BrokenAsync(string text, RetentionLocations location, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -84,7 +88,7 @@ public sealed partial class DataLossPrevention(BlueChatDbContext db)
         }
 
         var policies = await db.DlpPolicies.AsNoTracking().Where(p => p.Enabled).ToListAsync(ct);
-        return policies.Where(p => p.Locations.HasFlag(location) && Breaks(p, text)).Select(p => p.Name).ToList();
+        return policies.Where(p => p.Locations.HasFlag(location) && Breaks(p, text)).ToList();
     }
 
     public static bool Breaks(DlpPolicy policy, string text) =>

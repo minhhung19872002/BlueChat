@@ -85,7 +85,8 @@ public sealed record SendMessage(
     long DraftRevision = 0,
     string? DraftDevice = null,
     string? Card = null,
-    string? Via = null) : IRequest<MessageDto>;
+    string? Via = null,
+    string? DlpOverrideReason = null) : IRequest<MessageDto>;
 
 public sealed record MarkConversationRead(Guid ConversationId, long Sequence) : IRequest<long>;
 
@@ -442,7 +443,8 @@ public sealed class SendMessageHandler(IMessageStore store, BlueChatDbContext db
     public async Task<MessageDto> Handle(SendMessage request, CancellationToken ct)
     {
         var stored = await store.StoreAsync(new StoreMessageRequest(request.ConversationId, request.ClientMessageId, request.Text,
-            request.Importance, request.ReplyToMessageId, request.Forward, request.Html, request.AttachmentIds, Card: request.Card, Via: request.Via), ct);
+            request.Importance, request.ReplyToMessageId, request.Forward, request.Html, request.AttachmentIds, Card: request.Card, Via: request.Via,
+            DlpOverrideReason: request.DlpOverrideReason), ct);
         // A forward is written outside the target chat's compose box, so the draft there stays.
         if (request.Forward is not { Count: > 0 })
         {

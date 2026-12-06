@@ -29,6 +29,6 @@ describe("barriers and DLP admin", () => {
     fireEvent.click(screen.getByLabelText("Credit card numbers", { selector: "input" }));
     fireEvent.change(screen.getByLabelText("Words or phrases (comma-separated)"), { target: { value: "Bình Minh, ,  launch " } });
     fireEvent.click(screen.getByRole("button", { name: "Add DLP policy" }));
-    await waitFor(() => expect(barriers.createDlp).toHaveBeenCalledWith({ name: "Project words", types: 2, keywords: ["Bình Minh", "launch"], locations: 3, enabled: true }));
+    await waitFor(() => expect(barriers.createDlp).toHaveBeenCalledWith({ name: "Project words", types: 2, keywords: ["Bình Minh", "launch"], locations: 3, enabled: true, allowOverride: false }));
   });
 });

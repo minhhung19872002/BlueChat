@@ -346,6 +346,10 @@ public sealed class DlpPolicy : Entity
     public RetentionLocations Locations { get; set; }
 
     public bool Enabled { get; set; } = true;
+
+    /// <summary>People may still send after giving a reason (Purview's "override with business justification"); each override
+    /// is audited (T-254).</summary>
+    public bool AllowOverride { get; set; }
 }
 
 /// <summary>

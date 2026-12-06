@@ -214,7 +214,9 @@ export const api = {
   saveDraft: (conversationId: string, text: string, replyToMessageId: string | null, importance: number, html = "", revision = 0) =>
     request<Draft | null>("PUT", `/api/v1/chats/${conversationId}/draft`, { text, replyToMessageId, importance, html: html || null, revision, device: DRAFT_DEVICE }),
   sendMessage: (conversationId: string, clientMessageId: string, text: string,
-    options: { replyToMessageId?: string; forward?: { conversationId: string; messageId: string }[]; importance?: number; html?: string; attachmentIds?: string[]; draftRevision?: number } = {}) =>
+    options: { replyToMessageId?: string; forward?: { conversationId: string; messageId: string }[]; importance?: number; html?: string; attachmentIds?: string[]; draftRevision?: number;
+      /** Why a message a DLP policy covers is sent anyway, when the policy allows it (T-254). */
+      dlpOverrideReason?: string } = {}) =>
     request<ChatMessage>("POST", `/api/v1/chats/${conversationId}/messages`, { clientMessageId, text, ...options, draftDevice: DRAFT_DEVICE }),
   readBy: (conversationId: string, messageId: string) => request<string[]>("GET", `/api/v1/chats/${conversationId}/messages/${messageId}/read-by`),
   receipts: (conversationId: string) => request<ReadReceipts>("GET", `/api/v1/chats/${conversationId}/receipts`),

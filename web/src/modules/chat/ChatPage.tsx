@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { api } from "../../api/client";
+import { ApiError } from "../../api/errors";
 import { nextDraftRevision } from "../../api/draftRevision";
 import { ConversationType, Importance, MessageKind, type Conversation, type Draft, type ChatMessage, type SystemEvent, type UserEvent } from "../../api/types";
 import { onEvent } from "../../realtime/gateway";
@@ -298,16 +299,25 @@ export default function ChatPage() {
     } finally {
       setUpload(null);
     }
-    const sent = await api.sendMessage(selectedId, crypto.randomUUID(), text,
-      { ...(replyingTo ? { replyToMessageId: replyingTo } : {}), ...(importance ? { importance } : {}), ...(html ? { html } : {}),
-        ...(attachmentIds.length ? { attachmentIds } : {}), draftRevision });
+    const clientMessageId = crypto.randomUUID();
+    const options = { ...(replyingTo ? { replyToMessageId: replyingTo } : {}), ...(importance ? { importance } : {}), ...(html ? { html } : {}),
+      ...(attachmentIds.length ? { attachmentIds } : {}), draftRevision };
+    let sent: ChatMessage;
+    try {
+      sent = await api.sendMessage(selectedId, clientMessageId, text, options);
+    } catch (failure) {
+      // A DLP policy that allows overriding asks why it is sent anyway (T-254); without a reason it stays unsent.
+      const reason = failure instanceof ApiError && failure.code === "dlp_override_needed" ? window.prompt(failure.title || t("chat.dlpReason"))?.trim() : null;
+      if (!reason) throw failure;
+      sent = await api.sendMessage(selectedId, clientMessageId, text, { ...options, dlpOverrideReason: reason.slice(0, 500) });
+    }
     queryClient.setQueryData<Draft[]>(["chat", "drafts"], (current) => current?.filter((item) => item.conversationId !== selectedId));
     setReplyingTo(null);
     // Sending returns to the newest messages, where the sent one appears.
     if (anchor !== null) setAnchor(null);
     else thread.merge([sent]);
     await queryClient.invalidateQueries({ queryKey: chatsKey });
-  }, [anchor, queryClient, replyingTo, selectedId, thread.merge]);
+  }, [anchor, queryClient, replyingTo, selectedId, t, thread.merge]);
 
   /** Replaces the cached copy of a message with the server's answer, unless the cache already holds a newer change. */
   const applyChange = useCallback((changed: ChatMessage) => thread.merge([changed]), [thread.merge]);
