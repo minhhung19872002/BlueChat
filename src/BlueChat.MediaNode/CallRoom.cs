@@ -23,6 +23,18 @@ public sealed class CallRoom : IDisposable
     private string? _lastSpeaker;
     private string _lastSharing = "";
 
+    // Origin (docs/00 D62): the edges this call's streams go to.
+    private readonly ConcurrentDictionary<string, RelayTap> _relays = new(StringComparer.Ordinal);
+
+    // Edge: the origin this room's audience watches, and what it says about the people there.
+    private RelayUpstream? _upstream;
+    private readonly object _remoteSync = new();
+    private readonly HashSet<string> _remoteIds = new(StringComparer.Ordinal);
+    private IReadOnlyList<RosterEntry> _remoteRoster = [];
+    private IReadOnlyList<string> _remoteHands = [];
+    private IReadOnlyList<MediaState> _remoteStates = [];
+    private readonly ConcurrentDictionary<string, string> _remoteLayers = new(StringComparer.Ordinal);
+
     public CallRoom(Guid callId, TimeProvider clock)
     {
         CallId = callId;
@@ -70,12 +82,8 @@ public sealed class CallRoom : IDisposable
         BroadcastRoster();
         _tap?.Refresh();
         // Someone arriving sees the hands already up and everyone's mic and camera.
-        lock (_hands)
-        {
-            channel.Send(Signals.Hands([.. _hands]));
-        }
-
-        channel.Send(Signals.States([.. _states.Values.OrderBy(s => s.Id, StringComparer.Ordinal)]));
+        channel.Send(Signals.Hands(AllHands()));
+        channel.Send(Signals.States(AllStates()));
         if (Volatile.Read(ref _spotlight) is { } spotlight)
         {
             channel.Send(Signals.Spotlight(spotlight));
@@ -88,6 +96,11 @@ public sealed class CallRoom : IDisposable
         {
             session.Dispose();
             Room.Leave(session.Participant.Id);
+            foreach (var relay in _relays.Values)
+            {
+                relay.Leave(session.Participant.Id);
+            }
+
             BroadcastRoster();
             _tap?.Refresh();
             _states.TryRemove(session.Participant.Id, out _);
@@ -120,9 +133,18 @@ public sealed class CallRoom : IDisposable
 
     internal void KeyFrameFromSender(string senderId, uint ssrc)
     {
-        if (_keyFrames.GetOrAdd(ssrc, _ => new KeyFrameRequests(Clock)).Due() && _members.TryGetValue(senderId, out var sender))
+        if (!_keyFrames.GetOrAdd(ssrc, _ => new KeyFrameRequests(Clock)).Due())
+        {
+            return;
+        }
+
+        if (_members.TryGetValue(senderId, out var sender))
         {
             sender.Session.SendPli(ssrc);
+        }
+        else if (IsRemote(senderId))
+        {
+            _upstream?.Send(new RelayProtocol.Message(RelayProtocol.Version, "keyframe", Ssrc: ssrc)); // the origin asks the sender
         }
     }
 
@@ -180,7 +202,12 @@ public sealed class CallRoom : IDisposable
             hands = [.. _hands];
         }
 
-        Broadcast(Signals.Hands(hands));
+        foreach (var relay in _relays.Values)
+        {
+            relay.Hands(hands);
+        }
+
+        Broadcast(Signals.Hands(AllHands()));
     }
 
     /// <summary>Puts someone in the room in the spotlight for everyone, or ends it (T-162): the moderator right (the organiser).</summary>
@@ -194,6 +221,10 @@ public sealed class CallRoom : IDisposable
         if (Interlocked.Exchange(ref _spotlight, participant) != participant)
         {
             Broadcast(Signals.Spotlight(participant));
+            foreach (var relay in _relays.Values)
+            {
+                relay.Spotlight(participant);
+            }
         }
     }
 
@@ -210,6 +241,22 @@ public sealed class CallRoom : IDisposable
 
         _lastReaction[id] = now;
         Broadcast(Signals.Reaction(id, reaction));
+        foreach (var relay in _relays.Values)
+        {
+            relay.Reaction(id, reaction);
+        }
+
+        _upstream?.Send(new RelayProtocol.Message(RelayProtocol.Version, "reaction", id, Reaction: reaction));
+    }
+
+    /// <summary>A reaction from an edge's audience: everyone here and at the other edges sees it.</summary>
+    internal void RelayedReaction(RelayTap from, string participantId, string reaction)
+    {
+        Broadcast(Signals.Reaction(participantId, reaction));
+        foreach (var relay in _relays.Values.Where(r => r != from))
+        {
+            relay.Reaction(participantId, reaction);
+        }
     }
 
     /// <summary>My microphone and camera as I say (T-157); the list goes to everyone when it changes.</summary>
@@ -222,7 +269,13 @@ public sealed class CallRoom : IDisposable
         }
 
         _states[state.Id] = state;
-        Broadcast(Signals.States([.. _states.Values.OrderBy(s => s.Id, StringComparer.Ordinal)]));
+        var local = _states.Values.OrderBy(s => s.Id, StringComparer.Ordinal).ToList();
+        foreach (var relay in _relays.Values)
+        {
+            relay.States(local);
+        }
+
+        Broadcast(Signals.States(AllStates()));
     }
 
     private void Broadcast(string json)
@@ -272,8 +325,209 @@ public sealed class CallRoom : IDisposable
     /// <summary>A recorder is connected to this call (spec §6.7).</summary>
     public bool Recording => _tap is not null;
 
-    /// <summary>An audio packet of a participant, decrypted: the recorder gets every speaker, not only the loudest.</summary>
-    internal void TapAudio(string participantId, ReadOnlySpan<byte> packet) => _tap?.OnAudio(participantId, packet);
+    /// <summary>
+    /// A packet from someone in this room, in the room's form: the recorder gets every speaker's audio (not only the loudest),
+    /// each edge gets what it may forward (docs/00 D62), then the room's receivers. True when a key frame is wanted from it.
+    /// </summary>
+    internal bool Ingress(string participantId, uint ssrc, ReadOnlySpan<byte> packet, bool keyFrame, bool video, int level)
+    {
+        if (!video)
+        {
+            _tap?.OnAudio(participantId, packet);
+        }
+
+        if (!_relays.IsEmpty && Room.Forwardable(participantId, ssrc))
+        {
+            foreach (var relay in _relays.Values)
+            {
+                relay.OnPacket(participantId, ssrc, packet, keyFrame, video, level);
+            }
+        }
+
+        return Room.OnRtp(participantId, packet, keyFrame, video, level, DeliverDelegate);
+    }
+
+    /// <summary>An edge connected (docs/00 D62): it learns who is here, their hands, states and the spotlight.</summary>
+    internal void AddRelay(RelayTap relay)
+    {
+        _relays[relay.Id] = relay;
+        relay.Roster(LocalRoster());
+        lock (_hands)
+        {
+            relay.Hands([.. _hands]);
+        }
+
+        relay.States([.. _states.Values.OrderBy(s => s.Id, StringComparer.Ordinal)]);
+        if (Volatile.Read(ref _spotlight) is { } spotlight)
+        {
+            relay.Spotlight(spotlight);
+        }
+    }
+
+    internal void RemoveRelay(RelayTap relay) => _relays.TryRemove(new KeyValuePair<string, RelayTap>(relay.Id, relay));
+
+    /// <summary>Edges connected to this call now.</summary>
+    public IReadOnlyCollection<RelayTap> Relays => _relays.Values.ToList();
+
+    /// <summary>The origin this room's audience watches (null: this node hosts the call).</summary>
+    public RelayUpstream? Upstream => Volatile.Read(ref _upstream);
+
+    /// <summary>
+    /// A viewer's ticket names the call's origin (docs/00 D62): the first one opens the relay to it, later ones renew its ticket.
+    /// </summary>
+    internal void UseUpstream(string url, string ticket, UpstreamConnector connector, ILogger? log)
+    {
+        lock (_remoteSync)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (_upstream is { } existing)
+            {
+                existing.Renew(url, ticket);
+                return;
+            }
+
+            _upstream = new RelayUpstream(this, url, ticket, connector, log);
+        }
+    }
+
+    private bool _disposed;
+
+    private bool IsRemote(string participantId)
+    {
+        lock (_remoteSync)
+        {
+            return _remoteIds.Contains(participantId);
+        }
+    }
+
+    /// <summary>What the origin says (edge side).</summary>
+    internal void OnUpstreamMessage(RelayProtocol.Message message)
+    {
+        switch (message.Type)
+        {
+            case "publish" when message is { Participant: { Length: 32 } who, Ssrc: { } ssrc, Kind: "audio" or "video" }:
+                lock (_remoteSync)
+                {
+                    if (_remoteIds.Add(who))
+                    {
+                        // What the origin forwards it has allowed already.
+                        Room.Join(who, CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare);
+                    }
+                }
+
+                Room.Publish(who, ssrc, message.Kind == "audio" ? MediaKind.Audio : MediaKind.Video, message.Screen == true, message.Layer ?? -1);
+                break;
+            case "leave" when message.Participant is { } who:
+                bool known;
+                lock (_remoteSync)
+                {
+                    known = _remoteIds.Remove(who);
+                }
+
+                if (known)
+                {
+                    Room.Leave(who);
+                    _remoteLayers.TryRemove(who, out _);
+                }
+
+                break;
+            case "roster":
+                lock (_remoteSync)
+                {
+                    _remoteRoster = message.People ?? [];
+                }
+
+                BroadcastRoster();
+                break;
+            case "hands":
+                lock (_remoteSync)
+                {
+                    _remoteHands = message.Hands ?? [];
+                }
+
+                Broadcast(Signals.Hands(AllHands()));
+                break;
+            case "states":
+                lock (_remoteSync)
+                {
+                    _remoteStates = message.States ?? [];
+                }
+
+                Broadcast(Signals.States(AllStates()));
+                break;
+            case "spotlight":
+                Volatile.Write(ref _spotlight, message.Participant);
+                Broadcast(Signals.Spotlight(message.Participant));
+                break;
+            case "reaction" when message is { Participant: { } who, Reaction: { } reaction }:
+                Broadcast(Signals.Reaction(who, reaction));
+                break;
+        }
+    }
+
+    /// <summary>A packet from the origin (edge side): forwarded here like any sender's.</summary>
+    internal void OnUpstreamPacket(ReadOnlySpan<byte> message)
+    {
+        if (!RelayProtocol.TryReadPacket(message, out var who, out var keyFrame, out var video, out var level, out var offset) || !IsRemote(who))
+        {
+            return;
+        }
+
+        var rtp = message[offset..];
+        if (Room.OnRtp(who, rtp, keyFrame, video, level, DeliverDelegate))
+        {
+            KeyFrameFromSender(who, RelayProtocol.SsrcOf(rtp));
+        }
+    }
+
+    /// <summary>The relay dropped (edge side): the origin's people go until it is back.</summary>
+    internal void UpstreamLost()
+    {
+        List<string> gone;
+        lock (_remoteSync)
+        {
+            gone = [.. _remoteIds];
+            _remoteIds.Clear();
+            _remoteRoster = [];
+            _remoteHands = [];
+            _remoteStates = [];
+        }
+
+        foreach (var who in gone)
+        {
+            Room.Leave(who);
+        }
+
+        _remoteLayers.Clear();
+        BroadcastRoster();
+        Broadcast(Signals.Hands(AllHands()));
+        Broadcast(Signals.States(AllStates()));
+    }
+
+    private string[] AllHands()
+    {
+        lock (_hands)
+        {
+            lock (_remoteSync)
+            {
+                return [.. _remoteHands, .. _hands.Where(h => !_remoteHands.Contains(h))];
+            }
+        }
+    }
+
+    private MediaState[] AllStates()
+    {
+        lock (_remoteSync)
+        {
+            return [.. _remoteStates.Concat(_states.Values).DistinctBy(s => s.Id).OrderBy(s => s.Id, StringComparer.Ordinal)];
+        }
+    }
+
+    private List<RosterEntry> LocalRoster() => _members.Values.Select(m => new RosterEntry(m.Session.Participant.Id, m.Session.DisplayName)).ToList();
 
     /// <summary>The recorder waits for a key frame of someone's camera or screen (its PLI, docs/00 D45).</summary>
     internal void RecorderWantsKeyFrame(bool screen, string participantId) => _tap?.KeyFrameFor(screen, participantId);
@@ -383,11 +637,44 @@ public sealed class CallRoom : IDisposable
             foreach (var (id, member) in _members)
             {
                 var watched = Room.WatchedLayers(id);
+                // The layers an edge's viewers use count too (docs/00 D62).
+                foreach (var relay in _relays.Values)
+                {
+                    if (relay.Watched(id) is { } far)
+                    {
+                        for (var layer = 0; layer < watched.Length && layer < far.Length; layer++)
+                        {
+                            watched[layer] |= far[layer];
+                        }
+                    }
+                }
+
                 var key = string.Concat(watched.Select(w => w ? '1' : '0'));
                 if (watched.Length > 0 && key != member.LastLayers)
                 {
                     member.LastLayers = key;
                     member.Channel.Send(Signals.Layers(watched));
+                }
+            }
+
+            // Edge: the origin learns which layers of its people this audience uses.
+            if (Volatile.Read(ref _upstream) is { } upstream)
+            {
+                List<string> remote;
+                lock (_remoteSync)
+                {
+                    remote = [.. _remoteIds];
+                }
+
+                foreach (var id in remote)
+                {
+                    var watched = Room.WatchedLayers(id);
+                    var key = string.Concat(watched.Select(w => w ? '1' : '0'));
+                    if (watched.Length > 0 && _remoteLayers.GetValueOrDefault(id) != key)
+                    {
+                        _remoteLayers[id] = key;
+                        upstream.Send(new RelayProtocol.Message(RelayProtocol.Version, "layers", id, Watched: watched));
+                    }
                 }
             }
         }
@@ -414,7 +701,18 @@ public sealed class CallRoom : IDisposable
 
     private void BroadcastRoster()
     {
-        var roster = _members.Values.Select(m => new RosterEntry(m.Session.Participant.Id, m.Session.DisplayName)).ToList();
+        var local = LocalRoster();
+        foreach (var relay in _relays.Values)
+        {
+            relay.Roster(local);
+        }
+
+        List<RosterEntry> roster;
+        lock (_remoteSync)
+        {
+            roster = [.. _remoteRoster.Where(r => local.All(l => l.Id != r.Id)), .. local];
+        }
+
         foreach (var member in _members.Values)
         {
             member.Channel.Send(Signals.Roster(roster));
@@ -423,6 +721,20 @@ public sealed class CallRoom : IDisposable
 
     public void Dispose()
     {
+        RelayUpstream? upstream;
+        lock (_remoteSync)
+        {
+            _disposed = true;
+            upstream = _upstream;
+            _upstream = null;
+        }
+
+        upstream?.Dispose();
+        foreach (var relay in _relays.Values)
+        {
+            relay.Close();
+        }
+
         _recordingClosed?.Invoke();
         StopRecording();
         _timer.Dispose();

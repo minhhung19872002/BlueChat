@@ -524,6 +524,20 @@ public sealed class Room
         }
     }
 
+    /// <summary>
+    /// Whether a packet of <paramref name="ssrc"/> from <paramref name="senderId"/> may go anywhere (the checks of
+    /// <see cref="OnRtp"/>): declared, theirs, allowed by their rights, not muted by an organiser, not on hold.
+    /// </summary>
+    public bool Forwardable(string senderId, uint ssrc)
+    {
+        lock (_sync)
+        {
+            return _bySsrc.TryGetValue(ssrc, out var publication) && publication.Participant == senderId
+                && _participants.TryGetValue(senderId, out var sender) && Allowed(sender, publication.Kind, publication.IsScreen)
+                && !(publication.Kind == MediaKind.Audio && sender.ForceMuted) && !sender.OnHold;
+        }
+    }
+
     /// <summary>Re-points every receiver's audio slots at the loudest others; returns true when the dominant speaker changed.</summary>
     public bool RefreshAudio()
     {

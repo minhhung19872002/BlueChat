@@ -362,12 +362,7 @@ public sealed class CallSession : IDisposable
             return;
         }
 
-        if (!isVideo)
-        {
-            Room.TapAudio(Participant.Id, packet);
-        }
-
-        if (Room.Room.OnRtp(Participant.Id, packet, key, isVideo, level, Room.DeliverDelegate))
+        if (Room.Ingress(Participant.Id, header.Ssrc, packet, key, isVideo, level))
         {
             RequestKeyFrame(header.Ssrc);
         }

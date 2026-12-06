@@ -1,0 +1,209 @@
+using System.Buffers.Binary;
+using System.Net.WebSockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using BlueChat.Media;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace BlueChat.MediaNode.Tests;
+
+/// <summary>
+/// Cascading (docs/00 D62): two nodes in-process, each with its real signalling WebSocket. A presenter on the origin, a viewer
+/// on the edge whose ticket names the origin: the edge opens the relay, learns who is on stage, forwards their streams to the
+/// viewer like a local sender's, and sends the viewer's reactions back.
+/// </summary>
+public sealed class CascadeTests : IAsyncLifetime
+{
+    private const string KeyId = "k1";
+    private const uint PresenterAudio = 3396592526; // the corpus offer's SSRCs
+    private const uint PresenterVideo = 3564487751;
+    private readonly ECDsa _key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+    private WebApplication _origin = null!;
+    private WebApplication _edge = null!;
+
+    public async Task InitializeAsync()
+    {
+        _origin = Build("origin", null);
+        await _origin.StartAsync();
+        _edge = Build("edge", new UpstreamConnector((uri, ct) => _origin.GetTestServer().CreateWebSocketClient().ConnectAsync(uri, ct)));
+        await _edge.StartAsync();
+    }
+
+    private WebApplication Build(string nodeId, UpstreamConnector? connector) => MediaNodeApp.Build([], builder =>
+    {
+        builder.WebHost.UseTestServer();
+        builder.Logging.SetMinimumLevel(LogLevel.Warning);
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["BC_MEDIA_NODE_ID"] = nodeId,
+            ["BC_MEDIA_PUBLIC_IP"] = "127.0.0.1",
+            ["BC_MEDIA_UDP_PORT"] = "0",
+            ["BC_MEDIA_TCP_PORT"] = "0",
+            ["BC_MEDIA_TICKET_KEYS_URL"] = "http://unused.invalid/",
+            ["BC_MEDIA_SIGNAL_URL"] = "ws://localhost/media/ws",
+        });
+        builder.Services.AddSingleton(new TicketKeysOverride(new Keys(new Dictionary<string, ECDsa> { [KeyId] = _key })));
+        if (connector is not null)
+        {
+            builder.Services.AddSingleton(connector);
+        }
+    });
+
+    public async Task DisposeAsync()
+    {
+        await _edge.StopAsync();
+        await _edge.DisposeAsync();
+        await _origin.StopAsync();
+        await _origin.DisposeAsync();
+        _key.Dispose();
+    }
+
+    private sealed class Keys(IReadOnlyDictionary<string, ECDsa> keys) : ITicketKeys
+    {
+        public Task<IReadOnlyDictionary<string, ECDsa>> GetAsync(bool refresh, CancellationToken ct) => Task.FromResult(keys);
+    }
+
+    private string Ticket(Guid call, Guid user, string name, CallPermissions permissions, string node, string? upstream = null, string? upstreamTicket = null)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return CallTicket.Sign(new CallTicketClaims(call, Guid.Empty, user, name, permissions, node, now.ToUnixTimeSeconds(),
+            now.Add(CallTicket.Lifetime).ToUnixTimeSeconds(), Guid.NewGuid().ToString("N"), upstream, upstreamTicket), _key, KeyId);
+    }
+
+    private static async Task<WebSocket> JoinAsync(WebApplication node, string ticket)
+    {
+        var socket = await node.GetTestServer().CreateWebSocketClient()
+            .ConnectAsync(new Uri($"ws://localhost{MediaNodeHost.SignalPath}?ticket={Uri.EscapeDataString(ticket)}"), CancellationToken.None);
+        var sdp = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Corpus", "chromium-audio-video.sdp"));
+        await SendAsync(socket, new { v = 1, type = "offer", sdp });
+        (await NextAsync(socket, "answer", _ => true)).GetProperty("sdp").GetString().Should().StartWith("v=0");
+        return socket;
+    }
+
+    private static Task SendAsync(WebSocket socket, object message) =>
+        socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(message), WebSocketMessageType.Text, true, CancellationToken.None);
+
+    /// <summary>The next message of this type that passes <paramref name="match"/> (others are skipped).</summary>
+    private static async Task<JsonElement> NextAsync(WebSocket socket, string type, Func<JsonElement, bool> match)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var buffer = new byte[64 * 1024];
+        while (true)
+        {
+            var length = 0;
+            WebSocketReceiveResult result;
+            do
+            {
+                result = await socket.ReceiveAsync(new ArraySegment<byte>(buffer, length, buffer.Length - length), timeout.Token);
+                length += result.Count;
+            }
+            while (!result.EndOfMessage);
+
+            result.MessageType.Should().NotBe(WebSocketMessageType.Close);
+            var message = JsonDocument.Parse(Encoding.UTF8.GetString(buffer, 0, length)).RootElement.Clone();
+            if (message.GetProperty("type").GetString() == type && match(message))
+            {
+                return message;
+            }
+        }
+    }
+
+    private static async Task EventuallyAsync(Func<bool> condition)
+    {
+        for (var i = 0; i < 500 && !condition(); i++)
+        {
+            await Task.Delay(10);
+        }
+
+        condition().Should().BeTrue();
+    }
+
+    private static CallRoom RoomOf(WebApplication node, Guid call) => node.Services.GetRequiredService<MediaNodeHost>().Rooms.Single(r => r.CallId == call);
+
+    /// <summary>An RTP packet in the room's form: VP8 (a key frame when asked) or Opus.</summary>
+    private static byte[] Rtp(uint ssrc, ushort sequence, uint timestamp, bool video, bool keyFrame = false)
+    {
+        var payload = video ? new byte[] { 0x10, (byte)(keyFrame ? 0x00 : 0x01), 0x9d, 0x01, 0x2a, 0x80, 0x02, 0xe0, 0x01, 0x00, 0x00, 0x00 } : new byte[] { 0xfc, 0xff, 0xfe };
+        var packet = new byte[12 + payload.Length];
+        packet[0] = 0x80;
+        packet[1] = (byte)((video ? 96 : 111) | 0x80);
+        BinaryPrimitives.WriteUInt16BigEndian(packet.AsSpan(2), sequence);
+        BinaryPrimitives.WriteUInt32BigEndian(packet.AsSpan(4), timestamp);
+        BinaryPrimitives.WriteUInt32BigEndian(packet.AsSpan(8), ssrc);
+        payload.CopyTo(packet, 12);
+        return packet;
+    }
+
+    [Fact]
+    public async Task A_viewer_on_the_edge_sees_and_hears_the_presenter_on_the_origin_and_reactions_go_back()
+    {
+        var call = Guid.NewGuid();
+        var presenterId = Guid.NewGuid();
+        var presenter = await JoinAsync(_origin, Ticket(call, presenterId, "Presenter", CallPermissions.Microphone | CallPermissions.Camera, "origin"));
+        var origin = RoomOf(_origin, call);
+        var relayTicket = Ticket(call, Guid.Empty, "relay", CallPermissions.Relay, "origin");
+        var viewer = await JoinAsync(_edge, Ticket(call, Guid.NewGuid(), "Viewer", CallPermissions.React, "edge", $"ws://localhost{MediaNodeHost.RelayPath}", relayTicket));
+        var edge = RoomOf(_edge, call);
+        await EventuallyAsync(() => origin.Relays.Count == 1 && edge.Upstream?.Connected == true);
+
+        // The viewer's roster shows who is on stage there.
+        var p = presenterId.ToString("N");
+        await NextAsync(viewer, "roster", m => m.GetProperty("participants").EnumerateArray().Any(e => e.GetProperty("id").GetString() == p));
+
+        // The presenter's camera and microphone reach the edge; the viewer's tile and audio slot carry them.
+        origin.Ingress(p, PresenterVideo, Rtp(PresenterVideo, 1, 1000, video: true, keyFrame: true), true, true, -1).Should().BeFalse();
+        origin.Ingress(p, PresenterAudio, Rtp(PresenterAudio, 1, 960, video: false), false, false, 20);
+        await EventuallyAsync(() => edge.Upstream!.Packets >= 2);
+        await SendAsync(viewer, new { v = 1, type = "watch", participants = new[] { p } });
+        await NextAsync(viewer, "slots", m => m.GetProperty("video").EnumerateArray().Any(s => s.GetProperty("participant").GetString() == p));
+        for (ushort i = 2; i < 6; i++)
+        {
+            origin.Ingress(p, PresenterAudio, Rtp(PresenterAudio, i, 960u * i, video: false), false, false, 20);
+            origin.Ingress(p, PresenterVideo, Rtp(PresenterVideo, i, 1000u * i, video: true, keyFrame: true), true, true, -1);
+        }
+
+        await NextAsync(viewer, "slots", m => m.GetProperty("audio").EnumerateArray().Any(s => s.GetProperty("participant").GetString() == p));
+        edge.Room.EnsureVideoSlots(edge.Sessions.Single().Participant.Id, 0)[0].Forwarded.Should().BeGreaterThan(0, "the edge forwards the relayed camera");
+
+        // A reaction from the edge's audience reaches the stage.
+        await SendAsync(viewer, new { v = 1, type = "react", reaction = "like" });
+        await NextAsync(presenter, "reaction", m => m.GetProperty("reaction").GetString() == "like");
+
+        // The presenter leaves: gone from the viewer's roster too.
+        await presenter.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        await NextAsync(viewer, "roster", m => m.GetProperty("participants").EnumerateArray().All(e => e.GetProperty("id").GetString() != p));
+    }
+
+    [Fact]
+    public async Task The_relay_needs_the_relay_right_and_a_call_hosted_here()
+    {
+        var call = Guid.NewGuid();
+        var client = _origin.GetTestServer().CreateWebSocketClient();
+        var withoutRight = Ticket(call, Guid.Empty, "x", CallPermissions.Record, "origin");
+        var refused = async () => await client.ConnectAsync(new Uri($"ws://localhost{MediaNodeHost.RelayPath}?ticket={Uri.EscapeDataString(withoutRight)}"), CancellationToken.None);
+        (await refused.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("401");
+        var notHere = Ticket(call, Guid.Empty, "x", CallPermissions.Relay, "origin");
+        var missing = async () => await client.ConnectAsync(new Uri($"ws://localhost{MediaNodeHost.RelayPath}?ticket={Uri.EscapeDataString(notHere)}"), CancellationToken.None);
+        (await missing.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("404");
+    }
+
+    [Fact]
+    public void Relay_packets_keep_who_sent_them_their_flags_and_level()
+    {
+        var who = Guid.NewGuid().ToString("N");
+        var rtp = Rtp(42, 7, 9, video: true, keyFrame: true);
+        var message = RelayProtocol.Packet(who, rtp, keyFrame: true, video: true, level: 33);
+        RelayProtocol.TryReadPacket(message, out var participant, out var key, out var video, out var level, out var offset).Should().BeTrue();
+        (participant, key, video, level).Should().Be((who, true, true, 33));
+        message.AsSpan(offset).SequenceEqual(rtp).Should().BeTrue();
+        RelayProtocol.SsrcOf(message.AsSpan(offset)).Should().Be(42u);
+        RelayProtocol.TryReadPacket(RelayProtocol.Packet(who, rtp, false, false, -1), out _, out _, out _, out var none, out _).Should().BeTrue();
+        none.Should().Be(-1);
+    }
+}

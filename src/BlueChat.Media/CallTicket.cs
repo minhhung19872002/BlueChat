@@ -23,9 +23,16 @@ public enum CallPermissions
 
     /// <summary>The recorder's ticket (spec §6.7): receives copies of every stream of the call, sends nothing.</summary>
     Record = 32,
+
+    /// <summary>Another media node's ticket to this one (cascading, docs/00 D62): receives the call's streams to serve its audience.</summary>
+    Relay = 64,
 }
 
-/// <summary>The claims of a call ticket (docs/00 D33): short-lived, for one call session on one media node.</summary>
+/// <summary>
+/// The claims of a call ticket (docs/00 D33): short-lived, for one call session on one media node. Cascading (docs/00 D62): a
+/// ticket for a node that serves the call's audience names the node hosting the call (<c>up</c>, its relay socket) and carries
+/// a ticket for that node with the Relay right (<c>upt</c>).
+/// </summary>
 public sealed record CallTicketClaims(
     [property: JsonPropertyName("call")] Guid CallId,
     [property: JsonPropertyName("tid")] Guid TenantId,
@@ -35,7 +42,9 @@ public sealed record CallTicketClaims(
     [property: JsonPropertyName("node")] string Node,
     [property: JsonPropertyName("iat")] long IssuedAt,
     [property: JsonPropertyName("exp")] long Expires,
-    [property: JsonPropertyName("jti")] string Id);
+    [property: JsonPropertyName("jti")] string Id,
+    [property: JsonPropertyName("up")] string? Upstream = null,
+    [property: JsonPropertyName("upt")] string? UpstreamTicket = null);
 
 /// <summary>
 /// Call tickets: a compact JWS (RFC 7515) signed with ES256 (RFC 7518 §3.4) by the API, checked by the media node with the

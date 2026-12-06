@@ -133,8 +133,11 @@ public sealed class HttpTicketKeys(HttpClient http, string url, TimeProvider clo
 }
 
 /// <summary>Holds the media node, its call rooms and the signalling endpoint.</summary>
-public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Transport.MediaNode node, ITicketKeys keys, TimeProvider clock, ILogger<MediaNodeHost> log)
+public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Transport.MediaNode node, ITicketKeys keys, TimeProvider clock, ILogger<MediaNodeHost> log,
+    UpstreamConnector? connector = null)
 {
+    private readonly UpstreamConnector _connector = connector ?? UpstreamConnector.Default;
+
     public const string SignalPath = "/media/ws";
 
     private readonly ConcurrentDictionary<Guid, CallRoom> _rooms = new();
@@ -184,6 +187,108 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
         {
             return null;
         }
+    }
+
+    public const string RelayPath = "/media/relay";
+
+    /// <summary>
+    /// GET /media/relay?ticket=… upgraded to a WebSocket: another node serving part of this call's audience (docs/00 D62). The
+    /// ticket must carry the Relay right; the socket carries the call's streams (<see cref="RelayTap"/>) until either side closes
+    /// or the call's room goes away here.
+    /// </summary>
+    public async Task HandleRelayAsync(HttpContext http)
+    {
+        if (!http.WebSockets.IsWebSocketRequest)
+        {
+            http.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return;
+        }
+
+        var claims = await VerifyAsync(http.Request.Query["ticket"].FirstOrDefault() ?? "", http.RequestAborted);
+        if (claims is null || !claims.Permissions.HasFlag(CallPermissions.Relay))
+        {
+            http.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
+
+        if (!_rooms.TryGetValue(claims.CallId, out var room) || room.Upstream is not null)
+        {
+            http.Response.StatusCode = StatusCodes.Status404NotFound; // not hosted here (yet): the edge tries again
+            return;
+        }
+
+        using var socket = await http.WebSockets.AcceptWebSocketAsync();
+        // Packets are dropped first when the edge cannot keep up (like a congested link), never the order of what gets through.
+        var queue = Channel.CreateBounded<(byte[] Data, WebSocketMessageType Type)>(new BoundedChannelOptions(16384) { FullMode = BoundedChannelFullMode.DropOldest });
+        using var closed = CancellationTokenSource.CreateLinkedTokenSource(http.RequestAborted);
+        var tap = new RelayTap(claims.Id, room, data => queue.Writer.TryWrite((data, WebSocketMessageType.Binary)),
+            text => queue.Writer.TryWrite((Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text)), () => queue.Writer.TryComplete());
+        room.AddRelay(tap);
+        var reader = Task.Run(async () =>
+        {
+            var buffer = new byte[4096];
+            try
+            {
+                while (socket.State == WebSocketState.Open)
+                {
+                    var result = await socket.ReceiveAsync(buffer, closed.Token);
+                    if (result.CloseStatus.HasValue)
+                    {
+                        break;
+                    }
+
+                    if (result.MessageType == WebSocketMessageType.Text && result.EndOfMessage)
+                    {
+                        tap.OnMessage(buffer.AsSpan(0, result.Count));
+                    }
+                }
+            }
+            catch (Exception e) when (e is WebSocketException or OperationCanceledException)
+            {
+            }
+            finally
+            {
+                queue.Writer.TryComplete();
+            }
+        });
+        try
+        {
+            await foreach (var (data, type) in queue.Reader.ReadAllAsync(http.RequestAborted))
+            {
+                await socket.SendAsync(data, type, true, http.RequestAborted);
+            }
+
+            if (socket.State == WebSocketState.Open)
+            {
+                await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "room_closed", http.RequestAborted);
+            }
+        }
+        catch (Exception e) when (e is WebSocketException or OperationCanceledException)
+        {
+            // The edge went away.
+        }
+        finally
+        {
+            room.RemoveRelay(tap);
+            await closed.CancelAsync();
+            await reader;
+        }
+    }
+
+    private async Task<CallTicketClaims?> VerifyAsync(string ticket, CancellationToken ct)
+    {
+        var claims = CallTicket.Verify(ticket, await keys.GetAsync(false, ct), settings.NodeId, clock.GetUtcNow(), out var error);
+        if (claims is null && error == "bad_signature")
+        {
+            claims = CallTicket.Verify(ticket, await keys.GetAsync(true, ct), settings.NodeId, clock.GetUtcNow(), out error);
+        }
+
+        if (claims is null)
+        {
+            log.LogInformation("Refused a ticket: {Error}", error);
+        }
+
+        return claims;
     }
 
     public async Task HandleRecordAsync(HttpContext http)
@@ -310,6 +415,12 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
         using var socket = await http.WebSockets.AcceptWebSocketAsync();
         var channel = new SocketChannel(socket);
         var room = _rooms.GetOrAdd(claims.CallId, id => new CallRoom(id, clock));
+        // Part of the audience of a call hosted elsewhere (docs/00 D62): this room relays from the origin.
+        if (claims is { Upstream: { Length: > 0 } upstream, UpstreamTicket: { Length: > 0 } upstreamTicket })
+        {
+            room.UseUpstream(upstream, upstreamTicket, _connector, log);
+        }
+
         CallSession? session = null;
         var sender = channel.PumpAsync(http.RequestAborted);
         try

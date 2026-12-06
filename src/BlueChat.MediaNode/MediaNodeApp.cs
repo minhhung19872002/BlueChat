@@ -35,6 +35,7 @@ public static class MediaNodeApp
         app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(15) });
         app.Map(MediaNodeHost.SignalPath, (HttpContext http, MediaNodeHost host) => host.HandleAsync(http));
         app.Map(MediaNodeHost.RecordPath, (HttpContext http, MediaNodeHost host) => host.HandleRecordAsync(http));
+        app.Map(MediaNodeHost.RelayPath, (HttpContext http, MediaNodeHost host) => host.HandleRelayAsync(http));
         app.MapGet("/health/live", () => Results.Ok());
         app.MapGet("/health/ready", (MediaNodeHost host) => Results.Json(new
         {
