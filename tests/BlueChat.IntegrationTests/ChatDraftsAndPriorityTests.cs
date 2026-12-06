@@ -140,8 +140,9 @@ public sealed class ChatDraftsAndPriorityTests(StackFixture stack)
         var (alice, bob, chat) = await DirectChatAsync();
         var urgent = await SendAsync(alice.Client, chat, "now", MessageImportance.Urgent);
         var due = urgent.GetProperty("sentAt").GetDateTimeOffset().AddMinutes(2);
+        // Passes count other tests' due rows too (BUG-090): only this message's row is asserted on, sent exactly once.
         var handled = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => RunRemindersAsync(due)));
-        handled.Sum().Should().Be(1);
+        handled.Sum().Should().BeGreaterThanOrEqualTo(1);
         var (scope, db) = stack.Db();
         await using (scope)
         {
