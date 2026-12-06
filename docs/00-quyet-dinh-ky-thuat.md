@@ -1641,6 +1641,10 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   truy vấn. BlueChat không giữ trạng thái phiên nên đặt `No Reset On Close` (trừ khi chuỗi kết nối tự đặt); gửi tin không có
   bản nháp không còn mở giao dịch + khoá. Số giao dịch mỗi tin 26 → 15; độ trễ gần như không đổi, nên chi phí chính không ở số
   vòng mà ở xử lý trong API (kiểm tuân thủ, nạp lại tin để trả về) và việc mọi thứ chạy chung máy.
+- Bước 2 (cùng ngày): tin vừa ghi không còn nạp lại cảm xúc (chưa thể có), tệp và thăm dò khi yêu cầu không mang chúng. Bản
+  Release: 1 người gửi 30 ms/tin, 12,8 giao dịch/tin; 64 song song **339 tin/s**, tới người nhận p50 178 ms / p99 264 ms. Một
+  vòng tới PostgreSQL từ tiến trình API đo được 0,95 ms (Docker Desktop): khoảng hai phần ba thời gian một tin là các vòng
+  tuần tự, phần còn lại là xử lý trong API.
 - **Chưa đạt ước lượng Z7** (2 000 tin/s trên máy 8 nhân riêng): cần đo lại với API chạy riêng (container, Release) và
   PostgreSQL trên máy riêng; bước tối ưu tiếp theo: bỏ các truy vấn nạp lại tin vừa tạo (cảm xúc, tệp, thăm dò rỗng) và gộp
   các kiểm tra trước khi ghi.

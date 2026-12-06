@@ -83,6 +83,25 @@ public sealed class ChatLoadTests(StackFixture stack, ITestOutputHelper output)
             }
         }
 
+        // One database round trip from here (the API's own path to PostgreSQL), median of 50.
+        double roundTripMs;
+        {
+            var (scope, db) = stack.Db();
+            await using (scope)
+            {
+                await db.Database.OpenConnectionAsync();
+                var trips = new List<double>();
+                for (var i = 0; i < 50; i++)
+                {
+                    var t = Stopwatch.GetTimestamp();
+                    await db.Database.SqlQueryRaw<int>("SELECT 1 AS \"Value\"").SingleAsync();
+                    trips.Add(Stopwatch.GetElapsedTime(t).TotalMilliseconds);
+                }
+
+                roundTripMs = Math.Round(Percentile(trips.Order().ToList(), 0.5), 2);
+            }
+        }
+
         var commitsBefore = await CommitsAsync();
         var sentAt = new ConcurrentDictionary<Guid, long>();
         var sendLatency = new ConcurrentBag<double>();
@@ -120,7 +139,7 @@ public sealed class ChatLoadTests(StackFixture stack, ITestOutputHelper output)
             people, perPerson, parallel, messages = sentAt.Count, failures, seconds = Math.Round(elapsed.TotalSeconds, 2),
             perSecond = Math.Round(sentAt.Count / elapsed.TotalSeconds, 1),
             sendMs = new { p50 = Math.Round(Percentile(sends, 0.5), 1), p95 = Math.Round(Percentile(sends, 0.95), 1), p99 = Math.Round(Percentile(sends, 0.99), 1) },
-            commitsPerMessage, heard = deliveries.Count,
+            commitsPerMessage, roundTripMs, heard = deliveries.Count,
             deliveryMs = new { p50 = Math.Round(Percentile(deliveries, 0.5), 1), p95 = Math.Round(Percentile(deliveries, 0.95), 1), p99 = Math.Round(Percentile(deliveries, 0.99), 1) },
         };
         output.WriteLine(JsonSerializer.Serialize(report));

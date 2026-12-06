@@ -311,7 +311,9 @@ public sealed class MessageStore(
             }
         }
 
-        var stored = (await MessageViews.LoadAsync(db, [message], ct, Own(member)))[0];
+        // A message just written has no reactions yet; its files and poll are there only if this request brought them (D68).
+        var stored = (await MessageViews.LoadAsync(db, [message], ct, Own(member),
+            new MessageViews.Fresh(attachments.Count > 0, request.Poll is not null)))[0];
         await PublishAsync(stored, "chat.message.created", ct);
         await activity.PublishAsync(ct);
         return stored;
@@ -818,16 +820,19 @@ public static class MessageViews
 
     /// <summary>Builds what readers see. <paramref name="windows"/> (per conversation) limits quotes to messages the reader
     /// may read; without it no quote text is included, which is what shared payloads such as realtime events need.</summary>
+    /// <summary>Messages just written: what they can carry already (no reactions; files and a poll only if sent with them).</summary>
+    public sealed record Fresh(bool HasAttachments, bool HasPoll);
+
     public static async Task<IReadOnlyList<StoredMessage>> LoadAsync(BlueChatDbContext db, IReadOnlyList<ChatMessage> messages,
-        CancellationToken ct, IReadOnlyDictionary<Guid, ReadWindow>? windows = null)
+        CancellationToken ct, IReadOnlyDictionary<Guid, ReadWindow>? windows = null, Fresh? fresh = null)
     {
         var ids = messages.Select(message => message.Id).ToArray();
-        var reactions = ids.Length == 0 ? [] : await db.Reactions.AsNoTracking().Where(reaction => ids.Contains(reaction.MessageId))
+        var reactions = ids.Length == 0 || fresh is not null ? [] : await db.Reactions.AsNoTracking().Where(reaction => ids.Contains(reaction.MessageId))
             .OrderBy(reaction => reaction.CreatedAt).ThenBy(reaction => reaction.Id).ToListAsync(ct);
         var byMessage = reactions.ToLookup(reaction => reaction.MessageId);
         var replyIds = messages.Where(message => message.ReplyToMessageId is not null).Select(message => message.ReplyToMessageId!.Value)
             .Distinct().ToArray();
-        var files = ids.Length == 0 ? [] : await (
+        var files = ids.Length == 0 || fresh is { HasAttachments: false } ? [] : await (
                 from attachment in db.Attachments.AsNoTracking()
                 join file in db.Files.AsNoTracking() on attachment.FileId equals file.Id
                 where ids.Contains(attachment.MessageId)
@@ -835,7 +840,7 @@ public static class MessageViews
                 select new { attachment.MessageId, View = new AttachmentView(file.Id, file.Name, file.Size, file.ContentType, file.Inline) })
             .ToListAsync(ct);
         var attachmentsOf = files.ToLookup(item => item.MessageId, item => item.View);
-        var polls = ids.Length == 0 ? [] : await db.Polls.AsNoTracking().Where(poll => ids.Contains(poll.MessageId)).ToListAsync(ct);
+        var polls = ids.Length == 0 || fresh is { HasPoll: false } ? [] : await db.Polls.AsNoTracking().Where(poll => ids.Contains(poll.MessageId)).ToListAsync(ct);
         var pollOf = polls.ToDictionary(poll => poll.MessageId, poll => new PollView(poll.Id, poll.Question,
             JsonSerializer.Deserialize<List<PollOption>>(poll.Options, EventJson) ?? [], poll.MultipleSelections, poll.RecordNames, poll.ShareResults,
             poll.ClosedAt is not null, poll.CreatedBy ?? Guid.Empty));
