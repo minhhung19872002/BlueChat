@@ -1677,7 +1677,7 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   (đường `/teams` vẫn dùng để hiện kênh). Đổi trong Cài đặt, mục thời gian và hiển thị.
 - Kênh mở ngay trong khung chat (2026-12-07): `TeamsPage` có chế độ nhúng (`embedded`) chỉ hiện nội dung kênh (bài đăng, tệp,
   ghi chú, tab), trang Chat đặt nó vào khung chính thay cho chat; các bảng quản lý nhóm/kênh vẫn ở màn nhóm.
-- Chưa có: lọc theo cuộc họp, tuỳ chọn "chỉ tên kênh".
+- Bộ lọc danh sách: tất cả, chưa đọc, chat, cuộc họp, tắt tiếng, và "Kênh" khi gộp. Chưa có: tuỳ chọn "chỉ tên kênh".
 
 ## D67. Quyền của khách trong nhóm (T-060, 2026-12-06)
 
