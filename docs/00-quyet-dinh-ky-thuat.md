@@ -1425,7 +1425,13 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   được kẹp trong 24 giờ qua. Phân loại lúc nhận theo Microsoft Learn "Stream Classification in Call Quality Dashboard"
   (learn.microsoft.com/microsoftteams/stream-classification-in-call-quality-dashboard, cập nhật 2026-06-18, đọc
   2026-12-06): âm thanh **kém** khi trên 500 gói và một trong khứ hồi > 500 ms, mất gói > 0,1, jitter > 30 ms; ≤ 500 gói là
-  **chưa phân loại**. Video chưa phân loại riêng (chỉ số khung hình của Microsoft cần đo phía nhận từng luồng).
+  **chưa phân loại**.
+- Video (cùng trang, "Video Classifier", 2026-12-06): trình duyệt gửi thêm số gói video nhận, tỉ lệ khung hình không hiện
+  (`framesDropped / framesReceived` của mọi luồng video nhận) và tỉ lệ mất gói video. Trên 500 gói thì theo "chỉ số đầu tiên
+  có": mất khung > 50 % là kém; không có số khung thì mất gói > 0,15 (BlueChat không gửi FEC video nên đây là tỉ lệ sau FEC).
+  Bỏ bước "Video Frame Rate Avg < 7": khe video của BlueChat lần lượt mang camera và màn hình chia sẻ, màn hình đứng yên chạy
+  dưới 7 khung/giây là bình thường (bộ phân loại chia sẻ màn hình của Microsoft cũng chỉ xét mất khung ở chiều nhận). Kết quả
+  video lưu riêng (`video_quality`), bảng quản trị có số phút video kém; báo cáo cũ là chưa phân loại.
 - Quản trị (`chat.admin.reports.view`): `GET admin/reports/call-quality?from&to` (≤ 93 ngày): tổng số cuộc gọi/phút/phút kém,
   tỉ lệ kém theo kiểu kết nối, 50 cuộc gọi nhiều phút kém nhất; `…/calls/{id}` từng phút của từng người. Trang Quản trị có
   phần "Chất lượng cuộc gọi".

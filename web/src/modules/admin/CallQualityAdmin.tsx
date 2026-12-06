@@ -6,10 +6,11 @@ import { reportsApi } from "../../api/reports";
 const DAY = 86_400_000;
 const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 1000) / 10} %`);
 const ms = (v: number | null) => (v === null ? "—" : `${Math.round(v)} ms`);
+const judged = (quality: number) => (quality === 0 ? "admin.quality.good" : quality === 1 ? "admin.quality.poor" : "admin.quality.unclassified");
 
 /**
  * Call quality for admins (spec §10.2, T-242, docs/00 D53): over a period, how many minutes of calls were poor by
- * Microsoft's audio thresholds, by connection type, and the calls with the most poor minutes, each opening its per-person minutes.
+ * Microsoft's audio thresholds (video apart, by frames lost), by connection type, and the calls with the most poor minutes, each opening its per-person minutes.
  */
 export function CallQualityAdmin() {
   const { t, i18n } = useTranslation();
@@ -34,6 +35,8 @@ export function CallQualityAdmin() {
       {s && <>
         <p role="status">{t("admin.quality.totals", { calls: s.totals.calls, reports: s.totals.reports, poor: s.totals.poor, share: pct(s.totals.poorShare),
           unclassified: s.totals.unclassified })}</p>
+        {(s.totals.videoClassified ?? 0) > 0 && <p>{t("admin.quality.videoTotals", { poor: s.totals.videoPoor ?? 0, judged: s.totals.videoClassified ?? 0,
+          share: pct(s.totals.videoPoorShare ?? 0) })}</p>}
         {s.byConnection.length > 0 && <table className="bc-admin-table">
           <caption>{t("admin.quality.byConnection")}</caption>
           <thead><tr><th>{t("admin.quality.connection")}</th><th>{t("admin.quality.minutes")}</th><th>{t("admin.quality.poorShare")}</th></tr></thead>
@@ -41,10 +44,10 @@ export function CallQualityAdmin() {
         </table>}
         {s.worstCalls.length === 0 ? <p>{t("admin.quality.noPoor")}</p> : <table className="bc-admin-table">
           <caption>{t("admin.quality.worst")}</caption>
-          <thead><tr><th>{t("admin.quality.started")}</th><th>{t("admin.quality.people")}</th><th>{t("admin.quality.poorMinutes")}</th><th>{t("admin.quality.rtt")}</th>
-            <th>{t("admin.quality.loss")}</th><th>{t("admin.quality.jitter")}</th><th /></tr></thead>
+          <thead><tr><th>{t("admin.quality.started")}</th><th>{t("admin.quality.people")}</th><th>{t("admin.quality.poorMinutes")}</th>
+            <th>{t("admin.quality.videoPoorMinutes")}</th><th>{t("admin.quality.rtt")}</th><th>{t("admin.quality.loss")}</th><th>{t("admin.quality.jitter")}</th><th /></tr></thead>
           <tbody>{s.worstCalls.map((c) => <tr key={c.callId}>
-            <td>{when.format(new Date(c.startedAt))}</td><td>{c.people}</td><td>{c.poor} / {c.reports}</td><td>{ms(c.rttMsMax)}</td><td>{pct(c.lossMax)}</td>
+            <td>{when.format(new Date(c.startedAt))}</td><td>{c.people}</td><td>{c.poor} / {c.reports}</td><td>{c.videoPoor ?? 0}</td><td>{ms(c.rttMsMax)}</td><td>{pct(c.lossMax)}</td>
             <td>{ms(c.jitterMsMax)}</td>
             <td><button type="button" aria-expanded={call === c.callId} onClick={() => setCall(call === c.callId ? null : c.callId)}>{t("admin.quality.details")}</button></td>
           </tr>)}</tbody>
@@ -53,11 +56,13 @@ export function CallQualityAdmin() {
       {call && detail.data && <table className="bc-admin-table">
         <caption>{t("admin.quality.perMinute")}</caption>
         <thead><tr><th>{t("admin.quality.person")}</th><th>{t("admin.quality.time")}</th><th>{t("admin.quality.result")}</th><th>{t("admin.quality.rtt")}</th>
-          <th>{t("admin.quality.loss")}</th><th>{t("admin.quality.jitter")}</th><th>{t("admin.quality.connection")}</th></tr></thead>
+          <th>{t("admin.quality.loss")}</th><th>{t("admin.quality.jitter")}</th><th>{t("admin.quality.connection")}</th><th>{t("admin.quality.video")}</th>
+          <th>{t("admin.quality.frameLoss")}</th></tr></thead>
         <tbody>{detail.data.map((r, i) => <tr key={i}>
           <td>{r.displayName}</td><td>{when.format(new Date(r.from))}</td>
-          <td>{t(r.quality === 0 ? "admin.quality.good" : r.quality === 1 ? "admin.quality.poor" : "admin.quality.unclassified")}</td>
+          <td>{t(judged(r.quality))}</td>
           <td>{ms(r.rttMsAvg)}</td><td>{pct(Math.max(r.lossUpAvg ?? 0, r.lossDownAvg ?? 0))}</td><td>{ms(r.jitterMsAvg)}</td><td>{r.connection ?? "—"}</td>
+          <td>{t(judged(r.videoQuality ?? 2))}</td><td>{pct(r.videoFrameLossAvg ?? null)}</td>
         </tr>)}</tbody>
       </table>}
     </section>

@@ -745,6 +745,24 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
 
+                    b.Property<double?>("VideoFrameLossAvg")
+                        .HasColumnType("double precision")
+                        .HasColumnName("video_frame_loss_avg");
+
+                    b.Property<double?>("VideoLossAvg")
+                        .HasColumnType("double precision")
+                        .HasColumnName("video_loss_avg");
+
+                    b.Property<int>("VideoPackets")
+                        .HasColumnType("integer")
+                        .HasColumnName("video_packets");
+
+                    b.Property<string>("VideoQuality")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("video_quality");
+
                     b.HasKey("Id")
                         .HasName("pk_call_quality_reports");
 

@@ -1416,7 +1416,19 @@ public sealed class CallQualityReport : Entity
     /// <summary>udp, tcp or relay.</summary>
     public string? Connection { get; set; }
 
+    /// <summary>Of the audio received.</summary>
     public StreamQuality Quality { get; set; }
+
+    /// <summary>Video (cameras and shared screens) received in the window.</summary>
+    public int VideoPackets { get; set; }
+
+    /// <summary>Share of received video frames not shown (dropped before or at display), 0–1.</summary>
+    public double? VideoFrameLossAvg { get; set; }
+
+    /// <summary>Share of video packets lost on the way down, 0–1.</summary>
+    public double? VideoLossAvg { get; set; }
+
+    public StreamQuality VideoQuality { get; set; } = StreamQuality.Unclassified;
 }
 
 /// <summary>chat.call_attendance: one stretch of someone in a call's room, as its media node saw it (T-176).</summary>

@@ -27,6 +27,18 @@ describe("activity workspace", () => {
     expect(screen.getByText("activity.noResults")).toBeTruthy();
   });
 
+  it("keeps tag mentions under mentions and has a filter of their own (T-091)", () => {
+    render(<ActivityWorkspace items={[...items, { id: "tag", kind: "tagMention", title: "Tagged", description: "@Leads", occurredAt: "2026-11-27T10:00:00Z", read: true }]}
+      selectedId={null} />);
+    const filter = screen.getByRole("combobox", { name: "activity.filter" });
+    fireEvent.change(filter, { target: { value: "mention" } });
+    expect(screen.getByRole("button", { name: /Tagged/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Mention/ })).toBeTruthy();
+    fireEvent.change(filter, { target: { value: "tagMention" } });
+    expect(screen.getByRole("button", { name: /Tagged/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Mention/ })).toBeNull();
+  });
+
   it("filters unread items and invokes the supplied read actions", () => {
     const onSelect = vi.fn();
     const onMarkRead = vi.fn();

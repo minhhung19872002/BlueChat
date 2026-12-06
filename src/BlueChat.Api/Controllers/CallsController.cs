@@ -142,14 +142,17 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
             body.WebinarToken, HttpContext.Connection.RemoteIpAddress?.ToString()), ct));
 
     public sealed record QualityBody(DateTimeOffset From, DateTimeOffset To, int AudioPackets, double? RttMsAvg, double? RttMsMax, double? LossUpAvg,
-        double? LossDownAvg, double? JitterMsAvg, string? Connection);
+        double? LossDownAvg, double? JitterMsAvg, string? Connection, int VideoPackets = 0, double? VideoFrameLossAvg = null, double? VideoLossAvg = null)
+    {
+        public ReportCallQuality For(Guid callId) => new(callId, From, To, AudioPackets, RttMsAvg, RttMsMax, LossUpAvg, LossDownAvg, JitterMsAvg, Connection,
+            VideoPackets, VideoFrameLossAvg, VideoLossAvg);
+    }
 
     /// <summary>About a minute of my connection to the call, from my browser (spec §6.8, T-242).</summary>
     [HttpPost("calls/{callId:guid}/quality")]
     public async Task<ApiResponse<bool>> Quality(Guid callId, QualityBody body, CancellationToken ct)
     {
-        await mediator.Send(new ReportCallQuality(callId, body.From, body.To, body.AudioPackets, body.RttMsAvg, body.RttMsMax, body.LossUpAvg, body.LossDownAvg,
-            body.JitterMsAvg, body.Connection), ct);
+        await mediator.Send(body.For(callId), ct);
         return ApiResponse.Ok(true);
     }
 
@@ -158,8 +161,7 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     [HttpPost("guest/calls/{callId:guid}/quality")]
     public async Task<ApiResponse<bool>> GuestQuality(Guid callId, QualityBody body, CancellationToken ct)
     {
-        await mediator.Send(new GuestReportCallQuality(Request.Headers[GuestPasses.Header].FirstOrDefault(), new ReportCallQuality(callId, body.From, body.To,
-            body.AudioPackets, body.RttMsAvg, body.RttMsMax, body.LossUpAvg, body.LossDownAvg, body.JitterMsAvg, body.Connection)), ct);
+        await mediator.Send(new GuestReportCallQuality(Request.Headers[GuestPasses.Header].FirstOrDefault(), body.For(callId)), ct);
         return ApiResponse.Ok(true);
     }
 

@@ -1447,6 +1447,10 @@
       "good": "Good",
       "poor": "Poor",
       "unclassified": "Not judged",
+      "videoTotals": "Video received: {poor} of {judged} judged minutes poor ({share}); a minute is poor when more than half its frames are not shown.",
+      "videoPoorMinutes": "Poor video minutes",
+      "video": "Video",
+      "frameLoss": "Frames lost",
       "rtt": "Round trip",
       "jitter": "Jitter"
     },

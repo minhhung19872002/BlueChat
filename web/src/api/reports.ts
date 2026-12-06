@@ -2,13 +2,17 @@ import { config } from "../config";
 import { request } from "./client";
 
 export interface CallQualitySummary {
-  totals: { calls: number; reports: number; poor: number; unclassified: number; poorShare: number };
+  totals: { calls: number; reports: number; poor: number; unclassified: number; poorShare: number;
+    /** Video minutes judged, poor, and their share (docs/00 D53). */
+    videoClassified?: number; videoPoor?: number; videoPoorShare?: number };
   byConnection: { connection: string; reports: number; poor: number; poorShare: number }[];
-  worstCalls: { callId: string; startedAt: string; people: number; reports: number; poor: number; rttMsMax: number | null; lossMax: number | null; jitterMsMax: number | null }[];
+  worstCalls: { callId: string; startedAt: string; people: number; reports: number; poor: number; rttMsMax: number | null; lossMax: number | null; jitterMsMax: number | null;
+    videoPoor?: number }[];
 }
 export interface CallQualityReport {
   userId: string; displayName: string; from: string; to: string; quality: number; audioPackets: number; rttMsAvg: number | null; rttMsMax: number | null;
   lossUpAvg: number | null; lossDownAvg: number | null; jitterMsAvg: number | null; connection: string | null;
+  videoQuality?: number; videoPackets?: number; videoFrameLossAvg?: number | null; videoLossAvg?: number | null;
 }
 
 export interface UsageRow {

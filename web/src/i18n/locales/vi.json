@@ -1447,6 +1447,10 @@
       "good": "Tốt",
       "poor": "Kém",
       "unclassified": "Chưa đánh giá",
+      "videoTotals": "Video nhận được: {poor} trong {judged} phút đã đánh giá là kém ({share}); một phút kém khi hơn nửa số khung hình không hiện được.",
+      "videoPoorMinutes": "Phút video kém",
+      "video": "Video",
+      "frameLoss": "Khung hình mất",
       "rtt": "Khứ hồi",
       "jitter": "Jitter"
     },

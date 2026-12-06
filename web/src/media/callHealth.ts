@@ -51,14 +51,28 @@ export interface StreamSample {
   jitter: number | null;
   audioPackets: number;
   connection: "udp" | "tcp" | "relay" | null;
+  /** Totals of the video received (cameras and shared screens): packets, packets lost, frames received and dropped (null when
+   * the browser does not count frames). */
+  video?: VideoTotals;
 }
+
+export interface VideoTotals { packets: number; lost: number; frames: number | null; dropped: number | null }
 
 export function streamOf(report: RTCStatsReport): StreamSample {
   let jitter: number | null = null;
   let audioPackets = 0;
   let localId: string | null = null;
+  const video: VideoTotals = { packets: 0, lost: 0, frames: null, dropped: null };
   const candidates = new Map<string, Record<string, unknown>>();
   report.forEach((stat: Record<string, unknown>) => {
+    if (stat.type === "inbound-rtp" && stat.kind === "video") {
+      video.packets += typeof stat.packetsReceived === "number" ? stat.packetsReceived : 0;
+      video.lost += typeof stat.packetsLost === "number" ? Math.max(0, stat.packetsLost) : 0;
+      if (typeof stat.framesReceived === "number" && typeof stat.framesDropped === "number") {
+        video.frames = (video.frames ?? 0) + stat.framesReceived;
+        video.dropped = (video.dropped ?? 0) + stat.framesDropped;
+      }
+    }
     if (stat.type === "inbound-rtp" && stat.kind === "audio") {
       if (typeof stat.jitter === "number") jitter = Math.max(jitter ?? 0, stat.jitter);
       audioPackets += typeof stat.packetsReceived === "number" ? stat.packetsReceived : 0;
@@ -68,7 +82,7 @@ export function streamOf(report: RTCStatsReport): StreamSample {
   });
   const local = localId ? candidates.get(localId) : undefined;
   const connection = !local ? null : local.candidateType === "relay" ? "relay" : local.protocol === "tcp" ? "tcp" : "udp";
-  return { jitter, audioPackets, connection };
+  return { jitter, audioPackets, connection, video };
 }
 
 /** One minute (or the rest of a call) of my connection, as reported to the API (T-242, docs/00 D53). */
@@ -80,6 +94,24 @@ export interface QualitySummary {
   lossUpAvg: number | null; lossDownAvg: number | null;
   jitterMsAvg: number | null;
   connection: "udp" | "tcp" | "relay" | null;
+  /** Video received in the window (docs/00 D53): packets, share of frames not shown, share of packets lost. */
+  videoPackets: number;
+  videoFrameLossAvg: number | null;
+  videoLossAvg: number | null;
+}
+
+/** The window's video: counters only grow, so the change since its start. */
+function videoDelta(start: VideoTotals | null, now: VideoTotals | null): Pick<QualitySummary, "videoPackets" | "videoFrameLossAvg" | "videoLossAvg"> {
+  if (!start || !now) return { videoPackets: 0, videoFrameLossAvg: null, videoLossAvg: null };
+  const packets = Math.max(0, now.packets - start.packets);
+  const lost = Math.max(0, now.lost - start.lost);
+  const frames = now.frames !== null && start.frames !== null ? Math.max(0, now.frames - start.frames) : 0;
+  const dropped = now.dropped !== null && start.dropped !== null ? Math.max(0, now.dropped - start.dropped) : 0;
+  return {
+    videoPackets: packets,
+    videoFrameLossAvg: frames > 0 ? Math.min(1, dropped / frames) : null,
+    videoLossAvg: packets + lost > 0 ? lost / (packets + lost) : null,
+  };
 }
 
 /** Gathers 2-second samples into a summary every <see cref="QualityWindow.Length"/> samples (one minute). */
@@ -92,6 +124,8 @@ export class QualityWindow {
   private packetsAtStart: number | null = null;
   private packetsNow = 0;
   private connection: StreamSample["connection"] = null;
+  private videoAtStart: VideoTotals | null = null;
+  private videoNow: VideoTotals | null = null;
   private from: Date | null = null;
   private count = 0;
 
@@ -105,6 +139,10 @@ export class QualityWindow {
     if (link.downLoss !== null) this.downs.push(link.downLoss);
     if (stream.jitter !== null) this.jitters.push(stream.jitter * 1000);
     this.connection = stream.connection ?? this.connection;
+    if (stream.video) {
+      this.videoAtStart ??= stream.video;
+      this.videoNow = stream.video;
+    }
     return ++this.count >= QualityWindow.Length ? this.flush(at) : null;
   }
 
@@ -115,10 +153,11 @@ export class QualityWindow {
     const summary: QualitySummary = {
       from: this.from.toISOString(), to: at.toISOString(), audioPackets: Math.max(0, this.packetsNow - (this.packetsAtStart ?? 0)),
       rttMsAvg: avg(this.rtts), rttMsMax: this.rtts.length ? Math.max(...this.rtts) : null, lossUpAvg: avg(this.ups), lossDownAvg: avg(this.downs),
-      jitterMsAvg: avg(this.jitters), connection: this.connection,
+      jitterMsAvg: avg(this.jitters), connection: this.connection, ...videoDelta(this.videoAtStart, this.videoNow),
     };
     this.rtts = []; this.ups = []; this.downs = []; this.jitters = [];
     this.packetsAtStart = this.packetsNow;
+    this.videoAtStart = this.videoNow;
     this.from = null;
     this.count = 0;
     return summary;
