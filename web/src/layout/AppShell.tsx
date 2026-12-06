@@ -13,7 +13,9 @@ import { GlobalSearch, type GlobalSearchHandle } from "./GlobalSearch";
 import { PresenceDot } from "../presence/PresenceDot";
 import { PresenceHeartbeat } from "../presence/PresenceHeartbeat";
 import { InAppNotifications } from "../notify/InAppNotifications";
-import { SETTABLE, StatusMessageDialog, chooseStatus, statusLabelKey } from "../presence/StatusMenu";
+import { SETTABLE, chooseStatus, statusLabelKey } from "../presence/StatusMenu";
+// The status message dialog (antd select, input, modal) loads when first opened (docs/00 D71).
+const StatusMessageDialog = lazy(() => import("../presence/StatusMessageDialog").then((m) => ({ default: m.StatusMessageDialog })));
 import { Logo } from "./Logo";
 // The shortcuts list (an antd table) loads when first opened, not with every page (docs/00 D71).
 const ShortcutsDialog = lazy(() => import("./ShortcutsDialog").then((m) => ({ default: m.ShortcutsDialog })));
@@ -110,7 +112,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
         {!preview && me && <PresenceHeartbeat />}
         {!preview && me && <InAppNotifications />}
         {!preview && <DesktopBridge />}
-        {!preview && <StatusMessageDialog open={messageOpen} onClose={() => setMessageOpen(false)} />}
+        {!preview && messageOpen && <Suspense fallback={null}><StatusMessageDialog open onClose={() => setMessageOpen(false)} /></Suspense>}
       </header>
       <nav className="bc-rail" aria-label={t("nav.label")}>
         <div className="bc-rail-logo">

@@ -1718,4 +1718,5 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   TipTap/ProseMirror, highlight.js và DOMPurify — vì `CallProvider` (bọc mọi trang) nhập `CallView` tĩnh.
 - Sửa: `CallView` tải lười khi một cuộc gọi bắt đầu (`React.lazy`). Trình soạn (`RichEditor`, 214 KB gzip) và `SafeHtml` giờ
   nằm ở gói riêng, chỉ tải khi mở chat/kênh/cuộc gọi. Tổng JS tải sẵn của trang đầu ~700 KB → ~400 KB gzip.
-- Chưa làm: tách antd theo trang (gói `index` 167 KB gzip vẫn lớn nhất).
+- Bước 2: hộp phím tắt (antd Table kéo theo rc-table/tree/select) và hộp lời nhắn trạng thái (Select, Input, Modal) tải khi mở.
+  Tổng JS tải sẵn của trang đầu (đo gzip mọi tệp `modulepreload` + `index`): **333 KB** (trước các bước ~700 KB).
