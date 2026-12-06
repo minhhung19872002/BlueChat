@@ -149,6 +149,7 @@
     "chatLayoutCombined": "Gộp chung trong Chat"
   },
   "files": {
+    "replaceConfirm": "Đã có {name} ở đây. Tải tệp này lên làm phiên bản mới của nó? (Huỷ để giữ cả hai.)",
     "versionsFailed": "Không tải được danh sách phiên bản.",
     "versionFailed": "Không lưu được phiên bản.",
     "versionSaved": "Đã lưu phiên bản.",

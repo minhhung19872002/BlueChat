@@ -411,8 +411,13 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
         }} />
       <FilesPanel photos={false} loading={channelFiles.isLoading}
         onUpload={selectedTeam.archived ? undefined : async (file) => {
+          // A file of the same name already in this folder of the tab: offer to make the upload its new version (T-122).
+          const same = (channelFiles.data ?? []).find((item) => item.messageId === null
+            && item.name.toLocaleLowerCase() === file.name.toLocaleLowerCase());
+          const replace = !!same && window.confirm(t("files.replaceConfirm", { name: same.name }));
           const fileId = await uploadFile({ teamId: selected.teamId, channelId: selected.channelId }, file);
-          await api.addChannelFile(selected.teamId, selected.channelId, fileId, folder);
+          if (replace) await api.addFileVersion(same!.fileId, fileId);
+          else await api.addChannelFile(selected.teamId, selected.channelId, fileId, folder);
           await channelFiles.refetch();
         }}
         actions={(file) => {

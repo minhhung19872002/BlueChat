@@ -149,6 +149,7 @@
     "chatLayoutCombined": "Combined in Chat"
   },
   "files": {
+    "replaceConfirm": "{name} is already here. Upload this as its new version? (Cancel keeps both.)",
     "versionsFailed": "The versions could not be loaded.",
     "versionFailed": "The version could not be saved.",
     "versionSaved": "Version saved.",
