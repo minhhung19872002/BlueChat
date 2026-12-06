@@ -5,6 +5,7 @@ import { QaPanel } from "./QaPanel";
 import { BreakoutPanel } from "./BreakoutPanel";
 import { MeetingNotesPanel } from "./MeetingNotesPanel";
 import { startHoldTone } from "./ringtone";
+import { playChime } from "../notify/chime";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CallPermission, CallResponse, CallRole, callsApi, runsMeeting, type CallInfo } from "../api/calls";
 import { useTranslation } from "react-i18next";
@@ -79,6 +80,19 @@ function AddPeople({ callId, inCall, onClose }: { callId: string; inCall: string
 }
 
 /** People waiting in a meeting's lobby (T-151), for the organiser and presenters: let each in, turn them away, or let everyone in. */
+/** Those who let people in hear BlueChat's chime when someone new starts waiting in the lobby (T-151). */
+export function useLobbyChime(call: CallInfo | undefined, admits: boolean) {
+  const known = useRef<Set<string> | null>(null);
+  const waiting = (call?.participants ?? []).filter((p) => p.response === CallResponse.Lobby).map((p) => p.userId);
+  const key = waiting.join(",");
+  useEffect(() => {
+    const now = new Set(key ? key.split(",") : []);
+    // The first look only learns who is already waiting; the sound is for newcomers.
+    if (admits && known.current && [...now].some((id) => !known.current!.has(id))) playChime();
+    known.current = now;
+  }, [key, admits]);
+}
+
 function Lobby({ call }: { call: CallInfo }) {
   const { t } = useTranslation();
   const waiting = call.participants.filter((p) => p.response === CallResponse.Lobby);
@@ -209,6 +223,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   }, [connection, canMic, canCamera, handUp, snapshot.micOn, snapshot.cameraOn]);
   // Organisers and presenters let people in (Teams' default); a presenter must be in the room, which they are here.
   const admits = runsMeeting(role) || role === CallRole.Presenter;
+  useLobbyChime(call, admits);
   const [adding, setAdding] = useState(false);
   const [chatting, setChatting] = useState(false);
   const [asking, setAsking] = useState(false);
