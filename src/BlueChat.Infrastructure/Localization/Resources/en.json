@@ -294,5 +294,11 @@
   "error.legal_hold_invalid": "Choose people or teams of the organization (up to 1000).",
   "error.legal_hold_not_found": "This hold does not exist or was released.",
   "error.message_purged": "This message was removed by a retention policy and cannot be restored.",
-  "error.ediscovery_query_invalid": "Give words to look for or people, and at least one location (up to 200 characters)."
+  "error.ediscovery_query_invalid": "Give words to look for or people, and at least one location (up to 200 characters).",
+  "error.barrier_blocked": "An information barrier keeps you from reaching someone here.",
+  "error.dlp_blocked": "This message contains information your organization's policy doesn't allow to be shared, so it wasn't sent.",
+  "error.segment_invalid": "Choose people of the organization, and two different segments for a barrier.",
+  "error.segment_not_found": "This segment does not exist.",
+  "error.barrier_not_found": "This barrier does not exist.",
+  "error.dlp_policy_invalid": "Choose what to look for (data types or words) and where."
 }

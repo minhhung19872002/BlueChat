@@ -1477,3 +1477,20 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
 - Xuất (`…/export`): ZIP gồm `messages.jsonl` (mỗi dòng một tin: chỗ, người gửi, thời điểm, sửa/xoá, văn bản, HTML, thẻ, mọi
   phiên bản trước) và `manifest.json` (thời điểm, người xuất, truy vấn, số tin, có bị cắt ở 50 000 không, SHA-256 và cỡ của
   `messages.jsonl`). Mỗi lần tìm và xuất ghi nhật ký kiểm toán (kèm SHA-256).
+
+## D59. Rào thông tin và ngăn rò rỉ dữ liệu, mức cơ bản (T-253, T-254, 2026-12-06)
+
+- Nguồn: Microsoft Learn "Information barriers in Microsoft Teams" (learn.microsoft.com/purview/information-barriers-teams,
+  cập nhật 2026-11-16) và "Learn about data loss prevention in Microsoft Teams" (learn.microsoft.com/purview/dlp-microsoft-teams,
+  cập nhật 2026-08-28), đọc 2026-12-06.
+- Rào thông tin: phân đoạn (danh sách người) và rào giữa hai phân đoạn, chặn **hai chiều** (trang không nói chiều; BlueChat
+  chọn hai chiều — một chiều chỉ làm được bằng cách gom hai phân đoạn khác). Hiệu lực: không thấy nhau trong tìm người và tìm
+  kiếm chung ("aren't visible in the people picker"); không mở chat 1-1 hay nhóm có cặp bị chặn ("the conversation isn't
+  started"); không thêm người vào chat có người bị chặn với họ; chat cũ giữa họ đọc được nhưng không gửi, không gọi ("existing
+  chat conversations become read-only", "the voice call is blocked"). Chưa làm: gỡ khỏi chat nhóm cũ và khỏi nhóm, chặn vào
+  cùng cuộc họp, chặn chia sẻ màn hình.
+- DLP: chính sách với loại dữ liệu (số thẻ tín dụng 13–19 chữ số qua kiểm Luhn; số CCCD 12 chữ số có mã tỉnh 001–096) và từ
+  khoá (nguyên từ, bỏ dấu, không phân biệt hoa thường), vị trí chat/tin kênh. Tin vi phạm bị chặn **trước khi đăng** khi gửi
+  và khi sửa (422 `dlp_blocked`, người gửi thấy lý do; người nhận không nhận được gì). Chưa làm: "block with override", báo cho
+  quản trị viên, tệp đính kèm, các loại dữ liệu khác. Regex có giới hạn thời gian.
+- Quản trị: quyền tuân thủ (D57); mọi thay đổi ghi kiểm toán; trang Quản trị có phần riêng.

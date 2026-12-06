@@ -96,6 +96,8 @@ public static class InfrastructureServices
             services.AddScoped<BlueChat.Infrastructure.Files.FileCleanup>();
             services.AddScoped<BlueChat.Infrastructure.Calls.RecordingExpiry>();
             services.AddScoped<BlueChat.Infrastructure.Compliance.RetentionSweep>();
+            services.AddScoped<BlueChat.Infrastructure.Compliance.InformationBarriers>();
+            services.AddScoped<BlueChat.Infrastructure.Compliance.DataLossPrevention>();
             services.AddScoped<TenantPurge>();
         }
         services.AddSingleton<LinkPreviewFetcher>();

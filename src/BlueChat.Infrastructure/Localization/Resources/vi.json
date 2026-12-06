@@ -294,5 +294,11 @@
   "error.legal_hold_invalid": "Chọn người hoặc nhóm trong tổ chức (tối đa 1000).",
   "error.legal_hold_not_found": "Lệnh giữ này không tồn tại hoặc đã được gỡ.",
   "error.message_purged": "Tin đã bị xoá theo chính sách lưu giữ, không khôi phục được.",
-  "error.ediscovery_query_invalid": "Nhập từ cần tìm hoặc chọn người, và ít nhất một vị trí (tối đa 200 ký tự)."
+  "error.ediscovery_query_invalid": "Nhập từ cần tìm hoặc chọn người, và ít nhất một vị trí (tối đa 200 ký tự).",
+  "error.barrier_blocked": "Rào thông tin không cho bạn liên lạc với người ở đây.",
+  "error.dlp_blocked": "Tin có thông tin mà chính sách của tổ chức không cho chia sẻ, nên chưa được gửi.",
+  "error.segment_invalid": "Chọn người trong tổ chức, và hai phân đoạn khác nhau cho một rào.",
+  "error.segment_not_found": "Phân đoạn không tồn tại.",
+  "error.barrier_not_found": "Rào không tồn tại.",
+  "error.dlp_policy_invalid": "Chọn điều cần tìm (loại dữ liệu hoặc từ khoá) và nơi áp dụng."
 }

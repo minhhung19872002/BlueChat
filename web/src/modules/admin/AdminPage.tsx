@@ -1,6 +1,7 @@
 import { useSession } from "../../store/session";
 import { EmptyModule } from "../../layout/EmptyModule";
 import { AuditAdmin } from "./AuditAdmin";
+import { BarriersDlpAdmin } from "./BarriersDlpAdmin";
 import { CallQualityAdmin } from "./CallQualityAdmin";
 import { ComplianceAdmin } from "./ComplianceAdmin";
 import { EDiscoveryAdmin } from "./EDiscoveryAdmin";
@@ -25,6 +26,7 @@ export default function AdminPage() {
     {reports && <UsageAdmin />}
     {reports && <CallQualityAdmin />}
     {compliance && <ComplianceAdmin canEdit={permissions.includes("chat.admin.compliance.edit")} />}
+    {compliance && <BarriersDlpAdmin canEdit={permissions.includes("chat.admin.compliance.edit")} />}
     {ediscovery && <EDiscoveryAdmin />}
     {audit && <AuditAdmin />}
   </div>;

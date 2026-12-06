@@ -1394,6 +1394,25 @@
       "text": "Tin",
       "deleted": "đã xoá",
       "versions": "{count} phiên bản trước"
+    },
+    "barriers": {
+      "title": "Rào thông tin và ngăn rò rỉ dữ liệu",
+      "segments": "Phân đoạn",
+      "people": "{count} người",
+      "newSegment": "Phân đoạn mới",
+      "addSegment": "Thêm phân đoạn",
+      "barriers": "Rào",
+      "between": "{a} ⟷ {b}: không tìm, không chat, không gọi được cho nhau",
+      "newBarrier": "Rào mới",
+      "segmentA": "Phân đoạn",
+      "segmentB": "không liên lạc với",
+      "addBarrier": "Thêm rào",
+      "dlp": "Ngăn rò rỉ dữ liệu",
+      "card": "Số thẻ tín dụng",
+      "citizenId": "Số căn cước công dân (CCCD)",
+      "keywords": "Từ hoặc cụm từ (cách nhau bằng dấu phẩy)",
+      "newDlp": "Chính sách DLP mới",
+      "addDlp": "Thêm chính sách DLP"
     }
   }
 }

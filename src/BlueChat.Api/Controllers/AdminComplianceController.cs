@@ -55,6 +55,71 @@ public sealed class AdminComplianceController(IMediator mediator) : ControllerBa
     public async Task<IActionResult> Export(EDiscoveryQuery body, CancellationToken ct) =>
         File(await mediator.Send(new ExportEDiscovery(body), ct), "application/zip", "ediscovery.zip");
 
+    public sealed record SegmentBody(string Name, IReadOnlyList<Guid>? UserIds);
+
+    public sealed record BarrierBody(Guid SegmentA, Guid SegmentB);
+
+    public sealed record DlpBody(string Name, SensitiveInfoTypes Types, IReadOnlyList<string>? Keywords, RetentionLocations Locations, bool Enabled = true);
+
+    /// <summary>Information barriers (T-253): segments and the barriers between them.</summary>
+    [HttpGet("barriers")]
+    [RequirePermission(Permissions.ComplianceView)]
+    public async Task<ApiResponse<BarriersDto>> Barriers(CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetBarriers(), ct));
+
+    [HttpPost("segments")]
+    [RequirePermission(Permissions.ComplianceEdit)]
+    public async Task<ApiResponse<SegmentDto>> CreateSegment(SegmentBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SaveSegment(null, body.Name ?? "", body.UserIds ?? []), ct));
+
+    [HttpPut("segments/{id:guid}")]
+    [RequirePermission(Permissions.ComplianceEdit)]
+    public async Task<ApiResponse<SegmentDto>> UpdateSegment(Guid id, SegmentBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SaveSegment(id, body.Name ?? "", body.UserIds ?? []), ct));
+
+    [HttpDelete("segments/{id:guid}")]
+    [RequirePermission(Permissions.ComplianceEdit)]
+    public async Task<ApiResponse<bool>> DeleteSegment(Guid id, CancellationToken ct)
+    {
+        await mediator.Send(new DeleteSegment(id), ct);
+        return ApiResponse.Ok(true);
+    }
+
+    [HttpPost("barriers")]
+    [RequirePermission(Permissions.ComplianceEdit)]
+    public async Task<ApiResponse<BarrierDto>> CreateBarrier(BarrierBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new AddBarrier(body.SegmentA, body.SegmentB), ct));
+
+    [HttpDelete("barriers/{id:guid}")]
+    [RequirePermission(Permissions.ComplianceEdit)]
+    public async Task<ApiResponse<bool>> DeleteBarrier(Guid id, CancellationToken ct)
+    {
+        await mediator.Send(new DeleteBarrier(id), ct);
+        return ApiResponse.Ok(true);
+    }
+
+    /// <summary>Data loss prevention (T-254).</summary>
+    [HttpGet("dlp")]
+    [RequirePermission(Permissions.ComplianceView)]
+    public async Task<ApiResponse<IReadOnlyList<DlpPolicyDto>>> Dlp(CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetDlpPolicies(), ct));
+
+    [HttpPost("dlp")]
+    [RequirePermission(Permissions.ComplianceEdit)]
+    public async Task<ApiResponse<DlpPolicyDto>> CreateDlp(DlpBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SaveDlpPolicy(null, body.Name ?? "", body.Types, body.Keywords ?? [], body.Locations, body.Enabled), ct));
+
+    [HttpPut("dlp/{id:guid}")]
+    [RequirePermission(Permissions.ComplianceEdit)]
+    public async Task<ApiResponse<DlpPolicyDto>> UpdateDlp(Guid id, DlpBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SaveDlpPolicy(id, body.Name ?? "", body.Types, body.Keywords ?? [], body.Locations, body.Enabled), ct));
+
+    [HttpDelete("dlp/{id:guid}")]
+    [RequirePermission(Permissions.ComplianceEdit)]
+    public async Task<ApiResponse<bool>> DeleteDlp(Guid id, CancellationToken ct)
+    {
+        await mediator.Send(new DeleteDlpPolicy(id), ct);
+        return ApiResponse.Ok(true);
+    }
+
     [HttpGet("holds")]
     [RequirePermission(Permissions.ComplianceView)]
     public async Task<ApiResponse<IReadOnlyList<LegalHoldDto>>> Holds(CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetLegalHolds(), ct));

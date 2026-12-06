@@ -1394,6 +1394,25 @@
       "text": "Message",
       "deleted": "deleted",
       "versions": "{count} earlier versions"
+    },
+    "barriers": {
+      "title": "Information barriers and data loss prevention",
+      "segments": "Segments",
+      "people": "{count} people",
+      "newSegment": "New segment",
+      "addSegment": "Add segment",
+      "barriers": "Barriers",
+      "between": "{a} ⟷ {b}: cannot find, chat with or call each other",
+      "newBarrier": "New barrier",
+      "segmentA": "Segment",
+      "segmentB": "cannot reach segment",
+      "addBarrier": "Add barrier",
+      "dlp": "Data loss prevention",
+      "card": "Credit card numbers",
+      "citizenId": "Citizen ID numbers (CCCD)",
+      "keywords": "Words or phrases (comma-separated)",
+      "newDlp": "New DLP policy",
+      "addDlp": "Add DLP policy"
     }
   }
 }

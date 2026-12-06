@@ -36,3 +36,19 @@ export const ediscoveryApi = {
     return res.blob();
   },
 };
+
+export const SensitiveInfo = { CreditCard: 1, VnCitizenId: 2 } as const;
+export interface Segment { id: string; name: string; userIds: string[] }
+export interface Barrier { id: string; segmentA: string; segmentB: string }
+export interface DlpPolicy { id: string; name: string; types: number; keywords: string[]; locations: number; enabled: boolean }
+
+export const barriersApi = {
+  list: () => request<{ segments: Segment[]; barriers: Barrier[] }>("GET", "/api/v1/admin/compliance/barriers"),
+  createSegment: (name: string, userIds: string[]) => request<Segment>("POST", "/api/v1/admin/compliance/segments", { name, userIds }),
+  deleteSegment: (id: string) => request<boolean>("DELETE", `/api/v1/admin/compliance/segments/${id}`),
+  createBarrier: (segmentA: string, segmentB: string) => request<Barrier>("POST", "/api/v1/admin/compliance/barriers", { segmentA, segmentB }),
+  deleteBarrier: (id: string) => request<boolean>("DELETE", `/api/v1/admin/compliance/barriers/${id}`),
+  dlp: () => request<DlpPolicy[]>("GET", "/api/v1/admin/compliance/dlp"),
+  createDlp: (p: Omit<DlpPolicy, "id">) => request<DlpPolicy>("POST", "/api/v1/admin/compliance/dlp", p),
+  deleteDlp: (id: string) => request<boolean>("DELETE", `/api/v1/admin/compliance/dlp/${id}`),
+};

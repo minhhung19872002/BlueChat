@@ -269,6 +269,7 @@ public sealed class GetOrCreateDirectConversationHandler(
     BlueChatDbContext db,
     ICurrentUser currentUser,
     IMediator mediator,
+    BlueChat.Infrastructure.Compliance.InformationBarriers barriers,
     TimeProvider clock) : IRequestHandler<GetOrCreateDirectConversation, ConversationDto>
 {
     public async Task<ConversationDto> Handle(GetOrCreateDirectConversation request, CancellationToken ct)
@@ -288,7 +289,14 @@ public sealed class GetOrCreateDirectConversationHandler(
         var existing = await FindAsync(firstUserId, secondUserId, ct);
         if (existing is not null)
         {
+            // Even between people a barrier separates: the old chat stays readable (sending into it is refused).
             return GetOrCreateSelfConversationHandler.ToDto(existing.Value.Conversation, existing.Value.Member);
+        }
+
+        // Information barriers (T-253): "If the conversation violates an IB policy, the conversation isn't started."
+        if (await barriers.AnyBlockedAsync([currentUser.UserId, request.UserId], ct))
+        {
+            throw AppException.Forbidden("barrier_blocked");
         }
 
         var now = clock.GetUtcNow();
@@ -337,7 +345,8 @@ public sealed class GetOrCreateDirectConversationHandler(
         string.CompareOrdinal(first.ToString("N"), second.ToString("N")) < 0 ? (first, second) : (second, first);
 }
 
-public sealed class CreateGroupConversationHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock)
+public sealed class CreateGroupConversationHandler(BlueChatDbContext db, ICurrentUser currentUser,
+    BlueChat.Infrastructure.Compliance.InformationBarriers barriers, TimeProvider clock)
     : IRequestHandler<CreateGroupConversation, ConversationDto>
 {
     public async Task<ConversationDto> Handle(CreateGroupConversation request, CancellationToken ct)
@@ -353,6 +362,11 @@ public sealed class CreateGroupConversationHandler(BlueChatDbContext db, ICurren
         if (activeParticipantCount != participantIds.Length)
         {
             throw AppException.NotFound("user_not_found");
+        }
+
+        if (await barriers.AnyBlockedAsync([currentUser.UserId, .. participantIds], ct))
+        {
+            throw AppException.Forbidden("barrier_blocked");
         }
 
         var now = clock.GetUtcNow();

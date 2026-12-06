@@ -89,6 +89,7 @@ public sealed class AddConversationMembersHandler(
     BlueChatDbContext db,
     ICurrentUser currentUser,
     IMessageStore store,
+    BlueChat.Infrastructure.Compliance.InformationBarriers barriers,
     TimeProvider clock) : IRequestHandler<AddConversationMembers, MessageDto>
 {
     public async Task<MessageDto> Handle(AddConversationMembers request, CancellationToken ct)
@@ -104,6 +105,12 @@ public sealed class AddConversationMembersHandler(
         if (activeUsers != userIds.Length)
         {
             throw AppException.NotFound("user_not_found");
+        }
+
+        var members = await db.ConversationMembers.Where(m => m.ConversationId == conversation.Id && m.LeftAt == null).Select(m => m.UserId).ToListAsync(ct);
+        if (await barriers.AnyBlockedAsync([.. members, .. userIds], ct))
+        {
+            throw AppException.Forbidden("barrier_blocked");
         }
 
         var cutoff = request.History == HistoryVisibility.Days ? clock.GetUtcNow().AddDays(-request.HistoryDays!.Value) : (DateTimeOffset?)null;

@@ -26,7 +26,8 @@ public sealed class SearchPeopleValidator : AbstractValidator<SearchPeople>
     }
 }
 
-public sealed class SearchPeopleHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<SearchPeople, IReadOnlyList<PersonDto>>
+public sealed class SearchPeopleHandler(BlueChatDbContext db, ICurrentUser currentUser, BlueChat.Infrastructure.Compliance.InformationBarriers barriers)
+    : IRequestHandler<SearchPeople, IReadOnlyList<PersonDto>>
 {
     public async Task<IReadOnlyList<PersonDto>> Handle(SearchPeople request, CancellationToken ct)
     {
@@ -37,8 +38,10 @@ public sealed class SearchPeopleHandler(BlueChatDbContext db, ICurrentUser curre
         }
 
         var pattern = LikePattern.Contains(request.Query.Trim());
+        // Information barriers: people the caller may not reach "aren't visible in the people picker".
+        var hidden = (await barriers.BlockedForAsync(currentUser.UserId, ct)).ToList();
         return await db.Users.AsNoTracking()
-            .Where(user => user.Id != currentUser.UserId && user.Status == UserStatus.Active
+            .Where(user => user.Id != currentUser.UserId && user.Status == UserStatus.Active && !hidden.Contains(user.Id)
                 && (EF.Functions.Like(BlueChatDbContext.Fold(user.DisplayName), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter)
                     || (user.Email != null && EF.Functions.Like(BlueChatDbContext.Fold(user.Email), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter))))
             .OrderBy(user => user.DisplayName).ThenBy(user => user.Id)

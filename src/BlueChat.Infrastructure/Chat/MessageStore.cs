@@ -147,8 +147,39 @@ public sealed class MessageStore(
     IPolicyResolver policies,
     TimeProvider clock,
     Activity.ActivityFeed activity,
-    Push.PushOutbox push) : IMessageStore
+    Push.PushOutbox push,
+    Compliance.InformationBarriers barriers,
+    Compliance.DataLossPrevention dlp) : IMessageStore
 {
+    /// <summary>
+    /// Compliance before anything is posted (docs/00 D59): a chat between people an information barrier separates is read-only;
+    /// text with data a DLP policy covers is refused with the policies it breaks.
+    /// </summary>
+    private async Task RequireCompliantAsync(Guid conversationId, string text, CancellationToken ct)
+    {
+        // A conversation the caller cannot see is refused by the access checks that follow, as before (no 500 here).
+        if (await db.Conversations.AsNoTracking().Where(c => c.Id == conversationId).Select(c => (ConversationType?)c.Type).FirstOrDefaultAsync(ct)
+            is not { } type)
+        {
+            return;
+        }
+
+        if (type != ConversationType.ChannelThread)
+        {
+            var members = await db.ConversationMembers.AsNoTracking().Where(m => m.ConversationId == conversationId && m.LeftAt == null)
+                .Select(m => m.UserId).ToListAsync(ct);
+            if (await barriers.AnyBlockedAsync(members, ct))
+            {
+                throw AppException.Forbidden("barrier_blocked");
+            }
+        }
+
+        if ((await dlp.BreachesAsync(text, type == ConversationType.ChannelThread ? RetentionLocations.ChannelMessages : RetentionLocations.Chats, ct)).Count > 0)
+        {
+            throw new AppException(422, "dlp_blocked");
+        }
+    }
+
     public async Task PurgeAsync(Guid tenantId, IReadOnlyList<Guid> messageIds, DateTimeOffset now, CancellationToken ct = default)
     {
         var ids = messageIds.ToList();
@@ -191,6 +222,8 @@ public sealed class MessageStore(
         {
             throw AppException.Forbidden("policy_denied");
         }
+
+        await RequireCompliantAsync(request.ConversationId, body.Text, ct);
 
         var sentAt = clock.GetUtcNow();
         ChatMessage message;
@@ -469,6 +502,7 @@ public sealed class MessageStore(
             throw AppException.BadRequest("message_invalid");
         }
 
+
         if (!(await policies.MessagingAsync(currentUser.UserId, ct)).AllowEditSentMessages)
         {
             throw AppException.Forbidden("policy_denied");
@@ -477,6 +511,7 @@ public sealed class MessageStore(
         return await ChangeAsync(conversationId, messageId, async (message, _) =>
         {
             RequireOwnText(message);
+            await RequireCompliantAsync(conversationId, body.Text, ct); // after the access checks
             if (message.DeletedAt is not null)
             {
                 throw AppException.Conflict("message_deleted");

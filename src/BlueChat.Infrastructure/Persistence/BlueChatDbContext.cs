@@ -109,6 +109,12 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<LegalHold> LegalHolds => Set<LegalHold>();
 
+    public DbSet<Segment> Segments => Set<Segment>();
+
+    public DbSet<InformationBarrier> InformationBarriers => Set<InformationBarrier>();
+
+    public DbSet<DlpPolicy> DlpPolicies => Set<DlpPolicy>();
+
     public DbSet<CallQualityReport> CallQualityReports => Set<CallQualityReport>();
 
     public DbSet<OutgoingWebhook> OutgoingWebhooks => Set<OutgoingWebhook>();
@@ -430,6 +436,30 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Name).HasMaxLength(200);
             e.Property(x => x.Locations).HasConversion<int>();
             e.Property(x => x.Action).HasConversion<string>().HasMaxLength(30);
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<Segment>(e =>
+        {
+            e.ToTable("segments", "compliance");
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.UserIds).HasColumnType("jsonb");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<InformationBarrier>(e =>
+        {
+            e.ToTable("barriers", "compliance");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<DlpPolicy>(e =>
+        {
+            e.ToTable("dlp_policies", "compliance");
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.Types).HasConversion<int>();
+            e.Property(x => x.Locations).HasConversion<int>();
+            e.Property(x => x.Keywords).HasColumnType("jsonb");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

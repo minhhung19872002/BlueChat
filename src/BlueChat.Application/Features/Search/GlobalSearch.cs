@@ -55,7 +55,8 @@ public sealed class GlobalSearchValidator : AbstractValidator<GlobalSearch>
     }
 }
 
-public sealed class GlobalSearchHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<GlobalSearch, SearchResultsDto>
+public sealed class GlobalSearchHandler(BlueChatDbContext db, ICurrentUser currentUser, BlueChat.Infrastructure.Compliance.InformationBarriers barriers)
+    : IRequestHandler<GlobalSearch, SearchResultsDto>
 {
     /// <summary>In "all", each kind gives this many: suggestions, not the full list.</summary>
     public const int SuggestionCount = 5;
@@ -69,8 +70,9 @@ public sealed class GlobalSearchHandler(BlueChatDbContext db, ICurrentUser curre
 
         var messages = Wants(SearchScope.Messages) ? await MessagesAsync(request, query, pattern, take, ct) : [];
         var files = Wants(SearchScope.Files) ? await FilesAsync(request, query, pattern, take, ct) : [];
+        var hidden = (await barriers.BlockedForAsync(currentUser.UserId, ct)).ToList(); // information barriers (T-253)
         var people = Wants(SearchScope.People) && query.Length > 0 && !request.HasFile && !request.MentionsMe
-            ? await db.Users.AsNoTracking().Where(user => user.Status == UserStatus.Active
+            ? await db.Users.AsNoTracking().Where(user => user.Status == UserStatus.Active && !hidden.Contains(user.Id)
                     && (EF.Functions.Like(BlueChatDbContext.Fold(user.DisplayName), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter)
                         || (user.Email != null && EF.Functions.Like(BlueChatDbContext.Fold(user.Email), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter))))
                 .OrderBy(user => user.DisplayName).ThenBy(user => user.Id).Take(take)

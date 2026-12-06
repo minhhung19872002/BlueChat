@@ -298,6 +298,50 @@ public sealed class RetentionPolicy : Entity
     public bool Enabled { get; set; } = true;
 }
 
+/// <summary>compliance.segments (T-253, docs/00 D59): a named group of people information barriers refer to.</summary>
+public sealed class Segment : Entity
+{
+    public required string Name { get; set; }
+
+    /// <summary>jsonb: its people.</summary>
+    public string UserIds { get; set; } = "[]";
+}
+
+/// <summary>compliance.barriers (T-253): people of the two segments cannot find, chat with or call each other (both ways).</summary>
+public sealed class InformationBarrier : Entity
+{
+    public Guid SegmentA { get; set; }
+
+    public Guid SegmentB { get; set; }
+}
+
+[Flags]
+public enum SensitiveInfoTypes
+{
+    None = 0,
+
+    /// <summary>13–19 digits (spaces or dashes allowed) passing the Luhn check.</summary>
+    CreditCard = 1,
+
+    /// <summary>Vietnamese citizen identity number (CCCD): 12 digits, starting with a province code 001–096.</summary>
+    VnCitizenId = 2,
+}
+
+/// <summary>compliance.dlp_policies (T-254, docs/00 D59): messages with these kinds of data or words are blocked before they are posted.</summary>
+public sealed class DlpPolicy : Entity
+{
+    public required string Name { get; set; }
+
+    public SensitiveInfoTypes Types { get; set; }
+
+    /// <summary>jsonb: words or phrases that also count (matched as whole words, accents and case aside).</summary>
+    public string Keywords { get; set; } = "[]";
+
+    public RetentionLocations Locations { get; set; }
+
+    public bool Enabled { get; set; } = true;
+}
+
 /// <summary>
 /// compliance.legal_holds (T-251, docs/00 D57): people and teams whose messages nothing may remove for good while the hold
 /// is on — chats any held person is or was in, channels of a held team.

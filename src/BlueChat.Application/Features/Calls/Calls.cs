@@ -103,7 +103,8 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
 }
 
 public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, MediaNodes nodes, BlueChat.Infrastructure.Push.PushOutbox push,
-    MeetingRooms rooms, BlueChat.Infrastructure.Policies.IPolicyResolver policies, TimeProvider clock)
+    MeetingRooms rooms, BlueChat.Infrastructure.Policies.IPolicyResolver policies, BlueChat.Infrastructure.Compliance.InformationBarriers barriers,
+    TimeProvider clock)
     : IRequestHandler<StartCall, CallDto>
 {
     public async Task<CallDto> Handle(StartCall request, CancellationToken ct)
@@ -128,6 +129,14 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
         if (await db.Conversations.AnyAsync(c => c.Id == request.ConversationId && c.Type == ConversationType.ChannelThread, ct))
         {
             throw AppException.NotFound("conversation_not_found");
+        }
+
+        // A chat an information barrier makes read-only has no calls either ("the voice call is blocked").
+        var chatMembers = await db.ConversationMembers.AsNoTracking().Where(m => m.ConversationId == request.ConversationId && m.LeftAt == null)
+            .Select(m => m.UserId).ToListAsync(ct);
+        if (await barriers.AnyBlockedAsync(chatMembers, ct))
+        {
+            throw AppException.Forbidden("barrier_blocked");
         }
 
         // Calling policy (docs/00 D56): calling turned off stops the caller here.
