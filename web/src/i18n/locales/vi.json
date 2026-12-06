@@ -626,6 +626,8 @@
   "composer": {
     "commands": "Lệnh",
     "command": {
+      "apps": "Mở trang ứng dụng",
+      "notifications": "Đổi thiết lập thông báo",
       "window": "Mở chat này ở cửa sổ mới",
       "meetnow": "Bắt đầu hoặc tham gia cuộc gọi của chat này",
       "leaveConfirm": "Rời chat này? Bạn sẽ không gửi và đọc được tin mới trong đó nữa.",

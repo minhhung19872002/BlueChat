@@ -626,6 +626,8 @@
   "composer": {
     "commands": "Commands",
     "command": {
+      "apps": "Go to your apps",
+      "notifications": "Change your notification settings",
       "window": "Open this chat in a new window",
       "meetnow": "Start or join this chat's call",
       "leaveConfirm": "Leave this chat? You can no longer send or read new messages in it.",

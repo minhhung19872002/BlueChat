@@ -562,6 +562,8 @@ export default function ChatPage() {
     onShowMembers={() => setShowMembers((open) => !open)}
     composerCommands={[
       { name: "settings", label: t("composer.command.settings"), run: () => navigate("/settings") },
+      { name: "notifications", label: t("composer.command.notifications"), run: () => navigate("/settings#notifications") },
+      { name: "apps", label: t("composer.command.apps"), run: () => navigate("/apps") },
       // "/window — Open in a new window": this chat on its own in another window of the app.
       ...(selectedId ? [{ name: "window", label: t("composer.command.window"), run: () => {
         window.open(`${window.location.origin}/chat?c=${encodeURIComponent(selectedId)}`, "_blank", "popup,width=480,height=720");

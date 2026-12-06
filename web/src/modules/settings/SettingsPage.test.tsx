@@ -28,6 +28,16 @@ describe("settings persistence", () => {
     await waitFor(() => expect((screen.getByRole("radio", { name: "settings.densityCompact" }) as HTMLInputElement).disabled).toBe(false));
   });
 
+  it("opens at the notification settings when asked by /notifications (T-114)", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    window.history.replaceState(null, "", "/settings#notifications");
+    render(<QueryClientProvider client={new QueryClient()}><App><SettingsPage saveSettings={vi.fn()} /></App></QueryClientProvider>);
+    expect(scroll).toHaveBeenCalled();
+    expect((scroll.mock.contexts[0] as HTMLElement).id).toBe("notifications");
+    window.history.replaceState(null, "", "/");
+  });
+
   it("offers the busy option only when the calling policy lets the person choose (T-233)", () => {
     const client = new QueryClient();
     const me = { userId: "u", tenantId: "t", tenantName: "T", displayName: "U", email: null, isGuest: false, permissions: [], settings: defaultSettings };

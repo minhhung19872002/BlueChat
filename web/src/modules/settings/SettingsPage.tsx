@@ -201,7 +201,9 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
       void message.error(t("settings.pushFailed"));
     } finally { setBusy(false); }
   };
-  return <Card title={<h2 className="bc-card-title">{t("settings.notifications")}</h2>}>
+  // "/notifications" in a composer opens Settings here (T-114).
+  useEffect(() => { if (window.location.hash === "#notifications") document.getElementById("notifications")?.scrollIntoView?.({ block: "start" }); }, []);
+  return <Card id="notifications" title={<h2 className="bc-card-title">{t("settings.notifications")}</h2>}>
     <Form.Item label={t("settings.push")} extra={supported ? t("settings.pushHelp") : t("settings.pushUnsupported")} htmlFor="bc-push">
       <Switch id="bc-push" checked={enabled} disabled={!supported || busy} onChange={(value) => void toggle(value)} />
     </Form.Item>
