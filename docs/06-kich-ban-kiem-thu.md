@@ -168,3 +168,24 @@ rồi `cd tests/phase0 && node loopback-browsers.mjs` (`ONLY=firefox:tcp REPEAT=
 | P5-13 | Vòng lặp Chromium 159: UDP, ICE-TCP, ICE restart (nút Windows và Linux) | nhận lại video ≥ 60 khung, âm ≥ 150 gói, đúng giao vận, video tiếp tục sau restart | qua cả 6 ô | ✅ |
 | P5-14 | Vòng lặp Firefox 159: như P5-13 | như P5-13 | Windows 28/28 TCP; Linux 51/55 TCP (4 lần do Docker Desktop, BUG-006) | ✅ |
 
+
+## Phase 11–14 (khách, chính sách sự kiện, webinar, town hall, ghép tầng, tải, desktop, dữ liệu mẫu)
+
+| Mã | Kịch bản | Mong đợi | Kết quả | Trạng thái |
+|---|---|---|---|---|
+| P12-01 | Webinar công khai sức chứa 2, danh sách chờ, câu hỏi bắt buộc; huỷ bằng liên kết riêng | 2 đăng ký, người thứ 3 chờ rồi được lên; thiếu câu trả lời 400; trùng email 409; CSV có câu hỏi | `WebinarTests.A_public_webinar…` | ✅ |
+| P12-02 | Webinar riêng tư duyệt tay; người ngoài; người trong tổ chức | Người ngoài 404/401; người trong đăng ký chính mình, chờ duyệt, được duyệt thì là khách mời | `WebinarTests.A_private_webinar…` | ✅ |
+| P12-03 | Vào webinar bằng liên kết riêng; thư nhắc 1 ngày/1 giờ; huỷ webinar; thời gian đã dự | Vào không cần tên/mật mã; đúng 2 thư nhắc; thư huỷ; 600 s đã dự | `WebinarTests.A_registrant_joins…` | ✅ |
+| P12-04 | Town hall: người dự không mic/camera dù đổi tuỳ chọn; chờ tới Bắt đầu; không thấy nhau; Hỏi & Đáp kiểm duyệt; khách vào sau khi bắt đầu | Như mô tả (D61) | `TownHallTests` | ✅ |
+| P12-05 | Gốc đã dùng 80 %: khán giả sang nút biên, vé mang `up`/`upt` quyền Relay; người tổ chức ở gốc; người của cuộc gọi cộng qua các nút | Như mô tả (D62) | `TownHallTests.Once_the_origin_is_busy…` | ✅ |
+| P12-06 | Hai nút trong tiến trình: người trình bày ở gốc, người xem ở biên; relay cần quyền Relay và phòng có ở gốc | Roster, slot video/âm, cảm xúc ngược lên, rời phòng; 401/404 | `CascadeTests` | ✅ |
+| P12-07 | Ghép tầng với Chromium thật, 4–40 người xem, simulcast, LAYER=0 | Mọi người xem giải mã ≥ 200 khung/10 s, 0 lần đứng hình; gốc giữ lớp lớn khi xin lớp nhỏ | `tests/phase0/cascade-browsers.mjs` (2026-12-06: 40/40) | ✅ |
+| P12-08 | Tải chat (BC_LOAD=1): 200 người × 50 tin, 64 song song | 0 lỗi, mọi người nhận đủ; ghi tin/s, độ trễ | `ChatLoadTests` (339 tin/s, p99 264 ms, D68) | 📏 đo |
+| P12-09 | Tải gateway (BC_LOAD=1): 10 000 kết nối, 5 đợt sự kiện | Mọi sự kiện tới; ghi kết nối/s, bộ nhớ, độ trễ | `GatewayLoadTests` (50 000/50 000, p99 378 ms, D68) | 📏 đo |
+| P11-01 | Chính sách sự kiện: tắt town hall, webinar chỉ tổ chức, tắt ghi hình webinar | 403 đúng mã; webinar công khai cũ ẩn với người ngoài | `EventsPolicyTests` | ✅ |
+| P11-02 | Truy cập của khách: tắt chat/sửa tin/gọi; tắt hẳn truy cập | 403 đúng mã; thành viên không bị ảnh hưởng; khách mới bị 403 `guest_access_disabled` | `GuestAccessTests.Guests_follow…` | ✅ |
+| P11-03 | Khách không tạo nhóm/cuộc họp/tab, không tìm nhóm công khai; quyền khách trong nhóm | 403 `guest_not_allowed`; bật quyền thì khách tạo/xoá kênh, không tạo kênh riêng tư | `GuestAccessTests` | ✅ |
+| P13-01 | Liên kết `bluechat:`, tệp kê cập nhật ký ECDSA, gói bị sửa, khoá khác, cầu nối web | Chỉ mở trang trên máy chủ cấu hình; chỉ cài bản ký đúng, mới hơn, khớp SHA-256 | `BlueChat.Desktop.Tests`, Vitest `bridge.test.ts` | ✅ |
+| P13-02 | Chạy ứng dụng Windows thật (WebView2) | Trang web hiện; bản thứ hai trao liên kết cho bản đang chạy; scheme đăng ký | Thử tay 2026-12-06 (sửa `[STAThread]`) | ✅ |
+| P14-01 | Dữ liệu mẫu qua API, chạy hai lần | 2 tổ chức × 20 người, 3 nhóm, chat, thăm dò, tệp, cuộc họp; lần hai không thêm | `SampleDataTests` | ✅ |
+| P14-02 | API: tài liệu khớp mã | 287 endpoint trong docs/05 | `ApiDocTests` | ✅ |
