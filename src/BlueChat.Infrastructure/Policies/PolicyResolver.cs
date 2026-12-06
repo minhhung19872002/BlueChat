@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace BlueChat.Infrastructure.Policies;
 
@@ -209,7 +210,7 @@ public interface IPolicyResolver
 
 /// <summary>Resolves the effective policy of a user: the directly assigned policy, else the tenant default, else the
 /// platform values. Keys missing from the stored settings keep the platform value.</summary>
-public sealed class PolicyResolver(BlueChatDbContext db) : IPolicyResolver
+public sealed class PolicyResolver(BlueChatDbContext db, Microsoft.Extensions.Caching.Memory.IMemoryCache cache) : IPolicyResolver
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -226,10 +227,19 @@ public sealed class PolicyResolver(BlueChatDbContext db) : IPolicyResolver
             : settings;
     }
 
-    public async Task<GuestPolicySettings?> GuestAsync(Guid userId, CancellationToken ct = default) =>
-        await db.Users.AnyAsync(u => u.Id == userId && u.IsGuest, ct)
-            ? Parse<GuestPolicySettings>(await EffectiveSettingsAsync(PolicyType.Guest, userId, ct))
-            : null;
+    public async Task<GuestPolicySettings?> GuestAsync(Guid userId, CancellationToken ct = default)
+    {
+        // Whether someone is a guest changes only with their BlueID account (the identity is cached as long), so asked once a
+        // minute, not on every message they send (docs/00 D68).
+        var key = $"bc:is-guest:{userId}";
+        if (!cache.TryGetValue(key, out bool guest))
+        {
+            guest = await db.Users.AnyAsync(u => u.Id == userId && u.IsGuest, ct);
+            cache.Set(key, guest, TimeSpan.FromSeconds(60));
+        }
+
+        return guest ? Parse<GuestPolicySettings>(await EffectiveSettingsAsync(PolicyType.Guest, userId, ct)) : null;
+    }
 
     public async Task<TeamsPolicySettings> TeamsAsync(Guid userId, CancellationToken ct = default) =>
         Parse<TeamsPolicySettings>(await EffectiveSettingsAsync(PolicyType.Teams, userId, ct));
