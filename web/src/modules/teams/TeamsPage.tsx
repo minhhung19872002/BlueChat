@@ -137,6 +137,16 @@ export default function TeamsPage() {
   }, [list, panel, selected, teams.isSuccess]);
 
   const find = (teamId: string) => list.find((team) => team.id === teamId);
+  // Dragged onto another team (T-075): the team takes that team's place; the others keep their order.
+  const onMoveTeam = (teamId: string, toTeamId: string) => {
+    const ids = list.filter((team) => !team.archived && !team.sharedOnly).map((team) => team.id);
+    const from = ids.indexOf(teamId);
+    const to = ids.indexOf(toTeamId);
+    if (from < 0 || to < 0 || from === to) return;
+    ids.splice(from, 1);
+    ids.splice(to, 0, teamId);
+    void api.reorderTeams([...ids, ...list.filter((team) => team.archived && !team.sharedOnly).map((team) => team.id)]).then(refresh);
+  };
   const onTeamAction = (teamId: string, action: TeamAction) => {
     if (action === "moveUp" || action === "moveDown") {
       // The user's own order of the active teams; archived ones stay last.
@@ -429,7 +439,7 @@ export default function TeamsPage() {
   return <>
     {webhooks && <WebhooksDialog target={webhooks} onClose={() => setWebhooks(null)} />}
     <TeamsWorkspace teams={summaries} channelContent={channelContent} selected={selected} onSelect={(selection) => { setPanel(null); setSelected(selection); }}
-    unavailable={teams.isError} panel={panelView} onTeamAction={onTeamAction} onChannelAction={onChannelAction}
+    unavailable={teams.isError} panel={panelView} onTeamAction={onTeamAction} onMoveTeam={onMoveTeam} onChannelAction={onChannelAction}
     actions={isGuest ? null : <>
       <button type="button" onClick={() => setPanel({ kind: "create" })}><PlusOutlined aria-hidden="true" />{t("teams.create")}</button>
       <button type="button" onClick={() => setPanel({ kind: "join" })}><UsergroupAddOutlined aria-hidden="true" />{t("teams.join")}</button>

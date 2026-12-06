@@ -104,6 +104,26 @@ describe("teams workspace actions", () => {
     expect(onTeamAction).toHaveBeenLastCalledWith("t2", "moveUp");
   });
 
+  it("moves a team dragged onto another (T-075)", () => {
+    const onMoveTeam = vi.fn();
+    const teams = [
+      { id: "t1", name: "Alpha", channels: [{ id: "c1", name: "General" }] },
+      { id: "t2", name: "Beta", channels: [{ id: "c2", name: "General" }] },
+      { id: "t3", name: "Old", archived: true, channels: [{ id: "c3", name: "General" }] },
+    ];
+    const { container } = render(<TeamsWorkspace teams={teams} selected={null} onMoveTeam={onMoveTeam} />);
+    const groups = Array.from(container.querySelectorAll(".bc-team-group"));
+    expect(groups.map((group) => group.getAttribute("draggable"))).toEqual(["true", "true", null]);
+    const data = new Map<string, string>();
+    const dataTransfer = { setData: (type: string, value: string) => data.set(type, value), getData: (type: string) => data.get(type) ?? "",
+      get types() { return [...data.keys()]; }, effectAllowed: "" };
+    fireEvent.dragStart(groups[1]!, { dataTransfer });
+    fireEvent.dragOver(groups[0]!, { dataTransfer });
+    expect(groups[0]!.className).toContain("is-drop-target");
+    fireEvent.drop(groups[0]!, { dataTransfer });
+    expect(onMoveTeam).toHaveBeenCalledWith("t2", "t1");
+  });
+
   it("lets only a private channel's owners edit it, and its owners or team owners delete it", () => {
     const onChannelAction = vi.fn();
     const make = (channelOwner: boolean, isOwner: boolean) => [{ id: "t1", name: "Project", canEditChannels: true, canDeleteChannels: true, isOwner,

@@ -36,16 +36,22 @@ interface TeamsWorkspaceProps {
   /** A form shown in place of the channel (create, join, manage). */
   panel?: ReactNode;
   onTeamAction?: (teamId: string, action: TeamAction) => void;
+  /** A team dragged onto another takes its place in the user's order (T-075: drag teams "anywhere on your list"). */
+  onMoveTeam?: (teamId: string, toTeamId: string) => void;
   onChannelAction?: (selection: ChannelSelection, action: ChannelAction) => void;
   /** What the selected channel shows (its posts); without it the channel shows that its content is not ready. */
   channelContent?: ReactNode;
 }
 
 /** Groups and channels supplied by the caller; no local representation of server state. */
-export function TeamsWorkspace({ teams, selected, onSelect, unavailable = false, actions, panel, onTeamAction, onChannelAction, channelContent }: TeamsWorkspaceProps) {
+/** The drag data type of a team being moved in the list. */
+const TEAM_DRAG = "application/x-bluechat-team";
+
+export function TeamsWorkspace({ teams, selected, onSelect, unavailable = false, actions, panel, onTeamAction, onMoveTeam, onChannelAction, channelContent }: TeamsWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const [dropOn, setDropOn] = useState<string | null>(null);
   const [mobileDetail, setMobileDetail] = useState(Boolean(selected));
   // Teams whose hidden channels the user asked to see.
   const [showHidden, setShowHidden] = useState<Set<string>>(() => new Set());
@@ -92,7 +98,17 @@ export function TeamsWorkspace({ teams, selected, onSelect, unavailable = false,
           <p className="bc-teams-section">{t("teams.groups")}</p>
           {groups.length === 0 ? <p className="bc-teams-status">{query ? t("teams.noResults") : t("empty.teams.title")}</p> : [...active, ...archived].map((team, index) => {
             const expanded = Boolean(query) || !collapsed.has(team.id);
-            return <div key={team.id} className="bc-team-group">
+            const movable = Boolean(onMoveTeam) && !team.sharedOnly && !team.archived && !query;
+            return <div key={team.id} className={`bc-team-group${dropOn === team.id ? " is-drop-target" : ""}`} draggable={movable || undefined}
+              onDragStart={movable ? (event) => { event.dataTransfer.setData(TEAM_DRAG, team.id); event.dataTransfer.effectAllowed = "move"; } : undefined}
+              onDragOver={movable ? (event) => { if (event.dataTransfer.types.includes(TEAM_DRAG)) { event.preventDefault(); setDropOn(team.id); } } : undefined}
+              onDragLeave={movable ? () => setDropOn((current) => current === team.id ? null : current) : undefined}
+              onDrop={movable ? (event) => {
+                event.preventDefault();
+                setDropOn(null);
+                const dragged = event.dataTransfer.getData(TEAM_DRAG);
+                if (dragged && dragged !== team.id) onMoveTeam?.(dragged, team.id);
+              } : undefined}>
               {team.archived && index === active.length && <p className="bc-teams-section">{t("teams.archivedSection")}</p>}
               <div className="bc-team-row">
                 <button type="button" className="bc-team-heading" onClick={() => toggle(team.id)} disabled={Boolean(query)} aria-expanded={expanded}>
