@@ -609,6 +609,7 @@
   "composer": {
     "commands": "Lệnh",
     "command": {
+      "meetnow": "Bắt đầu hoặc tham gia cuộc gọi của chat này",
       "leaveConfirm": "Rời chat này? Bạn sẽ không gửi và đọc được tin mới trong đó nữa.",
       "leavechat": "Rời chat này",
       "settings": "Mở cài đặt",

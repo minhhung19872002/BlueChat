@@ -609,6 +609,7 @@
   "composer": {
     "commands": "Commands",
     "command": {
+      "meetnow": "Start or join this chat's call",
       "leaveConfirm": "Leave this chat? You can no longer send or read new messages in it.",
       "leavechat": "Leave this chat",
       "settings": "Open settings",

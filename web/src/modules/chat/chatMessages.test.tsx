@@ -20,6 +20,22 @@ const base: ChatMessage = {
 };
 
 describe("chat messages", () => {
+  it("offers the chat's own / commands in its composer: mute, hide, participants, meet now (T-114)", () => {
+    const onListAction = vi.fn(); const onShowMembers = vi.fn(); const onCall = vi.fn(); const onSend = vi.fn();
+    render(<ChatWorkspace conversations={[{ id: "g", title: "Group", group: true }]} selectedId="g" messages={[]} onSend={onSend}
+      onListAction={onListAction} onShowMembers={onShowMembers} onCall={onCall} />);
+    const box = screen.getByRole("textbox", { name: "composer.label" });
+    fireEvent.change(box, { target: { value: "/" } });
+    const names = screen.getAllByRole("option").map((option) => option.querySelector("strong")!.textContent);
+    expect(names).toEqual(expect.arrayContaining(["/mute", "/hide", "/participants", "/meetnow"]));
+    fireEvent.click(screen.getByRole("button", { name: /\/meetnow/ }));
+    expect(onCall).toHaveBeenCalledWith(true);
+    fireEvent.change(box, { target: { value: "/hide" } });
+    fireEvent.click(screen.getByRole("button", { name: /\/hide/ }));
+    expect(onListAction).toHaveBeenCalledWith("g", "hide");
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
   it("renders a system message from its event in the reader's language, naming the reader as you", () => {
     const view = toMessageView({ ...base, kind: 1, event: { type: "members.added", actorId: "me", userIds: ["u2", "u3"], title: null } }, "me", t);
     expect(view.system).toBe(true);

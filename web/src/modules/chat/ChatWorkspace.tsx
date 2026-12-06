@@ -521,7 +521,9 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
               selected.muted ? { name: "unmute", label: t("composer.command.unmute"), run: () => act(selected.id, "unmute") }
                 : { name: "mute", label: t("composer.command.mute"), run: () => act(selected.id, "mute") },
               { name: "hide", label: t("composer.command.hide"), run: () => act(selected.id, "hide") },
-            ] : []).concat(selected.group && onShowMembers ? [{ name: "participants", label: t("composer.command.participants"), run: onShowMembers }] : [], composerCommands)} />}
+            ] : []).concat(selected.group && onShowMembers ? [{ name: "participants", label: t("composer.command.participants"), run: onShowMembers }] : [],
+              // "/meetnow — Start or join a quick meeting": in a chat, its video call (which joins one already going on).
+              onCall ? [{ name: "meetnow", label: t("composer.command.meetnow"), run: () => onCall(true) }] : [], composerCommands)} />}
           </div>
         </> : <div className="bc-chat-no-selection"><span className="bc-chat-intro-icon"><MessageOutlined aria-hidden="true" /></span><h2>{unavailable ? t("chat.unavailableTitle") : loading ? t("app.loading") : t("chat.selectTitle")}</h2><p>{unavailable ? t("chat.unavailable") : loading ? t("app.loading") : t("chat.selectBody")}</p></div>}
       </section>
