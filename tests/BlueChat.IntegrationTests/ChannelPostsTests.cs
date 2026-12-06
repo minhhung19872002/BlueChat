@@ -359,6 +359,17 @@ public sealed class ChannelPostsTests(StackFixture stack)
         (await StackFixture.DataAsync(await ben.Client.GetAsync($"{Base(team, channel)}/files"))).GetArrayLength().Should().Be(0);
         await Expect(await ben.Client.GetAsync($"{Base(team, channel)}/files?folderId={Guid.NewGuid()}"), HttpStatusCode.NotFound, "folder_not_found");
 
+        // Renamed (still one name per place) and the file moved back to the top and in again.
+        var notes = (await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync(folders, new { name = "Ghi chú" }))).GetProperty("id").GetGuid();
+        await Expect(await ben.Client.PutAsJsonAsync($"{folders}/{notes}", new { name = "KẾ HOẠCH" }), HttpStatusCode.Conflict, "folder_exists");
+        (await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync($"{folders}/{notes}", new { name = "Biên bản" }))).GetProperty("name").GetString().Should().Be("Biên bản");
+        await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync($"{Base(team, channel)}/files/{budget}/folder", new { folderId = (Guid?)null }));
+        (await StackFixture.DataAsync(await ben.Client.GetAsync($"{Base(team, channel)}/files"))).GetArrayLength().Should().Be(1);
+        await Expect(await ben.Client.PutAsJsonAsync($"{Base(team, channel)}/files/{budget}/folder", new { folderId = Guid.NewGuid() }), HttpStatusCode.NotFound, "folder_not_found");
+        await Expect(await outsider.Client.PutAsJsonAsync($"{Base(team, channel)}/files/{budget}/folder", new { folderId = q1 }), HttpStatusCode.NotFound, "team_not_found");
+        await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync($"{Base(team, channel)}/files/{budget}/folder", new { folderId = q1 }));
+        await StackFixture.DataAsync(await ben.Client.DeleteAsync($"{folders}/{notes}"));
+
         // Only an empty folder goes.
         await Expect(await ben.Client.DeleteAsync($"{folders}/{plansId}"), HttpStatusCode.Conflict, "folder_not_empty");
         await Expect(await ben.Client.DeleteAsync($"{folders}/{q1}"), HttpStatusCode.Conflict, "folder_not_empty");

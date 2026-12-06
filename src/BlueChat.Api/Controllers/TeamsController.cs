@@ -391,6 +391,17 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<ChannelFolderDto>> CreateChannelFolder(Guid teamId, Guid channelId, ChannelFolderRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new CreateChannelFolder(teamId, channelId, request.Name ?? "", request.ParentId), ct));
 
+    [HttpPut("{teamId:guid}/channels/{channelId:guid}/folders/{folderId:guid}")]
+    public async Task<ApiResponse<ChannelFolderDto>> RenameChannelFolder(Guid teamId, Guid channelId, Guid folderId, ChannelFolderRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new RenameChannelFolder(teamId, channelId, folderId, request.Name ?? ""), ct));
+
+    [HttpPut("{teamId:guid}/channels/{channelId:guid}/files/{fileId:guid}/folder")]
+    public async Task<ApiResponse<object>> MoveChannelFile(Guid teamId, Guid channelId, Guid fileId, ChannelFileFolderRequest request, CancellationToken ct)
+    {
+        await mediator.Send(new MoveChannelFile(teamId, channelId, fileId, request.FolderId), ct);
+        return ApiResponse.Ok<object>(new { moved = true });
+    }
+
     [HttpDelete("{teamId:guid}/channels/{channelId:guid}/folders/{folderId:guid}")]
     public async Task<ApiResponse<object>> DeleteChannelFolder(Guid teamId, Guid channelId, Guid folderId, CancellationToken ct)
     {
@@ -460,6 +471,8 @@ public sealed record TeamCodeRequest(string? Code);
 public sealed record ChannelFileRequest(Guid FileId, Guid? FolderId = null);
 
 public sealed record ChannelFolderRequest(string? Name, Guid? ParentId);
+
+public sealed record ChannelFileFolderRequest(Guid? FolderId);
 
 public sealed record TeamImageRequest(Guid? FileId, int? Avatar = null);
 

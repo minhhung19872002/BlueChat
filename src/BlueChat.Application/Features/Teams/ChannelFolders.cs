@@ -18,6 +18,12 @@ public sealed record GetChannelFolders(Guid TeamId, Guid ChannelId) : IRequest<I
 
 public sealed record CreateChannelFolder(Guid TeamId, Guid ChannelId, string Name, Guid? ParentId) : IRequest<ChannelFolderDto>;
 
+/// <summary>Renames a folder; the name must still be free where it is.</summary>
+public sealed record RenameChannelFolder(Guid TeamId, Guid ChannelId, Guid FolderId, string Name) : IRequest<ChannelFolderDto>;
+
+/// <summary>Moves a file put straight into the Files tab to another folder (null: the top). Files sent in posts stay with the post.</summary>
+public sealed record MoveChannelFile(Guid TeamId, Guid ChannelId, Guid FileId, Guid? FolderId) : IRequest;
+
 /// <summary>Removes an empty folder (no files, no folders in it).</summary>
 public sealed record DeleteChannelFolder(Guid TeamId, Guid ChannelId, Guid FolderId) : IRequest;
 
@@ -32,6 +38,69 @@ public sealed class CreateChannelFolderValidator : AbstractValidator<CreateChann
     {
         ChannelPostValidation.Ids(this, request => request.TeamId, request => request.ChannelId);
         RuleFor(request => request.Name).Must(ChannelFolderRules.ValidName).WithErrorCode("folder_name_invalid");
+    }
+}
+
+public sealed class RenameChannelFolderValidator : AbstractValidator<RenameChannelFolder>
+{
+    public RenameChannelFolderValidator()
+    {
+        ChannelPostValidation.Ids(this, request => request.TeamId, request => request.ChannelId);
+        RuleFor(request => request.FolderId).NotEmpty();
+        RuleFor(request => request.Name).Must(ChannelFolderRules.ValidName).WithErrorCode("folder_name_invalid");
+    }
+}
+
+public sealed class MoveChannelFileValidator : AbstractValidator<MoveChannelFile>
+{
+    public MoveChannelFileValidator()
+    {
+        ChannelPostValidation.Ids(this, request => request.TeamId, request => request.ChannelId);
+        RuleFor(request => request.FileId).NotEmpty();
+    }
+}
+
+public sealed class RenameChannelFolderHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess access, TeamAccess teams)
+    : IRequestHandler<RenameChannelFolder, ChannelFolderDto>
+{
+    public async Task<ChannelFolderDto> Handle(RenameChannelFolder request, CancellationToken ct)
+    {
+        var (team, channel) = await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await UserLock.AcquireAsync(db, currentUser.TenantId, channel.Id, "channel-folders", ct);
+        var folder = await db.ChannelFolders.FirstOrDefaultAsync(item => item.Id == request.FolderId && item.ChannelId == channel.Id, ct)
+            ?? throw AppException.NotFound("folder_not_found");
+        var name = request.Name.Trim();
+        var lower = name.ToLowerInvariant();
+        if (await db.ChannelFolders.AnyAsync(item => item.ChannelId == channel.Id && item.ParentId == folder.ParentId && item.Id != folder.Id
+            && item.Name.ToLower() == lower, ct))
+        {
+            throw AppException.Conflict("folder_exists");
+        }
+
+        folder.Name = name;
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        await teams.PublishAsync(team.Id, null, ct);
+        return new ChannelFolderDto(folder.Id, folder.Name, folder.ParentId, folder.CreatedBy, folder.CreatedAt);
+    }
+}
+
+public sealed class MoveChannelFileHandler(BlueChatDbContext db, ChannelPostAccess access, TeamAccess teams) : IRequestHandler<MoveChannelFile>
+{
+    public async Task Handle(MoveChannelFile request, CancellationToken ct)
+    {
+        var (team, channel) = await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
+        var file = await db.Files.FirstOrDefaultAsync(item => item.Id == request.FileId && item.ChannelId == channel.Id && item.LibraryAt != null, ct)
+            ?? throw AppException.NotFound("file_not_found");
+        if (request.FolderId is { } folderId && !await db.ChannelFolders.AnyAsync(folder => folder.Id == folderId && folder.ChannelId == channel.Id, ct))
+        {
+            throw AppException.NotFound("folder_not_found");
+        }
+
+        file.FolderId = request.FolderId;
+        await db.SaveChangesAsync(ct);
+        await teams.PublishAsync(team.Id, null, ct);
     }
 }
 

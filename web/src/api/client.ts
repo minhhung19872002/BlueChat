@@ -202,6 +202,10 @@ export const api = {
   channelFolders: (teamId: string, channelId: string) => request<ChannelFolder[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/folders`),
   createChannelFolder: (teamId: string, channelId: string, name: string, parentId: string | null) =>
     request<ChannelFolder>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/folders`, { name, parentId }),
+  renameChannelFolder: (teamId: string, channelId: string, folderId: string, name: string) =>
+    request<ChannelFolder>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/folders/${folderId}`, { name }),
+  moveChannelFile: (teamId: string, channelId: string, fileId: string, folderId: string | null) =>
+    request<unknown>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/files/${fileId}/folder`, { folderId }),
   deleteChannelFolder: (teamId: string, channelId: string, folderId: string) =>
     request<unknown>("DELETE", `/api/v1/teams/${teamId}/channels/${channelId}/folders/${folderId}`),
   editPostMessage: (teamId: string, channelId: string, postId: string, messageId: string, text: string, html: string | null = null, dlpOverrideReason?: string) =>

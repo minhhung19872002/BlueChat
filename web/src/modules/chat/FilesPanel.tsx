@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AttachmentList } from "./Attachments";
 
@@ -6,8 +6,10 @@ export interface SharedFileView { fileId: string; name: string; size: number; co
 
 /** The Files and Photos tabs of a chat (T-043): every file sent here that the user can read, or only the photos. A channel's Files tab
  * also takes files straight in, without a post (`onUpload`, T-083). */
-export function FilesPanel({ files, photos, loading, onUpload }: { files: SharedFileView[]; photos: boolean; loading: boolean;
-  onUpload?: (file: File) => Promise<void> }) {
+export function FilesPanel({ files, photos, loading, onUpload, actions }: { files: SharedFileView[]; photos: boolean; loading: boolean;
+  onUpload?: (file: File) => Promise<void>;
+  /** More for one file (a channel's Files tab: move it to a folder). */
+  actions?: (file: SharedFileView) => ReactNode }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -28,5 +30,6 @@ export function FilesPanel({ files, photos, loading, onUpload }: { files: Shared
     : <ul className="bc-files-list" aria-label={t(photos ? "chat.tab.photos" : "chat.tab.files")}>{files.map((file) => <li key={file.fileId}>
       <AttachmentList attachments={[file]} />
       <span className="bc-attachment-size">{file.author} · {file.when}</span>
+      {actions?.(file)}
     </li>)}</ul>}</>;
 }

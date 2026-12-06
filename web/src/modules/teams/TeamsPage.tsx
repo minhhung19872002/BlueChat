@@ -18,7 +18,7 @@ import { ChannelView } from "./ChannelView";
 import { useCalls } from "../../media/CallProvider";
 import { ChannelNotePanel } from "./ChannelNotePanel";
 import { FilesPanel } from "../chat/FilesPanel";
-import { ChannelFolders } from "./ChannelFolders";
+import { ChannelFolders, MoveToFolder } from "./ChannelFolders";
 import { uploadFile } from "../../api/tus";
 import { ChannelMembersPanel, ChannelNotificationsPanel, ChannelPanel, CreateTeamPanel, JoinTeamPanel, ModerationPanel, TagsSection, TeamManagePanel } from "./TeamPanels";
 import { TeamsWorkspace, type ChannelAction, type ChannelSelection, type TeamAction, type TeamSummary } from "./TeamsWorkspace";
@@ -398,6 +398,10 @@ export default function TeamsPage() {
           await api.createChannelFolder(selected.teamId, selected.channelId, name, folder);
           await channelFolders.refetch();
         }}
+        onRename={selectedTeam.archived ? undefined : async (id, name) => {
+          await api.renameChannelFolder(selected.teamId, selected.channelId, id, name);
+          await channelFolders.refetch();
+        }}
         onDelete={selectedTeam.archived ? undefined : async (id) => {
           await api.deleteChannelFolder(selected.teamId, selected.channelId, id);
           await channelFolders.refetch();
@@ -408,6 +412,13 @@ export default function TeamsPage() {
           await api.addChannelFile(selected.teamId, selected.channelId, fileId, folder);
           await channelFiles.refetch();
         }}
+        actions={selectedTeam.archived || (channelFolders.data ?? []).length === 0 ? undefined : (file) =>
+          // Only files put straight into the tab move; a file sent in a post stays with it.
+          (channelFiles.data ?? []).some((item) => item.fileId === file.fileId && item.messageId === null)
+            ? <MoveToFolder fileName={file.name} folders={channelFolders.data ?? []} current={folder} onMove={async (target) => {
+              await api.moveChannelFile(selected.teamId, selected.channelId, file.fileId, target);
+              await channelFiles.refetch();
+            }} /> : null}
         files={(channelFiles.data ?? []).map((file) => ({ ...file, author: nameOf(file.sentBy), when: formatTime(file.sentAt) }))} /></>}
     posts={<ChannelPosts layout={locate(selected.teamId, selected.channelId)?.channel.layout === 1 ? "threads" : "posts"} loading={posts.isLoading} nameOf={nameOf} formatTime={formatTime}
     onJoinMeeting={calls.inCall ? undefined : (postId) => void api.joinChannelMeeting(selected.teamId, selected.channelId, postId)
