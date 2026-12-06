@@ -1517,4 +1517,8 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   trước giờ bắt đầu (worker 5 phút), mỗi người một lần mỗi mốc, mang cùng liên kết riêng (bí mật được niêm phong bằng Data
   Protection để gửi lại; chỉ SHA-256 dùng để so). Đăng ký sau một mốc thì không nhận thư của mốc đó. **Thư huỷ** (iTIP CANCEL)
   khi người dự huỷ, bị người tổ chức huỷ, hoặc cả webinar bị huỷ; liên kết của webinar đã huỷ không vào được nữa.
-- Còn lại: báo cáo gộp đăng ký với điểm danh, giao diện web.
+- Web (cùng ngày): trang `/webinar/{mã}` (đăng nhập hay không): chi tiết, chỗ còn lại, đăng ký (tên, email, câu hỏi — đã
+  đăng nhập thì đăng ký chính mình); mở bằng liên kết riêng (`?t=`) thì có "Vào webinar" (trang khách, bỏ qua tên/mật mã) và
+  "Huỷ đăng ký của tôi". Lịch: "Webinar mới" (người trình bày, công khai/riêng tư, sức chứa, danh sách chờ, duyệt tay, câu
+  hỏi) và với người tổ chức nút "Đăng ký" (liên kết chia sẻ, danh sách kèm câu trả lời, duyệt/từ chối/huỷ, đóng/mở, CSV).
+- Còn lại: báo cáo gộp đăng ký với điểm danh.

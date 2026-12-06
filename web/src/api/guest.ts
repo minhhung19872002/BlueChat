@@ -15,12 +15,12 @@ const passKey = (code: string) => `bc.guest.${code}`;
  * Joins a meeting without an account (T-178, docs/00 D47): no session cookie, the pass in its own header. Called again while
  * the guest waits; the answer says where they stand and, once let in, carries a call ticket.
  */
-export async function guestJoin(code: string, name: string, passcode: string): Promise<GuestJoin> {
+export async function guestJoin(code: string, name: string, passcode: string, webinarToken?: string): Promise<GuestJoin> {
   const headers: Record<string, string> = { Accept: "application/json", "Content-Type": "application/json", "Accept-Language": i18n.language || "en" };
   const pass = sessionStorage.getItem(passKey(code));
   if (pass) headers["X-BC-Guest"] = pass;
   const res = await fetch(`${config().apiUrl}/api/v1/guest/meetings/${encodeURIComponent(code)}/join`, {
-    method: "POST", headers, body: JSON.stringify({ name, passcode }), credentials: "omit",
+    method: "POST", headers, body: JSON.stringify(webinarToken ? { webinarToken } : { name, passcode }), credentials: "omit",
   });
   const json = (await res.json().catch(() => null)) as { data?: GuestJoin; code?: string; title?: string } | null;
   if (!res.ok || !json?.data) throw new ApiError(res.status, json?.code ?? `http_${res.status}`, json?.title ?? res.statusText);

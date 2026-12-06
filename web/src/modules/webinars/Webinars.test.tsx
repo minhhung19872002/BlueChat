@@ -1,0 +1,122 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import "../../i18n";
+import { ApiError } from "../../api/errors";
+import type { Meeting } from "../../api/meetings";
+import type { WebinarPage as Page } from "../../api/webinars";
+
+const calls = {
+  page: vi.fn(), register: vi.fn(), cancel: vi.fn(), settings: vi.fn(), registrations: vi.fn(), answer: vi.fn(), saveSettings: vi.fn(), exportCsv: vi.fn(),
+};
+vi.mock("../../api/webinars", async (original) => ({
+  ...(await original<typeof import("../../api/webinars")>()),
+  webinarsApi: new Proxy({}, { get: (_, key: string) => (...args: unknown[]) => (calls as Record<string, (...a: unknown[]) => unknown>)[key]!(...args) }),
+}));
+const guestJoin = vi.fn();
+vi.mock("../../api/guest", async (original) => ({
+  ...(await original<typeof import("../../api/guest")>()),
+  guestJoin: (...args: unknown[]) => guestJoin(...args),
+}));
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+const { WebinarPage } = await import("./WebinarPage");
+const { RegistrationsDialog } = await import("./RegistrationsDialog");
+
+const launch: Page = {
+  code: "123456789012", title: "Product launch", descriptionHtml: "<p>What is new</p>", startAt: "2026-12-10T02:00:00Z", endAt: "2026-12-10T03:00:00Z",
+  timeZone: "UTC", organizerName: "Lan", public: true, registrationOpen: true, seatsLeft: 3, questions: [{ id: "company", label: "Company", required: true }], cancelled: false,
+};
+
+const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const open = (path: string, signedIn = false, onSignIn = vi.fn()) => render(<QueryClientProvider client={client()}>
+  <MemoryRouter initialEntries={[path]}><Routes><Route path="/webinar/:code" element={<WebinarPage signedIn={signedIn} onSignIn={onSignIn} />} /></Routes></MemoryRouter>
+</QueryClientProvider>);
+
+describe("webinar registration page", () => {
+  it("registers someone without an account with name, email and the required answer", async () => {
+    calls.page.mockResolvedValue(launch);
+    calls.register.mockResolvedValue(0);
+    open("/webinar/123456789012");
+    expect(await screen.findByRole("heading", { name: "Product launch" })).toBeTruthy();
+    expect(screen.getByText("Seats left: 3")).toBeTruthy();
+    expect(screen.getByText("What is new")).toBeTruthy();
+    const submit = screen.getByRole("button", { name: "Register" });
+    fireEvent.change(screen.getByLabelText("Your name"), { target: { value: " Vy " } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "vy@ext.test" } });
+    expect(submit.hasAttribute("disabled")).toBe(true);
+    fireEvent.change(screen.getByLabelText("Company (required)"), { target: { value: "Acme" } });
+    fireEvent.click(submit);
+    expect(await screen.findByText(/You're registered/)).toBeTruthy();
+    expect(calls.register).toHaveBeenCalledWith("123456789012", "Vy", "vy@ext.test", { company: "Acme" });
+  });
+
+  it("registers a signed-in person as themselves and says when they wait for approval", async () => {
+    calls.page.mockResolvedValue({ ...launch, public: false, questions: [] });
+    calls.register.mockResolvedValue(1);
+    open("/webinar/123456789012", true);
+    fireEvent.click(await screen.findByRole("button", { name: "Register" }));
+    expect(await screen.findByText(/will review your registration/)).toBeTruthy();
+    expect(screen.queryByLabelText("Email")).toBeNull();
+    expect(calls.register).toHaveBeenCalledWith("123456789012", null, null, {});
+  });
+
+  it("offers signing in when the webinar is not visible, and shows the server's reason when registering fails", async () => {
+    calls.page.mockRejectedValueOnce(new ApiError(404, "webinar_not_found", ""));
+    const onSignIn = vi.fn();
+    open("/webinar/123456789012", false, onSignIn);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in instead" }));
+    expect(onSignIn).toHaveBeenCalled();
+    cleanup();
+
+    calls.page.mockResolvedValue({ ...launch, questions: [] });
+    calls.register.mockRejectedValue(new ApiError(409, "webinar_full", "This webinar is full."));
+    open("/webinar/123456789012");
+    fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "Vy" } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "vy@ext.test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Register" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("This webinar is full.");
+  });
+
+  it("joins from one's own link without a name or passcode, or cancels the registration", async () => {
+    calls.page.mockResolvedValue(launch);
+    guestJoin.mockResolvedValue({ pass: "p", state: 0, title: "Product launch", ticket: null });
+    open("/webinar/123456789012?t=secret");
+    fireEvent.click(await screen.findByRole("button", { name: "Join the webinar" }));
+    expect(await screen.findByText(/has not started yet/)).toBeTruthy();
+    expect(guestJoin).toHaveBeenCalledWith("123456789012", "", "", "secret");
+    cleanup();
+
+    calls.cancel.mockResolvedValue(true);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    open("/webinar/123456789012?t=secret");
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel my registration" }));
+    expect(await screen.findByText("Your registration is cancelled.")).toBeTruthy();
+    expect(calls.cancel).toHaveBeenCalledWith("123456789012", "secret");
+  });
+});
+
+describe("webinar registrations, the organiser's", () => {
+  it("lists registrations with answers, approves one waiting and closes registration", async () => {
+    calls.settings.mockResolvedValue({ public: true, capacity: 2, requireApproval: true, waitlist: false, questions: [{ id: "company", label: "Company", required: false }], registrationOpen: true });
+    calls.registrations.mockResolvedValue([
+      { id: "r1", name: "Ann", email: "ann@ext.test", status: 0, registeredAt: "2026-12-06T02:00:00Z", answers: { company: "Acme" } },
+      { id: "r2", name: "Bob", email: "bob@ext.test", status: 1, registeredAt: "2026-12-06T03:00:00Z", answers: {} },
+    ]);
+    calls.answer.mockResolvedValue({});
+    calls.saveSettings.mockImplementation((_: string, s: object) => Promise.resolve(s));
+    render(<QueryClientProvider client={client()}>
+      <RegistrationsDialog meeting={{ id: "m1", title: "Launch", joinCode: "123456789012" } as Meeting} onClose={() => undefined} />
+    </QueryClientProvider>);
+    expect(await screen.findByText("Acme")).toBeTruthy();
+    expect(screen.getByText("Awaiting approval")).toBeTruthy();
+    expect(screen.getByText(/1 of 2 seats taken/)).toBeTruthy();
+    expect((screen.getByLabelText("Registration page") as HTMLInputElement).value).toMatch(/\/webinar\/123456789012$/);
+    fireEvent.click(screen.getByRole("button", { name: "Approve Bob" }));
+    await waitFor(() => expect(calls.answer).toHaveBeenCalledWith("m1", "r2", 0));
+    fireEvent.click(screen.getByRole("button", { name: "Close registration" }));
+    expect(await screen.findByRole("button", { name: "Reopen registration" })).toBeTruthy();
+    expect(calls.saveSettings).toHaveBeenCalledWith("m1", expect.objectContaining({ registrationOpen: false }));
+  });
+});

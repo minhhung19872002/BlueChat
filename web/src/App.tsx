@@ -23,6 +23,7 @@ const CalendarPage = lazy(() => import("./modules/calendar/CalendarPage"));
 const CallsPage = lazy(() => import("./modules/calls/CallsPage"));
 const MeetPage = lazy(() => import("./modules/calendar/MeetPage"));
 const RecordingPage = lazy(() => import("./modules/recordings/RecordingPage"));
+const WebinarPage = lazy(() => import("./modules/webinars/WebinarPage").then((m) => ({ default: m.WebinarPage })));
 const GuestMeetPage = lazy(() => import("./modules/guest/GuestMeetPage").then((m) => ({ default: m.GuestMeetPage })));
 const FilesPage = lazy(() => import("./modules/files/FilesPage"));
 const AppsPage = lazy(() => import("./modules/apps/AppsPage"));
@@ -118,6 +119,13 @@ function GuestOrSignIn({ sessionEnded, failed }: { sessionEnded: boolean; failed
     : <Suspense fallback={<Loading />}><GuestMeetPage onSignIn={() => setSigningIn(true)} /></Suspense>;
 }
 
+/** A webinar's page without an account: register for a public one, join from one's own link, or sign in (T-185). */
+function WebinarOrSignIn({ sessionEnded, failed }: { sessionEnded: boolean; failed?: boolean }) {
+  const [signingIn, setSigningIn] = useState(false);
+  return signingIn ? <SignInPage sessionEnded={sessionEnded} failed={failed} />
+    : <Suspense fallback={<Loading />}><WebinarPage signedIn={false} onSignIn={() => setSigningIn(true)} /></Suspense>;
+}
+
 function Body({ phase }: { phase: Phase }) {
   const { t } = useTranslation();
   switch (phase.kind) {
@@ -131,6 +139,7 @@ function Body({ phase }: { phase: Phase }) {
       // A meeting link opened without an account: join as a guest by name, or sign in (T-178).
       return <Routes>
         <Route path="/meet/:code" element={<GuestOrSignIn sessionEnded={phase.sessionEnded} failed={phase.failed} />} />
+        <Route path="/webinar/:code" element={<WebinarOrSignIn sessionEnded={phase.sessionEnded} failed={phase.failed} />} />
         <Route path="*" element={<SignInPage sessionEnded={phase.sessionEnded} failed={phase.failed} />} />
       </Routes>;
     case "error":
@@ -146,6 +155,7 @@ function Body({ phase }: { phase: Phase }) {
               <Route path="/teams" element={<TeamsPage />} />
               <Route path="/calendar" element={<CalendarPage />} />
               <Route path="/meet/:code" element={<MeetPage />} />
+              <Route path="/webinar/:code" element={<WebinarPage signedIn onSignIn={() => undefined} />} />
               <Route path="/recordings/:id" element={<RecordingPage />} />
               <Route path="/calls" element={<CallsPage />} />
               <Route path="/files" element={<FilesPage />} />

@@ -1,0 +1,109 @@
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useParams, useSearchParams } from "react-router-dom";
+import { ApiError } from "../../api/errors";
+import { RegistrationStatus, webinarsApi } from "../../api/webinars";
+import { SafeHtml } from "../chat/SafeHtml";
+import { GuestMeetPage } from "../guest/GuestMeetPage";
+import "../guest/GuestMeetPage.css";
+import "./WebinarPage.css";
+
+const RESULT_KEY: Record<number, string> = {
+  [RegistrationStatus.Registered]: "webinar.registered",
+  [RegistrationStatus.Pending]: "webinar.pending",
+  [RegistrationStatus.Waitlisted]: "webinar.waitlisted",
+};
+
+/**
+ * A webinar's page (T-185, docs/00 D60): what it is, when, by whom and how many seats are left; registering (name, address
+ * and the organiser's questions — or, signed in, as oneself). Opened from one's own link (`?t=`), it joins the webinar or
+ * cancels the registration instead.
+ */
+export function WebinarPage({ signedIn, onSignIn }: { signedIn: boolean; onSignIn: () => void }) {
+  const { t, i18n } = useTranslation();
+  const { code = "" } = useParams();
+  const [search] = useSearchParams();
+  const token = search.get("t");
+  const page = useQuery({ queryKey: ["webinar-page", code], queryFn: () => webinarsApi.page(code), retry: false });
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<number | null>(null);
+  const [joining, setJoining] = useState(false);
+  const [cancelled, setCancelled] = useState(false);
+  const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "full", timeStyle: "short" });
+  const until = new Intl.DateTimeFormat(i18n.language, { timeStyle: "short" });
+  const why = (e: unknown) => (e instanceof ApiError && e.title ? e.title : t("error.generic"));
+
+  if (joining && token) return <GuestMeetPage onSignIn={onSignIn} webinarToken={token} />;
+
+  if (page.isError) {
+    return <main className="bc-guest bc-webinar" aria-label={t("webinar.title")}>
+      <h1>{t("webinar.title")}</h1>
+      <p role="alert">{t("webinar.notFound")}</p>
+      {!signedIn && <div className="bc-guest-actions"><button type="button" onClick={onSignIn}>{t("guest.signIn")}</button></div>}
+    </main>;
+  }
+  if (!page.data) return <main className="bc-guest bc-webinar" aria-busy="true"><p>{t("app.loading")}</p></main>;
+  const w = page.data;
+
+  const register = async () => {
+    setError(null);
+    try {
+      const filled = Object.fromEntries(Object.entries(answers).filter(([, v]) => v.trim()).map(([k, v]) => [k, v.trim()]));
+      setResult(await webinarsApi.register(code, signedIn ? null : name.trim(), signedIn ? null : email.trim(), filled));
+    } catch (e) {
+      setError(why(e));
+    }
+  };
+  const cancel = async () => {
+    if (!token || !window.confirm(t("webinar.confirmCancel"))) return;
+    setError(null);
+    try {
+      await webinarsApi.cancel(code, token);
+      setCancelled(true);
+    } catch (e) {
+      setError(why(e));
+    }
+  };
+  const complete = (signedIn || (name.trim() && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())))
+    && w.questions.every((q) => !q.required || answers[q.id]?.trim());
+
+  return (
+    <main className="bc-guest bc-webinar" aria-label={w.title}>
+      <span className="bc-webinar-kicker">{t("webinar.title")}</span>
+      <h1>{w.title}</h1>
+      <p className="bc-webinar-when">{when.format(new Date(w.startAt))} – {until.format(new Date(w.endAt))}</p>
+      <p>{t("webinar.by", { name: w.organizerName })}</p>
+      {w.descriptionHtml && <SafeHtml html={w.descriptionHtml} className="bc-webinar-details" />}
+      {w.cancelled && <p role="alert">{t("webinar.cancelled")}</p>}
+
+      {token && !w.cancelled && (cancelled ? <p role="status">{t("webinar.cancelledMine")}</p> : <>
+        <p>{t("webinar.yourLink")}</p>
+        <div className="bc-guest-actions">
+          <button type="button" className="bc-primary" onClick={() => setJoining(true)}>{t("webinar.join")}</button>
+          <button type="button" onClick={() => void cancel()}>{t("webinar.cancelMine")}</button>
+        </div>
+      </>)}
+
+      {!token && result !== null && <p role="status">{t(RESULT_KEY[result] ?? "webinar.registered")}</p>}
+      {!token && result === null && !w.cancelled && (!w.registrationOpen ? <p role="status">{t("webinar.closed")}</p> : <form onSubmit={(e) => { e.preventDefault(); void register(); }}>
+        {w.seatsLeft !== null && <p className="bc-guest-note">{w.seatsLeft > 0 ? t("webinar.seatsLeft", { count: w.seatsLeft }) : t("webinar.full")}</p>}
+        {!signedIn && <>
+          <label>{t("guest.name")}<input value={name} maxLength={100} autoComplete="name" required onChange={(e) => setName(e.target.value)} /></label>
+          <label>{t("webinar.email")}<input type="email" value={email} maxLength={320} autoComplete="email" required onChange={(e) => setEmail(e.target.value)} /></label>
+        </>}
+        {w.questions.map((q) => <label key={q.id}>{q.required ? t("webinar.requiredQuestion", { label: q.label }) : q.label}
+          <input value={answers[q.id] ?? ""} maxLength={1000} required={q.required} onChange={(e) => setAnswers({ ...answers, [q.id]: e.target.value })} /></label>)}
+        {error && <p role="alert">{error}</p>}
+        <div className="bc-guest-actions">
+          <button type="submit" className="bc-primary" disabled={!complete}>{t("webinar.register")}</button>
+          {!signedIn && !w.public && <button type="button" onClick={onSignIn}>{t("guest.signIn")}</button>}
+        </div>
+      </form>)}
+      {token && error && <p role="alert">{error}</p>}
+    </main>
+  );
+}

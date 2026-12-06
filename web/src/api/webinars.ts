@@ -1,0 +1,93 @@
+import i18n from "../i18n";
+import { sessionHeaders } from "../auth/auth";
+import { config } from "../config";
+import { request } from "./client";
+import { ApiError } from "./errors";
+import type { Meeting } from "./meetings";
+
+/** Registration states as numbered by the server (docs/00 D60). */
+export const RegistrationStatus = { Registered: 0, Pending: 1, Waitlisted: 2, Rejected: 3, Cancelled: 4 } as const;
+
+export interface WebinarQuestion { id: string; label: string; required: boolean }
+
+export interface WebinarSettings {
+  public: boolean;
+  capacity: number | null;
+  requireApproval: boolean;
+  waitlist: boolean;
+  questions: WebinarQuestion[];
+  registrationOpen: boolean;
+}
+
+/** What the registration page shows (anyone with the link for a public webinar). */
+export interface WebinarPage {
+  code: string;
+  title: string;
+  descriptionHtml: string | null;
+  startAt: string;
+  endAt: string;
+  timeZone: string;
+  organizerName: string;
+  public: boolean;
+  registrationOpen: boolean;
+  seatsLeft: number | null;
+  questions: WebinarQuestion[];
+  cancelled: boolean;
+}
+
+export interface WebinarRegistration {
+  id: string;
+  name: string;
+  email: string;
+  status: number;
+  registeredAt: string;
+  answers: Record<string, string>;
+}
+
+export interface WebinarInput {
+  title: string;
+  descriptionHtml: string | null;
+  startAt: string;
+  endAt: string;
+  timeZone: string;
+  presenterIds: string[];
+  settings: WebinarSettings;
+}
+
+/**
+ * The public part (registration page, registering, cancelling) works with or without a session: a 401 here means
+ * "sign in to register for this private webinar", not a lost session, so it does not go through `request`.
+ */
+async function open<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = { Accept: "application/json", "Accept-Language": i18n.language || "en", ...sessionHeaders() };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const res = await fetch(config().apiUrl + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const json = (await res.json().catch(() => null)) as { data?: T; code?: string; title?: string } | null;
+  if (!res.ok || json?.data === undefined) throw new ApiError(res.status, json?.code ?? `http_${res.status}`, json?.title ?? res.statusText);
+  return json.data;
+}
+
+const code = (c: string) => encodeURIComponent(c);
+
+export const webinarsApi = {
+  page: (c: string) => open<WebinarPage>("GET", `/api/v1/webinars/${code(c)}`),
+  register: (c: string, name: string | null, email: string | null, answers: Record<string, string>) =>
+    open<number>("POST", `/api/v1/webinars/${code(c)}/register`, { name, email, answers }),
+  cancel: (c: string, token: string) => open<boolean>("POST", `/api/v1/webinars/${code(c)}/cancel`, { token }),
+
+  create: (input: WebinarInput) => request<Meeting>("POST", "/api/v1/webinars", input),
+  settings: (meetingId: string) => request<WebinarSettings>("GET", `/api/v1/meetings/${meetingId}/webinar`),
+  saveSettings: (meetingId: string, settings: WebinarSettings) => request<WebinarSettings>("PUT", `/api/v1/meetings/${meetingId}/webinar`, settings),
+  registrations: (meetingId: string) => request<WebinarRegistration[]>("GET", `/api/v1/meetings/${meetingId}/webinar/registrations`),
+  answer: (meetingId: string, registrationId: string, status: number) =>
+    request<WebinarRegistration>("PUT", `/api/v1/meetings/${meetingId}/webinar/registrations/${registrationId}`, { status }),
+  /** The registrations as CSV (T-188). */
+  exportCsv: async (meetingId: string): Promise<Blob> => {
+    const res = await fetch(`${config().apiUrl}/api/v1/meetings/${meetingId}/webinar/registrations/export`, { headers: { Accept: "text/csv", ...sessionHeaders() } });
+    if (!res.ok) throw new ApiError(res.status, `http_${res.status}`, res.statusText);
+    return res.blob();
+  },
+};
+
+/** The page people register on (and, with their secret, join from). */
+export const webinarLink = (joinCode: string) => `${window.location.origin}/webinar/${joinCode}`;

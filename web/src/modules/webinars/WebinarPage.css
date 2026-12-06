@@ -1,0 +1,11 @@
+/* A webinar's registration page (T-185). */
+.bc-webinar { max-inline-size: 34rem; }
+.bc-webinar h1 { margin: 0; }
+.bc-webinar-kicker { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.75; }
+.bc-webinar-when { font-weight: 600; margin: 0; }
+.bc-webinar-details { padding-block: 0.5rem; border-block-start: 1px solid var(--bc-border, rgba(127, 127, 127, 0.3)); }
+.bc-webinar-settings { display: grid; gap: 0.4rem; border: 1px solid var(--bc-border, #c9d2dd); border-radius: 0.5rem; padding: 0.6rem 0.8rem; margin: 0; }
+.bc-webinar-settings label:has(> input[type="radio"]), .bc-webinar-settings label:has(> input[type="checkbox"]) { display: flex; align-items: center; gap: 0.4rem; }
+.bc-webinar-question { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0.4rem; align-items: center; }
+.bc-webinar-registrations { inline-size: min(56rem, 96vw); }
+.bc-webinar-registrations td button { margin-inline-end: 0.3rem; }

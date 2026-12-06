@@ -21,8 +21,9 @@ type Step =
 /**
  * Joining a meeting without an account (T-178, docs/00 D47): a name and the passcode, then waiting for the meeting to start
  * and in its lobby until someone lets them in; then the call itself. Guests have no chat, notes or Q&A (as in Teams).
+ * A webinar registrant's own link (T-187) stands in for name and passcode: they go straight to waiting.
  */
-export function GuestMeetPage({ onSignIn }: { onSignIn: () => void }) {
+export function GuestMeetPage({ onSignIn, webinarToken }: { onSignIn: () => void; webinarToken?: string }) {
   const { t } = useTranslation();
   const { code = "" } = useParams();
   const [name, setName] = useState("");
@@ -33,7 +34,7 @@ export function GuestMeetPage({ onSignIn }: { onSignIn: () => void }) {
 
   const ask = async (): Promise<void> => {
     try {
-      const join = await guestJoin(code, details.current.name, details.current.passcode);
+      const join = await (webinarToken ? guestJoin(code, "", "", webinarToken) : guestJoin(code, details.current.name, details.current.passcode));
       if (join.state === GuestState.Denied) setStep({ kind: "denied" });
       else if (join.state === GuestState.Admitted && join.ticket) enter(join);
       else setStep({ kind: "waiting", join });
@@ -47,7 +48,7 @@ export function GuestMeetPage({ onSignIn }: { onSignIn: () => void }) {
     const ticket = join.ticket!;
     // Reconnecting asks for a fresh ticket the same way (the pass keeps the same guest).
     const connection = new CallConnection(ticket.participant, VIDEO_TILES, true, async () => {
-      const again = await guestJoin(code, details.current.name, details.current.passcode);
+      const again = await (webinarToken ? guestJoin(code, "", "", webinarToken) : guestJoin(code, details.current.name, details.current.passcode));
       if (!again.ticket) throw new Error("not admitted");
       return { signalUrl: again.ticket.signalUrl, ticket: again.ticket.ticket };
     });
@@ -55,6 +56,13 @@ export function GuestMeetPage({ onSignIn }: { onSignIn: () => void }) {
     void connection.join(ticket.signalUrl, ticket.ticket).catch(() => undefined);
     setStep({ kind: "in", connection, join });
   };
+
+  // With a registrant's link there is nothing to fill in.
+  useEffect(() => {
+    if (webinarToken) void ask();
+    // Once, on opening.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // While waiting, ask again every few seconds.
   useEffect(() => {
@@ -73,7 +81,8 @@ export function GuestMeetPage({ onSignIn }: { onSignIn: () => void }) {
   return (
     <main className="bc-guest" aria-label={t("guest.title")}>
       <h1>{t("guest.title")}</h1>
-      {step.kind === "form" && <form onSubmit={(e) => {
+      {step.kind === "form" && webinarToken && (step.error ? <p role="alert">{step.error}</p> : <p role="status">{t("call.connecting")}</p>)}
+      {step.kind === "form" && !webinarToken && <form onSubmit={(e) => {
         e.preventDefault();
         details.current = { name: name.trim(), passcode: passcode.trim() };
         void ask();
