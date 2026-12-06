@@ -1031,7 +1031,15 @@
     "speaker": "Loa",
     "speakerN": "Loa {n}",
     "unverified": "Chưa xác minh",
-    "chatOff": "Người tổ chức đã tắt chat của cuộc họp."
+    "chatOff": "Người tổ chức đã tắt chat của cuộc họp.",
+    "disableMic": "Khoá mic",
+    "allowMic": "Cho bật mic",
+    "disableMicOf": "Khoá mic của {name}",
+    "allowMicOf": "Cho {name} bật mic",
+    "disableCamera": "Khoá camera",
+    "allowCamera": "Cho bật camera",
+    "disableCameraOf": "Khoá camera của {name}",
+    "allowCameraOf": "Cho {name} bật camera"
   },
   "calls": {
     "history": "Lịch sử cuộc gọi",

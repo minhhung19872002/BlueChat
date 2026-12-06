@@ -583,6 +583,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("call_id");
 
+                    b.Property<bool>("CameraDisabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("camera_disabled");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -603,6 +607,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("JoinedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("joined_at");
+
+                    b.Property<bool>("MicDisabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("mic_disabled");
 
                     b.Property<string>("Response")
                         .IsRequired()

@@ -186,6 +186,15 @@ public sealed class MeetingRoomTests(StackFixture stack)
         await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/moderate", new { action = "Mute" }));
         (await NextAsync(1)).Should().Equal(new NodeCommand(callId, NodeAction.Mute, N(dan)));
 
+        // Dan's microphone is turned off for the meeting (T-164): the node stops it at once, a new ticket keeps it off, until allowed.
+        var locked = await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/moderate", new { action = "DisableMic", userIds = new[] { dan.Id } }));
+        locked.GetProperty("participants").EnumerateArray().Single(p => p.GetProperty("userId").GetGuid() == dan.Id).GetProperty("micDisabled").GetBoolean().Should().BeTrue();
+        (await NextAsync(1)).Should().Equal(new NodeCommand(callId, NodeAction.Permissions, N(dan), CallPermissions.Camera | CallPermissions.React));
+        ((CallPermissions)(await DataAsync(await dan.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).GetProperty("permissions").GetInt32())
+            .Should().Be(CallPermissions.Camera | CallPermissions.React);
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/moderate", new { action = "AllowMic", userIds = new[] { dan.Id } }));
+        (await NextAsync(1)).Should().Equal(new NodeCommand(callId, NodeAction.Permissions, N(dan), CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.React));
+
         // New options while the meeting is on: everyone in the room gets the rights they give now.
         await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new
         {

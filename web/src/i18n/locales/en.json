@@ -1031,7 +1031,15 @@
     "speaker": "Speaker",
     "speakerN": "Speaker {n}",
     "unverified": "Unverified",
-    "chatOff": "The organizer turned the meeting chat off."
+    "chatOff": "The organizer turned the meeting chat off.",
+    "disableMic": "Disable mic",
+    "allowMic": "Allow mic",
+    "disableMicOf": "Disable mic for {name}",
+    "allowMicOf": "Allow mic for {name}",
+    "disableCamera": "Disable camera",
+    "allowCamera": "Allow camera",
+    "disableCameraOf": "Disable camera for {name}",
+    "allowCameraOf": "Allow camera for {name}"
   },
   "calls": {
     "history": "Call history",

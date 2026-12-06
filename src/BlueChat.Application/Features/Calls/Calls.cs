@@ -20,7 +20,7 @@ public sealed record CallDto(Guid Id, Guid ConversationId, bool Video, CallState
 
 /// <summary><see cref="Guest"/>: an anonymous guest (T-178) — shown with an "Unverified" label.</summary>
 public sealed record CallParticipantDto(Guid UserId, CallResponse Response, DateTimeOffset? JoinedAt, CallRole? Role = null, string? DisplayName = null,
-    bool Guest = false);
+    bool Guest = false, bool MicDisabled = false, bool CameraDisabled = false);
 
 /// <summary>What a browser needs to join: the ticket and the node's signalling WebSocket.</summary>
 public sealed record CallTicketDto(Guid CallId, string Ticket, string SignalUrl, string Participant, DateTimeOffset ExpiresAt,
@@ -84,7 +84,8 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
         var participants = await db.CallParticipants.AsNoTracking().Where(p => p.CallId == call.Id)
             .Select(p => new { p, DisplayName = p.GuestName ?? db.Users.Where(u => u.Id == p.UserId).Select(u => u.DisplayName).FirstOrDefault() })
             .Where(x => x.DisplayName != null).OrderBy(x => x.p.CreatedAt)
-            .Select(x => new CallParticipantDto(x.p.UserId, x.p.Response, x.p.JoinedAt, x.p.Role, x.DisplayName, x.p.GuestName != null)).ToListAsync(ct);
+            .Select(x => new CallParticipantDto(x.p.UserId, x.p.Response, x.p.JoinedAt, x.p.Role, x.DisplayName, x.p.GuestName != null,
+                x.p.MicDisabled, x.p.CameraDisabled)).ToListAsync(ct);
         var recording = await db.Recordings.AsNoTracking().AnyAsync(r => r.CallId == call.Id && r.Status == RecordingStatus.Recording, ct);
         return new CallDto(call.Id, call.ConversationId, call.Video, call.State, call.StartedBy, call.CreatedAt, call.AnsweredAt, call.EndedAt, participants,
             recording);
@@ -304,6 +305,12 @@ public sealed class MeetingRooms(BlueChatDbContext db, MediaNodes nodes)
     /// Attendees cannot share (as in Teams); their mic and camera follow the options. The organiser also moderates. Reactions
     /// follow the option for everyone.
     /// </summary>
+    /// <summary>A person's rights in the room: their role's, less a microphone or camera turned off for them (T-164).</summary>
+    public static CallPermissions PermissionsFor(CallParticipant participant, MeetingOptionsDto options) =>
+        PermissionsOf(participant.Role ?? CallRole.Attendee, options)
+        & ~(participant.MicDisabled ? CallPermissions.Microphone : CallPermissions.None)
+        & ~(participant.CameraDisabled ? CallPermissions.Camera : CallPermissions.None);
+
     public static CallPermissions PermissionsOf(CallRole role, MeetingOptionsDto options) => (options.Reactions ? CallPermissions.React : CallPermissions.None)
         | role switch
         {
@@ -341,7 +348,7 @@ public sealed class MeetingRooms(BlueChatDbContext db, MediaNodes nodes)
 
     public Task SendPermissionsAsync(Call call, CallParticipant participant, MeetingOptionsDto options) =>
         nodes.SendToCallAsync(call.NodeId, new NodeCommand(call.Id, NodeAction.Permissions, participant.UserId.ToString("N"),
-            PermissionsOf(participant.Role ?? CallRole.Attendee, options)));
+            PermissionsFor(participant, options)));
 
     public async Task<bool> BypassesLobbyAsync(Meeting meeting, MeetingOptionsDto options, Guid userId, CancellationToken ct) =>
         Organizers.Includes(meeting, userId) || options.LobbyBypass switch
@@ -393,7 +400,7 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
                 participant.Role = MeetingRooms.RoleOf(meeting, options, currentUser.UserId);
             }
 
-            permissions = MeetingRooms.PermissionsOf(participant.Role.Value, options);
+            permissions = MeetingRooms.PermissionsFor(participant, options);
         }
         else if (!(await policies.CallingAsync(currentUser.UserId, ct)).AllowPrivateCalling)
         {
@@ -611,6 +618,12 @@ public enum ModerationAction
 {
     Mute,
     Remove,
+
+    /// <summary>"Disable mic" / "Allow mic" and the same for the camera, for one person or several (T-164).</summary>
+    DisableMic,
+    AllowMic,
+    DisableCamera,
+    AllowCamera,
 }
 
 /// <summary>
@@ -671,8 +684,8 @@ public sealed class MeetingModeration(BlueChatDbContext db, ICurrentUser current
     }
 }
 
-public sealed class ModerateCallHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, MeetingModeration moderation, MediaNodes nodes)
-    : IRequestHandler<ModerateCall, CallDto>
+public sealed class ModerateCallHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, MeetingModeration moderation, MediaNodes nodes,
+    MeetingRooms rooms) : IRequestHandler<ModerateCall, CallDto>
 {
     public async Task<CallDto> Handle(ModerateCall request, CancellationToken ct)
     {
@@ -693,6 +706,31 @@ public sealed class ModerateCallHandler(BlueChatDbContext db, ICurrentUser curre
             }
 
             await db.SaveChangesAsync(ct);
+        }
+
+        if (request.Action is ModerationAction.DisableMic or ModerationAction.AllowMic or ModerationAction.DisableCamera or ModerationAction.AllowCamera)
+        {
+            foreach (var target in targets)
+            {
+                if (request.Action is ModerationAction.DisableMic or ModerationAction.AllowMic)
+                {
+                    target.MicDisabled = request.Action == ModerationAction.DisableMic;
+                }
+                else
+                {
+                    target.CameraDisabled = request.Action == ModerationAction.DisableCamera;
+                }
+            }
+
+            await db.SaveChangesAsync(ct);
+            var options = MeetingOptionsDto.Read(meeting.Options);
+            foreach (var target in targets)
+            {
+                await rooms.SendPermissionsAsync(call, target, options); // the node stops (or resumes) forwarding at once
+            }
+
+            await access.PublishAsync(call, "call.changed", ct);
+            return await access.DtoAsync(call, ct);
         }
 
         foreach (var target in targets)

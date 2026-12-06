@@ -26,7 +26,9 @@ export interface CallInfo {
   endedAt: string | null;
   participants: { userId: string; response: number; joinedAt: string | null; role?: number | null; displayName?: string | null;
     /** An anonymous guest (T-178): shown as unverified. */
-    guest?: boolean }[];
+    guest?: boolean;
+    /** Microphone or camera turned off for this person by those running the meeting (T-164). */
+    micDisabled?: boolean; cameraDisabled?: boolean }[];
   /** Being recorded now (T-174): everyone shows the banner. */
   recording?: boolean;
 }
@@ -82,7 +84,7 @@ export const callsApi = {
   get: (callId: string) => request<CallInfo>("GET", `/api/v1/calls/${callId}`),
   ticket: (callId: string) => request<CallTicket>("POST", `/api/v1/calls/${callId}/ticket`),
   /** Mute people (none named: everyone but me) or remove them from a meeting's room (T-164, T-165). */
-  moderate: (callId: string, action: "Mute" | "Remove", userIds: string[] = []) =>
+  moderate: (callId: string, action: "Mute" | "Remove" | "DisableMic" | "AllowMic" | "DisableCamera" | "AllowCamera", userIds: string[] = []) =>
     request<CallInfo>("POST", `/api/v1/calls/${callId}/moderate`, { action, userIds }),
   /** Make someone a presenter or an attendee during the meeting (T-152). */
   setRole: (callId: string, userId: string, role: number) => request<CallInfo>("PUT", `/api/v1/calls/${callId}/participants/${userId}/role`, { role }),

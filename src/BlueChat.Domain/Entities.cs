@@ -1250,6 +1250,12 @@ public sealed class CallParticipant : Entity
     /// <summary>The organiser set this role during the meeting: a new ticket keeps it instead of the options' role (BUG-079).</summary>
     public bool RoleSetInMeeting { get; set; }
 
+    /// <summary>Those running the meeting turned this person's microphone off for the meeting (T-164): they cannot turn it on.</summary>
+    public bool MicDisabled { get; set; }
+
+    /// <summary>The same for the camera.</summary>
+    public bool CameraDisabled { get; set; }
+
     public string? GuestName { get; set; }
 }
 

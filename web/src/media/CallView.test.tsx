@@ -101,6 +101,10 @@ describe("call view", () => {
     expect(moderate).toHaveBeenCalledWith("call-1", "Mute", undefined);
     fireEvent.click(screen.getByRole("button", { name: "Mute Bob" }));
     expect(moderate).toHaveBeenCalledWith("call-1", "Mute", [bob]);
+    fireEvent.click(screen.getByRole("button", { name: "Disable mic for Bob" }));
+    expect(moderate).toHaveBeenCalledWith("call-1", "DisableMic", [bob]);
+    fireEvent.click(screen.getByRole("button", { name: "Disable camera for Bob" }));
+    expect(moderate).toHaveBeenCalledWith("call-1", "DisableCamera", [bob]);
     fireEvent.click(screen.getByRole("button", { name: "Make presenter" }));
     expect(setRole).toHaveBeenCalledWith("call-1", bob, 1);
     fireEvent.click(screen.getByRole("button", { name: "Remove Bob from the meeting" }));

@@ -154,6 +154,12 @@ function People({ call, me, role, inRoom, snapshot, connection }: {
                 onClick={() => connection.setHand(false, nodeId(p.userId))}>{t("call.lowerHand")}</button>}
               {target && <button type="button" aria-label={t("call.muteOne", { name })} onClick={() => act(callsApi.moderate(call.id, "Mute", [p.userId]))}>
                 <AudioMutedOutlined aria-hidden="true" /></button>}
+              {target && <button type="button" aria-pressed={p.micDisabled ?? false} aria-label={t(p.micDisabled ? "call.allowMicOf" : "call.disableMicOf", { name })}
+                onClick={() => act(callsApi.moderate(call.id, p.micDisabled ? "AllowMic" : "DisableMic", [p.userId]))}>
+                {t(p.micDisabled ? "call.allowMic" : "call.disableMic")}</button>}
+              {target && <button type="button" aria-pressed={p.cameraDisabled ?? false} aria-label={t(p.cameraDisabled ? "call.allowCameraOf" : "call.disableCameraOf", { name })}
+                onClick={() => act(callsApi.moderate(call.id, p.cameraDisabled ? "AllowCamera" : "DisableCamera", [p.userId]))}>
+                {t(p.cameraDisabled ? "call.allowCamera" : "call.disableCamera")}</button>}
               {target && runsMeeting(role) && !runsMeeting(p.role) && <button type="button"
                 onClick={() => act(callsApi.setRole(call.id, p.userId, p.role === CallRole.Presenter ? CallRole.Attendee : CallRole.Presenter))}>
                 {t(p.role === CallRole.Presenter ? "call.makeAttendee" : "call.makePresenter")}</button>}
