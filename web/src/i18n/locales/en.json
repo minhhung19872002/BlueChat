@@ -1176,7 +1176,10 @@
     "closeRooms": "Close rooms",
     "fromOrganizer": "From the organiser:",
     "timeLeft": "Time left in this room",
-    "closesIn": "Room closes in {time}"
+    "closesIn": "Room closes in {time}",
+    "rename": "Rename",
+    "renameRoom": "Rename room {name}",
+    "newName": "Name of the room"
   },
   "meetingNotes": {
     "title": "Meeting notes"

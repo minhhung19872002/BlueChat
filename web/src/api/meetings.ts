@@ -165,6 +165,8 @@ export const meetingsApi = {
     request<BreakoutState>("PUT", `/api/v1/meetings/${id}/breakouts/assignments`, { userId, roomId }),
   openBreakouts: (id: string, minutes: number | null) => request<BreakoutState>("POST", `/api/v1/meetings/${id}/breakouts/open`, { minutes }),
   closeBreakouts: (id: string) => request<BreakoutState>("POST", `/api/v1/meetings/${id}/breakouts/close`),
+  renameBreakout: (id: string, roomId: string, name: string) =>
+    request<BreakoutState>("PUT", `/api/v1/meetings/${id}/breakouts/rooms/${roomId}/name`, { name }),
   announceToBreakouts: (id: string, text: string) => request<BreakoutState>("POST", `/api/v1/meetings/${id}/breakouts/announce`, { text }),
   /** The organiser's: each time the meeting met. */
   rooms: (id: string) => request<MeetingRoom[]>("GET", `/api/v1/meetings/${id}/rooms`),

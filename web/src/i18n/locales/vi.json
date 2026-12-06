@@ -1176,7 +1176,10 @@
     "closeRooms": "Đóng các phòng",
     "fromOrganizer": "Từ người tổ chức:",
     "timeLeft": "Thời gian còn lại của phòng",
-    "closesIn": "Phòng đóng sau {time}"
+    "closesIn": "Phòng đóng sau {time}",
+    "rename": "Đổi tên",
+    "renameRoom": "Đổi tên phòng {name}",
+    "newName": "Tên của phòng"
   },
   "meetingNotes": {
     "title": "Ghi chú cuộc họp"

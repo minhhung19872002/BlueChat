@@ -77,6 +77,14 @@ public sealed class BreakoutRoomTests(StackFixture stack)
         forChi.GetProperty("mainConversationId").GetGuid().Should().Be(chat);
         var roomChat = forChi.GetProperty("rooms")[0].GetProperty("conversationId").GetGuid();
 
+        // The organiser names room 2; Chi sees the name, and so does the room's chat. Others may not rename.
+        await RefusedAsync(await chi.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/breakouts/rooms/{room2}/name", new { name = "Mine" }), HttpStatusCode.Forbidden,
+            "meeting_organizer_only");
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/breakouts/rooms/{room2}/name", new { name = "Budget" }));
+        (await DataAsync(await chi.Client.GetAsync($"/api/v1/meetings/{id}/breakouts"))).GetProperty("rooms")[0].GetProperty("name").GetString().Should().Be("Budget");
+        (await DataAsync(await chi.Client.GetAsync("/api/v1/chats"))).EnumerateArray().Single(c => c.GetProperty("id").GetGuid() == roomChat)
+            .GetProperty("title").GetString().Should().EndWith("· Budget");
+
         // Open with a 10-minute timer: Chi enters room 2's call; An (room 1) cannot see it at all.
         var opened = await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/breakouts/open", new { minutes = 10 }));
         opened.GetProperty("rooms")[0].GetProperty("open").GetBoolean().Should().BeTrue();

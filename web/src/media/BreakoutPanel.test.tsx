@@ -14,12 +14,13 @@ const assignBreakout = vi.fn();
 const openBreakouts = vi.fn();
 const closeBreakouts = vi.fn();
 const announceToBreakouts = vi.fn();
+const renameBreakout = vi.fn();
 vi.mock("../api/meetings", async (original) => ({
   ...(await original<typeof import("../api/meetings")>()),
   meetingsApi: {
     breakouts: (id: string) => breakouts(id), createBreakouts: (...a: unknown[]) => createBreakouts(...a), assignBreakout: (...a: unknown[]) => assignBreakout(...a),
     openBreakouts: (...a: unknown[]) => openBreakouts(...a), closeBreakouts: (...a: unknown[]) => closeBreakouts(...a),
-    announceToBreakouts: (...a: unknown[]) => announceToBreakouts(...a),
+    announceToBreakouts: (...a: unknown[]) => announceToBreakouts(...a), renameBreakout: (...a: unknown[]) => renameBreakout(...a),
   },
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); handlers.clear(); });
@@ -71,6 +72,11 @@ describe("breakout rooms panel", () => {
     fireEvent.change(await screen.findByRole("textbox", { name: "Message to every room" }), { target: { value: "Wrap up" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(announceToBreakouts).toHaveBeenCalledWith("m1", "Wrap up"));
+
+    renameBreakout.mockResolvedValue(rooms(true));
+    vi.spyOn(window, "prompt").mockReturnValue("Budget");
+    fireEvent.click(screen.getByRole("button", { name: "Rename room 2" }));
+    await waitFor(() => expect(renameBreakout).toHaveBeenCalledWith("m1", "r2", "Budget"));
 
     fireEvent.click(screen.getAllByRole("button", { name: "Join" })[0]!);
     expect(onSwitch).toHaveBeenCalledWith("room1");

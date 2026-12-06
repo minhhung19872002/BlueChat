@@ -41,6 +41,14 @@ public sealed record CloseBreakouts(Guid MeetingId) : IRequest<BreakoutStateDto>
 /// <summary>A message to every room (T-169): in each room's chat, and shown at once to the people in them.</summary>
 public sealed record AnnounceToBreakouts(Guid MeetingId, string Text) : IRequest<BreakoutStateDto>;
 
+/// <summary>Names a room (T-168): its chat and its own meeting take the name too.</summary>
+public sealed record RenameBreakout(Guid MeetingId, Guid RoomId, string Name) : IRequest<BreakoutStateDto>;
+
+public sealed class RenameBreakoutValidator : AbstractValidator<RenameBreakout>
+{
+    public RenameBreakoutValidator() => RuleFor(r => r.Name).NotEmpty().MaximumLength(100).Must(name => name.Trim().Length > 0);
+}
+
 public sealed class CreateBreakoutsValidator : AbstractValidator<CreateBreakouts>
 {
     public CreateBreakoutsValidator() => RuleFor(r => r.Count).InclusiveBetween(1, Breakouts.MaxRooms);
@@ -316,6 +324,24 @@ public sealed class AnnounceToBreakoutsHandler(BlueChatDbContext db, IMessageSto
         }
 
         await breakouts.PublishAsync(meeting, request.Text.Trim(), ct);
+        return await breakouts.StateAsync(meeting, ct);
+    }
+}
+
+public sealed class RenameBreakoutHandler(BlueChatDbContext db, Breakouts breakouts) : IRequestHandler<RenameBreakout, BreakoutStateDto>
+{
+    public async Task<BreakoutStateDto> Handle(RenameBreakout request, CancellationToken ct)
+    {
+        var meeting = await breakouts.RequireRunAsync(request.MeetingId, ct);
+        var room = await db.BreakoutRooms.FirstOrDefaultAsync(r => r.Id == request.RoomId && r.MeetingId == meeting.Id, ct)
+            ?? throw AppException.NotFound("breakout_room_not_found");
+        var name = request.Name.Trim();
+        room.Name = name;
+        var roomMeeting = await db.Meetings.FirstAsync(m => m.Id == room.RoomMeetingId, ct);
+        roomMeeting.Title = $"{meeting.Title} · {name}";
+        await db.Conversations.Where(c => c.Id == roomMeeting.ConversationId).ExecuteUpdateAsync(u => u.SetProperty(c => c.Title, roomMeeting.Title), ct);
+        await db.SaveChangesAsync(ct);
+        await breakouts.PublishAsync(meeting, null, ct);
         return await breakouts.StateAsync(meeting, ct);
     }
 }

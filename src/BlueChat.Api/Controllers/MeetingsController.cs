@@ -90,6 +90,13 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<BreakoutStateDto>> CloseBreakouts(Guid meetingId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new CloseBreakouts(meetingId), ct));
 
+    public sealed record RenameRoomBody(string Name);
+
+    /// <summary>Names a breakout room (T-168).</summary>
+    [HttpPut("{meetingId:guid}/breakouts/rooms/{roomId:guid}/name")]
+    public async Task<ApiResponse<BreakoutStateDto>> RenameBreakout(Guid meetingId, Guid roomId, RenameRoomBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new RenameBreakout(meetingId, roomId, body.Name), ct));
+
     public sealed record AnnounceBody(string Text);
 
     [HttpPost("{meetingId:guid}/breakouts/announce")]

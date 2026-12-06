@@ -58,6 +58,10 @@ export function BreakoutPanel({ meetingId, call, inConversation, onSwitch, onClo
                 {r.open && r.closesAt && <small> · {t("breakout.closesAt", { time: time.format(new Date(r.closesAt)) })}</small>}
                 <span>{r.people.map((p) => p.displayName).join(", ") || t("breakout.empty")}</span>
                 {r.open && inConversation !== r.conversationId && <button type="button" onClick={() => onSwitch(r.conversationId)}>{t("breakout.join")}</button>}
+                <button type="button" aria-label={t("breakout.renameRoom", { name: r.name })} onClick={() => {
+                  const name = window.prompt(t("breakout.newName"), r.name)?.trim();
+                  if (name && name !== r.name) act(meetingsApi.renameBreakout(meetingId, r.id, name.slice(0, 100)));
+                }}>{t("breakout.rename")}</button>
               </li>
             ))}
           </ul>
