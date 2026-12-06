@@ -554,6 +554,10 @@ export default function ChatPage() {
     onShowMembers={() => setShowMembers((open) => !open)}
     composerCommands={[
       { name: "settings", label: t("composer.command.settings"), run: () => navigate("/settings") },
+      // "/window — Open in a new window": this chat on its own in another window of the app.
+      ...(selectedId ? [{ name: "window", label: t("composer.command.window"), run: () => {
+        window.open(`${window.location.origin}/chat?c=${encodeURIComponent(selectedId)}`, "_blank", "popup,width=480,height=720");
+      } }] : []),
       // "/leavechat — Leave the current chat" (T-114): group chats, after asking, as the people panel's Leave does.
       ...(selectedId && selectedChat?.type === ConversationType.Group ? [{ name: "leavechat", label: t("composer.command.leavechat"), run: () => {
         if (window.confirm(t("composer.command.leaveConfirm"))) void api.leave(selectedId).then(refreshMembers).catch(() => undefined);
