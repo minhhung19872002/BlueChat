@@ -46,7 +46,7 @@ public sealed record CreateChannelPost(Guid TeamId, Guid ChannelId, Guid ClientM
     : IRequest<ChannelPostDto>;
 
 public sealed record ReplyToChannelPost(Guid TeamId, Guid ChannelId, Guid PostId, Guid ClientMessageId, string Text, string? Html,
-    IReadOnlyList<Guid>? AttachmentIds = null) : IRequest<MessageDto>;
+    IReadOnlyList<Guid>? AttachmentIds = null, string? Card = null, string? Via = null) : IRequest<MessageDto>;
 
 /// <summary>Files sent in a channel's posts and replies, newest first (the channel's Files tab, T-083).</summary>
 public sealed record GetChannelFiles(Guid TeamId, Guid ChannelId, int Limit = 100) : IRequest<IReadOnlyList<BlueChat.Application.Features.Files.SharedFileDto>>;
@@ -356,7 +356,7 @@ public sealed class GetChannelPostHandler(ChannelPostAccess access) : IRequestHa
 }
 
 public sealed class CreateChannelPostHandler(BlueChatDbContext db, ICurrentUser currentUser, IMessageStore store, ChannelPostAccess access,
-    TimeProvider clock) : IRequestHandler<CreateChannelPost, ChannelPostDto>
+    Apps.OutgoingWebhookTrigger outgoing, TimeProvider clock) : IRequestHandler<CreateChannelPost, ChannelPostDto>
 {
     public async Task<ChannelPostDto> Handle(CreateChannelPost request, CancellationToken ct)
     {
@@ -382,10 +382,11 @@ public sealed class CreateChannelPostHandler(BlueChatDbContext db, ICurrentUser 
         db.Conversations.Add(post);
         db.ConversationMembers.Add(new ConversationMember { ConversationId = post.Id, UserId = currentUser.UserId, Role = ConversationMemberRole.Owner, JoinedAt = clock.GetUtcNow() });
         await db.SaveChangesAsync(ct);
+        StoredMessage first;
         try
         {
             await access.BindFilesAsync(request.ChannelId, post.Id, request.AttachmentIds, ct);
-            await store.StoreAsync(new StoreMessageRequest(post.Id, request.ClientMessageId, request.Text, MessageImportance.Normal, BodyHtml: request.Html,
+            first = await store.StoreAsync(new StoreMessageRequest(post.Id, request.ClientMessageId, request.Text, MessageImportance.Normal, BodyHtml: request.Html,
                 AttachmentIds: request.AttachmentIds, Scope: scope, Poll: request.Poll, Card: request.Card, Via: request.Via), ct);
         }
         catch
@@ -398,12 +399,14 @@ public sealed class CreateChannelPostHandler(BlueChatDbContext db, ICurrentUser 
         }
 
         await access.PublishAsync(request.TeamId, request.ChannelId, post.Id, ct);
+        await outgoing.QueueAsync(channel, post.Id, first.Id, first.BodyText, request.Via, ct);
         var saved = await db.Conversations.AsNoTracking().SingleAsync(conversation => conversation.Id == post.Id, ct);
         return (await access.ToDtosAsync([saved], ChannelPostLimits.LatestReplies, ct)).Single();
     }
 }
 
-public sealed class ReplyToChannelPostHandler(IMessageStore store, ChannelPostAccess access) : IRequestHandler<ReplyToChannelPost, MessageDto>
+public sealed class ReplyToChannelPostHandler(IMessageStore store, ChannelPostAccess access, Apps.OutgoingWebhookTrigger outgoing)
+    : IRequestHandler<ReplyToChannelPost, MessageDto>
 {
     public async Task<MessageDto> Handle(ReplyToChannelPost request, CancellationToken ct)
     {
@@ -413,8 +416,10 @@ public sealed class ReplyToChannelPostHandler(IMessageStore store, ChannelPostAc
         await access.EnsureMemberAsync(request.PostId, ct);
         await access.BindFilesAsync(request.ChannelId, request.PostId, request.AttachmentIds, ct);
         var stored = await store.StoreAsync(new StoreMessageRequest(request.PostId, request.ClientMessageId, request.Text, MessageImportance.Normal,
-            BodyHtml: request.Html, AttachmentIds: request.AttachmentIds, Scope: await access.MentionScopeAsync(team, channel, ct)), ct);
+            BodyHtml: request.Html, AttachmentIds: request.AttachmentIds, Scope: await access.MentionScopeAsync(team, channel, ct), Card: request.Card,
+            Via: request.Via), ct);
         await access.PublishAsync(request.TeamId, request.ChannelId, request.PostId, ct);
+        await outgoing.QueueAsync(channel, request.PostId, stored.Id, stored.BodyText, request.Via, ct);
         return SendMessageHandler.ToDto(stored);
     }
 }

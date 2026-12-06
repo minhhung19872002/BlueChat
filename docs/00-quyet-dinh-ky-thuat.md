@@ -1357,3 +1357,23 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   lịch); "họp ngay" đã kết thúc thì không mở lại (409 `call_ended`, như trước).
 - Khác Teams có chủ ý: không gửi thư mời riêng cho mọi người trong nhóm (Teams nói vậy cho đường "Schedule a channel meeting";
   với nhóm lớn đó là thư hàng loạt) — người trong nhóm thấy bài đăng trong kênh.
+
+## D50. Webhook đi (T-211, 2026-12-06)
+
+- Nguồn: Microsoft Learn "Create Outgoing Webhooks" (learn.microsoft.com/microsoftteams/platform/webhooks-and-connectors/how-to/
+  add-outgoing-webhook, cập nhật 2026-11-23, đọc 2026-12-06): "Webhooks are scoped at the team level"; tên là chỗ "@mention";
+  địa chỉ "HTTPS endpoint"; khoá HMAC "doesn't expire and is unique for each configuration"; chữ ký `Authorization: HMAC
+  <base64>` = HMAC-SHA256 trên thân yêu cầu với khoá giải Base64; "five seconds to respond"; câu trả lời `{"type":"message",
+  "text"|"attachments"}` "appear in the same reply chain"; "only … in public channels"; thẻ chỉ có openURL.
+- BlueChat: webhook đi thuộc một nhóm, chủ nhóm thêm/gỡ trong bảng quản lý nhóm (trang không nói ai được tạo; giống mục
+  "Manage team > Apps"), thành viên xem danh sách để biết tên nào @nhắc được. Tên 1–40 ký tự (chữ, số, khoảng trắng, -, _),
+  duy nhất trong nhóm. Khoá 32 byte, hiện một lần (Base64), lưu niêm phong bằng Data Protection.
+- Kích hoạt: bài hoặc trả lời trong **kênh chuẩn** có "@Tên" đứng riêng (không khớp "email@Tên.x"), không phân biệt hoa thường;
+  tin đến qua webhook không kích hoạt (tránh vòng lặp); kênh riêng tư và kênh chia sẻ không kích hoạt.
+- Gửi: bảng `chat.outgoing_webhook_calls` (bền qua khởi động lại), worker gửi ngay khi được đánh thức, xem lại mỗi 5 giây,
+  nhận việc bằng SKIP LOCKED; **gửi một lần** (đánh dấu trước khi gọi; Teams không nói có thử lại). Nội dung theo lược đồ
+  activity mở của Bot Framework (type, id, timestamp, text, from, conversation, recipient, channelData gồm tenant/team/channel).
+  Chặn SSRF như xem trước liên kết: kiểm địa chỉ lúc kết nối, chỉ địa chỉ công khai, không theo chuyển hướng; 5 giây; câu trả
+  lời ≤ 28 KB. Lỗi lưu lại (`callback_timeout`, `callback_address_refused`, `callback_status_4xx`…).
+- Câu trả lời đăng vào cùng luồng dưới tên người tạo webhook, hiện "qua <tên>" (BlueChat chưa có danh tính ứng dụng; như
+  webhook đến D48); thẻ đi qua cùng bộ kiểm tập con.

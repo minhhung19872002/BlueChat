@@ -1,4 +1,5 @@
 import { PlusOutlined, UsergroupAddOutlined } from "@ant-design/icons";
+import { OutgoingWebhooksSection } from "./OutgoingWebhooksSection";
 import { WebhooksDialog } from "../chat/WebhooksDialog";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -279,6 +280,7 @@ export default function TeamsPage() {
           await api.setTeamImage(team.id, fileId);
           await refresh();
         }}
+        appsSection={<OutgoingWebhooksSection teamId={team.id} canManage={!team.archived && team.myRole === TeamRole.Owner} />}
         tagsSection={<TagsSection tags={teamTags.data ?? []} members={members.data ?? []}
           canManage={!team.archived && (team.myRole === TeamRole.Owner || (team.myRole === TeamRole.Member && team.settings.membersCanManageTags))}
           onCreate={async (name, userIds) => { await api.createTeamTag(team.id, name, userIds); await reloadManaged(team.id); }}

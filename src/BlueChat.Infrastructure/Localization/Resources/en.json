@@ -275,5 +275,7 @@
   "error.card_invalid": "This part of the card is not supported or not valid.",
   "error.card_not_editable": "A message with a card can't be edited.",
   "error.meeting_channel_invalid": "Choose a team and one of its channels.",
-  "error.channel_meeting_private": "Meetings can't be scheduled in private channels."
+  "error.channel_meeting_private": "Meetings can't be scheduled in private channels.",
+  "error.webhook_name_taken": "This team already has a webhook with that name.",
+  "error.callback_url_invalid": "Enter an HTTPS address."
 }

@@ -1193,5 +1193,17 @@
     "confirmDelete": "Xoá webhook \"{name}\"? Ứng dụng dùng URL này sẽ không đăng được nữa.",
     "none": "Bạn chưa có webhook nào ở đây.",
     "open": "Webhook…"
+  },
+  "outgoing": {
+    "title": "Webhook đi",
+    "intro": "Khi có người @nhắc tên webhook trong kênh chuẩn, BlueChat gửi tin cho dịch vụ của nó (ký bằng khoá) và đăng câu trả lời vào luồng.",
+    "none": "Nhóm chưa có webhook đi.",
+    "name": "Tên (để @nhắc)",
+    "description": "Mô tả",
+    "url": "Địa chỉ dịch vụ (HTTPS)",
+    "create": "Thêm webhook đi",
+    "keyOnce": "Khoá của {name}: sao chép ngay, khoá chỉ hiện một lần. Dịch vụ dùng khoá này để kiểm chữ ký HMAC của mỗi lần gọi.",
+    "key": "Khoá",
+    "confirmDelete": "Gỡ webhook đi {name}?"
   }
 }

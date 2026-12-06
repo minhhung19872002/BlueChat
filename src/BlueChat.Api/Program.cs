@@ -30,6 +30,7 @@ builder.Services.AddHostedService<TenantPurgeWorker>();
 builder.Services.AddHostedService<BlueChat.Infrastructure.Calls.CallSweepWorker>();
 builder.Services.AddHostedService<BlueChat.Infrastructure.Calls.RecordingEventsWorker>();
 builder.Services.AddHostedService<BlueChat.Infrastructure.Calls.RecordingExpiryWorker>();
+builder.Services.AddHostedService<BlueChat.Application.Features.Apps.OutgoingWebhookWorker>();
 builder.Services.AddHostedService<BlueChat.Application.Features.Meetings.BreakoutTimerWorker>();
 builder.Services.AddBlueIdAuthentication(settings);
 builder.Services.AddBlueIdSignIn(settings);

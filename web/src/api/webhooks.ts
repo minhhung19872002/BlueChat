@@ -16,3 +16,13 @@ export const webhooksApi = {
   setEnabled: (id: string, enabled: boolean) => request<IncomingWebhook>("PUT", `/api/v1/webhooks/${id}/enabled`, { enabled }),
   remove: (id: string) => request<boolean>("DELETE", `/api/v1/webhooks/${id}`),
 };
+
+/** A team's outgoing webhook (T-211); `key` (Base64, for checking the HMAC) only right after creating it. */
+export interface OutgoingWebhook { id: string; teamId: string; name: string; description: string | null; callbackUrl: string; createdAt: string; key?: string | null }
+
+export const outgoingWebhooksApi = {
+  list: (teamId: string) => request<OutgoingWebhook[]>("GET", `/api/v1/teams/${teamId}/outgoing-webhooks`),
+  create: (teamId: string, name: string, description: string | null, callbackUrl: string) =>
+    request<OutgoingWebhook>("POST", `/api/v1/teams/${teamId}/outgoing-webhooks`, { name, description, callbackUrl }),
+  remove: (teamId: string, id: string) => request<boolean>("DELETE", `/api/v1/teams/${teamId}/outgoing-webhooks/${id}`),
+};

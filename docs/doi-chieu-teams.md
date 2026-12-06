@@ -324,7 +324,7 @@ Cột "Hành vi" và "Nguồn" điền khi làm chức năng đó (không ghi th
 | Mã | Chức năng | Mục | Hành vi của Teams | Nguồn | BlueChat | Khác biệt | Bằng chứng |
 |---|---|---|---|---|---|---|---|
 | T-210 | Webhook đến (văn bản hoặc thẻ) | 10.1 | learn.microsoft.com/microsoftteams/platform/webhooks-and-connectors/how-to/add-incoming-webhook (cập nhật 2026-10-28, đọc 2026-12-06) | | Đang làm (D48) — như webhook của Workflows: của một người, cho một chat hoặc kênh; URL bí mật hiện một lần; bật/tắt/xoá; nhận `text` hoặc một Adaptive Card, tối đa 28 KB, 4/giây; tin là của người sở hữu, hiện "qua <tên>" | Chưa đối chiếu Teams | `IncomingWebhookTests`, `WebhooksDialog.test.tsx` |
-| T-211 | Webhook đi (khi @nhắc, ký HMAC, trả lời đăng lại) | 10.1 | | | Chưa làm | | |
+| T-211 | Webhook đi (khi @nhắc, ký HMAC, trả lời đăng lại) | 10.1 | learn.microsoft.com/microsoftteams/platform/webhooks-and-connectors/how-to/add-outgoing-webhook (cập nhật 2026-11-23, đọc 2026-12-06) | | Đang làm (D50) — theo nhóm, chủ nhóm thêm/gỡ, khoá hiện một lần; @tên trong bài/trả lời kênh chuẩn gọi dịch vụ HTTPS, ký `HMAC` SHA-256, 5 giây, chặn địa chỉ nội bộ; câu trả lời (văn bản hoặc thẻ) đăng vào cùng luồng "qua <tên>" | Câu trả lời đứng tên người tạo webhook (chưa có danh tính ứng dụng); chưa đối chiếu Teams | `OutgoingWebhookTests`, `OutgoingWebhooksSection.test.tsx` |
 | T-212 | Bot API: sự kiện tin nhắn/cài đặt, gửi tin và thẻ, cập nhật thẻ, nhắn chủ động | 10.1 | | | Chưa làm | | |
 | T-213 | Tab ứng dụng có SSO, danh sách miền hợp lệ | 10.1 | | | Chưa làm | | |
 | T-214 | Quản lý ứng dụng trong tenant (duyệt, chặn, ghim) | 10.1 | | | Chưa làm | | |

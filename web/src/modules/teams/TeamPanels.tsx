@@ -391,7 +391,7 @@ export function ChannelMembersPanel({ channelName, members, teamMembers, current
 }
 
 /** Team management: name and description, member permissions, members and roles, deleted channels, leaving. */
-export function TeamManagePanel({ team, members, currentUserId, deleted, search, onRename, onSettings, onAdd, onRole, onRemove, onRestore, onLeave, onArchive, onDelete, onCode, requests = [], onRequest, onAnswer, privateChannels = [], onDeletePrivate, tagsSection, onImage, channelInvites = [], onAnswerInvite, onClose }: {
+export function TeamManagePanel({ team, members, currentUserId, deleted, search, onRename, onSettings, onAdd, onRole, onRemove, onRestore, onLeave, onArchive, onDelete, onCode, requests = [], onRequest, onAnswer, privateChannels = [], onDeletePrivate, tagsSection, appsSection, onImage, channelInvites = [], onAnswerInvite, onClose }: {
   team: Team;
   members: TeamMember[];
   currentUserId: string | null;
@@ -416,6 +416,8 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
   onImage?: (file: File | null) => Promise<void>;
   /** The team's tags; shown when given. */
   tagsSection?: ReactNode;
+  /** The team's outgoing webhooks (T-211). */
+  appsSection?: ReactNode;
   /** Team owners: every private channel of the team, and deleting one they are not in. */
   privateChannels?: PrivateChannelSummary[];
   onDeletePrivate?: (channelId: string) => Promise<void>;
@@ -503,6 +505,7 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
       <button type="button" className="bc-people-primary" disabled={busy || people.length === 0} onClick={() => void run(async () => { await onAdd(people.map((person) => person.userId)); setPeople([]); })}>{t("teams.addMembers")}</button>
     </>}
     {tagsSection}
+    {appsSection}
     {owner && channelInvites.length > 0 && <>
       <h3>{t("teams.channelInvites")}</h3>
       <ul className="bc-people-members">{channelInvites.map((invite) => <li key={invite.channelId} className="bc-team-member">

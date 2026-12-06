@@ -1193,5 +1193,17 @@
     "confirmDelete": "Delete the webhook \"{name}\"? Apps using its URL can no longer post.",
     "none": "You have no webhooks here.",
     "open": "Webhooks…"
+  },
+  "outgoing": {
+    "title": "Outgoing webhooks",
+    "intro": "Someone @mentions a webhook's name in a standard channel: BlueChat sends the message to its service (signed with its key) and posts the answer in the thread.",
+    "none": "This team has no outgoing webhooks.",
+    "name": "Name (what people @mention)",
+    "description": "Description",
+    "url": "Service address (HTTPS)",
+    "create": "Add outgoing webhook",
+    "keyOnce": "Key of {name}: copy it now, it is shown only once. The service checks each call's HMAC signature with it.",
+    "key": "Key",
+    "confirmDelete": "Remove the outgoing webhook {name}?"
   }
 }

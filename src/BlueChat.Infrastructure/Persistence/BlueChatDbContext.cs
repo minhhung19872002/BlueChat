@@ -105,6 +105,10 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<IncomingWebhook> IncomingWebhooks => Set<IncomingWebhook>();
 
+    public DbSet<OutgoingWebhook> OutgoingWebhooks => Set<OutgoingWebhook>();
+
+    public DbSet<OutgoingWebhookCall> OutgoingWebhookCalls => Set<OutgoingWebhookCall>();
+
     public DbSet<MeetingQuestion> MeetingQuestions => Set<MeetingQuestion>();
 
     public DbSet<MeetingOccurrence> MeetingOccurrences => Set<MeetingOccurrence>();
@@ -380,6 +384,27 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.ToTable("question_votes", "meeting");
             // One vote per person: a constraint, not a check in code (lesson 1).
             e.HasIndex(x => new { x.TenantId, x.QuestionId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<OutgoingWebhook>(e =>
+        {
+            e.ToTable("outgoing_webhooks", "team");
+            e.Property(x => x.Name).HasMaxLength(40);
+            e.Property(x => x.Description).HasMaxLength(500);
+            e.Property(x => x.CallbackUrl).HasMaxLength(2048);
+            // One name per team: it is what people @mention.
+            e.HasIndex(x => new { x.TenantId, x.TeamId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<OutgoingWebhookCall>(e =>
+        {
+            e.ToTable("outgoing_webhook_calls", "chat");
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Error).HasMaxLength(500);
+            e.HasIndex(x => new { x.Status, x.CreatedAt }).HasFilter("status = 'Pending'");
+            e.HasIndex(x => new { x.TenantId, x.WebhookId, x.MessageId }).IsUnique();
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

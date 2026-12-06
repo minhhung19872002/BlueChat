@@ -11,7 +11,7 @@ namespace BlueChat.Api.Controllers;
 /// <summary>Incoming webhooks (T-210, docs/00 D48): their owners manage them; anyone holding a URL posts to it.</summary>
 [ApiController]
 [Route("api/v1")]
-[SelfGuarded("A webhook belongs to its owner (handlers filter by owner); creating one needs the right to post where it points.")]
+[SelfGuarded("Incoming webhooks belong to their owner (handlers filter by owner, creating one needs the right to post there); outgoing ones to team owners.")]
 public sealed class WebhooksController(IMediator mediator) : ControllerBase
 {
     public sealed record CreateBody(string Name, Guid? ConversationId, Guid? TeamId, Guid? ChannelId);
@@ -34,6 +34,24 @@ public sealed class WebhooksController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<bool>> Delete(Guid id, CancellationToken ct)
     {
         await mediator.Send(new DeleteIncomingWebhook(id), ct);
+        return ApiResponse.Ok(true);
+    }
+
+    public sealed record OutgoingBody(string Name, string? Description, string CallbackUrl);
+
+    /// <summary>Outgoing webhooks of a team (T-211): owners add and remove them, members see them (to know what to @mention).</summary>
+    [HttpPost("teams/{teamId:guid}/outgoing-webhooks")]
+    public async Task<ApiResponse<OutgoingWebhookDto>> CreateOutgoing(Guid teamId, OutgoingBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new CreateOutgoingWebhook(teamId, body.Name ?? "", body.Description, body.CallbackUrl ?? ""), ct));
+
+    [HttpGet("teams/{teamId:guid}/outgoing-webhooks")]
+    public async Task<ApiResponse<IReadOnlyList<OutgoingWebhookDto>>> Outgoing(Guid teamId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetOutgoingWebhooks(teamId), ct));
+
+    [HttpDelete("teams/{teamId:guid}/outgoing-webhooks/{id:guid}")]
+    public async Task<ApiResponse<bool>> DeleteOutgoing(Guid teamId, Guid id, CancellationToken ct)
+    {
+        await mediator.Send(new DeleteOutgoingWebhook(teamId, id), ct);
         return ApiResponse.Ok(true);
     }
 

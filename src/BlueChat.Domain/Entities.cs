@@ -257,6 +257,44 @@ public sealed class ChatMessage : Entity
 }
 
 /// <summary>
+/// team.outgoing_webhooks (T-211, docs/00 D50): a service called when someone @mentions the webhook's name in a standard
+/// channel of its team; its answer is posted in the same thread. The HMAC key is kept sealed (Data Protection).
+/// </summary>
+public sealed class OutgoingWebhook : Entity
+{
+    public Guid TeamId { get; set; }
+
+    public required string Name { get; set; }
+
+    public string? Description { get; set; }
+
+    public required string CallbackUrl { get; set; }
+
+    public required string SealedKey { get; set; }
+}
+
+public enum OutgoingWebhookCallStatus
+{
+    Pending,
+    Done,
+    Failed,
+}
+
+/// <summary>chat.outgoing_webhook_calls: one mention to deliver to one outgoing webhook (sent once, like Teams: no retries).</summary>
+public sealed class OutgoingWebhookCall : Entity
+{
+    public Guid WebhookId { get; set; }
+
+    public Guid MessageId { get; set; }
+
+    public Guid PostId { get; set; }
+
+    public OutgoingWebhookCallStatus Status { get; set; } = OutgoingWebhookCallStatus.Pending;
+
+    public string? Error { get; set; }
+}
+
+/// <summary>
 /// chat.incoming_webhooks (T-210, docs/00 D48): a secret URL that posts into one chat or channel on behalf of its owner, as
 /// Teams' Workflows webhooks do. Only the SHA-256 of the secret is kept.
 /// </summary>
