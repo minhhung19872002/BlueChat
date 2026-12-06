@@ -69,11 +69,12 @@ public sealed class CascadeTests : IAsyncLifetime
         public Task<IReadOnlyDictionary<string, ECDsa>> GetAsync(bool refresh, CancellationToken ct) => Task.FromResult(keys);
     }
 
-    private string Ticket(Guid call, Guid user, string name, CallPermissions permissions, string node, string? upstream = null, string? upstreamTicket = null)
+    private string Ticket(Guid call, Guid user, string name, CallPermissions permissions, string node)
     {
         var now = DateTimeOffset.UtcNow;
+        var lifetime = permissions.HasFlag(CallPermissions.Relay) ? CallTicket.RelayLifetime : CallTicket.Lifetime;
         return CallTicket.Sign(new CallTicketClaims(call, Guid.Empty, user, name, permissions, node, now.ToUnixTimeSeconds(),
-            now.Add(CallTicket.Lifetime).ToUnixTimeSeconds(), Guid.NewGuid().ToString("N"), upstream, upstreamTicket), _key, KeyId);
+            now.Add(lifetime).ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")), _key, KeyId);
     }
 
     private static async Task<WebSocket> JoinAsync(WebApplication node, string ticket)
@@ -89,9 +90,21 @@ public sealed class CascadeTests : IAsyncLifetime
     private static Task SendAsync(WebSocket socket, object message) =>
         socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(message), WebSocketMessageType.Text, true, CancellationToken.None);
 
-    /// <summary>The next message of this type that passes <paramref name="match"/> (others are skipped).</summary>
+    /// <summary>Messages read while waiting for something else, kept for later waits (in the order they came).</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<WebSocket, List<JsonElement>> Kept = new();
+
+    /// <summary>The next message of this type that passes <paramref name="match"/> (others are kept for later waits).</summary>
     private static async Task<JsonElement> NextAsync(WebSocket socket, string type, Func<JsonElement, bool> match)
     {
+        var kept = Kept.GetOrCreateValue(socket);
+        var index = kept.FindIndex(m => m.GetProperty("type").GetString() == type && match(m));
+        if (index >= 0)
+        {
+            var found = kept[index];
+            kept.RemoveAt(index);
+            return found;
+        }
+
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var buffer = new byte[64 * 1024];
         while (true)
@@ -111,6 +124,8 @@ public sealed class CascadeTests : IAsyncLifetime
             {
                 return message;
             }
+
+            kept.Add(message);
         }
     }
 
@@ -147,8 +162,10 @@ public sealed class CascadeTests : IAsyncLifetime
         var presenterId = Guid.NewGuid();
         var presenter = await JoinAsync(_origin, Ticket(call, presenterId, "Presenter", CallPermissions.Microphone | CallPermissions.Camera, "origin"));
         var origin = RoomOf(_origin, call);
-        var relayTicket = Ticket(call, Guid.Empty, "relay", CallPermissions.Relay, "origin");
-        var viewer = await JoinAsync(_edge, Ticket(call, Guid.NewGuid(), "Viewer", CallPermissions.React, "edge", $"ws://localhost{MediaNodeHost.RelayPath}", relayTicket));
+        // The API tells the edge where to relay from, with a Relay ticket for the origin (over Valkey; never in a browser's ticket).
+        _edge.Services.GetRequiredService<MediaNodeHost>().Apply(new NodeCommand(call, NodeAction.Upstream,
+            Upstream: $"ws://localhost{MediaNodeHost.RelayPath}", Ticket: Ticket(call, Guid.Empty, "relay", CallPermissions.Relay, "origin")));
+        var viewer = await JoinAsync(_edge, Ticket(call, Guid.NewGuid(), "Viewer", CallPermissions.React, "edge"));
         var edge = RoomOf(_edge, call);
         await EventuallyAsync(() => origin.Relays.Count == 1 && edge.Upstream?.Connected == true);
 
@@ -175,7 +192,13 @@ public sealed class CascadeTests : IAsyncLifetime
         await SendAsync(viewer, new { v = 1, type = "react", reaction = "like" });
         await NextAsync(presenter, "reaction", m => m.GetProperty("reaction").GetString() == "like");
 
+        // A second viewer: neither sees the other, only the stage and themselves (a view-only audience, D61).
+        var second = await JoinAsync(_edge, Ticket(call, Guid.NewGuid(), "Second viewer", CallPermissions.React, "edge"));
+        var seen = await NextAsync(second, "roster", m => m.GetProperty("participants").EnumerateArray().Any(e => e.GetProperty("id").GetString() == p));
+        seen.GetProperty("participants").EnumerateArray().Select(e => e.GetProperty("name").GetString()).Should().BeEquivalentTo(["Presenter", "Second viewer"]);
+
         // The presenter leaves: gone from the viewer's roster too.
+        Kept.Remove(viewer); // only rosters sent from now on count
         await presenter.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
         await NextAsync(viewer, "roster", m => m.GetProperty("participants").EnumerateArray().All(e => e.GetProperty("id").GetString() != p));
     }
@@ -205,5 +228,15 @@ public sealed class CascadeTests : IAsyncLifetime
         RelayProtocol.SsrcOf(message.AsSpan(offset)).Should().Be(42u);
         RelayProtocol.TryReadPacket(RelayProtocol.Packet(who, rtp, false, false, -1), out _, out _, out _, out var none, out _).Should().BeTrue();
         none.Should().Be(-1);
+    }
+
+    [Fact]
+    public void The_upstream_command_names_a_websocket_and_carries_a_ticket()
+    {
+        var call = Guid.NewGuid();
+        var command = new NodeCommand(call, NodeAction.Upstream, Upstream: "ws://media-1:8080/media/relay", Ticket: "a.b.c");
+        NodeCommand.Parse(command.Write()).Should().Be(command);
+        NodeCommand.Parse(new NodeCommand(call, NodeAction.Upstream, Upstream: "http://media-1:8080/media/relay", Ticket: "a.b.c").Write()).Should().BeNull();
+        NodeCommand.Parse(new NodeCommand(call, NodeAction.Upstream, Upstream: "ws://media-1:8080/media/relay").Write()).Should().BeNull();
     }
 }

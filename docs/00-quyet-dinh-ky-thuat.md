@@ -1554,20 +1554,27 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
 - Mục tiêu: một town hall vượt sức một nút (Z7: ~300 người/nút). Kiểu ghép: **gốc → biên, một chiều**. Nút host cuộc gọi
   (gốc) giữ người tổ chức và người trình bày; khán giả, khi gốc đã dùng ≥ 80 % sức chứa, vào nút live có nhiều chỗ nhất
   (biên). Họp thường và người trình bày không bao giờ sang biên (họp tương tác nhiều nút để sau).
-- **Vé**: API ký vé cho biên như thường, thêm claim `up` (địa chỉ relay của gốc, `InternalUrl/media/relay` hoặc suy ra từ
-  `SignalUrl`) và `upt` (vé cho **gốc** với quyền mới `Relay`, cùng thời hạn 2 phút). Biên tin vé người xem (API ký) nên tin
-  `up`/`upt`; gốc chỉ nhận `upt` đúng tên nút và có quyền Relay.
+- **Vé** (sửa sau rà an ninh 2026-12-06, BUG-076): vé của người xem là vé thường cho nút biên. Nơi relay và **vé Relay** (vé
+  cho nút gốc với quyền mới `Relay`, sống 12 giờ vì dùng lại khi nối lại) đi từ API tới nút biên qua **Valkey** (lệnh
+  `Upstream` trên kênh điều khiển của nút, D38), không bao giờ qua trình duyệt; mỗi người xem mới được đặt vào biên thì API gửi
+  vé mới. Gốc chỉ nhận vé đúng tên nút và có quyền Relay; một tap cho mỗi vé (nối lại thay tap cũ). Caddy công khai trả 404
+  cho `/media/relay` và `/media/record` (chỉ dùng trong mạng nội bộ).
 - **Kết nối**: biên mở **một WebSocket mỗi cuộc gọi** tới gốc khi người xem đầu tiên đến; vé người xem sau làm mới vé dùng
   khi nối lại (lùi 0,5–5 s). Gói ở dạng của phòng (đã giải mã, xoá phần mở rộng tiêu đề, PT âm thanh chuẩn hoá) nên phòng của
   biên chuyển tiếp như gói của người gửi tại chỗ: slot, Last-N âm thanh theo mức âm (gửi kèm), đổi lớp simulcast ở khung
   khoá. Nhị phân v1: `[1][cờ: khung khoá, video][mức âm][người gửi 16 octet][RTP]`; văn bản: publish (trước gói đầu của mỗi
   luồng), leave, roster, hands, states, spotlight, reaction; chiều lên: keyframe (gộp theo luồng), layers (lớp khán giả biên
   dùng — gốc giữ lại lớp không ai ở biên xem và tính các lớp biên dùng vào yêu cầu lớp gửi cho trình duyệt), reaction.
+- Thông điệp từ biên được kiểm: `layers` chỉ cho người đang gửi ở gốc, cảm xúc chỉ trong bộ của BlueChat và tối đa một
+  lần mỗi 300 ms mỗi người. Người chỉ xem (không mic, camera, màn hình) nhận roster gồm người có thể gửi và chính họ, không
+  thấy nhau (cả ở gốc lẫn biên).
 - Mất relay: người của gốc rời phòng biên tới khi nối lại. Hàng đợi gửi của gốc có giới hạn, đầy thì bỏ gói cũ nhất (như
   đường truyền nghẽn). TCP giữa hai nút trong mạng nội bộ: không mất gói, độ trễ thêm ~1 RTT nội bộ.
 - **API**: số người và danh sách người của một cuộc gọi giờ ghi **theo nút** (`bc:media:call:{call}:{node}`,
   `bc:media:people:{call}:{node}`), API cộng/gộp qua các nút live (điểm danh, kết thúc khi trống). Lệnh điều khiển (tắt mic,
   quyền, mời ra, kết thúc) gửi tới mọi nút live; nút không có cuộc gọi/người đó bỏ qua.
+- Đo lại sau sửa an ninh: 6 và 8 người xem đạt; lượt đầu ngay sau khi khởi động lab đôi khi có 1–2 lần đứng hình ở vài người
+  xem (vẫn ≥ 119 khung/10 s), các lượt sau 0 lần.
 - **Đo (2026-12-06)**, `tests/phase0/cascade-browsers.mjs`, hai CallLab trên cùng máy (gốc, biên dùng chung khoá ký),
   Chromium thật: người trình bày (1280×720, simulcast 3 lớp) ở gốc, người xem ở biên. 4, 8, 12, 24 và **40 người xem**: tất
   cả giải mã video người trình bày (≥ 200 khung/10 s) và nhận tiếng, 0 lần đứng hình; gốc chỉ thấy một relay và không thấy

@@ -142,9 +142,9 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
 
         var permissions = MeetingRooms.PermissionsOf(participant.Role.Value, options);
         var expires = now.Add(CallTicket.Lifetime);
-        var (node, upstream, upstreamTicket) = await placement.PlaceAsync(call, meeting, participant.Role, now);
+        var node = await placement.PlaceAsync(call, meeting, participant.Role, now);
         var ticket = await keys.SignAsync(new CallTicketClaims(call.Id, meeting.TenantId, pass.GuestId, name, permissions, node.Id,
-            now.ToUnixTimeSeconds(), expires.ToUnixTimeSeconds(), Guid.NewGuid().ToString("N"), upstream, upstreamTicket));
+            now.ToUnixTimeSeconds(), expires.ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")));
         return new GuestJoinDto(sealedPass, GuestState.Admitted, meeting.Title,
             new CallTicketDto(call.Id, ticket, node.SignalUrl, pass.GuestId.ToString("N"), expires, participant.Role, permissions, meeting.Id));
     }

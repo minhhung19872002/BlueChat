@@ -16,6 +16,12 @@ public enum NodeAction
 
     /// <summary>Disconnect everyone (the organiser ended the meeting).</summary>
     End,
+
+    /// <summary>
+    /// Serve part of this call's audience by relaying from the node hosting it (docs/00 D62): its relay socket and a Relay
+    /// ticket for it. Sent again with a fresh ticket whenever another viewer is placed here.
+    /// </summary>
+    Upstream,
 }
 
 /// <summary>
@@ -24,16 +30,18 @@ public enum NodeAction
 /// The API publishes, the node named in the channel applies; a node that hosts no such call ignores it. Valkey is internal and
 /// authenticated: the same trust the API already gives the nodes' registrations there.
 /// </summary>
-public sealed record NodeCommand(Guid CallId, NodeAction Action, string? Participant = null, CallPermissions? Permissions = null)
+public sealed record NodeCommand(Guid CallId, NodeAction Action, string? Participant = null, CallPermissions? Permissions = null,
+    string? Upstream = null, string? Ticket = null)
 {
     public const int Version = 1;
-    public const int MaxBytes = 1024;
+    public const int MaxBytes = 8192;
 
     public static string ChannelFor(string nodeId) => "bc:media:control:" + nodeId;
 
     public string Write() => JsonSerializer.Serialize(new
     {
         v = Version, call = CallId.ToString("N"), action = Action.ToString(), participant = Participant, permissions = (int?)Permissions,
+        upstream = Upstream, ticket = Ticket,
     });
 
     /// <summary>The command, or null when it is not a valid version 1 command (wrong shape, unknown action, missing fields).</summary>
@@ -80,13 +88,26 @@ public sealed record NodeCommand(Guid CallId, NodeAction Action, string? Partici
                 permissions = (CallPermissions)bits;
             }
 
-            // Everything but End names someone; Permissions also says what they may do now.
-            if ((action != NodeAction.End && participant is null) || (action == NodeAction.Permissions && permissions is null))
+            string? upstream = null, ticket = null;
+            if (action == NodeAction.Upstream)
+            {
+                if (!root.TryGetProperty("upstream", out var u) || u.ValueKind != JsonValueKind.String
+                    || !Uri.TryCreate(u.GetString(), UriKind.Absolute, out var url) || url.Scheme is not ("ws" or "wss")
+                    || !root.TryGetProperty("ticket", out var t) || t.ValueKind != JsonValueKind.String || t.GetString() is not { Length: > 0 and <= 4096 })
+                {
+                    return null;
+                }
+
+                (upstream, ticket) = (u.GetString(), t.GetString());
+            }
+
+            // Everything but End and Upstream names someone; Permissions also says what they may do now.
+            if ((action is not NodeAction.End and not NodeAction.Upstream && participant is null) || (action == NodeAction.Permissions && permissions is null))
             {
                 return null;
             }
 
-            return new NodeCommand(callId, action, participant, permissions);
+            return new NodeCommand(callId, action, participant, permissions, upstream, ticket);
         }
         catch (JsonException)
         {

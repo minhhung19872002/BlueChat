@@ -28,11 +28,7 @@ public enum CallPermissions
     Relay = 64,
 }
 
-/// <summary>
-/// The claims of a call ticket (docs/00 D33): short-lived, for one call session on one media node. Cascading (docs/00 D62): a
-/// ticket for a node that serves the call's audience names the node hosting the call (<c>up</c>, its relay socket) and carries
-/// a ticket for that node with the Relay right (<c>upt</c>).
-/// </summary>
+/// <summary>The claims of a call ticket (docs/00 D33): short-lived, for one call session on one media node.</summary>
 public sealed record CallTicketClaims(
     [property: JsonPropertyName("call")] Guid CallId,
     [property: JsonPropertyName("tid")] Guid TenantId,
@@ -42,9 +38,7 @@ public sealed record CallTicketClaims(
     [property: JsonPropertyName("node")] string Node,
     [property: JsonPropertyName("iat")] long IssuedAt,
     [property: JsonPropertyName("exp")] long Expires,
-    [property: JsonPropertyName("jti")] string Id,
-    [property: JsonPropertyName("up")] string? Upstream = null,
-    [property: JsonPropertyName("upt")] string? UpstreamTicket = null);
+    [property: JsonPropertyName("jti")] string Id);
 
 /// <summary>
 /// Call tickets: a compact JWS (RFC 7515) signed with ES256 (RFC 7518 §3.4) by the API, checked by the media node with the
@@ -55,6 +49,12 @@ public static class CallTicket
 {
     public const string Type = "bluechat-call+jwt";
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// A Relay ticket (cascading, docs/00 D62) goes from the API to the edge node over Valkey only — never to a browser — and is
+    /// used again whenever the relay reconnects, so it lives as long as a long event.
+    /// </summary>
+    public static readonly TimeSpan RelayLifetime = TimeSpan.FromHours(12);
     public static readonly TimeSpan ClockSkew = TimeSpan.FromSeconds(30);
 
     private static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.Never };
@@ -121,7 +121,7 @@ public static class CallTicket
 
         var nowSeconds = now.ToUnixTimeSeconds();
         if (claims.Expires + (long)ClockSkew.TotalSeconds < nowSeconds || claims.IssuedAt - (long)ClockSkew.TotalSeconds > nowSeconds
-            || claims.Expires - claims.IssuedAt > (long)Lifetime.TotalSeconds)
+            || claims.Expires - claims.IssuedAt > (long)(claims.Permissions.HasFlag(CallPermissions.Relay) ? RelayLifetime : Lifetime).TotalSeconds)
         {
             error = "expired";
             return null;

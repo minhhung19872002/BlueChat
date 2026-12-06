@@ -48,7 +48,7 @@ var app = MediaNodeApp.Build([], builder =>
 });
 
 app.MapGet("/", () => Results.Content(CallLabPage.Html, "text/html; charset=utf-8"));
-app.MapGet("/ticket", (HttpContext http, Guid call, string name, string? perm, Guid? user) =>
+app.MapGet("/ticket", (HttpContext http, MediaNodeHost host, Guid call, string name, string? perm, Guid? user) =>
 {
     // ?user= signs again for the same person (a client reconnecting); the web lab page fetches it cross-origin.
     http.Response.Headers.AccessControlAllowOrigin = "*";
@@ -56,17 +56,17 @@ app.MapGet("/ticket", (HttpContext http, Guid call, string name, string? perm, G
     var permissions = perm == "listen" ? CallPermissions.None : perm == "record" ? CallPermissions.Record : perm == "view" ? CallPermissions.React
         : CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare | CallPermissions.React | (perm == "moderate" ? CallPermissions.Moderate : CallPermissions.None);
     var now = DateTimeOffset.UtcNow;
-    // An edge lab: the ticket names the origin's relay and carries a Relay ticket for it (as the API does, docs/00 D62).
-    string? up = null, upt = null;
+    // An edge lab: tell this node where to relay the call from, with a Relay ticket for the origin, as the API does over
+    // Valkey (docs/00 D62).
     if (originUrl.Length > 0)
     {
-        up = originUrl.TrimEnd('/') + MediaNodeHost.RelayPath;
-        upt = CallTicket.Sign(new CallTicketClaims(call, Guid.Empty, Guid.Empty, "relay:" + NodeId, CallPermissions.Relay, originNode, now.ToUnixTimeSeconds(),
-            now.Add(CallTicket.Lifetime).ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")), key, KeyId);
+        var relay = CallTicket.Sign(new CallTicketClaims(call, Guid.Empty, Guid.Empty, "relay:" + NodeId, CallPermissions.Relay, originNode, now.ToUnixTimeSeconds(),
+            now.Add(CallTicket.RelayLifetime).ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")), key, KeyId);
+        host.Apply(new NodeCommand(call, NodeAction.Upstream, Upstream: originUrl.TrimEnd('/') + MediaNodeHost.RelayPath, Ticket: relay));
     }
 
     var ticket = CallTicket.Sign(new CallTicketClaims(call, Guid.Empty, who, name, permissions, NodeId, now.ToUnixTimeSeconds(),
-        now.Add(CallTicket.Lifetime).ToUnixTimeSeconds(), Guid.NewGuid().ToString("N"), up, upt), key, KeyId);
+        now.Add(CallTicket.Lifetime).ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")), key, KeyId);
     return Results.Json(new { ticket, participant = who.ToString("N") });
 });
 app.MapGet("/status", (MediaNodeHost host) => Results.Json(host.Rooms.Select(r => new

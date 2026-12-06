@@ -176,15 +176,28 @@ public sealed class TownHallTests(StackFixture stack)
         var early = await DataAsync(await viewer.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
         Claims(early).GetProperty("node").GetString().Should().Be(origin);
 
-        // The origin at 80 %: the audience goes to the edge, whose ticket names the origin's relay and carries a Relay ticket for it.
+        // The origin at 80 %: the audience goes to an edge; the edge (not the browser) gets the origin's relay and a Relay ticket.
+        var commands = new System.Collections.Concurrent.ConcurrentQueue<(string Channel, NodeCommand Command)>();
+        await valkey.GetSubscriber().SubscribeAsync(RedisChannel.Pattern(NodeCommand.ChannelFor("*")), (channel, value) =>
+        {
+            if (NodeCommand.Parse(value.ToString()) is { CallId: var id, Action: NodeAction.Upstream } command && id == callId) commands.Enqueue((channel.ToString(), command));
+        });
         await UpAsync(origin, 8, 10);
         var later = await DataAsync(await viewer.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
         var claims = Claims(later);
         var chosen = claims.GetProperty("node").GetString();
         chosen.Should().NotBe(origin, "an edge with room (this test's or another live one)");
         later.GetProperty("signalUrl").GetString().Should().Be($"wss://{chosen}.media.test/media/ws");
-        claims.GetProperty("up").GetString().Should().Be($"ws://{origin}:8080/media/relay");
-        var relay = JsonDocument.Parse(System.Buffers.Text.Base64Url.DecodeFromChars(claims.GetProperty("upt").GetString()!.Split('.')[1])).RootElement;
+        claims.TryGetProperty("upt", out _).Should().BeFalse("a browser never holds a Relay ticket (security review)");
+        for (var i = 0; i < 100 && commands.IsEmpty; i++)
+        {
+            await Task.Delay(50);
+        }
+
+        commands.TryDequeue(out var sent).Should().BeTrue();
+        sent.Channel.Should().Be(NodeCommand.ChannelFor(chosen!));
+        sent.Command.Upstream.Should().Be($"ws://{origin}:8080/media/relay");
+        var relay = JsonDocument.Parse(System.Buffers.Text.Base64Url.DecodeFromChars(sent.Command.Ticket!.Split('.')[1])).RootElement;
         (relay.GetProperty("node").GetString(), (CallPermissions)relay.GetProperty("perm").GetInt32()).Should().Be((origin, CallPermissions.Relay));
 
         // The organiser stays on the origin.

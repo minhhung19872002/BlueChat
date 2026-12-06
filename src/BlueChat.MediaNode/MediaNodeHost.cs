@@ -152,9 +152,30 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
 
     public IReadOnlyCollection<CallRoom> Rooms => _rooms.Values.ToList();
 
-    /// <summary>A moderation command from the API for one of this node's calls (docs/00 D38); other calls' commands are ignored.</summary>
+    // Calls whose audience this node serves by relaying (docs/00 D62): where from, with the newest Relay ticket.
+    private readonly ConcurrentDictionary<Guid, (string Url, string Ticket, DateTimeOffset Until)> _upstreams = new();
+
+    /// <summary>A command from the API for one of this node's calls (docs/00 D38); other calls' commands are ignored.</summary>
     public void Apply(NodeCommand command)
     {
+        if (command is { Action: NodeAction.Upstream, Upstream: { } url, Ticket: { } ticket })
+        {
+            // Kept for a room not open yet (the viewer connects right after); old entries go.
+            var now = clock.GetUtcNow();
+            _upstreams[command.CallId] = (url, ticket, now.Add(CallTicket.RelayLifetime));
+            foreach (var stale in _upstreams.Where(kv => kv.Value.Until < now).Select(kv => kv.Key).ToList())
+            {
+                _upstreams.TryRemove(stale, out _);
+            }
+
+            if (_rooms.TryGetValue(command.CallId, out var relaying))
+            {
+                relaying.UseUpstream(url, ticket, _connector, log);
+            }
+
+            return;
+        }
+
         if (_rooms.TryGetValue(command.CallId, out var room))
         {
             room.Apply(command);
@@ -416,9 +437,9 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
         var channel = new SocketChannel(socket);
         var room = _rooms.GetOrAdd(claims.CallId, id => new CallRoom(id, clock));
         // Part of the audience of a call hosted elsewhere (docs/00 D62): this room relays from the origin.
-        if (claims is { Upstream: { Length: > 0 } upstream, UpstreamTicket: { Length: > 0 } upstreamTicket })
+        if (_upstreams.TryGetValue(claims.CallId, out var upstream))
         {
-            room.UseUpstream(upstream, upstreamTicket, _connector, log);
+            room.UseUpstream(upstream.Url, upstream.Ticket, _connector, log);
         }
 
         CallSession? session = null;

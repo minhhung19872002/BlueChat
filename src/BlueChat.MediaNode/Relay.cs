@@ -197,7 +197,9 @@ public sealed class RelayTap
             case "keyframe" when message.Ssrc is { } ssrc && _room.Room.PublicationOf(ssrc) is { } publication:
                 _room.KeyFrameFromSender(publication.Participant, ssrc);
                 break;
-            case "layers" when message is { Participant: { } who, Watched: { Count: > 0 and <= 8 } watched }:
+            // Only for someone publishing here, so the edge cannot grow this map with made-up ids.
+            case "layers" when message is { Participant: { Length: 32 } who, Watched: { Count: > 0 and <= 8 } watched }
+                && _room.Room.ParticipantIds().Contains(who):
                 lock (_sync)
                 {
                     _watched[who] = [.. watched];

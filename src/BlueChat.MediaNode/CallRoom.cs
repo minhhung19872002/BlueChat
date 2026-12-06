@@ -249,9 +249,17 @@ public sealed class CallRoom : IDisposable
         _upstream?.Send(new RelayProtocol.Message(RelayProtocol.Version, "reaction", id, Reaction: reaction));
     }
 
-    /// <summary>A reaction from an edge's audience: everyone here and at the other edges sees it.</summary>
+    /// <summary>A reaction from an edge's audience: everyone here and at the other edges sees it (BlueChat's set, one per 300 ms each).</summary>
     internal void RelayedReaction(RelayTap from, string participantId, string reaction)
     {
+        var now = Clock.GetTimestamp();
+        if (!Signals.Reactions.Contains(reaction)
+            || (_lastReaction.TryGetValue(participantId, out var last) && Clock.GetElapsedTime(last, now) < TimeSpan.FromMilliseconds(300)))
+        {
+            return;
+        }
+
+        _lastReaction[participantId] = now;
         Broadcast(Signals.Reaction(participantId, reaction));
         foreach (var relay in _relays.Values.Where(r => r != from))
         {
@@ -350,6 +358,12 @@ public sealed class CallRoom : IDisposable
     /// <summary>An edge connected (docs/00 D62): it learns who is here, their hands, states and the spotlight.</summary>
     internal void AddRelay(RelayTap relay)
     {
+        // One tap per Relay ticket: the edge reconnecting with it replaces the half-open old one (closed, not left mute).
+        if (_relays.TryRemove(relay.Id, out var previous))
+        {
+            previous.Close();
+        }
+
         _relays[relay.Id] = relay;
         relay.Roster(LocalRoster());
         lock (_hands)
@@ -713,11 +727,21 @@ public sealed class CallRoom : IDisposable
             roster = [.. _remoteRoster.Where(r => local.All(l => l.Id != r.Id)), .. local];
         }
 
+        // A view-only audience (no microphone, camera or screen) sees the stage and themselves, not each other (town halls, D61):
+        // one roster for all of them plus their own line, instead of everyone's name to everyone.
+        var stage = roster.Where(r => _members.TryGetValue(r.Id, out var m) ? CanSend(m.Session.Participant) : true).ToList();
+        var fullMessage = Signals.Roster(roster);
         foreach (var member in _members.Values)
         {
-            member.Channel.Send(Signals.Roster(roster));
+            var participant = member.Session.Participant;
+            member.Channel.Send(CanSend(participant) ? fullMessage
+                : Signals.Roster([.. stage, .. roster.Where(r => r.Id == participant.Id && !stage.Contains(r))]));
         }
+
     }
+
+    private static bool CanSend(Participant participant) =>
+        (participant.Permissions & (CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare)) != 0;
 
     public void Dispose()
     {

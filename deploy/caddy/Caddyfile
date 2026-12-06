@@ -40,6 +40,11 @@ http:// {
 	handle @auth {
 		reverse_proxy api:8080
 	}
+	# Node-to-node relay and recorder sockets stay inside the deployment (docs/00 D41, D62).
+	@internal_media path /media/relay /media/relay/* /media/record /media/record/*
+	handle @internal_media {
+		respond 404
+	}
 	# Media signalling (WebSocket to the media node, docs/00 D33); the media itself goes straight to the node's ports.
 	handle /media/* {
 		reverse_proxy media:8080

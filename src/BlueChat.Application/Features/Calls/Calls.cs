@@ -423,9 +423,9 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
         var name = await db.Users.AsNoTracking().Where(u => u.Id == currentUser.UserId).Select(u => u.DisplayName).FirstAsync(ct);
         var expires = now.Add(CallTicket.Lifetime);
         // A town hall's audience may be served by another node relaying from this call's own (docs/00 D62).
-        var (node, upstream, upstreamTicket) = await placement.PlaceAsync(call, meeting, participant.Role, now);
+        var node = await placement.PlaceAsync(call, meeting, participant.Role, now);
         var ticket = await keys.SignAsync(new CallTicketClaims(call.Id, currentUser.TenantId, currentUser.UserId, name, permissions, node.Id,
-            now.ToUnixTimeSeconds(), expires.ToUnixTimeSeconds(), Guid.NewGuid().ToString("N"), upstream, upstreamTicket));
+            now.ToUnixTimeSeconds(), expires.ToUnixTimeSeconds(), Guid.NewGuid().ToString("N")));
         return new CallTicketDto(call.Id, ticket, node.SignalUrl, currentUser.UserId.ToString("N"), expires, participant.Role, permissions, meetingId);
     }
 
