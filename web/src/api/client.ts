@@ -155,6 +155,8 @@ export const api = {
   channelTabs: (teamId: string, channelId: string) => request<{ id: string; name: string; url: string }[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/tabs`),
   addChannelTab: (teamId: string, channelId: string, name: string, url: string) =>
     request<unknown>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/tabs`, { name, url }),
+  renameChannelTab: (teamId: string, channelId: string, tabId: string, name: string) =>
+    request<unknown>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/tabs/${tabId}`, { name }),
   removeChannelTab: (teamId: string, channelId: string, tabId: string) => request<unknown>("DELETE", `/api/v1/teams/${teamId}/channels/${channelId}/tabs/${tabId}`),
   activity: () => request<ActivityEntry[]>("GET", "/api/v1/activity?limit=100"),
   activitySeen: () => request<unknown>("POST", "/api/v1/activity/seen"),

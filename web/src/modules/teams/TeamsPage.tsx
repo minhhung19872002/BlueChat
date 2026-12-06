@@ -380,6 +380,7 @@ export default function TeamsPage() {
     websiteTabs={channelTabs.data ?? []}
     onWebhooks={!selectedTeam.archived && incomingAllowed ? () => setWebhooks({ teamId: selected.teamId, channelId: selected.channelId }) : undefined}
     onAddTab={mayManageTabs && websiteAllowed ? async (name, url) => { await api.addChannelTab(selected.teamId, selected.channelId, name, url); await queryClient.invalidateQueries({ queryKey: tabsKey }); } : undefined}
+    onRenameTab={mayManageTabs ? async (id, name) => { await api.renameChannelTab(selected.teamId, selected.channelId, id, name); await queryClient.invalidateQueries({ queryKey: tabsKey }); } : undefined}
     onRemoveTab={mayManageTabs ? async (id) => { await api.removeChannelTab(selected.teamId, selected.channelId, id); await queryClient.invalidateQueries({ queryKey: tabsKey }); } : undefined}
     notes={<ChannelNotePanel note={channelNote.data} loading={channelNote.isLoading} canEdit={!selectedTeam.archived} nameOf={nameOf} formatTime={formatTime}
       onReload={() => void channelNote.refetch()}

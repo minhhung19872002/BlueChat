@@ -809,6 +809,8 @@
     "follow": "Theo dõi",
     "following": "Đang theo dõi",
     "addTab": "Thêm tab trang web",
+    "renameTabTitle": "Đổi tên tab",
+    "renameTab": "Đổi tên {name}",
     "removeTab": "Bỏ tab {name}",
     "tabName": "Tên tab",
     "tabUrl": "Địa chỉ trang web",

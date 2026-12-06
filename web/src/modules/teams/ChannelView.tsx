@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { EditOutlined } from "@ant-design/icons";
 import "./ChannelPosts.css";
 
 /** A channel's tabs: its posts and the files sent in them (T-083). Arrow keys move between tabs. */
 type ChannelTab = "posts" | "files" | "notes";
 
-export function ChannelView({ posts, files, notes, onFilesShown, onNotesShown, websiteTabs = [], onAddTab, onRemoveTab, onMeetNow, onWebhooks }: {
+export function ChannelView({ posts, files, notes, onFilesShown, onNotesShown, websiteTabs = [], onAddTab, onRemoveTab, onRenameTab, onMeetNow, onWebhooks }: {
   posts: ReactNode; files: ReactNode; notes?: ReactNode; onFilesShown?: () => void; onNotesShown?: () => void;
   /** Meet now in this channel (T-146). */
   /** Meet now (T-146), with the name the person gave (null: the channel's name). */
@@ -14,6 +15,8 @@ export function ChannelView({ posts, files, notes, onFilesShown, onNotesShown, w
   websiteTabs?: { id: string; name: string; url: string }[];
   onAddTab?: (name: string, url: string) => Promise<void>;
   onRemoveTab?: (id: string) => Promise<void>;
+  /** Renames a website tab; its address stays. */
+  onRenameTab?: (id: string, name: string) => Promise<void>;
   /** My incoming webhooks into this channel (T-210). */
   onWebhooks?: () => void;
 }) {
@@ -24,6 +27,7 @@ export function ChannelView({ posts, files, notes, onFilesShown, onNotesShown, w
   const [tabName, setTabName] = useState("");
   const [tabUrl, setTabUrl] = useState("");
   const [tabError, setTabError] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [tab, setTab] = useState<ChannelTab>("posts");
   const tabs: [ChannelTab, string][] = [["posts", t("posts.tabPosts")], ["files", t("posts.tabFiles")], ...(notes ? [["notes", t("posts.tabNotes")] as [ChannelTab, string]] : [])];
   const choose = (next: ChannelTab) => { setTab(next); if (next === "files") onFilesShown?.(); if (next === "notes") onNotesShown?.(); };
@@ -40,6 +44,8 @@ export function ChannelView({ posts, files, notes, onFilesShown, onNotesShown, w
         }}>{label}</button>)}
       {websiteTabs.map((site) => <span key={site.id} className="bc-channel-site">
         <a href={site.url} target="_blank" rel="noopener noreferrer">{site.name}</a>
+        {onRenameTab && <button type="button" className="bc-chat-action" aria-label={t("posts.renameTab", { name: site.name })}
+          onClick={() => { setTabError(null); setRenaming({ id: site.id, name: site.name }); }}><EditOutlined aria-hidden="true" /></button>}
         {onRemoveTab && <button type="button" className="bc-chat-action" aria-label={t("posts.removeTab", { name: site.name })} onClick={() => void onRemoveTab(site.id)}>×</button>}
       </span>)}
       {onMeetNow && <button type="button" className="bc-channel-meet" aria-expanded={meeting} onClick={() => setMeeting((open) => !open)}>{t("posts.meetNow")}</button>}
@@ -55,6 +61,18 @@ export function ChannelView({ posts, files, notes, onFilesShown, onNotesShown, w
       <input aria-label={t("posts.meetingName")} placeholder={t("posts.meetingNamePlaceholder")} value={meetingTitle} maxLength={256}
         onChange={(event) => setMeetingTitle(event.target.value)} autoFocus />
       <button type="submit" className="bc-people-primary">{t("posts.startMeeting")}</button>
+    </form>}
+    {renaming && onRenameTab && <form className="bc-channel-addtab" aria-label={t("posts.renameTabTitle")} onSubmit={(event) => {
+      event.preventDefault();
+      setTabError(null);
+      void onRenameTab(renaming.id, renaming.name.trim()).then(() => setRenaming(null))
+        .catch((failure: unknown) => setTabError(failure instanceof Error ? failure.message : t("people.failed")));
+    }}>
+      <input aria-label={t("posts.tabName")} value={renaming.name} maxLength={64} autoFocus
+        onChange={(event) => setRenaming({ ...renaming, name: event.target.value })} />
+      <button type="submit" className="bc-people-primary" disabled={!renaming.name.trim()}>{t("posts.saveTab")}</button>
+      <button type="button" className="bc-chat-action" onClick={() => setRenaming(null)}>{t("posts.cancel")}</button>
+      {tabError && <p className="bc-composer-error" role="alert">{tabError}</p>}
     </form>}
     {adding && onAddTab && <form className="bc-channel-addtab" onSubmit={(event) => {
       event.preventDefault();

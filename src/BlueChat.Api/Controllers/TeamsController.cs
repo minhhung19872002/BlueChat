@@ -324,6 +324,12 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<ChannelTabDto>> AddTab(Guid teamId, Guid channelId, TabBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new AddChannelTab(teamId, channelId, body.Name ?? "", body.Url ?? ""), ct));
 
+    public sealed record TabNameBody(string Name);
+
+    [HttpPut("{teamId:guid}/channels/{channelId:guid}/tabs/{tabId:guid}")]
+    public async Task<ApiResponse<ChannelTabDto>> RenameTab(Guid teamId, Guid channelId, Guid tabId, TabNameBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new RenameChannelTab(teamId, channelId, tabId, body.Name ?? ""), ct));
+
     [HttpDelete("{teamId:guid}/channels/{channelId:guid}/tabs/{tabId:guid}")]
     public async Task<ApiResponse<object>> RemoveTab(Guid teamId, Guid channelId, Guid tabId, CancellationToken ct)
     {

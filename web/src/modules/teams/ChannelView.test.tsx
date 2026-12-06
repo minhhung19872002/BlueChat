@@ -45,4 +45,16 @@ describe("channel view", () => {
     fireEvent.click(screen.getByRole("button", { name: "posts.saveTab" }));
     await waitFor(() => expect(onAddTab).toHaveBeenCalledWith("Wiki", "https://wiki.example.com"));
   });
+
+  it("renames a website tab (T-085)", async () => {
+    const onRenameTab = vi.fn().mockResolvedValue(undefined);
+    render(<ChannelView posts={<p>posts</p>} files={<p>files</p>} websiteTabs={[{ id: "w1", name: "Docs", url: "https://docs.example.com/" }]} onRenameTab={onRenameTab} />);
+    fireEvent.click(screen.getByRole("button", { name: "posts.renameTab" }));
+    const name = screen.getByRole("textbox", { name: "posts.tabName" });
+    expect((name as HTMLInputElement).value).toBe("Docs");
+    fireEvent.change(name, { target: { value: " Guide " } });
+    fireEvent.click(screen.getByRole("button", { name: "posts.saveTab" }));
+    await waitFor(() => expect(onRenameTab).toHaveBeenCalledWith("w1", "Guide"));
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "posts.tabName" })).toBeNull());
+  });
 });

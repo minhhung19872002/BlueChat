@@ -809,6 +809,8 @@
     "follow": "Follow",
     "following": "Following",
     "addTab": "Add a website tab",
+    "renameTabTitle": "Rename tab",
+    "renameTab": "Rename {name}",
     "removeTab": "Remove the {name} tab",
     "tabName": "Tab name",
     "tabUrl": "Website address",

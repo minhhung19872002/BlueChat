@@ -26,11 +26,18 @@ public sealed class ChannelTabsTests(StackFixture stack)
         var docs = await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync(tabs, new { name = "Tài liệu", url = "https://docs.example.com/guide" }));
         (await StackFixture.DataAsync(await ann.Client.GetAsync(tabs))).EnumerateArray().Single().GetProperty("url").GetString().Should().Be("https://docs.example.com/guide");
         (await outsider.Client.GetAsync(tabs)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        // Renamed (T-085): the address stays; an empty name is refused, someone outside cannot.
+        var docsTab = $"{tabs}/{docs.GetProperty("id").GetGuid()}";
+        (await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync(docsTab, new { name = " Hướng dẫn " }))).GetProperty("name").GetString().Should().Be("Hướng dẫn");
+        (await ben.Client.PutAsJsonAsync(docsTab, new { name = "  " })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await outsider.Client.PutAsJsonAsync(docsTab, new { name = "X" })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await StackFixture.DataAsync(await ann.Client.GetAsync(tabs))).EnumerateArray().Single().GetProperty("url").GetString().Should().Be("https://docs.example.com/guide");
 
         // Owners can stop members changing tabs; the policy can limit the sites.
         await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/teams/{team.GetProperty("id").GetGuid()}/settings",
             new { membersCanCreateUpdateChannels = true, membersCanDeleteRestoreChannels = true, membersCanManageTabs = false }));
         (await ben.Client.DeleteAsync($"{tabs}/{docs.GetProperty("id").GetGuid()}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await ben.Client.PutAsJsonAsync(docsTab, new { name = "Y" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         await SetPolicyAsync(ann.Id, """{"websiteTabDomains":["bluechat.test"]}""");
         (await ann.Client.PostAsJsonAsync(tabs, new { name = "Ngoài", url = "https://example.org" })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync(tabs, new { name = "Nội bộ", url = "https://wiki.bluechat.test/" }));

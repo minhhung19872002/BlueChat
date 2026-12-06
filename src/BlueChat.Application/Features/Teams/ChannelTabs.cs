@@ -18,6 +18,10 @@ public sealed record AddChannelTab(Guid TeamId, Guid ChannelId, string Name, str
 
 public sealed record RemoveChannelTab(Guid TeamId, Guid ChannelId, Guid TabId) : IRequest;
 
+/// <summary>Renames a tab (T-085). Microsoft Support (rename-or-remove-a-list-in-a-teams-channel, read 2026-12-06): "select the down
+/// arrow next to the current name … then select Rename"; the address stays.</summary>
+public sealed record RenameChannelTab(Guid TeamId, Guid ChannelId, Guid TabId, string Name) : IRequest<ChannelTabDto>;
+
 public static class ChannelTabRules
 {
     public const int MaxTabs = 25;
@@ -62,6 +66,33 @@ public sealed class RemoveChannelTabValidator : AbstractValidator<RemoveChannelT
     {
         ChannelPostValidation.Ids(this, request => request.TeamId, request => request.ChannelId);
         RuleFor(request => request.TabId).NotEmpty();
+    }
+}
+
+public sealed class RenameChannelTabValidator : AbstractValidator<RenameChannelTab>
+{
+    public RenameChannelTabValidator()
+    {
+        ChannelPostValidation.Ids(this, request => request.TeamId, request => request.ChannelId);
+        RuleFor(request => request.TabId).NotEmpty();
+        RuleFor(request => request.Name).NotNull().Must(name => name.Trim().Length is > 0 and <= ChannelTabRules.MaxName && !name.Any(char.IsControl))
+            .WithErrorCode("tab_invalid");
+    }
+}
+
+public sealed class RenameChannelTabHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess access, TeamAccess teams)
+    : IRequestHandler<RenameChannelTab, ChannelTabDto>
+{
+    public async Task<ChannelTabDto> Handle(RenameChannelTab request, CancellationToken ct)
+    {
+        var (team, channel) = await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
+        await ChannelTabAccess.RequireMayChangeAsync(db, currentUser, team, channel, ct);
+        var tab = await db.ChannelTabs.FirstOrDefaultAsync(item => item.Id == request.TabId && item.ChannelId == channel.Id, ct)
+            ?? throw AppException.NotFound("tab_not_found");
+        tab.Name = request.Name.Trim();
+        await db.SaveChangesAsync(ct);
+        await teams.PublishAsync(team.Id, null, ct);
+        return new ChannelTabDto(tab.Id, tab.Name, tab.Url, tab.CreatedBy);
     }
 }
 
