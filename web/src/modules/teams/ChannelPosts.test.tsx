@@ -169,6 +169,15 @@ describe("channel posts", () => {
     await waitFor(() => expect(onReply).toHaveBeenCalledWith("p1", "On it", "On it", true));
   });
 
+  it("follows a thread from its side panel (T-082)", () => {
+    const onFollow = vi.fn().mockResolvedValue(undefined);
+    render(<ChannelPosts {...base} layout="threads" posts={posts} newestFirst onPost={vi.fn()} onReply={vi.fn()} onShowAllReplies={vi.fn()} onFollow={onFollow} />);
+    fireEvent.click(screen.getByRole("button", { name: "posts.threadReplies:3" }));
+    const panel = screen.getByRole("complementary", { name: "posts.thread" });
+    fireEvent.click(within(panel).getByRole("button", { name: "posts.follow" }));
+    expect(onFollow).toHaveBeenCalledWith("p1", true);
+  });
+
   it("hides replying when moderation closes replies while posting stays", () => {
     render(<ChannelPosts {...base} posts={posts} newestFirst canReply={false} onPost={vi.fn()} onReply={vi.fn()} />);
     expect(screen.getByRole("button", { name: "posts.start" })).toBeTruthy();

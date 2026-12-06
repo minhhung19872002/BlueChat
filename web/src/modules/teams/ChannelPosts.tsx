@@ -174,7 +174,7 @@ export function ChannelPosts(props: ChannelPostsProps) {
  * opens "the threaded conversation in a side panel"
  * (support.microsoft.com/en-us/teams/teams-channels/send-or-reply-to-a-channel-message-in-microsoft-teams, read 2026-11-29). */
 function ChannelThreads({ posts, loading, nameOf, formatTime, canPost, canReply = canPost, onUpload, onPost, onReply, onShowAllReplies, currentUserId,
-  onEdit, onDelete, onReact, mentionItems }: ChannelPostsProps) {
+  onEdit, onDelete, onReact, mentionItems, onFollow }: ChannelPostsProps) {
   const { t } = useTranslation();
   const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, nameOf, formatTime, mentionItems };
   const { body, setBody, editor, reset } = useBody();
@@ -217,7 +217,11 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, canPost, canReply 
       </form>}
     </div>
     {thread && <aside className="bc-thread-panel" aria-label={t("posts.thread")}>
-      <header><h3>{t("posts.thread")}</h3><button type="button" className="bc-chat-more" aria-label={t("people.close")} onClick={() => setOpen(null)}><CloseOutlined aria-hidden="true" /></button></header>
+      <header><h3>{t("posts.thread")}</h3>
+        {/* Following a thread lands its replies in the feed, as following a post does (T-082). */}
+        {onFollow && <button type="button" className="bc-post-reply-link" aria-pressed={Boolean(thread.following)}
+          onClick={() => void onFollow(thread.postId, !thread.following)}>{t(thread.following ? "posts.following" : "posts.follow")}</button>}
+        <button type="button" className="bc-chat-more" aria-label={t("people.close")} onClick={() => setOpen(null)}><CloseOutlined aria-hidden="true" /></button></header>
       <MessageBlock postId={thread.postId} message={thread.post} actions={actions} />
       <ul className="bc-post-replies" aria-label={t("posts.replies")}>{thread.replies.map((reply) => <li key={reply.id}>
         <MessageBlock postId={thread.postId} message={reply} actions={actions} />
