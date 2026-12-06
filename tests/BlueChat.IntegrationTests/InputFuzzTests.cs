@@ -135,6 +135,13 @@ public sealed class InputFuzzTests(StackFixture stack)
     public async Task Random_json_bodies_on_team_routes_never_cause_a_server_error()
     {
         var (alice, _) = await ChatAsync();
+        // Meet now starts a call: a live media node, or the answer is a correct 503 rather than what is fuzzed.
+        await using (var valkey = await StackExchange.Redis.ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
+        {
+            await BlueChat.Infrastructure.Calls.MediaNodes.ReportAsync(valkey.GetDatabase(), new BlueChat.Infrastructure.Calls.MediaNodeInfo("node-fuzz",
+                "wss://node-fuzz.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow), new Dictionary<Guid, int>());
+        }
+
         var team = await StackFixture.DataAsync(await alice.PostAsJsonAsync("/api/v1/teams", new { name = "Fuzz", firstChannelName = "General" }));
         var teamId = team.GetProperty("id").GetGuid();
         var channelId = (await StackFixture.DataAsync(await alice.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels", new { name = "Target" }))).GetProperty("id").GetGuid();

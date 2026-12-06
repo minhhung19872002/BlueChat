@@ -325,5 +325,8 @@
   "error.audience_chat_disabled": "Khán giả của sự kiện này không viết được trong chat.",
   "error.call_invite_forbidden": "Chỉ người tổ chức và người trình bày được mời người vào cuộc họp này.",
   "error.webinar_other_organization": "Bạn đang đăng nhập tổ chức khác. Đăng xuất để đăng ký với tư cách khách.",
-  "error.app_blocked": "Chính sách của tổ chức chặn ứng dụng này."
+  "error.app_blocked": "Chính sách của tổ chức chặn ứng dụng này.",
+  "error.meeting_scheduling_disabled": "Chính sách họp của tổ chức không cho bạn lên lịch cuộc họp.",
+  "error.channel_meeting_scheduling_disabled": "Chính sách họp của tổ chức không cho bạn lên lịch cuộc họp trong kênh.",
+  "error.meet_now_disabled": "Chính sách họp của tổ chức không cho bạn họp ngay."
 }

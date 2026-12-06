@@ -239,12 +239,19 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
     }
 }
 
-public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, IMediator mediator, TimeProvider clock)
-    : IRequestHandler<CreateMeeting, CreatedMeetingDto>
+public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, IMediator mediator, TimeProvider clock,
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies) : IRequestHandler<CreateMeeting, CreatedMeetingDto>
 {
     public async Task<CreatedMeetingDto> Handle(CreateMeeting request, CancellationToken ct)
     {
         await BlueChat.Application.Features.People.GuestRules.RequireMemberAsync(db, currentUser, ct);
+        // The organiser's meeting policy: may they schedule this kind of meeting, and the options it starts with (T-232).
+        var policy = await policies.MeetingAsync(currentUser.UserId, ct);
+        if (request.TeamId is not null ? !policy.AllowChannelMeetingScheduling : !policy.AllowPrivateMeetingScheduling)
+        {
+            throw AppException.Forbidden(request.TeamId is not null ? "channel_meeting_scheduling_disabled" : "meeting_scheduling_disabled");
+        }
+
         await access.CheckInviteesAsync(request.Invitees, currentUser.UserId, ct);
         var now = clock.GetUtcNow();
         var passcode = MeetingRules.NewPasscode();
@@ -301,6 +308,7 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
                 JoinCode = MeetingRules.NewJoinCode(),
                 PasscodeHash = MeetingRules.HashPasscode(passcode),
                 IcsUid = $"{Guid.CreateVersion7():N}@bluechat",
+                Options = MeetingOptionsDto.FromPolicy(policy),
             };
             db.Meetings.Add(meeting);
             var invitees = request.Invitees.Select(invitee => new MeetingInvitee
@@ -659,6 +667,25 @@ public sealed record MeetingOptionsDto
     {
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
     };
+
+    /// <summary>A new meeting's options as the organiser's meeting policy sets them (T-232, docs/00 D74).</summary>
+    public static string FromPolicy(BlueChat.Infrastructure.Policies.MeetingPolicySettings policy) =>
+        System.Text.Json.JsonSerializer.Serialize(new MeetingOptionsDto
+        {
+            LobbyBypass = policy.AutoAdmittedUsers switch
+            {
+                BlueChat.Infrastructure.Policies.AutoAdmittedUsers.OrganizerOnly => LobbyBypass.Organizers,
+                BlueChat.Infrastructure.Policies.AutoAdmittedUsers.InvitedUsers => LobbyBypass.Invited,
+                BlueChat.Infrastructure.Policies.AutoAdmittedUsers.Everyone => LobbyBypass.Everyone,
+                _ => LobbyBypass.Organization,
+            },
+            Presenters = policy.DesignatedPresenterRoleMode switch
+            {
+                BlueChat.Infrastructure.Policies.PresenterRoleMode.OrganizerOnlyUserOverride => Presenters.Organizers,
+                BlueChat.Infrastructure.Policies.PresenterRoleMode.EveryoneInCompanyUserOverride => Presenters.Organization,
+                _ => Presenters.Everyone,
+            },
+        }, Json);
 
     public static MeetingOptionsDto Read(string json) =>
         string.IsNullOrWhiteSpace(json) || json == "{}" ? new() : System.Text.Json.JsonSerializer.Deserialize<MeetingOptionsDto>(json, Json) ?? new();

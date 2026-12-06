@@ -83,6 +83,42 @@ public sealed record MeetingPolicySettings
     /// participant access to Teams meetings, webinars, and town halls", learn.microsoft.com/microsoftteams/anonymous-users-in-meetings,
     /// updated 2026-11-07, read 2026-12-06). The page does not state the default; BlueChat's platform value is on.</summary>
     public bool AllowAnonymousUsersToJoinMeeting { get; init; } = true;
+
+    // The rest from Set-CsTeamsMeetingPolicy (learn.microsoft.com/powershell/module/microsoftteams/set-csteamsmeetingpolicy,
+    // updated 2026-12-02, read 2026-12-06), T-232 / docs/00 D74.
+
+    /// <summary>"AllowMeetNow: Determines whether a user can start ad-hoc meetings." (BlueChat: Meet now in a channel.)</summary>
+    public bool AllowMeetNow { get; init; } = true;
+
+    /// <summary>"AllowPrivateMeetingScheduling: Determines whether a user can schedule private meetings."</summary>
+    public bool AllowPrivateMeetingScheduling { get; init; } = true;
+
+    /// <summary>"AllowChannelMeetingScheduling: Determines whether a user can schedule channel meetings."</summary>
+    public bool AllowChannelMeetingScheduling { get; init; } = true;
+
+    /// <summary>Who goes straight into the organiser's new meetings (the organiser can change it in the meeting's options).
+    /// BlueChat's platform value keeps its default, people of the organisation.</summary>
+    public AutoAdmittedUsers AutoAdmittedUsers { get; init; } = AutoAdmittedUsers.EveryoneInCompany;
+
+    /// <summary>Who presents in the organiser's new meetings by default ("UserOverride": the organiser can change it).</summary>
+    public PresenterRoleMode DesignatedPresenterRoleMode { get; init; } = PresenterRoleMode.EveryoneUserOverride;
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<AutoAdmittedUsers>))]
+public enum AutoAdmittedUsers
+{
+    OrganizerOnly,
+    InvitedUsers,
+    EveryoneInCompany,
+    Everyone,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<PresenterRoleMode>))]
+public enum PresenterRoleMode
+{
+    OrganizerOnlyUserOverride,
+    EveryoneInCompanyUserOverride,
+    EveryoneUserOverride,
 }
 
 /// <summary>

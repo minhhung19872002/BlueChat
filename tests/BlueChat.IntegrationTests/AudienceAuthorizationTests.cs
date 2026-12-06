@@ -3,7 +3,6 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Calls;
-using BlueChat.Media;
 using BlueChat.TestSupport;
 using StackExchange.Redis;
 using static BlueChat.IntegrationTests.StackFixture;

@@ -1268,7 +1268,13 @@
         "incomingWebhook": "Incoming webhook",
         "outgoingWebhook": "Outgoing webhook",
         "website": "Website",
-        "polls": "Polls"
+        "polls": "Polls",
+        "OrganizerOnly": "Only organizers",
+        "InvitedUsers": "People invited",
+        "EveryoneInCompany": "People in the organization",
+        "OrganizerOnlyUserOverride": "Only the organizer",
+        "EveryoneInCompanyUserOverride": "People in the organization",
+        "EveryoneUserOverride": "Everyone"
       },
       "setting": {
         "allowEditSentMessages": "Edit sent messages",
@@ -1299,7 +1305,11 @@
         "screenSharing": "Screen sharing",
         "allowMeetNow": "Meet now in channels",
         "allowChat": "Chat",
-        "blockedApps": "Blocked apps"
+        "blockedApps": "Blocked apps",
+        "allowPrivateMeetingScheduling": "Schedule private meetings",
+        "allowChannelMeetingScheduling": "Schedule channel meetings",
+        "autoAdmittedUsers": "Who goes straight in (new meetings)",
+        "designatedPresenterRoleMode": "Who presents (new meetings)"
       }
     },
     "audit": {

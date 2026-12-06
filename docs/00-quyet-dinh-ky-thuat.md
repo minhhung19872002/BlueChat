@@ -1743,3 +1743,15 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   `/me` trả `blockedApps` để web ẩn lối vào; trang Ứng dụng liệt kê ứng dụng và đánh dấu "Bị chặn".
 - Chính sách thiết lập ứng dụng (ghim, thứ tự, cài sẵn, tải ứng dụng tuỳ chỉnh) chưa làm: chưa có ứng dụng bên thứ ba để ghim.
 
+## D74. Chính sách họp: quyền lên lịch và tuỳ chọn mặc định (T-232, 2026-12-06)
+
+- Nguồn: Set-CsTeamsMeetingPolicy (learn.microsoft.com/powershell/module/microsoftteams/set-csteamsmeetingpolicy, cập nhật
+  2026-12-02, đọc 2026-12-06): `AllowMeetNow` "whether a user can start ad-hoc meetings", `AllowPrivateMeetingScheduling`,
+  `AllowChannelMeetingScheduling`, `AutoAdmittedUsers`, `DesignatedPresenterRoleMode`.
+- BlueChat lấy các giá trị không cần tổ chức liên kết: ai vào thẳng `OrganizerOnly | InvitedUsers | EveryoneInCompany | Everyone`,
+  ai trình bày `OrganizerOnlyUserOverride | EveryoneInCompanyUserOverride | EveryoneUserOverride`. Giá trị nền giữ hành vi cũ
+  (người trong tổ chức vào thẳng, mọi người trình bày); trang Microsoft ghi mặc định không nhất quán nên không theo nó.
+- Chính sách của **người tổ chức** đặt tuỳ chọn ban đầu của cuộc họp mới (lên lịch, họp ngay trong kênh); người tổ chức vẫn
+  đổi được trong tuỳ chọn cuộc họp ("UserOverride"). Không lên lịch được → 403 `meeting_scheduling_disabled` /
+  `channel_meeting_scheduling_disabled`; không họp ngay → 403 `meet_now_disabled`.
+

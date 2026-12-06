@@ -1268,7 +1268,13 @@
         "incomingWebhook": "Webhook đến",
         "outgoingWebhook": "Webhook đi",
         "website": "Trang web",
-        "polls": "Thăm dò"
+        "polls": "Thăm dò",
+        "OrganizerOnly": "Chỉ người tổ chức",
+        "InvitedUsers": "Người được mời",
+        "EveryoneInCompany": "Người trong tổ chức",
+        "OrganizerOnlyUserOverride": "Chỉ người tổ chức",
+        "EveryoneInCompanyUserOverride": "Người trong tổ chức",
+        "EveryoneUserOverride": "Mọi người"
       },
       "setting": {
         "allowEditSentMessages": "Sửa tin đã gửi",
@@ -1299,7 +1305,11 @@
         "screenSharing": "Chia sẻ màn hình",
         "allowMeetNow": "Họp ngay trong kênh",
         "allowChat": "Chat",
-        "blockedApps": "Ứng dụng bị chặn"
+        "blockedApps": "Ứng dụng bị chặn",
+        "allowPrivateMeetingScheduling": "Lên lịch cuộc họp riêng",
+        "allowChannelMeetingScheduling": "Lên lịch cuộc họp trong kênh",
+        "autoAdmittedUsers": "Ai vào thẳng (cuộc họp mới)",
+        "designatedPresenterRoleMode": "Ai trình bày (cuộc họp mới)"
       }
     },
     "audit": {

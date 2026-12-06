@@ -38,6 +38,12 @@ public sealed class MeetInChannelHandler(BlueChatDbContext db, ICurrentUser curr
             throw AppException.Forbidden("guest_meet_now_disabled");
         }
 
+        var policy = await policies.MeetingAsync(currentUser.UserId, ct);
+        if (!policy.AllowMeetNow)
+        {
+            throw AppException.Forbidden("meet_now_disabled"); // the meeting policy's "Meet now" (T-232)
+        }
+
         var channelName = await db.Channels.AsNoTracking().Where(c => c.Id == request.ChannelId && c.TeamId == request.TeamId).Select(c => c.Name)
             .FirstOrDefaultAsync(ct);
         var title = string.IsNullOrWhiteSpace(request.Title) ? channelName ?? "" : request.Title.Trim();
@@ -50,6 +56,7 @@ public sealed class MeetInChannelHandler(BlueChatDbContext db, ICurrentUser curr
             ConversationId = post.PostId, JoinCode = MeetingRules.NewJoinCode(),
             // Nobody joins a channel meeting by passcode (it is joined from its post), so its passcode is never shown.
             PasscodeHash = MeetingRules.HashPasscode(MeetingRules.NewPasscode()), IcsUid = $"{Guid.CreateVersion7():N}@bluechat",
+            Options = MeetingOptionsDto.FromPolicy(policy),
         };
         db.Meetings.Add(meeting);
         await db.SaveChangesAsync(ct);

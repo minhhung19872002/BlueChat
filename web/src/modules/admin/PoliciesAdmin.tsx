@@ -22,7 +22,10 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
   [PolicyType.AppPermission]: [{ key: "blockedApps", kind: "set", options: BUILT_IN_APPS }],
   [PolicyType.Meeting]: [
     { key: "allowCloudRecording", kind: "bool" }, { key: "newMeetingRecordingExpirationDays", kind: "number", min: -1, max: 99999 },
-    { key: "allowAnonymousUsersToJoinMeeting", kind: "bool" },
+    { key: "allowAnonymousUsersToJoinMeeting", kind: "bool" }, { key: "allowMeetNow", kind: "bool" },
+    { key: "allowPrivateMeetingScheduling", kind: "bool" }, { key: "allowChannelMeetingScheduling", kind: "bool" },
+    { key: "autoAdmittedUsers", kind: "choice", options: ["OrganizerOnly", "InvitedUsers", "EveryoneInCompany", "Everyone"] },
+    { key: "designatedPresenterRoleMode", kind: "choice", options: ["OrganizerOnlyUserOverride", "EveryoneInCompanyUserOverride", "EveryoneUserOverride"] },
   ],
   [PolicyType.Calling]: [{ key: "allowPrivateCalling", kind: "bool" }, { key: "busyOnBusy", kind: "choice", options: ["Disabled", "Enabled"] }],
   [PolicyType.Events]: [
