@@ -275,10 +275,17 @@ public sealed class TeamsTests(StackFixture stack)
         // Only owners see the code.
         (await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/teams/{id}"))).GetProperty("joinCode").ValueKind.Should().Be(JsonValueKind.Null);
 
-        // Typed in lower case with a dash, it still works, and joins the private team directly.
+        // Typed in lower case with a dash, it still works; a private team's owners approve first (T-056), asking twice asks once.
         var typed = code[..4].ToLowerInvariant() + "-" + code[4..];
-        (await StackFixture.DataAsync(await cat.Client.PostAsJsonAsync("/api/v1/teams/join-with-code", new { code = typed })))
-            .GetProperty("myRole").GetInt32().Should().Be((int)TeamMemberRole.Member);
+        var asked = await StackFixture.DataAsync(await cat.Client.PostAsJsonAsync("/api/v1/teams/join-with-code", new { code = typed }));
+        asked.GetProperty("team").ValueKind.Should().Be(JsonValueKind.Null);
+        asked.GetProperty("requestedTeamName").GetString().Should().Be("Riêng tư có mã");
+        await StackFixture.DataAsync(await cat.Client.PostAsJsonAsync("/api/v1/teams/join-with-code", new { code }));
+        (await cat.Client.GetAsync($"/api/v1/teams/{id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var requests = await StackFixture.DataAsync(await ann.Client.GetAsync($"/api/v1/teams/{id}/requests"));
+        requests.EnumerateArray().Should().ContainSingle().Which.GetProperty("requestedBy").GetGuid().Should().Be(cat.Id);
+        await StackFixture.DataAsync(await ann.Client.PostAsync($"/api/v1/teams/{id}/requests/{cat.Id}/accept", null));
+        (await StackFixture.DataAsync(await cat.Client.GetAsync($"/api/v1/teams/{id}"))).GetProperty("myRole").GetInt32().Should().Be((int)TeamMemberRole.Member);
         await ExpectAsync(await cat.Client.PostAsJsonAsync("/api/v1/teams/join-with-code", new { code }), HttpStatusCode.Conflict, "already_team_member");
         await ExpectAsync(await guest.Client.PostAsJsonAsync("/api/v1/teams/join-with-code", new { code }), HttpStatusCode.Forbidden, "team_code_guest");
         await ExpectAsync(await stranger.Client.PostAsJsonAsync("/api/v1/teams/join-with-code", new { code }), HttpStatusCode.NotFound, "team_code_not_found");
@@ -291,6 +298,12 @@ public sealed class TeamsTests(StackFixture stack)
         await ExpectAsync(await cat.Client.PostAsJsonAsync("/api/v1/teams/join-with-code", new { code }), HttpStatusCode.NotFound, "team_code_not_found");
         await StackFixture.DataAsync(await ann.Client.DeleteAsync($"/api/v1/teams/{id}/code"));
         await ExpectAsync(await cat.Client.PostAsJsonAsync("/api/v1/teams/join-with-code", new { code = reset }), HttpStatusCode.NotFound, "team_code_not_found");
+
+        // A public team's code joins at once: "No approvals are needed to join public teams."
+        var open = (await CreateTeamAsync(ann, "Công khai có mã", "Chung", visibility: TeamVisibility.Public)).GetProperty("id").GetGuid();
+        var openCode = (await StackFixture.DataAsync(await ann.Client.PostAsync($"/api/v1/teams/{open}/code", null))).GetProperty("joinCode").GetString()!;
+        (await StackFixture.DataAsync(await cat.Client.PostAsJsonAsync("/api/v1/teams/join-with-code", new { code = openCode })))
+            .GetProperty("team").GetProperty("myRole").GetInt32().Should().Be((int)TeamMemberRole.Member);
     }
 
     [Fact]

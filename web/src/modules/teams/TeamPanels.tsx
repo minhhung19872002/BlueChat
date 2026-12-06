@@ -127,13 +127,14 @@ export function ChannelNotificationsPanel({ channelName, notifications, onChange
 export function JoinTeamPanel({ search, onJoin, onJoinWithCode, onClose }: {
   search: (query: string) => Promise<PublicTeam[]>;
   onJoin: (teamId: string) => Promise<void>;
-  /** Joins the team that has the code an owner shared. */
-  onJoinWithCode?: (code: string) => Promise<void>;
+  /** Joins the team that has the code an owner shared; for a private team, gives the name of the team whose owners now approve (T-056). */
+  onJoinWithCode?: (code: string) => Promise<string | void>;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const [code, setCode] = useState("");
+  const [requested, setRequested] = useState<string | null>(null);
   const [found, setFound] = useState<PublicTeam[] | null>(null);
   const { error, busy, run } = useAction();
   useEffect(() => {
@@ -144,10 +145,14 @@ export function JoinTeamPanel({ search, onJoin, onJoinWithCode, onClose }: {
     return () => { live = false; window.clearTimeout(timer); };
   }, [query, search]);
   return <Panel title={t("teams.join")} onClose={onClose}>
-    {onJoinWithCode && <form className="bc-team-code-join" onSubmit={(event) => { event.preventDefault(); void run(() => onJoinWithCode(code.trim())); }}>
+    {onJoinWithCode && <form className="bc-team-code-join" onSubmit={(event) => { event.preventDefault(); void run(async () => {
+      const pending = await onJoinWithCode(code.trim());
+      if (typeof pending === "string") { setRequested(pending); setCode(""); }
+    }); }}>
       <input aria-label={t("teams.codeInput")} placeholder={t("teams.codeInput")} value={code} maxLength={16} autoComplete="off" onChange={(event) => setCode(event.target.value)} />
       <button type="submit" className="bc-people-primary" disabled={busy || code.trim().length < 8}>{t("teams.joinWithCode")}</button>
     </form>}
+    {requested !== null && <p className="bc-teams-status" role="status">{t("teams.codeRequested", { name: requested })}</p>}
     <input aria-label={t("teams.findPublic")} placeholder={t("teams.findPublic")} value={query} onChange={(event) => setQuery(event.target.value)} />
     {found === null ? <p className="bc-teams-status">{t("app.loading")}</p> : found.length === 0 ? <p className="bc-teams-status">{t("teams.noPublic")}</p>
       : <ul className="bc-team-public">{found.map((team) => <li key={team.id}>

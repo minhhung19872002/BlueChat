@@ -399,6 +399,13 @@ export interface ChannelPost {
 }
 
 /** A member's request to add someone to a team, waiting for an owner. */
+/** What a team code did (T-056): joined a public team, or asked a private team's owners to approve. */
+export interface TeamCodeJoin {
+  team: Team | null;
+  requestedTeamId: string | null;
+  requestedTeamName: string | null;
+}
+
 export interface TeamJoinRequest {
   userId: string;
   displayName: string;

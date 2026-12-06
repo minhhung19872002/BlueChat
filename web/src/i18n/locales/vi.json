@@ -321,6 +321,7 @@
     "resetCode": "Đổi mã mới",
     "removeCode": "Bỏ mã",
     "codeInput": "Mã nhóm",
+    "codeRequested": "Đã xin vào {name}. Bạn sẽ được thêm khi chủ nhóm duyệt.",
     "joinWithCode": "Vào bằng mã",
     "pendingRequests": "Chờ chủ nhóm duyệt",
     "yourRequests": "Bạn đã đề nghị thêm",

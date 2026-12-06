@@ -137,7 +137,7 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         ApiResponse.Ok(await mediator.Send(new SetTeamCode(teamId, false), ct));
 
     [HttpPost("join-with-code")]
-    public async Task<ApiResponse<TeamDto>> JoinWithCode(TeamCodeRequest request, CancellationToken ct) =>
+    public async Task<ApiResponse<TeamCodeJoinDto>> JoinWithCode(TeamCodeRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new JoinTeamWithCode(request.Code ?? ""), ct));
 
     [HttpPost("{teamId:guid}/join")]

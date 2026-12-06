@@ -149,7 +149,10 @@ public sealed record SetTeamCode(Guid TeamId, bool Generate) : IRequest<TeamDto>
 
 /// <summary>Joins the team that has this code as a member, private or public: "they can join directly—you won't receive a
 /// join request"; "guests can't join a team by using a code" (same page).</summary>
-public sealed record JoinTeamWithCode(string Code) : IRequest<TeamDto>;
+public sealed record JoinTeamWithCode(string Code) : IRequest<TeamCodeJoinDto>;
+
+/// <summary>What a team code did: joined a public team (<see cref="Team"/>), or asked a private team's owners to approve (T-056).</summary>
+public sealed record TeamCodeJoinDto(TeamDto? Team, Guid? RequestedTeamId, string? RequestedTeamName);
 
 /// <summary>A member's request to add someone, waiting for an owner (T-056).</summary>
 public sealed record TeamJoinRequestDto(Guid UserId, string DisplayName, string? Email, Guid RequestedBy, string RequestedByName, DateTimeOffset RequestedAt);
@@ -808,9 +811,9 @@ public sealed class SetTeamCodeHandler(BlueChatDbContext db, TeamAccess access) 
     }
 }
 
-public sealed class JoinTeamWithCodeHandler(BlueChatDbContext db, ICurrentUser currentUser, TeamAccess access) : IRequestHandler<JoinTeamWithCode, TeamDto>
+public sealed class JoinTeamWithCodeHandler(BlueChatDbContext db, ICurrentUser currentUser, TeamAccess access) : IRequestHandler<JoinTeamWithCode, TeamCodeJoinDto>
 {
-    public async Task<TeamDto> Handle(JoinTeamWithCode request, CancellationToken ct)
+    public async Task<TeamCodeJoinDto> Handle(JoinTeamWithCode request, CancellationToken ct)
     {
         if (await db.Users.AnyAsync(user => user.Id == currentUser.UserId && user.IsGuest, ct))
         {
@@ -834,11 +837,32 @@ public sealed class JoinTeamWithCodeHandler(BlueChatDbContext db, ICurrentUser c
             throw AppException.BadRequest("team_full");
         }
 
+        // Microsoft Support (use-a-link-or-code-to-join-a-team, read 2026-12-06): "When a code is used to join a private team, the team
+        // owner(s) will receive a notification asking them to approve or reject the request." "No approvals are needed to join public teams."
+        if (team.Visibility == TeamVisibility.Private)
+        {
+            if (!await db.TeamJoinRequests.AnyAsync(item => item.TeamId == team.Id && item.UserId == currentUser.UserId, ct))
+            {
+                db.TeamJoinRequests.Add(new TeamJoinRequest { TeamId = team.Id, UserId = currentUser.UserId, RequestedBy = currentUser.UserId });
+                var owners = await db.TeamMembers.Where(item => item.TeamId == team.Id && item.Role == TeamMemberRole.Owner).Select(item => item.UserId).ToListAsync(ct);
+                foreach (var owner in owners)
+                {
+                    access.Activity.Team(owner, team.Id, ActivityKind.TeamJoinRequest);
+                }
+
+                await db.SaveChangesAsync(ct);
+            }
+
+            await transaction.CommitAsync(ct);
+            await access.PublishAsync(team.Id, null, ct);
+            return new TeamCodeJoinDto(null, team.Id, team.Name);
+        }
+
         db.TeamMembers.Add(new TeamMember { TeamId = team.Id, UserId = currentUser.UserId, Role = TeamMemberRole.Member });
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         await access.PublishAsync(team.Id, null, ct);
-        return await access.ToDtoAsync(team, TeamMemberRole.Member, ct);
+        return new TeamCodeJoinDto(await access.ToDtoAsync(team, TeamMemberRole.Member, ct), null, null);
     }
 }
 

@@ -89,6 +89,13 @@ describe("team panels", () => {
     await waitFor(() => expect(onJoinWithCode).toHaveBeenCalledWith("abcd-efgh"));
     cleanup();
 
+    // A private team's code asks its owners (T-056): the panel says so.
+    render(<JoinTeamPanel search={vi.fn().mockResolvedValue([])} onJoin={vi.fn()} onJoinWithCode={vi.fn().mockResolvedValue("Board")} onClose={vi.fn()} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "teams.codeInput" }), { target: { value: "abcdefgh" } });
+    fireEvent.click(screen.getByRole("button", { name: "teams.joinWithCode" }));
+    expect((await screen.findByRole("status")).textContent).toBe("teams.codeRequested");
+    cleanup();
+
     const onCode = vi.fn().mockResolvedValue(undefined);
     const props = { members, currentUserId: "me", deleted: [], search: vi.fn().mockResolvedValue([]), onRename: vi.fn(), onSettings: vi.fn(), onAdd: vi.fn(),
       onRole: vi.fn(), onRemove: vi.fn(), onRestore: vi.fn(), onLeave: vi.fn(), onClose: vi.fn(), onCode };

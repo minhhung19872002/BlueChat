@@ -221,7 +221,11 @@ export default function TeamsPage() {
       const first = team.channels[0];
       if (first) setSelected({ teamId: team.id, channelId: first.id });
     };
-    panelView = <JoinTeamPanel search={api.publicTeams} onClose={() => setPanel(null)} onJoinWithCode={async (code) => joined(await api.joinTeamWithCode(code))} onJoin={async (teamId) => {
+    panelView = <JoinTeamPanel search={api.publicTeams} onClose={() => setPanel(null)} onJoinWithCode={async (code) => {
+      const result = await api.joinTeamWithCode(code);
+      if (result.team) await joined(result.team);
+      else return result.requestedTeamName ?? "";
+    }} onJoin={async (teamId) => {
       const team = await api.joinTeam(teamId);
       await refresh();
       setPanel(null);

@@ -321,6 +321,7 @@
     "resetCode": "Make a new code",
     "removeCode": "Remove the code",
     "codeInput": "Team code",
+    "codeRequested": "Asked to join {name}. You'll be added when an owner approves.",
     "joinWithCode": "Join with code",
     "pendingRequests": "Waiting for an owner",
     "yourRequests": "You asked to add",
