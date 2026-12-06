@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using BlueChat.Infrastructure.Files;
 using BlueChat.TestSupport;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BlueChat.IntegrationTests;
@@ -331,6 +332,46 @@ public sealed class ChannelPostsTests(StackFixture stack)
         }
 
         (await ben.Client.GetAsync($"/api/v1/files/{budget}/content")).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Folders_in_the_files_tab_hold_files_nest_and_go_only_when_empty()
+    {
+        var (ann, ben, outsider, team, channel) = await TeamAsync();
+        var folders = $"{Base(team, channel)}/folders";
+        var plans = await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync(folders, new { name = " Kế hoạch " }));
+        plans.GetProperty("name").GetString().Should().Be("Kế hoạch");
+        var plansId = plans.GetProperty("id").GetGuid();
+        await Expect(await ben.Client.PostAsJsonAsync(folders, new { name = "kế HOẠCH" }), HttpStatusCode.Conflict, "folder_exists");
+        await Expect(await ben.Client.PostAsJsonAsync(folders, new { name = "a/b" }), HttpStatusCode.BadRequest, null);
+        await Expect(await ben.Client.PostAsJsonAsync(folders, new { name = "Con", parentId = Guid.NewGuid() }), HttpStatusCode.NotFound, "folder_not_found");
+        var q1 = (await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync(folders, new { name = "Quý 1", parentId = plansId }))).GetProperty("id").GetGuid();
+        (await outsider.Client.GetAsync(folders)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var all = await StackFixture.DataAsync(await ben.Client.GetAsync(folders));
+        all.EnumerateArray().Select(folder => (folder.GetProperty("name").GetString(), folder.GetProperty("parentId").ValueKind == JsonValueKind.Null))
+            .Should().BeEquivalentTo([("Kế hoạch", true), ("Quý 1", false)]);
+
+        // A file put into the folder is listed there, not at the top.
+        var (budget, _) = await FileUploadTests.UploadToChannelAsync(ann.Client, team, channel, "ngân-sách.txt", "x"u8.ToArray());
+        await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"{Base(team, channel)}/files", new { fileId = budget!.Value, folderId = q1 }));
+        (await StackFixture.DataAsync(await ben.Client.GetAsync($"{Base(team, channel)}/files?folderId={q1}"))).EnumerateArray().Single()
+            .GetProperty("name").GetString().Should().Be("ngân-sách.txt");
+        (await StackFixture.DataAsync(await ben.Client.GetAsync($"{Base(team, channel)}/files"))).GetArrayLength().Should().Be(0);
+        await Expect(await ben.Client.GetAsync($"{Base(team, channel)}/files?folderId={Guid.NewGuid()}"), HttpStatusCode.NotFound, "folder_not_found");
+
+        // Only an empty folder goes.
+        await Expect(await ben.Client.DeleteAsync($"{folders}/{plansId}"), HttpStatusCode.Conflict, "folder_not_empty");
+        await Expect(await ben.Client.DeleteAsync($"{folders}/{q1}"), HttpStatusCode.Conflict, "folder_not_empty");
+        await using (var scope = stack.Api.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BlueChat.Infrastructure.Persistence.BlueChatDbContext>();
+            await db.Files.IgnoreQueryFilters().Where(file => file.Id == budget.Value)
+                .ExecuteUpdateAsync(file => file.SetProperty(x => x.DeletedAt, DateTimeOffset.UtcNow));
+        }
+
+        await StackFixture.DataAsync(await ben.Client.DeleteAsync($"{folders}/{q1}"));
+        await StackFixture.DataAsync(await ann.Client.DeleteAsync($"{folders}/{plansId}"));
+        (await StackFixture.DataAsync(await ben.Client.GetAsync(folders))).GetArrayLength().Should().Be(0);
     }
 
     [Fact]

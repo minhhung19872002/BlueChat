@@ -605,6 +605,9 @@ public sealed class FileItem : Entity
     /// Files tab"). Such a file keeps the channel id as its <see cref="ConversationId"/> and is read by the channel's readers.</summary>
     public DateTimeOffset? LibraryAt { get; set; }
 
+    /// <summary>The Files tab folder a file put straight into the tab is in (<see cref="ChannelFolder"/>); null at the top.</summary>
+    public Guid? FolderId { get; set; }
+
     public Guid UploadedBy { get; set; }
 
     public required string Name { get; set; }

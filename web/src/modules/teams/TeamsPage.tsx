@@ -18,6 +18,7 @@ import { ChannelView } from "./ChannelView";
 import { useCalls } from "../../media/CallProvider";
 import { ChannelNotePanel } from "./ChannelNotePanel";
 import { FilesPanel } from "../chat/FilesPanel";
+import { ChannelFolders } from "./ChannelFolders";
 import { uploadFile } from "../../api/tus";
 import { ChannelMembersPanel, ChannelNotificationsPanel, ChannelPanel, CreateTeamPanel, JoinTeamPanel, ModerationPanel, TagsSection, TeamManagePanel } from "./TeamPanels";
 import { TeamsWorkspace, type ChannelAction, type ChannelSelection, type TeamAction, type TeamSummary } from "./TeamsWorkspace";
@@ -355,7 +356,8 @@ export default function TeamsPage() {
   };
   const [showFiles, setShowFiles] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
-  useEffect(() => { setShowFiles(false); setShowNotes(false); }, [selected?.channelId]);
+  const [folder, setFolder] = useState<string | null>(null);
+  useEffect(() => { setShowFiles(false); setShowNotes(false); setFolder(null); }, [selected?.channelId]);
   const noteKey = ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "note"] as const;
   const channelNote = useQuery({ queryKey: noteKey, queryFn: () => api.channelNote(selected!.teamId, selected!.channelId), enabled: selected !== null && showNotes });
   const mentions = useQuery({ queryKey: ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "mentions"],
@@ -364,8 +366,10 @@ export default function TeamsPage() {
     ...(mentions.data?.groups ?? []).map((group) => ({ id: group.key, label: group.label })),
     ...(mentions.data?.people ?? []).filter((person) => person.userId !== currentUserId).map((person) => ({ id: person.userId, label: person.displayName ?? person.userId })),
   ], [mentions.data, currentUserId]);
-  const channelFiles = useQuery({ queryKey: ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "files"],
-    queryFn: () => api.channelFiles(selected!.teamId, selected!.channelId), enabled: selected !== null && showFiles });
+  const channelFiles = useQuery({ queryKey: ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "files", folder ?? "top"],
+    queryFn: () => api.channelFiles(selected!.teamId, selected!.channelId, folder), enabled: selected !== null && showFiles });
+  const channelFolders = useQuery({ queryKey: ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "folders"],
+    queryFn: () => api.channelFolders(selected!.teamId, selected!.channelId), enabled: selected !== null && showFiles });
   const channelTabs = useQuery({ queryKey: ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "tabs"],
     queryFn: () => api.channelTabs(selected!.teamId, selected!.channelId), enabled: selected !== null });
   const selectedChannelInfo = selected ? locate(selected.teamId, selected.channelId)?.channel : undefined;
@@ -388,13 +392,23 @@ export default function TeamsPage() {
         await api.saveChannelNote(selected.teamId, selected.channelId, html, baseVersion);
         await queryClient.invalidateQueries({ queryKey: noteKey });
       }} />}
-    files={<FilesPanel photos={false} loading={channelFiles.isLoading}
-      onUpload={selectedTeam.archived ? undefined : async (file) => {
-        const fileId = await uploadFile({ teamId: selected.teamId, channelId: selected.channelId }, file);
-        await api.addChannelFile(selected.teamId, selected.channelId, fileId);
-        await channelFiles.refetch();
-      }}
-      files={(channelFiles.data ?? []).map((file) => ({ ...file, author: nameOf(file.sentBy), when: formatTime(file.sentAt) }))} />}
+    files={<>
+      <ChannelFolders folders={channelFolders.data ?? []} current={folder} onOpen={setFolder}
+        onCreate={selectedTeam.archived ? undefined : async (name) => {
+          await api.createChannelFolder(selected.teamId, selected.channelId, name, folder);
+          await channelFolders.refetch();
+        }}
+        onDelete={selectedTeam.archived ? undefined : async (id) => {
+          await api.deleteChannelFolder(selected.teamId, selected.channelId, id);
+          await channelFolders.refetch();
+        }} />
+      <FilesPanel photos={false} loading={channelFiles.isLoading}
+        onUpload={selectedTeam.archived ? undefined : async (file) => {
+          const fileId = await uploadFile({ teamId: selected.teamId, channelId: selected.channelId }, file);
+          await api.addChannelFile(selected.teamId, selected.channelId, fileId, folder);
+          await channelFiles.refetch();
+        }}
+        files={(channelFiles.data ?? []).map((file) => ({ ...file, author: nameOf(file.sentBy), when: formatTime(file.sentAt) }))} /></>}
     posts={<ChannelPosts layout={locate(selected.teamId, selected.channelId)?.channel.layout === 1 ? "threads" : "posts"} loading={posts.isLoading} nameOf={nameOf} formatTime={formatTime}
     onJoinMeeting={calls.inCall ? undefined : (postId) => void api.joinChannelMeeting(selected.teamId, selected.channelId, postId)
       .then((m) => calls.prepare(m.postId, m.title)).catch(() => undefined)}

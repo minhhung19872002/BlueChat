@@ -52,7 +52,8 @@ public sealed record ReplyToChannelPost(Guid TeamId, Guid ChannelId, Guid PostId
     : IRequest<MessageDto>;
 
 /// <summary>Files sent in a channel's posts and replies, newest first (the channel's Files tab, T-083).</summary>
-public sealed record GetChannelFiles(Guid TeamId, Guid ChannelId, int Limit = 100) : IRequest<IReadOnlyList<BlueChat.Application.Features.Files.SharedFileDto>>;
+/// <summary>The channel's files: at the top, those sent in posts and those put straight in without a folder; in a folder (T-083), its own.</summary>
+public sealed record GetChannelFiles(Guid TeamId, Guid ChannelId, int Limit = 100, Guid? FolderId = null) : IRequest<IReadOnlyList<BlueChat.Application.Features.Files.SharedFileDto>>;
 
 public sealed record EditChannelMessage(Guid TeamId, Guid ChannelId, Guid PostId, Guid MessageId, string Text, string? Html,
     string? DlpOverrideReason = null) : IRequest<MessageDto>;
@@ -547,12 +548,22 @@ public sealed class GetChannelFilesHandler(BlueChatDbContext db, ChannelPostAcce
     public async Task<IReadOnlyList<BlueChat.Application.Features.Files.SharedFileDto>> Handle(GetChannelFiles request, CancellationToken ct)
     {
         await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: false, ct);
+        if (request.FolderId is { } folderId && !await db.ChannelFolders.AnyAsync(folder => folder.Id == folderId && folder.ChannelId == request.ChannelId, ct))
+        {
+            throw AppException.NotFound("folder_not_found");
+        }
+
         var library = await db.Files.AsNoTracking()
-            .Where(file => file.ChannelId == request.ChannelId && file.LibraryAt != null && file.Status == FileStatus.Ready)
+            .Where(file => file.ChannelId == request.ChannelId && file.LibraryAt != null && file.Status == FileStatus.Ready && file.FolderId == request.FolderId)
             .OrderByDescending(file => file.LibraryAt).Take(request.Limit)
             .Select(file => new BlueChat.Application.Features.Files.SharedFileDto(file.Id, file.Name, file.Size, file.ContentType, file.Inline, null, null,
                 file.UploadedBy, file.LibraryAt!.Value))
             .ToListAsync(ct);
+        if (request.FolderId is not null)
+        {
+            return library;
+        }
+
         var posted = await (
             from attachment in db.Attachments
             join message in db.Messages on attachment.MessageId equals message.Id
@@ -571,7 +582,7 @@ public sealed class GetChannelFilesHandler(BlueChatDbContext db, ChannelPostAcce
 /// <summary>Puts a file the caller uploaded for this channel straight into its Files tab, without a post (T-083). Microsoft Support
 /// (add-content-and-notes-to-a-team-in-microsoft-teams, read 2026-12-06): "upload files or folders directly to the Files tab". Who may
 /// upload is who may post in the channel's team (not archived).</summary>
-public sealed record AddChannelLibraryFile(Guid TeamId, Guid ChannelId, Guid FileId) : IRequest<BlueChat.Application.Features.Files.SharedFileDto>;
+public sealed record AddChannelLibraryFile(Guid TeamId, Guid ChannelId, Guid FileId, Guid? FolderId = null) : IRequest<BlueChat.Application.Features.Files.SharedFileDto>;
 
 public sealed class AddChannelLibraryFileValidator : AbstractValidator<AddChannelLibraryFile>
 {
@@ -596,7 +607,13 @@ public sealed class AddChannelLibraryFileHandler(BlueChatDbContext db, ICurrentU
             throw AppException.BadRequest("attachments_invalid");
         }
 
+        if (request.FolderId is { } folderId && !await db.ChannelFolders.AnyAsync(folder => folder.Id == folderId && folder.ChannelId == request.ChannelId, ct))
+        {
+            throw AppException.NotFound("folder_not_found");
+        }
+
         file.LibraryAt ??= clock.GetUtcNow();
+        file.FolderId = request.FolderId;
         await db.SaveChangesAsync(ct);
         return new BlueChat.Application.Features.Files.SharedFileDto(file.Id, file.Name, file.Size, file.ContentType, file.Inline, null, null,
             file.UploadedBy, file.LibraryAt.Value);

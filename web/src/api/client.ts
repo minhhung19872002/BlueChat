@@ -1,7 +1,7 @@
 import { insufficientClaims, sessionHeaders, signIn } from "../auth/auth";
 import { config } from "../config";
 import i18n from "../i18n";
-import type { ChatMessage, ChatSection, SharedFile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, ScheduledMessage, UserSettings, Team, TeamChannel, TeamMember, TeamSettings, PublicTeam, DeletedChannel, ChannelPost, TeamJoinRequest, PrivateChannelMember, PrivateChannelSummary, ChannelModeration, TeamTag, ChannelNote, ChannelShare, ChannelInvite, TeamTemplate, TeamCodeJoin, ChannelMentions, ActivityEntry, FileHit } from "./types";
+import type { ChatMessage, ChatSection, SharedFile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, ScheduledMessage, UserSettings, Team, TeamChannel, TeamMember, TeamSettings, PublicTeam, DeletedChannel, ChannelPost, TeamJoinRequest, PrivateChannelMember, PrivateChannelSummary, ChannelModeration, TeamTag, ChannelNote, ChannelShare, ChannelInvite, TeamTemplate, TeamCodeJoin, ChannelFolder, ChannelMentions, ActivityEntry, FileHit } from "./types";
 import { DRAFT_DEVICE } from "./draftRevision";
 
 // All HTTP calls go through this module (spec §13): it adds the session's CSRF header and the UI language, unwraps the
@@ -195,8 +195,15 @@ export const api = {
     request<ChannelPost>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts`,
       { clientMessageId, subject, text, announcementColor, attachmentIds, html, dlpOverrideReason, forward, announcementImageId }),
   channelMentions: (teamId: string, channelId: string) => request<ChannelMentions>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/mentions`),
-  channelFiles: (teamId: string, channelId: string) => request<SharedFile[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/files`),
-  addChannelFile: (teamId: string, channelId: string, fileId: string) => request<SharedFile>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/files`, { fileId }),
+  channelFiles: (teamId: string, channelId: string, folderId: string | null = null) =>
+    request<SharedFile[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/files${folderId ? `?folderId=${folderId}` : ""}`),
+  addChannelFile: (teamId: string, channelId: string, fileId: string, folderId: string | null = null) =>
+    request<SharedFile>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/files`, { fileId, folderId }),
+  channelFolders: (teamId: string, channelId: string) => request<ChannelFolder[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/folders`),
+  createChannelFolder: (teamId: string, channelId: string, name: string, parentId: string | null) =>
+    request<ChannelFolder>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/folders`, { name, parentId }),
+  deleteChannelFolder: (teamId: string, channelId: string, folderId: string) =>
+    request<unknown>("DELETE", `/api/v1/teams/${teamId}/channels/${channelId}/folders/${folderId}`),
   editPostMessage: (teamId: string, channelId: string, postId: string, messageId: string, text: string, html: string | null = null, dlpOverrideReason?: string) =>
     request<ChatMessage>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/messages/${messageId}`, { text, html, dlpOverrideReason }),
   setPostMessageDeleted: (teamId: string, channelId: string, postId: string, messageId: string, deleted: boolean) => deleted

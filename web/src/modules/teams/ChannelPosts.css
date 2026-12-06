@@ -71,3 +71,8 @@
 .bc-post-meeting { display: flex; align-items: center; gap: 0.75rem; margin: 0.25rem 0; padding: 0.4rem 0.6rem; border-radius: 0.5rem;
   background: var(--bc-surface-2, #eef3fb); font-weight: 600; }
 .bc-channel-meet { margin-inline-start: auto; }
+
+/* Folders of a channel's Files tab (T-083). */
+.bc-channel-folders { display: grid; gap: 0.5rem; margin-bottom: 0.75rem; }
+.bc-channel-folder-path { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
+.bc-channel-folder { display: flex; align-items: center; gap: 0.5rem; }

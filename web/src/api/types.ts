@@ -404,6 +404,9 @@ export interface ChannelPost {
 }
 
 /** A member's request to add someone to a team, waiting for an owner. */
+/** A folder of a channel's Files tab (T-083). */
+export interface ChannelFolder { id: string; name: string; parentId: string | null }
+
 /** What a team code did (T-056): joined a public team, or asked a private team's owners to approve. */
 export interface TeamCodeJoin {
   team: Team | null;

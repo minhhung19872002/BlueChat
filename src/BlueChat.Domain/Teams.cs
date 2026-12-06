@@ -231,6 +231,31 @@ public sealed class TeamTemplate : Entity
 }
 
 /// <summary>team.channel_tabs: a website tab of a channel (T-085): a name and an https address opened in a new browser tab.</summary>
+public static class ChannelFolderRules
+{
+    public const int MaxName = 100;
+
+    /// <summary>Folders in one channel's Files tab.</summary>
+    public const int MaxFolders = 500;
+
+    /// <summary>A name people can read, without path separators or control characters.</summary>
+    public static bool ValidName(string? name) => name is not null && name.Trim().Length is > 0 and <= MaxName && name.Trim() is not ("." or "..")
+        && !name.Any(c => char.IsControl(c) || c is '/' or '\\');
+}
+
+/// <summary>A folder in a channel's Files tab (T-083: "New → Folder"); folders nest through <see cref="ParentId"/>.</summary>
+public sealed class ChannelFolder : Entity
+{
+    public Guid TeamId { get; set; }
+
+    public Guid ChannelId { get; set; }
+
+    /// <summary>The folder it is in; null at the top of the Files tab.</summary>
+    public Guid? ParentId { get; set; }
+
+    public required string Name { get; set; }
+}
+
 public sealed class ChannelTab : Entity
 {
     public Guid TeamId { get; set; }

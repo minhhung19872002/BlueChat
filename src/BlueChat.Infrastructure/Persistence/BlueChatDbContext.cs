@@ -95,6 +95,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<ChannelTab> ChannelTabs => Set<ChannelTab>();
 
+    public DbSet<ChannelFolder> ChannelFolders => Set<ChannelFolder>();
+
     public DbSet<Call> Calls => Set<Call>();
 
     public DbSet<CallParticipant> CallParticipants => Set<CallParticipant>();
@@ -596,6 +598,14 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.HasIndex(x => new { x.TenantId, x.MeetingId, x.UserId }).IsUnique().HasFilter("user_id IS NOT NULL AND deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.MeetingId, x.Email }).IsUnique().HasFilter("email IS NOT NULL AND deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.UserId });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<ChannelFolder>(e =>
+        {
+            e.ToTable("channel_folders", "team");
+            e.Property(x => x.Name).HasMaxLength(ChannelFolderRules.MaxName);
+            e.HasIndex(x => new { x.TenantId, x.ChannelId, x.ParentId });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 
