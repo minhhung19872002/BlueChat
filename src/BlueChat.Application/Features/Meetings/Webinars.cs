@@ -10,6 +10,7 @@ using BlueChat.Infrastructure.Meetings;
 using BlueChat.Infrastructure.Persistence;
 using BlueChat.Infrastructure.Tenancy;
 using FluentValidation;
+using Microsoft.AspNetCore.DataProtection;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -190,13 +191,36 @@ public sealed class GetWebinarPageHandler(BlueChatDbContext db, WebinarLookup lo
 }
 
 /// <summary>Registration, confirmation mail and the waitlist (T-185, T-186).</summary>
-public sealed class WebinarRegistrations(BlueChatDbContext db, BcSettings settings, TimeProvider clock)
+public sealed class WebinarRegistrations(BlueChatDbContext db, BcSettings settings, Microsoft.AspNetCore.DataProtection.IDataProtectionProvider protection,
+    TimeProvider clock)
 {
+    private readonly Microsoft.AspNetCore.DataProtection.IDataProtector _tokens = protection.CreateProtector("BlueChat.WebinarTokens.v1");
+
+    public string LinkOf(Meeting meeting, string token) => $"{settings.WebUrl}/webinar/{meeting.JoinCode}?t={token}";
+
+    /// <summary>The registrant's join link again (reminders), or null for an older registration without a sealed secret.</summary>
+    public string? LinkOf(Meeting meeting, WebinarRegistration registration) =>
+        registration.SealedToken is { } sealedToken ? LinkOf(meeting, _tokens.Unprotect(sealedToken)) : null;
+
+    /// <summary>Tells a registrant their seat is gone (cancelled or rejected): the invitation is withdrawn.</summary>
+    public void Withdraw(Meeting meeting, WebinarRegistration registration)
+    {
+        if (!registration.Email.EndsWith(WebinarRules.NoMailDomain, StringComparison.Ordinal))
+        {
+            db.MeetingMails.Add(new MeetingMail
+            {
+                MeetingId = meeting.Id, Email = registration.Email, Name = registration.Name, Method = "CANCEL", Sequence = meeting.IcsSequence + 1,
+                NextAttemptAt = clock.GetUtcNow(), JoinUrl = LinkOf(meeting, registration),
+            });
+        }
+    }
+
     /// <summary>Accepts a registration: a fresh join link, the confirmation (an invitation with that link), a seat taken.</summary>
     public async Task ConfirmAsync(Meeting meeting, WebinarRegistration registration, CancellationToken ct)
     {
         var token = WebinarRules.NewToken();
         registration.TokenHash = WebinarRules.Hash(token);
+        registration.SealedToken = _tokens.Protect(token);
         registration.Status = RegistrationStatus.Registered;
         // People of the organisation join like any invitee (their chat and calendar); others through their link.
         if (registration.UserId is { } userId && !await db.MeetingInvitees.AnyAsync(i => i.MeetingId == meeting.Id && i.UserId == userId, ct))
@@ -216,7 +240,7 @@ public sealed class WebinarRegistrations(BlueChatDbContext db, BcSettings settin
             db.MeetingMails.Add(new MeetingMail
             {
                 MeetingId = meeting.Id, Email = registration.Email, Name = registration.Name, Method = "REQUEST", Sequence = meeting.IcsSequence,
-                NextAttemptAt = clock.GetUtcNow(), JoinUrl = $"{settings.WebUrl}/webinar/{meeting.JoinCode}?t={token}",
+                NextAttemptAt = clock.GetUtcNow(), JoinUrl = LinkOf(meeting, token),
             });
         }
     }
@@ -338,6 +362,7 @@ public sealed class CancelWebinarRegistrationHandler(BlueChatDbContext db, Webin
         var registration = await db.WebinarRegistrations.FirstOrDefaultAsync(r => r.MeetingId == meeting.Id && r.TokenHash == hash
             && r.Status == RegistrationStatus.Registered, ct) ?? throw AppException.NotFound("webinar_registration_not_found");
         registration.Status = RegistrationStatus.Cancelled;
+        registrations.Withdraw(meeting, registration);
         await db.SaveChangesAsync(ct); // the seat is free before anyone moves up into it
         await registrations.PromoteAsync(meeting, webinar, ct);
         await db.SaveChangesAsync(ct);
@@ -377,6 +402,11 @@ public sealed class AnswerWebinarRegistrationHandler(BlueChatDbContext db, Meeti
                 break;
             case RegistrationStatus.Rejected when registration.Status is RegistrationStatus.Pending or RegistrationStatus.Waitlisted:
             case RegistrationStatus.Cancelled when registration.Status is not RegistrationStatus.Cancelled:
+                if (wasSeated)
+                {
+                    registrations.Withdraw(meeting, registration);
+                }
+
                 registration.Status = request.Status;
                 break;
             default:

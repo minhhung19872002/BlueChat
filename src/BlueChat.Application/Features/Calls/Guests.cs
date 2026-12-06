@@ -28,15 +28,17 @@ public sealed record GuestJoinDto(string Pass, GuestState State, string Title, C
 /// Someone without an account joins a meeting by its link with a name (T-178, docs/00 D47). The browser calls this again
 /// (with its pass) while it waits; each call answers where they stand and, once let in, gives a fresh ticket.
 /// </summary>
-public sealed record GuestJoinMeeting(string Code, string Name, string Passcode, string? Pass) : IRequest<GuestJoinDto>;
+public sealed record GuestJoinMeeting(string Code, string Name, string Passcode, string? Pass, string? WebinarToken = null) : IRequest<GuestJoinDto>;
 
 public sealed class GuestJoinMeetingValidator : AbstractValidator<GuestJoinMeeting>
 {
     public GuestJoinMeetingValidator()
     {
         RuleFor(r => r.Code).NotEmpty().MaximumLength(32);
-        RuleFor(r => r.Name).Must(n => n is not null && n.Trim().Length is > 0 and <= 64).WithErrorCode("guest_name_invalid");
-        RuleFor(r => r.Passcode).NotNull().MaximumLength(32);
+        // A webinar registrant's own link (T-187) names them and stands in for the passcode.
+        RuleFor(r => r.Name).Must(n => n is not null && n.Trim().Length is > 0 and <= 64).When(r => r.WebinarToken is null).WithErrorCode("guest_name_invalid");
+        RuleFor(r => r.Passcode).NotNull().MaximumLength(32).When(r => r.WebinarToken is null);
+        RuleFor(r => r.WebinarToken).MaximumLength(100);
     }
 }
 
@@ -50,9 +52,17 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
         var meeting = digits.Length == 12
             ? await db.Meetings.IgnoreQueryFilters().FirstOrDefaultAsync(m => m.JoinCode == digits && m.DeletedAt == null, ct)
             : null;
-        if (meeting is null || !MeetingRules.PasscodeMatches(request.Passcode.Trim(), meeting.PasscodeHash))
+        WebinarRegistration? registration = null;
+        if (meeting is not null && request.WebinarToken is { } token)
         {
-            throw AppException.NotFound("meeting_not_found"); // a wrong passcode reads like a wrong link
+            var hash = BlueChat.Application.Features.Meetings.WebinarRules.Hash(token);
+            registration = await db.WebinarRegistrations.IgnoreQueryFilters().FirstOrDefaultAsync(r => r.TenantId == meeting.TenantId
+                && r.MeetingId == meeting.Id && r.TokenHash == hash && r.Status == RegistrationStatus.Registered && r.DeletedAt == null, ct);
+        }
+
+        if (meeting is null || (registration is null && !MeetingRules.PasscodeMatches((request.Passcode ?? "").Trim(), meeting.PasscodeHash)))
+        {
+            throw AppException.NotFound("meeting_not_found"); // a wrong passcode or link reads like a wrong link
         }
 
         tenant.Set(meeting.TenantId, null);
@@ -67,9 +77,10 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
             throw AppException.Forbidden("anonymous_join_disabled");
         }
 
-        var name = request.Name.Trim();
+        // A registrant is always the same guest (their registration's id), named as they registered.
+        var name = registration?.Name ?? request.Name.Trim();
         var known = passes.Read(request.Pass);
-        var (pass, sealedPass) = passes.Issue(meeting.TenantId, meeting.Id, known?.MeetingId == meeting.Id ? known.GuestId : null, name);
+        var (pass, sealedPass) = passes.Issue(meeting.TenantId, meeting.Id, registration?.Id ?? (known?.MeetingId == meeting.Id ? known.GuestId : null), name);
         // Anonymous people wait until someone of the organisation has started the meeting.
         var call = await db.Calls.Where(c => c.ConversationId == meeting.ConversationId && c.State != CallState.Ended)
             .OrderByDescending(c => c.CreatedAt).FirstOrDefaultAsync(ct);

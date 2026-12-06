@@ -129,7 +129,7 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     [HttpPost("calls/{callId:guid}/decline")]
     public async Task<ApiResponse<CallDto>> Decline(Guid callId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new DeclineCall(callId), ct));
 
-    public sealed record GuestJoinBody(string Name, string Passcode);
+    public sealed record GuestJoinBody(string? Name, string? Passcode, string? WebinarToken = null);
 
     /// <summary>
     /// Someone without an account joins a meeting by its link (T-178, docs/00 D47): name and passcode, their pass (if any) in
@@ -138,7 +138,8 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     [AllowAnonymous]
     [HttpPost("guest/meetings/{code}/join")]
     public async Task<ApiResponse<GuestJoinDto>> GuestJoin(string code, GuestJoinBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new GuestJoinMeeting(code, body.Name ?? "", body.Passcode ?? "", Request.Headers[GuestPasses.Header].FirstOrDefault()), ct));
+        ApiResponse.Ok(await mediator.Send(new GuestJoinMeeting(code, body.Name ?? "", body.Passcode ?? "", Request.Headers[GuestPasses.Header].FirstOrDefault(),
+            body.WebinarToken), ct));
 
     public sealed record QualityBody(DateTimeOffset From, DateTimeOffset To, int AudioPackets, double? RttMsAvg, double? RttMsMax, double? LossUpAvg,
         double? LossDownAvg, double? JitterMsAvg, string? Connection);

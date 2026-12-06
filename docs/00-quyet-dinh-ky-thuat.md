@@ -1512,4 +1512,9 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
 - Đã đăng ký → thư mời (iCalendar) với **liên kết vào riêng** `/webinar/{mã}?t={bí mật}` thay cho mã và mật mã của cuộc họp
   (lưu SHA-256 của bí mật); người của tổ chức còn được thêm làm khách mời (lịch, chat). Người tổ chức xem, duyệt/từ chối/huỷ,
   xuất CSV danh sách đăng ký kèm câu trả lời.
-- Lát 2: vào bằng liên kết riêng (như khách D47, kèm phòng chờ cho người ngoài), thư nhắc, thư huỷ, báo cáo dự, giao diện web.
+- Lát 2 (cùng ngày): **vào bằng liên kết riêng** — `POST guest/meetings/{mã}/join` nhận `webinarToken` thay cho tên và mật
+  mã; người dự là cùng một khách (mã đăng ký) với tên đã đăng ký, qua phòng chờ như khách D47. **Thư nhắc** 1 ngày và 1 giờ
+  trước giờ bắt đầu (worker 5 phút), mỗi người một lần mỗi mốc, mang cùng liên kết riêng (bí mật được niêm phong bằng Data
+  Protection để gửi lại; chỉ SHA-256 dùng để so). Đăng ký sau một mốc thì không nhận thư của mốc đó. **Thư huỷ** (iTIP CANCEL)
+  khi người dự huỷ, bị người tổ chức huỷ, hoặc cả webinar bị huỷ; liên kết của webinar đã huỷ không vào được nữa.
+- Còn lại: báo cáo gộp đăng ký với điểm danh, giao diện web.

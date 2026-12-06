@@ -48,7 +48,7 @@ public static class RetentionRules
 /// earlier version go for good; the row stays (sequence numbers stay whole) marked purged and deleted, so readers no longer
 /// see the message. Messages in a chat a held person is or was in, or in a held team's channels, are never removed (T-251).
 /// </summary>
-public sealed class RetentionSweep(BlueChatDbContext db, ITenantContext tenant, Chat.IMessageStore store, ILogger<RetentionSweep> log)
+public sealed class RetentionSweep(BlueChatDbContext db, ITenantContext tenant, Chat.IMessageStore store, IServiceScopeFactory scopes, ILogger<RetentionSweep> log)
 {
     public const int BatchSize = 500;
 
@@ -59,31 +59,40 @@ public sealed class RetentionSweep(BlueChatDbContext db, ITenantContext tenant, 
         var removed = 0;
         foreach (var tenantId in tenants)
         {
-            tenant.Set(tenantId, null);
-            db.ChangeTracker.Clear();
-            var policies = await db.RetentionPolicies.AsNoTracking().ToListAsync(ct);
-            var (heldUsers, heldTeams) = RetentionRules.Held(await db.LegalHolds.AsNoTracking().ToListAsync(ct));
-            foreach (var location in new[] { RetentionLocations.Chats, RetentionLocations.ChannelMessages })
-            {
-                if (RetentionRules.RemoveAfterDays(policies, location) is not { } days)
-                {
-                    continue;
-                }
-
-                var cutoff = now.AddDays(-days);
-                int batch;
-                do
-                {
-                    batch = await RemoveBatchAsync(location, cutoff, heldUsers, heldTeams, now, ct);
-                    removed += batch;
-                }
-                while (batch == BatchSize);
-            }
+            // A unit of work acts for one organisation: each gets its own scope.
+            await using var scope = scopes.CreateAsyncScope();
+            removed += await scope.ServiceProvider.GetRequiredService<RetentionSweep>().SweepAsync(tenantId, now, ct);
         }
 
         if (removed > 0)
         {
             log.LogInformation("Retention removed {Count} messages", removed);
+        }
+
+        return removed;
+    }
+
+    private async Task<int> SweepAsync(Guid tenantId, DateTimeOffset now, CancellationToken ct)
+    {
+        tenant.Set(tenantId, null);
+        var removed = 0;
+        var policies = await db.RetentionPolicies.AsNoTracking().ToListAsync(ct);
+        var (heldUsers, heldTeams) = RetentionRules.Held(await db.LegalHolds.AsNoTracking().ToListAsync(ct));
+        foreach (var location in new[] { RetentionLocations.Chats, RetentionLocations.ChannelMessages })
+        {
+            if (RetentionRules.RemoveAfterDays(policies, location) is not { } days)
+            {
+                continue;
+            }
+
+            var cutoff = now.AddDays(-days);
+            int batch;
+            do
+            {
+                batch = await RemoveBatchAsync(location, cutoff, heldUsers, heldTeams, now, ct);
+                removed += batch;
+            }
+            while (batch == BatchSize);
         }
 
         return removed;

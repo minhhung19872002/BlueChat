@@ -1050,6 +1050,14 @@ public sealed class WebinarRegistration : Entity
     public RegistrationStatus Status { get; set; }
 
     public required byte[] TokenHash { get; set; }
+
+    /// <summary>The join link's secret, sealed (Data Protection), so reminders carry the same link.</summary>
+    public string? SealedToken { get; set; }
+
+    /// <summary>When the day-before and the hour-before reminders were queued (T-186).</summary>
+    public DateTimeOffset? RemindedDayAt { get; set; }
+
+    public DateTimeOffset? RemindedHourAt { get; set; }
 }
 
 /// <summary>meeting.notes: a meeting's notes, written together (T-173); one per meeting.</summary>

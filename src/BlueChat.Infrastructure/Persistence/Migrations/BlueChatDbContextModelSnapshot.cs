@@ -4927,6 +4927,18 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("name");
 
+                    b.Property<DateTimeOffset?>("RemindedDayAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reminded_day_at");
+
+                    b.Property<DateTimeOffset?>("RemindedHourAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reminded_hour_at");
+
+                    b.Property<string>("SealedToken")
+                        .HasColumnType("text")
+                        .HasColumnName("sealed_token");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)

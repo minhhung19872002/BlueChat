@@ -310,5 +310,6 @@
   "error.webinar_already_registered": "Email này đã đăng ký.",
   "error.webinar_full": "Webinar đã đủ chỗ.",
   "error.webinar_registration_not_found": "Đăng ký không tồn tại.",
-  "error.webinar_registration_invalid": "Không đổi đăng ký như vậy được."
+  "error.webinar_registration_invalid": "Không đổi đăng ký như vậy được.",
+  "meetingMail.reminderSubject": "Nhắc lịch: {0}"
 }

@@ -5,6 +5,7 @@ using BlueChat.Application.Features.Meetings;
 using BlueChat.Domain;
 using BlueChat.TestSupport;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using static BlueChat.IntegrationTests.StackFixture;
 
 namespace BlueChat.IntegrationTests;
@@ -102,5 +103,52 @@ public sealed class WebinarTests(StackFixture stack)
 
         // Approved, Dan is an invitee: the webinar is in his calendar and he can open its chat.
         (await DataAsync(await dan.Client.GetAsync($"/api/v1/meetings/{meetingId}"))).GetProperty("title").GetString().Should().Be("Town talk");
+    }
+    [Fact]
+    public async Task A_registrant_joins_with_their_own_link_gets_reminders_and_is_told_when_the_webinar_is_cancelled()
+    {
+        var tenant = "web-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var meeting = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/webinars", Webinar("Deep dive", true, null, false, false, [], [])));
+        var (meetingId, code) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("joinCode").GetString()!);
+        var startAt = meeting.GetProperty("startAt").GetDateTimeOffset();
+        var anon = stack.Client(language: "en");
+        await DataAsync(await anon.PostAsJsonAsync($"/api/v1/webinars/{code}/register", new { name = "Eve", email = "eve@ext.test" }));
+        var tenantId = (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        List<(string Method, string? JoinUrl)> Mails()
+        {
+            var (scope, db) = stack.Db(tenantId);
+            using (scope)
+            {
+                return db.MeetingMails.Where(m => m.MeetingId == meetingId && m.Email == "eve@ext.test").OrderBy(m => m.CreatedAt)
+                    .Select(m => new { m.Method, m.JoinUrl }).AsEnumerable().Select(m => (m.Method, m.JoinUrl)).ToList();
+            }
+        }
+
+        var link = Mails().Single().JoinUrl!;
+        var token = link[(link.IndexOf("?t=", StringComparison.Ordinal) + 3)..];
+
+        // The link stands in for name and passcode: before the start she waits, named as she registered.
+        var join = await DataAsync(await anon.PostAsJsonAsync($"/api/v1/guest/meetings/{code}/join", new { webinarToken = token }));
+        ((BlueChat.Application.Features.Calls.GuestState)join.GetProperty("state").GetInt32()).Should().Be(BlueChat.Application.Features.Calls.GuestState.NotStarted);
+        (await anon.PostAsJsonAsync($"/api/v1/guest/meetings/{code}/join", new { webinarToken = "wrong" })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // A day before, then an hour before: one reminder each, with the same link.
+        async Task RemindAsync(DateTimeOffset now)
+        {
+            await using var scope = stack.Api.Services.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<WebinarReminders>().RunAsync(now, CancellationToken.None);
+        }
+
+        await RemindAsync(startAt.AddHours(-23));
+        await RemindAsync(startAt.AddHours(-22));
+        await RemindAsync(startAt.AddMinutes(-50));
+        Mails().Select(m => m.Method).Should().Equal("REQUEST", "REMINDER", "REMINDER");
+        Mails().Skip(1).Select(m => m.JoinUrl).Should().AllBe(link);
+
+        // Cancelling the webinar withdraws her invitation, and the link no longer opens it.
+        await DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{meetingId}/cancel", null));
+        Mails().Last().Method.Should().Be("CANCEL");
+        (await anon.PostAsJsonAsync($"/api/v1/guest/meetings/{code}/join", new { webinarToken = token })).StatusCode.Should().Be(HttpStatusCode.Conflict);
     }
 }

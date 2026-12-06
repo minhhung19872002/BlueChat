@@ -128,7 +128,8 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
         var calendar = cancel ? ICalendar.Cancel(e, now) : ICalendar.Request(e, now);
         var zone = TimeZoneInfo.FindSystemTimeZoneById(meeting.TimeZone);
         var when = TimeZoneInfo.ConvertTime(start, zone).ToString("f", culture) + " (" + meeting.TimeZone + ")";
-        var subject = L(cancel ? "meetingMail.cancelSubject" : mail.Sequence == 0 ? "meetingMail.subject" : "meetingMail.updateSubject", meeting.Title);
+        var subject = L(cancel ? "meetingMail.cancelSubject" : mail.Method == "REMINDER" ? "meetingMail.reminderSubject"
+            : mail.Sequence == 0 ? "meetingMail.subject" : "meetingMail.updateSubject", meeting.Title);
         var text = new StringBuilder().AppendLine(subject).AppendLine(when).AppendLine();
         if (!cancel)
         {

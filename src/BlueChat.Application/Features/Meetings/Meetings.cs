@@ -445,7 +445,8 @@ public sealed class GetMyMeetingsHandler(BlueChatDbContext db, ICurrentUser curr
     }
 }
 
-public sealed class CancelMeetingHandler(BlueChatDbContext db, MeetingAccess access, TimeProvider clock) : IRequestHandler<CancelMeeting, MeetingDto>
+public sealed class CancelMeetingHandler(BlueChatDbContext db, MeetingAccess access, WebinarRegistrations registrations, TimeProvider clock)
+    : IRequestHandler<CancelMeeting, MeetingDto>
 {
     public async Task<MeetingDto> Handle(CancelMeeting request, CancellationToken ct)
     {
@@ -456,6 +457,13 @@ public sealed class CancelMeetingHandler(BlueChatDbContext db, MeetingAccess acc
             meeting.IcsSequence++; // iTIP CANCEL carries a higher SEQUENCE than the last REQUEST
             var invitees = await db.MeetingInvitees.Where(i => i.MeetingId == meeting.Id).ToListAsync(ct);
             await MeetingMails.EnqueueAsync(db, meeting, "CANCEL", invitees, null, meeting.CancelledAt.Value, ct);
+            // A webinar's registrants from outside are not invitees: they are told too (T-186).
+            foreach (var registration in await db.WebinarRegistrations.Where(r => r.MeetingId == meeting.Id && r.Status == RegistrationStatus.Registered
+                         && r.UserId == null).ToListAsync(ct))
+            {
+                registrations.Withdraw(meeting, registration);
+            }
+
             await db.SaveChangesAsync(ct);
         }
 
