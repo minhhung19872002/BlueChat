@@ -107,11 +107,19 @@ public sealed class WebPushTests(StackFixture stack)
         var first = Decrypt((await NextPushAsync(browser.Path, 1)).Body, browser.Key, browser.Auth);
         first.GetProperty("tag").GetString().Should().Be(messageId.ToString());
 
-        // Two minutes on, unread: the reminder (T-032) comes as a push too, under the same tag, alerting again.
+        // Two minutes on, unread: the reminder (T-032) comes as a push too, under the same tag, alerting again. Only this
+        // message's reminder is made due, so the pass at the real time leaves other tests' reminders alone (BUG-090).
+        var (dbScope, db) = stack.Db();
+        await using (dbScope)
+        {
+            await db.UrgentNotifications.IgnoreQueryFilters().Where(row => row.MessageId == messageId)
+                .ExecuteUpdateAsync(s => s.SetProperty(row => row.NextAt, DateTimeOffset.UtcNow.AddSeconds(-1)));
+        }
+
         await using (var scope = stack.Api.Services.CreateAsyncScope())
         {
             await scope.ServiceProvider.GetRequiredService<BlueChat.Infrastructure.Chat.UrgentReminders>()
-                .ProcessDueAsync(urgent.GetProperty("sentAt").GetDateTimeOffset().AddMinutes(2), CancellationToken.None);
+                .ProcessDueAsync(DateTimeOffset.UtcNow, CancellationToken.None);
         }
 
         var reminder = await NextPushAsync(browser.Path, 2);
