@@ -204,7 +204,11 @@ public sealed class IdentityResolver(
             new ResolvedIdentity(tenant.Id, user.Id, sub, user.DisplayName, user.Email, permissions));
     }
 
-    /// <summary>The tenant's name from BlueID's directory (read at sign-in, docs/00 D32); tokens do not carry it.</summary>
+    /// <summary>Whether BlueChat has a name for the tenant other than its id (the name a tenant first seen without one gets).</summary>
+    public Task<bool> KnowsTenantNameAsync(string tid, CancellationToken ct) =>
+        db.Tenants.IgnoreQueryFilters().AnyAsync(t => t.BlueIdTenantId == tid && t.DeletedAt == null && t.Name != tid, ct);
+
+    /// <summary>The tenant's name from BlueID's served-tenant list (<see cref="TenantNames"/>); tokens do not carry it.</summary>
     public async Task RememberTenantNameAsync(string tid, string name, CancellationToken ct)
     {
         var tenant = await FindOrCreateTenantAsync(tid, name, ct);

@@ -207,6 +207,7 @@ public sealed class DirectorySyncWorker(IServiceScopeFactory scopes, BcSettings 
         do
         {
             var page = await tenants.ListAsync(cursor, ct);
+            await scope.ServiceProvider.GetRequiredService<TenantNames>().RememberAsync(page.Items, ct);
             var ids = page.Items.Select(t => t.Id).ToList();
             var ours = await db.Tenants.IgnoreQueryFilters().AsNoTracking()
                 .Where(t => ids.Contains(t.BlueIdTenantId) && t.DeletedAt == null && t.Status == TenantStatus.Active).ToListAsync(ct);

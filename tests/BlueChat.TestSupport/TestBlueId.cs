@@ -19,7 +19,7 @@ namespace BlueChat.TestSupport;
 /// manual E2E stack (tools/TestBlueIdRunner): discovery and JWKS; access tokens minted directly (<see cref="Token"/>); and
 /// the web's sign-in as BlueChat's BFF does it — authorization code + PKCE S256, private_key_jwt of the client
 /// <see cref="ClientId"/>, resource at authorize and token, rotating refresh tokens (a reused one is counted and refused,
-/// like BlueID), a directory token for GET /directory/v1/tenant, end-session, and logout tokens for back-channel logout.
+/// like BlueID), the served-tenant list and directory (contract 3.4), end-session, and logout tokens for back-channel logout.
 /// The user is chosen by <c>login_hint</c> or the <c>test_login</c> cookie on the issuer; there is no login form.
 /// </summary>
 public sealed class TestBlueId : IAsyncDisposable
@@ -42,7 +42,6 @@ public sealed class TestBlueId : IAsyncDisposable
     private readonly ConcurrentDictionary<string, PendingCode> _codes = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, RefreshGrant> _refreshTokens = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, byte> _usedRefreshTokens = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, string> _tenantNames = new(StringComparer.Ordinal);
     private readonly ConcurrentQueue<string> _endSessionHints = new();
     private readonly ConcurrentDictionary<string, string> _servedTenants = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<(long Seq, string Id, JsonObject? User)>> _directory = new(StringComparer.Ordinal);
@@ -82,8 +81,8 @@ public sealed class TestBlueId : IAsyncDisposable
 
     public void AddUser(string login, TestUser user) => _users[login] = user;
 
-    /// <summary>The name GET /directory/v1/tenant answers for <paramref name="tid"/>.</summary>
-    public void SetTenantName(string tid, string name) => _tenantNames[tid] = name;
+    /// <summary>The tenant's name: BlueChat reads it from the served-tenant list (<see cref="ServeTenant"/>).</summary>
+    public void SetTenantName(string tid, string name) => ServeTenant(tid, name);
 
     /// <summary>A tenant BlueChat serves (contract 3.4): listed by GET /internal/v1/tenants, its directory readable.</summary>
     public void ServeTenant(string tid, string name) => _servedTenants[tid] = name;
@@ -159,7 +158,6 @@ public sealed class TestBlueId : IAsyncDisposable
             var to = ctx.Request.Query["post_logout_redirect_uri"].FirstOrDefault();
             return to is not null && IsLoopback(to) ? Results.Redirect(to) : Results.Text("signed out");
         });
-        app.MapGet("/directory/v1/tenant", (HttpContext ctx) => self.DirectoryTenant(ctx));
         app.MapGet("/directory/v1/users/delta", (HttpContext ctx) => self.UsersDelta(ctx));
         app.MapGet("/internal/v1/tenants", (HttpContext ctx) => self.ServedTenants(ctx));
         app.MapPost("/directory/v1/guests/invitations", async ctx => await (await self.InviteGuestAsync(ctx)).ExecuteAsync(ctx));
@@ -364,13 +362,8 @@ public sealed class TestBlueId : IAsyncDisposable
                     return Results.Json(Tokens(grant.Login, Audience, grant.ChatScopes, grant.ChatScopes, nonce: null));
                 }
 
-                // Contract 3.2: another resource with the same refresh token (BlueID's directory).
-                if (resource == Issuer + "directory" && F("scope") == "directory.read")
-                {
-                    return Results.Json(Tokens(grant.Login, Issuer + "directory", "directory.read", grant.ChatScopes, nonce: null));
-                }
-
-                return Error("invalid_target");
+                // Like BlueID: a refresh token is not widened to another resource's scopes (its directory included).
+                return Error(resource == Issuer + "directory" ? "invalid_grant" : "invalid_target");
             case "urn:ietf:params:oauth:grant-type:token-exchange":
             {
                 // Contract 1.26, 4.1: a product trades the user's token for a directory token to invite guests (no exchange rule needed).
@@ -438,26 +431,6 @@ public sealed class TestBlueId : IAsyncDisposable
             ClockSkew = TimeSpan.FromSeconds(30),
         });
         return result.IsValid && result.SecurityToken is JsonWebToken jwt && jwt.Subject == ClientId;
-    }
-
-    private IResult DirectoryTenant(HttpContext ctx)
-    {
-        var auth = ctx.Request.Headers.Authorization.FirstOrDefault();
-        if (auth is null || !auth.StartsWith("Bearer ", StringComparison.Ordinal))
-        {
-            return Results.Unauthorized();
-        }
-
-        var jwt = new JsonWebToken(auth["Bearer ".Length..]);
-        if (!jwt.Audiences.Contains(Issuer + "directory") || !jwt.TryGetPayloadValue<string>("tid", out var tid))
-        {
-            return Results.Unauthorized();
-        }
-
-        return Results.Json(new
-        {
-            data = new { id = tid, name = _tenantNames.GetValueOrDefault(tid, tid), defaultLocale = "vi", defaultTimeZone = "Asia/Ho_Chi_Minh", status = "active" },
-        });
     }
 
     private static string? AppTenant(HttpContext ctx)

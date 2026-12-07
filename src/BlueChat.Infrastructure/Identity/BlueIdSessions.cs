@@ -364,9 +364,11 @@ public sealed class SessionCookieEvents(SessionRecords records, AccessTokenValid
         var tokens = new SessionTokens(access!, context.Properties.GetTokenValue("refresh_token"), context.Properties.GetTokenValue("id_token"),
             expires, AccessTokenValidator.Jti(access!), principal.FindFirstValue(BlueIdClaims.Session),
             principal.FindFirstValue(BlueIdClaims.Tenant), principal.FindFirstValue(BlueIdClaims.Subject));
-        if (services.GetService<SessionRefresher>() is { } refresher)
+        if (tokens.Tenant is { } tid && context.HttpContext.RequestServices.GetService<TenantNames>() is { } names
+            && context.HttpContext.RequestServices.GetService<IdentityResolver>() is { } resolver
+            && !await resolver.KnowsTenantNameAsync(tid, ct) && await names.FindAsync(tid, ct) is { } tenantName)
         {
-            tokens = await refresher.RememberTenantAsync(context.HttpContext, principal, tokens, ct);
+            await resolver.RememberTenantNameAsync(tid, tenantName, ct);
         }
 
         context.Properties.Items[SessionItem] = await records.CreateAsync(tokens);
@@ -512,53 +514,6 @@ public sealed class SessionRefresher(SessionRecords records, IOptions<BlueIdOpti
         {
             await records.UnlockAsync(id);
         }
-    }
-
-    /// <summary>
-    /// Tokens do not carry the tenant's name (contract 5.3): at sign-in the session's refresh token asks for a directory
-    /// token (resource {issuer}/directory, contract 3.2) and reads GET /directory/v1/tenant. Returns the rotated tokens.
-    /// </summary>
-    public async Task<SessionTokens> RememberTenantAsync(HttpContext httpContext, ClaimsPrincipal principal, SessionTokens tokens, CancellationToken ct)
-    {
-        if (tokens.RefreshToken is null || principal.FindFirstValue(BlueIdClaims.Tenant) is not { } tid)
-        {
-            return tokens;
-        }
-
-        var directory = (await config.GetConfigurationAsync(ct)).Issuer.TrimEnd('/') + "/directory";
-        var answer = await RequestAsync(tokens.RefreshToken, directory, "directory.read", ct);
-        if (answer.Outcome != TokenOutcome.Issued)
-        {
-            log.LogWarning("No directory token for the tenant's name ({Outcome})", answer.Outcome);
-            return tokens;
-        }
-
-        tokens = tokens with { RefreshToken = answer.RefreshToken ?? tokens.RefreshToken };
-        try
-        {
-            using var client = http.CreateClient(BlueIdDefaults.HttpClient);
-            using var request = new HttpRequestMessage(HttpMethod.Get, directory + "/v1/tenant");
-            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", answer.AccessToken);
-            using var response = await client.SendAsync(request, ct);
-            if (!response.IsSuccessStatusCode)
-            {
-                log.LogWarning("GET /directory/v1/tenant answered {Status}", (int)response.StatusCode);
-                return tokens;
-            }
-
-            using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
-            var data = doc.RootElement.TryGetProperty("data", out var d) ? d : doc.RootElement;
-            if (data.TryGetProperty("name", out var name) && name.GetString() is { Length: > 0 } tenantName)
-            {
-                await httpContext.RequestServices.GetRequiredService<IdentityResolver>().RememberTenantNameAsync(tid, tenantName, ct);
-            }
-        }
-        catch (Exception e) when (e is HttpRequestException or JsonException or TaskCanceledException)
-        {
-            log.LogWarning(e, "Reading the tenant's name from BlueID failed");
-        }
-
-        return tokens;
     }
 
     private enum TokenOutcome
