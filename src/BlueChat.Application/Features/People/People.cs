@@ -42,7 +42,7 @@ public sealed class SearchPeopleHandler(BlueChatDbContext db, ICurrentUser curre
         var hidden = (await barriers.BlockedForAsync(currentUser.UserId, ct)).ToList();
         return await db.Users.AsNoTracking()
             // People of other organisations (D88) are reached by their full address, not listed.
-            .Where(user => user.Id != currentUser.UserId && user.Status == UserStatus.Active && !hidden.Contains(user.Id) && user.ExternalTenantId == null
+            .Where(user => user.Id != currentUser.UserId && user.Status == UserStatus.Active && !hidden.Contains(user.Id) && user.ExternalTenantId == null && user.BotId == null
                 && (EF.Functions.Like(BlueChatDbContext.Fold(user.DisplayName), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter)
                     || (user.Email != null && EF.Functions.Like(BlueChatDbContext.Fold(user.Email), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter))))
             .OrderBy(user => user.DisplayName).ThenBy(user => user.Id)

@@ -1,5 +1,6 @@
 import { PlusOutlined, UsergroupAddOutlined } from "@ant-design/icons";
 import { OutgoingWebhooksSection } from "./OutgoingWebhooksSection";
+import { TeamBotsSection } from "./TeamBotsSection";
 import { useAppAllowed } from "../apps/appAccess";
 import { appsApi } from "../../api/apps";
 import { WebhooksDialog } from "../chat/WebhooksDialog";
@@ -348,7 +349,10 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
           await refresh();
         }}
         onAvatar={async (avatar) => { await api.setTeamImage(team.id, null, avatar); await refresh(); }}
-        appsSection={<OutgoingWebhooksSection teamId={team.id} canManage={!team.archived && team.myRole === TeamRole.Owner && outgoingAllowed} />}
+        appsSection={<>
+          <OutgoingWebhooksSection teamId={team.id} canManage={!team.archived && team.myRole === TeamRole.Owner && outgoingAllowed} />
+          <TeamBotsSection teamId={team.id} canManage={!team.archived && team.myRole === TeamRole.Owner} />
+        </>}
         tagsSection={<TagsSection tags={teamTags.data ?? []} members={members.data ?? []}
           canManage={!team.archived && (team.myRole === TeamRole.Owner || (team.myRole === TeamRole.Member && team.settings.membersCanManageTags))}
           onCreate={async (name, userIds) => { await api.createTeamTag(team.id, name, userIds); await reloadManaged(team.id); }}

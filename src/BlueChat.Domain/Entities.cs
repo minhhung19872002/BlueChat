@@ -86,6 +86,9 @@ public sealed class UserCache : Entity
     /// </summary>
     public Guid? ExternalTenantId { get; set; }
 
+    /// <summary>A bot's identity in its personal chats (docs/00 D91); never a member of the organisation.</summary>
+    public Guid? BotId { get; set; }
+
     public string? Department { get; set; }
 
     public string? JobTitle { get; set; }
@@ -1722,6 +1725,59 @@ public sealed class ChangeNotification : Entity
     public int Attempts { get; set; }
 
     public DateTimeOffset DueAt { get; set; }
+
+    public bool Done { get; set; }
+
+    public string? Error { get; set; }
+}
+
+/// <summary>
+/// admin.bots (T-212, docs/00 D91): a bot of the organisation. BlueChat sends it activities, signed with its key, at its HTTPS endpoint;
+/// it calls BlueChat with BlueID application tokens (<c>idtyp = app</c>, role <c>Chat.Bot</c>) of its client.
+/// </summary>
+public sealed class Bot : Entity
+{
+    public required string Name { get; set; }
+
+    public string? Description { get; set; }
+
+    public required string BlueIdClientId { get; set; }
+
+    /// <summary>Where activities are sent (https).</summary>
+    public required string Endpoint { get; set; }
+
+    /// <summary>The HMAC key, sealed with Data Protection; shown once when made.</summary>
+    public required string SealedKey { get; set; }
+
+    /// <summary>The bot's user (<see cref="UserCache.BotId"/>): the sender of its messages in personal chats.</summary>
+    public Guid UserId { get; set; }
+
+    public bool Enabled { get; set; } = true;
+}
+
+/// <summary>chat.bot_installations (D91): where a bot was installed — a team (by an owner) or one person's chat with it.</summary>
+public sealed class BotInstallation : Entity
+{
+    public Guid BotId { get; set; }
+
+    public Guid? TeamId { get; set; }
+
+    /// <summary>The person of a personal installation.</summary>
+    public Guid? UserId { get; set; }
+
+    /// <summary>The personal chat with the bot.</summary>
+    public Guid? ConversationId { get; set; }
+
+    /// <summary>Who installed it: a team installation's replies are posted by them, "via" the bot.</summary>
+    public Guid InstalledBy { get; set; }
+}
+
+/// <summary>chat.bot_activities (D91): an activity waiting to be sent to a bot; sent once, a failure is kept with why.</summary>
+public sealed class BotActivity : Entity
+{
+    public Guid BotId { get; set; }
+
+    public string Payload { get; set; } = "{}";
 
     public bool Done { get; set; }
 

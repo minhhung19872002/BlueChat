@@ -1789,6 +1789,17 @@
       "turnOn": "Bật",
       "tabCount": "{count} tab",
       "confirmDelete": "Xoá ứng dụng {name}? Các tab của nó cũng bị gỡ."
+    },
+    "bots": {
+      "title": "Bot",
+      "hint": "Bot của tổ chức. Đăng ký bot ở BlueID với vai trò ứng dụng Chat.Bot, rồi thêm vào đây cùng địa chỉ https mà BlueChat gửi hoạt động tới. Hoạt động được ký bằng khoá chỉ hiện một lần.",
+      "none": "Chưa có bot nào.",
+      "new": "Thêm bot",
+      "editor": "Bot",
+      "endpoint": "Địa chỉ nhận tin (https)",
+      "renewKey": "Khoá mới",
+      "keyOnce": "Khoá của {name}, chỉ hiện lúc này:",
+      "confirmDelete": "Xoá bot {name}? Bot rời khỏi mọi nhóm và chat."
     }
   },
   "webinar": {
@@ -1902,5 +1913,14 @@
     "image": "Ảnh sticker",
     "add": "Thêm sticker",
     "delete": "Gỡ sticker {name}"
+  },
+  "bots": {
+    "title": "Bot",
+    "chatWith": "Chat với {name}",
+    "teamTitle": "Bot",
+    "none": "Nhóm chưa có bot nào.",
+    "add": "Thêm bot",
+    "choose": "Chọn bot",
+    "remove": "Gỡ"
   }
 }

@@ -1,3 +1,4 @@
+import { botsApi } from "../../api/bots";
 import { type QueryClient, useInfiniteQuery, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MoreOutlined } from "@ant-design/icons";
 import { WebhooksDialog } from "./WebhooksDialog";
@@ -427,6 +428,13 @@ export default function ChatPage() {
     setNewChat(false);
     setSelectedId(created.id);
   }, [queryClient]);
+  const bots = useQuery({ queryKey: ["bots", "available"], queryFn: botsApi.available, enabled: newChat && !isGuest });
+  const openBotChat = useCallback(async (botId: string) => {
+    const created = await botsApi.chat(botId);
+    await queryClient.invalidateQueries({ queryKey: chatsKey });
+    setNewChat(false);
+    setSelectedId(created.id);
+  }, [queryClient]);
   const createExternalChat = useCallback(async (address: string) => {
     const created = await api.externalConversation(address);
     await queryClient.invalidateQueries({ queryKey: chatsKey });
@@ -569,7 +577,7 @@ export default function ChatPage() {
     sections={sections.data ?? []} onSectionAction={sectionAction}
     onNewChat={() => setNewChat((open) => !open)}
     listPanel={newChat ? <NewChatPanel search={api.people} searchTags={searchTags} onCreate={createChat} onClose={() => setNewChat(false)}
-      onExternal={isGuest ? undefined : createExternalChat} /> : null}
+      onExternal={isGuest ? undefined : createExternalChat} bots={bots.data ?? []} onBot={isGuest ? undefined : openBotChat} /> : null}
     onShowMembers={() => setShowMembers((open) => !open)}
     composerCommands={[
       { name: "settings", label: t("composer.command.settings"), run: () => navigate("/settings") },

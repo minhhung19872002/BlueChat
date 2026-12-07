@@ -67,13 +67,16 @@ export function PeoplePicker({ search, searchTags, chosen, onChange, exclude = [
 }
 
 /** "New chat": one person opens (or reuses) the one-to-one chat; two or more create a named group chat. */
-export function NewChatPanel({ search, searchTags, onCreate, onClose, onExternal }: {
+export function NewChatPanel({ search, searchTags, onCreate, onClose, onExternal, bots = [], onBot }: {
   search: (query: string) => Promise<Person[]>;
   searchTags?: (query: string) => Promise<TagChoice[]>;
   onCreate: (people: Person[], title: string) => Promise<void>;
   onClose: () => void;
   /** A chat with someone of another organisation, by their full e-mail address (external access, D88). */
   onExternal?: (address: string) => Promise<void>;
+  /** The organisation's bots a person may chat with (D91). */
+  bots?: { id: string; name: string; description: string | null }[];
+  onBot?: (botId: string) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const [address, setAddress] = useState("");
@@ -94,6 +97,13 @@ export function NewChatPanel({ search, searchTags, onCreate, onClose, onExternal
       <button type="button" className="bc-people-primary" disabled={people.length === 0 || (group && !title.trim())} onClick={() => void create()}>
         {t(group ? "people.createGroup" : "people.openChat")}
       </button>
+      {onBot && bots.length > 0 && <section className="bc-people-bots" aria-label={t("bots.title")}>
+        <h3>{t("bots.title")}</h3>
+        <ul>{bots.map((bot) => <li key={bot.id}>
+          <button type="button" onClick={() => { setError(null); onBot(bot.id).catch((failure: unknown) => setError(failure instanceof ApiError ? failure.title : t("people.failed"))); }}>
+            {t("bots.chatWith", { name: bot.name })}</button>{bot.description && <span> · {bot.description}</span>}
+        </li>)}</ul>
+      </section>}
       {onExternal && <form className="bc-people-external" aria-label={t("people.external")} onSubmit={(event) => {
         event.preventDefault();
         setError(null);

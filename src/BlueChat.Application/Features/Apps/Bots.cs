@@ -1,0 +1,525 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using BlueChat.Application.Features.Chat;
+using BlueChat.Application.Features.Teams;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Audit;
+using BlueChat.Infrastructure.Chat;
+using BlueChat.Infrastructure.Common;
+using BlueChat.Infrastructure.Configuration;
+using BlueChat.Infrastructure.Identity;
+using BlueChat.Infrastructure.Persistence;
+using FluentValidation;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace BlueChat.Application.Features.Apps;
+
+/// <summary>A bot as admins see it; <see cref="Key"/> only right after it was made or its key renewed (shown once).</summary>
+public sealed record BotDto(Guid Id, string Name, string? Description, string BlueIdClientId, string Endpoint, bool Enabled, string? Key = null);
+
+/// <summary>A bot people may chat with or owners may add to a team.</summary>
+public sealed record BotInfo(Guid Id, string Name, string? Description);
+
+public sealed record GetBots : IRequest<IReadOnlyList<BotDto>>;
+
+public sealed record SaveBot(Guid? Id, string Name, string? Description, string BlueIdClientId, string Endpoint, bool Enabled) : IRequest<BotDto>;
+
+public sealed record RenewBotKey(Guid Id) : IRequest<BotDto>;
+
+public sealed record DeleteBot(Guid Id) : IRequest;
+
+public sealed record GetAvailableBots : IRequest<IReadOnlyList<BotInfo>>;
+
+/// <summary>Opens (installing it for the person if needed) the person's chat with a bot.</summary>
+public sealed record OpenBotChat(Guid BotId) : IRequest<ConversationDto>;
+
+public sealed record GetTeamBots(Guid TeamId) : IRequest<IReadOnlyList<BotInfo>>;
+
+public sealed record InstallTeamBot(Guid TeamId, Guid BotId) : IRequest<IReadOnlyList<BotInfo>>;
+
+public sealed record UninstallTeamBot(Guid TeamId, Guid BotId) : IRequest;
+
+/// <summary>The Bot API: a message from the bot into a conversation it is installed in (its personal chat, or a channel post's thread).</summary>
+public sealed record SendBotActivity(Guid ConversationId, string? Text, JsonElement? Card) : IRequest<MessageDto>;
+
+public sealed record UpdateBotActivity(Guid ConversationId, Guid MessageId, string Text) : IRequest<MessageDto>;
+
+public sealed record DeleteBotActivity(Guid ConversationId, Guid MessageId) : IRequest;
+
+/// <summary>A proactive personal chat: only with someone who installed the bot ("the agent must be installed").</summary>
+public sealed record CreateBotConversation(Guid UserId) : IRequest<Guid>;
+
+/// <summary>A new post in a channel of a team the bot is installed in.</summary>
+public sealed record PostBotChannelMessage(Guid TeamId, Guid ChannelId, string? Text, JsonElement? Card) : IRequest<ChannelPostDto>;
+
+public sealed class SaveBotValidator : AbstractValidator<SaveBot>
+{
+    public SaveBotValidator(OutgoingWebhookOptions options)
+    {
+        RuleFor(r => r.Name).Must(n => n is not null && OutgoingWebhookRules.Name().IsMatch(n.Trim())).WithErrorCode("bot_name_invalid");
+        RuleFor(r => r.Description).MaximumLength(500);
+        RuleFor(r => r.BlueIdClientId).Must(c => c is not null && Regex.IsMatch(c, "^[A-Za-z0-9._-]{1,100}$")).WithErrorCode("app_client_id_invalid");
+        RuleFor(r => r.Endpoint).Must(u => u is not null && OutgoingWebhookSender.IsAcceptedUrl(u.Trim(), options.AllowHttp)).WithErrorCode("callback_url_invalid");
+    }
+}
+
+internal static class BotRules
+{
+    public static BotDto Dto(Bot bot, string? key = null) => new(bot.Id, bot.Name, bot.Description, bot.BlueIdClientId, bot.Endpoint, bot.Enabled, key);
+
+    public static async Task<Bot> EnabledAsync(BlueChatDbContext db, Guid id, CancellationToken ct) =>
+        await db.Bots.FirstOrDefaultAsync(b => b.Id == id && b.Enabled, ct) ?? throw AppException.NotFound("bot_not_found");
+
+    /// <summary>The installation update activity: "add" or "remove", personal or for a team.</summary>
+    public static void QueueInstallation(BlueChatDbContext db, Bot bot, string action, Guid by, string byName, Guid? teamId, Guid? conversationId) =>
+        db.BotActivities.Add(new BotActivity
+        {
+            BotId = bot.Id,
+            Payload = JsonSerializer.Serialize(new
+            {
+                type = "installationUpdate", action, id = Guid.CreateVersion7().ToString("N"), timestamp = DateTimeOffset.UtcNow,
+                from = new { id = by.ToString("N"), name = byName }, recipient = new { id = bot.Id.ToString("N"), name = bot.Name },
+                conversation = conversationId is { } c ? new { id = c.ToString("N"), conversationType = "personal" } : null,
+                channelData = new { team = teamId is { } t ? new { id = t.ToString("N") } : null },
+            }, JsonSerializerOptions.Web),
+        });
+}
+
+public sealed class GetBotsHandler(BlueChatDbContext db) : IRequestHandler<GetBots, IReadOnlyList<BotDto>>
+{
+    public async Task<IReadOnlyList<BotDto>> Handle(GetBots request, CancellationToken ct) =>
+        (await db.Bots.AsNoTracking().OrderBy(b => b.Name).ToListAsync(ct)).Select(b => BotRules.Dto(b)).ToList();
+}
+
+public sealed class SaveBotHandler(BlueChatDbContext db, ICurrentUser currentUser, OutgoingWebhookKeys keys, AuditWriter audit) : IRequestHandler<SaveBot, BotDto>
+{
+    public async Task<BotDto> Handle(SaveBot request, CancellationToken ct)
+    {
+        var name = request.Name.Trim();
+        var client = request.BlueIdClientId.Trim();
+        if (await db.Bots.AnyAsync(b => b.Id != request.Id && (b.Name == name || b.BlueIdClientId == client), ct))
+        {
+            throw AppException.Conflict("bot_name_taken");
+        }
+
+        string? key = null;
+        Bot bot;
+        if (request.Id is { } id)
+        {
+            bot = await db.Bots.FirstOrDefaultAsync(b => b.Id == id, ct) ?? throw AppException.NotFound("bot_not_found");
+        }
+        else
+        {
+            var made = keys.New();
+            key = made.Base64;
+            var user = new UserCache { BlueIdUserId = "bot:" + Guid.CreateVersion7().ToString("N"), DisplayName = name };
+            bot = new Bot { Name = name, BlueIdClientId = client, Endpoint = request.Endpoint.Trim(), SealedKey = made.Sealed, UserId = user.Id };
+            user.BotId = bot.Id;
+            db.Users.Add(user);
+            db.Bots.Add(bot);
+        }
+
+        (bot.Name, bot.Description, bot.BlueIdClientId, bot.Endpoint, bot.Enabled) =
+            (name, string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(), client, request.Endpoint.Trim(), request.Enabled);
+        await db.Users.Where(u => u.Id == bot.UserId).ExecuteUpdateAsync(s => s.SetProperty(u => u.DisplayName, name), ct);
+        await db.SaveChangesAsync(ct);
+        var dto = BotRules.Dto(bot, key);
+        await audit.WriteAsync(new AuditEntry(request.Id is null ? "bot.create" : "bot.update", AuditResult.Success, currentUser.TenantId, currentUser.UserId,
+            Entity: "bot", EntityId: bot.Id.ToString(), NewValueJson: JsonSerializer.Serialize(dto with { Key = null })), ct);
+        return dto;
+    }
+}
+
+public sealed class RenewBotKeyHandler(BlueChatDbContext db, ICurrentUser currentUser, OutgoingWebhookKeys keys, AuditWriter audit) : IRequestHandler<RenewBotKey, BotDto>
+{
+    public async Task<BotDto> Handle(RenewBotKey request, CancellationToken ct)
+    {
+        var bot = await db.Bots.FirstOrDefaultAsync(b => b.Id == request.Id, ct) ?? throw AppException.NotFound("bot_not_found");
+        var made = keys.New();
+        bot.SealedKey = made.Sealed;
+        await db.SaveChangesAsync(ct);
+        await audit.WriteAsync(new AuditEntry("bot.key", AuditResult.Success, currentUser.TenantId, currentUser.UserId, Entity: "bot", EntityId: bot.Id.ToString()), ct);
+        return BotRules.Dto(bot, made.Base64);
+    }
+}
+
+public sealed class DeleteBotHandler(BlueChatDbContext db, ICurrentUser currentUser, AuditWriter audit, TimeProvider clock) : IRequestHandler<DeleteBot>
+{
+    public async Task Handle(DeleteBot request, CancellationToken ct)
+    {
+        var bot = await db.Bots.FirstOrDefaultAsync(b => b.Id == request.Id, ct) ?? throw AppException.NotFound("bot_not_found");
+        var now = clock.GetUtcNow();
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.BotInstallations.Where(i => i.BotId == bot.Id).ExecuteUpdateAsync(s => s.SetProperty(i => i.DeletedAt, now), ct);
+        await db.Users.Where(u => u.Id == bot.UserId).ExecuteUpdateAsync(s => s.SetProperty(u => u.Status, UserStatus.Deleted), ct);
+        bot.DeletedAt = now;
+        await db.SaveChangesAsync(ct);
+        await audit.WriteAsync(new AuditEntry("bot.delete", AuditResult.Success, currentUser.TenantId, currentUser.UserId, Entity: "bot",
+            EntityId: bot.Id.ToString(), OldValueJson: JsonSerializer.Serialize(BotRules.Dto(bot))), ct);
+        await transaction.CommitAsync(ct);
+    }
+}
+
+public sealed class GetAvailableBotsHandler(BlueChatDbContext db) : IRequestHandler<GetAvailableBots, IReadOnlyList<BotInfo>>
+{
+    public async Task<IReadOnlyList<BotInfo>> Handle(GetAvailableBots request, CancellationToken ct) =>
+        await db.Bots.AsNoTracking().Where(b => b.Enabled).OrderBy(b => b.Name).Select(b => new BotInfo(b.Id, b.Name, b.Description)).ToListAsync(ct);
+}
+
+public sealed class OpenBotChatHandler(BlueChatDbContext db, ICurrentUser currentUser, IMediator mediator, BotActivitySignal signal)
+    : IRequestHandler<OpenBotChat, ConversationDto>
+{
+    public async Task<ConversationDto> Handle(OpenBotChat request, CancellationToken ct)
+    {
+        var bot = await BotRules.EnabledAsync(db, request.BotId, ct);
+        var chat = await mediator.Send(new GetOrCreateDirectConversation(bot.UserId), ct);
+        if (!await db.BotInstallations.AnyAsync(i => i.BotId == bot.Id && i.UserId == currentUser.UserId, ct))
+        {
+            db.BotInstallations.Add(new BotInstallation { BotId = bot.Id, UserId = currentUser.UserId, ConversationId = chat.Id, InstalledBy = currentUser.UserId });
+            BotRules.QueueInstallation(db, bot, "add", currentUser.UserId, currentUser.DisplayName, null, chat.Id);
+            await db.SaveChangesAsync(ct);
+            signal.Wake();
+        }
+
+        return chat;
+    }
+}
+
+public sealed class GetTeamBotsHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<GetTeamBots, IReadOnlyList<BotInfo>>
+{
+    public async Task<IReadOnlyList<BotInfo>> Handle(GetTeamBots request, CancellationToken ct)
+    {
+        if (!await db.TeamMembers.AnyAsync(m => m.TeamId == request.TeamId && m.UserId == currentUser.UserId, ct))
+        {
+            throw AppException.NotFound("team_not_found");
+        }
+
+        return await (from i in db.BotInstallations join b in db.Bots on i.BotId equals b.Id
+                      where i.TeamId == request.TeamId && b.Enabled
+                      orderby b.Name select new BotInfo(b.Id, b.Name, b.Description)).ToListAsync(ct);
+    }
+}
+
+public sealed class InstallTeamBotHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess access, IMediator mediator, BotActivitySignal signal)
+    : IRequestHandler<InstallTeamBot, IReadOnlyList<BotInfo>>
+{
+    public async Task<IReadOnlyList<BotInfo>> Handle(InstallTeamBot request, CancellationToken ct)
+    {
+        if (!await db.TeamMembers.AnyAsync(m => m.TeamId == request.TeamId && m.UserId == currentUser.UserId, ct))
+        {
+            throw AppException.NotFound("team_not_found");
+        }
+
+        if (await access.RoleInTeamAsync(request.TeamId, ct) != TeamMemberRole.Owner)
+        {
+            throw AppException.Forbidden("team_owner_required");
+        }
+
+        var bot = await BotRules.EnabledAsync(db, request.BotId, ct);
+        if (!await db.BotInstallations.AnyAsync(i => i.BotId == bot.Id && i.TeamId == request.TeamId, ct))
+        {
+            db.BotInstallations.Add(new BotInstallation { BotId = bot.Id, TeamId = request.TeamId, InstalledBy = currentUser.UserId });
+            BotRules.QueueInstallation(db, bot, "add", currentUser.UserId, currentUser.DisplayName, request.TeamId, null);
+            await db.SaveChangesAsync(ct);
+            signal.Wake();
+        }
+
+        return await mediator.Send(new GetTeamBots(request.TeamId), ct);
+    }
+}
+
+public sealed class UninstallTeamBotHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess access, BotActivitySignal signal, TimeProvider clock)
+    : IRequestHandler<UninstallTeamBot>
+{
+    public async Task Handle(UninstallTeamBot request, CancellationToken ct)
+    {
+        if (await access.RoleInTeamAsync(request.TeamId, ct) != TeamMemberRole.Owner
+            || !await db.TeamMembers.AnyAsync(m => m.TeamId == request.TeamId && m.UserId == currentUser.UserId, ct))
+        {
+            throw AppException.Forbidden("team_owner_required");
+        }
+
+        var installation = await db.BotInstallations.FirstOrDefaultAsync(i => i.BotId == request.BotId && i.TeamId == request.TeamId, ct)
+            ?? throw AppException.NotFound("bot_not_found");
+        installation.DeletedAt = clock.GetUtcNow();
+        if (await db.Bots.FirstOrDefaultAsync(b => b.Id == request.BotId, ct) is { } bot)
+        {
+            BotRules.QueueInstallation(db, bot, "remove", currentUser.UserId, currentUser.DisplayName, request.TeamId, null);
+        }
+
+        await db.SaveChangesAsync(ct);
+        signal.Wake();
+    }
+}
+
+/// <summary>Wakes the bot dispatcher when an activity is queued (it also looks every 5 seconds on its own).</summary>
+public sealed class BotActivitySignal : IDisposable
+{
+    private readonly SemaphoreSlim _signal = new(0);
+
+    public void Wake()
+    {
+        if (_signal.CurrentCount == 0)
+        {
+            _signal.Release();
+        }
+    }
+
+    public Task WaitAsync(TimeSpan timeout, CancellationToken ct) => _signal.WaitAsync(timeout, ct);
+
+    public void Dispose() => _signal.Dispose();
+}
+
+/// <summary>
+/// What a bot hears (D91): every message someone sends in their personal chat with it, and, in a team it is installed in, posts and replies
+/// that @mention it ("agents in group chats and channels only receive messages when they're directly @mentioned"). Its own messages, and
+/// those that came through a webhook or another bot, are not sent back to it.
+/// </summary>
+public sealed class BotMessageListener(BlueChatDbContext db, BotActivitySignal signal) : IMessageChangeListener
+{
+    public async Task ChangedAsync(StoredMessage message, string changeType, CancellationToken ct)
+    {
+        if (changeType != "created" || message.Kind != MessageKind.Text || message.Via is not null)
+        {
+            return;
+        }
+
+        var place = await db.Conversations.AsNoTracking().Where(c => c.Id == message.ConversationId)
+            .Select(c => new { c.Type, c.DirectUserOneId, c.DirectUserTwoId, c.TeamId, c.ChannelId }).SingleOrDefaultAsync(ct);
+        if (place is null)
+        {
+            return;
+        }
+
+        var sender = await db.Users.AsNoTracking().Where(u => u.Id == message.SenderId).Select(u => new { u.DisplayName, u.BotId }).FirstOrDefaultAsync(ct);
+        if (sender is null || sender.BotId is not null)
+        {
+            return;
+        }
+
+        List<Bot> bots;
+        object conversation;
+        object? channelData = null;
+        if (place.Type == ConversationType.OneOnOne)
+        {
+            bots = await (from u in db.Users join b in db.Bots on u.BotId equals b.Id
+                          where (u.Id == place.DirectUserOneId || u.Id == place.DirectUserTwoId) && b.Enabled select b).ToListAsync(ct);
+            conversation = new { id = message.ConversationId.ToString("N"), conversationType = "personal" };
+        }
+        else if (place.Type == ConversationType.ChannelThread && place.TeamId is { } team)
+        {
+            bots = (await (from i in db.BotInstallations join b in db.Bots on i.BotId equals b.Id where i.TeamId == team && b.Enabled select b).ToListAsync(ct))
+                .Where(b => OutgoingWebhookRules.Mentions(message.BodyText, b.Name)).ToList();
+            conversation = new { id = message.ConversationId.ToString("N"), conversationType = "channel" };
+            channelData = new { team = new { id = team.ToString("N") }, channel = new { id = place.ChannelId?.ToString("N") } };
+        }
+        else
+        {
+            return;
+        }
+
+        foreach (var bot in bots)
+        {
+            db.BotActivities.Add(new BotActivity
+            {
+                BotId = bot.Id,
+                Payload = JsonSerializer.Serialize(new
+                {
+                    type = "message", id = message.Id.ToString("N"), timestamp = message.SentAt, text = message.BodyText, textFormat = "plain",
+                    from = new { id = message.SenderId.ToString("N"), name = sender.DisplayName }, recipient = new { id = bot.Id.ToString("N"), name = bot.Name },
+                    conversation, channelData,
+                }, JsonSerializerOptions.Web),
+            });
+        }
+
+        if (bots.Count > 0)
+        {
+            await db.SaveChangesAsync(ct);
+            signal.Wake();
+        }
+    }
+}
+
+/// <summary>Sends one queued activity to its bot, signed like an outgoing webhook (<c>Authorization: HMAC …</c>); sent once.</summary>
+public sealed class BotActivityDispatch(BlueChatDbContext db, OutgoingWebhookSender sender, OutgoingWebhookKeys keys, ILogger<BotActivityDispatch> log)
+{
+    public async Task<bool> RunOneAsync(CancellationToken ct)
+    {
+        db.ChangeTracker.Clear();
+        BotActivity? item;
+        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        {
+            item = await db.BotActivities.FromSql($"""
+                    SELECT a.* FROM chat.bot_activities a WHERE a.done = false AND a.deleted_at IS NULL ORDER BY a.created_at LIMIT 1 FOR UPDATE SKIP LOCKED
+                    """).IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(ct);
+            if (item is null)
+            {
+                return false;
+            }
+
+            await db.BotActivities.IgnoreQueryFilters().Where(a => a.Id == item.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(a => a.Done, true).SetProperty(a => a.Error, "interrupted"), ct);
+            await transaction.CommitAsync(ct);
+        }
+
+        string? error = null;
+        try
+        {
+            var bot = await db.Bots.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(b => b.Id == item.BotId && b.DeletedAt == null && b.Enabled, ct)
+                ?? throw new InvalidOperationException("bot_off");
+            var tenant = await db.Tenants.IgnoreQueryFilters().AsNoTracking().Where(t => t.Id == item.TenantId).Select(t => t.BlueIdTenantId).SingleAsync(ct);
+            // The organisation is stamped here, as Bot Framework's channelData.tenant.
+            var activity = System.Text.Json.Nodes.JsonNode.Parse(item.Payload)!.AsObject();
+            activity["serviceUrl"] = "bluechat";
+            activity["channelId"] = "bluechat";
+            var channelData = activity["channelData"] as System.Text.Json.Nodes.JsonObject ?? [];
+            channelData["tenant"] = new System.Text.Json.Nodes.JsonObject { ["id"] = tenant };
+            activity["channelData"] = channelData;
+            var body = JsonSerializer.SerializeToUtf8Bytes(activity);
+            await sender.SendAsync(bot.Endpoint, keys.Open(bot.SealedKey), body, ct);
+        }
+        catch (InvalidOperationException failure)
+        {
+            error = failure.Message;
+            log.LogInformation("Bot activity {Item} failed: {Error}", item.Id, error);
+        }
+
+        await db.BotActivities.IgnoreQueryFilters().Where(a => a.Id == item.Id).ExecuteUpdateAsync(s => s.SetProperty(a => a.Error, error), ct);
+        return true;
+    }
+}
+
+public sealed class BotActivityWorker(IServiceScopeFactory scopes, BotActivitySignal signal, ILogger<BotActivityWorker> log) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                bool more;
+                do
+                {
+                    await using var scope = scopes.CreateAsyncScope();
+                    more = await scope.ServiceProvider.GetRequiredService<BotActivityDispatch>().RunOneAsync(stoppingToken);
+                }
+                while (more);
+
+                await signal.WaitAsync(TimeSpan.FromSeconds(5), stoppingToken);
+            }
+            catch (Exception error) when (error is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+            {
+                log.LogError(error, "Bot activity pass failed");
+                await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
+            }
+        }
+    }
+}
+
+/// <summary>
+/// Where the calling bot may write (D91): its personal chats (as itself), or a channel post's thread in a team it is installed in — posted by
+/// the owner who installed it, "via" the bot, as outgoing webhooks' answers are.
+/// </summary>
+public sealed class BotPlaces(BlueChatDbContext db, BotCaller bot, JobIdentity identity)
+{
+    public sealed record Place(Guid ConversationId, Guid? TeamId, Guid? ChannelId);
+
+    public async Task<Place> RequireAsync(Guid conversationId, CancellationToken ct)
+    {
+        var chat = await db.Conversations.AsNoTracking().Where(c => c.Id == conversationId)
+            .Select(c => new { c.Type, c.DirectUserOneId, c.DirectUserTwoId, c.TeamId, c.ChannelId }).FirstOrDefaultAsync(ct)
+            ?? throw AppException.NotFound("conversation_not_found");
+        if (chat.Type == ConversationType.OneOnOne && (chat.DirectUserOneId == bot.BotUserId || chat.DirectUserTwoId == bot.BotUserId)
+            && await db.BotInstallations.AnyAsync(i => i.BotId == bot.BotId && i.ConversationId == conversationId, ct))
+        {
+            return new Place(conversationId, null, null);
+        }
+
+        if (chat.Type == ConversationType.ChannelThread && chat.TeamId is { } team)
+        {
+            await ActAsInstallerAsync(team, ct);
+            return new Place(conversationId, team, chat.ChannelId);
+        }
+
+        throw AppException.Forbidden("bot_not_installed");
+    }
+
+    public async Task ActAsInstallerAsync(Guid teamId, CancellationToken ct)
+    {
+        var installation = await db.BotInstallations.AsNoTracking().FirstOrDefaultAsync(i => i.BotId == bot.BotId && i.TeamId == teamId, ct)
+            ?? throw AppException.Forbidden("bot_not_installed");
+        if (await identity.ActAsAsync(installation.TenantId, installation.InstalledBy, ct) != ResolveFailure.None)
+        {
+            throw AppException.Forbidden("bot_not_installed");
+        }
+    }
+
+    public static string? Card(JsonElement? card) => card is { ValueKind: JsonValueKind.Object } c ? AdaptiveCards.Check(c).Json : null;
+}
+
+public sealed class SendBotActivityHandler(BotPlaces places, BotCaller bot, IMediator mediator) : IRequestHandler<SendBotActivity, MessageDto>
+{
+    public async Task<MessageDto> Handle(SendBotActivity request, CancellationToken ct)
+    {
+        var text = request.Text?.Trim() ?? "";
+        if (text.Length == 0 && request.Card is null)
+        {
+            throw AppException.BadRequest("bot_message_empty");
+        }
+
+        var card = BotPlaces.Card(request.Card);
+        var place = await places.RequireAsync(request.ConversationId, ct);
+        return place.TeamId is { } team
+            ? await mediator.Send(new ReplyToChannelPost(team, place.ChannelId!.Value, place.ConversationId, Guid.NewGuid(), text.Length > 0 ? text : bot.Name, null,
+                Card: card, Via: bot.Name), ct)
+            : await mediator.Send(new SendMessage(place.ConversationId, Guid.NewGuid(), text.Length > 0 ? text : bot.Name, MessageImportance.Normal, Card: card), ct);
+    }
+}
+
+public sealed class UpdateBotActivityHandler(BotPlaces places, IMediator mediator) : IRequestHandler<UpdateBotActivity, MessageDto>
+{
+    public async Task<MessageDto> Handle(UpdateBotActivity request, CancellationToken ct)
+    {
+        await places.RequireAsync(request.ConversationId, ct);
+        // "An agent can't update or delete messages sent by the user": the store edits only the sender's (here the bot's or, via it, the installer's) own.
+        return await mediator.Send(new EditMessage(request.ConversationId, request.MessageId, request.Text), ct);
+    }
+}
+
+public sealed class DeleteBotActivityHandler(BotPlaces places, IMediator mediator) : IRequestHandler<DeleteBotActivity>
+{
+    public async Task Handle(DeleteBotActivity request, CancellationToken ct)
+    {
+        await places.RequireAsync(request.ConversationId, ct);
+        await mediator.Send(new SetMessageDeleted(request.ConversationId, request.MessageId, true), ct);
+    }
+}
+
+public sealed class CreateBotConversationHandler(BlueChatDbContext db, BotCaller bot) : IRequestHandler<CreateBotConversation, Guid>
+{
+    public async Task<Guid> Handle(CreateBotConversation request, CancellationToken ct) =>
+        await db.BotInstallations.AsNoTracking().Where(i => i.BotId == bot.BotId && i.UserId == request.UserId && i.ConversationId != null)
+            .Select(i => i.ConversationId!.Value).FirstOrDefaultAsync(ct) is { } id && id != Guid.Empty
+            ? id : throw AppException.Forbidden("bot_not_installed");
+}
+
+public sealed class PostBotChannelMessageHandler(BotPlaces places, BotCaller bot, IMediator mediator) : IRequestHandler<PostBotChannelMessage, ChannelPostDto>
+{
+    public async Task<ChannelPostDto> Handle(PostBotChannelMessage request, CancellationToken ct)
+    {
+        var text = request.Text?.Trim() ?? "";
+        if (text.Length == 0 && request.Card is null)
+        {
+            throw AppException.BadRequest("bot_message_empty");
+        }
+
+        var card = BotPlaces.Card(request.Card);
+        await places.ActAsInstallerAsync(request.TeamId, ct);
+        return await mediator.Send(new CreateChannelPost(request.TeamId, request.ChannelId, Guid.NewGuid(), null, text.Length > 0 ? text : bot.Name, null,
+            Card: card, Via: bot.Name), ct);
+    }
+}

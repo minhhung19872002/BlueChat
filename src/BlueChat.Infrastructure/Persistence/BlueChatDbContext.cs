@@ -27,6 +27,12 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<ChangeNotification> ChangeNotifications => Set<ChangeNotification>();
 
+    public DbSet<Bot> Bots => Set<Bot>();
+
+    public DbSet<BotInstallation> BotInstallations => Set<BotInstallation>();
+
+    public DbSet<BotActivity> BotActivities => Set<BotActivity>();
+
     public DbSet<ConversationMember> ConversationMembers => Set<ConversationMember>();
 
     public DbSet<ChatMessage> Messages => Set<ChatMessage>();
@@ -954,6 +960,36 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.HasIndex(x => new { x.TenantId, x.GroupId, x.Type }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.Type, x.Rank });
             e.HasIndex(x => x.PolicyId);
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<Bot>(e =>
+        {
+            e.ToTable("bots", "admin");
+            e.Property(x => x.Name).HasMaxLength(64);
+            e.Property(x => x.Description).HasMaxLength(500);
+            e.Property(x => x.BlueIdClientId).HasMaxLength(100);
+            e.Property(x => x.Endpoint).HasMaxLength(2048);
+            e.Property(x => x.SealedKey).HasMaxLength(1000);
+            e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.BlueIdClientId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<BotInstallation>(e =>
+        {
+            e.ToTable("bot_installations", "chat");
+            e.HasIndex(x => new { x.TenantId, x.BotId, x.TeamId }).IsUnique().HasFilter("deleted_at IS NULL AND team_id IS NOT NULL");
+            e.HasIndex(x => new { x.TenantId, x.BotId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL AND user_id IS NOT NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<BotActivity>(e =>
+        {
+            e.ToTable("bot_activities", "chat");
+            e.Property(x => x.Payload).HasColumnType("jsonb");
+            e.Property(x => x.Error).HasMaxLength(500);
+            e.HasIndex(x => x.CreatedAt).HasFilter("done = false");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

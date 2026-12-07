@@ -170,6 +170,19 @@ public static class InfrastructureServices
         {
             if (ctx.User.Identity?.IsAuthenticated == true)
             {
+                // The Bot API takes a bot's application token and nothing else; no other path takes one (docs/00 D91).
+                if (ctx.Request.Path.StartsWithSegments(BotIdentity.PathPrefix, StringComparison.Ordinal))
+                {
+                    if (!await ctx.RequestServices.GetRequiredService<BotIdentity>().ResolveAsync(ctx.User, ctx.RequestAborted))
+                    {
+                        await onFailure(ctx, ResolveFailure.InsufficientScope);
+                        return;
+                    }
+
+                    await next(ctx);
+                    return;
+                }
+
                 var resolver = ctx.RequestServices.GetRequiredService<IdentityResolver>();
                 // BlueAdmin's tokens open /blueadmin and nothing else; nothing else opens /blueadmin (docs/00 D81).
                 var adminPath = AdminCenter.IsPath(ctx.Request.Path);

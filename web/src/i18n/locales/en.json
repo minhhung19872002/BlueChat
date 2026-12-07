@@ -1789,6 +1789,17 @@
       "turnOn": "Turn on",
       "tabCount": "{count} tabs",
       "confirmDelete": "Delete the app {name}? Its tabs are removed."
+    },
+    "bots": {
+      "title": "Bots",
+      "hint": "Your organisation's bots. Register the bot in BlueID with the application role Chat.Bot, then add it here with the https address BlueChat sends its activities to. Activities are signed with the key shown once.",
+      "none": "No bots yet.",
+      "new": "Add a bot",
+      "editor": "Bot",
+      "endpoint": "Messaging endpoint (https)",
+      "renewKey": "New key",
+      "keyOnce": "Key for {name}, shown only now:",
+      "confirmDelete": "Delete the bot {name}? It leaves every team and chat."
     }
   },
   "webinar": {
@@ -1902,5 +1913,14 @@
     "image": "Sticker image",
     "add": "Add sticker",
     "delete": "Remove sticker {name}"
+  },
+  "bots": {
+    "title": "Bots",
+    "chatWith": "Chat with {name}",
+    "teamTitle": "Bots",
+    "none": "No bots in this team.",
+    "add": "Add bot",
+    "choose": "Choose a bot",
+    "remove": "Remove"
   }
 }

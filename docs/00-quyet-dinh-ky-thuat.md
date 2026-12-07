@@ -2174,3 +2174,29 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   đó, nếu không thì bỏ thông báo.
 - Chưa có: thông báo vòng đời, nội dung mã hoá trong thông báo, đăng ký cấp người dùng/tổ chức (`getAllMessages`), thẻ ứng dụng.
 - Thử: `ChangeSubscriptionsTests`.
+
+## D91. Bot API (2026-12-07, T-212)
+
+Nguồn hành vi Teams (đọc 2026-12-07): learn.microsoft.com/microsoftteams/platform/bots/how-to/conversations/conversation-basics
+(cập nhật 2026-12-04), channel-and-group-conversations (2026-11-24), send-proactive-messages (2026-12-03). Các câu dùng: "agents in group
+chats and channels only receive messages when they're directly @mentioned"; "the app … must be first installed in that location";
+"Create the conversation only once"; cập nhật/xoá bằng `PUT/DELETE …/activities/{id}`; "An agent can't update or delete messages sent by the user".
+
+- **Đăng ký**: quản trị viên (quyền chính sách) thêm bot ở trang quản trị (`admin.bots`): tên, mô tả, mã client BlueID, địa chỉ nhận tin
+  https. Khoá HMAC sinh ở BlueChat, niêm phong bằng Data Protection, hiện **một lần** (đổi được). Mỗi bot có một người dùng riêng
+  (`users.bot_id`) không thuộc danh bạ: không có trong tìm người, nhóm toàn tổ chức, báo cáo sử dụng, gán chính sách.
+- **Cài đặt** (`chat.bot_installations`): cá nhân — mở chat với bot (`POST /api/v1/bots/{id}/chat`) là cài; nhóm — chỉ chủ nhóm
+  (`team_owner_required`). Cài/gỡ gửi `installationUpdate` (`action` add/remove).
+- **Bot nghe gì**: mọi tin người gửi trong chat cá nhân với bot; trong nhóm đã cài chỉ bài/trả lời **@nhắc tên bot** (luật
+  `OutgoingWebhookRules.Mentions`). Không gửi lại tin của chính bot, tin qua webhook/bot khác (`Via`). Hoạt động dạng Bot Framework
+  (`type`, `id`, `text`, `from`, `recipient`, `conversation{id, conversationType}`, `channelData{tenant, team, channel}`), xếp hàng ở
+  `chat.bot_activities` và gửi **một lần** (lỗi ghi lại), ký `Authorization: HMAC base64(HMACSHA256(key, body))` như webhook đi (D50).
+- **Bot gọi BlueChat**: thẻ ứng dụng BlueID (`idtyp = app`, vai trò `Chat.Bot`, `client_id` = client đã đăng ký, `tid` = tổ chức) chỉ
+  dùng được ở `/api/v1/bot/*`; đường này không nhận thẻ người (403 `insufficient_scope`). Lệnh: gửi tin/thẻ vào hội thoại
+  (`POST conversations/{id}/activities`), sửa (`PUT …/{messageId}`), xoá (`DELETE`), lấy chat cá nhân để nhắn chủ động
+  (`POST conversations {userId}` — chỉ với người đã cài, nếu không 403 `bot_not_installed`), bài mới trong kênh
+  (`POST teams/{t}/channels/{c}/posts`). Chỉ sửa/xoá được tin của chính mình (kho tin chỉ cho người gửi sửa).
+- **Trong kênh**: tin của bot đăng dưới tên chủ nhóm đã cài kèm "qua {tên bot}" (`Via`) — cùng cách webhook đi (D50), giữ nguyên quyền
+  kênh, DLP, kiểm duyệt của người đó; gỡ bot khỏi nhóm thì bot hết quyền viết ở đó.
+- Thẻ: Adaptive Card qua `AdaptiveCards.Check` (D49). Chưa có: hành động gửi (`Action.Submit` về bot) và bot trong chat nhóm — bot chỉ ở
+  chat cá nhân và nhóm.

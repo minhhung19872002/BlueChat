@@ -32,7 +32,7 @@ public sealed class GetUsageReportHandler(BlueChatDbContext db) : IRequestHandle
             throw AppException.BadRequest("report_period_invalid");
         }
 
-        var people = await db.Users.AsNoTracking().Where(u => u.Status == UserStatus.Active && u.ExternalTenantId == null).Select(u => new { u.Id, u.DisplayName, u.Email }).ToListAsync(ct);
+        var people = await db.Users.AsNoTracking().Where(u => u.Status == UserStatus.Active && u.ExternalTenantId == null && u.BotId == null).Select(u => new { u.Id, u.DisplayName, u.Email }).ToListAsync(ct);
         // Messages people wrote (not system notices), split by where: a channel's thread or a chat.
         var messages = await (from m in db.Messages.AsNoTracking()
                               join c in db.Conversations.AsNoTracking() on m.ConversationId equals c.Id
