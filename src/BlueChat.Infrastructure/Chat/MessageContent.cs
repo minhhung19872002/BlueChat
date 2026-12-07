@@ -27,7 +27,11 @@ public sealed record MentionScope(IReadOnlyDictionary<Guid, string?> People, IRe
 public sealed record MentionGroup(string Kind, Guid Id, string Label);
 
 /// <summary>A message body as stored: safe HTML, plain text for previews, quotes and search, and the mentions in it.</summary>
-public sealed record MessageBody(string Html, string Text, IReadOnlyList<MessageMention> Mentions);
+public sealed record MessageBody(string Html, string Text, IReadOnlyList<MessageMention> Mentions)
+{
+    /// <summary>The organisation stickers in it (docs/00 D82): the sender must be allowed stickers and each must exist.</summary>
+    public IReadOnlyList<Guid> Stickers { get; init; } = [];
+}
 
 /// <summary>Turns what a client sends into a safe body (spec §1: HtmlSanitizer on the server). Rich text keeps a fixed
 /// set of formatting: bold, italic, underline, strike-through, colour, size, headings, lists, quotes, tables, links and
@@ -69,6 +73,12 @@ public static partial class MessageContent
     [GeneratedRegex("^:[a-z0-9_-]{2,32}:$")]
     private static partial Regex CustomEmojiLabel();
 
+    /// <summary>An organisation sticker's key, <c>sticker:&lt;guid&gt;</c> (docs/00 D82).</summary>
+    [GeneratedRegex("^sticker:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$")]
+    private static partial Regex StickerKey();
+
+    public const int MaxStickerName = 40;
+
     [GeneratedRegex(@"^(?:[a-z]{3,20}|#[0-9a-f]{3,8}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(?:,\s*(?:0|1|0?\.\d+)\s*)?\))$", RegexOptions.IgnoreCase)]
     private static partial Regex Colour();
 
@@ -105,6 +115,7 @@ public static partial class MessageContent
         using var document = Sanitizer.SanitizeDom(html);
         var body = document.Body!;
         var mentions = new List<MessageMention>();
+        var stickers = new List<Guid>();
         // Either marker alone is checked too: a span with a stray data-id and no data-type keeps neither.
         foreach (var span in body.QuerySelectorAll("span[data-type], span[data-id]").ToList())
         {
@@ -116,6 +127,23 @@ public static partial class MessageContent
                 {
                     var label = span.TextContent.Trim();
                     span.TextContent = CustomEmojiLabel().IsMatch(label) ? label : ":emoji:";
+                    continue;
+                }
+
+                span.RemoveAttribute("data-type");
+                span.RemoveAttribute("data-id");
+                continue;
+            }
+
+            // An organisation sticker (docs/00 D82): <span data-type="sticker" data-id="sticker:<guid>">name</span>; readers show its image.
+            // One a message: a second one is left as its name.
+            if (span.GetAttribute("data-type") == "sticker")
+            {
+                if (id is not null && StickerKey().Match(id) is { Success: true } key && stickers.Count == 0)
+                {
+                    stickers.Add(Guid.Parse(key.Groups[1].Value));
+                    var name = span.TextContent.Trim();
+                    span.TextContent = name.Length is > 0 and <= MaxStickerName ? name : "sticker";
                     continue;
                 }
 
@@ -157,7 +185,7 @@ public static partial class MessageContent
 
         var text = new StringBuilder();
         AppendText(body, text);
-        return new MessageBody(body.InnerHtml, text.ToString().Trim(), mentions);
+        return new MessageBody(body.InnerHtml, text.ToString().Trim(), mentions) { Stickers = stickers };
     }
 
     /// <summary>"@everyone" in every language BlueChat speaks (server resources, key chat.mention.everyone).</summary>

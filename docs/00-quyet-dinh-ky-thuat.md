@@ -1949,3 +1949,19 @@ phẩm 1.0 (`BlueAdmin docs/05-hop-dong-quan-tri.md`). BlueChat cài dưới `{A
   ETag = băm id + cài đặt của các chính sách mặc định; nguyên tử như thẻ người. Thẻ ứng dụng đọc được, `editable: false`.
 - Bản ghi DNS (P-CHAT-06): BlueChat không cần bản ghi nào cho tên miền của tổ chức → luôn `items: []` (không trả `domain_not_found`, vì
   BlueChat không giữ danh sách tên miền; BlueID giữ).
+
+## D82. Kho sticker riêng của tổ chức (2026-12-07)
+
+- Microsoft chỉ ghi công tắc chính sách: "Stickers in conversations: If you turn this ON, users can include Stickers in chat
+  conversations with other people" (learn.microsoft.com/microsoftteams/messaging-policies-in-teams, cập nhật 2026-02-04, đọc
+  2026-12-07); Set-CsTeamsMessagingPolicy `AllowStickers` "access and post stickers" (cập nhật 2025-11-06). Sticker có sẵn của Teams
+  là hình của Microsoft — không chép. Chủ sản phẩm chọn (2026-12-07): kho sticker **do người trong tổ chức tự tải lên**, như emoji riêng
+  (T-062). GIF (Giphy) không làm: gửi dữ liệu ra dịch vụ ngoài.
+- Bảng `chat.stickers` (tên 1–40 ký tự, duy nhất trong tổ chức; ảnh PNG/GIF/JPEG/WebP nhận theo byte, tối đa 512 KB; tối đa 1 000 mỗi
+  tổ chức — giới hạn của BlueChat). Chính sách nhắn tin: `allowStickers` (mặc định bật; tắt thì không thấy kho, không tải lên, không gửi)
+  và `allowUploadStickers` (mặc định bật). Gỡ: người đã thêm, hoặc quản trị viên có quyền gỡ emoji của tổ chức
+  (`chat.admin.emojis.delete`), có nhật ký `sticker.delete`; sticker đã gỡ rời kho nhưng tin cũ vẫn hiện ảnh.
+- Gửi: chọn trong bảng sticker của khung soạn là gửi ngay một tin chỉ có sticker,
+  `<span data-type="sticker" data-id="sticker:<id>">tên</span>` (chữ = tên, dùng cho xem trước, tìm kiếm, trình đọc màn hình); trả lời,
+  chuyển tiếp, lưu giữ như tin thường. Mỗi tin một sticker (cái thứ hai còn lại là chữ). Máy chủ kiểm chính sách và sticker còn trong kho
+  khi gửi/sửa (`sticker_invalid`). Gửi sticker không xoá bản nháp đang gõ (như chuyển tiếp tin).

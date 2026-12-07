@@ -33,6 +33,15 @@ public sealed record MessagingPolicySettings
 
     public bool AllowDeleteCustomEmojis { get; init; }
 
+    /// <summary>"Stickers in conversations: If you turn this ON, users can include Stickers in chat conversations with other
+    /// people" (Microsoft Learn messaging-policies-in-teams, updated 2026-02-04, read 2026-12-07; Set-CsTeamsMessagingPolicy
+    /// <c>AllowStickers</c>: "access and post stickers"). Microsoft gives no default; BlueChat's platform value is on. The stickers
+    /// are the organisation's own library (docs/00 D82).</summary>
+    public bool AllowStickers { get; init; } = true;
+
+    /// <summary>Adding to the organisation's sticker library (BlueChat's own, docs/00 D82): on by default, like custom emojis.</summary>
+    public bool AllowUploadStickers { get; init; } = true;
+
     /// <summary>Microsoft Learn, messaging policies (learn.microsoft.com/microsoftteams/messaging-policies-in-teams,
     /// read 2026-11-29): "User controlled" (default on in the app, users may turn it off), "Turned on for everyone",
     /// "Turned off for everyone".</summary>

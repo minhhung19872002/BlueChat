@@ -495,5 +495,12 @@
   "admin_center.set.anonymousJoin.help": "People who are not signed in can join with the meeting link.",
   "admin_center.set.messageRetentionDays": "Chat messages deleted after (days)",
   "admin_center.set.messageRetentionDays.help": "Set by the organisation-wide retention policies in BlueChat's admin centre; empty: kept.",
-  "admin_center.set.default_policy_name": "Organisation default"
+  "admin_center.set.default_policy_name": "Organisation default",
+  "error.sticker_invalid": "That sticker is not available.",
+  "error.sticker_name_invalid": "Give the sticker a name of up to 40 characters.",
+  "error.sticker_image_invalid": "Use a PNG, GIF, JPEG or WebP image of at most 512 KB.",
+  "error.stickers_full": "The organisation already has 1,000 stickers.",
+  "error.sticker_name_taken": "A sticker with that name already exists.",
+  "error.sticker_not_found": "Sticker not found.",
+  "admin_center.audit.sticker.delete": "Deleted a sticker"
 }

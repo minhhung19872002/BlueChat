@@ -6,9 +6,28 @@ vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => k
 vi.mock("./RichEditor", () => import("./richEditorStub"));
 const { chooseStatus } = vi.hoisted(() => ({ chooseStatus: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("../../presence/StatusMenu", () => ({ chooseStatus }));
+vi.mock("../../api/stickers", async (original) => ({
+  ...(await original<typeof import("../../api/stickers")>()),
+  stickerImage: () => Promise.resolve("blob:sticker"),
+  useStickers: () => ({ enabled: true, canUpload: false, stickers: [{ id: "s1", name: "Wave", key: "sticker:s1", createdBy: null, canDelete: false }] }),
+}));
 afterEach(cleanup);
 
 describe("chat composer", () => {
+  it("sends a picked sticker at once as its own message and keeps what is being typed (docs/00 D82)", async () => {
+    const send = vi.fn().mockResolvedValue(undefined);
+    render(<ChatComposer onSend={send} />);
+    const input = screen.getByRole("textbox") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "half a sentence" } });
+    fireEvent.click(screen.getByRole("button", { name: "sticker.title" }));
+    fireEvent.click(await screen.findByRole("button", { name: "sticker.send" }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith({
+      text: "Wave", html: '<p><span data-type="sticker" data-id="sticker:s1">Wave</span></p>', files: [], importance: 0, draftRevision: 0,
+    }));
+    expect(input.value).toBe("half a sentence");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "sticker.title" })).toBeNull());
+  });
+
   it("lists the / commands, runs one on a click or on send, and sends nothing (T-114)", async () => {
     const send = vi.fn().mockResolvedValue(undefined);
     const mute = vi.fn();

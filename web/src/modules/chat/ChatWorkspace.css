@@ -149,6 +149,13 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 .bc-forward-bar input { flex: 1 1 12rem; min-inline-size: 0; }
 
 .bc-custom-emoji { display: inline-block; inline-size: 1.25em; block-size: 1.25em; object-fit: contain; vertical-align: -0.25em; }
+.bc-sticker { display: block; max-inline-size: 10rem; max-block-size: 10rem; object-fit: contain; }
+.bc-sticker-pending { font-style: italic; color: var(--bc-textMuted); }
+.bc-sticker-picker { display: grid; gap: 0.4rem; inline-size: min(24rem, 100%); padding: 0.5rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; background: var(--bc-surface); color: var(--bc-text); }
+.bc-sticker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr)); gap: 0.25rem; max-block-size: 16rem; overflow-y: auto; }
+.bc-sticker-grid button { border: 0; background: transparent; padding: 0.25rem; border-radius: 0.35rem; cursor: pointer; display: grid; place-items: center; }
+.bc-sticker-grid button:hover, .bc-sticker-grid button:focus-visible { background: var(--bc-bg); outline: 2px solid var(--bc-focus); }
+.bc-sticker-grid .bc-sticker { max-inline-size: 4.5rem; max-block-size: 4.5rem; }
 .bc-emoji-custom-tools { display: grid; gap: 0.5rem; padding-block-start: 0.5rem; border-block-start: 1px solid var(--bc-border); }
 .bc-emoji-custom-tools form { display: grid; gap: 0.375rem; }
 .bc-emoji-custom-list { display: grid; gap: 0.25rem; margin: 0; padding: 0; list-style: none; }

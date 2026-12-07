@@ -456,8 +456,8 @@ public sealed class SendMessageHandler(IMessageStore store, BlueChatDbContext db
         var stored = await store.StoreAsync(new StoreMessageRequest(request.ConversationId, request.ClientMessageId, request.Text,
             request.Importance, request.ReplyToMessageId, request.Forward, request.Html, request.AttachmentIds, Card: request.Card, Via: request.Via,
             DlpOverrideReason: request.DlpOverrideReason), ct);
-        // A forward is written outside the target chat's compose box, so the draft there stays.
-        if (request.Forward is not { Count: > 0 })
+        // A forward or a sticker (picked from the library, sent at once) is not what the compose box holds, so the draft stays.
+        if (request.Forward is not { Count: > 0 } && !stored.BodyHtml.Contains("data-type=\"sticker\"", StringComparison.Ordinal))
         {
             await Drafts.ClearAsync(db, events, clock, currentUser.TenantId, currentUser.UserId, request.ConversationId, request.DraftDevice,
                 request.DraftRevision, ct);

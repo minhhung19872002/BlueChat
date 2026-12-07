@@ -1498,6 +1498,8 @@
         "allowUrlPreviews": "Xem trước liên kết",
         "allowCustomEmojis": "Emoji tuỳ chỉnh",
         "allowUploadCustomEmojis": "Thêm emoji tuỳ chỉnh",
+        "allowStickers": "Sticker trong hội thoại",
+        "allowUploadStickers": "Thêm sticker",
         "allowDeleteCustomEmojis": "Xoá emoji tuỳ chỉnh",
         "maxChatFileMegabytes": "Tệp lớn nhất trong chat (MB)",
         "allowCreateTeams": "Tạo nhóm",
@@ -1841,5 +1843,17 @@
         "where": "Tạo từ ô soạn tin hoặc chat của cuộc họp."
       }
     }
+  },
+  "sticker": {
+    "title": "Sticker",
+    "search": "Tìm sticker",
+    "send": "Gửi sticker {name}",
+    "off": "Sticker đã bị tắt với bạn.",
+    "empty": "Tổ chức của bạn chưa có sticker nào.",
+    "none": "Không tìm thấy sticker.",
+    "name": "Tên sticker",
+    "image": "Ảnh sticker",
+    "add": "Thêm sticker",
+    "delete": "Gỡ sticker {name}"
   }
 }

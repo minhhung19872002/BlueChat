@@ -853,6 +853,16 @@ public sealed class AuditLog
 
 /// <summary>chat.custom_emojis: one of the organisation's own emojis (T-062), used as <c>:Name:</c> and in reactions as
 /// <c>custom:&lt;id&gt;</c>. The image lives in the object store under <c>ObjectKey</c>.</summary>
+/// <summary>An image of the organisation's sticker library (T-019, T-062, docs/00 D82), sent as a message of its own.</summary>
+public sealed class Sticker : Entity
+{
+    public required string Name { get; set; }
+
+    public required string ObjectKey { get; set; }
+
+    public required string ContentType { get; set; }
+}
+
 public sealed class CustomEmoji : Entity
 {
     public required string Name { get; set; }

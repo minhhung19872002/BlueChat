@@ -529,6 +529,17 @@ public sealed class MessageStore(
             body = MessageContent.FromHtml(html, members.ToDictionary(member => member.UserId, member => (string?)member.Name));
         }
 
+        if (body.Stickers.Count > 0)
+        {
+            // Stickers need the messaging policy's "Stickers in conversations" and a sticker still in the library (docs/00 D82).
+            var stickers = body.Stickers;
+            if (!(await policies.MessagingAsync(currentUser.UserId, ct)).AllowStickers
+                || await db.Stickers.CountAsync(sticker => stickers.Contains(sticker.Id), ct) != stickers.Count)
+            {
+                throw AppException.BadRequest("sticker_invalid");
+            }
+        }
+
         return body.Text.Length > MessageContent.MaxTextLength ? throw AppException.BadRequest("message_invalid") : body;
     }
 

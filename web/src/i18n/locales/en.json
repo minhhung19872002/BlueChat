@@ -1498,6 +1498,8 @@
         "allowUrlPreviews": "Link previews",
         "allowCustomEmojis": "Custom emojis",
         "allowUploadCustomEmojis": "Add custom emojis",
+        "allowStickers": "Stickers in conversations",
+        "allowUploadStickers": "Add stickers",
         "allowDeleteCustomEmojis": "Delete custom emojis",
         "maxChatFileMegabytes": "Largest file in chats (MB)",
         "allowCreateTeams": "Create teams",
@@ -1841,5 +1843,17 @@
         "where": "Start one from the message box or the meeting chat."
       }
     }
+  },
+  "sticker": {
+    "title": "Stickers",
+    "search": "Search stickers",
+    "send": "Send sticker {name}",
+    "off": "Stickers are turned off for you.",
+    "empty": "Your organisation has no stickers yet.",
+    "none": "No sticker found.",
+    "name": "Sticker name",
+    "image": "Sticker image",
+    "add": "Add sticker",
+    "delete": "Remove sticker {name}"
   }
 }

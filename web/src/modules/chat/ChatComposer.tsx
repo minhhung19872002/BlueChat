@@ -1,9 +1,11 @@
-import { ClockCircleOutlined, FontSizeOutlined, PaperClipOutlined, SendOutlined, SmileOutlined, BarChartOutlined } from "@ant-design/icons";
+import { ClockCircleOutlined, FontSizeOutlined, PaperClipOutlined, SendOutlined, SmileOutlined, BarChartOutlined, PictureOutlined } from "@ant-design/icons";
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { nextDraftRevision } from "../../api/draftRevision";
 import { EmojiPicker } from "./EmojiPicker";
 import { isCustomEmoji, useCustomEmojis } from "../../api/customEmojis";
+import { stickerMessage, type Sticker } from "../../api/stickers";
+import { StickerPicker } from "./StickerPicker";
 import { RichEditor, type MentionItem, type RichEditorHandle } from "./RichEditor";
 import { MentionedStatusNotes } from "../../presence/PeerStatusNote";
 import { chooseStatus } from "../../presence/StatusMenu";
@@ -75,6 +77,7 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
   const [files, setFiles] = useState<File[]>([]);
   const [showEmoji, setShowEmoji] = useState(false);
   const [allEmoji, setAllEmoji] = useState(false);
+  const [showStickers, setShowStickers] = useState(false);
   // The organisation's emojis go into the text too (T-062), loaded when the full picker opens.
   const customLibrary = useCustomEmojis(allEmoji);
   const [sending, setSending] = useState(false);
@@ -162,6 +165,23 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
     }
   }
 
+  // A sticker goes at once, as a message of its own (docs/00 D82); what is being typed stays in the box.
+  async function sendSticker(sticker: Sticker) {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setSending(true);
+    setFailed(false);
+    try {
+      await onSend({ ...stickerMessage(sticker), files: [], importance: 0, draftRevision: 0 });
+      setShowStickers(false);
+    } catch {
+      setFailed(true);
+    } finally {
+      inFlight.current = false;
+      setSending(false);
+    }
+  }
+
   function submit(event: FormEvent) { event.preventDefault(); void send(); }
 
   function addFiles(chosen: File[]) {
@@ -214,11 +234,13 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
       {showEmoji && <div className="bc-composer-emoji" role="group" aria-label={t("composer.chooseEmoji")}>{emojis.map((emoji) => <button key={emoji} type="button" disabled={sending} onClick={() => insertEmoji(emoji)} aria-label={t("composer.insertEmoji", { emoji })}>{emoji}</button>)}
         <button type="button" disabled={sending} aria-expanded={allEmoji} onClick={() => setAllEmoji((open) => !open)}>{t("composer.moreEmoji")}</button></div>}
       {showEmoji && allEmoji && <EmojiPicker label={t("composer.chooseEmoji")} custom onClose={() => setAllEmoji(false)} onPick={(emoji) => insertEmoji(emoji)} />}
+      {showStickers && <StickerPicker disabled={sending} onClose={() => setShowStickers(false)} onPick={(sticker) => void sendSticker(sticker)} />}
       {failed && <p className="bc-composer-error" role="alert">{t("composer.sendFailed")}</p>}
       <div className="bc-composer-footer">
         <div className="bc-composer-actions">
           <button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("composer.format.toggle")} aria-pressed={expanded} onClick={() => setExpanded((value) => !value)}><FontSizeOutlined aria-hidden="true" /></button>
           <button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("composer.chooseEmoji")} aria-expanded={showEmoji} onClick={() => setShowEmoji((value) => !value)}><SmileOutlined aria-hidden="true" /></button>
+          {!onSchedule || !scheduling ? <button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("sticker.title")} aria-expanded={showStickers} onClick={() => setShowStickers((value) => !value)}><PictureOutlined aria-hidden="true" /></button> : null}
           {attachmentsEnabled && <><button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("composer.chooseFile")} onClick={() => fileInput.current?.click()}><PaperClipOutlined aria-hidden="true" /></button>
           <input ref={fileInput} type="file" multiple className="bc-visually-hidden" aria-label={t("composer.files")} disabled={sending} onChange={(event) => { const chosen = Array.from(event.currentTarget.files ?? []); setFiles((current) => [...current, ...chosen]); event.currentTarget.value = ""; }} /></>}
           {importanceEnabled && <select className="bc-composer-importance" aria-label={t("composer.importance")} value={importance} disabled={sending}

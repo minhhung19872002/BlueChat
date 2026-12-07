@@ -495,5 +495,12 @@
   "admin_center.set.anonymousJoin.help": "Người không đăng nhập vào được bằng liên kết cuộc họp.",
   "admin_center.set.messageRetentionDays": "Tin chat bị xoá sau (ngày)",
   "admin_center.set.messageRetentionDays.help": "Đặt bằng chính sách lưu giữ toàn tổ chức trong trang quản trị BlueChat; trống: giữ mãi.",
-  "admin_center.set.default_policy_name": "Mặc định của tổ chức"
+  "admin_center.set.default_policy_name": "Mặc định của tổ chức",
+  "error.sticker_invalid": "Sticker này không dùng được.",
+  "error.sticker_name_invalid": "Hãy đặt tên sticker, tối đa 40 ký tự.",
+  "error.sticker_image_invalid": "Hãy dùng ảnh PNG, GIF, JPEG hoặc WebP, tối đa 512 KB.",
+  "error.stickers_full": "Tổ chức đã có đủ 1.000 sticker.",
+  "error.sticker_name_taken": "Đã có sticker trùng tên.",
+  "error.sticker_not_found": "Không tìm thấy sticker.",
+  "admin_center.audit.sticker.delete": "Xoá sticker"
 }
