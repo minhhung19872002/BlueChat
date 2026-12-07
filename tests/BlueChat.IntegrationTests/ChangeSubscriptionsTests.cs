@@ -1,0 +1,130 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using BlueChat.Infrastructure.Chat;
+using BlueChat.TestSupport;
+using BlueChat.Turn;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using static BlueChat.IntegrationTests.StackFixture;
+
+namespace BlueChat.IntegrationTests;
+
+/// <summary>Change notifications for applications (T-215, docs/00 D90), with Graph's validation handshake and payload.</summary>
+[Collection(StackCollection.Name)]
+public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetime
+{
+    private WebApplication _service = null!;
+    private Uri _root = null!;
+    private OutgoingWebhookOptions _options = null!;
+    private (PeerAddressPolicy Addresses, bool Http, TimeSpan Timeout) _saved;
+    private readonly ConcurrentQueue<JsonElement> _received = new();
+    private int _validations;
+
+    public async Task InitializeAsync()
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        _service = builder.Build();
+        _service.MapPost("/hook", async (HttpContext ctx) =>
+        {
+            // Graph's handshake: the decoded token back, as plain text.
+            if (ctx.Request.Query["validationToken"].FirstOrDefault() is { } token)
+            {
+                Interlocked.Increment(ref _validations);
+                return Results.Text(token, "text/plain");
+            }
+
+            _received.Enqueue(JsonDocument.Parse(await new StreamReader(ctx.Request.Body).ReadToEndAsync()).RootElement.Clone());
+            return Results.Accepted();
+        });
+        _service.MapPost("/mute", () => Results.Text("nope", "text/plain"));
+        await _service.StartAsync();
+        _root = new Uri(_service.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First());
+        _options = stack.Api.Services.GetRequiredService<OutgoingWebhookOptions>();
+        _saved = (_options.Addresses, _options.AllowHttp, _options.Timeout);
+        _options.Addresses = PeerAddressPolicy.AllowList(IPNetwork.Parse("127.0.0.1/32"));
+        _options.AllowHttp = true;
+    }
+
+    public async Task DisposeAsync()
+    {
+        (_options.Addresses, _options.AllowHttp, _options.Timeout) = _saved;
+        await _service.DisposeAsync();
+    }
+
+    private static async Task<string?> CodeAsync(HttpResponseMessage r) =>
+        (await r.Content.ReadFromJsonAsync<JsonElement>()).TryGetProperty("code", out var c) ? c.GetString() : null;
+
+    private async Task<JsonElement> NextAsync(Func<JsonElement, bool> match)
+    {
+        for (var i = 0; i < 100; i++)
+        {
+            var found = _received.Select(n => n.GetProperty("value")[0]).FirstOrDefault(match);
+            if (found.ValueKind != JsonValueKind.Undefined)
+            {
+                return found;
+            }
+
+            await Task.Delay(100);
+        }
+
+        throw new TimeoutException("no notification");
+    }
+
+    [Fact]
+    public async Task An_application_hears_of_new_edited_and_deleted_messages_of_a_chat_it_subscribed_to()
+    {
+        var tid = "cs-" + Guid.NewGuid().ToString("N")[..10];
+        var annUser = TestUser.New(tid, "Ann");
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        var ben = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Ben")), "en");
+        var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        await DataAsync(await ann.GetAsync("/api/v1/me"));
+        var chat = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/direct", new { userId = benId }))).GetProperty("id").GetGuid();
+        var app = stack.Client(stack.BlueId.Token(annUser with { Client = "tasks-app", Scopes = "chat.read" }), "en");
+        var body = new { resource = $"/chats/{chat}/messages", changeType = "created,deleted", notificationUrl = new Uri(_root, "/hook").ToString(),
+            clientState = "secret-1", expirationDateTime = DateTimeOffset.UtcNow.AddMinutes(30) };
+
+        // The address must answer the handshake; an hour is the longest; a channel needs channel.messages.read.
+        var refused = await app.PostAsJsonAsync("/api/v1/subscriptions", body with { notificationUrl = new Uri(_root, "/mute").ToString() });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.BadRequest, "subscription_validation_failed"));
+        refused = await app.PostAsJsonAsync("/api/v1/subscriptions", body with { expirationDateTime = DateTimeOffset.UtcNow.AddHours(2) });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.BadRequest, "subscription_expiration_invalid"));
+        refused = await app.PostAsJsonAsync("/api/v1/subscriptions", body with { resource = $"/teams/{Guid.NewGuid()}/channels/{Guid.NewGuid()}/messages" });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "insufficient_scope"));
+
+        var created = await DataAsync(await app.PostAsJsonAsync("/api/v1/subscriptions", body));
+        _validations.Should().BeGreaterThan(0);
+        var id = created.GetProperty("id").GetGuid();
+        (await DataAsync(await app.GetAsync("/api/v1/subscriptions"))).EnumerateArray().Select(s => s.GetProperty("id").GetGuid()).Should().Equal(id);
+
+        var sent = await DataAsync(await ben.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "hello" }));
+        var messageId = sent.GetProperty("id").GetGuid();
+        var note = await NextAsync(n => n.GetProperty("changeType").GetString() == "created");
+        note.GetProperty("subscriptionId").GetGuid().Should().Be(id);
+        note.GetProperty("clientState").GetString().Should().Be("secret-1");
+        note.GetProperty("resource").GetString().Should().Be($"/chats/{chat}/messages/{messageId}");
+        note.GetProperty("resourceData").GetProperty("id").GetGuid().Should().Be(messageId);
+        note.GetProperty("tenantId").GetString().Should().Be(tid);
+        note.TryGetProperty("bodyText", out _).Should().BeFalse("notifications carry no message content");
+
+        // Edits were not asked for; a deletion was. Renewed, then deleted: nothing more comes.
+        await DataAsync(await ben.PutAsJsonAsync($"/api/v1/chats/{chat}/messages/{messageId}", new { text = "hello again" }));
+        await DataAsync(await ben.DeleteAsync($"/api/v1/chats/{chat}/messages/{messageId}"));
+        await NextAsync(n => n.GetProperty("changeType").GetString() == "deleted");
+        _received.Select(n => n.GetProperty("value")[0].GetProperty("changeType").GetString()).Should().NotContain("updated");
+        var renewed = await DataAsync(await app.PatchAsJsonAsync($"/api/v1/subscriptions/{id}", new { expirationDateTime = DateTimeOffset.UtcNow.AddMinutes(55) }));
+        renewed.GetProperty("expirationDateTime").GetDateTimeOffset().Should().BeAfter(DateTimeOffset.UtcNow.AddMinutes(50));
+        (await app.DeleteAsync($"/api/v1/subscriptions/{id}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        var before = _received.Count;
+        await DataAsync(await ben.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "unheard" }));
+        await Task.Delay(1500);
+        _received.Count.Should().Be(before);
+    }
+}

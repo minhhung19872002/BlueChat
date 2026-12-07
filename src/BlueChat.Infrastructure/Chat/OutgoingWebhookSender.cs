@@ -63,7 +63,14 @@ public sealed class OutgoingWebhookSender : IDisposable
         Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || (allowHttp && uri.Scheme == Uri.UriSchemeHttp))
         && string.IsNullOrEmpty(uri.UserInfo) && url.Length <= 2048;
 
-    public async Task<string> SendAsync(string url, byte[] key, byte[] body, CancellationToken ct)
+    public Task<string> SendAsync(string url, byte[] key, byte[] body, CancellationToken ct) =>
+        PostAsync(url, "application/json", body, OutgoingWebhookKeys.Authorization(key, body), _options.Timeout, ct);
+
+    /// <summary>
+    /// A POST to a public address under the same rules (change notifications, D90): the answer's body when it is a success, else
+    /// <see cref="InvalidOperationException"/> with why.
+    /// </summary>
+    public async Task<string> PostAsync(string url, string contentType, byte[] body, string? authorization, TimeSpan timeout, CancellationToken ct)
     {
         if (!IsAcceptedUrl(url, _options.AllowHttp))
         {
@@ -71,10 +78,14 @@ public sealed class OutgoingWebhookSender : IDisposable
         }
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(_options.Timeout);
+        deadline.CancelAfter(timeout);
         using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = new ByteArrayContent(body) };
-        request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
-        request.Headers.TryAddWithoutValidation("Authorization", OutgoingWebhookKeys.Authorization(key, body));
+        request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType) { CharSet = "utf-8" };
+        if (authorization is not null)
+        {
+            request.Headers.TryAddWithoutValidation("Authorization", authorization);
+        }
+
         try
         {
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);

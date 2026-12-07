@@ -1673,3 +1673,57 @@ public sealed class FederationOutboxItem : Entity
 
     public bool Done { get; set; }
 }
+
+/// <summary>
+/// chat.change_subscriptions (T-215, docs/00 D90): an application asked, for a person, to hear of messages created, updated or deleted
+/// in one chat or one channel, at its HTTPS address, until <see cref="ExpiresAt"/> (at most an hour; renewed by PATCH).
+/// </summary>
+public sealed class ChangeSubscription : Entity
+{
+    /// <summary>The person it acts for: notifications stop when they can no longer read the place.</summary>
+    public Guid UserId { get; set; }
+
+    /// <summary>The application (<c>client_id</c> of its token).</summary>
+    public required string ClientId { get; set; }
+
+    /// <summary>As the application wrote it: /chats/{id}/messages or /teams/{id}/channels/{id}/messages.</summary>
+    public required string Resource { get; set; }
+
+    /// <summary>The chat; null for a channel.</summary>
+    public Guid? ConversationId { get; set; }
+
+    public Guid? TeamId { get; set; }
+
+    public Guid? ChannelId { get; set; }
+
+    /// <summary>Comma-separated: created, updated, deleted.</summary>
+    public required string ChangeTypes { get; set; }
+
+    public required string NotificationUrl { get; set; }
+
+    /// <summary>Sent back in every notification so the application can tell them from forgeries.</summary>
+    public string? ClientState { get; set; }
+
+    public DateTimeOffset ExpiresAt { get; set; }
+}
+
+/// <summary>chat.change_notifications (docs/00 D90): one notification waiting to be delivered, tried again for up to four hours.</summary>
+public sealed class ChangeNotification : Entity
+{
+    public Guid SubscriptionId { get; set; }
+
+    public required string ChangeType { get; set; }
+
+    /// <summary>The changed message as a resource path (/chats/{id}/messages/{id}, or the channel's with the post).</summary>
+    public required string Resource { get; set; }
+
+    public Guid MessageId { get; set; }
+
+    public int Attempts { get; set; }
+
+    public DateTimeOffset DueAt { get; set; }
+
+    public bool Done { get; set; }
+
+    public string? Error { get; set; }
+}

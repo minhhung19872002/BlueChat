@@ -23,6 +23,10 @@ public sealed class BcSettings
     /// <summary>BlueChat's first-party client at BlueID (private_key_jwt); needed for sign-in and calls to BlueID.</summary>
     public string? BlueIdClientId { get; init; }
 
+    /// <summary>Other clients of BlueChat's own that get the whole API (BC_BLUEID_FIRST_PARTY_CLIENTS, comma-separated); every
+    /// other application keeps to the public API by its scopes (docs/00 D89).</summary>
+    public IReadOnlySet<string> FirstPartyClients { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+
     /// <summary>PEM of the client's private key (its public JWKS is registered at BlueID).</summary>
     public string? BlueIdPrivateKeyPem { get; init; }
 
@@ -110,6 +114,8 @@ public sealed class BcSettings
             BlueIdAuthority = Required("BC_BLUEID_AUTHORITY").TrimEnd('/'),
             BlueIdResource = Required("BC_BLUEID_RESOURCE").TrimEnd('/'),
             BlueIdClientId = Optional(config["BC_BLUEID_CLIENT_ID"]),
+            FirstPartyClients = (Optional(config["BC_BLUEID_FIRST_PARTY_CLIENTS"]) ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToHashSet(StringComparer.Ordinal),
             BlueIdPrivateKeyPem = Optional(config["BC_BLUEID_KEY_FILE"]) is { } keyFile ? File.ReadAllText(keyFile) : null,
             BlueIdKeyId = Optional(config["BC_BLUEID_KEY_ID"]),
             BlueIdEventToken = Optional(config["BC_BLUEID_EVENT_TOKEN"]),

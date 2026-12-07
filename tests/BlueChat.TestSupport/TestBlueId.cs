@@ -336,7 +336,7 @@ public sealed class TestBlueId : IAsyncDisposable
             new("acct", user.Guest ? "guest" : "member"),
             new("idtyp", user.TokenType),
             new("scp", scopes),
-            new("client_id", ClientId),
+            new("client_id", user.Client ?? ClientId),
             new("jti", Guid.NewGuid().ToString("N")),
             new("iat", EpochTime.GetIntDate(now).ToString(System.Globalization.CultureInfo.InvariantCulture), ClaimValueTypes.Integer64),
             new("ver", "1.0"),
@@ -814,6 +814,9 @@ public sealed record TestUser(string Subject, string Tenant, string Name, string
     public string TokenType { get; init; } = "user";
 
     public string Scopes { get; init; } = "chat.read chat.write";
+
+    /// <summary>The application the token was issued to; null: BlueChat's own client.</summary>
+    public string? Client { get; init; }
 
     /// <summary>BlueChat's application roles at BlueID (Chat.Admin, Chat.ComplianceReader).</summary>
     public IReadOnlyList<string> Roles { get; init; } = [];

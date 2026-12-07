@@ -33,6 +33,7 @@ builder.Services.AddHostedService<BlueChat.Infrastructure.Calls.RecordingEventsW
 builder.Services.AddHostedService<BlueChat.Infrastructure.Calls.RecordingExpiryWorker>();
 builder.Services.AddHostedService<BlueChat.Application.Features.Apps.OutgoingWebhookWorker>();
 builder.Services.AddHostedService<BlueChat.Application.Features.Chat.ExternalChatWorker>();
+builder.Services.AddHostedService<BlueChat.Application.Features.Apps.ChangeNotificationWorker>();
 builder.Services.AddHostedService<BlueChat.Infrastructure.Compliance.RetentionWorker>();
 builder.Services.AddHostedService<BlueChat.Application.Features.Meetings.WebinarReminderWorker>();
 builder.Services.AddHostedService<BlueChat.Application.Features.Meetings.BreakoutTimerWorker>();

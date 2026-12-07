@@ -89,7 +89,7 @@ Nguồn: `docs/05-hop-dong-tich-hop.md` bản **1.15** (2026-11-29, đã duyệt
   `directory.delta`, `internal.sessions.read`, `events.poll`); ứng dụng công khai `bluechat-web` (SPA, PKCE, redirect và
   post-logout URI `https://chat.<domain>/…`, `offline_access`); sau này ứng dụng desktop (Phase 13, loopback RFC 8252 và
   scheme `bluechat:`). BlueChat sẽ gửi giá trị cụ thể (URI, JWKS) khi bắt đầu tích hợp.
-- **R4 — Phạm vi của API công khai (B7, Phase 10).** **BlueID 1.26 có đúng 9 phạm vi và 8 vai trò dưới (docs/05 3.1); BlueChat phải kiểm
+- **R4 — Phạm vi của API công khai (B7, Phase 10).** **BlueID 1.26 có đúng 9 phạm vi và 8 vai trò dưới (docs/05 3.1); BlueChat dùng phạm vi uỷ quyền từ 2026-12-07 (D89); BlueChat phải kiểm
   `idtyp=app` cho thẻ ứng dụng. Thẻ client credentials mang `tid` của tenant sở hữu ứng dụng.** Hai phạm vi hiện có chưa đủ cho Bot API và API công khai (đọc/gửi
   tin thay người, đọc kênh, quản lý nhóm, họp, đăng ký thay đổi). **Danh sách đã gửi phiên BlueID ngày 2026-12-07** (cùng R1, R2,
   R6 do phiên điều phối chuyển), đối chiếu với Microsoft Graph permissions-reference (learn.microsoft.com/graph/permissions-reference,
@@ -2139,3 +2139,38 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
 - Chưa có: chat nhóm với người ngoài, gọi/họp, hiện diện, xác nhận đã đọc và đang gõ qua hai bản, chính sách truy cập bên ngoài theo
   từng người, chấp nhận/chặn chat đến, kênh chia sẻ liên tenant (`directConnect`, T-073).
 - Thử: `ExternalChatsTests` (bộ phát thẻ thử có `crossTenantAccess`, `external/users/by-address`), Vitest `ChatPeople.test.tsx`.
+
+## D89. API công khai theo phạm vi uỷ quyền (2026-12-07, T-215 phần 1; BlueID R4, hợp đồng 3.1 bản 1.26)
+
+- Nguồn: Microsoft Graph "permissions reference" (learn.microsoft.com/graph/permissions-reference, cập nhật 2026-12-03, đọc
+  2026-12-07): mỗi quyền mở một loại dữ liệu, `ReadWrite` gồm cả đọc; ứng dụng chỉ làm được trong quyền của người dùng và quyền đã
+  được cấp. Danh sách phạm vi là của BlueChat (R4).
+- Thẻ người dùng của **ứng dụng khác** (`client_id`/`azp` không phải BlueChat — `BC_BLUEID_CLIENT_ID`, thêm `BC_BLUEID_FIRST_PARTY_CLIENTS`)
+  chỉ gọi được API công khai (`PublicApi.Required`): `GET /me` (mọi phạm vi); `people` đọc; `chats/**` đọc `chat.read`|`chat.write`, ghi
+  `chat.write` (trừ tab, ảnh); `teams/**` đọc `channel.read`|`team.manage`, ghi `team.manage`; `…/channels/{c}/posts/**` đọc
+  `channel.messages.read`, ghi `channel.messages.send`; `meetings/**` `meetings.readwrite`, tóm tắt `meetings.artifacts.read`; `presence`
+  đọc `presence.read`. Ngoài bảng (quản trị, tệp, cài đặt, webhook, tab, khách, mã nhóm, realtime `/hubs`, thẻ ứng dụng) → 403
+  `insufficient_scope`, kể cả khi người dùng là quản trị viên. Quyền của người dùng vẫn áp như mọi yêu cầu.
+- Ứng dụng của chính BlueChat (BFF web, vỏ desktop) giữ toàn bộ API theo `chat.read`/`chat.write` như trước.
+- Chưa có: thẻ ứng dụng (`idtyp=app`) với vai trò `*.All`, đăng ký nhận thay đổi (webhook tới ứng dụng), Bot API (`Chat.Bot`).
+- Thử: `PublicApiTests`.
+
+## D90. Đăng ký nhận thay đổi của tin nhắn (2026-12-07, T-215 phần 2)
+
+- Nguồn: Graph "Get change notifications for chats and channel messages" (learn.microsoft.com/graph/teams-changenotifications-chatmessage,
+  cập nhật 2026-04-03) và "Receive change notifications through webhooks" (learn.microsoft.com/graph/change-notifications-delivery-webhooks,
+  cập nhật 2026-04-22), đọc 2026-12-07: đăng ký theo `/chats/{id}/messages` (Chat.Read) hay `/teams/{id}/channels/{id}/messages`
+  (ChannelMessage.Read.All); kiểm địa chỉ bằng POST `?validationToken=` phải trả 200 `text/plain` đúng chuỗi đã giải mã trong 10 giây;
+  quá 1 giờ thì phải có thông báo vòng đời; gia hạn bằng `PATCH expirationDateTime`; thông báo `{value:[{subscriptionId, changeType,
+  clientState, subscriptionExpirationDateTime, resource, resourceData, tenantId}]}`; người nhận trả 2xx; lỗi thì gửi lại tới 4 giờ;
+  "Dropped notifications can't be recovered".
+- BlueChat: `POST/GET /api/v1/subscriptions`, `PATCH|DELETE /api/v1/subscriptions/{id}`; mỗi đăng ký của một người và một ứng dụng
+  (`client_id`); tối đa 1 giờ (không có thông báo vòng đời), 25 đăng ký đang sống mỗi người. Chat cần `chat.read`|`chat.write` và người
+  đó là thành viên; kênh cần `channel.messages.read` và người đó đọc được kênh. Ứng dụng của BlueChat được cả hai.
+- `changeType`: `created`, `updated` (sửa, cảm xúc, khôi phục), `deleted`. Không kèm nội dung tin (`resourceData` chỉ có `id`); ứng dụng
+  đọc tin qua API công khai bằng thẻ của nó. `resource` là đường dẫn API của tin (kênh: kèm bài đăng).
+- Hàng đợi `chat.change_notifications`, gửi bằng bộ gửi của webhook đi (chỉ địa chỉ công khai, kiểm lúc kết nối), 10 giây mỗi lần;
+  lỗi thì đợi 20 s, 40 s… tới 30 phút, sau 4 giờ thì bỏ. Mỗi lần gửi kiểm lại: đăng ký còn hạn, người còn hoạt động và còn đọc được nơi
+  đó, nếu không thì bỏ thông báo.
+- Chưa có: thông báo vòng đời, nội dung mã hoá trong thông báo, đăng ký cấp người dùng/tổ chức (`getAllMessages`), thẻ ứng dụng.
+- Thử: `ChangeSubscriptionsTests`.

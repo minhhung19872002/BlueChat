@@ -193,9 +193,21 @@ public static class InfrastructureServices
                 {
                     AdminCenter.SetCaller(ctx, new AdminCenterCaller(IsApp: false, IsSupport: AdminCenter.IsSupportSession(ctx.User)));
                 }
-                else if (failure == ResolveFailure.None && !BlueIdClaims.AllowsMethod(ctx.User, ctx.Request.Method))
+                else if (failure == ResolveFailure.None)
                 {
-                    failure = ResolveFailure.NotAllowed;
+                    // BlueChat's own clients: the whole API by chat.read / chat.write. Any other application: the public API by its
+                    // scopes only (docs/00 D89).
+                    if (PublicApi.IsFirstParty(ctx.User, ctx.RequestServices.GetRequiredService<BcSettings>()))
+                    {
+                        if (!BlueIdClaims.AllowsMethod(ctx.User, ctx.Request.Method))
+                        {
+                            failure = ResolveFailure.NotAllowed;
+                        }
+                    }
+                    else if (!PublicApi.Allows(ctx.User, ctx.Request.Method, ctx.Request.Path))
+                    {
+                        failure = ResolveFailure.InsufficientScope;
+                    }
                 }
 
                 if (failure != ResolveFailure.None)

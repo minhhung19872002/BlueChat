@@ -47,6 +47,10 @@ public static class ApplicationServices
         services.AddScoped<BlueChat.Application.Features.Chat.ExternalChatRelay>();
         services.AddScoped<BlueChat.Application.Features.Chat.ExternalChatDispatch>();
         services.AddSingleton<BlueChat.Application.Features.Chat.ExternalChatSignal>();
+        services.AddScoped<BlueChat.Application.Features.Apps.SubscriptionAddresses>();
+        services.AddScoped<BlueChat.Infrastructure.Chat.IMessageChangeListener, BlueChat.Application.Features.Apps.ChangeSubscriptionListener>();
+        services.AddScoped<BlueChat.Application.Features.Apps.ChangeNotificationDispatch>();
+        services.AddSingleton<BlueChat.Application.Features.Apps.ChangeNotificationSignal>();
         services.AddScoped<BlueChat.Application.Features.Teams.PrivateChannelAccess>();
         services.AddScoped<BlueChat.Application.Features.Teams.TeamTagAccess>();
         services.AddScoped<ReadReceipts>();

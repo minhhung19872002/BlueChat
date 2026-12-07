@@ -23,6 +23,10 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<FederationOutboxItem> FederationOutbox => Set<FederationOutboxItem>();
 
+    public DbSet<ChangeSubscription> ChangeSubscriptions => Set<ChangeSubscription>();
+
+    public DbSet<ChangeNotification> ChangeNotifications => Set<ChangeNotification>();
+
     public DbSet<ConversationMember> ConversationMembers => Set<ConversationMember>();
 
     public DbSet<ChatMessage> Messages => Set<ChatMessage>();
@@ -950,6 +954,30 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.HasIndex(x => new { x.TenantId, x.GroupId, x.Type }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.Type, x.Rank });
             e.HasIndex(x => x.PolicyId);
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<ChangeSubscription>(e =>
+        {
+            e.ToTable("change_subscriptions", "chat");
+            e.Property(x => x.ClientId).HasMaxLength(200);
+            e.Property(x => x.Resource).HasMaxLength(300);
+            e.Property(x => x.ChangeTypes).HasMaxLength(40);
+            e.Property(x => x.NotificationUrl).HasMaxLength(2048);
+            e.Property(x => x.ClientState).HasMaxLength(128);
+            e.HasIndex(x => new { x.TenantId, x.ConversationId });
+            e.HasIndex(x => new { x.TenantId, x.ChannelId });
+            e.HasIndex(x => new { x.TenantId, x.UserId });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<ChangeNotification>(e =>
+        {
+            e.ToTable("change_notifications", "chat");
+            e.Property(x => x.ChangeType).HasMaxLength(20);
+            e.Property(x => x.Resource).HasMaxLength(400);
+            e.Property(x => x.Error).HasMaxLength(500);
+            e.HasIndex(x => x.DueAt).HasFilter("done = false");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

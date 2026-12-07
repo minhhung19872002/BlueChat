@@ -47,6 +47,12 @@ public interface IMessageStore
     Task RefreshAsync(IReadOnlyCollection<Guid> messageIds, CancellationToken ct = default);
 }
 
+/// <summary>Told after a message is created, updated (edit, reaction, restore) or deleted and readers were notified (D90).</summary>
+public interface IMessageChangeListener
+{
+    Task ChangedAsync(StoredMessage message, string changeType, CancellationToken ct);
+}
+
 /// <summary>Payload of a system message. <c>Type</c> is one of <see cref="SystemEventTypes"/>.</summary>
 public sealed record SystemEvent(string Type, Guid ActorId, IReadOnlyList<Guid> UserIds, string? Title = null);
 
@@ -162,7 +168,8 @@ public sealed class MessageStore(
     Audit.AuditWriter audit,
     IServiceScopeFactory scopes,
     Storage.IObjectStore objects,
-    Configuration.BcSettings settings) : IMessageStore
+    Configuration.BcSettings settings,
+    IEnumerable<IMessageChangeListener> listeners) : IMessageStore
 {
     /// <summary>How much of an attached text file DLP reads (T-254); the rest of a larger file is not scanned.</summary>
     public const int DlpFileScanBytes = 1024 * 1024;
@@ -950,6 +957,10 @@ public sealed class MessageStore(
         var now = clock.GetUtcNow();
         await events.PublishManyAsync(recipients.Select(recipientId => new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, recipientId, type,
             payload, now)).ToList(), ct);
+        foreach (var listener in listeners)
+        {
+            await listener.ChangedAsync(message, type == "chat.message.created" ? "created" : message.IsDeleted ? "deleted" : "updated", ct);
+        }
     }
 
     private static void AddParameter(System.Data.Common.DbCommand command, string name, object value)
