@@ -62,12 +62,18 @@ async function policiesTab(e, tab) {
   await until(async () => (await policies.getByRole('tab', { name: tab, exact: true }).getAttribute('aria-selected')) === 'true', `${tab} tab`);
   return policies;
 }
-/** Makes a policy of the tab's type through its form: `settings` maps a setting's label to the option to choose. */
 const policyTypes = { 'Nhắn tin': 0, 'Cuộc họp': 1, 'Cuộc gọi': 2, 'Webinar và town hall': 3, 'Ứng dụng': 4, 'Thiết lập ứng dụng': 5, 'Truy cập của khách': 6, 'Nhóm': 8 };
-async function newPolicy(e, tab, name, settings) {
-  // The first policy of a type becomes the organisation's default (and cannot be deleted): a test policy must never be it.
+/** The first policy of a type becomes the organisation's default (and cannot be deleted): a test policy must never be it, so an empty
+ * "Global" (the platform's values, as before) becomes the default first; it is the organisation's, not the test's. */
+async function ensureDefault(e, tab) {
   const existing = (await api(e, 'GET', `/api/v1/admin/policies?type=${policyTypes[tab]}`)).body?.data ?? [];
-  if (!existing.some((p) => p.isDefault)) throw new Error(`no default ${tab} policy: a test policy would become everyone's default`);
+  if (existing.some((p) => p.isDefault)) return;
+  const made = await api(e, 'POST', '/api/v1/admin/policies', { type: policyTypes[tab], name: 'Global', settings: {} });
+  if (made.status !== 200 || !made.body.data.isDefault) throw new Error(`could not make a default ${tab} policy (${made.status})`);
+}
+/** Makes a policy of the tab's type through its form: `settings` maps a setting's label to the option to choose. */
+async function newPolicy(e, tab, name, settings) {
+  await ensureDefault(e, tab);
   const policies = await policiesTab(e, tab);
   await policies.getByRole('button', { name: 'Chính sách mới', exact: true }).click();
   const form = policies.getByRole('form', { name: 'Cài đặt chính sách' });
@@ -313,6 +319,71 @@ const rows = [
     await dropPolicy(e, 'Cuộc gọi', own, mb.displayName, loginB, 'Cuộc gọi');
     await b.goto(`${base}/chat?c=${chat}`);
     await b.getByRole('button', { name: 'Gọi thoại', exact: true }).waitFor();
+  } },
+  { id: 'T-237', title: 'Chính sách ứng dụng: tổ chức ghim và sắp thanh ứng dụng, người dùng ghim thêm trong Cài đặt, chặn một ứng dụng; về mặc định', shot: true, async check(x) {
+    const { a, b, e, ma, mb, size } = x;
+    const setupName = `QT thanh ứng dụng ${run} ${size.name}`;
+    const blockName = `QT chặn ứng dụng ${run} ${size.name}`;
+    // The app bar: chat, calendar, activity in that order; people may pin their own.
+    await ensureDefault(e, 'Thiết lập ứng dụng');
+    const policies = await policiesTab(e, 'Thiết lập ứng dụng');
+    await policies.getByRole('button', { name: 'Chính sách mới', exact: true }).click();
+    const form = policies.getByRole('form', { name: 'Cài đặt chính sách' });
+    await form.getByRole('textbox', { name: 'Tên', exact: true }).fill(setupName);
+    const order = form.getByRole('group', { name: 'Ứng dụng ghim trên thanh ứng dụng (theo thứ tự này)' });
+    for (const app of ['Trò chuyện', 'Lịch họp', 'Hoạt động']) await order.getByRole('checkbox', { name: app, exact: true }).check();
+    // Moved: activity first.
+    await order.getByRole('button', { name: 'Đưa Hoạt động lên' }).click();
+    await order.getByRole('button', { name: 'Đưa Hoạt động lên' }).click();
+    await form.getByRole('combobox', { name: 'Người dùng tự ghim ứng dụng', exact: true }).selectOption({ label: 'Bật' });
+    await adminFits(e);
+    await form.getByRole('button', { name: 'Lưu', exact: true }).click();
+    await form.waitFor({ state: 'detached' });
+    const row = policies.locator('.bc-admin-list > li').filter({ has: e.getByText(setupName, { exact: true }) });
+    await assignPolicy(e, policies, row, setupName, mb.displayName, loginB);
+
+    const rail = (p) => p.getByRole('navigation', { name: 'Ứng dụng' });
+    const pinned = async (p) => (await rail(p).locator('.bc-rail-apps .bc-rail-label').allInnerTexts()).map((t) => t.trim());
+    await b.goto(`${base}/activity`);
+    await until(async () => (await pinned(b)).slice(0, 3).join('|') === 'Hoạt động|Trò chuyện|Lịch họp', 'the organisation\'s app bar', 20000);
+    if ((await pinned(b)).includes('Tệp')) throw new Error('an app the organisation did not pin is on the bar');
+    // The rest are under "more apps", and open from there.
+    await rail(b).getByRole('button', { name: 'Ứng dụng khác' }).click();
+    await b.getByRole('menuitem', { name: 'Tệp' }).click();
+    await b.waitForURL(/\/files/);
+    // B pins Files in Settings: it joins the bar after the organisation's.
+    await b.goto(`${base}/settings`);
+    const card = b.locator('#app-bar');
+    await card.getByRole('list', { name: 'Ứng dụng khác' }).getByRole('button', { name: 'Ghim Tệp' }).click();
+    await card.getByRole('list', { name: 'Ứng dụng đã ghim' }).getByText('Tệp', { exact: true }).waitFor();
+    await card.getByRole('list', { name: 'Ứng dụng đã ghim' }).getByText('Do tổ chức ghim').first().waitFor();
+    await fits(b);
+    await until(async () => (await pinned(b)).includes('Tệp'), 'Files on the bar');
+    await card.getByRole('button', { name: 'Bỏ ghim Tệp' }).click();
+    await until(async () => !(await pinned(b)).includes('Tệp'), 'Files off the bar again');
+
+    // The app permission policy blocks polls: B's composer has no poll.
+    const { policies: perms, row: blockRow } = await newPolicy(e, 'Ứng dụng', blockName, {});
+    await blockRow.getByRole('button', { name: 'Sửa', exact: true }).click();
+    const edit = perms.getByRole('form', { name: 'Cài đặt chính sách' });
+    await edit.getByRole('group', { name: 'Ứng dụng bị chặn' }).getByRole('checkbox', { name: 'Thăm dò', exact: true }).check();
+    await edit.getByRole('button', { name: 'Lưu', exact: true }).click();
+    await edit.waitFor({ state: 'detached' });
+    await assignPolicy(e, perms, blockRow, blockName, mb.displayName, loginB);
+    const chat = (await api(b, 'POST', '/api/v1/chats/direct', { userId: ma.userId })).body.data.id;
+    await b.goto(`${base}/chat?c=${chat}`);
+    const composer = b.getByRole('form', { name: 'Soạn tin nhắn' });
+    await composer.waitFor();
+    if (await composer.getByRole('button', { name: 'Thăm dò mới' }).count()) throw new Error('polls offered against the policy');
+    await a.goto(`${base}/chat?c=${chat}`);
+    await a.getByRole('form', { name: 'Soạn tin nhắn' }).getByRole('button', { name: 'Thăm dò mới' }).waitFor();
+
+    // Back to the default: the whole bar, polls again.
+    await dropPolicy(e, 'Ứng dụng', blockName, mb.displayName, loginB, 'Ứng dụng');
+    await dropPolicy(e, 'Thiết lập ứng dụng', setupName, mb.displayName, loginB, 'Thiết lập ứng dụng');
+    await b.goto(`${base}/chat?c=${chat}`);
+    await b.getByRole('form', { name: 'Soạn tin nhắn' }).getByRole('button', { name: 'Thăm dò mới' }).waitFor();
+    await until(async () => (await pinned(b)).includes('Tệp') || size.name === 'phone', 'the whole bar again');
   } },
   { id: 'T-241', title: 'Báo cáo sử dụng: số liệu theo người trong khoảng thời gian, tải CSV', shot: true, async check(x) {
     const { b, e, ma, mb } = x;
