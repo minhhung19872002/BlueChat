@@ -9,10 +9,10 @@ export async function activityBadgeCount(): Promise<number> {
 }
 
 /** One new activity entry, for a notification inside the app; null when it is not (or no longer) in the feed. */
-export async function latestActivity(id: string): Promise<{ id: string; kind: number; actorName: string | null; place: string | null; preview: string | null; detail: string | null } | null> {
+export async function latestActivity(id: string): Promise<{ id: string; kind: number; actorName: string | null; place: string | null; preview: string | null; detail: string | null; postId?: string | null; conversationId?: string | null } | null> {
   const response = await fetch(`${config().apiUrl}/api/v1/activity?limit=10`, { headers: sessionHeaders() });
   if (!response.ok) throw new Error(`http_${response.status}`);
-  const entries = ((await response.json()) as { data: { id: string; kind: number; actorName: string | null; place: string | null; preview: string | null; detail: string | null }[] }).data;
+  const entries = ((await response.json()) as { data: { id: string; kind: number; actorName: string | null; place: string | null; preview: string | null; detail: string | null; postId?: string | null; conversationId?: string | null }[] }).data;
   return entries.find((entry) => entry.id === id) ?? null;
 }
 

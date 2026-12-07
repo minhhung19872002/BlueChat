@@ -137,6 +137,12 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
         // The call's organisation, not the caller's: an anonymous guest has none (T-178).
         await events.PublishManyAsync(members.Select(userId => new UserEvent(Guid.CreateVersion7(), call.TenantId, userId, type, PayloadFor(userId),
             clock.GetUtcNow())).ToList(), ct);
+
+        // A channel meeting's post shows that its room opened: every reader of the channel reloads it (BUG-122; CallEndings tells them it closed).
+        if (type == "call.ringing")
+        {
+            await ChannelPostNotice.PublishAsync(db, events, call.TenantId, call.ConversationId, clock.GetUtcNow(), ct);
+        }
     }
 }
 

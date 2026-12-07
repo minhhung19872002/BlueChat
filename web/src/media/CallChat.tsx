@@ -16,6 +16,7 @@ const PAGE = 30;
  * The call's chat beside the call (T-136 "chat trong cuộc gọi"): the newest messages of the chat the call belongs to, new
  * ones as they arrive, and a box to write. The full chat (replies, files, reactions) stays on the Chat screen. Polls show
  * and are answered here, and those who may run them (T-171) start one; they stay in the chat after the meeting.
+ * A channel meeting's chat is its post's thread: it is read and written through the channel (BUG-120).
  */
 export function CallChat({ conversationId, meetingId = null, canPoll = false, runsMeeting = false, onClose }: {
   conversationId: string; meetingId?: string | null; canPoll?: boolean; onClose: () => void;
@@ -44,8 +45,21 @@ export function CallChat({ conversationId, meetingId = null, canPoll = false, ru
   const [failed, setFailed] = useState(false);
   const newest = useRef(0);
   const list = useRef<HTMLOListElement>(null);
+  // undefined while the meeting is read; null for a chat of its own.
+  const [thread, setThread] = useState<{ teamId: string; channelId: string } | null | undefined>(meetingId ? undefined : null);
+  useEffect(() => {
+    if (!meetingId) { setThread(null); return; }
+    let live = true;
+    void meetingsApi.get(meetingId)
+      .then((m) => { if (live) setThread(m.teamId && m.channelId ? { teamId: m.teamId, channelId: m.channelId } : null); })
+      .catch(() => { if (live) setThread(null); });
+    return () => { live = false; };
+  }, [meetingId]);
+  const teamId = thread?.teamId ?? null;
+  const channelId = thread?.channelId ?? null;
 
   useEffect(() => {
+    if (thread === undefined) return;
     let live = true;
     const merge = (incoming: ChatMessage[]) => setMessages((current) => {
       const byId = new Map(current.map((m) => [m.id, m]));
@@ -54,6 +68,17 @@ export function CallChat({ conversationId, meetingId = null, canPoll = false, ru
       newest.current = Math.max(newest.current, ...all.map((m) => m.sequence));
       return all;
     });
+    if (teamId && channelId) {
+      const load = () => void api.channelPost(teamId, channelId, conversationId)
+        .then((post) => { if (live) merge([post.post, ...post.replies]); }).catch(() => undefined);
+      load();
+      void api.teamMembers(teamId)
+        .then((members) => { if (live) setNames(new Map(members.map((m) => [m.userId, m.displayName]))); }).catch(() => undefined);
+      const off = onEvent((event) => {
+        if (event.type === "channel.activity" && (event.payload as { postId?: unknown } | null)?.postId === conversationId) load();
+      });
+      return () => { live = false; off(); };
+    }
     void api.messages(conversationId, { before: Number.MAX_SAFE_INTEGER, limit: PAGE })
       .then((page) => { if (live) merge(page.messages); }).catch(() => undefined);
     void api.members(conversationId)
@@ -66,7 +91,7 @@ export function CallChat({ conversationId, meetingId = null, canPoll = false, ru
       }
     });
     return () => { live = false; off(); };
-  }, [conversationId]);
+  }, [conversationId, thread, teamId, channelId]);
 
   // The newest message stays in view.
   useEffect(() => { if (list.current) list.current.scrollTop = list.current.scrollHeight; }, [messages]);
@@ -75,17 +100,20 @@ export function CallChat({ conversationId, meetingId = null, canPoll = false, ru
 
   const send = () => {
     const body = text.trim();
-    if (!body) return;
+    // Until the meeting is read it is not known whether this chat is a channel thread.
+    if (!body || thread === undefined) return;
     setText("");
     setFailed(false);
-    void api.sendMessage(conversationId, crypto.randomUUID(), body).catch(() => { setText(body); setFailed(true); });
+    const sent = teamId && channelId ? api.replyToPost(teamId, channelId, conversationId, crypto.randomUUID(), body)
+      : api.sendMessage(conversationId, crypto.randomUUID(), body);
+    void sent.catch(() => { setText(body); setFailed(true); });
   };
 
   return (
     <aside className="bc-call-chat" aria-label={t("call.chat")}>
       <header>
         <h2>{t("call.chat")}</h2>
-        {canPoll && pollsAllowed && <button type="button" onClick={() => setPolling(true)}>{t("poll.new")}</button>}
+        {canPoll && pollsAllowed && thread === null && <button type="button" onClick={() => setPolling(true)}>{t("poll.new")}</button>}
         <button type="button" onClick={onClose}>{t("call.dismiss")}</button>
       </header>
       {canPoll && pollsAllowed && meetingId && runsMeeting && <PollDrafts meetingId={meetingId} mode="launch" />}
@@ -102,7 +130,7 @@ export function CallChat({ conversationId, meetingId = null, canPoll = false, ru
         : <form onSubmit={(event) => { event.preventDefault(); send(); }}>
           <input aria-label={t("call.chatWrite")} placeholder={t("call.chatWrite")} value={text} maxLength={4000}
             onChange={(event) => setText(event.target.value)} />
-          <button type="submit" disabled={!text.trim()}>{t("call.replySend")}</button>
+          <button type="submit" disabled={!text.trim() || thread === undefined}>{t("call.replySend")}</button>
         </form>}
       <PollDialog open={polling} onClose={() => setPolling(false)} onCreate={async (poll) => { await pollsApi.createInChat(conversationId, poll); }} />
     </aside>

@@ -35,7 +35,9 @@ public sealed record MeetingDto(
     MeetingResponse? MyResponse,
     IReadOnlyList<MeetingInviteeDto> Invitees,
     DateTimeOffset? OccurrenceStart = null,
-    DateTimeOffset? EventStartedAt = null);
+    DateTimeOffset? EventStartedAt = null,
+    Guid? TeamId = null,
+    Guid? ChannelId = null);
 
 /// <summary>A new meeting and its passcode: shown to the organiser and put in the first invitations (only its hash is kept).</summary>
 public sealed record CreatedMeetingDto(MeetingDto Meeting, string Passcode);
@@ -206,6 +208,10 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
         var invitees = await db.MeetingInvitees.AsNoTracking().Where(i => ids.Contains(i.MeetingId)).ToListAsync(ct);
         var userIds = invitees.Where(i => i.UserId is not null).Select(i => i.UserId!.Value).Distinct().ToList();
         var names = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
+        // A channel meeting's chat is its post's thread, reached through the channel (BUG-120).
+        var channelIds = meetings.Where(m => m.ChannelId is not null).Select(m => m.ChannelId!.Value).Distinct().ToList();
+        var teams = channelIds.Count == 0 ? new Dictionary<Guid, Guid>()
+            : await db.Channels.AsNoTracking().Where(c => channelIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.TeamId, ct);
         var me = currentUser.UserId;
         return meetings.Select(m =>
         {
@@ -217,7 +223,8 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
                 m.ConversationId, m.JoinCode, m.IcsSequence, m.CancelledAt is not null,
                 m.OrganizerId == me ? MeetingResponse.Accepted : mine.FirstOrDefault(i => i.UserId == me)?.Response,
                 shown.OrderByDescending(i => i.Required).ThenBy(i => i.Email).Select(i => new MeetingInviteeDto(i.UserId, i.Email,
-                    i.UserId is { } id ? names.GetValueOrDefault(id) : null, i.Required, i.Response)).ToList(), EventStartedAt: m.EventStartedAt);
+                    i.UserId is { } id ? names.GetValueOrDefault(id) : null, i.Required, i.Response)).ToList(), EventStartedAt: m.EventStartedAt,
+                TeamId: m.ChannelId is { } channel && teams.TryGetValue(channel, out var team) ? team : null, ChannelId: m.ChannelId);
         }).ToList();
     }
 
@@ -307,6 +314,7 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
                 TimeZone = request.TimeZone,
                 Recurrence = request.Recurrence,
                 ConversationId = conversationId,
+                ChannelId = request.ChannelId,
                 JoinCode = MeetingRules.NewJoinCode(),
                 PasscodeHash = MeetingRules.HashPasscode(passcode),
                 IcsUid = $"{Guid.CreateVersion7():N}@bluechat",

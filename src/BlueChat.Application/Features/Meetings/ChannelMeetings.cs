@@ -53,7 +53,7 @@ public sealed class MeetInChannelHandler(BlueChatDbContext db, ICurrentUser curr
         var meeting = new Meeting
         {
             OrganizerId = currentUser.UserId, Title = title, StartAt = now, EndAt = now.AddHours(1), TimeZone = "UTC", Type = MeetingType.MeetNow,
-            ConversationId = post.PostId, JoinCode = MeetingRules.NewJoinCode(),
+            ConversationId = post.PostId, ChannelId = request.ChannelId, JoinCode = MeetingRules.NewJoinCode(),
             // Nobody joins a channel meeting by passcode (it is joined from its post), so its passcode is never shown.
             PasscodeHash = MeetingRules.HashPasscode(MeetingRules.NewPasscode()), IcsUid = $"{Guid.CreateVersion7():N}@bluechat",
             Options = MeetingOptionsDto.FromPolicy(policy),

@@ -66,6 +66,9 @@ export function InAppNotifications() {
     if (!payload?.id || payload.banner === false) return;
     void latestActivity(payload.id).then((entry) => {
       if (!entry) return;
+      // A reply in the thread of the channel meeting the person is in shows in the call's chat; a pop-up would cover its controls (BUG-121).
+      const inCall = useActiveCall.getState().conversationId;
+      if (inCall && (entry.postId === inCall || entry.conversationId === inCall)) return;
       if (sound) playChime();
       const title = t(`activity.text.${TEXT_KEYS[entry.kind] ?? "other"}`, { name: entry.actorName ?? t("posts.someone"), place: entry.place ?? "", emoji: entry.detail ?? "",
         title: entry.detail ?? "" });

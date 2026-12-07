@@ -34,6 +34,9 @@ export interface Meeting {
   occurrenceStart?: string | null;
   /** A town hall's start (T-189): until then attendees wait. */
   eventStartedAt?: string | null;
+  /** A channel meeting's team and channel: its chat is the post's thread (BUG-120). */
+  teamId?: string | null;
+  channelId?: string | null;
 }
 
 export interface MeetingInput {
@@ -157,6 +160,7 @@ export interface MeetingRecap {
 export interface AttendanceReport { callId: string; meetingId: string; title: string; startedAt: string; endedAt: string | null; people: Attendee[] }
 
 export const meetingsApi = {
+  get: (id: string) => request<Meeting>("GET", `/api/v1/meetings/${id}`),
   questions: (id: string) => request<MeetingQuestion[]>("GET", `/api/v1/meetings/${id}/questions`),
   ask: (id: string, text: string, anonymous = false) => request<MeetingQuestion>("POST", `/api/v1/meetings/${id}/questions`, { text, anonymous }),
   reply: (questionId: string, text: string, asOrganizer: boolean) =>

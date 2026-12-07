@@ -90,4 +90,21 @@ describe("in-app notifications", () => {
       useActiveCall.getState().set(null);
     }
   });
+
+  it("leave alone the replies in the thread of the channel meeting the user is in: the call shows them (BUG-121)", async () => {
+    sound.on = true;
+    useActiveCall.getState().set("post-1");
+    try {
+      latestActivity.mockResolvedValueOnce({ id: "r1", kind: 2, actorName: "Ann", place: "Team · General", preview: "in the meeting", detail: null, postId: "post-1", conversationId: null })
+        .mockResolvedValueOnce({ id: "r2", kind: 2, actorName: "Ann", place: "Team · General", preview: "elsewhere", detail: null, postId: "post-2", conversationId: null });
+      render(<MemoryRouter initialEntries={["/teams"]}><InAppNotifications /></MemoryRouter>);
+      await act(async () => { handler.call({ type: "activity.new", payload: { id: "r1", banner: true } }); await Promise.resolve(); await Promise.resolve(); });
+      expect(screen.queryByText(/in the meeting/)).toBeNull();
+      expect(playChime).not.toHaveBeenCalled();
+      await act(async () => { handler.call({ type: "activity.new", payload: { id: "r2", banner: true } }); await Promise.resolve(); });
+      expect(await screen.findByText(/elsewhere/)).toBeTruthy();
+    } finally {
+      useActiveCall.getState().set(null);
+    }
+  });
 });

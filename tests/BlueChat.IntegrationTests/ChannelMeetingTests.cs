@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Calls;
+using BlueChat.Infrastructure.Realtime;
 using BlueChat.Media;
 using BlueChat.TestSupport;
 using StackExchange.Redis;
@@ -35,13 +36,14 @@ public sealed class ChannelMeetingTests(StackFixture stack)
         var ann = await PersonAsync(tenant, "Ann");
         var ben = await PersonAsync(tenant, "Ben");
         var outsider = await PersonAsync(tenant, "Out");
+        var cy = await PersonAsync(tenant, "Cy");
         await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
         {
             await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-channel", "wss://node-channel.media.test/media/ws", 0, 300,
                 DateTimeOffset.UtcNow), new Dictionary<Guid, int>());
         }
 
-        var team = await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Team", firstChannelName = "General", memberIds = new[] { ben.Id } }));
+        var team = await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Team", firstChannelName = "General", memberIds = new[] { ben.Id, cy.Id } }));
         var (teamId, channelId) = (team.GetProperty("id").GetGuid(), team.GetProperty("channels")[0].GetProperty("id").GetGuid());
         var channel = $"/api/v1/teams/{teamId}/channels/{channelId}";
 
@@ -54,6 +56,10 @@ public sealed class ChannelMeetingTests(StackFixture stack)
         post.GetProperty("meetingId").GetGuid().Should().Be(started.GetProperty("meetingId").GetGuid());
         post.GetProperty("meetingLive").GetBoolean().Should().BeTrue();
         post.GetProperty("post").GetProperty("bodyText").GetString().Should().Be("Daily sync");
+        // The meeting names its channel: its chat is the post's thread, written through the channel (BUG-120).
+        var meeting = await DataAsync(await ann.Client.GetAsync($"/api/v1/meetings/{started.GetProperty("meetingId").GetGuid()}"));
+        meeting.GetProperty("teamId").GetGuid().Should().Be(teamId);
+        meeting.GetProperty("channelId").GetGuid().Should().Be(channelId);
 
         // Ben reads the channel: joining from the post lets him into the thread and the room (people in the organisation
         // go straight in by default).
@@ -72,8 +78,20 @@ public sealed class ChannelMeetingTests(StackFixture stack)
         await RefusedAsync(await ben.Client.PostAsync($"{channel}/posts/{plain.GetProperty("postId").GetGuid()}/join-meeting", null),
             HttpStatusCode.NotFound, "meeting_not_found");
 
-        // The organiser ends it: the post says the room is closed, joining is refused.
+        // The organiser ends it: the post says the room is closed, joining is refused. Cy reads the channel and never joined:
+        // his open channel hears the post changed (BUG-122).
+        await using var events = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        var told = new TaskCompletionSource<UserEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await events.GetSubscriber().SubscribeAsync(ValkeyUserEventPublisher.ChannelFor(cy.Id), (_, value) =>
+        {
+            var userEvent = JsonSerializer.Deserialize<UserEvent>((byte[])value!, ValkeyUserEventPublisher.Json)!;
+            if (userEvent.UserId == cy.Id && userEvent.Type == "channel.activity" && userEvent.Payload.GetProperty("postId").GetGuid() == postId)
+            {
+                told.TrySetResult(userEvent);
+            }
+        });
         await DataAsync(await ann.Client.PostAsync($"/api/v1/calls/{callId}/end", null));
+        await told.Task.WaitAsync(TimeSpan.FromSeconds(10));
         (await DataAsync(await ben.Client.GetAsync($"{channel}/posts"))).EnumerateArray().Single(p => p.GetProperty("postId").GetGuid() == postId)
             .GetProperty("meetingLive").GetBoolean().Should().BeFalse();
         await RefusedAsync(await ben.Client.PostAsync($"{channel}/posts/{postId}/join-meeting", null), HttpStatusCode.Conflict, "call_ended");
@@ -103,6 +121,8 @@ public sealed class ChannelMeetingTests(StackFixture stack)
         }));
         var meeting = created.GetProperty("meeting");
         var postId = meeting.GetProperty("conversationId").GetGuid();
+        meeting.GetProperty("channelId").GetGuid().Should().Be(channelId, "its chat is the post's thread (BUG-120)");
+        meeting.GetProperty("teamId").GetGuid().Should().Be(teamId);
         var post = (await DataAsync(await ben.Client.GetAsync($"{channel}/posts"))).EnumerateArray().Single(p => p.GetProperty("postId").GetGuid() == postId);
         post.GetProperty("meetingId").GetGuid().Should().Be(meeting.GetProperty("id").GetGuid());
         post.GetProperty("meetingLive").GetBoolean().Should().BeFalse("nobody has joined yet");

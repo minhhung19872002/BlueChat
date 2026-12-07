@@ -8,11 +8,16 @@ vi.mock("../realtime/gateway", () => ({
 }));
 const messages = vi.fn();
 const sendMessage = vi.fn((_chat: string, _id: string, _text: string) => Promise.resolve({}));
+const channelPost = vi.fn();
+const replyToPost = vi.fn((_team: string, _channel: string, _post: string, _id: string, _text: string) => Promise.resolve({}));
 vi.mock("../api/client", () => ({
   api: {
     messages: (chat: string, page: object) => messages(chat, page),
     members: () => Promise.resolve([{ userId: "an", displayName: "An" }, { userId: "me", displayName: "Me" }]),
     sendMessage: (chat: string, id: string, text: string) => sendMessage(chat, id, text),
+    channelPost: (team: string, channel: string, post: string) => channelPost(team, channel, post),
+    teamMembers: () => Promise.resolve([{ userId: "bo", displayName: "Bo" }]),
+    replyToPost: (team: string, channel: string, post: string, id: string, text: string) => replyToPost(team, channel, post, id, text),
   },
 }));
 const createInChat = vi.fn((_chat: string, _poll: object) => Promise.resolve({}));
@@ -25,9 +30,10 @@ vi.mock("../api/polls", async (original) => ({
   },
 }));
 const options = vi.fn();
+const getMeeting = vi.fn((_id: string) => Promise.resolve<{ teamId: string | null; channelId: string | null }>({ teamId: null, channelId: null }));
 vi.mock("../api/meetings", async (original) => ({
   ...(await original<typeof import("../api/meetings")>()),
-  meetingsApi: { options: (id: string) => options(id) },
+  meetingsApi: { options: (id: string) => options(id), get: (id: string) => getMeeting(id) },
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); handlers.clear(); });
 
@@ -86,5 +92,28 @@ describe("chat in a call", () => {
     expect(screen.queryByLabelText("Write a message")).toBeNull();
     act(() => { for (const handler of handlers) handler({ type: "call.changed", payload: { call: { conversationId: "c1" }, callerName: "Ana" } }); });
     await waitFor(() => expect(screen.queryByText("The organizer turned the meeting chat off.")).toBeNull());
+  });
+
+  it("reads and writes a channel meeting's chat through its channel: the post's thread (BUG-120)", async () => {
+    options.mockResolvedValue({ chat: "On" });
+    let meetingRead: (m: { teamId: string; channelId: string }) => void = () => undefined;
+    getMeeting.mockReturnValueOnce(new Promise((resolve) => { meetingRead = resolve; }));
+    channelPost.mockResolvedValueOnce({ postId: "post1", post: message(1, "bo", "Daily sync"), replies: [message(2, "bo", "Morning")] })
+      .mockResolvedValueOnce({ postId: "post1", post: message(1, "bo", "Daily sync"), replies: [message(2, "bo", "Morning"), message(3, "bo", "Ready")] });
+    render(<CallChat conversationId="post1" meetingId="m1" canPoll onClose={() => undefined} />);
+    // Nothing goes out before it is known where: the chat API refuses a channel thread.
+    fireEvent.change(await screen.findByRole("textbox", { name: "Write a message" }), { target: { value: "Early" } });
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => { meetingRead({ teamId: "t1", channelId: "ch1" }); await Promise.resolve(); });
+    expect(await screen.findByText("Morning")).toBeTruthy();
+    expect(screen.getAllByText("Bo").length).toBeGreaterThan(0);
+    expect(messages).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "New poll" })).toBeNull();
+    act(() => handlers.forEach((h) => h({ type: "channel.activity", payload: { teamId: "t1", channelId: "ch1", postId: "post1" } })));
+    expect(await screen.findByText("Ready")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(replyToPost).toHaveBeenCalledWith("t1", "ch1", "post1", expect.any(String), "Early"));
+    expect(sendMessage).not.toHaveBeenCalled();
   });
 });
