@@ -4,6 +4,7 @@
     "loading": "Loading…"
   },
   "nav": {
+    "more": "More apps",
     "label": "Apps",
     "activity": "Activity",
     "chat": "Chat",
@@ -95,6 +96,14 @@
     "hand": "Raise or lower your hand (in a meeting)"
   },
   "settings": {
+    "moveDown": "Move {name} down",
+    "moveUp": "Move {name} up",
+    "unpin": "Unpin {name}",
+    "pin": "Pin {name}",
+    "pinnedByOrg": "Pinned by your organisation",
+    "appBarPinned": "Pinned apps",
+    "appBarHelp": "Apps pinned on the app bar. Your organisation pins some; you can unpin them, pin others below them and reorder yours.",
+    "appBar": "App bar",
     "title": "Settings",
     "appearance": "Appearance",
     "regional": "Language and region",
@@ -1418,8 +1427,11 @@
   },
   "admin": {
     "policies": {
+      "moveDown": "Move {name} down",
+      "moveUp": "Move {name} up",
       "title": "Policies",
       "type": {
+        "appSetup": "App setup",
         "messaging": "Messaging",
         "meeting": "Meetings",
         "teams": "Teams",
@@ -1476,6 +1488,8 @@
         "EveryoneUserOverride": "Everyone"
       },
       "setting": {
+        "userPinning": "People pin their own apps",
+        "pinnedApps": "Pinned apps on the app bar (in this order)",
         "allowEditSentMessages": "Edit sent messages",
         "allowDeleteSentMessages": "Delete sent messages",
         "allowRemoveGroupChatMembers": "Remove people from group chats",

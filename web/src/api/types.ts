@@ -28,6 +28,9 @@ export interface UserSettings {
   missedActivityEmail: "hourly" | "daily" | "off";
   /** While I am in a call (T-233), when my calling policy lets me choose: ring me, a busy signal, or treat as unanswered. */
   busyOnBusy?: "Disabled" | "Enabled" | "Unanswered";
+  /** My own app bar (T-237), while my app setup policy allows user pinning: apps I pinned (my order) and admin pins I removed. */
+  pinnedApps?: string[];
+  unpinnedApps?: string[];
 }
 
 export const defaultSettings: UserSettings = {
@@ -59,6 +62,8 @@ export interface Me {
   blockedApps?: string[];
   /** The calling policy lets the person choose their busy option in Settings (T-233). */
   chooseBusyOption?: boolean;
+  /** The app setup policy (T-237): the admin's pinned apps in order, and whether the person pins their own. */
+  appSetup?: { pinnedApps: string[]; userPinning: boolean };
 }
 
 export interface Conversation {

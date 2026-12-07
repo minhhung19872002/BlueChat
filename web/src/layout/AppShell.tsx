@@ -1,4 +1,4 @@
-import { LogoutOutlined, SettingOutlined, SafetyOutlined, UserOutlined } from "@ant-design/icons";
+import { EllipsisOutlined, LogoutOutlined, SettingOutlined, SafetyOutlined, UserOutlined } from "@ant-design/icons";
 import { Avatar, Dropdown, Tooltip, type MenuProps } from "antd";
 import { useEffect, useRef, useState, type ReactNode, lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,7 +22,7 @@ const PresenceSettingsDialog = lazy(() => import("../presence/PresenceSettingsDi
 import { Logo } from "./Logo";
 // The shortcuts list (an antd table) loads when first opened, not with every page (docs/00 D71).
 const ShortcutsDialog = lazy(() => import("./ShortcutsDialog").then((m) => ({ default: m.ShortcutsDialog })));
-import { appForShortcut, railApps } from "./apps";
+import { appBar, appForShortcut, type RailApp } from "./apps";
 
 /**
  * Collaboration-app navigation (spec §7.1): app rail on the inline-start side, list pane, content. On narrow screens
@@ -33,6 +33,11 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
   const me = useSession((s) => s.me);
   // Combined chats and channels (T-015): the channels are in Chat, so Teams leaves the rail.
   const combined = useSession((s) => s.settings?.chatLayout) === "combined";
+  const settings = useSession((s) => s.settings);
+  // The app bar as the app setup policy and my own pins make it (T-237); unpinned apps are under "More apps".
+  const bar = appBar(me?.appSetup, settings ?? {});
+  const shown = (a: RailApp) => !(combined && a.key === "teams");
+  const more = bar.more.filter(shown);
   const navigate = useNavigate();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [messageOpen, setMessageOpen] = useState(false);
@@ -135,7 +140,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
           <Logo compact />
         </div>
         <ul className="bc-rail-apps">
-          {railApps.filter((a) => !(combined && a.key === "teams")).map((a) => (
+          {bar.pinned.filter(shown).map((a) => (
             <li key={a.key}>
               <Tooltip title={t(`nav.${a.key}`)} placement="right">
                 <NavLink to={a.path} className={({ isActive }) => (isActive ? "bc-rail-link active" : "bc-rail-link")}>
@@ -150,6 +155,15 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
               </Tooltip>
             </li>
           ))}
+          {more.length > 0 && <li>
+            <Dropdown trigger={["click"]} placement="topRight"
+              menu={{ items: more.map((a) => ({ key: a.key, icon: a.icon, label: t(`nav.${a.key}`), onClick: () => navigate(a.path) })) }}>
+              <button type="button" className="bc-rail-link" aria-label={t("nav.more")}>
+                <span className="bc-rail-icon" aria-hidden="true"><EllipsisOutlined /></span>
+                <span className="bc-rail-label">{t("nav.more")}</span>
+              </button>
+            </Dropdown>
+          </li>}
         </ul>
         {!preview && <div className="bc-rail-user">{userButton}</div>}
       </nav>

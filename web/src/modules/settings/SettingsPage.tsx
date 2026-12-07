@@ -8,6 +8,7 @@ import { browserTimeZone, formatDateTime, localeWeekStart, timeZones, weekdayNam
 import { pickLanguage, supportedLanguages } from "../../i18n";
 import { useSession } from "../../store/session";
 import { disablePush, enablePush, pushEnabled, pushSupported } from "../../push/webPush";
+import { appBar } from "../../layout/apps";
 
 /**
  * Personal settings, stored on the server (org.user_settings) so they follow the user to every device; each change
@@ -18,6 +19,7 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
   const { message } = AntApp.useApp();
   const settings = useSession((s) => s.settings);
   const chooseBusy = useSession((s) => s.me?.chooseBusyOption ?? false);
+  const appSetup = useSession((s) => s.me?.appSetup);
   const setSettings = useSession((s) => s.setSettings);
   const zones = useMemo(() => timeZones(), []);
   const language = i18n.language;
@@ -45,6 +47,11 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
     if (saving.current) return;
     saving.current = true;
     save.mutate({ ...useSession.getState().settings, [key]: value });
+  };
+  const changeMany = (values: Partial<UserSettings>) => {
+    if (saving.current) return;
+    saving.current = true;
+    save.mutate({ ...useSession.getState().settings, ...values });
   };
   const defaultWeekStart = localeWeekStart(language);
 
@@ -167,6 +174,8 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
 
         <NotificationsCard settings={settings} change={change} />
 
+        <AppBarCard settings={settings} setup={appSetup} apply={changeMany} />
+
         <Card title={<h2 className="bc-card-title">{t("settings.privacy")}</h2>}>
           <Form.Item label={t("settings.readReceipts")} extra={t("settings.readReceiptsHelp")} htmlFor="bc-receipts">
             <Switch id="bc-receipts" checked={settings.readReceiptsEnabled} onChange={(v) => change("readReceiptsEnabled", v)} />
@@ -175,6 +184,55 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
       </Form>
     </div>
   );
+}
+
+/**
+ * My app bar (T-237), when my app setup policy allows user pinning: unpin apps (the admin's too), pin others below the admin's,
+ * and reorder my own pins. Microsoft Learn "Manage agents and app setup policies in Microsoft Teams" (read 2026-12-07).
+ */
+function AppBarCard({ settings, setup, apply }: { settings: UserSettings; setup: { pinnedApps: string[]; userPinning: boolean } | undefined;
+  apply: (values: Partial<UserSettings>) => void }) {
+  const { t } = useTranslation();
+  const bar = appBar(setup, settings);
+  if (!bar.userPinning) return null;
+  const mine = settings.pinnedApps ?? [];
+  const unpinned = settings.unpinnedApps ?? [];
+  const own = (key: string) => !bar.admin.includes(key) || unpinned.includes(key);
+  const pin = (key: string) => (bar.admin.includes(key)
+    ? apply({ unpinnedApps: unpinned.filter((k) => k !== key), pinnedApps: mine.filter((k) => k !== key) })
+    : apply({ pinnedApps: [...mine.filter((k) => k !== key), key] }));
+  const unpin = (key: string) => apply(bar.admin.includes(key)
+    ? { unpinnedApps: [...unpinned.filter((k) => k !== key), key], pinnedApps: mine.filter((k) => k !== key) }
+    : { pinnedApps: mine.filter((k) => k !== key) });
+  const ownPins = bar.pinned.map((a) => a.key as string).filter(own);
+  const move = (key: string, by: -1 | 1) => {
+    const order = [...ownPins];
+    const at = order.indexOf(key);
+    [order[at], order[at + by]] = [order[at + by]!, order[at]!];
+    apply({ pinnedApps: order });
+  };
+  return <Card id="app-bar" title={<h2 className="bc-card-title">{t("settings.appBar")}</h2>}>
+    <Typography.Paragraph type="secondary">{t("settings.appBarHelp")}</Typography.Paragraph>
+    <ul className="bc-settings-apps" aria-label={t("settings.appBarPinned")}>
+      {bar.pinned.map((a) => {
+        const at = ownPins.indexOf(a.key);
+        return <li key={a.key}>
+          <span>{t(`nav.${a.key}`)}</span>
+          {at < 0 && <Typography.Text type="secondary">{t("settings.pinnedByOrg")}</Typography.Text>}
+          {at > 0 && <button type="button" onClick={() => move(a.key, -1)} aria-label={t("settings.moveUp", { name: t(`nav.${a.key}`) })}>↑</button>}
+          {at >= 0 && at < ownPins.length - 1 && <button type="button" onClick={() => move(a.key, 1)}
+            aria-label={t("settings.moveDown", { name: t(`nav.${a.key}`) })}>↓</button>}
+          <button type="button" onClick={() => unpin(a.key)}>{t("settings.unpin", { name: t(`nav.${a.key}`) })}</button>
+        </li>;
+      })}
+    </ul>
+    {bar.more.length > 0 && <ul className="bc-settings-apps" aria-label={t("nav.more")}>
+      {bar.more.map((a) => <li key={a.key}>
+        <span>{t(`nav.${a.key}`)}</span>
+        <button type="button" onClick={() => pin(a.key)}>{t("settings.pin", { name: t(`nav.${a.key}`) })}</button>
+      </li>)}
+    </ul>}
+  </Card>;
 }
 
 /** Web Push for this browser (spec 8.4): on asks the browser's permission and subscribes, off unsubscribes. */

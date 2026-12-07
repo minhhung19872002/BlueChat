@@ -234,6 +234,30 @@ public sealed record AppPermissionPolicySettings
     public bool Allows(string app) => !BlockedApps.Contains(app, StringComparer.Ordinal);
 }
 
+/// <summary>
+/// App setup policy (T-237, docs/00 D73): the apps pinned on the app bar, in this order, and whether people pin their own.
+/// Microsoft Learn "Manage agents and app setup policies in Microsoft Teams" (updated 2026-08-18, read 2026-12-07): admins "set the
+/// order the apps show up for your users in the Teams app bar"; with "User pinning" users "pin agents and apps and change the order",
+/// their pins "display below those pinned by the admins", and they "can unpin an agent or app that is pinned via app setup policy if
+/// user pinning is allowed"; turned off, "only the agents and apps pinned by the admins are available in the app bar".
+/// </summary>
+public sealed record AppSetupPolicySettings
+{
+    public IReadOnlyList<string> PinnedApps { get; init; } = RailApps.All;
+
+    public bool UserPinning { get; init; } = true;
+}
+
+/// <summary>The apps of BlueChat's app bar; one not pinned is under "More apps".</summary>
+public static class RailApps
+{
+    public static readonly IReadOnlyList<string> All = ["activity", "chat", "teams", "calendar", "calls", "files", "apps"];
+
+    /// <summary>Known apps, each once.</summary>
+    public static bool Valid(IReadOnlyList<string>? apps) =>
+        apps is not null && apps.All(app => All.Contains(app, StringComparer.Ordinal)) && apps.Distinct(StringComparer.Ordinal).Count() == apps.Count;
+}
+
 /// <summary>The apps BlueChat comes with (the Apps page lists them).</summary>
 public static class BuiltInApps
 {
@@ -295,6 +319,8 @@ public interface IPolicyResolver
     Task<GuestPolicySettings?> GuestAsync(Guid userId, CancellationToken ct = default);
 
     Task<AppPermissionPolicySettings> AppsAsync(Guid userId, CancellationToken ct = default);
+
+    Task<AppSetupPolicySettings> AppSetupAsync(Guid userId, CancellationToken ct = default);
 }
 
 /// <summary>Resolves the effective policy of a user: the directly assigned policy, else the tenant default, else the
@@ -318,6 +344,9 @@ public sealed class PolicyResolver(BlueChatDbContext db, Microsoft.Extensions.Ca
 
     public async Task<AppPermissionPolicySettings> AppsAsync(Guid userId, CancellationToken ct = default) =>
         Parse<AppPermissionPolicySettings>(await EffectiveSettingsAsync(PolicyType.AppPermission, userId, ct));
+
+    public async Task<AppSetupPolicySettings> AppSetupAsync(Guid userId, CancellationToken ct = default) =>
+        Parse<AppSetupPolicySettings>(await EffectiveSettingsAsync(PolicyType.AppSetup, userId, ct));
 
     public async Task<GuestPolicySettings?> GuestAsync(Guid userId, CancellationToken ct = default)
     {

@@ -14,6 +14,26 @@ vi.mock("../../push/webPush", () => ({ pushSupported: () => push.supported, enab
 afterEach(() => { cleanup(); useSession.getState().clear(); });
 
 describe("settings persistence", () => {
+  it("lets a person unpin the organisation's apps, pin others and reorder their own when the policy allows (T-237)", async () => {
+    const save = vi.fn((next: typeof defaultSettings) => Promise.resolve(next));
+    const me = { userId: "u", tenantId: "t", tenantName: "T", displayName: "U", email: null, isGuest: false, permissions: [], settings: defaultSettings,
+      appSetup: { pinnedApps: ["chat", "calls"], userPinning: true } };
+    useSession.getState().setMe(me);
+    const client = new QueryClient();
+    const { unmount } = render(<QueryClientProvider client={client}><App><SettingsPage saveSettings={save} /></App></QueryClientProvider>);
+    fireEvent.click(screen.getAllByRole("button", { name: "settings.pin" })[0]!);
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save.mock.calls[0]![0].pinnedApps).toEqual(["activity"]);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "settings.unpin" })).toHaveLength(3));
+    fireEvent.click(screen.getAllByRole("button", { name: "settings.unpin" })[0]!);
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(save.mock.calls[1]![0].unpinnedApps).toEqual(["chat"]);
+    unmount();
+    useSession.getState().setMe({ ...me, appSetup: { pinnedApps: ["chat"], userPinning: false } });
+    render(<QueryClientProvider client={client}><App><SettingsPage saveSettings={save} /></App></QueryClientProvider>);
+    expect(screen.queryByText("settings.appBar")).toBeNull();
+  });
+
   it("disables further edits during a save and restores the previous settings on failure", async () => {
     let reject!: (error: Error) => void;
     const save = vi.fn(() => new Promise<typeof defaultSettings>((_resolve, fail) => { reject = fail; }));

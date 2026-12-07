@@ -52,6 +52,7 @@ public static class PolicySettingsSchemas
         [PolicyType.LiveEvents] = typeof(EventsPolicySettings),
         [PolicyType.Guest] = typeof(GuestPolicySettings),
         [PolicyType.AppPermission] = typeof(AppPermissionPolicySettings),
+        [PolicyType.AppSetup] = typeof(AppSetupPolicySettings),
     };
 
     /// <summary>The settings as stored (the keys given, as given), or a 400 naming the problem.</summary>
@@ -83,6 +84,7 @@ public static class PolicySettingsSchemas
             TeamsPolicySettings t => t.WebsiteTabDomains.Count <= 200 && t.WebsiteTabDomains.All(d => d.Length is > 0 and <= 253),
             MeetingPolicySettings m => m.NewMeetingRecordingExpirationDays is -1 or (>= 1 and <= 99_999),
             AppPermissionPolicySettings a => a.BlockedApps.All(app => BuiltInApps.All.Contains(app, StringComparer.Ordinal)),
+            AppSetupPolicySettings s => RailApps.Valid(s.PinnedApps),
             _ => true,
         };
         return inRange ? settings.GetRawText() : throw AppException.BadRequest("policy_settings_invalid");

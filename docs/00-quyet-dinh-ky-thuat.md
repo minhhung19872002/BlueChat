@@ -1788,7 +1788,15 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   `blockedApps` ("chặn ứng dụng cụ thể, cho phép phần còn lại"); giá trị nền: không chặn gì. Tên lạ bị từ chối khi lưu.
 - Áp ở máy chủ tại chỗ tạo (thêm webhook, thêm tab, tạo thăm dò → 403 `app_blocked`); thứ đã có vẫn chạy (người khác dùng).
   `/me` trả `blockedApps` để web ẩn lối vào; trang Ứng dụng liệt kê ứng dụng và đánh dấu "Bị chặn".
-- Chính sách thiết lập ứng dụng (ghim, thứ tự, cài sẵn, tải ứng dụng tuỳ chỉnh) chưa làm: chưa có ứng dụng bên thứ ba để ghim.
+- Chính sách thiết lập ứng dụng (2026-12-07; Learn "Manage agents and app setup policies in Microsoft Teams", cập nhật 2026-08-18,
+  đọc 2026-12-07): loại `AppSetup` có `pinnedApps` (các mục của thanh ứng dụng BlueChat — activity, chat, teams, calendar, calls,
+  files, apps — theo thứ tự quản trị đặt; nền: tất cả, thứ tự của BlueChat; tên lạ/trùng bị từ chối) và `userPinning` (nền: bật).
+  `/me` trả `appSetup`; mục không ghim nằm dưới nút "Ứng dụng khác" trên thanh. Khi `userPinning` bật, mỗi người lưu trong cài đặt
+  `pinnedApps` (ghim thêm, thứ tự của mình, hiện dưới các ghim của quản trị — "display below those pinned by the admins") và
+  `unpinnedApps` (bỏ ghim mục của quản trị — "can unpin … if user pinning is allowed"); tắt thì chỉ còn ghim của quản trị
+  ("only the agents and apps pinned by the admins"). Khác Microsoft: ghim riêng không bị xoá khi tắt mà chỉ bị bỏ qua (bật lại thì
+  có lại); áp ngay ở lần tải `/me` kế tiếp thay vì "a few hours". Cài sẵn và tải ứng dụng tuỳ chỉnh chưa làm: chưa có ứng dụng bên
+  thứ ba.
 
 ## D74. Chính sách họp: quyền lên lịch và tuỳ chọn mặc định (T-232, 2026-12-06)
 

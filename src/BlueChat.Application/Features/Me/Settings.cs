@@ -4,6 +4,7 @@ using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Localization;
 using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Policies;
 using BlueChat.Infrastructure.Realtime;
 using FluentValidation;
 using MediatR;
@@ -57,6 +58,12 @@ public sealed record UserSettingsDto
     /// "Disabled" (ring me), "Enabled" (busy signal) or "Unanswered" (missed, the caller is not told busy).</summary>
     public string BusyOnBusy { get; init; } = "Disabled";
 
+    /// <summary>My own app bar (T-237), used while my app setup policy allows user pinning: apps I pinned, in my order, below the
+    /// admin's; and admin-pinned apps I unpinned.</summary>
+    public IReadOnlyList<string> PinnedApps { get; init; } = [];
+
+    public IReadOnlyList<string> UnpinnedApps { get; init; } = [];
+
     public static readonly UserSettingsDto Default = new();
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -106,6 +113,8 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
         RuleFor(x => x.Settings.MissedActivityEmail).Must(value => value is "hourly" or "daily" or "off").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.ChatLayout).Must(value => value is "separate" or "combined").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.BusyOnBusy).Must(value => value is "Disabled" or "Enabled" or "Unanswered").WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.PinnedApps).Must(RailApps.Valid).WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.UnpinnedApps).Must(RailApps.Valid).WithErrorCode("settings_invalid");
     }
 }
 

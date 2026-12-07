@@ -4,6 +4,7 @@
     "loading": "Đang tải…"
   },
   "nav": {
+    "more": "Ứng dụng khác",
     "label": "Ứng dụng",
     "activity": "Hoạt động",
     "chat": "Trò chuyện",
@@ -95,6 +96,14 @@
     "hand": "Giơ/hạ tay (trong cuộc họp)"
   },
   "settings": {
+    "moveDown": "Đưa {name} xuống",
+    "moveUp": "Đưa {name} lên",
+    "unpin": "Bỏ ghim {name}",
+    "pin": "Ghim {name}",
+    "pinnedByOrg": "Do tổ chức ghim",
+    "appBarPinned": "Ứng dụng đã ghim",
+    "appBarHelp": "Các ứng dụng được ghim trên thanh ứng dụng. Tổ chức ghim sẵn một số; bạn có thể bỏ ghim, ghim thêm ứng dụng khác bên dưới và sắp lại các ứng dụng của mình.",
+    "appBar": "Thanh ứng dụng",
     "title": "Cài đặt",
     "appearance": "Giao diện",
     "regional": "Ngôn ngữ và khu vực",
@@ -1418,8 +1427,11 @@
   },
   "admin": {
     "policies": {
+      "moveDown": "Đưa {name} xuống",
+      "moveUp": "Đưa {name} lên",
       "title": "Chính sách",
       "type": {
+        "appSetup": "Thiết lập ứng dụng",
         "messaging": "Nhắn tin",
         "meeting": "Cuộc họp",
         "teams": "Nhóm",
@@ -1476,6 +1488,8 @@
         "EveryoneUserOverride": "Mọi người"
       },
       "setting": {
+        "userPinning": "Người dùng tự ghim ứng dụng",
+        "pinnedApps": "Ứng dụng ghim trên thanh ứng dụng (theo thứ tự này)",
         "allowEditSentMessages": "Sửa tin đã gửi",
         "allowDeleteSentMessages": "Xoá tin đã gửi",
         "allowRemoveGroupChatMembers": "Đưa người ra khỏi chat nhóm",

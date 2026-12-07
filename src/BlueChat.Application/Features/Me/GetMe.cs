@@ -7,7 +7,8 @@ namespace BlueChat.Application.Features.Me;
 
 public sealed record MeDto(
     Guid UserId, Guid TenantId, string TenantName, string DisplayName, string? Email, bool IsGuest,
-    IReadOnlyList<string> Permissions, UserSettingsDto Settings, IReadOnlyList<string>? BlockedApps = null, bool ChooseBusyOption = false);
+    IReadOnlyList<string> Permissions, UserSettingsDto Settings, IReadOnlyList<string>? BlockedApps = null, bool ChooseBusyOption = false,
+    BlueChat.Infrastructure.Policies.AppSetupPolicySettings? AppSetup = null);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -23,6 +24,8 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             me.Permissions.OrderBy(p => p, StringComparer.Ordinal).ToList(), settings,
             (await policies.AppsAsync(me.UserId, ct)).BlockedApps.Intersect(BlueChat.Infrastructure.Policies.BuiltInApps.All).ToList(),
             // The calling policy lets the person pick their own busy option in Settings (T-233, BusyOnBusy "UserOverride").
-            (await policies.CallingAsync(me.UserId, ct)).BusyOnBusy == BlueChat.Infrastructure.Policies.BusyOnBusyMode.UserOverride);
+            (await policies.CallingAsync(me.UserId, ct)).BusyOnBusy == BlueChat.Infrastructure.Policies.BusyOnBusyMode.UserOverride,
+            // The app bar (T-237): the admin's pins and whether I may pin my own (my pins are in Settings).
+            await policies.AppSetupAsync(me.UserId, ct));
     }
 }

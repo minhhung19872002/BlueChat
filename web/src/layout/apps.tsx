@@ -28,6 +28,19 @@ export const railApps: RailApp[] = [
   { key: "apps", path: "/apps", icon: <AppstoreOutlined /> },
 ];
 
+/** The app bar (T-237): the admin's pins in their order, less those I unpinned, then my own pins; the rest are under "More apps". */
+export function appBar(setup: { pinnedApps: string[]; userPinning: boolean } | undefined, mine: { pinnedApps?: string[]; unpinnedApps?: string[] }) {
+  const admin = setup?.pinnedApps ?? railApps.map((a) => a.key as string);
+  const userPinning = setup?.userPinning ?? true;
+  let keys = admin;
+  if (userPinning) {
+    keys = admin.filter((k) => !(mine.unpinnedApps ?? []).includes(k));
+    keys = [...keys, ...(mine.pinnedApps ?? []).filter((k) => !keys.includes(k))];
+  }
+  const pinned = keys.map((k) => railApps.find((a) => a.key === k)).filter((a): a is RailApp => a !== undefined);
+  return { pinned, more: railApps.filter((a) => !keys.includes(a.key)), admin, userPinning };
+}
+
 /** Ctrl+Shift+digit opens that rail app; Ctrl+digit and Alt+digit stay with the browser (tab switching). */
 export function appForShortcut(e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "shiftKey" | "altKey" | "code">): RailApp | null {
   if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey) return null;
