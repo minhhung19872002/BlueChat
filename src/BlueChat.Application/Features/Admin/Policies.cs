@@ -55,6 +55,7 @@ public static class PolicySettingsSchemas
         [PolicyType.Guest] = typeof(GuestPolicySettings),
         [PolicyType.AppPermission] = typeof(AppPermissionPolicySettings),
         [PolicyType.AppSetup] = typeof(AppSetupPolicySettings),
+        [PolicyType.ExternalAccess] = typeof(ExternalAccessPolicySettings),
     };
 
     /// <summary>The settings as stored (the keys given, as given), or a 400 naming the problem.</summary>

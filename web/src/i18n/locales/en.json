@@ -1466,6 +1466,7 @@
         "teams": "Teams",
         "calling": "Calls",
         "events": "Webinars and town halls",
+        "externalAccess": "External access",
         "guest": "Guest access",
         "apps": "Apps"
       },
@@ -1560,6 +1561,7 @@
         "townhallEventAttendeeAccess": "Who can watch town halls",
         "recordingForWebinar": "Record webinars",
         "recordingForTownhall": "Record town halls",
+        "allowExternalChat": "Chat with people of other organisations",
         "allowGuestAccess": "Guest access",
         "allowVideo": "Video in calls and meetings",
         "screenSharing": "Screen sharing",

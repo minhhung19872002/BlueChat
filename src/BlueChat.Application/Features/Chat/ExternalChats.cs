@@ -3,6 +3,7 @@ using BlueChat.Domain;
 using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Policies;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -25,13 +26,13 @@ public sealed class StartExternalChatValidator : AbstractValidator<StartExternal
 }
 
 public sealed class StartExternalChatHandler(BlueChatDbContext db, ICurrentUser currentUser, ExternalAccess access, IMediator mediator,
-    IServiceScopeFactory scopes) : IRequestHandler<StartExternalChat, ConversationDto>
+    IServiceScopeFactory scopes, IPolicyResolver policies) : IRequestHandler<StartExternalChat, ConversationDto>
 {
     public async Task<ConversationDto> Handle(StartExternalChat request, CancellationToken ct)
     {
         var me = await db.Users.AsNoTracking().SingleAsync(u => u.Id == currentUser.UserId, ct);
         // Guests and stand-ins act for an organisation that is not their own: "users must be enabled for external access".
-        if (me.IsGuest || me.ExternalTenantId is not null)
+        if (me.IsGuest || me.ExternalTenantId is not null || !(await policies.ExternalAccessAsync(me.Id, ct)).AllowExternalChat)
         {
             throw AppException.Forbidden("external_access_blocked");
         }
@@ -51,6 +52,11 @@ public sealed class StartExternalChatHandler(BlueChatDbContext db, ICurrentUser 
             .FirstOrDefaultAsync(u => u.TenantId == theirs.Id && u.BlueIdUserId == person.Subject && u.DeletedAt == null
                 && u.Status == UserStatus.Active && u.ExternalTenantId == null && !u.IsGuest, ct)
             ?? throw AppException.NotFound("external_user_not_found");
+        // "Both the organization setting and a user policy must allow it": theirs too, in their organisation.
+        if (!await ExternalPeople.PolicyAllowsAsync(scopes, theirs.Id, them.Id, ct))
+        {
+            throw AppException.Forbidden("external_access_blocked");
+        }
 
         var standIn = await ExternalPeople.StandInAsync(db, person.Subject, theirs.Id, them.DisplayName, them.Email, ct);
         var chat = await mediator.Send(new GetOrCreateDirectConversation(standIn), ct);
@@ -91,6 +97,14 @@ public sealed class StartExternalChatHandler(BlueChatDbContext db, ICurrentUser 
 /// <summary>Stand-ins for people of other organisations (docs/00 D88).</summary>
 public static class ExternalPeople
 {
+    /// <summary>Whether a person's own external access policy lets them chat with other organisations, read in their organisation.</summary>
+    public static async Task<bool> PolicyAllowsAsync(IServiceScopeFactory scopes, Guid tenantId, Guid userId, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<JobIdentity>().ActAsAsync(tenantId, userId, ct) == ResolveFailure.None
+            && (await scope.ServiceProvider.GetRequiredService<IPolicyResolver>().ExternalAccessAsync(userId, ct)).AllowExternalChat;
+    }
+
     /// <summary>The stand-in for <paramref name="subject"/> of <paramref name="homeTenantId"/> in the current organisation, made or refreshed.</summary>
     public static async Task<Guid> StandInAsync(BlueChatDbContext db, string subject, Guid homeTenantId, string displayName, string? email,
         CancellationToken ct)
@@ -146,7 +160,7 @@ public sealed class ExternalChatSignal : IDisposable
 /// it ("both … must allow it"); files are not shared ("Share files: No").
 /// </summary>
 public sealed class ExternalChatRelay(BlueChatDbContext db, ICurrentUser currentUser, ExternalAccess access, ExternalChatSignal signal, TimeProvider clock,
-    BlueChat.Infrastructure.Realtime.IUserEventPublisher events)
+    BlueChat.Infrastructure.Realtime.IUserEventPublisher events, IPolicyResolver policies, IServiceScopeFactory scopes)
 {
     public const string Send = "send";
     public const string Edit = "edit";
@@ -154,7 +168,7 @@ public sealed class ExternalChatRelay(BlueChatDbContext db, ICurrentUser current
     public const string React = "react";
     public const string Read = "read";
 
-    private sealed record Link(Guid FederationId, Guid PartnerTenantId, string Subject);
+    private sealed record Link(Guid FederationId, Guid PartnerTenantId, string Subject, string PartnerSubject);
 
     /// <summary>Refuses what an external chat cannot carry, or anything at all once either organisation stops allowing it.</summary>
     public async Task RequireAllowedAsync(Guid conversationId, bool attachments, CancellationToken ct)
@@ -169,13 +183,28 @@ public sealed class ExternalChatRelay(BlueChatDbContext db, ICurrentUser current
             throw AppException.BadRequest("external_files_unsupported");
         }
 
-        var mine = await db.Tenants.AsNoTracking().Where(t => t.Id == currentUser.TenantId).Select(t => t.BlueIdTenantId).SingleAsync(ct);
-        var theirs = await db.Tenants.IgnoreQueryFilters().AsNoTracking().Where(t => t.Id == link.PartnerTenantId)
-            .Select(t => t.BlueIdTenantId).SingleOrDefaultAsync(ct);
-        if (theirs is null || await access.BetweenAsync(mine, theirs, ct) is not { ExternalOutbound: true })
+        if (!await AllowedAsync(link, ct))
         {
             throw AppException.Forbidden("external_access_blocked");
         }
+    }
+
+    /// <summary>Both organisations allow it (BlueID), and so do both people's external access policies.</summary>
+    private async Task<bool> AllowedAsync(Link link, CancellationToken ct)
+    {
+        var mine = await db.Tenants.AsNoTracking().Where(t => t.Id == currentUser.TenantId).Select(t => t.BlueIdTenantId).SingleAsync(ct);
+        var theirs = await db.Tenants.IgnoreQueryFilters().AsNoTracking().Where(t => t.Id == link.PartnerTenantId)
+            .Select(t => t.BlueIdTenantId).SingleOrDefaultAsync(ct);
+        if (theirs is null || await access.BetweenAsync(mine, theirs, ct) is not { ExternalOutbound: true }
+            || !(await policies.ExternalAccessAsync(currentUser.UserId, ct)).AllowExternalChat)
+        {
+            return false;
+        }
+
+        var them = await db.Users.IgnoreQueryFilters().AsNoTracking()
+            .Where(u => u.TenantId == link.PartnerTenantId && u.BlueIdUserId == link.PartnerSubject && u.ExternalTenantId == null && u.DeletedAt == null)
+            .Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct);
+        return them is { } id && await ExternalPeople.PolicyAllowsAsync(scopes, link.PartnerTenantId, id, ct);
     }
 
     public async Task QueueAsync(Guid conversationId, string kind, Guid clientMessageId, object payload, CancellationToken ct)
@@ -200,15 +229,7 @@ public sealed class ExternalChatRelay(BlueChatDbContext db, ICurrentUser current
     /// </summary>
     public async Task TypingAsync(Guid conversationId, CancellationToken ct)
     {
-        if (await LinkAsync(conversationId, ct) is not { } link)
-        {
-            return;
-        }
-
-        var mine = await db.Tenants.AsNoTracking().Where(t => t.Id == currentUser.TenantId).Select(t => t.BlueIdTenantId).SingleAsync(ct);
-        var theirs = await db.Tenants.IgnoreQueryFilters().AsNoTracking().Where(t => t.Id == link.PartnerTenantId)
-            .Select(t => t.BlueIdTenantId).SingleOrDefaultAsync(ct);
-        if (theirs is null || await access.BetweenAsync(mine, theirs, ct) is not { ExternalOutbound: true })
+        if (await LinkAsync(conversationId, ct) is not { } link || !await AllowedAsync(link, ct))
         {
             return;
         }
@@ -253,7 +274,7 @@ public sealed class ExternalChatRelay(BlueChatDbContext db, ICurrentUser current
         var me = people.SingleOrDefault(p => p.Id == currentUser.UserId);
         var partner = people.SingleOrDefault(p => p.ExternalTenantId != null);
         return me is null || me.ExternalTenantId is not null || partner is null ? null
-            : new Link(chat.FederationId!.Value, partner.ExternalTenantId!.Value, me.BlueIdUserId);
+            : new Link(chat.FederationId!.Value, partner.ExternalTenantId!.Value, me.BlueIdUserId, partner.BlueIdUserId);
     }
 }
 

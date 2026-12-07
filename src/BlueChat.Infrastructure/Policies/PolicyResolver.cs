@@ -230,6 +230,18 @@ public sealed record GuestPolicySettings
 }
 
 /// <summary>
+/// External access per person (T-239, docs/00 D88), from Microsoft Learn "Manage external meetings and chat with people and
+/// organizations using Microsoft identities" (learn.microsoft.com/microsoftteams/trusted-organizations-external-meetings-chat,
+/// updated 2026-08-07, read 2026-12-08): "both the organization setting and a user policy must allow it" for people to chat with
+/// another organisation. The organisation setting is BlueID's (contract 4.6); this is the person's. On on the platform.
+/// </summary>
+public sealed record ExternalAccessPolicySettings
+{
+    /// <summary>Chat (and see presence) with people of other organisations the organisation allows.</summary>
+    public bool AllowExternalChat { get; init; } = true;
+}
+
+/// <summary>
 /// App permission policy (T-237, docs/00 D73), from Microsoft Learn "Manage app permission policies in Microsoft Teams"
 /// (learn.microsoft.com/microsoftteams/teams-app-permission-policies, updated 2026-02-27, read 2026-12-06): "You control the
 /// access on a per-user and per-app basis"; "A user can't interact with any functionality of an app that the user isn't allowed
@@ -340,6 +352,8 @@ public interface IPolicyResolver
     Task<AppPermissionPolicySettings> AppsAsync(Guid userId, CancellationToken ct = default);
 
     Task<AppSetupPolicySettings> AppSetupAsync(Guid userId, CancellationToken ct = default);
+
+    Task<ExternalAccessPolicySettings> ExternalAccessAsync(Guid userId, CancellationToken ct = default);
 }
 
 /// <summary>Resolves the effective policy of a user: the directly assigned policy, else the tenant default, else the
@@ -380,6 +394,9 @@ public sealed class PolicyResolver(BlueChatDbContext db, Microsoft.Extensions.Ca
 
         return guest ? Parse<GuestPolicySettings>(await EffectiveSettingsAsync(PolicyType.Guest, userId, ct)) : null;
     }
+
+    public async Task<ExternalAccessPolicySettings> ExternalAccessAsync(Guid userId, CancellationToken ct = default) =>
+        Parse<ExternalAccessPolicySettings>(await EffectiveSettingsAsync(PolicyType.ExternalAccess, userId, ct));
 
     public async Task<TeamsPolicySettings> TeamsAsync(Guid userId, CancellationToken ct = default) =>
         Parse<TeamsPolicySettings>(await EffectiveSettingsAsync(PolicyType.Teams, userId, ct));

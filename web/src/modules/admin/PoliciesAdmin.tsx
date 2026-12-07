@@ -48,11 +48,14 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "screenSharing", kind: "choice", options: ["Disabled", "SingleApplication", "EntireScreen"] }, { key: "allowMeetNow", kind: "bool" },
     { key: "allowEditSentMessages", kind: "bool" }, { key: "allowDeleteSentMessages", kind: "bool" }, { key: "allowChat", kind: "bool" },
   ],
+  // External access per person (T-239): the organisation's own setting is BlueID's.
+  [PolicyType.ExternalAccess]: [{ key: "allowExternalChat", kind: "bool" }],
 };
 
-const TYPES = [PolicyType.Messaging, PolicyType.Meeting, PolicyType.Calling, PolicyType.Events, PolicyType.Guest, PolicyType.Teams, PolicyType.AppPermission, PolicyType.AppSetup];
+const TYPES = [PolicyType.Messaging, PolicyType.Meeting, PolicyType.Calling, PolicyType.Events, PolicyType.Guest, PolicyType.ExternalAccess, PolicyType.Teams, PolicyType.AppPermission, PolicyType.AppSetup];
 const typeName = (type: number) => (type === PolicyType.Messaging ? "messaging" : type === PolicyType.Meeting ? "meeting"
   : type === PolicyType.Calling ? "calling" : type === PolicyType.Events ? "events" : type === PolicyType.Guest ? "guest"
+  : type === PolicyType.ExternalAccess ? "externalAccess"
   : type === PolicyType.AppPermission ? "apps" : type === PolicyType.AppSetup ? "appSetup" : "teams");
 
 /**

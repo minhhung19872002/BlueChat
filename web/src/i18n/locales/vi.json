@@ -1466,6 +1466,7 @@
         "teams": "Nhóm",
         "calling": "Cuộc gọi",
         "events": "Webinar và town hall",
+        "externalAccess": "Truy cập bên ngoài",
         "guest": "Truy cập của khách",
         "apps": "Ứng dụng"
       },
@@ -1560,6 +1561,7 @@
         "townhallEventAttendeeAccess": "Ai được xem town hall",
         "recordingForWebinar": "Ghi hình webinar",
         "recordingForTownhall": "Ghi hình town hall",
+        "allowExternalChat": "Chat với người của tổ chức khác",
         "allowGuestAccess": "Cho khách truy cập",
         "allowVideo": "Video trong cuộc gọi và cuộc họp",
         "screenSharing": "Chia sẻ màn hình",

@@ -134,6 +134,24 @@ public sealed class ExternalChatsTests(StackFixture stack)
         var file = await ann.PostAsJsonAsync($"/api/v1/chats/{annChat}/messages", new { clientMessageId = Guid.NewGuid(), text = "a file", attachmentIds = new[] { Guid.NewGuid() } });
         (file.StatusCode, await CodeAsync(file)).Should().Be((HttpStatusCode.BadRequest, "external_files_unsupported"));
 
+        // "Both the organization setting and a user policy must allow it": South's admin turns it off for Ben alone.
+        var southAdmin = stack.Client(stack.BlueId.Token(TestUser.New(south, "Admin") with { Roles = ["Chat.Admin"] }), "en");
+        // (The first policy of a type becomes the organisation's default: an empty one first.)
+        await DataAsync(await southAdmin.PostAsJsonAsync("/api/v1/admin/policies", new { type = 7, name = "Global", settings = new { } }));
+        var noExternal = (await DataAsync(await southAdmin.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = 7, name = "No external", settings = new { allowExternalChat = false } }))).GetProperty("id").GetGuid();
+        await DataAsync(await southAdmin.PostAsJsonAsync($"/api/v1/admin/policies/{noExternal}/assignments", new { userIds = new[] { benId } }));
+        var off = await ann.PostAsJsonAsync($"/api/v1/chats/{annChat}/messages", new { clientMessageId = Guid.NewGuid(), text = "policy?" });
+        (off.StatusCode, await CodeAsync(off)).Should().Be((HttpStatusCode.Forbidden, "external_access_blocked"));
+        off = await ben.PostAsJsonAsync($"/api/v1/chats/{benChatId}/messages", new { clientMessageId = Guid.NewGuid(), text = "policy?" });
+        (off.StatusCode, await CodeAsync(off)).Should().Be((HttpStatusCode.Forbidden, "external_access_blocked"));
+        off = await ann.PostAsJsonAsync("/api/v1/chats/external", new { address = benUser.Email });
+        (off.StatusCode, await CodeAsync(off)).Should().Be((HttpStatusCode.Forbidden, "external_access_blocked"));
+        (await DataAsync(await ann.GetAsync($"/api/v1/presence?ids={benThere}"))).GetArrayLength().Should().Be(0);
+        (await southAdmin.DeleteAsync($"/api/v1/admin/policies/assignments/ExternalAccess/{benId}")).IsSuccessStatusCode.Should().BeTrue();
+        (await ann.PostAsJsonAsync($"/api/v1/chats/{annChat}/messages", new { clientMessageId = Guid.NewGuid(), text = "policy back" })).IsSuccessStatusCode
+            .Should().BeTrue();
+
         // South stops allowing it: BlueID says so, BlueChat reads it again and the chat stays readable but takes nothing new.
         stack.BlueId.SetExternalAccess(north, south, false);
         (await PushAsync(stack.BlueId.SecurityEvent("tenant.cross_tenant_changed", south, "tenant", south, $$"""{"partnerTenantId":"{{north}}"}"""))).StatusCode

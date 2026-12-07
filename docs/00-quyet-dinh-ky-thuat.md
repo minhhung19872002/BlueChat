@@ -2157,9 +2157,11 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   bản bên kia đánh dấu bản ghi đại diện đã đọc tới đúng tin đó (theo `client_message_id`), theo chính sách xác nhận của bên kia.
 - Đang gõ (2026-12-08): không lưu nên không xếp hàng; gửi ngay sự kiện `chat.typing` tới người của bản bên kia, với bản ghi đại diện
   là người gõ, khi hai tổ chức còn cho.
-- Chưa có: chat nhóm với người ngoài, gọi/họp, chính sách truy cập bên ngoài theo
-  từng người, chấp nhận/chặn chat đến, kênh chia sẻ liên tenant (`directConnect`, T-073).
-- Thử: `ExternalChatsTests` (bộ phát thẻ thử có `crossTenantAccess`, `external/users/by-address`), Vitest `ChatPeople.test.tsx`.
+- Chính sách theo người (2026-12-08): loại `ExternalAccess` (`allowExternalChat`, mặc định bật) — "both the organization setting
+  and a user policy must allow it". Bắt đầu, gửi/sửa/cảm xúc, đang gõ, hiện diện đều cần cả hai tổ chức và **cả hai người** được phép;
+  chính sách của người bên kia đọc ở tổ chức của họ (một phạm vi riêng, đóng vai họ). Xoá tin của mình vẫn được.
+- Chưa có: chat nhóm với người ngoài, gọi/họp, chấp nhận/chặn chat đến, kênh chia sẻ liên tenant (`directConnect`, T-073).
+- Thử: `ExternalChatsTests` (bộ phát thẻ thử có `crossTenantAccess`, `external/users/by-address`), Vitest `ChatPeople.test.tsx`, `PoliciesAdmin.test.tsx`.
 
 ## D89. API công khai theo phạm vi uỷ quyền (2026-12-07, T-215 phần 1; BlueID R4, hợp đồng 3.1 bản 1.26)
 

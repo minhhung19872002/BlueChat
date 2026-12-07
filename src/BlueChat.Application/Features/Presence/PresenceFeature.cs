@@ -272,7 +272,7 @@ public sealed class SetPriorityAccessValidator : AbstractValidator<SetPriorityAc
 }
 
 public sealed class GetPresenceHandler(BlueChatDbContext db, ICurrentUser currentUser, PresenceStore store, TimeProvider clock,
-    ExternalAccess access, IServiceScopeFactory scopes) : IRequestHandler<GetPresence, IReadOnlyList<PresenceDto>>
+    ExternalAccess access, IServiceScopeFactory scopes, BlueChat.Infrastructure.Policies.IPolicyResolver policies) : IRequestHandler<GetPresence, IReadOnlyList<PresenceDto>>
 {
     public async Task<IReadOnlyList<PresenceDto>> Handle(GetPresence request, CancellationToken ct)
     {
@@ -313,7 +313,8 @@ public sealed class GetPresenceHandler(BlueChatDbContext db, ICurrentUser curren
         var mine = await db.Tenants.AsNoTracking().Where(t => t.Id == currentUser.TenantId).Select(t => t.BlueIdTenantId).SingleAsync(ct);
         var theirs = await db.Tenants.IgnoreQueryFilters().AsNoTracking()
             .Where(t => t.Id == partnerTenantId && t.DeletedAt == null && t.Status == TenantStatus.Active).Select(t => t.BlueIdTenantId).SingleOrDefaultAsync(ct);
-        if (theirs is null || await access.BetweenAsync(mine, theirs, ct) is not { ExternalOutbound: true })
+        if (theirs is null || await access.BetweenAsync(mine, theirs, ct) is not { ExternalOutbound: true }
+            || !(await policies.ExternalAccessAsync(currentUser.UserId, ct)).AllowExternalChat)
         {
             return [];
         }
@@ -335,7 +336,19 @@ public sealed class GetPresenceHandler(BlueChatDbContext db, ICurrentUser curren
         }
 
         var theirDb = scope.ServiceProvider.GetRequiredService<BlueChatDbContext>();
-        var ids = them.Select(t => t.Id).ToList();
+        // Each person's own external access policy too (their organisation's).
+        var theirPolicies = scope.ServiceProvider.GetRequiredService<BlueChat.Infrastructure.Policies.IPolicyResolver>();
+        var allowed = new List<Guid>();
+        foreach (var person in them)
+        {
+            if ((await theirPolicies.ExternalAccessAsync(person.Id, ct)).AllowExternalChat)
+            {
+                allowed.Add(person.Id);
+            }
+        }
+
+        them = them.Where(t => allowed.Contains(t.Id)).ToList();
+        var ids = allowed;
         var settings = await theirDb.PresenceSettings.AsNoTracking().Where(item => ids.Contains(item.UserId)).ToDictionaryAsync(item => item.UserId, ct);
         var activities = await PresenceActivities.OfAsync(theirDb, ids, now, ct);
         var result = new List<PresenceDto>();
