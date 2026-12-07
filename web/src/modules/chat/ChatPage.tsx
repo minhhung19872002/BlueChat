@@ -18,6 +18,7 @@ import { MembersPanel, NewChatPanel, type TagChoice } from "./ChatPeople";
 import { FilesPanel } from "./FilesPanel";
 import { PollDialog } from "./PollDialog";
 import { useAppAllowed } from "../apps/appAccess";
+import { ChatWebsiteTabs } from "./ChatWebsiteTabs";
 import { pollsApi } from "../../api/polls";
 import { useCalls } from "../../media/CallProvider";
 import { callDuration } from "../../media/duration";
@@ -37,6 +38,8 @@ export default function ChatPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const currentUserId = useSession((state) => state.me?.userId);
+  const isGuest = useSession((state) => state.me?.isGuest) ?? false;
+  const websiteAllowed = useAppAllowed("website");
   // Combined view (T-015, docs/00 D66): the teams and channels I am in, under my chats; a channel opens in its team.
   const combined = useSession((state) => state.settings?.chatLayout) === "combined";
   const pollsAllowed = useAppAllowed("polls");
@@ -574,6 +577,7 @@ export default function ChatPage() {
       } }] : []),
     ]}
     tab={tab} onTabChange={setTab}
+    tabsExtra={selectedId && <ChatWebsiteTabs key={selectedId} conversationId={selectedId} canChange={!isGuest && websiteAllowed} />}
     tabContent={<FilesPanel photos={photosOnly} loading={sharedFiles.isLoading}
       files={(sharedFiles.data ?? []).map((file) => ({ ...file, author: person(file.sentBy), when: formatWhen(file.sentAt) }))} />}
     threadPanel={membersPanel}

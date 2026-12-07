@@ -95,6 +95,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<ChannelTab> ChannelTabs => Set<ChannelTab>();
 
+    public DbSet<ChatTab> ChatTabs => Set<ChatTab>();
+
     public DbSet<ChannelFolder> ChannelFolders => Set<ChannelFolder>();
 
     public DbSet<Call> Calls => Set<Call>();
@@ -606,6 +608,15 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.ToTable("channel_folders", "team");
             e.Property(x => x.Name).HasMaxLength(ChannelFolderRules.MaxName);
             e.HasIndex(x => new { x.TenantId, x.ChannelId, x.ParentId });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<ChatTab>(e =>
+        {
+            e.ToTable("tabs", "chat");
+            e.Property(x => x.Name).HasMaxLength(64);
+            e.Property(x => x.Url).HasMaxLength(2048);
+            e.HasIndex(x => new { x.TenantId, x.ConversationId });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

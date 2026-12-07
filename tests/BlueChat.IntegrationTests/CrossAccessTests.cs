@@ -27,6 +27,8 @@ public sealed partial class CrossAccessTests(StackFixture stack)
             new { title = "Private", participantIds = new[] { bob.Id, carol.Id } }))).GetProperty("id").GetGuid();
         var message = (await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
             new { clientMessageId = Guid.CreateVersion7(), text = "secret https://example.com" }))).GetProperty("id").GetGuid();
+        var tab = (await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/tabs",
+            new { name = "Wiki", url = "https://wiki.example.com" }))).GetProperty("id").GetGuid();
         var before = (await StackFixture.DataAsync(await alice.Client.GetAsync($"/api/v1/chats/{chat}/messages"))).GetRawText();
 
         var endpoints = Endpoints().ToList();
@@ -41,6 +43,7 @@ public sealed partial class CrossAccessTests(StackFixture stack)
                     "conversationId" => chat.ToString(),
                     "messageId" => message.ToString(),
                     "userId" => bob.Id.ToString(),
+                    "tabId" => tab.ToString(),
                     var other => throw new InvalidOperationException($"No value for {{{other}}} in {template}"),
                 });
                 // Query values a GET may need (search); the others ignore them.
@@ -53,7 +56,7 @@ public sealed partial class CrossAccessTests(StackFixture stack)
                     {
                         clientMessageId = Guid.CreateVersion7(), text = "x", html = (string?)null, emoji = "👍", sequence = 1L, title = "x",
                         userIds = new[] { caller.Id }, history = 2, sendAt = DateTimeOffset.UtcNow.AddHours(1), importance = 0,
-                        messageId = message, sectionId = (Guid?)null, until = (DateTimeOffset?)null, fileId = (Guid?)null,
+                        messageId = message, sectionId = (Guid?)null, until = (DateTimeOffset?)null, fileId = (Guid?)null, name = "x", url = "https://example.com",
                     });
                 }
 

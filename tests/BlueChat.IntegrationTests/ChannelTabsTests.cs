@@ -45,6 +45,31 @@ public sealed class ChannelTabsTests(StackFixture stack)
         (await StackFixture.DataAsync(await ben.Client.GetAsync(tabs))).EnumerateArray().Select(tab => tab.GetProperty("name").GetString()).Should().Equal("Nội bộ");
     }
 
+    [Fact]
+    public async Task A_chat_has_website_tabs_its_members_add_rename_and_remove()
+    {
+        var tenant = "ct-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var ben = await PersonAsync(tenant, "Ben");
+        var outsider = await PersonAsync(tenant, "Out");
+        var chat = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = ben.Id }))).GetProperty("id").GetGuid();
+        var tabs = $"/api/v1/chats/{chat}/tabs";
+
+        (await ben.Client.PostAsJsonAsync(tabs, new { name = "Lạ", url = "http://example.com" })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var plan = await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync(tabs, new { name = "Kế hoạch", url = "https://plan.example.com/q1" }));
+        (await StackFixture.DataAsync(await ann.Client.GetAsync(tabs))).EnumerateArray().Single().GetProperty("url").GetString().Should().Be("https://plan.example.com/q1");
+        (await outsider.Client.GetAsync(tabs)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await outsider.Client.PostAsJsonAsync(tabs, new { name = "X", url = "https://example.com" })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        var planTab = $"{tabs}/{plan.GetProperty("id").GetGuid()}";
+        (await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync(planTab, new { name = "Kế hoạch quý" }))).GetProperty("name").GetString().Should().Be("Kế hoạch quý");
+        (await outsider.Client.DeleteAsync(planTab)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await SetPolicyAsync(ann.Id, """{"websiteTabDomains":["bluechat.test"]}""");
+        (await ann.Client.PostAsJsonAsync(tabs, new { name = "Ngoài", url = "https://example.org" })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await StackFixture.DataAsync(await ann.Client.DeleteAsync(planTab));
+        (await StackFixture.DataAsync(await ben.Client.GetAsync(tabs))).EnumerateArray().Should().BeEmpty();
+    }
+
     private sealed record Person(HttpClient Client, Guid Id);
 
     private async Task<Person> PersonAsync(string tenant, string name)

@@ -148,6 +148,28 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
             request.ReplyToMessageId, request.Forward, request.Html, request.AttachmentIds, request.DraftRevision,
             request.DraftDevice, DlpOverrideReason: request.DlpOverrideReason), ct));
 
+    public sealed record ChatTabRequest(string? Name, string? Url);
+
+    /// <summary>T-043: website tabs of a chat.</summary>
+    [HttpGet("{conversationId:guid}/tabs")]
+    public async Task<ApiResponse<IReadOnlyList<ChatTabDto>>> Tabs(Guid conversationId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetChatTabs(conversationId), ct));
+
+    [HttpPost("{conversationId:guid}/tabs")]
+    public async Task<ApiResponse<ChatTabDto>> AddTab(Guid conversationId, ChatTabRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new AddChatTab(conversationId, request.Name ?? "", request.Url ?? ""), ct));
+
+    [HttpPut("{conversationId:guid}/tabs/{tabId:guid}")]
+    public async Task<ApiResponse<ChatTabDto>> RenameTab(Guid conversationId, Guid tabId, ChatTabRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new RenameChatTab(conversationId, tabId, request.Name ?? ""), ct));
+
+    [HttpDelete("{conversationId:guid}/tabs/{tabId:guid}")]
+    public async Task<ApiResponse<object>> RemoveTab(Guid conversationId, Guid tabId, CancellationToken ct)
+    {
+        await mediator.Send(new RemoveChatTab(conversationId, tabId), ct);
+        return ApiResponse.Ok<object>(new { removed = true });
+    }
+
     [HttpGet("{conversationId:guid}/pinned-message")]
     public async Task<ApiResponse<PinnedMessageDto?>> PinnedMessage(Guid conversationId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetPinnedMessage(conversationId), ct));

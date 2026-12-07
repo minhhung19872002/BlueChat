@@ -458,6 +458,18 @@ public sealed class IncomingWebhook : Entity
 }
 
 /// <summary>chat.pins: the one message pinned for everyone in a chat. Unpinning or replacing soft-deletes the row.</summary>
+/// <summary>chat.tabs: a website tab added to a chat (T-043, docs/00 D31): it opens its page in a new browser tab.</summary>
+public sealed class ChatTab : Entity
+{
+    public Guid ConversationId { get; set; }
+
+    public required string Name { get; set; }
+
+    public required string Url { get; set; }
+
+    public int SortOrder { get; set; }
+}
+
 public sealed class MessagePin : Entity
 {
     public Guid ConversationId { get; set; }
