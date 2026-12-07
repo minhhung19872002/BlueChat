@@ -1582,6 +1582,14 @@
       "jitter": "Jitter"
     },
     "usage": {
+      "devices": "Số người theo thiết bị",
+      "used": "Có dùng",
+      "platform": {
+        "windows": "Ứng dụng Windows",
+        "web": "Web",
+        "android": "Android",
+        "ios": "iOS"
+      },
       "title": "Báo cáo sử dụng",
       "totals": "{active}/{people} người có hoạt động: {chat} tin chat, {channel} tin kênh, {calls} lần vào cuộc gọi, {minutes} phút trong cuộc gọi.",
       "person": "Người",

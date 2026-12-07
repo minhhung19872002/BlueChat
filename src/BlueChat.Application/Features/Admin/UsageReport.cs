@@ -10,10 +10,11 @@ namespace BlueChat.Application.Features.Admin;
 
 /// <summary>One person's use of BlueChat over a period (T-241, docs/00 D54).</summary>
 public sealed record UsageRowDto(Guid UserId, string DisplayName, string? Email, DateTimeOffset? LastActivity, int ChatMessages, int ChannelMessages,
-    int CallsJoined, int MeetingsOrganized, int MeetingsAttended, int CallMinutes);
+    int CallsJoined, int MeetingsOrganized, int MeetingsAttended, int CallMinutes, IReadOnlyList<string>? Platforms = null);
 
+/// <summary><c>PlatformUsers</c>: how many people were active in each kind of client (windows, web, android, ios).</summary>
 public sealed record UsageReportDto(DateTimeOffset From, DateTimeOffset To, int ActiveUsers, int ChatMessages, int ChannelMessages, int CallsJoined,
-    int CallMinutes, IReadOnlyList<UsageRowDto> People);
+    int CallMinutes, IReadOnlyList<UsageRowDto> People, IReadOnlyDictionary<string, int>? PlatformUsers = null);
 
 /// <summary>Everyone in the organisation with what they did in [From, To) (at most 93 days); people who did nothing too.</summary>
 public sealed record GetUsageReport(DateTimeOffset From, DateTimeOffset To) : IRequest<UsageReportDto>;
@@ -52,6 +53,12 @@ public sealed class GetUsageReportHandler(BlueChatDbContext db) : IRequestHandle
                               group m.Id by p.UserId into g
                               select new { UserId = g.Key, Count = g.Distinct().Count() }).ToListAsync(ct);
 
+        // The kinds of client each person was active in (device usage), by day (UTC) within the period.
+        var (firstDay, lastDay) = (DateOnly.FromDateTime(start.UtcDateTime), DateOnly.FromDateTime(end.AddTicks(-1).UtcDateTime));
+        var devices = (await db.DeviceActivity.AsNoTracking().Where(d => d.Day >= firstDay && d.Day <= lastDay)
+                .Select(d => new { d.UserId, d.Platform }).Distinct().ToListAsync(ct))
+            .GroupBy(d => d.UserId).ToDictionary(g => g.Key, g => g.Select(d => d.Platform).Order().Select(DeviceUsage.Name).ToList());
+
         var minutes = stretches.GroupBy(s => s.UserId)
             .ToDictionary(g => g.Key, g => (int)Math.Round(g.Sum(s => ((s.LeftAt ?? end) < end ? (s.LeftAt ?? end) : end).Subtract(s.JoinedAt).TotalMinutes)));
         var rows = people.Select(p =>
@@ -62,10 +69,11 @@ public sealed class GetUsageReportHandler(BlueChatDbContext db) : IRequestHandle
             var last = new[] { chat?.Last, channel?.Last, call?.Last }.Where(d => d is not null).DefaultIfEmpty(null).Max();
             return new UsageRowDto(p.Id, p.DisplayName, p.Email, last, chat?.Count ?? 0, channel?.Count ?? 0, call?.Count ?? 0,
                 organized.FirstOrDefault(o => o.UserId == p.Id)?.Count ?? 0, attended.FirstOrDefault(a => a.UserId == p.Id)?.Count ?? 0,
-                minutes.GetValueOrDefault(p.Id));
+                minutes.GetValueOrDefault(p.Id), devices.GetValueOrDefault(p.Id) ?? []);
         }).OrderByDescending(r => r.LastActivity).ThenBy(r => r.DisplayName, StringComparer.CurrentCulture).ToList();
         return new UsageReportDto(start, end, rows.Count(r => r.LastActivity is not null), rows.Sum(r => r.ChatMessages), rows.Sum(r => r.ChannelMessages),
-            rows.Sum(r => r.CallsJoined), rows.Sum(r => r.CallMinutes), rows);
+            rows.Sum(r => r.CallsJoined), rows.Sum(r => r.CallMinutes), rows,
+            Enum.GetValues<ClientPlatform>().Select(DeviceUsage.Name).ToDictionary(name => name, name => rows.Count(r => r.Platforms!.Contains(name))));
     }
 }
 
@@ -75,12 +83,13 @@ public sealed class ExportUsageReportHandler(IMediator mediator) : IRequestHandl
     {
         var report = await mediator.Send(new GetUsageReport(request.From, request.To), ct);
         var csv = new StringBuilder("﻿");
-        csv.Append("Name,Email,Last activity,Chat messages,Channel messages,Calls joined,Meetings organized,Meetings attended,Call minutes\r\n");
+        csv.Append("Name,Email,Last activity,Chat messages,Channel messages,Calls joined,Meetings organized,Meetings attended,Call minutes,Windows,Web,Android,iOS\r\n");
         foreach (var r in report.People)
         {
             csv.Append(CsvCells.Text(r.DisplayName)).Append(',').Append(CsvCells.Text(r.Email)).Append(',').Append(CsvCells.Time(r.LastActivity)).Append(',')
                 .Append(string.Join(',', new[] { r.ChatMessages, r.ChannelMessages, r.CallsJoined, r.MeetingsOrganized, r.MeetingsAttended, r.CallMinutes }
-                    .Select(n => n.ToString(CultureInfo.InvariantCulture)))).Append("\r\n");
+                    .Select(n => n.ToString(CultureInfo.InvariantCulture)))).Append(',')
+                .Append(string.Join(',', Enum.GetValues<ClientPlatform>().Select(p => r.Platforms!.Contains(DeviceUsage.Name(p)) ? "Yes" : ""))).Append("\r\n");
         }
 
         return csv.ToString();

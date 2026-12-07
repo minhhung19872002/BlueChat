@@ -41,7 +41,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 export const presenceApi = {
   get: (ids: string[]) => call<Presence[]>("GET", `/api/v1/presence?ids=${ids.join(",")}`),
   me: () => call<MyPresence>("GET", "/api/v1/presence/me"),
-  heartbeat: (deviceId: string, active: boolean) => call<Presence>("POST", "/api/v1/presence/heartbeat", { deviceId, active }),
+  heartbeat: (deviceId: string, active: boolean, platform?: string) => call<Presence>("POST", "/api/v1/presence/heartbeat", { deviceId, active, platform }),
   setStatus: (status: number | null, until: string | null = null) => call<MyPresence>("PUT", "/api/v1/presence/status", { status, until }),
   setMessage: (message: string | null, until: string | null, showWhenMessaging: boolean) =>
     call<MyPresence>("PUT", "/api/v1/presence/message", { message, until, showWhenMessaging }),

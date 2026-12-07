@@ -18,8 +18,12 @@ export interface CallQualityReport {
 export interface UsageRow {
   userId: string; displayName: string; email: string | null; lastActivity: string | null; chatMessages: number; channelMessages: number;
   callsJoined: number; meetingsOrganized: number; meetingsAttended: number; callMinutes: number;
+  /** Kinds of client used in the period (device usage): "windows", "web", "android", "ios". */
+  platforms?: string[];
 }
-export interface UsageReport { from: string; to: string; activeUsers: number; chatMessages: number; channelMessages: number; callsJoined: number; callMinutes: number; people: UsageRow[] }
+export interface UsageReport { from: string; to: string; activeUsers: number; chatMessages: number; channelMessages: number; callsJoined: number; callMinutes: number; people: UsageRow[];
+  /** People active in each kind of client. */
+  platformUsers?: Record<string, number> }
 
 const period = (from: string, to: string) => `from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
 

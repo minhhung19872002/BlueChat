@@ -12,7 +12,7 @@ namespace BlueChat.Api.Controllers;
 [SelfGuarded("Reading is limited to people of the caller's tenant; every change is to the caller's own presence.")]
 public sealed class PresenceController(IMediator mediator) : ControllerBase
 {
-    public sealed record HeartbeatBody(string DeviceId, bool Active);
+    public sealed record HeartbeatBody(string DeviceId, bool Active, string? Platform = null);
 
     public sealed record StatusBody(PresenceAvailability? Status, DateTimeOffset? Until);
 
@@ -36,7 +36,7 @@ public sealed class PresenceController(IMediator mediator) : ControllerBase
 
     [HttpPost("heartbeat")]
     public async Task<ApiResponse<PresenceDto>> Heartbeat(HeartbeatBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new PresenceHeartbeat(body.DeviceId, body.Active), ct));
+        ApiResponse.Ok(await mediator.Send(new PresenceHeartbeat(body.DeviceId, body.Active, body.Platform), ct));
 
     [HttpPut("status")]
     public async Task<ApiResponse<MyPresenceDto>> Status(StatusBody body, CancellationToken ct) =>

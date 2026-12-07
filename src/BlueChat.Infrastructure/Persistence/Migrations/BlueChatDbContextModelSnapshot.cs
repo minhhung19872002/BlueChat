@@ -1895,6 +1895,66 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.ToTable("custom_emojis", "chat");
                 });
 
+            modelBuilder.Entity("BlueChat.Domain.DeviceActivity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("day");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Platform")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("platform");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_device_activity");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_device_activity_tenant_id");
+
+                    b.HasIndex("TenantId", "Day")
+                        .HasDatabaseName("ix_device_activity_tenant_id_day");
+
+                    b.HasIndex("TenantId", "UserId", "Day", "Platform")
+                        .IsUnique()
+                        .HasDatabaseName("ix_device_activity_tenant_id_user_id_day_platform");
+
+                    b.ToTable("device_activity", "admin");
+                });
+
             modelBuilder.Entity("BlueChat.Domain.DlpPolicy", b =>
                 {
                     b.Property<Guid>("Id")

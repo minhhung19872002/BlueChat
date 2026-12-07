@@ -1457,6 +1457,13 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   động. Chỉ tin người viết (không tính tin hệ thống).
 - Excel đọc thẳng CSV này; không làm tệp .xlsx riêng.
 - Trang Quản trị có phần "Báo cáo sử dụng" (7/30/90 ngày, tải CSV).
+- Thiết bị (2026-12-07; Learn "Microsoft Teams device usage report", cập nhật 2026-06-15, đọc 2026-12-07: mỗi người, có "active
+  in the Teams desktop client on a Windows-based computer", "in the Teams web client", iOS, Android…): heartbeat hiện diện mang
+  `platform` (`windows` = ứng dụng Windows WebView2, `android`/`ios` = ứng dụng web trên điện thoại, nhận theo User-Agent và màn
+  cảm ứng của iPadOS, `web` = trình duyệt trên máy tính). Khi người dùng đang hoạt động, máy chủ ghi `admin.device_activity` một
+  dòng mỗi người/ngày UTC/loại (`ON CONFLICT DO NOTHING`, bộ nhớ đệm để không ghi mỗi 30 giây). Báo cáo thêm các loại đã dùng
+  trong khoảng cho từng người, số người theo loại, và cột Windows/Web/Android/iOS trong CSV. BlueChat không có ứng dụng Mac/Linux/
+  ChromeOS riêng: dùng trên các máy đó tính là Web. Loại do máy khách tự báo (như mọi báo cáo dùng thiết bị), chỉ dùng thống kê.
 
 ## D55. Quản trị nhóm (T-230, 2026-12-06)
 

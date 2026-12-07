@@ -1582,6 +1582,14 @@
       "jitter": "Jitter"
     },
     "usage": {
+      "devices": "People by device",
+      "used": "Used",
+      "platform": {
+        "windows": "Windows app",
+        "web": "Web",
+        "android": "Android",
+        "ios": "iOS"
+      },
       "title": "Usage",
       "totals": "{active} of {people} people active: {chat} chat messages, {channel} channel messages, {calls} calls joined, {minutes} minutes in calls.",
       "person": "Person",

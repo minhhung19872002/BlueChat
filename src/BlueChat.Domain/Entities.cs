@@ -457,7 +457,6 @@ public sealed class IncomingWebhook : Entity
     public DateTimeOffset? LastUsedAt { get; set; }
 }
 
-/// <summary>chat.pins: the one message pinned for everyone in a chat. Unpinning or replacing soft-deletes the row.</summary>
 /// <summary>chat.tabs: a website tab added to a chat (T-043, docs/00 D31): it opens its page in a new browser tab.</summary>
 public sealed class ChatTab : Entity
 {
@@ -470,6 +469,7 @@ public sealed class ChatTab : Entity
     public int SortOrder { get; set; }
 }
 
+/// <summary>chat.pins: the one message pinned for everyone in a chat. Unpinning or replacing soft-deletes the row.</summary>
 public sealed class MessagePin : Entity
 {
     public Guid ConversationId { get; set; }
@@ -723,6 +723,25 @@ public enum PolicyType
     ExternalAccess,
     Teams,
     Update,
+}
+
+/// <summary>The kind of BlueChat client a person used (T-241, device usage): the Windows app, a browser on a computer, a phone.</summary>
+public enum ClientPlatform
+{
+    Windows,
+    Web,
+    Android,
+    Ios,
+}
+
+/// <summary>admin.device_activity: that a person was active in a kind of client on a day (UTC), once per day and kind.</summary>
+public sealed class DeviceActivity : Entity
+{
+    public Guid UserId { get; set; }
+
+    public DateOnly Day { get; set; }
+
+    public ClientPlatform Platform { get; set; }
 }
 
 /// <summary>admin.policies: a named set of settings of one type. Each type has at most one tenant default; users

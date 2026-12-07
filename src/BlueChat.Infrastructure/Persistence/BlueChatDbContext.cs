@@ -97,6 +97,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<ChatTab> ChatTabs => Set<ChatTab>();
 
+    public DbSet<DeviceActivity> DeviceActivity => Set<DeviceActivity>();
+
     public DbSet<ChannelFolder> ChannelFolders => Set<ChannelFolder>();
 
     public DbSet<Call> Calls => Set<Call>();
@@ -608,6 +610,15 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.ToTable("channel_folders", "team");
             e.Property(x => x.Name).HasMaxLength(ChannelFolderRules.MaxName);
             e.HasIndex(x => new { x.TenantId, x.ChannelId, x.ParentId });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<DeviceActivity>(e =>
+        {
+            e.ToTable("device_activity", "admin");
+            e.Property(x => x.Platform).HasConversion<string>().HasMaxLength(16);
+            e.HasIndex(x => new { x.TenantId, x.UserId, x.Day, x.Platform }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.Day });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

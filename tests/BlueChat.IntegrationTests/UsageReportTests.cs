@@ -67,6 +67,15 @@ public sealed class UsageReportTests(StackFixture stack)
             await db.SaveChangesAsync();
         }
 
+        // Device usage: Ann in the Windows app and a phone browser, Bob in a browser; a heartbeat while idle does not count.
+        await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/presence/heartbeat", new { deviceId = "desk", active = true, platform = "windows" }));
+        await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/presence/heartbeat", new { deviceId = "desk", active = true, platform = "windows" }));
+        await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/presence/heartbeat", new { deviceId = "phone", active = true, platform = "android" }));
+        await DataAsync(await bob.Client.PostAsJsonAsync("/api/v1/presence/heartbeat", new { deviceId = "web", active = true, platform = "web" }));
+        await DataAsync(await idle.Client.PostAsJsonAsync("/api/v1/presence/heartbeat", new { deviceId = "web", active = false, platform = "ios" }));
+        (await bob.Client.PostAsJsonAsync("/api/v1/presence/heartbeat", new { deviceId = "web", active = true, platform = "amiga" })).StatusCode
+            .Should().Be(HttpStatusCode.BadRequest);
+
         var period = $"from={Uri.EscapeDataString(start.ToString("O"))}&to={Uri.EscapeDataString(DateTimeOffset.UtcNow.AddMinutes(30).ToString("O"))}";
         (await ann.Client.GetAsync($"/api/v1/admin/reports/usage?{period}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         var report = await DataAsync(await admin.Client.GetAsync($"/api/v1/admin/reports/usage?{period}"));
@@ -79,11 +88,18 @@ public sealed class UsageReportTests(StackFixture stack)
             b.GetProperty("callMinutes").GetInt32()).Should().Be((0, 2, 1, 12));
         Row(idle.Id).GetProperty("lastActivity").ValueKind.Should().Be(JsonValueKind.Null, "people who did nothing are listed too");
         report.GetProperty("activeUsers").GetInt32().Should().Be(2);
+        a.GetProperty("platforms").EnumerateArray().Select(p => p.GetString()).Should().Equal("windows", "android");
+        b.GetProperty("platforms").EnumerateArray().Select(p => p.GetString()).Should().Equal("web");
+        Row(idle.Id).GetProperty("platforms").GetArrayLength().Should().Be(0);
+        var platforms = report.GetProperty("platformUsers");
+        (platforms.GetProperty("windows").GetInt32(), platforms.GetProperty("web").GetInt32(), platforms.GetProperty("android").GetInt32(),
+            platforms.GetProperty("ios").GetInt32()).Should().Be((1, 1, 1, 0));
 
         var bytes = await (await admin.Client.GetAsync($"/api/v1/admin/reports/usage/export?{period}")).Content.ReadAsByteArrayAsync();
         bytes.Take(3).Should().Equal(new byte[] { 0xEF, 0xBB, 0xBF }, "spreadsheets read UTF-8 with its BOM");
         var csv = System.Text.Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
-        csv.Should().StartWith("Name,Email,Last activity").And.Contain("'=Bob", "a name starting with = stays text").And.Contain("Idle,");
+        csv.Should().StartWith("Name,Email,Last activity").And.Contain(",Call minutes,Windows,Web,Android,iOS\r\n").And.Contain(",Yes,,Yes,\r\n")
+            .And.Contain("'=Bob", "a name starting with = stays text").And.Contain("Idle,");
         (await admin.Client.GetAsync("/api/v1/admin/reports/usage?from=2026-01-01T00:00:00Z&to=2026-12-01T00:00:00Z")).StatusCode
             .Should().Be(HttpStatusCode.BadRequest, "at most 93 days");
     }

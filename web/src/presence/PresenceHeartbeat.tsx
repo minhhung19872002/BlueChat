@@ -19,13 +19,23 @@ function deviceId(): string {
   return id;
 }
 
+/** The kind of client (device usage report, T-241): the Windows app (WebView2 host), a phone (Android, iOS/iPadOS) or a browser. */
+export function clientPlatform(nav: Pick<Navigator, "userAgent" | "maxTouchPoints"> = navigator, host: unknown = (window as { chrome?: { webview?: unknown } }).chrome?.webview): string {
+  if (host) return "windows";
+  if (/Android/i.test(nav.userAgent)) return "android";
+  // iPadOS asks for desktop sites and says "Macintosh"; a touch screen gives it away.
+  if (/iPhone|iPad|iPod/.test(nav.userAgent) || (/Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1)) return "ios";
+  return "web";
+}
+
 /** Tells the server this window is open and whether someone is using it; a hidden tab or no input for five minutes is idle. */
 export function PresenceHeartbeat() {
   useEffect(() => {
     const id = deviceId();
     let lastInput = Date.now();
     let active = true;
-    const beat = () => { void presenceApi.heartbeat(id, active).then(rememberPresence).catch(() => undefined); };
+    const platform = clientPlatform();
+    const beat = () => { void presenceApi.heartbeat(id, active, platform).then(rememberPresence).catch(() => undefined); };
     const evaluate = () => {
       const now = active;
       active = document.visibilityState === "visible" && Date.now() - lastInput < IDLE_MS;

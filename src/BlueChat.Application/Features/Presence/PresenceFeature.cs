@@ -212,8 +212,9 @@ public sealed record GetPresence(IReadOnlyList<Guid> UserIds) : IRequest<IReadOn
 
 public sealed record GetMyPresence : IRequest<MyPresenceDto>;
 
-/// <summary>A client's heartbeat: every 30 seconds, and at once when its user becomes active or idle.</summary>
-public sealed record PresenceHeartbeat(string DeviceId, bool Active) : IRequest<PresenceDto>;
+/// <summary>A client's heartbeat: every 30 seconds, and at once when its user becomes active or idle. <c>Platform</c> ("windows",
+/// "web", "android", "ios") feeds the device usage report (T-241) while the person is active.</summary>
+public sealed record PresenceHeartbeat(string DeviceId, bool Active, string? Platform = null) : IRequest<PresenceDto>;
 
 /// <summary>Sets (or with null resets) the caller's status; <c>Until</c> null takes Microsoft's default duration.</summary>
 public sealed record SetPresenceStatus(PresenceAvailability? Status, DateTimeOffset? Until) : IRequest<MyPresenceDto>;
@@ -234,8 +235,12 @@ public sealed class GetPresenceValidator : AbstractValidator<GetPresence>
 
 public sealed class PresenceHeartbeatValidator : AbstractValidator<PresenceHeartbeat>
 {
-    public PresenceHeartbeatValidator() => RuleFor(request => request.DeviceId).NotEmpty().MaximumLength(64)
-        .Matches("^[A-Za-z0-9_-]+$").WithErrorCode("presence_device_invalid");
+    public PresenceHeartbeatValidator()
+    {
+        RuleFor(request => request.DeviceId).NotEmpty().MaximumLength(64).Matches("^[A-Za-z0-9_-]+$").WithErrorCode("presence_device_invalid");
+        RuleFor(request => request.Platform).Must(platform => platform is null || BlueChat.Application.Features.Admin.DeviceUsage.Parse(platform) is not null)
+            .WithErrorCode("presence_device_invalid");
+    }
 }
 
 public sealed class SetPresenceStatusValidator : AbstractValidator<SetPresenceStatus>
@@ -306,11 +311,19 @@ public sealed class GetMyPresenceHandler(BlueChatDbContext db, ICurrentUser curr
     public Task<MyPresenceDto> Handle(GetMyPresence request, CancellationToken ct) => MyPresence.LoadAsync(db, currentUser, presence, ct);
 }
 
-public sealed class PresenceHeartbeatHandler(ICurrentUser currentUser, PresenceStore store, PresenceService presence, TimeProvider clock)
+public sealed class PresenceHeartbeatHandler(ICurrentUser currentUser, PresenceStore store, PresenceService presence, TimeProvider clock,
+    BlueChat.Application.Features.Admin.DeviceUsage devices)
     : IRequestHandler<PresenceHeartbeat, PresenceDto>
 {
-    public Task<PresenceDto> Handle(PresenceHeartbeat request, CancellationToken ct) =>
-        presence.ChangeAsync(() => store.BeatAsync(currentUser.TenantId, currentUser.UserId, request.DeviceId, request.Active, clock.GetUtcNow()), ct);
+    public async Task<PresenceDto> Handle(PresenceHeartbeat request, CancellationToken ct)
+    {
+        if (request.Active && BlueChat.Application.Features.Admin.DeviceUsage.Parse(request.Platform) is { } platform)
+        {
+            await devices.RecordAsync(platform, ct);
+        }
+
+        return await presence.ChangeAsync(() => store.BeatAsync(currentUser.TenantId, currentUser.UserId, request.DeviceId, request.Active, clock.GetUtcNow()), ct);
+    }
 }
 
 public sealed class SetPresenceStatusHandler(BlueChatDbContext db, ICurrentUser currentUser, PresenceService presence, TimeProvider clock)
