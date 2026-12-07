@@ -77,6 +77,15 @@ public sealed class ExternalChatsTests(StackFixture stack)
         var reply = await DataAsync(await ben.PostAsJsonAsync($"/api/v1/chats/{benChatId}/messages",
             new { clientMessageId = Guid.NewGuid(), text = "Hi from South", replyToMessageId = helloThere.GetProperty("id").GetGuid() }));
         var back = await UntilAsync(ann, annChat, m => m.Any(x => x.GetProperty("bodyText").GetString() == "Hi from South"));
+
+        // Each sees the other's presence, read in the other's organisation (availability, not their notes).
+        var benThere = back.Single(x => x.GetProperty("bodyText").GetString() == "Hi from South").GetProperty("senderId").GetGuid();
+        await DataAsync(await ben.PostAsJsonAsync("/api/v1/presence/heartbeat", new { deviceId = "ben-pc", active = true }));
+        await DataAsync(await ben.PutAsJsonAsync("/api/v1/presence/message", new { message = "Private note", showWhenMessaging = true }));
+        await DataAsync(await ben.PutAsJsonAsync("/api/v1/presence/status", new { status = 2 }));
+        var seen = (await DataAsync(await ann.GetAsync($"/api/v1/presence?ids={benThere}"))).EnumerateArray().Single();
+        (seen.GetProperty("userId").GetGuid(), seen.GetProperty("availability").GetInt32(), seen.GetProperty("message").ValueKind)
+            .Should().Be((benThere, 2, JsonValueKind.Null), "Do not disturb, without the note");
         back.Single(x => x.GetProperty("bodyText").GetString() == "Hi from South").GetProperty("replyTo").GetProperty("id").GetGuid()
             .Should().Be(hello.GetProperty("id").GetGuid());
 
@@ -99,6 +108,7 @@ public sealed class ExternalChatsTests(StackFixture stack)
         var blocked = await ann.PostAsJsonAsync($"/api/v1/chats/{annChat}/messages", new { clientMessageId = Guid.NewGuid(), text = "still there?" });
         (blocked.StatusCode, await CodeAsync(blocked)).Should().Be((HttpStatusCode.Forbidden, "external_access_blocked"));
         (await MessagesAsync(ann, annChat)).Should().HaveCountGreaterThanOrEqualTo(2);
+        (await DataAsync(await ann.GetAsync($"/api/v1/presence?ids={benThere}"))).GetArrayLength().Should().Be(0, "no presence once it is not allowed");
     }
 
     private async Task<HttpResponseMessage> PushAsync(string set)

@@ -2150,7 +2150,10 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
 - Trước khi gửi, sửa, thả cảm xúc: hai tổ chức phải còn cho (`external_access_blocked`); tệp đính kèm và thẻ không đi
   (`external_files_unsupported`). Xoá tin của chính mình không bị chặn. Chat cũ vẫn đọc được khi bị tắt. Tiêu đề chat có nhãn
   "(Bên ngoài)".
-- Chưa có: chat nhóm với người ngoài, gọi/họp, hiện diện, xác nhận đã đọc và đang gõ qua hai bản, chính sách truy cập bên ngoài theo
+- Hiện diện (2026-12-08): hỏi hiện diện của bản ghi đại diện thì BlueChat đọc ở tổ chức của người đó, với vai chính họ (cài đặt,
+  thiết bị, đang gọi/họp), khi hai tổ chức còn cho; chỉ trả trạng thái, hoạt động và cờ vắng mặt, không trả ghi chú/lời nhắn vắng mặt.
+  Thay đổi bên kia không đẩy sang: ứng dụng hỏi lại mỗi phút. Tắt truy cập thì không trả gì.
+- Chưa có: chat nhóm với người ngoài, gọi/họp, xác nhận đã đọc và đang gõ qua hai bản, chính sách truy cập bên ngoài theo
   từng người, chấp nhận/chặn chat đến, kênh chia sẻ liên tenant (`directConnect`, T-073).
 - Thử: `ExternalChatsTests` (bộ phát thẻ thử có `crossTenantAccess`, `external/users/by-address`), Vitest `ChatPeople.test.tsx`.
 

@@ -9,6 +9,7 @@ using BlueChat.Infrastructure.Realtime;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BlueChat.Application.Features.Presence;
 
@@ -270,15 +271,18 @@ public sealed class SetPriorityAccessValidator : AbstractValidator<SetPriorityAc
         .WithErrorCode("presence_ids_invalid");
 }
 
-public sealed class GetPresenceHandler(BlueChatDbContext db, ICurrentUser currentUser, PresenceStore store, TimeProvider clock)
-    : IRequestHandler<GetPresence, IReadOnlyList<PresenceDto>>
+public sealed class GetPresenceHandler(BlueChatDbContext db, ICurrentUser currentUser, PresenceStore store, TimeProvider clock,
+    ExternalAccess access, IServiceScopeFactory scopes) : IRequestHandler<GetPresence, IReadOnlyList<PresenceDto>>
 {
     public async Task<IReadOnlyList<PresenceDto>> Handle(GetPresence request, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
         var ids = request.UserIds.Distinct().ToList();
-        // People of the caller's organisation only (the tenant filter); others are simply left out.
-        var known = await db.Users.AsNoTracking().Where(user => ids.Contains(user.Id)).Select(user => user.Id).ToListAsync(ct);
+        // People of the caller's organisation only (the tenant filter); others are simply left out. Stand-ins for people of
+        // another organisation (D88) are answered from their own organisation.
+        var people = await db.Users.AsNoTracking().Where(user => ids.Contains(user.Id))
+            .Select(user => new { user.Id, user.ExternalTenantId, user.BlueIdUserId }).ToListAsync(ct);
+        var known = people.Where(p => p.ExternalTenantId is null).Select(p => p.Id).ToList();
         var settings = await db.PresenceSettings.AsNoTracking().Where(item => known.Contains(item.UserId)).ToDictionaryAsync(item => item.UserId, ct);
         await store.WatchAsync(currentUser.TenantId, currentUser.UserId, known, now);
         var activities = await PresenceActivities.OfAsync(db, known, now, ct);
@@ -287,6 +291,59 @@ public sealed class GetPresenceHandler(BlueChatDbContext db, ICurrentUser curren
         {
             result.Add(PresenceRules.ToDto(id, settings.GetValueOrDefault(id), await store.DevicesAsync(currentUser.TenantId, id, now), now,
                 activities.GetValueOrDefault(id)));
+        }
+
+        foreach (var partner in people.Where(p => p.ExternalTenantId is not null).GroupBy(p => p.ExternalTenantId!.Value))
+        {
+            result.AddRange(await ExternalAsync(partner.Key, partner.ToDictionary(p => p.BlueIdUserId, p => p.Id), now, ct));
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// People of another organisation met through external access (T-239, D88): Microsoft Learn "Manage external meetings and chat"
+    /// (updated 2026-08-07, read 2026-12-08) lets them see each other's presence while both organisations allow it. Read in their own
+    /// organisation, as them; what is shown is availability, the call/meeting activity and out of office, never their notes. A
+    /// change there is not pushed across: the client asks again every minute.
+    /// </summary>
+    private async Task<IReadOnlyList<PresenceDto>> ExternalAsync(Guid partnerTenantId, IReadOnlyDictionary<string, Guid> standIns, DateTimeOffset now,
+        CancellationToken ct)
+    {
+        var mine = await db.Tenants.AsNoTracking().Where(t => t.Id == currentUser.TenantId).Select(t => t.BlueIdTenantId).SingleAsync(ct);
+        var theirs = await db.Tenants.IgnoreQueryFilters().AsNoTracking()
+            .Where(t => t.Id == partnerTenantId && t.DeletedAt == null && t.Status == TenantStatus.Active).Select(t => t.BlueIdTenantId).SingleOrDefaultAsync(ct);
+        if (theirs is null || await access.BetweenAsync(mine, theirs, ct) is not { ExternalOutbound: true })
+        {
+            return [];
+        }
+
+        var subjects = standIns.Keys.ToList();
+        var them = await db.Users.IgnoreQueryFilters().AsNoTracking()
+            .Where(u => u.TenantId == partnerTenantId && subjects.Contains(u.BlueIdUserId) && u.DeletedAt == null && u.Status == UserStatus.Active
+                && u.ExternalTenantId == null && !u.IsGuest)
+            .Select(u => new { u.Id, u.BlueIdUserId }).ToListAsync(ct);
+        if (them.Count == 0)
+        {
+            return [];
+        }
+
+        await using var scope = scopes.CreateAsyncScope();
+        if (await scope.ServiceProvider.GetRequiredService<JobIdentity>().ActAsAsync(partnerTenantId, them[0].Id, ct) != ResolveFailure.None)
+        {
+            return [];
+        }
+
+        var theirDb = scope.ServiceProvider.GetRequiredService<BlueChatDbContext>();
+        var ids = them.Select(t => t.Id).ToList();
+        var settings = await theirDb.PresenceSettings.AsNoTracking().Where(item => ids.Contains(item.UserId)).ToDictionaryAsync(item => item.UserId, ct);
+        var activities = await PresenceActivities.OfAsync(theirDb, ids, now, ct);
+        var result = new List<PresenceDto>();
+        foreach (var person in them)
+        {
+            var seen = PresenceRules.ToDto(standIns[person.BlueIdUserId], settings.GetValueOrDefault(person.Id),
+                await store.DevicesAsync(partnerTenantId, person.Id, now), now, activities.GetValueOrDefault(person.Id));
+            result.Add(seen with { Message = null, ShowMessageWhenMessaging = false, OutOfOfficeMessage = null });
         }
 
         return result;
