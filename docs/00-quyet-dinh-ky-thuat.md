@@ -1921,3 +1921,9 @@ phẩm 1.0 (`BlueAdmin docs/05-hop-dong-quan-tri.md`). BlueChat cài dưới `{A
 - health: `messaging` (PostgreSQL + Valkey, đường tin tới gateway), `calls` (nút media còn sống: không có → INTERRUPTED, tất cả đầy →
   DEGRADED), `recording` (máy ghi còn sống). TURN không báo về đâu mà API đọc được nên không liệt kê. Không lộ tên máy, địa chỉ.
 - links: `admin_center`, `reports` (trang `/admin` của web). `user_settings`: BlueChat không có trang quản trị theo từng người — không trả.
+- Thẻ người (P-CHAT-04): `chính sách nhắn tin`, `chính sách họp` (enum: `default` = mặc định của tổ chức, hoặc mã một chính sách; sửa được
+  khi người gọi có `policies.edit` và không phải phiên hỗ trợ), `ghi hình` và `chia sẻ màn hình` theo chính sách họp đang áp (chỉ đọc),
+  `nhóm đang làm chủ` (`list`, chỉ đọc). ETag là băm của hai chính sách đã gán; PATCH kiểm hết rồi mới ghi (khoá lạ `field_unknown`, khoá
+  chỉ đọc `field_read_only`, giá trị sai `field_invalid`), mỗi lần đổi ghi `policy.assign`/`policy.unassign` vào nhật ký như trang quản
+  trị riêng. BlueChat chỉ biết một người từ lần đăng nhập đầu và không tra từng người ở danh bạ BlueID: người chưa gặp → `PENDING`
+  (khác hợp đồng: `sub` lạ/khác tenant không trả 404 được vì không phân biệt với người chưa đăng nhập; không lộ gì vì thẻ rỗng).

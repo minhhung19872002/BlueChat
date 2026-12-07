@@ -1,6 +1,7 @@
 using BlueChat.Api.Web;
 using BlueChat.Application.Features.AdminCenter;
 using BlueChat.Domain;
+using BlueChat.Infrastructure.Identity;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -14,8 +15,37 @@ namespace BlueChat.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("blueadmin/v1")]
-public sealed class AdminCenterController(IMediator mediator) : ControllerBase
+public sealed class AdminCenterController(IMediator mediator, ICurrentUser me) : ControllerBase
 {
+    /// <summary>A person's BlueChat card (contract 5.1); editable when the caller may change policies.</summary>
+    [HttpGet("users/{sub}/card")]
+    [AdminCenterAccess(Permissions.PoliciesView)]
+    public async Task<AdminCenterResponse<AdminCenterCardDto>> Card(string sub, CancellationToken ct)
+    {
+        var canEdit = me.Has(Permissions.PoliciesEdit) && AdminCenter.Caller(HttpContext) is { IsSupport: false };
+        var card = await mediator.Send(new GetAdminCenterCard(sub, canEdit), ct);
+        Response.Headers.ETag = card.Etag;
+        return ApiResponse.AdminCenter(card);
+    }
+
+    /// <summary>Changes a card's editable fields with If-Match, all or none (contract 3.4, 5.2).</summary>
+    [HttpPatch("users/{sub}/card")]
+    [AdminCenterAccess(Permissions.PoliciesEdit, Write = true)]
+    public async Task<AdminCenterResponse<AdminCenterCardDto>> PatchCard(string sub, CardPatchBody body, CancellationToken ct)
+    {
+        var card = await mediator.Send(new PatchAdminCenterCard(sub, Request.Headers.IfMatch.FirstOrDefault(), body.Values), ct);
+        Response.Headers.ETag = card.Etag;
+        return ApiResponse.AdminCenter(card);
+    }
+
+    public sealed record CardPatchBody(System.Text.Json.JsonElement Values);
+
+    /// <summary>Whether BlueChat knows the person yet (contract 5.3).</summary>
+    [HttpGet("users/{sub}/provisioning")]
+    [AdminCenterAccess(Permissions.PoliciesView)]
+    public async Task<AdminCenterResponse<AdminCenterProvisioningDto>> Provisioning(string sub, CancellationToken ct) =>
+        ApiResponse.AdminCenter(await mediator.Send(new GetAdminCenterProvisioning(sub), ct));
+
     /// <summary>The home page card: figures and things to do (contract 4).</summary>
     [HttpGet("summary")]
     [AdminCenterAccess(Permissions.ReportsView, App = true)]

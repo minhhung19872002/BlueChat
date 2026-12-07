@@ -99,4 +99,79 @@ public sealed class AdminCenterTests(StackFixture stack)
         links[0].GetProperty("key").GetString().Should().Be("admin_center");
         links[0].GetProperty("url").GetString().Should().EndWith("/admin");
     }
+
+    [Fact]
+    public async Task A_persons_card_shows_their_policies_and_teams_and_changes_policies_all_or_none_with_if_match()
+    {
+        var tenant = "ac-" + Guid.NewGuid().ToString("N")[..10];
+        var adminUser = TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] };
+        var own = stack.Client(stack.BlueId.Token(adminUser), "en");
+        await DataAsync(await own.GetAsync("/api/v1/me"));
+        var lan = TestUser.New(tenant, "Lan");
+        var lanClient = stack.Client(stack.BlueId.Token(lan), "en");
+        var lanId = (await DataAsync(await lanClient.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        await DataAsync(await lanClient.PostAsJsonAsync("/api/v1/teams", new { name = "Kho", firstChannelName = "Chung", memberIds = Array.Empty<Guid>() }));
+        // The first policy of a type becomes the organisation's default.
+        var standard = (await DataAsync(await own.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.Meeting, name = "Standard", settings = new { } })))
+            .GetProperty("id").GetGuid();
+        var strict = (await DataAsync(await own.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.Meeting, name = "No recording", settings = new { allowCloudRecording = false, screenSharingMode = "Disabled" } })))
+            .GetProperty("id").GetGuid();
+        var admin = Admin(adminUser);
+
+        // Someone BlueChat has not met yet: set up at first sign-in.
+        var unknown = await EnvelopeAsync(await admin.GetAsync($"/blueadmin/v1/users/{Guid.NewGuid():N}/card"), HttpStatusCode.OK);
+        unknown.GetProperty("data").GetProperty("status").GetProperty("state").GetString().Should().Be("PENDING");
+        (await EnvelopeAsync(await admin.GetAsync($"/blueadmin/v1/users/{lan.Subject}/provisioning"), HttpStatusCode.OK))
+            .GetProperty("data").GetProperty("state").GetString().Should().Be("PROVISIONED");
+
+        var response = await admin.GetAsync($"/blueadmin/v1/users/{lan.Subject}/card");
+        var card = (await EnvelopeAsync(response, HttpStatusCode.OK)).GetProperty("data");
+        var etag = card.GetProperty("etag").GetString()!;
+        response.Headers.ETag!.Tag.Should().Be(etag);
+        var fields = card.GetProperty("fields").EnumerateArray().ToDictionary(f => f.GetProperty("key").GetString()!, f => f);
+        fields.Keys.Should().Equal("messagingPolicy", "meetingPolicy", "meetingRecording", "meetingScreenSharing", "ownedTeams");
+        (fields["meetingPolicy"].GetProperty("value").GetString(), fields["meetingPolicy"].GetProperty("editable").GetBoolean()).Should().Be(("default", true));
+        fields["meetingPolicy"].GetProperty("constraints").GetProperty("options").EnumerateArray().Select(o => o.GetProperty("value").GetString())
+            .Should().Equal("default", strict.ToString(), standard.ToString());
+        fields["meetingPolicy"].GetProperty("constraints").GetProperty("options")[0].GetProperty("label").GetString().Should().Be("Organisation default (Standard)");
+        fields["meetingRecording"].GetProperty("value").GetBoolean().Should().BeTrue();
+        fields["ownedTeams"].GetProperty("value")[0].GetProperty("label").GetString().Should().Be("Kho");
+
+        async Task<HttpResponseMessage> PatchAsync(object values, string? ifMatch)
+        {
+            using var message = new HttpRequestMessage(HttpMethod.Patch, $"/blueadmin/v1/users/{lan.Subject}/card") { Content = JsonContent.Create(new { values }) };
+            if (ifMatch is not null)
+            {
+                message.Headers.TryAddWithoutValidation("If-Match", ifMatch);
+            }
+
+            return await admin.SendAsync(message);
+        }
+
+        FirstCode(await EnvelopeAsync(await PatchAsync(new { meetingPolicy = strict.ToString() }, null), HttpStatusCode.PreconditionFailed)).Should().Be("if_match_required");
+        FirstCode(await EnvelopeAsync(await PatchAsync(new { meetingPolicy = strict.ToString() }, "\"stale\""), HttpStatusCode.PreconditionFailed))
+            .Should().Be("etag_mismatch");
+        var invalid = await EnvelopeAsync(await PatchAsync(new { meetingPolicy = strict.ToString(), meetingRecording = false, colour = "blue" }, etag), HttpStatusCode.BadRequest);
+        invalid.GetProperty("errors").EnumerateArray().Select(e => (e.GetProperty("code").GetString(), e.GetProperty("field").GetString()))
+            .Should().Equal(("validation_failed", null), ("field_read_only", "meetingRecording"), ("field_unknown", "colour"));
+        (await DataAsync(await own.GetAsync($"/api/v1/admin/policies/users/{lanId}"))).EnumerateArray()
+            .Single(p => p.GetProperty("type").GetInt32() == (int)PolicyType.Meeting).GetProperty("assigned").GetBoolean().Should().BeFalse("nothing changed");
+
+        var changed = (await EnvelopeAsync(await PatchAsync(new { meetingPolicy = strict.ToString() }, etag), HttpStatusCode.OK)).GetProperty("data");
+        changed.GetProperty("etag").GetString().Should().NotBe(etag);
+        var after = changed.GetProperty("fields").EnumerateArray().ToDictionary(f => f.GetProperty("key").GetString()!, f => f);
+        (after["meetingPolicy"].GetProperty("value").GetString(), after["meetingRecording"].GetProperty("value").GetBoolean(),
+            after["meetingScreenSharing"].GetProperty("value").GetString()).Should().Be((strict.ToString(), false, "Disabled"));
+        var back = await PatchAsync(new { meetingPolicy = "default" }, changed.GetProperty("etag").GetString());
+        (await EnvelopeAsync(back, HttpStatusCode.OK)).GetProperty("data").GetProperty("fields")[1].GetProperty("value").GetString().Should().Be("default");
+
+        // A support session reads but cannot change.
+        var support = Admin(adminUser with { Act = "{\"sub\":\"op-1\",\"bid_support\":true}" });
+        var supportCard = (await EnvelopeAsync(await support.GetAsync($"/blueadmin/v1/users/{lan.Subject}/card"), HttpStatusCode.OK)).GetProperty("data");
+        supportCard.GetProperty("fields")[0].GetProperty("editable").GetBoolean().Should().BeFalse();
+        using var supportPatch = new HttpRequestMessage(HttpMethod.Patch, $"/blueadmin/v1/users/{lan.Subject}/card")
+            { Content = JsonContent.Create(new { values = new { meetingPolicy = "default" } }) };
+        FirstCode(await EnvelopeAsync(await support.SendAsync(supportPatch), HttpStatusCode.Forbidden)).Should().Be("support_session_read_only");
+    }
 }
