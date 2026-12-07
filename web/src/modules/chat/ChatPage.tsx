@@ -691,11 +691,22 @@ const ChannelPane = lazy(() => import("../teams/TeamsPage"));
 /** The "Teams and channels" block of the chat list (T-015); channels filed in a section of the user's show there instead (T-014). */
 export function TeamsAndChannels({ teams, sections = [], onMove, onOpen, openId }: { teams: MyTeam[]; sections?: ChatSection[]; onMove?: ChannelMove;
   onOpen?: ChannelOpen; openId?: string | null }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const filed = new Set(sections.flatMap((section) => section.conversationIds));
+  // "List options" → "Channels only": channel names without their teams in one list; a name several teams share (such as
+  // General) keeps its team (support.microsoft.com, explore-the-new-chat-and-channels-experience, read 2026-12-07). Kept per device.
+  const [channelsOnly, setChannelsOnly] = useState(() => localStorage.getItem("bc.channelsOnly") === "true");
+  const toggle = () => setChannelsOnly((on) => { localStorage.setItem("bc.channelsOnly", String(!on)); return !on; });
+  const active = teams.filter((team) => !team.archived);
+  const flat = active.flatMap((team) => team.channels.filter((channel) => !filed.has(channel.id)).map((channel) => ({ team, channel })))
+    .sort((a, b) => a.channel.name.localeCompare(b.channel.name, i18n.language) || a.team.name.localeCompare(b.team.name, i18n.language));
+  const shared = (name: string) => flat.filter((entry) => entry.channel.name.toLocaleLowerCase() === name.toLocaleLowerCase()).length > 1;
   return <div className="bc-chat-custom-section" role="group" aria-label={t("chat.teamsAndChannels")}>
-    <div className="bc-chat-section-label">{t("chat.teamsAndChannels")}</div>
-    {teams.filter((team) => !team.archived).map((team) => <div key={team.id} className="bc-chat-team">
+    <div className="bc-chat-section-label">{t("chat.teamsAndChannels")}
+      <button type="button" className="bc-chat-more" aria-pressed={channelsOnly} onClick={toggle}>{t("chat.channelsOnly")}</button></div>
+    {channelsOnly ? flat.map(({ team, channel }) => <ChannelEntry key={channel.id} team={team} channel={channel} sections={sections} onMove={onMove}
+      onOpen={onOpen} open={openId === channel.id} showTeam={shared(channel.name)} />)
+    : active.map((team) => <div key={team.id} className="bc-chat-team">
       <span className="bc-chat-section-label">{team.name}</span>
       {team.channels.filter((channel) => !filed.has(channel.id)).map((channel) =>
         <ChannelEntry key={channel.id} team={team} channel={channel} sections={sections} onMove={onMove} onOpen={onOpen} open={openId === channel.id} />)}
@@ -704,8 +715,8 @@ export function TeamsAndChannels({ teams, sections = [], onMove, onOpen, openId 
 }
 
 /** One channel in the chat list: opens it; its menu files it in a section or takes it out ("Move to", T-014). */
-export function ChannelEntry({ team, channel, sections, onMove, onOpen, open = false }: { team: MyTeam; channel: MyTeam["channels"][number]; sections: ChatSection[];
-  onMove?: ChannelMove; onOpen?: ChannelOpen; open?: boolean }) {
+export function ChannelEntry({ team, channel, sections, onMove, onOpen, open = false, showTeam = false }: { team: MyTeam; channel: MyTeam["channels"][number]; sections: ChatSection[];
+  onMove?: ChannelMove; onOpen?: ChannelOpen; open?: boolean; showTeam?: boolean }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [menu, setMenu] = useState(false);
@@ -715,7 +726,7 @@ export function ChannelEntry({ team, channel, sections, onMove, onOpen, open = f
     onDragStart={onMove ? (event) => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData(CHANNEL_DRAG, `${team.id}:${channel.id}`); } : undefined}>
     <button type="button" className="bc-chat-conversation" aria-label={t("chat.openChannel", { channel: channel.name, team: team.name })} aria-current={open || undefined}
       onClick={() => onOpen ? onOpen(channel.hostTeamId ?? team.id, channel.id) : navigate(`/teams?team=${team.id}&channel=${channel.id}`)}>
-      <span className="bc-chat-conversation-copy"><strong># {channel.name}</strong>{current && <span>{team.name}</span>}</span></button>
+      <span className="bc-chat-conversation-copy"><strong># {channel.name}</strong>{(current || showTeam) && <span>{team.name}</span>}</span></button>
     {onMove && sections.length > 0 && <button type="button" className="bc-chat-more" aria-label={t("chat.channelOptions", { channel: channel.name })} aria-haspopup="menu"
       aria-expanded={menu} onClick={() => setMenu((open) => !open)}><MoreOutlined aria-hidden="true" /></button>}
     {menu && <div className="bc-chat-menu" role="menu">

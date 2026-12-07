@@ -493,6 +493,7 @@
     "more": "+{count} more"
   },
   "chat": {
+    "channelsOnly": "Channels only",
     "workspace": "YOUR WORKSPACE",
     "listLabel": "Conversations",
     "search": "Find a conversation",

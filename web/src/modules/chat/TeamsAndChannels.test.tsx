@@ -13,6 +13,23 @@ function Where() {
 }
 
 describe("chats and channels combined (T-015)", () => {
+  it("lists channels only, by name, keeping the team of a name several teams share", () => {
+    localStorage.removeItem("bc.channelsOnly");
+    const teams = [
+      { id: "t1", name: "Design", archived: false, channels: [{ id: "c1", name: "General" }, { id: "c2", name: "Reviews" }] },
+      { id: "t2", name: "Sales", archived: false, channels: [{ id: "c3", name: "General" }, { id: "c4", name: "Leads" }] },
+    ] as unknown as Parameters<typeof TeamsAndChannels>[0]["teams"];
+    const { container } = render(<MemoryRouter><TeamsAndChannels teams={teams} /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Channels only" }));
+    expect(container.querySelectorAll(".bc-chat-team")).toHaveLength(0);
+    expect([...container.querySelectorAll(".bc-chat-conversation-copy")].map((row) => row.textContent))
+      .toEqual(["# GeneralDesign", "# GeneralSales", "# Leads", "# Reviews"]);
+    expect(localStorage.getItem("bc.channelsOnly")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Channels only" }));
+    expect(container.querySelectorAll(".bc-chat-team")).toHaveLength(2);
+    localStorage.removeItem("bc.channelsOnly");
+  });
+
   it("lists each team's channels under the chats and opens a channel in its team", () => {
     const teams = [
       { id: "t1", name: "Design", archived: false, channels: [{ id: "c1", name: "General" }, { id: "c2", name: "Reviews" }] },

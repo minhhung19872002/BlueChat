@@ -493,6 +493,7 @@
     "more": "+{count} cuộc họp khác"
   },
   "chat": {
+    "channelsOnly": "Chỉ kênh",
     "workspace": "KHÔNG GIAN CỦA BẠN",
     "listLabel": "Danh sách trò chuyện",
     "search": "Tìm cuộc trò chuyện",
