@@ -18,7 +18,8 @@ namespace BlueChat.Infrastructure.Identity;
 /// sync, which is only slower). People appear as BlueID has them: name, sign-in address, department, job title, manager, guest,
 /// locked (DISABLED) or deleted. Resource accounts (rooms, shared mailboxes) are not people of BlueChat and are left out.
 /// </summary>
-public sealed class DirectorySync(BlueChatDbContext db, IBlueIdTenants tenants, IConnectionMultiplexer valkey, TimeProvider clock, ILogger<DirectorySync> log)
+public sealed class DirectorySync(BlueChatDbContext db, IBlueIdTenants tenants, IConnectionMultiplexer valkey, DirectoryListeners listeners, TimeProvider clock,
+    ILogger<DirectorySync> log)
 {
     private static readonly TimeSpan LockFor = TimeSpan.FromMinutes(5);
 
@@ -49,6 +50,7 @@ public sealed class DirectorySync(BlueChatDbContext db, IBlueIdTenants tenants, 
             }
             while (await store.KeyDeleteAsync(againKey));
 
+            await listeners.PeopleChangedAsync(tenant.Id, ct);
             return true;
         }
         finally
@@ -72,12 +74,19 @@ public sealed class DirectorySync(BlueChatDbContext db, IBlueIdTenants tenants, 
 
         try
         {
-            await SyncAsync(tenant, ct);
+            if (await SyncAsync(tenant, ct))
+            {
+                return;
+            }
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
             log.LogWarning(error, "Directory sync of tenant {TenantId} after an event failed", tenant.Id);
         }
+
+        // No round ran here (another node is on it, or the directory could not be read): the event already changed the person
+        // (locked, deleted…), so those that follow the organisation's people still hear of it.
+        await listeners.PeopleChangedAsync(tenant.Id, ct);
     }
 
     private async Task ApplyAsync(Guid tenantId, DeltaRound round, CancellationToken ct)

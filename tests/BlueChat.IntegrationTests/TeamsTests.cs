@@ -49,7 +49,7 @@ public sealed class TeamsTests(StackFixture stack)
         await ExpectAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "  ", firstChannelName = "General" }), HttpStatusCode.BadRequest, null);
         await ExpectAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "T", firstChannelName = "a/b" }), HttpStatusCode.BadRequest, null);
         await ExpectAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "T", firstChannelName = "General", visibility = (int)TeamVisibility.OrgWide }),
-            HttpStatusCode.BadRequest, "team_visibility_invalid");
+            HttpStatusCode.Forbidden, "org_wide_admin_only");
         // Someone of another organisation is not a person here.
         await ExpectAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "T", firstChannelName = "General", memberIds = new[] { outsider.Id } }),
             HttpStatusCode.NotFound, "user_not_found");

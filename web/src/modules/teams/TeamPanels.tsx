@@ -29,7 +29,9 @@ function Panel({ title, onClose, children }: { title: string; onClose: () => voi
 }
 
 /** New team: name, optional description, private (default) or public, the first channel's name and first members. */
-export function CreateTeamPanel({ search, onCreate, onClose, ownedTeams = [], onCopy, templates = [] }: {
+export function CreateTeamPanel({ search, onCreate, onClose, ownedTeams = [], onCopy, templates = [], orgWide = false }: {
+  /** The caller may make an org-wide team (admin, T-053). */
+  orgWide?: boolean;
   search: (query: string) => Promise<Person[]>;
   onCreate: (team: { name: string; description: string | null; visibility: number; firstChannelName: string; memberIds: string[]; templateId?: string | null }) => Promise<void>;
   /** Templates to start from (T-051): BlueChat's own and the organisation's. */
@@ -78,6 +80,7 @@ export function CreateTeamPanel({ search, onCreate, onClose, ownedTeams = [], on
     <fieldset className="bc-team-choice"><legend>{t("teams.visibility")}</legend>
       <label><input type="radio" name="bc-team-visibility" checked={visibility === TeamVisibility.Private} onChange={() => setVisibility(TeamVisibility.Private)} />{t("teams.private")}<small>{t("teams.privateHint")}</small></label>
       <label><input type="radio" name="bc-team-visibility" checked={visibility === TeamVisibility.Public} onChange={() => setVisibility(TeamVisibility.Public)} />{t("teams.public")}<small>{t("teams.publicHint")}</small></label>
+      {orgWide && !template && <label><input type="radio" name="bc-team-visibility" checked={visibility === TeamVisibility.OrgWide} onChange={() => setVisibility(TeamVisibility.OrgWide)} />{t("teams.orgWide")}<small>{t("teams.orgWideHint")}</small></label>}
     </fieldset>
     {source === null ? <>
       <input aria-label={t("teams.firstChannel")} placeholder={t("teams.firstChannel")} value={firstChannel} maxLength={50} onChange={(event) => setFirstChannel(event.target.value)} />
@@ -588,7 +591,7 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
         {t(team.archived ? "teams.unarchive" : "teams.archive")}</button>}
       {owner && onDelete && <button type="button" className="bc-chat-action bc-team-leave" disabled={busy}
         onClick={() => { if (window.confirm(t("teams.deleteTeamConfirm", { name: team.name }))) void run(onDelete); }}>{t("teams.deleteTeam")}</button>}
-      <button type="button" className="bc-chat-action bc-team-leave" disabled={busy} onClick={() => void run(onLeave)}>{t("teams.leave")}</button>
+      {team.visibility !== TeamVisibility.OrgWide && <button type="button" className="bc-chat-action bc-team-leave" disabled={busy} onClick={() => void run(onLeave)}>{t("teams.leave")}</button>}
     </div>
   </Panel>;
 }

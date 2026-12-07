@@ -620,7 +620,7 @@ Chủ sản phẩm (2026-11-29) cho bắt đầu Phase 3 trước khi tích hợ
 - Nhóm luôn có ít nhất một chủ nhóm: chủ nhóm cuối cùng không rời được, không tự hạ vai trò được (`team_last_owner`).
   Microsoft không nói rõ trường hợp này trong trang đã đọc; đây là lựa chọn của BlueChat, cần đối chiếu trên Teams.
 - Thành viên thường không thêm người (Microsoft: chỉ chủ nhóm thêm; người khác "submit a request" — T-056, lát sau).
-- Nhóm toàn tổ chức chưa tạo được (`team_visibility_invalid`): cần danh bạ BlueID để tự thêm mọi người (Z1, B3).
+- Nhóm toàn tổ chức chưa tạo được (`team_visibility_invalid`): cần danh bạ BlueID để tự thêm mọi người (Z1, B3). **Đã làm: D84.**
 - Khách: vai trò `Guest` có trong mô hình nhưng chỉ đến từ tài khoản khách của BlueID (Z1, B4 và yêu cầu R1).
 - Quyền thành viên với kênh (`MembersCanCreateUpdateChannels`, `MembersCanDeleteRestoreChannels`) mặc định bật; chính sách
   Teams `AllowCreateTeams` (mặc định bật) chặn tạo nhóm.
@@ -684,7 +684,7 @@ Nguồn: learn.microsoft.com/en-us/microsoftteams/shared-channels (cập nhật 
 - Mẫu riêng của tenant ở `team.templates`; quản trị viên (quyền `chat.admin.teams.templates.edit`) tạo, sửa, xoá, tạo từ
   một nhóm có sẵn (kênh chuẩn trừ kênh đầu, cài đặt, riêng tư/công khai). Mỗi thay đổi ghi nhật ký kiểm tra.
 - Chưa có: giao diện quản trị mẫu (Phase 11, cùng trang quản trị), chính sách mẫu gán cho người/nhóm (Phase 11), ứng dụng
-  và tab trong mẫu (Phase 9–10). Mẫu toàn tổ chức không có vì nhóm toàn tổ chức chờ danh bạ BlueID (Z1, B3).
+  và tab trong mẫu (Phase 9–10). Mẫu không tạo nhóm toàn tổ chức (D84: chỉ tạo từ đầu).
 
 ## D22. Nhắc tên trong kênh: người, @nhóm, @kênh, nhãn (T-035, T-036, T-061)
 
@@ -2022,3 +2022,22 @@ phẩm 1.0 (`BlueAdmin docs/05-hop-dong-quan-tri.md`). BlueChat cài dưới `{A
 - Đăng nhập lần đầu của người đã có trong bản sao dùng đúng hàng đó (khớp `sub`), nên chat đã mở với họ trước khi họ đăng nhập vẫn là của họ.
 - Thử: `DirectorySyncTests` với bộ phát thẻ thử có thêm client credentials (`tenant=`), `/internal/v1/tenants` và `users/delta`
   (khuôn y hệt BlueID: phong bì `data`, `nextCursor`, `deltaToken`, `@removed`).
+
+## D84. Nhóm toàn tổ chức (2026-12-07, T-053)
+
+Theo Learn "Create an org-wide team" (learn.microsoft.com/microsoftteams/create-an-org-wide-team, cập nhật 2026-10-07, đọc 2026-12-07):
+
+- Chỉ quản trị viên (quyền `chat.admin.teams.edit`) tạo: chọn "Toàn tổ chức" khi tạo nhóm từ đầu (không từ mẫu, không sao chép
+  nhóm). Người khác → 403 `org_wide_admin_only`. Tối đa **5** mỗi tổ chức (`org_wide_teams_full`, đếm dưới khoá của tổ chức), tổ
+  chức không quá **10 000** người (`org_wide_too_large`).
+- Thành viên: mọi tài khoản thành viên đang hoạt động (bản sao danh bạ D83); khách và tài khoản tài nguyên không được thêm. Người tạo là
+  chủ nhóm. Learn thêm mọi quản trị viên làm chủ; BlueChat không biết ai là quản trị viên khi họ chưa đăng nhập (vai trò đến trong thẻ),
+  nên chủ nhóm thêm chủ khác bằng tay.
+- Giữ theo tổ chức: `OrgWideTeams` (một `IDirectoryListener`) chạy sau mỗi vòng danh bạ, sau sự kiện `user.*` của BlueID và khi một
+  người đăng nhập lần đầu. Người mới vào → thêm làm thành viên; người bị khoá/xoá → bỏ khỏi nhóm (kênh riêng, thẻ tag như khi bị xoá
+  khỏi nhóm). Người **đã từng** có hàng trong nhóm (chủ nhóm xoá, hoặc bị bỏ lúc bị khoá) không được thêm lại tự động — như Learn
+  ("team owners can manually add or remove users"; người bị khoá rồi mở lại "may need to be manually added").
+- Thành viên không rời được (`org_wide_leave_invalid`); web ẩn nút "Rời nhóm". Learn khuyên chỉ chủ nhóm đăng trong kênh đầu và tắt
+  @nhóm: để chủ nhóm tự chỉnh trong cài đặt nhóm, BlueChat không đổi mặc định. Learn có thông báo vào kênh đầu khi thêm/bớt người:
+  BlueChat chưa đăng thông báo này.
+- Thử: `OrgWideTeamsTests`.

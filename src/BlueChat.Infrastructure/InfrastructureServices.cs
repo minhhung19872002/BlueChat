@@ -109,6 +109,7 @@ public static class InfrastructureServices
         services.AddScoped<CurrentUser>();
         services.AddScoped<ICurrentUser>(sp => sp.GetRequiredService<CurrentUser>());
         services.AddScoped<IdentityResolver>();
+        services.AddSingleton<DirectoryListeners>();
 
         services.AddHealthChecks()
             .AddCheck<DatabaseHealthCheck>("postgres", tags: ["ready"])

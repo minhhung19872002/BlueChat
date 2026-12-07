@@ -503,7 +503,7 @@ public sealed class GetTeamHandler(TeamAccess access) : IRequestHandler<GetTeam,
 }
 
 public sealed class CreateTeamHandler(BlueChatDbContext db, ICurrentUser currentUser, IPolicyResolver policies, TeamAccess access,
-    BlueChat.Infrastructure.Audit.AuditWriter audit)
+    BlueChat.Infrastructure.Audit.AuditWriter audit, OrgWideTeams orgWide)
     : IRequestHandler<CreateTeam, TeamDto>
 {
     public async Task<TeamDto> Handle(CreateTeam request, CancellationToken ct)
@@ -514,10 +514,19 @@ public sealed class CreateTeamHandler(BlueChatDbContext db, ICurrentUser current
             throw AppException.Forbidden("policy_denied");
         }
 
-        // An org-wide team adds everyone in the tenant automatically; that needs the BlueID directory (docs/00 Z1, B3).
-        if (request.Visibility == TeamVisibility.OrgWide)
+        // An org-wide team holds everyone of the organisation (D84): only an admin makes one, at most five, up to 10 000 people.
+        var orgWideTeam = request.Visibility == TeamVisibility.OrgWide;
+        if (orgWideTeam)
         {
-            throw AppException.BadRequest("team_visibility_invalid");
+            if (!currentUser.Has(Permissions.TeamsEdit))
+            {
+                throw AppException.Forbidden("org_wide_admin_only");
+            }
+
+            if (await OrgWideTeams.People(db).CountAsync(ct) > OrgWideTeams.MaxPeople)
+            {
+                throw AppException.BadRequest("org_wide_too_large");
+            }
         }
 
         var others = (request.MemberIds ?? []).Where(id => id != currentUser.UserId).Distinct().ToList();
@@ -531,6 +540,16 @@ public sealed class CreateTeamHandler(BlueChatDbContext db, ICurrentUser current
         if (owned >= TeamLimits.MaxOwnedTeams)
         {
             throw AppException.BadRequest("teams_owned_full");
+        }
+
+        if (orgWideTeam)
+        {
+            // The organisation's org-wide teams are counted under one lock, so two admins cannot both make the sixth.
+            await UserLock.AcquireAsync(db, currentUser.TenantId, currentUser.TenantId, "org-wide-teams", ct);
+            if (await db.Teams.CountAsync(team => team.Visibility == TeamVisibility.OrgWide, ct) >= OrgWideTeams.MaxPerTenant)
+            {
+                throw AppException.BadRequest("org_wide_teams_full");
+            }
         }
 
         var team = new Team { Name = request.Name.Trim(), Description = Clean(request.Description), Visibility = request.Visibility,
@@ -556,6 +575,11 @@ public sealed class CreateTeamHandler(BlueChatDbContext db, ICurrentUser current
         }
 
         await db.SaveChangesAsync(ct);
+        if (orgWideTeam)
+        {
+            await orgWide.SyncAsync(currentUser.TenantId, team.Id, ct);
+        }
+
         // Teams made and removed are in the organisation's audit log (BlueAdmin's log reads it, docs/00 D81).
         await audit.WriteAsync(new BlueChat.Infrastructure.Audit.AuditEntry("team.create", AuditResult.Success, currentUser.TenantId, currentUser.UserId,
             Entity: "team", EntityId: team.Id.ToString(), NewValueJson: System.Text.Json.JsonSerializer.Serialize(new { name = team.Name })), ct);
@@ -735,6 +759,12 @@ public sealed class LeaveTeamHandler(BlueChatDbContext db, ICurrentUser currentU
         await access.LockAsync(request.TeamId, ct);
         var member = await db.TeamMembers.FirstOrDefaultAsync(item => item.TeamId == request.TeamId && item.UserId == currentUser.UserId, ct)
             ?? throw AppException.NotFound("team_not_found");
+        // Learn "Create an org-wide team": members cannot leave an org-wide team.
+        if (await db.Teams.AnyAsync(team => team.Id == request.TeamId && team.Visibility == TeamVisibility.OrgWide, ct))
+        {
+            throw AppException.BadRequest("org_wide_leave_invalid");
+        }
+
         if (member.Role == TeamMemberRole.Owner
             && await db.TeamMembers.CountAsync(item => item.TeamId == request.TeamId && item.Role == TeamMemberRole.Owner, ct) == 1)
         {

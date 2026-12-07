@@ -61,6 +61,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   const currentUserId = useSession((state) => state.me?.userId) ?? null;
   // Guests neither create teams nor discover public ones (docs/00 D65).
   const isGuest = useSession((state) => state.me?.isGuest) ?? false;
+  const canOrgWide = useSession((state) => state.me?.permissions?.includes("chat.admin.teams.edit")) ?? false;
   const [selected, setSelected] = useState<ChannelSelection | null>(embedded ?? null);
   useEffect(() => { if (embedded) setSelected(embedded); }, [embedded?.teamId, embedded?.channelId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [webhooks, setWebhooks] = useState<{ teamId: string; channelId: string } | null>(null);
@@ -209,7 +210,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
 
   let panelView = null;
   if (panel?.kind === "create") {
-    panelView = <CreateTeamPanel search={api.people} onClose={() => setPanel(null)} templates={templates.data ?? []}
+    panelView = <CreateTeamPanel search={api.people} onClose={() => setPanel(null)} templates={templates.data ?? []} orgWide={canOrgWide}
       ownedTeams={list.filter((team) => team.myRole === TeamRole.Owner).map((team) => ({ id: team.id, name: team.name }))}
       onCopy={async (sourceId, body) => {
         const team = await api.copyTeam(sourceId, body);

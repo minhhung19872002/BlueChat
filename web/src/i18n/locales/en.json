@@ -321,6 +321,8 @@
     "privateHint": "Owners add people.",
     "public": "Public",
     "publicHint": "Anyone in your organisation can find and join it.",
+    "orgWide": "Org-wide",
+    "orgWideHint": "Everyone in your organisation is a member, added and removed automatically. Members can't leave.",
     "firstChannel": "First channel name",
     "firstMembers": "Add people (optional)",
     "channelName": "Channel name",

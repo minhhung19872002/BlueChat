@@ -321,6 +321,8 @@
     "privateHint": "Chủ nhóm thêm người.",
     "public": "Công khai",
     "publicHint": "Mọi người trong tổ chức tìm và tham gia được.",
+    "orgWide": "Toàn tổ chức",
+    "orgWideHint": "Mọi người trong tổ chức là thành viên, tự thêm và tự bớt theo danh bạ. Thành viên không tự rời được.",
     "firstChannel": "Tên kênh đầu tiên",
     "firstMembers": "Thêm người (không bắt buộc)",
     "channelName": "Tên kênh",

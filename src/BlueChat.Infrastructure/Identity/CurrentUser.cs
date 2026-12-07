@@ -91,7 +91,7 @@ public enum ResolveFailure
 /// </summary>
 public sealed class IdentityResolver(
     BlueChatDbContext db, ITenantContext tenantContext, CurrentUser currentUser, IMemoryCache cache, BcSettings settings,
-    AuditWriter audit, TimeProvider clock, Policies.IPolicyResolver policies)
+    AuditWriter audit, TimeProvider clock, Policies.IPolicyResolver policies, DirectoryListeners listeners)
 {
     private static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(60);
 
@@ -270,6 +270,8 @@ public sealed class IdentityResolver(
             try
             {
                 await db.SaveChangesAsync(ct);
+                // Someone the directory copy did not have yet (D83): org-wide teams take them in now.
+                await listeners.PeopleChangedAsync(tenantId, ct);
                 return user;
             }
             catch (DbUpdateException e) when (IsUniqueViolation(e))
