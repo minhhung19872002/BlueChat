@@ -75,7 +75,12 @@ async function setup(size) {
   await api(a, 'POST', '/api/v1/activity/read-all');
   await a.goto(`${base}/activity`);
   // Closed after each size: an open tab of B keeps beating as an active device (T-101, T-106).
-  return { page: a, a, b, ma, mb, direct, teams: [], close: async () => { await a.context().close(); await b.context().close(); } };
+  const x = { page: a, a, b, ma, mb, direct, teams: [], close: async () => {
+    // Teams made by the rows go even when a row fails.
+    for (const id of x.teams) await api(b, 'DELETE', `/api/v1/teams/${id}`).catch(() => undefined);
+    await a.context().close(); await b.context().close();
+  } };
+  return x;
 }
 
 const rows = [
@@ -312,7 +317,6 @@ const rows = [
     await b.keyboard.press('Shift');
   } },
   { id: 'T-cleanup', title: 'Dọn dữ liệu thử', async check(x) {
-    for (const id of x.teams) await api(x.b, 'DELETE', `/api/v1/teams/${id}`);
     await api(x.a, 'PUT', '/api/v1/presence/status', { status: null });
   } },
 ];

@@ -28,6 +28,7 @@ async function setup(size) {
   const x = { page: a, a, b, ma, mb, size, teamId: made.id, channelId: (team.channels ?? []).find((c) => c.name === 'Chung')?.id,
     close: async () => {
       for (const p of [a, b]) { const leave = control(p, 'Rời cuộc gọi'); if (await leave.isVisible().catch(() => false)) await leave.click().catch(() => undefined); }
+      await api(a, 'DELETE', `/api/v1/teams/${made.id}`).catch(() => undefined);
       for (const p of [a, b]) await p.context().close();
     } };
   if (!x.channelId) throw new Error(`no channel in ${JSON.stringify(team).slice(0, 200)}`);

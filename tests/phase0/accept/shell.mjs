@@ -90,6 +90,7 @@ const rows = [
     await a.keyboard.press('Control+Shift+K');
     await control(a, 'Giơ tay').waitFor();
     await control(a, 'Rời cuộc gọi').click();
+    await api(a, 'DELETE', `/api/v1/teams/${team.id}`);
   } },
   { id: 'T-201', title: 'Giao diện sáng/tối/tương phản cao, mật độ, cỡ chữ: áp ngay, lưu, sang phiên khác', shot: true, async check(x) {
     const { a, size } = x;
