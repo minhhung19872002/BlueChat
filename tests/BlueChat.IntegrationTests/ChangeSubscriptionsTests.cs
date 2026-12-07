@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using BlueChat.Application.Features.Apps;
 using BlueChat.Infrastructure.Chat;
 using BlueChat.TestSupport;
 using BlueChat.Turn;
@@ -10,6 +11,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using static BlueChat.IntegrationTests.StackFixture;
 
@@ -25,6 +27,7 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
     private (PeerAddressPolicy Addresses, bool Http, TimeSpan Timeout) _saved;
     private readonly ConcurrentQueue<JsonElement> _received = new();
     private int _validations;
+    private int _failures;
 
     public async Task InitializeAsync()
     {
@@ -44,6 +47,22 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
             return Results.Accepted();
         });
         _service.MapPost("/mute", () => Results.Text("nope", "text/plain"));
+        // Answers the handshake, then fails as often as _failures says (a service that is down for a while).
+        _service.MapPost("/flaky", async (HttpContext ctx) =>
+        {
+            if (ctx.Request.Query["validationToken"].FirstOrDefault() is { } token)
+            {
+                return Results.Text(token, "text/plain");
+            }
+
+            if (Interlocked.Decrement(ref _failures) >= 0)
+            {
+                return Results.StatusCode(503);
+            }
+
+            _received.Enqueue(JsonDocument.Parse(await new StreamReader(ctx.Request.Body).ReadToEndAsync()).RootElement.Clone());
+            return Results.Accepted();
+        });
         await _service.StartAsync();
         _root = new Uri(_service.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First());
         _options = stack.Api.Services.GetRequiredService<OutgoingWebhookOptions>();
@@ -75,6 +94,78 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
         }
 
         throw new TimeoutException("no notification");
+    }
+
+    [Fact]
+    public async Task A_channel_subscription_is_tried_again_after_a_failure_and_dropped_after_four_hours()
+    {
+        var tid = "cs-" + Guid.NewGuid().ToString("N")[..10];
+        var annUser = TestUser.New(tid, "Ann");
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        var tenant = (await DataAsync(await ann.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var team = await DataAsync(await ann.PostAsJsonAsync("/api/v1/teams", new { name = "Kho", firstChannelName = "Chung", memberIds = Array.Empty<Guid>() }));
+        var (teamId, channel) = (team.GetProperty("id").GetGuid(), team.GetProperty("channels")[0].GetProperty("id").GetGuid());
+        var app = stack.Client(stack.BlueId.Token(annUser with { Client = "tasks-app", Scopes = "channel.messages.read" }), "en");
+        var id = (await DataAsync(await app.PostAsJsonAsync("/api/v1/subscriptions", new
+        {
+            resource = $"/teams/{teamId}/channels/{channel}/messages", changeType = "created", notificationUrl = new Uri(_root, "/flaky").ToString(),
+            clientState = "secret-2", expirationDateTime = DateTimeOffset.UtcNow.AddMinutes(30),
+        }))).GetProperty("id").GetGuid();
+
+        async Task<BlueChat.Domain.ChangeNotification> StateAsync(Func<BlueChat.Domain.ChangeNotification, bool> until)
+        {
+            for (var i = 0; i < 100; i++)
+            {
+                var (scope, db) = stack.Db(tenant);
+                await using (scope)
+                {
+                    var item = (await db.ChangeNotifications.IgnoreQueryFilters().AsNoTracking().Where(n => n.SubscriptionId == id).ToListAsync())
+                        .FirstOrDefault(until);
+                    if (item is not null)
+                    {
+                        return item;
+                    }
+                }
+
+                await Task.Delay(100);
+            }
+
+            throw new TimeoutException("the notification did not get there");
+        }
+
+        async Task DueNowAsync(Guid notification, Action<BlueChat.Domain.ChangeNotification>? also = null)
+        {
+            var (scope, db) = stack.Db(tenant);
+            await using (scope)
+            {
+                var item = await db.ChangeNotifications.IgnoreQueryFilters().SingleAsync(n => n.Id == notification);
+                item.DueAt = DateTimeOffset.UtcNow.AddSeconds(-1);
+                also?.Invoke(item);
+                await db.SaveChangesAsync();
+            }
+
+            stack.Api.Services.GetRequiredService<ChangeNotificationSignal>().Wake();
+        }
+
+        // Down once: the post's notification fails, waits, and arrives on the next try.
+        _failures = 1;
+        var post = (await DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels/{channel}/posts", new { clientMessageId = Guid.NewGuid(), text = "kiểm kê" })))
+            .GetProperty("postId").GetGuid();
+        var failed = await StateAsync(n => n.Attempts == 1 && n.Error is not null);
+        (failed.Done, failed.Error).Should().Be((false, "callback_status_503"));
+        failed.DueAt.Should().BeAfter(DateTimeOffset.UtcNow, "a failed delivery waits before the next try");
+        await DueNowAsync(failed.Id);
+        var note = await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == id);
+        note.GetProperty("resource").GetString().Should().StartWith($"/teams/{teamId}/channels/{channel}/posts/");
+        (await StateAsync(n => n.Id == failed.Id && n.Done)).Error.Should().BeNull();
+
+        // Down for good: tried until four hours after the change, then dropped.
+        _failures = int.MaxValue;
+        await DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels/{channel}/posts/{post}/replies", new { clientMessageId = Guid.NewGuid(), text = "đủ" }));
+        var down = await StateAsync(n => n.Id != failed.Id && n.Attempts == 1 && n.Error is not null);
+        await DueNowAsync(down.Id, n => n.CreatedAt = DateTimeOffset.UtcNow.AddHours(-4).AddMinutes(-1));
+        var dropped = await StateAsync(n => n.Id == down.Id && n.Done);
+        (dropped.Attempts, dropped.Error).Should().Be((2, "callback_status_503"));
     }
 
     [Fact]
