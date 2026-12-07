@@ -97,6 +97,9 @@ public static class BlueIdAuthentication
             o.BackchannelHandler = TrustedHandler(settings.BlueIdCaFile);
         });
         services.AddScoped<DirectorySync>();
+        services.AddHttpContextAccessor();
+        services.AddScoped<UserAccessToken>();
+        services.AddScoped<GuestInvitations>();
         services.AddSingleton<DirectorySyncWorker>();
         BlueChatSessions.AddSessionCore(services);
         services.PostConfigure<JwtBearerOptions>(BlueIdDefaults.Scheme, o =>

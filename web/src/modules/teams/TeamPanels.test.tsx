@@ -110,6 +110,21 @@ describe("team panels", () => {
     expect(screen.queryByRole("button", { name: "teams.generateCode" })).toBeNull();
   });
 
+  it("lets owners add a guest by e-mail, and nobody leave an org-wide team (T-240, T-053)", async () => {
+    const onInviteGuest = vi.fn().mockResolvedValue(undefined);
+    const props = { members, deleted: [], search: vi.fn().mockResolvedValue([]), onRename: vi.fn(), onSettings: vi.fn(), onAdd: vi.fn(), onRole: vi.fn(),
+      onRemove: vi.fn(), onRestore: vi.fn(), onLeave: vi.fn(), onClose: vi.fn(), onInviteGuest };
+    const { rerender } = render(<TeamManagePanel team={team} currentUserId="me" {...props} />);
+    fireEvent.change(screen.getByLabelText("teams.guestEmail"), { target: { value: " lan@doitac.vn " } });
+    fireEvent.change(screen.getByLabelText("teams.guestName"), { target: { value: "Lan" } });
+    fireEvent.click(screen.getByRole("button", { name: "teams.addGuestButton" }));
+    await waitFor(() => expect(onInviteGuest).toHaveBeenCalledWith("lan@doitac.vn", "Lan"));
+    expect(screen.getByRole("button", { name: "teams.leave" })).toBeTruthy();
+    rerender(<TeamManagePanel team={{ ...team, visibility: TeamVisibility.OrgWide }} currentUserId="me" {...props} />);
+    expect(screen.queryByLabelText("teams.guestEmail")).toBeNull();
+    expect(screen.queryByRole("button", { name: "teams.leave" })).toBeNull();
+  });
+
   it("lets owners pick one of the built-in avatars as the team image (T-064)", async () => {
     const onAvatar = vi.fn().mockResolvedValue(undefined);
     const props = { members, deleted: [], search: vi.fn().mockResolvedValue([]), onRename: vi.fn(), onSettings: vi.fn(), onAdd: vi.fn(), onRole: vi.fn(),

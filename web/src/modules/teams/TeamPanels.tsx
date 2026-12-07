@@ -426,7 +426,7 @@ export function ChannelMembersPanel({ channelName, members, teamMembers, current
 }
 
 /** Team management: name and description, member permissions, members and roles, deleted channels, leaving. */
-export function TeamManagePanel({ team, members, currentUserId, deleted, search, onRename, onSettings, onAdd, onRole, onRemove, onRestore, onLeave, onArchive, onDelete, onCode, requests = [], onRequest, onAnswer, privateChannels = [], onDeletePrivate, tagsSection, appsSection, onImage, onAvatar, channelInvites = [], onAnswerInvite, onClose }: {
+export function TeamManagePanel({ team, members, currentUserId, deleted, search, onRename, onSettings, onAdd, onInviteGuest, onRole, onRemove, onRestore, onLeave, onArchive, onDelete, onCode, requests = [], onRequest, onAnswer, privateChannels = [], onDeletePrivate, tagsSection, appsSection, onImage, onAvatar, channelInvites = [], onAnswerInvite, onClose }: {
   team: Team;
   members: TeamMember[];
   currentUserId: string | null;
@@ -435,6 +435,8 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
   onRename: (name: string, description: string | null) => Promise<void>;
   onSettings: (settings: TeamSettings) => Promise<void>;
   onAdd: (userIds: string[]) => Promise<void>;
+  /** Adds someone outside the organisation by e-mail as a guest (T-240). */
+  onInviteGuest?: (email: string, displayName: string | null) => Promise<void>;
   onRole: (userId: string, role: number) => Promise<void>;
   onRemove: (userId: string) => Promise<void>;
   onRestore: (channelId: string) => Promise<void>;
@@ -555,6 +557,7 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
     {owner && <>
       <PeoplePicker search={search} chosen={people} onChange={setPeople} exclude={members.map((member) => member.userId)} />
       <button type="button" className="bc-people-primary" disabled={busy || people.length === 0} onClick={() => void run(async () => { await onAdd(people.map((person) => person.userId)); setPeople([]); })}>{t("teams.addMembers")}</button>
+      {onInviteGuest && team.visibility !== TeamVisibility.OrgWide && !team.archived && <GuestInvite busy={busy} run={run} onInvite={onInviteGuest} />}
     </>}
     {tagsSection}
     {appsSection}
@@ -594,4 +597,21 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
       {team.visibility !== TeamVisibility.OrgWide && <button type="button" className="bc-chat-action bc-team-leave" disabled={busy} onClick={() => void run(onLeave)}>{t("teams.leave")}</button>}
     </div>
   </Panel>;
+}
+
+/** An owner adds someone outside the organisation by e-mail; they join as a guest (T-240). */
+function GuestInvite({ busy, run, onInvite }: { busy: boolean; run: (action: () => Promise<void>) => Promise<void>; onInvite: (email: string, displayName: string | null) => Promise<void> }) {
+  const { t } = useTranslation();
+  const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
+  return <form className="bc-team-guest" onSubmit={(event) => {
+    event.preventDefault();
+    void run(async () => { await onInvite(email.trim(), name.trim() || null); setEmail(""); setName(""); });
+  }}>
+    <h3>{t("teams.addGuest")}</h3>
+    <label>{t("teams.guestEmail")}<input type="email" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+    <label>{t("teams.guestName")}<input maxLength={200} value={name} onChange={(event) => setName(event.target.value)} /></label>
+    <p className="bc-hint">{t("teams.guestHint")}</p>
+    <button type="submit" className="bc-people-primary" disabled={busy || email.trim().length === 0}>{t("teams.addGuestButton")}</button>
+  </form>;
 }

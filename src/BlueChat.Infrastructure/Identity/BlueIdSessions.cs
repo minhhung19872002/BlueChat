@@ -413,6 +413,8 @@ public sealed class SessionCookieEvents(SessionRecords records, AccessTokenValid
             return;
         }
 
+        // The web session's own BlueID token, for calls BlueChat makes to BlueID on the person's behalf (UserAccessToken).
+        context.HttpContext.Items[UserAccessToken.Item] = tokens.AccessToken;
         if (tokens.Jti != context.Principal!.FindFirstValue("jti") && await validator.ValidateAsync(tokens.AccessToken, ct) is { } fresh)
         {
             context.ReplacePrincipal(fresh);

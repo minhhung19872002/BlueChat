@@ -123,6 +123,7 @@ export const api = {
   leaveTeam: (teamId: string) => request<unknown>("POST", `/api/v1/teams/${teamId}/leave`),
   teamMembers: (teamId: string) => request<TeamMember[]>("GET", `/api/v1/teams/${teamId}/members`),
   addTeamMembers: (teamId: string, userIds: string[], role: number) => request<TeamMember[]>("POST", `/api/v1/teams/${teamId}/members`, { userIds, role }),
+  inviteTeamGuest: (teamId: string, email: string, displayName: string | null) => request<TeamMember[]>("POST", `/api/v1/teams/${teamId}/guests`, { email, displayName }),
   setTeamRole: (teamId: string, userId: string, role: number) => request<TeamMember[]>("PUT", `/api/v1/teams/${teamId}/members/${userId}`, { role }),
   removeTeamMember: (teamId: string, userId: string) => request<unknown>("DELETE", `/api/v1/teams/${teamId}/members/${userId}`),
   createChannel: (teamId: string, name: string, description: string | null, type = 0, memberIds: string[] = []) =>

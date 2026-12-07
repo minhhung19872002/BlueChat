@@ -74,12 +74,14 @@ Nguồn: `docs/05-hop-dong-tich-hop.md` bản **1.15** (2026-11-29, đã duyệt
   bằng thẻ nào. Cần: một phạm vi cho sản phẩm (uỷ quyền, ví dụ `directory.guests.invite` cho người dùng thường, hoặc ứng
   dụng `…invite.all`) mà BlueID vẫn kiểm cài đặt của tenant ("thành viên được mời khách", tên miền được/không được mời) và
   cài đặt liên tenant; trả `sub` của khách ngay để BlueChat thêm vào nhóm trước khi khách chấp nhận; ghi vào docs/05.
+  **Xong ở BlueID 1.26 (docs/05 4.1), BlueChat dùng từ 2026-12-07 (D85).**
 - **R2 — Thẻ ngắn hạn cho tab SSO (B9, Phase 10).** Ứng dụng bên thứ ba do quản trị viên tenant đăng ký cần khai "máy
   khách được uỷ quyền trước" (pre-authorized client: `bluechat-web`, ứng dụng desktop) để BlueChat xin thẻ cho tài nguyên
   của ứng dụng đó thay người đang đăng nhập **không cần hỏi đồng ý và không cần iframe** (ví dụ refresh token của
   `bluechat-web` với `resource=<ứng dụng tab>`, hoặc Token Exchange theo khai báo của ứng dụng thay vì luật nền tảng).
   Cần ghi rõ: thời hạn tối đa, `azp`/`client_id` trong thẻ (để ứng dụng tab biết thẻ do BlueChat xin), cách thu hồi khi
-  rút đồng ý.
+  rút đồng ý. **BlueID 1.26 có (docs/05 9.1: `api://{clientId}`, `access_as_user`, uỷ quyền trước theo tài nguyên BlueChat,
+  Token Exchange ≤ 15 phút, sự kiện `app.preauthorization_changed`); BlueChat chưa làm tab SSO (T-213).**
 - **R3 — Đăng ký BlueChat (B1, B5, B6).** `OAuthSeeder` mới có **tài nguyên** BlueChat (`chat.read`, `chat.write`,
   `chat.standard`, `Chat.Admin`, `Chat.ComplianceReader`, `groupClaims = SECURITY`) nhưng chưa có: `eventEndpoint`
   (`https://api.chat.<domain>/blueid/events`), `eventTypes` (`user.*`, `group.*`, `tenant.*`, `app.*`),
@@ -87,7 +89,8 @@ Nguồn: `docs/05-hop-dong-tich-hop.md` bản **1.15** (2026-11-29, đã duyệt
   `directory.delta`, `internal.sessions.read`, `events.poll`); ứng dụng công khai `bluechat-web` (SPA, PKCE, redirect và
   post-logout URI `https://chat.<domain>/…`, `offline_access`); sau này ứng dụng desktop (Phase 13, loopback RFC 8252 và
   scheme `bluechat:`). BlueChat sẽ gửi giá trị cụ thể (URI, JWKS) khi bắt đầu tích hợp.
-- **R4 — Phạm vi của API công khai (B7, Phase 10).** Hai phạm vi hiện có chưa đủ cho Bot API và API công khai (đọc/gửi
+- **R4 — Phạm vi của API công khai (B7, Phase 10).** **BlueID 1.26 có đúng 9 phạm vi và 8 vai trò dưới (docs/05 3.1); BlueChat phải kiểm
+  `idtyp=app` cho thẻ ứng dụng. Thẻ client credentials mang `tid` của tenant sở hữu ứng dụng.** Hai phạm vi hiện có chưa đủ cho Bot API và API công khai (đọc/gửi
   tin thay người, đọc kênh, quản lý nhóm, họp, đăng ký thay đổi). **Danh sách đã gửi phiên BlueID ngày 2026-12-07** (cùng R1, R2,
   R6 do phiên điều phối chuyển), đối chiếu với Microsoft Graph permissions-reference (learn.microsoft.com/graph/permissions-reference,
   cập nhật 2026-12-03, đọc 2026-12-07), teams-changenotifications-chatmessage (cập nhật 2026-04-03) và RSC
@@ -127,7 +130,9 @@ Nguồn: `docs/05-hop-dong-tich-hop.md` bản **1.15** (2026-11-29, đã duyệt
 - **R6 — Ngoài B1–B9, cần cho Phase 11.** Truy cập bên ngoài (chat với người của tổ chức khác mà **không** làm khách) và
   kênh chia sẻ liên tenant: cài đặt liên tenant hiện chỉ nói về khách (`inboundAllowed`, `outboundAllowed`). Cần cài đặt
   riêng cho truy cập bên ngoài/kết nối trực tiếp (tổ chức/tên miền được phép, chặn) mà sản phẩm **đọc được** bằng thẻ ứng
-  dụng, kèm sự kiện khi thay đổi. Chưa gấp.
+  dụng, kèm sự kiện khi thay đổi. Chưa gấp. **BlueID 1.26 có (docs/05 4.6: `externalAccess`/`directConnect` vào/ra, mặc định tắt;
+  `GET /directory/v1/crossTenantAccess/{tenant|tên miền}`, `GET /directory/v1/external/users/by-address`, sự kiện
+  `tenant.cross_tenant_changed`); BlueChat chưa làm (T-239, T-073).**
 
 **Phía BlueChat khi tích hợp** (không phải việc của BlueID): sửa `src/BlueChat.Infrastructure/Identity/BlueId.cs` theo
 bảng trên (audience, `typ`, `acct` thay `guest`, bỏ `tenant_name`), cho bộ phát thẻ thử nghiệm của CI phát đúng khuôn
@@ -2041,3 +2046,20 @@ Theo Learn "Create an org-wide team" (learn.microsoft.com/microsoftteams/create-
   @nhóm: để chủ nhóm tự chỉnh trong cài đặt nhóm, BlueChat không đổi mặc định. Learn có thông báo vào kênh đầu khi thêm/bớt người:
   BlueChat chưa đăng thông báo này.
 - Thử: `OrgWideTeamsTests`.
+
+## D85. Chủ nhóm mời khách bằng e-mail (2026-12-07, T-240, BlueID R1)
+
+BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; BlueChat nâng gói `BlueID.AspNetCore` lên **1.26.0**.
+
+- `POST /api/v1/teams/{id}/guests` `{ email, displayName? }` — chỉ chủ nhóm (`team_owner_required`), nhóm chưa lưu trữ, không phải
+  nhóm toàn tổ chức (`org_wide_no_guests`). Cài đặt "Truy cập của khách" của tổ chức tắt → `guest_access_disabled`.
+- Máy chủ lấy thẻ BlueID của chính người mời (thẻ bearer, hoặc thẻ của phiên web — `UserAccessToken`, đặt khi kiểm cookie phiên), đổi
+  (Token Exchange) lấy thẻ danh bạ `directory.guests.invite`, gọi `POST /directory/v1/guests/invitations`. BlueID kiểm chính sách mời
+  khách, tên miền và cài đặt liên tenant **cho người mời**; mã từ chối của BlueID đi thẳng ra (`guest_invitations_disabled`,
+  `guest_invitation_not_allowed`, `guest_domain_not_allowed`, `cross_tenant_blocked`), 409 `guest_is_member`, 429 →
+  `guest_invitations_rate_limited`.
+- BlueID trả `sub` của khách ngay lúc mời: BlueChat tạo bản sao người dùng (khách) và thêm vào nhóm với vai trò khách trước khi họ chấp
+  nhận; lần đăng nhập đầu của họ khớp đúng bản sao đó (cùng `sub`) nên họ thấy nhóm ngay. Mời lại địa chỉ đã là khách → BlueID trả
+  "existing", không gửi thư lần nữa; đã trong nhóm → `already_team_member`. Nhật ký kiểm tra `team.guest.invite`.
+- Web: trong "Quản lý nhóm", chủ nhóm có ô "Thêm khách" (e-mail, tên không bắt buộc).
+- Thử: `TeamGuestsTests` (bộ phát thẻ thử có Token Exchange tới `{issuer}/directory` và `/directory/v1/guests/invitations`).

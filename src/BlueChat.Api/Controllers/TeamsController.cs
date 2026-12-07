@@ -168,6 +168,11 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<TeamMemberDto>>> AddMembers(Guid teamId, AddTeamMembersRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new AddTeamMembers(teamId, request.UserIds ?? [], request.Role ?? TeamMemberRole.Member), ct));
 
+    /// <summary>Adds someone outside the organisation by e-mail as a guest (T-240, D85).</summary>
+    [HttpPost("{teamId:guid}/guests")]
+    public async Task<ApiResponse<IReadOnlyList<TeamMemberDto>>> InviteGuest(Guid teamId, InviteTeamGuestRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new InviteTeamGuest(teamId, request.Email ?? "", request.DisplayName), ct));
+
     [HttpGet("{teamId:guid}/requests")]
     public async Task<ApiResponse<IReadOnlyList<TeamJoinRequestDto>>> Requests(Guid teamId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetTeamJoinRequests(teamId), ct));
@@ -470,6 +475,8 @@ public sealed record TeamSettingsRequest(bool MembersCanCreateUpdateChannels, bo
 public sealed record TagRequest(string Name, IReadOnlyList<Guid>? UserIds);
 
 public sealed record AddTeamMembersRequest(IReadOnlyList<Guid>? UserIds, TeamMemberRole? Role);
+
+public sealed record InviteTeamGuestRequest(string? Email, string? DisplayName);
 
 public sealed record TeamRoleRequest(TeamMemberRole Role);
 

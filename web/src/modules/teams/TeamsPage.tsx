@@ -321,6 +321,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
         onRename={async (name, description) => { await api.updateTeam(team.id, name, description); await refresh(); }}
         onSettings={async (settings) => { await api.updateTeamSettings(team.id, settings); await refresh(); }}
         onAdd={async (userIds) => { await api.addTeamMembers(team.id, userIds, TeamRole.Member); await reloadManaged(team.id); }}
+        onInviteGuest={async (email, displayName) => { await api.inviteTeamGuest(team.id, email, displayName); await reloadManaged(team.id); }}
         onRole={async (userId, role) => { await api.setTeamRole(team.id, userId, role); await reloadManaged(team.id); }}
         onRemove={async (userId) => { await api.removeTeamMember(team.id, userId); await reloadManaged(team.id); }}
         onRestore={async (channelId) => { await api.restoreChannel(team.id, channelId); await reloadManaged(team.id); }}

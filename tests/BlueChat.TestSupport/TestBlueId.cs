@@ -47,6 +47,8 @@ public sealed class TestBlueId : IAsyncDisposable
     private readonly ConcurrentDictionary<string, string> _servedTenants = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<(long Seq, string Id, JsonObject? User)>> _directory = new(StringComparer.Ordinal);
     private long _directorySeq;
+    private readonly ConcurrentDictionary<(string Tenant, string Mail), string> _guests = new();
+    private readonly ConcurrentDictionary<string, string> _guestRefusals = new(StringComparer.Ordinal);
     private int _refreshCount;
     private int _refreshReuseCount;
 
@@ -105,6 +107,12 @@ public sealed class TestBlueId : IAsyncDisposable
         }
     }
 
+    /// <summary>Guests invited through POST /directory/v1/guests/invitations, by tenant and address: their sub.</summary>
+    public IReadOnlyDictionary<(string Tenant, string Mail), string> Guests => _guests;
+
+    /// <summary>Makes BlueID refuse guest invitations of <paramref name="tid"/> with this code (e.g. guest_invitations_disabled).</summary>
+    public void RefuseGuestInvitations(string tid, string code) => _guestRefusals[tid] = code;
+
     private List<(long Seq, string Id, JsonObject? User)> Changes(string tid) =>
         _directory.TryGetValue(tid, out var list) ? list : _directory[tid] = [];
 
@@ -154,6 +162,7 @@ public sealed class TestBlueId : IAsyncDisposable
         app.MapGet("/directory/v1/tenant", (HttpContext ctx) => self.DirectoryTenant(ctx));
         app.MapGet("/directory/v1/users/delta", (HttpContext ctx) => self.UsersDelta(ctx));
         app.MapGet("/internal/v1/tenants", (HttpContext ctx) => self.ServedTenants(ctx));
+        app.MapPost("/directory/v1/guests/invitations", async ctx => await (await self.InviteGuestAsync(ctx)).ExecuteAsync(ctx));
         await app.StartAsync();
         self.Authority = (publicAuthority ?? app.Urls.First().Replace("[::]", "127.0.0.1", StringComparison.Ordinal)).TrimEnd('/');
         return self;
@@ -362,6 +371,29 @@ public sealed class TestBlueId : IAsyncDisposable
                 }
 
                 return Error("invalid_target");
+            case "urn:ietf:params:oauth:grant-type:token-exchange":
+            {
+                // Contract 1.26, 4.1: a product trades the user's token for a directory token to invite guests (no exchange rule needed).
+                var subject = F("subject_token") is { } st ? new JsonWebToken(st) : null;
+                if (subject is null || !subject.Audiences.Contains(Audience) || resource != Issuer + "directory" || F("scope") != "directory.guests.invite")
+                {
+                    return Error("invalid_target");
+                }
+
+                var at = DateTime.UtcNow;
+                var exchanged = new JwtSecurityToken(Issuer, Issuer + "directory",
+                [
+                    new Claim("sub", subject.Subject), new Claim("tid", subject.GetPayloadValue<string>("tid")), new Claim("scope", "directory.guests.invite"),
+                    new Claim("idtyp", "user"), new Claim("jti", Guid.NewGuid().ToString("N")),
+                ], at.AddSeconds(-5), at.AddMinutes(10), new SigningCredentials(_key, SecurityAlgorithms.RsaSha256));
+                exchanged.Header["typ"] = "at+jwt";
+                return Results.Json(new Dictionary<string, object>
+                {
+                    ["access_token"] = new JwtSecurityTokenHandler().WriteToken(exchanged), ["token_type"] = "Bearer", ["expires_in"] = 600,
+                    ["issued_token_type"] = "urn:ietf:params:oauth:token-type:access_token",
+                });
+            }
+
             case "client_credentials":
                 // Contract 3.4: the product's application, for the directory of a tenant it serves (tenant=) or the internal API.
                 var tenant = F("tenant");
@@ -438,6 +470,49 @@ public sealed class TestBlueId : IAsyncDisposable
 
         var jwt = new JsonWebToken(auth["Bearer ".Length..]);
         return jwt.TryGetPayloadValue<string>("idtyp", out var type) && type == "app" && jwt.TryGetPayloadValue<string>("tid", out var tid) ? tid : null;
+    }
+
+    private async Task<IResult> InviteGuestAsync(HttpContext ctx)
+    {
+        var auth = ctx.Request.Headers.Authorization.FirstOrDefault();
+        if (auth is null || !auth.StartsWith("Bearer ", StringComparison.Ordinal))
+        {
+            return Results.Unauthorized();
+        }
+
+        var jwt = new JsonWebToken(auth["Bearer ".Length..]);
+        if (!jwt.TryGetPayloadValue<string>("scope", out var scope) || scope != "directory.guests.invite" || !jwt.TryGetPayloadValue<string>("tid", out var tid))
+        {
+            return Results.StatusCode(403);
+        }
+
+        static IResult Refused(int status, string code) => Results.Json(new
+        {
+            success = false, data = (object?)null, message = code, errors = new[] { new { code, field = (string?)null } },
+        }, statusCode: status);
+
+        if (_guestRefusals.TryGetValue(tid, out var refusal))
+        {
+            return Refused(403, refusal);
+        }
+
+        var body = await ctx.Request.ReadFromJsonAsync<JsonObject>();
+        var mail = ((string?)body?["email"])?.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(mail) || !mail.Contains('@'))
+        {
+            return Refused(400, "validation_failed");
+        }
+
+        if (_users.Values.Any(u => u.Tenant == tid && !u.Guest && string.Equals(u.Email, mail, StringComparison.OrdinalIgnoreCase)))
+        {
+            return Refused(409, "guest_is_member");
+        }
+
+        var existing = _guests.ContainsKey((tid, mail));
+        var sub = _guests.GetOrAdd((tid, mail), _ => Guid.NewGuid().ToString("N"));
+        var data = new { id = sub, mail, displayName = (string?)body?["displayName"] ?? mail, userPrincipalName = mail,
+            invitationState = "PENDING_ACCEPTANCE", expiresAt = DateTimeOffset.UtcNow.AddDays(180), existing };
+        return Results.Json(new { success = true, data, message = (string?)null, errors = Array.Empty<object>() }, statusCode: existing ? 200 : 201);
     }
 
     /// <summary>Contract 8.5: one page per round; the token is the change sequence the round reached.</summary>
