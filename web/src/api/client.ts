@@ -162,9 +162,11 @@ export const api = {
   addChatTab: (conversationId: string, name: string, url: string) => request<unknown>("POST", `/api/v1/chats/${conversationId}/tabs`, { name, url }),
   renameChatTab: (conversationId: string, tabId: string, name: string) => request<unknown>("PUT", `/api/v1/chats/${conversationId}/tabs/${tabId}`, { name }),
   removeChatTab: (conversationId: string, tabId: string) => request<unknown>("DELETE", `/api/v1/chats/${conversationId}/tabs/${tabId}`),
-  channelTabs: (teamId: string, channelId: string) => request<{ id: string; name: string; url: string }[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/tabs`),
-  addChannelTab: (teamId: string, channelId: string, name: string, url: string) =>
-    request<unknown>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/tabs`, { name, url }),
+  channelTabs: (teamId: string, channelId: string) => request<{ id: string; name: string; url: string; app?: import("./apps").AppTabInfo | null }[]>(
+    "GET", `/api/v1/teams/${teamId}/channels/${channelId}/tabs`),
+  /** A website tab (url) or a tab of one of the organisation's apps (appId; D87). */
+  addChannelTab: (teamId: string, channelId: string, name: string, url: string, appId?: string) =>
+    request<unknown>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/tabs`, { name, url, appId }),
   renameChannelTab: (teamId: string, channelId: string, tabId: string, name: string) =>
     request<unknown>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/tabs/${tabId}`, { name }),
   removeChannelTab: (teamId: string, channelId: string, tabId: string) => request<unknown>("DELETE", `/api/v1/teams/${teamId}/channels/${channelId}/tabs/${tabId}`),

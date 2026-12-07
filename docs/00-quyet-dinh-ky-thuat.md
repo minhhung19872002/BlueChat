@@ -2082,3 +2082,30 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
 - API: `GET|POST /api/v1/admin/policies/{id}/groups`, `GET /api/v1/admin/policies/groups?type=`, `DELETE …/groups/{assignmentId}`,
   `GET …/directory-groups?q=`; nhật ký `policy.group.assign`, `policy.group.unassign`. Web: mục "Nhóm" trong từng loại chính sách.
 - Thử: `PolicyGroupsTests` (bộ phát thẻ thử có `groups/delta`), Vitest `PoliciesAdmin.test.tsx`.
+
+## D87. Ứng dụng tab của tổ chức có SSO (2026-12-07, T-213, T-086; BlueID R2, hợp đồng 9.1)
+
+- Nguồn: Learn "Enable SSO for tab app" (learn.microsoft.com/microsoftteams/platform/tabs/how-to/authentication/tab-sso-overview,
+  cập nhật 2026-07-22) và "tab-sso-code" (2026-07-13): tab là trang web gọi `getAuthToken()`, Teams lấy thẻ và "caches" tới khi hết
+  hạn, thẻ có `scp = access_as_user`; "Don't cache or store the access token in your app's client-side code", gửi thẻ về máy chủ của
+  ứng dụng; "fails for anonymous users". Context: "Building tabs with the Teams JavaScript client library" (2026-11-24): người dùng,
+  nhóm, kênh, ngôn ngữ; giao diện sáng/tối qua sự kiện riêng. Manifest: `validDomains` liệt kê các máy mà tab tải nội dung, có wildcard
+  (`*.example.com`, `*` đứng cho cả một nhãn), máy của `contentUrl` được tin sẵn (tóm tắt kết quả tìm kiếm trên learn.microsoft.com,
+  2026-12-07; trang thuộc tính không mở được).
+- Quản trị viên (quyền chính sách) thêm ứng dụng: tên, mô tả, mã ứng dụng BlueID (`api://{mã}`), trang https của tab, tối đa 100 miền
+  hợp lệ; tắt ứng dụng thì tab của nó ẩn, không thêm được, không lấy được thẻ (như chặn ứng dụng toàn tổ chức của Teams); xoá thì tab
+  đi theo. Bảng `admin.apps`; `team.channel_tabs.app_id`. Nhật ký `app.create/update/delete`.
+- Tab kênh loại ứng dụng nằm cùng thanh tab với Bài đăng/Tệp/Ghi chú, khung `iframe` có sandbox (`allow-scripts allow-same-origin
+  allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads`, không `allow-top-navigation`). Tab trang web (D31) vẫn mở
+  ở thẻ trình duyệt mới.
+- Cầu nối `postMessage` (SDK `/sdk/bluechat-tabs.js`: `BlueChatTabs.getContext()`, `getAuthToken()`): BlueChat chỉ trả lời đúng khung
+  của tab, khi origin là https và thuộc máy của trang hoặc miền hợp lệ; câu trả lời gửi về đúng origin đó, trang khác không nhận gì.
+  Context gồm tên người, gợi ý đăng nhập, tên tổ chức, nhóm/kênh (mã của BlueChat), ứng dụng, ngôn ngữ, giao diện; danh tính tin cậy
+  là thẻ.
+- Thẻ: `POST /api/v1/apps/{id}/token` (`no-store`) → Token Exchange bằng thẻ của chính người đó, `resource = api://{mã}`, không gửi
+  `scope` (hợp đồng 9.1). Máy chủ giữ thẻ theo (thẻ người dùng, ứng dụng) tới 1 phút trước khi hết hạn; `app.preauthorization_changed`
+  xoá thẻ đang giữ của ứng dụng ở nút nhận sự kiện (nút khác: thẻ hết hạn trong ≤ 15 phút). BlueID từ chối `invalid_target` →
+  `app_sso_not_configured`, lỗi khác → `app_sso_denied`.
+- Chưa có: tab ứng dụng trong chat, ứng dụng nhiều tenant, chặn từng ứng dụng theo chính sách quyền ứng dụng, sự kiện đổi giao diện.
+- Thử: `AppTabsTests` (bộ phát thẻ thử có Token Exchange `api://…` và uỷ quyền trước), `AppRulesTests`, Vitest `AppTabFrame.test.tsx`,
+  `AppsAdmin.test.tsx`, `ChannelView.test.tsx`.

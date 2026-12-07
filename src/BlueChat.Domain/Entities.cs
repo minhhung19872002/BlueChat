@@ -793,6 +793,30 @@ public sealed class PolicyAssignment : Entity
     public PolicyType Type { get; set; }
 }
 
+/// <summary>
+/// admin.apps: a tab app the organisation's admins added (T-213, D87), like a custom app in Teams. Its page is framed in a tab and
+/// asks BlueChat for the person's token through the tab bridge; BlueChat trades it at BlueID for <c>api://{BlueIdClientId}</c>
+/// (contract 9.1), which the app's BlueID registration pre-authorizes for BlueChat.
+/// </summary>
+public sealed class TenantApp : Entity
+{
+    public required string Name { get; set; }
+
+    public string? Description { get; set; }
+
+    /// <summary>The app's BlueID client id: its API is <c>api://{BlueIdClientId}</c>.</summary>
+    public required string BlueIdClientId { get; set; }
+
+    /// <summary>The https page shown in the tab.</summary>
+    public required string ContentUrl { get; set; }
+
+    /// <summary>Hosts the tab may load and talk to BlueChat from (exact, or <c>*.</c> for one label), besides the content's own host.</summary>
+    public List<string> ValidDomains { get; set; } = [];
+
+    /// <summary>Off: the app cannot be added and its tabs neither show nor get tokens (the organisation-wide block).</summary>
+    public bool Enabled { get; set; } = true;
+}
+
 /// <summary>admin.policy_group_assignments: a policy assigned to a directory group (T-238, D86). Per type the group with the
 /// lowest <see cref="Rank"/> (1 = highest) that a person directly belongs to gives their policy, unless one is assigned to them.</summary>
 public sealed class PolicyGroupAssignment : Entity

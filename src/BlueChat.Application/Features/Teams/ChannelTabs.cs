@@ -9,12 +9,14 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BlueChat.Application.Features.Teams;
 
-/// <summary>A website tab of a channel (T-085, docs/00 D31). It opens its page in a new browser tab, never framed.</summary>
-public sealed record ChannelTabDto(Guid Id, string Name, string Url, Guid? CreatedBy);
+/// <summary>A tab of a channel: a website (T-085, docs/00 D31), opened in a new browser tab and never framed; or one of the
+/// organisation's apps (T-086, D87), framed at the app's page with SSO (<see cref="App"/>).</summary>
+public sealed record ChannelTabDto(Guid Id, string Name, string Url, Guid? CreatedBy, BlueChat.Application.Features.Apps.AppTabInfo? App = null);
 
 public sealed record GetChannelTabs(Guid TeamId, Guid ChannelId) : IRequest<IReadOnlyList<ChannelTabDto>>;
 
-public sealed record AddChannelTab(Guid TeamId, Guid ChannelId, string Name, string Url) : IRequest<ChannelTabDto>;
+/// <summary>Adds a website tab (<see cref="Url"/>) or a tab of one of the organisation's apps (<see cref="AppId"/>, its page as the address).</summary>
+public sealed record AddChannelTab(Guid TeamId, Guid ChannelId, string Name, string Url, Guid? AppId = null) : IRequest<ChannelTabDto>;
 
 public sealed record RemoveChannelTab(Guid TeamId, Guid ChannelId, Guid TabId) : IRequest;
 
@@ -56,7 +58,7 @@ public sealed class AddChannelTabValidator : AbstractValidator<AddChannelTab>
         ChannelPostValidation.Ids(this, request => request.TeamId, request => request.ChannelId);
         RuleFor(request => request.Name).NotNull().Must(name => name.Trim().Length is > 0 and <= ChannelTabRules.MaxName && !name.Any(char.IsControl))
             .WithErrorCode("tab_invalid");
-        RuleFor(request => request.Url).NotEmpty().MaximumLength(ChannelTabRules.MaxUrl).WithErrorCode("tab_url_invalid");
+        RuleFor(request => request.Url).NotEmpty().MaximumLength(ChannelTabRules.MaxUrl).When(request => request.AppId is null).WithErrorCode("tab_url_invalid");
     }
 }
 
@@ -92,7 +94,7 @@ public sealed class RenameChannelTabHandler(BlueChatDbContext db, ICurrentUser c
         tab.Name = request.Name.Trim();
         await db.SaveChangesAsync(ct);
         await teams.PublishAsync(team.Id, null, ct);
-        return new ChannelTabDto(tab.Id, tab.Name, tab.Url, tab.CreatedBy);
+        return (await ChannelTabAccess.ViewsAsync(db, db.ChannelTabs.Where(item => item.Id == tab.Id), ct)).Single();
     }
 }
 
@@ -113,6 +115,21 @@ internal static class ChannelTabAccess
 
         throw AppException.Forbidden("team_permission_denied");
     }
+
+    /// <summary>Tabs as people see them: an app's tab carries the app; tabs of an app the organisation turned off are not shown.</summary>
+    public static async Task<List<ChannelTabDto>> ViewsAsync(BlueChatDbContext db, IQueryable<ChannelTab> tabs, CancellationToken ct)
+    {
+        var rows = await (
+            from tab in tabs.AsNoTracking()
+            join app in db.Apps on tab.AppId equals (Guid?)app.Id into apps
+            from app in apps.DefaultIfEmpty()
+            orderby tab.SortOrder, tab.Id
+            select new { tab, app }).ToListAsync(ct);
+        return rows.Where(r => r.tab.AppId is null || r.app is { Enabled: true })
+            .Select(r => new ChannelTabDto(r.tab.Id, r.tab.Name, r.tab.Url, r.tab.CreatedBy,
+                r.app is null ? null : new BlueChat.Application.Features.Apps.AppTabInfo(r.app.Id, r.app.Name, r.app.ContentUrl, r.app.ValidDomains)))
+            .ToList();
+    }
 }
 
 public sealed class GetChannelTabsHandler(BlueChatDbContext db, ChannelPostAccess access) : IRequestHandler<GetChannelTabs, IReadOnlyList<ChannelTabDto>>
@@ -120,8 +137,7 @@ public sealed class GetChannelTabsHandler(BlueChatDbContext db, ChannelPostAcces
     public async Task<IReadOnlyList<ChannelTabDto>> Handle(GetChannelTabs request, CancellationToken ct)
     {
         var (_, channel) = await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: false, ct);
-        return await db.ChannelTabs.AsNoTracking().Where(tab => tab.ChannelId == channel.Id).OrderBy(tab => tab.SortOrder).ThenBy(tab => tab.Id)
-            .Select(tab => new ChannelTabDto(tab.Id, tab.Name, tab.Url, tab.CreatedBy)).ToListAsync(ct);
+        return await ChannelTabAccess.ViewsAsync(db, db.ChannelTabs.Where(tab => tab.ChannelId == channel.Id), ct);
     }
 }
 
@@ -133,11 +149,27 @@ public sealed class AddChannelTabHandler(BlueChatDbContext db, ICurrentUser curr
         await BlueChat.Application.Features.People.GuestRules.RequireMemberAsync(db, currentUser, ct);
         var (team, channel) = await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
         await ChannelTabAccess.RequireMayChangeAsync(db, currentUser, team, channel, ct);
-        await BlueChat.Application.Features.Apps.AppAccess.RequireAsync(policies, currentUser, BuiltInApps.Website, ct);
-        var domains = (await policies.TeamsAsync(currentUser.UserId, ct)).WebsiteTabDomains;
-        if (!ChannelTabRules.Allows(request.Url.Trim(), domains, out var uri))
+        string url;
+        if (request.AppId is { } appId)
         {
-            throw AppException.BadRequest("tab_url_invalid");
+            var app = await db.Apps.AsNoTracking().FirstOrDefaultAsync(a => a.Id == appId, ct) ?? throw AppException.NotFound("app_not_found");
+            if (!app.Enabled)
+            {
+                throw AppException.Forbidden("app_blocked");
+            }
+
+            url = app.ContentUrl;
+        }
+        else
+        {
+            await BlueChat.Application.Features.Apps.AppAccess.RequireAsync(policies, currentUser, BuiltInApps.Website, ct);
+            var domains = (await policies.TeamsAsync(currentUser.UserId, ct)).WebsiteTabDomains;
+            if (!ChannelTabRules.Allows(request.Url.Trim(), domains, out var uri))
+            {
+                throw AppException.BadRequest("tab_url_invalid");
+            }
+
+            url = uri!.AbsoluteUri;
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -148,12 +180,12 @@ public sealed class AddChannelTabHandler(BlueChatDbContext db, ICurrentUser curr
             throw AppException.BadRequest("tabs_full");
         }
 
-        var tab = new ChannelTab { TeamId = team.Id, ChannelId = channel.Id, Name = request.Name.Trim(), Url = uri!.AbsoluteUri, SortOrder = count };
+        var tab = new ChannelTab { TeamId = team.Id, ChannelId = channel.Id, Name = request.Name.Trim(), Url = url, SortOrder = count, AppId = request.AppId };
         db.ChannelTabs.Add(tab);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         await teams.PublishAsync(team.Id, null, ct);
-        return new ChannelTabDto(tab.Id, tab.Name, tab.Url, currentUser.UserId);
+        return (await ChannelTabAccess.ViewsAsync(db, db.ChannelTabs.Where(item => item.Id == tab.Id), ct)).Single();
     }
 }
 

@@ -122,7 +122,7 @@ public sealed class ValkeyEventStore(IConnectionMultiplexer valkey) : IBlueIdEve
 /// Idempotent: BlueID delivers at least once.
 /// </summary>
 public sealed class BlueChatEventHandler(BlueChatDbContext db, SessionRecords sessions, IConnectionMultiplexer valkey, TimeProvider clock,
-    DirectorySync directory, ILogger<BlueChatEventHandler> log) : IBlueIdEventHandler
+    DirectorySync directory, AppTabTokens tabTokens, ILogger<BlueChatEventHandler> log) : IBlueIdEventHandler
 {
     public async Task HandleAsync(BlueIdEvent e, CancellationToken ct)
     {
@@ -176,6 +176,10 @@ public sealed class BlueChatEventHandler(BlueChatDbContext db, SessionRecords se
                 break;
             case "tenant.resumed":
                 await SetTenantStatusAsync(e, TenantStatus.Active, kick: false, ct);
+                break;
+            case "app.preauthorization_changed" when Text(e.Payload, "clientId") is { } clientId:
+                // Contract 9.1: tab tokens this node keeps for the app go (others expire within 15 minutes).
+                tabTokens.Forget(clientId);
                 break;
             case "tenant.deleted":
                 // Contract 7.2 (1.18): every piece of the tenant's data goes; TenantPurgeWorker does it in the background.

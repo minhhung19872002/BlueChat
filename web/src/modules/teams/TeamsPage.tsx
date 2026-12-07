@@ -1,6 +1,7 @@
 import { PlusOutlined, UsergroupAddOutlined } from "@ant-design/icons";
 import { OutgoingWebhooksSection } from "./OutgoingWebhooksSection";
 import { useAppAllowed } from "../apps/appAccess";
+import { appsApi } from "../../api/apps";
 import { WebhooksDialog } from "../chat/WebhooksDialog";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -62,6 +63,9 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   // Guests neither create teams nor discover public ones (docs/00 D65).
   const isGuest = useSession((state) => state.me?.isGuest) ?? false;
   const canOrgWide = useSession((state) => state.me?.permissions?.includes("chat.admin.teams.edit")) ?? false;
+  const me = useSession((state) => state.me);
+  // The organisation's apps people may add as channel tabs (D87).
+  const apps = useQuery({ queryKey: ["apps", "available"], queryFn: appsApi.available, enabled: !isGuest });
   const [selected, setSelected] = useState<ChannelSelection | null>(embedded ?? null);
   useEffect(() => { if (embedded) setSelected(embedded); }, [embedded?.teamId, embedded?.channelId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [webhooks, setWebhooks] = useState<{ teamId: string; channelId: string } | null>(null);
@@ -404,8 +408,14 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     onMeetNow={!selectedTeam.archived && !calls.inCall ? (title) => void api.meetNow(selected.teamId, selected.channelId, title)
       .then((m) => calls.prepare(m.postId, m.title)).catch(() => undefined) : undefined}
     websiteTabs={channelTabs.data ?? []}
+    apps={apps.data ?? []}
+    canAddWebsite={websiteAllowed}
+    appContext={{ user: { displayName: me?.displayName ?? "", loginHint: me?.email ?? null }, tenant: { name: me?.tenantName ?? "" },
+      team: { id: selectedTeam.id, name: selectedTeam.name },
+      channel: { id: selected.channelId, name: selectedChannelInfo?.name ?? "" } }}
     onWebhooks={!selectedTeam.archived && incomingAllowed ? () => setWebhooks({ teamId: selected.teamId, channelId: selected.channelId }) : undefined}
-    onAddTab={mayManageTabs && websiteAllowed ? async (name, url) => { await api.addChannelTab(selected.teamId, selected.channelId, name, url); await queryClient.invalidateQueries({ queryKey: tabsKey }); } : undefined}
+    onAddTab={mayManageTabs && (websiteAllowed || (apps.data ?? []).length > 0) ? async (name, url, appId) => {
+      await api.addChannelTab(selected.teamId, selected.channelId, name, url, appId); await queryClient.invalidateQueries({ queryKey: tabsKey }); } : undefined}
     onRenameTab={mayManageTabs ? async (id, name) => { await api.renameChannelTab(selected.teamId, selected.channelId, id, name); await queryClient.invalidateQueries({ queryKey: tabsKey }); } : undefined}
     onRemoveTab={mayManageTabs ? async (id) => { await api.removeChannelTab(selected.teamId, selected.channelId, id); await queryClient.invalidateQueries({ queryKey: tabsKey }); } : undefined}
     notes={<ChannelNotePanel note={channelNote.data} loading={channelNote.isLoading} canEdit={!selectedTeam.archived} nameOf={nameOf} formatTime={formatTime}

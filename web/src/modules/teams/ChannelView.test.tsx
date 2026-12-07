@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChannelView } from "./ChannelView";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
+vi.mock("../apps/AppTabFrame", () => ({ AppTabFrame: ({ name, app }: { name: string; app: { contentUrl: string } }) => <iframe title={name} src={app.contentUrl} /> }));
 afterEach(cleanup);
 
 describe("channel view", () => {
@@ -56,5 +57,22 @@ describe("channel view", () => {
     fireEvent.click(screen.getByRole("button", { name: "posts.saveTab" }));
     await waitFor(() => expect(onRenameTab).toHaveBeenCalledWith("w1", "Guide"));
     await waitFor(() => expect(screen.queryByRole("textbox", { name: "posts.tabName" })).toBeNull());
+  });
+
+  it("shows an app's tab among the channel's tabs and frames its page; adds an app tab without an address (D87)", async () => {
+    const app = { id: "a1", name: "Tasks", contentUrl: "https://tasks.example.com/tab", validDomains: [] };
+    const onAddTab = vi.fn().mockResolvedValue(undefined);
+    render(<ChannelView posts={<p>the posts</p>} files={<p>the files</p>} websiteTabs={[{ id: "t1", name: "Our tasks", url: app.contentUrl, app },
+      { id: "t2", name: "Wiki", url: "https://wiki.example.com" }]} apps={[app]} onAddTab={onAddTab} />);
+    expect(screen.getByRole("link", { name: "Wiki" }).getAttribute("target")).toBe("_blank");
+    fireEvent.click(screen.getByRole("tab", { name: "Our tasks" }));
+    expect(screen.getByTitle("Our tasks").getAttribute("src")).toBe("https://tasks.example.com/tab");
+
+    fireEvent.click(screen.getByRole("button", { name: "posts.addTab" }));
+    fireEvent.change(screen.getByLabelText("posts.tabKind"), { target: { value: "a1" } });
+    expect(screen.queryByLabelText("posts.tabUrl")).toBeNull();
+    expect((screen.getByLabelText("posts.tabName") as HTMLInputElement).value).toBe("Tasks");
+    fireEvent.click(screen.getByRole("button", { name: "posts.saveTab" }));
+    await waitFor(() => expect(onAddTab).toHaveBeenCalledWith("Tasks", "", "a1"));
   });
 });

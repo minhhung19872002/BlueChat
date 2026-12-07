@@ -46,6 +46,8 @@ public sealed class TestBlueId : IAsyncDisposable
     private readonly ConcurrentDictionary<string, string> _servedTenants = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<(long Seq, string Id, JsonObject? User)>> _directory = new(StringComparer.Ordinal);
     private long _directorySeq;
+    private readonly ConcurrentDictionary<(string Tenant, string ClientId), byte> _tabApis = new();
+    private int _tabExchanges;
     private readonly Dictionary<string, List<(long Seq, string Id, string? Name, string[]? Members)>> _groups = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<(string Tenant, string Mail), string> _guests = new();
     private readonly ConcurrentDictionary<string, string> _guestRefusals = new(StringComparer.Ordinal);
@@ -131,6 +133,45 @@ public sealed class TestBlueId : IAsyncDisposable
             GroupChanges(tid).Add((++_directorySeq, id, null, null));
         }
     }
+
+    /// <summary>Contract 9.1: a token for a tab application's API, no scope sent, pre-authorized by the user's organisation.</summary>
+    private IResult TabToken(JsonWebToken subject, string resource, string? scope)
+    {
+        if (scope is not null)
+        {
+            return Error("invalid_scope");
+        }
+
+        var tid = subject.GetPayloadValue<string>("tid");
+        if (!subject.Audiences.Contains(Audience) || !_tabApis.ContainsKey((tid, resource["api://".Length..])))
+        {
+            return Error("invalid_target");
+        }
+
+        Interlocked.Increment(ref _tabExchanges);
+        var at = DateTime.UtcNow;
+        var token = new JwtSecurityToken(Issuer, resource,
+        [
+            new Claim("sub", subject.Subject), new Claim("tid", tid), new Claim("scp", "access_as_user"), new Claim("client_id", ClientId),
+            new Claim("act", $$"""{"sub":"{{ClientId}}","client_id":"{{ClientId}}"}""", System.IdentityModel.Tokens.Jwt.JsonClaimValueTypes.Json),
+            new Claim("idtyp", "user"), new Claim("jti", Guid.NewGuid().ToString("N")),
+        ], at.AddSeconds(-5), at.AddMinutes(15), new SigningCredentials(_key, SecurityAlgorithms.RsaSha256));
+        token.Header["typ"] = "at+jwt";
+        return Results.Json(new Dictionary<string, object>
+        {
+            ["access_token"] = new JwtSecurityTokenHandler().WriteToken(token), ["token_type"] = "Bearer", ["expires_in"] = 900,
+            ["issued_token_type"] = "urn:ietf:params:oauth:token-type:access_token",
+        });
+    }
+
+    /// <summary>Contract 9.1: the tenant's admin enabled the API of application <paramref name="clientId"/> and pre-authorized BlueChat.</summary>
+    public void PreAuthorizeTabApp(string tid, string clientId) => _tabApis[(tid, clientId)] = 0;
+
+    /// <summary>Takes BlueChat off the application's pre-authorized list: the next exchange is refused (invalid_target).</summary>
+    public void RevokeTabApp(string tid, string clientId) => _tabApis.TryRemove((tid, clientId), out _);
+
+    /// <summary>Token Exchanges for tab applications answered so far.</summary>
+    public int TabExchangeCount => Volatile.Read(ref _tabExchanges);
 
     private List<(long Seq, string Id, string? Name, string[]? Members)> GroupChanges(string tid) =>
         _groups.TryGetValue(tid, out var list) ? list : _groups[tid] = [];
@@ -392,6 +433,11 @@ public sealed class TestBlueId : IAsyncDisposable
             {
                 // Contract 1.26, 4.1: a product trades the user's token for a directory token to invite guests (no exchange rule needed).
                 var subject = F("subject_token") is { } st ? new JsonWebToken(st) : null;
+                if (subject is not null && resource is not null && resource.StartsWith("api://", StringComparison.Ordinal))
+                {
+                    return TabToken(subject, resource, F("scope"));
+                }
+
                 if (subject is null || !subject.Audiences.Contains(Audience) || resource != Issuer + "directory" || F("scope") != "directory.guests.invite")
                 {
                     return Error("invalid_target");

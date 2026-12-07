@@ -875,7 +875,9 @@
     "meetingOver": "Cuộc họp đã kết thúc",
     "meetingName": "Tên cuộc họp",
     "meetingNamePlaceholder": "Tên cuộc họp (để trống: tên kênh)",
-    "startMeeting": "Bắt đầu họp"
+    "startMeeting": "Bắt đầu họp",
+    "tabKind": "Loại tab",
+    "tabWebsite": "Trang web"
   },
   "notes": {
     "edit": "Sửa ghi chú",
@@ -1766,6 +1768,25 @@
       "matchOverridden": "Vẫn gửi",
       "matchReason": "lý do: {reason}",
       "overridable": "cho gửi đè có lý do"
+    },
+    "apps": {
+      "title": "Ứng dụng",
+      "hint": "Ứng dụng tab riêng của tổ chức. Đăng ký ứng dụng ở BlueID, bật API của nó và uỷ quyền trước cho BlueChat, rồi thêm vào đây: tab của nó nhận thẻ của người đang đăng nhập mà không phải hỏi.",
+      "none": "Chưa có ứng dụng nào.",
+      "new": "Thêm ứng dụng",
+      "editor": "Ứng dụng",
+      "name": "Tên",
+      "description": "Mô tả",
+      "clientId": "Mã ứng dụng BlueID",
+      "contentUrl": "Trang của tab (https)",
+      "validDomains": "Miền hợp lệ (mỗi dòng một miền)",
+      "domainsHint": "Các máy mà trang của tab được chạy ngoài máy của chính nó, ví dụ login.example.com hoặc *.example.com (một nhãn).",
+      "enabled": "Bật",
+      "off": "Đang tắt",
+      "turnOff": "Tắt",
+      "turnOn": "Bật",
+      "tabCount": "{count} tab",
+      "confirmDelete": "Xoá ứng dụng {name}? Các tab của nó cũng bị gỡ."
     }
   },
   "webinar": {
@@ -1865,7 +1886,8 @@
         "body": "Hỏi một câu có lựa chọn trong chat, kênh hoặc cuộc họp và xem câu trả lời.",
         "where": "Tạo từ ô soạn tin hoặc chat của cuộc họp."
       }
-    }
+    },
+    "tabFrame": "{name} (ứng dụng)"
   },
   "sticker": {
     "title": "Sticker",

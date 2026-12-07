@@ -55,6 +55,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<PolicyGroupAssignment> PolicyGroupAssignments => Set<PolicyGroupAssignment>();
 
+    public DbSet<TenantApp> Apps => Set<TenantApp>();
+
     public DbSet<DirectoryGroup> DirectoryGroups => Set<DirectoryGroup>();
 
     public DbSet<DirectoryGroupMember> DirectoryGroupMembers => Set<DirectoryGroupMember>();
@@ -945,6 +947,17 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.HasIndex(x => new { x.TenantId, x.GroupId, x.Type }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.Type, x.Rank });
             e.HasIndex(x => x.PolicyId);
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<TenantApp>(e =>
+        {
+            e.ToTable("apps", "admin");
+            e.Property(x => x.Name).HasMaxLength(64);
+            e.Property(x => x.Description).HasMaxLength(500);
+            e.Property(x => x.BlueIdClientId).HasMaxLength(100);
+            e.Property(x => x.ContentUrl).HasMaxLength(2048);
+            e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

@@ -267,4 +267,7 @@ public sealed class ChannelTab : Entity
     public required string Url { get; set; }
 
     public int SortOrder { get; set; }
+
+    /// <summary>Set for a tab of one of the organisation's apps (T-086, D87): shown framed at the app's content address, with SSO.</summary>
+    public Guid? AppId { get; set; }
 }

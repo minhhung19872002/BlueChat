@@ -875,7 +875,9 @@
     "meetingOver": "Meeting ended",
     "meetingName": "Meeting name",
     "meetingNamePlaceholder": "Meeting name (the channel's name if empty)",
-    "startMeeting": "Start meeting"
+    "startMeeting": "Start meeting",
+    "tabKind": "Kind of tab",
+    "tabWebsite": "Website"
   },
   "notes": {
     "edit": "Edit the note",
@@ -1766,6 +1768,25 @@
       "matchOverridden": "Sent anyway",
       "matchReason": "reason: {reason}",
       "overridable": "sending with a reason allowed"
+    },
+    "apps": {
+      "title": "Apps",
+      "hint": "Your organisation's own tab apps. Register the app in BlueID, turn on its API and pre-authorize BlueChat, then add it here: its tab gets the signed-in person's token without asking.",
+      "none": "No apps yet.",
+      "new": "Add an app",
+      "editor": "App",
+      "name": "Name",
+      "description": "Description",
+      "clientId": "BlueID client ID",
+      "contentUrl": "Tab page (https)",
+      "validDomains": "Valid domains (one per line)",
+      "domainsHint": "Hosts the tab's page may run on besides its own, for example login.example.com or *.example.com (one label).",
+      "enabled": "On",
+      "off": "Off",
+      "turnOff": "Turn off",
+      "turnOn": "Turn on",
+      "tabCount": "{count} tabs",
+      "confirmDelete": "Delete the app {name}? Its tabs are removed."
     }
   },
   "webinar": {
@@ -1865,7 +1886,8 @@
         "body": "Ask a question with choices in a chat, a channel or a meeting and see the answers come in.",
         "where": "Start one from the message box or the meeting chat."
       }
-    }
+    },
+    "tabFrame": "{name} (app)"
   },
   "sticker": {
     "title": "Stickers",

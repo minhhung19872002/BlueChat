@@ -328,7 +328,7 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         return ApiResponse.Ok<object>(new { deleted = true });
     }
 
-    public sealed record TabBody(string Name, string Url);
+    public sealed record TabBody(string Name, string? Url, Guid? AppId = null);
 
     [HttpGet("{teamId:guid}/channels/{channelId:guid}/tabs")]
     public async Task<ApiResponse<IReadOnlyList<ChannelTabDto>>> Tabs(Guid teamId, Guid channelId, CancellationToken ct) =>
@@ -336,7 +336,7 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
 
     [HttpPost("{teamId:guid}/channels/{channelId:guid}/tabs")]
     public async Task<ApiResponse<ChannelTabDto>> AddTab(Guid teamId, Guid channelId, TabBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new AddChannelTab(teamId, channelId, body.Name ?? "", body.Url ?? ""), ct));
+        ApiResponse.Ok(await mediator.Send(new AddChannelTab(teamId, channelId, body.Name ?? "", body.Url ?? "", body.AppId), ct));
 
     public sealed record TabNameBody(string Name);
 
