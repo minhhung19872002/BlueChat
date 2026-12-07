@@ -73,6 +73,18 @@ public sealed class FilesOverviewTests(StackFixture stack)
             new { clientMessageId = Guid.CreateVersion7(), text = "báo cáo", attachmentIds = new[] { report } }));
         var cursor = (await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/chats/{chat}/messages"))).GetProperty("changeCursor").GetInt64();
 
+        // The same address serves every version, so a browser must ask again each time (BUG-110): it may keep the bytes, and
+        // gets "not modified" while the version stays.
+        var draft = await ben.Client.GetAsync($"/api/v1/files/{report}/content");
+        draft.Headers.CacheControl!.NoCache.Should().BeTrue();
+        draft.Headers.CacheControl.MaxAge.Should().BeNull();
+        var draftTag = draft.Headers.ETag!;
+        using (var again = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/files/{report}/content"))
+        {
+            again.Headers.IfNoneMatch.Add(draftTag);
+            (await ben.Client.SendAsync(again)).StatusCode.Should().Be(HttpStatusCode.NotModified);
+        }
+
         // Only the uploader replaces a chat file, with an upload of their own into the same chat that was never sent.
         var bens = await FileUploadTests.UploadAsync(ben.Client, chat, "bao-cao.txt", Encoding.UTF8.GetBytes("của Ben"));
         (await ben.Client.PostAsJsonAsync($"/api/v1/files/{report}/versions", new { fileId = bens })).StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -87,6 +99,13 @@ public sealed class FilesOverviewTests(StackFixture stack)
             .EnumerateArray().Single();
         changed.GetProperty("attachments")[0].GetProperty("size").GetInt64().Should().Be(Encoding.UTF8.GetByteCount("bản chính thức"));
         (await ben.Client.GetStringAsync($"/api/v1/files/{report}/content")).Should().Be("bản chính thức");
+        using (var stale = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/files/{report}/content"))
+        {
+            stale.Headers.IfNoneMatch.Add(draftTag);
+            var fresh = await ben.Client.SendAsync(stale);
+            fresh.StatusCode.Should().Be(HttpStatusCode.OK, "the version kept by the browser is no longer the current one");
+            (await fresh.Content.ReadAsStringAsync()).Should().Be("bản chính thức");
+        }
 
         var versions = (await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/files/{report}/versions"))).EnumerateArray().ToList();
         versions.Select(v => v.GetProperty("version").GetInt32()).Should().Equal(2, 1);

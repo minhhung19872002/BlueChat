@@ -142,11 +142,14 @@ public sealed class FilesController(IMediator mediator, FileUploads uploads) : C
         Response.RegisterForDisposeAsync(content.Body);
         Response.Headers.XContentTypeOptions = "nosniff";
         Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
-        Response.Headers.CacheControl = "private, max-age=3600";
+        // A new version keeps the file's address (T-122), so a browser may keep the bytes but must ask each time; the tag names
+        // the version, and an unchanged one is answered "not modified" (BUG-110).
+        Response.Headers.CacheControl = "private, no-cache";
         var disposition = new ContentDispositionHeaderValue(content.File.Inline ? "inline" : "attachment");
         disposition.SetHttpFileName(content.File.Name);
         Response.Headers.ContentDisposition = disposition.ToString();
-        return File(content.Body.Content, content.File.Inline ? content.File.ContentType : "application/octet-stream");
+        return File(content.Body.Content, content.File.Inline ? content.File.ContentType : "application/octet-stream", lastModified: null,
+            entityTag: new EntityTagHeaderValue($"\"{content.File.Id:N}-{content.File.Version}\""));
     }
 
     private bool TusRequest() => Request.Headers["Tus-Resumable"] == TusVersion;
