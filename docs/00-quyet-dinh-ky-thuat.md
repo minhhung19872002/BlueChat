@@ -1543,6 +1543,12 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   quyền xem kiểm toán. Không gửi thư (BlueChat chưa gửi thư cảnh báo cho quản trị).
 - Thêm 2026-12-07: loại IBAN (mẫu + mod 97, ISO 13616); tệp văn bản thuần gửi kèm (text/*, JSON, XML, CSV, theo kiểu hoặc đuôi)
   được đọc tối đa 1 MB mỗi tệp cùng tên tệp và xét chung với nội dung tin (chỉ khi tổ chức có chính sách DLP bật).
+- Thêm 2026-12-07: tệp Word/Excel/PowerPoint (Office Open XML, ECMA-376: .docx/.xlsx/.pptx và bản có macro, tối đa 25 MB) được mở
+  bằng `System.IO.Compression` + `XmlReader` của .NET (không thêm thư viện): chữ trong `w:t` (thân, đầu/chân trang, chú thích,
+  ghi chú), `a:t` (trang chiếu, ghi chú trang chiếu), chuỗi dùng chung và giá trị ô của Excel (trừ chỉ số chuỗi). Run nối liền
+  trong một đoạn (số bị Word tách qua nhiều run vẫn khớp), đoạn xuống dòng. Chống tệp độc: không tin kích thước khai trong ZIP,
+  đọc tối đa 32 MB XML mỗi tệp rồi dừng, cấm DTD, phần hỏng thì bỏ qua; lấy tối đa 1 triệu ký tự. Office nhị phân cũ
+  (.doc/.xls/.ppt), PDF và ảnh vẫn chưa mở.
 - Chưa làm: tệp Office/PDF/ảnh (cần trích văn bản), các loại dữ liệu khác.
 - Quản trị: quyền tuân thủ (D57); mọi thay đổi ghi kiểm toán; trang Quản trị có phần riêng.
 

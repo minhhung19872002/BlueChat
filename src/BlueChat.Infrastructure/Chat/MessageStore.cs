@@ -167,10 +167,14 @@ public sealed class MessageStore(
     /// <summary>How much of an attached text file DLP reads (T-254); the rest of a larger file is not scanned.</summary>
     public const int DlpFileScanBytes = 1024 * 1024;
 
+    /// <summary>The largest Word, Excel or PowerPoint file DLP opens (T-254); a larger one is not scanned.</summary>
+    public const long DlpOfficeFileBytes = 25L * 1024 * 1024;
+
     /// <summary>
     /// The text of attached files DLP can read (T-254): Microsoft's DLP for Teams covers files shared in chats and channels
     /// (learn.microsoft.com/purview/dlp-microsoft-teams). BlueChat reads plain-text files (text/*, JSON, XML, CSV, by type or
-    /// name), up to <see cref="DlpFileScanBytes"/> each; other formats (Office, PDF, images) are not opened.
+    /// name), up to <see cref="DlpFileScanBytes"/> each, and the text of Word, Excel and PowerPoint files (Office Open XML, up to
+    /// <see cref="DlpOfficeFileBytes"/>; <see cref="Compliance.OfficeText"/>); other formats (old binary Office, PDF, images) are not opened.
     /// </summary>
     private async Task<IEnumerable<string>> AttachedTextAsync(IReadOnlyList<Guid> fileIds, CancellationToken ct)
     {
@@ -179,8 +183,23 @@ public sealed class MessageStore(
             return [];
         }
 
-        var files = await db.Files.AsNoTracking().Where(f => fileIds.Contains(f.Id)).Select(f => new { f.ObjectKey, f.ContentType, f.Name }).ToListAsync(ct);
+        var files = await db.Files.AsNoTracking().Where(f => fileIds.Contains(f.Id)).Select(f => new { f.ObjectKey, f.ContentType, f.Name, f.Size }).ToListAsync(ct);
         var texts = new List<string>();
+        foreach (var file in files.Where(f => !IsPlainText(f.ContentType, f.Name) && Compliance.OfficeText.IsOffice(f.Name, f.ContentType) && f.Size <= DlpOfficeFileBytes))
+        {
+            await using var stored = await objects.GetAsync(settings.FilesBucket, file.ObjectKey, ct);
+            if (stored is null)
+            {
+                continue;
+            }
+
+            // A ZIP is read from its end: the file is held in memory (at most DlpOfficeFileBytes).
+            using var copy = new MemoryStream();
+            await stored.Content.CopyToAsync(copy, ct);
+            copy.Position = 0;
+            texts.Add(file.Name + '\n' + (Compliance.OfficeText.Extract(copy, DlpFileScanBytes) ?? ""));
+        }
+
         foreach (var file in files.Where(f => IsPlainText(f.ContentType, f.Name)))
         {
             await using var part = await objects.GetRangeAsync(settings.FilesBucket, file.ObjectKey, 0, DlpFileScanBytes - 1, ct);
