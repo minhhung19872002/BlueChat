@@ -488,7 +488,17 @@
     "guestPermissions": "Quyền của khách",
     "guestsCanCreate": "Khách được tạo và sửa kênh",
     "guestsCanDelete": "Khách được xoá kênh",
-    "notifyOff": "Tắt hết"
+    "notifyOff": "Tắt hết",
+    "externalTitle": "Kênh của tổ chức khác",
+    "externalHost": "do {name} tạo",
+    "externalSomeone": "Một người",
+    "externalReply": "Trả lời",
+    "externalNewPost": "Viết bài mới",
+    "externalPost": "Đăng",
+    "externalOpen": "Tổ chức khác ({count})",
+    "addExternal": "Thêm người của tổ chức khác",
+    "addExternalHint": "Cả hai tổ chức phải cho phép kênh chia sẻ với nhau. Họ dùng tài khoản của chính họ.",
+    "addExternalAddress": "E-mail của họ"
   },
   "calendar": {
     "workspace": "KHÔNG GIAN CỦA BẠN",

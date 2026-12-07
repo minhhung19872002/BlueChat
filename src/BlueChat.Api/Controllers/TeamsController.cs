@@ -297,6 +297,17 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<PrivateChannelMemberDto>>> ChannelMembers(Guid teamId, Guid channelId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetChannelMembers(teamId, channelId), ct));
 
+    /// <summary>A person of another organisation, by e-mail address, into a shared channel (direct connect, docs/00 D92).</summary>
+    [HttpPost("{teamId:guid}/channels/{channelId:guid}/external-members")]
+    public async Task<ApiResponse<IReadOnlyList<PrivateChannelMemberDto>>> AddExternalChannelMember(Guid teamId, Guid channelId, ExternalMemberRequest request,
+        CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new AddExternalChannelMember(teamId, channelId, request.Address), ct));
+
+    /// <summary>Shared channels of other organisations the caller is in; open one with the header <c>X-BlueChat-Host</c>.</summary>
+    [HttpGet("/api/v1/external-channels")]
+    public async Task<ApiResponse<IReadOnlyList<ExternalChannelDto>>> ExternalChannels(CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetExternalChannels(), ct));
+
     [HttpPost("{teamId:guid}/channels/{channelId:guid}/members")]
     public async Task<ApiResponse<IReadOnlyList<PrivateChannelMemberDto>>> AddChannelMembers(Guid teamId, Guid channelId, AddTeamMembersRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new AddChannelMembers(teamId, channelId, request.UserIds ?? []), ct));
@@ -522,3 +533,5 @@ public sealed record ChannelReplyRequest(Guid ClientMessageId, string? Text, str
 public sealed record ChannelEditRequest(string? Text, string? Html, string? DlpOverrideReason = null);
 
 public sealed record ChannelReactionRequest(string? Emoji, bool Present);
+
+public sealed record ExternalMemberRequest(string Address);

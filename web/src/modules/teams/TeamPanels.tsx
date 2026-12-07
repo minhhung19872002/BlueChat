@@ -327,8 +327,10 @@ export function ModerationPanel({ channelName, moderation, teamMembers, onSave, 
 }
 
 /** The people of a private channel: its owners add team members, change roles and remove people; anyone leaves. */
-export function ChannelMembersPanel({ channelName, members, teamMembers, currentUserId, onAdd, onRole, onRemove, onClose, search, shares, ownedTeams = [], onShare, onUnshare, onApprove, onFindTeams }: {
+export function ChannelMembersPanel({ channelName, members, teamMembers, currentUserId, onAdd, onRole, onRemove, onClose, search, shares, ownedTeams = [], onShare, onUnshare, onApprove, onFindTeams, onAddExternal }: {
   channelName: string;
+  /** Shared channels: someone of another organisation, by e-mail address (direct connect, D92). */
+  onAddExternal?: (address: string) => Promise<void>;
   /** Shared channels: people come from the whole organisation, and the channel can be shared with teams the user owns. */
   search?: (query: string) => Promise<Person[]>;
   shares?: ChannelShare[];
@@ -354,6 +356,7 @@ export function ChannelMembersPanel({ channelName, members, teamMembers, current
   const candidates = teamMembers.filter((member) => !members.some((item) => item.userId === member.userId));
   const [orgPeople, setOrgPeople] = useState<Person[]>([]);
   const [target, setTarget] = useState("");
+  const [address, setAddress] = useState("");
   const shareable = ownedTeams.filter((team) => !(shares ?? []).some((share) => share.teamId === team.id));
   const [teamOwner, setTeamOwner] = useState<Person[]>([]);
   const [ownerTeams, setOwnerTeams] = useState<{ id: string; name: string }[] | null>(null);
@@ -368,10 +371,11 @@ export function ChannelMembersPanel({ channelName, members, teamMembers, current
   };
   return <Panel title={t("teams.channelPeople", { name: channelName })} onClose={onClose}>
     <ul className="bc-people-members">{members.map((member) => <li key={member.userId} className="bc-team-member">
-      <span><strong>{member.displayName}</strong> <small>{t(member.role === ChannelRole.Owner ? "teams.channelOwner" : "teams.roleMember")}</small></span>
+      <span><strong>{member.displayName}</strong> <small>{t(member.role === ChannelRole.Owner ? "teams.channelOwner" : "teams.roleMember")}</small>
+        {member.external && <small> · {t("people.external")}</small>}</span>
       {owner && member.userId !== currentUserId && <>
-        <button type="button" className="bc-chat-action" disabled={busy} onClick={() => void run(() => onRole(member.userId, member.role === ChannelRole.Owner ? ChannelRole.Member : ChannelRole.Owner))}>
-          {t(member.role === ChannelRole.Owner ? "teams.makeMember" : "teams.makeChannelOwner")}</button>
+        {!member.external && <button type="button" className="bc-chat-action" disabled={busy} onClick={() => void run(() => onRole(member.userId, member.role === ChannelRole.Owner ? ChannelRole.Member : ChannelRole.Owner))}>
+          {t(member.role === ChannelRole.Owner ? "teams.makeMember" : "teams.makeChannelOwner")}</button>}
         <button type="button" className="bc-chat-action" disabled={busy} aria-label={t("teams.removeFromChannel", { name: member.displayName })} onClick={() => void run(() => onRemove(member.userId))}>{t("teams.remove")}</button>
       </>}
     </li>)}</ul>
@@ -380,6 +384,12 @@ export function ChannelMembersPanel({ channelName, members, teamMembers, current
       <PeoplePicker search={search} chosen={orgPeople} onChange={setOrgPeople} exclude={members.map((member) => member.userId)} />
       <button type="button" className="bc-people-primary" disabled={busy || orgPeople.length === 0} onClick={() => void run(async () => { await onAdd(orgPeople.map((person) => person.userId)); setOrgPeople([]); })}>{t("teams.addMembers")}</button>
     </>}
+    {owner && onAddExternal && <form onSubmit={(event) => { event.preventDefault(); void run(async () => { await onAddExternal(address.trim()); setAddress(""); }); }}>
+      <h3>{t("teams.addExternal")}</h3>
+      <p className="bc-teams-status">{t("teams.addExternalHint")}</p>
+      <input type="email" aria-label={t("teams.addExternalAddress")} placeholder={t("teams.addExternalAddress")} value={address} onChange={(event) => setAddress(event.target.value)} />
+      <button type="submit" className="bc-people-primary" disabled={busy || !address.includes("@")}>{t("teams.addMembers")}</button>
+    </form>}
     {shares && <>
       <h3>{t("teams.sharedWithTeams")}</h3>
       {shares.length === 0 && <p className="bc-teams-status">{t("teams.notSharedYet")}</p>}

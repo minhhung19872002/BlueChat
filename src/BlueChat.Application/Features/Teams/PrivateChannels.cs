@@ -51,7 +51,8 @@ public static class PrivateChannels
     }
 }
 
-public sealed record PrivateChannelMemberDto(Guid UserId, string DisplayName, string? Email, ChannelMemberRole Role);
+/// <param name="External">A person of another organisation (cross-tenant shared channel, docs/00 D92).</param>
+public sealed record PrivateChannelMemberDto(Guid UserId, string DisplayName, string? Email, ChannelMemberRole Role, bool External = false);
 
 /// <summary>A private channel as team owners see it under Manage team, whether or not they are in it.</summary>
 public sealed record PrivateChannelSummaryDto(Guid Id, string Name, int MemberCount, ChannelMemberRole? MyRole);
@@ -144,7 +145,7 @@ public sealed class PrivateChannelAccess(BlueChatDbContext db, ICurrentUser curr
                join user in db.Users.AsNoTracking() on member.UserId equals user.Id
                where member.ChannelId == channelId
                orderby member.Role, user.DisplayName, user.Id
-               select new PrivateChannelMemberDto(user.Id, user.DisplayName, user.Email, member.Role)).ToListAsync(ct);
+               select new PrivateChannelMemberDto(user.Id, user.DisplayName, user.Email, member.Role, user.ExternalTenantId != null)).ToListAsync(ct);
 
     public Task LockAsync(Guid channelId, CancellationToken ct) => UserLock.AcquireAsync(db, currentUser.TenantId, channelId, "private-channel", ct);
 }
@@ -169,7 +170,9 @@ public sealed class AddChannelMembersHandler(BlueChatDbContext db, PrivateChanne
         // Private channels take members of the team; shared channels anyone active in the organisation (T-072).
         if (channel.Type == ChannelType.Private
             ? await db.TeamMembers.CountAsync(member => member.TeamId == team.Id && request.UserIds.Contains(member.UserId), ct) != request.UserIds.Count
-            : await db.Users.CountAsync(user => request.UserIds.Contains(user.Id) && user.Status == UserStatus.Active, ct) != request.UserIds.Count)
+            // People of other organisations come only by address, through direct connect (D92); bots never.
+            : await db.Users.CountAsync(user => request.UserIds.Contains(user.Id) && user.Status == UserStatus.Active && user.ExternalTenantId == null
+                && user.BotId == null, ct) != request.UserIds.Count)
         {
             throw AppException.BadRequest(channel.Type == ChannelType.Private ? "channel_members_not_in_team" : "user_not_found");
         }
@@ -206,6 +209,11 @@ public sealed class SetChannelMemberRoleHandler(BlueChatDbContext db, PrivateCha
         await access.LockAsync(channel.Id, ct);
         var target = await db.ChannelMembers.FirstOrDefaultAsync(item => item.ChannelId == channel.Id && item.UserId == request.UserId, ct)
             ?? throw AppException.NotFound("channel_member_not_found");
+        if (request.Role == ChannelMemberRole.Owner && await db.Users.AnyAsync(u => u.Id == target.UserId && u.ExternalTenantId != null, ct))
+        {
+            throw AppException.BadRequest("external_member_not_owner");
+        }
+
         if (target.Role == ChannelMemberRole.Owner && request.Role != ChannelMemberRole.Owner
             && await db.ChannelMembers.CountAsync(item => item.ChannelId == channel.Id && item.Role == ChannelMemberRole.Owner, ct) == 1)
         {

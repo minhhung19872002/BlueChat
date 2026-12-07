@@ -28,9 +28,9 @@ export function setUnauthenticatedHandler(handler: () => void): void {
   onUnauthenticated = handler;
 }
 
-export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function request<T>(method: string, path: string, body?: unknown, extra?: Record<string, string>): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json", "Accept-Language": i18n.language || "en" };
-  Object.assign(headers, sessionHeaders());
+  Object.assign(headers, sessionHeaders(), extra);
   if (body !== undefined) headers["Content-Type"] = "application/json";
 
   const res = await fetch(config().apiUrl + path, {

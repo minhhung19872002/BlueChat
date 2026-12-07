@@ -1,0 +1,91 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using BlueChat.Domain;
+using BlueChat.TestSupport;
+using Microsoft.Extensions.DependencyInjection;
+using static BlueChat.IntegrationTests.StackFixture;
+
+namespace BlueChat.IntegrationTests;
+
+/// <summary>Cross-tenant shared channels (T-073, docs/00 D92; BlueID contract 4.6 direct connect): the channel stays with its host.</summary>
+[Collection(StackCollection.Name)]
+public sealed class CrossTenantChannelsTests(StackFixture stack)
+{
+    private static async Task<string?> CodeAsync(HttpResponseMessage r) =>
+        (await r.Content.ReadFromJsonAsync<JsonElement>()).TryGetProperty("code", out var c) ? c.GetString() : null;
+
+    [Fact]
+    public async Task A_person_of_another_organisation_works_in_the_hosts_shared_channel_while_direct_connect_allows_it()
+    {
+        var north = "dn-" + Guid.NewGuid().ToString("N")[..10];
+        var south = "ds-" + Guid.NewGuid().ToString("N")[..10];
+        stack.BlueId.ServeTenant(north, "North");
+        stack.BlueId.ServeTenant(south, "South");
+        var annUser = TestUser.New(north, "Ann") with { Email = $"ann@{north}.test" };
+        var benUser = TestUser.New(south, "Ben") with { Email = $"ben@{south}.test" };
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        var ben = stack.Client(stack.BlueId.Token(benUser), "en");
+        var northId = (await DataAsync(await ann.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        await DataAsync(await ben.GetAsync("/api/v1/me"));
+        stack.BlueId.PutExternalPerson(benUser.Email!, south, benUser.Subject, "Ben");
+
+        var team = await DataAsync(await ann.PostAsJsonAsync("/api/v1/teams", new { name = "Partners", firstChannelName = "General" }));
+        var teamId = team.GetProperty("id").GetGuid();
+        var general = team.GetProperty("channels")[0].GetProperty("id").GetGuid();
+        var shared = (await DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels", new { name = "Joint work", type = (int)ChannelType.Shared })))
+            .GetProperty("id").GetGuid();
+
+        // Off until both allow direct connect (external access alone is not enough); only shared channels.
+        stack.BlueId.SetExternalAccess(north, south, true);
+        var refused = await ann.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels/{shared}/external-members", new { address = benUser.Email });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "external_access_blocked"));
+        stack.BlueId.SetDirectConnect(north, south, true);
+        stack.Api.Services.GetRequiredService<BlueChat.Infrastructure.Identity.ExternalAccess>().Forget();
+        refused = await ann.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels/{general}/external-members", new { address = benUser.Email });
+        refused.StatusCode.Should().BeOneOf(HttpStatusCode.BadRequest, HttpStatusCode.NotFound);
+
+        var members = await DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels/{shared}/external-members", new { address = benUser.Email }));
+        var benThere = members.EnumerateArray().Single(m => m.GetProperty("external").GetBoolean());
+        refused = await ann.PutAsJsonAsync($"/api/v1/teams/{teamId}/channels/{shared}/members/{benThere.GetProperty("userId").GetGuid()}", new { role = 0 });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.BadRequest, "external_member_not_owner"));
+
+        // Ben sees the channel among other organisations' channels and works in it as himself, naming the host.
+        var listed = (await DataAsync(await ben.GetAsync("/api/v1/external-channels"))).EnumerateArray().Single();
+        (listed.GetProperty("hostId").GetGuid(), listed.GetProperty("channelId").GetGuid(), listed.GetProperty("channelName").GetString())
+            .Should().Be((northId, shared, "Joint work"));
+        var benHost = stack.Client(stack.BlueId.Token(benUser), "en");
+        benHost.DefaultRequestHeaders.Add("X-BlueChat-Host", northId.ToString());
+        var posts = $"/api/v1/teams/{teamId}/channels/{shared}/posts";
+        var post = await DataAsync(await ann.PostAsJsonAsync(posts, new { clientMessageId = Guid.NewGuid(), text = "Welcome, partners" }));
+        var postId = post.GetProperty("postId").GetGuid();
+        (await benHost.GetStringAsync(posts)).Should().Contain("Welcome, partners");
+        await DataAsync(await benHost.PostAsJsonAsync($"{posts}/{postId}/replies", new { clientMessageId = Guid.NewGuid(), text = "Thanks from South" }));
+        (await ann.GetStringAsync(posts)).Should().Contain("Thanks from South");
+        (await DataAsync(await benHost.GetAsync($"/api/v1/teams/{teamId}/channels/{shared}/members"))).EnumerateArray()
+            .Select(m => m.GetProperty("displayName").GetString()).Should().Contain(["Ann", "Ben"]);
+        (await benHost.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels/{shared}/members", new { userIds = Array.Empty<Guid>() })).StatusCode
+            .Should().Be(HttpStatusCode.Forbidden);
+
+        // Nothing else of the host: not its General channel, not its chats, people or teams.
+        (await benHost.GetAsync($"/api/v1/teams/{teamId}/channels/{general}/posts")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await benHost.GetAsync("/api/v1/teams")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await benHost.GetAsync("/api/v1/people?q=Ann")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await benHost.GetAsync($"/api/v1/teams/{teamId}/channels/{shared}/files")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // Ann cannot pose as a guest of her own organisation; the stand-in cannot be added by id elsewhere.
+        var self = stack.Client(stack.BlueId.Token(annUser), "en");
+        self.DefaultRequestHeaders.Add("X-BlueChat-Host", northId.ToString());
+        (await self.GetAsync(posts)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var other = (await DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels", new { name = "Second", type = (int)ChannelType.Shared })))
+            .GetProperty("id").GetGuid();
+        refused = await ann.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels/{other}/members", new { userIds = new[] { benThere.GetProperty("userId").GetGuid() } });
+        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // Direct connect turned off: Ben loses the channel at once (the event drops the kept answers).
+        stack.BlueId.SetDirectConnect(north, south, false);
+        stack.Api.Services.GetRequiredService<BlueChat.Infrastructure.Identity.ExternalAccess>().Forget();
+        (await benHost.GetAsync(posts)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await DataAsync(await ben.GetAsync("/api/v1/external-channels"))).GetArrayLength().Should().Be(0);
+    }
+}

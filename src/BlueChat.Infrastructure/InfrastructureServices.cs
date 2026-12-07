@@ -183,6 +183,21 @@ public static class InfrastructureServices
                     return;
                 }
 
+                // A person of another organisation in the host's shared channel (docs/00 D92): BlueChat's own clients only, posts only.
+                if (SharedChannelGuests.Host(ctx) is { } host)
+                {
+                    if (!SharedChannelGuests.Allows(ctx.Request.Method, ctx.Request.Path) || !PublicApi.IsFirstParty(ctx.User, ctx.RequestServices.GetRequiredService<BcSettings>())
+                        || !BlueIdClaims.AllowsMethod(ctx.User, ctx.Request.Method)
+                        || !await ctx.RequestServices.GetRequiredService<SharedChannelGuestIdentity>().ResolveAsync(ctx.User, host, ctx.RequestAborted))
+                    {
+                        await onFailure(ctx, ResolveFailure.NotAllowed);
+                        return;
+                    }
+
+                    await next(ctx);
+                    return;
+                }
+
                 var resolver = ctx.RequestServices.GetRequiredService<IdentityResolver>();
                 // BlueAdmin's tokens open /blueadmin and nothing else; nothing else opens /blueadmin (docs/00 D81).
                 var adminPath = AdminCenter.IsPath(ctx.Request.Path);

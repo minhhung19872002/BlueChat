@@ -488,7 +488,17 @@
     "guestPermissions": "Guest permissions",
     "guestsCanCreate": "Guests can create and update channels",
     "guestsCanDelete": "Guests can delete channels",
-    "notifyOff": "Turn off"
+    "notifyOff": "Turn off",
+    "externalTitle": "Channels of other organisations",
+    "externalHost": "hosted by {name}",
+    "externalSomeone": "Someone",
+    "externalReply": "Reply",
+    "externalNewPost": "Start a post",
+    "externalPost": "Post",
+    "externalOpen": "Other organisations ({count})",
+    "addExternal": "Add someone from another organisation",
+    "addExternalHint": "Their organisation and yours must both allow shared channels with each other. They keep their own account.",
+    "addExternalAddress": "Their e-mail address"
   },
   "calendar": {
     "workspace": "YOUR WORKSPACE",

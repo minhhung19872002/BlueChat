@@ -1,0 +1,65 @@
+using System.Security.Claims;
+using System.Text.RegularExpressions;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueChat.Infrastructure.Identity;
+
+/// <summary>
+/// Cross-tenant shared channels (T-073, docs/00 D92): a person of another organisation works in the host organisation's shared channel with
+/// their own BlueID account. Their client names the host in <see cref="Header"/>; the request then acts as their stand-in there (a channel
+/// member), only on the channel's posts, and only while both organisations allow direct connect (BlueID contract 4.6). The channel and
+/// everything in it stay in the host organisation.
+/// </summary>
+public static partial class SharedChannelGuests
+{
+    public const string Header = "X-BlueChat-Host";
+
+    /// <summary>The channel's posts, replies, reactions and read position — nothing else of the host organisation.</summary>
+    [GeneratedRegex(@"^/api/v1/teams/[0-9a-fA-F-]{36}/channels/[0-9a-fA-F-]{36}/posts(/[^/]+)*/?$")]
+    private static partial Regex Paths();
+
+    /// <summary>The channel's people, to read (names of who wrote what).</summary>
+    [GeneratedRegex(@"^/api/v1/teams/[0-9a-fA-F-]{36}/channels/[0-9a-fA-F-]{36}/members/?$")]
+    private static partial Regex Members();
+
+    public static bool Allows(string method, PathString path) => path.Value is { } value
+        && ((Paths().IsMatch(value) && !value.Contains("/files", StringComparison.Ordinal)) || (HttpMethods.IsGet(method) && Members().IsMatch(value)));
+
+    public static Guid? Host(HttpContext ctx) => ctx.Request.Headers[Header].FirstOrDefault() is { } value && Guid.TryParse(value, out var host) ? host : null;
+}
+
+public sealed class SharedChannelGuestIdentity(BlueChatDbContext db, ExternalAccess access, JobIdentity identity)
+{
+    public async Task<bool> ResolveAsync(ClaimsPrincipal principal, Guid hostTenantId, CancellationToken ct)
+    {
+        var sub = principal.FindFirstValue(BlueIdClaims.Subject);
+        var tid = principal.FindFirstValue(BlueIdClaims.Tenant);
+        if (sub is null || tid is null || !BlueIdClaims.IsUserToken(principal) || BlueIdClaims.IsGuest(principal))
+        {
+            return false;
+        }
+
+        var tenants = await db.Tenants.IgnoreQueryFilters().AsNoTracking()
+            .Where(t => (t.Id == hostTenantId || t.BlueIdTenantId == tid) && t.DeletedAt == null && t.Status == TenantStatus.Active)
+            .Select(t => new { t.Id, t.BlueIdTenantId }).ToListAsync(ct);
+        var host = tenants.FirstOrDefault(t => t.Id == hostTenantId);
+        var home = tenants.FirstOrDefault(t => t.BlueIdTenantId == tid);
+        if (host is null || home is null || host.Id == home.Id)
+        {
+            return false;
+        }
+
+        var standIn = await db.Users.IgnoreQueryFilters().AsNoTracking()
+            .Where(u => u.TenantId == host.Id && u.ExternalTenantId == home.Id && u.BlueIdUserId == sub && u.DeletedAt == null && u.Status == UserStatus.Active)
+            .Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct);
+        if (standIn is null || (await access.BetweenAsync(host.BlueIdTenantId, tid, ct))?.DirectInbound != true)
+        {
+            return false;
+        }
+
+        return await identity.ActAsAsync(host.Id, standIn.Value, ct) == ResolveFailure.None;
+    }
+}

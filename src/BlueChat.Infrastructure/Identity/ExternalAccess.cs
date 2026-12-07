@@ -9,7 +9,8 @@ using Microsoft.Extensions.Logging;
 namespace BlueChat.Infrastructure.Identity;
 
 /// <summary>What two organisations allow each other (BlueID contract 1.26, 4.6), as seen from one of them.</summary>
-public sealed record CrossTenantAccess(string PartnerTenantId, string? PartnerName, bool ExternalOutbound, bool ExternalInbound);
+public sealed record CrossTenantAccess(string PartnerTenantId, string? PartnerName, bool ExternalOutbound, bool ExternalInbound,
+    bool DirectOutbound = false, bool DirectInbound = false);
 
 /// <summary>A person of another organisation BlueID found by e-mail address (contract 4.6).</summary>
 public sealed record ExternalPerson(string Subject, string TenantId, string DisplayName, string? Mail, CrossTenantAccess Access);
@@ -62,7 +63,8 @@ public sealed class ExternalAccess(BlueIdTokenClient tokens, IHttpClientFactory 
                 return new ExternalPerson(body.GetProperty("id").GetString()!, partner,
                     body.TryGetProperty("displayName", out var name) && name.ValueKind == JsonValueKind.String ? name.GetString()! : address,
                     body.TryGetProperty("mail", out var mail) && mail.ValueKind == JsonValueKind.String ? mail.GetString() : null,
-                    new CrossTenantAccess(partner, null, Flag(access, "externalAccess", "outbound"), Flag(access, "externalAccess", "inbound")));
+                    new CrossTenantAccess(partner, null, Flag(access, "externalAccess", "outbound"), Flag(access, "externalAccess", "inbound"),
+                        Flag(access, "directConnect", "outbound"), Flag(access, "directConnect", "inbound")));
             case HttpStatusCode.Forbidden:
                 throw AppException.Forbidden("external_access_blocked");
             case HttpStatusCode.NotFound or HttpStatusCode.BadRequest:
@@ -125,7 +127,8 @@ public sealed class ExternalAccess(BlueIdTokenClient tokens, IHttpClientFactory 
 
     private static CrossTenantAccess Read(JsonElement body) => new(body.GetProperty("partnerTenantId").GetString()!,
         body.TryGetProperty("partnerName", out var name) && name.ValueKind == JsonValueKind.String ? name.GetString() : null,
-        Flag(body, "externalAccess", "outbound"), Flag(body, "externalAccess", "inbound"));
+        Flag(body, "externalAccess", "outbound"), Flag(body, "externalAccess", "inbound"),
+        Flag(body, "directConnect", "outbound"), Flag(body, "directConnect", "inbound"));
 
     private static bool Flag(JsonElement body, string group, string direction) =>
         body.TryGetProperty(group, out var g) && g.ValueKind == JsonValueKind.Object && g.TryGetProperty(direction, out var v) && v.ValueKind == JsonValueKind.True;

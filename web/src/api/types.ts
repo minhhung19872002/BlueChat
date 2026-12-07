@@ -440,6 +440,8 @@ export interface PrivateChannelMember {
   displayName: string;
   email: string | null;
   role: number;
+  /** A person of another organisation (cross-tenant shared channel, D92). */
+  external?: boolean;
 }
 
 /** A private channel as team owners see it under Manage team. */

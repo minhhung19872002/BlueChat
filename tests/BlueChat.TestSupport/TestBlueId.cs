@@ -45,6 +45,7 @@ public sealed class TestBlueId : IAsyncDisposable
     private readonly ConcurrentQueue<string> _endSessionHints = new();
     private readonly ConcurrentDictionary<string, string> _servedTenants = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<(string, string), bool> _externalAccess = new();
+    private readonly ConcurrentDictionary<(string, string), bool> _directConnect = new();
     private readonly ConcurrentDictionary<string, (string Id, string Tenant, string Name)> _externalPeople = new(StringComparer.OrdinalIgnoreCase);
     private int _externalLookups;
     private readonly Dictionary<string, List<(long Seq, string Id, JsonObject? User)>> _directory = new(StringComparer.Ordinal);
@@ -101,6 +102,13 @@ public sealed class TestBlueId : IAsyncDisposable
     {
         _externalAccess[(tidA, tidB)] = allowed;
         _externalAccess[(tidB, tidA)] = allowed;
+    }
+
+    /// <summary>Direct connect (cross-tenant shared channels, contract 4.6) between two tenants, one switch for the pair; unset = off.</summary>
+    public void SetDirectConnect(string tidA, string tidB, bool allowed)
+    {
+        _directConnect[(tidA, tidB)] = allowed;
+        _directConnect[(tidB, tidA)] = allowed;
     }
 
     /// <summary>A member BlueID finds by address for other organisations (contract 4.6).</summary>
@@ -533,6 +541,12 @@ public sealed class TestBlueId : IAsyncDisposable
         return new { outbound = allowed, inbound = allowed };
     }
 
+    private object Direct(string tid, string partner)
+    {
+        var allowed = _directConnect.TryGetValue((tid, partner), out var on) && on;
+        return new { outbound = allowed, inbound = allowed };
+    }
+
     private IResult CrossTenantAccess(HttpContext ctx, string partner)
     {
         Interlocked.Increment(ref _externalLookups);
@@ -552,7 +566,7 @@ public sealed class TestBlueId : IAsyncDisposable
         }
 
         return Results.Json(new { success = true, data = new { partnerTenantId = partner, partnerName = name, externalAccess = Access(tid, partner),
-            directConnect = new { outbound = false, inbound = false } } });
+            directConnect = Direct(tid, partner) } });
     }
 
     private IResult ExternalByAddress(HttpContext ctx)
@@ -569,14 +583,14 @@ public sealed class TestBlueId : IAsyncDisposable
             return Refuse(404, "user_not_found");
         }
 
-        if (!(_externalAccess.TryGetValue((tid, person.Tenant), out var on) && on))
+        if (!(_externalAccess.TryGetValue((tid, person.Tenant), out var on) && on) && !(_directConnect.TryGetValue((tid, person.Tenant), out var direct) && direct))
         {
             return Refuse(403, "cross_tenant_blocked");
         }
 
         return Results.Json(new { success = true, data = new { id = person.Id, tenantId = person.Tenant, displayName = person.Name, mail = address,
             userPrincipalName = address, accountType = "MEMBER", access = new { externalAccess = Access(tid, person.Tenant),
-                directConnect = new { outbound = false, inbound = false } } } });
+                directConnect = Direct(tid, person.Tenant) } } });
     }
 
     private static string? AppTenant(HttpContext ctx)
