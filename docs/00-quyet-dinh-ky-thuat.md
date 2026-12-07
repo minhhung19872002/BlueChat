@@ -1449,7 +1449,14 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   cuộc họp và khách đã được cho vào cuộc gọi đó; báo cáo hiện tên khách đã nhập.
 - Theo tuần (2026-12-07, đặc tả 10.2 "tổng hợp theo tuần"): bảng tổng hợp có `byWeek` — mỗi tuần từ thứ Hai 00:00 UTC
   (`date_trunc('week', …, 'UTC')`, gom trong cơ sở dữ liệu vì mỗi người mỗi phút một dòng): số cuộc gọi, phút, phút kém và tỉ lệ,
-  phút video kém. "Theo vị trí" (CQD dùng dữ liệu toà nhà/mạng con quản trị viên tải lên) chưa làm.
+  phút video kém.
+- Theo toà nhà (2026-12-07, "theo vị trí"): quản trị viên (`tenant.edit`) tải tệp dữ liệu toà nhà theo đúng bố cục Microsoft Learn
+  "Upload tenant and building data in Call Quality Dashboard" (cập nhật 2026-07-22, đọc 2026-12-07): không dòng tiêu đề, phẩy hoặc TAB,
+  16 cột NetworkIP, NetworkName, NetworkRange, BuildingName, …, InsideCorp, ExpressRoute, VPN, PublicIP (14–16 cột). Tệp thay cả danh
+  sách (`admin.network_sites`); dòng sai hoặc dải chồng lấn ("checked for any overlapping ranges") → không lưu gì, trả từng dòng lỗi.
+  Mỗi phút báo cáo ghép theo **địa chỉ API nhìn thấy** (sau proxy tin cậy `BC_TRUSTED_PROXIES`): trình duyệt không lộ địa chỉ nội bộ
+  (ứng viên mDNS), nên khác CQD (dùng mạng con của máy). Khớp dải hẹp nhất, nếu không khớp thì đúng một mạng có PublicIP trùng
+  (người đi ra internet qua NAT của toà nhà). Tên toà nhà lưu vào báo cáo lúc ghi (`building`); bảng tổng hợp có `byBuilding`.
 
 ## D54. Báo cáo sử dụng (T-241, 2026-12-06)
 

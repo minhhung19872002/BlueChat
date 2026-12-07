@@ -144,15 +144,15 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     public sealed record QualityBody(DateTimeOffset From, DateTimeOffset To, int AudioPackets, double? RttMsAvg, double? RttMsMax, double? LossUpAvg,
         double? LossDownAvg, double? JitterMsAvg, string? Connection, int VideoPackets = 0, double? VideoFrameLossAvg = null, double? VideoLossAvg = null)
     {
-        public ReportCallQuality For(Guid callId) => new(callId, From, To, AudioPackets, RttMsAvg, RttMsMax, LossUpAvg, LossDownAvg, JitterMsAvg, Connection,
-            VideoPackets, VideoFrameLossAvg, VideoLossAvg);
+        public ReportCallQuality For(Guid callId, System.Net.IPAddress? client) => new(callId, From, To, AudioPackets, RttMsAvg, RttMsMax, LossUpAvg,
+            LossDownAvg, JitterMsAvg, Connection, VideoPackets, VideoFrameLossAvg, VideoLossAvg, client?.ToString());
     }
 
     /// <summary>About a minute of my connection to the call, from my browser (spec §6.8, T-242).</summary>
     [HttpPost("calls/{callId:guid}/quality")]
     public async Task<ApiResponse<bool>> Quality(Guid callId, QualityBody body, CancellationToken ct)
     {
-        await mediator.Send(body.For(callId), ct);
+        await mediator.Send(body.For(callId, HttpContext.Connection.RemoteIpAddress), ct);
         return ApiResponse.Ok(true);
     }
 
@@ -161,7 +161,7 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
     [HttpPost("guest/calls/{callId:guid}/quality")]
     public async Task<ApiResponse<bool>> GuestQuality(Guid callId, QualityBody body, CancellationToken ct)
     {
-        await mediator.Send(new GuestReportCallQuality(Request.Headers[GuestPasses.Header].FirstOrDefault(), body.For(callId)), ct);
+        await mediator.Send(new GuestReportCallQuality(Request.Headers[GuestPasses.Header].FirstOrDefault(), body.For(callId, HttpContext.Connection.RemoteIpAddress)), ct);
         return ApiResponse.Ok(true);
     }
 

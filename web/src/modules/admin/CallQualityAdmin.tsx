@@ -1,7 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { reportsApi } from "../../api/reports";
+import { useSession } from "../../store/session";
 
 const DAY = 86_400_000;
 const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 1000) / 10} %`);
@@ -46,6 +47,12 @@ export function CallQualityAdmin() {
           <tbody>{(s.byWeek ?? []).map((w) => <tr key={w.weekStart}><td>{week.format(new Date(w.weekStart))}</td><td>{w.calls}</td><td>{w.reports}</td>
             <td>{pct(w.poorShare)}</td><td>{w.videoPoor}</td></tr>)}</tbody>
         </table>}
+        {(s.byBuilding ?? []).some((b) => b.building !== null) && <table className="bc-admin-table">
+          <caption>{t("admin.quality.byBuilding")}</caption>
+          <thead><tr><th>{t("admin.quality.building")}</th><th>{t("admin.quality.minutes")}</th><th>{t("admin.quality.poorShare")}</th></tr></thead>
+          <tbody>{(s.byBuilding ?? []).map((b) => <tr key={b.building ?? ""}><td>{b.building ?? t("admin.quality.noBuilding")}</td><td>{b.reports}</td>
+            <td>{pct(b.poorShare)}</td></tr>)}</tbody>
+        </table>}
         {s.byConnection.length > 0 && <table className="bc-admin-table">
           <caption>{t("admin.quality.byConnection")}</caption>
           <thead><tr><th>{t("admin.quality.connection")}</th><th>{t("admin.quality.minutes")}</th><th>{t("admin.quality.poorShare")}</th></tr></thead>
@@ -74,6 +81,43 @@ export function CallQualityAdmin() {
           <td>{t(judged(r.videoQuality ?? 2))}</td><td>{pct(r.videoFrameLossAvg ?? null)}</td>
         </tr>)}</tbody>
       </table>}
+      <BuildingData />
     </section>
+  );
+}
+
+/**
+ * The tenant's networks and buildings (docs/00 D53), so minutes read by building: a file in the layout Microsoft's call quality
+ * dashboard takes (no header, comma or TAB separated). Seen with reports.view; replaced with tenant.edit.
+ */
+function BuildingData() {
+  const { t } = useTranslation();
+  const canUpload = useSession((s) => s.me?.permissions ?? []).includes("chat.admin.tenant.edit");
+  const queryClient = useQueryClient();
+  const sites = useQuery({ queryKey: ["admin-building-data"], queryFn: reportsApi.buildingData });
+  const upload = useMutation({
+    mutationFn: async (file: File) => reportsApi.uploadBuildingData(await file.text()),
+    onSuccess: (r) => { if (r.problems.length === 0) void queryClient.invalidateQueries({ queryKey: ["admin-building-data"] }); },
+  });
+  const buildings = new Set((sites.data ?? []).map((s) => s.buildingName)).size;
+  const result = upload.data;
+  return (
+    <div className="bc-admin-building-data">
+      <h3>{t("admin.quality.buildingData")}</h3>
+      <p>{t("admin.quality.buildingDataIntro")}</p>
+      {sites.data && <p>{t("admin.quality.buildingDataCount", { networks: sites.data.length, buildings })}</p>}
+      {canUpload && <label>{t("admin.quality.buildingDataUpload")}
+        <input type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) upload.mutate(file);
+          e.target.value = "";
+        }} />
+      </label>}
+      {result && (result.problems.length === 0
+        ? <p role="status">{t("admin.quality.buildingDataStored", { count: result.networks })}</p>
+        : <div role="alert"><p>{t("admin.quality.buildingDataRejected")}</p>
+          <ul>{result.problems.map((p) => <li key={`${p.line}-${p.problem}`}>
+            {t(`admin.quality.problem.${p.problem}`, { line: p.line, other: p.otherLine ?? "" })}</li>)}</ul></div>)}
+    </div>
   );
 }

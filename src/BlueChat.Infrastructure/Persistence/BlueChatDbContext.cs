@@ -99,6 +99,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<DeviceActivity> DeviceActivity => Set<DeviceActivity>();
 
+    public DbSet<NetworkSite> NetworkSites => Set<NetworkSite>();
+
     public DbSet<ChannelFolder> ChannelFolders => Set<ChannelFolder>();
 
     public DbSet<Call> Calls => Set<Call>();
@@ -457,6 +459,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Connection).HasMaxLength(10);
             e.Property(x => x.Quality).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.VideoQuality).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Building).HasMaxLength(200);
             e.HasIndex(x => new { x.TenantId, x.From });
             e.HasIndex(x => new { x.TenantId, x.CallId, x.UserId });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
@@ -619,6 +622,19 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Platform).HasConversion<string>().HasMaxLength(16);
             e.HasIndex(x => new { x.TenantId, x.UserId, x.Day, x.Platform }).IsUnique();
             e.HasIndex(x => new { x.TenantId, x.Day });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<NetworkSite>(e =>
+        {
+            e.ToTable("network_sites", "admin");
+            e.Property(x => x.NetworkIp).HasMaxLength(45);
+            e.Property(x => x.NetworkName).HasMaxLength(200);
+            e.Property(x => x.BuildingName).HasMaxLength(200);
+            e.Property(x => x.City).HasMaxLength(100);
+            e.Property(x => x.Country).HasMaxLength(100);
+            e.Property(x => x.PublicIp).HasMaxLength(45);
+            e.HasIndex(x => new { x.TenantId, x.NetworkIp, x.NetworkRange });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

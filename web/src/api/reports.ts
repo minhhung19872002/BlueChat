@@ -9,6 +9,8 @@ export interface CallQualitySummary {
   worstCalls: { callId: string; startedAt: string; people: number; reports: number; poor: number; rttMsMax: number | null; lossMax: number | null; jitterMsMax: number | null;
     videoPoor?: number }[];
   /** Each week (from Monday 00:00 UTC) of the period (spec 10.2). */
+  /** Judged audio minutes by building of the tenant's building data; building null: from no known network. */
+  byBuilding?: { building: string | null; reports: number; poor: number; poorShare: number }[];
   byWeek?: { weekStart: string; calls: number; reports: number; poor: number; poorShare: number; videoClassified: number; videoPoor: number }[];
 }
 export interface CallQualityReport {
@@ -27,6 +29,11 @@ export interface UsageReport { from: string; to: string; activeUsers: number; ch
   /** People active in each kind of client. */
   platformUsers?: Record<string, number> }
 
+export interface NetworkSite { networkIp: string; networkRange: number; networkName: string; buildingName: string; city: string | null; country: string | null;
+  insideCorp: boolean; publicIp: string | null }
+/** Problems name a line: columns, address, range, name, flag, overlap (with the other line), too_many. */
+export interface BuildingDataResult { networks: number; problems: { line: number; problem: string; otherLine: number | null }[] }
+
 const period = (from: string, to: string) => `from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
 
 export const reportsApi = {
@@ -35,4 +42,6 @@ export const reportsApi = {
   callQuality: (from: string, to: string) =>
     request<CallQualitySummary>("GET", `/api/v1/admin/reports/call-quality?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
   callQualityOfCall: (callId: string) => request<CallQualityReport[]>("GET", `/api/v1/admin/reports/call-quality/calls/${callId}`),
+  buildingData: () => request<NetworkSite[]>("GET", "/api/v1/admin/reports/building-data"),
+  uploadBuildingData: (content: string) => request<BuildingDataResult>("PUT", "/api/v1/admin/reports/building-data", { content }),
 };

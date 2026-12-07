@@ -34,4 +34,19 @@ public sealed class AdminReportsController(IMediator mediator) : ControllerBase
     [RequirePermission(Permissions.ReportsView)]
     public async Task<ApiResponse<IReadOnlyList<CallQualityReportDto>>> CallQualityOfCall(Guid callId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetCallQualityOfCall(callId), ct));
+
+    /// <summary>The tenant's networks and buildings, so call quality reads by building (T-242, docs/00 D53).</summary>
+    [HttpGet("building-data")]
+    [RequirePermission(Permissions.ReportsView)]
+    public async Task<ApiResponse<IReadOnlyList<NetworkSiteDto>>> BuildingData(CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetBuildingData(), ct));
+
+    /// <summary>Replace them with a building data file (comma or TAB separated, no header); with problems nothing is stored.</summary>
+    [HttpPut("building-data")]
+    [RequirePermission(Permissions.TenantEdit)]
+    [RequestSizeLimit(2 * Application.Features.Admin.BuildingData.MaxBytes)]
+    public async Task<ApiResponse<BuildingDataResultDto>> UploadBuildingData(BuildingDataBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new UploadBuildingData(body.Content), ct));
+
+    public sealed record BuildingDataBody(string Content);
 }

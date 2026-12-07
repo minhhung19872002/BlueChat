@@ -1551,6 +1551,24 @@
       "more": "Xem thêm"
     },
     "quality": {
+      "byBuilding": "Theo toà nhà",
+      "building": "Toà nhà",
+      "noBuilding": "Không thuộc mạng nào đã khai",
+      "buildingData": "Mạng và toà nhà",
+      "buildingDataIntro": "Tải lên các mạng và toà nhà của tổ chức để xem số phút theo toà nhà: mỗi dòng một mạng, không có dòng tiêu đề, ngăn bằng dấu phẩy hoặc TAB — địa chỉ mạng, tên mạng, độ dài tiền tố, toà nhà, sở hữu, loại toà nhà, loại văn phòng, thành phố, mã bưu chính, quốc gia, tỉnh/bang, vùng, trong mạng tổ chức (1/0), ExpressRoute (1/0), VPN (1/0), địa chỉ công khai. Số phút được ghép theo địa chỉ mà BlueChat nhìn thấy.",
+      "buildingDataCount": "{networks} mạng ở {buildings} toà nhà.",
+      "buildingDataUpload": "Tải tệp lên",
+      "buildingDataStored": "Đã lưu {count} mạng.",
+      "buildingDataRejected": "Chưa lưu gì. Sửa các dòng sau rồi tải lại:",
+      "problem": {
+        "columns": "Dòng {line}: cần từ 14 đến 16 cột.",
+        "address": "Dòng {line}: không phải địa chỉ IP.",
+        "range": "Dòng {line}: độ dài tiền tố không khớp địa chỉ (từ 8 trở lên, và địa chỉ phải là địa chỉ đầu của mạng).",
+        "name": "Dòng {line}: cần tên mạng và toà nhà (tối đa 200 ký tự).",
+        "flag": "Dòng {line}: InsideCorp, ExpressRoute và VPN nhận 1 hoặc 0.",
+        "overlap": "Dòng {line}: chồng lấn mạng ở dòng {other}.",
+        "too_many": "Dòng {line}: quá số mạng cho phép (20.000)."
+      },
       "calls": "Cuộc gọi",
       "week": "Tuần bắt đầu",
       "byWeek": "Theo tuần (từ thứ Hai, giờ UTC)",

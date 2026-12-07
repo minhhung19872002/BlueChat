@@ -744,6 +744,31 @@ public sealed class DeviceActivity : Entity
     public ClientPlatform Platform { get; set; }
 }
 
+/// <summary>admin.network_sites: one network of the tenant's building data (T-242, docs/00 D53), uploaded by an admin, so call
+/// quality can be read by building.</summary>
+public sealed class NetworkSite : Entity
+{
+    /// <summary>The network's first address, IPv4 or IPv6.</summary>
+    public string NetworkIp { get; set; } = "";
+
+    /// <summary>Prefix length (the file's NetworkRange).</summary>
+    public int NetworkRange { get; set; }
+
+    public string NetworkName { get; set; } = "";
+
+    public string BuildingName { get; set; } = "";
+
+    public string? City { get; set; }
+
+    public string? Country { get; set; }
+
+    /// <summary>Inside the organisation's network (as opposed to a home or public one).</summary>
+    public bool InsideCorp { get; set; }
+
+    /// <summary>The egress address the network reaches the internet through, when known.</summary>
+    public string? PublicIp { get; set; }
+}
+
 /// <summary>admin.policies: a named set of settings of one type. Each type has at most one tenant default; users
 /// without an assignment get the default, and without a default the platform values in code apply.</summary>
 public sealed class Policy : Entity
@@ -1515,6 +1540,9 @@ public sealed class CallQualityReport : Entity
     public double? VideoLossAvg { get; set; }
 
     public StreamQuality VideoQuality { get; set; } = StreamQuality.Unclassified;
+
+    /// <summary>The building of the network the report came from (admin.network_sites), null when on no known network.</summary>
+    public string? Building { get; set; }
 }
 
 /// <summary>chat.call_attendance: one stretch of someone in a call's room, as its media node saw it (T-176).</summary>

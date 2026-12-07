@@ -1551,6 +1551,24 @@
       "more": "Load more"
     },
     "quality": {
+      "byBuilding": "By building",
+      "building": "Building",
+      "noBuilding": "No known network",
+      "buildingData": "Networks and buildings",
+      "buildingDataIntro": "Upload your networks and their buildings to read minutes by building: one network per line, no header, comma or TAB separated — network address, network name, prefix length, building, ownership, building type, office type, city, postal code, country, state, region, inside the organisation (1/0), ExpressRoute (1/0), VPN (1/0), public address. Minutes are matched by the address BlueChat sees.",
+      "buildingDataCount": "{networks} networks in {buildings} buildings.",
+      "buildingDataUpload": "Upload a file",
+      "buildingDataStored": "{count} networks stored.",
+      "buildingDataRejected": "Nothing was stored. Fix these lines and upload again:",
+      "problem": {
+        "columns": "Line {line}: needs 14 to 16 columns.",
+        "address": "Line {line}: not an IP address.",
+        "range": "Line {line}: the prefix length does not fit the address (8 or more, and the address must be the network's first).",
+        "name": "Line {line}: the network name and building are needed (up to 200 characters).",
+        "flag": "Line {line}: InsideCorp, ExpressRoute and VPN take 1 or 0.",
+        "overlap": "Line {line}: overlaps the network on line {other}.",
+        "too_many": "Line {line}: more networks than allowed (20,000)."
+      },
       "calls": "Calls",
       "week": "Week of",
       "byWeek": "By week (from Monday, UTC)",

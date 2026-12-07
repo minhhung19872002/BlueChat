@@ -682,6 +682,11 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("audio_packets");
 
+                    b.Property<string>("Building")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("building");
+
                     b.Property<Guid>("CallId")
                         .HasColumnType("uuid")
                         .HasColumnName("call_id");
@@ -3371,6 +3376,89 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_message_versions_tenant_id_message_id_version");
 
                     b.ToTable("message_versions", "chat");
+                });
+
+            modelBuilder.Entity("BlueChat.Domain.NetworkSite", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("BuildingName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("building_name");
+
+                    b.Property<string>("City")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("city");
+
+                    b.Property<string>("Country")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("country");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<bool>("InsideCorp")
+                        .HasColumnType("boolean")
+                        .HasColumnName("inside_corp");
+
+                    b.Property<string>("NetworkIp")
+                        .IsRequired()
+                        .HasMaxLength(45)
+                        .HasColumnType("character varying(45)")
+                        .HasColumnName("network_ip");
+
+                    b.Property<string>("NetworkName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("network_name");
+
+                    b.Property<int>("NetworkRange")
+                        .HasColumnType("integer")
+                        .HasColumnName("network_range");
+
+                    b.Property<string>("PublicIp")
+                        .HasMaxLength(45)
+                        .HasColumnType("character varying(45)")
+                        .HasColumnName("public_ip");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_network_sites");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_network_sites_tenant_id");
+
+                    b.HasIndex("TenantId", "NetworkIp", "NetworkRange")
+                        .HasDatabaseName("ix_network_sites_tenant_id_network_ip_network_range");
+
+                    b.ToTable("network_sites", "admin");
                 });
 
             modelBuilder.Entity("BlueChat.Domain.OutgoingWebhook", b =>

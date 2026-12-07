@@ -12,7 +12,7 @@ namespace BlueChat.Application.Features.Calls;
 /// <summary>About a minute of one person's connection to a call, from their browser's getStats (spec §6.8, T-242).</summary>
 public sealed record ReportCallQuality(Guid CallId, DateTimeOffset From, DateTimeOffset To, int AudioPackets, double? RttMsAvg, double? RttMsMax,
     double? LossUpAvg, double? LossDownAvg, double? JitterMsAvg, string? Connection, int VideoPackets = 0, double? VideoFrameLossAvg = null,
-    double? VideoLossAvg = null) : IRequest;
+    double? VideoLossAvg = null, string? ClientAddress = null) : IRequest;
 
 /// <summary>
 /// How a report is classified (docs/00 D53), after Microsoft Learn "Stream Classification in Call Quality Dashboard"
@@ -75,7 +75,8 @@ public sealed class GuestReportCallQualityValidator : AbstractValidator<GuestRep
     public GuestReportCallQualityValidator() => RuleFor(r => r.Report).SetValidator(new ReportCallQualityValidator());
 }
 
-public sealed class GuestReportCallQualityHandler(BlueChatDbContext db, ITenantContext tenant, BlueChat.Infrastructure.Calls.GuestPasses passes, TimeProvider clock)
+public sealed class GuestReportCallQualityHandler(BlueChatDbContext db, ITenantContext tenant, BlueChat.Infrastructure.Calls.GuestPasses passes, TimeProvider clock,
+    BlueChat.Application.Features.Admin.NetworkSites sites)
     : IRequestHandler<GuestReportCallQuality>
 {
     public async Task Handle(GuestReportCallQuality request, CancellationToken ct)
@@ -93,11 +94,12 @@ public sealed class GuestReportCallQualityHandler(BlueChatDbContext db, ITenantC
             throw AppException.NotFound("call_not_found");
         }
 
-        await ReportCallQualityHandler.StoreAsync(db, clock, request.Report, pass.GuestId, ct);
+        await ReportCallQualityHandler.StoreAsync(db, clock, sites, pass.TenantId, request.Report, pass.GuestId, ct);
     }
 }
 
-public sealed class ReportCallQualityHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock) : IRequestHandler<ReportCallQuality>
+public sealed class ReportCallQualityHandler(BlueChatDbContext db, ICurrentUser currentUser, ITenantContext tenant, TimeProvider clock,
+    BlueChat.Application.Features.Admin.NetworkSites sites) : IRequestHandler<ReportCallQuality>
 {
     public async Task Handle(ReportCallQuality request, CancellationToken ct)
     {
@@ -107,10 +109,11 @@ public sealed class ReportCallQualityHandler(BlueChatDbContext db, ICurrentUser 
             throw AppException.NotFound("call_not_found");
         }
 
-        await StoreAsync(db, clock, request, currentUser.UserId, ct);
+        await StoreAsync(db, clock, sites, tenant.TenantId!.Value, request, currentUser.UserId, ct);
     }
 
-    internal static async Task StoreAsync(BlueChatDbContext db, TimeProvider clock, ReportCallQuality request, Guid userId, CancellationToken ct)
+    internal static async Task StoreAsync(BlueChatDbContext db, TimeProvider clock, BlueChat.Application.Features.Admin.NetworkSites sites, Guid tenantId,
+        ReportCallQuality request, Guid userId, CancellationToken ct)
     {
         if (await db.CallQualityReports.CountAsync(r => r.CallId == request.CallId && r.UserId == userId, ct) >= CallQualityRules.MaxReportsPerCallAndUser)
         {
@@ -121,6 +124,10 @@ public sealed class ReportCallQualityHandler(BlueChatDbContext db, ICurrentUser 
         var now = clock.GetUtcNow();
         var to = request.To > now || request.To < now.AddDays(-1) ? now : request.To;
         var from = to - (request.To - request.From);
+        // The building of the address the report came from (docs/00 D53): browsers do not reveal their own address.
+        var building = System.Net.IPAddress.TryParse(request.ClientAddress, out var address)
+            ? BlueChat.Application.Features.Admin.BuildingData.Match(await sites.ForTenantAsync(tenantId, ct), address)
+            : null;
         db.CallQualityReports.Add(new CallQualityReport
         {
             CallId = request.CallId, UserId = userId, From = from, To = to, AudioPackets = request.AudioPackets, RttMsAvg = request.RttMsAvg,
@@ -129,6 +136,7 @@ public sealed class ReportCallQualityHandler(BlueChatDbContext db, ICurrentUser 
             Quality = CallQualityRules.Classify(request.AudioPackets, request.RttMsAvg, request.LossUpAvg, request.LossDownAvg, request.JitterMsAvg),
             VideoPackets = request.VideoPackets, VideoFrameLossAvg = request.VideoFrameLossAvg, VideoLossAvg = request.VideoLossAvg,
             VideoQuality = CallQualityRules.ClassifyVideo(request.VideoPackets, request.VideoFrameLossAvg, request.VideoLossAvg),
+            Building = building,
         });
         await db.SaveChangesAsync(ct);
     }
@@ -140,6 +148,9 @@ public sealed record CallQualityTotalsDto(int Calls, int Reports, int Poor, int 
 
 public sealed record CallQualityByConnectionDto(string Connection, int Reports, int Poor, double PoorShare);
 
+/// <summary>Judged audio minutes from one building of the tenant's building data; Building null: from no known network.</summary>
+public sealed record CallQualityByBuildingDto(string? Building, int Reports, int Poor, double PoorShare);
+
 public sealed record CallQualityCallDto(Guid CallId, DateTimeOffset StartedAt, int People, int Reports, int Poor, double? RttMsMax, double? LossMax, double? JitterMsMax,
     int VideoPoor = 0);
 
@@ -147,7 +158,7 @@ public sealed record CallQualityCallDto(Guid CallId, DateTimeOffset StartedAt, i
 public sealed record CallQualityWeekDto(DateTimeOffset WeekStart, int Calls, int Reports, int Poor, double PoorShare, int VideoClassified, int VideoPoor);
 
 public sealed record CallQualitySummaryDto(CallQualityTotalsDto Totals, IReadOnlyList<CallQualityByConnectionDto> ByConnection, IReadOnlyList<CallQualityCallDto> WorstCalls,
-    IReadOnlyList<CallQualityWeekDto>? ByWeek = null);
+    IReadOnlyList<CallQualityWeekDto>? ByWeek = null, IReadOnlyList<CallQualityByBuildingDto>? ByBuilding = null);
 
 public sealed record CallQualityReportDto(Guid UserId, string DisplayName, DateTimeOffset From, DateTimeOffset To, StreamQuality Quality, int AudioPackets,
     double? RttMsAvg, double? RttMsMax, double? LossUpAvg, double? LossDownAvg, double? JitterMsAvg, string? Connection,
@@ -180,6 +191,8 @@ public sealed class GetCallQualitySummaryHandler(BlueChatDbContext db) : IReques
         }).FirstOrDefaultAsync(ct);
         var byConnection = await reports.Where(r => r.Quality != StreamQuality.Unclassified).GroupBy(r => r.Connection ?? "unknown")
             .Select(g => new { g.Key, Reports = g.Count(), Poor = g.Count(r => r.Quality == StreamQuality.Poor) }).ToListAsync(ct);
+        var byBuilding = await reports.Where(r => r.Quality != StreamQuality.Unclassified).GroupBy(r => r.Building)
+            .Select(g => new { g.Key, Reports = g.Count(), Poor = g.Count(r => r.Quality == StreamQuality.Poor) }).ToListAsync(ct);
         var worst = await reports.GroupBy(r => r.CallId).Select(g => new
             {
                 CallId = g.Key, People = g.Select(r => r.UserId).Distinct().Count(), Reports = g.Count(), Poor = g.Count(r => r.Quality == StreamQuality.Poor),
@@ -207,7 +220,8 @@ public sealed class GetCallQualitySummaryHandler(BlueChatDbContext db) : IReques
             byConnection.OrderBy(c => c.Key).Select(c => new CallQualityByConnectionDto(c.Key, c.Reports, c.Poor, Share(c.Poor, c.Reports))).ToList(),
             worst.Select(w => new CallQualityCallDto(w.CallId, started.GetValueOrDefault(w.CallId), w.People, w.Reports, w.Poor, w.RttMsMax, w.LossMax, w.JitterMsMax,
                 w.VideoPoor)).ToList(),
-            weeks.Select(w => new CallQualityWeekDto(w.WeekStart, w.Calls, w.Reports, w.Poor, Share(w.Poor, w.Classified), w.VideoClassified, w.VideoPoor)).ToList());
+            weeks.Select(w => new CallQualityWeekDto(w.WeekStart, w.Calls, w.Reports, w.Poor, Share(w.Poor, w.Classified), w.VideoClassified, w.VideoPoor)).ToList(),
+            byBuilding.OrderBy(b => b.Key == null).ThenBy(b => b.Key).Select(b => new CallQualityByBuildingDto(b.Key, b.Reports, b.Poor, Share(b.Poor, b.Reports))).ToList());
     }
 }
 
