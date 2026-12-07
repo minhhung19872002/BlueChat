@@ -65,6 +65,8 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   const currentUserId = useSession((state) => state.me?.userId) ?? null;
   // Guests neither create teams nor discover public ones (docs/00 D65).
   const isGuest = useSession((state) => state.me?.isGuest) ?? false;
+  const canEditSent = useSession((state) => state.me?.editSentMessages) !== false;
+  const canDeleteSent = useSession((state) => state.me?.deleteSentMessages) !== false;
   const canOrgWide = useSession((state) => state.me?.permissions?.includes("chat.admin.teams.edit")) ?? false;
   const me = useSession((state) => state.me);
   // The organisation's apps people may add as channel tabs (D87).
@@ -524,11 +526,14 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       await queryClient.invalidateQueries({ queryKey: postsKey });
     }}
     currentUserId={currentUserId}
-    onEdit={async (postId, messageId, text, html) => {
+    // Editing and deleting one's posts and replies, as the messaging policy allows (BUG-133).
+    onEdit={canEditSent ? async (postId, messageId, text, html) => {
       await withDlpReason((reason) => api.editPostMessage(selected.teamId, selected.channelId, postId, messageId, text, html ?? null, reason), askDlp);
       await reloadPost(postId);
-    }}
-    onDelete={async (postId, messageId, deleted) => { await api.setPostMessageDeleted(selected.teamId, selected.channelId, postId, messageId, deleted); await reloadPost(postId); }}
+    } : undefined}
+    onDelete={canDeleteSent ? async (postId, messageId, deleted) => {
+      await api.setPostMessageDeleted(selected.teamId, selected.channelId, postId, messageId, deleted); await reloadPost(postId);
+    } : undefined}
     onReact={async (postId, messageId, emoji, present) => { await api.reactToPostMessage(selected.teamId, selected.channelId, postId, messageId, emoji, present); await reloadPost(postId); }}
     onCreatePoll={pollsAllowed ? () => setPollOpen(true) : undefined}
     onFollow={async (postId, following) => { await api.followPost(selected.teamId, selected.channelId, postId, following); await reloadPost(postId); }}

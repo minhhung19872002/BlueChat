@@ -90,6 +90,13 @@ public sealed class ChatMessageChangeTests(StackFixture stack)
         // The policy is assigned to Alice only.
         var bobs = (await SendAsync(chat.Bob, chat.Id, "mine")).GetProperty("id").GetGuid();
         (await chat.Bob.DeleteAsync($"/api/v1/chats/{chat.Id}/messages/{bobs}")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // The apps are told, so they do not offer what would be refused (BUG-133).
+        var alice = await DataAsync(await chat.Alice.GetAsync("/api/v1/me"));
+        (alice.GetProperty("editSentMessages").GetBoolean(), alice.GetProperty("deleteSentMessages").GetBoolean(), alice.GetProperty("urgentMessages").GetBoolean())
+            .Should().Be((false, false, true));
+        var bob = await DataAsync(await chat.Bob.GetAsync("/api/v1/me"));
+        (bob.GetProperty("editSentMessages").GetBoolean(), bob.GetProperty("deleteSentMessages").GetBoolean()).Should().Be((true, true));
     }
 
     [Fact]

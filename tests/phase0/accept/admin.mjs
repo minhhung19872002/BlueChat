@@ -3,11 +3,12 @@
 //   PASSWORD=… node accept/admin.mjs
 import { execFileSync } from 'node:child_process';
 import { runGroup, signIn, api, base, until, fits } from './lib.mjs';
-import { loginA, loginB, loginD } from './chat-lib.mjs';
+import { loginA, loginB, loginD, openChat, send } from './chat-lib.mjs';
 
 const loginE = 'admin@acme.test';
 const run = Date.now() % 100000;
 const section = (page, name) => page.getByRole('region', { name, exact: true });
+const messagesOf = async (page, id) => (await api(page, 'GET', `/api/v1/chats/${id}/messages`)).body?.data?.messages ?? [];
 const teamOf = async (page, id) => ((await api(page, 'GET', '/api/v1/teams')).body.data ?? []).find((t) => t.id === id);
 
 async function setup(size) {
@@ -18,6 +19,12 @@ async function setup(size) {
   return { page: e, a, b, d, e, ma, mb, md, me: me_, size, made,
     close: async () => {
       for (const id of made) await api(e, 'DELETE', `/api/v1/admin/teams/${id}`).catch(() => undefined);
+      // Test policies left by this group (theirs start "QT "; a deleted policy's people go back to the default).
+      for (let type = 0; type < 10; type++) {
+        for (const p of (await api(e, 'GET', `/api/v1/admin/policies?type=${type}`)).body?.data ?? []) {
+          if (/^QT |^Nhắn tin hạn chế \d+ /.test(p.name)) await api(e, 'DELETE', `/api/v1/admin/policies/${p.id}`).catch(() => undefined);
+        }
+      }
       for (const p of [a, b, d, e]) await p.context().close();
     } };
 }
@@ -37,6 +44,60 @@ async function adminTeam(e, name, view = 'Mọi nhóm') {
   const row = teams.locator('.bc-admin-list > li').filter({ has: e.getByText(name, { exact: true }) });
   await row.waitFor({ timeout: 20000 });
   return { teams, row };
+}
+
+
+/** The policies section on one type's tab. */
+async function policiesTab(e, tab) {
+  await e.goto(`${base}/admin`);
+  const policies = section(e, 'Chính sách');
+  await policies.getByRole('tab', { name: tab, exact: true }).click();
+  await until(async () => (await policies.getByRole('tab', { name: tab, exact: true }).getAttribute('aria-selected')) === 'true', `${tab} tab`);
+  return policies;
+}
+/** Makes a policy of the tab's type through its form: `settings` maps a setting's label to the option to choose. */
+async function newPolicy(e, tab, name, settings) {
+  const policies = await policiesTab(e, tab);
+  await policies.getByRole('button', { name: 'Chính sách mới', exact: true }).click();
+  const form = policies.getByRole('form', { name: 'Cài đặt chính sách' });
+  await form.getByRole('textbox', { name: 'Tên', exact: true }).fill(name);
+  for (const [label, option] of Object.entries(settings)) await form.getByRole('combobox', { name: label, exact: true }).selectOption({ label: option });
+  await form.getByRole('button', { name: 'Lưu', exact: true }).click();
+  await form.waitFor({ state: 'detached' });
+  const row = policies.locator('.bc-admin-list > li').filter({ has: e.getByText(name, { exact: true }) });
+  await row.getByText('0 người được gán').waitFor();
+  return { policies, row };
+}
+/** Assigns the policy on its row to one person, found by a search. */
+async function assignPolicy(e, policies, row, name, person, email) {
+  await row.getByRole('button', { name: 'Gán', exact: true }).click();
+  const box = policies.getByRole('group', { name: `Gán ${name}` });
+  await box.getByRole('textbox', { name: 'Người' }).fill(email);
+  await box.getByRole('button', { name: new RegExp(`^${person}`) }).first().click();
+  await box.getByRole('listitem').filter({ hasText: person }).waitFor();
+  await box.getByRole('button', { name: 'Gán', exact: true }).click();
+  await box.waitFor({ state: 'detached' });
+  await row.getByText('1 người được gán').waitFor();
+}
+/** One person's effective policies: the row of a type. */
+async function effectiveOf(e, policies, person, email, type) {
+  const look = policies.getByRole('group', { name: 'Chính sách của một người' });
+  await look.getByRole('textbox', { name: 'Người' }).fill(email);
+  await look.getByRole('button', { name: new RegExp(`^${person}`) }).first().click();
+  return look.getByRole('row').filter({ has: e.getByRole('cell', { name: type, exact: true }) });
+}
+/** Back to the default for that person, then the policy is deleted. */
+async function dropPolicy(e, tab, name, person, email, type) {
+  const policies = await policiesTab(e, tab);
+  const row = await effectiveOf(e, policies, person, email, type);
+  await row.getByText(name).waitFor();
+  await row.getByRole('button', { name: 'Về mặc định' }).click();
+  await row.getByText(name).waitFor({ state: 'detached' });
+  const listed = policies.locator('.bc-admin-list > li').filter({ has: e.getByText(name, { exact: true }) });
+  await listed.getByText('0 người được gán').waitFor();
+  e.once('dialog', (dlg) => dlg.accept());
+  await listed.getByRole('button', { name: 'Xoá', exact: true }).click();
+  await listed.waitFor({ state: 'detached' });
 }
 
 const rows = [
@@ -138,6 +199,39 @@ const rows = [
     await row.waitFor({ state: 'detached' });
     await until(async () => !!(await teamOf(d, team.id)), 'the team is back for D');
     await adminFits(e);
+  } },
+  { id: 'T-231', title: 'Chính sách nhắn tin: tạo, gán cho một người, chat theo đó (không sửa/xoá tin, không tin khẩn), về mặc định', shot: true, async check(x) {
+    const { b, e, mb, ma, md, size } = x;
+    const name = `QT nhắn tin ${run} ${size.name}`;
+    const chatTitle = `Chính sách nhắn tin ${run} ${size.name}`;
+    const chat = (await api(b, 'POST', '/api/v1/chats/group', { title: chatTitle, participantIds: [ma.userId, md.userId] })).body.data.id;
+    const { policies, row } = await newPolicy(e, 'Nhắn tin', name, { 'Sửa tin đã gửi': 'Tắt', 'Xoá tin đã gửi': 'Tắt', 'Tin khẩn': 'Tắt' });
+    await adminFits(e);
+    await assignPolicy(e, policies, row, name, mb.displayName, loginB);
+    (await effectiveOf(e, policies, mb.displayName, loginB, 'Nhắn tin')).getByText(name).waitFor();
+    await adminFits(e);
+
+    // B's chat follows it: their message has neither edit nor delete; the priority has no "urgent".
+    const text = `theo chính sách ${run}`;
+    await b.goto(`${base}/chat`);
+    await openChat(b, size, chatTitle);
+    await send(b, text);
+    const mine = b.locator('.bc-chat-message.is-own').filter({ hasText: text }).last();
+    await mine.hover();
+    await mine.locator('.bc-chat-actions').waitFor();
+    for (const label of ['Sửa tin nhắn', 'Xoá tin nhắn']) if (await mine.getByRole('button', { name: label, exact: true }).count()) throw new Error(`${label} offered against the policy`);
+    const priority = b.getByRole('form', { name: 'Soạn tin nhắn' }).getByRole('combobox', { name: 'Mức ưu tiên' });
+    if (await priority.count() && await priority.getByRole('option', { name: 'Khẩn' }).count()) throw new Error('urgent offered against the policy');
+    const sent = (await messagesOf(b, chat)).find((m) => m.bodyText?.includes(text));
+    const edit = await api(b, 'PUT', `/api/v1/chats/${chat}/messages/${sent.id}`, { text: `${text} sửa` });
+    if (edit.status !== 403) throw new Error(`the API let B edit (${edit.status})`);
+
+    // Back to the default: B edits again.
+    await dropPolicy(e, 'Nhắn tin', name, mb.displayName, loginB, 'Nhắn tin');
+    await b.reload();
+    await openChat(b, size, chatTitle);
+    const again = b.locator('.bc-chat-message.is-own').filter({ hasText: text }).last();
+    await until(async () => { await again.hover(); return (await again.getByRole('button', { name: 'Sửa tin nhắn', exact: true }).count()) > 0; }, 'edit offered again', 20000);
   } },
 ];
 

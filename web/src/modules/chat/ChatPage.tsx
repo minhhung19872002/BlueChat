@@ -42,6 +42,9 @@ export default function ChatPage() {
   const isGuest = useSession((state) => state.me?.isGuest) ?? false;
   // The messaging policy decides whether people can be removed from group chats (T-006, BUG-097).
   const canRemoveMembers = useSession((state) => state.me?.removeGroupChatMembers) ?? false;
+  // Editing and deleting sent messages, as the messaging policy allows (BUG-133).
+  const canEditSent = useSession((state) => state.me?.editSentMessages) !== false;
+  const canDeleteSent = useSession((state) => state.me?.deleteSentMessages) !== false;
   const websiteAllowed = useAppAllowed("website");
   // Combined view (T-015, docs/00 D66): the teams and channels I am in, under my chats; a channel opens in its team.
   const combined = useSession((state) => state.settings?.chatLayout) === "combined";
@@ -571,7 +574,7 @@ export default function ChatPage() {
       return found ? <ChannelEntry team={found.team} channel={found.channel} sections={sections.data ?? []} onMove={moveChannel}
         onOpen={openChannelHere} open={openChannel?.channelId === found.channel.id} /> : null;
     } : undefined} onDropChannel={combined ? moveChannel : undefined} forwardChannels={channelTargets}
-    onSend={send} onTyping={notifyTyping} onEdit={edit} onDelete={remove} onRestore={restore} onReact={react} onListAction={listAction} onMovePinned={movePinned} onReorderPinned={reorderPinned} hiddenChats={hiddenChats} onUnhide={unhide} onListSearching={setListSearching}
+    onSend={send} onTyping={notifyTyping} onEdit={canEditSent ? edit : undefined} onDelete={canDeleteSent ? remove : undefined} onRestore={canDeleteSent ? restore : undefined} onReact={react} onListAction={listAction} onMovePinned={movePinned} onReorderPinned={reorderPinned} hiddenChats={hiddenChats} onUnhide={unhide} onListSearching={setListSearching}
     onReply={setReplyingTo} onPin={(id) => pin(id)} onUnpin={() => pin(null)} onSave={saveMessage} onForward={selectedChat?.forwardingOff ? undefined : forward}
     pinnedMessage={pinnedView} replyingTo={replyMessage ? { author: person(replyMessage.senderId), text: replyMessage.bodyText } : null}
     onCancelReply={() => setReplyingTo(null)} draft={draft ? { html: draft.html ?? escapeDraft(draft.text), importance: draft.importance } : null} draftsReady={!drafts.isLoading} mentionItems={mentionItems} onDraftChange={saveDraft} draftClearedSignal={draftClearedSignal} urgentAlert={urgentAlert}

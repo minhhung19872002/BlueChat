@@ -66,6 +66,10 @@ export interface Me {
   appSetup?: { pinnedApps: string[]; userPinning: boolean };
   /** The messaging policy lets the person remove people from group chats (T-006). */
   removeGroupChatMembers?: boolean;
+  /** The messaging policy lets the person edit, delete (and restore) their sent messages and send urgent ones (BUG-133). */
+  editSentMessages?: boolean;
+  deleteSentMessages?: boolean;
+  urgentMessages?: boolean;
 }
 
 export interface Conversation {

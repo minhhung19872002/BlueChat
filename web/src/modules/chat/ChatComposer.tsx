@@ -10,6 +10,7 @@ import { RichEditor, type MentionItem, type RichEditorHandle } from "./RichEdito
 import { MentionedStatusNotes } from "../../presence/PeerStatusNote";
 import { chooseStatus } from "../../presence/StatusMenu";
 import { Availability } from "../../api/presence";
+import { useSession } from "../../store/session";
 import "./ChatComposer.css";
 
 export interface ComposedMessage {
@@ -66,6 +67,8 @@ const emojis = ["😀", "😊", "👍", "❤️", "🎉", "👀"];
 
 /** Reusable composer. The caller owns delivery; a failed delivery leaves the draft intact. */
 export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true, initialHtml = "", initialImportance = 0, draftClearedSignal = 0, onDraftChange, importanceEnabled = false, onSchedule, mentionItems, onCreatePoll, commands = [] }: ChatComposerProps) {
+  // Urgent messages, as the messaging policy allows (BUG-133).
+  const urgentAllowed = useSession((state) => state.me?.urgentMessages) !== false;
   const { t } = useTranslation();
   const editor = useRef<RichEditorHandle>(null);
   const [body, setBody] = useState({ html: initialHtml, text: textOf(initialHtml) });
@@ -247,7 +250,7 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
             onChange={(event) => { const level = Number(event.target.value); setImportance(level); scheduleDraftSave(latest.current.text, level, latest.current.html); }}>
             <option value={0}>{t("composer.standard")}</option>
             <option value={1}>{t("composer.important")}</option>
-            <option value={2}>{t("composer.urgent")}</option>
+            {urgentAllowed && <option value={2}>{t("composer.urgent")}</option>}
           </select>}
           {onCreatePoll && <button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("poll.new")} onClick={onCreatePoll}><BarChartOutlined aria-hidden="true" /></button>}
           {onSchedule && <button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("composer.sendLater")} aria-pressed={scheduling} onClick={() => setScheduling((value) => !value)}><ClockCircleOutlined aria-hidden="true" /></button>}

@@ -8,7 +8,8 @@ namespace BlueChat.Application.Features.Me;
 public sealed record MeDto(
     Guid UserId, Guid TenantId, string TenantName, string DisplayName, string? Email, bool IsGuest,
     IReadOnlyList<string> Permissions, UserSettingsDto Settings, IReadOnlyList<string>? BlockedApps = null, bool ChooseBusyOption = false,
-    BlueChat.Infrastructure.Policies.AppSetupPolicySettings? AppSetup = null, bool RemoveGroupChatMembers = false);
+    BlueChat.Infrastructure.Policies.AppSetupPolicySettings? AppSetup = null, bool RemoveGroupChatMembers = false,
+    bool EditSentMessages = true, bool DeleteSentMessages = true, bool UrgentMessages = true);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -20,6 +21,7 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
         var tenantName = await db.Tenants.Select(t => t.Name).FirstAsync(ct);
         var isGuest = await db.Users.Where(u => u.Id == me.UserId).Select(u => u.IsGuest).FirstAsync(ct);
         var settings = await mediator.Send(new GetMySettings(), ct);
+        var messaging = await policies.MessagingAsync(me.UserId, ct);
         return new MeDto(me.UserId, me.TenantId, tenantName, me.DisplayName, me.Email, isGuest,
             me.Permissions.OrderBy(p => p, StringComparer.Ordinal).ToList(), settings,
             (await policies.AppsAsync(me.UserId, ct)).BlockedApps.Intersect(BlueChat.Infrastructure.Policies.BuiltInApps.All).ToList(),
@@ -28,6 +30,8 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             // The app bar (T-237): the admin's pins and whether I may pin my own (my pins are in Settings).
             await policies.AppSetupAsync(me.UserId, ct),
             // The messaging policy's "remove people from group chats" (T-006): without it the remove action is not offered (BUG-097).
-            (await policies.MessagingAsync(me.UserId, ct)).AllowRemoveGroupChatMembers);
+            messaging.AllowRemoveGroupChatMembers,
+            // Editing, deleting and urgent messages the policy turns off are not offered either (BUG-133); the server refuses them anyway.
+            messaging.AllowEditSentMessages, messaging.AllowDeleteSentMessages, messaging.AllowUrgentMessages);
     }
 }

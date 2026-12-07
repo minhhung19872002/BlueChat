@@ -30,8 +30,9 @@ const { api } = vi.hoisted(() => ({
 vi.mock("../../api/client", () => ({ api }));
 vi.mock("../../api/tus", () => ({ uploadFile: vi.fn().mockResolvedValue("file-1"), fileObjectUrl: vi.fn() }));
 vi.mock("../../realtime/gateway", () => ({ onEvent: () => () => undefined }));
+const session = vi.hoisted(() => ({ me: { userId: "me" } as Record<string, unknown> }));
 vi.mock("../../store/session", () => ({
-  useSession: (select: (state: { me: { userId: string } }) => unknown) => select({ me: { userId: "me" } }),
+  useSession: (select: (state: { me: Record<string, unknown> }) => unknown) => select(session),
 }));
 vi.mock("./RichEditor", () => import("./richEditorStub"));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
@@ -103,6 +104,35 @@ describe("chat page", () => {
     api.conversations.mockResolvedValue(conversations(false));
     render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChatPage /></QueryClientProvider></MemoryRouter>);
     expect(await screen.findByRole("button", { name: "chat.forward" })).toBeTruthy();
+  });
+
+  it("offers no edit, delete or urgent where the messaging policy does not allow them (BUG-133)", async () => {
+    window.history.replaceState(null, "", "/chat?c=board");
+    api.selfConversation.mockResolvedValue({ id: "self", title: null });
+    const row = { unreadCount: 0, lastReadSequence: 1, hasLeft: false, pinnedOrder: null, hidden: false, mutedUntil: null, markedUnread: false, imageVersion: null };
+    api.conversations.mockResolvedValue([{ ...row, id: "self", type: 2, title: null }, { ...row, id: "board", type: 1, title: "Board" }]);
+    api.messages.mockResolvedValue({ messages: [{ id: "m1", conversationId: "board", sequence: 1, changeSequence: 1, senderId: "me", clientMessageId: "c",
+      kind: 0, bodyHtml: "mine", bodyText: "mine", importance: 0, event: null, reactions: [], sentAt: "2026-12-06T08:00:00Z", editedAt: null,
+      isDeleted: false, replyTo: null, forwarded: null, mentions: [], attachments: [] }], hasMore: false, lastSequence: 1, changeCursor: 1, newestSequence: 1 });
+    api.markConversationRead.mockResolvedValue({ lastReadSequence: 1 });
+    session.me = { userId: "me", editSentMessages: false, deleteSentMessages: false, urgentMessages: false };
+    try {
+      const { unmount } = render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChatPage /></QueryClientProvider></MemoryRouter>);
+      expect(await screen.findByText("mine")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "chat.edit" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "chat.delete" })).toBeNull();
+      expect(screen.queryByRole("option", { name: "composer.urgent" })).toBeNull();
+      unmount();
+
+      session.me = { userId: "me" };
+      window.history.replaceState(null, "", "/chat?c=board");
+      render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChatPage /></QueryClientProvider></MemoryRouter>);
+      expect(await screen.findByRole("button", { name: "chat.edit" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "chat.delete" })).toBeTruthy();
+      expect(screen.getByRole("option", { name: "composer.urgent" })).toBeTruthy();
+    } finally {
+      session.me = { userId: "me" };
+    }
   });
 
   it("labels a chat that has a saved draft", async () => {
