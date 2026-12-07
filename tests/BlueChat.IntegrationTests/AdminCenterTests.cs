@@ -248,7 +248,7 @@ public sealed class AdminCenterTests(StackFixture stack)
 
         var admin = Admin(adminUser);
         var list = (await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/reports"), HttpStatusCode.OK)).GetProperty("data").GetProperty("items");
-        list.EnumerateArray().Select(r => r.GetProperty("name").GetString()).Should().Equal("activeUsers", "chatActivity", "meetingActivity", "userActivity");
+        list.EnumerateArray().Select(r => r.GetProperty("name").GetString()).Should().Equal("activeUsers", "chatActivity", "meetingActivity", "userActivity", "adoption");
 
         var active = (await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/reports/activeUsers?period=D7"), HttpStatusCode.OK)).GetProperty("data");
         var day = DateOnly.FromDateTime(yesterday).ToString("yyyy-MM-dd");
@@ -281,6 +281,75 @@ public sealed class AdminCenterTests(StackFixture stack)
         // BlueAdmin's own token reads reports too.
         var app = stack.Client(stack.BlueId.Token(new TestUser("blueadmin", tenant, "BlueAdmin") { TokenType = "app", Scopes = "", Roles = ["AdminCenter.Read"] }), "en");
         await EnvelopeAsync(await app.GetAsync("/blueadmin/v1/reports/meetingActivity?period=D30"), HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Adoption_counts_for_each_person_the_days_with_messages_meetings_channel_posts_and_the_phone_app()
+    {
+        var tenant = "ac-" + Guid.NewGuid().ToString("N")[..10];
+        var adminUser = TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] };
+        await DataAsync(await stack.Client(stack.BlueId.Token(adminUser), "en").GetAsync("/api/v1/me"));
+        var lan = TestUser.New(tenant, "Lan", "lan@acme.test");
+        var lanClient = stack.Client(stack.BlueId.Token(lan), "en");
+        var lanMe = await DataAsync(await lanClient.GetAsync("/api/v1/me"));
+        var lanId = lanMe.GetProperty("userId").GetGuid();
+        var minh = TestUser.New(tenant, "Minh");
+        var minhClient = stack.Client(stack.BlueId.Token(minh), "en");
+        var minhId = (await DataAsync(await minhClient.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var catId = (await DataAsync(await stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Cat")), "en").GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+
+        // Lan: two messages yesterday (one day), one three days ago, a channel post yesterday.
+        var withMinh = (await DataAsync(await lanClient.PostAsJsonAsync("/api/v1/chats/direct", new { userId = minhId }))).GetProperty("id").GetGuid();
+        var withCat = (await DataAsync(await lanClient.PostAsJsonAsync("/api/v1/chats/direct", new { userId = catId }))).GetProperty("id").GetGuid();
+        foreach (var (chat, text) in new[] { (withMinh, "a"), (withMinh, "b"), (withCat, "c") })
+        {
+            await DataAsync(await lanClient.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text, importance = 0 }));
+        }
+
+        var team = await DataAsync(await lanClient.PostAsJsonAsync("/api/v1/teams", new { name = "Kho", firstChannelName = "Chung", memberIds = new[] { minhId } }));
+        var (teamId, channel) = (team.GetProperty("id").GetGuid(), team.GetProperty("channels")[0].GetProperty("id").GetGuid());
+        await DataAsync(await lanClient.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels/{channel}/posts", new { clientMessageId = Guid.NewGuid(), text = "kiểm kê" }));
+
+        // Minh: organises a meeting yesterday and used the phone app on two days (Android and iOS the same day count once).
+        await DataAsync(await minhClient.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Budget", startAt = DateTimeOffset.UtcNow.AddDays(1), endAt = DateTimeOffset.UtcNow.AddDays(1).AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = lanId, required = true } },
+        }));
+
+        var today = DateTimeOffset.UtcNow.UtcDateTime.Date;
+        var yesterday = new DateTimeOffset(today.AddDays(-1).AddHours(10), TimeSpan.Zero);
+        var (scope, db) = stack.Db(lanMe.GetProperty("tenantId").GetGuid());
+        await using (scope)
+        {
+            await db.Messages.Where(m => m.SenderId == lanId).ExecuteUpdateAsync(s => s.SetProperty(m => m.CreatedAt, yesterday));
+            await db.Messages.Where(m => m.ConversationId == withCat).ExecuteUpdateAsync(s => s.SetProperty(m => m.CreatedAt, yesterday.AddDays(-2)));
+            await db.Meetings.Where(m => m.OrganizerId == minhId).ExecuteUpdateAsync(s => s.SetProperty(m => m.CreatedAt, yesterday));
+            var tenantId = lanMe.GetProperty("tenantId").GetGuid();
+            var day = DateOnly.FromDateTime(today);
+            foreach (var (offset, platform) in new[] { (-1, ClientPlatform.Android), (-1, ClientPlatform.Ios), (-4, ClientPlatform.Android), (-2, ClientPlatform.Web) })
+            {
+                db.DeviceActivity.Add(new DeviceActivity { TenantId = tenantId, UserId = minhId, Day = day.AddDays(offset), Platform = platform });
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        var admin = Admin(adminUser);
+        var info = (await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/reports"), HttpStatusCode.OK)).GetProperty("data").GetProperty("items")
+            .EnumerateArray().Single(r => r.GetProperty("name").GetString() == "adoption");
+        (info.GetProperty("kind").GetString(), string.Join(",", info.GetProperty("periods").EnumerateArray().Select(p => p.GetString())))
+            .Should().Be(("PER_USER", "D7,D30"));
+        info.GetProperty("columns").EnumerateArray().Select(c => c.GetProperty("key").GetString())
+            .Should().Equal("user", "communication", "meetings", "teamwork", "mobility");
+
+        var rows = (await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/reports/adoption?period=D7"), HttpStatusCode.OK)).GetProperty("data").GetProperty("rows");
+        // Only people with something to count: not the administrator, not Cat.
+        rows.EnumerateArray().Select(r => r.GetProperty("user").GetProperty("id").GetString()).Should().Equal(lan.Subject, minh.Subject);
+        int Value(int row, string key) => rows[row].GetProperty(key).GetInt32();
+        (Value(0, "communication"), Value(0, "meetings"), Value(0, "teamwork"), Value(0, "mobility")).Should().Be((2, 0, 1, 0));
+        (Value(1, "communication"), Value(1, "meetings"), Value(1, "teamwork"), Value(1, "mobility")).Should().Be((0, 1, 0, 2));
+        FirstCode(await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/reports/adoption?period=D90"), HttpStatusCode.BadRequest)).Should().Be("period_unsupported");
     }
 
     [Fact]

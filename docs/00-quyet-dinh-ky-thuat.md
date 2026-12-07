@@ -1975,6 +1975,10 @@ phẩm 1.0 (`BlueAdmin docs/05-hop-dong-quan-tri.md`). BlueChat cài dưới `{A
   `meetingActivity` (số cuộc họp có người ở trong phòng, số phút người dự — tính vào ngày vào phòng), ngày UTC, `to` = hôm qua, kỳ
   D7/D30/D90/D180; `userActivity` theo người (như báo cáo sử dụng riêng, chỉ tới D90 vì báo cáo đó đọc tối đa 93 ngày). Phân trang `top`
   (≤ 500) + `cursor` mờ; `Accept: text/csv` → cả kỳ, BOM, cột người là địa chỉ đăng nhập. Thẻ ứng dụng của BlueAdmin đọc được.
+- Điểm áp dụng (P-CHAT-12, hợp đồng 10.3, 2026-12-07): `adoption` theo người, kỳ D7/D30, mỗi cột là **số ngày** trong kỳ có hoạt động:
+  `communication` = viết tin trong chat (không tính kênh), `meetings` = vào phòng của một cuộc họp hoặc tạo cuộc họp (người tổ chức, tính
+  ngày tạo), `teamwork` = bài hoặc trả lời trong kênh nhóm, `mobility` = dùng BlueChat trên Android/iOS (`admin.device_activity`, T-241).
+  Chỉ người có ít nhất một hạng mục > 0, xếp theo tên. Cuộc gọi thường không tính là họp (hợp đồng chỉ nói cuộc họp).
 - Nhật ký (P-CHAT-09): `GET /audit` đọc nhật ký kiểm toán sẵn có của tổ chức (chuỗi băm, D52), mới trước, `from`/`to` bắt buộc ≤ 90 ngày
   (`range_too_large`), lọc `actor` (sub), `action` (tiền tố), `target` (sub của người hoặc id nhóm/kênh/chính sách), `q` (tên người làm,
   tên đối tượng hiện tại, tên hành động), trang bằng `cursor` = id dòng cuối (`a_<id>`). `details` = các giá trị phẳng cấp đầu của giá trị

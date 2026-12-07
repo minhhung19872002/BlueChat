@@ -31,10 +31,13 @@ internal sealed record DailyChat(DateOnly Day, int ChatMessages, int ChannelMess
 
 internal sealed record DailyMeetings(DateOnly Day, int Meetings, int MeetingMinutes);
 
+internal sealed record AdoptionDays(Guid UserId, int Communication, int Meetings, int Teamwork, int Mobility);
+
 /// <summary>
 /// Usage reports for BlueAdmin (contract 10, docs/00 D81), days in UTC up to yesterday: <c>activeUsers</c> (people who wrote or joined
 /// a call that day), <c>chatActivity</c> (messages in chats and in channels), <c>meetingActivity</c> (meetings held and minutes spent
-/// in them) and <c>userActivity</c> per person (as BlueChat's own usage report, which reads at most 93 days).
+/// in them), <c>userActivity</c> per person (as BlueChat's own usage report, which reads at most 93 days) and <c>adoption</c> per person
+/// (contract 10.3, P-CHAT-12: days with chat messages, meetings, channel posts and the phone app).
 /// </summary>
 internal static class AdminCenterReportBook
 {
@@ -53,6 +56,8 @@ internal static class AdminCenterReportBook
             Column("user", "user"), Column("lastActivity", "datetime"), Column("chatMessages", "int"), Column("channelMessages", "int"),
             Column("meetingsAttended", "int"), Column("callMinutes", "int"),
         ]),
+        Info("adoption", "PER_USER", ["D7", "D30"],
+            [Column("user", "user"), Column("communication", "int"), Column("meetings", "int"), Column("teamwork", "int"), Column("mobility", "int")]),
     ];
 
     private static AdminCenterReportInfo Info(string name, string kind, IReadOnlyList<string> periods, IReadOnlyList<AdminCenterColumn> columns)
@@ -128,6 +133,42 @@ internal static class AdminCenterReportBook
                     rows.Add(new() { ["date"] = Date(d.Day), ["meetings"] = d.Meetings, ["meetingMinutes"] = d.MeetingMinutes });
                 }
 
+                break;
+            case "adoption":
+                // Days in the period each person: wrote in a chat (communication), joined a meeting's room or set one up (meetings),
+                // posted or replied in a team channel (teamwork), used BlueChat on Android or iOS (mobility). Only people with any.
+                var days = await db.Database.SqlQuery<AdoptionDays>($"""
+                    WITH act AS (
+                        SELECT m.sender_id AS user_id, (m.created_at AT TIME ZONE 'UTC')::date AS day,
+                            CASE WHEN c.type = 'ChannelThread' THEN 'teamwork' ELSE 'communication' END AS kind
+                        FROM chat.messages m JOIN chat.conversations c ON c.id = m.conversation_id
+                        WHERE m.tenant_id = {tenant} AND m.deleted_at IS NULL AND m.kind = 'Text' AND m.created_at >= {start} AND m.created_at < {end}
+                        UNION ALL
+                        SELECT a.user_id, (a.joined_at AT TIME ZONE 'UTC')::date, 'meetings'
+                        FROM chat.call_attendance a JOIN chat.calls c ON c.id = a.call_id JOIN meeting.meetings mt ON mt.conversation_id = c.conversation_id
+                        WHERE a.tenant_id = {tenant} AND a.deleted_at IS NULL AND a.joined_at >= {start} AND a.joined_at < {end}
+                        UNION ALL
+                        SELECT mt.organizer_id, (mt.created_at AT TIME ZONE 'UTC')::date, 'meetings' FROM meeting.meetings mt
+                        WHERE mt.tenant_id = {tenant} AND mt.deleted_at IS NULL AND mt.created_at >= {start} AND mt.created_at < {end}
+                        UNION ALL
+                        SELECT d.user_id, d.day, 'mobility' FROM admin.device_activity d
+                        WHERE d.tenant_id = {tenant} AND d.deleted_at IS NULL AND d.platform IN ('Android', 'Ios') AND d.day >= {from} AND d.day <= {to})
+                    SELECT user_id, count(DISTINCT day) FILTER (WHERE kind = 'communication')::int AS communication,
+                        count(DISTINCT day) FILTER (WHERE kind = 'meetings')::int AS meetings,
+                        count(DISTINCT day) FILTER (WHERE kind = 'teamwork')::int AS teamwork,
+                        count(DISTINCT day) FILTER (WHERE kind = 'mobility')::int AS mobility
+                    FROM act GROUP BY user_id
+                    """).ToListAsync(ct);
+                var adopters = days.Select(d => d.UserId).ToList();
+                var people = await db.Users.AsNoTracking().Where(u => adopters.Contains(u.Id))
+                    .Select(u => new { u.Id, u.BlueIdUserId, u.DisplayName, u.Email }).ToDictionaryAsync(u => u.Id, ct);
+                rows.AddRange(days.Where(d => people.ContainsKey(d.UserId))
+                    .OrderBy(d => people[d.UserId].DisplayName, StringComparer.CurrentCultureIgnoreCase).ThenBy(d => d.UserId)
+                    .Select(d => new Dictionary<string, object?>
+                    {
+                        ["user"] = new AdminCenterReportUser(people[d.UserId].BlueIdUserId, people[d.UserId].DisplayName, people[d.UserId].Email),
+                        ["communication"] = d.Communication, ["meetings"] = d.Meetings, ["teamwork"] = d.Teamwork, ["mobility"] = d.Mobility,
+                    }));
                 break;
             default:
                 var usage = await mediator.Send(new GetUsageReport(start, end), ct);
