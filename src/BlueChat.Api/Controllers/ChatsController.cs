@@ -158,7 +158,7 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
             request.ReplyToMessageId, request.Forward, request.Html, request.AttachmentIds, request.DraftRevision,
             request.DraftDevice, DlpOverrideReason: request.DlpOverrideReason), ct));
 
-    public sealed record ChatTabRequest(string? Name, string? Url);
+    public sealed record ChatTabRequest(string? Name, string? Url, Guid? AppId = null);
 
     /// <summary>T-043: website tabs of a chat.</summary>
     [HttpGet("{conversationId:guid}/tabs")]
@@ -167,7 +167,7 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
 
     [HttpPost("{conversationId:guid}/tabs")]
     public async Task<ApiResponse<ChatTabDto>> AddTab(Guid conversationId, ChatTabRequest request, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new AddChatTab(conversationId, request.Name ?? "", request.Url ?? ""), ct));
+        ApiResponse.Ok(await mediator.Send(new AddChatTab(conversationId, request.Name ?? "", request.Url ?? "", request.AppId), ct));
 
     [HttpPut("{conversationId:guid}/tabs/{tabId:guid}")]
     public async Task<ApiResponse<ChatTabDto>> RenameTab(Guid conversationId, Guid tabId, ChatTabRequest request, CancellationToken ct) =>

@@ -34,6 +34,8 @@ BlueChat mở ở mục khác, hoạt động mới hiện thành thông báo nh
 - **Trên mỗi tin**: trả lời trích dẫn, cảm xúc, chuyển tiếp, ghim, lưu, sửa/xoá (theo chính sách), xem ai đã đọc.
 - **Danh sách**: ghim, ẩn, tắt tiếng, đánh dấu chưa đọc, mục tự tạo (kéo chat vào), bộ lọc chưa đọc/chat/cuộc họp (và
   kênh khi gộp chung). Chat 1-1 hiện lời nhắn trạng thái hoặc vắng mặt của người kia phía trên ô soạn.
+- **Tab của chat**: nút + sau Trò chuyện/Tệp/Ảnh thêm tab trang web (mở ở thẻ trình duyệt mới) hoặc tab của một ứng dụng
+  của tổ chức (mở ngay trong chat); bút chì đổi tên, × gỡ. Mọi người trong chat thấy cùng các tab.
 - **Tìm trong chat**: `Ctrl+F`; lọc tin có tệp.
 - **Chat và kênh gộp chung**: Cài đặt › Chat và kênh › Gộp chung — danh sách chat có thêm "Nhóm và kênh".
 

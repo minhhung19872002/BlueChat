@@ -1,4 +1,4 @@
-// Acceptance group "apps" (docs/doi-chieu-teams.md 8.3 T-086, 10.1 T-213, T-214) through the web app against BlueID dev, at both sizes.
+// Acceptance group "apps" (docs/doi-chieu-teams.md 8.3 T-086 in channels and chats, 10.1 T-213, T-214) through the web app against BlueID dev, at both sizes.
 // E (admin@acme.test) adds an organisation app; A owns a team with B and adds its tab to a channel. The tab's page is an https page
 // the browser is given by the test (Playwright routes tab-nt.example.test), loading BlueChat's own tab SDK from the same host.
 // No app is registered in BlueID dev for SSO, so getAuthToken answers with BlueChat's refusal; tokens are AppTabsTests' part.
@@ -125,6 +125,47 @@ const rows = [
     await tabs.getByRole('tab', { name: `Bảng NT ${size.name}` }).waitFor({ state: 'detached' });
     const after = await channel(b, x);
     if (await after.getByRole('tab', { name: `Bảng NT ${size.name}` }).count()) throw new Error('B still sees the removed tab');
+  } },
+  { id: 'T-086-chat', title: 'Tab ứng dụng trong chat: thêm, mở trong khung ngay trong chat (ngữ cảnh có chat), đổi tên, gỡ; người kia thấy theo', shot: true, async check(x) {
+    const { a, b, ma, mb, appName, size } = x;
+    const direct = (await api(a, 'POST', '/api/v1/chats/direct', { userId: mb.userId })).body.data.id;
+    await api(a, 'POST', `/api/v1/chats/${direct}/messages`, { clientMessageId: crypto.randomUUID(), text: `tab ứng dụng ${run} ${size.name}` });
+    await a.goto(`${base}/chat?c=${direct}`);
+    await a.getByRole('heading', { name: mb.displayName, exact: true }).waitFor();
+    const tabs = a.getByRole('tablist', { name: 'Các mục của chat' });
+    await tabs.getByRole('button', { name: 'Thêm tab trang web' }).click();
+    const add = a.getByRole('form', { name: 'Thêm tab trang web' });
+    await add.getByRole('combobox', { name: 'Loại tab' }).selectOption({ label: appName });
+    await add.getByRole('textbox', { name: 'Tên tab' }).fill(`Chat NT ${size.name}`);
+    if (await add.getByRole('textbox', { name: 'Địa chỉ trang web' }).count()) throw new Error('an app tab asks for an address');
+    await add.getByRole('button', { name: 'Thêm tab' }).click();
+    await tabs.getByRole('tab', { name: `Chat NT ${size.name}` }).click();
+    const frame = a.frameLocator('iframe.bc-app-tab');
+    await until(async () => (await frame.locator('#context').innerText().catch(() => '…')) !== '…', 'the chat tab got its context', 20000);
+    const told = JSON.parse(await frame.locator('#context').innerText());
+    if (told.chat?.id !== direct || told.user?.displayName !== ma.displayName || told.channel) throw new Error(`the context is ${JSON.stringify(told)}`);
+    await fits(a);
+    await a.screenshot({ path: `accept/out/apps-T-086-chat-${size.name}-frame.png` });
+    // Back to the messages and the composer is there.
+    await tabs.getByRole('tab', { name: 'Trò chuyện' }).click();
+    await a.getByRole('form', { name: 'Soạn tin nhắn' }).getByRole('textbox', { name: 'Soạn tin nhắn' }).waitFor();
+
+    await b.goto(`${base}/chat?c=${direct}`);
+    await b.getByRole('heading', { name: ma.displayName, exact: true }).waitFor();
+    const theirs = b.getByRole('tablist', { name: 'Các mục của chat' });
+    await theirs.getByRole('tab', { name: `Chat NT ${size.name}` }).click();
+    await until(async () => (await b.frameLocator('iframe.bc-app-tab').locator('#context').innerText().catch(() => '…')).includes(mb.displayName),
+      "B's chat tab got B's context", 20000);
+
+    await tabs.getByRole('button', { name: `Đổi tên Chat NT ${size.name}` }).click();
+    const rename = a.getByRole('form', { name: 'Đổi tên tab' });
+    await rename.getByRole('textbox', { name: 'Tên tab' }).fill(`Bảng chat NT ${size.name}`);
+    await rename.getByRole('button', { name: 'Lưu', exact: true }).click();
+    await theirs.getByRole('tab', { name: `Bảng chat NT ${size.name}` }).waitFor();
+    await tabs.getByRole('button', { name: `Bỏ tab Bảng chat NT ${size.name}` }).click();
+    await theirs.getByRole('tab', { name: `Bảng chat NT ${size.name}` }).waitFor({ state: 'detached' });
+    // B was looking at the tab: back to the messages.
+    await theirs.getByRole('tab', { name: 'Trò chuyện', selected: true }).waitFor();
   } },
   { id: 'T-214', title: 'Quản lý ứng dụng trong tenant: tắt ứng dụng thì tab của nó ẩn và không thêm được; bật lại thì hiện; xoá thì tab đi theo', shot: true, async check(x) {
     const { a, b, e, appName, size } = x;

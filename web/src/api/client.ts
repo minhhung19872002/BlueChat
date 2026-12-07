@@ -158,8 +158,9 @@ export const api = {
   addFileVersion: (fileId: string, uploadId: string) => request<unknown>("POST", `/api/v1/files/${fileId}/versions`, { fileId: uploadId }),
   restoreFileVersion: (fileId: string, versionId: string) => request<unknown>("POST", `/api/v1/files/${fileId}/versions/${versionId}/restore`),
   filesOverview: (view: "recent" | "sharedByMe" | "inTeams") => request<FileHit[]>("GET", `/api/v1/files/overview?view=${view}`),
-  chatTabs: (conversationId: string) => request<{ id: string; name: string; url: string }[]>("GET", `/api/v1/chats/${conversationId}/tabs`),
-  addChatTab: (conversationId: string, name: string, url: string) => request<unknown>("POST", `/api/v1/chats/${conversationId}/tabs`, { name, url }),
+  chatTabs: (conversationId: string) => request<{ id: string; name: string; url: string; app?: import("./apps").AppTabInfo | null }[]>("GET", `/api/v1/chats/${conversationId}/tabs`),
+  addChatTab: (conversationId: string, name: string, url: string, appId?: string) =>
+    request<unknown>("POST", `/api/v1/chats/${conversationId}/tabs`, appId ? { name, url, appId } : { name, url }),
   renameChatTab: (conversationId: string, tabId: string, name: string) => request<unknown>("PUT", `/api/v1/chats/${conversationId}/tabs/${tabId}`, { name }),
   removeChatTab: (conversationId: string, tabId: string) => request<unknown>("DELETE", `/api/v1/chats/${conversationId}/tabs/${tabId}`),
   channelTabs: (teamId: string, channelId: string) => request<{ id: string; name: string; url: string; app?: import("./apps").AppTabInfo | null }[]>(

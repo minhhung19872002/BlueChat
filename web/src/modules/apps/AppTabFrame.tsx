@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../../api/client";
 import { appAllows, appsApi, type AppTabInfo } from "../../api/apps";
+import "./AppTabFrame.css";
 
 /** What a tab's page may read about where it is shown (BlueChat's own ids; the person's identity comes with the token). */
 export interface AppTabContext {
@@ -9,6 +10,8 @@ export interface AppTabContext {
   tenant: { name: string };
   team?: { id: string; name: string };
   channel?: { id: string; name: string };
+  /** A tab of a chat: the chat's id and title. */
+  chat?: { id: string; name: string };
 }
 
 /**

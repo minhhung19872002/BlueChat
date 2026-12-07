@@ -12,14 +12,16 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BlueChat.Application.Features.Chat;
 
-/// <summary>A website tab of a chat (T-043): like a channel's (T-085, docs/00 D31), it opens its page in a new browser tab and is
-/// never framed. Any member of the chat who is not a guest adds, renames or removes one (Teams shows "+" at the top of every chat;
-/// Microsoft's pages give no narrower rule), within the website app's policy and its allowed domains.</summary>
-public sealed record ChatTabDto(Guid Id, string Name, string Url, Guid? CreatedBy);
+/// <summary>A tab of a chat: a website (T-043), like a channel's (T-085, docs/00 D31), opened in a new browser tab and never framed;
+/// or one of the organisation's apps (T-086, D87), framed with SSO (<see cref="App"/>). Any member of the chat who is not a guest
+/// adds, renames or removes one (Teams shows "+" at the top of every chat; Microsoft's pages give no narrower rule), within the
+/// website app's policy and its allowed domains; an app's tab needs the app turned on.</summary>
+public sealed record ChatTabDto(Guid Id, string Name, string Url, Guid? CreatedBy, Apps.AppTabInfo? App = null);
 
 public sealed record GetChatTabs(Guid ConversationId) : IRequest<IReadOnlyList<ChatTabDto>>;
 
-public sealed record AddChatTab(Guid ConversationId, string Name, string Url) : IRequest<ChatTabDto>;
+/// <summary>Adds a website tab (<see cref="Url"/>) or a tab of one of the organisation's apps (<see cref="AppId"/>, its page as the address).</summary>
+public sealed record AddChatTab(Guid ConversationId, string Name, string Url, Guid? AppId = null) : IRequest<ChatTabDto>;
 
 public sealed record RenameChatTab(Guid ConversationId, Guid TabId, string Name) : IRequest<ChatTabDto>;
 
@@ -41,7 +43,7 @@ public sealed class AddChatTabValidator : AbstractValidator<AddChatTab>
     {
         RuleFor(request => request.ConversationId).NotEmpty();
         RuleFor(request => request.Name).Must(ChatTabValidation.ValidName).WithErrorCode("tab_invalid");
-        RuleFor(request => request.Url).NotEmpty().MaximumLength(ChannelTabRules.MaxUrl).WithErrorCode("tab_url_invalid");
+        RuleFor(request => request.Url).NotEmpty().MaximumLength(ChannelTabRules.MaxUrl).When(request => request.AppId is null).WithErrorCode("tab_url_invalid");
     }
 }
 
@@ -80,6 +82,21 @@ internal static class ChatTabAccess
         }
     }
 
+    /// <summary>Tabs as people see them: an app's tab carries the app; tabs of an app the organisation turned off are not shown.</summary>
+    public static async Task<List<ChatTabDto>> ViewsAsync(BlueChatDbContext db, IQueryable<ChatTab> tabs, CancellationToken ct)
+    {
+        var rows = await (
+            from tab in tabs.AsNoTracking()
+            join app in db.Apps on tab.AppId equals (Guid?)app.Id into apps
+            from app in apps.DefaultIfEmpty()
+            orderby tab.SortOrder, tab.Id
+            select new { tab, app }).ToListAsync(ct);
+        return rows.Where(r => r.tab.AppId is null || r.app is { Enabled: true })
+            .Select(r => new ChatTabDto(r.tab.Id, r.tab.Name, r.tab.Url, r.tab.CreatedBy,
+                r.app is null ? null : new Apps.AppTabInfo(r.app.Id, r.app.Name, r.app.ContentUrl, r.app.ValidDomains)))
+            .ToList();
+    }
+
     /// <summary>Everyone in the chat reloads its tabs.</summary>
     public static async Task NotifyAsync(BlueChatDbContext db, IUserEventPublisher events, ICurrentUser currentUser, TimeProvider clock, Guid conversationId,
         CancellationToken ct)
@@ -98,8 +115,7 @@ public sealed class GetChatTabsHandler(BlueChatDbContext db, ICurrentUser curren
     public async Task<IReadOnlyList<ChatTabDto>> Handle(GetChatTabs request, CancellationToken ct)
     {
         await ChatTabAccess.RequireAsync(db, currentUser, request.ConversationId, change: false, ct);
-        return await db.ChatTabs.AsNoTracking().Where(tab => tab.ConversationId == request.ConversationId).OrderBy(tab => tab.SortOrder).ThenBy(tab => tab.Id)
-            .Select(tab => new ChatTabDto(tab.Id, tab.Name, tab.Url, tab.CreatedBy)).ToListAsync(ct);
+        return await ChatTabAccess.ViewsAsync(db, db.ChatTabs.Where(tab => tab.ConversationId == request.ConversationId), ct);
     }
 }
 
@@ -109,11 +125,27 @@ public sealed class AddChatTabHandler(BlueChatDbContext db, ICurrentUser current
     public async Task<ChatTabDto> Handle(AddChatTab request, CancellationToken ct)
     {
         await ChatTabAccess.RequireAsync(db, currentUser, request.ConversationId, change: true, ct);
-        await Apps.AppAccess.RequireAsync(policies, currentUser, BuiltInApps.Website, ct);
-        var domains = (await policies.TeamsAsync(currentUser.UserId, ct)).WebsiteTabDomains;
-        if (!ChannelTabRules.Allows(request.Url.Trim(), domains, out var uri))
+        string url;
+        if (request.AppId is { } appId)
         {
-            throw AppException.BadRequest("tab_url_invalid");
+            var app = await db.Apps.AsNoTracking().FirstOrDefaultAsync(a => a.Id == appId, ct) ?? throw AppException.NotFound("app_not_found");
+            if (!app.Enabled)
+            {
+                throw AppException.Forbidden("app_blocked");
+            }
+
+            url = app.ContentUrl;
+        }
+        else
+        {
+            await Apps.AppAccess.RequireAsync(policies, currentUser, BuiltInApps.Website, ct);
+            var domains = (await policies.TeamsAsync(currentUser.UserId, ct)).WebsiteTabDomains;
+            if (!ChannelTabRules.Allows(request.Url.Trim(), domains, out var uri))
+            {
+                throw AppException.BadRequest("tab_url_invalid");
+            }
+
+            url = uri!.AbsoluteUri;
         }
 
         ChatTab tab;
@@ -126,14 +158,14 @@ public sealed class AddChatTabHandler(BlueChatDbContext db, ICurrentUser current
                 throw AppException.BadRequest("tabs_full");
             }
 
-            tab = new ChatTab { ConversationId = request.ConversationId, Name = request.Name.Trim(), Url = uri!.AbsoluteUri, SortOrder = count };
+            tab = new ChatTab { ConversationId = request.ConversationId, Name = request.Name.Trim(), Url = url, SortOrder = count, AppId = request.AppId };
             db.ChatTabs.Add(tab);
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         }
 
         await ChatTabAccess.NotifyAsync(db, events, currentUser, clock, request.ConversationId, ct);
-        return new ChatTabDto(tab.Id, tab.Name, tab.Url, currentUser.UserId);
+        return (await ChatTabAccess.ViewsAsync(db, db.ChatTabs.Where(item => item.Id == tab.Id), ct)).Single();
     }
 }
 
@@ -148,7 +180,7 @@ public sealed class RenameChatTabHandler(BlueChatDbContext db, ICurrentUser curr
         tab.Name = request.Name.Trim();
         await db.SaveChangesAsync(ct);
         await ChatTabAccess.NotifyAsync(db, events, currentUser, clock, request.ConversationId, ct);
-        return new ChatTabDto(tab.Id, tab.Name, tab.Url, tab.CreatedBy);
+        return (await ChatTabAccess.ViewsAsync(db, db.ChatTabs.Where(item => item.Id == tab.Id), ct)).Single();
     }
 }
 

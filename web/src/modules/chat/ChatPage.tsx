@@ -14,6 +14,7 @@ import { useSession } from "../../store/session";
 import { CHANNEL_DRAG, ChatWorkspace, type ChatTab, type ChatMessageView, type ConversationSummary, type ListAction, type SectionAction } from "./ChatWorkspace";
 import { useMessageThread } from "./useMessageThread";
 import { useLinkParams } from "../deepLink";
+import { AppTabFrame } from "../apps/AppTabFrame";
 import { uploadFile } from "../../api/tus";
 import { MembersPanel, NewChatPanel, type TagChoice } from "./ChatPeople";
 import { FilesPanel } from "./FilesPanel";
@@ -95,6 +96,7 @@ export default function ChatPage() {
   const [newChat, setNewChat] = useState(false);
   const [showMembers, setShowMembers] = useState(false);
   const [tab, setTab] = useState<ChatTab>("chat");
+  const me = useSession((state) => state.me);
   useEffect(() => setTab("chat"), [selectedId]);
   const photosOnly = tab === "photos";
   const [upload, setUpload] = useState<{ sent: number; total: number } | null>(null);
@@ -192,6 +194,12 @@ export default function ChatPage() {
   ], [currentUserId, members.data, t]);
   const replyMessage = thread.messages.find((message) => message.id === replyingTo);
   const selectedChat = chats.data?.find((conversation) => conversation.id === selectedId);
+  // An app's tab of the open chat (D87); another chat, or the tab gone (removed, or its app turned off), goes back to the messages.
+  const chatTabs = useQuery({ queryKey: ["chats", selectedId ?? "none", "tabs"], queryFn: () => api.chatTabs(selectedId!), enabled: selectedId !== null });
+  const shownApp = tab.startsWith("app:") ? (chatTabs.data ?? []).find((item) => `app:${item.id}` === tab && item.app) : undefined;
+  useEffect(() => {
+    if (tab.startsWith("app:") && chatTabs.isSuccess && !shownApp) setTab("chat");
+  }, [tab, chatTabs.isSuccess, shownApp]);
   // The first unread message as it was when the chat was opened: opening it reads it at once, yet the way back to where
   // reading stopped stays offered (BUG-104). Taken once per chat opened.
   const [unreadAtOpen, setUnreadAtOpen] = useState<{ id: string; sequence: number | null } | null>(null);
@@ -614,8 +622,12 @@ export default function ChatPage() {
       } }] : []),
     ]}
     tab={tab} onTabChange={setTab}
-    tabsExtra={selectedId && <ChatWebsiteTabs key={selectedId} conversationId={selectedId} canChange={!isGuest && websiteAllowed} />}
-    tabContent={<FilesPanel photos={photosOnly} loading={sharedFiles.isLoading}
+    tabsExtra={selectedId && <ChatWebsiteTabs key={selectedId} conversationId={selectedId} canChange={!isGuest} websiteAllowed={!isGuest && websiteAllowed}
+      selected={tab} onOpen={(id) => setTab(`app:${id}`)} />}
+    tabContent={shownApp?.app && selectedId ? <AppTabFrame key={shownApp.id} name={shownApp.name} app={shownApp.app}
+      context={{ user: { displayName: me?.displayName ?? "", loginHint: me?.email ?? null }, tenant: { name: me?.tenantName ?? "" },
+        chat: { id: selectedId, name: selectedChat?.title ?? "" } }} />
+      : <FilesPanel photos={photosOnly} loading={sharedFiles.isLoading}
       files={(sharedFiles.data ?? []).map((file) => ({ ...file, author: person(file.sentBy), when: formatWhen(file.sentAt) }))} />}
     threadPanel={membersPanel}
     loading={self.isLoading || chats.isLoading || thread.loading} />

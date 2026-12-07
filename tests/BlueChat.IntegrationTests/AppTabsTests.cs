@@ -95,6 +95,48 @@ public sealed class AppTabsTests(StackFixture stack)
         (await admin.PutAsJsonAsync($"/api/v1/admin/apps/{appId}", app)).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
+    [Fact]
+    public async Task An_apps_tab_goes_in_a_chat_too_and_follows_the_app_when_it_is_turned_off_or_deleted()
+    {
+        var tid = "ac-" + Guid.NewGuid().ToString("N")[..10];
+        var admin = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Admin") with { Roles = ["Chat.Admin"] }), "en");
+        var ann = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Ann")), "en");
+        var ben = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Ben")), "en");
+        var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        await DataAsync(await admin.GetAsync("/api/v1/me"));
+        var app = new { name = "Board", description = (string?)null, blueIdClientId = "board-" + Guid.NewGuid().ToString("N")[..8],
+            contentUrl = "https://board.example.com/tab", validDomains = Array.Empty<string>() };
+        var appId = (await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/apps", app))).GetProperty("id").GetGuid();
+
+        // Ann adds the app as a tab of her chat with Ben: its page is the address, and Ben sees the app with it.
+        var chat = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/direct", new { userId = benId }))).GetProperty("id").GetGuid();
+        var tabs = $"/api/v1/chats/{chat}/tabs";
+        var tab = await DataAsync(await ann.PostAsJsonAsync(tabs, new { name = "Our board", appId }));
+        tab.GetProperty("url").GetString().Should().Be("https://board.example.com/tab");
+        var seen = (await DataAsync(await ben.GetAsync(tabs))).EnumerateArray().Single();
+        seen.GetProperty("app").GetProperty("id").GetGuid().Should().Be(appId);
+        (await DataAsync(await ben.PutAsJsonAsync($"{tabs}/{seen.GetProperty("id").GetGuid()}", new { name = "Board" })))
+            .GetProperty("app").GetProperty("name").GetString().Should().Be("Board");
+
+        // A moved page moves the tab; the app counts its chat tab too.
+        var moved = await DataAsync(await admin.PutAsJsonAsync($"/api/v1/admin/apps/{appId}", app with { contentUrl = "https://board.example.com/v2" }));
+        moved.GetProperty("tabs").GetInt32().Should().Be(1);
+        (await DataAsync(await ben.GetAsync(tabs))).EnumerateArray().Single().GetProperty("url").GetString().Should().Be("https://board.example.com/v2");
+
+        // Turned off: hidden and cannot be added; on again: back. Deleted: the tab goes.
+        await DataAsync(await admin.PutAsJsonAsync($"/api/v1/admin/apps/{appId}", new { app.name, app.description, app.blueIdClientId,
+            contentUrl = "https://board.example.com/v2", app.validDomains, enabled = false }));
+        (await DataAsync(await ben.GetAsync(tabs))).GetArrayLength().Should().Be(0);
+        var refused = await ann.PostAsJsonAsync(tabs, new { name = "Again", appId });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "app_blocked"));
+        await DataAsync(await admin.PutAsJsonAsync($"/api/v1/admin/apps/{appId}", app with { contentUrl = "https://board.example.com/v2" }));
+        (await DataAsync(await ben.GetAsync(tabs))).GetArrayLength().Should().Be(1);
+        (await admin.DeleteAsync($"/api/v1/admin/apps/{appId}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await DataAsync(await ben.GetAsync(tabs))).GetArrayLength().Should().Be(0);
+        var unknown = await ann.PostAsJsonAsync(tabs, new { name = "Gone", appId });
+        (unknown.StatusCode, await CodeAsync(unknown)).Should().Be((HttpStatusCode.NotFound, "app_not_found"));
+    }
+
     private async Task<HttpResponseMessage> PushAsync(string set)
     {
         using var http = stack.Client();

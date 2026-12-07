@@ -187,7 +187,8 @@ interface ChatWorkspaceProps extends MessageActions {
 }
 
 /** Presentation and interaction only: callers supply conversations, messages and delivery. */
-export type ChatTab = "chat" | "files" | "photos";
+/** The open tab of a chat: its messages, files, photos, or an app's tab (`app:<tab id>`, D87). */
+export type ChatTab = "chat" | "files" | "photos" | `app:${string}`;
 const CHAT_TABS: ChatTab[] = ["chat", "files", "photos"];
 
 /** Whether the in-chat search has too little to run: two characters, or nothing at all while only files are wanted. */
@@ -459,7 +460,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
                 // Arrow keys move between tabs, as for any tab list.
                 const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
                 if (!step) return;
-                const next = CHAT_TABS[(CHAT_TABS.indexOf(value) + step + CHAT_TABS.length) % CHAT_TABS.length]!;
+                const next = CHAT_TABS[(CHAT_TABS.indexOf(value) + step + CHAT_TABS.length) % CHAT_TABS.length] as ChatTab;
                 onTabChange(next);
                 document.getElementById(`bc-tab-${next}`)?.focus();
               }}>{t(`chat.tab.${value}`)}</button>)}

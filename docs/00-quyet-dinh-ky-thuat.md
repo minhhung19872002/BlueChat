@@ -2110,7 +2110,11 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   `scope` (hợp đồng 9.1). Máy chủ giữ thẻ theo (thẻ người dùng, ứng dụng) tới 1 phút trước khi hết hạn; `app.preauthorization_changed`
   xoá thẻ đang giữ của ứng dụng ở nút nhận sự kiện (nút khác: thẻ hết hạn trong ≤ 15 phút). BlueID từ chối `invalid_target` →
   `app_sso_not_configured`, lỗi khác → `app_sso_denied`.
-- Chưa có: tab ứng dụng trong chat, ứng dụng nhiều tenant, chặn từng ứng dụng theo chính sách quyền ứng dụng, sự kiện đổi giao diện.
+- Tab ứng dụng trong chat (2026-12-08): thành viên không phải khách thêm tab của ứng dụng vào chat (`chat.tabs.app_id`, `POST
+  /api/v1/chats/{id}/tabs` với `appId`), mở trong khung ngay trong chat thay cho vùng tin nhắn (ô soạn tin vẫn giữ chữ đang gõ);
+  context có `chat` (mã, tên) thay cho nhóm/kênh. Tắt ứng dụng thì tab ẩn (đang mở thì về Trò chuyện), sửa trang thì tab theo, xoá thì
+  tab đi theo, số tab của ứng dụng gồm cả tab chat. Khi chính sách không cho tab trang web, tab ứng dụng vẫn thêm/đổi tên/gỡ được.
+- Chưa có: ứng dụng nhiều tenant, chặn từng ứng dụng theo chính sách quyền ứng dụng, sự kiện đổi giao diện.
 - Thử: `AppTabsTests` (bộ phát thẻ thử có Token Exchange `api://…` và uỷ quyền trước), `AppRulesTests`, Vitest `AppTabFrame.test.tsx`,
   `AppsAdmin.test.tsx`, `ChannelView.test.tsx`.
 

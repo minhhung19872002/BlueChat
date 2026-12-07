@@ -469,7 +469,8 @@ public sealed class IncomingWebhook : Entity
     public DateTimeOffset? LastUsedAt { get; set; }
 }
 
-/// <summary>chat.tabs: a website tab added to a chat (T-043, docs/00 D31): it opens its page in a new browser tab.</summary>
+/// <summary>chat.tabs: a website tab added to a chat (T-043, docs/00 D31): it opens its page in a new browser tab; or a tab of one of
+/// the organisation's apps (T-086, D87), framed in the chat like a channel's.</summary>
 public sealed class ChatTab : Entity
 {
     public Guid ConversationId { get; set; }
@@ -479,6 +480,9 @@ public sealed class ChatTab : Entity
     public required string Url { get; set; }
 
     public int SortOrder { get; set; }
+
+    /// <summary>Set for a tab of one of the organisation's apps: shown framed at the app's content address, with SSO.</summary>
+    public Guid? AppId { get; set; }
 }
 
 /// <summary>chat.pins: the one message pinned for everyone in a chat. Unpinning or replacing soft-deletes the row.</summary>

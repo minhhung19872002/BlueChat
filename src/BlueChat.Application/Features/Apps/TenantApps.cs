@@ -101,7 +101,9 @@ public sealed class GetTenantAppsHandler(BlueChatDbContext db) : IRequestHandler
         var ids = apps.Select(a => (Guid?)a.Id).ToList();
         var tabs = await db.ChannelTabs.Where(t => ids.Contains(t.AppId)).GroupBy(t => t.AppId).Select(g => new { g.Key, Count = g.Count() })
             .ToDictionaryAsync(g => g.Key!.Value, g => g.Count, ct);
-        return apps.Select(a => AppRules.Dto(a, tabs.GetValueOrDefault(a.Id))).ToList();
+        var chatTabs = await db.ChatTabs.Where(t => ids.Contains(t.AppId)).GroupBy(t => t.AppId).Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.Key!.Value, g => g.Count, ct);
+        return apps.Select(a => AppRules.Dto(a, tabs.GetValueOrDefault(a.Id) + chatTabs.GetValueOrDefault(a.Id))).ToList();
     }
 }
 
@@ -142,7 +144,8 @@ public sealed class SaveTenantAppHandler(BlueChatDbContext db, ICurrentUser curr
         await db.SaveChangesAsync(ct);
         // The tabs of the app show its current page.
         await db.ChannelTabs.Where(t => t.AppId == app.Id).ExecuteUpdateAsync(s => s.SetProperty(t => t.Url, app.ContentUrl), ct);
-        var dto = AppRules.Dto(app, await db.ChannelTabs.CountAsync(t => t.AppId == app.Id, ct));
+        await db.ChatTabs.Where(t => t.AppId == app.Id).ExecuteUpdateAsync(s => s.SetProperty(t => t.Url, app.ContentUrl), ct);
+        var dto = AppRules.Dto(app, await db.ChannelTabs.CountAsync(t => t.AppId == app.Id, ct) + await db.ChatTabs.CountAsync(t => t.AppId == app.Id, ct));
         await audit.WriteAsync(new AuditEntry(old is null ? "app.create" : "app.update", AuditResult.Success, currentUser.TenantId, currentUser.UserId,
             Entity: "app", EntityId: app.Id.ToString(), OldValueJson: old, NewValueJson: JsonSerializer.Serialize(dto)), ct);
         return dto;
@@ -157,6 +160,7 @@ public sealed class DeleteTenantAppHandler(BlueChatDbContext db, ICurrentUser cu
         var now = clock.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.ChannelTabs.Where(t => t.AppId == app.Id).ExecuteUpdateAsync(s => s.SetProperty(t => t.DeletedAt, now), ct);
+        await db.ChatTabs.Where(t => t.AppId == app.Id).ExecuteUpdateAsync(s => s.SetProperty(t => t.DeletedAt, now), ct);
         app.DeletedAt = now;
         await db.SaveChangesAsync(ct);
         await audit.WriteAsync(new AuditEntry("app.delete", AuditResult.Success, currentUser.TenantId, currentUser.UserId, Entity: "app",
