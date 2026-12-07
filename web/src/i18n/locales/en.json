@@ -665,6 +665,7 @@
       "photos": "Photos"
     },
     "unreadMany": "99+ unread messages",
+    "appBadge": "App",
     "via": "via {app}",
     "purged": "This message was removed by your organization's retention policy.",
     "teamsAndChannels": "Teams and channels",

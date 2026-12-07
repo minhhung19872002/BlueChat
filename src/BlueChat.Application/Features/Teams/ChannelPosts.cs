@@ -45,11 +45,11 @@ public sealed record GetChannelPost(Guid TeamId, Guid ChannelId, Guid PostId) : 
 public sealed record CreateChannelPost(Guid TeamId, Guid ChannelId, Guid ClientMessageId, string? Subject, string Text, string? Html,
     string? AnnouncementColor = null, IReadOnlyList<Guid>? AttachmentIds = null, PollDraft? Poll = null, string? Card = null, string? Via = null,
     string? DlpOverrideReason = null, Guid? RepliedInPostId = null, IReadOnlyList<ForwardSource>? Forward = null, Guid? CrossPostId = null,
-    Guid? AnnouncementImageId = null) : IRequest<ChannelPostDto>;
+    Guid? AnnouncementImageId = null, bool ByApp = false) : IRequest<ChannelPostDto>;
 
 public sealed record ReplyToChannelPost(Guid TeamId, Guid ChannelId, Guid PostId, Guid ClientMessageId, string Text, string? Html,
-    IReadOnlyList<Guid>? AttachmentIds = null, string? Card = null, string? Via = null, string? DlpOverrideReason = null, bool AlsoToChannel = false)
-    : IRequest<MessageDto>;
+    IReadOnlyList<Guid>? AttachmentIds = null, string? Card = null, string? Via = null, string? DlpOverrideReason = null, bool AlsoToChannel = false,
+    bool ByApp = false) : IRequest<MessageDto>;
 
 /// <summary>Files sent in a channel's posts and replies, newest first (the channel's Files tab, T-083).</summary>
 /// <summary>The channel's files: at the top, those sent in posts and those put straight in without a folder; in a folder (T-083), its own.</summary>
@@ -430,7 +430,7 @@ public sealed class CreateChannelPostHandler(BlueChatDbContext db, ICurrentUser 
                 ? [.. request.AttachmentIds ?? [], image] : request.AttachmentIds, ct);
             first = await store.StoreAsync(new StoreMessageRequest(post.Id, request.ClientMessageId, request.Text, MessageImportance.Normal, BodyHtml: request.Html,
                 AttachmentIds: request.AttachmentIds, Scope: scope, Poll: request.Poll, Card: request.Card, Via: request.Via,
-                DlpOverrideReason: request.DlpOverrideReason, Forward: request.Forward), ct);
+                DlpOverrideReason: request.DlpOverrideReason, Forward: request.Forward, ByApp: request.ByApp), ct);
         }
         catch
         {
@@ -475,7 +475,7 @@ public sealed class ReplyToChannelPostHandler(IMessageStore store, ChannelPostAc
         await access.BindFilesAsync(request.ChannelId, request.PostId, request.AttachmentIds, ct);
         var stored = await store.StoreAsync(new StoreMessageRequest(request.PostId, request.ClientMessageId, request.Text, MessageImportance.Normal,
             BodyHtml: request.Html, AttachmentIds: request.AttachmentIds, Scope: await access.MentionScopeAsync(team, channel, ct), Card: request.Card,
-            Via: request.Via, DlpOverrideReason: request.DlpOverrideReason), ct);
+            Via: request.Via, DlpOverrideReason: request.DlpOverrideReason, ByApp: request.ByApp), ct);
         await access.PublishAsync(request.TeamId, request.ChannelId, request.PostId, ct);
         await outgoing.QueueAsync(channel, request.PostId, stored.Id, stored.BodyText, request.Via, ct);
         if (request.AlsoToChannel)
@@ -484,20 +484,22 @@ public sealed class ReplyToChannelPostHandler(IMessageStore store, ChannelPostAc
             var channelCopy = new Guid(System.Security.Cryptography.SHA256.HashData(
                 [.. request.ClientMessageId.ToByteArray(), .. "thread-and-channel"u8]).AsSpan(0, 16));
             await mediator.Send(new CreateChannelPost(request.TeamId, request.ChannelId, channelCopy, null, stored.BodyText, string.IsNullOrEmpty(stored.BodyHtml) ? null : stored.BodyHtml,
-                Via: request.Via, DlpOverrideReason: request.DlpOverrideReason, RepliedInPostId: request.PostId), ct);
+                Via: request.Via, DlpOverrideReason: request.DlpOverrideReason, RepliedInPostId: request.PostId, ByApp: request.ByApp), ct);
         }
 
         return SendMessageHandler.ToDto(stored);
     }
 }
 
-public sealed class EditChannelMessageHandler(IMessageStore store, ChannelPostAccess access) : IRequestHandler<EditChannelMessage, MessageDto>
+public sealed class EditChannelMessageHandler(IMessageStore store, ChannelPostAccess access, BlueChatDbContext db, BotCaller bot)
+    : IRequestHandler<EditChannelMessage, MessageDto>
 {
     public async Task<MessageDto> Handle(EditChannelMessage request, CancellationToken ct)
     {
         var (team, channel) = await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
         await access.RequirePostAsync(request.TeamId, request.ChannelId, request.PostId, ct);
         await access.EnsureMemberAsync(request.PostId, ct);
+        await BlueChat.Application.Features.Apps.AppMessages.RequireMayChangeAsync(db, bot, request.PostId, request.MessageId, ct);
         var stored = await store.EditAsync(request.PostId, request.MessageId, request.Text, bodyHtml: request.Html,
             scope: await access.MentionScopeAsync(team, channel, ct), ct: ct, dlpOverrideReason: request.DlpOverrideReason);
         await access.PublishAsync(request.TeamId, request.ChannelId, request.PostId, ct);
@@ -505,13 +507,15 @@ public sealed class EditChannelMessageHandler(IMessageStore store, ChannelPostAc
     }
 }
 
-public sealed class SetChannelMessageDeletedHandler(IMessageStore store, ChannelPostAccess access) : IRequestHandler<SetChannelMessageDeleted, MessageDto>
+public sealed class SetChannelMessageDeletedHandler(IMessageStore store, ChannelPostAccess access, BlueChatDbContext db, BotCaller bot)
+    : IRequestHandler<SetChannelMessageDeleted, MessageDto>
 {
     public async Task<MessageDto> Handle(SetChannelMessageDeleted request, CancellationToken ct)
     {
         await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
         await access.RequirePostAsync(request.TeamId, request.ChannelId, request.PostId, ct);
         await access.EnsureMemberAsync(request.PostId, ct);
+        await BlueChat.Application.Features.Apps.AppMessages.RequireMayChangeAsync(db, bot, request.PostId, request.MessageId, ct);
         var stored = await store.SetDeletedAsync(request.PostId, request.MessageId, request.Deleted, ct);
         await access.PublishAsync(request.TeamId, request.ChannelId, request.PostId, ct);
         return SendMessageHandler.ToDto(stored);

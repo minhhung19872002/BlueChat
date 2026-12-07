@@ -111,6 +111,13 @@ public sealed class OutgoingWebhookTests(StackFixture stack) : IAsyncLifetime
         replies.Should().ContainSingle();
         (replies[0].GetProperty("bodyText").GetString(), replies[0].GetProperty("via").GetString(), replies[0].GetProperty("senderId").GetGuid())
             .Should().Be(("pong: @Echo hello there", "Echo", owner.Id));
+        // The answer is the webhook's: the owner it is stored under cannot edit or delete it as theirs (T-211).
+        replies[0].GetProperty("byApp").GetBoolean().Should().BeTrue();
+        var answerId = replies[0].GetProperty("id").GetGuid();
+        var edited = await owner.Client.PutAsJsonAsync($"{channel}/posts/{postId}/messages/{answerId}", new { text = "forged" });
+        (edited.StatusCode, (await edited.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()).Should().Be((HttpStatusCode.Forbidden, "app_message"));
+        (await owner.Client.PutAsJsonAsync($"/api/v1/chats/{postId}/messages/{answerId}", new { text = "forged" })).IsSuccessStatusCode.Should().BeFalse();
+        (await owner.Client.DeleteAsync($"{channel}/posts/{postId}/messages/{answerId}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         _received.TryDequeue(out var call).Should().BeTrue();
         call.Authorization.Should().Be("HMAC " + Convert.ToBase64String(HMACSHA256.HashData(key, System.Text.Encoding.UTF8.GetBytes(call.Body))));
         var activity = JsonDocument.Parse(call.Body).RootElement;

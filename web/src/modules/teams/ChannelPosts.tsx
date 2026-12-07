@@ -92,7 +92,10 @@ function Body({ message }: { message: ChatMessage }) {
 
 function Byline({ message, nameOf, formatTime }: { message: ChatMessage; nameOf: (id: string) => string; formatTime: (iso: string) => string }) {
   const { t } = useTranslation();
-  return <p className="bc-post-byline"><strong>{nameOf(message.senderId)}</strong>{message.via && <span className="bc-msg-via">{t("chat.via", { app: message.via })}</span>} <time dateTime={message.sentAt}>{formatTime(message.sentAt)}</time>
+  // An app's own message (an outgoing webhook's answer, a bot's, T-211) is the app's, though stored under the person who added it;
+  // an incoming webhook's stays its owner's, "via" the webhook (D48).
+  return <p className="bc-post-byline">{message.byApp && message.via ? <><strong>{message.via}</strong><span className="bc-msg-via">{t("chat.appBadge")}</span></>
+    : <><strong>{nameOf(message.senderId)}</strong>{message.via && <span className="bc-msg-via">{t("chat.via", { app: message.via })}</span>}</>} <time dateTime={message.sentAt}>{formatTime(message.sentAt)}</time>
     {message.editedAt && !message.isDeleted && <span> · {t("chat.edited")}</span>}</p>;
 }
 
@@ -161,7 +164,8 @@ function MessageBlock({ postId, message, actions }: { postId: string; message: C
   const form = useRef<HTMLFormElement>(null);
   // The edit keeps the formatting and mentions: it starts from the stored HTML and sends HTML back.
   const { error, busy, send } = useSend(async (value, html) => { await onEdit?.(postId, message.id, value, html); });
-  const own = currentUserId != null && message.senderId === currentUserId;
+  // An app's message is not the person's own to edit or delete (T-211).
+  const own = currentUserId != null && message.senderId === currentUserId && !message.byApp;
   const mine = message.reactions.find((reaction) => reaction.emoji === QUICK_REACTION)?.userIds.includes(currentUserId ?? "") ?? false;
   return <>
     <Byline message={message} nameOf={nameOf} formatTime={formatTime} />

@@ -1438,8 +1438,10 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   activity mở của Bot Framework (type, id, timestamp, text, from, conversation, recipient, channelData gồm tenant/team/channel).
   Chặn SSRF như xem trước liên kết: kiểm địa chỉ lúc kết nối, chỉ địa chỉ công khai, không theo chuyển hướng; 5 giây; câu trả
   lời ≤ 28 KB. Lỗi lưu lại (`callback_timeout`, `callback_address_refused`, `callback_status_4xx`…).
-- Câu trả lời đăng vào cùng luồng dưới tên người tạo webhook, hiện "qua <tên>" (BlueChat chưa có danh tính ứng dụng; như
-  webhook đến D48); thẻ đi qua cùng bộ kiểm tập con.
+- Câu trả lời đăng vào cùng luồng, lưu dưới người tạo webhook (giữ quyền kênh, DLP, kiểm duyệt, tuân thủ của người đó) nhưng là
+  **của ứng dụng** (2026-12-08): cột `chat.messages.by_app`, mọi người thấy tên webhook kèm nhãn "Ứng dụng" thay cho tên người; người
+  tạo không sửa/xoá/khôi phục được nó như tin của mình (403 `app_message`). Khác webhook đến (D48), vốn là tin của người sở hữu "qua
+  <tên>". Thẻ đi qua cùng bộ kiểm tập con.
 
 ## D51. Quản trị chính sách (T-231, T-232, T-235, T-238, 2026-12-06)
 
@@ -2208,8 +2210,9 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   (`POST conversations/{id}/activities`), sửa (`PUT …/{messageId}`), xoá (`DELETE`), lấy chat cá nhân để nhắn chủ động
   (`POST conversations {userId}` — chỉ với người đã cài, nếu không 403 `bot_not_installed`), bài mới trong kênh
   (`POST teams/{t}/channels/{c}/posts`). Chỉ sửa/xoá được tin của chính mình (kho tin chỉ cho người gửi sửa).
-- **Trong kênh**: tin của bot đăng dưới tên chủ nhóm đã cài kèm "qua {tên bot}" (`Via`) — cùng cách webhook đi (D50), giữ nguyên quyền
-  kênh, DLP, kiểm duyệt của người đó; gỡ bot khỏi nhóm thì bot hết quyền viết ở đó.
+- **Trong kênh**: tin của bot lưu dưới chủ nhóm đã cài (`Via` = tên bot, `by_app`) — cùng cách webhook đi (D50): giữ nguyên quyền
+  kênh, DLP, kiểm duyệt của người đó, hiện tên bot kèm "Ứng dụng"; chủ nhóm không sửa/xoá tin của bot, bot chỉ sửa/xoá tin nó viết
+  (không đụng tin riêng của chủ nhóm), sửa/xoá trong kênh đi qua đường của kênh (BUG-139); gỡ bot khỏi nhóm thì bot hết quyền viết ở đó.
 - Thẻ: Adaptive Card qua `AdaptiveCards.Check` (D49). Chưa có: hành động gửi (`Action.Submit` về bot) và bot trong chat nhóm — bot chỉ ở
   chat cá nhân và nhóm.
 

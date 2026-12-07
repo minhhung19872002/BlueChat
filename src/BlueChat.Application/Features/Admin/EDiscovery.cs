@@ -156,7 +156,7 @@ public sealed class ExportEDiscoveryHandler(BlueChatDbContext db, ICurrentUser u
                 id = r.m.Id, conversationId = r.m.ConversationId, location = r.Type == ConversationType.ChannelThread ? "channel" : "chat",
                 conversationTitle = r.Title, teamId = r.TeamId, channelId = r.ChannelId, sequence = r.m.Sequence,
                 sender = new { id = r.m.SenderId, name = sender?.DisplayName, email = sender?.Email }, sentAt = r.m.CreatedAt, editedAt = r.m.EditedAt,
-                deletedAt = r.m.DeletedAt, text = r.m.BodyText, html = r.m.BodyHtml, card = r.m.Card, via = r.m.Via,
+                deletedAt = r.m.DeletedAt, text = r.m.BodyText, html = r.m.BodyHtml, card = r.m.Card, via = r.m.Via, byApp = r.m.ByApp,
                 versions = versions[r.m.Id].Select(v => new { v.Version, text = v.BodyText, html = v.BodyHtml, savedAt = v.CreatedAt }),
                 attachments = attached[r.m.Id].Select(f => new
                 {

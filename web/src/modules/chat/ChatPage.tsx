@@ -641,7 +641,9 @@ type Translate = TFunction;
 /** names maps member ids to display names; anyone not in it (people who left) is shown by id. */
 export function toMessageView(message: ChatMessage, currentUserId: string | undefined, t: Translate, seenUpTo: number | null = null,
   names: ReadonlyMap<string, string> = new Map()): ChatMessageView {
-  const own = message.senderId === currentUserId;
+  // An app's own message (an outgoing webhook's answer, a bot's, T-211) is the app's: not the person's own, shown under the app's name.
+  const byApp = Boolean(message.byApp && message.via);
+  const own = message.senderId === currentUserId && !byApp;
   const person = (userId: string) => userId === currentUserId ? t("chat.you") : names.get(userId) ?? userId;
   if (message.kind === MessageKind.System && message.event) {
     // A ready recording links to its player; its id is the event's title (T-174).
@@ -652,13 +654,14 @@ export function toMessageView(message: ChatMessage, currentUserId: string | unde
 
   return {
     id: message.id,
-    author: person(message.senderId),
+    author: byApp ? message.via! : person(message.senderId),
     text: message.bodyText,
     html: message.bodyHtml || undefined,
     attachments: message.attachments,
     poll: message.poll ?? null,
     card: message.card ?? null,
     via: message.via ?? null,
+    byApp,
     purged: message.purged ?? false,
     files: [],
     own,

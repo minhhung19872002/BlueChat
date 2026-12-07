@@ -120,6 +120,28 @@ describe("channel posts", () => {
     expect(onReact).toHaveBeenCalledWith("p2", "m2", "👍", false);
   });
 
+  it("shows an app's answer as the app's, which the person it is stored under cannot edit or delete (T-211)", () => {
+    const answer = message("r9", "ann", "pong", { via: "Echo", byApp: true });
+    render(<ChannelPosts {...base} posts={[{ postId: "p9", subject: "Ping", post: message("m9", "ben", "@Echo ping"), replyCount: 1, replies: [answer] }]}
+      newestFirst onPost={vi.fn()} onReply={vi.fn()} currentUserId="ann" onEdit={vi.fn()} onDelete={vi.fn()} />);
+    const post = screen.getByRole("article", { name: "Ping" });
+    expect(within(post).getByText("Echo", { selector: "strong" })).toBeTruthy();
+    expect(within(post).getByText("chat.appBadge")).toBeTruthy();
+    expect(within(post).queryByText("ANN")).toBeNull();
+    expect(within(post).queryByRole("button", { name: "posts.edit" })).toBeNull();
+    expect(within(post).queryByRole("button", { name: "posts.delete" })).toBeNull();
+  });
+
+  it("shows an incoming webhook's message as its owner's, via the webhook, and theirs to edit (D48)", () => {
+    const posted = message("r8", "ann", "Deploy started", { via: "CI" });
+    render(<ChannelPosts {...base} posts={[{ postId: "p8", subject: "Builds", post: message("m8", "ben", "builds"), replyCount: 1, replies: [posted] }]}
+      newestFirst onPost={vi.fn()} onReply={vi.fn()} currentUserId="ann" onEdit={vi.fn()} onDelete={vi.fn()} />);
+    const post = screen.getByRole("article", { name: "Builds" });
+    expect(within(post).getByText("ANN", { selector: "strong" })).toBeTruthy();
+    expect(within(post).getByText("chat.via")).toBeTruthy();
+    expect(within(post).getByRole("button", { name: "posts.edit" })).toBeTruthy();
+  });
+
   it("follows and stops following a post", async () => {
     const onFollow = vi.fn().mockResolvedValue(undefined);
     render(<ChannelPosts {...base} posts={[{ ...posts[0]!, following: true }, posts[1]!]} newestFirst onPost={vi.fn()} onReply={vi.fn()} onFollow={onFollow} />);

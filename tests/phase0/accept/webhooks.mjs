@@ -57,7 +57,7 @@ const rows = [
     // The list does not show the URL again: only the one just made, in its own box.
     if ((await dialog.innerText()).split(url).length > 1) throw new Error('the URL shows as text besides its box');
 
-    // An app posts text, then one Adaptive Card; B sees both as A's, "qua <name>".
+    // An app posts text, then one Adaptive Card; B sees both as A's, "qua <name>" (D48: an incoming webhook's message is its owner's).
     const text = `Bản dựng ${run} xong`;
     const sent = await hookPost(url, { text });
     if (sent.status !== 200 && sent.status !== 202 && sent.status !== 201) throw new Error(`text post gave ${sent.status}`);
@@ -161,10 +161,33 @@ const rows = [
       `select status from chat.outgoing_webhook_calls where webhook_id = '${hookId}'`], { encoding: 'utf8' }).trim().split('\n').filter(Boolean);
     await until(async () => { const c = calls(); return c.length === 1 && !['0', 'Pending'].includes(c[0]); }, 'one call made for the mention', 30000);
 
+    // An answer is the webhook's (the API dev refuses internal services, so one is made as the service's would be: a reply of the
+    // owner it is stored under, with the webhook's name). Everyone sees it under the webhook's name; the owner cannot change it.
+    const posts = `/api/v1/teams/${teamId}/channels/${channelId}/posts`;
+    const postId = ((await api(b, 'GET', posts)).body.data.items ?? (await api(b, 'GET', posts)).body.data)
+      .find((p) => (p.post?.bodyText ?? '').includes(`bản dựng ${run} thế nào?`)).postId;
+    const answer = (await api(a, 'POST', `${posts}/${postId}/replies`, { clientMessageId: crypto.randomUUID(), text: `Bản dựng ${run} xanh` })).body.data;
+    execFileSync('docker', ['exec', 'bluechat-postgres-1', 'psql', '-U', 'bluechat', '-d', 'bluechat', '-tAc',
+      `update chat.messages set via = '${name}', by_app = true where id = '${answer.id}'`]);
+    const refused = await api(a, 'PUT', `${posts}/${postId}/messages/${answer.id}`, { text: 'sửa tay' });
+    if (refused.status !== 403 || refused.body?.code !== 'app_message') throw new Error(`the owner edited the webhook's answer (${refused.status})`);
+    for (const page of [a, b]) {
+      await page.goto(`${base}/teams?team=${teamId}&channel=${channelId}`);
+      const reply = page.getByRole('region', { name: 'Chung', exact: true }).locator('.bc-post-replies > li').filter({ hasText: `Bản dựng ${run} xanh` }).last();
+      await reply.waitFor();
+      await reply.locator('.bc-post-byline strong', { hasText: name }).waitFor();
+      await reply.getByText('Ứng dụng', { exact: true }).waitFor();
+      if (await reply.getByRole('button', { name: 'Sửa', exact: true }).count() || await reply.getByRole('button', { name: 'Xoá', exact: true }).count()) {
+        throw new Error("the webhook's answer can be edited or deleted from the page");
+      }
+    }
+    await fits(a);
+
     // Removed by the owner after a confirmation.
+    const again = await manage(a);
     a.once('dialog', (d) => d.accept());
-    await back.getByRole('listitem').filter({ hasText: `@${name}` }).getByRole('button', { name: 'Xoá', exact: true }).click();
-    await back.getByText('Nhóm chưa có webhook đi.').waitFor();
+    await again.getByRole('listitem').filter({ hasText: `@${name}` }).getByRole('button', { name: 'Xoá', exact: true }).click();
+    await again.getByText('Nhóm chưa có webhook đi.').waitFor();
   } },
 ];
 

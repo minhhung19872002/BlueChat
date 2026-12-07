@@ -282,6 +282,10 @@ public sealed class ChatMessage : Entity
     /// <summary>The app the sender used (an incoming webhook's name, T-210): shown as "via …".</summary>
     public string? Via { get; set; }
 
+    /// <summary>The app named in <see cref="Via"/> wrote this itself (an outgoing webhook's answer, a bot's message in a channel,
+    /// T-211): stored under the person who added the app, shown as the app's, and not theirs to edit or delete.</summary>
+    public bool ByApp { get; set; }
+
     /// <summary>Removed by a retention policy (T-250): body, card and versions are gone for good; readers no longer see it.</summary>
     public DateTimeOffset? PurgedAt { get; set; }
 }

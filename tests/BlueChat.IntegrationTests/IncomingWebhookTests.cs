@@ -72,7 +72,10 @@ public sealed class IncomingWebhookTests(StackFixture stack)
         var messages = (await DataAsync(await ben.Client.GetAsync($"/api/v1/chats/{chat}/messages?beforeSequence=999999"))).GetProperty("messages")
             .EnumerateArray().ToList();
         var text = messages.Single(m => m.GetProperty("bodyText").GetString() == "Deploy started");
-        (text.GetProperty("senderId").GetGuid(), text.GetProperty("via").GetString()).Should().Be((ann.Id, "CI"));
+        (text.GetProperty("senderId").GetGuid(), text.GetProperty("via").GetString(), text.GetProperty("byApp").GetBoolean()).Should().Be((ann.Id, "CI", false));
+        // It stays the owner's (D48): she edits its text like any of her messages (an outgoing webhook's answer is not hers, T-211).
+        (await DataAsync(await ann.Client.PutAsJsonAsync($"/api/v1/chats/{chat}/messages/{text.GetProperty("id").GetGuid()}", new { text = "Deploy started (re-run)" })))
+            .GetProperty("bodyText").GetString().Should().Be("Deploy started (re-run)");
         var cardMessage = messages.Single(m => m.GetProperty("card").ValueKind == JsonValueKind.Object);
         cardMessage.GetProperty("bodyText").GetString().Should().Contain("Build 42 failed").And.Contain("Branch main");
         var card = cardMessage.GetProperty("card");

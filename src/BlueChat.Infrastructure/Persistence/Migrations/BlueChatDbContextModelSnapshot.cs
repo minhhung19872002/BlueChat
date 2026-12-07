@@ -1718,6 +1718,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("body_text");
 
+                    b.Property<bool>("ByApp")
+                        .HasColumnType("boolean")
+                        .HasColumnName("by_app");
+
                     b.Property<string>("Card")
                         .HasColumnType("jsonb")
                         .HasColumnName("card");

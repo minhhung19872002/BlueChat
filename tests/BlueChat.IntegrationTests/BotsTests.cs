@@ -137,7 +137,16 @@ public sealed class BotsTests(StackFixture stack) : IAsyncLifetime
         mention.Activity.GetProperty("conversation").GetProperty("conversationType").GetString().Should().Be("channel");
         _received.Select(a => a.Body).Should().NotContain(b => b.Contains("no mention here"));
         var answer = await DataAsync(await bot.PostAsJsonAsync($"/api/v1/bot/conversations/{postId}/activities", new { text = "All green" }));
-        answer.GetProperty("via").GetString().Should().Be("HelpBot");
+        (answer.GetProperty("via").GetString(), answer.GetProperty("byApp").GetBoolean()).Should().Be(("HelpBot", true));
+        // It changes its own answer, never Ann's (the installer it writes as) own messages; Ann does not change the bot's.
+        var annsOwn = await DataAsync(await ann.PostAsJsonAsync($"{posts}/{postId}/replies", new { clientMessageId = Guid.NewGuid(), text = "Ann here" }));
+        refused = await bot.PutAsJsonAsync($"/api/v1/bot/conversations/{postId}/activities/{annsOwn.GetProperty("id").GetGuid()}", new { text = "Ann agrees" });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "app_message"));
+        var answerId = answer.GetProperty("id").GetGuid();
+        (await DataAsync(await bot.PutAsJsonAsync($"/api/v1/bot/conversations/{postId}/activities/{answerId}", new { text = "All green now" })))
+            .GetProperty("bodyText").GetString().Should().Be("All green now");
+        refused = await ann.PutAsJsonAsync($"{posts}/{postId}/messages/{answerId}", new { text = "All red" });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "app_message"));
         var newPost = await DataAsync(await bot.PostAsJsonAsync($"/api/v1/bot/teams/{teamId}/channels/{channelId}/posts", new { text = "Daily report" }));
         newPost.GetProperty("post").GetProperty("via").GetString().Should().Be("HelpBot");
 

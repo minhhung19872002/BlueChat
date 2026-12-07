@@ -103,7 +103,8 @@ public sealed record StoreMessageRequest(
     PollDraft? Poll = null,
     string? Card = null,
     string? Via = null,
-    string? DlpOverrideReason = null);
+    string? DlpOverrideReason = null,
+    bool ByApp = false);
 
 public sealed record ForwardSource(Guid ConversationId, Guid MessageId);
 
@@ -144,7 +145,8 @@ public sealed record StoredMessage(
     PollView? Poll = null,
     JsonElement? Card = null,
     string? Via = null,
-    bool Purged = false);
+    bool Purged = false,
+    bool ByApp = false);
 
 /// <summary>A poll as it is sent (T-041); the application layer has checked it.</summary>
 public sealed record PollDraft(string Question, IReadOnlyList<string> Options, bool MultipleSelections, bool RecordNames, bool ShareResults,
@@ -370,6 +372,7 @@ public sealed class MessageStore(
                     ForwardedFrom = forwarded is null ? null : JsonSerializer.Serialize(forwarded, MessageViews.EventJson),
                     Card = request.Card,
                     Via = request.Via,
+                    ByApp = request.ByApp && request.Via is not null,
                 };
                 db.Messages.Add(message);
                 await LockAttachableAsync(request.ConversationId, attachments, ct);
@@ -1061,6 +1064,6 @@ public static class MessageViews
             message.ClientMessageId, message.Kind, deleted ? string.Empty : message.BodyHtml, deleted ? string.Empty : message.BodyText,
             message.Importance, ReadEvent(message.EventData), deleted ? [] : reactions, message.CreatedAt, message.EditedAt, deleted,
             deleted ? null : replyTo, forwarded, deleted ? [] : ReadMentions(message.Mentions), deleted ? [] : attachments ?? [], deleted ? null : poll,
-            deleted || message.Card is null ? null : JsonDocument.Parse(message.Card).RootElement.Clone(), message.Via, message.PurgedAt is not null);
+            deleted || message.Card is null ? null : JsonDocument.Parse(message.Card).RootElement.Clone(), message.Via, message.PurgedAt is not null, message.ByApp);
     }
 }

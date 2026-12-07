@@ -239,7 +239,7 @@ public sealed class OutgoingWebhookDispatch(BlueChatDbContext db, OutgoingWebhoo
         }
 
         await mediator.Send(new ReplyToChannelPost(team.Id, channel.Id, post.Id, Guid.NewGuid(), text.Length > 0 ? text : card?.Text is { Length: > 0 } t ? t : hook.Name,
-            null, Card: card?.Json, Via: hook.Name), ct);
+            null, Card: card?.Json, Via: hook.Name, ByApp: true), ct);
     }
 
     /// <summary>The answer: a message with text, or with one Adaptive Card attachment.</summary>

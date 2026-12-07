@@ -151,11 +151,12 @@ public sealed class GetMessageChangesHandler(BlueChatDbContext db, ICurrentUser 
     }
 }
 
-public sealed class EditMessageHandler(IMessageStore store, ExternalChatRelay external) : IRequestHandler<EditMessage, MessageDto>
+public sealed class EditMessageHandler(IMessageStore store, ExternalChatRelay external, BlueChatDbContext db, BotCaller bot) : IRequestHandler<EditMessage, MessageDto>
 {
     public async Task<MessageDto> Handle(EditMessage request, CancellationToken ct)
     {
         await external.RequireAllowedAsync(request.ConversationId, false, ct);
+        await Apps.AppMessages.RequireMayChangeAsync(db, bot, request.ConversationId, request.MessageId, ct);
         var stored = await store.EditAsync(request.ConversationId, request.MessageId, request.Text, request.Importance, request.Html, ct: ct,
             dlpOverrideReason: request.DlpOverrideReason);
         await external.QueueAsync(request.ConversationId, ExternalChatRelay.Edit, stored.ClientMessageId,
@@ -164,10 +165,12 @@ public sealed class EditMessageHandler(IMessageStore store, ExternalChatRelay ex
     }
 }
 
-public sealed class SetMessageDeletedHandler(IMessageStore store, ExternalChatRelay external) : IRequestHandler<SetMessageDeleted, MessageDto>
+public sealed class SetMessageDeletedHandler(IMessageStore store, ExternalChatRelay external, BlueChatDbContext db, BotCaller bot)
+    : IRequestHandler<SetMessageDeleted, MessageDto>
 {
     public async Task<MessageDto> Handle(SetMessageDeleted request, CancellationToken ct)
     {
+        await Apps.AppMessages.RequireMayChangeAsync(db, bot, request.ConversationId, request.MessageId, ct);
         // Deleting one's own message is never refused for the other organisation's sake; it follows to their copy while allowed.
         var stored = await store.SetDeletedAsync(request.ConversationId, request.MessageId, request.Deleted, ct);
         await external.QueueAsync(request.ConversationId, ExternalChatRelay.Delete, stored.ClientMessageId, new { deleted = request.Deleted }, ct);

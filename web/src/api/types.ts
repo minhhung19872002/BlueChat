@@ -151,6 +151,8 @@ export interface ChatMessage {
   card?: Record<string, unknown> | null;
   /** The app the sender used, e.g. an incoming webhook's name (T-210). */
   via?: string | null;
+  /** The app in `via` wrote it itself (an outgoing webhook's answer, a bot in a channel): shown as the app's (T-211). */
+  byApp?: boolean;
   /** Removed by a retention policy (T-250): gone for good, it cannot be restored. */
   purged?: boolean;
 }

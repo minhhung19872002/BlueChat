@@ -475,7 +475,7 @@ public sealed class SendBotActivityHandler(BotPlaces places, BotCaller bot, IMed
         var place = await places.RequireAsync(request.ConversationId, ct);
         return place.TeamId is { } team
             ? await mediator.Send(new ReplyToChannelPost(team, place.ChannelId!.Value, place.ConversationId, Guid.NewGuid(), text.Length > 0 ? text : bot.Name, null,
-                Card: card, Via: bot.Name), ct)
+                Card: card, Via: bot.Name, ByApp: true), ct)
             : await mediator.Send(new SendMessage(place.ConversationId, Guid.NewGuid(), text.Length > 0 ? text : bot.Name, MessageImportance.Normal, Card: card), ct);
     }
 }
@@ -484,9 +484,12 @@ public sealed class UpdateBotActivityHandler(BotPlaces places, IMediator mediato
 {
     public async Task<MessageDto> Handle(UpdateBotActivity request, CancellationToken ct)
     {
-        await places.RequireAsync(request.ConversationId, ct);
-        // "An agent can't update or delete messages sent by the user": the store edits only the sender's (here the bot's or, via it, the installer's) own.
-        return await mediator.Send(new EditMessage(request.ConversationId, request.MessageId, request.Text), ct);
+        var place = await places.RequireAsync(request.ConversationId, ct);
+        // "An agent can't update or delete messages sent by the user": only the bot's own (AppMessages); in a channel through the channel's
+        // rules (BUG-139: the chat path does not serve a channel's conversations).
+        return place.TeamId is { } team
+            ? await mediator.Send(new EditChannelMessage(team, place.ChannelId!.Value, place.ConversationId, request.MessageId, request.Text, null), ct)
+            : await mediator.Send(new EditMessage(request.ConversationId, request.MessageId, request.Text), ct);
     }
 }
 
@@ -494,8 +497,15 @@ public sealed class DeleteBotActivityHandler(BotPlaces places, IMediator mediato
 {
     public async Task Handle(DeleteBotActivity request, CancellationToken ct)
     {
-        await places.RequireAsync(request.ConversationId, ct);
-        await mediator.Send(new SetMessageDeleted(request.ConversationId, request.MessageId, true), ct);
+        var place = await places.RequireAsync(request.ConversationId, ct);
+        if (place.TeamId is { } team)
+        {
+            await mediator.Send(new SetChannelMessageDeleted(team, place.ChannelId!.Value, place.ConversationId, request.MessageId, true), ct);
+        }
+        else
+        {
+            await mediator.Send(new SetMessageDeleted(request.ConversationId, request.MessageId, true), ct);
+        }
     }
 }
 
@@ -520,6 +530,6 @@ public sealed class PostBotChannelMessageHandler(BotPlaces places, BotCaller bot
         var card = BotPlaces.Card(request.Card);
         await places.ActAsInstallerAsync(request.TeamId, ct);
         return await mediator.Send(new CreateChannelPost(request.TeamId, request.ChannelId, Guid.NewGuid(), null, text.Length > 0 ? text : bot.Name, null,
-            Card: card, Via: bot.Name), ct);
+            Card: card, Via: bot.Name, ByApp: true), ct);
     }
 }
