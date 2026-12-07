@@ -54,7 +54,9 @@ describe("channel view", () => {
     const name = screen.getByRole("textbox", { name: "posts.tabName" });
     expect((name as HTMLInputElement).value).toBe("Docs");
     fireEvent.change(name, { target: { value: " Guide " } });
-    fireEvent.click(screen.getByRole("button", { name: "posts.saveTab" }));
+    // Renaming saves; it does not say "add tab" (BUG-137).
+    expect(screen.queryByRole("button", { name: "posts.saveTab" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "chat.save" }));
     await waitFor(() => expect(onRenameTab).toHaveBeenCalledWith("w1", "Guide"));
     await waitFor(() => expect(screen.queryByRole("textbox", { name: "posts.tabName" })).toBeNull());
   });

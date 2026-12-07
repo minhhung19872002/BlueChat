@@ -1,0 +1,163 @@
+// Acceptance group "apps" (docs/doi-chieu-teams.md 8.3 T-086, 10.1 T-213, T-214) through the web app against BlueID dev, at both sizes.
+// E (admin@acme.test) adds an organisation app; A owns a team with B and adds its tab to a channel. The tab's page is an https page
+// the browser is given by the test (Playwright routes tab-nt.example.test), loading BlueChat's own tab SDK from the same host.
+// No app is registered in BlueID dev for SSO, so getAuthToken answers with BlueChat's refusal; tokens are AppTabsTests' part.
+//   PASSWORD=… node accept/apps.mjs
+import { readFileSync } from 'node:fs';
+import { runGroup, signIn, api, base, until, fits } from './lib.mjs';
+import { loginA, loginB } from './chat-lib.mjs';
+
+const loginE = 'admin@acme.test';
+const run = Date.now() % 100000;
+const host = 'https://tab-nt.example.test';
+const sdk = readFileSync(new URL('../../../web/public/sdk/bluechat-tabs.js', import.meta.url), 'utf8');
+// The tab: shows what BlueChat tells it, and what getAuthToken answered.
+const tabPage = `<!doctype html><meta charset="utf-8"><title>Tab NT</title><script src="${host}/sdk.js"></script>
+<p id="context">…</p><p id="token">…</p>
+<script>
+  BlueChatTabs.getContext().then((c) => { document.getElementById('context').textContent = JSON.stringify(c); },
+    (e) => { document.getElementById('context').textContent = 'error ' + e.code; });
+  BlueChatTabs.getAuthToken().then((t) => { document.getElementById('token').textContent = 'token ' + (t.token ? 'yes' : 'no'); },
+    (e) => { document.getElementById('token').textContent = 'error ' + e.code; });
+</script>`;
+
+async function serveTab(page) {
+  await page.context().route(`${host}/**`, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/sdk.js') return route.fulfill({ status: 200, contentType: 'text/javascript', body: sdk });
+    return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: tabPage });
+  });
+}
+async function channel(page, x) {
+  await page.goto(`${base}/teams?team=${x.teamId}&channel=${x.channelId}`);
+  const region = page.getByRole('region', { name: 'Chung', exact: true });
+  await region.getByRole('heading', { name: 'Chung', exact: true }).waitFor();
+  return region;
+}
+const appsSection = async (e) => {
+  await e.goto(`${base}/admin`);
+  const s = e.getByRole('region', { name: 'Ứng dụng', exact: true });
+  await s.getByRole('heading', { name: 'Ứng dụng', exact: true }).waitFor();
+  return s;
+};
+
+async function setup(size) {
+  const [a, b, e] = [await signIn(loginA, size), await signIn(loginB, size), await signIn(loginE, size)];
+  for (const p of [a, b]) await serveTab(p);
+  const me = async (p) => (await api(p, 'GET', '/api/v1/me')).body.data;
+  const [ma, mb] = [await me(a), await me(b)];
+  const teamName = `Nhóm ứng dụng ${run} ${size.name}`;
+  const made = (await api(a, 'POST', '/api/v1/teams', { name: teamName, firstChannelName: 'Chung', memberIds: [mb.userId] })).body.data;
+  const channelId = ((await api(a, 'GET', `/api/v1/teams/${made.id}`)).body.data.channels ?? []).find((c) => c.name === 'Chung').id;
+  const appName = `Ứng dụng NT ${run} ${size.name}`;
+  return { page: a, a, b, e, ma, mb, size, teamId: made.id, teamName, channelId, appName,
+    close: async () => {
+      for (const app of ((await api(e, 'GET', '/api/v1/admin/apps')).body?.data ?? []).filter((x) => /^Ứng dụng NT /.test(x.name))) {
+        await api(e, 'DELETE', `/api/v1/admin/apps/${app.id}`).catch(() => undefined);
+      }
+      await api(e, 'DELETE', `/api/v1/admin/teams/${made.id}`).catch(() => undefined);
+      for (const p of [a, b, e]) await p.context().close();
+    } };
+}
+
+const rows = [
+  { id: 'T-213', title: 'Ứng dụng tab của tổ chức: quản trị thêm (mã BlueID, trang https, miền hợp lệ); tab trong kênh nhận ngữ cảnh qua SDK; xin thẻ khi BlueID chưa đăng ký ứng dụng thì bị từ chối rõ', shot: true, async check(x) {
+    const { a, b, e, mb, appName, teamName } = x;
+    const s = await appsSection(e);
+    await s.getByRole('button', { name: 'Thêm ứng dụng' }).click();
+    const form = s.getByRole('form', { name: 'Ứng dụng' });
+    await form.getByRole('textbox', { name: 'Tên', exact: true }).fill(appName);
+    await form.getByRole('textbox', { name: 'Mô tả' }).fill('Ứng dụng thử của nghiệm thu');
+    await form.getByRole('textbox', { name: 'Mã ứng dụng BlueID' }).fill(`nt-tab-${run}`);
+    // Only https pages are taken.
+    await form.getByRole('textbox', { name: 'Trang của tab (https)' }).fill('http://tab-nt.example.test/tab.html');
+    const save = form.getByRole('button', { name: /Lưu/ });
+    if (await save.isEnabled()) throw new Error('an http tab page can be saved');
+    await form.getByRole('textbox', { name: 'Trang của tab (https)' }).fill(`${host}/tab.html`);
+    await form.getByRole('textbox', { name: 'Miền hợp lệ (mỗi dòng một miền)' }).fill('login.example.test');
+    await fits(e);
+    await save.click();
+    const row = s.locator('.bc-admin-list > li').filter({ hasText: appName });
+    await row.waitFor();
+
+    // A adds its tab to the channel; it sits beside the channel's own tabs and shows the page in a frame.
+    const region = await channel(a, x);
+    await region.getByRole('button', { name: 'Thêm tab trang web' }).click();
+    const add = region.locator('form.bc-channel-addtab').last();
+    await add.getByRole('combobox', { name: 'Loại tab' }).selectOption({ label: appName });
+    await add.getByRole('textbox', { name: 'Tên tab' }).fill(`Tab NT ${x.size.name}`);
+    await add.getByRole('button', { name: 'Thêm tab' }).click();
+    const tabs = region.getByRole('tablist');
+    await tabs.getByRole('tab', { name: `Tab NT ${x.size.name}` }).click();
+    const frame = a.frameLocator("iframe.bc-app-tab");
+    const context = frame.locator('#context');
+    const logs = [];
+    a.on('console', (m) => logs.push(m.text()));
+    await until(async () => (await context.innerText().catch(() => '…')) !== '…', 'the tab got its context', 20000).catch(async () => {
+      const frames = a.frames().map((f) => f.url());
+      throw new Error(`no context; frames ${frames.join(' ')}; body ${await frame.locator('body').innerText().catch((e) => e.message)}; console ${logs.join(' | ')}`);
+    });
+    const told = JSON.parse(await context.innerText());
+    const text = JSON.stringify(told);
+    for (const want of [teamName, 'Chung', x.ma.displayName]) if (!text.includes(want)) throw new Error(`the context lacks ${want}: ${text}`);
+    await until(async () => (await frame.locator('#token').innerText().catch(() => '…')).startsWith('error app_sso'), 'getAuthToken refused', 20000);
+    await fits(a);
+    // B, a member, sees the same tab.
+    const theirs = await channel(b, x);
+    await theirs.getByRole('tablist').getByRole('tab', { name: `Tab NT ${x.size.name}` }).click();
+    await until(async () => (await b.frameLocator("iframe.bc-app-tab").locator('#context').innerText().catch(() => '…')).includes(mb.displayName),
+      'B\'s tab got B\'s context', 20000);
+  } },
+  { id: 'T-086', title: 'Tab ứng dụng trong kênh: đổi tên, gỡ; chủ nhóm làm, thành viên thấy theo', shot: true, async check(x) {
+    const { a, b, size } = x;
+    const region = await channel(a, x);
+    const tabs = region.getByRole('tablist');
+    await tabs.getByRole('tab', { name: `Tab NT ${size.name}` }).waitFor();
+    await region.getByRole('button', { name: `Đổi tên Tab NT ${size.name}` }).click();
+    const rename = region.getByRole('form', { name: 'Đổi tên tab' });
+    await rename.getByRole('textbox', { name: 'Tên tab' }).fill(`Bảng NT ${size.name}`);
+    await rename.getByRole('button', { name: 'Lưu', exact: true }).click();
+    await tabs.getByRole('tab', { name: `Bảng NT ${size.name}` }).waitFor();
+    await fits(a);
+    const theirs = await channel(b, x);
+    await theirs.getByRole('tablist').getByRole('tab', { name: `Bảng NT ${size.name}` }).waitFor();
+    await region.getByRole('button', { name: `Bỏ tab Bảng NT ${size.name}` }).click();
+    await tabs.getByRole('tab', { name: `Bảng NT ${size.name}` }).waitFor({ state: 'detached' });
+    const after = await channel(b, x);
+    if (await after.getByRole('tab', { name: `Bảng NT ${size.name}` }).count()) throw new Error('B still sees the removed tab');
+  } },
+  { id: 'T-214', title: 'Quản lý ứng dụng trong tenant: tắt ứng dụng thì tab của nó ẩn và không thêm được; bật lại thì hiện; xoá thì tab đi theo', shot: true, async check(x) {
+    const { a, b, e, appName, size } = x;
+    const region = await channel(a, x);
+    await region.getByRole('button', { name: 'Thêm tab trang web' }).click();
+    const add = region.locator('form.bc-channel-addtab').last();
+    await add.getByRole('combobox', { name: 'Loại tab' }).selectOption({ label: appName });
+    await add.getByRole('textbox', { name: 'Tên tab' }).fill(`Tab tắt NT ${size.name}`);
+    await add.getByRole('button', { name: 'Thêm tab' }).click();
+    await region.getByRole('tablist').getByRole('tab', { name: `Tab tắt NT ${size.name}` }).waitFor();
+
+    const s = await appsSection(e);
+    const row = s.locator('.bc-admin-list > li').filter({ hasText: appName });
+    await row.getByRole('button', { name: 'Tắt', exact: true }).click();
+    await row.getByText('Đang tắt').waitFor();
+    const theirs = await channel(b, x);
+    await theirs.getByRole('heading', { name: 'Chung', exact: true }).waitFor();
+    if (await theirs.getByRole('tab', { name: `Tab tắt NT ${size.name}` }).count()) throw new Error('the tab of an app turned off is shown');
+    const again = await channel(a, x);
+    await again.getByRole('button', { name: 'Thêm tab trang web' }).click();
+    const kinds = again.locator('form.bc-channel-addtab').last().getByRole('combobox', { name: 'Loại tab' });
+    if (await kinds.count() && await kinds.getByRole('option', { name: appName }).count()) throw new Error('an app turned off can be added');
+
+    await (await appsSection(e)).locator('.bc-admin-list > li').filter({ hasText: appName }).getByRole('button', { name: 'Bật', exact: true }).click();
+    await (await channel(b, x)).getByRole('tablist').getByRole('tab', { name: `Tab tắt NT ${size.name}` }).waitFor();
+    const s2 = await appsSection(e);
+    e.once('dialog', (dlg) => dlg.accept());
+    await s2.locator('.bc-admin-list > li').filter({ hasText: appName }).getByRole('button', { name: 'Xoá', exact: true }).click();
+    await s2.locator('.bc-admin-list > li').filter({ hasText: appName }).waitFor({ state: 'detached' });
+    const gone = await channel(b, x);
+    await gone.getByRole('heading', { name: 'Chung', exact: true }).waitFor();
+    if (await gone.getByRole('tab', { name: `Tab tắt NT ${size.name}` }).count()) throw new Error('a deleted app\'s tab is shown');
+  } },
+];
+
+await runGroup('apps', setup, rows, { only: process.env.ONLY });

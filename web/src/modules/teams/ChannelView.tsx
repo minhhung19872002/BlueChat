@@ -91,7 +91,7 @@ export function ChannelView({ posts, files, notes, onFilesShown, onNotesShown, w
     }}>
       <input aria-label={t("posts.tabName")} value={renaming.name} maxLength={64} autoFocus
         onChange={(event) => setRenaming({ ...renaming, name: event.target.value })} />
-      <button type="submit" className="bc-people-primary" disabled={!renaming.name.trim()}>{t("posts.saveTab")}</button>
+      <button type="submit" className="bc-people-primary" disabled={!renaming.name.trim()}>{t("chat.save")}</button>
       <button type="button" className="bc-chat-action" onClick={() => setRenaming(null)}>{t("posts.cancel")}</button>
       {tabError && <p className="bc-composer-error" role="alert">{tabError}</p>}
     </form>}
