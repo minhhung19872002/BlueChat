@@ -35,3 +35,13 @@ describe("a link to a team the person is not in (T-056)", () => {
     expect((await screen.findAllByText("General")).length).toBeGreaterThan(0);
   });
 });
+
+describe("the address of the open channel", () => {
+  it("keeps the team and channel in the address, so reloading the page stays on the channel", async () => {
+    state.inTeam = true;
+    window.history.replaceState(null, "", "/teams?team=t9&channel=c9");
+    render(<QueryClientProvider client={new QueryClient()}><TeamsPage /></QueryClientProvider>);
+    expect((await screen.findAllByText("General")).length).toBeGreaterThan(0);
+    await waitFor(() => expect(window.location.search).toBe("?team=t9&channel=c9"));
+  });
+});

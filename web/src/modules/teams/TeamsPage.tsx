@@ -87,6 +87,12 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     return params?.get("team") ? { team: params.get("team")!, channel: params.get("channel"), post: params.get("post") } : null;
   });
   const [openPost, setOpenPost] = useState<string | null>(null);
+  // The open channel stays in the address, so reloading or copying it keeps the channel (the link above is read once).
+  useEffect(() => {
+    if (embedded || link || !selected || window.location.pathname !== "/teams") return;
+    const search = `?team=${encodeURIComponent(selected.teamId)}&channel=${encodeURIComponent(selected.channelId)}`;
+    if (window.location.search !== search) window.history.replaceState(window.history.state, "", `/teams${search}${window.location.hash}`);
+  }, [embedded, link, selected?.teamId, selected?.channelId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [pollOpen, setPollOpen] = useState(false);
   const [panel, setPanel] = useState<Panel | null>(null);
   // Shared channels of other organisations the person is in (T-073, D92).
