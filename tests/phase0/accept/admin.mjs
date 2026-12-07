@@ -3,7 +3,7 @@
 //   PASSWORD=… node accept/admin.mjs
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { runGroup, signIn, api, base, until, fits } from './lib.mjs';
+import { runGroup, signIn, api, base, until, fits, launch } from './lib.mjs';
 import { loginA, loginB, loginD, openChat, send } from './chat-lib.mjs';
 
 const loginE = 'admin@acme.test';
@@ -34,6 +34,57 @@ async function setup(size) {
       }
       for (const p of [a, b, d, e]) await p.context().close();
     } };
+}
+
+/** BlueID dev's mail (Mailpit): invitations and guests' one-time codes. */
+const mailpit = 'http://127.0.0.1:54025/api/v1';
+const mailsTo = async (to) => (await (await fetch(`${mailpit}/search?query=${encodeURIComponent(`to:${to}`)}`)).json()).messages ?? [];
+const mailText = async (id) => (await (await fetch(`${mailpit}/message/${id}`)).json()).Text;
+/** A code mailed to the address after `seen` (BlueID: 6 digits, 10 minutes, 5 an hour per address). */
+async function codeFor(to, seen, timeout = 20000) {
+  let code = null;
+  await until(async () => {
+    const m = (await mailsTo(to)).find((x) => !seen.has(x.ID) && /\d{6}/.test(x.Subject));
+    if (m) code = /(\d{6})/.exec(m.Subject)[1];
+    return code !== null;
+  }, `a code mailed to ${to}`, timeout).catch(() => undefined);
+  return code;
+}
+/** A guest signs in to BlueChat with a code mailed to them; the first time they accept the invitation the same way. */
+async function guestSignIn(email, size) {
+  const context = await (await launch()).newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1,
+    hasTouch: size.width < 600, isMobile: size.width < 600, ignoreHTTPSErrors: true, locale: 'vi-VN' });
+  const page = await context.newPage();
+  const seen = new Set((await mailsTo(email)).map((m) => m.ID));
+  await page.goto(base);
+  await page.getByRole('button', { name: /^(Sign in with BlueID|Đăng nhập bằng BlueID)$/ }).click();
+  await page.waitForURL((url) => url.origin !== new URL(base).origin, { timeout: 30000 });
+  await page.locator('#login-guest').click();
+  await page.getByRole('textbox', { name: 'Địa chỉ email' }).fill(email);
+  await page.getByRole('button', { name: 'Gửi mã' }).click();
+  let code = await codeFor(email, seen);
+  if (code) {
+    await page.getByRole('textbox', { name: 'Mã' }).fill(code);
+    await page.getByRole('button', { name: 'Đăng nhập' }).click();
+  } else {
+    // Not accepted yet: the invitation's link, a code, then BlueChat with the session that made.
+    const invitation = (await mailsTo(email)).find((m) => /mời bạn làm khách/.test(m.Subject));
+    if (!invitation) throw new Error(`no invitation for ${email}`);
+    const link = /https:\/\/\S+\/invite\?token=\S+/.exec(await mailText(invitation.ID))[0];
+    for (const m of await mailsTo(email)) seen.add(m.ID);
+    await page.goto(link);
+    await page.getByRole('button', { name: 'Gửi mã' }).click();
+    code = await codeFor(email, seen);
+    if (!code) throw new Error(`no code for ${email}`);
+    await page.getByRole('textbox', { name: 'Mã' }).fill(code);
+    await page.getByRole('button', { name: 'Chấp nhận lời mời' }).click();
+    await page.waitForLoadState();
+    await page.goto(base);
+    await page.getByRole('button', { name: /^(Sign in with BlueID|Đăng nhập bằng BlueID)$/ }).click();
+  }
+  await page.waitForURL((url) => url.origin === new URL(base).origin && !url.pathname.startsWith('/signin'), { timeout: 30000 });
+  await page.getByRole('navigation').first().waitFor({ timeout: 30000 });
+  return page;
 }
 
 /** The admin page itself never scrolls sideways (BUG-132): only a wide table, inside its own section. */
@@ -384,6 +435,54 @@ const rows = [
     await b.goto(`${base}/chat?c=${chat}`);
     await b.getByRole('form', { name: 'Soạn tin nhắn' }).getByRole('button', { name: 'Thăm dò mới' }).waitFor();
     await until(async () => (await pinned(b)).includes('Tệp') || size.name === 'phone', 'the whole bar again');
+  } },
+  { id: 'T-240', title: 'Khách mời: chủ nhóm thêm khách bằng e-mail, khách có trong nhóm ngay; khách đăng nhập bằng mã, thấy nhóm và đăng bài, không tạo được nhóm', shot: true, async check(x) {
+    const { e, size, made } = x;
+    // One address per size: BlueID sends an address at most 5 codes an hour.
+    const email = `khach.nghiemthu.${size.name}@doitac.test`;
+    const guestName = `Khách nghiệm thu ${size.name}`;
+    const teamName = `Nhóm có khách ${run} ${size.name}`;
+    const team = (await api(e, 'POST', '/api/v1/teams', { name: teamName, firstChannelName: 'Chung', memberIds: [] })).body.data;
+    made.push(team.id);
+    await e.goto(`${base}/teams`);
+    const list = e.getByRole('complementary', { name: 'Nhóm và kênh' });
+    await list.getByRole('button', { name: `Quản lý ${teamName}`, exact: true }).click();
+    const panel = e.getByRole('region', { name: `Quản lý ${teamName}`, exact: true });
+    await panel.getByRole('textbox', { name: 'Địa chỉ e-mail' }).fill(email);
+    await panel.getByRole('textbox', { name: 'Tên (không bắt buộc)' }).fill(guestName);
+    await fits(e);
+    await panel.getByRole('button', { name: 'Thêm khách', exact: true }).click();
+    // In the team at once, before they accept, as a guest.
+    const member = panel.locator('.bc-team-member').filter({ hasText: guestName });
+    await member.getByText('Khách', { exact: true }).waitFor({ timeout: 30000 });
+    const again = await api(e, 'POST', `/api/v1/teams/${team.id}/guests`, { email });
+    if (again.status !== 409 && again.status !== 400) throw new Error(`a second invitation to the same team was accepted (${again.status})`);
+
+    const g = await guestSignIn(email, size);
+    try {
+      await g.goto(`${base}/teams`);
+      const guestList = g.getByRole('complementary', { name: 'Nhóm và kênh' });
+      await guestList.getByText(teamName, { exact: true }).waitFor();
+      if (await g.getByRole('button', { name: 'Tạo nhóm' }).count()) throw new Error('a guest is offered to create a team');
+      const channelId = ((await api(g, 'GET', `/api/v1/teams/${team.id}`)).body.data.channels ?? []).find((c) => c.name === 'Chung').id;
+      await g.goto(`${base}/teams?team=${team.id}&channel=${channelId}`);
+      const region = g.getByRole('region', { name: 'Chung', exact: true });
+      const text = `khách chào nhóm ${run}`;
+      await region.getByRole('button', { name: 'Bắt đầu bài đăng' }).click();
+      const box = region.getByRole('textbox', { name: 'Viết nội dung bài' });
+      await box.click();
+      await box.pressSequentially(text);
+      await region.getByRole('button', { name: 'Đăng', exact: true }).click();
+      await region.locator('article, .bc-post').filter({ hasText: text }).first().waitFor();
+      await fits(g);
+      const made = await api(g, 'POST', '/api/v1/teams', { name: `Khách tạo nhóm ${run}`, firstChannelName: 'Chung', memberIds: [] });
+      if (made.status < 400) throw new Error('the API let a guest create a team');
+      // The owner sees the guest's post.
+      await e.goto(`${base}/teams?team=${team.id}&channel=${channelId}`);
+      await e.getByRole('region', { name: 'Chung', exact: true }).locator('article, .bc-post').filter({ hasText: text }).first().waitFor();
+    } finally {
+      await g.context().close();
+    }
   } },
   { id: 'T-241', title: 'Báo cáo sử dụng: số liệu theo người trong khoảng thời gian, tải CSV', shot: true, async check(x) {
     const { b, e, ma, mb } = x;
