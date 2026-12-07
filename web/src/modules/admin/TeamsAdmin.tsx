@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../../api/client";
-import { adminTeamsApi, type AdminTeam } from "../../api/adminTeams";
+import { adminTeamsApi, type AdminChannel, type AdminTeam } from "../../api/adminTeams";
 import { TeamRole } from "../../api/types";
 
 /**
@@ -65,6 +65,8 @@ function TeamChannels({ team, run }: { team: AdminTeam; run: (work: Promise<unkn
   const { t } = useTranslation();
   const channels = useQuery({ queryKey: ["admin-team-channels", team.id], queryFn: () => adminTeamsApi.channels(team.id) });
   const typeName = (type: number) => t(type === 1 ? "admin.teams.private" : type === 2 ? "admin.teams.shared" : "admin.teams.standard");
+  const [peopleOf, setPeopleOf] = useState<string | null>(null);
+  const shown = (channels.data ?? []).find((c) => c.id === peopleOf && !c.deletedAt);
   return <div className="bc-admin-form" role="group" aria-label={t("admin.teams.channelsOf", { name: team.name })}>
     <table className="bc-admin-table">
       <tbody>{(channels.data ?? []).map((c) => <tr key={c.id}>
@@ -74,6 +76,8 @@ function TeamChannels({ team, run }: { team: AdminTeam; run: (work: Promise<unkn
         <td>{c.deletedAt
           ? <button type="button" onClick={() => run(adminTeamsApi.restoreChannel(team.id, c.id))}>{t("admin.teams.restore")}</button>
           : <>
+            {c.type !== 0 && <button type="button" aria-expanded={peopleOf === c.id}
+              onClick={() => setPeopleOf(peopleOf === c.id ? null : c.id)}>{t("admin.teams.channelPeople")}</button>}
             {!c.isGeneral && <button type="button" onClick={() => {
               const name = window.prompt(t("admin.teams.renamePrompt"), c.name);
               if (name?.trim() && name.trim() !== c.name) run(adminTeamsApi.updateChannel(team.id, c.id, name.trim(), c.description));
@@ -84,6 +88,41 @@ function TeamChannels({ team, run }: { team: AdminTeam; run: (work: Promise<unkn
           </>}</td>
       </tr>)}</tbody>
     </table>
+    {shown && <ChannelPeople team={team} channel={shown} run={run} />}
+  </div>;
+}
+
+/**
+ * A private or shared channel's own people for an admin outside it (T-230): roles changed, people added or removed with the
+ * channel owner's rules (it keeps an owner). A private channel takes people of its team; a shared one anyone of the organisation.
+ */
+function ChannelPeople({ team, channel, run }: { team: AdminTeam; channel: AdminChannel; run: (work: Promise<unknown>) => void }) {
+  const { t } = useTranslation();
+  const members = useQuery({ queryKey: ["admin-channel-members", channel.id], queryFn: () => adminTeamsApi.channelMembers(team.id, channel.id) });
+  const teamPeople = useQuery({ queryKey: ["admin-team-members", team.id], queryFn: () => adminTeamsApi.members(team.id), enabled: channel.type === 1 });
+  const [query, setQuery] = useState("");
+  const typed = query.trim().toLocaleLowerCase();
+  const found = useQuery({ queryKey: ["admin-people", query], queryFn: () => api.people(query), enabled: channel.type !== 1 && typed.length >= 2 });
+  const candidates = (channel.type === 1 ? (teamPeople.data ?? []).filter((p) => typed.length > 0 && p.displayName.toLocaleLowerCase().includes(typed))
+    : found.data ?? []).filter((p) => !(members.data ?? []).some((m) => m.userId === p.userId));
+  const change = (work: Promise<unknown>) => run(work.then(() => members.refetch()));
+  const roleName = (role: number) => t(role === 0 ? "admin.teams.owner" : "admin.teams.member");
+  return <div className="bc-admin-form" role="group" aria-label={t("admin.teams.channelPeopleOf", { name: channel.name })}>
+    <table className="bc-admin-table">
+      <tbody>{(members.data ?? []).map((m) => <tr key={m.userId}>
+        <td>{m.displayName}</td>
+        <td><select aria-label={t("admin.teams.roleOf", { name: m.displayName })} value={m.role}
+          onChange={(e) => change(adminTeamsApi.setChannelMember(team.id, channel.id, m.userId, Number(e.target.value)))}>
+          <option value={0} disabled={m.external}>{roleName(0)}</option><option value={1}>{roleName(1)}</option>
+        </select></td>
+        <td><button type="button" onClick={() => change(adminTeamsApi.removeChannelMember(team.id, channel.id, m.userId))}>{t("admin.teams.remove")}</button></td>
+      </tr>)}</tbody>
+    </table>
+    <label>{t("admin.teams.add")}<input value={query} onChange={(e) => setQuery(e.target.value)} /></label>
+    <ul>{candidates.map((p) => <li key={p.userId}>{p.displayName}{" "}
+      <button type="button" onClick={() => { change(adminTeamsApi.setChannelMember(team.id, channel.id, p.userId, 0)); setQuery(""); }}>{t("admin.teams.addOwner")}</button>
+      <button type="button" onClick={() => { change(adminTeamsApi.setChannelMember(team.id, channel.id, p.userId, 1)); setQuery(""); }}>{t("admin.teams.addMember")}</button>
+    </li>)}</ul>
   </div>;
 }
 

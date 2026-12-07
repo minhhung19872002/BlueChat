@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 
 const teams = { list: vi.fn(), members: vi.fn(), setArchived: vi.fn(), remove: vi.fn(), restore: vi.fn(), setMember: vi.fn(), removeMember: vi.fn(),
-  channels: vi.fn(), updateChannel: vi.fn(), removeChannel: vi.fn(), restoreChannel: vi.fn() };
+  channels: vi.fn(), updateChannel: vi.fn(), removeChannel: vi.fn(), restoreChannel: vi.fn(), channelMembers: vi.fn(), setChannelMember: vi.fn(),
+  removeChannelMember: vi.fn() };
 const people = vi.fn();
 vi.mock("../../api/adminTeams", () => ({ adminTeamsApi: teams }));
 vi.mock("../../api/client", async (original) => ({ ...(await original<typeof import("../../api/client")>()), api: { people: (q: string) => people(q) } }));
@@ -54,6 +55,36 @@ describe("teams admin", () => {
     await waitFor(() => expect(teams.removeChannel).toHaveBeenCalledWith("t1", "s"));
     fireEvent.click(screen.getAllByRole("button", { name: "Restore" })[0]!);
     await waitFor(() => expect(teams.restoreChannel).toHaveBeenCalledWith("t1", "o"));
+  });
+
+  it("manages a private channel's people from outside it: adds someone of the team, changes a role, removes someone (T-230)", async () => {
+    teams.list.mockResolvedValue([{ ...team, owners: 1, members: 3 }]);
+    teams.channels.mockResolvedValue([
+      { id: "g", name: "General", description: null, type: 0, isGeneral: true, members: 3, owners: 1, deletedAt: null },
+      { id: "s", name: "Secret", description: null, type: 1, isGeneral: false, members: 2, owners: 1, deletedAt: null },
+    ]);
+    teams.channelMembers.mockResolvedValue([{ userId: "a", displayName: "Ann", email: null, role: 0 }, { userId: "b", displayName: "Bob", email: null, role: 1 }]);
+    teams.members.mockResolvedValue([{ userId: "a", displayName: "Ann", email: null, role: 0 }, { userId: "b", displayName: "Bob", email: null, role: 1 },
+      { userId: "c", displayName: "Cy", email: null, role: 1 }]);
+    teams.setChannelMember.mockResolvedValue([]);
+    teams.removeChannelMember.mockResolvedValue(true);
+    render(<QueryClientProvider client={new QueryClient()}><TeamsAdmin canEdit /></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Channels" }));
+    await screen.findByText("Secret");
+    // Only private and shared channels have people of their own.
+    expect(screen.getAllByRole("button", { name: "People" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "People" }));
+    const people = await screen.findByRole("group", { name: "People of Secret" });
+    fireEvent.change(await screen.findByLabelText("Role of Bob"), { target: { value: "0" } });
+    await waitFor(() => expect(teams.setChannelMember).toHaveBeenCalledWith("t1", "s", "b", 0));
+    // Someone to add comes from the team (a private channel takes its team's people), not already in the channel.
+    fireEvent.change(people.querySelector("input")!, { target: { value: "y" } });
+    expect(await screen.findByText("Cy")).toBeTruthy();
+    expect(screen.queryAllByRole("button", { name: "as owner" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "as member" }));
+    await waitFor(() => expect(teams.setChannelMember).toHaveBeenCalledWith("t1", "s", "c", 1));
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[0]!);
+    await waitFor(() => expect(teams.removeChannelMember).toHaveBeenCalledWith("t1", "s", "a"));
   });
 
   it("restores a deleted team; viewers only look", async () => {

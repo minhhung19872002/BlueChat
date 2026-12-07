@@ -6,6 +6,8 @@ export interface AdminTeam { id: string; name: string; visibility: number; membe
 /** A channel as admins see it (T-230): type 0 standard, 1 private, 2 shared; deletedAt within 30 days can be restored. */
 export interface AdminChannel { id: string; name: string; description: string | null; type: number; isGeneral: boolean; members: number; owners: number; deletedAt: string | null }
 
+export interface AdminChannelMember { userId: string; displayName: string; email: string | null; role: number; external?: boolean }
+
 export const adminTeamsApi = {
   channels: (teamId: string) => request<AdminChannel[]>("GET", `/api/v1/admin/teams/${teamId}/channels`),
   updateChannel: (teamId: string, channelId: string, name: string, description: string | null) =>
@@ -20,4 +22,11 @@ export const adminTeamsApi = {
   restore: (teamId: string) => request<boolean>("POST", `/api/v1/admin/teams/${teamId}/restore`),
   setMember: (teamId: string, userId: string, role: number) => request<TeamMember[]>("PUT", `/api/v1/admin/teams/${teamId}/members/${userId}`, { role }),
   removeMember: (teamId: string, userId: string) => request<boolean>("DELETE", `/api/v1/admin/teams/${teamId}/members/${userId}`),
+  /** A private or shared channel's own people (T-230): role 0 owner, 1 member. */
+  channelMembers: (teamId: string, channelId: string) =>
+    request<AdminChannelMember[]>("GET", `/api/v1/admin/teams/${teamId}/channels/${channelId}/members`),
+  setChannelMember: (teamId: string, channelId: string, userId: string, role: number) =>
+    request<AdminChannelMember[]>("PUT", `/api/v1/admin/teams/${teamId}/channels/${channelId}/members/${userId}`, { role }),
+  removeChannelMember: (teamId: string, channelId: string, userId: string) =>
+    request<boolean>("DELETE", `/api/v1/admin/teams/${teamId}/channels/${channelId}/members/${userId}`),
 };

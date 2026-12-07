@@ -59,6 +59,26 @@ public sealed class AdminTeamsController(IMediator mediator) : ControllerBase
 
     public sealed record ChannelBody(string Name, string? Description);
 
+    public sealed record ChannelRoleBody(ChannelMemberRole Role);
+
+    [HttpGet("{teamId:guid}/channels/{channelId:guid}/members")]
+    [RequirePermission(Permissions.TeamsView)]
+    public async Task<ApiResponse<IReadOnlyList<PrivateChannelMemberDto>>> ChannelMembers(Guid teamId, Guid channelId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new AdminGetChannelMembers(teamId, channelId), ct));
+
+    [HttpPut("{teamId:guid}/channels/{channelId:guid}/members/{userId:guid}")]
+    [RequirePermission(Permissions.TeamsEdit)]
+    public async Task<ApiResponse<IReadOnlyList<PrivateChannelMemberDto>>> SetChannelMember(Guid teamId, Guid channelId, Guid userId, ChannelRoleBody body,
+        CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new AdminSetChannelMember(teamId, channelId, userId, body.Role), ct));
+
+    [HttpDelete("{teamId:guid}/channels/{channelId:guid}/members/{userId:guid}")]
+    [RequirePermission(Permissions.TeamsEdit)]
+    public async Task<ApiResponse<bool>> RemoveChannelMember(Guid teamId, Guid channelId, Guid userId, CancellationToken ct)
+    {
+        await mediator.Send(new AdminRemoveChannelMember(teamId, channelId, userId), ct);
+        return ApiResponse.Ok(true);
+    }
+
     [HttpGet("{teamId:guid}/channels")]
     [RequirePermission(Permissions.TeamsView)]
     public async Task<ApiResponse<IReadOnlyList<AdminChannelDto>>> Channels(Guid teamId, CancellationToken ct) =>

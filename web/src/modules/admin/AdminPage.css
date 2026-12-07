@@ -1,5 +1,7 @@
 /* Admin (spec §10.2). */
-.bc-admin { padding: 1rem 1.25rem; display: grid; gap: 1rem; max-inline-size: 60rem; overflow: auto; }
+/* One column as wide as the screen: a wide table scrolls inside its own section, never the whole page sideways (BUG-132). */
+.bc-admin { padding: 1rem 1.25rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; max-inline-size: 60rem; overflow: auto; }
+.bc-admin-section { min-inline-size: 0; overflow-x: auto; }
 .bc-admin-tabs { display: flex; gap: 0.4rem; flex-wrap: wrap; }
 .bc-admin-tabs button[aria-selected="true"] { font-weight: 700; border-block-end: 2px solid var(--bc-primary); }
 .bc-admin-list { display: grid; gap: 0.4rem; padding: 0; list-style: none; }

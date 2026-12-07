@@ -1713,6 +1713,8 @@
       "deletedBadge": "đã xoá",
       "rename": "Đổi tên",
       "renamePrompt": "Tên mới của kênh",
+      "channelPeople": "Người",
+      "channelPeopleOf": "Người trong kênh {name}",
       "confirmDeleteChannel": "Xoá kênh {name}? Có thể khôi phục trong 30 ngày."
     },
     "compliance": {

@@ -131,7 +131,9 @@ public sealed class PrivateChannelAccess(BlueChatDbContext db, ICurrentUser curr
         }
 
         var team = await db.Teams.AsNoTracking().FirstOrDefaultAsync(item => item.Id == teamId, ct) ?? throw AppException.NotFound("team_not_found");
-        var role = await PrivateChannels.RoleAsync(db, channel.Id, currentUser.UserId, ct) ?? throw AppException.NotFound("channel_not_found");
+        // An admin managing the organisation's teams (T-230) has the channel owner's say without being in it.
+        var role = teams.ActingAsAdmin ? ChannelMemberRole.Owner
+            : await PrivateChannels.RoleAsync(db, channel.Id, currentUser.UserId, ct) ?? throw AppException.NotFound("channel_not_found");
         if (owner && role != ChannelMemberRole.Owner)
         {
             throw AppException.Forbidden("channel_owner_required");

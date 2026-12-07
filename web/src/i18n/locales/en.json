@@ -1713,6 +1713,8 @@
       "deletedBadge": "deleted",
       "rename": "Rename",
       "renamePrompt": "New name of the channel",
+      "channelPeople": "People",
+      "channelPeopleOf": "People of {name}",
       "confirmDeleteChannel": "Delete the channel {name}? It can be restored for 30 days."
     },
     "compliance": {

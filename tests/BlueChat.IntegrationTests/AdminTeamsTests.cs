@@ -107,4 +107,47 @@ public sealed class AdminTeamsTests(StackFixture stack)
         var actions = (audit.ValueKind == JsonValueKind.Array ? audit : audit.GetProperty("items")).EnumerateArray().Select(a => a.GetProperty("action").GetString()).ToList();
         actions.Should().Contain(["channel.update", "channel.delete", "channel.restore"]);
     }
+
+    [Fact]
+    public async Task An_admin_outside_a_private_channel_adds_its_people_changes_their_role_and_removes_them_with_the_owners_rules()
+    {
+        var tenant = "admchm-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = await PersonAsync(tenant, "Ann");
+        var bob = await PersonAsync(tenant, "Bob");
+        var cy = await PersonAsync(tenant, "Cy");
+        var outsider = await PersonAsync(tenant, "Outsider");
+        var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
+        var team = await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Ops", firstChannelName = "General", memberIds = new[] { bob.Id, cy.Id } }));
+        var teamId = team.GetProperty("id").GetGuid();
+        var secret = (await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels",
+            new { name = "Secret", type = (int)ChannelType.Private, memberIds = new[] { bob.Id } }))).GetProperty("id").GetGuid();
+        var route = $"/api/v1/admin/teams/{teamId}/channels/{secret}/members";
+        (await bob.Client.GetAsync(route)).StatusCode.Should().Be(HttpStatusCode.Forbidden, "only admins use the admin routes");
+
+        // The admin is in neither the team nor the channel, and sees its people.
+        List<(Guid Id, int Role)> People(JsonElement list) => list.EnumerateArray().Select(m => (m.GetProperty("userId").GetGuid(), m.GetProperty("role").GetInt32())).ToList();
+        People(await DataAsync(await admin.Client.GetAsync(route))).Should().BeEquivalentTo([(ann.Id, (int)ChannelMemberRole.Owner), (bob.Id, (int)ChannelMemberRole.Member)]);
+
+        // Cy, of the team, is added as an owner; someone outside the team cannot be (a private channel takes its team's people).
+        People(await DataAsync(await admin.Client.PutAsJsonAsync($"{route}/{cy.Id}", new { role = (int)ChannelMemberRole.Owner })))
+            .Should().Contain((cy.Id, (int)ChannelMemberRole.Owner));
+        (await admin.Client.PutAsJsonAsync($"{route}/{outsider.Id}", new { role = (int)ChannelMemberRole.Member })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        // Bob becomes an owner, Ann a member; Ann is taken out.
+        await DataAsync(await admin.Client.PutAsJsonAsync($"{route}/{bob.Id}", new { role = (int)ChannelMemberRole.Owner }));
+        await DataAsync(await admin.Client.PutAsJsonAsync($"{route}/{ann.Id}", new { role = (int)ChannelMemberRole.Member }));
+        await DataAsync(await admin.Client.DeleteAsync($"{route}/{ann.Id}"));
+        People(await DataAsync(await bob.Client.GetAsync($"/api/v1/teams/{teamId}/channels/{secret}/members")))
+            .Should().BeEquivalentTo([(bob.Id, (int)ChannelMemberRole.Owner), (cy.Id, (int)ChannelMemberRole.Owner)]);
+        // The channel list counts its people now, not those who left (BUG-131).
+        var row = (await DataAsync(await admin.Client.GetAsync($"/api/v1/admin/teams/{teamId}/channels"))).EnumerateArray().Single(c => c.GetProperty("id").GetGuid() == secret);
+        (row.GetProperty("members").GetInt32(), row.GetProperty("owners").GetInt32()).Should().Be((2, 2));
+        // The channel keeps an owner: the last one cannot be made a member or removed.
+        await DataAsync(await admin.Client.DeleteAsync($"{route}/{cy.Id}"));
+        (await admin.Client.PutAsJsonAsync($"{route}/{bob.Id}", new { role = (int)ChannelMemberRole.Member })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await admin.Client.DeleteAsync($"{route}/{bob.Id}")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        var audit = await DataAsync(await admin.Client.GetAsync("/api/v1/admin/audit"));
+        var actions = (audit.ValueKind == JsonValueKind.Array ? audit : audit.GetProperty("items")).EnumerateArray().Select(a => a.GetProperty("action").GetString()).ToList();
+        actions.Should().Contain(["channel.member.add", "channel.member.role", "channel.member.remove"]);
+    }
 }

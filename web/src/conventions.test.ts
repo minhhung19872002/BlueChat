@@ -176,6 +176,13 @@ describe("layout", () => {
     expect(rule(".bc-call-lobby-list li")).toMatch(/flex-wrap:\s*wrap/);
     expect(rule(".bc-call-lobby-list li span")).toMatch(/flex:\s*1 1 \d+(\.\d+)?rem/);
   });
+
+  it("the admin page is as wide as the screen: a wide table scrolls inside its own section, not the whole page sideways (BUG-132)", () => {
+    const css = readFileSync(join(__dirname, "modules", "admin", "AdminPage.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const rule = (selector: string) => [...css.matchAll(/([^{}]*)\{([^}]*)\}/g)].find((m) => (m[1] ?? "").trim() === selector)?.[2] ?? "";
+    expect(rule(".bc-admin")).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+    expect(rule(".bc-admin-section")).toMatch(/overflow-x:\s*auto/);
+  });
 });
 
 describe("shortcuts", () => {

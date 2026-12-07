@@ -189,8 +189,9 @@ internal sealed class AdminChannels(BlueChatDbContext db, ICurrentUser user, Tea
             .Select(c => new
             {
                 c.Id, c.Name, c.Description, c.Type, c.IsGeneral, c.DeletedAt,
-                Members = db.ChannelMembers.Count(m => m.ChannelId == c.Id),
-                Owners = db.ChannelMembers.Count(m => m.ChannelId == c.Id && m.Role == ChannelMemberRole.Owner),
+                // The query reads deleted channels, which lifts the filters from these counts too: those who left are not counted (BUG-131).
+                Members = db.ChannelMembers.Count(m => m.ChannelId == c.Id && m.TenantId == c.TenantId && m.DeletedAt == null),
+                Owners = db.ChannelMembers.Count(m => m.ChannelId == c.Id && m.TenantId == c.TenantId && m.DeletedAt == null && m.Role == ChannelMemberRole.Owner),
             }).ToListAsync(ct);
         return rows.Select(c => c.Type == ChannelType.Standard
                 ? new AdminChannelDto(c.Id, c.Name, c.Description, c.Type, c.IsGeneral, teamMembers, teamOwners, c.DeletedAt)
@@ -283,4 +284,62 @@ public sealed class AdminRestoreChannelHandler(BlueChatDbContext db, ICurrentUse
         await transaction.CommitAsync(ct);
         return await channels.FinishAsync(channel, "channel.restore", null, ct);
     }
+}
+
+/// <summary>The people of a private or shared channel, for admins outside it (T-230).</summary>
+public sealed record AdminGetChannelMembers(Guid TeamId, Guid ChannelId) : IRequest<IReadOnlyList<PrivateChannelMemberDto>>;
+
+/// <summary>Adds someone to a private or shared channel with a role, or changes their role: an owner's rules apply.</summary>
+public sealed record AdminSetChannelMember(Guid TeamId, Guid ChannelId, Guid UserId, ChannelMemberRole Role) : IRequest<IReadOnlyList<PrivateChannelMemberDto>>;
+
+public sealed record AdminRemoveChannelMember(Guid TeamId, Guid ChannelId, Guid UserId) : IRequest;
+
+public sealed class AdminSetChannelMemberValidator : AbstractValidator<AdminSetChannelMember>
+{
+    public AdminSetChannelMemberValidator()
+    {
+        RuleFor(request => request.TeamId).NotEmpty();
+        RuleFor(request => request.ChannelId).NotEmpty();
+        RuleFor(request => request.UserId).NotEmpty();
+        RuleFor(request => request.Role).IsInEnum().WithErrorCode("team_role_invalid");
+    }
+}
+
+public sealed class AdminGetChannelMembersHandler(TeamAccess access, IMediator mediator) : IRequestHandler<AdminGetChannelMembers, IReadOnlyList<PrivateChannelMemberDto>>
+{
+    public Task<IReadOnlyList<PrivateChannelMemberDto>> Handle(AdminGetChannelMembers request, CancellationToken ct)
+    {
+        access.ActAsAdmin();
+        return mediator.Send(new GetChannelMembers(request.TeamId, request.ChannelId), ct);
+    }
+}
+
+public sealed class AdminSetChannelMemberHandler(BlueChatDbContext db, TeamAccess access, AuditWriter audit, ICurrentUser user, IMediator mediator)
+    : IRequestHandler<AdminSetChannelMember, IReadOnlyList<PrivateChannelMemberDto>>
+{
+    public async Task<IReadOnlyList<PrivateChannelMemberDto>> Handle(AdminSetChannelMember request, CancellationToken ct)
+    {
+        var member = await db.ChannelMembers.AnyAsync(m => m.ChannelId == request.ChannelId && m.TeamId == request.TeamId && m.UserId == request.UserId, ct);
+        return await AdminTeamActions.RunAsync(access, audit, user, member ? "channel.member.role" : "channel.member.add", request.TeamId,
+            new { channel = request.ChannelId, user = request.UserId, role = request.Role.ToString() }, async () =>
+            {
+                if (!member)
+                {
+                    var added = await mediator.Send(new AddChannelMembers(request.TeamId, request.ChannelId, [request.UserId]), ct);
+                    if (request.Role == ChannelMemberRole.Member)
+                    {
+                        return added;
+                    }
+                }
+
+                return await mediator.Send(new SetChannelMemberRole(request.TeamId, request.ChannelId, request.UserId, request.Role), ct);
+            }, ct);
+    }
+}
+
+public sealed class AdminRemoveChannelMemberHandler(TeamAccess access, AuditWriter audit, ICurrentUser user, IMediator mediator) : IRequestHandler<AdminRemoveChannelMember>
+{
+    public Task Handle(AdminRemoveChannelMember request, CancellationToken ct) =>
+        AdminTeamActions.RunAsync(access, audit, user, "channel.member.remove", request.TeamId, new { channel = request.ChannelId, user = request.UserId },
+            async () => { await mediator.Send(new RemoveChannelMember(request.TeamId, request.ChannelId, request.UserId), ct); return true; }, ct);
 }
