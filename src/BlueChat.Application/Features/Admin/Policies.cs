@@ -229,7 +229,7 @@ public sealed class AssignPolicyHandler(BlueChatDbContext db, ICurrentUser curre
     {
         var policy = await db.Policies.FirstOrDefaultAsync(p => p.Id == request.Id, ct) ?? throw AppException.NotFound("policy_not_found");
         var ids = request.UserIds.Distinct().ToList();
-        var known = await db.Users.Where(u => ids.Contains(u.Id)).Select(u => u.Id).ToListAsync(ct);
+        var known = await db.Users.Where(u => ids.Contains(u.Id) && u.ExternalTenantId == null).Select(u => u.Id).ToListAsync(ct);
         if (known.Count != ids.Count)
         {
             throw AppException.BadRequest("policy_users_invalid");

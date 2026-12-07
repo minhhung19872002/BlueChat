@@ -102,6 +102,7 @@ public static class BlueIdAuthentication
         services.AddScoped<UserAccessToken>();
         services.AddScoped<GuestInvitations>();
         services.AddScoped<AppTabTokens>();
+        services.AddScoped<ExternalAccess>();
         services.AddSingleton<DirectorySyncWorker>();
         BlueChatSessions.AddSessionCore(services);
         services.PostConfigure<JwtBearerOptions>(BlueIdDefaults.Scheme, o =>

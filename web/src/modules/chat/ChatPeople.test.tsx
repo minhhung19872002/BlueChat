@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { within, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Person } from "../../api/types";
 
@@ -94,5 +94,21 @@ describe("people panels", () => {
     await waitFor(() => expect(onImage).toHaveBeenCalledWith(file));
     expect(illustrationImage.mock.calls[0]![0]).toBe(1);
     expect((illustrationImage.mock.calls[0]![1] as Element).tagName.toLowerCase()).toBe("svg");
+  });
+
+  it("opens a chat with someone of another organisation by full address and shows why it was refused (D88)", async () => {
+    const onExternal = vi.fn().mockRejectedValueOnce(new (await import("../../api/client")).ApiError(403, "external_access_blocked", "Not allowed"))
+      .mockResolvedValue(undefined);
+    render(<NewChatPanel search={vi.fn().mockResolvedValue([])} onCreate={vi.fn()} onClose={vi.fn()} onExternal={onExternal} />);
+    const form = screen.getByRole("form", { name: "people.external" });
+    const input = within(form).getByLabelText("people.external");
+    const open = within(form).getByRole("button", { name: "people.openChat" });
+    fireEvent.change(input, { target: { value: "ben@south" } });
+    expect((open as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(input, { target: { value: " ben@south.test " } });
+    fireEvent.click(open);
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Not allowed");
+    fireEvent.click(open);
+    await waitFor(() => expect(onExternal).toHaveBeenLastCalledWith("ben@south.test"));
   });
 });

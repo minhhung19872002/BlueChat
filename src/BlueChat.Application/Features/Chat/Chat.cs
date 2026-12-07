@@ -27,7 +27,9 @@ public sealed record ConversationDto(
     /// <summary>Changes whenever the group chat image changes; null when the chat has none.</summary>
     string? ImageVersion = null,
     /// <summary>A meeting's chat whose organiser turned off forwarding (T-148): its messages cannot be forwarded out.</summary>
-    bool ForwardingOff = false);
+    bool ForwardingOff = false,
+    /// <summary>A chat with a person of another organisation (external access, docs/00 D88).</summary>
+    bool External = false);
 
 public sealed record MessageDto(
     Guid Id,
@@ -182,7 +184,7 @@ public sealed class GetMyConversationsHandler(BlueChatDbContext db, ICurrentUser
                 conversation.LastMessageAt descending, conversation.Id
             select new ConversationDto(conversation.Id, conversation.Type, conversation.Title, conversation.DirectUserOneId,
                 conversation.DirectUserTwoId, member.LastReadSequence, unread, conversation.LastMessageAt, member.LeftAt != null,
-                member.PinnedOrder, member.Hidden, member.MutedUntil, member.MarkedUnread, conversation.AvatarKey))
+                member.PinnedOrder, member.Hidden, member.MutedUntil, member.MarkedUnread, conversation.AvatarKey, false, conversation.FederationId != null))
             .ToListAsync(ct);
         var meetingChats = list.Where(c => c.Type == ConversationType.Meeting).Select(c => c.Id).ToList();
         if (meetingChats.Count > 0)
@@ -274,7 +276,7 @@ public sealed class GetOrCreateSelfConversationHandler(BlueChatDbContext db, ICu
     internal static ConversationDto ToDto(Conversation conversation, ConversationMember member) => new(
         conversation.Id, conversation.Type, conversation.Title, conversation.DirectUserOneId, conversation.DirectUserTwoId,
         member.LastReadSequence, 0, conversation.LastMessageAt, member.LeftAt != null, member.PinnedOrder, member.Hidden,
-        member.MutedUntil, member.MarkedUnread, conversation.AvatarKey);
+        member.MutedUntil, member.MarkedUnread, conversation.AvatarKey, false, conversation.FederationId != null);
 }
 
 public sealed class GetOrCreateDirectConversationHandler(
@@ -448,11 +450,12 @@ public sealed class GetMessagesHandler(BlueChatDbContext db, ICurrentUser curren
 }
 
 public sealed class SendMessageHandler(IMessageStore store, BlueChatDbContext db, ICurrentUser currentUser, IUserEventPublisher events,
-    TimeProvider clock)
+    TimeProvider clock, ExternalChatRelay external)
     : IRequestHandler<SendMessage, MessageDto>
 {
     public async Task<MessageDto> Handle(SendMessage request, CancellationToken ct)
     {
+        await external.RequireAllowedAsync(request.ConversationId, request.AttachmentIds is { Count: > 0 } || request.Card is not null, ct);
         var stored = await store.StoreAsync(new StoreMessageRequest(request.ConversationId, request.ClientMessageId, request.Text,
             request.Importance, request.ReplyToMessageId, request.Forward, request.Html, request.AttachmentIds, Card: request.Card, Via: request.Via,
             DlpOverrideReason: request.DlpOverrideReason), ct);
@@ -462,6 +465,13 @@ public sealed class SendMessageHandler(IMessageStore store, BlueChatDbContext db
             await Drafts.ClearAsync(db, events, clock, currentUser.TenantId, currentUser.UserId, request.ConversationId, request.DraftDevice,
                 request.DraftRevision, ct);
         }
+
+        // External chat (D88): the other organisation's copy gets it too.
+        await external.QueueAsync(request.ConversationId, ExternalChatRelay.Send, stored.ClientMessageId, new
+        {
+            text = stored.BodyText, html = stored.BodyHtml, importance = stored.Importance.ToString(),
+            replyTo = request.ReplyToMessageId is { } quoted ? (await external.ClientIdAsync(request.ConversationId, quoted, ct)).ToString() : null,
+        }, ct);
         return ToDto(stored);
     }
 

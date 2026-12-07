@@ -81,7 +81,7 @@ Nguồn: `docs/05-hop-dong-tich-hop.md` bản **1.15** (2026-11-29, đã duyệt
   `bluechat-web` với `resource=<ứng dụng tab>`, hoặc Token Exchange theo khai báo của ứng dụng thay vì luật nền tảng).
   Cần ghi rõ: thời hạn tối đa, `azp`/`client_id` trong thẻ (để ứng dụng tab biết thẻ do BlueChat xin), cách thu hồi khi
   rút đồng ý. **BlueID 1.26 có (docs/05 9.1: `api://{clientId}`, `access_as_user`, uỷ quyền trước theo tài nguyên BlueChat,
-  Token Exchange ≤ 15 phút, sự kiện `app.preauthorization_changed`); BlueChat chưa làm tab SSO (T-213).**
+  Token Exchange ≤ 15 phút, sự kiện `app.preauthorization_changed`); BlueChat dùng từ 2026-12-07 (D87, T-213).**
 - **R3 — Đăng ký BlueChat (B1, B5, B6).** `OAuthSeeder` mới có **tài nguyên** BlueChat (`chat.read`, `chat.write`,
   `chat.standard`, `Chat.Admin`, `Chat.ComplianceReader`, `groupClaims = SECURITY`) nhưng chưa có: `eventEndpoint`
   (`https://api.chat.<domain>/blueid/events`), `eventTypes` (`user.*`, `group.*`, `tenant.*`, `app.*`),
@@ -2109,3 +2109,33 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
 - Chưa có: tab ứng dụng trong chat, ứng dụng nhiều tenant, chặn từng ứng dụng theo chính sách quyền ứng dụng, sự kiện đổi giao diện.
 - Thử: `AppTabsTests` (bộ phát thẻ thử có Token Exchange `api://…` và uỷ quyền trước), `AppRulesTests`, Vitest `AppTabFrame.test.tsx`,
   `AppsAdmin.test.tsx`, `ChannelView.test.tsx`.
+
+## D88. Chat với người tổ chức khác — truy cập bên ngoài (2026-12-07, T-239; BlueID R6, hợp đồng 4.6)
+
+- Nguồn: Learn "Manage external meetings and chat with people and organizations using Microsoft identities"
+  (learn.microsoft.com/microsoftteams/trusted-organizations-external-meetings-chat) và "Communicate with users from other
+  organizations" (learn.microsoft.com/microsoftteams/communicate-with-users-from-other-organizations), cả hai cập nhật 2026-08-07,
+  đọc 2026-12-07: người ngoài được chat 1:1 và nhóm, gọi, xem hiện diện; tìm "only by email address"; "Share files: No"; người ngoài
+  không vào nhóm, kênh; bốn lựa chọn của quản trị (cho tất cả / chỉ miền cho phép / chặn miền / chặn tất cả); "the organizations that
+  you trust must also trust your organization"; "both the organization setting and a user policy must allow it".
+- Quyền do BlueID quyết (hợp đồng 4.6): `GET /directory/v1/crossTenantAccess/{đối tác}` và `GET /directory/v1/external/users/by-address`
+  bằng thẻ thư mục của chính tổ chức (`directory.read.all`, `tenant=<tid>`). Câu trả lời giữ 5 phút ở mỗi nút; `tenant.cross_tenant_changed`
+  xoá ngay. Chưa đặt = tắt; một trong hai tổ chức bị tạm dừng = tắt.
+- **Mỗi tổ chức giữ bản chat của riêng mình** (giống cách liên kết tổ chức lưu chat ở hộp thư của từng bên): mọi bảng vẫn lọc theo
+  `tenant_id`, một đơn vị công việc không bao giờ ghi vào hai tổ chức. Người bên kia có **bản ghi đại diện** trong `org.users_cache`
+  (`external_tenant_id` = tổ chức của họ): không hiện trong tìm người, nhóm toàn tổ chức, báo cáo sử dụng, gán chính sách. Hai bản
+  chat chung `chat.conversations.federation_id`.
+- Bắt đầu: `POST /api/v1/chats/external {address}` → BlueID tìm người theo e-mail (403 `cross_tenant_blocked` → `external_access_blocked`;
+  404 → `external_user_not_found`). Tổ chức của họ phải dùng BlueChat ở đây (`external_org_not_served`) và tài khoản họ đã có qua đồng bộ
+  danh bạ. Khách và bản ghi đại diện không bắt đầu được. Bản của bên kia được tạo trong một phạm vi riêng, đóng vai chính người đó.
+- Chuyển: gửi, sửa, xoá/khôi phục, cảm xúc của người trong tổ chức xếp vào `chat.federation_outbox` (tenant_id = nơi xảy ra); worker
+  làm lại ở bản bên kia bằng **đúng các yêu cầu người dùng gửi**, với vai bản ghi đại diện, nên chính sách, DLP, lưu giữ, giữ pháp lý
+  của bên kia áp cho bản của họ. Hai bản chung `client_message_id` (gửi lại không tạo bản sao; trả lời trích dẫn ánh xạ theo nó). Sửa,
+  xoá, cảm xúc đến trước tin được thử lại (tối đa 8 lần, lùi dần ≤ 5 phút); bên kia từ chối (ví dụ DLP) là kết thúc. Bản ghi đại diện
+  làm thì không chuyển ngược lại.
+- Trước khi gửi, sửa, thả cảm xúc: hai tổ chức phải còn cho (`external_access_blocked`); tệp đính kèm và thẻ không đi
+  (`external_files_unsupported`). Xoá tin của chính mình không bị chặn. Chat cũ vẫn đọc được khi bị tắt. Tiêu đề chat có nhãn
+  "(Bên ngoài)".
+- Chưa có: chat nhóm với người ngoài, gọi/họp, hiện diện, xác nhận đã đọc và đang gõ qua hai bản, chính sách truy cập bên ngoài theo
+  từng người, chấp nhận/chặn chat đến, kênh chia sẻ liên tenant (`directConnect`, T-073).
+- Thử: `ExternalChatsTests` (bộ phát thẻ thử có `crossTenantAccess`, `external/users/by-address`), Vitest `ChatPeople.test.tsx`.

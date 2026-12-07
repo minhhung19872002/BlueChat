@@ -67,13 +67,16 @@ export function PeoplePicker({ search, searchTags, chosen, onChange, exclude = [
 }
 
 /** "New chat": one person opens (or reuses) the one-to-one chat; two or more create a named group chat. */
-export function NewChatPanel({ search, searchTags, onCreate, onClose }: {
+export function NewChatPanel({ search, searchTags, onCreate, onClose, onExternal }: {
   search: (query: string) => Promise<Person[]>;
   searchTags?: (query: string) => Promise<TagChoice[]>;
   onCreate: (people: Person[], title: string) => Promise<void>;
   onClose: () => void;
+  /** A chat with someone of another organisation, by their full e-mail address (external access, D88). */
+  onExternal?: (address: string) => Promise<void>;
 }) {
   const { t } = useTranslation();
+  const [address, setAddress] = useState("");
   const [people, setPeople] = useState<Person[]>([]);
   const [title, setTitle] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -91,6 +94,14 @@ export function NewChatPanel({ search, searchTags, onCreate, onClose }: {
       <button type="button" className="bc-people-primary" disabled={people.length === 0 || (group && !title.trim())} onClick={() => void create()}>
         {t(group ? "people.createGroup" : "people.openChat")}
       </button>
+      {onExternal && <form className="bc-people-external" aria-label={t("people.external")} onSubmit={(event) => {
+        event.preventDefault();
+        setError(null);
+        onExternal(address.trim()).catch((failure: unknown) => setError(failure instanceof ApiError ? failure.title : t("people.failed")));
+      }}>
+        <label>{t("people.external")}<input type="email" value={address} maxLength={320} placeholder="name@example.com" onChange={(event) => setAddress(event.target.value)} /></label>
+        <button type="submit" disabled={!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address.trim())}>{t("people.openChat")}</button>
+      </form>}
     </section>
   );
 }

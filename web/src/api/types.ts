@@ -87,6 +87,8 @@ export interface Conversation {
   imageVersion: string | null;
   /** A meeting chat whose organiser turned off forwarding (T-148). */
   forwardingOff?: boolean;
+  /** A chat with a person of another organisation (external access, D88): each organisation keeps its own copy; no files. */
+  external?: boolean;
 }
 
 /** Conversation types as numbered by the server. */

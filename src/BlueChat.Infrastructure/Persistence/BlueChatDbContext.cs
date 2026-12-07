@@ -21,6 +21,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<Conversation> Conversations => Set<Conversation>();
 
+    public DbSet<FederationOutboxItem> FederationOutbox => Set<FederationOutboxItem>();
+
     public DbSet<ConversationMember> ConversationMembers => Set<ConversationMember>();
 
     public DbSet<ChatMessage> Messages => Set<ChatMessage>();
@@ -243,6 +245,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.AnnouncementColor).HasMaxLength(20);
             e.Property(x => x.NextSequence).HasDefaultValue(1L);
             e.Property(x => x.NextChangeSequence).HasDefaultValue(1L);
+            e.HasIndex(x => new { x.TenantId, x.FederationId }).IsUnique().HasFilter("federation_id IS NOT NULL");
             e.HasIndex(x => new { x.TenantId, x.DirectUserOneId, x.DirectUserTwoId }).IsUnique()
                 .HasFilter("type = 'OneOnOne' AND deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.SelfUserId }).IsUnique()
@@ -947,6 +950,17 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.HasIndex(x => new { x.TenantId, x.GroupId, x.Type }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.Type, x.Rank });
             e.HasIndex(x => x.PolicyId);
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<FederationOutboxItem>(e =>
+        {
+            e.ToTable("federation_outbox", "chat");
+            e.Property(x => x.ActorSubject).HasMaxLength(200);
+            e.Property(x => x.Kind).HasMaxLength(20);
+            e.Property(x => x.Payload).HasColumnType("jsonb");
+            e.Property(x => x.Error).HasMaxLength(500);
+            e.HasIndex(x => x.DueAt).HasFilter("done = false");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

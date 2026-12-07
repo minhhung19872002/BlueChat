@@ -151,26 +151,41 @@ public sealed class GetMessageChangesHandler(BlueChatDbContext db, ICurrentUser 
     }
 }
 
-public sealed class EditMessageHandler(IMessageStore store) : IRequestHandler<EditMessage, MessageDto>
+public sealed class EditMessageHandler(IMessageStore store, ExternalChatRelay external) : IRequestHandler<EditMessage, MessageDto>
 {
-    public async Task<MessageDto> Handle(EditMessage request, CancellationToken ct) =>
-        SendMessageHandler.ToDto(await store.EditAsync(request.ConversationId, request.MessageId, request.Text, request.Importance, request.Html, ct: ct,
-            dlpOverrideReason: request.DlpOverrideReason));
+    public async Task<MessageDto> Handle(EditMessage request, CancellationToken ct)
+    {
+        await external.RequireAllowedAsync(request.ConversationId, false, ct);
+        var stored = await store.EditAsync(request.ConversationId, request.MessageId, request.Text, request.Importance, request.Html, ct: ct,
+            dlpOverrideReason: request.DlpOverrideReason);
+        await external.QueueAsync(request.ConversationId, ExternalChatRelay.Edit, stored.ClientMessageId,
+            new { text = stored.BodyText, html = stored.BodyHtml, importance = stored.Importance.ToString() }, ct);
+        return SendMessageHandler.ToDto(stored);
+    }
 }
 
-public sealed class SetMessageDeletedHandler(IMessageStore store) : IRequestHandler<SetMessageDeleted, MessageDto>
+public sealed class SetMessageDeletedHandler(IMessageStore store, ExternalChatRelay external) : IRequestHandler<SetMessageDeleted, MessageDto>
 {
-    public async Task<MessageDto> Handle(SetMessageDeleted request, CancellationToken ct) =>
-        SendMessageHandler.ToDto(await store.SetDeletedAsync(request.ConversationId, request.MessageId, request.Deleted, ct));
+    public async Task<MessageDto> Handle(SetMessageDeleted request, CancellationToken ct)
+    {
+        // Deleting one's own message is never refused for the other organisation's sake; it follows to their copy while allowed.
+        var stored = await store.SetDeletedAsync(request.ConversationId, request.MessageId, request.Deleted, ct);
+        await external.QueueAsync(request.ConversationId, ExternalChatRelay.Delete, stored.ClientMessageId, new { deleted = request.Deleted }, ct);
+        return SendMessageHandler.ToDto(stored);
+    }
 }
 
-public sealed class SetMessageReactionHandler(IMessageStore store, BlueChatDbContext db, IPolicyResolver policies, ICurrentUser currentUser)
+public sealed class SetMessageReactionHandler(IMessageStore store, BlueChatDbContext db, IPolicyResolver policies, ICurrentUser currentUser,
+    ExternalChatRelay external)
     : IRequestHandler<SetMessageReaction, MessageDto>
 {
     public async Task<MessageDto> Handle(SetMessageReaction request, CancellationToken ct)
     {
         await Reactions.RequireUsableAsync(db, policies, currentUser, request.Emoji, request.Present, ct);
-        return SendMessageHandler.ToDto(await store.SetReactionAsync(request.ConversationId, request.MessageId, request.Emoji,
-            request.Present, ct));
+        await external.RequireAllowedAsync(request.ConversationId, false, ct);
+        var stored = await store.SetReactionAsync(request.ConversationId, request.MessageId, request.Emoji, request.Present, ct);
+        await external.QueueAsync(request.ConversationId, ExternalChatRelay.React, stored.ClientMessageId,
+            new { emoji = request.Emoji, present = request.Present }, ct);
+        return SendMessageHandler.ToDto(stored);
     }
 }

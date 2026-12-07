@@ -41,7 +41,8 @@ public sealed class SearchPeopleHandler(BlueChatDbContext db, ICurrentUser curre
         // Information barriers: people the caller may not reach "aren't visible in the people picker".
         var hidden = (await barriers.BlockedForAsync(currentUser.UserId, ct)).ToList();
         return await db.Users.AsNoTracking()
-            .Where(user => user.Id != currentUser.UserId && user.Status == UserStatus.Active && !hidden.Contains(user.Id)
+            // People of other organisations (D88) are reached by their full address, not listed.
+            .Where(user => user.Id != currentUser.UserId && user.Status == UserStatus.Active && !hidden.Contains(user.Id) && user.ExternalTenantId == null
                 && (EF.Functions.Like(BlueChatDbContext.Fold(user.DisplayName), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter)
                     || (user.Email != null && EF.Functions.Like(BlueChatDbContext.Fold(user.Email), BlueChatDbContext.Fold(pattern), LikePattern.EscapeCharacter))))
             .OrderBy(user => user.DisplayName).ThenBy(user => user.Id)

@@ -88,6 +88,11 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<ConversationDto>> Direct(CreateDirectChatRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetOrCreateDirectConversation(request.UserId), ct));
 
+    /// <summary>A chat with a member of another organisation, found by e-mail address (external access, docs/00 D88).</summary>
+    [HttpPost("external")]
+    public async Task<ApiResponse<ConversationDto>> External(CreateExternalChatRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new StartExternalChat(request.Address), ct));
+
     [HttpPost("group")]
     public async Task<ApiResponse<ConversationDto>> Group(CreateGroupChatRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new CreateGroupConversation(request.Title, request.ParticipantIds), ct));
@@ -296,6 +301,8 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
 }
 
 public sealed record CreateDirectChatRequest(Guid UserId);
+
+public sealed record CreateExternalChatRequest(string Address);
 
 public sealed record CreateGroupChatRequest(string Title, IReadOnlyList<Guid> ParticipantIds);
 

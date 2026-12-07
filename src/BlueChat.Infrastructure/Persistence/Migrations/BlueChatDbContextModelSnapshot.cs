@@ -1663,6 +1663,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("direct_user_two_id");
 
+                    b.Property<Guid?>("FederationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("federation_id");
+
                     b.Property<DateTimeOffset?>("LastMessageAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_message_at");
@@ -1723,6 +1727,11 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "CrossPostId")
                         .HasDatabaseName("ix_conversations_tenant_id_cross_post_id")
                         .HasFilter("cross_post_id IS NOT NULL");
+
+                    b.HasIndex("TenantId", "FederationId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_conversations_tenant_id_federation_id")
+                        .HasFilter("federation_id IS NOT NULL");
 
                     b.HasIndex("TenantId", "LastMessageAt")
                         .HasDatabaseName("ix_conversations_tenant_id_last_message_at");
@@ -2215,6 +2224,95 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasFilter("deleted_at IS NULL");
 
                     b.ToTable("drafts", "chat");
+                });
+
+            modelBuilder.Entity("BlueChat.Domain.FederationOutboxItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ActorSubject")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("actor_subject");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<Guid>("ClientMessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_message_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<bool>("Done")
+                        .HasColumnType("boolean")
+                        .HasColumnName("done");
+
+                    b.Property<DateTimeOffset>("DueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("due_at");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("error");
+
+                    b.Property<Guid>("FederationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("federation_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("payload");
+
+                    b.Property<Guid>("TargetTenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_tenant_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_federation_outbox");
+
+                    b.HasIndex("DueAt")
+                        .HasDatabaseName("ix_federation_outbox_due_at")
+                        .HasFilter("done = false");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_federation_outbox_tenant_id");
+
+                    b.ToTable("federation_outbox", "chat");
                 });
 
             modelBuilder.Entity("BlueChat.Domain.FileItem", b =>
@@ -5564,6 +5662,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasMaxLength(320)
                         .HasColumnType("character varying(320)")
                         .HasColumnName("email");
+
+                    b.Property<Guid?>("ExternalTenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("external_tenant_id");
 
                     b.Property<bool>("IsGuest")
                         .HasColumnType("boolean")

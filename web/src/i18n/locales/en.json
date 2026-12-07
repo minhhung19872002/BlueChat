@@ -658,7 +658,8 @@
     "channelGone": "This channel is no longer available to you.",
     "channelOptions": "Options for {channel}",
     "dlpReason": "Give a reason to send this message anyway",
-    "badge": "{count} chats with unread messages"
+    "badge": "{count} chats with unread messages",
+    "externalTitle": "{name} (External)"
   },
   "composer": {
     "commands": "Commands",
@@ -762,7 +763,8 @@
     "imageFailed": "The group image could not be changed.",
     "illustration": "Illustration {number}",
     "imageIllustration": "Use an illustration",
-    "imageEmoji": "Use an emoji"
+    "imageEmoji": "Use an emoji",
+    "external": "Someone outside your organisation (full e-mail address)"
   },
   "emoji": {
     "search": "Search emoji",

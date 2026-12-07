@@ -22,7 +22,7 @@ public sealed class OrgWideTeams(BlueChatDbContext db, ITenantContext tenant, IU
     public const int MaxPeople = 10_000;
 
     /// <summary>Who an org-wide team holds: active, not a guest.</summary>
-    public static IQueryable<UserCache> People(BlueChatDbContext db) => db.Users.Where(user => user.Status == UserStatus.Active && !user.IsGuest);
+    public static IQueryable<UserCache> People(BlueChatDbContext db) => db.Users.Where(user => user.Status == UserStatus.Active && !user.IsGuest && user.ExternalTenantId == null);
 
     public async Task PeopleChangedAsync(Guid tenantId, CancellationToken ct)
     {

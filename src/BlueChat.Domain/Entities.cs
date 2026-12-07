@@ -80,6 +80,12 @@ public sealed class UserCache : Entity
 
     public bool IsGuest { get; set; }
 
+    /// <summary>
+    /// A person of another organisation met through external access (docs/00 D88): their own BlueChat tenant. Kept here only so this
+    /// organisation's copy of a chat with them has a member; never a member of this organisation (not searched, counted or given policies).
+    /// </summary>
+    public Guid? ExternalTenantId { get; set; }
+
     public string? Department { get; set; }
 
     public string? JobTitle { get; set; }
@@ -163,6 +169,9 @@ public sealed class Conversation : Entity
     public long NextChangeSequence { get; set; } = 1;
 
     public DateTimeOffset? LastMessageAt { get; set; }
+
+    /// <summary>An external chat (docs/00 D88): the same id on each organisation's own copy of it; null for every other chat.</summary>
+    public Guid? FederationId { get; set; }
 
     /// <summary>Team of a channel post (<see cref="ConversationType.ChannelThread"/>); null for all other types.</summary>
     public Guid? TeamId { get; set; }
@@ -1632,4 +1641,35 @@ public sealed class CallAttendance : Entity
 
     /// <summary>Sharing their screen now, as the media node last reported (presence "Presenting", T-101).</summary>
     public bool Presenting { get; set; }
+}
+
+/// <summary>
+/// chat.federation_outbox (docs/00 D88): something a person did in their organisation's copy of an external chat, waiting to be done
+/// in the other organisation's copy by the person's stand-in there. <c>tenant_id</c> is the organisation it happened in.
+/// </summary>
+public sealed class FederationOutboxItem : Entity
+{
+    public Guid FederationId { get; set; }
+
+    public Guid TargetTenantId { get; set; }
+
+    /// <summary>The person who did it (their BlueID <c>sub</c>).</summary>
+    public required string ActorSubject { get; set; }
+
+    /// <summary>send, edit, delete or react.</summary>
+    public required string Kind { get; set; }
+
+    /// <summary>The message it is about, by the client id both copies share.</summary>
+    public Guid ClientMessageId { get; set; }
+
+    /// <summary>JSON: the text and HTML, importance, the quoted message, the emoji, deleted or restored.</summary>
+    public string Payload { get; set; } = "{}";
+
+    public int Attempts { get; set; }
+
+    public DateTimeOffset DueAt { get; set; }
+
+    public string? Error { get; set; }
+
+    public bool Done { get; set; }
 }

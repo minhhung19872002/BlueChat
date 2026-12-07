@@ -238,6 +238,8 @@ export const api = {
     alsoToChannel = false) =>
     request<ChatMessage>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/posts/${postId}/replies`, { clientMessageId, text, html, dlpOverrideReason, alsoToChannel }),
   directConversation: (userId: string) => request<Conversation>("POST", "/api/v1/chats/direct", { userId }),
+  /** A chat with a member of another organisation, by e-mail address (external access, D88). */
+  externalConversation: (address: string) => request<Conversation>("POST", "/api/v1/chats/external", { address }),
   groupConversation: (title: string, participantIds: string[]) => request<Conversation>("POST", "/api/v1/chats/group", { title, participantIds }),
   /** history: 0 none, 1 the last `days` days, 2 all (server numbering). */
   addMembers: (conversationId: string, userIds: string[], history: number, historyDays: number | null) =>

@@ -1,0 +1,368 @@
+using System.Text.Json;
+using BlueChat.Domain;
+using BlueChat.Infrastructure.Common;
+using BlueChat.Infrastructure.Identity;
+using BlueChat.Infrastructure.Persistence;
+using FluentValidation;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace BlueChat.Application.Features.Chat;
+
+/// <summary>
+/// Starts (or opens) a one-to-one chat with a member of another organisation found by e-mail address (external access, T-239,
+/// docs/00 D88). Each organisation keeps its own copy of the chat with a stand-in for the other person.
+/// </summary>
+public sealed record StartExternalChat(string Address) : IRequest<ConversationDto>;
+
+public sealed class StartExternalChatValidator : AbstractValidator<StartExternalChat>
+{
+    public StartExternalChatValidator() =>
+        RuleFor(r => r.Address).NotEmpty().MaximumLength(320).EmailAddress().WithErrorCode("external_address_invalid");
+}
+
+public sealed class StartExternalChatHandler(BlueChatDbContext db, ICurrentUser currentUser, ExternalAccess access, IMediator mediator,
+    IServiceScopeFactory scopes) : IRequestHandler<StartExternalChat, ConversationDto>
+{
+    public async Task<ConversationDto> Handle(StartExternalChat request, CancellationToken ct)
+    {
+        var me = await db.Users.AsNoTracking().SingleAsync(u => u.Id == currentUser.UserId, ct);
+        // Guests and stand-ins act for an organisation that is not their own: "users must be enabled for external access".
+        if (me.IsGuest || me.ExternalTenantId is not null)
+        {
+            throw AppException.Forbidden("external_access_blocked");
+        }
+
+        var mine = await db.Tenants.AsNoTracking().SingleAsync(t => t.Id == currentUser.TenantId, ct);
+        var person = await access.FindAsync(mine.BlueIdTenantId, request.Address.Trim(), ct);
+        if (!person.Access.ExternalOutbound)
+        {
+            throw AppException.Forbidden("external_access_blocked");
+        }
+
+        // Their organisation must use BlueChat here, and their account must be known to it (directory sync).
+        var theirs = await db.Tenants.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(t => t.BlueIdTenantId == person.TenantId && t.DeletedAt == null && t.Status == TenantStatus.Active, ct)
+            ?? throw AppException.NotFound("external_org_not_served");
+        var them = await db.Users.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(u => u.TenantId == theirs.Id && u.BlueIdUserId == person.Subject && u.DeletedAt == null
+                && u.Status == UserStatus.Active && u.ExternalTenantId == null && !u.IsGuest, ct)
+            ?? throw AppException.NotFound("external_user_not_found");
+
+        var standIn = await ExternalPeople.StandInAsync(db, person.Subject, theirs.Id, them.DisplayName, them.Email, ct);
+        var chat = await mediator.Send(new GetOrCreateDirectConversation(standIn), ct);
+        var conversation = await db.Conversations.SingleAsync(c => c.Id == chat.Id, ct);
+        var federationId = conversation.FederationId;
+
+        // Their copy, written as them in their organisation (a unit of work never writes to two organisations).
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            var services = scope.ServiceProvider;
+            if (await services.GetRequiredService<JobIdentity>().ActAsAsync(theirs.Id, them.Id, ct) != ResolveFailure.None)
+            {
+                throw AppException.NotFound("external_user_not_found");
+            }
+
+            var theirDb = services.GetRequiredService<BlueChatDbContext>();
+            var meThere = await ExternalPeople.StandInAsync(theirDb, me.BlueIdUserId, currentUser.TenantId, me.DisplayName, me.Email, ct);
+            var theirChat = await services.GetRequiredService<IMediator>().Send(new GetOrCreateDirectConversation(meThere), ct);
+            var theirConversation = await theirDb.Conversations.SingleAsync(c => c.Id == theirChat.Id, ct);
+            federationId ??= theirConversation.FederationId ?? Guid.CreateVersion7();
+            if (theirConversation.FederationId != federationId)
+            {
+                theirConversation.FederationId = federationId;
+                await theirDb.SaveChangesAsync(ct);
+            }
+        }
+
+        if (conversation.FederationId != federationId)
+        {
+            conversation.FederationId = federationId;
+            await db.SaveChangesAsync(ct);
+        }
+
+        return chat with { External = true };
+    }
+}
+
+/// <summary>Stand-ins for people of other organisations (docs/00 D88).</summary>
+public static class ExternalPeople
+{
+    /// <summary>The stand-in for <paramref name="subject"/> of <paramref name="homeTenantId"/> in the current organisation, made or refreshed.</summary>
+    public static async Task<Guid> StandInAsync(BlueChatDbContext db, string subject, Guid homeTenantId, string displayName, string? email,
+        CancellationToken ct)
+    {
+        var existing = await db.Users.FirstOrDefaultAsync(u => u.BlueIdUserId == subject, ct);
+        if (existing is not null)
+        {
+            if (existing.ExternalTenantId != homeTenantId)
+            {
+                // A member or guest of this organisation already has this BlueID account: never stand in for them.
+                throw AppException.Conflict("external_user_is_member");
+            }
+
+            if (existing.DisplayName != displayName || existing.Email != email || existing.Status != UserStatus.Active)
+            {
+                existing.DisplayName = displayName;
+                existing.Email = email;
+                existing.Status = UserStatus.Active;
+                await db.SaveChangesAsync(ct);
+            }
+
+            return existing.Id;
+        }
+
+        var standIn = new UserCache { BlueIdUserId = subject, DisplayName = displayName, Email = email, ExternalTenantId = homeTenantId };
+        db.Users.Add(standIn);
+        await db.SaveChangesAsync(ct);
+        return standIn.Id;
+    }
+}
+
+/// <summary>Wakes the relay when something is queued (it also looks every few seconds on its own).</summary>
+public sealed class ExternalChatSignal : IDisposable
+{
+    private readonly SemaphoreSlim _signal = new(0);
+
+    public void Wake()
+    {
+        if (_signal.CurrentCount == 0)
+        {
+            _signal.Release();
+        }
+    }
+
+    public Task WaitAsync(TimeSpan timeout, CancellationToken ct) => _signal.WaitAsync(timeout, ct);
+
+    public void Dispose() => _signal.Dispose();
+}
+
+/// <summary>
+/// The sending side of an external chat (docs/00 D88): what a person of this organisation does in its copy — send, edit, delete or
+/// restore, react — is queued for the other copy. Before anything is done, BlueID's answer for the two organisations must still allow
+/// it ("both … must allow it"); files are not shared ("Share files: No").
+/// </summary>
+public sealed class ExternalChatRelay(BlueChatDbContext db, ICurrentUser currentUser, ExternalAccess access, ExternalChatSignal signal, TimeProvider clock)
+{
+    public const string Send = "send";
+    public const string Edit = "edit";
+    public const string Delete = "delete";
+    public const string React = "react";
+
+    private sealed record Link(Guid FederationId, Guid PartnerTenantId, string Subject);
+
+    /// <summary>Refuses what an external chat cannot carry, or anything at all once either organisation stops allowing it.</summary>
+    public async Task RequireAllowedAsync(Guid conversationId, bool attachments, CancellationToken ct)
+    {
+        if (await LinkAsync(conversationId, ct) is not { } link)
+        {
+            return;
+        }
+
+        if (attachments)
+        {
+            throw AppException.BadRequest("external_files_unsupported");
+        }
+
+        var mine = await db.Tenants.AsNoTracking().Where(t => t.Id == currentUser.TenantId).Select(t => t.BlueIdTenantId).SingleAsync(ct);
+        var theirs = await db.Tenants.IgnoreQueryFilters().AsNoTracking().Where(t => t.Id == link.PartnerTenantId)
+            .Select(t => t.BlueIdTenantId).SingleOrDefaultAsync(ct);
+        if (theirs is null || await access.BetweenAsync(mine, theirs, ct) is not { ExternalOutbound: true })
+        {
+            throw AppException.Forbidden("external_access_blocked");
+        }
+    }
+
+    public async Task QueueAsync(Guid conversationId, string kind, Guid clientMessageId, object payload, CancellationToken ct)
+    {
+        if (await LinkAsync(conversationId, ct) is not { } link)
+        {
+            return;
+        }
+
+        db.FederationOutbox.Add(new FederationOutboxItem
+        {
+            FederationId = link.FederationId, TargetTenantId = link.PartnerTenantId, ActorSubject = link.Subject, Kind = kind,
+            ClientMessageId = clientMessageId, Payload = JsonSerializer.Serialize(payload), DueAt = clock.GetUtcNow(),
+        });
+        await db.SaveChangesAsync(ct);
+        signal.Wake();
+    }
+
+    /// <summary>The client id of a message of this copy (both copies share it).</summary>
+    public Task<Guid> ClientIdAsync(Guid conversationId, Guid messageId, CancellationToken ct) =>
+        db.Messages.AsNoTracking().Where(m => m.ConversationId == conversationId && m.Id == messageId).Select(m => m.ClientMessageId).SingleAsync(ct);
+
+    /// <summary>The chat's other organisation, when it is an external chat and the one acting is a person of this organisation (a
+    /// stand-in replaying the other side never echoes back).</summary>
+    private async Task<Link?> LinkAsync(Guid conversationId, CancellationToken ct)
+    {
+        var chat = await db.Conversations.AsNoTracking().Where(c => c.Id == conversationId && c.FederationId != null)
+            .Select(c => new { c.FederationId, c.DirectUserOneId, c.DirectUserTwoId }).SingleOrDefaultAsync(ct);
+        if (chat is null)
+        {
+            return null;
+        }
+
+        var people = await db.Users.AsNoTracking().Where(u => u.Id == chat.DirectUserOneId || u.Id == chat.DirectUserTwoId)
+            .Select(u => new { u.Id, u.BlueIdUserId, u.ExternalTenantId }).ToListAsync(ct);
+        var me = people.SingleOrDefault(p => p.Id == currentUser.UserId);
+        var partner = people.SingleOrDefault(p => p.ExternalTenantId != null);
+        return me is null || me.ExternalTenantId is not null || partner is null ? null
+            : new Link(chat.FederationId!.Value, partner.ExternalTenantId!.Value, me.BlueIdUserId);
+    }
+}
+
+/// <summary>
+/// Does one queued action in the other organisation's copy (docs/00 D88), as the person's stand-in there, through the same requests a
+/// person makes, so that organisation's policies, DLP, retention and holds apply to its copy. Sending is idempotent by the shared client
+/// id; an edit, deletion or reaction that comes before its message is tried again. Refusals of the other organisation are final.
+/// </summary>
+public sealed class ExternalChatDispatch(BlueChatDbContext db, JobIdentity identity, IMediator mediator, TimeProvider clock,
+    ILogger<ExternalChatDispatch> log)
+{
+    private const int MaxAttempts = 8;
+
+    /// <summary>False when nothing was due.</summary>
+    public async Task<bool> RunOneAsync(CancellationToken ct)
+    {
+        db.ChangeTracker.Clear();
+        FederationOutboxItem? item;
+        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        {
+            var now = clock.GetUtcNow();
+            item = await db.FederationOutbox.FromSql($"""
+                    SELECT o.* FROM chat.federation_outbox o WHERE o.done = false AND o.deleted_at IS NULL AND o.due_at <= {now}
+                    ORDER BY o.created_at LIMIT 1 FOR UPDATE SKIP LOCKED
+                    """).IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(ct);
+            if (item is null)
+            {
+                return false;
+            }
+
+            // Claimed: another node does not take it while this one works on it.
+            await db.FederationOutbox.IgnoreQueryFilters().Where(o => o.Id == item.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(o => o.DueAt, now.AddMinutes(2)).SetProperty(o => o.Attempts, o => o.Attempts + 1), ct);
+            await transaction.CommitAsync(ct);
+        }
+
+        string? error = null;
+        var retry = false;
+        try
+        {
+            await ApplyAsync(item, ct);
+        }
+        catch (AppException failure) when (failure.Code is "message_not_found" or "not_found" && item.Kind != ExternalChatRelay.Send)
+        {
+            (error, retry) = (failure.Code, true);
+        }
+        catch (AppException failure)
+        {
+            error = failure.Code;
+        }
+        catch (FluentValidation.ValidationException)
+        {
+            error = "validation_failed";
+        }
+        catch (Exception failure) when (failure is DbUpdateException or InvalidOperationException or HttpRequestException)
+        {
+            (error, retry) = (failure.GetType().Name, true);
+            log.LogWarning(failure, "External chat relay {Item} failed", item.Id);
+        }
+
+        var attempts = item.Attempts + 1;
+        var done = error is null || !retry || attempts >= MaxAttempts;
+        var due = clock.GetUtcNow().AddSeconds(Math.Min(300, 5 * Math.Pow(2, attempts)));
+        await db.FederationOutbox.IgnoreQueryFilters().Where(o => o.Id == item.Id).ExecuteUpdateAsync(s => s
+            .SetProperty(o => o.Done, done).SetProperty(o => o.DueAt, due)
+            .SetProperty(o => o.Error, error == null ? null : error.Length > 500 ? error[..500] : error), ct);
+        if (error is not null)
+        {
+            log.LogInformation("External chat relay {Item} ({Kind}): {Error}{Final}", item.Id, item.Kind, error, done ? "" : ", tried again later");
+        }
+
+        return true;
+    }
+
+    private async Task ApplyAsync(FederationOutboxItem item, CancellationToken ct)
+    {
+        var chat = await db.Conversations.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => c.TenantId == item.TargetTenantId && c.FederationId == item.FederationId && c.DeletedAt == null)
+            .Select(c => (Guid?)c.Id).FirstOrDefaultAsync(ct) ?? throw AppException.NotFound("conversation_not_found");
+        var standIn = await db.Users.IgnoreQueryFilters().AsNoTracking()
+            .Where(u => u.TenantId == item.TargetTenantId && u.BlueIdUserId == item.ActorSubject && u.ExternalTenantId == item.TenantId)
+            .Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct) ?? throw AppException.NotFound("user_not_found");
+        if (await identity.ActAsAsync(item.TargetTenantId, standIn, ct) != ResolveFailure.None)
+        {
+            throw AppException.Forbidden("external_access_blocked");
+        }
+
+        using var doc = JsonDocument.Parse(item.Payload);
+        var p = doc.RootElement;
+        switch (item.Kind)
+        {
+            case ExternalChatRelay.Send:
+                Guid? replyTo = null;
+                if (Guid(p, "replyTo") is { } quoted)
+                {
+                    replyTo = await db.Messages.AsNoTracking().Where(m => m.ConversationId == chat && m.ClientMessageId == quoted)
+                        .Select(m => (Guid?)m.Id).FirstOrDefaultAsync(ct);
+                }
+
+                await mediator.Send(new SendMessage(chat, item.ClientMessageId, Text(p, "text") ?? "",
+                    Enum.Parse<MessageImportance>(Text(p, "importance") ?? nameof(MessageImportance.Normal)), replyTo, Html: Text(p, "html")), ct);
+                break;
+            case ExternalChatRelay.Edit:
+                await mediator.Send(new EditMessage(chat, await MessageAsync(chat, item.ClientMessageId, standIn, ct), Text(p, "text") ?? "",
+                    Text(p, "importance") is { } importance ? Enum.Parse<MessageImportance>(importance) : null, Text(p, "html")), ct);
+                break;
+            case ExternalChatRelay.Delete:
+                await mediator.Send(new SetMessageDeleted(chat, await MessageAsync(chat, item.ClientMessageId, standIn, ct),
+                    p.GetProperty("deleted").GetBoolean()), ct);
+                break;
+            case ExternalChatRelay.React:
+                await mediator.Send(new SetMessageReaction(chat, await MessageAsync(chat, item.ClientMessageId, null, ct), Text(p, "emoji")!,
+                    p.GetProperty("present").GetBoolean()), ct);
+                break;
+        }
+    }
+
+    private async Task<Guid> MessageAsync(Guid chat, Guid clientMessageId, Guid? sender, CancellationToken ct) =>
+        await db.Messages.AsNoTracking().Where(m => m.ConversationId == chat && m.ClientMessageId == clientMessageId && (sender == null || m.SenderId == sender))
+            .Select(m => (Guid?)m.Id).FirstOrDefaultAsync(ct) ?? throw AppException.NotFound("message_not_found");
+
+    private static string? Text(JsonElement p, string name) => p.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    private static Guid? Guid(JsonElement p, string name) => Text(p, name) is { } text && System.Guid.TryParse(text, out var id) ? id : null;
+}
+
+/// <summary>Relays external chat actions as they are queued (woken by the relay; looks every 5 seconds too).</summary>
+public sealed class ExternalChatWorker(IServiceScopeFactory scopes, ExternalChatSignal signal, ILogger<ExternalChatWorker> log) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                bool more;
+                do
+                {
+                    await using var scope = scopes.CreateAsyncScope();
+                    more = await scope.ServiceProvider.GetRequiredService<ExternalChatDispatch>().RunOneAsync(stoppingToken);
+                }
+                while (more);
+
+                await signal.WaitAsync(TimeSpan.FromSeconds(5), stoppingToken);
+            }
+            catch (Exception error) when (error is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+            {
+                log.LogError(error, "External chat relay pass failed");
+                await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
+            }
+        }
+    }
+}

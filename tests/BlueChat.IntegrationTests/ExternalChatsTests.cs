@@ -1,0 +1,111 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using BlueChat.TestSupport;
+using static BlueChat.IntegrationTests.StackFixture;
+
+namespace BlueChat.IntegrationTests;
+
+/// <summary>External access (T-239, docs/00 D88; BlueID contract 4.6): each organisation keeps its own copy of the chat.</summary>
+[Collection(StackCollection.Name)]
+public sealed class ExternalChatsTests(StackFixture stack)
+{
+    private static async Task<string?> CodeAsync(HttpResponseMessage r) =>
+        (await r.Content.ReadFromJsonAsync<JsonElement>()).TryGetProperty("code", out var c) ? c.GetString() : null;
+
+    private static async Task<List<JsonElement>> MessagesAsync(HttpClient client, Guid chat) =>
+        (await DataAsync(await client.GetAsync($"/api/v1/chats/{chat}/messages"))).GetProperty("messages").EnumerateArray().ToList();
+
+    /// <summary>The other copy is written in the background: waits for it.</summary>
+    private static async Task<List<JsonElement>> UntilAsync(HttpClient client, Guid chat, Func<List<JsonElement>, bool> done)
+    {
+        for (var i = 0; i < 100; i++)
+        {
+            var messages = await MessagesAsync(client, chat);
+            if (done(messages))
+            {
+                return messages;
+            }
+
+            await Task.Delay(100);
+        }
+
+        throw new TimeoutException("the other organisation's copy did not follow");
+    }
+
+    [Fact]
+    public async Task People_of_two_organisations_chat_each_in_their_own_copy_while_both_allow_it()
+    {
+        var north = "xn-" + Guid.NewGuid().ToString("N")[..10];
+        var south = "xs-" + Guid.NewGuid().ToString("N")[..10];
+        stack.BlueId.ServeTenant(north, "North");
+        stack.BlueId.ServeTenant(south, "South");
+        var annUser = TestUser.New(north, "Ann") with { Email = $"ann@{north}.test" };
+        var benUser = TestUser.New(south, "Ben") with { Email = $"ben@{south}.test" };
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        var ben = stack.Client(stack.BlueId.Token(benUser), "en");
+        await DataAsync(await ann.GetAsync("/api/v1/me"));
+        await DataAsync(await ben.GetAsync("/api/v1/me"));
+        stack.BlueId.PutExternalPerson(benUser.Email!, south, benUser.Subject, "Ben");
+
+        // Not allowed yet ("not set = off"): BlueID refuses before looking anyone up.
+        var refused = await ann.PostAsJsonAsync("/api/v1/chats/external", new { address = benUser.Email });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "external_access_blocked"));
+        refused = await ann.PostAsJsonAsync("/api/v1/chats/external", new { address = "nobody@" + south + ".test" });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.NotFound, "external_user_not_found"));
+
+        stack.BlueId.SetExternalAccess(north, south, true);
+        var chat = await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/external", new { address = benUser.Email }));
+        chat.GetProperty("external").GetBoolean().Should().BeTrue();
+        var annChat = chat.GetProperty("id").GetGuid();
+        (await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/external", new { address = benUser.Email }))).GetProperty("id").GetGuid().Should().Be(annChat);
+
+        // Ben's organisation has its own copy, with a stand-in for Ann; neither stand-in is found in people search.
+        var benChat = (await DataAsync(await ben.GetAsync("/api/v1/chats"))).EnumerateArray().Single(c => c.GetProperty("external").GetBoolean());
+        var benChatId = benChat.GetProperty("id").GetGuid();
+        benChatId.Should().NotBe(annChat);
+        (await DataAsync(await ann.GetAsync("/api/v1/people?q=Ben"))).GetArrayLength().Should().Be(0);
+
+        // Messages, edits, reactions and deletions follow to the other copy; files do not go out.
+        var hello = await DataAsync(await ann.PostAsJsonAsync($"/api/v1/chats/{annChat}/messages", new { clientMessageId = Guid.NewGuid(), text = "Hello from North" }));
+        var there = await UntilAsync(ben, benChatId, m => m.Any(x => x.GetProperty("bodyText").GetString() == "Hello from North"));
+        var helloThere = there.Single(x => x.GetProperty("bodyText").GetString() == "Hello from North");
+        helloThere.GetProperty("senderId").GetGuid().Should().NotBe(hello.GetProperty("senderId").GetGuid());
+
+        var reply = await DataAsync(await ben.PostAsJsonAsync($"/api/v1/chats/{benChatId}/messages",
+            new { clientMessageId = Guid.NewGuid(), text = "Hi from South", replyToMessageId = helloThere.GetProperty("id").GetGuid() }));
+        var back = await UntilAsync(ann, annChat, m => m.Any(x => x.GetProperty("bodyText").GetString() == "Hi from South"));
+        back.Single(x => x.GetProperty("bodyText").GetString() == "Hi from South").GetProperty("replyTo").GetProperty("id").GetGuid()
+            .Should().Be(hello.GetProperty("id").GetGuid());
+
+        await DataAsync(await ann.PutAsJsonAsync($"/api/v1/chats/{annChat}/messages/{hello.GetProperty("id").GetGuid()}", new { text = "Hello again" }));
+        await UntilAsync(ben, benChatId, m => m.Any(x => x.GetProperty("bodyText").GetString() == "Hello again"));
+        await DataAsync(await ann.PostAsJsonAsync($"/api/v1/chats/{annChat}/messages/{back.Single(x => x.GetProperty("bodyText").GetString() == "Hi from South").GetProperty("id").GetGuid()}/reactions",
+            new { emoji = "👍" }));
+        await UntilAsync(ben, benChatId, m => m.Any(x => x.GetProperty("id").GetGuid() == reply.GetProperty("id").GetGuid()
+            && x.GetProperty("reactions").GetArrayLength() > 0));
+        await DataAsync(await ben.DeleteAsync($"/api/v1/chats/{benChatId}/messages/{reply.GetProperty("id").GetGuid()}"));
+        await UntilAsync(ann, annChat, m => m.Any(x => x.GetProperty("isDeleted").GetBoolean()));
+
+        var file = await ann.PostAsJsonAsync($"/api/v1/chats/{annChat}/messages", new { clientMessageId = Guid.NewGuid(), text = "a file", attachmentIds = new[] { Guid.NewGuid() } });
+        (file.StatusCode, await CodeAsync(file)).Should().Be((HttpStatusCode.BadRequest, "external_files_unsupported"));
+
+        // South stops allowing it: BlueID says so, BlueChat reads it again and the chat stays readable but takes nothing new.
+        stack.BlueId.SetExternalAccess(north, south, false);
+        (await PushAsync(stack.BlueId.SecurityEvent("tenant.cross_tenant_changed", south, "tenant", south, $$"""{"partnerTenantId":"{{north}}"}"""))).StatusCode
+            .Should().Be(HttpStatusCode.Accepted);
+        var blocked = await ann.PostAsJsonAsync($"/api/v1/chats/{annChat}/messages", new { clientMessageId = Guid.NewGuid(), text = "still there?" });
+        (blocked.StatusCode, await CodeAsync(blocked)).Should().Be((HttpStatusCode.Forbidden, "external_access_blocked"));
+        (await MessagesAsync(ann, annChat)).Should().HaveCountGreaterThanOrEqualTo(2);
+    }
+
+    private async Task<HttpResponseMessage> PushAsync(string set)
+    {
+        using var http = stack.Client();
+        using var content = new StringContent(set, Encoding.ASCII);
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/secevent+jwt");
+        return await http.PostAsync("/blueid/events", content);
+    }
+}

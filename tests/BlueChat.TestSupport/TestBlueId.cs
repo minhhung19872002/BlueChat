@@ -44,6 +44,9 @@ public sealed class TestBlueId : IAsyncDisposable
     private readonly ConcurrentDictionary<string, byte> _usedRefreshTokens = new(StringComparer.Ordinal);
     private readonly ConcurrentQueue<string> _endSessionHints = new();
     private readonly ConcurrentDictionary<string, string> _servedTenants = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<(string, string), bool> _externalAccess = new();
+    private readonly ConcurrentDictionary<string, (string Id, string Tenant, string Name)> _externalPeople = new(StringComparer.OrdinalIgnoreCase);
+    private int _externalLookups;
     private readonly Dictionary<string, List<(long Seq, string Id, JsonObject? User)>> _directory = new(StringComparer.Ordinal);
     private long _directorySeq;
     private readonly ConcurrentDictionary<(string Tenant, string ClientId), byte> _tabApis = new();
@@ -89,6 +92,22 @@ public sealed class TestBlueId : IAsyncDisposable
 
     /// <summary>A tenant BlueChat serves (contract 3.4): listed by GET /internal/v1/tenants, its directory readable.</summary>
     public void ServeTenant(string tid, string name) => _servedTenants[tid] = name;
+
+    /// <summary>
+    /// External access between two tenants (contract 4.6): both sides allowing it is modelled as one switch for the pair; unset = off
+    /// ("chưa đặt = tắt"). <c>GET /directory/v1/crossTenantAccess</c> and <c>external/users/by-address</c> answer from it.
+    /// </summary>
+    public void SetExternalAccess(string tidA, string tidB, bool allowed)
+    {
+        _externalAccess[(tidA, tidB)] = allowed;
+        _externalAccess[(tidB, tidA)] = allowed;
+    }
+
+    /// <summary>A member BlueID finds by address for other organisations (contract 4.6).</summary>
+    public void PutExternalPerson(string address, string tid, string sub, string displayName) => _externalPeople[address] = (sub, tid, displayName);
+
+    /// <summary>crossTenantAccess and by-address calls served.</summary>
+    public int ExternalLookups => Volatile.Read(ref _externalLookups);
 
     /// <summary>Puts a person (contract 8.3 user object, <c>id</c> required) into the directory of <paramref name="tid"/>: a change
     /// the next users/delta round returns.</summary>
@@ -225,6 +244,8 @@ public sealed class TestBlueId : IAsyncDisposable
         app.MapGet("/directory/v1/users/delta", (HttpContext ctx) => self.UsersDelta(ctx));
         app.MapGet("/directory/v1/groups/delta", (HttpContext ctx) => self.GroupsDelta(ctx));
         app.MapGet("/internal/v1/tenants", (HttpContext ctx) => self.ServedTenants(ctx));
+        app.MapGet("/directory/v1/crossTenantAccess/{partner}", (HttpContext ctx, string partner) => self.CrossTenantAccess(ctx, partner));
+        app.MapGet("/directory/v1/external/users/by-address", (HttpContext ctx) => self.ExternalByAddress(ctx));
         app.MapPost("/directory/v1/guests/invitations", async ctx => await (await self.InviteGuestAsync(ctx)).ExecuteAsync(ctx));
         await app.StartAsync();
         self.Authority = (publicAuthority ?? app.Urls.First().Replace("[::]", "127.0.0.1", StringComparison.Ordinal)).TrimEnd('/');
@@ -501,6 +522,61 @@ public sealed class TestBlueId : IAsyncDisposable
             ClockSkew = TimeSpan.FromSeconds(30),
         });
         return result.IsValid && result.SecurityToken is JsonWebToken jwt && jwt.Subject == ClientId;
+    }
+
+    private static IResult Refuse(int status, string code) =>
+        Results.Json(new { success = false, data = (object?)null, message = code, errors = new[] { new { code, field = (string?)null } } }, statusCode: status);
+
+    private object Access(string tid, string partner)
+    {
+        var allowed = _externalAccess.TryGetValue((tid, partner), out var on) && on;
+        return new { outbound = allowed, inbound = allowed };
+    }
+
+    private IResult CrossTenantAccess(HttpContext ctx, string partner)
+    {
+        Interlocked.Increment(ref _externalLookups);
+        if (AppTenant(ctx) is not { } tid || !_servedTenants.ContainsKey(tid))
+        {
+            return Results.Unauthorized();
+        }
+
+        if (partner == tid)
+        {
+            return Refuse(400, "partner_is_self");
+        }
+
+        if (!_servedTenants.TryGetValue(partner, out var name))
+        {
+            return Refuse(404, "partner_not_found");
+        }
+
+        return Results.Json(new { success = true, data = new { partnerTenantId = partner, partnerName = name, externalAccess = Access(tid, partner),
+            directConnect = new { outbound = false, inbound = false } } });
+    }
+
+    private IResult ExternalByAddress(HttpContext ctx)
+    {
+        Interlocked.Increment(ref _externalLookups);
+        if (AppTenant(ctx) is not { } tid || !_servedTenants.ContainsKey(tid))
+        {
+            return Results.Unauthorized();
+        }
+
+        var address = ctx.Request.Query["address"].FirstOrDefault() ?? "";
+        if (!_externalPeople.TryGetValue(address, out var person) || person.Tenant == tid)
+        {
+            return Refuse(404, "user_not_found");
+        }
+
+        if (!(_externalAccess.TryGetValue((tid, person.Tenant), out var on) && on))
+        {
+            return Refuse(403, "cross_tenant_blocked");
+        }
+
+        return Results.Json(new { success = true, data = new { id = person.Id, tenantId = person.Tenant, displayName = person.Name, mail = address,
+            userPrincipalName = address, accountType = "MEMBER", access = new { externalAccess = Access(tid, person.Tenant),
+                directConnect = new { outbound = false, inbound = false } } } });
     }
 
     private static string? AppTenant(HttpContext ctx)

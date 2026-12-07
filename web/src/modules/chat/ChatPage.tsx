@@ -131,7 +131,8 @@ export default function ChatPage() {
     .map((draft) => [draft.conversationId, draft.text.trim().slice(0, 60)])), [drafts.data]);
   const conversations = useMemo<ConversationSummary[]>(() => (chats.data ?? []).map((conversation) => ({
     id: conversation.id,
-    title: conversation.id === self.data?.id ? t("chat.self") : conversation.title ?? t("chat.conversation"),
+    title: conversation.id === self.data?.id ? t("chat.self")
+      : conversation.external ? t("chat.externalTitle", { name: conversation.title ?? "" }) : conversation.title ?? t("chat.conversation"),
     // A chat with unsent text says so, like an e-mail draft; otherwise the unread count.
     subtitle: draftOf.get(conversation.id) ? t("chat.draftLabel", { text: draftOf.get(conversation.id) })
       : conversation.unreadCount >= MAX_UNREAD ? t("chat.unreadMany") : conversation.unreadCount > 0 ? t("chat.unread", { count: conversation.unreadCount }) : undefined,
@@ -426,6 +427,12 @@ export default function ChatPage() {
     setNewChat(false);
     setSelectedId(created.id);
   }, [queryClient]);
+  const createExternalChat = useCallback(async (address: string) => {
+    const created = await api.externalConversation(address);
+    await queryClient.invalidateQueries({ queryKey: chatsKey });
+    setNewChat(false);
+    setSelectedId(created.id);
+  }, [queryClient]);
   const refreshMembers = useCallback(async () => {
     await queryClient.invalidateQueries({ queryKey: ["chat", selectedId ?? "none", "members"] });
     await queryClient.invalidateQueries({ queryKey: chatsKey });
@@ -561,7 +568,8 @@ export default function ChatPage() {
     onReadBy={async (id) => selectedId ? (await api.readBy(selectedId, id)).map(person) : []}
     sections={sections.data ?? []} onSectionAction={sectionAction}
     onNewChat={() => setNewChat((open) => !open)}
-    listPanel={newChat ? <NewChatPanel search={api.people} searchTags={searchTags} onCreate={createChat} onClose={() => setNewChat(false)} /> : null}
+    listPanel={newChat ? <NewChatPanel search={api.people} searchTags={searchTags} onCreate={createChat} onClose={() => setNewChat(false)}
+      onExternal={isGuest ? undefined : createExternalChat} /> : null}
     onShowMembers={() => setShowMembers((open) => !open)}
     composerCommands={[
       { name: "settings", label: t("composer.command.settings"), run: () => navigate("/settings") },

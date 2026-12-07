@@ -658,7 +658,8 @@
     "channelGone": "Kênh này không còn mở được với bạn.",
     "channelOptions": "Tuỳ chọn cho {channel}",
     "dlpReason": "Nêu lý do để vẫn gửi tin này",
-    "badge": "{count} cuộc trò chuyện có tin chưa đọc"
+    "badge": "{count} cuộc trò chuyện có tin chưa đọc",
+    "externalTitle": "{name} (Bên ngoài)"
   },
   "composer": {
     "commands": "Lệnh",
@@ -762,7 +763,8 @@
     "imageFailed": "Không đổi được ảnh nhóm.",
     "illustration": "Hình minh hoạ {number}",
     "imageIllustration": "Dùng hình minh hoạ",
-    "imageEmoji": "Dùng emoji"
+    "imageEmoji": "Dùng emoji",
+    "external": "Người ngoài tổ chức (địa chỉ e-mail đầy đủ)"
   },
   "emoji": {
     "search": "Tìm emoji",
