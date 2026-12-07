@@ -80,6 +80,7 @@
   "error.meeting_recurrence_invalid": "This repeat pattern is not supported.",
   "error.meeting_invitees_invalid": "The invitee list is not valid.",
   "error.meeting_organizer_only": "Only the organiser can change this meeting.",
+  "error.meeting_qa_off": "The organiser has turned off Q&A for this meeting.",
   "error.meeting_cancelled": "This meeting has been cancelled.",
   "error.recording_forbidden": "You can't record this call.",
   "error.recording_disabled": "Recording is turned off by your organization's meeting policy.",

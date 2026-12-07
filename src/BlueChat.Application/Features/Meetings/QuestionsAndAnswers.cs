@@ -94,10 +94,20 @@ public sealed class MeetingQuestions(BlueChatDbContext db, ICurrentUser currentU
         return (setInMeeting ?? BlueChat.Application.Features.Calls.MeetingRooms.RoleOf(meeting, options, userId)) == CallRole.Presenter;
     }
 
+    /// <summary>With the Q&amp;A turned off, only those who manage it may use it; the questions are kept.</summary>
+    public async Task RequireOnAsync(Meeting meeting, CancellationToken ct)
+    {
+        if (MeetingOptionsDto.Read(meeting.Options).QaOff && !await ManagesAsync(meeting, currentUser.UserId, ct))
+        {
+            throw AppException.Forbidden("meeting_qa_off");
+        }
+    }
+
     public async Task<(MeetingQuestion Question, Meeting Meeting)> RequireAsync(Guid questionId, CancellationToken ct)
     {
         var question = await db.MeetingQuestions.FirstOrDefaultAsync(q => q.Id == questionId, ct) ?? throw AppException.NotFound("question_not_found");
         var meeting = await access.RequireAsync(question.MeetingId, ct);
+        await RequireOnAsync(meeting, ct);
         // Waiting for review or dismissed: only its author and the organiser know it exists.
         if (question.State != QuestionState.Published && question.AuthorId != currentUser.UserId && !await ManagesAsync(meeting, currentUser.UserId, ct))
         {
@@ -188,6 +198,7 @@ public sealed class GetMeetingQuestionsHandler(BlueChatDbContext db, ICurrentUse
     public async Task<IReadOnlyList<MeetingQuestionDto>> Handle(GetMeetingQuestions request, CancellationToken ct)
     {
         var meeting = await access.RequireAsync(request.MeetingId, ct);
+        await questions.RequireOnAsync(meeting, ct);
         var me = currentUser.UserId;
         var organizer = await questions.ManagesAsync(meeting, me, ct);
         var list = await db.MeetingQuestions.AsNoTracking().Where(q => q.MeetingId == meeting.Id
@@ -209,6 +220,7 @@ public sealed class AskMeetingQuestionHandler(BlueChatDbContext db, ICurrentUser
             throw AppException.Conflict("meeting_cancelled");
         }
 
+        await questions.RequireOnAsync(meeting, ct);
         // At most 50 questions per person per meeting, and 2 000 in all (BlueChat's bounds; Microsoft states none; BUG-086).
         if (await db.MeetingQuestions.CountAsync(q => q.MeetingId == meeting.Id && q.AuthorId == currentUser.UserId, ct) >= 50
             || await db.MeetingQuestions.CountAsync(q => q.MeetingId == meeting.Id, ct) >= 2000)

@@ -25,12 +25,39 @@ public sealed class MeetingQaTests(StackFixture stack)
         (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be(code);
     }
 
-    private static object Options(bool moderated, bool hideNames = false, bool anonymous = false) => new
+    private static object Options(bool moderated, bool hideNames = false, bool anonymous = false, bool off = false) => new
     {
         lobbyBypass = "Organization", presenters = "Everyone", presenterIds = Array.Empty<Guid>(), attendeeMic = true, attendeeCamera = true,
         chat = "On", reactions = true, recordAutomatically = false, locked = false, hideAttendeeNames = hideNames, allowForwarding = true,
-        qaModerated = moderated, qaAnonymousPosts = anonymous,
+        qaModerated = moderated, qaAnonymousPosts = anonymous, qaOff = off,
     };
+
+    [Fact]
+    public async Task The_organiser_turns_the_qa_off_and_on_again_without_losing_questions()
+    {
+        var tenant = "qa-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Town", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true } },
+        }));
+        var meeting = created.GetProperty("meeting").GetProperty("id").GetGuid();
+        var question = (await DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{meeting}/questions", new { text = "When?" }))).GetProperty("id").GetGuid();
+
+        // Learn: organizers "can remove Q&A from meetings … to prevent attendees from using the feature".
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meeting}/options", Options(moderated: false, off: true)));
+        await RefusedAsync(await an.Client.GetAsync($"/api/v1/meetings/{meeting}/questions"), HttpStatusCode.Forbidden, "meeting_qa_off");
+        await RefusedAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{meeting}/questions", new { text = "Now?" }), HttpStatusCode.Forbidden, "meeting_qa_off");
+        await RefusedAsync(await an.Client.PutAsJsonAsync($"/api/v1/meetings/questions/{question}/vote", new { on = true }), HttpStatusCode.Forbidden, "meeting_qa_off");
+        await RefusedAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/questions/{question}/replies", new { text = "x" }), HttpStatusCode.Forbidden, "meeting_qa_off");
+        (await ListAsync(org, meeting)).Should().ContainSingle("the organiser still sees the Q&A");
+
+        // "Removing the Q&A … doesn't delete the meeting data": turned on again, the question is back.
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meeting}/options", Options(moderated: false)));
+        (await ListAsync(an, meeting)).Single().GetProperty("text").GetString().Should().Be("When?");
+    }
 
     private static async Task<List<JsonElement>> ListAsync(Person who, Guid meeting) =>
         (await DataAsync(await who.Client.GetAsync($"/api/v1/meetings/{meeting}/questions"))).EnumerateArray().ToList();

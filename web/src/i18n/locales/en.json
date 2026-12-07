@@ -1248,6 +1248,7 @@
     "hideAttendeeNames": "Hide attendee names",
     "allowForwarding": "Allow forwarding the invitation",
     "qaModerated": "Moderate Q&A (questions wait for the organiser)",
+    "qaOff": "Turn off Q&A",
     "qaAnonymousPosts": "Anonymous Q&A questions",
     "coOrganizers": "Co-organisers (they run the meeting with you)",
     "coOrganizersNone": "Invite people of your organisation to choose co-organisers.",
@@ -1269,6 +1270,7 @@
     "downloadFailed": "The report could not be downloaded."
   },
   "qa": {
+    "off": "Q&A is turned off for this meeting.",
     "export": "Export to CSV",
     "title": "Q&A",
     "askAnonymously": "Ask anonymously",

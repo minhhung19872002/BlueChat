@@ -68,6 +68,8 @@ export interface MeetingOptions {
   qaPresentersManage?: boolean;
   /** People may ask anonymously (T-172, "Anonymous posts"). */
   qaAnonymousPosts?: boolean;
+  /** The organiser turned the Q&A off: only those who manage it still use it; nothing is deleted (T-172). */
+  qaOff?: boolean;
   /** Co-organisers (T-152): invitees of the organisation, at most 10; only the organiser changes the list. */
   coOrganizerIds: string[];
 }

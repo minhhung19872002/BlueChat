@@ -1248,6 +1248,7 @@
     "hideAttendeeNames": "Ẩn tên người dự",
     "allowForwarding": "Cho phép chuyển tiếp lời mời",
     "qaModerated": "Kiểm duyệt hỏi & đáp (câu hỏi chờ người tổ chức duyệt)",
+    "qaOff": "Tắt Hỏi & Đáp",
     "qaAnonymousPosts": "Cho hỏi ẩn danh trong hỏi & đáp",
     "coOrganizers": "Đồng tổ chức (cùng bạn điều hành cuộc họp)",
     "coOrganizersNone": "Hãy mời người trong tổ chức để chọn đồng tổ chức.",
@@ -1269,6 +1270,7 @@
     "downloadFailed": "Không tải được báo cáo."
   },
   "qa": {
+    "off": "Hỏi & Đáp của cuộc họp này đang tắt.",
     "export": "Xuất ra CSV",
     "title": "Hỏi & đáp",
     "askAnonymously": "Hỏi ẩn danh",

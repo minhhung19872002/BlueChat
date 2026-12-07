@@ -34,6 +34,19 @@ const q = (id: string, text: string, change: Partial<MeetingQuestion> = {}): Mee
 });
 
 describe("meeting Q&A", () => {
+  it("tells attendees the Q&A is off while those running the meeting still use it (T-172)", async () => {
+    options.mockResolvedValue({ qaOff: true });
+    questions.mockResolvedValue([q("1", "Kept?")]);
+    render(<QaPanel meetingId="m1" organizer={false} onClose={() => undefined} />);
+    expect(await screen.findByText("Q&A is turned off for this meeting.")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Ask a question" })).toBeNull();
+    cleanup();
+    render(<QaPanel meetingId="m1" organizer onClose={() => undefined} />);
+    expect(await screen.findByText("Kept?")).toBeTruthy();
+    expect(screen.getByText("Q&A is turned off for this meeting.")).toBeTruthy();
+    options.mockResolvedValue({});
+  });
+
   it("lets those running the meeting export the Q&A as CSV, and no one else (T-172)", async () => {
     questions.mockResolvedValue([]);
     questionsCsv.mockResolvedValue(new Blob(["Question"], { type: "text/csv" }));

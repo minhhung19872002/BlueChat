@@ -676,6 +676,11 @@ public sealed record MeetingOptionsDto
     /// the Q&amp;A sessions").</summary>
     public bool QaPresentersManage { get; init; }
 
+    /// <summary>The organiser took the Q&amp;A away (Learn "Manage Q&amp;A for Teams meetings", read 2026-12-07: organizers "can remove Q&amp;A
+    /// from meetings where it was previously added to prevent attendees from using the feature"; removing it "doesn't delete the meeting
+    /// data"). Those who manage the Q&amp;A still see it; turned on again, everything is back.</summary>
+    public bool QaOff { get; init; }
+
     /// <summary>Co-organisers (T-152): invitees of the organisation who run the meeting with the organiser, at most 10.</summary>
     public IReadOnlyList<Guid> CoOrganizerIds { get; init; } = [];
 

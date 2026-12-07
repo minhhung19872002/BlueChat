@@ -18,16 +18,19 @@ export function QaPanel({ meetingId, organizer: runs, presenter = false, onClose
   // Whether people may ask anonymously ("Anonymous posts").
   const [anonymousAllowed, setAnonymousAllowed] = useState(false);
   const [anonymous, setAnonymous] = useState(false);
+  // The organiser turned the Q&A off (T-172).
+  const [off, setOff] = useState(false);
   useEffect(() => {
     let live = true;
     void meetingsApi.options(meetingId).then((o) => {
       if (!live) return;
       setPresentersManage(o.qaPresentersManage ?? false);
       setAnonymousAllowed(o.qaAnonymousPosts ?? false);
+      setOff(o.qaOff ?? false);
     }).catch(() => undefined);
     const off = onEvent((event) => {
       if (event.type === "meeting.options" && (event.payload as { meetingId?: unknown } | null)?.meetingId === meetingId) {
-        void meetingsApi.options(meetingId).then((o) => { if (live) { setPresentersManage(o.qaPresentersManage ?? false); setAnonymousAllowed(o.qaAnonymousPosts ?? false); } })
+        void meetingsApi.options(meetingId).then((o) => { if (live) { setPresentersManage(o.qaPresentersManage ?? false); setAnonymousAllowed(o.qaAnonymousPosts ?? false); setOff(o.qaOff ?? false); } })
           .catch(() => undefined);
       }
     });
@@ -126,6 +129,8 @@ export function QaPanel({ meetingId, organizer: runs, presenter = false, onClose
         {runs && <button type="button" onClick={() => void exportCsv()}>{t("qa.export")}</button>}
         <button type="button" onClick={onClose}>{t("call.dismiss")}</button>
       </header>
+      {off && <p role="status">{t("qa.off")}</p>}
+      {(!off || organizer) && <>
       <div className="bc-call-qa-list">
         {waiting.length > 0 && <section aria-label={t("qa.waiting")}>
           <h3>{t(organizer ? "qa.waiting" : "qa.yoursWaiting")}</h3>
@@ -140,6 +145,7 @@ export function QaPanel({ meetingId, organizer: runs, presenter = false, onClose
         {anonymousAllowed && <label className="bc-qa-anonymous"><input type="checkbox" checked={anonymous} onChange={(event) => setAnonymous(event.target.checked)} />
           {t("qa.askAnonymously")}</label>}
       </form>
+      </>}
     </aside>
   );
 }
