@@ -96,7 +96,8 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
             bool done;
             try
             {
-                done = now - message.CreatedAt > Expiry || await ShouldHoldAsync(message, now) || await SendAsync(message, options, key, now, ct);
+                var to = await RecipientAsync(message, ct);
+                done = now - message.CreatedAt > Expiry || await ShouldHoldAsync(message, to, now) || await SendAsync(message, to, options, key, now, ct);
             }
             catch (Exception error) when (!ct.IsCancellationRequested)
             {
@@ -119,40 +120,47 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
         return due.Count;
     }
 
+    /// <summary>Whose devices get it: the person, or — for a stand-in in another organisation's shared channel (T-073, D92) — the person it
+    /// stands for, in their own organisation, by their own settings.</summary>
+    private async Task<(Guid TenantId, Guid UserId)> RecipientAsync(PushMessage message, CancellationToken ct) =>
+        (await Identity.SharedChannelGuests.HomesAsync(db, [message.UserId], ct)).TryGetValue(message.UserId, out var home)
+            ? home : (message.TenantId, message.UserId);
+
     /// <summary>True when no push should go: the person is using BlueChat now, or is in Do not disturb and the sender is not
     /// on their priority list.</summary>
-    private async Task<bool> ShouldHoldAsync(PushMessage message, DateTimeOffset now)
+    private async Task<bool> ShouldHoldAsync(PushMessage message, (Guid TenantId, Guid UserId) to, DateTimeOffset now)
     {
-        var devices = await presence.DevicesAsync(message.TenantId, message.UserId, now);
+        var devices = await presence.DevicesAsync(to.TenantId, to.UserId, now);
         if (devices.Any(device => device.Active))
         {
             return true;
         }
 
         var personal = await db.UserSettings.IgnoreQueryFilters().AsNoTracking()
-            .Where(item => item.TenantId == message.TenantId && item.UserId == message.UserId).Select(item => item.Settings).FirstOrDefaultAsync();
+            .Where(item => item.TenantId == to.TenantId && item.UserId == to.UserId).Select(item => item.Settings).FirstOrDefaultAsync();
         if (QuietTime.IsQuiet(personal, now))
         {
             return true;
         }
 
         var set = await db.PresenceSettings.IgnoreQueryFilters().AsNoTracking()
-            .FirstOrDefaultAsync(item => item.TenantId == message.TenantId && item.UserId == message.UserId && item.DeletedAt == null);
+            .FirstOrDefaultAsync(item => item.TenantId == to.TenantId && item.UserId == to.UserId && item.DeletedAt == null);
         var dnd = set?.Status == PresenceAvailability.DoNotDisturb && (set.StatusUntil is null || set.StatusUntil > now);
         return dnd && (message.ActorId is not { } actor || !(JsonSerializer.Deserialize<List<Guid>>(set!.PriorityAccess) ?? []).Contains(actor));
     }
 
     /// <summary>True when every subscription took the message (or none is left).</summary>
-    private async Task<bool> SendAsync(PushMessage message, PushOptions options, ECDsa key, DateTimeOffset now, CancellationToken ct)
+    private async Task<bool> SendAsync(PushMessage message, (Guid TenantId, Guid UserId) to, PushOptions options, ECDsa key, DateTimeOffset now,
+        CancellationToken ct)
     {
         var subscriptions = await db.PushSubscriptions.IgnoreQueryFilters()
-            .Where(item => item.TenantId == message.TenantId && item.UserId == message.UserId && item.DeletedAt == null).ToListAsync(ct);
+            .Where(item => item.TenantId == to.TenantId && item.UserId == to.UserId && item.DeletedAt == null).ToListAsync(ct);
         if (subscriptions.Count == 0)
         {
             return true;
         }
 
-        var payload = JsonSerializer.SerializeToUtf8Bytes(await ComposeAsync(message, ct), Json);
+        var payload = JsonSerializer.SerializeToUtf8Bytes(await ComposeAsync(message, to, ct), Json);
         var allTaken = true;
         foreach (var subscription in subscriptions)
         {
@@ -203,11 +211,11 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
     }
 
     /// <summary>What the notification says, in the person's language, and where it leads.</summary>
-    private async Task<object> ComposeAsync(PushMessage message, CancellationToken ct)
+    private async Task<object> ComposeAsync(PushMessage message, (Guid TenantId, Guid UserId) to, CancellationToken ct)
     {
-        var language = await db.UserSettings.IgnoreQueryFilters().Where(item => item.TenantId == message.TenantId && item.UserId == message.UserId)
+        var language = await db.UserSettings.IgnoreQueryFilters().Where(item => item.TenantId == to.TenantId && item.UserId == to.UserId)
             .Select(item => item.Settings).FirstOrDefaultAsync(ct) is { } json ? Language(json) : null;
-        language ??= await db.Tenants.IgnoreQueryFilters().Where(tenant => tenant.Id == message.TenantId).Select(tenant => tenant.DefaultLocale).FirstOrDefaultAsync(ct);
+        language ??= await db.Tenants.IgnoreQueryFilters().Where(tenant => tenant.Id == to.TenantId).Select(tenant => tenant.DefaultLocale).FirstOrDefaultAsync(ct);
         var culture = CultureInfo.GetCultureInfo(language ?? "en");
         var actor = await db.Users.IgnoreQueryFilters().Where(user => user.Id == message.ActorId).Select(user => user.DisplayName).FirstOrDefaultAsync(ct) ?? "";
         var text = await db.Messages.IgnoreQueryFilters().Where(item => item.Id == message.MessageId && item.DeletedAt == null)
@@ -222,7 +230,9 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
             _ => (activity?.Kind.ToString() ?? "Message").ToLowerInvariant(),
         };
         var title = string.Format(culture, JsonStringLocalizerFactory.Get($"push.{kind}", culture), actor);
-        var url = message.Kind == PushKind.Call && message.ConversationId is { } callChat ? $"/chat?c={callChat}"
+        // Another organisation's shared channel opens in the person's own app, from the list of such channels.
+        var url = to.TenantId != message.TenantId ? "/teams?external=1"
+            : message.Kind == PushKind.Call && message.ConversationId is { } callChat ? $"/chat?c={callChat}"
             : activity is { Kind: ActivityKind.MissedCall, ConversationId: { } missedChat } ? $"/chat?c={missedChat}"
             : activity is { Kind: ActivityKind.MeetingInvite } ? "/calendar"
             : activity is { ChannelId: { } channel, TeamId: { } team } ? $"/teams?team={team}&channel={channel}&post={activity.ConversationId}"

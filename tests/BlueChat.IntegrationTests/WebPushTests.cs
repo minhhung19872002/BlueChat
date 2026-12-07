@@ -162,6 +162,41 @@ public sealed class WebPushTests(StackFixture stack)
         }
     }
 
+    [Fact]
+    public async Task A_mention_in_another_organisations_shared_channel_reaches_the_persons_own_browser()
+    {
+        // T-073, D92: Ann's organisation hosts the channel; Ben of another organisation is in it through his stand-in.
+        var north = "pn-" + Guid.NewGuid().ToString("N")[..10];
+        var south = "ps-" + Guid.NewGuid().ToString("N")[..10];
+        stack.BlueId.ServeTenant(north, "North");
+        stack.BlueId.ServeTenant(south, "South");
+        var annUser = TestUser.New(north, "Ann") with { Email = $"ann@{north}.test" };
+        var benUser = TestUser.New(south, "Ben") with { Email = $"ben@{south}.test" };
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        var ben = stack.Client(stack.BlueId.Token(benUser), "en");
+        await StackFixture.DataAsync(await ann.GetAsync("/api/v1/me"));
+        var benId = (await StackFixture.DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        stack.BlueId.PutExternalPerson(benUser.Email!, south, benUser.Subject, "Ben");
+        stack.BlueId.SetExternalAccess(north, south, true);
+        stack.BlueId.SetDirectConnect(north, south, true);
+        stack.Api.Services.GetRequiredService<BlueChat.Infrastructure.Identity.ExternalAccess>().Forget();
+        var team = await StackFixture.DataAsync(await ann.PostAsJsonAsync("/api/v1/teams", new { name = "Partners", firstChannelName = "General" }));
+        var teamId = team.GetProperty("id").GetGuid();
+        var shared = (await StackFixture.DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels", new { name = "Joint", type = (int)ChannelType.Shared })))
+            .GetProperty("id").GetGuid();
+        var standIn = (await StackFixture.DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels/{shared}/external-members", new { address = benUser.Email })))
+            .EnumerateArray().Single(m => m.GetProperty("external").GetBoolean()).GetProperty("userId").GetGuid();
+        var browser = await SubscribeAsync(new Person(ben, benId), $"far/{Guid.NewGuid():N}");
+
+        await StackFixture.DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels/{shared}/posts", new
+        {
+            clientMessageId = Guid.CreateVersion7(), text = "x", html = $"""<p><span data-type="mention" data-id="{standIn}">@Ben</span> please review</p>""",
+        }));
+        var payload = Decrypt((await NextPushAsync(browser.Path, 1)).Body, browser.Key, browser.Auth);
+        payload.GetProperty("title").GetString().Should().Be("Ann mentioned you");
+        payload.GetProperty("url").GetString().Should().Be("/teams?external=1");
+    }
+
     private sealed record Person(HttpClient Client, Guid Id);
 
     private sealed record Browser(string Path, ECDiffieHellman Key, byte[] Auth);

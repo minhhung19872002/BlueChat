@@ -2267,7 +2267,9 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Thông báo (2026-12-08): mục hoạt động (@nhắc, trả lời…) vẫn của bản ghi đại diện ở tổ chức chủ; người ngoài đọc và đánh dấu đã đọc
   qua `X-BlueChat-Host` (chỉ `GET /api/v1/activity`, `POST …/activity/{id}/read|unread`, `POST …/activity/channels/{c}/read`).
   Khi có mục mới, tài khoản của họ ở tổ chức nhà nhận `activity.external {hostId, id, kind, teamId, channelId, banner}`; web hiện số
-  mục chưa đọc ở từng kênh, mở kênh thì xoá. Chưa có: thông báo đẩy lên thiết bị và mục trong trang Hoạt động của tổ chức nhà.
+  mục chưa đọc ở từng kênh, mở kênh thì xoá. Thông báo đẩy của mục đó đến **thiết bị của chính họ** (đăng ký đẩy, giờ yên lặng, Không
+  làm phiền, đang dùng ở tổ chức nhà), liên kết `/teams?external=1` mở danh sách kênh của tổ chức khác (`PushSender.RecipientAsync`).
+  Chưa có: mục trong trang Hoạt động của tổ chức nhà.
 - Chưa có: tệp, cuộc họp kênh, chia sẻ kênh với cả
   nhóm của tổ chức khác.
 - Thử: `CrossTenantChannelsTests`, Vitest `ExternalChannelsPanel.test.tsx`.

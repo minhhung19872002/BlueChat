@@ -97,7 +97,8 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   const [panel, setPanel] = useState<Panel | null>(null);
   // Shared channels of other organisations the person is in (T-073, D92).
   const externalChannels = useQuery({ queryKey: ["external-channels"], queryFn: externalChannelsApi.list, enabled: !embedded && !isGuest });
-  const [showExternal, setShowExternal] = useState(false);
+  // ?external=1 (a notification of another organisation's shared channel) opens their list.
+  const [showExternal, setShowExternal] = useState(() => linkParams?.get("external") === "1");
   const teams = useQuery({ queryKey: teamsKey, queryFn: api.teams });
   const linkTeamId = panel?.kind === "link" ? panel.teamId : null;
   const teamLink = useQuery({ queryKey: ["teams", linkTeamId ?? "none", "link"], queryFn: () => api.teamLink(linkTeamId!), enabled: linkTeamId !== null, retry: false });
