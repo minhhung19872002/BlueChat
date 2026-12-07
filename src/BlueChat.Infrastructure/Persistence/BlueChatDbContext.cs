@@ -460,6 +460,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Quality).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.VideoQuality).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.Building).HasMaxLength(200);
+            e.Property(x => x.Network).HasMaxLength(10);
             e.HasIndex(x => new { x.TenantId, x.From });
             e.HasIndex(x => new { x.TenantId, x.CallId, x.UserId });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);

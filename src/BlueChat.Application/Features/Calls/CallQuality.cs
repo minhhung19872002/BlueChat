@@ -12,7 +12,7 @@ namespace BlueChat.Application.Features.Calls;
 /// <summary>About a minute of one person's connection to a call, from their browser's getStats (spec §6.8, T-242).</summary>
 public sealed record ReportCallQuality(Guid CallId, DateTimeOffset From, DateTimeOffset To, int AudioPackets, double? RttMsAvg, double? RttMsMax,
     double? LossUpAvg, double? LossDownAvg, double? JitterMsAvg, string? Connection, int VideoPackets = 0, double? VideoFrameLossAvg = null,
-    double? VideoLossAvg = null, string? ClientAddress = null) : IRequest;
+    double? VideoLossAvg = null, string? ClientAddress = null, string? Network = null) : IRequest;
 
 /// <summary>
 /// How a report is classified (docs/00 D53), after Microsoft Learn "Stream Classification in Call Quality Dashboard"
@@ -61,6 +61,7 @@ public sealed class ReportCallQualityValidator : AbstractValidator<ReportCallQua
         RuleFor(r => r.LossDownAvg).InclusiveBetween(0, 1);
         RuleFor(r => r.JitterMsAvg).InclusiveBetween(0, 60_000);
         RuleFor(r => r.Connection).Must(c => c is null or "udp" or "tcp" or "relay").WithErrorCode("quality_report_invalid");
+        RuleFor(r => r.Network).Must(n => n is null or "wired" or "wifi" or "mobile" or "vpn").WithErrorCode("quality_report_invalid");
         RuleFor(r => r.VideoPackets).InclusiveBetween(0, 10_000_000);
         RuleFor(r => r.VideoFrameLossAvg).InclusiveBetween(0, 1);
         RuleFor(r => r.VideoLossAvg).InclusiveBetween(0, 1);
@@ -132,7 +133,7 @@ public sealed class ReportCallQualityHandler(BlueChatDbContext db, ICurrentUser 
         {
             CallId = request.CallId, UserId = userId, From = from, To = to, AudioPackets = request.AudioPackets, RttMsAvg = request.RttMsAvg,
             RttMsMax = request.RttMsMax, LossUpAvg = request.LossUpAvg, LossDownAvg = request.LossDownAvg, JitterMsAvg = request.JitterMsAvg,
-            Connection = request.Connection,
+            Connection = request.Connection, Network = request.Network,
             Quality = CallQualityRules.Classify(request.AudioPackets, request.RttMsAvg, request.LossUpAvg, request.LossDownAvg, request.JitterMsAvg),
             VideoPackets = request.VideoPackets, VideoFrameLossAvg = request.VideoFrameLossAvg, VideoLossAvg = request.VideoLossAvg,
             VideoQuality = CallQualityRules.ClassifyVideo(request.VideoPackets, request.VideoFrameLossAvg, request.VideoLossAvg),
@@ -148,6 +149,9 @@ public sealed record CallQualityTotalsDto(int Calls, int Reports, int Poor, int 
 
 public sealed record CallQualityByConnectionDto(string Connection, int Reports, int Poor, double PoorShare);
 
+/// <summary>Judged audio minutes by kind of network: wired, wifi, mobile, vpn or unknown (the browser did not tell).</summary>
+public sealed record CallQualityByNetworkDto(string Network, int Reports, int Poor, double PoorShare);
+
 /// <summary>Judged audio minutes from one building of the tenant's building data; Building null: from no known network.</summary>
 public sealed record CallQualityByBuildingDto(string? Building, int Reports, int Poor, double PoorShare);
 
@@ -158,11 +162,13 @@ public sealed record CallQualityCallDto(Guid CallId, DateTimeOffset StartedAt, i
 public sealed record CallQualityWeekDto(DateTimeOffset WeekStart, int Calls, int Reports, int Poor, double PoorShare, int VideoClassified, int VideoPoor);
 
 public sealed record CallQualitySummaryDto(CallQualityTotalsDto Totals, IReadOnlyList<CallQualityByConnectionDto> ByConnection, IReadOnlyList<CallQualityCallDto> WorstCalls,
-    IReadOnlyList<CallQualityWeekDto>? ByWeek = null, IReadOnlyList<CallQualityByBuildingDto>? ByBuilding = null);
+    IReadOnlyList<CallQualityWeekDto>? ByWeek = null, IReadOnlyList<CallQualityByBuildingDto>? ByBuilding = null,
+    IReadOnlyList<CallQualityByNetworkDto>? ByNetwork = null);
 
 public sealed record CallQualityReportDto(Guid UserId, string DisplayName, DateTimeOffset From, DateTimeOffset To, StreamQuality Quality, int AudioPackets,
     double? RttMsAvg, double? RttMsMax, double? LossUpAvg, double? LossDownAvg, double? JitterMsAvg, string? Connection,
-    StreamQuality VideoQuality = StreamQuality.Unclassified, int VideoPackets = 0, double? VideoFrameLossAvg = null, double? VideoLossAvg = null);
+    StreamQuality VideoQuality = StreamQuality.Unclassified, int VideoPackets = 0, double? VideoFrameLossAvg = null, double? VideoLossAvg = null,
+    string? Network = null, string? Building = null);
 
 /// <summary>The organisation's call quality over a period (T-242): totals, by connection type, the calls with most poor minutes.</summary>
 public sealed record GetCallQualitySummary(DateTimeOffset From, DateTimeOffset To) : IRequest<CallQualitySummaryDto>;
@@ -190,6 +196,8 @@ public sealed class GetCallQualitySummaryHandler(BlueChatDbContext db) : IReques
             VideoClassified = g.Count(r => r.VideoQuality != StreamQuality.Unclassified), VideoPoor = g.Count(r => r.VideoQuality == StreamQuality.Poor),
         }).FirstOrDefaultAsync(ct);
         var byConnection = await reports.Where(r => r.Quality != StreamQuality.Unclassified).GroupBy(r => r.Connection ?? "unknown")
+            .Select(g => new { g.Key, Reports = g.Count(), Poor = g.Count(r => r.Quality == StreamQuality.Poor) }).ToListAsync(ct);
+        var byNetwork = await reports.Where(r => r.Quality != StreamQuality.Unclassified).GroupBy(r => r.Network ?? "unknown")
             .Select(g => new { g.Key, Reports = g.Count(), Poor = g.Count(r => r.Quality == StreamQuality.Poor) }).ToListAsync(ct);
         var byBuilding = await reports.Where(r => r.Quality != StreamQuality.Unclassified).GroupBy(r => r.Building)
             .Select(g => new { g.Key, Reports = g.Count(), Poor = g.Count(r => r.Quality == StreamQuality.Poor) }).ToListAsync(ct);
@@ -221,7 +229,8 @@ public sealed class GetCallQualitySummaryHandler(BlueChatDbContext db) : IReques
             worst.Select(w => new CallQualityCallDto(w.CallId, started.GetValueOrDefault(w.CallId), w.People, w.Reports, w.Poor, w.RttMsMax, w.LossMax, w.JitterMsMax,
                 w.VideoPoor)).ToList(),
             weeks.Select(w => new CallQualityWeekDto(w.WeekStart, w.Calls, w.Reports, w.Poor, Share(w.Poor, w.Classified), w.VideoClassified, w.VideoPoor)).ToList(),
-            byBuilding.OrderBy(b => b.Key == null).ThenBy(b => b.Key).Select(b => new CallQualityByBuildingDto(b.Key, b.Reports, b.Poor, Share(b.Poor, b.Reports))).ToList());
+            byBuilding.OrderBy(b => b.Key == null).ThenBy(b => b.Key).Select(b => new CallQualityByBuildingDto(b.Key, b.Reports, b.Poor, Share(b.Poor, b.Reports))).ToList(),
+            byNetwork.OrderBy(n => n.Key == "unknown").ThenBy(n => n.Key).Select(n => new CallQualityByNetworkDto(n.Key, n.Reports, n.Poor, Share(n.Poor, n.Reports))).ToList());
     }
 }
 
@@ -232,6 +241,6 @@ public sealed class GetCallQualityOfCallHandler(BlueChatDbContext db) : IRequest
             .Select(r => new CallQualityReportDto(r.UserId, db.Users.Where(u => u.Id == r.UserId).Select(u => u.DisplayName).FirstOrDefault()
                 ?? db.CallParticipants.Where(p => p.CallId == r.CallId && p.UserId == r.UserId).Select(p => p.GuestName).FirstOrDefault() ?? "", r.From, r.To,
                 r.Quality, r.AudioPackets, r.RttMsAvg, r.RttMsMax, r.LossUpAvg, r.LossDownAvg, r.JitterMsAvg, r.Connection,
-                r.VideoQuality, r.VideoPackets, r.VideoFrameLossAvg, r.VideoLossAvg))
+                r.VideoQuality, r.VideoPackets, r.VideoFrameLossAvg, r.VideoLossAvg, r.Network, r.Building))
             .ToListAsync(ct);
 }

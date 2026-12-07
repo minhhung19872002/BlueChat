@@ -17,6 +17,7 @@ describe("call quality admin", () => {
       totals: { calls: 2, reports: 10, poor: 3, unclassified: 2, poorShare: 0.375, videoClassified: 4, videoPoor: 1, videoPoorShare: 0.25 },
       byConnection: [{ connection: "relay", reports: 4, poor: 2, poorShare: 0.5 }],
       byWeek: [{ weekStart: "2026-11-30T00:00:00Z", calls: 2, reports: 10, poor: 3, poorShare: 0.375, videoClassified: 4, videoPoor: 1 }],
+      byNetwork: [{ network: "wifi", reports: 6, poor: 2, poorShare: 0.333 }, { network: "unknown", reports: 2, poor: 0, poorShare: 0 }],
       byBuilding: [{ building: "Hanoi Lab", reports: 4, poor: 1, poorShare: 0.25 }, { building: null, reports: 6, poor: 2, poorShare: 0.333 }],
       worstCalls: [{ callId: "c1", startedAt: "2026-12-06T08:00:00Z", people: 2, reports: 6, poor: 3, rttMsMax: 650, lossMax: 0.2, jitterMsMax: 45, videoPoor: 1 }],
     });
@@ -30,6 +31,9 @@ describe("call quality admin", () => {
     const weeks = screen.getByRole("table", { name: "By week (from Monday, UTC)" });
     expect(weeks.textContent).toContain("Nov 30, 2026");
     expect(weeks.textContent).toContain("37.5 %");
+    const networks = screen.getByRole("table", { name: "By network" });
+    expect(networks.textContent).toContain("Wi-Fi");
+    expect(networks.textContent).toContain("Unknown (browser did not say)");
     const buildings = screen.getByRole("table", { name: "By building" });
     expect(buildings.textContent).toContain("Hanoi Lab");
     expect(buildings.textContent).toContain("No known network");

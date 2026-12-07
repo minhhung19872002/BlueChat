@@ -1,11 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { MutedSpeechDetector, QualityWindow, qualityOf, sampleOf, streamOf } from "./callHealth";
+import { MutedSpeechDetector, QualityWindow, networkOf, qualityOf, sampleOf, streamOf } from "./callHealth";
 
 function report(stats: Record<string, unknown>[]): RTCStatsReport {
   return { forEach: (fn: (s: Record<string, unknown>) => void) => stats.forEach(fn) } as unknown as RTCStatsReport;
 }
 
 describe("call health", () => {
+  it("names the kind of network from the local candidate, else from the Network Information API", () => {
+    expect(networkOf("ethernet", undefined)).toBe("wired");
+    expect(networkOf("wifi", "cellular")).toBe("wifi");
+    expect(networkOf("unknown", "cellular")).toBe("mobile");
+    expect(networkOf("vpn", undefined)).toBe("vpn");
+    expect(networkOf(undefined, "bluetooth")).toBeNull();
+    expect(networkOf(undefined, undefined)).toBeNull();
+    expect(streamOf(report([{ type: "candidate-pair", nominated: true, localCandidateId: "L" },
+      { type: "local-candidate", id: "L", candidateType: "host", protocol: "udp", networkType: "wifi" }])).network).toBe("wifi");
+  });
+
   it("rates the connection by round trip and loss, the worst measure deciding", () => {
     expect(qualityOf({ rtt: 0.05, upLoss: 0, downLoss: 0.01 })).toBe("good");
     expect(qualityOf({ rtt: 0.25, upLoss: 0, downLoss: 0 })).toBe("fair");
@@ -52,7 +63,7 @@ describe("call quality report (T-242)", () => {
       { type: "candidate-pair", nominated: true, localCandidateId: "L2" },
       { type: "local-candidate", id: "L1", candidateType: "host", protocol: "udp" },
       { type: "local-candidate", id: "L2", candidateType: "host", protocol: "tcp" },
-    ]))).toEqual({ jitter: 0.012, audioPackets: 900, connection: "tcp", video: { packets: 4000, lost: 30, frames: 700, dropped: 10 } });
+    ]))).toEqual({ jitter: 0.012, audioPackets: 900, connection: "tcp", network: null, video: { packets: 4000, lost: 30, frames: 700, dropped: 10 } });
     // A browser without frame counts: packets only.
     expect(streamOf(report([{ type: "inbound-rtp", kind: "video", packetsReceived: 10 }])).video).toEqual({ packets: 10, lost: 0, frames: null, dropped: null });
     expect(streamOf(report([{ type: "candidate-pair", nominated: true, localCandidateId: "R" }, { type: "local-candidate", id: "R", candidateType: "relay", protocol: "udp" }]))

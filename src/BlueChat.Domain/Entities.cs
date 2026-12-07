@@ -1527,6 +1527,9 @@ public sealed class CallQualityReport : Entity
     /// <summary>udp, tcp or relay.</summary>
     public string? Connection { get; set; }
 
+    /// <summary>wired, wifi, mobile or vpn, when the browser tells (spec 10.2 "dây/Wi-Fi/di động").</summary>
+    public string? Network { get; set; }
+
     /// <summary>Of the audio received.</summary>
     public StreamQuality Quality { get; set; }
 

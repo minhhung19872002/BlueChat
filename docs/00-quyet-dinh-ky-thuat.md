@@ -1457,6 +1457,11 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   Mỗi phút báo cáo ghép theo **địa chỉ API nhìn thấy** (sau proxy tin cậy `BC_TRUSTED_PROXIES`): trình duyệt không lộ địa chỉ nội bộ
   (ứng viên mDNS), nên khác CQD (dùng mạng con của máy). Khớp dải hẹp nhất, nếu không khớp thì đúng một mạng có PublicIP trùng
   (người đi ra internet qua NAT của toà nhà). Tên toà nhà lưu vào báo cáo lúc ghi (`building`); bảng tổng hợp có `byBuilding`.
+- Theo loại mạng (2026-12-07, "dây/Wi-Fi/di động"): trình duyệt gửi `network` = wired/wifi/mobile/vpn khi biết. Nguồn: trường
+  `networkType` của ứng viên cục bộ đang dùng (Chromium có, không chuẩn: "ethernet", "wifi", "cellular", "vpn", "unknown"; thử bằng
+  Playwright 2026-12-07: Chromium có trường, Firefox không), rồi `navigator.connection.type` (Network Information API, thử nghiệm;
+  Chromium desktop không có `type`). Firefox/Safari: không rõ → nhóm "unknown", không đoán. Bảng tổng hợp có `byNetwork`; từng phút
+  hiện mạng và toà nhà.
 
 ## D54. Báo cáo sử dụng (T-241, 2026-12-06)
 

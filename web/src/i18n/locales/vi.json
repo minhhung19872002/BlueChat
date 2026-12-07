@@ -1551,6 +1551,15 @@
       "more": "Xem thêm"
     },
     "quality": {
+      "byNetwork": "Theo mạng",
+      "network": "Mạng",
+      "networkKind": {
+        "wired": "Mạng dây",
+        "wifi": "Wi-Fi",
+        "mobile": "Di động",
+        "vpn": "VPN",
+        "unknown": "Không rõ (trình duyệt không cho biết)"
+      },
       "byBuilding": "Theo toà nhà",
       "building": "Toà nhà",
       "noBuilding": "Không thuộc mạng nào đã khai",

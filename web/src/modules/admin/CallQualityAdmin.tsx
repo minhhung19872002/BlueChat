@@ -7,6 +7,8 @@ import { useSession } from "../../store/session";
 const DAY = 86_400_000;
 const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 1000) / 10} %`);
 const ms = (v: number | null) => (v === null ? "—" : `${Math.round(v)} ms`);
+const NETWORKS = ["wired", "wifi", "mobile", "vpn"];
+const networkLabel = (network: string) => `admin.quality.networkKind.${NETWORKS.includes(network) ? network : "unknown"}`;
 const judged = (quality: number) => (quality === 0 ? "admin.quality.good" : quality === 1 ? "admin.quality.poor" : "admin.quality.unclassified");
 
 /**
@@ -47,6 +49,11 @@ export function CallQualityAdmin() {
           <tbody>{(s.byWeek ?? []).map((w) => <tr key={w.weekStart}><td>{week.format(new Date(w.weekStart))}</td><td>{w.calls}</td><td>{w.reports}</td>
             <td>{pct(w.poorShare)}</td><td>{w.videoPoor}</td></tr>)}</tbody>
         </table>}
+        {(s.byNetwork ?? []).length > 0 && <table className="bc-admin-table">
+          <caption>{t("admin.quality.byNetwork")}</caption>
+          <thead><tr><th>{t("admin.quality.network")}</th><th>{t("admin.quality.minutes")}</th><th>{t("admin.quality.poorShare")}</th></tr></thead>
+          <tbody>{(s.byNetwork ?? []).map((n) => <tr key={n.network}><td>{t(networkLabel(n.network))}</td><td>{n.reports}</td><td>{pct(n.poorShare)}</td></tr>)}</tbody>
+        </table>}
         {(s.byBuilding ?? []).some((b) => b.building !== null) && <table className="bc-admin-table">
           <caption>{t("admin.quality.byBuilding")}</caption>
           <thead><tr><th>{t("admin.quality.building")}</th><th>{t("admin.quality.minutes")}</th><th>{t("admin.quality.poorShare")}</th></tr></thead>
@@ -72,12 +79,12 @@ export function CallQualityAdmin() {
       {call && detail.data && <table className="bc-admin-table">
         <caption>{t("admin.quality.perMinute")}</caption>
         <thead><tr><th>{t("admin.quality.person")}</th><th>{t("admin.quality.time")}</th><th>{t("admin.quality.result")}</th><th>{t("admin.quality.rtt")}</th>
-          <th>{t("admin.quality.loss")}</th><th>{t("admin.quality.jitter")}</th><th>{t("admin.quality.connection")}</th><th>{t("admin.quality.video")}</th>
+          <th>{t("admin.quality.loss")}</th><th>{t("admin.quality.jitter")}</th><th>{t("admin.quality.connection")}</th><th>{t("admin.quality.network")}</th><th>{t("admin.quality.building")}</th><th>{t("admin.quality.video")}</th>
           <th>{t("admin.quality.frameLoss")}</th></tr></thead>
         <tbody>{detail.data.map((r, i) => <tr key={i}>
           <td>{r.displayName}</td><td>{when.format(new Date(r.from))}</td>
           <td>{t(judged(r.quality))}</td>
-          <td>{ms(r.rttMsAvg)}</td><td>{pct(Math.max(r.lossUpAvg ?? 0, r.lossDownAvg ?? 0))}</td><td>{ms(r.jitterMsAvg)}</td><td>{r.connection ?? "—"}</td>
+          <td>{ms(r.rttMsAvg)}</td><td>{pct(Math.max(r.lossUpAvg ?? 0, r.lossDownAvg ?? 0))}</td><td>{ms(r.jitterMsAvg)}</td><td>{r.connection ?? "—"}</td><td>{t(networkLabel(r.network ?? "unknown"))}</td><td>{r.building ?? "—"}</td>
           <td>{t(judged(r.videoQuality ?? 2))}</td><td>{pct(r.videoFrameLossAvg ?? null)}</td>
         </tr>)}</tbody>
       </table>}

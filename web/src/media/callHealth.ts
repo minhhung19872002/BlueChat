@@ -51,10 +51,27 @@ export interface StreamSample {
   jitter: number | null;
   audioPackets: number;
   connection: "udp" | "tcp" | "relay" | null;
+  /** The kind of network under the connection (spec 10.2 "dây/Wi-Fi/di động"), when the browser tells. */
+  network?: NetworkKind | null;
   /** Totals of the video received (cameras and shared screens): packets, packets lost, frames received and dropped (null when
    * the browser does not count frames). */
   video?: VideoTotals;
 }
+
+export type NetworkKind = "wired" | "wifi" | "mobile" | "vpn";
+
+/**
+ * The kind of network: Chromium names it on the selected local candidate (`networkType`, a non-standard field: "ethernet", "wifi",
+ * "cellular", "vpn", "unknown"); otherwise the Network Information API (`navigator.connection.type`, Chromium on Android). Firefox and
+ * Safari give neither: null, reported as unknown.
+ */
+export function networkOf(candidateType: unknown, connectionType: unknown): NetworkKind | null {
+  const kind = (value: unknown): NetworkKind | null =>
+    value === "ethernet" ? "wired" : value === "wifi" ? "wifi" : value === "cellular" || value === "wimax" ? "mobile" : value === "vpn" ? "vpn" : null;
+  return kind(candidateType) ?? kind(connectionType);
+}
+
+const connectionType = (): unknown => (typeof navigator === "undefined" ? undefined : (navigator as { connection?: { type?: unknown } }).connection?.type);
 
 export interface VideoTotals { packets: number; lost: number; frames: number | null; dropped: number | null }
 
@@ -82,7 +99,8 @@ export function streamOf(report: RTCStatsReport): StreamSample {
   });
   const local = localId ? candidates.get(localId) : undefined;
   const connection = !local ? null : local.candidateType === "relay" ? "relay" : local.protocol === "tcp" ? "tcp" : "udp";
-  return { jitter, audioPackets, connection, video };
+  const network = networkOf(local?.networkType, connectionType());
+  return { jitter, audioPackets, connection, network, video };
 }
 
 /** One minute (or the rest of a call) of my connection, as reported to the API (T-242, docs/00 D53). */
@@ -94,6 +112,7 @@ export interface QualitySummary {
   lossUpAvg: number | null; lossDownAvg: number | null;
   jitterMsAvg: number | null;
   connection: "udp" | "tcp" | "relay" | null;
+  network: NetworkKind | null;
   /** Video received in the window (docs/00 D53): packets, share of frames not shown, share of packets lost. */
   videoPackets: number;
   videoFrameLossAvg: number | null;
@@ -124,6 +143,7 @@ export class QualityWindow {
   private packetsAtStart: number | null = null;
   private packetsNow = 0;
   private connection: StreamSample["connection"] = null;
+  private network: NetworkKind | null = null;
   private videoAtStart: VideoTotals | null = null;
   private videoNow: VideoTotals | null = null;
   private from: Date | null = null;
@@ -139,6 +159,7 @@ export class QualityWindow {
     if (link.downLoss !== null) this.downs.push(link.downLoss);
     if (stream.jitter !== null) this.jitters.push(stream.jitter * 1000);
     this.connection = stream.connection ?? this.connection;
+    this.network = stream.network ?? this.network;
     if (stream.video) {
       this.videoAtStart ??= stream.video;
       this.videoNow = stream.video;
@@ -153,7 +174,7 @@ export class QualityWindow {
     const summary: QualitySummary = {
       from: this.from.toISOString(), to: at.toISOString(), audioPackets: Math.max(0, this.packetsNow - (this.packetsAtStart ?? 0)),
       rttMsAvg: avg(this.rtts), rttMsMax: this.rtts.length ? Math.max(...this.rtts) : null, lossUpAvg: avg(this.ups), lossDownAvg: avg(this.downs),
-      jitterMsAvg: avg(this.jitters), connection: this.connection, ...videoDelta(this.videoAtStart, this.videoNow),
+      jitterMsAvg: avg(this.jitters), connection: this.connection, network: this.network, ...videoDelta(this.videoAtStart, this.videoNow),
     };
     this.rtts = []; this.ups = []; this.downs = []; this.jitters = [];
     this.packetsAtStart = this.packetsNow;

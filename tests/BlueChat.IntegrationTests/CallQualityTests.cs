@@ -22,10 +22,10 @@ public sealed class CallQualityTests(StackFixture stack)
         return new Person(client, (await DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid());
     }
 
-    private static object Minute(DateTimeOffset at, int packets, double rtt, double loss, double jitter, string connection) => new
+    private static object Minute(DateTimeOffset at, int packets, double rtt, double loss, double jitter, string connection, string? network = null) => new
     {
         from = at, to = at.AddMinutes(1), audioPackets = packets, rttMsAvg = rtt, rttMsMax = rtt * 1.5, lossUpAvg = loss / 2, lossDownAvg = loss,
-        jitterMsAvg = jitter, connection,
+        jitterMsAvg = jitter, connection, network,
     };
 
     [Fact]
@@ -53,7 +53,8 @@ public sealed class CallQualityTests(StackFixture stack)
         // Good, poor by round trip, poor by loss, poor by jitter, and a quiet minute (too few packets to judge).
         foreach (var minute in new[]
                  {
-                     Minute(now, 3000, 40, 0.01, 5, "udp"), Minute(now.AddMinutes(1), 3000, 650, 0.01, 5, "relay"), Minute(now.AddMinutes(2), 3000, 40, 0.2, 5, "tcp"),
+                     Minute(now, 3000, 40, 0.01, 5, "udp", "wifi"), Minute(now.AddMinutes(1), 3000, 650, 0.01, 5, "relay", "wifi"),
+                     Minute(now.AddMinutes(2), 3000, 40, 0.2, 5, "tcp", "wired"),
                      Minute(now.AddMinutes(3), 3000, 40, 0.01, 45, "udp"), Minute(now.AddMinutes(4), 200, 900, 0.5, 90, "udp"),
                  })
         {
@@ -62,6 +63,8 @@ public sealed class CallQualityTests(StackFixture stack)
 
         (await ann.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/quality", new { from = now, to = now.AddMinutes(1), audioPackets = 3000, lossUpAvg = 1.5 }))
             .StatusCode.Should().Be(HttpStatusCode.BadRequest, "a loss above 100 % is not a measurement");
+        (await ann.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/quality", Minute(now, 3000, 40, 0, 5, "udp", "carrier-pigeon")))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
         // Admins see it; others do not.
         var period = $"from={Uri.EscapeDataString(now.AddHours(-1).ToString("O"))}&to={Uri.EscapeDataString(now.AddHours(1).ToString("O"))}";
@@ -72,6 +75,10 @@ public sealed class CallQualityTests(StackFixture stack)
         totals.GetProperty("poorShare").GetDouble().Should().Be(0.75);
         summary.GetProperty("byConnection").EnumerateArray().Single(c => c.GetProperty("connection").GetString() == "relay")
             .GetProperty("poor").GetInt32().Should().Be(1);
+        // By kind of network (spec 10.2 "dây/Wi-Fi/di động"): judged minutes; the browser did not tell for the last ones.
+        summary.GetProperty("byNetwork").EnumerateArray()
+            .Select(n => (n.GetProperty("network").GetString(), n.GetProperty("reports").GetInt32(), n.GetProperty("poor").GetInt32()))
+            .Should().Equal(("wifi", 2, 1), ("wired", 1, 1), ("unknown", 1, 1));
         var worst = summary.GetProperty("worstCalls").EnumerateArray().Single();
         (worst.GetProperty("callId").GetGuid(), worst.GetProperty("poor").GetInt32()).Should().Be((callId, 3));
 

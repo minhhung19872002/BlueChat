@@ -1551,6 +1551,15 @@
       "more": "Load more"
     },
     "quality": {
+      "byNetwork": "By network",
+      "network": "Network",
+      "networkKind": {
+        "wired": "Wired",
+        "wifi": "Wi-Fi",
+        "mobile": "Mobile",
+        "vpn": "VPN",
+        "unknown": "Unknown (browser did not say)"
+      },
       "byBuilding": "By building",
       "building": "Building",
       "noBuilding": "No known network",
