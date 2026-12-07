@@ -110,6 +110,47 @@ public sealed class TownHallTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task An_attendee_who_opened_the_room_by_arriving_first_is_announced_when_let_in_so_the_count_of_watchers_is_right()
+    {
+        var tenant = "th-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var ann = await PersonAsync(tenant, "Ann");
+        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
+        {
+            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-th", "wss://node-th.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
+                new Dictionary<Guid, int>());
+        }
+
+        var meeting = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/townhalls", new
+        {
+            title = "Early bird", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC", presenterIds = Array.Empty<Guid>(),
+            @public = false,
+        }));
+        var (id, chat, code) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid(), meeting.GetProperty("joinCode").GetString()!);
+        // Ann is first: opening the link starts the room's call, and she waits.
+        await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/meetings/by-code/{code}/join", new { }));
+        var callId = (await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        (await RefusedAsync(await ann.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null))).Should().Be((HttpStatusCode.Conflict, "call_in_lobby"));
+        await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        await DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{id}/townhall/start", null));
+
+        // Let in, she comes in: the organiser's app hears she is in (BUG-127), as it would of anyone else.
+        await using var events = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        var inRoom = new TaskCompletionSource<UserEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await events.GetSubscriber().SubscribeAsync(ValkeyUserEventPublisher.ChannelFor(org.Id), (_, value) =>
+        {
+            var userEvent = JsonSerializer.Deserialize<UserEvent>((byte[])value!, ValkeyUserEventPublisher.Json)!;
+            if (userEvent.UserId == org.Id && userEvent.Type == "call.changed" && userEvent.Payload.GetProperty("call").GetProperty("participants").EnumerateArray()
+                    .Any(p => p.GetProperty("userId").GetGuid() == ann.Id && p.GetProperty("response").GetInt32() == (int)CallResponse.Joined))
+            {
+                inRoom.TrySetResult(userEvent);
+            }
+        });
+        await DataAsync(await ann.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        await inRoom.Task.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
     public async Task A_public_town_hall_lets_people_without_an_account_watch_once_it_has_started()
     {
         var tenant = "th-" + Guid.NewGuid().ToString("N")[..10];

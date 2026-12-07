@@ -169,6 +169,13 @@ describe("layout", () => {
     const list = [...phone.matchAll(/([^{}]*)\{([^}]*)\}/g)].find((m) => (m[1] ?? "").trim() === ".bc-rail-apps");
     expect(list?.[2]).toMatch(/min-inline-size:\s*0/);
   });
+
+  it("the name of someone waiting in the lobby keeps room to be read: the buttons go to the next line instead (BUG-124)", () => {
+    const css = readFileSync(join(__dirname, "media", "calls.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const rule = (selector: string) => [...css.matchAll(/([^{}]*)\{([^}]*)\}/g)].find((m) => (m[1] ?? "").trim() === selector)?.[2] ?? "";
+    expect(rule(".bc-call-lobby-list li")).toMatch(/flex-wrap:\s*wrap/);
+    expect(rule(".bc-call-lobby-list li span")).toMatch(/flex:\s*1 1 \d+(\.\d+)?rem/);
+  });
 });
 
 describe("shortcuts", () => {

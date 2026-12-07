@@ -69,11 +69,26 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   /** When the breakout room I am in closes, if the organiser set a timer (T-169). */
   const [roomClosesAt, setRoomClosesAt] = useState<string | null>(null);
 
+  // The call being joined now: the room's changes come in quick succession and each says I am let in; one join per call,
+  // or a second connection pushes out the first and its devices are closed (BUG-126).
+  const joiningRef = useRef<string | null>(null);
+  // The newest state of each room heard of: a change that comes while its ticket is fetched is not lost (BUG-128).
+  const latestRef = useRef(new Map<string, CallInfo>());
   const join = useCallback(async (call: CallInfo, video: boolean, prepared?: PreJoinChoice) => {
+    if (joiningRef.current === call.id) return;
     if (!me || activeRef.current) {
       prepared?.media.getTracks().forEach((track) => track.stop());
       return;
     }
+    joiningRef.current = call.id;
+    try {
+      await joinNow(call, video, prepared);
+    } finally {
+      joiningRef.current = null;
+    }
+  }, [me, t]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function joinNow(call: CallInfo, video: boolean, prepared?: PreJoinChoice) {
     setError(null);
     let ticket;
     try {
@@ -106,7 +121,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
     // The call quality report (T-242): each summary goes to the API; a lost one is not retried.
     connection.onQuality = (summary) => void callsApi.reportQuality(call.id, summary).catch(() => undefined);
     connection.subscribe(setSnapshot);
-    setActive({ call, connection, role: ticket.role ?? null, permissions, meetingId: ticket.meetingId ?? null, speaker: prepared?.speaker ?? "" });
+    setActive({ call: latestRef.current.get(call.id) ?? call, connection, role: ticket.role ?? null, permissions, meetingId: ticket.meetingId ?? null, speaker: prepared?.speaker ?? "" });
     setRinging(null);
     try {
       await connection.join(ticket.signalUrl, ticket.ticket, prepared?.media);
@@ -116,7 +131,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       setActive(null);
       setError(failure instanceof Error && failure.message === "signal_unreachable" ? t("call.unreachable") : t("call.deviceFailed"));
     }
-  }, [me, t]);
+  }
 
   // A call that started ringing while this tab was not connected (page just opened, network back): its one ringing event
   // is gone, so on every (re)connect the newest calls are asked for and one still ringing for me rings here.
@@ -169,6 +184,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
         .catch(() => undefined);
     } else if (event.type === "call.changed" && payload.call) {
       const call = payload.call;
+      latestRef.current.set(call.id, call);
       // Answered (or declined) on another of my devices: this one stops ringing.
       const mine = call.participants.find((p) => p.userId === me);
       if (mine && mine.response !== CallResponse.Pending) setRinging((current) => current?.call.id === call.id ? null : current);
@@ -182,6 +198,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
         setError(t("call.denied"));
       }
     } else if (event.type === "call.ended" && payload.callId) {
+      latestRef.current.delete(payload.callId);
       setRinging((current) => current?.call.id === payload.callId ? null : current);
       setLobby((current) => current?.call.id === payload.callId ? null : current);
       if (activeRef.current?.call.id === payload.callId) {

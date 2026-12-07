@@ -176,8 +176,9 @@
 }
 .bc-call-lobby-list h2 { margin: 0; font-size: 0.95rem; }
 .bc-call-lobby-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; max-block-size: 14rem; overflow: auto; }
-.bc-call-lobby-list li { display: flex; align-items: center; gap: 0.4rem; }
-.bc-call-lobby-list li span { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The name keeps room to be read; the buttons go to the next line instead (BUG-124). */
+.bc-call-lobby-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.bc-call-lobby-list li span { flex: 1 1 8rem; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bc-call-lobby-list button { border: 0; border-radius: 0.4rem; padding: 0.3rem 0.6rem; cursor: pointer; }
 .bc-call-role { position: absolute; inset-block-start: 0.75rem; inset-inline-end: 1rem; margin: 0; font-size: 0.8rem; opacity: 0.8; }
 .bc-call-controls button:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -412,3 +413,6 @@
   padding: 0.3rem 0.75rem; border-radius: 999px; background: #24344f; color: #fff; font-variant-numeric: tabular-nums;
 }
 .bc-room-countdown.is-ending { background: #8a3b12; }
+/* A town hall's green room (BUG-125): what happens, and the organiser's Start. */
+.bc-call-greenroom { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.5rem 0.75rem; padding-inline: 1rem; }
+.bc-call-greenroom button { border: 0; border-radius: 1.5rem; padding: 0.45rem 1rem; cursor: pointer; font: inherit; }

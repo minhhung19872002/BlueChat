@@ -98,6 +98,42 @@ public sealed class GuestJoinTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_guest_asking_to_join_several_times_at_once_waits_once_and_every_answer_says_so()
+    {
+        var tenant = "guest-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
+        {
+            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-guest3", "wss://node-guest3.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
+                new Dictionary<Guid, int>());
+        }
+
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Busy door", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC", invitees = Array.Empty<object>(),
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (chat, code, passcode) = (meeting.GetProperty("conversationId").GetGuid(), meeting.GetProperty("joinCode").GetString()!,
+            created.GetProperty("passcode").GetString()!);
+        // Opened before the start: the guest has a pass, then the meeting starts.
+        var guest = new Guest(stack.Client(language: "en"), code, passcode, "Kim");
+        State(await guest.JoinAsync()).Should().Be(GuestState.NotStarted);
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+
+        // The page asks on opening and on a click at once (BUG-129): every answer is "in the lobby", one place is kept.
+        var answers = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => guest.TryJoinAsync()));
+        foreach (var answer in answers)
+        {
+            answer.StatusCode.Should().Be(HttpStatusCode.OK);
+            State(await DataAsync(answer)).Should().Be(GuestState.Lobby);
+        }
+
+        var call = await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}"));
+        call.GetProperty("participants").EnumerateArray().Count(p => p.TryGetProperty("guest", out var g) && g.GetBoolean()).Should().Be(1);
+    }
+
+    [Fact]
     public async Task A_guest_waits_for_the_meeting_to_start_then_in_the_lobby_and_joins_as_an_unverified_attendee_once_let_in()
     {
         var tenant = "guest-" + Guid.NewGuid().ToString("N")[..10];

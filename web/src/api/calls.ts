@@ -24,6 +24,8 @@ export interface CallInfo {
   startedAt: string;
   answeredAt: string | null;
   endedAt: string | null;
+  /** A town hall's attendee sees the stage and this count of those watching, not who they are (T-189). */
+  audience?: number | null;
   participants: { userId: string; response: number; joinedAt: string | null; role?: number | null; displayName?: string | null;
     /** An anonymous guest (T-178): shown as unverified. */
     guest?: boolean;

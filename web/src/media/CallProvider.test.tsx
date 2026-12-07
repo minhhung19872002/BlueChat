@@ -1,0 +1,72 @@
+import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { useEffect } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import "../i18n";
+
+const handlers = new Set<(event: { type: string; payload: unknown }) => void>();
+vi.mock("../realtime/gateway", () => ({
+  onEvent: (handler: (event: { type: string; payload: unknown }) => void) => { handlers.add(handler); return () => handlers.delete(handler); },
+  onConnected: () => () => undefined,
+}));
+const call = { id: "call-1", conversationId: "town-hall", video: false, state: 1, startedBy: "me", startedAt: "", answeredAt: null, endedAt: null,
+  participants: [{ userId: "me", response: 4, joinedAt: null, role: 2 }] };
+const ticket = vi.fn();
+vi.mock("../api/calls", async (original) => ({
+  ...(await original<typeof import("../api/calls")>()),
+  callsApi: { start: () => Promise.resolve(call), ticket: (id: string) => ticket(id), reportQuality: () => Promise.resolve(), history: () => Promise.resolve([]) },
+}));
+const connections: unknown[] = [];
+vi.mock("./callConnection", () => ({
+  VIDEO_TILES: 9,
+  CallConnection: class {
+    constructor() { connections.push(this); }
+    subscribe(listener: (snapshot: unknown) => void) { listener({ state: "connecting", participants: [], held: [], video: new Map() }); return () => undefined; }
+    join() { return new Promise(() => undefined); }
+    leave() { return undefined; }
+    setMic() { return undefined; }
+  },
+}));
+const shown: { audience?: number | null }[] = [];
+vi.mock("./CallView", () => ({ CallView: (props: { call: { audience?: number | null } }) => { shown.push(props.call); return null; } }));
+afterEach(() => { cleanup(); vi.clearAllMocks(); handlers.clear(); connections.length = 0; shown.length = 0; });
+
+const { ApiError } = await import("../api/errors");
+const { CallProvider, useCalls } = await import("./CallProvider");
+
+function Starter() {
+  const calls = useCalls();
+  useEffect(() => { void calls.start("town-hall", false); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
+
+describe("call provider", () => {
+  it("joins once when let in from the lobby, however many changes say so before the room opens (BUG-126)", async () => {
+    ticket.mockRejectedValueOnce(new ApiError(409, "call_in_lobby", "Conflict"))
+      .mockResolvedValue({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 16, meetingId: "m1" });
+    render(<CallProvider me="me"><Starter /></CallProvider>);
+    await waitFor(() => expect(ticket).toHaveBeenCalledTimes(1));
+    // Let in, then at once another change of the room (someone else let in) that still shows me let in.
+    const admitted = { ...call, participants: [{ userId: "me", response: 5, joinedAt: null, role: 2 }] };
+    act(() => {
+      handlers.forEach((h) => h({ type: "call.changed", payload: { call: admitted, callerName: "" } }));
+      handlers.forEach((h) => h({ type: "call.changed", payload: { call: { ...admitted, participants: [...admitted.participants, { userId: "d", response: 5, joinedAt: null, role: 2 }] },
+        callerName: "" } }));
+    });
+    await waitFor(() => expect(connections).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(ticket).toHaveBeenCalledTimes(2);
+    expect(connections).toHaveLength(1);
+  });
+
+  it("keeps the room's changes that came while its ticket was being fetched: the count of watchers is not left behind (BUG-128)", async () => {
+    let release: (value: unknown) => void = () => undefined;
+    ticket.mockImplementation(() => new Promise((resolve) => { release = resolve; }));
+    render(<CallProvider me="me"><Starter /></CallProvider>);
+    await waitFor(() => expect(ticket).toHaveBeenCalledTimes(1));
+    // While my ticket is on its way another attendee comes in: the room now has two watching.
+    act(() => handlers.forEach((h) => h({ type: "call.changed", payload: { call: { ...call, audience: 2 }, callerName: "" } })));
+    await act(async () => { release({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 16, meetingId: "m1" }); });
+    await waitFor(() => expect(shown.length).toBeGreaterThan(0));
+    expect(shown.at(-1)?.audience).toBe(2);
+  });
+});

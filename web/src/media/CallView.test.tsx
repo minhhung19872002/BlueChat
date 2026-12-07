@@ -17,6 +17,13 @@ vi.mock("../api/calls", async (original) => ({
     setRole: (c: string, u: string, r: number) => setRole(c, u, r), end: (c: string) => end(c),
     setRecording: (c: string, on: boolean) => setRecording(c, on) },
 }));
+const getMeeting = vi.fn((_id: string): Promise<{ type: number; eventStartedAt: string | null }> => Promise.resolve({ type: 0, eventStartedAt: null }));
+vi.mock("../api/meetings", async (original) => {
+  const real = await original<typeof import("../api/meetings")>();
+  return { ...real, meetingsApi: { ...real.meetingsApi, get: (id: string) => getMeeting(id) } };
+});
+const startTownHall = vi.fn((_id: string) => Promise.resolve({}));
+vi.mock("../api/townhalls", () => ({ townHallsApi: { start: (id: string) => startTownHall(id) } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const { CallView } = await import("./CallView");
@@ -32,6 +39,30 @@ const connection = { localStream: null, setHold: vi.fn(), setMic: vi.fn(), setCa
 vi.mock("./ringtone", () => ({ startHoldTone: () => () => undefined, startRing: () => () => undefined }));
 
 describe("call view", () => {
+  it("shows a town hall's attendee how many watch, not who: the audience is one number (T-189)", () => {
+    const call = { id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "org", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [{ userId: "org", response: 1, joinedAt: "", role: 0, displayName: "Organiser" }], audience: 37 };
+    render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} me="att" role={2} permissions={16} onHangUp={() => undefined} />);
+    expect(screen.getByText("37 watching")).toBeTruthy();
+  });
+
+  it("lets the organiser start a town hall from its green room; the attendees wait until then (BUG-125)", async () => {
+    getMeeting.mockResolvedValue({ type: 5, eventStartedAt: null });
+    const call = { id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "org", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [{ userId: "org", response: 1, joinedAt: "", role: 0, displayName: "Organiser" }] };
+    const { unmount } = render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} me="org" role={0} permissions={15}
+      meetingId="m1" onHangUp={() => undefined} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Start town hall" }));
+    await waitFor(() => expect(startTownHall).toHaveBeenCalledWith("m1"));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Start town hall" })).toBeNull());
+    unmount();
+    // A presenter waits with the others in the green room: only organisers start it.
+    render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={{ ...call, participants: [{ ...call.participants[0]!, userId: "pre", role: 1 }] }}
+      me="pre" role={1} permissions={15} meetingId="m1" onHangUp={() => undefined} />);
+    await waitFor(() => expect(getMeeting).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("button", { name: "Start town hall" })).toBeNull();
+  });
+
   it("says why recording did not start instead of doing nothing (BUG-119)", async () => {
     const { ApiError } = await import("../api/errors");
     const call = { id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "org", startedAt: "", answeredAt: "", endedAt: null,

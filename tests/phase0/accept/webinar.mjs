@@ -1,0 +1,220 @@
+// Acceptance group "webinar" (docs/doi-chieu-teams.md: T-185, T-187) through the web app against BlueID dev and the host media
+// node, at both sizes. A schedules webinars from the calendar; people without an account register on the public page and use the
+// private link from their real mail (Mailpit, MAILPIT); B registers inside the organisation and is approved; C presents.
+//   PASSWORD=… node accept/webinar.mjs
+// Public registration takes 10 per address an hour (PublicFormLimit): one run of both sizes stays under it.
+import { runGroup, signIn, api, base, until, launch, fits } from './lib.mjs';
+import { loginA, loginB, loginC } from './chat-lib.mjs';
+
+const mailpit = process.env.MAILPIT ?? 'http://127.0.0.1:54125';
+const run = Date.now() % 100000;
+const callView = (page) => page.getByRole('region', { name: 'Cuộc gọi' });
+const control = (page, name) => callView(page).getByRole('button', { name, exact: true }).last();
+const two = (n) => String(n).padStart(2, '0');
+const localDate = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+const localTime = (d) => `${two(d.getHours())}:${two(d.getMinutes())}`;
+
+/** A browser of someone without an account, at the size. */
+async function stranger(size) {
+  const context = await (await launch()).newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1,
+    isMobile: size.width < 600, hasTouch: size.width < 600, locale: 'vi-VN', timezoneId: 'Asia/Ho_Chi_Minh' });
+  return context.newPage();
+}
+/** The private link in the newest mail to `to` whose body has `marker`. */
+async function linkFor(to, marker) {
+  const message = await until(async () => {
+    const found = await (await fetch(`${mailpit}/api/v1/search?query=${encodeURIComponent(`to:"${to}" ${marker}`)}`)).json();
+    return found.messages?.[0];
+  }, `a mail to ${to}`, 60000);
+  const mail = await (await fetch(`${mailpit}/api/v1/message/${message.ID}`)).json();
+  const link = [...String(mail.HTML ?? '').matchAll(/href="([^"]*\/webinar\/[^"]*[?&]t=[^"]*)"/g)].map((m) => m[1].replaceAll('&amp;', '&'))[0];
+  if (!link) throw new Error(`no private link in "${mail.Subject}"`);
+  const url = new URL(link);
+  return `${base}${url.pathname}${url.search}`;
+}
+const cardOf = (page, title) => page.locator('.bc-calendar-meetings > li').filter({ hasText: title }).first();
+async function calendarCard(page, title) {
+  await page.goto(`${base}/calendar`);
+  const card = cardOf(page, title);
+  await card.waitFor({ timeout: 20000 });
+  return card;
+}
+
+async function setup(size) {
+  const [a, b, c] = [await signIn(loginA, size), await signIn(loginB, size), await signIn(loginC, size)];
+  const me = async (p) => (await api(p, 'GET', '/api/v1/me')).body.data;
+  const [ma, mb, mc] = [await me(a), await me(b), await me(c)];
+  const made = [];
+  return { page: a, a, b, c, ma, mb, mc, size, made,
+    close: async () => {
+      for (const p of [a, b, c]) { const leave = control(p, 'Rời cuộc gọi'); if (await leave.isVisible().catch(() => false)) await leave.click().catch(() => undefined); }
+      for (const id of made) await api(a, 'POST', `/api/v1/meetings/${id}/cancel`).catch(() => undefined);
+      for (const p of [a, b, c]) await p.context().close();
+    } };
+}
+
+const rows = [
+  { id: 'T-185', title: 'Webinar: trang đăng ký công khai, câu hỏi bắt buộc, sức chứa và danh sách chờ, một email một chỗ, duyệt, đóng đăng ký', async check(x) {
+    const { a, b, size } = x;
+    const title = `Webinar mở ${run} ${size.name}`;
+    // Later today: the calendar opens on today.
+    const start = new Date(Date.now() + 2 * 3600000);
+    if (localDate(start) !== localDate(new Date())) throw new Error('run this group before 22:00 local time');
+    // A schedules it from the calendar: public, 1 seat with a waitlist, one required question.
+    await a.goto(`${base}/calendar`);
+    await a.getByRole('button', { name: 'Webinar mới', exact: true }).click();
+    const dialog = a.getByRole('dialog', { name: 'Webinar mới' });
+    await dialog.getByRole('textbox', { name: 'Tiêu đề' }).fill(title);
+    await dialog.getByLabel('Ngày').fill(localDate(start));
+    await dialog.getByLabel('Bắt đầu').fill(localTime(start));
+    await dialog.getByRole('spinbutton', { name: 'Sức chứa' }).fill('1');
+    await dialog.getByRole('checkbox', { name: 'Danh sách chờ khi đủ chỗ' }).check();
+    await dialog.getByRole('button', { name: 'Thêm câu hỏi' }).click();
+    await dialog.getByRole('textbox', { name: 'Câu hỏi 1' }).fill('Công ty');
+    await dialog.getByRole('checkbox', { name: 'Bắt buộc' }).check();
+    await dialog.getByRole('button', { name: 'Lên lịch', exact: true }).click();
+    const done = a.getByRole('dialog', { name: 'Đã lên lịch webinar' });
+    const link = await done.getByRole('textbox', { name: 'Trang đăng ký' }).inputValue();
+    const fit = await fits(a);
+    if (!fit.ok) throw new Error(`the webinar dialog scrolls sideways: ${fit.scroll} > ${fit.width} (${fit.wide.join(', ')})`);
+    await done.getByRole('button', { name: 'Xong' }).click();
+    const code = new URL(link).pathname.split('/').pop();
+    const listed = (await api(a, 'GET', `/api/v1/meetings?from=${encodeURIComponent(new Date(start.getTime() - 3600000).toISOString())}&to=${encodeURIComponent(new Date(start.getTime() + 7200000).toISOString())}`)).body.data;
+    x.made.push(listed.find((m) => m.title === title).id);
+
+    // Someone without an account: the page, one seat left, the required question.
+    const g1 = await stranger(size);
+    const g1mail = `khach1.${run}.${size.name}@example.test`;
+    try {
+      await g1.goto(`${base}/webinar/${code}`);
+      await g1.getByRole('heading', { name: title }).waitFor();
+      await g1.getByText('Còn 1 chỗ').waitFor();
+      await g1.getByRole('textbox', { name: 'Tên của bạn' }).fill('Khách Một');
+      await g1.getByRole('textbox', { name: 'Email' }).fill(g1mail);
+      const register = g1.getByRole('button', { name: 'Đăng ký', exact: true });
+      if (await register.isEnabled()) throw new Error('registering without the required answer');
+      await g1.getByRole('textbox', { name: 'Công ty (bắt buộc)' }).fill('Công ty Một');
+      await register.click();
+      await g1.getByRole('status').filter({ hasText: 'Bạn đã đăng ký' }).waitFor();
+      const pageFit = await fits(g1);
+      if (!pageFit.ok) throw new Error(`the registration page scrolls sideways: ${pageFit.scroll} > ${pageFit.width}`);
+      // One address, one seat.
+      await g1.reload();
+      await g1.getByRole('heading', { name: title }).waitFor();
+      await g1.getByText('Webinar đã đủ chỗ.').waitFor();
+      await g1.getByRole('textbox', { name: 'Tên của bạn' }).fill('Khách Một');
+      await g1.getByRole('textbox', { name: 'Email' }).fill(g1mail);
+      await g1.getByRole('textbox', { name: 'Công ty (bắt buộc)' }).fill('Công ty Một');
+      await g1.getByRole('button', { name: 'Đăng ký', exact: true }).click();
+      await g1.getByRole('alert').waitFor();
+    } finally { /* g1 is used again below */ }
+
+    // Full: the next one waits.
+    const g2 = await stranger(size);
+    const g2mail = `khach2.${run}.${size.name}@example.test`;
+    await g2.goto(`${base}/webinar/${code}`);
+    await g2.getByRole('textbox', { name: 'Tên của bạn' }).fill('Khách Hai');
+    await g2.getByRole('textbox', { name: 'Email' }).fill(g2mail);
+    await g2.getByRole('textbox', { name: 'Công ty (bắt buộc)' }).fill('Công ty Hai');
+    await g2.getByRole('button', { name: 'Đăng ký', exact: true }).click();
+    await g2.getByRole('status').filter({ hasText: 'danh sách chờ' }).waitFor();
+
+    // The first gives the seat back from their own link; the waitlist moves up.
+    await g1.goto(await linkFor(g1mail, title));
+    await g1.getByText('Đây là liên kết riêng của bạn tới webinar.').waitFor();
+    g1.once('dialog', (d) => void d.accept());
+    await g1.getByRole('button', { name: 'Huỷ đăng ký của tôi' }).click();
+    await g1.getByRole('status').filter({ hasText: 'Đã huỷ đăng ký của bạn.' }).waitFor();
+    await linkFor(g2mail, title); // the promoted one gets their link
+
+    // A sees who registered, with the answers, and closes registration.
+    const card = await calendarCard(a, title);
+    await card.getByRole('button', { name: 'Đăng ký', exact: true }).click();
+    const list = a.getByRole('dialog', { name: `Đăng ký: ${title}` });
+    const row = (name) => list.getByRole('row').filter({ hasText: name });
+    await row('Khách Hai').getByText('Đã đăng ký', { exact: true }).waitFor();
+    await row('Khách Một').getByText('Đã huỷ', { exact: true }).waitFor();
+    await list.getByText('Công ty Hai').first().waitFor();
+    await list.getByRole('button', { name: 'Đóng đăng ký' }).click();
+    await list.getByRole('button', { name: 'Mở lại đăng ký' }).waitFor();
+    await g2.goto(`${base}/webinar/${code}`);
+    await g2.getByText('Đã đóng đăng ký.').waitFor();
+    await list.getByRole('button', { name: 'Đóng', exact: true }).click();
+    for (const p of [g1, g2]) await p.context().close();
+
+    // Organisation only, approval: B registers as himself; a stranger does not see it; A approves.
+    const closed = (await api(a, 'POST', '/api/v1/webinars', { title: `Webinar nội bộ ${run} ${size.name}`, descriptionHtml: null,
+      startAt: start.toISOString(), endAt: new Date(start.getTime() + 3600000).toISOString(), timeZone: 'Asia/Ho_Chi_Minh', presenterIds: [],
+      settings: { public: false, capacity: null, waitlist: false, requireApproval: true, registrationOpen: true, questions: [] } })).body.data;
+    x.made.push(closed.id);
+    await b.goto(`${base}/webinar/${closed.joinCode}`);
+    await b.getByRole('button', { name: 'Đăng ký', exact: true }).click();
+    await b.getByRole('status').filter({ hasText: 'Người tổ chức sẽ xem đăng ký của bạn' }).waitFor();
+    const g3 = await stranger(size);
+    await g3.goto(`${base}/webinar/${closed.joinCode}`);
+    await g3.getByRole('alert').filter({ hasText: 'chỉ người trong tổ chức' }).waitFor();
+    await g3.context().close();
+    const card2 = await calendarCard(a, closed.title);
+    await card2.getByRole('button', { name: 'Đăng ký', exact: true }).click();
+    const list2 = a.getByRole('dialog', { name: `Đăng ký: ${closed.title}` });
+    await list2.getByRole('row').filter({ hasText: 'Ana Wang' }).getByText('Chờ duyệt', { exact: true }).waitFor();
+    await list2.getByRole('button', { name: 'Duyệt Ana Wang' }).click();
+    await list2.getByRole('row').filter({ hasText: 'Ana Wang' }).getByText('Đã đăng ký', { exact: true }).waitFor();
+    await list2.getByRole('button', { name: 'Đóng', exact: true }).click();
+  } },
+  { id: 'T-187', title: 'Webinar: người trình bày nói và bật hình, người dự không; người ngoài vào bằng liên kết riêng qua phòng chờ', async check(x) {
+    const { a, c, mc, size } = x;
+    const title = `Webinar trực tiếp ${run} ${size.name}`;
+    const start = new Date(Date.now() - 60000);
+    const w = (await api(a, 'POST', '/api/v1/webinars', { title, descriptionHtml: null, startAt: start.toISOString(),
+      endAt: new Date(start.getTime() + 3600000).toISOString(), timeZone: 'Asia/Ho_Chi_Minh', presenterIds: [mc.userId],
+      settings: { public: true, capacity: null, waitlist: false, requireApproval: false, registrationOpen: true, questions: [] } })).body.data;
+    x.made.push(w.id);
+    // A stranger registers and opens the private link from the mail.
+    const g = await stranger(size);
+    const mail = `khach.truc.tiep.${run}.${size.name}@example.test`;
+    try {
+      await g.goto(`${base}/webinar/${w.joinCode}`);
+      await g.getByRole('textbox', { name: 'Tên của bạn' }).fill('Khách Xem');
+      await g.getByRole('textbox', { name: 'Email' }).fill(mail);
+      await g.getByRole('button', { name: 'Đăng ký', exact: true }).click();
+      await g.getByRole('status').filter({ hasText: 'Bạn đã đăng ký' }).waitFor();
+      // The organiser and the presenter join from their calendars.
+      for (const p of [a, c]) {
+        const card = await calendarCard(p, title);
+        await card.getByRole('button', { name: 'Tham gia', exact: true }).click();
+        await p.getByRole('region', { name: `Tham gia ${title}` }).getByRole('button', { name: 'Vào ngay' }).click();
+      }
+      await callView(a).getByText('Bạn là người tổ chức').waitFor({ timeout: 30000 });
+      await callView(c).getByText('Bạn là người trình bày').waitFor({ timeout: 30000 });
+      await control(c, 'Tắt tiếng').waitFor();
+      // The stranger joins with the private link: no passcode, through the lobby.
+      await g.goto(await linkFor(mail, title));
+      await g.getByRole('button', { name: 'Vào webinar' }).click();
+      await a.getByRole('complementary', { name: 'Đang chờ vào (1)' }).getByText('Khách Xem', { exact: true }).waitFor({ timeout: 60000 });
+      await until(async () => (await g.locator('body').innerText()).includes('Người trong cuộc họp sẽ sớm cho bạn vào.'), 'the stranger is told they wait', 30000);
+      const waiting = a.getByRole('complementary', { name: 'Đang chờ vào (1)' });
+      // The name of whoever waits can be read in full (BUG-124).
+      const cut = await waiting.getByText('Khách Xem', { exact: true }).evaluate((el) => el.scrollWidth > el.clientWidth);
+      if (cut) throw new Error('the waiting name is cut short');
+      await waiting.getByRole('button', { name: 'Cho Khách Xem vào', exact: true }).click();
+      await callView(g).getByText('Bạn là người dự').waitFor({ timeout: 30000 });
+      // An attendee: microphone and camera locked, reactions open.
+      const mic = control(g, 'Micro của bạn bị tắt trong cuộc họp này');
+      await mic.waitFor();
+      if (await mic.isEnabled()) throw new Error("the attendee's microphone is not locked");
+      const camera = callView(g).getByRole('button', { name: /^Camera của bạn bị tắt/ }).last();
+      if (await camera.isEnabled()) throw new Error("the attendee's camera is not locked");
+      await g.keyboard.press('Control+Shift+M');
+      if (!(await control(g, 'Micro của bạn bị tắt trong cuộc họp này').isVisible())) throw new Error('the shortcut opened the microphone');
+      const gfit = await fits(g);
+      if (!gfit.ok) throw new Error(`the attendee's call scrolls sideways: ${gfit.scroll} > ${gfit.width}`);
+      await control(g, 'Rời cuộc gọi').click();
+    } finally {
+      await g.context().close();
+    }
+    for (const p of [c, a]) await control(p, 'Rời cuộc gọi').click();
+  } },
+];
+
+await runGroup('webinar', setup, rows, { only: process.env.ONLY?.split(',') });

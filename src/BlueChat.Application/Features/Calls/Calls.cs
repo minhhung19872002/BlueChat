@@ -485,7 +485,10 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
             throw AppException.Forbidden("barrier_blocked");
         }
 
-        var answered = participant.Response != CallResponse.Joined && currentUser.UserId != call.StartedBy;
+        // Coming in changes who is in: announced for everyone, the call's starter too (a town hall's first attendee starts its
+        // call by arriving and comes in only when let in, BUG-127). Only someone else's coming in answers a ringing call.
+        var comingIn = participant.Response != CallResponse.Joined;
+        var answered = comingIn && currentUser.UserId != call.StartedBy;
         participant.Response = CallResponse.Joined;
         participant.JoinedAt ??= now;
         if (answered && call.State == CallState.Ringing)
@@ -496,7 +499,7 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
 
         await db.SaveChangesAsync(ct);
         await joining.CommitAsync(ct);
-        if (answered)
+        if (comingIn)
         {
             // Other devices of this person stop ringing; everyone sees who is in.
             await access.PublishAsync(call, "call.changed", ct);

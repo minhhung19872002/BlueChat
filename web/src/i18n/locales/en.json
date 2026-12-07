@@ -1888,7 +1888,10 @@
     "audience": "Who can watch",
     "public": "Also people without an account",
     "viewOnly": "Attendees watch, react and ask questions (moderated); only presenters and organizers use audio and video.",
-    "start": "Start town hall"
+    "start": "Start town hall",
+    "watching": "{count} watching",
+    "greenRoom": "You're in the green room: attendees come in when you start the town hall.",
+    "startFailed": "The town hall could not start. Try again."
   },
   "apps": {
     "builtIn": "Apps in BlueChat",

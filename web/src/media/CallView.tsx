@@ -9,11 +9,16 @@ import { startHoldTone } from "./ringtone";
 import { playChime } from "../notify/chime";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../api/errors";
+import { meetingsApi } from "../api/meetings";
+import { townHallsApi } from "../api/townhalls";
 import { CallPermission, CallResponse, CallRole, callsApi, runsMeeting, type CallInfo } from "../api/calls";
 import { useTranslation } from "react-i18next";
 import { REACTIONS, VIDEO_TILES, type CallConnection, type CallSnapshot } from "./callConnection";
 import { arrange, type Layout } from "./layout";
 import { onHost } from "../desktop/bridge";
+
+/** Meeting type of a town hall (docs/00 D61). */
+const TOWN_HALL = 5;
 
 /** BlueChat's pictures for its reactions (Unicode emoji, drawn by the system font). */
 const REACTION_GLYPH: Record<string, string> = { like: "👍", love: "❤️", applause: "👏", laugh: "😆", wow: "😮" };
@@ -211,6 +216,21 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   // Roles and rights may change during the meeting (T-152): the room's record and the node's word win over the ticket.
   const role = call?.participants.find((p) => p.userId === me)?.role ?? ticketRole;
   const permissions = snapshot.permissions ?? ticketPermissions;
+  // A town hall's organisers wait in its green room with the presenters until they start it; then the attendees come in (BUG-125).
+  const [greenRoom, setGreenRoom] = useState(false);
+  const [startFailed, setStartFailed] = useState(false);
+  const organising = runsMeeting(role);
+  useEffect(() => {
+    if (!meetingId || !organising) { setGreenRoom(false); return; }
+    let live = true;
+    void meetingsApi.get(meetingId).then((m) => { if (live) setGreenRoom(m.type === TOWN_HALL && !m.eventStartedAt); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [meetingId, organising]);
+  const startTownHall = () => {
+    if (!meetingId) return;
+    setStartFailed(false);
+    void townHallsApi.start(meetingId).then(() => setGreenRoom(false)).catch(() => setStartFailed(true));
+  };
   const canMic = (permissions & CallPermission.Microphone) !== 0;
   const canCamera = (permissions & CallPermission.Camera) !== 0;
   const canShare = (permissions & CallPermission.ScreenShare) !== 0;
@@ -255,6 +275,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         {snapshot.state === "connecting" ? t("call.connecting") : snapshot.state === "reconnecting" ? t("call.reconnecting")
           : snapshot.onHold ? t("call.youHold")
           : snapshot.participants.length > 0 && snapshot.participants.every((p) => snapshot.held.includes(p.id)) ? t("call.theyHold")
+          : typeof call?.audience === "number" ? t("townHall.watching", { count: call.audience })
           : snapshot.participants.length === 0 ? t("call.waiting") : t("call.inCall", { count: snapshot.participants.length + 1 })}
       </p>
       {arrangement.screen && (() => {
@@ -375,6 +396,11 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
       </div>
       {reacting && canReact && <div className="bc-call-reaction-bar" role="toolbar" aria-label={t("call.reactions")}>
         {REACTIONS.map((r) => <button key={r} type="button" aria-label={t(`call.reaction_${r}`)} onClick={() => connection.react(r)}>{REACTION_GLYPH[r]}</button>)}
+      </div>}
+      {greenRoom && <div className="bc-call-notice bc-call-greenroom" role="status">
+        <span>{t("townHall.greenRoom")}</span>
+        <button type="button" className="bc-primary" onClick={startTownHall}>{t("townHall.start")}</button>
+        {startFailed && <span role="alert">{t("townHall.startFailed")}</span>}
       </div>}
       {snapshot.mutedByOthers && <p className="bc-call-notice" role="status">{t("call.mutedByOthers")}</p>}
       {(call?.recording || snapshot.recording) && <p className="bc-call-recording" role="status"><span aria-hidden="true" />{t("recording.banner")}</p>}

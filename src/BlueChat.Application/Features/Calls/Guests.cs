@@ -137,8 +137,17 @@ public sealed class GuestJoinMeetingHandler(BlueChatDbContext db, ITenantContext
                     ? CallResponse.Admitted : CallResponse.Lobby,
             };
             db.CallParticipants.Add(participant);
-            await db.SaveChangesAsync(ct);
-            await access.PublishAsync(call, "call.changed", ct); // the organiser sees who is waiting
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                await access.PublishAsync(call, "call.changed", ct); // the organiser sees who is waiting
+            }
+            catch (DbUpdateException error) when (BlueChat.Infrastructure.Identity.IdentityResolver.IsUniqueViolation(error))
+            {
+                // The same guest asked twice at once (the page on opening and a click, BUG-129): the other ask made their place.
+                db.Entry(participant).State = EntityState.Detached;
+                participant = await db.CallParticipants.FirstAsync(p => p.CallId == call.Id && p.UserId == pass.GuestId, ct);
+            }
         }
 
         switch (participant.Response)

@@ -1888,7 +1888,10 @@
     "audience": "Ai được xem",
     "public": "Cả người không có tài khoản",
     "viewOnly": "Người dự xem, thả cảm xúc và đặt câu hỏi (có kiểm duyệt); chỉ người trình bày và người tổ chức dùng âm thanh và video.",
-    "start": "Bắt đầu town hall"
+    "start": "Bắt đầu town hall",
+    "watching": "{count} người đang xem",
+    "greenRoom": "Bạn đang ở phòng xanh: người dự vào khi bạn bắt đầu town hall.",
+    "startFailed": "Chưa bắt đầu được town hall. Hãy thử lại."
   },
   "apps": {
     "builtIn": "Ứng dụng trong BlueChat",
