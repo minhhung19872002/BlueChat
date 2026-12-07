@@ -47,6 +47,21 @@ container `tools`; gỡ bằng `tc qdisc del dev eth0 root`.
 
 Luồng đăng nhập OIDC end-to-end với BlueID thật không thuộc các kịch bản trên và chỉ được thêm khi có hợp đồng Z1.
 
+## Nghiệm thu với BlueID dev thật (2026-12-07, gói `BlueID.AspNetCore` 1.26.0)
+
+Stack chạy trên máy (`scripts/dev-blueid.sh api|gateway|media|web`), BlueID dev `https://id.blue.test:54443`, tài khoản mẫu của BlueID
+docs/12 §5. Script: `cd tests/phase0 && PASSWORD=… node identity-blueid.mjs` (kết quả ở `out/identity.json`) và `node stickers-blueid.mjs`.
+
+| Mã | Kịch bản | Mong đợi | Kết quả | |
+|---|---|---|---|---|
+| ID-01 | Đăng nhập qua BlueID (trình duyệt mới) | BlueID hỏi mật khẩu, về app, `/api/v1/me` 200 | 1 689 ms từ nút "Đăng nhập" tới app | ✅ |
+| ID-02 | Phiên BFF (D32) | Trình duyệt chỉ có `__Host-bc.session` (HttpOnly), không có thẻ trong localStorage/sessionStorage | đúng | ✅ |
+| ID-03 | Thiết bị thứ hai | Đăng nhập riêng | 1 357 ms | ✅ |
+| ID-04 | Đăng xuất một thiết bị | Về trang đăng nhập, API trả 401; thiết bị kia vẫn dùng được; đăng nhập lại thì BlueID hỏi mật khẩu (phiên BlueID đã hết) | 406 ms về trang đăng nhập; đăng nhập lại 1 336 ms có hỏi mật khẩu | ✅ |
+| ID-05 | Đồng bộ danh bạ (D83) | Vòng đầy đủ `users/delta` khi API khởi động | tenant lớn 10 054 người, tenant nhỏ 40 người | ✅ |
+| ID-06 | Sticker của tổ chức (D82) end-to-end, hai người | Thêm, tìm, gửi giữ chữ đang gõ, xem ở 375 px, tắt sticker, tắt thêm sticker, gỡ | 7/7 sau khi sửa BUG-093 | ✅ |
+| ID-07 | Thu hồi một phiên, khoá/mở tài khoản, xoá/khôi phục người, tạm dừng/mở lại tenant | BlueChat từ chối ngay khi nhận sự kiện, đo thời gian | Chờ BlueID chỉ cách làm trên một tenant thử riêng (không khoá người hay dừng tenant mà BlueMail đang dùng); trong tiến trình đã có `BlueIdEventsTests` | ⏳ |
+
 ## Phase 2 (lõi chat, đang làm)
 
 | Mã | Kịch bản | Mong đợi | Kết quả | |
