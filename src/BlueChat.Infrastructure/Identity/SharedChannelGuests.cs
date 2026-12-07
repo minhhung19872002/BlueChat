@@ -33,6 +33,11 @@ public static partial class SharedChannelGuests
     [GeneratedRegex(@"^/api/v1/files(/[0-9a-fA-F-]{36}(/content)?)?/?$")]
     private static partial Regex Files();
 
+    /// <summary>A meeting of the channel, once joined from its post: the room's ticket (the media node does the rest) and the
+    /// connection's quality reports — not ending, inviting or moderating.</summary>
+    [GeneratedRegex(@"^/api/v1/calls/[0-9a-fA-F-]{36}/(ticket|quality)/?$")]
+    private static partial Regex Calls();
+
     /// <summary>Their own activity there (mentions and replies in the channel): read it and mark it read.</summary>
     [GeneratedRegex(@"^/api/v1/activity(/[0-9a-fA-F-]{36}/(read|unread)|/channels/[0-9a-fA-F-]{36}/read)?/?$")]
     private static partial Regex Activity();
@@ -41,6 +46,7 @@ public static partial class SharedChannelGuests
         && ((Paths().IsMatch(value) && !value.Contains("/files", StringComparison.Ordinal)) || (HttpMethods.IsGet(method) && Members().IsMatch(value))
             || (Activity().IsMatch(value) && (HttpMethods.IsGet(method) ? value.TrimEnd('/') == "/api/v1/activity" : HttpMethods.IsPost(method)))
             || (HttpMethods.IsGet(method) && ChannelFiles().IsMatch(value))
+            || (HttpMethods.IsPost(method) && Calls().IsMatch(value))
             || (Files().IsMatch(value) && FileMethodAllowed(method, value.TrimEnd('/'))));
 
     private static bool FileMethodAllowed(string method, string path) =>

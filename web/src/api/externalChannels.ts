@@ -1,5 +1,6 @@
 import { request } from "./client";
 import { fileObjectUrl, uploadFile } from "./tus";
+import type { CallTicket } from "./calls";
 import type { ChannelPost, ChatMessage, PrivateChannelMember } from "./types";
 
 /** A shared channel of another organisation the person is in (T-073, D92); `meId` is the person there, whose messages are theirs. */
@@ -30,6 +31,12 @@ export const externalChannelsApi = {
   /** The person's unread activity there (mentions, replies) — kept by the host, read through it (T-073). */
   unread: (c: ExternalChannel) => request<{ id: string; channelId: string | null }[]>("GET", "/api/v1/activity?filter=1&limit=100", undefined, host(c)),
   markRead: (c: ExternalChannel) => request<unknown>("POST", `/api/v1/activity/channels/${c.channelId}/read`, undefined, host(c)),
+  /** A meeting of the channel (T-073): join from its post, then the room's ticket — both through the host. */
+  joinMeeting: (c: ExternalChannel, postId: string) =>
+    request<{ postId: string; meetingId: string; title: string; call: { id: string } }>("POST", `${base(c)}/${postId}/join-meeting`, undefined, host(c)),
+  ticket: (c: ExternalChannel, callId: string) => request<CallTicket>("POST", `/api/v1/calls/${callId}/ticket`, undefined, host(c)),
+  reportQuality: (c: ExternalChannel, callId: string, summary: unknown) =>
+    request<boolean>("POST", `/api/v1/calls/${callId}/quality`, summary, host(c)),
   /** The host's channel owner adds someone of another organisation by e-mail address. */
   addMember: (teamId: string, channelId: string, address: string) =>
     request<PrivateChannelMember[]>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/external-members`, { address }),

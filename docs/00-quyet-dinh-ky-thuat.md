@@ -2273,7 +2273,11 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Tệp (2026-12-08): qua tổ chức chủ, người ngoài xem danh sách tệp của kênh, tải tệp lên cho kênh (tus: tạo, HEAD, PATCH; tải vào chat
   bị từ chối `upload_invalid`), đính kèm vào bài/trả lời, mở tệp (quy tắc đọc tệp như mọi người). Không xoá/đổi tên/phiên bản. Web
   tải lên và mở tệp kèm `X-BlueChat-Host` (tải bằng fetch rồi blob, vì liên kết không gửi được tiêu đề).
-- Chưa có: cuộc họp kênh, chia sẻ kênh với cả
+- Họp kênh (2026-12-08): người ngoài vào họp từ bài họp (`join-meeting`) và lấy vé phòng (`POST /api/v1/calls/{id}/ticket`) qua tổ chức
+  chủ, như bản ghi đại diện; phần còn lại đi thẳng tới nút media như khách (gửi chất lượng kết nối qua `…/quality`). Không kết thúc,
+  mời hay điều hành cuộc gọi. Web: nút "Tham gia cuộc họp" ở bài họp đang diễn ra (`ExternalMeeting.tsx`). Chưa thử với hai trình
+  duyệt thật ở hai tổ chức.
+- Chưa có: chia sẻ kênh với cả
   nhóm của tổ chức khác.
 - Thử: `CrossTenantChannelsTests`, Vitest `ExternalChannelsPanel.test.tsx`.
 

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using BlueChat.Domain;
+using BlueChat.Infrastructure.Calls;
 using BlueChat.Infrastructure.Realtime;
 using BlueChat.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
@@ -107,6 +108,19 @@ public sealed class CrossTenantChannelsTests(StackFixture stack)
             .Select(m => m.GetProperty("displayName").GetString()).Should().Contain(["Ann", "Ben"]);
         (await benHost.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels/{shared}/members", new { userIds = Array.Empty<Guid>() })).StatusCode
             .Should().Be(HttpStatusCode.Forbidden);
+
+        // A meeting in the channel: he joins from its post and gets the room's ticket through the host, as himself (his stand-in).
+        await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-across", "wss://node-across.media.test/media/ws", 0, 300,
+            DateTimeOffset.UtcNow), new Dictionary<Guid, int>());
+        var meeting = await DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels/{shared}/meet-now", new { title = "Joint sync", video = true }));
+        var callId = meeting.GetProperty("call").GetProperty("id").GetGuid();
+        (await DataAsync(await benHost.GetAsync(posts))).EnumerateArray()
+            .Single(p => p.GetProperty("postId").GetGuid() == meeting.GetProperty("postId").GetGuid()).GetProperty("meetingLive").GetBoolean().Should().BeTrue();
+        await DataAsync(await benHost.PostAsync($"{posts}/{meeting.GetProperty("postId").GetGuid()}/join-meeting", null));
+        var ticket = await DataAsync(await benHost.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        ticket.GetProperty("participant").GetString().Should().Be(standInId.ToString("N"));
+        (await benHost.PostAsync($"/api/v1/calls/{callId}/end", null)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await benHost.PostAsJsonAsync($"/api/v1/calls/{callId}/participants", new { userId = Guid.NewGuid() })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
         // Nothing else of the host: not its General channel, not its chats, people or teams.
         (await benHost.GetAsync($"/api/v1/teams/{teamId}/channels/{general}/posts")).StatusCode.Should().Be(HttpStatusCode.NotFound);

@@ -5,6 +5,9 @@ import { ApiError } from "../../api/client";
 import { externalChannelsApi, type ExternalChannel } from "../../api/externalChannels";
 import type { ChatMessage } from "../../api/types";
 import { onEvent } from "../../realtime/gateway";
+import type { CallTicket } from "../../api/calls";
+import { enterExternalMeeting, ExternalMeeting } from "./ExternalMeeting";
+import type { CallConnection } from "../../media/callConnection";
 
 /**
  * Shared channels of other organisations the person is in (T-073, docs/00 D92). The channel lives with its host: the person reads and
@@ -38,6 +41,9 @@ export function ExternalChannelsPanel({ channels, onClose, formatTime }: { chann
   const [text, setText] = useState("");
   const [replies, setReplies] = useState<Record<string, string>>({});
   const [files, setFiles] = useState<Record<string, File | undefined>>({});
+  const [meeting, setMeeting] = useState<{ connection: CallConnection; ticket: CallTicket } | null>(null);
+  const join = (c: ExternalChannel, postId: string) => void run(externalChannelsApi.joinMeeting(c, postId)
+    .then((joined) => externalChannelsApi.ticket(c, joined.call.id)).then((ticket) => setMeeting({ connection: enterExternalMeeting(c, ticket), ticket })));
   const withFile = async (file: File | undefined) => file && open ? [await externalChannelsApi.upload(open, file)] : [];
   const [error, setError] = useState<string | null>(null);
   const run = (work: Promise<unknown>) => {
@@ -45,6 +51,7 @@ export function ExternalChannelsPanel({ channels, onClose, formatTime }: { chann
     return work.then(() => queryClient.invalidateQueries({ queryKey: key }))
       .catch((e: unknown) => setError(e instanceof ApiError && e.title ? e.title : t("error.generic")));
   };
+  if (meeting) return <ExternalMeeting connection={meeting.connection} ticket={meeting.ticket} onLeave={() => setMeeting(null)} />;
   return <section className="bc-teams-panel" aria-label={t("teams.externalTitle")}>
     <header><h2>{t("teams.externalTitle")}</h2><button type="button" onClick={onClose}>{t("people.close")}</button></header>
     <ul className="bc-external-channels">{channels.map((c) => <li key={`${c.hostId}:${c.channelId}`}>
@@ -58,6 +65,7 @@ export function ExternalChannelsPanel({ channels, onClose, formatTime }: { chann
       <ol className="bc-external-posts">{(posts.data ?? []).map((p) => <li key={p.postId}>
         <p><strong>{nameOf(p.post.senderId)}</strong> <small>{formatTime(p.post.sentAt)}</small></p>
         {p.subject && <h3>{p.subject}</h3>}
+        {p.meetingId && p.meetingLive && <button type="button" className="bc-primary" onClick={() => join(open, p.postId)}>{t("teams.externalJoinMeeting")}</button>}
         <ExternalMessage channel={open} postId={p.postId} message={p.post} run={run} />
         <ul>{p.replies.map((r) => <li key={r.id}><strong>{nameOf(r.senderId)}</strong> <ExternalMessage channel={open} postId={p.postId} message={r} run={run} /></li>)}</ul>
         <form onSubmit={(e) => {

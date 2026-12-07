@@ -4,9 +4,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 
 const external = { list: vi.fn(), members: vi.fn(), posts: vi.fn(), post: vi.fn(), reply: vi.fn(), addMember: vi.fn(), edit: vi.fn(), remove: vi.fn(), react: vi.fn(),
-  unread: vi.fn(async () => [] as unknown[]), markRead: vi.fn(), upload: vi.fn(), open: vi.fn() };
+  unread: vi.fn(async () => [] as unknown[]), markRead: vi.fn(), upload: vi.fn(), open: vi.fn(),
+  joinMeeting: vi.fn(), ticket: vi.fn(), reportQuality: vi.fn() };
 vi.mock("../../api/externalChannels", () => ({ externalChannelsApi: external }));
 let handler: ((event: { type: string; payload: unknown }) => void) | null = null;
+const entered = vi.fn();
+vi.mock("./ExternalMeeting", () => ({
+  enterExternalMeeting: (channel: unknown, ticket: unknown) => { entered(channel, ticket); return { leave: vi.fn() }; },
+  ExternalMeeting: ({ onLeave }: { onLeave: () => void }) => <button type="button" onClick={onLeave}>in the room</button>,
+}));
 vi.mock("../../realtime/gateway", () => ({ onEvent: (h: typeof handler) => { handler = h; return () => { handler = null; }; } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); external.unread.mockImplementation(async () => []); });
 
@@ -86,5 +92,21 @@ describe("channels of other organisations (D92)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(external.reply).toHaveBeenCalledWith(joint, "p1", "", ["f2"]));
     expect(external.upload).toHaveBeenCalledWith(joint, file);
+  });
+
+  it("joins a live meeting of the host's channel with a ticket asked through the host (T-073)", async () => {
+    external.members.mockResolvedValue([]);
+    external.posts.mockResolvedValue([{ postId: "p9", subject: "Joint sync", replyCount: 0, lastActivityAt: "", replies: [], meetingId: "mt1", meetingLive: true,
+      post: message("m9", "u-ann", "Joint sync") }]);
+    external.joinMeeting.mockResolvedValue({ postId: "p9", meetingId: "mt1", title: "Joint sync", call: { id: "call1" } });
+    const ticket = { callId: "call1", ticket: "t", signalUrl: "wss://node/ws", participant: "u-ben", expiresAt: "" };
+    external.ticket.mockResolvedValue(ticket);
+    render(<QueryClientProvider client={new QueryClient()}><ExternalChannelsPanel channels={[joint]} formatTime={() => "now"} onClose={() => undefined} /></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Join the meeting" }));
+    await waitFor(() => expect(entered).toHaveBeenCalledWith(joint, ticket));
+    expect(external.joinMeeting).toHaveBeenCalledWith(joint, "p9");
+    expect(external.ticket).toHaveBeenCalledWith(joint, "call1");
+    fireEvent.click(await screen.findByRole("button", { name: "in the room" }));
+    expect(await screen.findByRole("button", { name: "Join the meeting" })).toBeTruthy();
   });
 });
