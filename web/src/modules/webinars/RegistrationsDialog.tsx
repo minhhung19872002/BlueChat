@@ -5,6 +5,7 @@ import type { Meeting } from "../../api/meetings";
 import { RegistrationStatus, webinarLink, webinarsApi } from "../../api/webinars";
 import { callDuration } from "../../media/duration";
 import "./WebinarPage.css";
+import "../calendar/CalendarWorkspace.css";
 
 const STATUS_KEY: Record<number, string> = {
   [RegistrationStatus.Registered]: "webinar.statusRegistered",

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { meetingsApi, type Meeting } from "../../api/meetings";
 import { callDuration } from "../../media/duration";
+import "./CalendarWorkspace.css";
 
 const ROLE_KEY = ["call.organizer", "call.presenter", "call.attendee"] as const;
 

@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { meetingsApi, type Meeting } from "../../api/meetings";
 import { SafeHtml } from "../chat/SafeHtml";
 import { callDuration } from "../../media/duration";
+import "./CalendarWorkspace.css";
 
 /**
  * After a meeting (T-177): each time it met and how many came, its chat, notes, Q&A and polls in one place; attendance for

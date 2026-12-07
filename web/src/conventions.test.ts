@@ -179,6 +179,16 @@ describe("layout", () => {
 });
 
 describe("shortcuts", () => {
+  it("a component drawn as a meeting dialog loads the dialog's styles itself, wherever it opens (BUG-130)", () => {
+    // The styles live with the calendar, whose code is loaded only when it opens: a dialog opened from chat or a team before
+    // the calendar was ever opened showed unstyled, in the page's flow, its URL cut short.
+    const users = sources.filter((f) => f.endsWith(".tsx") && readFileSync(f, "utf8").includes("bc-meeting-dialog"));
+    expect(users.length).toBeGreaterThan(0);
+    for (const file of users) {
+      expect(readFileSync(file, "utf8"), file).toMatch(/import\s+"[./]*(calendar\/)?CalendarWorkspace\.css";/);
+    }
+  });
+
   it("Ctrl+Shift+<n> maps to the n-th app; plain Ctrl+<n> stays with the browser", async () => {
     const { appForShortcut } = await import("./layout/apps");
     const k = (code: string, mods: Partial<KeyboardEvent>) =>

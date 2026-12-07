@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { meetingsApi, type Meeting, type MeetingOptions } from "../../api/meetings";
 import { PollDrafts } from "../chat/PollDrafts";
+import "./CalendarWorkspace.css";
 
 const BYPASS = ["Organizers", "Invited", "Organization", "Everyone"] as const;
 const PRESENTERS = ["Organizers", "Specific", "Organization", "Everyone"] as const;

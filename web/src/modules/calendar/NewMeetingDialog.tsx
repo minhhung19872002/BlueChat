@@ -5,6 +5,7 @@ import { api } from "../../api/client";
 import { ChannelType } from "../../api/types";
 import { meetingsApi, type Meeting } from "../../api/meetings";
 import { zonedInstant } from "./calendarDates";
+import "./CalendarWorkspace.css";
 
 interface Invitee { key: string; label: string; userId?: string; email?: string; required: boolean }
 

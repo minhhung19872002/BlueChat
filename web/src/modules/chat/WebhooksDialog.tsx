@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../../api/client";
 import { webhooksApi, type IncomingWebhook, type WebhookTarget } from "../../api/webhooks";
+import "../calendar/CalendarWorkspace.css";
 
 /**
  * My incoming webhooks into one chat or channel (T-210, docs/00 D48): create one (its secret URL is shown once, to copy),

@@ -5,6 +5,7 @@ import type { Meeting } from "../../api/meetings";
 import { townHallsApi } from "../../api/townhalls";
 import { zonedInstant } from "../calendar/calendarDates";
 import "./WebinarPage.css";
+import "../calendar/CalendarWorkspace.css";
 
 const DURATIONS = [30, 60, 90, 120, 180, 240];
 
