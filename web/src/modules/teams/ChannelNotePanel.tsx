@@ -7,7 +7,7 @@ import { SafeHtml } from "../chat/SafeHtml";
 
 /** A channel's Notes tab (T-084): read the shared page, edit it, and on a clash with someone else's save keep your text
  * and offer to reload. */
-export function ChannelNotePanel({ note, loading, canEdit, nameOf, formatTime, onSave, onReload }: {
+export function ChannelNotePanel({ note, loading, canEdit, nameOf, formatTime, onSave, onReload, editorLabel }: {
   note: ChannelNote | undefined;
   loading: boolean;
   canEdit: boolean;
@@ -15,6 +15,8 @@ export function ChannelNotePanel({ note, loading, canEdit, nameOf, formatTime, o
   formatTime: (iso: string) => string;
   onSave: (html: string, baseVersion: number) => Promise<void>;
   onReload: () => void;
+  /** What the editor is named for screen readers; a channel's note unless told otherwise (BUG-116). */
+  editorLabel?: string;
 }) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
@@ -38,7 +40,7 @@ export function ChannelNotePanel({ note, loading, canEdit, nameOf, formatTime, o
   return <div className="bc-channel-note">
     {note.updatedBy && note.updatedAt && <p className="bc-teams-status">{t("notes.lastEdit", { name: nameOf(note.updatedBy), time: formatTime(note.updatedAt) })}</p>}
     {editing ? <>
-      <RichEditor label={t("notes.editor")} initialHtml={note.html} showToolbar onChange={(value) => setHtml(value)} onSubmit={() => void save()} />
+      <RichEditor label={editorLabel ?? t("notes.editor")} initialHtml={note.html} showToolbar onChange={(value) => setHtml(value)} onSubmit={() => void save()} />
       {error && <p className="bc-composer-error" role="alert">{error}</p>}
       <div className="bc-post-new-actions">
         {conflict && <button type="button" className="bc-chat-action" onClick={() => { setEditing(false); setConflict(false); setError(null); onReload(); }}>{t("notes.reload")}</button>}

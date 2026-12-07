@@ -28,7 +28,7 @@ export function MeetingNotesPanel({ meetingId, call, onClose }: { meetingId: str
         <button type="button" onClick={onClose}>{t("call.dismiss")}</button>
       </header>
       <div className="bc-call-notes-body">
-        <ChannelNotePanel note={note} loading={note === undefined} canEdit
+        <ChannelNotePanel note={note} loading={note === undefined} canEdit editorLabel={t("meetingNotes.title")}
           nameOf={(id) => call?.participants.find((p) => p.userId === id)?.displayName ?? ""} formatTime={(iso) => time.format(new Date(iso))}
           onSave={async (html, baseVersion) => { setNote(await meetingsApi.saveNotes(meetingId, html, baseVersion)); }} onReload={load} />
       </div>

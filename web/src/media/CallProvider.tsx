@@ -58,6 +58,10 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   }, [activeConversation]);
   const snapshotRef = useRef<CallSnapshot | null>(null);
   snapshotRef.current = snapshot;
+  // The camera as I last had it: closing breakout rooms ends their calls before the move back arrives, and the snapshot is
+  // gone by then (BUG-117).
+  const cameraRef = useRef(false);
+  if (snapshot) cameraRef.current = snapshot.cameraOn;
   /** The meeting whose breakout room I went into (T-168): its events still concern me there. */
   const breakoutOf = useRef<string | null>(null);
   /** An announcement from the organiser to the breakout rooms (T-169). */
@@ -214,7 +218,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   /** Leaves the call I am in and joins the one of another chat at once (a breakout room, or back to the main room). */
   const switchTo = useCallback(async (conversationId: string, parentMeeting: string | null) => {
     const current = activeRef.current;
-    const video = snapshotRef.current?.cameraOn ?? false;
+    const video = snapshotRef.current?.cameraOn ?? cameraRef.current;
     breakoutOf.current = parentMeeting;
     if (current) {
       current.connection.leave();

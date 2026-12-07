@@ -29,4 +29,11 @@ describe("meeting notes beside the call", () => {
     expect(await screen.findByText("Agenda two")).toBeTruthy();
     await waitFor(() => expect(notes).toHaveBeenCalledTimes(2));
   });
+
+  it("names its editor for the meeting's notes, not a channel's (BUG-116)", async () => {
+    notes.mockResolvedValueOnce({ html: "", text: "", version: 0, updatedBy: null, updatedAt: null });
+    render(<MeetingNotesPanel meetingId="m1" onClose={() => undefined} />);
+    (await screen.findByRole("button", { name: "Edit the note" })).click();
+    expect(await screen.findByRole("textbox", { name: "Meeting notes" })).toBeTruthy();
+  });
 });
