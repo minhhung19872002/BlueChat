@@ -150,6 +150,22 @@ describe("reading the open chat", () => {
     expect(api.conversations).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps offering the first unread message after opening the chat has read it (BUG-104)", async () => {
+    api.selfConversation.mockResolvedValue({ id: "self", title: null });
+    api.conversations.mockResolvedValue([{ id: "self", type: 2, title: null, unreadCount: 60, lastReadSequence: 0, hasLeft: false,
+      pinnedOrder: null, hidden: false, mutedUntil: null, markedUnread: false, imageVersion: null, lastMessageAt: null }]);
+    const sent = (sequence: number) => ({ id: `m${sequence}`, conversationId: "self", sequence, changeSequence: sequence, senderId: "other",
+      clientMessageId: `c${sequence}`, kind: 0, bodyHtml: `m${sequence}`, bodyText: `m${sequence}`, importance: 0, event: null, reactions: [],
+      sentAt: "2026-11-29T00:00:00Z", editedAt: null, isDeleted: false, replyTo: null, forwarded: null, mentions: [], attachments: [] });
+    api.messages.mockResolvedValue({ messages: Array.from({ length: 50 }, (_, i) => sent(i + 11)), hasMore: true, lastSequence: 60, changeCursor: 60, newestSequence: 60 });
+    api.markConversationRead.mockResolvedValue({ lastReadSequence: 60 });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<MemoryRouter><QueryClientProvider client={queryClient}><ChatPage /></QueryClientProvider></MemoryRouter>);
+
+    await waitFor(() => expect(queryClient.getQueryData<{ unreadCount: number }[]>(["chats"])![0]!.unreadCount).toBe(0));
+    expect(screen.getByRole("button", { name: "chat.jumpUnread" })).toBeTruthy();
+  });
+
   it("reads the open chat again when it is chosen after being marked unread (BUG-098)", async () => {
     api.selfConversation.mockResolvedValue({ id: "self", title: null });
     api.conversations.mockResolvedValue([{ id: "self", type: 2, title: null, unreadCount: 0, lastReadSequence: 1, hasLeft: false,

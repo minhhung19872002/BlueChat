@@ -187,7 +187,15 @@ export default function ChatPage() {
   ], [currentUserId, members.data, t]);
   const replyMessage = thread.messages.find((message) => message.id === replyingTo);
   const selectedChat = chats.data?.find((conversation) => conversation.id === selectedId);
-  const firstUnread = selectedChat && selectedChat.unreadCount > 0 ? selectedChat.lastReadSequence + 1 : null;
+  // The first unread message as it was when the chat was opened: opening it reads it at once, yet the way back to where
+  // reading stopped stays offered (BUG-104). Taken once per chat opened.
+  const [unreadAtOpen, setUnreadAtOpen] = useState<{ id: string; sequence: number | null } | null>(null);
+  useEffect(() => {
+    if (!selectedChat) return;
+    setUnreadAtOpen((current) => current?.id === selectedChat.id ? current
+      : { id: selectedChat.id, sequence: selectedChat.unreadCount > 0 ? selectedChat.lastReadSequence + 1 : null });
+  }, [selectedChat]);
+  const firstUnread = unreadAtOpen?.id === selectedId ? unreadAtOpen.sequence : null;
   const formatWhen = useCallback((iso: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)), [i18n.language]);
   const searchResults = useMemo(() => (search.data ?? []).map((message) => ({
     id: message.id, sequence: message.sequence, author: person(message.senderId), text: message.bodyText, when: formatWhen(message.sentAt),

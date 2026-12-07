@@ -14,6 +14,10 @@ const theirs = (page, text) => page.locator('.bc-chat-message:not(.is-own)').fil
 async function act(page, message, label) {
   await message.scrollIntoViewIfNeeded();
   await message.hover();
+  // The bar of actions is on screen in full (BUG-103 kept it on one row above the message).
+  const bar = await message.locator('.bc-chat-actions').boundingBox();
+  const width = page.viewportSize().width;
+  if (bar && (bar.x < 0 || bar.x + bar.width > width + 1)) throw new Error(`message actions off screen (${Math.round(bar.x)}–${Math.round(bar.x + bar.width)} of ${width})`);
   await message.getByRole('button', { name: label, exact: true }).click();
 }
 /** The newest message B can read in the chat, as the API gives it (what another person's app would show). */
