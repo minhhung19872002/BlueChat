@@ -143,7 +143,11 @@ public sealed record CallQualityByConnectionDto(string Connection, int Reports, 
 public sealed record CallQualityCallDto(Guid CallId, DateTimeOffset StartedAt, int People, int Reports, int Poor, double? RttMsMax, double? LossMax, double? JitterMsMax,
     int VideoPoor = 0);
 
-public sealed record CallQualitySummaryDto(CallQualityTotalsDto Totals, IReadOnlyList<CallQualityByConnectionDto> ByConnection, IReadOnlyList<CallQualityCallDto> WorstCalls);
+/// <summary>One week (from Monday 00:00 UTC) of the period: audio minutes and poor ones, video apart (spec 10.2 "tổng hợp theo tuần").</summary>
+public sealed record CallQualityWeekDto(DateTimeOffset WeekStart, int Calls, int Reports, int Poor, double PoorShare, int VideoClassified, int VideoPoor);
+
+public sealed record CallQualitySummaryDto(CallQualityTotalsDto Totals, IReadOnlyList<CallQualityByConnectionDto> ByConnection, IReadOnlyList<CallQualityCallDto> WorstCalls,
+    IReadOnlyList<CallQualityWeekDto>? ByWeek = null);
 
 public sealed record CallQualityReportDto(Guid UserId, string DisplayName, DateTimeOffset From, DateTimeOffset To, StreamQuality Quality, int AudioPackets,
     double? RttMsAvg, double? RttMsMax, double? LossUpAvg, double? LossDownAvg, double? JitterMsAvg, string? Connection,
@@ -154,6 +158,8 @@ public sealed record GetCallQualitySummary(DateTimeOffset From, DateTimeOffset T
 
 /// <summary>Every report of one call, per person and minute.</summary>
 public sealed record GetCallQualityOfCall(Guid CallId) : IRequest<IReadOnlyList<CallQualityReportDto>>;
+
+internal sealed record QualityWeek(DateTimeOffset WeekStart, int Calls, int Reports, int Classified, int Poor, int VideoClassified, int VideoPoor);
 
 public sealed class GetCallQualitySummaryHandler(BlueChatDbContext db) : IRequestHandler<GetCallQualitySummary, CallQualitySummaryDto>
 {
@@ -181,6 +187,17 @@ public sealed class GetCallQualitySummaryHandler(BlueChatDbContext db) : IReques
                 VideoPoor = g.Count(r => r.VideoQuality == StreamQuality.Poor),
             })
             .Where(x => x.Poor > 0 || x.VideoPoor > 0).OrderByDescending(x => x.Poor).ThenByDescending(x => x.VideoPoor).ThenByDescending(x => x.RttMsMax).Take(50).ToListAsync(ct);
+        // Weeks start on Monday 00:00 UTC (ISO 8601, PostgreSQL's date_trunc('week') in UTC). Grouped in the database: a period holds
+        // one row per person and minute. Raw SQL, so the tenant and soft-delete filters are written out.
+        var weeks = await db.Database.SqlQuery<QualityWeek>($"""
+            SELECT date_trunc('week', "from", 'UTC') AS week_start, count(DISTINCT call_id)::int AS calls, count(*)::int AS reports,
+                count(*) FILTER (WHERE quality <> 'Unclassified')::int AS classified, count(*) FILTER (WHERE quality = 'Poor')::int AS poor,
+                count(*) FILTER (WHERE video_quality <> 'Unclassified')::int AS video_classified,
+                count(*) FILTER (WHERE video_quality = 'Poor')::int AS video_poor
+            FROM chat.call_quality_reports
+            WHERE tenant_id = {db.CurrentTenantId} AND deleted_at IS NULL AND "from" >= {request.From} AND "from" < {request.To}
+            GROUP BY 1 ORDER BY 1
+            """).ToListAsync(ct);
         var ids = worst.Select(w => w.CallId).ToList();
         var started = await db.Calls.AsNoTracking().Where(c => ids.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.CreatedAt, ct);
         var classified = (totals?.Reports ?? 0) - (totals?.Unclassified ?? 0);
@@ -189,7 +206,8 @@ public sealed class GetCallQualitySummaryHandler(BlueChatDbContext db) : IReques
                 totals?.VideoClassified ?? 0, totals?.VideoPoor ?? 0, Share(totals?.VideoPoor ?? 0, totals?.VideoClassified ?? 0)),
             byConnection.OrderBy(c => c.Key).Select(c => new CallQualityByConnectionDto(c.Key, c.Reports, c.Poor, Share(c.Poor, c.Reports))).ToList(),
             worst.Select(w => new CallQualityCallDto(w.CallId, started.GetValueOrDefault(w.CallId), w.People, w.Reports, w.Poor, w.RttMsMax, w.LossMax, w.JitterMsMax,
-                w.VideoPoor)).ToList());
+                w.VideoPoor)).ToList(),
+            weeks.Select(w => new CallQualityWeekDto(w.WeekStart, w.Calls, w.Reports, w.Poor, Share(w.Poor, w.Classified), w.VideoClassified, w.VideoPoor)).ToList());
     }
 }
 

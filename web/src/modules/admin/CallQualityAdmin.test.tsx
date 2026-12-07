@@ -14,6 +14,7 @@ describe("call quality admin", () => {
     reports.callQuality.mockResolvedValue({
       totals: { calls: 2, reports: 10, poor: 3, unclassified: 2, poorShare: 0.375, videoClassified: 4, videoPoor: 1, videoPoorShare: 0.25 },
       byConnection: [{ connection: "relay", reports: 4, poor: 2, poorShare: 0.5 }],
+      byWeek: [{ weekStart: "2026-11-30T00:00:00Z", calls: 2, reports: 10, poor: 3, poorShare: 0.375, videoClassified: 4, videoPoor: 1 }],
       worstCalls: [{ callId: "c1", startedAt: "2026-12-06T08:00:00Z", people: 2, reports: 6, poor: 3, rttMsMax: 650, lossMax: 0.2, jitterMsMax: 45, videoPoor: 1 }],
     });
     reports.callQualityOfCall.mockResolvedValue([{ userId: "u", displayName: "Bob", from: "2026-12-06T08:01:00Z", to: "2026-12-06T08:02:00Z", quality: 1,
@@ -22,6 +23,10 @@ describe("call quality admin", () => {
     render(<QueryClientProvider client={new QueryClient()}><CallQualityAdmin /></QueryClientProvider>);
     expect(await screen.findByText(/2 calls, 10 minutes reported: 3 poor \(37.5 % of those judged\)/)).toBeTruthy();
     expect(screen.getByText("50 %")).toBeTruthy();
+    // By week (spec 10.2): named by its Monday in UTC.
+    const weeks = screen.getByRole("table", { name: "By week (from Monday, UTC)" });
+    expect(weeks.textContent).toContain("Nov 30, 2026");
+    expect(weeks.textContent).toContain("37.5 %");
     expect(screen.getByText(/Video received: 1 of 4 judged minutes poor \(25 %\)/)).toBeTruthy();
     expect(screen.getByText("3 / 6")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Minutes" }));

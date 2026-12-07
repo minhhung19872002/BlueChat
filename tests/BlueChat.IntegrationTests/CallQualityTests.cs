@@ -79,6 +79,24 @@ public sealed class CallQualityTests(StackFixture stack)
         detail.Should().HaveCount(5).And.OnlyContain(r => r.GetProperty("displayName").GetString() == "Bob");
         detail.Select(r => (StreamQuality)r.GetProperty("quality").GetInt32()).Should()
             .Equal(StreamQuality.Good, StreamQuality.Poor, StreamQuality.Poor, StreamQuality.Poor, StreamQuality.Unclassified);
+
+        // By week (spec 10.2), weeks from Monday 00:00 UTC: a poor minute two weeks earlier lands in its own week.
+        var tenantId = (await DataAsync(await admin.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var earlier = now.AddDays(-14);
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            db.CallQualityReports.Add(new CallQualityReport { CallId = callId, UserId = bob.Id, From = earlier, To = earlier.AddMinutes(1), AudioPackets = 3000,
+                RttMsAvg = 700, Quality = StreamQuality.Poor });
+            await db.SaveChangesAsync();
+        }
+
+        var wide = $"from={Uri.EscapeDataString(now.AddDays(-20).ToString("O"))}&to={Uri.EscapeDataString(now.AddHours(1).ToString("O"))}";
+        var weeks = (await DataAsync(await admin.Client.GetAsync($"/api/v1/admin/reports/call-quality?{wide}"))).GetProperty("byWeek").EnumerateArray().ToList();
+        static DateTimeOffset Monday(DateTimeOffset at) => new DateTimeOffset(at.UtcDateTime.Date, TimeSpan.Zero).AddDays(-(((int)at.UtcDateTime.DayOfWeek + 6) % 7));
+        weeks.Select(w => (w.GetProperty("weekStart").GetDateTimeOffset(), w.GetProperty("reports").GetInt32(), w.GetProperty("poor").GetInt32()))
+            .Should().Equal((Monday(earlier), 1, 1), (Monday(now), 5, 3));
+        weeks[1].GetProperty("poorShare").GetDouble().Should().Be(0.75);
     }
 
     [Fact]

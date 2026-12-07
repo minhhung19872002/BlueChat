@@ -22,6 +22,8 @@ export function CallQualityAdmin() {
   const [call, setCall] = useState<string | null>(null);
   const detail = useQuery({ queryKey: ["admin-call-quality-call", call], queryFn: () => reportsApi.callQualityOfCall(call!), enabled: call !== null });
   const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "short" });
+  // A week is named by its Monday, a UTC date (the server groups in UTC).
+  const week = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeZone: "UTC" });
   const s = summary.data;
   return (
     <section className="bc-admin-section" aria-label={t("admin.quality.title")}>
@@ -37,6 +39,13 @@ export function CallQualityAdmin() {
           unclassified: s.totals.unclassified })}</p>
         {(s.totals.videoClassified ?? 0) > 0 && <p>{t("admin.quality.videoTotals", { poor: s.totals.videoPoor ?? 0, judged: s.totals.videoClassified ?? 0,
           share: pct(s.totals.videoPoorShare ?? 0) })}</p>}
+        {(s.byWeek ?? []).length > 0 && <table className="bc-admin-table">
+          <caption>{t("admin.quality.byWeek")}</caption>
+          <thead><tr><th>{t("admin.quality.week")}</th><th>{t("admin.quality.calls")}</th><th>{t("admin.quality.minutes")}</th>
+            <th>{t("admin.quality.poorShare")}</th><th>{t("admin.quality.videoPoorMinutes")}</th></tr></thead>
+          <tbody>{(s.byWeek ?? []).map((w) => <tr key={w.weekStart}><td>{week.format(new Date(w.weekStart))}</td><td>{w.calls}</td><td>{w.reports}</td>
+            <td>{pct(w.poorShare)}</td><td>{w.videoPoor}</td></tr>)}</tbody>
+        </table>}
         {s.byConnection.length > 0 && <table className="bc-admin-table">
           <caption>{t("admin.quality.byConnection")}</caption>
           <thead><tr><th>{t("admin.quality.connection")}</th><th>{t("admin.quality.minutes")}</th><th>{t("admin.quality.poorShare")}</th></tr></thead>

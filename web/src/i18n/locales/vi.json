@@ -1551,6 +1551,9 @@
       "more": "Xem thêm"
     },
     "quality": {
+      "calls": "Cuộc gọi",
+      "week": "Tuần bắt đầu",
+      "byWeek": "Theo tuần (từ thứ Hai, giờ UTC)",
       "title": "Chất lượng cuộc gọi",
       "intro": "Trình duyệt báo cáo từng phút của cuộc gọi. Một phút là kém khi thời gian khứ hồi trên 500 ms, mất gói trên 10 % hoặc jitter trên 30 ms (khi có trên 500 gói âm thanh; ít hơn thì không đánh giá được).",
       "period": "Khoảng thời gian",

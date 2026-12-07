@@ -1551,6 +1551,9 @@
       "more": "Load more"
     },
     "quality": {
+      "calls": "Calls",
+      "week": "Week of",
+      "byWeek": "By week (from Monday, UTC)",
       "title": "Call quality",
       "intro": "Browsers report each minute of a call. A minute is poor when round trip is above 500 ms, loss above 10 % or jitter above 30 ms (with more than 500 audio packets; fewer cannot be judged).",
       "period": "Period",

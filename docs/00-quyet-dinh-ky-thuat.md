@@ -1447,6 +1447,9 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   phần "Chất lượng cuộc gọi".
 - Khách không tài khoản (D47) gửi bằng thẻ khách: `POST guest/calls/{id}/quality` với header `X-BC-Guest`; chỉ khi thẻ đúng
   cuộc họp và khách đã được cho vào cuộc gọi đó; báo cáo hiện tên khách đã nhập.
+- Theo tuần (2026-12-07, đặc tả 10.2 "tổng hợp theo tuần"): bảng tổng hợp có `byWeek` — mỗi tuần từ thứ Hai 00:00 UTC
+  (`date_trunc('week', …, 'UTC')`, gom trong cơ sở dữ liệu vì mỗi người mỗi phút một dòng): số cuộc gọi, phút, phút kém và tỉ lệ,
+  phút video kém. "Theo vị trí" (CQD dùng dữ liệu toà nhà/mạng con quản trị viên tải lên) chưa làm.
 
 ## D54. Báo cáo sử dụng (T-241, 2026-12-06)
 

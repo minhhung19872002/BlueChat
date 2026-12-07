@@ -8,6 +8,8 @@ export interface CallQualitySummary {
   byConnection: { connection: string; reports: number; poor: number; poorShare: number }[];
   worstCalls: { callId: string; startedAt: string; people: number; reports: number; poor: number; rttMsMax: number | null; lossMax: number | null; jitterMsMax: number | null;
     videoPoor?: number }[];
+  /** Each week (from Monday 00:00 UTC) of the period (spec 10.2). */
+  byWeek?: { weekStart: string; calls: number; reports: number; poor: number; poorShare: number; videoClassified: number; videoPoor: number }[];
 }
 export interface CallQualityReport {
   userId: string; displayName: string; from: string; to: string; quality: number; audioPackets: number; rttMsAvg: number | null; rttMsMax: number | null;
