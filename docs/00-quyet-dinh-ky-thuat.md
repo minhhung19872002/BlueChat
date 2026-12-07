@@ -2063,3 +2063,22 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   "existing", không gửi thư lần nữa; đã trong nhóm → `already_team_member`. Nhật ký kiểm tra `team.guest.invite`.
 - Web: trong "Quản lý nhóm", chủ nhóm có ô "Thêm khách" (e-mail, tên không bắt buộc).
 - Thử: `TeamGuestsTests` (bộ phát thẻ thử có Token Exchange tới `{issuer}/directory` và `/directory/v1/guests/invitations`).
+
+## D86. Gán chính sách cho nhóm danh bạ (2026-12-07, T-238)
+
+- Nguồn: Learn "Assign policies to users and groups" (learn.microsoft.com/microsoftteams/assign-policies-users-and-groups, cập nhật
+  2026-10-09): "if a user is directly assigned a policy of a given type, that user won't inherit a policy of the same type from a
+  group"; thứ hạng 1 cao nhất, tính riêng từng loại; không ghi thứ hạng thì xếp cuối; gỡ một mục thì các mục dưới dịch lên; muốn đổi
+  thứ hạng phải gỡ rồi gán lại; chỉ thành viên trực tiếp ("aren't propagated to members of nested groups"); không gán được chính sách
+  quyền ứng dụng cho nhóm.
+- Nhóm và thành viên trực tiếp đồng bộ từ BlueID (`groups/delta`, hợp đồng 8.5) cùng vòng với người (D83), sau người để biết mã
+  người; thành viên `type = group` bị bỏ qua. Vòng đầy đủ thay toàn bộ danh sách thành viên; nhóm bị xoá mất mọi chỗ gán của nó.
+  Sự kiện `group.*` của BlueID chạy một vòng ngay.
+- Bảng `org.directory_groups`, `org.directory_group_members`, `admin.policy_group_assignments` (một chỗ gán mỗi nhóm và loại, mã lỗi
+  `policy_group_assigned`). Thứ hạng sửa dưới khoá tenant "policy-groups". Xoá chính sách gỡ luôn các chỗ gán cho nhóm.
+- Chính sách hiệu lực: gán riêng → nhóm có thứ hạng cao nhất mà người đó là thành viên trực tiếp → mặc định tổ chức → giá trị nền.
+  Không có bộ nhớ đệm nên thay đổi thành viên có hiệu lực ngay sau vòng đồng bộ (Microsoft: lan truyền nền, "might take some time").
+  Xem chính sách của một người cho biết nguồn (`direct`/`group`/`default`) và tên nhóm.
+- API: `GET|POST /api/v1/admin/policies/{id}/groups`, `GET /api/v1/admin/policies/groups?type=`, `DELETE …/groups/{assignmentId}`,
+  `GET …/directory-groups?q=`; nhật ký `policy.group.assign`, `policy.group.unassign`. Web: mục "Nhóm" trong từng loại chính sách.
+- Thử: `PolicyGroupsTests` (bộ phát thẻ thử có `groups/delta`), Vitest `PoliciesAdmin.test.tsx`.

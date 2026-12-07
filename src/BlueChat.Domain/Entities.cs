@@ -783,8 +783,7 @@ public sealed class Policy : Entity
     public string Settings { get; set; } = "{}";
 }
 
-/// <summary>admin.policy_assignments: a policy assigned directly to a user. Group assignments wait for the BlueID
-/// directory groups (docs/00 Z1, B3).</summary>
+/// <summary>admin.policy_assignments: a policy assigned directly to a user; it wins over group assignments (D86).</summary>
 public sealed class PolicyAssignment : Entity
 {
     public Guid PolicyId { get; set; }
@@ -792,6 +791,38 @@ public sealed class PolicyAssignment : Entity
     public Guid UserId { get; set; }
 
     public PolicyType Type { get; set; }
+}
+
+/// <summary>admin.policy_group_assignments: a policy assigned to a directory group (T-238, D86). Per type the group with the
+/// lowest <see cref="Rank"/> (1 = highest) that a person directly belongs to gives their policy, unless one is assigned to them.</summary>
+public sealed class PolicyGroupAssignment : Entity
+{
+    public Guid PolicyId { get; set; }
+
+    public Guid GroupId { get; set; }
+
+    public PolicyType Type { get; set; }
+
+    public int Rank { get; set; }
+}
+
+/// <summary>org.directory_groups: a group of the organisation's BlueID directory (groups/delta, contract 8.5).</summary>
+public sealed class DirectoryGroup : Entity
+{
+    public required string BlueIdGroupId { get; set; }
+
+    public required string DisplayName { get; set; }
+
+    public string? Mail { get; set; }
+}
+
+/// <summary>org.directory_group_members: a person who is a direct member of a directory group (nested groups are not
+/// followed, as in Teams' group policy assignment).</summary>
+public sealed class DirectoryGroupMember : Entity
+{
+    public Guid GroupId { get; set; }
+
+    public Guid UserId { get; set; }
 }
 
 /// <summary>Built-in administrative roles of BlueChat (spec §7.2). Permissions per role are defined in code.</summary>

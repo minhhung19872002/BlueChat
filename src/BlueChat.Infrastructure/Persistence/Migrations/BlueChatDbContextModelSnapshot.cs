@@ -1973,6 +1973,122 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.ToTable("device_activity", "admin");
                 });
 
+            modelBuilder.Entity("BlueChat.Domain.DirectoryGroup", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("BlueIdGroupId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("blue_id_group_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("display_name");
+
+                    b.Property<string>("Mail")
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)")
+                        .HasColumnName("mail");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_directory_groups");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_directory_groups_tenant_id");
+
+                    b.HasIndex("TenantId", "BlueIdGroupId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_directory_groups_tenant_id_blue_id_group_id")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("directory_groups", "org");
+                });
+
+            modelBuilder.Entity("BlueChat.Domain.DirectoryGroupMember", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("group_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_directory_group_members");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_directory_group_members_tenant_id");
+
+                    b.HasIndex("TenantId", "UserId")
+                        .HasDatabaseName("ix_directory_group_members_tenant_id_user_id");
+
+                    b.HasIndex("TenantId", "GroupId", "UserId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_directory_group_members_tenant_id_group_id_user_id")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("directory_group_members", "org");
+                });
+
             modelBuilder.Entity("BlueChat.Domain.DlpPolicy", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3743,6 +3859,74 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasFilter("deleted_at IS NULL");
 
                     b.ToTable("policy_assignments", "admin");
+                });
+
+            modelBuilder.Entity("BlueChat.Domain.PolicyGroupAssignment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("group_id");
+
+                    b.Property<Guid>("PolicyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("policy_id");
+
+                    b.Property<int>("Rank")
+                        .HasColumnType("integer")
+                        .HasColumnName("rank");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("type");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_policy_group_assignments");
+
+                    b.HasIndex("PolicyId")
+                        .HasDatabaseName("ix_policy_group_assignments_policy_id");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_policy_group_assignments_tenant_id");
+
+                    b.HasIndex("TenantId", "GroupId", "Type")
+                        .IsUnique()
+                        .HasDatabaseName("ix_policy_group_assignments_tenant_id_group_id_type")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.HasIndex("TenantId", "Type", "Rank")
+                        .HasDatabaseName("ix_policy_group_assignments_tenant_id_type_rank");
+
+                    b.ToTable("policy_group_assignments", "admin");
                 });
 
             modelBuilder.Entity("BlueChat.Domain.Poll", b =>

@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../../api/client";
-import { PolicyType, policiesApi, type EffectivePolicy, type Policy } from "../../api/policies";
+import { PolicyType, policiesApi, type DirectoryGroup, type EffectivePolicy, type Policy } from "../../api/policies";
 import type { Person } from "../../api/types";
 import { BUILT_IN_APPS } from "../apps/appAccess";
 import { railApps } from "../../layout/apps";
@@ -99,6 +99,7 @@ export function PoliciesAdmin({ canEdit }: { canEdit: boolean }) {
           .then(() => setEditing(null))} onCancel={() => setEditing(null)} />}
       {assigning && <AssignPeople policy={assigning} onAssign={(ids) => run(policiesApi.assign(assigning.id, ids)).then(() => setAssigning(null))}
         onCancel={() => setAssigning(null)} />}
+      <GroupAssignments type={type} policies={policies.data ?? []} canEdit={canEdit} run={run} />
       <EffectiveLookup canEdit={canEdit} />
     </section>
   );
@@ -210,6 +211,54 @@ function AssignPeople({ policy, onAssign, onCancel }: { policy: Policy; onAssign
   </div>;
 }
 
+/**
+ * Policies assigned to directory groups (T-238, D86), ranked per type: 1 is the highest. A person's own assignment wins; otherwise
+ * the highest-ranked group they are a direct member of. A group has one assignment per type: change it by removing and adding again.
+ */
+function GroupAssignments({ type, policies, canEdit, run }: { type: number; policies: Policy[]; canEdit: boolean;
+  run: (work: Promise<unknown>) => Promise<unknown> }) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const rows = useQuery({ queryKey: ["admin-policy-groups", type], queryFn: () => policiesApi.groupAssignments(type), enabled: type !== PolicyType.AppPermission });
+  const [query, setQuery] = useState("");
+  const found = useQuery({ queryKey: ["admin-directory-groups", query], queryFn: () => policiesApi.directoryGroups(query), enabled: query.trim().length >= 2 });
+  const [group, setGroup] = useState<DirectoryGroup | null>(null);
+  const [policyId, setPolicyId] = useState("");
+  const [rank, setRank] = useState("");
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["admin-policy-groups"] });
+  if (type === PolicyType.AppPermission) {
+    return <p className="bc-admin-hint">{t("admin.policies.groups.unsupported")}</p>;
+  }
+
+  const chosen = policyId || policies[0]?.id || "";
+  const add = () => void run(policiesApi.assignGroup(chosen, group!.id, rank.trim() ? Number(rank) : null))
+    .then(() => { setGroup(null); setRank(""); return refresh(); }).catch(() => undefined);
+  return <div className="bc-admin-form" role="group" aria-label={t("admin.policies.groups.title")}>
+    <h3>{t("admin.policies.groups.title")}</h3>
+    <p className="bc-admin-hint">{t("admin.policies.groups.hint")}</p>
+    {(rows.data ?? []).length === 0 ? <p>{t("admin.policies.groups.none")}</p> : <table className="bc-admin-table">
+      <thead><tr><th>{t("admin.policies.groups.rank")}</th><th>{t("admin.policies.groups.group")}</th><th>{t("admin.policies.policy")}</th>
+        <th>{t("admin.policies.groups.members")}</th><th /></tr></thead>
+      <tbody>{(rows.data ?? []).map((r) => <tr key={r.id}>
+        <td>{r.rank}</td><td>{r.groupName}</td><td>{r.policyName}</td><td>{r.members}</td>
+        <td>{canEdit && <button type="button" aria-label={t("admin.policies.groups.removeNamed", { name: r.groupName })}
+          onClick={() => void run(policiesApi.removeGroup(r.id)).then(refresh).catch(() => undefined)}>{t("admin.policies.groups.remove")}</button>}</td>
+      </tr>)}</tbody>
+    </table>}
+    {canEdit && policies.length > 0 && <div className="bc-admin-actions">
+      <label>{t("admin.policies.policy")}<select value={chosen} onChange={(e) => setPolicyId(e.target.value)}>
+        {policies.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+      {group ? <span>{group.displayName} <button type="button" aria-label={t("admin.policies.groups.clear")} onClick={() => setGroup(null)}>×</button></span>
+        : <label>{t("admin.policies.groups.group")}<input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("admin.policies.searchPeople")} /></label>}
+      <label>{t("admin.policies.groups.rank")}<input type="number" min={1} value={rank} onChange={(e) => setRank(e.target.value)}
+        placeholder={t("admin.policies.groups.rankLast")} /></label>
+      <button type="button" className="bc-primary" disabled={!group || !chosen} onClick={add}>{t("admin.policies.groups.add")}</button>
+    </div>}
+    {canEdit && !group && <ul>{(found.data ?? []).map((g) => <li key={g.id}><button type="button" onClick={() => { setGroup(g); setQuery(""); }}>
+      {g.displayName}{g.mail ? ` (${g.mail})` : ""} · {t("admin.policies.groups.memberCount", { count: g.members })}</button></li>)}</ul>}
+  </div>;
+}
+
 function EffectiveLookup({ canEdit }: { canEdit: boolean }) {
   const { t } = useTranslation();
   const [person, setPerson] = useState<Person | null>(null);
@@ -225,7 +274,8 @@ function EffectiveLookup({ canEdit }: { canEdit: boolean }) {
       <thead><tr><th>{t("admin.policies.kind")}</th><th>{t("admin.policies.policy")}</th><th /></tr></thead>
       <tbody>{(effective.data ?? []).map((e) => <tr key={e.type}>
         <td>{t(`admin.policies.type.${typeName(e.type)}`)}</td>
-        <td>{e.policyName ?? t("admin.policies.platform")}{!e.assigned && e.policyName && ` (${t("admin.policies.default")})`}</td>
+        <td>{e.policyName ?? t("admin.policies.platform")}{e.source === "group" && e.groupName ? ` (${t("admin.policies.groups.via", { name: e.groupName })})`
+          : !e.assigned && e.policyName && ` (${t("admin.policies.default")})`}</td>
         <td>{canEdit && e.assigned && <button type="button" onClick={() => unassign(e)}>{t("admin.policies.unassign")}</button>}</td>
       </tr>)}</tbody>
     </table>}

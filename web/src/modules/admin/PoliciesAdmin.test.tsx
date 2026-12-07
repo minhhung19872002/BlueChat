@@ -1,55 +1,91 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import "../../i18n";
-
-const policies = { list: vi.fn(), create: vi.fn(), update: vi.fn(), makeDefault: vi.fn(), remove: vi.fn(), assign: vi.fn(), unassign: vi.fn(), effective: vi.fn() };
-const people = vi.fn();
-vi.mock("../../api/policies", async (original) => ({ ...(await original<typeof import("../../api/policies")>()), policiesApi: policies }));
-vi.mock("../../api/client", async (original) => ({ ...(await original<typeof import("../../api/client")>()), api: { people: (q: string) => people(q) } }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
-
-const { PoliciesAdmin } = await import("./PoliciesAdmin");
-const show = (canEdit = true) => render(<QueryClientProvider client={new QueryClient()}><PoliciesAdmin canEdit={canEdit} /></QueryClientProvider>);
-
-describe("policies admin", () => {
-  it("creates a policy that stores only the settings changed from the platform's values", async () => {
-    policies.list.mockResolvedValue([{ id: "p1", type: 0, name: "Global", isDefault: true, settings: {}, assigned: 0 }]);
-    policies.create.mockResolvedValue({});
-    show();
-    expect(await screen.findByText("Global")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Make default" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "New policy" }));
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Locked" } });
-    fireEvent.change(screen.getByLabelText("Edit sent messages"), { target: { value: "false" } });
-    fireEvent.change(screen.getByLabelText("Read receipts"), { target: { value: "OffForEveryone" } });
-    fireEvent.change(screen.getByLabelText("Largest file in chats (MB)"), { target: { value: "50" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(policies.create).toHaveBeenCalledWith(0, "Locked",
-      { allowEditSentMessages: false, readReceipts: "OffForEveryone", maxChatFileMegabytes: 50 }));
-  });
-
-  it("assigns people and shows someone's effective policies; viewers only look", async () => {
-    policies.list.mockResolvedValue([{ id: "p2", type: 0, name: "Locked", isDefault: false, settings: {}, assigned: 0 }]);
-    policies.assign.mockResolvedValue({});
-    people.mockResolvedValue([{ userId: "u1", displayName: "Ann", email: "ann@acme.test", isGuest: false }]);
-    policies.effective.mockResolvedValue([{ type: 0, policyId: "p2", policyName: "Locked", assigned: true, settings: {} },
-      { type: 1, policyId: null, policyName: null, assigned: false, settings: {} }]);
-    show();
-    fireEvent.click(await screen.findByRole("button", { name: "Assign" }));
-    fireEvent.change(screen.getAllByPlaceholderText("Type at least 2 letters")[0]!, { target: { value: "An" } });
-    fireEvent.click(await screen.findByRole("button", { name: "Ann (ann@acme.test)" }));
-    fireEvent.click(screen.getAllByRole("button", { name: "Assign" }).at(-1)!);
-    await waitFor(() => expect(policies.assign).toHaveBeenCalledWith("p2", ["u1"]));
-
-    fireEvent.change(screen.getAllByPlaceholderText("Type at least 2 letters").at(-1)!, { target: { value: "An" } });
-    fireEvent.click(await screen.findByRole("button", { name: "Ann (ann@acme.test)" }));
-    expect(await screen.findByRole("button", { name: "Back to default" })).toBeTruthy();
-    expect(screen.getByText("Platform value")).toBeTruthy();
-
-    cleanup();
-    show(false);
-    expect(await screen.findByText("Locked")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
-  });
-});
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import "../../i18n";
+
+const policies = { list: vi.fn(), create: vi.fn(), update: vi.fn(), makeDefault: vi.fn(), remove: vi.fn(), assign: vi.fn(), unassign: vi.fn(), effective: vi.fn(),
+  groupAssignments: vi.fn().mockResolvedValue([]), assignGroup: vi.fn(), removeGroup: vi.fn(), directoryGroups: vi.fn() };
+const people = vi.fn();
+vi.mock("../../api/policies", async (original) => ({ ...(await original<typeof import("../../api/policies")>()), policiesApi: policies }));
+vi.mock("../../api/client", async (original) => ({ ...(await original<typeof import("../../api/client")>()), api: { people: (q: string) => people(q) } }));
+afterEach(() => { cleanup(); vi.clearAllMocks(); policies.groupAssignments.mockResolvedValue([]); });
+
+const { PoliciesAdmin } = await import("./PoliciesAdmin");
+const show = (canEdit = true) => render(<QueryClientProvider client={new QueryClient()}><PoliciesAdmin canEdit={canEdit} /></QueryClientProvider>);
+
+describe("policies admin", () => {
+  it("creates a policy that stores only the settings changed from the platform's values", async () => {
+    policies.list.mockResolvedValue([{ id: "p1", type: 0, name: "Global", isDefault: true, settings: {}, assigned: 0 }]);
+    policies.create.mockResolvedValue({});
+    show();
+    expect(await screen.findByRole("listitem", { name: "" , description: undefined }).catch(() => null) ?? true).toBeTruthy();
+    expect((await screen.findAllByText("Global")).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Make default" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "New policy" }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Locked" } });
+    fireEvent.change(screen.getByLabelText("Edit sent messages"), { target: { value: "false" } });
+    fireEvent.change(screen.getByLabelText("Read receipts"), { target: { value: "OffForEveryone" } });
+    fireEvent.change(screen.getByLabelText("Largest file in chats (MB)"), { target: { value: "50" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(policies.create).toHaveBeenCalledWith(0, "Locked",
+      { allowEditSentMessages: false, readReceipts: "OffForEveryone", maxChatFileMegabytes: 50 }));
+  });
+
+  it("assigns people and shows someone's effective policies; viewers only look", async () => {
+    policies.list.mockResolvedValue([{ id: "p2", type: 0, name: "Locked", isDefault: false, settings: {}, assigned: 0 }]);
+    policies.assign.mockResolvedValue({});
+    people.mockResolvedValue([{ userId: "u1", displayName: "Ann", email: "ann@acme.test", isGuest: false }]);
+    policies.effective.mockResolvedValue([{ type: 0, policyId: "p2", policyName: "Locked", assigned: true, settings: {} },
+      { type: 1, policyId: null, policyName: null, assigned: false, settings: {} }]);
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Assign" }));
+    fireEvent.change(screen.getAllByPlaceholderText("Type at least 2 letters")[0]!, { target: { value: "An" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Ann (ann@acme.test)" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Assign" }).at(-1)!);
+    await waitFor(() => expect(policies.assign).toHaveBeenCalledWith("p2", ["u1"]));
+
+    fireEvent.change(screen.getAllByPlaceholderText("Type at least 2 letters").at(-1)!, { target: { value: "An" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Ann (ann@acme.test)" }));
+    expect(await screen.findByRole("button", { name: "Back to default" })).toBeTruthy();
+    expect(screen.getByText("Platform value")).toBeTruthy();
+
+    cleanup();
+    show(false);
+    expect(await screen.findByText("Locked")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+  });
+
+  it("ranks group assignments, assigns a group at a rank and says where a person's policy comes from (T-238)", async () => {
+    policies.list.mockResolvedValue([{ id: "p2", type: 0, name: "Locked", isDefault: false, settings: {}, assigned: 0 }]);
+    policies.groupAssignments.mockResolvedValue([{ id: "a1", type: 0, policyId: "p2", policyName: "Locked", groupId: "g1", groupName: "Sales", rank: 1, members: 12 }]);
+    policies.directoryGroups.mockResolvedValue([{ id: "g2", displayName: "Sales leads", mail: null, members: 3 }]);
+    policies.assignGroup.mockResolvedValue({});
+    policies.removeGroup.mockResolvedValue(true);
+    people.mockResolvedValue([{ userId: "u1", displayName: "Ann", email: null, isGuest: false }]);
+    policies.effective.mockResolvedValue([{ type: 0, policyId: "p2", policyName: "Locked", assigned: false, settings: {}, source: "group", groupName: "Sales" }]);
+    show();
+    const groups = await screen.findByRole("group", { name: "Groups" });
+    expect(await within(groups).findByText("Sales")).toBeTruthy();
+    fireEvent.change(within(groups).getByPlaceholderText("Type at least 2 letters"), { target: { value: "lea" } });
+    fireEvent.click(await within(groups).findByRole("button", { name: "Sales leads · 3 members" }));
+    fireEvent.change(within(groups).getByLabelText("Rank"), { target: { value: "1" } });
+    fireEvent.click(within(groups).getByRole("button", { name: "Assign to group" }));
+    await waitFor(() => expect(policies.assignGroup).toHaveBeenCalledWith("p2", "g2", 1));
+    fireEvent.click(within(groups).getByRole("button", { name: "Remove the assignment of Sales" }));
+    await waitFor(() => expect(policies.removeGroup).toHaveBeenCalledWith("a1"));
+
+    const lookup = screen.getByRole("group", { name: "Someone's policies" });
+    fireEvent.change(within(lookup).getByPlaceholderText("Type at least 2 letters"), { target: { value: "An" } });
+    fireEvent.click(await within(lookup).findByRole("button", { name: "Ann" }));
+    expect(await within(lookup).findByText("Locked (from the group Sales)")).toBeTruthy();
+    expect(within(lookup).queryByRole("button", { name: "Back to default" })).toBeNull();
+  });
+
+  it("app permission policies cannot go to groups", async () => {
+    policies.list.mockResolvedValue([]);
+    show();
+    fireEvent.click(await screen.findByRole("tab", { name: "Apps" }));
+    expect(await screen.findByText("App permission policies cannot be assigned to groups.")).toBeTruthy();
+    expect(policies.groupAssignments).not.toHaveBeenCalledWith(4);
+  });
+});

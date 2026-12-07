@@ -2,6 +2,7 @@ using System.Text.Json;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Configuration;
 using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Policies;
 using BlueID.AspNetCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -41,12 +42,20 @@ public sealed class DirectorySync(BlueChatDbContext db, IBlueIdTenants tenants, 
         try
         {
             var tokenKey = $"bc:directory:users:{tenant.Id:N}";
+            var groupsKey = $"bc:directory:groups:{tenant.Id:N}";
+            var directory = tenants.Directory(tenant.BlueIdTenantId);
             do
             {
                 var token = await store.StringGetAsync(tokenKey);
-                var round = await tenants.Directory(tenant.BlueIdTenantId).DeltaAsync("users", token.IsNullOrEmpty ? null : token.ToString(), ct);
+                var round = await directory.DeltaAsync("users", token.IsNullOrEmpty ? null : token.ToString(), ct);
                 await ApplyAsync(tenant.Id, round, ct);
                 await store.StringSetAsync(tokenKey, round.DeltaToken, TimeSpan.FromDays(25));
+
+                // Groups after people, so their members are known (policy assignment to groups, D86).
+                var groupsToken = await store.StringGetAsync(groupsKey);
+                var groups = await directory.DeltaAsync("groups", groupsToken.IsNullOrEmpty ? null : groupsToken.ToString(), ct);
+                await ApplyGroupsAsync(tenant.Id, groups, ct);
+                await store.StringSetAsync(groupsKey, groups.DeltaToken, TimeSpan.FromDays(25));
             }
             while (await store.KeyDeleteAsync(againKey));
 
@@ -164,6 +173,97 @@ public sealed class DirectorySync(BlueChatDbContext db, IBlueIdTenants tenants, 
         await db.SaveChangesAsync(ct);
         log.LogInformation("Directory of tenant {TenantId}: {Added} added, {Changed} updated, {Removed} removed{Full}", tenantId, added, changed, removed,
             round.IsFullSync ? " (full)" : "");
+    }
+
+    /// <summary>Groups and their direct members (only <c>type = user</c>; nested groups are not followed). A deleted group loses
+    /// its policy assignments, and the ranks below it move up.</summary>
+    private async Task ApplyGroupsAsync(Guid tenantId, DeltaRound round, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var known = await db.DirectoryGroups.IgnoreQueryFilters().Where(g => g.TenantId == tenantId && g.DeletedAt == null)
+            .ToDictionaryAsync(g => g.BlueIdGroupId, ct);
+        var people = await db.Users.IgnoreQueryFilters().Where(u => u.TenantId == tenantId && u.DeletedAt == null)
+            .Select(u => new { u.BlueIdUserId, u.Id }).ToDictionaryAsync(u => u.BlueIdUserId, u => u.Id, ct);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var gone = new List<DirectoryGroup>();
+        var memberships = new List<(DirectoryGroup Group, List<Guid> Added, List<Guid> Removed)>();
+        foreach (var item in round.Items)
+        {
+            if (Text(item, "id") is not { } id)
+            {
+                continue;
+            }
+
+            seen.Add(id);
+            if (item.TryGetProperty("@removed", out _))
+            {
+                if (known.TryGetValue(id, out var leaving))
+                {
+                    gone.Add(leaving);
+                }
+
+                continue;
+            }
+
+            if (!known.TryGetValue(id, out var group))
+            {
+                group = new DirectoryGroup { TenantId = tenantId, BlueIdGroupId = id, DisplayName = id };
+                db.DirectoryGroups.Add(group);
+                known[id] = group;
+            }
+
+            group.DisplayName = Text(item, "displayName") is { Length: > 0 } name ? name[..Math.Min(name.Length, 256)] : group.DisplayName;
+            group.Mail = Text(item, "mail");
+            if (item.TryGetProperty("membersDelta", out var delta) && delta.ValueKind == JsonValueKind.Object)
+            {
+                memberships.Add((group, Members(delta, "added"), Members(delta, "removed")));
+            }
+        }
+
+        if (round.IsFullSync)
+        {
+            gone.AddRange(known.Where(k => !seen.Contains(k.Key)).Select(k => k.Value));
+        }
+
+        foreach (var group in gone)
+        {
+            group.DeletedAt = now;
+        }
+
+        await db.SaveChangesAsync(ct);
+        foreach (var group in gone)
+        {
+            await db.DirectoryGroupMembers.IgnoreQueryFilters().Where(m => m.TenantId == tenantId && m.GroupId == group.Id).ExecuteDeleteAsync(ct);
+            await PolicyGroupRanks.RemoveGroupAsync(db, tenantId, group.Id, now, ct);
+        }
+
+        foreach (var (group, added, removed) in memberships)
+        {
+            // The first round of a group carries all its members as "added": what BlueChat held before is replaced.
+            var current = await db.DirectoryGroupMembers.IgnoreQueryFilters().Where(m => m.TenantId == tenantId && m.GroupId == group.Id)
+                .Select(m => m.UserId).ToListAsync(ct);
+            var drop = round.IsFullSync ? current.Except(added).ToList() : removed;
+            if (drop.Count > 0)
+            {
+                await db.DirectoryGroupMembers.IgnoreQueryFilters().Where(m => m.TenantId == tenantId && m.GroupId == group.Id && drop.Contains(m.UserId))
+                    .ExecuteDeleteAsync(ct);
+            }
+
+            db.DirectoryGroupMembers.AddRange(added.Except(current).Distinct()
+                .Select(userId => new DirectoryGroupMember { TenantId = tenantId, GroupId = group.Id, UserId = userId }));
+        }
+
+        await db.SaveChangesAsync(ct);
+        log.LogInformation("Directory groups of tenant {TenantId}: {Changed} changed, {Removed} removed{Full}", tenantId, memberships.Count, gone.Count,
+            round.IsFullSync ? " (full)" : "");
+
+        List<Guid> Members(JsonElement delta, string side) =>
+            delta.TryGetProperty(side, out var list) && list.ValueKind == JsonValueKind.Array
+                ? list.EnumerateArray()
+                    .Where(m => Text(m, "type") is null or "user")
+                    .Select(m => Text(m, "id") is { } sub && people.TryGetValue(sub, out var userId) ? userId : Guid.Empty)
+                    .Where(userId => userId != Guid.Empty).ToList()
+                : [];
     }
 
     private static string? Text(JsonElement item, string name) =>

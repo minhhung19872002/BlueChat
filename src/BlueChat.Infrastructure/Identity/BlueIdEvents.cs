@@ -127,8 +127,9 @@ public sealed class BlueChatEventHandler(BlueChatDbContext db, SessionRecords se
     public async Task HandleAsync(BlueIdEvent e, CancellationToken ct)
     {
         await ReactAsync(e, ct);
-        // Every change of a person (created, renamed, moved, locked, deleted…) also reaches the directory copy (docs/00 D83).
-        if (e.Type.StartsWith("user.", StringComparison.Ordinal) && e.Type is not "user.sessions_revoked" and not "user.credentials_changed")
+        // Every change of a person (created, renamed, moved, locked, deleted…) or of a group reaches the directory copy (D83, D86).
+        if ((e.Type.StartsWith("user.", StringComparison.Ordinal) && e.Type is not "user.sessions_revoked" and not "user.credentials_changed")
+            || e.Type.StartsWith("group.", StringComparison.Ordinal))
         {
             await directory.SyncTenantAsync(e.TenantId, ct);
         }

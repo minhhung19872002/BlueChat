@@ -15,8 +15,10 @@ namespace BlueChat.Application.Features.Admin;
 /// <summary>A policy as admins see it: its stored keys (only those that differ from the platform values) and how many people have it.</summary>
 public sealed record PolicyDto(Guid Id, PolicyType Type, string Name, bool IsDefault, JsonElement Settings, int Assigned);
 
-/// <summary>Someone's policy of one type: the one assigned to them, else the organisation's default, else the platform values.</summary>
-public sealed record EffectivePolicyDto(PolicyType Type, Guid? PolicyId, string? PolicyName, bool Assigned, JsonElement Settings);
+/// <summary>Someone's policy of one type: the one assigned to them, else the one of their highest-ranked group (D86), else the
+/// organisation's default, else the platform values. <c>Source</c> is <c>direct</c>, <c>group</c> or <c>default</c>.</summary>
+public sealed record EffectivePolicyDto(PolicyType Type, Guid? PolicyId, string? PolicyName, bool Assigned, JsonElement Settings,
+    string Source = "default", string? GroupName = null);
 
 public sealed record GetPolicies(PolicyType? Type) : IRequest<IReadOnlyList<PolicyDto>>;
 
@@ -212,6 +214,8 @@ public sealed class DeletePolicyHandler(BlueChatDbContext db, ICurrentUser curre
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // People who had it fall back to the organisation's default.
         await db.PolicyAssignments.Where(a => a.PolicyId == policy.Id).ExecuteUpdateAsync(s => s.SetProperty(a => a.DeletedAt, now), ct);
+        await UserLock.AcquireAsync(db, currentUser.TenantId, currentUser.TenantId, "policy-groups", ct);
+        await PolicyGroupRanks.RemovePolicyAsync(db, currentUser.TenantId, policy.Id, now, ct);
         policy.DeletedAt = now;
         await db.SaveChangesAsync(ct);
         await audit.WriteAsync(PolicyViews.Audit(currentUser, "policy.delete", policy), ct);
@@ -275,11 +279,21 @@ public sealed class GetEffectivePoliciesHandler(BlueChatDbContext db) : IRequest
         var assigned = await (from a in db.PolicyAssignments join p in db.Policies on a.PolicyId equals p.Id where a.UserId == request.UserId select p)
             .AsNoTracking().ToListAsync(ct);
         var defaults = await db.Policies.AsNoTracking().Where(p => p.IsDefault).ToListAsync(ct);
+        var viaGroups = await (
+            from a in db.PolicyGroupAssignments
+            join m in db.DirectoryGroupMembers on a.GroupId equals m.GroupId
+            join p in db.Policies on a.PolicyId equals p.Id
+            join g in db.DirectoryGroups on a.GroupId equals g.Id
+            where m.UserId == request.UserId && p.Type == a.Type
+            orderby a.Rank
+            select new { Policy = p, Group = g.DisplayName }).AsNoTracking().ToListAsync(ct);
         return PolicySettingsSchemas.Types.Keys.Select(type =>
         {
             var mine = assigned.FirstOrDefault(p => p.Type == type);
-            var policy = mine ?? defaults.FirstOrDefault(p => p.Type == type);
-            return new EffectivePolicyDto(type, policy?.Id, policy?.Name, mine is not null, PolicySettingsSchemas.Effective(type, policy?.Settings));
+            var group = mine is null ? viaGroups.FirstOrDefault(v => v.Policy.Type == type) : null;
+            var policy = mine ?? group?.Policy ?? defaults.FirstOrDefault(p => p.Type == type);
+            return new EffectivePolicyDto(type, policy?.Id, policy?.Name, mine is not null, PolicySettingsSchemas.Effective(type, policy?.Settings),
+                mine is not null ? "direct" : group is not null ? "group" : "default", group?.Group);
         }).ToList();
     }
 }

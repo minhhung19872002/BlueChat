@@ -53,6 +53,12 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<PolicyAssignment> PolicyAssignments => Set<PolicyAssignment>();
 
+    public DbSet<PolicyGroupAssignment> PolicyGroupAssignments => Set<PolicyGroupAssignment>();
+
+    public DbSet<DirectoryGroup> DirectoryGroups => Set<DirectoryGroup>();
+
+    public DbSet<DirectoryGroupMember> DirectoryGroupMembers => Set<DirectoryGroupMember>();
+
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     public DbSet<Team> Teams => Set<Team>();
@@ -929,6 +935,34 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Type).HasConversion<string>().HasMaxLength(30);
             e.HasIndex(x => new { x.TenantId, x.UserId, x.Type }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => x.PolicyId);
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<PolicyGroupAssignment>(e =>
+        {
+            e.ToTable("policy_group_assignments", "admin");
+            e.Property(x => x.Type).HasConversion<string>().HasMaxLength(30);
+            e.HasIndex(x => new { x.TenantId, x.GroupId, x.Type }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.Type, x.Rank });
+            e.HasIndex(x => x.PolicyId);
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<DirectoryGroup>(e =>
+        {
+            e.ToTable("directory_groups", "org");
+            e.Property(x => x.BlueIdGroupId).HasMaxLength(64);
+            e.Property(x => x.DisplayName).HasMaxLength(256);
+            e.Property(x => x.Mail).HasMaxLength(320);
+            e.HasIndex(x => new { x.TenantId, x.BlueIdGroupId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<DirectoryGroupMember>(e =>
+        {
+            e.ToTable("directory_group_members", "org");
+            e.HasIndex(x => new { x.TenantId, x.GroupId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.UserId });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

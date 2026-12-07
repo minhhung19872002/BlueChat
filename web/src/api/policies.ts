@@ -4,7 +4,11 @@ import { request } from "./client";
 export const PolicyType = { Messaging: 0, Meeting: 1, Calling: 2, Events: 3, AppPermission: 4, AppSetup: 5, Guest: 6, Teams: 8 } as const;
 
 export interface Policy { id: string; type: number; name: string; isDefault: boolean; settings: Record<string, unknown>; assigned: number }
-export interface EffectivePolicy { type: number; policyId: string | null; policyName: string | null; assigned: boolean; settings: Record<string, unknown> }
+/** source: assigned to the person, from their highest-ranked group (groupName), or the organisation's default (D86). */
+export interface EffectivePolicy { type: number; policyId: string | null; policyName: string | null; assigned: boolean; settings: Record<string, unknown>;
+  source?: "direct" | "group" | "default"; groupName?: string | null }
+export interface DirectoryGroup { id: string; displayName: string; mail: string | null; members: number }
+export interface PolicyGroupAssignment { id: string; type: number; policyId: string; policyName: string; groupId: string; groupName: string; rank: number; members: number }
 
 export const policiesApi = {
   list: (type: number) => request<Policy[]>("GET", `/api/v1/admin/policies?type=${type}`),
@@ -15,5 +19,10 @@ export const policiesApi = {
   remove: (id: string) => request<boolean>("DELETE", `/api/v1/admin/policies/${id}`),
   assign: (id: string, userIds: string[]) => request<Policy>("POST", `/api/v1/admin/policies/${id}/assignments`, { userIds }),
   unassign: (type: number, userId: string) => request<boolean>("DELETE", `/api/v1/admin/policies/assignments/${type}/${userId}`),
+  groupAssignments: (type: number) => request<PolicyGroupAssignment[]>("GET", `/api/v1/admin/policies/groups?type=${type}`),
+  assignGroup: (id: string, groupId: string, rank: number | null) =>
+    request<PolicyGroupAssignment>("POST", `/api/v1/admin/policies/${id}/groups`, { groupId, rank }),
+  removeGroup: (assignmentId: string) => request<boolean>("DELETE", `/api/v1/admin/policies/groups/${assignmentId}`),
+  directoryGroups: (q: string) => request<DirectoryGroup[]>("GET", `/api/v1/admin/policies/directory-groups?q=${encodeURIComponent(q)}`),
   effective: (userId: string) => request<EffectivePolicy[]>("GET", `/api/v1/admin/policies/users/${userId}`),
 };

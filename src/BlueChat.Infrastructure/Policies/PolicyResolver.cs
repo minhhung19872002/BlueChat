@@ -394,6 +394,14 @@ public sealed class PolicyResolver(BlueChatDbContext db, Microsoft.Extensions.Ca
             join policy in db.Policies on assignment.PolicyId equals policy.Id
             where assignment.UserId == userId && assignment.Type == type && policy.Type == type
             select policy.Settings).FirstOrDefaultAsync(ct);
+        // Then the highest-ranked group the person is a direct member of (D86), then the organisation's default.
+        assigned ??= await (
+            from assignment in db.PolicyGroupAssignments
+            join member in db.DirectoryGroupMembers on assignment.GroupId equals member.GroupId
+            join policy in db.Policies on assignment.PolicyId equals policy.Id
+            where member.UserId == userId && assignment.Type == type && policy.Type == type
+            orderby assignment.Rank
+            select policy.Settings).FirstOrDefaultAsync(ct);
         return assigned ?? await db.Policies.Where(policy => policy.Type == type && policy.IsDefault)
             .Select(policy => policy.Settings).FirstOrDefaultAsync(ct);
     }

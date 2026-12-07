@@ -46,6 +46,7 @@ public sealed class TestBlueId : IAsyncDisposable
     private readonly ConcurrentDictionary<string, string> _servedTenants = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<(long Seq, string Id, JsonObject? User)>> _directory = new(StringComparer.Ordinal);
     private long _directorySeq;
+    private readonly Dictionary<string, List<(long Seq, string Id, string? Name, string[]? Members)>> _groups = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<(string Tenant, string Mail), string> _guests = new();
     private readonly ConcurrentDictionary<string, string> _guestRefusals = new(StringComparer.Ordinal);
     private int _refreshCount;
@@ -112,6 +113,28 @@ public sealed class TestBlueId : IAsyncDisposable
     /// <summary>Makes BlueID refuse guest invitations of <paramref name="tid"/> with this code (e.g. guest_invitations_disabled).</summary>
     public void RefuseGuestInvitations(string tid, string code) => _guestRefusals[tid] = code;
 
+    /// <summary>Puts a group into the directory of <paramref name="tid"/> with its whole member list: user ids, or <c>group:&lt;id&gt;</c>
+    /// for a nested group. groups/delta returns it with the net <c>membersDelta</c> since the caller's token (contract 8.5).</summary>
+    public void PutDirectoryGroup(string tid, string id, string name, params string[] members)
+    {
+        lock (_directory)
+        {
+            GroupChanges(tid).Add((++_directorySeq, id, name, members.Distinct(StringComparer.Ordinal).ToArray()));
+        }
+    }
+
+    /// <summary>Deletes a group from the directory of <paramref name="tid"/>.</summary>
+    public void RemoveDirectoryGroup(string tid, string id)
+    {
+        lock (_directory)
+        {
+            GroupChanges(tid).Add((++_directorySeq, id, null, null));
+        }
+    }
+
+    private List<(long Seq, string Id, string? Name, string[]? Members)> GroupChanges(string tid) =>
+        _groups.TryGetValue(tid, out var list) ? list : _groups[tid] = [];
+
     private List<(long Seq, string Id, JsonObject? User)> Changes(string tid) =>
         _directory.TryGetValue(tid, out var list) ? list : _directory[tid] = [];
 
@@ -159,6 +182,7 @@ public sealed class TestBlueId : IAsyncDisposable
             return to is not null && IsLoopback(to) ? Results.Redirect(to) : Results.Text("signed out");
         });
         app.MapGet("/directory/v1/users/delta", (HttpContext ctx) => self.UsersDelta(ctx));
+        app.MapGet("/directory/v1/groups/delta", (HttpContext ctx) => self.GroupsDelta(ctx));
         app.MapGet("/internal/v1/tenants", (HttpContext ctx) => self.ServedTenants(ctx));
         app.MapPost("/directory/v1/guests/invitations", async ctx => await (await self.InviteGuestAsync(ctx)).ExecuteAsync(ctx));
         await app.StartAsync();
@@ -520,6 +544,64 @@ public sealed class TestBlueId : IAsyncDisposable
                 {
                     items.Add(new JsonObject { ["id"] = change.Id, ["@removed"] = new JsonObject { ["reason"] = "deleted" } });
                 }
+            }
+        }
+
+        var data = new JsonObject { ["items"] = items, ["nextCursor"] = null, ["deltaToken"] = reached.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+        return Results.Json(new JsonObject { ["success"] = true, ["data"] = data, ["message"] = null, ["errors"] = new JsonArray() });
+    }
+
+    /// <summary>Contract 8.5 for groups: a first round carries every member as added; later rounds the net change.</summary>
+    private IResult GroupsDelta(HttpContext ctx)
+    {
+        if (AppTenant(ctx) is not { } tid || !_servedTenants.ContainsKey(tid))
+        {
+            return Results.Unauthorized();
+        }
+
+        long since = 0;
+        var token = ctx.Request.Query["deltaToken"].FirstOrDefault();
+        if (token is not null && !long.TryParse(token, out since))
+        {
+            return Results.Json(new { success = false, data = (object?)null, message = "bad token", errors = new[] { new { code = "delta_token_invalid", field = (string?)null } } },
+                statusCode: 400);
+        }
+
+        var items = new JsonArray();
+        long reached;
+        lock (_directory)
+        {
+            reached = _directorySeq;
+            foreach (var changes in GroupChanges(tid).GroupBy(c => c.Id, StringComparer.Ordinal))
+            {
+                var now = changes.MaxBy(c => c.Seq);
+                if (now.Seq <= since)
+                {
+                    continue;
+                }
+
+                var before = token is null ? default : changes.Where(c => c.Seq <= since).MaxBy(c => c.Seq);
+                if (now.Members is null)
+                {
+                    if (token is not null)
+                    {
+                        items.Add(new JsonObject { ["id"] = now.Id, ["@removed"] = new JsonObject { ["reason"] = "deleted" } });
+                    }
+
+                    continue;
+                }
+
+                var had = before.Members ?? [];
+                static JsonArray Of(IEnumerable<string> ids) => new(ids.Select(m => (JsonNode)new JsonObject
+                {
+                    ["type"] = m.StartsWith("group:", StringComparison.Ordinal) ? "group" : "user",
+                    ["id"] = m.StartsWith("group:", StringComparison.Ordinal) ? m["group:".Length..] : m,
+                }).ToArray());
+                items.Add(new JsonObject
+                {
+                    ["id"] = now.Id, ["displayName"] = now.Name, ["mail"] = null, ["type"] = "SECURITY", ["membership"] = "ASSIGNED",
+                    ["membersDelta"] = new JsonObject { ["added"] = Of(now.Members.Except(had)), ["removed"] = Of(had.Except(now.Members)) },
+                });
             }
         }
 

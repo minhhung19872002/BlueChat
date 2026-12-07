@@ -1471,6 +1471,22 @@
       "kind": "Loại",
       "policy": "Chính sách",
       "unassign": "Về mặc định",
+      "groups": {
+        "title": "Nhóm",
+        "hint": "Mỗi người nhận chính sách của nhóm có thứ hạng cao nhất mà họ là thành viên trực tiếp (1 là cao nhất), trừ khi được gán chính sách riêng. Thành viên của nhóm lồng bên trong không được tính.",
+        "none": "Chưa nhóm nào được gán chính sách loại này.",
+        "rank": "Thứ hạng",
+        "group": "Nhóm",
+        "members": "Thành viên",
+        "memberCount": "{count} thành viên",
+        "add": "Gán cho nhóm",
+        "remove": "Gỡ",
+        "removeNamed": "Gỡ chính sách của nhóm {name}",
+        "clear": "Chọn nhóm khác",
+        "rankLast": "Cuối cùng",
+        "via": "theo nhóm {name}",
+        "unsupported": "Chính sách quyền ứng dụng không gán cho nhóm được."
+      },
       "choice": {
         "UserControlled": "Mỗi người tự chọn",
         "OnForEveryone": "Bật cho mọi người",

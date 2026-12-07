@@ -18,6 +18,8 @@ public sealed class AdminPoliciesController(IMediator mediator) : ControllerBase
 
     public sealed record UsersBody(IReadOnlyList<Guid> UserIds);
 
+    public sealed record GroupBody(Guid GroupId, int? Rank);
+
     [HttpGet]
     [RequirePermission(Permissions.PoliciesView)]
     public async Task<ApiResponse<IReadOnlyList<PolicyDto>>> List([FromQuery] PolicyType? type, CancellationToken ct) =>
@@ -57,6 +59,33 @@ public sealed class AdminPoliciesController(IMediator mediator) : ControllerBase
         await mediator.Send(new UnassignPolicy(type, userId), ct);
         return ApiResponse.Ok(true);
     }
+
+    /// <summary>Assigns the policy to a directory group at a rank (none: the lowest); D86.</summary>
+    [HttpPost("{id:guid}/groups")]
+    [RequirePermission(Permissions.PoliciesEdit)]
+    public async Task<ApiResponse<PolicyGroupAssignmentDto>> AssignGroup(Guid id, GroupBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new AssignPolicyToGroup(id, body.GroupId, body.Rank), ct));
+
+    /// <summary>Group assignments, by type and rank.</summary>
+    [HttpGet("groups")]
+    [RequirePermission(Permissions.PoliciesView)]
+    public async Task<ApiResponse<IReadOnlyList<PolicyGroupAssignmentDto>>> GroupAssignments([FromQuery] PolicyType? type, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetPolicyGroupAssignments(type), ct));
+
+    /// <summary>Removes a group assignment; those ranked below move up.</summary>
+    [HttpDelete("groups/{assignmentId:guid}")]
+    [RequirePermission(Permissions.PoliciesEdit)]
+    public async Task<ApiResponse<bool>> RemoveGroup(Guid assignmentId, CancellationToken ct)
+    {
+        await mediator.Send(new RemovePolicyGroupAssignment(assignmentId), ct);
+        return ApiResponse.Ok(true);
+    }
+
+    /// <summary>Directory groups for the group picker.</summary>
+    [HttpGet("directory-groups")]
+    [RequirePermission(Permissions.PoliciesView)]
+    public async Task<ApiResponse<IReadOnlyList<DirectoryGroupDto>>> Groups([FromQuery] string? q, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SearchDirectoryGroups(q ?? ""), ct));
 
     /// <summary>Someone's effective policies, every setting filled in.</summary>
     [HttpGet("users/{userId:guid}")]

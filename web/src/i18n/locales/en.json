@@ -1471,6 +1471,22 @@
       "kind": "Kind",
       "policy": "Policy",
       "unassign": "Back to default",
+      "groups": {
+        "title": "Groups",
+        "hint": "People get the policy of the highest-ranked group they belong to directly (1 is the highest), unless a policy is assigned to them. Members of nested groups are not included.",
+        "none": "No group has a policy of this kind.",
+        "rank": "Rank",
+        "group": "Group",
+        "members": "Members",
+        "memberCount": "{count} members",
+        "add": "Assign to group",
+        "remove": "Remove",
+        "removeNamed": "Remove the assignment of {name}",
+        "clear": "Choose another group",
+        "rankLast": "Last",
+        "via": "from the group {name}",
+        "unsupported": "App permission policies cannot be assigned to groups."
+      },
       "choice": {
         "UserControlled": "Each person decides",
         "OnForEveryone": "On for everyone",
