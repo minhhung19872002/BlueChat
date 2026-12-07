@@ -1,7 +1,8 @@
 # CLAUDE.md — working notes for BlueChat
 
 Specification: `PROMPT_BlueChat_ClaudeCode.md` (authoritative; work phase by phase, section 14).
-Decisions: `docs/00-quyet-dinh-ky-thuat.md`. Teams parity: `docs/doi-chieu-teams.md` (update after every feature).
+Decisions: `docs/00-quyet-dinh-ky-thuat.md`. Teams parity: `docs/doi-chieu-teams.md` (update after every feature); desktop
+checklist by screen: `docs/10-checklist-doi-chieu-teams-desktop.md`.
 Remote: https://github.com/minhhung19872002/BlueChat (branch `main`). Commit per phase: `phase-N: …`.
 
 ## Ground rules (from the spec)
