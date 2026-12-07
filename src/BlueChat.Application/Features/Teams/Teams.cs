@@ -502,7 +502,8 @@ public sealed class GetTeamHandler(TeamAccess access) : IRequestHandler<GetTeam,
     }
 }
 
-public sealed class CreateTeamHandler(BlueChatDbContext db, ICurrentUser currentUser, IPolicyResolver policies, TeamAccess access)
+public sealed class CreateTeamHandler(BlueChatDbContext db, ICurrentUser currentUser, IPolicyResolver policies, TeamAccess access,
+    BlueChat.Infrastructure.Audit.AuditWriter audit)
     : IRequestHandler<CreateTeam, TeamDto>
 {
     public async Task<TeamDto> Handle(CreateTeam request, CancellationToken ct)
@@ -555,6 +556,9 @@ public sealed class CreateTeamHandler(BlueChatDbContext db, ICurrentUser current
         }
 
         await db.SaveChangesAsync(ct);
+        // Teams made and removed are in the organisation's audit log (BlueAdmin's log reads it, docs/00 D81).
+        await audit.WriteAsync(new BlueChat.Infrastructure.Audit.AuditEntry("team.create", AuditResult.Success, currentUser.TenantId, currentUser.UserId,
+            Entity: "team", EntityId: team.Id.ToString(), NewValueJson: System.Text.Json.JsonSerializer.Serialize(new { name = team.Name })), ct);
         await transaction.CommitAsync(ct);
         await access.PublishAsync(team.Id, null, ct);
         return await access.ToDtoAsync(team, TeamMemberRole.Owner, ct);
@@ -650,7 +654,8 @@ public sealed class AddTeamMembersHandler(BlueChatDbContext db, TeamAccess acces
     }
 }
 
-public sealed class ChangeTeamMemberRoleHandler(BlueChatDbContext db, TeamAccess access) : IRequestHandler<ChangeTeamMemberRole, IReadOnlyList<TeamMemberDto>>
+public sealed class ChangeTeamMemberRoleHandler(BlueChatDbContext db, TeamAccess access, ICurrentUser currentUser, BlueChat.Infrastructure.Audit.AuditWriter audit)
+    : IRequestHandler<ChangeTeamMemberRole, IReadOnlyList<TeamMemberDto>>
 {
     public async Task<IReadOnlyList<TeamMemberDto>> Handle(ChangeTeamMemberRole request, CancellationToken ct)
     {
@@ -680,8 +685,17 @@ public sealed class ChangeTeamMemberRoleHandler(BlueChatDbContext db, TeamAccess
             access.Activity.Team(target.UserId, request.TeamId, ActivityKind.MadeTeamOwner);
         }
 
+        var before = target.Role;
         target.Role = request.Role;
         await db.SaveChangesAsync(ct);
+        if (!access.ActingAsAdmin && before != request.Role)
+        {
+            // Owners appointed by owners are in the audit log too (an admin's change is audited by the admin command).
+            await audit.WriteAsync(new BlueChat.Infrastructure.Audit.AuditEntry("team.member.role", AuditResult.Success, currentUser.TenantId, currentUser.UserId,
+                Entity: "team", EntityId: request.TeamId.ToString(),
+                NewValueJson: JsonSerializer.Serialize(new { user = request.UserId, role = request.Role.ToString() })), ct);
+        }
+
         await transaction.CommitAsync(ct);
         await access.PublishAsync(request.TeamId, null, ct);
         return await access.MembersAsync(request.TeamId, ct);
@@ -760,7 +774,8 @@ public sealed class SetTeamArchivedHandler(BlueChatDbContext db, TeamAccess acce
     }
 }
 
-public sealed class DeleteTeamHandler(BlueChatDbContext db, TeamAccess access, TimeProvider clock) : IRequestHandler<DeleteTeam>
+public sealed class DeleteTeamHandler(BlueChatDbContext db, TeamAccess access, TimeProvider clock, ICurrentUser currentUser,
+    BlueChat.Infrastructure.Audit.AuditWriter audit) : IRequestHandler<DeleteTeam>
 {
     public async Task Handle(DeleteTeam request, CancellationToken ct)
     {
@@ -771,6 +786,13 @@ public sealed class DeleteTeamHandler(BlueChatDbContext db, TeamAccess access, T
         var members = await db.TeamMembers.Where(member => member.TeamId == team.Id).Select(member => member.UserId).ToListAsync(ct);
         team.DeletedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(ct);
+        if (!access.ActingAsAdmin)
+        {
+            // An admin's deletion is audited by the admin command.
+            await audit.WriteAsync(new BlueChat.Infrastructure.Audit.AuditEntry("team.delete", AuditResult.Success, currentUser.TenantId, currentUser.UserId,
+                Entity: "team", EntityId: team.Id.ToString()), ct);
+        }
+
         await transaction.CommitAsync(ct);
         await access.PublishAsync(team.Id, members, ct);
     }

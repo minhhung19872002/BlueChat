@@ -60,6 +60,13 @@ public sealed class AdminCenterController(IMediator mediator, ICurrentUser me) :
         return Ok(ApiResponse.AdminCenter(await mediator.Send(new GetAdminCenterReport(name, period, top, cursor), ct)));
     }
 
+    /// <summary>The organisation's audit log for BlueAdmin's combined search (contract 11).</summary>
+    [HttpGet("audit")]
+    [AdminCenterAccess(Permissions.AuditView, App = true)]
+    public async Task<AdminCenterResponse<AdminCenterAuditDto>> Audit([FromQuery] DateTimeOffset? from, [FromQuery] DateTimeOffset? to, [FromQuery] string? actor,
+        [FromQuery] string? action, [FromQuery] string? target, [FromQuery] string? q, [FromQuery] int? top, [FromQuery] string? cursor, CancellationToken ct) =>
+        ApiResponse.AdminCenter(await mediator.Send(new GetAdminCenterAudit(from, to, actor, action, target, q, top, cursor), ct));
+
     /// <summary>What BlueChat does when someone leaves (contract 6.1).</summary>
     [HttpGet("users/{sub}/offboarding")]
     [AdminCenterAccess(Permissions.TeamsEdit)]

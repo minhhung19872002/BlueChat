@@ -283,6 +283,52 @@ public sealed class AdminCenterTests(StackFixture stack)
         await EnvelopeAsync(await app.GetAsync("/blueadmin/v1/reports/meetingActivity?period=D30"), HttpStatusCode.OK);
     }
 
+    [Fact]
+    public async Task Audit_lists_team_and_policy_changes_newest_first_with_names_filters_and_pages()
+    {
+        var tenant = "ac-" + Guid.NewGuid().ToString("N")[..10];
+        var adminUser = TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] };
+        await DataAsync(await stack.Client(stack.BlueId.Token(adminUser), "en").GetAsync("/api/v1/me"));
+        var lan = TestUser.New(tenant, "Lan");
+        var lanClient = stack.Client(stack.BlueId.Token(lan), "en");
+        await DataAsync(await lanClient.GetAsync("/api/v1/me"));
+        var minh = TestUser.New(tenant, "Minh");
+        var minhId = (await DataAsync(await stack.Client(stack.BlueId.Token(minh), "en").GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var team = (await DataAsync(await lanClient.PostAsJsonAsync("/api/v1/teams", new { name = "Kho vận", firstChannelName = "Chung", memberIds = new[] { minhId } })))
+            .GetProperty("id").GetGuid();
+        await DataAsync(await lanClient.PutAsJsonAsync($"/api/v1/teams/{team}/members/{minhId}", new { role = TeamMemberRole.Owner }));
+
+        var admin = Admin(adminUser);
+        var from = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddHours(-1).ToString("O"));
+        var to = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddHours(1).ToString("O"));
+        var items = (await EnvelopeAsync(await admin.GetAsync($"/blueadmin/v1/audit?from={from}&to={to}"), HttpStatusCode.OK))
+            .GetProperty("data").GetProperty("items");
+        items.EnumerateArray().Select(a => a.GetProperty("action").GetString()).Should().StartWith(["team.member.role", "team.create"]);
+        var created = items[1];
+        (created.GetProperty("actor").GetProperty("type").GetString(), created.GetProperty("actor").GetProperty("id").GetString(),
+            created.GetProperty("actor").GetProperty("displayName").GetString()).Should().Be(("user", lan.Subject, "Lan"));
+        (created.GetProperty("target").GetProperty("type").GetString(), created.GetProperty("target").GetProperty("displayName").GetString(),
+            created.GetProperty("actionLabel").GetString(), created.GetProperty("result").GetString()).Should().Be(("team", "Kho vận", "Created a team", "SUCCESS"));
+        items[0].GetProperty("details").GetProperty("role").GetString().Should().Be("Owner");
+
+        (await EnvelopeAsync(await admin.GetAsync($"/blueadmin/v1/audit?from={from}&to={to}&q=kho"), HttpStatusCode.OK))
+            .GetProperty("data").GetProperty("items").GetArrayLength().Should().Be(2, "both name the team");
+        (await EnvelopeAsync(await admin.GetAsync($"/blueadmin/v1/audit?from={from}&to={to}&actor={minh.Subject}"), HttpStatusCode.OK))
+            .GetProperty("data").GetProperty("items").GetArrayLength().Should().Be(0);
+        (await EnvelopeAsync(await admin.GetAsync($"/blueadmin/v1/audit?from={from}&to={to}&action=team.create&target={team}"), HttpStatusCode.OK))
+            .GetProperty("data").GetProperty("items").GetArrayLength().Should().Be(1);
+
+        var first = (await EnvelopeAsync(await admin.GetAsync($"/blueadmin/v1/audit?from={from}&to={to}&top=1"), HttpStatusCode.OK)).GetProperty("data");
+        var next = first.GetProperty("nextCursor").GetString()!;
+        (await EnvelopeAsync(await admin.GetAsync($"/blueadmin/v1/audit?from={from}&to={to}&top=1&cursor={next}"), HttpStatusCode.OK))
+            .GetProperty("data").GetProperty("items")[0].GetProperty("action").GetString().Should().Be("team.create");
+
+        var far = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddDays(-100).ToString("O"));
+        FirstCode(await EnvelopeAsync(await admin.GetAsync($"/blueadmin/v1/audit?from={far}&to={to}"), HttpStatusCode.BadRequest)).Should().Be("range_too_large");
+        (await EnvelopeAsync(await admin.GetAsync($"/blueadmin/v1/audit?to={to}"), HttpStatusCode.BadRequest)).GetProperty("errors").EnumerateArray()
+            .Should().Contain(e => e.GetProperty("code").GetString() == "field_required" && e.GetProperty("field").GetString() == "from");
+    }
+
         private static async Task<List<(string, string)>> TeamRolesAsync(HttpClient member, Guid team) =>
         (await DataAsync(await member.GetAsync($"/api/v1/teams/{team}/members"))).EnumerateArray()
             .Select(m => (m.GetProperty("displayName").GetString()!, ((TeamMemberRole)m.GetProperty("role").GetInt32()).ToString())).ToList();

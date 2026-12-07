@@ -1936,3 +1936,8 @@ phẩm 1.0 (`BlueAdmin docs/05-hop-dong-quan-tri.md`). BlueChat cài dưới `{A
   `meetingActivity` (số cuộc họp có người ở trong phòng, số phút người dự — tính vào ngày vào phòng), ngày UTC, `to` = hôm qua, kỳ
   D7/D30/D90/D180; `userActivity` theo người (như báo cáo sử dụng riêng, chỉ tới D90 vì báo cáo đó đọc tối đa 93 ngày). Phân trang `top`
   (≤ 500) + `cursor` mờ; `Accept: text/csv` → cả kỳ, BOM, cột người là địa chỉ đăng nhập. Thẻ ứng dụng của BlueAdmin đọc được.
+- Nhật ký (P-CHAT-09): `GET /audit` đọc nhật ký kiểm toán sẵn có của tổ chức (chuỗi băm, D52), mới trước, `from`/`to` bắt buộc ≤ 90 ngày
+  (`range_too_large`), lọc `actor` (sub), `action` (tiền tố), `target` (sub của người hoặc id nhóm/kênh/chính sách), `q` (tên người làm,
+  tên đối tượng hiện tại, tên hành động), trang bằng `cursor` = id dòng cuối (`a_<id>`). `details` = các giá trị phẳng cấp đầu của giá trị
+  mới. Để BlueAdmin thấy đủ "tạo/xoá nhóm, đổi chủ sở hữu", việc chủ nhóm tự tạo nhóm, xoá nhóm và đổi vai trò thành viên nay cũng được ghi
+  nhật ký (`team.create`, `team.delete`, `team.member.role`; thao tác của quản trị viên vẫn do lệnh quản trị ghi, không ghi đôi).
