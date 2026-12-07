@@ -73,13 +73,14 @@ export function networkOf(candidateType: unknown, connectionType: unknown): Netw
 
 const connectionType = (): unknown => (typeof navigator === "undefined" ? undefined : (navigator as { connection?: { type?: unknown } }).connection?.type);
 
-export interface VideoTotals { packets: number; lost: number; frames: number | null; dropped: number | null }
+/** Freezes: webrtc-stats `freezeCount` and `totalFreezesDuration` (seconds) of the received video, null when not counted. */
+export interface VideoTotals { packets: number; lost: number; frames: number | null; dropped: number | null; freezes?: number | null; freezeSeconds?: number | null }
 
 export function streamOf(report: RTCStatsReport): StreamSample {
   let jitter: number | null = null;
   let audioPackets = 0;
   let localId: string | null = null;
-  const video: VideoTotals = { packets: 0, lost: 0, frames: null, dropped: null };
+  const video: VideoTotals = { packets: 0, lost: 0, frames: null, dropped: null, freezes: null, freezeSeconds: null };
   const candidates = new Map<string, Record<string, unknown>>();
   report.forEach((stat: Record<string, unknown>) => {
     if (stat.type === "inbound-rtp" && stat.kind === "video") {
@@ -88,6 +89,10 @@ export function streamOf(report: RTCStatsReport): StreamSample {
       if (typeof stat.framesReceived === "number" && typeof stat.framesDropped === "number") {
         video.frames = (video.frames ?? 0) + stat.framesReceived;
         video.dropped = (video.dropped ?? 0) + stat.framesDropped;
+      }
+      if (typeof stat.freezeCount === "number" && typeof stat.totalFreezesDuration === "number") {
+        video.freezes = (video.freezes ?? 0) + stat.freezeCount;
+        video.freezeSeconds = (video.freezeSeconds ?? 0) + stat.totalFreezesDuration;
       }
     }
     if (stat.type === "inbound-rtp" && stat.kind === "audio") {
@@ -117,11 +122,17 @@ export interface QualitySummary {
   videoPackets: number;
   videoFrameLossAvg: number | null;
   videoLossAvg: number | null;
+  /** Times the received video froze in the window and for how long (ms), null when the browser does not count. */
+  videoFreezes: number | null;
+  videoFreezeMs: number | null;
 }
 
 /** The window's video: counters only grow, so the change since its start. */
-function videoDelta(start: VideoTotals | null, now: VideoTotals | null): Pick<QualitySummary, "videoPackets" | "videoFrameLossAvg" | "videoLossAvg"> {
-  if (!start || !now) return { videoPackets: 0, videoFrameLossAvg: null, videoLossAvg: null };
+function videoDelta(start: VideoTotals | null, now: VideoTotals | null):
+  Pick<QualitySummary, "videoPackets" | "videoFrameLossAvg" | "videoLossAvg" | "videoFreezes" | "videoFreezeMs"> {
+  if (!start || !now) return { videoPackets: 0, videoFrameLossAvg: null, videoLossAvg: null, videoFreezes: null, videoFreezeMs: null };
+  // A stream that ends (someone leaves) takes its counts with it: the change is never below zero.
+  const counted = now.freezes != null && start.freezes != null && now.freezeSeconds != null && start.freezeSeconds != null;
   const packets = Math.max(0, now.packets - start.packets);
   const lost = Math.max(0, now.lost - start.lost);
   const frames = now.frames !== null && start.frames !== null ? Math.max(0, now.frames - start.frames) : 0;
@@ -130,6 +141,8 @@ function videoDelta(start: VideoTotals | null, now: VideoTotals | null): Pick<Qu
     videoPackets: packets,
     videoFrameLossAvg: frames > 0 ? Math.min(1, dropped / frames) : null,
     videoLossAvg: packets + lost > 0 ? lost / (packets + lost) : null,
+    videoFreezes: counted ? Math.max(0, now.freezes! - start.freezes!) : null,
+    videoFreezeMs: counted ? Math.round(Math.max(0, now.freezeSeconds! - start.freezeSeconds!) * 1000) : null,
   };
 }
 

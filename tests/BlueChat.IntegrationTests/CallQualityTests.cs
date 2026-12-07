@@ -123,29 +123,34 @@ public sealed class CallQualityTests(StackFixture stack)
         var callId = (await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
         await DataAsync(await ann.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
         var now = DateTimeOffset.UtcNow.AddMinutes(-5);
-        object Video(int minute, int packets, double? frameLoss, double? loss) => new
+        object Video(int minute, int packets, double? frameLoss, double? loss, int? freezes = null, double? freezeMs = null) => new
         {
             from = now.AddMinutes(minute), to = now.AddMinutes(minute + 1), audioPackets = 3000, rttMsAvg = 40.0, lossDownAvg = 0.0, jitterMsAvg = 5.0,
-            connection = "udp", videoPackets = packets, videoFrameLossAvg = frameLoss, videoLossAvg = loss,
+            connection = "udp", videoPackets = packets, videoFrameLossAvg = frameLoss, videoLossAvg = loss, videoFreezes = freezes, videoFreezeMs = freezeMs,
         };
 
         // Frames lost decides when known (a lossy minute with frames shown is good); packets lost only without it; few packets: not judged.
-        foreach (var minute in new[] { Video(0, 4000, 0.1, 0.3), Video(1, 4000, 0.6, 0.0), Video(2, 4000, null, 0.2), Video(3, 300, 0.9, 0.9), Video(4, 0, null, null) })
+        foreach (var minute in new[] { Video(0, 4000, 0.1, 0.3, 2, 1500), Video(1, 4000, 0.6, 0.0, 1, 800), Video(2, 4000, null, 0.2), Video(3, 300, 0.9, 0.9), Video(4, 0, null, null) })
         {
             (await ann.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/quality", minute)).StatusCode.Should().Be(HttpStatusCode.OK);
         }
 
         (await ann.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/quality", Video(5, 4000, 1.5, null))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ann.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/quality", Video(5, 4000, null, null, -1))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
         var detail = (await DataAsync(await admin.Client.GetAsync($"/api/v1/admin/reports/call-quality/calls/{callId}"))).EnumerateArray().ToList();
         detail.Select(r => (StreamQuality)r.GetProperty("videoQuality").GetInt32()).Should()
             .Equal(StreamQuality.Good, StreamQuality.Poor, StreamQuality.Poor, StreamQuality.Unclassified, StreamQuality.Unclassified);
         detail.Should().OnlyContain(r => (StreamQuality)r.GetProperty("quality").GetInt32() == StreamQuality.Good, "the audio was fine all along");
+        // Frozen video per person and minute (spec 10.2 "đóng băng khung hình theo người"), apart from the classification.
+        (detail[0].GetProperty("videoFreezes").GetInt32(), detail[0].GetProperty("videoFreezeMs").GetDouble()).Should().Be((2, 1500));
+        detail[2].GetProperty("videoFreezes").ValueKind.Should().Be(System.Text.Json.JsonValueKind.Null, "the browser did not count");
         var period = $"from={Uri.EscapeDataString(now.AddHours(-1).ToString("O"))}&to={Uri.EscapeDataString(now.AddHours(1).ToString("O"))}";
         var summary = await DataAsync(await admin.Client.GetAsync($"/api/v1/admin/reports/call-quality?{period}"));
         var totals = summary.GetProperty("totals");
         (totals.GetProperty("poor").GetInt32(), totals.GetProperty("videoClassified").GetInt32(), totals.GetProperty("videoPoor").GetInt32()).Should().Be((0, 3, 2));
         var worst = summary.GetProperty("worstCalls").EnumerateArray().Single();
         (worst.GetProperty("callId").GetGuid(), worst.GetProperty("poor").GetInt32(), worst.GetProperty("videoPoor").GetInt32()).Should().Be((callId, 0, 2));
+        (worst.GetProperty("videoFreezes").GetInt32(), worst.GetProperty("videoFreezeMs").GetDouble()).Should().Be((3, 2300));
     }
 }

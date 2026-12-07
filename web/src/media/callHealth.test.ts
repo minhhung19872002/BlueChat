@@ -58,14 +58,17 @@ describe("call quality report (T-242)", () => {
   it("reads audio jitter and packets, and the selected pair's connection", () => {
     expect(streamOf(report([
       { type: "inbound-rtp", kind: "audio", jitter: 0.012, packetsReceived: 900 },
-      { type: "inbound-rtp", kind: "video", jitter: 0.5, packetsReceived: 3000, packetsLost: 30, framesReceived: 600, framesDropped: 6 },
-      { type: "inbound-rtp", kind: "video", packetsReceived: 1000, packetsLost: -2, framesReceived: 100, framesDropped: 4 },
+      { type: "inbound-rtp", kind: "video", jitter: 0.5, packetsReceived: 3000, packetsLost: 30, framesReceived: 600, framesDropped: 6, freezeCount: 2,
+        totalFreezesDuration: 1.25 },
+      { type: "inbound-rtp", kind: "video", packetsReceived: 1000, packetsLost: -2, framesReceived: 100, framesDropped: 4, freezeCount: 1, totalFreezesDuration: 0.5 },
       { type: "candidate-pair", nominated: true, localCandidateId: "L2" },
       { type: "local-candidate", id: "L1", candidateType: "host", protocol: "udp" },
       { type: "local-candidate", id: "L2", candidateType: "host", protocol: "tcp" },
-    ]))).toEqual({ jitter: 0.012, audioPackets: 900, connection: "tcp", network: null, video: { packets: 4000, lost: 30, frames: 700, dropped: 10 } });
+    ]))).toEqual({ jitter: 0.012, audioPackets: 900, connection: "tcp", network: null,
+      video: { packets: 4000, lost: 30, frames: 700, dropped: 10, freezes: 3, freezeSeconds: 1.75 } });
     // A browser without frame counts: packets only.
-    expect(streamOf(report([{ type: "inbound-rtp", kind: "video", packetsReceived: 10 }])).video).toEqual({ packets: 10, lost: 0, frames: null, dropped: null });
+    expect(streamOf(report([{ type: "inbound-rtp", kind: "video", packetsReceived: 10 }])).video).toEqual({ packets: 10, lost: 0, frames: null, dropped: null, freezes: null,
+      freezeSeconds: null });
     expect(streamOf(report([{ type: "candidate-pair", nominated: true, localCandidateId: "R" }, { type: "local-candidate", id: "R", candidateType: "relay", protocol: "udp" }]))
       .connection).toBe("relay");
   });
@@ -89,13 +92,14 @@ describe("call quality report (T-242)", () => {
   it("gives the window's received video: packets, frames not shown and packets lost", () => {
     const window = new QualityWindow();
     const t0 = new Date("2026-12-06T08:00:00Z");
-    const stream = (packets: number, lost: number, frames: number, dropped: number) =>
-      ({ jitter: null, audioPackets: 0, connection: "udp" as const, video: { packets, lost, frames, dropped } });
-    window.feed({ rtt: null, upLoss: null, downLoss: null }, stream(1000, 10, 300, 3), t0);
-    window.feed({ rtt: null, upLoss: null, downLoss: null }, stream(1900, 110, 400, 63), new Date(t0.getTime() + 2000));
-    expect(window.flush(new Date(t0.getTime() + 4000))).toMatchObject({ videoPackets: 900, videoFrameLossAvg: 0.6, videoLossAvg: 0.1 });
+    const stream = (packets: number, lost: number, frames: number, dropped: number, freezes: number | null = null, freezeSeconds: number | null = null) =>
+      ({ jitter: null, audioPackets: 0, connection: "udp" as const, video: { packets, lost, frames, dropped, freezes, freezeSeconds } });
+    window.feed({ rtt: null, upLoss: null, downLoss: null }, stream(1000, 10, 300, 3, 1, 0.4), t0);
+    window.feed({ rtt: null, upLoss: null, downLoss: null }, stream(1900, 110, 400, 63, 3, 1.9), new Date(t0.getTime() + 2000));
+    expect(window.flush(new Date(t0.getTime() + 4000))).toMatchObject({ videoPackets: 900, videoFrameLossAvg: 0.6, videoLossAvg: 0.1, videoFreezes: 2,
+      videoFreezeMs: 1500 });
     // No video at all: nothing to judge.
     window.feed({ rtt: 0.1, upLoss: null, downLoss: null }, { jitter: null, audioPackets: 10, connection: "udp" }, t0);
-    expect(window.flush(new Date(t0.getTime() + 2000))).toMatchObject({ videoPackets: 0, videoFrameLossAvg: null, videoLossAvg: null });
+    expect(window.flush(new Date(t0.getTime() + 2000))).toMatchObject({ videoPackets: 0, videoFrameLossAvg: null, videoLossAvg: null, videoFreezes: 0 });
   });
 });

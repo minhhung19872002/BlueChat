@@ -7,7 +7,7 @@ export interface CallQualitySummary {
     videoClassified?: number; videoPoor?: number; videoPoorShare?: number };
   byConnection: { connection: string; reports: number; poor: number; poorShare: number }[];
   worstCalls: { callId: string; startedAt: string; people: number; reports: number; poor: number; rttMsMax: number | null; lossMax: number | null; jitterMsMax: number | null;
-    videoPoor?: number }[];
+    videoPoor?: number; videoFreezes?: number; videoFreezeMs?: number }[];
   /** Each week (from Monday 00:00 UTC) of the period (spec 10.2). */
   /** Judged audio minutes by kind of network: wired, wifi, mobile, vpn, unknown. */
   byNetwork?: { network: string; reports: number; poor: number; poorShare: number }[];
@@ -19,7 +19,7 @@ export interface CallQualityReport {
   userId: string; displayName: string; from: string; to: string; quality: number; audioPackets: number; rttMsAvg: number | null; rttMsMax: number | null;
   lossUpAvg: number | null; lossDownAvg: number | null; jitterMsAvg: number | null; connection: string | null;
   videoQuality?: number; videoPackets?: number; videoFrameLossAvg?: number | null; videoLossAvg?: number | null;
-  network?: string | null; building?: string | null;
+  network?: string | null; building?: string | null; videoFreezes?: number | null; videoFreezeMs?: number | null;
 }
 
 export interface UsageRow {

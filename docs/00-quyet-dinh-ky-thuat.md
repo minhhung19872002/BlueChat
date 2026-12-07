@@ -1462,6 +1462,10 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   Playwright 2026-12-07: Chromium có trường, Firefox không), rồi `navigator.connection.type` (Network Information API, thử nghiệm;
   Chromium desktop không có `type`). Firefox/Safari: không rõ → nhóm "unknown", không đoán. Bảng tổng hợp có `byNetwork`; từng phút
   hiện mạng và toà nhà.
+- Đứng hình (2026-12-07, "đóng băng khung hình theo người"): mỗi phút trình duyệt gửi số lần và tổng thời gian video nhận được bị
+  đứng (`freezeCount`, `totalFreezesDuration` của webrtc-stats; thử Playwright 2026-12-07: Chromium và Firefox đều có). Không đưa vào
+  phân loại tốt/kém (bộ phân loại của Microsoft không dùng); hiện theo từng người từng phút và cộng theo cuộc gọi, cuộc gọi có đứng
+  hình cũng vào danh sách cần xem.
 
 ## D54. Báo cáo sử dụng (T-241, 2026-12-06)
 

@@ -1544,6 +1544,11 @@ public sealed class CallQualityReport : Entity
 
     public StreamQuality VideoQuality { get; set; } = StreamQuality.Unclassified;
 
+    /// <summary>Times received video froze in the window (webrtc-stats freezeCount), and for how long in all, when the browser counts.</summary>
+    public int? VideoFreezes { get; set; }
+
+    public double? VideoFreezeMs { get; set; }
+
     /// <summary>The building of the network the report came from (admin.network_sites), null when on no known network.</summary>
     public string? Building { get; set; }
 }

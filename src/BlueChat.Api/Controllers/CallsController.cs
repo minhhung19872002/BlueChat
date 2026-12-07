@@ -143,10 +143,10 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
 
     public sealed record QualityBody(DateTimeOffset From, DateTimeOffset To, int AudioPackets, double? RttMsAvg, double? RttMsMax, double? LossUpAvg,
         double? LossDownAvg, double? JitterMsAvg, string? Connection, int VideoPackets = 0, double? VideoFrameLossAvg = null, double? VideoLossAvg = null,
-        string? Network = null)
+        string? Network = null, int? VideoFreezes = null, double? VideoFreezeMs = null)
     {
         public ReportCallQuality For(Guid callId, System.Net.IPAddress? client) => new(callId, From, To, AudioPackets, RttMsAvg, RttMsMax, LossUpAvg,
-            LossDownAvg, JitterMsAvg, Connection, VideoPackets, VideoFrameLossAvg, VideoLossAvg, client?.ToString(), Network);
+            LossDownAvg, JitterMsAvg, Connection, VideoPackets, VideoFrameLossAvg, VideoLossAvg, client?.ToString(), Network, VideoFreezes, VideoFreezeMs);
     }
 
     /// <summary>About a minute of my connection to the call, from my browser (spec §6.8, T-242).</summary>

@@ -1551,6 +1551,7 @@
       "more": "Xem thêm"
     },
     "quality": {
+      "frozen": "Video bị đứng hình",
       "byNetwork": "Theo mạng",
       "network": "Mạng",
       "networkKind": {

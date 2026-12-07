@@ -767,6 +767,14 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("double precision")
                         .HasColumnName("video_frame_loss_avg");
 
+                    b.Property<double?>("VideoFreezeMs")
+                        .HasColumnType("double precision")
+                        .HasColumnName("video_freeze_ms");
+
+                    b.Property<int?>("VideoFreezes")
+                        .HasColumnType("integer")
+                        .HasColumnName("video_freezes");
+
                     b.Property<double?>("VideoLossAvg")
                         .HasColumnType("double precision")
                         .HasColumnName("video_loss_avg");

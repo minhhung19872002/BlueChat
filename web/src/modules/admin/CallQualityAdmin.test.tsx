@@ -19,7 +19,7 @@ describe("call quality admin", () => {
       byWeek: [{ weekStart: "2026-11-30T00:00:00Z", calls: 2, reports: 10, poor: 3, poorShare: 0.375, videoClassified: 4, videoPoor: 1 }],
       byNetwork: [{ network: "wifi", reports: 6, poor: 2, poorShare: 0.333 }, { network: "unknown", reports: 2, poor: 0, poorShare: 0 }],
       byBuilding: [{ building: "Hanoi Lab", reports: 4, poor: 1, poorShare: 0.25 }, { building: null, reports: 6, poor: 2, poorShare: 0.333 }],
-      worstCalls: [{ callId: "c1", startedAt: "2026-12-06T08:00:00Z", people: 2, reports: 6, poor: 3, rttMsMax: 650, lossMax: 0.2, jitterMsMax: 45, videoPoor: 1 }],
+      worstCalls: [{ callId: "c1", startedAt: "2026-12-06T08:00:00Z", people: 2, reports: 6, poor: 3, rttMsMax: 650, lossMax: 0.2, jitterMsMax: 45, videoPoor: 1, videoFreezes: 3, videoFreezeMs: 2300 }],
     });
     reports.callQualityOfCall.mockResolvedValue([{ userId: "u", displayName: "Bob", from: "2026-12-06T08:01:00Z", to: "2026-12-06T08:02:00Z", quality: 1,
       audioPackets: 3000, rttMsAvg: 650, rttMsMax: 900, lossUpAvg: 0.01, lossDownAvg: 0.02, jitterMsAvg: 5, connection: "relay",
@@ -39,6 +39,7 @@ describe("call quality admin", () => {
     expect(buildings.textContent).toContain("No known network");
     expect(screen.getByText(/Video received: 1 of 4 judged minutes poor \(25 %\)/)).toBeTruthy();
     expect(screen.getByText("3 / 6")).toBeTruthy();
+    expect(screen.getByText("3 × 2.3 s")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Minutes" }));
     expect(await screen.findByText("Bob")).toBeTruthy();
     expect(screen.getAllByRole("cell", { name: "Poor" })).toHaveLength(2);

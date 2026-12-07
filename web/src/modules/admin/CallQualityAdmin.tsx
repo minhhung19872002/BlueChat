@@ -9,6 +9,8 @@ const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 1000) 
 const ms = (v: number | null) => (v === null ? "—" : `${Math.round(v)} ms`);
 const NETWORKS = ["wired", "wifi", "mobile", "vpn"];
 const networkLabel = (network: string) => `admin.quality.networkKind.${NETWORKS.includes(network) ? network : "unknown"}`;
+/** Freezes and their total time, e.g. "3 × 2.3 s"; a dash when the browser did not count. */
+const frozen = (count: number | null, totalMs: number | null) => (count === null ? "—" : count === 0 ? "0" : `${count} × ${Math.round((totalMs ?? 0) / 100) / 10} s`);
 const judged = (quality: number) => (quality === 0 ? "admin.quality.good" : quality === 1 ? "admin.quality.poor" : "admin.quality.unclassified");
 
 /**
@@ -68,9 +70,10 @@ export function CallQualityAdmin() {
         {s.worstCalls.length === 0 ? <p>{t("admin.quality.noPoor")}</p> : <table className="bc-admin-table">
           <caption>{t("admin.quality.worst")}</caption>
           <thead><tr><th>{t("admin.quality.started")}</th><th>{t("admin.quality.people")}</th><th>{t("admin.quality.poorMinutes")}</th>
-            <th>{t("admin.quality.videoPoorMinutes")}</th><th>{t("admin.quality.rtt")}</th><th>{t("admin.quality.loss")}</th><th>{t("admin.quality.jitter")}</th><th /></tr></thead>
+            <th>{t("admin.quality.videoPoorMinutes")}</th><th>{t("admin.quality.frozen")}</th><th>{t("admin.quality.rtt")}</th><th>{t("admin.quality.loss")}</th>
+            <th>{t("admin.quality.jitter")}</th><th /></tr></thead>
           <tbody>{s.worstCalls.map((c) => <tr key={c.callId}>
-            <td>{when.format(new Date(c.startedAt))}</td><td>{c.people}</td><td>{c.poor} / {c.reports}</td><td>{c.videoPoor ?? 0}</td><td>{ms(c.rttMsMax)}</td><td>{pct(c.lossMax)}</td>
+            <td>{when.format(new Date(c.startedAt))}</td><td>{c.people}</td><td>{c.poor} / {c.reports}</td><td>{c.videoPoor ?? 0}</td><td>{frozen(c.videoFreezes ?? null, c.videoFreezeMs ?? null)}</td><td>{ms(c.rttMsMax)}</td><td>{pct(c.lossMax)}</td>
             <td>{ms(c.jitterMsMax)}</td>
             <td><button type="button" aria-expanded={call === c.callId} onClick={() => setCall(call === c.callId ? null : c.callId)}>{t("admin.quality.details")}</button></td>
           </tr>)}</tbody>
@@ -80,12 +83,12 @@ export function CallQualityAdmin() {
         <caption>{t("admin.quality.perMinute")}</caption>
         <thead><tr><th>{t("admin.quality.person")}</th><th>{t("admin.quality.time")}</th><th>{t("admin.quality.result")}</th><th>{t("admin.quality.rtt")}</th>
           <th>{t("admin.quality.loss")}</th><th>{t("admin.quality.jitter")}</th><th>{t("admin.quality.connection")}</th><th>{t("admin.quality.network")}</th><th>{t("admin.quality.building")}</th><th>{t("admin.quality.video")}</th>
-          <th>{t("admin.quality.frameLoss")}</th></tr></thead>
+          <th>{t("admin.quality.frameLoss")}</th><th>{t("admin.quality.frozen")}</th></tr></thead>
         <tbody>{detail.data.map((r, i) => <tr key={i}>
           <td>{r.displayName}</td><td>{when.format(new Date(r.from))}</td>
           <td>{t(judged(r.quality))}</td>
           <td>{ms(r.rttMsAvg)}</td><td>{pct(Math.max(r.lossUpAvg ?? 0, r.lossDownAvg ?? 0))}</td><td>{ms(r.jitterMsAvg)}</td><td>{r.connection ?? "—"}</td><td>{t(networkLabel(r.network ?? "unknown"))}</td><td>{r.building ?? "—"}</td>
-          <td>{t(judged(r.videoQuality ?? 2))}</td><td>{pct(r.videoFrameLossAvg ?? null)}</td>
+          <td>{t(judged(r.videoQuality ?? 2))}</td><td>{pct(r.videoFrameLossAvg ?? null)}</td><td>{frozen(r.videoFreezes ?? null, r.videoFreezeMs ?? null)}</td>
         </tr>)}</tbody>
       </table>}
       <BuildingData />

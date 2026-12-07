@@ -1551,6 +1551,7 @@
       "more": "Load more"
     },
     "quality": {
+      "frozen": "Video froze",
       "byNetwork": "By network",
       "network": "Network",
       "networkKind": {
