@@ -196,7 +196,11 @@
     "openFile": "Mở {name}",
     "loadFailed": "Không tải được tệp này.",
     "tab": "Tệp",
-    "view": "Hiển thị",
+    "view": {
+      "recent": "Gần đây",
+      "sharedByMe": "Tôi đã chia sẻ",
+      "inTeams": "Trong các nhóm"
+    },
     "all": "Tất cả tệp",
     "photos": "Ảnh",
     "deleteFolder": "Xoá thư mục {name}",

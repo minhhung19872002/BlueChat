@@ -12,9 +12,10 @@ const TEXT_PREVIEW_MAX = 256 * 1024;
 const MEDIA_PREVIEW_MAX = 100 * 1024 * 1024;
 import { FilesWorkspace, type FileSummary } from "./FilesWorkspace";
 import { FileVersions } from "./FileVersions";
+import { FILE_VIEWS, type FileView } from "./views";
 
-const VIEWS = ["recent", "sharedByMe", "inTeams"] as const;
-type View = (typeof VIEWS)[number];
+const VIEWS = FILE_VIEWS;
+type View = FileView;
 
 /** The Files screen (spec 8.7): recent files, files I shared, files in my teams; each downloads or opens where it was sent. */
 export default function FilesPage() {

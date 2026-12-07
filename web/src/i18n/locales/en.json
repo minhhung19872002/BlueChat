@@ -196,7 +196,11 @@
     "openFile": "Open {name}",
     "loadFailed": "This file could not be loaded.",
     "tab": "Files",
-    "view": "Show",
+    "view": {
+      "recent": "Recent",
+      "sharedByMe": "Shared by me",
+      "inTeams": "In teams"
+    },
     "all": "All files",
     "photos": "Photos",
     "deleteFolder": "Remove the folder {name}",

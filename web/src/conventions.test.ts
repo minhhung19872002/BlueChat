@@ -5,6 +5,7 @@ import en from "./i18n/locales/en.json";
 import vi from "./i18n/locales/vi.json";
 import { supportedLanguages } from "./i18n";
 import { railApps } from "./layout/apps";
+import { FILE_VIEWS } from "./modules/files/views";
 
 const root = join(__dirname);
 const locales: Record<string, unknown> = { en, vi };
@@ -109,6 +110,13 @@ describe("dynamic keys", () => {
       expect(enKeys.has(`nav.${key}`), key).toBe(true);
       expect(enKeys.has(`empty.${key}.title`), key).toBe(true);
       expect(enKeys.has(`empty.${key}.body`), key).toBe(true);
+    }
+  });
+
+  it("every way of listing files has a label in every language (BUG-105)", () => {
+    for (const [lang, table] of Object.entries(locales)) {
+      const keys = flatten(table);
+      for (const view of FILE_VIEWS) expect(typeof keys[`files.view.${view}`], `${lang} ${view}`).toBe("string");
     }
   });
 
