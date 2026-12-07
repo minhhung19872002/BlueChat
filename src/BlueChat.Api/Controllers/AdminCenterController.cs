@@ -40,6 +40,26 @@ public sealed class AdminCenterController(IMediator mediator, ICurrentUser me) :
 
     public sealed record CardPatchBody(System.Text.Json.JsonElement Values);
 
+    /// <summary>The usage reports BlueChat offers (contract 10.1).</summary>
+    [HttpGet("reports")]
+    [AdminCenterAccess(Permissions.ReportsView, App = true)]
+    public async Task<AdminCenterResponse<AdminCenterReportsDto>> Reports(CancellationToken ct) =>
+        ApiResponse.AdminCenter(await mediator.Send(new GetAdminCenterReports(), ct));
+
+    /// <summary>One report over a period, paged; with Accept: text/csv the whole period as CSV (contract 10.2).</summary>
+    [HttpGet("reports/{name}")]
+    [AdminCenterAccess(Permissions.ReportsView, App = true)]
+    public async Task<IActionResult> Report(string name, [FromQuery] string? period, [FromQuery] int? top, [FromQuery] string? cursor, CancellationToken ct)
+    {
+        if (Request.GetTypedHeaders().Accept.Any(a => a.MediaType.Equals("text/csv", StringComparison.OrdinalIgnoreCase)))
+        {
+            var csv = await mediator.Send(new ExportAdminCenterReport(name, period), ct);
+            return File(System.Text.Encoding.UTF8.GetBytes(csv), "text/csv; charset=utf-8", $"{name}-{period ?? "D30"}.csv");
+        }
+
+        return Ok(ApiResponse.AdminCenter(await mediator.Send(new GetAdminCenterReport(name, period, top, cursor), ct)));
+    }
+
     /// <summary>What BlueChat does when someone leaves (contract 6.1).</summary>
     [HttpGet("users/{sub}/offboarding")]
     [AdminCenterAccess(Permissions.TeamsEdit)]

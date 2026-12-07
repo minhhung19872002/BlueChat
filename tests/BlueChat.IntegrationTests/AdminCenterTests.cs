@@ -225,7 +225,65 @@ public sealed class AdminCenterTests(StackFixture stack)
         FirstCode(await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/operations/op_1"), HttpStatusCode.NotFound)).Should().Be("operation_not_found");
     }
 
-    private static async Task<List<(string, string)>> TeamRolesAsync(HttpClient member, Guid team) =>
+[Fact]
+    public async Task Reports_count_each_day_up_to_yesterday_and_each_person_paged_or_as_csv()
+    {
+        var tenant = "ac-" + Guid.NewGuid().ToString("N")[..10];
+        var adminUser = TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] };
+        await DataAsync(await stack.Client(stack.BlueId.Token(adminUser), "en").GetAsync("/api/v1/me"));
+        var lan = TestUser.New(tenant, "Lan", "lan@acme.test");
+        var lanClient = stack.Client(stack.BlueId.Token(lan), "en");
+        var lanMe = await DataAsync(await lanClient.GetAsync("/api/v1/me"));
+        var minhId = (await DataAsync(await stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Minh")), "en").GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var chat = (await DataAsync(await lanClient.PostAsJsonAsync("/api/v1/chats/direct", new { userId = minhId }))).GetProperty("id").GetGuid();
+        await DataAsync(await lanClient.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "hi", importance = 0 }));
+
+        // Yesterday is the last full day a report covers.
+        var yesterday = DateTimeOffset.UtcNow.UtcDateTime.Date.AddDays(-1).AddHours(10);
+        var (scope, db) = stack.Db(lanMe.GetProperty("tenantId").GetGuid());
+        await using (scope)
+        {
+            await db.Messages.Where(m => m.ConversationId == chat).ExecuteUpdateAsync(s => s.SetProperty(m => m.CreatedAt, new DateTimeOffset(yesterday, TimeSpan.Zero)));
+        }
+
+        var admin = Admin(adminUser);
+        var list = (await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/reports"), HttpStatusCode.OK)).GetProperty("data").GetProperty("items");
+        list.EnumerateArray().Select(r => r.GetProperty("name").GetString()).Should().Equal("activeUsers", "chatActivity", "meetingActivity", "userActivity");
+
+        var active = (await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/reports/activeUsers?period=D7"), HttpStatusCode.OK)).GetProperty("data");
+        var day = DateOnly.FromDateTime(yesterday).ToString("yyyy-MM-dd");
+        (active.GetProperty("to").GetString(), active.GetProperty("rows").GetArrayLength()).Should().Be((day, 7));
+        var last = active.GetProperty("rows")[6];
+        (last.GetProperty("date").GetString(), last.GetProperty("activeUsers").GetInt32()).Should().Be((day, 1));
+        var chatRow = (await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/reports/chatActivity?period=D7"), HttpStatusCode.OK))
+            .GetProperty("data").GetProperty("rows")[6];
+        (chatRow.GetProperty("chatMessages").GetInt32(), chatRow.GetProperty("channelMessages").GetInt32()).Should().Be((1, 0));
+
+        var people = (await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/reports/userActivity?period=D7&top=1"), HttpStatusCode.OK)).GetProperty("data");
+        var first = people.GetProperty("rows")[0];
+        (first.GetProperty("user").GetProperty("id").GetString(), first.GetProperty("chatMessages").GetInt32()).Should().Be((lan.Subject, 1));
+        var next = people.GetProperty("nextCursor").GetString();
+        next.Should().NotBeNull();
+        (await EnvelopeAsync(await admin.GetAsync($"/blueadmin/v1/reports/userActivity?period=D7&top=1&cursor={Uri.EscapeDataString(next!)}"), HttpStatusCode.OK))
+            .GetProperty("data").GetProperty("rows").GetArrayLength().Should().Be(1);
+        FirstCode(await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/reports/userActivity?cursor=%21%21"), HttpStatusCode.BadRequest)).Should().Be("cursor_invalid");
+        FirstCode(await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/reports/userActivity?period=D180"), HttpStatusCode.BadRequest)).Should().Be("period_unsupported");
+        FirstCode(await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/reports/mailActivity"), HttpStatusCode.NotFound)).Should().Be("report_not_found");
+
+        using var csvRequest = new HttpRequestMessage(HttpMethod.Get, "/blueadmin/v1/reports/userActivity?period=D7");
+        csvRequest.Headers.Accept.ParseAdd("text/csv");
+        var csv = await admin.SendAsync(csvRequest);
+        csv.Content.Headers.ContentType!.MediaType.Should().Be("text/csv");
+        var bytes = await csv.Content.ReadAsByteArrayAsync();
+        bytes[..3].Should().Equal(0xEF, 0xBB, 0xBF);
+        System.Text.Encoding.UTF8.GetString(bytes[3..]).Should().StartWith("Person,Last activity,Chat messages").And.Contain("lan@acme.test,");
+
+        // BlueAdmin's own token reads reports too.
+        var app = stack.Client(stack.BlueId.Token(new TestUser("blueadmin", tenant, "BlueAdmin") { TokenType = "app", Scopes = "", Roles = ["AdminCenter.Read"] }), "en");
+        await EnvelopeAsync(await app.GetAsync("/blueadmin/v1/reports/meetingActivity?period=D30"), HttpStatusCode.OK);
+    }
+
+        private static async Task<List<(string, string)>> TeamRolesAsync(HttpClient member, Guid team) =>
         (await DataAsync(await member.GetAsync($"/api/v1/teams/{team}/members"))).EnumerateArray()
             .Select(m => (m.GetProperty("displayName").GetString()!, ((TeamMemberRole)m.GetProperty("role").GetInt32()).ToString())).ToList();
 }

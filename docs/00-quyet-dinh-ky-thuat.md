@@ -1932,3 +1932,7 @@ phẩm 1.0 (`BlueAdmin docs/05-hop-dong-quan-tri.md`). BlueChat cài dưới `{A
   rồi mới gỡ; mỗi thay đổi đi qua lệnh quản trị nhóm sẵn có nên vào nhật ký (`team.member.role`/`add`/`remove`). Cả hai nhanh → luôn
   200, `operation: null`; `dryRun` chỉ kiểm (`WOULD_SUCCEED`/`WOULD_FAIL`); `requestId` nhớ 24 giờ ở Valkey. Thao tác dài (P-CHAT-11):
   BlueChat không có, `GET /operations/{id}` luôn 404 `operation_not_found`.
+- Báo cáo (P-CHAT-07): `activeUsers` (người viết tin hoặc vào cuộc gọi trong ngày), `chatActivity` (tin trong chat / trong kênh),
+  `meetingActivity` (số cuộc họp có người ở trong phòng, số phút người dự — tính vào ngày vào phòng), ngày UTC, `to` = hôm qua, kỳ
+  D7/D30/D90/D180; `userActivity` theo người (như báo cáo sử dụng riêng, chỉ tới D90 vì báo cáo đó đọc tối đa 93 ngày). Phân trang `top`
+  (≤ 500) + `cursor` mờ; `Accept: text/csv` → cả kỳ, BOM, cột người là địa chỉ đăng nhập. Thẻ ứng dụng của BlueAdmin đọc được.

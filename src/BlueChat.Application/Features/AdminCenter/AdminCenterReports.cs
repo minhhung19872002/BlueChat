@@ -1,0 +1,205 @@
+using System.Globalization;
+using System.Text;
+using BlueChat.Application.Features.Admin;
+using BlueChat.Infrastructure.Common;
+using BlueChat.Infrastructure.Persistence;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueChat.Application.Features.AdminCenter;
+
+public sealed record AdminCenterColumn(string Key, string Type, string LabelKey, string Label, bool Chart = false);
+
+public sealed record AdminCenterReportInfo(string Name, string TitleKey, string Title, string DescriptionKey, string Description, string Kind,
+    IReadOnlyList<string> Periods, IReadOnlyList<AdminCenterColumn> Columns);
+
+public sealed record AdminCenterReportsDto(IReadOnlyList<AdminCenterReportInfo> Items);
+
+public sealed record AdminCenterReportDto(string Name, string Period, string From, string To, DateTimeOffset GeneratedAt, IReadOnlyList<AdminCenterColumn> Columns,
+    IReadOnlyList<Dictionary<string, object?>> Rows, string? NextCursor);
+
+public sealed record GetAdminCenterReports : IRequest<AdminCenterReportsDto>;
+
+public sealed record GetAdminCenterReport(string Name, string? Period, int? Top, string? Cursor) : IRequest<AdminCenterReportDto>;
+
+/// <summary>The whole period as CSV (contract 10.2: UTF-8 with BOM, labels first, people by their sign-in name, no paging).</summary>
+public sealed record ExportAdminCenterReport(string Name, string? Period) : IRequest<string>;
+
+internal sealed record DailyCount(DateOnly Day, int Value);
+
+internal sealed record DailyChat(DateOnly Day, int ChatMessages, int ChannelMessages);
+
+internal sealed record DailyMeetings(DateOnly Day, int Meetings, int MeetingMinutes);
+
+/// <summary>
+/// Usage reports for BlueAdmin (contract 10, docs/00 D81), days in UTC up to yesterday: <c>activeUsers</c> (people who wrote or joined
+/// a call that day), <c>chatActivity</c> (messages in chats and in channels), <c>meetingActivity</c> (meetings held and minutes spent
+/// in them) and <c>userActivity</c> per person (as BlueChat's own usage report, which reads at most 93 days).
+/// </summary>
+internal static class AdminCenterReportBook
+{
+    public static readonly Dictionary<string, int> Days = new() { ["D7"] = 7, ["D30"] = 30, ["D90"] = 90, ["D180"] = 180 };
+
+    public static AdminCenterColumn Column(string key, string type, bool chart = false) =>
+        new(key, type, "admin_center.report.col." + key, AdminCenterTexts.Text("admin_center.report.col." + key), chart);
+
+    public static IReadOnlyList<AdminCenterReportInfo> All() =>
+    [
+        Info("activeUsers", "DAILY", Days.Keys.ToList(), [Column("date", "date"), Column("activeUsers", "int", true)]),
+        Info("chatActivity", "DAILY", Days.Keys.ToList(), [Column("date", "date"), Column("chatMessages", "int", true), Column("channelMessages", "int", true)]),
+        Info("meetingActivity", "DAILY", Days.Keys.ToList(), [Column("date", "date"), Column("meetings", "int", true), Column("meetingMinutes", "int", true)]),
+        Info("userActivity", "PER_USER", ["D7", "D30", "D90"],
+        [
+            Column("user", "user"), Column("lastActivity", "datetime"), Column("chatMessages", "int"), Column("channelMessages", "int"),
+            Column("meetingsAttended", "int"), Column("callMinutes", "int"),
+        ]),
+    ];
+
+    private static AdminCenterReportInfo Info(string name, string kind, IReadOnlyList<string> periods, IReadOnlyList<AdminCenterColumn> columns)
+    {
+        var key = "admin_center.report." + name;
+        return new AdminCenterReportInfo(name, key, AdminCenterTexts.Text(key), key + ".help", AdminCenterTexts.Text(key + ".help"), kind, periods, columns);
+    }
+
+    public static async Task<(AdminCenterReportInfo Info, string Period, DateOnly From, DateOnly To, List<Dictionary<string, object?>> Rows)> RunAsync(
+        BlueChatDbContext db, IMediator mediator, TimeProvider clock, string name, string? requested, CancellationToken ct)
+    {
+        var info = All().FirstOrDefault(r => r.Name == name) ?? throw AppException.NotFound("report_not_found");
+        var period = requested ?? "D30";
+        if (!info.Periods.Contains(period))
+        {
+            throw AppException.BadRequest("period_unsupported");
+        }
+
+        var to = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime).AddDays(-1);
+        var from = to.AddDays(1 - Days[period]);
+        var start = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var end = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var tenant = db.CurrentTenantId;
+        var rows = new List<Dictionary<string, object?>>();
+        static string Date(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        switch (name)
+        {
+            case "activeUsers":
+                foreach (var d in await db.Database.SqlQuery<DailyCount>($"""
+                    WITH days AS (SELECT generate_series({from}::timestamp, {to}::timestamp, interval '1 day')::date AS day),
+                    act AS (
+                        SELECT (m.created_at AT TIME ZONE 'UTC')::date AS day, m.sender_id AS user_id FROM chat.messages m
+                        WHERE m.tenant_id = {tenant} AND m.deleted_at IS NULL AND m.kind = 'Text' AND m.created_at >= {start} AND m.created_at < {end}
+                        UNION ALL
+                        SELECT (p.joined_at AT TIME ZONE 'UTC')::date, p.user_id FROM chat.call_participants p
+                        WHERE p.tenant_id = {tenant} AND p.deleted_at IS NULL AND p.joined_at >= {start} AND p.joined_at < {end})
+                    SELECT d.day AS day, count(DISTINCT a.user_id)::int AS value FROM days d LEFT JOIN act a ON a.day = d.day GROUP BY d.day ORDER BY d.day
+                    """).ToListAsync(ct))
+                {
+                    rows.Add(new() { ["date"] = Date(d.Day), ["activeUsers"] = d.Value });
+                }
+
+                break;
+            case "chatActivity":
+                foreach (var d in await db.Database.SqlQuery<DailyChat>($"""
+                    WITH days AS (SELECT generate_series({from}::timestamp, {to}::timestamp, interval '1 day')::date AS day),
+                    msg AS (
+                        SELECT (m.created_at AT TIME ZONE 'UTC')::date AS day, c.type = 'ChannelThread' AS channel FROM chat.messages m
+                        JOIN chat.conversations c ON c.id = m.conversation_id
+                        WHERE m.tenant_id = {tenant} AND m.deleted_at IS NULL AND m.kind = 'Text' AND m.created_at >= {start} AND m.created_at < {end})
+                    SELECT d.day AS day, count(msg.day) FILTER (WHERE NOT msg.channel)::int AS chat_messages,
+                        count(msg.day) FILTER (WHERE msg.channel)::int AS channel_messages
+                    FROM days d LEFT JOIN msg ON msg.day = d.day GROUP BY d.day ORDER BY d.day
+                    """).ToListAsync(ct))
+                {
+                    rows.Add(new() { ["date"] = Date(d.Day), ["chatMessages"] = d.ChatMessages, ["channelMessages"] = d.ChannelMessages });
+                }
+
+                break;
+            case "meetingActivity":
+                // A meeting held: someone was in its room that day; minutes: time people spent there, counted on the day they joined.
+                foreach (var d in await db.Database.SqlQuery<DailyMeetings>($"""
+                    WITH days AS (SELECT generate_series({from}::timestamp, {to}::timestamp, interval '1 day')::date AS day),
+                    att AS (
+                        SELECT (a.joined_at AT TIME ZONE 'UTC')::date AS day, m.id AS meeting_id,
+                            extract(epoch FROM (LEAST(COALESCE(a.left_at, {end}), {end}) - a.joined_at)) / 60.0 AS minutes
+                        FROM chat.call_attendance a JOIN chat.calls c ON c.id = a.call_id JOIN meeting.meetings m ON m.conversation_id = c.conversation_id
+                        WHERE a.tenant_id = {tenant} AND a.deleted_at IS NULL AND a.joined_at >= {start} AND a.joined_at < {end})
+                    SELECT d.day AS day, count(DISTINCT att.meeting_id)::int AS meetings, coalesce(round(sum(att.minutes)), 0)::int AS meeting_minutes
+                    FROM days d LEFT JOIN att ON att.day = d.day GROUP BY d.day ORDER BY d.day
+                    """).ToListAsync(ct))
+                {
+                    rows.Add(new() { ["date"] = Date(d.Day), ["meetings"] = d.Meetings, ["meetingMinutes"] = d.MeetingMinutes });
+                }
+
+                break;
+            default:
+                var usage = await mediator.Send(new GetUsageReport(start, end), ct);
+                var ids = usage.People.Select(p => p.UserId).ToList();
+                var subjects = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.BlueIdUserId, ct);
+                rows.AddRange(usage.People.Select(p => new Dictionary<string, object?>
+                {
+                    ["user"] = new AdminCenterReportUser(subjects.GetValueOrDefault(p.UserId) ?? "", p.DisplayName, p.Email),
+                    ["lastActivity"] = p.LastActivity, ["chatMessages"] = p.ChatMessages, ["channelMessages"] = p.ChannelMessages,
+                    ["meetingsAttended"] = p.MeetingsAttended, ["callMinutes"] = p.CallMinutes,
+                }));
+                break;
+        }
+
+        return (info, period, from, to, rows);
+    }
+}
+
+public sealed record AdminCenterReportUser(string Id, string DisplayName, string? UserPrincipalName);
+
+public sealed class GetAdminCenterReportsHandler : IRequestHandler<GetAdminCenterReports, AdminCenterReportsDto>
+{
+    public Task<AdminCenterReportsDto> Handle(GetAdminCenterReports request, CancellationToken ct) => Task.FromResult(new AdminCenterReportsDto(AdminCenterReportBook.All()));
+}
+
+public sealed class GetAdminCenterReportHandler(BlueChatDbContext db, IMediator mediator, TimeProvider clock) : IRequestHandler<GetAdminCenterReport, AdminCenterReportDto>
+{
+    public const int DefaultTop = 100;
+    public const int MaxTop = 500;
+
+    public async Task<AdminCenterReportDto> Handle(GetAdminCenterReport request, CancellationToken ct)
+    {
+        var offset = 0;
+        if (request.Cursor is { Length: > 0 } cursor)
+        {
+            try
+            {
+                offset = int.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(cursor)), NumberStyles.None, CultureInfo.InvariantCulture);
+            }
+            catch (Exception e) when (e is FormatException or OverflowException)
+            {
+                throw AppException.BadRequest("cursor_invalid");
+            }
+        }
+
+        var top = Math.Clamp(request.Top ?? DefaultTop, 1, MaxTop);
+        var (info, period, from, to, rows) = await AdminCenterReportBook.RunAsync(db, mediator, clock, request.Name, request.Period, ct);
+        var page = rows.Skip(offset).Take(top).ToList();
+        var next = offset + top < rows.Count ? Convert.ToBase64String(Encoding.UTF8.GetBytes((offset + top).ToString(CultureInfo.InvariantCulture))) : null;
+        return new AdminCenterReportDto(info.Name, period, from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            clock.GetUtcNow(), info.Columns, page, next);
+    }
+}
+
+public sealed class ExportAdminCenterReportHandler(BlueChatDbContext db, IMediator mediator, TimeProvider clock) : IRequestHandler<ExportAdminCenterReport, string>
+{
+    public async Task<string> Handle(ExportAdminCenterReport request, CancellationToken ct)
+    {
+        var (info, _, _, _, rows) = await AdminCenterReportBook.RunAsync(db, mediator, clock, request.Name, request.Period, ct);
+        var csv = new StringBuilder("﻿");
+        csv.Append(string.Join(',', info.Columns.Select(c => BlueChat.Application.Features.Calls.CsvCells.Text(c.Label)))).Append("\r\n");
+        foreach (var row in rows)
+        {
+            csv.Append(string.Join(',', info.Columns.Select(c => row.GetValueOrDefault(c.Key) switch
+            {
+                AdminCenterReportUser u => BlueChat.Application.Features.Calls.CsvCells.Text(u.UserPrincipalName ?? u.DisplayName),
+                DateTimeOffset t => BlueChat.Application.Features.Calls.CsvCells.Time(t),
+                null => "",
+                var v => BlueChat.Application.Features.Calls.CsvCells.Text(Convert.ToString(v, CultureInfo.InvariantCulture)),
+            }))).Append("\r\n");
+        }
+
+        return csv.ToString();
+    }
+}
