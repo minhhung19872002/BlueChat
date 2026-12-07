@@ -9,7 +9,9 @@ public sealed record MeDto(
     Guid UserId, Guid TenantId, string TenantName, string DisplayName, string? Email, bool IsGuest,
     IReadOnlyList<string> Permissions, UserSettingsDto Settings, IReadOnlyList<string>? BlockedApps = null, bool ChooseBusyOption = false,
     BlueChat.Infrastructure.Policies.AppSetupPolicySettings? AppSetup = null, bool RemoveGroupChatMembers = false,
-    bool EditSentMessages = true, bool DeleteSentMessages = true, bool UrgentMessages = true);
+    bool EditSentMessages = true, bool DeleteSentMessages = true, bool UrgentMessages = true,
+    bool PrivateCalling = true, bool MeetNow = true, bool ScheduleMeetings = true, bool ScheduleChannelMeetings = true, bool CloudRecording = true,
+    bool Webinars = true, bool TownHalls = true);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -22,16 +24,22 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
         var isGuest = await db.Users.Where(u => u.Id == me.UserId).Select(u => u.IsGuest).FirstAsync(ct);
         var settings = await mediator.Send(new GetMySettings(), ct);
         var messaging = await policies.MessagingAsync(me.UserId, ct);
+        var calling = await policies.CallingAsync(me.UserId, ct);
+        var meeting = await policies.MeetingAsync(me.UserId, ct);
+        var events = await policies.EventsAsync(me.UserId, ct);
         return new MeDto(me.UserId, me.TenantId, tenantName, me.DisplayName, me.Email, isGuest,
             me.Permissions.OrderBy(p => p, StringComparer.Ordinal).ToList(), settings,
             (await policies.AppsAsync(me.UserId, ct)).BlockedApps.Intersect(BlueChat.Infrastructure.Policies.BuiltInApps.All).ToList(),
             // The calling policy lets the person pick their own busy option in Settings (T-233, BusyOnBusy "UserOverride").
-            (await policies.CallingAsync(me.UserId, ct)).BusyOnBusy == BlueChat.Infrastructure.Policies.BusyOnBusyMode.UserOverride,
+            calling.BusyOnBusy == BlueChat.Infrastructure.Policies.BusyOnBusyMode.UserOverride,
             // The app bar (T-237): the admin's pins and whether I may pin my own (my pins are in Settings).
             await policies.AppSetupAsync(me.UserId, ct),
             // The messaging policy's "remove people from group chats" (T-006): without it the remove action is not offered (BUG-097).
             messaging.AllowRemoveGroupChatMembers,
             // Editing, deleting and urgent messages the policy turns off are not offered either (BUG-133); the server refuses them anyway.
-            messaging.AllowEditSentMessages, messaging.AllowDeleteSentMessages, messaging.AllowUrgentMessages);
+            messaging.AllowEditSentMessages, messaging.AllowDeleteSentMessages, messaging.AllowUrgentMessages,
+            // Calling, meeting and events policies: what they turn off is not offered (BUG-134).
+            calling.AllowPrivateCalling, meeting.AllowMeetNow, meeting.AllowPrivateMeetingScheduling, meeting.AllowChannelMeetingScheduling,
+            meeting.AllowCloudRecording, events.AllowWebinars, events.AllowTownhalls);
     }
 }

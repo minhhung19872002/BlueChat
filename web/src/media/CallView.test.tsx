@@ -76,6 +76,22 @@ describe("call view", () => {
     expect(await screen.findByText("Recording could not start. Try again in a moment.")).toBeTruthy();
   });
 
+  it("offers no recording to someone whose meeting policy does not allow it, but lets a running one be stopped (BUG-134)", async () => {
+    const { useSession } = await import("../store/session");
+    const call = { id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "org", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [{ userId: "org", response: 1, joinedAt: "", role: 0, displayName: "Organiser" }] };
+    const before = useSession.getState().me;
+    useSession.setState({ me: { ...(before ?? {}), cloudRecording: false } as never });
+    try {
+      const { rerender } = render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} role={0} permissions={15} onHangUp={() => undefined} />);
+      expect(screen.queryByRole("button", { name: "Start recording" })).toBeNull();
+      rerender(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={{ ...call, recording: { startedBy: "other" } } as never} role={0} permissions={15} onHangUp={() => undefined} />);
+      expect(screen.getByRole("button", { name: "Stop recording" })).toBeTruthy();
+    } finally {
+      useSession.setState({ me: before });
+    }
+  });
+
   it("tells a guest the call is being recorded: the node says so, there is no call record to read (BUG-118)", () => {
     const { rerender } = render(<CallView snapshot={snapshot} connection={connection} callId="call-1" onHangUp={() => undefined} />);
     expect(screen.queryByText("This meeting is being recorded")).toBeNull();

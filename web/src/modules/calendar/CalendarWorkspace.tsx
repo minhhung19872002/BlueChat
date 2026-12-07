@@ -42,6 +42,8 @@ export function CalendarWorkspace() {
   /** Week (the default) or month (T-145). */
   const [view, setView] = useState<"week" | "month">("week");
   const [creating, setCreating] = useState(false);
+  // The meeting and events policies decide which kinds I may schedule (BUG-134).
+  const policy = useSession((s) => s.me);
   const [creatingWebinar, setCreatingWebinar] = useState(false);
   const [creatingTownHall, setCreatingTownHall] = useState(false);
   const [registrationsOf, setRegistrationsOf] = useState<Meeting | null>(null);
@@ -96,9 +98,10 @@ export function CalendarWorkspace() {
         <div><span className="bc-calendar-kicker">{t("calendar.workspace")}</span><h1>{t("nav.calendar")}</h1></div>
         <div className="bc-calendar-controls">
           {!isGuest && <>
-            <button type="button" className="bc-primary" onClick={() => setCreating(true)}><PlusOutlined aria-hidden="true" /> {t("meeting.new")}</button>
-            <button type="button" onClick={() => setCreatingWebinar(true)}>{t("webinar.new")}</button>
-            <button type="button" onClick={() => setCreatingTownHall(true)}>{t("townHall.new")}</button>
+            {(policy?.scheduleMeetings !== false || policy?.scheduleChannelMeetings !== false) &&
+              <button type="button" className="bc-primary" onClick={() => setCreating(true)}><PlusOutlined aria-hidden="true" /> {t("meeting.new")}</button>}
+            {policy?.webinars !== false && <button type="button" onClick={() => setCreatingWebinar(true)}>{t("webinar.new")}</button>}
+            {policy?.townHalls !== false && <button type="button" onClick={() => setCreatingTownHall(true)}>{t("townHall.new")}</button>}
           </>}
           <button type="button" onClick={() => setSelection(today)}>{t("calendar.today")}</button>
           <button type="button" aria-label={t(view === "month" ? "calendar.previousMonth" : "calendar.previousWeek")}

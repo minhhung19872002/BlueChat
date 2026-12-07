@@ -1,3 +1,4 @@
+import { useSession } from "../../store/session";
 import { CloseOutlined, PhoneOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -69,6 +70,8 @@ function SpeedDial() {
 export default function CallsPage() {
   const { t, i18n } = useTranslation();
   const calls = useCalls();
+  // The calling policy can turn calling off (BUG-134): then nothing offers a call.
+  const canCall = useSession((state) => state.me?.privateCalling) !== false;
   const history = useQuery({ queryKey: historyKey, queryFn: () => callsApi.history() });
   const { refetch } = history;
   useEffect(() => onEvent((event) => {
@@ -79,7 +82,7 @@ export default function CallsPage() {
   return (
     <section className="bc-calls" aria-labelledby="bc-calls-title">
       <h1 id="bc-calls-title">{t("nav.calls")}</h1>
-      <SpeedDial />
+      {canCall && <SpeedDial />}
       <h2>{t("calls.history")}</h2>
       {history.isSuccess && history.data.length === 0 && <EmptyModule module="calls" />}
       <ul className="bc-calls-list">
@@ -90,7 +93,7 @@ export default function CallsPage() {
               <span>{t(describe(entry), { duration: entry.durationSeconds !== null ? callDuration(entry.durationSeconds) : "" })}</span>
               <time dateTime={entry.startedAt}>{time.format(new Date(entry.startedAt))}</time>
             </div>
-            {!calls.inCall && <div className="bc-calls-actions">
+            {!calls.inCall && canCall && <div className="bc-calls-actions">
               <button type="button" aria-label={t("calls.callBackAudio", { name: entry.others.map((p) => p.displayName).join(", ") })}
                 onClick={() => void calls.start(entry.conversationId, false)}><PhoneOutlined aria-hidden="true" /></button>
               <button type="button" aria-label={t("calls.callBackVideo", { name: entry.others.map((p) => p.displayName).join(", ") })}

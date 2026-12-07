@@ -77,6 +77,20 @@ public sealed class CallingPolicyTests(StackFixture stack)
         (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "calling_disabled"));
         var fromBob = await bob.Client.PostAsJsonAsync($"/api/v1/chats/{annBob}/calls", new { video = false });
         (fromBob.StatusCode, await CodeAsync(fromBob)).Should().Be((HttpStatusCode.Conflict, "call_nobody_available"), "Ann cannot be rung");
+        // The apps are told, so they offer no call (BUG-134).
+        (await DataAsync(await ann.Client.GetAsync("/api/v1/me"))).GetProperty("privateCalling").GetBoolean().Should().BeFalse();
+        (await DataAsync(await bob.Client.GetAsync("/api/v1/me"))).GetProperty("privateCalling").GetBoolean().Should().BeTrue();
+
+        // Meeting and events policies too: meet now, scheduling, recording, webinars and town halls.
+        var meetingPolicy = (await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.Meeting, name = "Plain",
+            settings = new { allowMeetNow = false, allowPrivateMeetingScheduling = false, allowCloudRecording = false } }))).GetProperty("id").GetGuid();
+        await DataAsync(await admin.Client.PostAsJsonAsync($"/api/v1/admin/policies/{meetingPolicy}/assignments", new { userIds = new[] { cy.Id } }));
+        var eventsPolicy = (await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.LiveEvents, name = "No events",
+            settings = new { allowWebinars = false, allowTownhalls = false } }))).GetProperty("id").GetGuid();
+        await DataAsync(await admin.Client.PostAsJsonAsync($"/api/v1/admin/policies/{eventsPolicy}/assignments", new { userIds = new[] { cy.Id } }));
+        var cyMe = await DataAsync(await cy.Client.GetAsync("/api/v1/me"));
+        string[] flags = ["meetNow", "scheduleMeetings", "scheduleChannelMeetings", "cloudRecording", "webinars", "townHalls"];
+        flags.Select(f => cyMe.GetProperty(f).GetBoolean()).Should().Equal(false, false, true, false, false, false);
     }
 
     [Fact]

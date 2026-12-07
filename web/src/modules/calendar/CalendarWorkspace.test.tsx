@@ -23,8 +23,9 @@ vi.mock("../../api/client", () => ({ api: { people: () => Promise.resolve([]), t
 ]) } }));
 const prepare = vi.fn((_chat: string, _title: string) => undefined);
 vi.mock("../../media/CallProvider", () => ({ useCalls: () => ({ prepare, inCall: false }) }));
+const session = vi.hoisted(() => ({ me: { userId: "me" } as Record<string, unknown>, settings: { timeZone: "Asia/Ho_Chi_Minh", weekStart: 1 } }));
 vi.mock("../../store/session", () => ({
-  useSession: (select: (s: unknown) => unknown) => select({ me: { userId: "me" }, settings: { timeZone: "Asia/Ho_Chi_Minh", weekStart: 1 } }),
+  useSession: (select: (s: unknown) => unknown) => select(session),
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -38,6 +39,28 @@ const meeting = (over: object) => ({
 const renderCalendar = () => render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><CalendarWorkspace /></MemoryRouter></QueryClientProvider>);
 
 describe("calendar", () => {
+  it("offers only the kinds of meeting the policies let me schedule (BUG-134)", async () => {
+    list.mockResolvedValue([]);
+    session.me = { userId: "me", scheduleMeetings: false, scheduleChannelMeetings: true, webinars: false, townHalls: false };
+    try {
+      renderCalendar();
+      fireEvent.click(await screen.findByRole("button", { name: "New meeting" }));
+      expect(screen.queryByRole("button", { name: "New webinar" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "New town hall" })).toBeNull();
+      // A meeting in a channel only: "no channel" is not a choice.
+      const channel = await screen.findByRole("combobox", { name: "Add channel" });
+      await waitFor(() => expect((channel as HTMLSelectElement).value).toBe("t1/c1"));
+      expect(within(channel).queryByRole("option", { name: "No channel" })).toBeNull();
+      cleanup();
+      session.me = { userId: "me", scheduleMeetings: false, scheduleChannelMeetings: false };
+      renderCalendar();
+      expect(await screen.findByRole("button", { name: "New webinar" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "New meeting" })).toBeNull();
+    } finally {
+      session.me = { userId: "me" };
+    }
+  });
+
   it("lists the day's meetings, answers an invitation and lets the organiser cancel", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") }); // 10:00 on Wednesday in Hanoi
     list.mockResolvedValue([

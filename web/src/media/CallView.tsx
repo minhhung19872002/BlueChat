@@ -1,3 +1,4 @@
+import { useSession } from "../store/session";
 import { AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined,
   ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { CallChat } from "./CallChat";
@@ -190,6 +191,8 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   onSwitch?: (conversationId: string, parentMeeting: string | null) => void; onHangUp: () => void;
 }) {
   const { t } = useTranslation();
+  // The meeting policy's cloud recording (BUG-134): without it the start button is not offered; a running recording can still be stopped.
+  const recordAllowed = useSession((state) => state.me?.cloudRecording) !== false;
   const [listing, setListing] = useState(false);
   const [reacting, setReacting] = useState(false);
   // Layouts (T-159–T-163): mine only, except the spotlight the organiser sets for everyone.
@@ -364,7 +367,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
           onClick={() => setBreaking((open) => !open)}><ApartmentOutlined aria-hidden="true" /></button>}
         {choosable && <button type="button" aria-pressed={choosing} aria-label={t("breakout.chooseTitle")}
           onClick={() => setChoosing((open) => !open)}><ApartmentOutlined aria-hidden="true" /></button>}
-        {call && (role === null || runsMeeting(role) || role === CallRole.Presenter) && <button type="button" aria-pressed={!!call.recording}
+        {call && (call.recording || recordAllowed) && (role === null || runsMeeting(role) || role === CallRole.Presenter) && <button type="button" aria-pressed={!!call.recording}
           aria-label={t(call.recording ? "recording.stop" : "recording.start")}
           onClick={() => { setRecordingError(null); void callsApi.setRecording(callId, !call.recording)
             .catch((error: unknown) => setRecordingError(error instanceof ApiError && error.code === "recording_disabled" ? "recording.disabled" : "recording.failed")); }}><VideoCameraAddOutlined aria-hidden="true" /></button>}

@@ -130,6 +130,25 @@ describe("chat page", () => {
       expect(await screen.findByRole("button", { name: "chat.edit" })).toBeTruthy();
       expect(screen.getByRole("button", { name: "chat.delete" })).toBeTruthy();
       expect(screen.getByRole("option", { name: "composer.urgent" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "call.audio" })).toBeTruthy();
+    } finally {
+      session.me = { userId: "me" };
+    }
+  });
+
+  it("offers no call where the calling policy turns calling off (BUG-134)", async () => {
+    window.history.replaceState(null, "", "/chat?c=board");
+    api.selfConversation.mockResolvedValue({ id: "self", title: null });
+    const row = { unreadCount: 0, lastReadSequence: 1, hasLeft: false, pinnedOrder: null, hidden: false, mutedUntil: null, markedUnread: false, imageVersion: null };
+    api.conversations.mockResolvedValue([{ ...row, id: "self", type: 2, title: null }, { ...row, id: "board", type: 1, title: "Board" }]);
+    api.messages.mockResolvedValue({ messages: [], hasMore: false, lastSequence: 0, changeCursor: 0, newestSequence: 0 });
+    api.markConversationRead.mockResolvedValue({ lastReadSequence: 0 });
+    session.me = { userId: "me", privateCalling: false };
+    try {
+      render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChatPage /></QueryClientProvider></MemoryRouter>);
+      expect(await screen.findByRole("heading", { name: "Board" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "call.audio" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "call.video" })).toBeNull();
     } finally {
       session.me = { userId: "me" };
     }

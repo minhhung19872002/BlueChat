@@ -67,6 +67,8 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   const isGuest = useSession((state) => state.me?.isGuest) ?? false;
   const canEditSent = useSession((state) => state.me?.editSentMessages) !== false;
   const canDeleteSent = useSession((state) => state.me?.deleteSentMessages) !== false;
+  // The meeting policy's "Meet now" (BUG-134).
+  const canMeetNow = useSession((state) => state.me?.meetNow) !== false;
   const canOrgWide = useSession((state) => state.me?.permissions?.includes("chat.admin.teams.edit")) ?? false;
   const me = useSession((state) => state.me);
   // The organisation's apps people may add as channel tabs (D87).
@@ -417,7 +419,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     || (selectedTeam.myRole === TeamRole.Member && (selectedTeam.settings.membersCanManageTabs ?? true)));
   const tabsKey = ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "tabs"] as const;
   const channelContent = selected && selectedTeam ? <ChannelView key={selected.channelId} onFilesShown={() => setShowFiles(true)} onNotesShown={() => setShowNotes(true)}
-    onMeetNow={!selectedTeam.archived && !calls.inCall ? (title) => void api.meetNow(selected.teamId, selected.channelId, title)
+    onMeetNow={!selectedTeam.archived && !calls.inCall && canMeetNow ? (title) => void api.meetNow(selected.teamId, selected.channelId, title)
       .then((m) => calls.prepare(m.postId, m.title)).catch(() => undefined) : undefined}
     websiteTabs={channelTabs.data ?? []}
     apps={apps.data ?? []}

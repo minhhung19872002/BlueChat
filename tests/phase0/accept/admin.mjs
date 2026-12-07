@@ -56,7 +56,11 @@ async function policiesTab(e, tab) {
   return policies;
 }
 /** Makes a policy of the tab's type through its form: `settings` maps a setting's label to the option to choose. */
+const policyTypes = { 'Nhắn tin': 0, 'Cuộc họp': 1, 'Cuộc gọi': 2, 'Webinar và town hall': 3, 'Ứng dụng': 4, 'Thiết lập ứng dụng': 5, 'Truy cập của khách': 6, 'Nhóm': 8 };
 async function newPolicy(e, tab, name, settings) {
+  // The first policy of a type becomes the organisation's default (and cannot be deleted): a test policy must never be it.
+  const existing = (await api(e, 'GET', `/api/v1/admin/policies?type=${policyTypes[tab]}`)).body?.data ?? [];
+  if (!existing.some((p) => p.isDefault)) throw new Error(`no default ${tab} policy: a test policy would become everyone's default`);
   const policies = await policiesTab(e, tab);
   await policies.getByRole('button', { name: 'Chính sách mới', exact: true }).click();
   const form = policies.getByRole('form', { name: 'Cài đặt chính sách' });
@@ -232,6 +236,76 @@ const rows = [
     await openChat(b, size, chatTitle);
     const again = b.locator('.bc-chat-message.is-own').filter({ hasText: text }).last();
     await until(async () => { await again.hover(); return (await again.getByRole('button', { name: 'Sửa tin nhắn', exact: true }).count()) > 0; }, 'edit offered again', 20000);
+  } },
+  { id: 'T-232', title: 'Chính sách cuộc họp: không họp ngay, không lên lịch họp riêng (chỉ họp trong kênh), không ghi hình; về mặc định', shot: true, async check(x) {
+    const { a, b, e, mb, size, made } = x;
+    const name = `QT họp ${run} ${size.name}`;
+    const team = (await api(a, 'POST', '/api/v1/teams', { name: `Nhóm chính sách họp ${run} ${size.name}`, firstChannelName: 'Chung', memberIds: [mb.userId] })).body.data;
+    made.push(team.id);
+    const channelId = ((await api(a, 'GET', `/api/v1/teams/${team.id}`)).body.data.channels ?? []).find((c) => c.name === 'Chung').id;
+    const { policies, row } = await newPolicy(e, 'Cuộc họp', name, { 'Họp ngay trong kênh': 'Tắt', 'Lên lịch cuộc họp riêng': 'Tắt', 'Ghi hình cuộc họp': 'Tắt' });
+    await adminFits(e);
+    await assignPolicy(e, policies, row, name, mb.displayName, loginB);
+    (await effectiveOf(e, policies, mb.displayName, loginB, 'Cuộc họp')).getByText(name).waitFor();
+
+    // B's channel has no "Meet now"; the server refuses it anyway.
+    const openChannel = async () => {
+      await b.goto(`${base}/teams?team=${team.id}&channel=${channelId}`);
+      const region = b.getByRole('region', { name: 'Chung', exact: true });
+      await region.getByRole('heading', { name: 'Chung', exact: true }).waitFor();
+      return region;
+    };
+    let region = await openChannel();
+    await region.getByRole('tab').first().waitFor();
+    if (await region.getByRole('button', { name: 'Họp ngay', exact: true }).count()) throw new Error('meet now offered against the policy');
+    const meetNow = await api(b, 'POST', `/api/v1/teams/${team.id}/channels/${channelId}/meet-now`, { title: null, video: true });
+    if (meetNow.status !== 403) throw new Error(`the API let B meet now (${meetNow.status})`);
+    // A new meeting goes in a channel: "no channel" is not a choice, and the channel is chosen.
+    await b.goto(`${base}/calendar`);
+    await b.getByRole('button', { name: 'Cuộc họp mới' }).click();
+    const dialog = b.getByRole('dialog');
+    const where = dialog.getByRole('combobox', { name: 'Thêm kênh' });
+    await until(async () => (await where.inputValue()) !== '', 'a channel chosen');
+    if (await where.getByRole('option', { name: 'Không có kênh', exact: true }).count()) throw new Error('a private meeting offered against the policy');
+    await fits(b);
+    await dialog.getByRole('button', { name: 'Huỷ' }).click();
+
+    // Back to the default: meet now and private meetings again.
+    await dropPolicy(e, 'Cuộc họp', name, mb.displayName, loginB, 'Cuộc họp');
+    region = await openChannel();
+    await region.getByRole('button', { name: 'Họp ngay', exact: true }).waitFor();
+  } },
+  { id: 'T-233', title: 'Chính sách cuộc gọi: tắt gọi điện (không có nút gọi, danh bạ gọi nhanh), người dùng tự chọn báo bận trong Cài đặt; về mặc định', shot: true, async check(x) {
+    const { a, b, e, ma, mb, size } = x;
+    const name = `QT gọi ${run} ${size.name}`;
+    const chat = (await api(b, 'POST', '/api/v1/chats/direct', { userId: ma.userId })).body.data.id;
+    const { policies, row } = await newPolicy(e, 'Cuộc gọi', name, { 'Gọi điện': 'Tắt' });
+    await adminFits(e);
+    await assignPolicy(e, policies, row, name, mb.displayName, loginB);
+    (await effectiveOf(e, policies, mb.displayName, loginB, 'Cuộc gọi')).getByText(name).waitFor();
+
+    // B's chat with A offers no call, nor does the Calls page; the server refuses one anyway.
+    await b.goto(`${base}/chat?c=${chat}`);
+    await b.getByRole('form', { name: 'Soạn tin nhắn' }).waitFor();
+    for (const label of ['Gọi thoại', 'Gọi video']) if (await b.getByRole('button', { name: label, exact: true }).count()) throw new Error(`${label} offered against the policy`);
+    await b.goto(`${base}/calls`);
+    await b.getByRole('heading', { level: 1 }).waitFor();
+    if (await b.getByRole('region', { name: 'Quay số nhanh' }).count()) throw new Error('speed dial offered against the policy');
+    await fits(b);
+    const start = await api(b, 'POST', `/api/v1/chats/${chat}/calls`, { video: false });
+    if (start.status !== 403) throw new Error(`the API let B call (${start.status})`);
+
+    // A policy that lets people choose: B finds "when I am in a call" in Settings.
+    await dropPolicy(e, 'Cuộc gọi', name, mb.displayName, loginB, 'Cuộc gọi');
+    const own = `QT gọi tự chọn ${run} ${size.name}`;
+    const made = await newPolicy(e, 'Cuộc gọi', own, { 'Báo bận khi đang trong cuộc gọi': 'Mỗi người tự chọn' });
+    await assignPolicy(e, made.policies, made.row, own, mb.displayName, loginB);
+    await b.goto(`${base}/settings`);
+    await b.getByLabel('Khi tôi đang trong cuộc gọi').waitFor();
+    await fits(b);
+    await dropPolicy(e, 'Cuộc gọi', own, mb.displayName, loginB, 'Cuộc gọi');
+    await b.goto(`${base}/chat?c=${chat}`);
+    await b.getByRole('button', { name: 'Gọi thoại', exact: true }).waitFor();
   } },
 ];
 

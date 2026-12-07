@@ -70,6 +70,14 @@ export interface Me {
   editSentMessages?: boolean;
   deleteSentMessages?: boolean;
   urgentMessages?: boolean;
+  /** Calling, meeting and events policies (BUG-134): calls, meet now, scheduling, recording, webinars and town halls. */
+  privateCalling?: boolean;
+  meetNow?: boolean;
+  scheduleMeetings?: boolean;
+  scheduleChannelMeetings?: boolean;
+  cloudRecording?: boolean;
+  webinars?: boolean;
+  townHalls?: boolean;
 }
 
 export interface Conversation {

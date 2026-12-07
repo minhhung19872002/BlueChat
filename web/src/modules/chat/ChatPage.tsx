@@ -45,6 +45,8 @@ export default function ChatPage() {
   // Editing and deleting sent messages, as the messaging policy allows (BUG-133).
   const canEditSent = useSession((state) => state.me?.editSentMessages) !== false;
   const canDeleteSent = useSession((state) => state.me?.deleteSentMessages) !== false;
+  // Calls, as the calling policy allows (BUG-134).
+  const canCall = useSession((state) => state.me?.privateCalling) !== false;
   const websiteAllowed = useAppAllowed("website");
   // Combined view (T-015, docs/00 D66): the teams and channels I am in, under my chats; a channel opens in its team.
   const combined = useSession((state) => state.settings?.chatLayout) === "combined";
@@ -580,7 +582,7 @@ export default function ChatPage() {
     onCancelReply={() => setReplyingTo(null)} draft={draft ? { html: draft.html ?? escapeDraft(draft.text), importance: draft.importance } : null} draftsReady={!drafts.isLoading} mentionItems={mentionItems} onDraftChange={saveDraft} draftClearedSignal={draftClearedSignal} urgentAlert={urgentAlert}
     scheduled={scheduledViews} onSchedule={schedule} onCancelScheduled={cancelScheduled} onUpdateScheduled={updateScheduled}
     onCreatePoll={selectedId && pollsAllowed ? () => setPollOpen(true) : undefined}
-    onCall={selectedId && !calls.inCall && selectedChat && !selectedChat.hasLeft
+    onCall={canCall && selectedId && !calls.inCall && selectedChat && !selectedChat.hasLeft
       && (selectedChat.type === ConversationType.OneOnOne || selectedChat.type === ConversationType.Group)
       ? (video) => void calls.start(selectedId, video) : undefined}
     saved={savedViews} hasMoreSaved={saved.hasNextPage} onLoadMoreSaved={() => void saved.fetchNextPage()} onToggleSaved={() => setShowSaved((open) => !open)} onUnsave={unsave}

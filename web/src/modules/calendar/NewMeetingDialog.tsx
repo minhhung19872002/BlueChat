@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
+import { useSession } from "../../store/session";
 import { ChannelType } from "../../api/types";
 import { meetingsApi, type Meeting } from "../../api/meetings";
 import { zonedInstant } from "./calendarDates";
@@ -51,6 +52,12 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
   const teams = useQuery({ queryKey: ["teams"], queryFn: () => api.teams() });
   const channels = (teams.data ?? []).filter((team) => !team.archived).flatMap((team) => team.channels
     .filter((c) => c.type !== ChannelType.Private).map((c) => ({ key: `${team.id}/${c.id}`, label: `${team.name} › ${c.name}` })));
+  // The meeting policy (BUG-134): without private scheduling a meeting goes in a channel; without channel scheduling, in none.
+  const privateAllowed = useSession((s) => s.me?.scheduleMeetings) !== false;
+  const channelAllowed = useSession((s) => s.me?.scheduleChannelMeetings) !== false;
+  useEffect(() => {
+    if (!privateAllowed && !channel && channels[0]) setChannel(channels[0].key);
+  }, [privateAllowed, channel, channels]);
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ userId: string; displayName: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -154,12 +161,12 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
           </li>
         ))}
       </ul>}
-      <label>{t("meeting.channel")}
+      {channelAllowed && <label>{t("meeting.channel")}
         <select value={channel} onChange={(e) => setChannel(e.target.value)}>
-          <option value="">{t("meeting.noChannel")}</option>
+          {privateAllowed && <option value="">{t("meeting.noChannel")}</option>}
           {channels.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
         </select>
-      </label>
+      </label>}
       <label>{t("meeting.details")}<textarea value={details} maxLength={4000} onChange={(e) => setDetails(e.target.value)} /></label>
       {error && <p role="alert">{error}</p>}
       <div className="bc-meeting-actions">
