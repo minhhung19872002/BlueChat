@@ -320,8 +320,21 @@ public sealed class ChannelPostAccess(BlueChatDbContext db, ICurrentUser current
         var recipients = channel is null ? [] : await ChannelReaders.UserIds(db, channel).Distinct().ToListAsync(ct);
         var payload = JsonSerializer.SerializeToElement(new { teamId, channelId, postId });
         var now = clock.GetUtcNow();
-        await events.PublishManyAsync(recipients.Select(userId =>
-            new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, userId, "channel.activity", payload, now)).ToList(), ct);
+        // People of other organisations in a shared channel (T-073, D92) hear of it in their own organisation, as themselves, with the
+        // host named, so their open view of the channel follows at once.
+        var external = await db.Users.AsNoTracking().Where(u => recipients.Contains(u.Id) && u.ExternalTenantId != null)
+            .Select(u => new { u.Id, u.BlueIdUserId, Home = u.ExternalTenantId!.Value }).ToListAsync(ct);
+        var subjects = external.Select(e => e.BlueIdUserId).ToList();
+        var homes = external.Select(e => e.Home).Distinct().ToList();
+        var themselves = external.Count == 0 ? []
+            : await db.Users.IgnoreQueryFilters().AsNoTracking()
+                .Where(u => homes.Contains(u.TenantId) && subjects.Contains(u.BlueIdUserId) && u.ExternalTenantId == null && u.DeletedAt == null)
+                .Select(u => new { u.Id, u.TenantId, u.BlueIdUserId }).ToListAsync(ct);
+        var across = JsonSerializer.SerializeToElement(new { hostId = currentUser.TenantId, teamId, channelId, postId });
+        await events.PublishManyAsync(recipients.Where(userId => external.All(e => e.Id != userId)).Select(userId =>
+                new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, userId, "channel.activity", payload, now))
+            .Concat(themselves.Where(t => external.Any(e => e.Home == t.TenantId && e.BlueIdUserId == t.BlueIdUserId)).Select(t =>
+                new UserEvent(Guid.CreateVersion7(), t.TenantId, t.Id, "channel.external.activity", across, now))).ToList(), ct);
     }
 
     public async Task<IReadOnlyList<ChannelPostDto>> ToDtosAsync(IReadOnlyList<Conversation> posts, int replies, CancellationToken ct)

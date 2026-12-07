@@ -2258,9 +2258,11 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   nhận client của BlueChat, thẻ người (không khách), chỉ đường `/teams/{t}/channels/{c}/posts…` (không tệp) và đọc `…/members`; kiểm
   `directConnect.inbound` của tổ chức chủ (giữ 5 phút, `tenant.cross_tenant_changed` xoá ngay), rồi đóng vai bản ghi đại diện ở tổ chức
   chủ. Quyền đọc/viết vẫn do luật kênh (`ChannelReaders`) quyết nên chính sách, DLP, kiểm duyệt, lưu giữ của tổ chức chủ áp dụng.
-- Web: nút "Tổ chức khác (n)" ở trang Nhóm mở danh sách kênh, bài, trả lời, bài mới (làm mới mỗi 5 giây vì sự kiện thời gian thực
-  không đi qua tổ chức). Chủ kênh có ô "Thêm người của tổ chức khác" trong danh sách thành viên; người ngoài có nhãn "(Bên ngoài)".
-- Chưa có: thông báo, đẩy thời gian thực, tệp, cuộc họp kênh, cảm xúc/sửa trên giao diện của người ngoài (API có), chia sẻ kênh với cả
+- Web: nút "Tổ chức khác (n)" ở trang Nhóm mở danh sách kênh, bài, trả lời, bài mới. Chủ kênh có ô "Thêm người của tổ chức khác" trong danh sách thành viên; người ngoài có nhãn "(Bên ngoài)".
+- Thời gian thực (2026-12-08): hoạt động của kênh (`ChannelPostAccess.PublishAsync`) đến người ngoài ở **tổ chức của họ**, với chính
+  tài khoản của họ (tìm theo `sub` của bản ghi đại diện): `channel.external.activity {hostId, teamId, channelId, postId}`; web làm mới
+  kênh đang mở ngay, và vẫn hỏi lại mỗi phút phòng khi kết nối lỡ một sự kiện. Chỉ báo có hoạt động (nội dung vẫn đọc qua tổ chức chủ).
+- Chưa có: thông báo, tệp, cuộc họp kênh, cảm xúc/sửa trên giao diện của người ngoài (API có), chia sẻ kênh với cả
   nhóm của tổ chức khác.
 - Thử: `CrossTenantChannelsTests`, Vitest `ExternalChannelsPanel.test.tsx`.
 

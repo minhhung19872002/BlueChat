@@ -1,19 +1,27 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../../api/client";
 import { externalChannelsApi, type ExternalChannel } from "../../api/externalChannels";
+import { onEvent } from "../../realtime/gateway";
 
 /**
  * Shared channels of other organisations the person is in (T-073, docs/00 D92). The channel lives with its host: the person reads and
- * writes posts and replies there as themselves. Nothing is pushed across organisations, so the open channel is refreshed every few seconds.
+ * writes posts and replies there as themselves. The host's activity comes as "channel.external.activity" in the person's own organisation;
+ * the open channel is also asked again every minute, in case the connection missed one.
  */
 export function ExternalChannelsPanel({ channels, onClose, formatTime }: { channels: ExternalChannel[]; onClose: () => void; formatTime: (iso: string) => string }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState<ExternalChannel | null>(channels.length === 1 ? channels[0]! : null);
   const key = ["external-channel", open?.hostId, open?.channelId];
-  const posts = useQuery({ queryKey: key, queryFn: () => externalChannelsApi.posts(open!), enabled: open !== null, refetchInterval: 5000 });
+  const posts = useQuery({ queryKey: key, queryFn: () => externalChannelsApi.posts(open!), enabled: open !== null, refetchInterval: 60_000 });
+  const hostId = open?.hostId; const channelId = open?.channelId;
+  useEffect(() => onEvent((event) => {
+    if (event.type !== "channel.external.activity") return;
+    const p = event.payload as { hostId?: string; channelId?: string } | null;
+    if (p?.hostId === hostId && p?.channelId === channelId) void queryClient.invalidateQueries({ queryKey: ["external-channel", hostId, channelId] });
+  }), [hostId, channelId, queryClient]);
   const members = useQuery({ queryKey: [...key, "members"], queryFn: () => externalChannelsApi.members(open!), enabled: open !== null });
   const nameOf = (id: string) => members.data?.find((m) => m.userId === id)?.displayName ?? t("teams.externalSomeone");
   const [text, setText] = useState("");

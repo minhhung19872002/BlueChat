@@ -2,8 +2,10 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using BlueChat.Domain;
+using BlueChat.Infrastructure.Realtime;
 using BlueChat.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
+using StackExchange.Redis;
 using static BlueChat.IntegrationTests.StackFixture;
 
 namespace BlueChat.IntegrationTests;
@@ -57,7 +59,19 @@ public sealed class CrossTenantChannelsTests(StackFixture stack)
         var benHost = stack.Client(stack.BlueId.Token(benUser), "en");
         benHost.DefaultRequestHeaders.Add("X-BlueChat-Host", northId.ToString());
         var posts = $"/api/v1/teams/{teamId}/channels/{shared}/posts";
+        // Ben hears of the channel's activity at once, in his own organisation, with the host named.
+        var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        var heard = new TaskCompletionSource<UserEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await valkey.GetSubscriber().SubscribeAsync(ValkeyUserEventPublisher.ChannelFor(benId), (_, value) =>
+        {
+            var userEvent = JsonSerializer.Deserialize<UserEvent>((byte[])value!, ValkeyUserEventPublisher.Json)!;
+            if (userEvent.UserId == benId && userEvent.Type == "channel.external.activity") heard.TrySetResult(userEvent);
+        });
         var post = await DataAsync(await ann.PostAsJsonAsync(posts, new { clientMessageId = Guid.NewGuid(), text = "Welcome, partners" }));
+        var activity = await heard.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        activity.TenantId.Should().Be((await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid());
+        (activity.Payload.GetProperty("hostId").GetGuid(), activity.Payload.GetProperty("channelId").GetGuid()).Should().Be((northId, shared));
         var postId = post.GetProperty("postId").GetGuid();
         (await benHost.GetStringAsync(posts)).Should().Contain("Welcome, partners");
         await DataAsync(await benHost.PostAsJsonAsync($"{posts}/{postId}/replies", new { clientMessageId = Guid.NewGuid(), text = "Thanks from South" }));

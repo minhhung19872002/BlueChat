@@ -5,6 +5,8 @@ import "../../i18n";
 
 const external = { list: vi.fn(), members: vi.fn(), posts: vi.fn(), post: vi.fn(), reply: vi.fn(), addMember: vi.fn() };
 vi.mock("../../api/externalChannels", () => ({ externalChannelsApi: external }));
+let handler: ((event: { type: string; payload: unknown }) => void) | null = null;
+vi.mock("../../realtime/gateway", () => ({ onEvent: (h: typeof handler) => { handler = h; return () => { handler = null; }; } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const { ExternalChannelsPanel } = await import("./ExternalChannelsPanel");
@@ -23,5 +25,15 @@ describe("channels of other organisations (D92)", () => {
     fireEvent.change(screen.getByLabelText("Reply"), { target: { value: "Thanks from South" } });
     fireEvent.submit(screen.getByLabelText("Reply").closest("form")!);
     await waitFor(() => expect(external.reply).toHaveBeenCalledWith(joint, "p1", "Thanks from South"));
+  });
+
+  it("follows the host's channel as soon as its activity is told, not only every minute (T-073)", async () => {
+    external.members.mockResolvedValue([]);
+    external.posts.mockResolvedValue([]);
+    render(<QueryClientProvider client={new QueryClient()}><ExternalChannelsPanel channels={[joint]} formatTime={() => "now"} onClose={() => undefined} /></QueryClientProvider>);
+    await waitFor(() => expect(external.posts).toHaveBeenCalledTimes(1));
+    handler?.({ type: "channel.external.activity", payload: { hostId: "h2", channelId: "c1" } });
+    handler?.({ type: "channel.external.activity", payload: { hostId: "h1", channelId: "c1" } });
+    await waitFor(() => expect(external.posts).toHaveBeenCalledTimes(2));
   });
 });
