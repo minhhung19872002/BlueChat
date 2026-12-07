@@ -2,6 +2,7 @@
 // E is the organisation's admin (admin@acme.test); A owns a team with B; D is added by the admin.
 //   PASSWORD=… node accept/admin.mjs
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { runGroup, signIn, api, base, until, fits } from './lib.mjs';
 import { loginA, loginB, loginD, openChat, send } from './chat-lib.mjs';
 
@@ -9,6 +10,12 @@ const loginE = 'admin@acme.test';
 const run = Date.now() % 100000;
 const section = (page, name) => page.getByRole('region', { name, exact: true });
 const messagesOf = async (page, id) => (await api(page, 'GET', `/api/v1/chats/${id}/messages`)).body?.data?.messages ?? [];
+/** One person's chat messages in the usage report over the last 7 days. */
+const usageOf = async (e, userId) => {
+  const to = new Date(); const from = new Date(to.getTime() - 7 * 86400000);
+  const r = (await api(e, 'GET', `/api/v1/admin/reports/usage?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`)).body.data;
+  return r.people.find((p) => p.userId === userId)?.chatMessages ?? 0;
+};
 const teamOf = async (page, id) => ((await api(page, 'GET', '/api/v1/teams')).body.data ?? []).find((t) => t.id === id);
 
 async function setup(size) {
@@ -306,6 +313,79 @@ const rows = [
     await dropPolicy(e, 'Cuộc gọi', own, mb.displayName, loginB, 'Cuộc gọi');
     await b.goto(`${base}/chat?c=${chat}`);
     await b.getByRole('button', { name: 'Gọi thoại', exact: true }).waitFor();
+  } },
+  { id: 'T-241', title: 'Báo cáo sử dụng: số liệu theo người trong khoảng thời gian, tải CSV', shot: true, async check(x) {
+    const { b, e, ma, mb } = x;
+    const chat = (await api(b, 'POST', '/api/v1/chats/direct', { userId: ma.userId })).body.data.id;
+    const before = await usageOf(e, mb.userId);
+    await b.goto(`${base}/chat?c=${chat}`);
+    await send(b, `báo cáo sử dụng ${run}`);
+    await until(async () => (await usageOf(e, mb.userId)) > before, 'the message counted', 30000);
+    await e.goto(`${base}/admin`);
+    const usage = section(e, 'Báo cáo sử dụng');
+    await usage.getByRole('combobox', { name: 'Khoảng thời gian' }).selectOption({ label: '7 ngày qua' });
+    await usage.getByRole('status').waitFor();
+    const person = usage.getByRole('row').filter({ has: e.getByRole('cell', { name: mb.displayName, exact: true }) });
+    await until(async () => Number(await person.getByRole('cell').nth(2).innerText()) > before, 'B\'s chat messages on the page');
+    await adminFits(e);
+    const [download] = await Promise.all([e.waitForEvent('download'), usage.getByRole('link', { name: 'Tải CSV' }).click()]);
+    const csv = readFileSync(await download.path(), 'utf8');
+    if (!csv.includes(mb.displayName)) throw new Error(`B is not in the CSV: ${csv.slice(0, 200)}`);
+  } },
+  { id: 'T-242', title: 'Bảng chất lượng cuộc gọi: cuộc gọi vừa xong có trong số liệu, bảng theo tuần/mạng/kết nối, tệp toà nhà sai bị từ chối', shot: true, async check(x) {
+    const { a, b, e, mb } = x;
+    const chat = (await api(a, 'POST', '/api/v1/chats/direct', { userId: mb.userId })).body.data.id;
+    const reports = async () => {
+      const to = new Date(); const from = new Date(to.getTime() - 86400000);
+      return (await api(e, 'GET', `/api/v1/admin/reports/call-quality?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`)).body.data.totals.reports;
+    };
+    const before = await reports();
+    // A short call: each side reports its quality when it leaves.
+    await until(async () => !((await api(a, 'GET', '/api/v1/calls?limit=20')).body.data ?? []).some((c) => c.conversationId === chat && c.state !== 2), 'no open call', 60000);
+    await a.goto(`${base}/chat?c=${chat}`);
+    await b.goto(`${base}/activity`);
+    await a.getByRole('button', { name: 'Gọi thoại', exact: true }).first().click();
+    await b.getByRole('alertdialog').getByRole('button', { name: 'Nghe', exact: true }).click();
+    const leave = (p) => p.getByRole('region', { name: 'Cuộc gọi' }).getByRole('button', { name: 'Rời cuộc gọi', exact: true }).last();
+    await leave(b).waitFor();
+    await e.waitForTimeout(8000);
+    for (const p of [b, a]) await leave(p).click();
+    await until(async () => (await reports()) > before, 'the call\'s quality reported', 60000);
+
+    await e.goto(`${base}/admin`);
+    const quality = section(e, 'Chất lượng cuộc gọi');
+    await quality.getByRole('combobox', { name: 'Khoảng thời gian' }).selectOption({ label: '1 ngày qua' });
+    const now = await reports();
+    await quality.getByRole('status').filter({ hasText: `${now} phút được báo cáo` }).waitFor();
+    await quality.getByRole('table', { name: 'Theo tuần (từ thứ Hai, giờ UTC)' }).waitFor();
+    await adminFits(e);
+    // A building file that does not follow the layout is refused, line by line, and nothing is stored.
+    await quality.getByLabel('Tải tệp lên').setInputFiles({ name: 'toa-nha.csv', mimeType: 'text/csv', buffer: Buffer.from('10.1.2.0,Mang thu,24,Toa A\n') });
+    const alert = quality.getByRole('alert');
+    await alert.getByText('Chưa lưu gì.', { exact: false }).waitFor();
+    await alert.getByText('Dòng 1: cần từ 14 đến 16 cột.').waitFor();
+    await adminFits(e);
+  } },
+  { id: 'T-243', title: 'Nhật ký kiểm toán: lọc theo hành động, thấy thay đổi vừa làm, kiểm chuỗi, tải CSV', shot: true, async check(x) {
+    const { e, size } = x;
+    const name = `QT kiểm toán ${run} ${size.name}`;
+    await newPolicy(e, 'Nhắn tin', name, { 'Tin khẩn': 'Tắt' });
+    const id = ((await api(e, 'GET', '/api/v1/admin/policies?type=0')).body.data ?? []).find((p) => p.name === name).id;
+    await e.goto(`${base}/admin`);
+    const audit = section(e, 'Nhật ký kiểm toán');
+    await audit.getByRole('textbox', { name: 'Hành động' }).fill('policy.create');
+    await audit.getByRole('button', { name: 'Xem', exact: true }).click();
+    const row = audit.getByRole('row').filter({ hasText: id });
+    await row.waitFor();
+    await row.getByText('Thành công').waitFor();
+    if (await audit.getByRole('row').filter({ hasNot: e.getByRole('columnheader') }).filter({ hasNotText: 'policy.create' }).count()) throw new Error('the filter let other actions through');
+    await audit.getByRole('button', { name: 'Kiểm chuỗi' }).click();
+    await audit.getByRole('status').getByText(/^Chuỗi nguyên vẹn/).waitFor({ timeout: 60000 });
+    await adminFits(e);
+    const [download] = await Promise.all([e.waitForEvent('download'), audit.getByRole('link', { name: 'Tải CSV' }).click()]);
+    const csv = readFileSync(await download.path(), 'utf8');
+    if (!csv.includes(id)) throw new Error(`the policy is not in the CSV: ${csv.slice(0, 200)}`);
+    await api(e, 'DELETE', `/api/v1/admin/policies/${id}`);
   } },
 ];
 
