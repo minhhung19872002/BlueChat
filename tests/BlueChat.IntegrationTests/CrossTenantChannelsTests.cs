@@ -74,8 +74,14 @@ public sealed class CrossTenantChannelsTests(StackFixture stack)
         (activity.Payload.GetProperty("hostId").GetGuid(), activity.Payload.GetProperty("channelId").GetGuid()).Should().Be((northId, shared));
         var postId = post.GetProperty("postId").GetGuid();
         (await benHost.GetStringAsync(posts)).Should().Contain("Welcome, partners");
-        await DataAsync(await benHost.PostAsJsonAsync($"{posts}/{postId}/replies", new { clientMessageId = Guid.NewGuid(), text = "Thanks from South" }));
+        var thanks = await DataAsync(await benHost.PostAsJsonAsync($"{posts}/{postId}/replies", new { clientMessageId = Guid.NewGuid(), text = "Thanks from South" }));
         (await ann.GetStringAsync(posts)).Should().Contain("Thanks from South");
+        // His own there, as the list says: he edits it, and reacts to Ann's post.
+        thanks.GetProperty("senderId").GetGuid().Should().Be(listed.GetProperty("meId").GetGuid());
+        (await DataAsync(await benHost.PutAsJsonAsync($"{posts}/{postId}/messages/{thanks.GetProperty("id").GetGuid()}", new { text = "Many thanks from South" })))
+            .GetProperty("bodyText").GetString().Should().Be("Many thanks from South");
+        (await DataAsync(await benHost.PutAsJsonAsync($"{posts}/{postId}/messages/{post.GetProperty("post").GetProperty("id").GetGuid()}/reactions",
+            new { emoji = "👍", present = true }))).GetProperty("reactions").GetArrayLength().Should().Be(1);
         (await DataAsync(await benHost.GetAsync($"/api/v1/teams/{teamId}/channels/{shared}/members"))).EnumerateArray()
             .Select(m => m.GetProperty("displayName").GetString()).Should().Contain(["Ann", "Ben"]);
         (await benHost.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels/{shared}/members", new { userIds = Array.Empty<Guid>() })).StatusCode

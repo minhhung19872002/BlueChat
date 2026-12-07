@@ -2262,7 +2262,9 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Thời gian thực (2026-12-08): hoạt động của kênh (`ChannelPostAccess.PublishAsync`) đến người ngoài ở **tổ chức của họ**, với chính
   tài khoản của họ (tìm theo `sub` của bản ghi đại diện): `channel.external.activity {hostId, teamId, channelId, postId}`; web làm mới
   kênh đang mở ngay, và vẫn hỏi lại mỗi phút phòng khi kết nối lỡ một sự kiện. Chỉ báo có hoạt động (nội dung vẫn đọc qua tổ chức chủ).
-- Chưa có: thông báo, tệp, cuộc họp kênh, cảm xúc/sửa trên giao diện của người ngoài (API có), chia sẻ kênh với cả
+- Giao diện của người ngoài (2026-12-08): danh sách kênh trả `meId` (bản ghi đại diện của họ ở tổ chức chủ); mỗi tin có nút thích
+  (👍, đếm), tin của chính họ có Sửa/Xoá — qua đúng các đường API của kênh, với tiêu đề `X-BlueChat-Host`.
+- Chưa có: thông báo, tệp, cuộc họp kênh, chia sẻ kênh với cả
   nhóm của tổ chức khác.
 - Thử: `CrossTenantChannelsTests`, Vitest `ExternalChannelsPanel.test.tsx`.
 

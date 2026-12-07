@@ -3,15 +3,16 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 
-const external = { list: vi.fn(), members: vi.fn(), posts: vi.fn(), post: vi.fn(), reply: vi.fn(), addMember: vi.fn() };
+const external = { list: vi.fn(), members: vi.fn(), posts: vi.fn(), post: vi.fn(), reply: vi.fn(), addMember: vi.fn(), edit: vi.fn(), remove: vi.fn(), react: vi.fn() };
 vi.mock("../../api/externalChannels", () => ({ externalChannelsApi: external }));
 let handler: ((event: { type: string; payload: unknown }) => void) | null = null;
 vi.mock("../../realtime/gateway", () => ({ onEvent: (h: typeof handler) => { handler = h; return () => { handler = null; }; } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const { ExternalChannelsPanel } = await import("./ExternalChannelsPanel");
-const joint = { hostId: "h1", hostName: "North", teamId: "t1", teamName: "Partners", channelId: "c1", channelName: "Joint work" };
-const message = (id: string, senderId: string, bodyText: string) => ({ id, senderId, bodyText, sentAt: "2026-12-07T08:00:00Z" });
+const joint = { hostId: "h1", hostName: "North", teamId: "t1", teamName: "Partners", channelId: "c1", channelName: "Joint work", meId: "u-ben" };
+const message = (id: string, senderId: string, bodyText: string) => ({ id, senderId, bodyText, sentAt: "2026-12-07T08:00:00Z", reactions: [], isDeleted: false,
+  editedAt: null });
 
 describe("channels of other organisations (D92)", () => {
   it("shows the host's posts with names and replies there as oneself", async () => {
@@ -35,5 +36,23 @@ describe("channels of other organisations (D92)", () => {
     handler?.({ type: "channel.external.activity", payload: { hostId: "h2", channelId: "c1" } });
     handler?.({ type: "channel.external.activity", payload: { hostId: "h1", channelId: "c1" } });
     await waitFor(() => expect(external.posts).toHaveBeenCalledTimes(2));
+  });
+
+  it("edits and deletes only one's own messages there, and likes others' (T-073)", async () => {
+    external.members.mockResolvedValue([{ userId: "u-ann", displayName: "Ann", email: null, role: 0 }, { userId: "u-ben", displayName: "Ben", email: null, role: 1 }]);
+    external.posts.mockResolvedValue([{ postId: "p1", subject: null, post: message("m1", "u-ann", "Welcome, partners"), replyCount: 1, lastActivityAt: "",
+      replies: [message("m2", "u-ben", "Thanks")] }]);
+    external.edit.mockResolvedValue({}); external.react.mockResolvedValue({}); external.remove.mockResolvedValue({});
+    render(<QueryClientProvider client={new QueryClient()}><ExternalChannelsPanel channels={[joint]} formatTime={() => "now"} onClose={() => undefined} /></QueryClientProvider>);
+    await screen.findByText("Thanks");
+    expect(screen.getAllByRole("button", { name: "Edit" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Edit"), { target: { value: "Many thanks" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(external.edit).toHaveBeenCalledWith(joint, "p1", "m2", "Many thanks"));
+    fireEvent.click(screen.getAllByRole("button", { name: "Like (0)" })[0]!);
+    await waitFor(() => expect(external.react).toHaveBeenCalledWith(joint, "p1", "m1", "👍", true));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(external.remove).toHaveBeenCalledWith(joint, "p1", "m2"));
   });
 });

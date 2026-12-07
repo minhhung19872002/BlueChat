@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../../api/client";
 import { externalChannelsApi, type ExternalChannel } from "../../api/externalChannels";
+import type { ChatMessage } from "../../api/types";
 import { onEvent } from "../../realtime/gateway";
 
 /**
@@ -44,8 +45,8 @@ export function ExternalChannelsPanel({ channels, onClose, formatTime }: { chann
       <ol className="bc-external-posts">{(posts.data ?? []).map((p) => <li key={p.postId}>
         <p><strong>{nameOf(p.post.senderId)}</strong> <small>{formatTime(p.post.sentAt)}</small></p>
         {p.subject && <h3>{p.subject}</h3>}
-        <p>{p.post.bodyText}</p>
-        <ul>{p.replies.map((r) => <li key={r.id}><strong>{nameOf(r.senderId)}</strong> {r.bodyText}</li>)}</ul>
+        <ExternalMessage channel={open} postId={p.postId} message={p.post} run={run} />
+        <ul>{p.replies.map((r) => <li key={r.id}><strong>{nameOf(r.senderId)}</strong> <ExternalMessage channel={open} postId={p.postId} message={r} run={run} /></li>)}</ul>
         <form onSubmit={(e) => {
           e.preventDefault();
           const value = (replies[p.postId] ?? "").trim();
@@ -61,4 +62,29 @@ export function ExternalChannelsPanel({ channels, onClose, formatTime }: { chann
       </form>
     </div>}
   </section>;
+}
+
+const LIKE = "👍";
+
+/** One message of the host's channel: its text and likes; the person's own they edit or delete (T-073). */
+function ExternalMessage({ channel, postId, message, run }: { channel: ExternalChannel; postId: string; message: ChatMessage;
+  run: (work: Promise<unknown>) => Promise<unknown> }) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState<string | null>(null);
+  if (message.isDeleted) return <span className="bc-post-deleted">{t("posts.deleted")}</span>;
+  const own = message.senderId === channel.meId;
+  const likes = message.reactions.find((r) => r.emoji === LIKE)?.userIds ?? [];
+  const liked = likes.includes(channel.meId);
+  if (draft !== null) {
+    return <form onSubmit={(e) => { e.preventDefault(); if (draft.trim()) void run(externalChannelsApi.edit(channel, postId, message.id, draft.trim())).then(() => setDraft(null)); }}>
+      <input aria-label={t("posts.edit")} value={draft} onChange={(e) => setDraft(e.target.value)} />
+      <button type="submit">{t("posts.save")}</button> <button type="button" onClick={() => setDraft(null)}>{t("posts.cancel")}</button>
+    </form>;
+  }
+  return <span className="bc-external-message">{message.bodyText}{message.editedAt && <small> {t("chat.edited")}</small>}
+    {" "}<button type="button" aria-pressed={liked} aria-label={t("teams.externalLike", { count: likes.length })}
+      onClick={() => void run(externalChannelsApi.react(channel, postId, message.id, LIKE, !liked))}>{LIKE} {likes.length > 0 ? likes.length : ""}</button>
+    {own && <> <button type="button" onClick={() => setDraft(message.bodyText)}>{t("posts.edit")}</button>
+      <button type="button" onClick={() => void run(externalChannelsApi.remove(channel, postId, message.id))}>{t("posts.delete")}</button></>}
+  </span>;
 }

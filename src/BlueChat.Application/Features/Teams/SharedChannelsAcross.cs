@@ -16,7 +16,8 @@ public sealed record AddExternalChannelMember(Guid TeamId, Guid ChannelId, strin
 public sealed record GetExternalChannels : IRequest<IReadOnlyList<ExternalChannelDto>>;
 
 /// <param name="HostId">The host organisation, which the client names in <c>X-BlueChat-Host</c> to work in the channel.</param>
-public sealed record ExternalChannelDto(Guid HostId, string HostName, Guid TeamId, string TeamName, Guid ChannelId, string ChannelName);
+/// <summary><c>MeId</c>: the person there (their stand-in in the host organisation), whose messages are theirs to edit or delete.</summary>
+public sealed record ExternalChannelDto(Guid HostId, string HostName, Guid TeamId, string TeamName, Guid ChannelId, string ChannelName, Guid MeId);
 
 public sealed class AddExternalChannelMemberValidator : AbstractValidator<AddExternalChannelMember>
 {
@@ -99,7 +100,7 @@ public sealed class GetExternalChannelsHandler(BlueChatDbContext db, ICurrentUse
                               && team.DeletedAt == null && host.DeletedAt == null && host.Status == TenantStatus.Active
                           orderby host.Name, team.Name, channel.Name
                           select new { HostId = host.Id, HostName = host.Name, HostTid = host.BlueIdTenantId, TeamId = team.Id, TeamName = team.Name,
-                              ChannelId = channel.Id, ChannelName = channel.Name }).AsNoTracking().ToListAsync(ct);
+                              ChannelId = channel.Id, ChannelName = channel.Name, MeId = user.Id }).AsNoTracking().ToListAsync(ct);
         if (rows.Count == 0)
         {
             return [];
@@ -113,6 +114,6 @@ public sealed class GetExternalChannelsHandler(BlueChatDbContext db, ICurrentUse
         }
 
         return rows.Where(r => allowed[r.HostTid])
-            .Select(r => new ExternalChannelDto(r.HostId, r.HostName, r.TeamId, r.TeamName, r.ChannelId, r.ChannelName)).ToList();
+            .Select(r => new ExternalChannelDto(r.HostId, r.HostName, r.TeamId, r.TeamName, r.ChannelId, r.ChannelName, r.MeId)).ToList();
     }
 }
