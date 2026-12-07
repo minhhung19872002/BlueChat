@@ -3,7 +3,9 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using BlueChat.Infrastructure.Realtime;
 using BlueChat.TestSupport;
+using StackExchange.Redis;
 using static BlueChat.IntegrationTests.StackFixture;
 
 namespace BlueChat.IntegrationTests;
@@ -77,6 +79,37 @@ public sealed class ExternalChatsTests(StackFixture stack)
         var reply = await DataAsync(await ben.PostAsJsonAsync($"/api/v1/chats/{benChatId}/messages",
             new { clientMessageId = Guid.NewGuid(), text = "Hi from South", replyToMessageId = helloThere.GetProperty("id").GetGuid() }));
         var back = await UntilAsync(ann, annChat, m => m.Any(x => x.GetProperty("bodyText").GetString() == "Hi from South"));
+
+        // Ben reads Ann's next message in his copy: Ann's copy shows it seen.
+        var ping = await DataAsync(await ann.PostAsJsonAsync($"/api/v1/chats/{annChat}/messages", new { clientMessageId = Guid.NewGuid(), text = "Seen?" }));
+        var pingThere = (await UntilAsync(ben, benChatId, m => m.Any(x => x.GetProperty("bodyText").GetString() == "Seen?")))
+            .Single(x => x.GetProperty("bodyText").GetString() == "Seen?");
+        var helloSequence = ping.GetProperty("sequence").GetInt64();
+        (await DataAsync(await ann.GetAsync($"/api/v1/chats/{annChat}/receipts"))).GetProperty("seenUpTo").GetInt64().Should().BeLessThan(helloSequence);
+        await DataAsync(await ben.PutAsJsonAsync($"/api/v1/chats/{benChatId}/read", new { sequence = pingThere.GetProperty("sequence").GetInt64() }));
+        for (var i = 0; i < 100 && (await DataAsync(await ann.GetAsync($"/api/v1/chats/{annChat}/receipts"))).GetProperty("seenUpTo") is var up
+            && (up.ValueKind != JsonValueKind.Number || up.GetInt64() < helloSequence); i++)
+        {
+            await Task.Delay(100);
+        }
+
+        (await DataAsync(await ann.GetAsync($"/api/v1/chats/{annChat}/receipts"))).GetProperty("seenUpTo").GetInt64().Should().BeGreaterThanOrEqualTo(helloSequence);
+
+        // Ann typing shows in Ben's copy at once, as her stand-in there.
+        var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
+        {
+            var typing = new TaskCompletionSource<UserEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+            await valkey.GetSubscriber().SubscribeAsync(ValkeyUserEventPublisher.ChannelFor(benId), (_, value) =>
+            {
+                var userEvent = JsonSerializer.Deserialize<UserEvent>((byte[])value!, ValkeyUserEventPublisher.Json)!;
+                if (userEvent.UserId == benId && userEvent.Type == "chat.typing") typing.TrySetResult(userEvent);
+            });
+            (await ann.PostAsync($"/api/v1/chats/{annChat}/typing", null)).IsSuccessStatusCode.Should().BeTrue();
+            var shown = await typing.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            (shown.Payload.GetProperty("conversationId").GetGuid(), shown.Payload.GetProperty("userId").GetGuid())
+                .Should().Be((benChatId, helloThere.GetProperty("senderId").GetGuid()));
+        }
 
         // Each sees the other's presence, read in the other's organisation (availability, not their notes).
         var benThere = back.Single(x => x.GetProperty("bodyText").GetString() == "Hi from South").GetProperty("senderId").GetGuid();

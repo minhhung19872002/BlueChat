@@ -482,8 +482,8 @@ public sealed class SendMessageHandler(IMessageStore store, BlueChatDbContext db
         stored.Forwarded, stored.Mentions ?? [], stored.Attachments ?? [], stored.Poll, stored.Card, stored.Via, stored.Purged, stored.ByApp);
 }
 
-public sealed class MarkConversationReadHandler(BlueChatDbContext db, ICurrentUser currentUser, ReadReceipts receipts, ChatListEvents listEvents)
-    : IRequestHandler<MarkConversationRead, long>
+public sealed class MarkConversationReadHandler(BlueChatDbContext db, ICurrentUser currentUser, ReadReceipts receipts, ChatListEvents listEvents,
+    ExternalChatRelay external) : IRequestHandler<MarkConversationRead, long>
 {
     public async Task<long> Handle(MarkConversationRead request, CancellationToken ct)
     {
@@ -516,14 +516,21 @@ public sealed class MarkConversationReadHandler(BlueChatDbContext db, ICurrentUs
         if (visible && member.LeftAt is null)
         {
             await receipts.PublishReadAsync(request.ConversationId, member.VisibleReadSequence, ct);
+            // External chat (D88): the other organisation's copy shows it read up to the same message (messages share their client id).
+            if (await db.Conversations.AnyAsync(c => c.Id == request.ConversationId && c.FederationId != null, ct)
+                && await db.Messages.AsNoTracking().Where(m => m.ConversationId == request.ConversationId && m.Sequence <= member.VisibleReadSequence
+                    && m.Kind == MessageKind.Text).OrderByDescending(m => m.Sequence).Select(m => (Guid?)m.ClientMessageId).FirstOrDefaultAsync(ct) is { } last)
+            {
+                await external.QueueAsync(request.ConversationId, ExternalChatRelay.Read, last, new { }, ct);
+            }
         }
 
         return member.LastReadSequence;
     }
 }
 
-public sealed class NotifyTypingHandler(BlueChatDbContext db, ICurrentUser currentUser, IUserEventPublisher events, TimeProvider clock)
-    : IRequestHandler<NotifyTyping>
+public sealed class NotifyTypingHandler(BlueChatDbContext db, ICurrentUser currentUser, IUserEventPublisher events, TimeProvider clock,
+    ExternalChatRelay external) : IRequestHandler<NotifyTyping>
 {
     public async Task Handle(NotifyTyping request, CancellationToken ct)
     {
@@ -539,5 +546,6 @@ public sealed class NotifyTypingHandler(BlueChatDbContext db, ICurrentUser curre
         var now = clock.GetUtcNow();
         await events.PublishManyAsync(recipients.Where(recipientId => recipientId != currentUser.UserId)
             .Select(recipientId => new UserEvent(Guid.CreateVersion7(), currentUser.TenantId, recipientId, "chat.typing", payload, now)).ToList(), ct);
+        await external.TypingAsync(request.ConversationId, ct);
     }
 }

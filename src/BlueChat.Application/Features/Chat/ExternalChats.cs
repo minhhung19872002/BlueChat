@@ -145,12 +145,14 @@ public sealed class ExternalChatSignal : IDisposable
 /// restore, react — is queued for the other copy. Before anything is done, BlueID's answer for the two organisations must still allow
 /// it ("both … must allow it"); files are not shared ("Share files: No").
 /// </summary>
-public sealed class ExternalChatRelay(BlueChatDbContext db, ICurrentUser currentUser, ExternalAccess access, ExternalChatSignal signal, TimeProvider clock)
+public sealed class ExternalChatRelay(BlueChatDbContext db, ICurrentUser currentUser, ExternalAccess access, ExternalChatSignal signal, TimeProvider clock,
+    BlueChat.Infrastructure.Realtime.IUserEventPublisher events)
 {
     public const string Send = "send";
     public const string Edit = "edit";
     public const string Delete = "delete";
     public const string React = "react";
+    public const string Read = "read";
 
     private sealed record Link(Guid FederationId, Guid PartnerTenantId, string Subject);
 
@@ -190,6 +192,45 @@ public sealed class ExternalChatRelay(BlueChatDbContext db, ICurrentUser current
         });
         await db.SaveChangesAsync(ct);
         signal.Wake();
+    }
+
+    /// <summary>
+    /// "Typing" in an external chat reaches the other copy's people at once, as the stand-in there (nothing is stored, so nothing is
+    /// queued; nothing goes once either organisation stops allowing it).
+    /// </summary>
+    public async Task TypingAsync(Guid conversationId, CancellationToken ct)
+    {
+        if (await LinkAsync(conversationId, ct) is not { } link)
+        {
+            return;
+        }
+
+        var mine = await db.Tenants.AsNoTracking().Where(t => t.Id == currentUser.TenantId).Select(t => t.BlueIdTenantId).SingleAsync(ct);
+        var theirs = await db.Tenants.IgnoreQueryFilters().AsNoTracking().Where(t => t.Id == link.PartnerTenantId)
+            .Select(t => t.BlueIdTenantId).SingleOrDefaultAsync(ct);
+        if (theirs is null || await access.BetweenAsync(mine, theirs, ct) is not { ExternalOutbound: true })
+        {
+            return;
+        }
+
+        var copy = await db.Conversations.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => c.TenantId == link.PartnerTenantId && c.FederationId == link.FederationId && c.DeletedAt == null)
+            .Select(c => (Guid?)c.Id).FirstOrDefaultAsync(ct);
+        var standIn = await db.Users.IgnoreQueryFilters().AsNoTracking()
+            .Where(u => u.TenantId == link.PartnerTenantId && u.BlueIdUserId == link.Subject && u.ExternalTenantId == currentUser.TenantId)
+            .Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct);
+        if (copy is null || standIn is null)
+        {
+            return;
+        }
+
+        var recipients = await db.ConversationMembers.IgnoreQueryFilters().AsNoTracking()
+            .Where(m => m.TenantId == link.PartnerTenantId && m.ConversationId == copy && m.LeftAt == null && m.UserId != standIn)
+            .Select(m => m.UserId).ToListAsync(ct);
+        var payload = JsonSerializer.SerializeToElement(new { conversationId = copy, userId = standIn });
+        var now = clock.GetUtcNow();
+        await events.PublishManyAsync(recipients.Select(user => new BlueChat.Infrastructure.Realtime.UserEvent(Guid.CreateVersion7(), link.PartnerTenantId, user,
+            "chat.typing", payload, now)).ToList(), ct);
     }
 
     /// <summary>The client id of a message of this copy (both copies share it).</summary>
@@ -326,6 +367,12 @@ public sealed class ExternalChatDispatch(BlueChatDbContext db, JobIdentity ident
             case ExternalChatRelay.React:
                 await mediator.Send(new SetMessageReaction(chat, await MessageAsync(chat, item.ClientMessageId, null, ct), Text(p, "emoji")!,
                     p.GetProperty("present").GetBoolean()), ct);
+                break;
+            case ExternalChatRelay.Read:
+                // Read up to that message in their copy (a message still on its way is waited for, like an edit).
+                var sequence = await db.Messages.AsNoTracking().Where(m => m.ConversationId == chat && m.ClientMessageId == item.ClientMessageId)
+                    .Select(m => (long?)m.Sequence).FirstOrDefaultAsync(ct) ?? throw AppException.NotFound("message_not_found");
+                await mediator.Send(new MarkConversationRead(chat, sequence), ct);
                 break;
         }
     }
