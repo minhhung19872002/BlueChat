@@ -7,6 +7,7 @@ import { onEvent } from "../realtime/gateway";
 import { useSession } from "../store/session";
 import { playChime } from "./chime";
 import { inDesktopApp, notifyHost } from "../desktop/bridge";
+import { useActiveCall } from "../media/activeCall";
 
 const TEXT_KEYS: Record<number, string> = {
   0: "mention", 1: "teamMention", 2: "channelMention", 3: "tagMention", 4: "everyoneMention", 5: "reply", 6: "reaction", 7: "addedToTeam", 8: "madeTeamOwner", 9: "newPost", 10: "threadReply",
@@ -28,6 +29,8 @@ export function InAppNotifications() {
     if (event.type !== "chat.message.created" || !me || (onChat && !inDesktopApp())) return;
     const payload = event.payload as { conversationId: string; message: { sequence: number; senderId: string; kind: number; isDeleted: boolean } };
     if (payload.message.senderId === me || payload.message.kind !== 0 || payload.message.isDeleted) return;
+    // The chat of the call the person is in shows in the call itself; a pop-up there would only cover the call's controls (BUG-112).
+    if (payload.conversationId === useActiveCall.getState().conversationId) return;
     void chatMessageNotice(payload.conversationId, payload.message.sequence, payload.message.senderId, me).then((notice) => {
       // Mentions come through the activity feed's own notification.
       if (!notice || notice.mentionsMe) return;

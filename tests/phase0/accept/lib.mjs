@@ -16,14 +16,16 @@ export const sizes = [{ name: 'laptop', width: 1366, height: 768 }, { name: 'pho
 let browser;
 export async function launch() {
   // BlueID dev serves a certificate from its own Caddy CA.
-  browser ??= await chromium.launch({ headless: true, args: ['--ignore-certificate-errors'] });
+  // Fake camera and microphone (a test pattern and a tone), and screen sharing without a picker, for the call groups.
+  browser ??= await chromium.launch({ headless: true, args: ['--ignore-certificate-errors', '--use-fake-device-for-media-stream',
+    '--use-fake-ui-for-media-stream', '--auto-select-desktop-capture-source=Entire screen', '--autoplay-policy=no-user-gesture-required'] });
   return browser;
 }
 
 /** Signs in through BlueID dev and returns a page on the web app. */
 export async function signIn(login, size = sizes[0]) {
   const context = await (await launch()).newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1,
-    hasTouch: size.width < 600, isMobile: size.width < 600, ignoreHTTPSErrors: true, locale: 'vi-VN' });
+    hasTouch: size.width < 600, isMobile: size.width < 600, ignoreHTTPSErrors: true, locale: 'vi-VN', permissions: ['microphone', 'camera'] });
   const page = await context.newPage();
   await page.goto(base);
   await page.getByRole('button', { name: /^(Sign in with BlueID|Đăng nhập bằng BlueID)$/ }).click();

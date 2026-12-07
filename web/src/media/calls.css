@@ -303,9 +303,11 @@
 
 /* Sharing my screen (T-158): a coloured frame round the call and a bar with Stop, so I never forget I am presenting. */
 .bc-call-presenting { box-shadow: inset 0 0 0 4px #e5484d; }
+/* At the top, under the status line: the controls below may wrap to two rows on a phone, and the bar must not cover them (BUG-111). */
 .bc-call-presenting-bar {
   position: absolute;
-  inset-block-end: 4.75rem;
+  inset-block-start: 2.75rem;
+  max-inline-size: calc(100% - 1rem);
   inset-inline-start: 50%;
   translate: -50% 0;
   display: flex;

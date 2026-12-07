@@ -13,6 +13,7 @@ import { RoomCountdown } from "./RoomCountdown";
 import { IncomingCall } from "./IncomingCall";
 import { PreJoin, type PreJoinChoice } from "./PreJoin";
 import "./calls.css";
+import { useActiveCall } from "./activeCall";
 
 interface Ringing { call: CallInfo; callerName: string }
 
@@ -49,6 +50,12 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   const [error, setError] = useState<string | null>(null);
   const activeRef = useRef(active);
   activeRef.current = active;
+  // Other parts of the app learn which chat the call shows (BUG-112).
+  const activeConversation = active?.call.conversationId ?? null;
+  useEffect(() => {
+    useActiveCall.getState().set(activeConversation);
+    return () => useActiveCall.getState().set(null);
+  }, [activeConversation]);
   const snapshotRef = useRef<CallSnapshot | null>(null);
   snapshotRef.current = snapshot;
   /** The meeting whose breakout room I went into (T-168): its events still concern me there. */

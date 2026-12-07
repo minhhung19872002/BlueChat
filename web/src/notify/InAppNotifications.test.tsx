@@ -2,6 +2,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { InAppNotifications } from "./InAppNotifications";
+import { useActiveCall } from "../media/activeCall";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string, values?: Record<string, string>) => values?.name ? `${key}:${values.name}` : key }) }));
 type Handler = (event: { type: string; payload?: unknown }) => void;
@@ -65,5 +66,28 @@ describe("in-app notifications", () => {
     await act(async () => { handler.call(created(6)); await Promise.resolve(); await Promise.resolve(); });
     expect(screen.queryByText("@me")).toBeNull();
     expect(chatMessageNotice).toHaveBeenCalledWith("c1", 5, "ann", "me");
+  });
+
+  it("leave alone the messages of the chat of the call the user is in: the call shows them (BUG-112)", async () => {
+    sound.on = true;
+    useActiveCall.getState().set("call-chat");
+    try {
+      chatMessageNotice.mockResolvedValue({ sender: "Ann", text: "trong cuộc gọi", mentionsMe: false });
+      render(<MemoryRouter initialEntries={["/calls"]}><InAppNotifications /></MemoryRouter>);
+      await act(async () => {
+        handler.call({ type: "chat.message.created", payload: { conversationId: "call-chat", message: { sequence: 3, senderId: "ann", kind: 0, isDeleted: false } } });
+        await Promise.resolve(); await Promise.resolve();
+      });
+      expect(screen.queryByText("trong cuộc gọi")).toBeNull();
+      expect(playChime).not.toHaveBeenCalled();
+      // Another chat still pops up.
+      await act(async () => {
+        handler.call({ type: "chat.message.created", payload: { conversationId: "other", message: { sequence: 4, senderId: "ann", kind: 0, isDeleted: false } } });
+        await Promise.resolve();
+      });
+      expect(await screen.findByText("trong cuộc gọi")).toBeTruthy();
+    } finally {
+      useActiveCall.getState().set(null);
+    }
   });
 });
