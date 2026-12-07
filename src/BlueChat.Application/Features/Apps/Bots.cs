@@ -44,6 +44,13 @@ public sealed record InstallTeamBot(Guid TeamId, Guid BotId) : IRequest<IReadOnl
 
 public sealed record UninstallTeamBot(Guid TeamId, Guid BotId) : IRequest;
 
+/// <summary>Bots added to a group chat (T-212): any member adds or removes one; there it hears only @mentions, like in a channel.</summary>
+public sealed record GetChatBots(Guid ConversationId) : IRequest<IReadOnlyList<BotInfo>>;
+
+public sealed record InstallChatBot(Guid ConversationId, Guid BotId) : IRequest<IReadOnlyList<BotInfo>>;
+
+public sealed record UninstallChatBot(Guid ConversationId, Guid BotId) : IRequest;
+
 /// <summary>The Bot API: a message from the bot into a conversation it is installed in (its personal chat, or a channel post's thread).</summary>
 public sealed record SendBotActivity(Guid ConversationId, string? Text, JsonElement? Card) : IRequest<MessageDto>;
 
@@ -76,7 +83,8 @@ internal static class BotRules
         await db.Bots.FirstOrDefaultAsync(b => b.Id == id && b.Enabled, ct) ?? throw AppException.NotFound("bot_not_found");
 
     /// <summary>The installation update activity: "add" or "remove", personal or for a team.</summary>
-    public static void QueueInstallation(BlueChatDbContext db, Bot bot, string action, Guid by, string byName, Guid? teamId, Guid? conversationId) =>
+    public static void QueueInstallation(BlueChatDbContext db, Bot bot, string action, Guid by, string byName, Guid? teamId, Guid? conversationId,
+        string conversationType = "personal") =>
         db.BotActivities.Add(new BotActivity
         {
             BotId = bot.Id,
@@ -84,7 +92,7 @@ internal static class BotRules
             {
                 type = "installationUpdate", action, id = Guid.CreateVersion7().ToString("N"), timestamp = DateTimeOffset.UtcNow,
                 from = new { id = by.ToString("N"), name = byName }, recipient = new { id = bot.Id.ToString("N"), name = bot.Name },
-                conversation = conversationId is { } c ? new { id = c.ToString("N"), conversationType = "personal" } : null,
+                conversation = conversationId is { } c ? new { id = c.ToString("N"), conversationType } : null,
                 channelData = new { team = teamId is { } t ? new { id = t.ToString("N") } : null },
             }, JsonSerializerOptions.Web),
         });
@@ -257,6 +265,73 @@ public sealed class UninstallTeamBotHandler(BlueChatDbContext db, ICurrentUser c
     }
 }
 
+public sealed class GetChatBotsHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<GetChatBots, IReadOnlyList<BotInfo>>
+{
+    public async Task<IReadOnlyList<BotInfo>> Handle(GetChatBots request, CancellationToken ct)
+    {
+        await ChatBots.RequireGroupMemberAsync(db, currentUser, request.ConversationId, ct);
+        return await ChatBots.ListAsync(db, request.ConversationId, ct);
+    }
+}
+
+public sealed class InstallChatBotHandler(BlueChatDbContext db, ICurrentUser currentUser, BotActivitySignal signal)
+    : IRequestHandler<InstallChatBot, IReadOnlyList<BotInfo>>
+{
+    public async Task<IReadOnlyList<BotInfo>> Handle(InstallChatBot request, CancellationToken ct)
+    {
+        await ChatBots.RequireGroupMemberAsync(db, currentUser, request.ConversationId, ct);
+        var bot = await BotRules.EnabledAsync(db, request.BotId, ct);
+        if (!await db.BotInstallations.AnyAsync(i => i.BotId == bot.Id && i.ConversationId == request.ConversationId && i.UserId == null, ct))
+        {
+            db.BotInstallations.Add(new BotInstallation { BotId = bot.Id, ConversationId = request.ConversationId, InstalledBy = currentUser.UserId });
+            BotRules.QueueInstallation(db, bot, "add", currentUser.UserId, currentUser.DisplayName, null, request.ConversationId, "groupChat");
+            await db.SaveChangesAsync(ct);
+            signal.Wake();
+        }
+
+        return await ChatBots.ListAsync(db, request.ConversationId, ct);
+    }
+}
+
+public sealed class UninstallChatBotHandler(BlueChatDbContext db, ICurrentUser currentUser, BotActivitySignal signal, TimeProvider clock)
+    : IRequestHandler<UninstallChatBot>
+{
+    public async Task Handle(UninstallChatBot request, CancellationToken ct)
+    {
+        await ChatBots.RequireGroupMemberAsync(db, currentUser, request.ConversationId, ct);
+        var installation = await db.BotInstallations.FirstOrDefaultAsync(i => i.BotId == request.BotId && i.ConversationId == request.ConversationId
+            && i.UserId == null, ct) ?? throw AppException.NotFound("bot_not_found");
+        installation.DeletedAt = clock.GetUtcNow();
+        if (await db.Bots.FirstOrDefaultAsync(b => b.Id == request.BotId, ct) is { } bot)
+        {
+            BotRules.QueueInstallation(db, bot, "remove", currentUser.UserId, currentUser.DisplayName, null, request.ConversationId, "groupChat");
+        }
+
+        await db.SaveChangesAsync(ct);
+        signal.Wake();
+    }
+}
+
+internal static class ChatBots
+{
+    public static async Task RequireGroupMemberAsync(BlueChatDbContext db, ICurrentUser currentUser, Guid conversationId, CancellationToken ct)
+    {
+        var type = await (from c in db.Conversations
+                          join m in db.ConversationMembers on c.Id equals m.ConversationId
+                          where c.Id == conversationId && m.UserId == currentUser.UserId && m.LeftAt == null
+                          select (ConversationType?)c.Type).FirstOrDefaultAsync(ct) ?? throw AppException.NotFound("conversation_not_found");
+        if (type != ConversationType.Group)
+        {
+            throw AppException.BadRequest("group_chat_only");
+        }
+    }
+
+    public static async Task<IReadOnlyList<BotInfo>> ListAsync(BlueChatDbContext db, Guid conversationId, CancellationToken ct) =>
+        await (from i in db.BotInstallations join b in db.Bots on i.BotId equals b.Id
+               where i.ConversationId == conversationId && i.UserId == null && b.Enabled
+               orderby b.Name select new BotInfo(b.Id, b.Name, b.Description)).ToListAsync(ct);
+}
+
 /// <summary>Wakes the bot dispatcher when an activity is queued (it also looks every 5 seconds on its own).</summary>
 public sealed class BotActivitySignal : IDisposable
 {
@@ -310,6 +385,13 @@ public sealed class BotMessageListener(BlueChatDbContext db, BotActivitySignal s
             bots = await (from u in db.Users join b in db.Bots on u.BotId equals b.Id
                           where (u.Id == place.DirectUserOneId || u.Id == place.DirectUserTwoId) && b.Enabled select b).ToListAsync(ct);
             conversation = new { id = message.ConversationId.ToString("N"), conversationType = "personal" };
+        }
+        else if (place.Type == ConversationType.Group)
+        {
+            bots = (await (from i in db.BotInstallations join b in db.Bots on i.BotId equals b.Id
+                           where i.ConversationId == message.ConversationId && i.UserId == null && b.Enabled select b).ToListAsync(ct))
+                .Where(b => OutgoingWebhookRules.Mentions(message.BodyText, b.Name)).ToList();
+            conversation = new { id = message.ConversationId.ToString("N"), conversationType = "groupChat" };
         }
         else if (place.Type == ConversationType.ChannelThread && place.TeamId is { } team)
         {
@@ -427,7 +509,8 @@ public sealed class BotActivityWorker(IServiceScopeFactory scopes, BotActivitySi
 /// </summary>
 public sealed class BotPlaces(BlueChatDbContext db, BotCaller bot, JobIdentity identity)
 {
-    public sealed record Place(Guid ConversationId, Guid? TeamId, Guid? ChannelId);
+    /// <summary><c>ViaInstaller</c>: a group chat, where the bot writes as the member who added it, with its name (like a channel).</summary>
+    public sealed record Place(Guid ConversationId, Guid? TeamId, Guid? ChannelId, bool ViaInstaller = false);
 
     public async Task<Place> RequireAsync(Guid conversationId, CancellationToken ct)
     {
@@ -444,6 +527,19 @@ public sealed class BotPlaces(BlueChatDbContext db, BotCaller bot, JobIdentity i
         {
             await ActAsInstallerAsync(team, ct);
             return new Place(conversationId, team, chat.ChannelId);
+        }
+
+        if (chat.Type == ConversationType.Group
+            && await db.BotInstallations.AsNoTracking().FirstOrDefaultAsync(i => i.BotId == bot.BotId && i.ConversationId == conversationId && i.UserId == null, ct)
+                is { } installed)
+        {
+            // The member who added it must still be in the chat (the message store checks that as them).
+            if (await identity.ActAsAsync(installed.TenantId, installed.InstalledBy, ct) != ResolveFailure.None)
+            {
+                throw AppException.Forbidden("bot_not_installed");
+            }
+
+            return new Place(conversationId, null, null, ViaInstaller: true);
         }
 
         throw AppException.Forbidden("bot_not_installed");
@@ -477,7 +573,8 @@ public sealed class SendBotActivityHandler(BotPlaces places, BotCaller bot, IMed
         return place.TeamId is { } team
             ? await mediator.Send(new ReplyToChannelPost(team, place.ChannelId!.Value, place.ConversationId, Guid.NewGuid(), text.Length > 0 ? text : bot.Name, null,
                 Card: card, Via: bot.Name, ByApp: true), ct)
-            : await mediator.Send(new SendMessage(place.ConversationId, Guid.NewGuid(), text.Length > 0 ? text : bot.Name, MessageImportance.Normal, Card: card), ct);
+            : await mediator.Send(new SendMessage(place.ConversationId, Guid.NewGuid(), text.Length > 0 ? text : bot.Name, MessageImportance.Normal, Card: card,
+                Via: place.ViaInstaller ? bot.Name : null, ByApp: place.ViaInstaller), ct);
     }
 }
 
@@ -579,10 +676,11 @@ public sealed class SubmitCardActionHandler(BlueChatDbContext db, ICurrentUser c
             .Select(m => new { m.SenderId, m.Via, m.ByApp }).FirstOrDefaultAsync(ct) ?? throw AppException.NotFound("message_not_found");
         // The bot that wrote the card: its own user in a personal chat, or (in a channel) the bot of that name installed in the team.
         var botId = await db.Users.AsNoTracking().Where(u => u.Id == message.SenderId).Select(u => u.BotId).FirstOrDefaultAsync(ct);
-        if (botId is null && inChannel && message.ByApp && message.Via is { } name)
+        if (botId is null && message.ByApp && message.Via is { } name)
         {
             botId = await (from i in db.BotInstallations join b in db.Bots on i.BotId equals b.Id
-                           where i.TeamId == place.TeamId && b.Name == name select (Guid?)b.Id).FirstOrDefaultAsync(ct);
+                           where (inChannel ? i.TeamId == place.TeamId : i.ConversationId == request.ConversationId && i.UserId == null) && b.Name == name
+                           select (Guid?)b.Id).FirstOrDefaultAsync(ct);
         }
 
         var bot = botId is { } id ? await db.Bots.AsNoTracking().FirstOrDefaultAsync(b => b.Id == id && b.Enabled, ct) : null;
@@ -616,7 +714,8 @@ public sealed class SubmitCardActionHandler(BlueChatDbContext db, ICurrentUser c
             ["recipient"] = new JsonObject { ["id"] = bot.Id.ToString("N"), ["name"] = bot.Name },
             ["conversation"] = new JsonObject
             {
-                ["id"] = request.ConversationId.ToString("N"), ["conversationType"] = inChannel ? "channel" : "personal",
+                ["id"] = request.ConversationId.ToString("N"),
+                ["conversationType"] = inChannel ? "channel" : place.Type == ConversationType.Group ? "groupChat" : "personal",
             },
         };
         if (inChannel)

@@ -17,4 +17,8 @@ export const botsApi = {
   teamBots: (teamId: string) => request<BotInfo[]>("GET", `/api/v1/teams/${teamId}/bots`),
   install: (teamId: string, botId: string) => request<BotInfo[]>("POST", `/api/v1/teams/${teamId}/bots`, { botId }),
   uninstall: (teamId: string, botId: string) => request<boolean>("DELETE", `/api/v1/teams/${teamId}/bots/${botId}`),
+  /** A group chat's bots (T-212): each member may add or remove one. */
+  chatBots: (conversationId: string) => request<BotInfo[]>("GET", `/api/v1/chats/${conversationId}/bots`),
+  installInChat: (conversationId: string, botId: string) => request<BotInfo[]>("POST", `/api/v1/chats/${conversationId}/bots`, { botId }),
+  uninstallFromChat: (conversationId: string, botId: string) => request<boolean>("DELETE", `/api/v1/chats/${conversationId}/bots/${botId}`),
 };

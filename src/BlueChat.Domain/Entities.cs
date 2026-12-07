@@ -1787,10 +1787,10 @@ public sealed class BotInstallation : Entity
     /// <summary>The person of a personal installation.</summary>
     public Guid? UserId { get; set; }
 
-    /// <summary>The personal chat with the bot.</summary>
+    /// <summary>The personal chat with the bot, or (no <see cref="UserId"/>) the group chat it was added to.</summary>
     public Guid? ConversationId { get; set; }
 
-    /// <summary>Who installed it: a team installation's replies are posted by them, "via" the bot.</summary>
+    /// <summary>Who installed it: a team's or group chat's installation posts as them, "via" the bot.</summary>
     public Guid InstalledBy { get; set; }
 }
 

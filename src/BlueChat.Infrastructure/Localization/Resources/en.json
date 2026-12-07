@@ -380,6 +380,7 @@
   "error.external_request_pending": "Accept the chat request first.",
   "error.card_action_unsupported": "Only a bot's card sends its actions back to it.",
   "error.card_action_invalid": "This card action is not valid.",
+  "error.group_chat_only": "Only a group chat has this.",
   "error.app_blocked": "Your organization's policy blocks this app.",
   "error.external_channel_not_shared": "Only shared channels can have people from other organisations.",
   "error.external_member_not_owner": "People from other organisations can't be channel owners.",

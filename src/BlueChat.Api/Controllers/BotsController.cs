@@ -63,6 +63,21 @@ public sealed class PeopleBotsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<BotInfo>>> Install(Guid teamId, InstallBotBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new InstallTeamBot(teamId, body.BotId), ct));
 
+    [HttpGet("api/v1/chats/{conversationId:guid}/bots")]
+    public async Task<ApiResponse<IReadOnlyList<BotInfo>>> ChatBots(Guid conversationId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetChatBots(conversationId), ct));
+
+    [HttpPost("api/v1/chats/{conversationId:guid}/bots")]
+    public async Task<ApiResponse<IReadOnlyList<BotInfo>>> InstallInChat(Guid conversationId, InstallBotBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new InstallChatBot(conversationId, body.BotId), ct));
+
+    [HttpDelete("api/v1/chats/{conversationId:guid}/bots/{botId:guid}")]
+    public async Task<ApiResponse<bool>> UninstallFromChat(Guid conversationId, Guid botId, CancellationToken ct)
+    {
+        await mediator.Send(new UninstallChatBot(conversationId, botId), ct);
+        return ApiResponse.Ok(true);
+    }
+
     [HttpDelete("api/v1/teams/{teamId:guid}/bots/{botId:guid}")]
     public async Task<ApiResponse<bool>> Uninstall(Guid teamId, Guid botId, CancellationToken ct)
     {

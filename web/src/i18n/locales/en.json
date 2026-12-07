@@ -1956,6 +1956,9 @@
   },
   "bots": {
     "title": "Bots",
+    "chatTitle": "Bots in this chat",
+    "openInChat": "Bots",
+    "noneInChat": "No bots in this chat. Add one and @mention it.",
     "chatWith": "Chat with {name}",
     "teamTitle": "Bots",
     "none": "No bots in this team.",

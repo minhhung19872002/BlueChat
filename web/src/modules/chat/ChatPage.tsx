@@ -1,4 +1,7 @@
 import { botsApi } from "../../api/bots";
+import { TeamBotsSection } from "../teams/TeamBotsSection";
+// The bots dialog is drawn as a meeting dialog (BUG-130).
+import "../calendar/CalendarWorkspace.css";
 import { type QueryClient, useInfiniteQuery, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MoreOutlined } from "@ant-design/icons";
 import { WebhooksDialog } from "./WebhooksDialog";
@@ -84,6 +87,7 @@ export default function ChatPage() {
   const [openChannel, setOpenChannel] = useState<{ teamId: string; channelId: string } | null>(null);
   const openChannelHere = useCallback((teamId: string, channelId: string) => setOpenChannel({ teamId, channelId }), []);
   const [webhooksFor, setWebhooksFor] = useState<string | null>(null);
+  const [botsFor, setBotsFor] = useState<string | null>(null);
   const [pollOpen, setPollOpen] = useState(false);
   const calls = useCalls();
   const pendingJump = useRef(link?.sequence != null ? { sequence: link.sequence, message: link.message } : null);
@@ -575,8 +579,14 @@ export default function ChatPage() {
   };
   return <>
     {webhooksFor && <WebhooksDialog target={{ conversationId: webhooksFor }} onClose={() => setWebhooksFor(null)} />}
+    {botsFor && <div className="bc-meeting-dialog" role="dialog" aria-label={t("bots.chatTitle")}>
+      <h2>{t("bots.chatTitle")}</h2>
+      <TeamBotsSection chatId={botsFor} canManage />
+      <div className="bc-meeting-actions"><button type="button" className="bc-primary" onClick={() => setBotsFor(null)}>{t("call.dismiss")}</button></div>
+    </div>}
     <ChatWorkspace conversations={conversations} selectedId={openChannel ? null : selectedId} messages={messageViews}
     onSelect={(id) => { setOpenChannel(null); setSelectedId(id); setOpened((n) => n + 1); }} onWebhooks={webhooksAllowed ? setWebhooksFor : undefined}
+    onBots={isGuest ? undefined : setBotsFor}
     mainOverride={combined && openChannel ? <Suspense fallback={<p className="bc-chat-status">{t("app.loading")}</p>}>
       <ChannelPane embedded={openChannel} /></Suspense> : undefined}
     channelsSection={combined && (myTeams.data ?? []).length > 0 ? <TeamsAndChannels teams={myTeams.data!} sections={sections.data ?? []} onMove={moveChannel}

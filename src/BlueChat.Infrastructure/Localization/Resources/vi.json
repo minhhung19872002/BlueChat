@@ -380,6 +380,7 @@
   "error.external_request_pending": "Hãy chấp nhận yêu cầu chat trước.",
   "error.card_action_unsupported": "Chỉ thẻ của bot mới gửi hành động về bot.",
   "error.card_action_invalid": "Hành động thẻ không hợp lệ.",
+  "error.group_chat_only": "Chỉ chat nhóm mới có mục này.",
   "error.app_blocked": "Chính sách của tổ chức chặn ứng dụng này.",
   "error.external_channel_not_shared": "Chỉ kênh chia sẻ mới có người của tổ chức khác.",
   "error.external_member_not_owner": "Người của tổ chức khác không làm chủ kênh được.",

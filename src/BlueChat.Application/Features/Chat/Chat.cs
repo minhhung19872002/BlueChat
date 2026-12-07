@@ -93,7 +93,8 @@ public sealed record SendMessage(
     string? DraftDevice = null,
     string? Card = null,
     string? Via = null,
-    string? DlpOverrideReason = null) : IRequest<MessageDto>;
+    string? DlpOverrideReason = null,
+    bool ByApp = false) : IRequest<MessageDto>;
 
 public sealed record MarkConversationRead(Guid ConversationId, long Sequence) : IRequest<long>;
 
@@ -462,7 +463,7 @@ public sealed class SendMessageHandler(IMessageStore store, BlueChatDbContext db
         await external.RequireAllowedAsync(request.ConversationId, request.AttachmentIds is { Count: > 0 } || request.Card is not null, ct);
         var stored = await store.StoreAsync(new StoreMessageRequest(request.ConversationId, request.ClientMessageId, request.Text,
             request.Importance, request.ReplyToMessageId, request.Forward, request.Html, request.AttachmentIds, Card: request.Card, Via: request.Via,
-            DlpOverrideReason: request.DlpOverrideReason), ct);
+            DlpOverrideReason: request.DlpOverrideReason, ByApp: request.ByApp), ct);
         // A forward or a sticker (picked from the library, sent at once) is not what the compose box holds, so the draft stays.
         if (request.Forward is not { Count: > 0 } && !stored.BodyHtml.Contains("data-type=\"sticker\"", StringComparison.Ordinal))
         {

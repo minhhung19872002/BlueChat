@@ -1956,6 +1956,9 @@
   },
   "bots": {
     "title": "Bot",
+    "chatTitle": "Bot trong chat này",
+    "openInChat": "Bot",
+    "noneInChat": "Chưa có bot trong chat này. Thêm một bot rồi @nhắc tên nó.",
     "chatWith": "Chat với {name}",
     "teamTitle": "Bot",
     "none": "Nhóm chưa có bot nào.",

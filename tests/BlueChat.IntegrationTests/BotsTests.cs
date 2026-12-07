@@ -149,6 +149,34 @@ public sealed class BotsTests(StackFixture stack) : IAsyncLifetime
         refused = await bot.PostAsJsonAsync("/api/v1/bot/conversations", new { userId = benId });
         (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "bot_not_installed"));
 
+        // A group chat (T-212): a member adds it; it hears only @mentions and answers as the app, written under who added it.
+        var carl = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Carl")), "en");
+        var carlId = (await DataAsync(await carl.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var group = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/group", new { title = "Ops", participantIds = new[] { benId, carlId } })))
+            .GetProperty("id").GetGuid();
+        refused = await bot.PostAsJsonAsync($"/api/v1/bot/conversations/{group}/activities", new { text = "not yet" });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "bot_not_installed"));
+        (await DataAsync(await ben.PostAsJsonAsync($"/api/v1/chats/{group}/bots", new { botId }))).GetArrayLength().Should().Be(1);
+        await NextAsync(a => a.GetProperty("type").GetString() == "installationUpdate" && a.GetProperty("conversation").ValueKind == JsonValueKind.Object
+            && a.GetProperty("conversation").GetProperty("conversationType").GetString() == "groupChat");
+        await DataAsync(await carl.PostAsJsonAsync($"/api/v1/chats/{group}/messages", new { clientMessageId = Guid.NewGuid(), text = "quiet chat" }));
+        await DataAsync(await carl.PostAsJsonAsync($"/api/v1/chats/{group}/messages", new { clientMessageId = Guid.NewGuid(), text = "@HelpBot any alerts?" }));
+        var asked = await NextAsync(a => a.GetProperty("type").GetString() == "message" && a.TryGetProperty("text", out var said) && said.GetString() == "@HelpBot any alerts?");
+        asked.Activity.GetProperty("conversation").GetProperty("conversationType").GetString().Should().Be("groupChat");
+        _received.Select(a => a.Body).Should().NotContain(b => b.Contains("quiet chat"));
+        var groupAnswer = await DataAsync(await bot.PostAsJsonAsync($"/api/v1/bot/conversations/{group}/activities", new { text = "No alerts" }));
+        (groupAnswer.GetProperty("senderId").GetGuid(), groupAnswer.GetProperty("via").GetString(), groupAnswer.GetProperty("byApp").GetBoolean())
+            .Should().Be((benId, "HelpBot", true));
+        refused = await ben.PutAsJsonAsync($"/api/v1/chats/{group}/messages/{groupAnswer.GetProperty("id").GetGuid()}", new { text = "mine now" });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "app_message"));
+        (await DataAsync(await bot.PutAsJsonAsync($"/api/v1/bot/conversations/{group}/activities/{groupAnswer.GetProperty("id").GetGuid()}", new { text = "No alerts (checked)" })))
+            .GetProperty("bodyText").GetString().Should().Be("No alerts (checked)");
+        (await carl.DeleteAsync($"/api/v1/chats/{group}/bots/{botId}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        refused = await bot.PostAsJsonAsync($"/api/v1/bot/conversations/{group}/activities", new { text = "gone" });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "bot_not_installed"));
+        refused = await ann.PostAsJsonAsync($"/api/v1/chats/{direct}/bots", new { botId });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.BadRequest, "group_chat_only"));
+
         // A team: only owners install it; there it hears @mentions and answers in the thread, "via" its name.
         var team = await DataAsync(await ann.PostAsJsonAsync("/api/v1/teams", new { name = "Support", firstChannelName = "General", memberIds = new[] { benId } }));
         var teamId = team.GetProperty("id").GetGuid();

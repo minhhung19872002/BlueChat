@@ -2239,7 +2239,10 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   400 `card_action_unsupported`. Execute đến bot dạng `invoke` `name: adaptiveCard/action`, `value.action {type, verb, data}` với ô nhập
   gộp vào `data` ("the input values merged with the action data"); Submit dạng `message` có `value`, không `text`; cả hai có
   `replyToId` = tin chứa thẻ. Hàng đợi như mọi hoạt động (gửi một lần); bot trả lời bằng cách đăng hoặc sửa tin của nó.
-- Chưa có: bot trong chat nhóm — bot chỉ ở chat cá nhân và nhóm.
+- **Chat nhóm** (2026-12-08): thành viên bất kỳ thêm/gỡ bot (`GET/POST /api/v1/chats/{c}/bots`, `DELETE …/bots/{botId}`; chỉ chat nhóm,
+  `group_chat_only`), web có mục "Bot" trong menu của chat nhóm. Bot chỉ nghe tin **@nhắc** tên nó (`conversationType: groupChat`) và
+  trả lời như trong kênh: lưu dưới người đã thêm (người đó phải còn trong chat), `Via` = tên bot, `by_app`; sửa/xoá tin của nó, không
+  đụng tin của người; hành động thẻ của nó về đúng bot.
 
 ## D92. Kênh chia sẻ liên tổ chức (2026-12-07, T-073; BlueID R6, hợp đồng 4.6 `directConnect`)
 
