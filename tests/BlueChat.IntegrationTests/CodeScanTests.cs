@@ -131,7 +131,9 @@ public sealed partial class CodeScanTests
             .Where(path => extensions.Contains(Path.GetExtension(path))
                 && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
                 && !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
-                && !path.Contains("node_modules", StringComparison.Ordinal))
+                && !path.Contains("node_modules", StringComparison.Ordinal)
+                // Log files of a host-run process (git-ignored "logs/"): not source, and locked while it runs.
+                && !path.Contains($"{Path.DirectorySeparatorChar}logs{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             .Where(path => File.ReadAllBytes(path).Any(value => value < 0x20 && value is not ((byte)'\t' or (byte)'\n' or (byte)'\r')))
             .Select(path => Path.GetRelativePath(root, path))
             .ToList();
