@@ -25,8 +25,33 @@ public static partial class SharedChannelGuests
     [GeneratedRegex(@"^/api/v1/teams/[0-9a-fA-F-]{36}/channels/[0-9a-fA-F-]{36}/members/?$")]
     private static partial Regex Members();
 
+    /// <summary>Their own activity there (mentions and replies in the channel): read it and mark it read.</summary>
+    [GeneratedRegex(@"^/api/v1/activity(/[0-9a-fA-F-]{36}/(read|unread)|/channels/[0-9a-fA-F-]{36}/read)?/?$")]
+    private static partial Regex Activity();
+
     public static bool Allows(string method, PathString path) => path.Value is { } value
-        && ((Paths().IsMatch(value) && !value.Contains("/files", StringComparison.Ordinal)) || (HttpMethods.IsGet(method) && Members().IsMatch(value)));
+        && ((Paths().IsMatch(value) && !value.Contains("/files", StringComparison.Ordinal)) || (HttpMethods.IsGet(method) && Members().IsMatch(value))
+            || (Activity().IsMatch(value) && (HttpMethods.IsGet(method) ? value.TrimEnd('/') == "/api/v1/activity" : HttpMethods.IsPost(method))));
+
+    /// <summary>Stand-ins among <paramref name="userIds"/> and the person each stands for: their own account in their own organisation.</summary>
+    public static async Task<IReadOnlyDictionary<Guid, (Guid TenantId, Guid UserId)>> HomesAsync(BlueChatDbContext db, IReadOnlyCollection<Guid> userIds,
+        CancellationToken ct)
+    {
+        var standIns = await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => userIds.Contains(u.Id) && u.ExternalTenantId != null)
+            .Select(u => new { u.Id, u.BlueIdUserId, Home = u.ExternalTenantId!.Value }).ToListAsync(ct);
+        if (standIns.Count == 0)
+        {
+            return new Dictionary<Guid, (Guid, Guid)>();
+        }
+
+        var subjects = standIns.Select(s => s.BlueIdUserId).ToList();
+        var homes = standIns.Select(s => s.Home).Distinct().ToList();
+        var people = await db.Users.IgnoreQueryFilters().AsNoTracking()
+            .Where(u => homes.Contains(u.TenantId) && subjects.Contains(u.BlueIdUserId) && u.ExternalTenantId == null && u.DeletedAt == null)
+            .Select(u => new { u.Id, u.TenantId, u.BlueIdUserId }).ToListAsync(ct);
+        return standIns.Select(s => (s.Id, Person: people.FirstOrDefault(p => p.TenantId == s.Home && p.BlueIdUserId == s.BlueIdUserId)))
+            .Where(pair => pair.Person is not null).ToDictionary(pair => pair.Id, pair => (pair.Person!.TenantId, pair.Person.Id));
+    }
 
     public static Guid? Host(HttpContext ctx) => ctx.Request.Headers[Header].FirstOrDefault() is { } value && Guid.TryParse(value, out var host) ? host : null;
 }

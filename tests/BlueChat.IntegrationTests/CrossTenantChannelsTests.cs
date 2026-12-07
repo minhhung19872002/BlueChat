@@ -82,6 +82,27 @@ public sealed class CrossTenantChannelsTests(StackFixture stack)
             .GetProperty("bodyText").GetString().Should().Be("Many thanks from South");
         (await DataAsync(await benHost.PutAsJsonAsync($"{posts}/{postId}/messages/{post.GetProperty("post").GetProperty("id").GetGuid()}/reactions",
             new { emoji = "👍", present = true }))).GetProperty("reactions").GetArrayLength().Should().Be(1);
+        // Ann @mentions him: the entry is his in the host organisation; he hears of it at home and reads and clears it there through the host.
+        var mentioned = new TaskCompletionSource<UserEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await valkey.GetSubscriber().SubscribeAsync(ValkeyUserEventPublisher.ChannelFor(benId), (_, value) =>
+        {
+            var userEvent = JsonSerializer.Deserialize<UserEvent>((byte[])value!, ValkeyUserEventPublisher.Json)!;
+            if (userEvent.UserId == benId && userEvent.Type == "activity.external") mentioned.TrySetResult(userEvent);
+        });
+        var standInId = listed.GetProperty("meId").GetGuid();
+        await DataAsync(await ann.PostAsJsonAsync($"{posts}/{postId}/replies", new
+        {
+            clientMessageId = Guid.NewGuid(), text = "@Ben see the plan",
+            html = $"""<p><span data-type="mention" data-id="{standInId}">@Ben</span> see the plan</p>""",
+        }));
+        var told = await mentioned.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        (told.Payload.GetProperty("hostId").GetGuid(), told.Payload.GetProperty("channelId").GetGuid()).Should().Be((northId, shared));
+        var feed = (await DataAsync(await benHost.GetAsync("/api/v1/activity"))).EnumerateArray().ToList();
+        feed.Should().ContainSingle(item => item.GetProperty("kind").GetInt32() == (int)ActivityKind.Mention && !item.GetProperty("read").GetBoolean());
+        (await benHost.PostAsync($"/api/v1/activity/channels/{shared}/read", null)).EnsureSuccessStatusCode();
+        (await DataAsync(await benHost.GetAsync("/api/v1/activity?filter=1"))).GetArrayLength().Should().Be(0);
+        (await benHost.GetAsync("/api/v1/activity/badge")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
         (await DataAsync(await benHost.GetAsync($"/api/v1/teams/{teamId}/channels/{shared}/members"))).EnumerateArray()
             .Select(m => m.GetProperty("displayName").GetString()).Should().Contain(["Ann", "Ben"]);
         (await benHost.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels/{shared}/members", new { userIds = Array.Empty<Guid>() })).StatusCode

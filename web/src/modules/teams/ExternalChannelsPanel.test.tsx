@@ -3,11 +3,12 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 
-const external = { list: vi.fn(), members: vi.fn(), posts: vi.fn(), post: vi.fn(), reply: vi.fn(), addMember: vi.fn(), edit: vi.fn(), remove: vi.fn(), react: vi.fn() };
+const external = { list: vi.fn(), members: vi.fn(), posts: vi.fn(), post: vi.fn(), reply: vi.fn(), addMember: vi.fn(), edit: vi.fn(), remove: vi.fn(), react: vi.fn(),
+  unread: vi.fn(async () => [] as unknown[]), markRead: vi.fn() };
 vi.mock("../../api/externalChannels", () => ({ externalChannelsApi: external }));
 let handler: ((event: { type: string; payload: unknown }) => void) | null = null;
 vi.mock("../../realtime/gateway", () => ({ onEvent: (h: typeof handler) => { handler = h; return () => { handler = null; }; } }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); external.unread.mockImplementation(async () => []); });
 
 const { ExternalChannelsPanel } = await import("./ExternalChannelsPanel");
 const joint = { hostId: "h1", hostName: "North", teamId: "t1", teamName: "Partners", channelId: "c1", channelName: "Joint work", meId: "u-ben" };
@@ -54,5 +55,18 @@ describe("channels of other organisations (D92)", () => {
     await waitFor(() => expect(external.react).toHaveBeenCalledWith(joint, "p1", "m1", "👍", true));
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(external.remove).toHaveBeenCalledWith(joint, "p1", "m2"));
+  });
+
+  it("counts one's unread mentions per channel and clears them on opening it (T-073)", async () => {
+    const other = { ...joint, channelId: "c2", channelName: "Second" };
+    external.members.mockResolvedValue([]);
+    external.posts.mockResolvedValue([]);
+    external.markRead.mockResolvedValue({});
+    external.unread.mockImplementation(async () => [{ id: "a1", channelId: "c2" }, { id: "a2", channelId: "c2" }]);
+    render(<QueryClientProvider client={new QueryClient()}><ExternalChannelsPanel channels={[joint, other]} formatTime={() => "now"} onClose={() => undefined} /></QueryClientProvider>);
+    expect(await screen.findByLabelText("2 new for you")).toBeTruthy();
+    expect(external.unread).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: /Second/ }));
+    await waitFor(() => expect(external.markRead).toHaveBeenCalledWith(other));
   });
 });

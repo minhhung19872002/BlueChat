@@ -2264,7 +2264,11 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   kênh đang mở ngay, và vẫn hỏi lại mỗi phút phòng khi kết nối lỡ một sự kiện. Chỉ báo có hoạt động (nội dung vẫn đọc qua tổ chức chủ).
 - Giao diện của người ngoài (2026-12-08): danh sách kênh trả `meId` (bản ghi đại diện của họ ở tổ chức chủ); mỗi tin có nút thích
   (👍, đếm), tin của chính họ có Sửa/Xoá — qua đúng các đường API của kênh, với tiêu đề `X-BlueChat-Host`.
-- Chưa có: thông báo, tệp, cuộc họp kênh, chia sẻ kênh với cả
+- Thông báo (2026-12-08): mục hoạt động (@nhắc, trả lời…) vẫn của bản ghi đại diện ở tổ chức chủ; người ngoài đọc và đánh dấu đã đọc
+  qua `X-BlueChat-Host` (chỉ `GET /api/v1/activity`, `POST …/activity/{id}/read|unread`, `POST …/activity/channels/{c}/read`).
+  Khi có mục mới, tài khoản của họ ở tổ chức nhà nhận `activity.external {hostId, id, kind, teamId, channelId, banner}`; web hiện số
+  mục chưa đọc ở từng kênh, mở kênh thì xoá. Chưa có: thông báo đẩy lên thiết bị và mục trong trang Hoạt động của tổ chức nhà.
+- Chưa có: tệp, cuộc họp kênh, chia sẻ kênh với cả
   nhóm của tổ chức khác.
 - Thử: `CrossTenantChannelsTests`, Vitest `ExternalChannelsPanel.test.tsx`.
 

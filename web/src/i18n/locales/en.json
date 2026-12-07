@@ -496,6 +496,7 @@
     "externalTitle": "Channels of other organisations",
     "externalHost": "hosted by {name}",
     "externalLike": "Like ({count})",
+    "externalUnread": "{count} new for you",
     "externalSomeone": "Someone",
     "externalReply": "Reply",
     "externalNewPost": "Start a post",

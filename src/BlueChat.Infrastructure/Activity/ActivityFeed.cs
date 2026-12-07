@@ -261,6 +261,14 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
         var now = clock.GetUtcNow();
         var batch = pending.Select(item => new UserEvent(Guid.CreateVersion7(), item.TenantId, item.UserId, "activity.new",
             JsonSerializer.SerializeToElement(new { id = item.Id, kind = item.Kind, banner = !quiet.Contains(item.Id) }), now)).ToList();
+        // People of another organisation in a shared channel (T-073, D92) hear of their entries in their own organisation, with the host named.
+        var homes = await SharedChannelGuests.HomesAsync(db, pending.Select(item => item.UserId).Distinct().ToList(), ct);
+        batch.AddRange(pending.Where(item => homes.ContainsKey(item.UserId)).Select(item => new UserEvent(Guid.CreateVersion7(),
+            homes[item.UserId].TenantId, homes[item.UserId].UserId, "activity.external", JsonSerializer.SerializeToElement(new
+            {
+                hostId = item.TenantId, id = item.Id, kind = item.Kind, teamId = item.TeamId, channelId = item.ChannelId,
+                banner = !quiet.Contains(item.Id),
+            }), now)));
         pending.Clear();
         quiet.Clear();
         await events.PublishManyAsync(batch, ct);

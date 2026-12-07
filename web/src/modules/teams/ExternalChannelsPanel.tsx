@@ -17,8 +17,18 @@ export function ExternalChannelsPanel({ channels, onClose, formatTime }: { chann
   const [open, setOpen] = useState<ExternalChannel | null>(channels.length === 1 ? channels[0]! : null);
   const key = ["external-channel", open?.hostId, open?.channelId];
   const posts = useQuery({ queryKey: key, queryFn: () => externalChannelsApi.posts(open!), enabled: open !== null, refetchInterval: 60_000 });
+  // Unread mentions and replies of one's own, per host (each host keeps them); opening a channel clears its own.
+  const hosts = [...new Map(channels.map((c) => [c.hostId, c])).values()];
+  const unread = useQuery({ queryKey: ["external-activity", hosts.map((c) => c.hostId).join(",")],
+    queryFn: async () => (await Promise.all(hosts.map((c) => externalChannelsApi.unread(c).catch(() => [])))).flat(), refetchInterval: 60_000 });
+  const unreadIn = (c: ExternalChannel) => (unread.data ?? []).filter((item) => item.channelId === c.channelId).length;
   const hostId = open?.hostId; const channelId = open?.channelId;
+  useEffect(() => {
+    if (!open || !unread.data?.some((item) => item.channelId === open.channelId)) return;
+    void externalChannelsApi.markRead(open).then(() => queryClient.invalidateQueries({ queryKey: ["external-activity"] }), () => undefined);
+  }, [open, unread.data, queryClient]);
   useEffect(() => onEvent((event) => {
+    if (event.type === "activity.external") { void queryClient.invalidateQueries({ queryKey: ["external-activity"] }); return; }
     if (event.type !== "channel.external.activity") return;
     const p = event.payload as { hostId?: string; channelId?: string } | null;
     if (p?.hostId === hostId && p?.channelId === channelId) void queryClient.invalidateQueries({ queryKey: ["external-channel", hostId, channelId] });
@@ -37,7 +47,8 @@ export function ExternalChannelsPanel({ channels, onClose, formatTime }: { chann
     <header><h2>{t("teams.externalTitle")}</h2><button type="button" onClick={onClose}>{t("people.close")}</button></header>
     <ul className="bc-external-channels">{channels.map((c) => <li key={`${c.hostId}:${c.channelId}`}>
       <button type="button" aria-pressed={open?.channelId === c.channelId} onClick={() => setOpen(c)}>
-        # {c.channelName} <small>{c.teamName} · {t("teams.externalHost", { name: c.hostName })}</small></button>
+        # {c.channelName} <small>{c.teamName} · {t("teams.externalHost", { name: c.hostName })}</small>
+        {unreadIn(c) > 0 && <span className="bc-team-badge" aria-label={t("teams.externalUnread", { count: unreadIn(c) })}>{unreadIn(c)}</span>}</button>
     </li>)}</ul>
     {error && <p role="alert">{error}</p>}
     {open && <div aria-label={open.channelName}>

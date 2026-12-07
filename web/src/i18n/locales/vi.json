@@ -496,6 +496,7 @@
     "externalTitle": "Kênh của tổ chức khác",
     "externalHost": "do {name} tạo",
     "externalLike": "Thích ({count})",
+    "externalUnread": "{count} mục mới cho bạn",
     "externalSomeone": "Một người",
     "externalReply": "Trả lời",
     "externalNewPost": "Viết bài mới",

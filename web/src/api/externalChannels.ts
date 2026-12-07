@@ -22,6 +22,9 @@ export const externalChannelsApi = {
     request<ChatMessage>("DELETE", `${base(c)}/${postId}/messages/${messageId}`, undefined, host(c)),
   react: (c: ExternalChannel, postId: string, messageId: string, emoji: string, present: boolean) =>
     request<ChatMessage>("PUT", `${base(c)}/${postId}/messages/${messageId}/reactions`, { emoji, present }, host(c)),
+  /** The person's unread activity there (mentions, replies) — kept by the host, read through it (T-073). */
+  unread: (c: ExternalChannel) => request<{ id: string; channelId: string | null }[]>("GET", "/api/v1/activity?filter=1&limit=100", undefined, host(c)),
+  markRead: (c: ExternalChannel) => request<unknown>("POST", `/api/v1/activity/channels/${c.channelId}/read`, undefined, host(c)),
   /** The host's channel owner adds someone of another organisation by e-mail address. */
   addMember: (teamId: string, channelId: string, address: string) =>
     request<PrivateChannelMember[]>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/external-members`, { address }),
