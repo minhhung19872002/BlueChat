@@ -88,7 +88,40 @@ Nguồn: `docs/05-hop-dong-tich-hop.md` bản **1.15** (2026-11-29, đã duyệt
   post-logout URI `https://chat.<domain>/…`, `offline_access`); sau này ứng dụng desktop (Phase 13, loopback RFC 8252 và
   scheme `bluechat:`). BlueChat sẽ gửi giá trị cụ thể (URI, JWKS) khi bắt đầu tích hợp.
 - **R4 — Phạm vi của API công khai (B7, Phase 10).** Hai phạm vi hiện có chưa đủ cho Bot API và API công khai (đọc/gửi
-  tin thay người, đọc kênh, quản lý nhóm, họp, đăng ký thay đổi). Chưa gấp: BlueChat gửi danh sách khi tới Phase 10.
+  tin thay người, đọc kênh, quản lý nhóm, họp, đăng ký thay đổi). **Danh sách đã gửi phiên BlueID ngày 2026-12-07** (cùng R1, R2,
+  R6 do phiên điều phối chuyển), đối chiếu với Microsoft Graph permissions-reference (learn.microsoft.com/graph/permissions-reference,
+  cập nhật 2026-12-03, đọc 2026-12-07), teams-changenotifications-chatmessage (cập nhật 2026-04-03) và RSC
+  (learn.microsoft.com/microsoftteams/platform/graph-api/rsc/resource-specific-consent, cập nhật 2026-11-02). Tài nguyên
+  `https://api.chat.<domain>`; tên là của BlueChat:
+
+  | Phạm vi uỷ quyền (thẻ người) | Quản trị viên phải đồng ý | Gần với Graph |
+  |---|---|---|
+  | `chat.read` (có) | không | Chat.Read, ChatMessage.Read, Chat.ReadBasic |
+  | `chat.write` (có) | không | Chat.ReadWrite, ChatMessage.Send, Chat.Create |
+  | `channel.read` — nhóm, kênh (tên, mô tả, thành viên của nhóm người đó ở) | không | Team.ReadBasic.All, Channel.ReadBasic.All |
+  | `channel.messages.read` — bài và trả lời trong kênh người đó đọc được | **có** | ChannelMessage.Read.All |
+  | `channel.messages.send` — đăng bài, trả lời | không | ChannelMessage.Send |
+  | `team.manage` — tạo nhóm/kênh, thêm bớt thành viên, đổi cài đặt (trong quyền của người đó) | **có** | Team.Create, Channel.Create, TeamMember.ReadWrite.All, ChannelMember.ReadWrite.All, TeamSettings.ReadWrite.All |
+  | `meetings.readwrite` — họp của người đó | không | OnlineMeetings.Read, OnlineMeetings.ReadWrite |
+  | `meetings.artifacts.read` — bản ghi, bản chép lời | **có** | OnlineMeetingRecording.Read.All, OnlineMeetingTranscript.Read.All |
+  | `presence.read` | không | Presence.Read.All |
+
+  | Vai trò ứng dụng (thẻ ứng dụng, luôn cần quản trị viên đồng ý) | Gần với Graph |
+  |---|---|
+  | `Chat.Messages.Read.All` — mọi chat và tin của tổ chức | Chat.Read.All, ChatMessage.Read.All |
+  | `Chat.Create.All` — tạo chat (nhắn chủ động của bot) | Chat.Create (ứng dụng) |
+  | `Channel.Messages.Read.All` — mọi bài kênh | ChannelMessage.Read.All (ứng dụng) |
+  | `Team.Read.All` — nhóm, kênh, thành viên | Team.ReadBasic.All, Channel.ReadBasic.All, TeamMember.Read.All |
+  | `Team.Manage.All` — tạo nhóm/kênh, thành viên, cài đặt | Team.Create, Channel.Create, TeamMember.ReadWrite.All, TeamSettings.ReadWrite.All |
+  | `Meetings.ReadWrite.All` | OnlineMeetings.ReadWrite.All |
+  | `Presence.Read.All` | Presence.Read.All |
+  | `Chat.Bot` — danh tính của bot: nhận sự kiện và gửi tin/thẻ **chỉ nơi bot được cài** | Bot Framework + RSC (`ChannelMessage.Read.Group`, `ChannelMessage.Send.Group`, `ChatMessage.Read.Chat`) |
+
+  Đăng ký nhận thay đổi: **không** có phạm vi riêng — như Graph, quyền đăng ký đi theo quyền đọc tương ứng (`chat.read` /
+  `channel.messages.read`, hoặc vai trò `*.Read.All`). Cài theo phạm vi một nhóm/một chat (kiểu RSC) do BlueChat tự giữ và tự kiểm
+  (chủ nhóm hoặc thành viên chat cài ứng dụng); BlueID chỉ cần cấp thẻ ứng dụng có `Chat.Bot`. Xin BlueID: cho `Chat.Bot` được cấp
+  khi quản trị viên tenant đồng ý một lần cho ứng dụng (hoặc ghi rõ nếu BlueID muốn khác), và ghi các phạm vi/vai trò trên vào
+  docs/05 cùng tài nguyên BlueChat.
 - **R5 — Tenant dev `bluechat.test` (B8).** Hoặc BlueID dựng sẵn thêm tenant này, hoặc BlueChat đổi phép thử sang
   `acme.test`/`bluemail.test`. Không chặn tích hợp.
 - **R6 — Ngoài B1–B9, cần cho Phase 11.** Truy cập bên ngoài (chat với người của tổ chức khác mà **không** làm khách) và
