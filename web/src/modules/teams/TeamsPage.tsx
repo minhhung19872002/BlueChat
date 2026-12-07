@@ -2,6 +2,7 @@ import { PlusOutlined, UsergroupAddOutlined } from "@ant-design/icons";
 import { OutgoingWebhooksSection } from "./OutgoingWebhooksSection";
 import { TeamBotsSection } from "./TeamBotsSection";
 import { ExternalChannelsPanel } from "./ExternalChannelsPanel";
+import { ExternalTeamInvites, ExternalTeamSharesSection } from "./ExternalTeamShares";
 import { externalChannelsApi } from "../../api/externalChannels";
 import { useAppAllowed } from "../apps/appAccess";
 import { appsApi } from "../../api/apps";
@@ -97,6 +98,9 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   const [panel, setPanel] = useState<Panel | null>(null);
   // Shared channels of other organisations the person is in (T-073, D92).
   const externalChannels = useQuery({ queryKey: ["external-channels"], queryFn: externalChannelsApi.list, enabled: !embedded && !isGuest });
+  // Invites of other organisations' shared channels for teams I own (T-073).
+  const externalInvites = useQuery({ queryKey: ["external-channel-invites"], queryFn: externalChannelsApi.invites, enabled: !embedded && !isGuest });
+  const externalCount = (externalChannels.data?.length ?? 0) + (externalInvites.data?.length ?? 0);
   // ?external=1 (a notification of another organisation's shared channel) opens their list.
   const [showExternal, setShowExternal] = useState(() => linkParams?.get("external") === "1");
   const teams = useQuery({ queryKey: teamsKey, queryFn: api.teams });
@@ -330,6 +334,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       onFindTeams={async (ownerId) => (await api.channelShareTargets(teamId, channelId, ownerId)).map((team) => ({ id: team.teamId, name: team.teamName }))}
       onAdd={async (userIds) => { await api.addChannelMembers(teamId, channelId, userIds); await reloadPeople(); }}
       onAddExternal={shared && !isGuest ? async (address) => { await externalChannelsApi.addMember(teamId, channelId, address); await reloadPeople(); } : undefined}
+      externalTeams={shared && !isGuest ? <ExternalTeamSharesSection teamId={teamId} channelId={channelId} /> : undefined}
       onRole={async (userId, role) => { await api.setChannelRole(teamId, channelId, userId, role); await reloadPeople(); }}
       onRemove={async (userId) => {
         await api.removeChannelMember(teamId, channelId, userId);
@@ -570,13 +575,15 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   return <>
     {webhooks && <WebhooksDialog target={webhooks} onClose={() => setWebhooks(null)} />}
     <TeamsWorkspace teams={summaries} channelContent={channelContent} selected={selected} onSelect={(selection) => { setPanel(null); setSelected(selection); }}
-    unavailable={teams.isError} panel={showExternal && (externalChannels.data?.length ?? 0) > 0
-      ? <ExternalChannelsPanel channels={externalChannels.data ?? []} formatTime={formatTime} onClose={() => setShowExternal(false)} /> : panelView} onTeamAction={onTeamAction} onMoveTeam={onMoveTeam} onMovePinned={onMovePinned} onChannelAction={onChannelAction}
+    unavailable={teams.isError} panel={showExternal && externalCount > 0
+      ? <ExternalChannelsPanel channels={externalChannels.data ?? []} formatTime={formatTime} onClose={() => setShowExternal(false)}
+        invites={<ExternalTeamInvites invites={externalInvites.data ?? []}
+          ownedTeams={list.filter((team) => team.myRole === TeamRole.Owner && !team.sharedOnly).map((team) => ({ id: team.id, name: team.name }))} />} /> : panelView} onTeamAction={onTeamAction} onMoveTeam={onMoveTeam} onMovePinned={onMovePinned} onChannelAction={onChannelAction}
     actions={isGuest ? null : <>
       <button type="button" onClick={() => setPanel({ kind: "create" })}><PlusOutlined aria-hidden="true" />{t("teams.create")}</button>
       <button type="button" onClick={() => setPanel({ kind: "join" })}><UsergroupAddOutlined aria-hidden="true" />{t("teams.join")}</button>
-      {(externalChannels.data?.length ?? 0) > 0 && <button type="button" onClick={() => { setPanel(null); setShowExternal(true); }}>
-        {t("teams.externalOpen", { count: externalChannels.data!.length })}</button>}
+      {externalCount > 0 && <button type="button" onClick={() => { setPanel(null); setShowExternal(true); }}>
+        {t("teams.externalOpen", { count: externalCount })}</button>}
     </>} />
     {pollDialog}
   </>;

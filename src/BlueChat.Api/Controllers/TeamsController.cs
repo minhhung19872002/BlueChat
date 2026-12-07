@@ -308,6 +308,44 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<ExternalChannelDto>>> ExternalChannels(CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetExternalChannels(), ct));
 
+    /// <summary>A team of another organisation, invited through its owner's address (T-073): the owner accepts at home, a channel owner approves.</summary>
+    [HttpGet("{teamId:guid}/channels/{channelId:guid}/external-shares")]
+    public async Task<ApiResponse<IReadOnlyList<ExternalTeamShareDto>>> ExternalShares(Guid teamId, Guid channelId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetExternalTeamShares(teamId, channelId), ct));
+
+    [HttpPost("{teamId:guid}/channels/{channelId:guid}/external-shares")]
+    public async Task<ApiResponse<IReadOnlyList<ExternalTeamShareDto>>> InviteExternalTeam(Guid teamId, Guid channelId, ExternalMemberRequest request,
+        CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new InviteExternalTeam(teamId, channelId, request.Address), ct));
+
+    [HttpPost("{teamId:guid}/channels/{channelId:guid}/external-shares/{shareId:guid}/approve")]
+    public async Task<ApiResponse<IReadOnlyList<ExternalTeamShareDto>>> ApproveExternalTeam(Guid teamId, Guid channelId, Guid shareId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new ApproveExternalTeam(teamId, channelId, shareId), ct));
+
+    [HttpDelete("{teamId:guid}/channels/{channelId:guid}/external-shares/{shareId:guid}")]
+    public async Task<ApiResponse<IReadOnlyList<ExternalTeamShareDto>>> RemoveExternalTeam(Guid teamId, Guid channelId, Guid shareId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new RemoveExternalTeam(teamId, channelId, shareId), ct));
+
+    /// <summary>The invited owner, through the host (<c>X-BlueChat-Host</c>), accepts with one of the teams they own at home.</summary>
+    [HttpPost("{teamId:guid}/channels/{channelId:guid}/external-shares/{shareId:guid}/accept")]
+    public async Task<ApiResponse<object>> AcceptExternalTeam(Guid teamId, Guid channelId, Guid shareId, ExternalShareAcceptRequest request, CancellationToken ct)
+    {
+        await mediator.Send(new AnswerExternalTeamInvite(teamId, channelId, shareId, true, request.TeamId), ct);
+        return ApiResponse.Ok<object>(new { accepted = true });
+    }
+
+    [HttpPost("{teamId:guid}/channels/{channelId:guid}/external-shares/{shareId:guid}/decline")]
+    public async Task<ApiResponse<object>> DeclineExternalTeam(Guid teamId, Guid channelId, Guid shareId, CancellationToken ct)
+    {
+        await mediator.Send(new AnswerExternalTeamInvite(teamId, channelId, shareId, false, null), ct);
+        return ApiResponse.Ok<object>(new { declined = true });
+    }
+
+    /// <summary>At home: invites of other organisations' shared channels waiting for the caller as a team owner.</summary>
+    [HttpGet("/api/v1/external-channel-invites")]
+    public async Task<ApiResponse<IReadOnlyList<ExternalTeamInviteDto>>> ExternalTeamInvites(CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetExternalTeamInvites(), ct));
+
     [HttpPost("{teamId:guid}/channels/{channelId:guid}/members")]
     public async Task<ApiResponse<IReadOnlyList<PrivateChannelMemberDto>>> AddChannelMembers(Guid teamId, Guid channelId, AddTeamMembersRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new AddChannelMembers(teamId, channelId, request.UserIds ?? []), ct));
@@ -535,3 +573,5 @@ public sealed record ChannelEditRequest(string? Text, string? Html, string? DlpO
 public sealed record ChannelReactionRequest(string? Emoji, bool Present);
 
 public sealed record ExternalMemberRequest(string Address);
+
+public sealed record ExternalShareAcceptRequest(Guid? TeamId);

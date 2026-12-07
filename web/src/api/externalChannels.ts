@@ -6,6 +6,13 @@ import type { ChannelPost, ChatMessage, PrivateChannelMember } from "./types";
 /** A shared channel of another organisation the person is in (T-073, D92); `meId` is the person there, whose messages are theirs. */
 export interface ExternalChannel { hostId: string; hostName: string; teamId: string; teamName: string; channelId: string; channelName: string; meId: string }
 
+/** A team of another organisation a channel is shared with; status 0 active, 1 invited (its owner answers), 2 accepted (approve it). */
+export interface ExternalTeamShare { id: string; organisation: string; ownerName: string; teamName: string | null; status: number; expiresAt: string | null }
+
+/** An invite for one of my teams, from another organisation's shared channel. */
+export interface ExternalTeamInvite { shareId: string; hostId: string; hostName: string; teamId: string; teamName: string; channelId: string;
+  channelName: string; invitedByName: string | null; expiresAt: string }
+
 const base = (c: ExternalChannel) => `/api/v1/teams/${c.teamId}/channels/${c.channelId}/posts`;
 // The host organisation is named in a header; there the person acts as themselves, on the channel's posts only.
 const host = (c: ExternalChannel) => ({ "X-BlueChat-Host": c.hostId });
@@ -37,6 +44,20 @@ export const externalChannelsApi = {
   ticket: (c: ExternalChannel, callId: string) => request<CallTicket>("POST", `/api/v1/calls/${callId}/ticket`, undefined, host(c)),
   reportQuality: (c: ExternalChannel, callId: string, summary: unknown) =>
     request<boolean>("POST", `/api/v1/calls/${callId}/quality`, summary, host(c)),
+  /** Teams of other organisations a channel is shared with (T-073): invited through their owner, accepted at home, approved here. */
+  teamShares: (teamId: string, channelId: string) => request<ExternalTeamShare[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/external-shares`),
+  inviteTeam: (teamId: string, channelId: string, address: string) =>
+    request<ExternalTeamShare[]>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/external-shares`, { address }),
+  approveTeam: (teamId: string, channelId: string, shareId: string) =>
+    request<ExternalTeamShare[]>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/external-shares/${shareId}/approve`),
+  removeTeam: (teamId: string, channelId: string, shareId: string) =>
+    request<ExternalTeamShare[]>("DELETE", `/api/v1/teams/${teamId}/channels/${channelId}/external-shares/${shareId}`),
+  /** At home: invites waiting for me as a team owner; I answer through the host. */
+  invites: () => request<ExternalTeamInvite[]>("GET", "/api/v1/external-channel-invites"),
+  acceptInvite: (i: ExternalTeamInvite, teamId: string) => request<unknown>("POST",
+    `/api/v1/teams/${i.teamId}/channels/${i.channelId}/external-shares/${i.shareId}/accept`, { teamId }, { "X-BlueChat-Host": i.hostId }),
+  declineInvite: (i: ExternalTeamInvite) => request<unknown>("POST",
+    `/api/v1/teams/${i.teamId}/channels/${i.channelId}/external-shares/${i.shareId}/decline`, undefined, { "X-BlueChat-Host": i.hostId }),
   /** The host's channel owner adds someone of another organisation by e-mail address. */
   addMember: (teamId: string, channelId: string, address: string) =>
     request<PrivateChannelMember[]>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/external-members`, { address }),

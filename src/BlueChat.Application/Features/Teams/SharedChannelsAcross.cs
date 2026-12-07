@@ -82,14 +82,17 @@ public sealed class AddExternalChannelMemberHandler(BlueChatDbContext db, ICurre
 }
 
 /// <summary>
-/// Read across organisations (never written): the caller's stand-ins in other organisations and the shared channels they are members of, while
-/// both organisations still allow direct connect.
+/// Read across organisations: the caller's stand-ins in other organisations and the shared channels they are members of, while both
+/// organisations still allow direct connect. Memberships through the caller's teams are brought up to date first, each in its host's own unit
+/// of work.
 /// </summary>
-public sealed class GetExternalChannelsHandler(BlueChatDbContext db, ICurrentUser currentUser, ExternalAccess access)
+public sealed class GetExternalChannelsHandler(BlueChatDbContext db, ICurrentUser currentUser, ExternalAccess access, ExternalTeamMemberships teamMemberships)
     : IRequestHandler<GetExternalChannels, IReadOnlyList<ExternalChannelDto>>
 {
     public async Task<IReadOnlyList<ExternalChannelDto>> Handle(GetExternalChannels request, CancellationToken ct)
     {
+        // Channels shared with the caller's teams (T-073): their memberships there follow the teams they are in now.
+        await teamMemberships.SyncAsync(ct);
         var rows = await (from user in db.Users.IgnoreQueryFilters()
                           join member in db.ChannelMembers.IgnoreQueryFilters() on user.Id equals member.UserId
                           join channel in db.Channels.IgnoreQueryFilters() on member.ChannelId equals channel.Id

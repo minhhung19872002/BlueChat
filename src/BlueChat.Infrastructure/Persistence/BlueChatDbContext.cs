@@ -93,6 +93,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<ChannelShare> ChannelShares => Set<ChannelShare>();
 
+    public DbSet<ChannelExternalShare> ChannelExternalShares => Set<ChannelExternalShare>();
+
     public DbSet<TeamTemplate> TeamTemplates => Set<TeamTemplate>();
 
     public DbSet<CustomEmoji> CustomEmojis => Set<CustomEmoji>();
@@ -777,6 +779,18 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.ToTable("channel_shares", "team");
             e.HasIndex(x => new { x.ChannelId, x.SharedWithTeamId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.SharedWithTeamId });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<ChannelExternalShare>(e =>
+        {
+            e.ToTable("channel_external_shares", "team");
+            e.Property(x => x.OwnerSubject).HasMaxLength(200);
+            e.Property(x => x.OwnerName).HasMaxLength(200);
+            e.Property(x => x.PartnerTeamName).HasMaxLength(256);
+            e.HasIndex(x => new { x.ChannelId, x.PartnerTenantId, x.OwnerSubject }).IsUnique().HasFilter("deleted_at IS NULL");
+            // Read across organisations by the partner (its invites, its teams' channels).
+            e.HasIndex(x => new { x.PartnerTenantId, x.PartnerTeamId });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

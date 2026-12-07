@@ -2277,8 +2277,18 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   chủ, như bản ghi đại diện; phần còn lại đi thẳng tới nút media như khách (gửi chất lượng kết nối qua `…/quality`). Không kết thúc,
   mời hay điều hành cuộc gọi. Web: nút "Tham gia cuộc họp" ở bài họp đang diễn ra (`ExternalMeeting.tsx`). Chưa thử với hai trình
   duyệt thật ở hai tổ chức.
-- Chưa có: chia sẻ kênh với cả
-  nhóm của tổ chức khác.
+- Chia sẻ với cả nhóm của tổ chức khác (2026-12-08; Microsoft Support "Share a channel with a team", đọc 2026-12-08: "with teams inside or
+  outside your organization", "type in the email of the team owner"; chủ nhóm chấp nhận trong 14 ngày, chủ kênh duyệt trong 14 ngày):
+  bảng `team.channel_external_shares` (kênh, tổ chức đối tác, `sub` và tên chủ nhóm được mời, nhóm của họ sau khi chấp nhận, trạng thái,
+  hạn). Chủ kênh mời qua email (`POST …/external-shares`), xem/duyệt/gỡ (`GET`, `…/{id}/approve`, `DELETE …/{id}`). Lúc mời, chủ nhóm có
+  bản ghi đại diện ở tổ chức chủ; ở nhà họ thấy lời mời (`GET /api/v1/external-channel-invites`, đọc chéo) và trả lời **qua tổ chức chủ**
+  (`…/{id}/accept {teamId}` | `…/decline` với `X-BlueChat-Host`), chỉ với nhóm họ đang là chủ ở nhà (`team_owner_required`).
+  Người của nhóm đó vào kênh như bản ghi đại diện, thành viên kênh gắn `external_share_id`: `ExternalTeamShares.SyncAsync` đồng bộ
+  theo nhóm họ đang ở **mỗi lần** họ đi qua tổ chức chủ (bộ chặn đặt tổ chức chủ cho đơn vị công việc rồi mới đóng vai), khi họ liệt kê
+  kênh của tổ chức khác (mỗi tổ chức chủ một phạm vi riêng, vì ghi chéo tổ chức bị cấm), và khi duyệt. Rời nhóm ở nhà: mất kênh ở lần kế
+  tiếp; gỡ chia sẻ: xoá ngay các thành viên đó. Người đọc phía chủ (thông báo) đổi theo lần đồng bộ, không tức thì khi họ rời nhóm.
+- Web: bảng thành viên của kênh chia sẻ có mục "Nhóm của tổ chức khác" cho chủ kênh (`ExternalTeamShares.tsx`); lời mời cho nhóm mình
+  hiện trong "Tổ chức khác (n)" với ô chọn nhóm.
 - Thử: `CrossTenantChannelsTests`, Vitest `ExternalChannelsPanel.test.tsx`.
 
 ## D93. Vai trò quản trị CHAT_ADMIN của BlueID (2026-12-07, BlueID 1.27, hợp đồng 13.3)

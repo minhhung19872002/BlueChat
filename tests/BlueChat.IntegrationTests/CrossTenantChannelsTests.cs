@@ -160,4 +160,83 @@ public sealed class CrossTenantChannelsTests(StackFixture stack)
         (await benHost.GetAsync(posts)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await DataAsync(await ben.GetAsync("/api/v1/external-channels"))).GetArrayLength().Should().Be(0);
     }
+
+    [Fact]
+    public async Task A_team_of_another_organisation_joins_through_its_owner_and_its_people_follow_the_team()
+    {
+        var north = "tn-" + Guid.NewGuid().ToString("N")[..10];
+        var south = "ts-" + Guid.NewGuid().ToString("N")[..10];
+        stack.BlueId.ServeTenant(north, "North");
+        stack.BlueId.ServeTenant(south, "South");
+        var annUser = TestUser.New(north, "Ann") with { Email = $"ann@{north}.test" };
+        var sueUser = TestUser.New(south, "Sue") with { Email = $"sue@{south}.test" };
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        var sue = stack.Client(stack.BlueId.Token(sueUser), "en");
+        var tomToken = stack.BlueId.Token(TestUser.New(south, "Tom"));
+        var tom = stack.Client(tomToken, "en");
+        var val = stack.Client(stack.BlueId.Token(TestUser.New(south, "Val")), "en");
+        var northId = (await DataAsync(await ann.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        await DataAsync(await sue.GetAsync("/api/v1/me"));
+        var tomId = (await DataAsync(await tom.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        await DataAsync(await val.GetAsync("/api/v1/me"));
+        stack.BlueId.PutExternalPerson(sueUser.Email!, south, sueUser.Subject, "Sue");
+        stack.BlueId.SetExternalAccess(north, south, true);
+        stack.BlueId.SetDirectConnect(north, south, true);
+        stack.Api.Services.GetRequiredService<BlueChat.Infrastructure.Identity.ExternalAccess>().Forget();
+        HttpClient Host(HttpClient template, string token)
+        {
+            var client = stack.Client(token, "en");
+            client.DefaultRequestHeaders.Add("X-BlueChat-Host", northId.ToString());
+            return client;
+        }
+
+        // South: Sue owns "Crew", Tom is in it.
+        var crew = (await DataAsync(await sue.PostAsJsonAsync("/api/v1/teams", new { name = "Crew", firstChannelName = "General", memberIds = new[] { tomId } })))
+            .GetProperty("id").GetGuid();
+        var team = await DataAsync(await ann.PostAsJsonAsync("/api/v1/teams", new { name = "Partners", firstChannelName = "General" }));
+        var teamId = team.GetProperty("id").GetGuid();
+        var shared = (await DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels", new { name = "Joint", type = (int)ChannelType.Shared })))
+            .GetProperty("id").GetGuid();
+        var shares = $"/api/v1/teams/{teamId}/channels/{shared}/external-shares";
+
+        // Ann invites Sue's team by Sue's address; again is refused while it waits.
+        var invited = (await DataAsync(await ann.PostAsJsonAsync(shares, new { address = sueUser.Email }))).EnumerateArray().Single();
+        ((ChannelShareStatus)invited.GetProperty("status").GetInt32(), invited.GetProperty("ownerName").GetString(), invited.GetProperty("organisation").GetString())
+            .Should().Be((ChannelShareStatus.Invited, "Sue", (await DataAsync(await sue.GetAsync("/api/v1/me"))).GetProperty("tenantName").GetString()));
+        (await CodeAsync(await ann.PostAsJsonAsync(shares, new { address = sueUser.Email }))).Should().Be("external_team_already_invited");
+        var shareId = invited.GetProperty("id").GetGuid();
+
+        // At home Sue sees the invite; Tom does not. Through the host she accepts with Crew (a team she owns), not with one she does not own.
+        var invite = (await DataAsync(await sue.GetAsync("/api/v1/external-channel-invites"))).EnumerateArray().Single();
+        (invite.GetProperty("hostId").GetGuid(), invite.GetProperty("channelName").GetString(), invite.GetProperty("invitedByName").GetString())
+            .Should().Be((northId, "Joint", "Ann"));
+        (await DataAsync(await tom.GetAsync("/api/v1/external-channel-invites"))).GetArrayLength().Should().Be(0);
+        var sueHost = Host(sue, stack.BlueId.Token(sueUser));
+        var tomOwn = (await DataAsync(await tom.PostAsJsonAsync("/api/v1/teams", new { name = "Tom's", firstChannelName = "General" }))).GetProperty("id").GetGuid();
+        (await CodeAsync(await sueHost.PostAsJsonAsync($"{shares}/{shareId}/accept", new { teamId = tomOwn }))).Should().Be("team_owner_required");
+        (await Host(tom, tomToken).PostAsJsonAsync($"{shares}/{shareId}/accept", new { teamId = crew })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await DataAsync(await sueHost.PostAsJsonAsync($"{shares}/{shareId}/accept", new { teamId = crew }));
+        (await DataAsync(await tom.GetAsync("/api/v1/external-channels"))).GetArrayLength().Should().Be(0, "not before a channel owner approves");
+
+        // Ann approves: Crew's people are in, as themselves; Val (not in Crew) is not.
+        ((ChannelShareStatus)(await DataAsync(await ann.PostAsync($"{shares}/{shareId}/approve", null))).EnumerateArray().Single().GetProperty("status").GetInt32())
+            .Should().Be(ChannelShareStatus.Active);
+        var listed = (await DataAsync(await tom.GetAsync("/api/v1/external-channels"))).EnumerateArray().Single();
+        listed.GetProperty("channelId").GetGuid().Should().Be(shared);
+        var tomHost = Host(tom, tomToken);
+        var posts = $"/api/v1/teams/{teamId}/channels/{shared}/posts";
+        var post = await DataAsync(await tomHost.PostAsJsonAsync(posts, new { clientMessageId = Guid.NewGuid(), text = "Crew here" }));
+        post.GetProperty("post").GetProperty("senderId").GetGuid().Should().Be(listed.GetProperty("meId").GetGuid());
+        (await ann.GetStringAsync(posts)).Should().Contain("Crew here");
+        (await DataAsync(await val.GetAsync("/api/v1/external-channels"))).GetArrayLength().Should().Be(0);
+
+        // Tom leaves Crew: the channel goes with it. The share removed: Sue loses it too.
+        await DataAsync(await sue.DeleteAsync($"/api/v1/teams/{crew}/members/{tomId}"));
+        (await tomHost.GetAsync(posts)).StatusCode.Should().Be(HttpStatusCode.NotFound, "his stand-in stays, out of the channel");
+        (await DataAsync(await tom.GetAsync("/api/v1/external-channels"))).GetArrayLength().Should().Be(0);
+        (await DataAsync(await sue.GetAsync("/api/v1/external-channels"))).GetArrayLength().Should().Be(1);
+        (await DataAsync(await ann.DeleteAsync($"{shares}/{shareId}"))).GetArrayLength().Should().Be(0);
+        (await DataAsync(await sue.GetAsync("/api/v1/external-channels"))).GetArrayLength().Should().Be(0);
+        (await sueHost.GetAsync(posts)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
 }

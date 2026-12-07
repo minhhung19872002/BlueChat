@@ -14,7 +14,8 @@ import type { CallConnection } from "../../media/callConnection";
  * writes posts and replies there as themselves. The host's activity comes as "channel.external.activity" in the person's own organisation;
  * the open channel is also asked again every minute, in case the connection missed one.
  */
-export function ExternalChannelsPanel({ channels, onClose, formatTime }: { channels: ExternalChannel[]; onClose: () => void; formatTime: (iso: string) => string }) {
+export function ExternalChannelsPanel({ channels, onClose, formatTime, invites }: { channels: ExternalChannel[]; onClose: () => void;
+  formatTime: (iso: string) => string; invites?: React.ReactNode }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState<ExternalChannel | null>(channels.length === 1 ? channels[0]! : null);
@@ -54,6 +55,7 @@ export function ExternalChannelsPanel({ channels, onClose, formatTime }: { chann
   if (meeting) return <ExternalMeeting connection={meeting.connection} ticket={meeting.ticket} onLeave={() => setMeeting(null)} />;
   return <section className="bc-teams-panel" aria-label={t("teams.externalTitle")}>
     <header><h2>{t("teams.externalTitle")}</h2><button type="button" onClick={onClose}>{t("people.close")}</button></header>
+    {invites}
     <ul className="bc-external-channels">{channels.map((c) => <li key={`${c.hostId}:${c.channelId}`}>
       <button type="button" aria-pressed={open?.channelId === c.channelId} onClick={() => setOpen(c)}>
         # {c.channelName} <small>{c.teamName} · {t("teams.externalHost", { name: c.hostName })}</small>

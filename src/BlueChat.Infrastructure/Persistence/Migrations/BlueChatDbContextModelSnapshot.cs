@@ -1291,6 +1291,98 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.ToTable("channels", "team");
                 });
 
+            modelBuilder.Entity("BlueChat.Domain.ChannelExternalShare", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ChannelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("channel_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<Guid?>("InvitedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("invited_by");
+
+                    b.Property<string>("OwnerName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("owner_name");
+
+                    b.Property<string>("OwnerSubject")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("owner_subject");
+
+                    b.Property<Guid?>("PartnerTeamId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("partner_team_id");
+
+                    b.Property<string>("PartnerTeamName")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("partner_team_name");
+
+                    b.Property<Guid>("PartnerTenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("partner_tenant_id");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TeamId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("team_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_channel_external_shares");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_channel_external_shares_tenant_id");
+
+                    b.HasIndex("PartnerTenantId", "PartnerTeamId")
+                        .HasDatabaseName("ix_channel_external_shares_partner_tenant_id_partner_team_id");
+
+                    b.HasIndex("ChannelId", "PartnerTenantId", "OwnerSubject")
+                        .IsUnique()
+                        .HasDatabaseName("ix_channel_external_shares_channel_id_partner_tenant_id_owner_")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("channel_external_shares", "team");
+                });
+
             modelBuilder.Entity("BlueChat.Domain.ChannelFolder", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1372,6 +1464,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deleted_at");
+
+                    b.Property<Guid?>("ExternalShareId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("external_share_id");
 
                     b.Property<string>("Role")
                         .IsRequired()

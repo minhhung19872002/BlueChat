@@ -152,6 +152,10 @@ public sealed class ChannelMember : Entity
     public Guid UserId { get; set; }
 
     public ChannelMemberRole Role { get; set; } = ChannelMemberRole.Member;
+
+    /// <summary>Set when the person (a stand-in) is in the channel because their team in another organisation is (T-073): the membership
+    /// lasts while that share is active and they are in that team.</summary>
+    public Guid? ExternalShareId { get; set; }
 }
 
 /// <summary>team.tags: a named group of team members to @mention together (T-065).</summary>
@@ -200,6 +204,36 @@ public sealed class ChannelShare : Entity
     public ChannelShareStatus Status { get; set; }
 
     /// <summary>Until when the current step (accept, then approve) may be taken; null once active.</summary>
+    public DateTimeOffset? ExpiresAt { get; set; }
+
+    public Guid? InvitedBy { get; set; }
+}
+
+/// <summary>team.channel_external_shares: a shared channel shared with a team of another organisation (T-073, docs/00 D92). The host's
+/// channel owner invites that team's owner by address; the owner, at home, accepts with one of their teams; a channel owner approves.
+/// The team's people are then in the channel as stand-ins, while they are in that team.</summary>
+public sealed class ChannelExternalShare : Entity
+{
+    public Guid ChannelId { get; set; }
+
+    /// <summary>The channel's own (host) team.</summary>
+    public Guid TeamId { get; set; }
+
+    /// <summary>The other organisation (its tenant id here).</summary>
+    public Guid PartnerTenantId { get; set; }
+
+    /// <summary>The invited team owner's BlueID subject, and name.</summary>
+    public required string OwnerSubject { get; set; }
+
+    public required string OwnerName { get; set; }
+
+    /// <summary>The team in the other organisation, once its owner accepts.</summary>
+    public Guid? PartnerTeamId { get; set; }
+
+    public string? PartnerTeamName { get; set; }
+
+    public ChannelShareStatus Status { get; set; }
+
     public DateTimeOffset? ExpiresAt { get; set; }
 
     public Guid? InvitedBy { get; set; }

@@ -381,6 +381,7 @@
   "error.card_action_unsupported": "Only a bot's card sends its actions back to it.",
   "error.card_action_invalid": "This card action is not valid.",
   "error.group_chat_only": "Only a group chat has this.",
+  "error.external_team_already_invited": "That person's team is already invited to this channel.",
   "error.app_blocked": "Your organization's policy blocks this app.",
   "error.external_channel_not_shared": "Only shared channels can have people from other organisations.",
   "error.external_member_not_owner": "People from other organisations can't be channel owners.",

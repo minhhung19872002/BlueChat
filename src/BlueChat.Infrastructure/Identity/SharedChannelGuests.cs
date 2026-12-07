@@ -38,6 +38,10 @@ public static partial class SharedChannelGuests
     [GeneratedRegex(@"^/api/v1/calls/[0-9a-fA-F-]{36}/(ticket|quality)/?$")]
     private static partial Regex Calls();
 
+    /// <summary>The invited owner of a team of their organisation answers the invite, choosing one of their teams there.</summary>
+    [GeneratedRegex(@"^/api/v1/teams/[0-9a-fA-F-]{36}/channels/[0-9a-fA-F-]{36}/external-shares/[0-9a-fA-F-]{36}/(accept|decline)/?$")]
+    private static partial Regex ShareAnswers();
+
     /// <summary>Their own activity there (mentions and replies in the channel): read it and mark it read.</summary>
     [GeneratedRegex(@"^/api/v1/activity(/[0-9a-fA-F-]{36}/(read|unread)|/channels/[0-9a-fA-F-]{36}/read)?/?$")]
     private static partial Regex Activity();
@@ -47,6 +51,7 @@ public static partial class SharedChannelGuests
             || (Activity().IsMatch(value) && (HttpMethods.IsGet(method) ? value.TrimEnd('/') == "/api/v1/activity" : HttpMethods.IsPost(method)))
             || (HttpMethods.IsGet(method) && ChannelFiles().IsMatch(value))
             || (HttpMethods.IsPost(method) && Calls().IsMatch(value))
+            || (HttpMethods.IsPost(method) && ShareAnswers().IsMatch(value))
             || (Files().IsMatch(value) && FileMethodAllowed(method, value.TrimEnd('/'))));
 
     private static bool FileMethodAllowed(string method, string path) =>
@@ -77,7 +82,8 @@ public static partial class SharedChannelGuests
     public static Guid? Host(HttpContext ctx) => ctx.Request.Headers[Header].FirstOrDefault() is { } value && Guid.TryParse(value, out var host) ? host : null;
 }
 
-public sealed class SharedChannelGuestIdentity(BlueChatDbContext db, ExternalAccess access, JobIdentity identity)
+public sealed class SharedChannelGuestIdentity(BlueChatDbContext db, ExternalAccess access, JobIdentity identity, Tenancy.ITenantContext tenantContext,
+    TimeProvider clock)
 {
     public async Task<bool> ResolveAsync(ClaimsPrincipal principal, Guid hostTenantId, CancellationToken ct)
     {
@@ -98,14 +104,14 @@ public sealed class SharedChannelGuestIdentity(BlueChatDbContext db, ExternalAcc
             return false;
         }
 
-        var standIn = await db.Users.IgnoreQueryFilters().AsNoTracking()
-            .Where(u => u.TenantId == host.Id && u.ExternalTenantId == home.Id && u.BlueIdUserId == sub && u.DeletedAt == null && u.Status == UserStatus.Active)
-            .Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct);
-        if (standIn is null || (await access.BetweenAsync(host.BlueIdTenantId, tid, ct))?.DirectInbound != true)
+        if ((await access.BetweenAsync(host.BlueIdTenantId, tid, ct))?.DirectInbound != true)
         {
             return false;
         }
 
-        return await identity.ActAsAsync(host.Id, standIn.Value, ct) == ResolveFailure.None;
+        // Channels shared with their teams at home follow the teams they are in now (T-073); this unit of work is the host's.
+        tenantContext.Set(host.Id, null);
+        var standIn = await ExternalTeamShares.SyncAsync(db, host.Id, home.Id, sub, clock.GetUtcNow(), ct);
+        return standIn is { } id && await identity.ActAsAsync(host.Id, id, ct) == ResolveFailure.None;
     }
 }

@@ -327,8 +327,10 @@ export function ModerationPanel({ channelName, moderation, teamMembers, onSave, 
 }
 
 /** The people of a private channel: its owners add team members, change roles and remove people; anyone leaves. */
-export function ChannelMembersPanel({ channelName, members, teamMembers, currentUserId, onAdd, onRole, onRemove, onClose, search, shares, ownedTeams = [], onShare, onUnshare, onApprove, onFindTeams, onAddExternal }: {
+export function ChannelMembersPanel({ channelName, members, teamMembers, currentUserId, onAdd, onRole, onRemove, onClose, search, shares, ownedTeams = [], onShare, onUnshare, onApprove, onFindTeams, onAddExternal, externalTeams }: {
   channelName: string;
+  /** Shared channels: their teams of other organisations, for owners (T-073). */
+  externalTeams?: React.ReactNode;
   /** Shared channels: someone of another organisation, by e-mail address (direct connect, D92). */
   onAddExternal?: (address: string) => Promise<void>;
   /** Shared channels: people come from the whole organisation, and the channel can be shared with teams the user owns. */
@@ -390,6 +392,7 @@ export function ChannelMembersPanel({ channelName, members, teamMembers, current
       <input type="email" aria-label={t("teams.addExternalAddress")} placeholder={t("teams.addExternalAddress")} value={address} onChange={(event) => setAddress(event.target.value)} />
       <button type="submit" className="bc-people-primary" disabled={busy || !address.includes("@")}>{t("teams.addMembers")}</button>
     </form>}
+    {owner && externalTeams}
     {shares && <>
       <h3>{t("teams.sharedWithTeams")}</h3>
       {shares.length === 0 && <p className="bc-teams-status">{t("teams.notSharedYet")}</p>}
