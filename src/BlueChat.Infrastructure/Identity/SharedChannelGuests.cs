@@ -25,13 +25,28 @@ public static partial class SharedChannelGuests
     [GeneratedRegex(@"^/api/v1/teams/[0-9a-fA-F-]{36}/channels/[0-9a-fA-F-]{36}/members/?$")]
     private static partial Regex Members();
 
+    /// <summary>The channel's files (T-073): its list; uploading one for the channel (tus create, offset, append — the controller
+    /// refuses any other target); reading a file, which its own rules limit to what the person may see.</summary>
+    [GeneratedRegex(@"^/api/v1/teams/[0-9a-fA-F-]{36}/channels/[0-9a-fA-F-]{36}/files/?$")]
+    private static partial Regex ChannelFiles();
+
+    [GeneratedRegex(@"^/api/v1/files(/[0-9a-fA-F-]{36}(/content)?)?/?$")]
+    private static partial Regex Files();
+
     /// <summary>Their own activity there (mentions and replies in the channel): read it and mark it read.</summary>
     [GeneratedRegex(@"^/api/v1/activity(/[0-9a-fA-F-]{36}/(read|unread)|/channels/[0-9a-fA-F-]{36}/read)?/?$")]
     private static partial Regex Activity();
 
     public static bool Allows(string method, PathString path) => path.Value is { } value
         && ((Paths().IsMatch(value) && !value.Contains("/files", StringComparison.Ordinal)) || (HttpMethods.IsGet(method) && Members().IsMatch(value))
-            || (Activity().IsMatch(value) && (HttpMethods.IsGet(method) ? value.TrimEnd('/') == "/api/v1/activity" : HttpMethods.IsPost(method))));
+            || (Activity().IsMatch(value) && (HttpMethods.IsGet(method) ? value.TrimEnd('/') == "/api/v1/activity" : HttpMethods.IsPost(method)))
+            || (HttpMethods.IsGet(method) && ChannelFiles().IsMatch(value))
+            || (Files().IsMatch(value) && FileMethodAllowed(method, value.TrimEnd('/'))));
+
+    private static bool FileMethodAllowed(string method, string path) =>
+        path == "/api/v1/files" ? HttpMethods.IsPost(method) || HttpMethods.IsOptions(method)
+        : path.EndsWith("/content", StringComparison.Ordinal) ? HttpMethods.IsGet(method)
+        : HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsPatch(method);
 
     /// <summary>Stand-ins among <paramref name="userIds"/> and the person each stands for: their own account in their own organisation.</summary>
     public static async Task<IReadOnlyDictionary<Guid, (Guid TenantId, Guid UserId)>> HomesAsync(BlueChatDbContext db, IReadOnlyCollection<Guid> userIds,

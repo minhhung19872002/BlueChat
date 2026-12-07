@@ -2270,7 +2270,10 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   mục chưa đọc ở từng kênh, mở kênh thì xoá. Thông báo đẩy của mục đó đến **thiết bị của chính họ** (đăng ký đẩy, giờ yên lặng, Không
   làm phiền, đang dùng ở tổ chức nhà), liên kết `/teams?external=1` mở danh sách kênh của tổ chức khác (`PushSender.RecipientAsync`).
   Chưa có: mục trong trang Hoạt động của tổ chức nhà.
-- Chưa có: tệp, cuộc họp kênh, chia sẻ kênh với cả
+- Tệp (2026-12-08): qua tổ chức chủ, người ngoài xem danh sách tệp của kênh, tải tệp lên cho kênh (tus: tạo, HEAD, PATCH; tải vào chat
+  bị từ chối `upload_invalid`), đính kèm vào bài/trả lời, mở tệp (quy tắc đọc tệp như mọi người). Không xoá/đổi tên/phiên bản. Web
+  tải lên và mở tệp kèm `X-BlueChat-Host` (tải bằng fetch rồi blob, vì liên kết không gửi được tiêu đề).
+- Chưa có: cuộc họp kênh, chia sẻ kênh với cả
   nhóm của tổ chức khác.
 - Thử: `CrossTenantChannelsTests`, Vitest `ExternalChannelsPanel.test.tsx`.
 

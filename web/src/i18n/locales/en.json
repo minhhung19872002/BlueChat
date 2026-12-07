@@ -497,6 +497,8 @@
     "externalHost": "hosted by {name}",
     "externalLike": "Like ({count})",
     "externalUnread": "{count} new for you",
+    "externalAttach": "Attach a file",
+    "externalSend": "Send",
     "externalSomeone": "Someone",
     "externalReply": "Reply",
     "externalNewPost": "Start a post",

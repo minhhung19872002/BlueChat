@@ -14,12 +14,15 @@ export interface UploadProgress { sent: number; total: number }
  * the offset it holds (HEAD) and continues from there, so a dropped connection costs at most one chunk.
  * Returns the file id to attach to a message.
  */
-export async function uploadFile(target: string | { teamId: string; channelId: string }, file: File, onProgress?: (progress: UploadProgress) => void,
-  signal?: AbortSignal, wait: (ms: number) => Promise<void> = delay): Promise<string> {
+export async function uploadFile(target: string | { teamId: string; channelId: string; hostId?: string }, file: File,
+  onProgress?: (progress: UploadProgress) => void, signal?: AbortSignal, wait: (ms: number) => Promise<void> = delay): Promise<string> {
   const base = config().apiUrl;
+  // Another organisation's shared channel (T-073): every request names its host.
+  const host: Record<string, string> = typeof target !== "string" && target.hostId ? { "X-BlueChat-Host": target.hostId } : {};
   // A chat upload names its conversation; a channel upload its team and channel.
   const owner = typeof target === "string" ? `conversationId ${b64(target)}` : `teamId ${b64(target.teamId)},channelId ${b64(target.channelId)}`;
   const created = await send(`${base}/api/v1/files`, "POST", {
+    ...host,
     "Upload-Length": String(file.size),
     "Upload-Metadata": `${owner},filename ${b64(file.name)}`,
   }, undefined, signal);
@@ -32,7 +35,7 @@ export async function uploadFile(target: string | { teamId: string; channelId: s
   let failures = 0;
   while (offset < file.size) {
     try {
-      const response = await send(url, "PATCH", { "Upload-Offset": String(offset), "Content-Type": "application/offset+octet-stream" },
+      const response = await send(url, "PATCH", { ...host, "Upload-Offset": String(offset), "Content-Type": "application/offset+octet-stream" },
         file.slice(offset, offset + CHUNK_BYTES), signal);
       offset = Number(response.headers.get("Upload-Offset"));
       failures = 0;
@@ -43,7 +46,7 @@ export async function uploadFile(target: string | { teamId: string; channelId: s
       if (pause === undefined) throw error;
       await wait(pause);
       try {
-        const head = await send(url, "HEAD", {}, undefined, signal);
+        const head = await send(url, "HEAD", host, undefined, signal);
         offset = Number(head.headers.get("Upload-Offset"));
       } catch (headError) {
         // Still offline: the next round retries (and asks again) until the retries run out.
@@ -76,8 +79,9 @@ async function send(url: string, method: string, extra: Record<string, string>, 
 }
 
 /** A file's bytes as an object URL, for images and downloads (an <img> cannot send the bearer token). */
-export async function fileObjectUrl(fileId: string): Promise<string> {
-  const response = await fetch(`${config().apiUrl}/api/v1/files/${fileId}/content`, { headers: sessionHeaders() });
+export async function fileObjectUrl(fileId: string, hostId?: string): Promise<string> {
+  const response = await fetch(`${config().apiUrl}/api/v1/files/${fileId}/content`,
+    { headers: { ...sessionHeaders(), ...(hostId ? { "X-BlueChat-Host": hostId } : {}) } });
   if (!response.ok) throw new ApiError(response.status, `http_${response.status}`, response.statusText);
   return URL.createObjectURL(await response.blob());
 }

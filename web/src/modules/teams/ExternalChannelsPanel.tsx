@@ -37,6 +37,8 @@ export function ExternalChannelsPanel({ channels, onClose, formatTime }: { chann
   const nameOf = (id: string) => members.data?.find((m) => m.userId === id)?.displayName ?? t("teams.externalSomeone");
   const [text, setText] = useState("");
   const [replies, setReplies] = useState<Record<string, string>>({});
+  const [files, setFiles] = useState<Record<string, File | undefined>>({});
+  const withFile = async (file: File | undefined) => file && open ? [await externalChannelsApi.upload(open, file)] : [];
   const [error, setError] = useState<string | null>(null);
   const run = (work: Promise<unknown>) => {
     setError(null);
@@ -61,15 +63,25 @@ export function ExternalChannelsPanel({ channels, onClose, formatTime }: { chann
         <form onSubmit={(e) => {
           e.preventDefault();
           const value = (replies[p.postId] ?? "").trim();
-          if (value) void run(externalChannelsApi.reply(open, p.postId, value).then(() => setReplies((all) => ({ ...all, [p.postId]: "" }))));
+          const file = files[p.postId];
+          if (value || file) void run(withFile(file).then((ids) => externalChannelsApi.reply(open, p.postId, value, ids))
+            .then(() => { setReplies((all) => ({ ...all, [p.postId]: "" })); setFiles((all) => ({ ...all, [p.postId]: undefined })); }));
         }}>
           <input aria-label={t("teams.externalReply")} placeholder={t("teams.externalReply")} value={replies[p.postId] ?? ""}
             onChange={(e) => setReplies((all) => ({ ...all, [p.postId]: e.target.value }))} />
+          <input type="file" aria-label={t("teams.externalAttach")} onChange={(e) => { const f = e.target.files?.[0]; setFiles((all) => ({ ...all, [p.postId]: f })); }} />
+          <button type="submit">{t("teams.externalSend")}</button>
         </form>
       </li>)}</ol>
-      <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) void run(externalChannelsApi.post(open, text.trim()).then(() => setText(""))); }}>
+      <form onSubmit={(e) => {
+        e.preventDefault();
+        const file = files[""];
+        if (text.trim() || file) void run(withFile(file).then((ids) => externalChannelsApi.post(open, text.trim(), ids))
+          .then(() => { setText(""); setFiles((all) => ({ ...all, "": undefined })); }));
+      }}>
         <textarea aria-label={t("teams.externalNewPost")} placeholder={t("teams.externalNewPost")} value={text} onChange={(e) => setText(e.target.value)} />
-        <button type="submit" disabled={!text.trim()}>{t("teams.externalPost")}</button>
+        <input type="file" aria-label={t("teams.externalAttach")} onChange={(e) => { const f = e.target.files?.[0]; setFiles((all) => ({ ...all, "": f })); }} />
+        <button type="submit" disabled={!text.trim() && !files[""]}>{t("teams.externalPost")}</button>
       </form>
     </div>}
   </section>;
@@ -92,7 +104,14 @@ function ExternalMessage({ channel, postId, message, run }: { channel: ExternalC
       <button type="submit">{t("posts.save")}</button> <button type="button" onClick={() => setDraft(null)}>{t("posts.cancel")}</button>
     </form>;
   }
+  const openFile = (fileId: string, name: string) => void run(externalChannelsApi.open(channel, fileId).then((url) => {
+    const link = document.createElement("a");
+    link.href = url; link.download = name; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }));
   return <span className="bc-external-message">{message.bodyText}{message.editedAt && <small> {t("chat.edited")}</small>}
+    {(message.attachments ?? []).map((a) => <button key={a.fileId} type="button" className="bc-external-file" onClick={() => openFile(a.fileId, a.name)}>
+      📎 {a.name}</button>)}
     {" "}<button type="button" aria-pressed={liked} aria-label={t("teams.externalLike", { count: likes.length })}
       onClick={() => void run(externalChannelsApi.react(channel, postId, message.id, LIKE, !liked))}>{LIKE} {likes.length > 0 ? likes.length : ""}</button>
     {own && <> <button type="button" onClick={() => setDraft(message.bodyText)}>{t("posts.edit")}</button>

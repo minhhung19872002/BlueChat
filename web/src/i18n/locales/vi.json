@@ -497,6 +497,8 @@
     "externalHost": "do {name} tạo",
     "externalLike": "Thích ({count})",
     "externalUnread": "{count} mục mới cho bạn",
+    "externalAttach": "Đính kèm tệp",
+    "externalSend": "Gửi",
     "externalSomeone": "Một người",
     "externalReply": "Trả lời",
     "externalNewPost": "Viết bài mới",

@@ -112,7 +112,24 @@ public sealed class CrossTenantChannelsTests(StackFixture stack)
         (await benHost.GetAsync($"/api/v1/teams/{teamId}/channels/{general}/posts")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await benHost.GetAsync("/api/v1/teams")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await benHost.GetAsync("/api/v1/people?q=Ann")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        (await benHost.GetAsync($"/api/v1/teams/{teamId}/channels/{shared}/files")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        // Files of the channel: he attaches his own to a reply and opens Ann's — through the host, and only the channel's.
+        var (benFile, _) = await FileUploadTests.UploadToChannelAsync(benHost, teamId, shared, "south.txt", "from South"u8.ToArray());
+        benFile.Should().NotBeNull();
+        await DataAsync(await benHost.PostAsJsonAsync($"{posts}/{postId}/replies", new { clientMessageId = Guid.NewGuid(), text = "our numbers", attachmentIds = new[] { benFile } }));
+        (await ann.GetStringAsync($"/api/v1/files/{benFile}/content")).Should().Be("from South");
+        var (annFile, _) = await FileUploadTests.UploadToChannelAsync(ann, teamId, shared, "north.txt", "from North"u8.ToArray());
+        await DataAsync(await ann.PostAsJsonAsync($"{posts}/{postId}/replies", new { clientMessageId = Guid.NewGuid(), text = "ours", attachmentIds = new[] { annFile } }));
+        (await benHost.GetStringAsync($"/api/v1/files/{annFile}/content")).Should().Be("from North");
+        (await DataAsync(await benHost.GetAsync($"/api/v1/teams/{teamId}/channels/{shared}/files"))).EnumerateArray()
+            .Select(f => f.GetProperty("name").GetString()).Should().Contain(["south.txt", "north.txt"]);
+        (await FileUploadTests.UploadToChannelAsync(benHost, teamId, general, "x.txt", "x"u8.ToArray())).File.Should().BeNull();
+        (await benHost.DeleteAsync($"/api/v1/files/{benFile}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        using var toChat = new HttpRequestMessage(HttpMethod.Post, "/api/v1/files");
+        toChat.Headers.Add("Tus-Resumable", "1.0.0");
+        toChat.Headers.Add("Upload-Length", "1");
+        toChat.Headers.Add("Upload-Metadata", $"conversationId {Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(postId.ToString()))},filename {Convert.ToBase64String("x.txt"u8.ToArray())}");
+        (await CodeAsync(await benHost.SendAsync(toChat))).Should().Be("upload_invalid");
+        (await benHost.GetAsync($"/api/v1/teams/{teamId}/channels/{general}/files")).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
         // Ann cannot pose as a guest of her own organisation; the stand-in cannot be added by id elsewhere.
         var self = stack.Client(stack.BlueId.Token(annUser), "en");

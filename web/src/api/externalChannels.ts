@@ -1,4 +1,5 @@
 import { request } from "./client";
+import { fileObjectUrl, uploadFile } from "./tus";
 import type { ChannelPost, ChatMessage, PrivateChannelMember } from "./types";
 
 /** A shared channel of another organisation the person is in (T-073, D92); `meId` is the person there, whose messages are theirs. */
@@ -12,10 +13,14 @@ export const externalChannelsApi = {
   list: () => request<ExternalChannel[]>("GET", "/api/v1/external-channels"),
   members: (c: ExternalChannel) => request<PrivateChannelMember[]>("GET", `/api/v1/teams/${c.teamId}/channels/${c.channelId}/members`, undefined, host(c)),
   posts: (c: ExternalChannel) => request<ChannelPost[]>("GET", `${base(c)}?limit=50`, undefined, host(c)),
-  post: (c: ExternalChannel, text: string) =>
-    request<ChannelPost>("POST", base(c), { clientMessageId: crypto.randomUUID(), subject: null, text }, host(c)),
-  reply: (c: ExternalChannel, postId: string, text: string) =>
-    request<ChatMessage>("POST", `${base(c)}/${postId}/replies`, { clientMessageId: crypto.randomUUID(), text }, host(c)),
+  post: (c: ExternalChannel, text: string, attachmentIds: string[] = []) =>
+    request<ChannelPost>("POST", base(c), { clientMessageId: crypto.randomUUID(), subject: null, text, attachmentIds }, host(c)),
+  reply: (c: ExternalChannel, postId: string, text: string, attachmentIds: string[] = []) =>
+    request<ChatMessage>("POST", `${base(c)}/${postId}/replies`, { clientMessageId: crypto.randomUUID(), text, attachmentIds }, host(c)),
+  /** A file for the host's channel (tus, through the host), to attach to a post or reply. */
+  upload: (c: ExternalChannel, file: File) => uploadFile({ teamId: c.teamId, channelId: c.channelId, hostId: c.hostId }, file),
+  /** A file of the channel's messages, opened through the host. */
+  open: (c: ExternalChannel, fileId: string) => fileObjectUrl(fileId, c.hostId),
   edit: (c: ExternalChannel, postId: string, messageId: string, text: string) =>
     request<ChatMessage>("PUT", `${base(c)}/${postId}/messages/${messageId}`, { text }, host(c)),
   remove: (c: ExternalChannel, postId: string, messageId: string) =>

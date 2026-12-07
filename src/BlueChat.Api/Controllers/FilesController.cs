@@ -52,6 +52,11 @@ public sealed class FilesController(IMediator mediator, FileUploads uploads) : C
         {
             file = await uploads.CreateForChannelAsync(teamId, channelId, name, length, ct);
         }
+        else if (BlueChat.Infrastructure.Identity.SharedChannelGuests.Host(HttpContext) is not null)
+        {
+            // Someone of another organisation, through the host (T-073): only the shared channel's files, never a chat's.
+            throw AppException.BadRequest("upload_invalid");
+        }
         else if (metadata.TryGetValue("conversationId", out var conversation) && Guid.TryParse(conversation, out var conversationId))
         {
             file = await uploads.CreateAsync(conversationId, name, length, ct);

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 
 const external = { list: vi.fn(), members: vi.fn(), posts: vi.fn(), post: vi.fn(), reply: vi.fn(), addMember: vi.fn(), edit: vi.fn(), remove: vi.fn(), react: vi.fn(),
-  unread: vi.fn(async () => [] as unknown[]), markRead: vi.fn() };
+  unread: vi.fn(async () => [] as unknown[]), markRead: vi.fn(), upload: vi.fn(), open: vi.fn() };
 vi.mock("../../api/externalChannels", () => ({ externalChannelsApi: external }));
 let handler: ((event: { type: string; payload: unknown }) => void) | null = null;
 vi.mock("../../realtime/gateway", () => ({ onEvent: (h: typeof handler) => { handler = h; return () => { handler = null; }; } }));
@@ -26,7 +26,7 @@ describe("channels of other organisations (D92)", () => {
     expect(screen.getByText(/hosted by North/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Reply"), { target: { value: "Thanks from South" } });
     fireEvent.submit(screen.getByLabelText("Reply").closest("form")!);
-    await waitFor(() => expect(external.reply).toHaveBeenCalledWith(joint, "p1", "Thanks from South"));
+    await waitFor(() => expect(external.reply).toHaveBeenCalledWith(joint, "p1", "Thanks from South", []));
   });
 
   it("follows the host's channel as soon as its activity is told, not only every minute (T-073)", async () => {
@@ -68,5 +68,23 @@ describe("channels of other organisations (D92)", () => {
     expect(external.unread).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: /Second/ }));
     await waitFor(() => expect(external.markRead).toHaveBeenCalledWith(other));
+  });
+
+  it("attaches a file to a reply through the host and opens the channel's files (T-073)", async () => {
+    external.members.mockResolvedValue([]);
+    external.posts.mockResolvedValue([{ postId: "p1", subject: null, replyCount: 0, lastActivityAt: "", replies: [],
+      post: { ...message("m1", "u-ann", "Numbers"), attachments: [{ fileId: "f1", name: "north.txt", size: 10, contentType: "text/plain", inline: false }] } }]);
+    external.upload.mockResolvedValue("f2");
+    external.reply.mockResolvedValue({});
+    external.open.mockResolvedValue("blob:x");
+    URL.revokeObjectURL = vi.fn();
+    render(<QueryClientProvider client={new QueryClient()}><ExternalChannelsPanel channels={[joint]} formatTime={() => "now"} onClose={() => undefined} /></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: /north\.txt/ }));
+    await waitFor(() => expect(external.open).toHaveBeenCalledWith(joint, "f1"));
+    const file = new File(["from South"], "south.txt", { type: "text/plain" });
+    fireEvent.change(screen.getAllByLabelText("Attach a file")[0]!, { target: { files: [file] } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(external.reply).toHaveBeenCalledWith(joint, "p1", "", ["f2"]));
+    expect(external.upload).toHaveBeenCalledWith(joint, file);
   });
 });
