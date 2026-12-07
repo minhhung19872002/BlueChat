@@ -137,6 +137,48 @@ public sealed class AppTabsTests(StackFixture stack)
         (unknown.StatusCode, await CodeAsync(unknown)).Should().Be((HttpStatusCode.NotFound, "app_not_found"));
     }
 
+    [Fact]
+    public async Task An_app_permission_policy_blocks_one_of_the_organisations_apps_for_some_people()
+    {
+        var tid = "ab-" + Guid.NewGuid().ToString("N")[..10];
+        var admin = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Admin") with { Roles = ["Chat.Admin"] }), "en");
+        var ann = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Ann")), "en");
+        var ben = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Ben")), "en");
+        var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        await DataAsync(await admin.GetAsync("/api/v1/me"));
+        var clientId = "plan-" + Guid.NewGuid().ToString("N")[..8];
+        var appId = (await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/apps", new { name = "Plan", description = (string?)null,
+            blueIdClientId = clientId, contentUrl = "https://plan.example.com/tab", validDomains = Array.Empty<string>() }))).GetProperty("id").GetGuid();
+        var team = await DataAsync(await ann.PostAsJsonAsync("/api/v1/teams", new { name = "Plans", firstChannelName = "General", memberIds = new[] { benId } }));
+        var channelTabs = $"/api/v1/teams/{team.GetProperty("id").GetGuid()}/channels/{team.GetProperty("channels")[0].GetProperty("id").GetGuid()}/tabs";
+        await DataAsync(await ann.PostAsJsonAsync(channelTabs, new { name = "Plan", appId }));
+        var chat = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/direct", new { userId = benId }))).GetProperty("id").GetGuid();
+        var chatTabs = $"/api/v1/chats/{chat}/tabs";
+        await DataAsync(await ann.PostAsJsonAsync(chatTabs, new { name = "Plan", appId }));
+
+        // An id that is not in the form app:<id> is refused; the organisation's default stays open, Ben's policy blocks the app.
+        var bad = await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = 4, name = "Bad", settings = new { blockedApps = new[] { "app:plan" } } });
+        bad.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = 4, name = "Global", settings = new { } }));
+        var policy = (await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = 4, name = "No plan", settings = new { blockedApps = new[] { $"app:{appId}" } } }))).GetProperty("id").GetGuid();
+        await DataAsync(await admin.PostAsJsonAsync($"/api/v1/admin/policies/{policy}/assignments", new { userIds = new[] { benId } }));
+
+        // Ben no longer sees its tabs, cannot add it, and gets no token; Ann keeps everything.
+        (await DataAsync(await ben.GetAsync("/api/v1/apps"))).GetArrayLength().Should().Be(0);
+        (await DataAsync(await ben.GetAsync(channelTabs))).GetArrayLength().Should().Be(0);
+        (await DataAsync(await ben.GetAsync(chatTabs))).GetArrayLength().Should().Be(0);
+        var refused = await ben.PostAsJsonAsync(chatTabs, new { name = "Mine", appId });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "app_blocked"));
+        refused = await ben.PostAsync($"/api/v1/apps/{appId}/token", null);
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "app_blocked"));
+        (await DataAsync(await ann.GetAsync("/api/v1/apps"))).GetArrayLength().Should().Be(1);
+        (await DataAsync(await ann.GetAsync(channelTabs))).GetArrayLength().Should().Be(1);
+        (await DataAsync(await ann.GetAsync(chatTabs))).GetArrayLength().Should().Be(1);
+        var notReady = await ann.PostAsync($"/api/v1/apps/{appId}/token", null);
+        (notReady.StatusCode, await CodeAsync(notReady)).Should().Be((HttpStatusCode.Forbidden, "app_sso_not_configured"));
+    }
+
     private async Task<HttpResponseMessage> PushAsync(string set)
     {
         using var http = stack.Client();

@@ -51,7 +51,7 @@ Mở **Quản trị** trên thanh ứng dụng (chỉ người có quyền thấ
 | Mục | Ai | Làm gì |
 |---|---|---|
 | Nhóm | quản trị viên | Xem mọi nhóm, chủ nhóm, lưu trữ/khôi phục/xoá, đổi chủ; kênh của nhóm (kể cả kênh riêng): đổi tên, xoá, khôi phục |
-| Chính sách | quản trị viên | Nhắn tin, Cuộc họp, Cuộc gọi, Webinar và town hall, Truy cập của khách, Nhóm, Ứng dụng (chặn từng ứng dụng sẵn có): tạo chính sách, đặt mặc định, gán cho người; xem chính sách hiệu lực của một người |
+| Chính sách | quản trị viên | Nhắn tin, Cuộc họp, Cuộc gọi, Webinar và town hall, Truy cập của khách, Nhóm, Ứng dụng (chặn từng ứng dụng sẵn có hoặc của tổ chức): tạo chính sách, đặt mặc định, gán cho người; xem chính sách hiệu lực của một người |
 | Ứng dụng | quản trị viên | Ứng dụng tab của tổ chức: tên, mã ứng dụng BlueID, trang https của tab, miền hợp lệ; tắt thì tab của nó ẩn ở mọi kênh và chat, xoá thì tab đi theo |
 | Sử dụng | quản trị viên | Người hoạt động, tin nhắn, cuộc gọi/họp theo ngày; xuất CSV |
 | Chất lượng cuộc gọi | quản trị viên | Mất gói, độ trễ, rung pha theo cuộc gọi và người; đánh dấu cuộc gọi kém |

@@ -233,14 +233,24 @@ public sealed record GuestPolicySettings
 /// App permission policy (T-237, docs/00 D73), from Microsoft Learn "Manage app permission policies in Microsoft Teams"
 /// (learn.microsoft.com/microsoftteams/teams-app-permission-policies, updated 2026-02-27, read 2026-12-06): "You control the
 /// access on a per-user and per-app basis"; "A user can't interact with any functionality of an app that the user isn't allowed
-/// to use". BlueChat's apps are its own (<see cref="BuiltInApps"/>); a policy blocks some of them (Teams' "Block specific apps
-/// and allow all others"). Nothing is blocked on the platform.
+/// to use". A policy blocks some of BlueChat's own apps (<see cref="BuiltInApps"/>) and of the organisation's tab apps
+/// (<see cref="TenantAppKey"/>, D87), Teams' "Block specific apps and allow all others". Nothing is blocked on the platform.
 /// </summary>
 public sealed record AppPermissionPolicySettings
 {
     public IReadOnlyList<string> BlockedApps { get; init; } = [];
 
     public bool Allows(string app) => !BlockedApps.Contains(app, StringComparer.Ordinal);
+
+    /// <summary>Whether the organisation's app with this id may be used: its tabs shown, added, and its token given.</summary>
+    public bool AllowsTenantApp(Guid appId) => Allows(TenantAppKey(appId));
+
+    /// <summary>How an organisation's app is named in <see cref="BlockedApps"/>: <c>app:</c> and its id.</summary>
+    public static string TenantAppKey(Guid appId) => "app:" + appId.ToString("D");
+
+    /// <summary>A built-in app's name or <c>app:</c> and an id.</summary>
+    public static bool IsKnown(string app) => BuiltInApps.All.Contains(app, StringComparer.Ordinal)
+        || (app.StartsWith("app:", StringComparison.Ordinal) && Guid.TryParseExact(app[4..], "D", out var id) && TenantAppKey(id) == app);
 }
 
 /// <summary>

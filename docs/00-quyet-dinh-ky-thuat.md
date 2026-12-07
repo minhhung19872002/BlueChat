@@ -1858,6 +1858,9 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
 - BlueChat chỉ có ứng dụng của chính nó (webhook đến, webhook đi, tab trang web, thăm dò), nên chính sách là một danh sách
   `blockedApps` ("chặn ứng dụng cụ thể, cho phép phần còn lại"); giá trị nền: không chặn gì. Tên lạ bị từ chối khi lưu.
 - Áp ở máy chủ tại chỗ tạo (thêm webhook, thêm tab, tạo thăm dò → 403 `app_blocked`); thứ đã có vẫn chạy (người khác dùng).
+- Ứng dụng tab của tổ chức (D87) cũng chặn được (2026-12-08): mục `app:<mã ứng dụng>` trong `blockedApps` (trang quản trị liệt kê
+  ứng dụng của tổ chức cạnh ứng dụng sẵn có). Người bị chặn không thấy tab của ứng dụng trong kênh và chat, không có nó trong danh
+  sách thêm tab, không thêm được (`app_blocked`) và không lấy được thẻ; người khác vẫn dùng như cũ.
   `/me` trả `blockedApps` để web ẩn lối vào; trang Ứng dụng liệt kê ứng dụng và đánh dấu "Bị chặn".
 - Chính sách thiết lập ứng dụng (2026-12-07; Learn "Manage agents and app setup policies in Microsoft Teams", cập nhật 2026-08-18,
   đọc 2026-12-07): loại `AppSetup` có `pinnedApps` (các mục của thanh ứng dụng BlueChat — activity, chat, teams, calendar, calls,
@@ -2114,7 +2117,8 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   /api/v1/chats/{id}/tabs` với `appId`), mở trong khung ngay trong chat thay cho vùng tin nhắn (ô soạn tin vẫn giữ chữ đang gõ);
   context có `chat` (mã, tên) thay cho nhóm/kênh. Tắt ứng dụng thì tab ẩn (đang mở thì về Trò chuyện), sửa trang thì tab theo, xoá thì
   tab đi theo, số tab của ứng dụng gồm cả tab chat. Khi chính sách không cho tab trang web, tab ứng dụng vẫn thêm/đổi tên/gỡ được.
-- Chưa có: ứng dụng nhiều tenant, chặn từng ứng dụng theo chính sách quyền ứng dụng, sự kiện đổi giao diện.
+- Chặn từng ứng dụng cho từng người: chính sách quyền ứng dụng (D73, 2026-12-08).
+- Chưa có: ứng dụng nhiều tenant, sự kiện đổi giao diện.
 - Thử: `AppTabsTests` (bộ phát thẻ thử có Token Exchange `api://…` và uỷ quyền trước), `AppRulesTests`, Vitest `AppTabFrame.test.tsx`,
   `AppsAdmin.test.tsx`, `ChannelView.test.tsx`.
 

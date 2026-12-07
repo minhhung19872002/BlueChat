@@ -85,7 +85,7 @@ public static class PolicySettingsSchemas
             MessagingPolicySettings m => m.MaxChatFileMegabytes is >= 1 and <= 250_000,
             TeamsPolicySettings t => t.WebsiteTabDomains.Count <= 200 && t.WebsiteTabDomains.All(d => d.Length is > 0 and <= 253),
             MeetingPolicySettings m => m.NewMeetingRecordingExpirationDays is -1 or (>= 1 and <= 99_999),
-            AppPermissionPolicySettings a => a.BlockedApps.All(app => BuiltInApps.All.Contains(app, StringComparer.Ordinal)),
+            AppPermissionPolicySettings a => a.BlockedApps.Count <= 500 && a.BlockedApps.All(AppPermissionPolicySettings.IsKnown),
             AppSetupPolicySettings s => RailApps.Valid(s.PinnedApps),
             _ => true,
         };

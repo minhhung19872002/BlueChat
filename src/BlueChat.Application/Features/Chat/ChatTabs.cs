@@ -82,8 +82,10 @@ internal static class ChatTabAccess
         }
     }
 
-    /// <summary>Tabs as people see them: an app's tab carries the app; tabs of an app the organisation turned off are not shown.</summary>
-    public static async Task<List<ChatTabDto>> ViewsAsync(BlueChatDbContext db, IQueryable<ChatTab> tabs, CancellationToken ct)
+    /// <summary>Tabs as people see them: an app's tab carries the app; tabs of an app the organisation turned off, or that
+    /// <paramref name="permissions"/> blocks for the viewer, are not shown.</summary>
+    public static async Task<List<ChatTabDto>> ViewsAsync(BlueChatDbContext db, IQueryable<ChatTab> tabs, CancellationToken ct,
+        AppPermissionPolicySettings? permissions = null)
     {
         var rows = await (
             from tab in tabs.AsNoTracking()
@@ -91,7 +93,7 @@ internal static class ChatTabAccess
             from app in apps.DefaultIfEmpty()
             orderby tab.SortOrder, tab.Id
             select new { tab, app }).ToListAsync(ct);
-        return rows.Where(r => r.tab.AppId is null || r.app is { Enabled: true })
+        return rows.Where(r => r.tab.AppId is null || (r.app is { Enabled: true } && permissions?.AllowsTenantApp(r.app.Id) != false))
             .Select(r => new ChatTabDto(r.tab.Id, r.tab.Name, r.tab.Url, r.tab.CreatedBy,
                 r.app is null ? null : new Apps.AppTabInfo(r.app.Id, r.app.Name, r.app.ContentUrl, r.app.ValidDomains)))
             .ToList();
@@ -110,12 +112,13 @@ internal static class ChatTabAccess
     }
 }
 
-public sealed class GetChatTabsHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<GetChatTabs, IReadOnlyList<ChatTabDto>>
+public sealed class GetChatTabsHandler(BlueChatDbContext db, ICurrentUser currentUser, IPolicyResolver policies) : IRequestHandler<GetChatTabs, IReadOnlyList<ChatTabDto>>
 {
     public async Task<IReadOnlyList<ChatTabDto>> Handle(GetChatTabs request, CancellationToken ct)
     {
         await ChatTabAccess.RequireAsync(db, currentUser, request.ConversationId, change: false, ct);
-        return await ChatTabAccess.ViewsAsync(db, db.ChatTabs.Where(tab => tab.ConversationId == request.ConversationId), ct);
+        return await ChatTabAccess.ViewsAsync(db, db.ChatTabs.Where(tab => tab.ConversationId == request.ConversationId), ct,
+            await policies.AppsAsync(currentUser.UserId, ct));
     }
 }
 
@@ -128,13 +131,7 @@ public sealed class AddChatTabHandler(BlueChatDbContext db, ICurrentUser current
         string url;
         if (request.AppId is { } appId)
         {
-            var app = await db.Apps.AsNoTracking().FirstOrDefaultAsync(a => a.Id == appId, ct) ?? throw AppException.NotFound("app_not_found");
-            if (!app.Enabled)
-            {
-                throw AppException.Forbidden("app_blocked");
-            }
-
-            url = app.ContentUrl;
+            url = (await Apps.TenantAppAccess.RequireAsync(db, policies, currentUser, appId, ct)).ContentUrl;
         }
         else
         {

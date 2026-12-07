@@ -116,8 +116,10 @@ internal static class ChannelTabAccess
         throw AppException.Forbidden("team_permission_denied");
     }
 
-    /// <summary>Tabs as people see them: an app's tab carries the app; tabs of an app the organisation turned off are not shown.</summary>
-    public static async Task<List<ChannelTabDto>> ViewsAsync(BlueChatDbContext db, IQueryable<ChannelTab> tabs, CancellationToken ct)
+    /// <summary>Tabs as people see them: an app's tab carries the app; tabs of an app the organisation turned off, or that
+    /// <paramref name="permissions"/> blocks for the viewer, are not shown.</summary>
+    public static async Task<List<ChannelTabDto>> ViewsAsync(BlueChatDbContext db, IQueryable<ChannelTab> tabs, CancellationToken ct,
+        AppPermissionPolicySettings? permissions = null)
     {
         var rows = await (
             from tab in tabs.AsNoTracking()
@@ -125,19 +127,21 @@ internal static class ChannelTabAccess
             from app in apps.DefaultIfEmpty()
             orderby tab.SortOrder, tab.Id
             select new { tab, app }).ToListAsync(ct);
-        return rows.Where(r => r.tab.AppId is null || r.app is { Enabled: true })
+        return rows.Where(r => r.tab.AppId is null || (r.app is { Enabled: true } && permissions?.AllowsTenantApp(r.app.Id) != false))
             .Select(r => new ChannelTabDto(r.tab.Id, r.tab.Name, r.tab.Url, r.tab.CreatedBy,
                 r.app is null ? null : new BlueChat.Application.Features.Apps.AppTabInfo(r.app.Id, r.app.Name, r.app.ContentUrl, r.app.ValidDomains)))
             .ToList();
     }
 }
 
-public sealed class GetChannelTabsHandler(BlueChatDbContext db, ChannelPostAccess access) : IRequestHandler<GetChannelTabs, IReadOnlyList<ChannelTabDto>>
+public sealed class GetChannelTabsHandler(BlueChatDbContext db, ChannelPostAccess access, ICurrentUser currentUser, IPolicyResolver policies)
+    : IRequestHandler<GetChannelTabs, IReadOnlyList<ChannelTabDto>>
 {
     public async Task<IReadOnlyList<ChannelTabDto>> Handle(GetChannelTabs request, CancellationToken ct)
     {
         var (_, channel) = await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: false, ct);
-        return await ChannelTabAccess.ViewsAsync(db, db.ChannelTabs.Where(tab => tab.ChannelId == channel.Id), ct);
+        return await ChannelTabAccess.ViewsAsync(db, db.ChannelTabs.Where(tab => tab.ChannelId == channel.Id), ct,
+            await policies.AppsAsync(currentUser.UserId, ct));
     }
 }
 
@@ -152,13 +156,7 @@ public sealed class AddChannelTabHandler(BlueChatDbContext db, ICurrentUser curr
         string url;
         if (request.AppId is { } appId)
         {
-            var app = await db.Apps.AsNoTracking().FirstOrDefaultAsync(a => a.Id == appId, ct) ?? throw AppException.NotFound("app_not_found");
-            if (!app.Enabled)
-            {
-                throw AppException.Forbidden("app_blocked");
-            }
-
-            url = app.ContentUrl;
+            url = (await BlueChat.Application.Features.Apps.TenantAppAccess.RequireAsync(db, policies, currentUser, appId, ct)).ContentUrl;
         }
         else
         {

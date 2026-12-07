@@ -5,6 +5,7 @@ import { api, ApiError } from "../../api/client";
 import { PolicyType, policiesApi, type DirectoryGroup, type EffectivePolicy, type Policy } from "../../api/policies";
 import type { Person } from "../../api/types";
 import { BUILT_IN_APPS } from "../apps/appAccess";
+import { appsApi } from "../../api/apps";
 import { railApps } from "../../layout/apps";
 
 /** One setting of a policy type, as the form shows it; an absent key means "the platform's value". */
@@ -110,6 +111,8 @@ function PolicyEditor({ type, policy, onSave, onCancel }: { type: number; policy
   const { t } = useTranslation();
   const [name, setName] = useState(policy?.name ?? "");
   const [values, setValues] = useState<Record<string, unknown>>(policy?.settings ?? {});
+  // The organisation's own apps may be blocked too, as app:<id> (T-214, D87).
+  const tenantApps = useQuery({ queryKey: ["admin-apps"], queryFn: appsApi.list, enabled: type === PolicyType.AppPermission });
   const set = (key: string, value: unknown) => setValues((v) => {
     const next = { ...v };
     if (value === undefined) delete next[key]; else next[key] = value;
@@ -166,12 +169,14 @@ function PolicyEditor({ type, policy, onSave, onCancel }: { type: number; policy
         if (f.kind === "set") {
           // Each ticked option is in the list; nothing ticked leaves the platform's value (nothing blocked).
           const chosen = Array.isArray(value) ? value as string[] : [];
+          const options: [string, string][] = [...f.options.map((o): [string, string] => [o, t(`admin.policies.choice.${o}`)]),
+            ...(f.key === "blockedApps" ? (tenantApps.data ?? []).map((app): [string, string] => [`app:${app.id}`, app.name]) : [])];
           return <fieldset key={f.key}><legend>{label}</legend>
-            {f.options.map((o) => <label key={o}><input type="checkbox" checked={chosen.includes(o)}
+            {options.map(([o, text]) => <label key={o}><input type="checkbox" checked={chosen.includes(o)}
               onChange={(e) => {
                 const next = e.target.checked ? [...chosen, o] : chosen.filter((c) => c !== o);
                 set(f.key, next.length ? next : undefined);
-              }} />{t(`admin.policies.choice.${o}`)}</label>)}
+              }} />{text}</label>)}
           </fieldset>;
         }
         return <label key={f.key}>{label}

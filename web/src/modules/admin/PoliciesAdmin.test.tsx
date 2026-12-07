@@ -7,6 +7,9 @@ const policies = { list: vi.fn(), create: vi.fn(), update: vi.fn(), makeDefault:
   groupAssignments: vi.fn().mockResolvedValue([]), assignGroup: vi.fn(), removeGroup: vi.fn(), directoryGroups: vi.fn() };
 const people = vi.fn();
 vi.mock("../../api/policies", async (original) => ({ ...(await original<typeof import("../../api/policies")>()), policiesApi: policies }));
+const tenantApps = vi.fn().mockResolvedValue([]);
+vi.mock("../../api/apps", async (original) => ({ ...(await original<typeof import("../../api/apps")>()),
+  appsApi: { list: () => tenantApps() } }));
 vi.mock("../../api/client", async (original) => ({ ...(await original<typeof import("../../api/client")>()), api: { people: (q: string) => people(q) } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); policies.groupAssignments.mockResolvedValue([]); });
 
@@ -87,5 +90,19 @@ describe("policies admin", () => {
     fireEvent.click(await screen.findByRole("tab", { name: "Apps" }));
     expect(await screen.findByText("App permission policies cannot be assigned to groups.")).toBeTruthy();
     expect(policies.groupAssignments).not.toHaveBeenCalledWith(4);
+  });
+
+  it("blocks one of the organisation's own apps as well as BlueChat's (T-214)", async () => {
+    policies.list.mockResolvedValue([{ id: "p9", type: 4, name: "Global", isDefault: true, settings: {}, assigned: 0 }]);
+    policies.create.mockResolvedValue({});
+    tenantApps.mockResolvedValue([{ id: "a1", name: "Plan board", description: null, blueIdClientId: "plan", contentUrl: "https://plan.example.com/",
+      validDomains: [], enabled: true, tabs: 2 }]);
+    show();
+    fireEvent.click(await screen.findByRole("tab", { name: "Apps" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New policy" }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "No board" } });
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Plan board" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(policies.create).toHaveBeenCalledWith(4, "No board", { blockedApps: ["app:a1"] }));
   });
 });

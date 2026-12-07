@@ -52,6 +52,9 @@ async function setup(size) {
   const appName = `Ứng dụng NT ${run} ${size.name}`;
   return { page: a, a, b, e, ma, mb, size, teamId: made.id, teamName, channelId, appName,
     close: async () => {
+      for (const p of ((await api(e, 'GET', '/api/v1/admin/policies?type=4')).body?.data ?? []).filter((x) => /^NT chặn /.test(x.name))) {
+        await api(e, 'DELETE', `/api/v1/admin/policies/${p.id}`).catch(() => undefined);
+      }
       for (const app of ((await api(e, 'GET', '/api/v1/admin/apps')).body?.data ?? []).filter((x) => /^Ứng dụng NT /.test(x.name))) {
         await api(e, 'DELETE', `/api/v1/admin/apps/${app.id}`).catch(() => undefined);
       }
@@ -166,6 +169,49 @@ const rows = [
     await theirs.getByRole('tab', { name: `Bảng chat NT ${size.name}` }).waitFor({ state: 'detached' });
     // B was looking at the tab: back to the messages.
     await theirs.getByRole('tab', { name: 'Trò chuyện', selected: true }).waitFor();
+  } },
+  { id: 'T-214-block', title: 'Chính sách quyền ứng dụng chặn một ứng dụng của tổ chức cho một người: người đó không thấy tab, không thêm được; người khác vẫn dùng', shot: true, async check(x) {
+    const { a, b, e, mb, appName, size } = x;
+    const appId = ((await api(e, 'GET', '/api/v1/admin/apps')).body.data ?? []).find((app) => app.name === appName).id;
+    const tabName = `Chặn NT ${size.name}`;
+    const tab = (await api(a, 'POST', `/api/v1/teams/${x.teamId}/channels/${x.channelId}/tabs`, { name: tabName, appId })).body.data;
+    const policyName = `NT chặn ${run} ${size.name}`;
+    await e.goto(`${base}/admin`);
+    const policies = e.getByRole('region', { name: 'Chính sách', exact: true });
+    await policies.getByRole('tab', { name: 'Ứng dụng', exact: true }).click();
+    await policies.getByRole('button', { name: 'Chính sách mới', exact: true }).click();
+    const form = policies.getByRole('form', { name: 'Cài đặt chính sách' });
+    await form.getByRole('textbox', { name: 'Tên', exact: true }).fill(policyName);
+    await form.getByRole('checkbox', { name: appName, exact: true }).check();
+    await fits(e);
+    await form.getByRole('button', { name: 'Lưu', exact: true }).click();
+    await form.waitFor({ state: 'detached' });
+    const row = policies.locator('.bc-admin-list > li').filter({ has: e.getByText(policyName, { exact: true }) });
+    await row.getByRole('button', { name: 'Gán', exact: true }).click();
+    const box = policies.getByRole('group', { name: `Gán ${policyName}` });
+    await box.getByRole('textbox', { name: 'Người' }).fill(loginB);
+    await box.getByRole('button', { name: new RegExp(`^${mb.displayName}`) }).first().click();
+    await box.getByRole('listitem').filter({ hasText: mb.displayName }).waitFor();
+    await box.getByRole('button', { name: 'Gán', exact: true }).click();
+    await row.getByText('1 người được gán').waitFor();
+
+    // B: no tab, nothing of the app to add; A keeps it.
+    const theirs = await channel(b, x);
+    await theirs.getByRole('tab', { name: 'Bài đăng' }).waitFor();
+    if (await theirs.getByRole('tab', { name: tabName }).count()) throw new Error('B sees the tab of an app blocked for them');
+    const direct = (await api(b, 'POST', '/api/v1/chats/direct', { userId: x.ma.userId })).body.data.id;
+    await b.goto(`${base}/chat?c=${direct}`);
+    await b.getByRole('heading', { name: x.ma.displayName, exact: true }).waitFor();
+    await b.getByRole('tablist', { name: 'Các mục của chat' }).getByRole('button', { name: 'Thêm tab trang web' }).click();
+    await b.getByRole('form', { name: 'Thêm tab trang web' }).getByRole('textbox', { name: 'Tên tab' }).waitFor();
+    if (await b.getByRole('option', { name: appName }).count()) throw new Error('B may add an app blocked for them');
+    await fits(b);
+    await (await channel(a, x)).getByRole('tablist').getByRole('tab', { name: tabName }).waitFor();
+
+    // Policy gone: B sees the tab again.
+    await api(e, 'DELETE', `/api/v1/admin/policies/${((await api(e, 'GET', '/api/v1/admin/policies?type=4')).body.data ?? []).find((p) => p.name === policyName).id}`);
+    await (await channel(b, x)).getByRole('tablist').getByRole('tab', { name: tabName }).waitFor();
+    await api(a, 'DELETE', `/api/v1/teams/${x.teamId}/channels/${x.channelId}/tabs/${tab.id}`);
   } },
   { id: 'T-214', title: 'Quản lý ứng dụng trong tenant: tắt ứng dụng thì tab của nó ẩn và không thêm được; bật lại thì hiện; xoá thì tab đi theo', shot: true, async check(x) {
     const { a, b, e, appName, size } = x;

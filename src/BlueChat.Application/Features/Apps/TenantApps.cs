@@ -4,6 +4,7 @@ using BlueChat.Infrastructure.Audit;
 using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Policies;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -107,11 +108,32 @@ public sealed class GetTenantAppsHandler(BlueChatDbContext db) : IRequestHandler
     }
 }
 
-public sealed class GetAvailableAppsHandler(BlueChatDbContext db) : IRequestHandler<GetAvailableApps, IReadOnlyList<AppTabInfo>>
+/// <summary>The apps the caller may add as tabs: turned on, and not blocked by their app permission policy.</summary>
+public sealed class GetAvailableAppsHandler(BlueChatDbContext db, ICurrentUser currentUser, IPolicyResolver policies)
+    : IRequestHandler<GetAvailableApps, IReadOnlyList<AppTabInfo>>
 {
-    public async Task<IReadOnlyList<AppTabInfo>> Handle(GetAvailableApps request, CancellationToken ct) =>
-        (await db.Apps.AsNoTracking().Where(a => a.Enabled).OrderBy(a => a.Name).ToListAsync(ct))
-        .Select(a => new AppTabInfo(a.Id, a.Name, a.ContentUrl, a.ValidDomains)).ToList();
+    public async Task<IReadOnlyList<AppTabInfo>> Handle(GetAvailableApps request, CancellationToken ct)
+    {
+        var permissions = await policies.AppsAsync(currentUser.UserId, ct);
+        return (await db.Apps.AsNoTracking().Where(a => a.Enabled).OrderBy(a => a.Name).ToListAsync(ct))
+            .Where(a => permissions.AllowsTenantApp(a.Id))
+            .Select(a => new AppTabInfo(a.Id, a.Name, a.ContentUrl, a.ValidDomains)).ToList();
+    }
+}
+
+/// <summary>An app the caller may use (T-214): turned on by the organisation and not blocked for them.</summary>
+public static class TenantAppAccess
+{
+    public static async Task<TenantApp> RequireAsync(BlueChatDbContext db, IPolicyResolver policies, ICurrentUser user, Guid appId, CancellationToken ct)
+    {
+        var app = await db.Apps.AsNoTracking().FirstOrDefaultAsync(a => a.Id == appId, ct) ?? throw AppException.NotFound("app_not_found");
+        if (!app.Enabled || !(await policies.AppsAsync(user.UserId, ct)).AllowsTenantApp(app.Id))
+        {
+            throw AppException.Forbidden("app_blocked");
+        }
+
+        return app;
+    }
 }
 
 public sealed class SaveTenantAppHandler(BlueChatDbContext db, ICurrentUser currentUser, AuditWriter audit) : IRequestHandler<SaveTenantApp, TenantAppDto>
@@ -169,16 +191,12 @@ public sealed class DeleteTenantAppHandler(BlueChatDbContext db, ICurrentUser cu
     }
 }
 
-public sealed class GetAppTabTokenHandler(BlueChatDbContext db, AppTabTokens tokens) : IRequestHandler<GetAppTabToken, AppTabToken>
+public sealed class GetAppTabTokenHandler(BlueChatDbContext db, AppTabTokens tokens, ICurrentUser currentUser, IPolicyResolver policies)
+    : IRequestHandler<GetAppTabToken, AppTabToken>
 {
     public async Task<AppTabToken> Handle(GetAppTabToken request, CancellationToken ct)
     {
-        var app = await db.Apps.AsNoTracking().FirstOrDefaultAsync(a => a.Id == request.AppId, ct) ?? throw AppException.NotFound("app_not_found");
-        if (!app.Enabled)
-        {
-            throw AppException.Forbidden("app_blocked");
-        }
-
+        var app = await TenantAppAccess.RequireAsync(db, policies, currentUser, request.AppId, ct);
         return await tokens.IssueAsync(app.BlueIdClientId, ct);
     }
 }
