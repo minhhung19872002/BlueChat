@@ -40,6 +40,25 @@ describe("call view", () => {
     expect(screen.getByRole("button", { name: "Resume" })).toBeTruthy();
   });
 
+  it("shows everyone of a group call, plays the loudest voices and holds only when all the others hold (T-131)", () => {
+    vi.stubGlobal("MediaStream", class { constructor(public readonly tracks: unknown[]) {} });
+    const group: CallSnapshot = { ...snapshot,
+      participants: ["Bob", "Carol", "Dan", "Eve"].map((name) => ({ id: name.toLowerCase(), name })),
+      audio: ["a1", "a2", "a3"].map((id) => ({ id, kind: "audio" }) as unknown as MediaStreamTrack),
+      states: { dan: { mic: false, camera: false } } as CallSnapshot["states"] };
+    const { container, rerender } = render(<CallView snapshot={group} connection={connection} callId="call-1" onHangUp={() => undefined} />);
+    expect([...container.querySelectorAll("figure figcaption")].map((caption) => caption.textContent)).toEqual(["Bob", "Carol", "Dan", "Eve"]);
+    expect(container.querySelectorAll("audio")).toHaveLength(3);
+    expect(screen.getByLabelText("Dan's microphone is off")).toBeTruthy();
+    rerender(<CallView snapshot={{ ...group, held: ["bob", "carol"] }} connection={connection} callId="call-1" onHangUp={() => undefined} />);
+    expect(screen.queryByText("The call is on hold")).toBeNull();
+    rerender(<CallView snapshot={{ ...group, held: ["bob", "carol", "dan", "eve"] }} connection={connection} callId="call-1" onHangUp={() => undefined} />);
+    expect(screen.getByText("The call is on hold")).toBeTruthy();
+    rerender(<CallView snapshot={{ ...group, onHold: true }} connection={connection} callId="call-1" onHangUp={() => undefined} />);
+    expect(container.querySelectorAll("audio")).toHaveLength(0);
+    vi.unstubAllGlobals();
+  });
+
   it("adds someone found in the organisation, not someone already in the call", async () => {
     people.mockResolvedValue([{ userId: "bob", displayName: "Bob", email: null }, { userId: "carol", displayName: "Carol", email: null }]);
     render(<CallView snapshot={snapshot} connection={connection} callId="call-1" onHangUp={() => undefined} />);
