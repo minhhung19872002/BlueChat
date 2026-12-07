@@ -57,6 +57,7 @@ public sealed partial class CrossAccessTests(StackFixture stack)
                         clientMessageId = Guid.CreateVersion7(), text = "x", html = (string?)null, emoji = "👍", sequence = 1L, title = "x",
                         userIds = new[] { caller.Id }, history = 2, sendAt = DateTimeOffset.UtcNow.AddHours(1), importance = 0,
                         messageId = message, sectionId = (Guid?)null, until = (DateTimeOffset?)null, fileId = (Guid?)null, name = "x", url = "https://example.com",
+                        type = "Action.Execute",
                     });
                 }
 

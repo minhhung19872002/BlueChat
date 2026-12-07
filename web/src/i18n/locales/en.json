@@ -673,6 +673,12 @@
       "blocked": "You blocked {name}: they can't send you messages or see your status.",
       "unblock": "Unblock"
     },
+    "cardAction": {
+      "sending": "Sending…",
+      "sent": "Sent to the app.",
+      "failed": "Couldn't send. Try again.",
+      "required": "Required"
+    },
     "appBadge": "App",
     "via": "via {app}",
     "purged": "This message was removed by your organization's retention policy.",

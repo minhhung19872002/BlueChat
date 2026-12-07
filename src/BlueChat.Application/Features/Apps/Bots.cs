@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using BlueChat.Application.Features.Chat;
 using BlueChat.Application.Features.Teams;
@@ -458,7 +459,7 @@ public sealed class BotPlaces(BlueChatDbContext db, BotCaller bot, JobIdentity i
         }
     }
 
-    public static string? Card(JsonElement? card) => card is { ValueKind: JsonValueKind.Object } c ? AdaptiveCards.Check(c).Json : null;
+    public static string? Card(JsonElement? card) => card is { ValueKind: JsonValueKind.Object } c ? AdaptiveCards.Check(c, fromBot: true).Json : null;
 }
 
 public sealed class SendBotActivityHandler(BotPlaces places, BotCaller bot, IMediator mediator) : IRequestHandler<SendBotActivity, MessageDto>
@@ -531,5 +532,113 @@ public sealed class PostBotChannelMessageHandler(BotPlaces places, BotCaller bot
         await places.ActAsInstallerAsync(request.TeamId, ct);
         return await mediator.Send(new CreateChannelPost(request.TeamId, request.ChannelId, Guid.NewGuid(), null, text.Length > 0 ? text : bot.Name, null,
             Card: card, Via: bot.Name, ByApp: true), ct);
+    }
+}
+
+/// <summary>
+/// Someone used an Action.Execute or Action.Submit on a bot's card (T-212). Microsoft Learn "Card actions" (updated 2026-12-04, read
+/// 2026-12-08): "Universal Action submissions are delivered to your bot as invoke activities named adaptiveCard/action" with "the input
+/// values merged with the action data"; Action.Submit ("Legacy action type") arrives as a message activity whose <c>value</c> is that data.
+/// BlueChat queues the activity like any other (D91, delivered once); the bot answers by posting or updating its message.
+/// </summary>
+public sealed record SubmitCardAction(Guid ConversationId, Guid MessageId, string Type, string? Verb, JsonElement? Data,
+    IReadOnlyDictionary<string, string>? Inputs) : IRequest;
+
+public sealed class SubmitCardActionValidator : AbstractValidator<SubmitCardAction>
+{
+    public SubmitCardActionValidator()
+    {
+        RuleFor(r => r.Type).Must(t => t is "Action.Execute" or "Action.Submit").WithErrorCode("card_action_invalid");
+        RuleFor(r => r.Verb).MaximumLength(100).WithErrorCode("card_action_invalid");
+        RuleFor(r => r.Data).Must(d => d is null || d.Value.GetRawText().Length <= AdaptiveCards.MaxData).WithErrorCode("card_action_invalid");
+        RuleFor(r => r.Inputs).Must(i => i is null || i.Count <= 50 && i.All(p => p.Key.Length is > 0 and <= 100 && p.Value.Length <= 5000))
+            .WithErrorCode("card_action_invalid");
+    }
+}
+
+public sealed class SubmitCardActionHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess channels, BotActivitySignal signal,
+    TimeProvider clock) : IRequestHandler<SubmitCardAction>
+{
+    public async Task Handle(SubmitCardAction request, CancellationToken ct)
+    {
+        var place = await db.Conversations.AsNoTracking().Where(c => c.Id == request.ConversationId)
+            .Select(c => new { c.Type, c.TeamId, c.ChannelId }).FirstOrDefaultAsync(ct) ?? throw AppException.NotFound("conversation_not_found");
+        var inChannel = place is { Type: ConversationType.ChannelThread, TeamId: not null, ChannelId: not null };
+        if (inChannel)
+        {
+            await channels.RequireChannelAsync(place.TeamId!.Value, place.ChannelId!.Value, write: false, ct);
+            await channels.RequirePostAsync(place.TeamId.Value, place.ChannelId.Value, request.ConversationId, ct);
+        }
+        else if (!await db.ConversationMembers.AnyAsync(m => m.ConversationId == request.ConversationId && m.UserId == currentUser.UserId && m.LeftAt == null, ct))
+        {
+            throw AppException.NotFound("conversation_not_found");
+        }
+
+        var message = await db.Messages.AsNoTracking()
+            .Where(m => m.Id == request.MessageId && m.ConversationId == request.ConversationId && m.DeletedAt == null && m.Card != null)
+            .Select(m => new { m.SenderId, m.Via, m.ByApp }).FirstOrDefaultAsync(ct) ?? throw AppException.NotFound("message_not_found");
+        // The bot that wrote the card: its own user in a personal chat, or (in a channel) the bot of that name installed in the team.
+        var botId = await db.Users.AsNoTracking().Where(u => u.Id == message.SenderId).Select(u => u.BotId).FirstOrDefaultAsync(ct);
+        if (botId is null && inChannel && message.ByApp && message.Via is { } name)
+        {
+            botId = await (from i in db.BotInstallations join b in db.Bots on i.BotId equals b.Id
+                           where i.TeamId == place.TeamId && b.Name == name select (Guid?)b.Id).FirstOrDefaultAsync(ct);
+        }
+
+        var bot = botId is { } id ? await db.Bots.AsNoTracking().FirstOrDefaultAsync(b => b.Id == id && b.Enabled, ct) : null;
+        if (bot is null)
+        {
+            throw AppException.BadRequest("card_action_unsupported");
+        }
+
+        // The inputs merged into the action's data (an object); data of another kind is sent as it is when there are no inputs.
+        JsonNode? value = request.Data is { ValueKind: not JsonValueKind.Null } data ? JsonNode.Parse(data.GetRawText()) : null;
+        if (request.Inputs is { Count: > 0 } || value is null or JsonObject)
+        {
+            var merged = value as JsonObject ?? new JsonObject();
+            foreach (var (key, text) in request.Inputs ?? new Dictionary<string, string>())
+            {
+                merged[key] = text;
+            }
+
+            value = merged;
+        }
+
+        var me = await db.Users.AsNoTracking().Where(u => u.Id == currentUser.UserId).Select(u => u.DisplayName).SingleAsync(ct);
+        var execute = request.Type == "Action.Execute";
+        var activity = new JsonObject
+        {
+            ["type"] = execute ? "invoke" : "message",
+            ["id"] = Guid.CreateVersion7().ToString("N"),
+            ["timestamp"] = clock.GetUtcNow(),
+            ["replyToId"] = request.MessageId.ToString("N"),
+            ["from"] = new JsonObject { ["id"] = currentUser.UserId.ToString("N"), ["name"] = me },
+            ["recipient"] = new JsonObject { ["id"] = bot.Id.ToString("N"), ["name"] = bot.Name },
+            ["conversation"] = new JsonObject
+            {
+                ["id"] = request.ConversationId.ToString("N"), ["conversationType"] = inChannel ? "channel" : "personal",
+            },
+        };
+        if (inChannel)
+        {
+            activity["channelData"] = new JsonObject
+            {
+                ["team"] = new JsonObject { ["id"] = place.TeamId!.Value.ToString("N") }, ["channel"] = new JsonObject { ["id"] = place.ChannelId!.Value.ToString("N") },
+            };
+        }
+
+        if (execute)
+        {
+            activity["name"] = "adaptiveCard/action";
+            activity["value"] = new JsonObject { ["action"] = new JsonObject { ["type"] = "Action.Execute", ["verb"] = request.Verb, ["data"] = value } };
+        }
+        else
+        {
+            activity["value"] = value;
+        }
+
+        db.BotActivities.Add(new BotActivity { BotId = bot.Id, Payload = activity.ToJsonString(JsonSerializerOptions.Web) });
+        await db.SaveChangesAsync(ct);
+        signal.Wake();
     }
 }

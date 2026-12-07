@@ -241,6 +241,9 @@ export const api = {
   directConversation: (userId: string) => request<Conversation>("POST", "/api/v1/chats/direct", { userId }),
   /** A chat with a member of another organisation, by e-mail address (external access, D88). */
   externalConversation: (address: string) => request<Conversation>("POST", "/api/v1/chats/external", { address }),
+  /** An Action.Execute or Action.Submit on a bot's card (T-212), in a chat or a channel post's conversation. */
+  cardAction: (conversationId: string, messageId: string, action: { type: string; verb?: string; data?: unknown; inputs: Record<string, string> }) =>
+    request<boolean>("POST", `/api/v1/chats/${conversationId}/messages/${messageId}/card-actions`, action),
   /** Accepts (or unblocks) a chat someone of another organisation started, or blocks them (T-239). */
   answerExternal: (conversationId: string, blocked: boolean) =>
     request<Conversation>("PUT", `/api/v1/chats/${conversationId}/external-request`, { blocked }),

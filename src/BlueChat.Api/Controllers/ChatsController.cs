@@ -1,4 +1,5 @@
 using BlueChat.Api.Web;
+using BlueChat.Application.Features.Apps;
 using BlueChat.Application.Features.Chat;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Chat;
@@ -160,6 +161,8 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
 
     public sealed record ExternalRequestAnswer(bool Blocked);
 
+    public sealed record CardActionRequest(string Type, string? Verb, System.Text.Json.JsonElement? Data, IReadOnlyDictionary<string, string>? Inputs);
+
 public sealed record ChatTabRequest(string? Name, string? Url, Guid? AppId = null);
 
     /// <summary>T-043: website tabs of a chat.</summary>
@@ -261,6 +264,14 @@ public sealed record ChatTabRequest(string? Name, string? Url, Guid? AppId = nul
         ApiResponse.Ok(await mediator.Send(new SetMessageDeleted(conversationId, messageId, false), ct));
 
     /// <summary>The emoji travels in the body: a path segment would need escaping rules for every client.</summary>
+    /// <summary>An Action.Execute or Action.Submit on a bot's card (T-212), sent to the bot; also for a channel post's conversation.</summary>
+    [HttpPost("{conversationId:guid}/messages/{messageId:guid}/card-actions")]
+    public async Task<ApiResponse<bool>> CardAction(Guid conversationId, Guid messageId, CardActionRequest request, CancellationToken ct)
+    {
+        await mediator.Send(new SubmitCardAction(conversationId, messageId, request.Type, request.Verb, request.Data, request.Inputs), ct);
+        return ApiResponse.Ok(true);
+    }
+
     [HttpPost("{conversationId:guid}/messages/{messageId:guid}/reactions")]
     public async Task<ApiResponse<MessageDto>> React(Guid conversationId, Guid messageId, ReactionRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SetMessageReaction(conversationId, messageId, request.Emoji, true), ct));

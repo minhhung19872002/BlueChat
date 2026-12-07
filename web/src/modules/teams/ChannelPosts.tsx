@@ -1,7 +1,7 @@
 import { CloseOutlined, MessageOutlined, PaperClipOutlined, SendOutlined } from "@ant-design/icons";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ApiError } from "../../api/client";
+import { api, ApiError } from "../../api/client";
 import { fileObjectUrl } from "../../api/tus";
 import type { ChatMessage } from "../../api/types";
 import { SafeHtml } from "../chat/SafeHtml";
@@ -86,7 +86,8 @@ function Body({ message }: { message: ChatMessage }) {
   const { t } = useTranslation();
   if (message.isDeleted) return <p className="bc-post-deleted">{t(message.purged ? "chat.purged" : "posts.deleted")}</p>;
   if (message.poll) return <PollCard poll={message.poll} />;
-  if (message.card) return <AdaptiveCard card={message.card} />;
+  // A bot's card sends its actions back to the bot (T-212).
+  if (message.card) return <AdaptiveCard card={message.card} onAction={(action) => api.cardAction(message.conversationId, message.id, action)} />;
   return message.bodyHtml ? <SafeHtml className="bc-post-body" html={message.bodyHtml} /> : <p className="bc-post-body">{message.bodyText}</p>;
 }
 

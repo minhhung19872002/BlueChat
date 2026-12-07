@@ -2230,8 +2230,16 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - **Trong kênh**: tin của bot lưu dưới chủ nhóm đã cài (`Via` = tên bot, `by_app`) — cùng cách webhook đi (D50): giữ nguyên quyền
   kênh, DLP, kiểm duyệt của người đó, hiện tên bot kèm "Ứng dụng"; chủ nhóm không sửa/xoá tin của bot, bot chỉ sửa/xoá tin nó viết
   (không đụng tin riêng của chủ nhóm), sửa/xoá trong kênh đi qua đường của kênh (BUG-139); gỡ bot khỏi nhóm thì bot hết quyền viết ở đó.
-- Thẻ: Adaptive Card qua `AdaptiveCards.Check` (D49). Chưa có: hành động gửi (`Action.Submit` về bot) và bot trong chat nhóm — bot chỉ ở
-  chat cá nhân và nhóm.
+- Thẻ: Adaptive Card qua `AdaptiveCards.Check` (D49). Thẻ **của bot** (2026-12-08) có thêm ô nhập (Input.Text/Number/Date/Toggle/
+  ChoiceSet, cần `id`) và `Action.Execute` (`verb`, `data`) / `Action.Submit` (`data`, ≤ 8 000 ký tự); thẻ webhook vẫn từ chối hai hành
+  động này (Learn "Card actions", cập nhật 2026-12-04: webhook đến hỗ trợ mọi phần "except Action.Submit"; không có bot đứng sau webhook
+  nên BlueChat để cả Execute cho bot). Người dùng bấm: web gom giá trị mọi ô nhập của thẻ (trừ `associatedInputs: none`), ô bắt buộc để
+  trống thì báo, rồi `POST /api/v1/chats/{c}/messages/{m}/card-actions {type, verb, data, inputs}` (cả hội thoại của bài kênh; người
+  phải đọc được chat/kênh). Bot là người gửi thẻ (chat cá nhân) hoặc bot cùng tên đã cài trong nhóm (`by_app`, kênh); thẻ khác →
+  400 `card_action_unsupported`. Execute đến bot dạng `invoke` `name: adaptiveCard/action`, `value.action {type, verb, data}` với ô nhập
+  gộp vào `data` ("the input values merged with the action data"); Submit dạng `message` có `value`, không `text`; cả hai có
+  `replyToId` = tin chứa thẻ. Hàng đợi như mọi hoạt động (gửi một lần); bot trả lời bằng cách đăng hoặc sửa tin của nó.
+- Chưa có: bot trong chat nhóm — bot chỉ ở chat cá nhân và nhóm.
 
 ## D92. Kênh chia sẻ liên tổ chức (2026-12-07, T-073; BlueID R6, hợp đồng 4.6 `directConnect`)
 

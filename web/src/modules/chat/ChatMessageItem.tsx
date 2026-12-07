@@ -10,7 +10,7 @@ import { RichEditor, type MentionItem } from "./RichEditor";
 import { SafeHtml } from "./SafeHtml";
 import { AttachmentList } from "./Attachments";
 import { PollCard } from "./PollCard";
-import { AdaptiveCard } from "./AdaptiveCard";
+import { AdaptiveCard, type CardAction } from "./AdaptiveCard";
 
 /** Offered first when adding a reaction; any other single emoji can be added through the API. */
 export const QUICK_REACTIONS = ["👍", "❤️", "😄", "🎉", "👀", "✅"] as const;
@@ -28,6 +28,8 @@ export interface MessageActions {
   mentionItems?: MentionItem[];
   /** Names of the people who have read one of the user's own messages ("Read by"). */
   onReadBy?: (id: string) => Promise<string[]>;
+  /** An Action.Execute / Action.Submit on a bot's card in this message (T-212). */
+  onCardAction?: (id: string, action: CardAction) => Promise<unknown>;
 }
 
 export function ChatMessageItem({ message, actions }: { message: ChatMessageView; actions: MessageActions }) {
@@ -71,7 +73,8 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
       {message.importance && <span className={`bc-chat-importance is-${message.importance}`}>{t(message.importance === "urgent" ? "chat.urgentLabel" : "chat.importantLabel")}</span>}
       {message.quote && <blockquote className="bc-chat-quote"><span>{message.quote.author}</span>{message.quote.deleted ? t("chat.deleted") : message.quote.text}</blockquote>}
       {draft === null ? <>
-        {message.card && !message.deleted ? <AdaptiveCard card={message.card} />
+        {message.card && !message.deleted ? <AdaptiveCard card={message.card}
+          onAction={actions.onCardAction ? (action) => actions.onCardAction!(message.id, action) : undefined} />
           : message.html ? <SafeHtml className="bc-message-body" html={message.html} /> : message.text && <p>{message.text}</p>}
         {message.edited && <span className="bc-chat-edited">{t("chat.edited")}</span>}
         {message.status && (onReadBy

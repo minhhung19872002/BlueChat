@@ -378,6 +378,8 @@
   "error.app_message": "An app posted this message: only the app can change it.",
   "error.external_chat_only": "Only a chat with someone of another organisation has this.",
   "error.external_request_pending": "Accept the chat request first.",
+  "error.card_action_unsupported": "Only a bot's card sends its actions back to it.",
+  "error.card_action_invalid": "This card action is not valid.",
   "error.app_blocked": "Your organization's policy blocks this app.",
   "error.external_channel_not_shared": "Only shared channels can have people from other organisations.",
   "error.external_member_not_owner": "People from other organisations can't be channel owners.",

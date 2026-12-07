@@ -606,6 +606,7 @@ export default function ChatPage() {
     search={searchQuery === null ? null : { query: searchQuery, results: searchResults, loading: search.isFetching, hasAttachment: searchFiles }}
     onSearchChange={setSearchQuery} onSearchFilesChange={setSearchFiles} onJumpTo={jumpTo} uploadProgress={upload}
     onReadBy={async (id) => selectedId ? (await api.readBy(selectedId, id)).map(person) : []}
+    onCardAction={(id, action) => selectedId ? api.cardAction(selectedId, id, action) : Promise.reject(new Error("no chat"))}
     sections={sections.data ?? []} onSectionAction={sectionAction}
     onNewChat={() => setNewChat((open) => !open)}
     listPanel={newChat ? <NewChatPanel search={api.people} searchTags={searchTags} onCreate={createChat} onClose={() => setNewChat(false)}

@@ -94,7 +94,7 @@ public sealed class BotsTests(StackFixture stack) : IAsyncLifetime
         var chat = (await DataAsync(await ann.PostAsync($"/api/v1/bots/{botId}/chat", null))).GetProperty("id").GetGuid();
         await NextAsync(a => a.GetProperty("type").GetString() == "installationUpdate" && a.GetProperty("action").GetString() == "add");
         await DataAsync(await ann.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "hello bot" }));
-        var heard = await NextAsync(a => a.GetProperty("type").GetString() == "message" && a.GetProperty("text").GetString() == "hello bot");
+        var heard = await NextAsync(a => a.GetProperty("type").GetString() == "message" && a.TryGetProperty("text", out var said) && said.GetString() == "hello bot");
         heard.Authorization.Should().Be("HMAC " + Convert.ToBase64String(HMACSHA256.HashData(key, System.Text.Encoding.UTF8.GetBytes(heard.Body))));
         heard.Activity.GetProperty("conversation").GetProperty("id").GetString().Should().Be(chat.ToString("N"));
         heard.Activity.GetProperty("channelData").GetProperty("tenant").GetProperty("id").GetString().Should().Be(tid);
@@ -113,6 +113,33 @@ public sealed class BotsTests(StackFixture stack) : IAsyncLifetime
         messages.Should().Contain(m => m.GetProperty("bodyText").GetString() == "Hi Ann, how can I help?" && m.GetProperty("senderId").GetGuid() != annId);
         _received.Should().NotContain(a => a.Activity.GetProperty("type").GetString() == "message" && a.Activity.GetProperty("text").GetString() == "Hi Ann",
             "a bot does not hear itself");
+
+        // A card with inputs and actions (T-212): Ann's choice goes back to the bot, merged with the action's data; a webhook card cannot hold them.
+        var form = new
+        {
+            type = "AdaptiveCard", version = "1.5",
+            body = new object[] { new { type = "TextBlock", text = "Rate us" }, new { type = "Input.ChoiceSet", id = "rating", choices = new[] { new { title = "Good", value = "5" } } },
+                new { type = "Input.Text", id = "note", label = "Note" } },
+            actions = new object[] { new { type = "Action.Execute", title = "Send", verb = "rate", data = new { survey = 7 } }, new { type = "Action.Submit", title = "Later", data = new { later = true } } },
+        };
+        var cardMessage = await DataAsync(await bot.PostAsJsonAsync($"/api/v1/bot/conversations/{chat}/activities", new { card = form }));
+        var cardId = cardMessage.GetProperty("id").GetGuid();
+        cardMessage.GetProperty("card").GetProperty("body")[1].GetProperty("type").GetString().Should().Be("Input.ChoiceSet");
+        (await DataAsync(await ann.PostAsJsonAsync($"/api/v1/chats/{chat}/messages/{cardId}/card-actions",
+            new { type = "Action.Execute", verb = "rate", data = new { survey = 7 }, inputs = new Dictionary<string, string> { ["rating"] = "5", ["note"] = "fast" } }))).GetBoolean().Should().BeTrue();
+        var invoke = await NextAsync(a => a.GetProperty("type").GetString() == "invoke");
+        invoke.Activity.GetProperty("name").GetString().Should().Be("adaptiveCard/action");
+        invoke.Activity.GetProperty("replyToId").GetString().Should().Be(cardId.ToString("N"));
+        var action = invoke.Activity.GetProperty("value").GetProperty("action");
+        (action.GetProperty("verb").GetString(), action.GetProperty("data").GetProperty("survey").GetInt32(), action.GetProperty("data").GetProperty("rating").GetString(),
+            action.GetProperty("data").GetProperty("note").GetString()).Should().Be(("rate", 7, "5", "fast"));
+        await DataAsync(await ann.PostAsJsonAsync($"/api/v1/chats/{chat}/messages/{cardId}/card-actions", new { type = "Action.Submit", data = new { later = true } }));
+        var submit = await NextAsync(a => a.GetProperty("type").GetString() == "message" && a.TryGetProperty("value", out var v) && v.ValueKind == JsonValueKind.Object);
+        submit.Activity.GetProperty("value").GetProperty("later").GetBoolean().Should().BeTrue();
+        refused = await ann.PostAsJsonAsync($"/api/v1/chats/{chat}/messages/{replyId}/card-actions", new { type = "Action.Execute" });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.NotFound, "message_not_found"), "only a card takes an action");
+        refused = await ben.PostAsJsonAsync($"/api/v1/chats/{chat}/messages/{cardId}/card-actions", new { type = "Action.Execute" });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.NotFound, "conversation_not_found"), "only those in the chat");
 
         // Not installed elsewhere: Ann and Ben's chat; a proactive chat only with someone who installed it.
         var direct = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/direct", new { userId = benId }))).GetProperty("id").GetGuid();
@@ -133,7 +160,7 @@ public sealed class BotsTests(StackFixture stack) : IAsyncLifetime
         await DataAsync(await ben.PostAsJsonAsync(posts, new { clientMessageId = Guid.NewGuid(), text = "no mention here" }));
         var post = await DataAsync(await ben.PostAsJsonAsync(posts, new { clientMessageId = Guid.NewGuid(), text = "@HelpBot status please" }));
         var postId = post.GetProperty("postId").GetGuid();
-        var mention = await NextAsync(a => a.GetProperty("type").GetString() == "message" && a.GetProperty("text").GetString() == "@HelpBot status please");
+        var mention = await NextAsync(a => a.GetProperty("type").GetString() == "message" && a.TryGetProperty("text", out var said) && said.GetString() == "@HelpBot status please");
         mention.Activity.GetProperty("conversation").GetProperty("conversationType").GetString().Should().Be("channel");
         _received.Select(a => a.Body).Should().NotContain(b => b.Contains("no mention here"));
         var answer = await DataAsync(await bot.PostAsJsonAsync($"/api/v1/bot/conversations/{postId}/activities", new { text = "All green" }));
