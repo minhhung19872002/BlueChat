@@ -376,6 +376,8 @@
   "error.call_invite_forbidden": "Only the organizers and presenters bring people into this meeting.",
   "error.webinar_other_organization": "You're signed in to another organization. Sign out to register as a guest.",
   "error.app_message": "An app posted this message: only the app can change it.",
+  "error.external_chat_only": "Only a chat with someone of another organisation has this.",
+  "error.external_request_pending": "Accept the chat request first.",
   "error.app_blocked": "Your organization's policy blocks this app.",
   "error.external_channel_not_shared": "Only shared channels can have people from other organisations.",
   "error.external_member_not_owner": "People from other organisations can't be channel owners.",

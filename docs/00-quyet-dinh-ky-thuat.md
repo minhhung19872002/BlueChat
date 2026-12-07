@@ -2160,7 +2160,15 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
 - Chính sách theo người (2026-12-08): loại `ExternalAccess` (`allowExternalChat`, mặc định bật) — "both the organization setting
   and a user policy must allow it". Bắt đầu, gửi/sửa/cảm xúc, đang gõ, hiện diện đều cần cả hai tổ chức và **cả hai người** được phép;
   chính sách của người bên kia đọc ở tổ chức của họ (một phạm vi riêng, đóng vai họ). Xoá tin của mình vẫn được.
-- Chưa có: chat nhóm với người ngoài, gọi/họp, chấp nhận/chặn chat đến, kênh chia sẻ liên tenant (`directConnect`, T-073).
+- Yêu cầu chat và chặn (2026-12-08; Microsoft Support "Accept or block a message request in a one-on-one chat", đọc 2026-12-08:
+  "When you accept, the sender can send you messages"; "When you block a person, they can't send you messages in Teams. They also
+  can't view your status"; Learn: "Users in your organization can accept or block incoming chats from people outside the
+  organization"). `chat.conversation_members.external_state` (None / Pending / Blocked). Chat do người ngoài mở là **Pending** ở bản
+  của người nhận: tin vẫn hiện (xem trước), người nhận chưa trả lời được (409 `external_request_pending`), việc đọc không báo sang;
+  web thay ô soạn bằng thanh Chấp nhận / Chặn. `PUT /api/v1/chats/{id}/external-request {blocked}`: false chấp nhận hoặc bỏ chặn,
+  true chặn. Bị chặn: người kia không gửi/mở lại chat được, không thấy hiện diện (403 `external_access_blocked`); người chặn cũng
+  không viết cho tới khi bỏ chặn, và cũng không thấy hiện diện của người bị chặn.
+- Chưa có: chat nhóm với người ngoài, gọi/họp, kênh chia sẻ liên tenant (`directConnect`, T-073).
 - Thử: `ExternalChatsTests` (bộ phát thẻ thử có `crossTenantAccess`, `external/users/by-address`), Vitest `ChatPeople.test.tsx`, `PoliciesAdmin.test.tsx`.
 
 ## D89. API công khai theo phạm vi uỷ quyền (2026-12-07, T-215 phần 1; BlueID R4, hợp đồng 3.1 bản 1.26)

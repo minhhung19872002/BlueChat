@@ -665,6 +665,14 @@
       "photos": "Photos"
     },
     "unreadMany": "99+ unread messages",
+    "externalRequest": {
+      "label": "Chat request",
+      "pending": "{name} is outside your organisation and wants to chat. Accept to reply, or block them.",
+      "accept": "Accept",
+      "block": "Block",
+      "blocked": "You blocked {name}: they can't send you messages or see your status.",
+      "unblock": "Unblock"
+    },
     "appBadge": "App",
     "via": "via {app}",
     "purged": "This message was removed by your organization's retention policy.",

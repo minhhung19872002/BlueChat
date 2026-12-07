@@ -665,6 +665,14 @@
       "photos": "Ảnh"
     },
     "unreadMany": "99+ tin chưa đọc",
+    "externalRequest": {
+      "label": "Yêu cầu chat",
+      "pending": "{name} ở ngoài tổ chức của bạn và muốn chat. Chấp nhận để trả lời, hoặc chặn người này.",
+      "accept": "Chấp nhận",
+      "block": "Chặn",
+      "blocked": "Bạn đã chặn {name}: người này không gửi tin được cho bạn và không xem được trạng thái của bạn.",
+      "unblock": "Bỏ chặn"
+    },
     "appBadge": "Ứng dụng",
     "via": "qua {app}",
     "purged": "Tin này đã bị xoá theo chính sách lưu giữ của tổ chức.",

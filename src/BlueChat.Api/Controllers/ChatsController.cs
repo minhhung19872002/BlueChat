@@ -158,7 +158,9 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
             request.ReplyToMessageId, request.Forward, request.Html, request.AttachmentIds, request.DraftRevision,
             request.DraftDevice, DlpOverrideReason: request.DlpOverrideReason), ct));
 
-    public sealed record ChatTabRequest(string? Name, string? Url, Guid? AppId = null);
+    public sealed record ExternalRequestAnswer(bool Blocked);
+
+public sealed record ChatTabRequest(string? Name, string? Url, Guid? AppId = null);
 
     /// <summary>T-043: website tabs of a chat.</summary>
     [HttpGet("{conversationId:guid}/tabs")]
@@ -292,6 +294,11 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
     [HttpGet("{conversationId:guid}/messages/{messageId:guid}/read-by")]
     public async Task<ApiResponse<IReadOnlyList<Guid>>> ReadBy(Guid conversationId, Guid messageId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetReadBy(conversationId, messageId), ct));
+
+    /// <summary>Accepts (or unblocks) a chat someone of another organisation started, or blocks them (T-239).</summary>
+    [HttpPut("{conversationId:guid}/external-request")]
+    public async Task<ApiResponse<ConversationDto>> AnswerExternal(Guid conversationId, ExternalRequestAnswer request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new AnswerExternalChat(conversationId, request.Blocked), ct));
 
     [HttpPut("{conversationId:guid}/read")]
     public async Task<ApiResponse<ReadConversationDto>> Read(Guid conversationId, ReadConversationRequest request, CancellationToken ct) =>

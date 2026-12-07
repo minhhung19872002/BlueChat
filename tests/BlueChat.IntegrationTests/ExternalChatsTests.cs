@@ -76,6 +76,15 @@ public sealed class ExternalChatsTests(StackFixture stack)
         var helloThere = there.Single(x => x.GetProperty("bodyText").GetString() == "Hello from North");
         helloThere.GetProperty("senderId").GetGuid().Should().NotBe(hello.GetProperty("senderId").GetGuid());
 
+        // For Ben it is a message request (T-239): he sees Ann's message but answers only once he accepts.
+        benChat.GetProperty("externalState").GetInt32().Should().Be(1);
+        var early = await ben.PostAsJsonAsync($"/api/v1/chats/{benChatId}/messages", new { clientMessageId = Guid.NewGuid(), text = "too early" });
+        (early.StatusCode, await CodeAsync(early)).Should().Be((HttpStatusCode.Conflict, "external_request_pending"));
+        (await DataAsync(await ben.PutAsJsonAsync($"/api/v1/chats/{benChatId}/external-request", new { blocked = false })))
+            .GetProperty("externalState").GetInt32().Should().Be(0);
+        (await DataAsync(await ann.GetAsync("/api/v1/chats"))).EnumerateArray().Single(c => c.GetProperty("id").GetGuid() == annChat)
+            .GetProperty("externalState").GetInt32().Should().Be(0, "the one who started it has nothing to answer");
+
         var reply = await DataAsync(await ben.PostAsJsonAsync($"/api/v1/chats/{benChatId}/messages",
             new { clientMessageId = Guid.NewGuid(), text = "Hi from South", replyToMessageId = helloThere.GetProperty("id").GetGuid() }));
         var back = await UntilAsync(ann, annChat, m => m.Any(x => x.GetProperty("bodyText").GetString() == "Hi from South"));
@@ -150,6 +159,19 @@ public sealed class ExternalChatsTests(StackFixture stack)
         (await DataAsync(await ann.GetAsync($"/api/v1/presence?ids={benThere}"))).GetArrayLength().Should().Be(0);
         (await southAdmin.DeleteAsync($"/api/v1/admin/policies/assignments/ExternalAccess/{benId}")).IsSuccessStatusCode.Should().BeTrue();
         (await ann.PostAsJsonAsync($"/api/v1/chats/{annChat}/messages", new { clientMessageId = Guid.NewGuid(), text = "policy back" })).IsSuccessStatusCode
+            .Should().BeTrue();
+
+        // Ben blocks Ann: she cannot write to him, start the chat again or see his presence; he cannot write until he unblocks.
+        await DataAsync(await ben.PutAsJsonAsync($"/api/v1/chats/{benChatId}/external-request", new { blocked = true }));
+        var refusedByBlock = await ann.PostAsJsonAsync($"/api/v1/chats/{annChat}/messages", new { clientMessageId = Guid.NewGuid(), text = "hello?" });
+        (refusedByBlock.StatusCode, await CodeAsync(refusedByBlock)).Should().Be((HttpStatusCode.Forbidden, "external_access_blocked"));
+        refusedByBlock = await ann.PostAsJsonAsync("/api/v1/chats/external", new { address = benUser.Email });
+        (refusedByBlock.StatusCode, await CodeAsync(refusedByBlock)).Should().Be((HttpStatusCode.Forbidden, "external_access_blocked"));
+        (await DataAsync(await ann.GetAsync($"/api/v1/presence?ids={benThere}"))).GetArrayLength().Should().Be(0);
+        refusedByBlock = await ben.PostAsJsonAsync($"/api/v1/chats/{benChatId}/messages", new { clientMessageId = Guid.NewGuid(), text = "hm" });
+        (refusedByBlock.StatusCode, await CodeAsync(refusedByBlock)).Should().Be((HttpStatusCode.Forbidden, "external_access_blocked"));
+        await DataAsync(await ben.PutAsJsonAsync($"/api/v1/chats/{benChatId}/external-request", new { blocked = false }));
+        (await ann.PostAsJsonAsync($"/api/v1/chats/{annChat}/messages", new { clientMessageId = Guid.NewGuid(), text = "unblocked" })).IsSuccessStatusCode
             .Should().BeTrue();
 
         // South stops allowing it: BlueID says so, BlueChat reads it again and the chat stays readable but takes nothing new.

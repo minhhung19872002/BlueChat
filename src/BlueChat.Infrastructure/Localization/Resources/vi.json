@@ -376,6 +376,8 @@
   "error.call_invite_forbidden": "Chỉ người tổ chức và người trình bày được mời người vào cuộc họp này.",
   "error.webinar_other_organization": "Bạn đang đăng nhập tổ chức khác. Đăng xuất để đăng ký với tư cách khách.",
   "error.app_message": "Tin này do ứng dụng đăng: chỉ ứng dụng sửa hoặc xoá được.",
+  "error.external_chat_only": "Chỉ chat với người của tổ chức khác mới có mục này.",
+  "error.external_request_pending": "Hãy chấp nhận yêu cầu chat trước.",
   "error.app_blocked": "Chính sách của tổ chức chặn ứng dụng này.",
   "error.external_channel_not_shared": "Chỉ kênh chia sẻ mới có người của tổ chức khác.",
   "error.external_member_not_owner": "Người của tổ chức khác không làm chủ kênh được.",

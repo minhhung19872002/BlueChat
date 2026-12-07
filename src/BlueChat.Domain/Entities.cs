@@ -234,6 +234,20 @@ public sealed class ConversationMember : Entity
 
     /// <summary>Set by "mark as unread"; cleared when the member next reads the chat.</summary>
     public bool MarkedUnread { get; set; }
+
+    /// <summary>In a chat someone of another organisation started (T-239, D88): a message request until accepted, or blocked.</summary>
+    public ExternalChatState ExternalState { get; set; }
+}
+
+/// <summary>A person's answer to a chat started by someone of another organisation (T-239): Microsoft Support "Accept or block a
+/// message request in a one-on-one chat".</summary>
+public enum ExternalChatState
+{
+    None,
+    /// <summary>A message request: its messages are shown, but the person answers only once they accept.</summary>
+    Pending,
+    /// <summary>"They can't send you messages in Teams. They also can't view your status."</summary>
+    Blocked,
 }
 
 /// <summary>chat.messages. CreatedAt is the server-assigned send time; clients never supply an ordering timestamp.</summary>

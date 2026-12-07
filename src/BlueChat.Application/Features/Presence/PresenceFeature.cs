@@ -338,10 +338,19 @@ public sealed class GetPresenceHandler(BlueChatDbContext db, ICurrentUser curren
         var theirDb = scope.ServiceProvider.GetRequiredService<BlueChatDbContext>();
         // Each person's own external access policy too (their organisation's).
         var theirPolicies = scope.ServiceProvider.GetRequiredService<BlueChat.Infrastructure.Policies.IPolicyResolver>();
+        // Blocking (T-239) hides presence both ways: "they also can't view your status".
+        var mySubject = await db.Users.AsNoTracking().Where(u => u.Id == currentUser.UserId).Select(u => u.BlueIdUserId).SingleAsync(ct);
+        var iBlocked = await (from member in db.ConversationMembers.AsNoTracking()
+                              join chat in db.Conversations.AsNoTracking() on member.ConversationId equals chat.Id
+                              where member.UserId == currentUser.UserId && member.ExternalState == ExternalChatState.Blocked && chat.FederationId != null
+                              select new { chat.DirectUserOneId, chat.DirectUserTwoId }).ToListAsync(ct);
         var allowed = new List<Guid>();
         foreach (var person in them)
         {
-            if ((await theirPolicies.ExternalAccessAsync(person.Id, ct)).AllowExternalChat)
+            var standIn = standIns[person.BlueIdUserId];
+            if ((await theirPolicies.ExternalAccessAsync(person.Id, ct)).AllowExternalChat
+                && !iBlocked.Any(c => c.DirectUserOneId == standIn || c.DirectUserTwoId == standIn)
+                && !await BlueChat.Application.Features.Chat.ExternalPeople.BlockedByAsync(db, partnerTenantId, person.Id, mySubject, currentUser.TenantId, ct))
             {
                 allowed.Add(person.Id);
             }

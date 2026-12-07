@@ -28,6 +28,21 @@ describe("chat workspace", () => {
     expect(screen.queryByRole("button", { name: "chat.filter.channels" })).toBeNull();
   });
 
+  it("answers a chat request from another organisation instead of writing, and offers to unblock (T-239)", () => {
+    const onAnswer = vi.fn(); const onSend = vi.fn();
+    const { rerender } = render(<ChatWorkspace conversations={[{ id: "x", title: "Ben (External)", externalRequest: "pending" }]} selectedId="x" messages={[]}
+      onSend={onSend} onAnswerExternal={onAnswer} />);
+    const bar = screen.getByRole("group", { name: "chat.externalRequest.label" });
+    expect(screen.getAllByRole("textbox")).toHaveLength(1); // the list filter only: no compose box
+    fireEvent.click(within(bar).getByRole("button", { name: "chat.externalRequest.block" }));
+    fireEvent.click(within(bar).getByRole("button", { name: "chat.externalRequest.accept" }));
+    expect(onAnswer.mock.calls).toEqual([[true], [false]]);
+    rerender(<ChatWorkspace conversations={[{ id: "x", title: "Ben (External)", externalRequest: "blocked" }]} selectedId="x" messages={[]}
+      onSend={onSend} onAnswerExternal={onAnswer} />);
+    fireEvent.click(screen.getByRole("button", { name: "chat.externalRequest.unblock" }));
+    expect(onAnswer).toHaveBeenLastCalledWith(false);
+  });
+
   it("filters the list and reports the chosen conversation", () => {
     const onSelect = vi.fn();
     render(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }, { id: "b", title: "Beta" }]} selectedId={null} messages={[]} onSelect={onSelect} />);

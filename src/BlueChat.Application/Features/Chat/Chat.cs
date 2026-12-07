@@ -29,7 +29,9 @@ public sealed record ConversationDto(
     /// <summary>A meeting's chat whose organiser turned off forwarding (T-148): its messages cannot be forwarded out.</summary>
     bool ForwardingOff = false,
     /// <summary>A chat with a person of another organisation (external access, docs/00 D88).</summary>
-    bool External = false);
+    bool External = false,
+    /// <summary>For an external chat: a message request not yet answered, or the other person blocked (T-239).</summary>
+    ExternalChatState ExternalState = ExternalChatState.None);
 
 public sealed record MessageDto(
     Guid Id,
@@ -185,7 +187,8 @@ public sealed class GetMyConversationsHandler(BlueChatDbContext db, ICurrentUser
                 conversation.LastMessageAt descending, conversation.Id
             select new ConversationDto(conversation.Id, conversation.Type, conversation.Title, conversation.DirectUserOneId,
                 conversation.DirectUserTwoId, member.LastReadSequence, unread, conversation.LastMessageAt, member.LeftAt != null,
-                member.PinnedOrder, member.Hidden, member.MutedUntil, member.MarkedUnread, conversation.AvatarKey, false, conversation.FederationId != null))
+                member.PinnedOrder, member.Hidden, member.MutedUntil, member.MarkedUnread, conversation.AvatarKey, false, conversation.FederationId != null,
+                member.ExternalState))
             .ToListAsync(ct);
         var meetingChats = list.Where(c => c.Type == ConversationType.Meeting).Select(c => c.Id).ToList();
         if (meetingChats.Count > 0)
@@ -277,7 +280,7 @@ public sealed class GetOrCreateSelfConversationHandler(BlueChatDbContext db, ICu
     internal static ConversationDto ToDto(Conversation conversation, ConversationMember member) => new(
         conversation.Id, conversation.Type, conversation.Title, conversation.DirectUserOneId, conversation.DirectUserTwoId,
         member.LastReadSequence, 0, conversation.LastMessageAt, member.LeftAt != null, member.PinnedOrder, member.Hidden,
-        member.MutedUntil, member.MarkedUnread, conversation.AvatarKey, false, conversation.FederationId != null);
+        member.MutedUntil, member.MarkedUnread, conversation.AvatarKey, false, conversation.FederationId != null, member.ExternalState);
 }
 
 public sealed class GetOrCreateDirectConversationHandler(

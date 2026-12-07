@@ -20,6 +20,8 @@ export interface ConversationSummary {
   imageVersion?: string | null;
   /** The other person of a one-on-one chat, whose presence shows by the avatar. */
   presenceUserId?: string | null;
+  /** A chat someone of another organisation started (T-239): a message request to answer, or a person blocked. */
+  externalRequest?: "pending" | "blocked";
 }
 export type ListAction = "pin" | "unpin" | "hide" | "mute" | "unmute" | "markUnread";
 /** Changes to the user's own sections of the chat list. */
@@ -94,6 +96,8 @@ interface ChatWorkspaceProps extends MessageActions {
   /** The message pinned for everyone in the selected chat. */
   pinnedMessage?: { author: string; text: string; sequence?: number; id?: string } | null;
   onUnpin?: () => void | Promise<void>;
+  /** Answers an external chat's request: accept (or unblock) with false, block with true (T-239). */
+  onAnswerExternal?: (blocked: boolean) => void;
   /** The message the composer is answering. */
   replyingTo?: { author: string; text: string } | null;
   onCancelReply?: () => void;
@@ -198,7 +202,7 @@ function searchTooShort(search: { query: string; hasAttachment?: boolean }): boo
   return search.hasAttachment ? length === 1 : length < 2;
 }
 
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardChannels, onListAction, onWebhooks, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, mainOverride, sectionChannel, onDropChannel, uploadProgress, onReadBy, onShowFiles, onCall, tab = "chat", onTabChange, tabsExtra, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onSearchFilesChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardChannels, onListAction, onWebhooks, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, onAnswerExternal, replyingTo, onCancelReply, saved, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, mainOverride, sectionChannel, onDropChannel, uploadProgress, onReadBy, onShowFiles, onCall, tab = "chat", onTabChange, tabsExtra, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onSearchFilesChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const searching = filter.trim().length > 0;
@@ -213,7 +217,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   const previousSelection = useRef(selectedId);
   const selected = conversations.find((conversation) => conversation.id === selectedId);
   const query = filter.trim().toLocaleLowerCase(i18n.language);
-  const readOnly = Boolean(selected?.readOnlyNotice);
+  const readOnly = Boolean(selected?.readOnlyNotice || selected?.externalRequest);
   const forwardTargets = [...conversations.filter((conversation) => conversation.id !== selectedId && !conversation.readOnlyNotice)
     .map(({ id, title }) => ({ id, title })), ...(forwardChannels ?? [])];
   // Forwarding picks up to five messages of this chat, then one target chat and an optional note.
@@ -527,7 +531,14 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           </div>}
           {replyingTo && !readOnly && <div className="bc-chat-replying" role="status"><span>{t("chat.replyingTo", { author: replyingTo.author })}</span> <q>{replyingTo.text}</q>{onCancelReply && <button type="button" className="bc-chat-action" onClick={onCancelReply}>{t("chat.cancel")}</button>}</div>}
           {selected.presenceUserId && !selected.readOnlyNotice && <PeerStatusNote userId={selected.presenceUserId} name={selected.title} />}
-          {selected.readOnlyNotice ? <p className="bc-chat-readonly" role="status">{selected.readOnlyNotice}</p> : onSend && <ChatComposer key={`${selected.id}:${draftsReady}`} hint={previewHint} attachmentsEnabled={attachmentsEnabled} onSend={onSend} onTyping={onTyping}
+          {selected.externalRequest ? <div className="bc-chat-readonly bc-chat-request" role="group" aria-label={t("chat.externalRequest.label")}>
+            <p>{t(selected.externalRequest === "pending" ? "chat.externalRequest.pending" : "chat.externalRequest.blocked", { name: selected.title })}</p>
+            {selected.externalRequest === "pending" ? <>
+              <button type="button" className="bc-primary" onClick={() => onAnswerExternal?.(false)}>{t("chat.externalRequest.accept")}</button>
+              <button type="button" onClick={() => onAnswerExternal?.(true)}>{t("chat.externalRequest.block")}</button>
+            </> : <button type="button" onClick={() => onAnswerExternal?.(false)}>{t("chat.externalRequest.unblock")}</button>}
+          </div>
+          : selected.readOnlyNotice ? <p className="bc-chat-readonly" role="status">{selected.readOnlyNotice}</p> : onSend && <ChatComposer key={`${selected.id}:${draftsReady}`} hint={previewHint} attachmentsEnabled={attachmentsEnabled} onSend={onSend} onTyping={onTyping}
             initialHtml={draft?.html} initialImportance={draft?.importance} draftClearedSignal={draftClearedSignal} onDraftChange={onDraftChange} importanceEnabled={Boolean(onDraftChange)} onSchedule={onSchedule} onCreatePoll={onCreatePoll}
             mentionItems={mentionItems} commands={(onListAction ? [
               selected.muted ? { name: "unmute", label: t("composer.command.unmute"), run: () => act(selected.id, "unmute") }

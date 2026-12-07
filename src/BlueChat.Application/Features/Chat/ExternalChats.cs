@@ -52,8 +52,10 @@ public sealed class StartExternalChatHandler(BlueChatDbContext db, ICurrentUser 
             .FirstOrDefaultAsync(u => u.TenantId == theirs.Id && u.BlueIdUserId == person.Subject && u.DeletedAt == null
                 && u.Status == UserStatus.Active && u.ExternalTenantId == null && !u.IsGuest, ct)
             ?? throw AppException.NotFound("external_user_not_found");
-        // "Both the organization setting and a user policy must allow it": theirs too, in their organisation.
-        if (!await ExternalPeople.PolicyAllowsAsync(scopes, theirs.Id, them.Id, ct))
+        // "Both the organization setting and a user policy must allow it": theirs too, in their organisation; and they have not
+        // blocked me.
+        if (!await ExternalPeople.PolicyAllowsAsync(scopes, theirs.Id, them.Id, ct)
+            || await ExternalPeople.BlockedByAsync(db, theirs.Id, them.Id, me.BlueIdUserId, currentUser.TenantId, ct))
         {
             throw AppException.Forbidden("external_access_blocked");
         }
@@ -79,6 +81,13 @@ public sealed class StartExternalChatHandler(BlueChatDbContext db, ICurrentUser 
             federationId ??= theirConversation.FederationId ?? Guid.CreateVersion7();
             if (theirConversation.FederationId != federationId)
             {
+                // A chat newly started from outside is a message request for them (T-239).
+                if (theirConversation.FederationId is null)
+                {
+                    var theirMember = await theirDb.ConversationMembers.SingleAsync(m => m.ConversationId == theirConversation.Id && m.UserId == them.Id, ct);
+                    theirMember.ExternalState = ExternalChatState.Pending;
+                }
+
                 theirConversation.FederationId = federationId;
                 await theirDb.SaveChangesAsync(ct);
             }
@@ -94,9 +103,53 @@ public sealed class StartExternalChatHandler(BlueChatDbContext db, ICurrentUser 
     }
 }
 
+/// <summary>
+/// Answers a chat someone of another organisation started (T-239), from Microsoft Support "Accept or block a message request in a
+/// one-on-one chat": "When you accept, the sender can send you messages in Teams"; "When you block a person, they can't send you
+/// messages in Teams. They also can't view your status." <c>Blocked</c> false accepts, or unblocks.
+/// </summary>
+public sealed record AnswerExternalChat(Guid ConversationId, bool Blocked) : IRequest<ConversationDto>;
+
+public sealed class AnswerExternalChatHandler(BlueChatDbContext db, ICurrentUser currentUser, ChatListEvents listEvents)
+    : IRequestHandler<AnswerExternalChat, ConversationDto>
+{
+    public async Task<ConversationDto> Handle(AnswerExternalChat request, CancellationToken ct)
+    {
+        var conversation = await db.Conversations.FirstOrDefaultAsync(c => c.Id == request.ConversationId, ct)
+            ?? throw AppException.NotFound("conversation_not_found");
+        var member = await db.ConversationMembers.FirstOrDefaultAsync(m => m.ConversationId == conversation.Id && m.UserId == currentUser.UserId
+            && m.LeftAt == null, ct) ?? throw AppException.NotFound("conversation_not_found");
+        if (conversation.FederationId is null)
+        {
+            throw AppException.BadRequest("external_chat_only");
+        }
+
+        var state = request.Blocked ? ExternalChatState.Blocked : ExternalChatState.None;
+        if (member.ExternalState != state)
+        {
+            member.ExternalState = state;
+            await db.SaveChangesAsync(ct);
+            await listEvents.PublishAsync(conversation.Id, ct);
+        }
+
+        return GetOrCreateSelfConversationHandler.ToDto(conversation, member);
+    }
+}
+
 /// <summary>Stand-ins for people of other organisations (docs/00 D88).</summary>
 public static class ExternalPeople
 {
+    /// <summary>Whether <paramref name="userId"/> of <paramref name="tenantId"/> blocked the person <paramref name="subject"/> of
+    /// <paramref name="homeTenantId"/> (their copy of the chat with that person's stand-in, T-239).</summary>
+    public static Task<bool> BlockedByAsync(BlueChatDbContext db, Guid tenantId, Guid userId, string subject, Guid homeTenantId, CancellationToken ct) =>
+        (from member in db.ConversationMembers.IgnoreQueryFilters()
+         join chat in db.Conversations.IgnoreQueryFilters() on member.ConversationId equals chat.Id
+         join standIn in db.Users.IgnoreQueryFilters() on new { chat.TenantId, Subject = subject, Home = (Guid?)homeTenantId }
+             equals new { standIn.TenantId, Subject = standIn.BlueIdUserId, Home = standIn.ExternalTenantId }
+         where member.TenantId == tenantId && member.UserId == userId && member.ExternalState == ExternalChatState.Blocked
+             && chat.FederationId != null && (chat.DirectUserOneId == standIn.Id || chat.DirectUserTwoId == standIn.Id)
+         select member.Id).AnyAsync(ct);
+
     /// <summary>Whether a person's own external access policy lets them chat with other organisations, read in their organisation.</summary>
     public static async Task<bool> PolicyAllowsAsync(IServiceScopeFactory scopes, Guid tenantId, Guid userId, CancellationToken ct)
     {
@@ -168,7 +221,7 @@ public sealed class ExternalChatRelay(BlueChatDbContext db, ICurrentUser current
     public const string React = "react";
     public const string Read = "read";
 
-    private sealed record Link(Guid FederationId, Guid PartnerTenantId, string Subject, string PartnerSubject);
+    private sealed record Link(Guid ConversationId, Guid FederationId, Guid PartnerTenantId, string Subject, string PartnerSubject);
 
     /// <summary>Refuses what an external chat cannot carry, or anything at all once either organisation stops allowing it.</summary>
     public async Task RequireAllowedAsync(Guid conversationId, bool attachments, CancellationToken ct)
@@ -183,11 +236,21 @@ public sealed class ExternalChatRelay(BlueChatDbContext db, ICurrentUser current
             throw AppException.BadRequest("external_files_unsupported");
         }
 
+        // A message request is answered first (T-239): accept, then write.
+        if (await StateAsync(conversationId, ct) == ExternalChatState.Pending)
+        {
+            throw AppException.Conflict("external_request_pending");
+        }
+
         if (!await AllowedAsync(link, ct))
         {
             throw AppException.Forbidden("external_access_blocked");
         }
     }
+
+    private Task<ExternalChatState> StateAsync(Guid conversationId, CancellationToken ct) =>
+        db.ConversationMembers.AsNoTracking().Where(m => m.ConversationId == conversationId && m.UserId == currentUser.UserId)
+            .Select(m => m.ExternalState).FirstOrDefaultAsync(ct);
 
     /// <summary>Both organisations allow it (BlueID), and so do both people's external access policies.</summary>
     private async Task<bool> AllowedAsync(Link link, CancellationToken ct)
@@ -196,7 +259,8 @@ public sealed class ExternalChatRelay(BlueChatDbContext db, ICurrentUser current
         var theirs = await db.Tenants.IgnoreQueryFilters().AsNoTracking().Where(t => t.Id == link.PartnerTenantId)
             .Select(t => t.BlueIdTenantId).SingleOrDefaultAsync(ct);
         if (theirs is null || await access.BetweenAsync(mine, theirs, ct) is not { ExternalOutbound: true }
-            || !(await policies.ExternalAccessAsync(currentUser.UserId, ct)).AllowExternalChat)
+            || !(await policies.ExternalAccessAsync(currentUser.UserId, ct)).AllowExternalChat
+            || await StateAsync(link.ConversationId, ct) == ExternalChatState.Blocked)
         {
             return false;
         }
@@ -204,12 +268,15 @@ public sealed class ExternalChatRelay(BlueChatDbContext db, ICurrentUser current
         var them = await db.Users.IgnoreQueryFilters().AsNoTracking()
             .Where(u => u.TenantId == link.PartnerTenantId && u.BlueIdUserId == link.PartnerSubject && u.ExternalTenantId == null && u.DeletedAt == null)
             .Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct);
-        return them is { } id && await ExternalPeople.PolicyAllowsAsync(scopes, link.PartnerTenantId, id, ct);
+        return them is { } id && await ExternalPeople.PolicyAllowsAsync(scopes, link.PartnerTenantId, id, ct)
+            && !await ExternalPeople.BlockedByAsync(db, link.PartnerTenantId, id, link.Subject, currentUser.TenantId, ct);
     }
 
     public async Task QueueAsync(Guid conversationId, string kind, Guid clientMessageId, object payload, CancellationToken ct)
     {
-        if (await LinkAsync(conversationId, ct) is not { } link)
+        // Reading a message request, or a blocked person's chat, tells them nothing (T-239).
+        if (await LinkAsync(conversationId, ct) is not { } link
+            || kind == Read && await StateAsync(conversationId, ct) != ExternalChatState.None)
         {
             return;
         }
@@ -229,7 +296,8 @@ public sealed class ExternalChatRelay(BlueChatDbContext db, ICurrentUser current
     /// </summary>
     public async Task TypingAsync(Guid conversationId, CancellationToken ct)
     {
-        if (await LinkAsync(conversationId, ct) is not { } link || !await AllowedAsync(link, ct))
+        if (await LinkAsync(conversationId, ct) is not { } link || await StateAsync(conversationId, ct) != ExternalChatState.None
+            || !await AllowedAsync(link, ct))
         {
             return;
         }
@@ -274,7 +342,7 @@ public sealed class ExternalChatRelay(BlueChatDbContext db, ICurrentUser current
         var me = people.SingleOrDefault(p => p.Id == currentUser.UserId);
         var partner = people.SingleOrDefault(p => p.ExternalTenantId != null);
         return me is null || me.ExternalTenantId is not null || partner is null ? null
-            : new Link(chat.FederationId!.Value, partner.ExternalTenantId!.Value, me.BlueIdUserId, partner.BlueIdUserId);
+            : new Link(conversationId, chat.FederationId!.Value, partner.ExternalTenantId!.Value, me.BlueIdUserId, partner.BlueIdUserId);
     }
 }
 

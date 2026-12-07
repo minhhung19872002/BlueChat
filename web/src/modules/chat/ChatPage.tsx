@@ -154,8 +154,10 @@ export default function ChatPage() {
     group: conversation.type === ConversationType.Group,
     imageVersion: conversation.imageVersion,
     // A one-on-one chat shows the other person's presence.
-    presenceUserId: conversation.type === ConversationType.OneOnOne
+    // (Blocking someone of another organisation hides their status too, T-239.)
+    presenceUserId: conversation.type === ConversationType.OneOnOne && conversation.externalState !== 2
       ? (conversation.directUserOneId === currentUserId ? conversation.directUserTwoId : conversation.directUserOneId) : null,
+    externalRequest: conversation.externalState === 1 ? "pending" as const : conversation.externalState === 2 ? "blocked" as const : undefined,
   })), [chats.data, currentUserId, draftOf, self.data?.id, t]);
   // People who left or were removed are named from the former members (BUG-096), current members win.
   const formerMembers = useQuery({ queryKey: ["chat", selectedId ?? "none", "former-members", members.data?.length], queryFn: () => api.formerMembers(selectedId!),
@@ -585,7 +587,8 @@ export default function ChatPage() {
         onOpen={openChannelHere} open={openChannel?.channelId === found.channel.id} /> : null;
     } : undefined} onDropChannel={combined ? moveChannel : undefined} forwardChannels={channelTargets}
     onSend={send} onTyping={notifyTyping} onEdit={canEditSent ? edit : undefined} onDelete={canDeleteSent ? remove : undefined} onRestore={canDeleteSent ? restore : undefined} onReact={react} onListAction={listAction} onMovePinned={movePinned} onReorderPinned={reorderPinned} hiddenChats={hiddenChats} onUnhide={unhide} onListSearching={setListSearching}
-    onReply={setReplyingTo} onPin={(id) => pin(id)} onUnpin={() => pin(null)} onSave={saveMessage} onForward={selectedChat?.forwardingOff ? undefined : forward}
+    onReply={setReplyingTo} onPin={(id) => pin(id)} onUnpin={() => pin(null)}
+    onAnswerExternal={(blocked) => { if (selectedId) void api.answerExternal(selectedId, blocked).then(() => queryClient.invalidateQueries({ queryKey: chatsKey })); }} onSave={saveMessage} onForward={selectedChat?.forwardingOff ? undefined : forward}
     pinnedMessage={pinnedView} replyingTo={replyMessage ? { author: person(replyMessage.senderId), text: replyMessage.bodyText } : null}
     onCancelReply={() => setReplyingTo(null)} draft={draft ? { html: draft.html ?? escapeDraft(draft.text), importance: draft.importance } : null} draftsReady={!drafts.isLoading} mentionItems={mentionItems} onDraftChange={saveDraft} draftClearedSignal={draftClearedSignal} urgentAlert={urgentAlert}
     scheduled={scheduledViews} onSchedule={schedule} onCancelScheduled={cancelScheduled} onUpdateScheduled={updateScheduled}

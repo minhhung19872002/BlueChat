@@ -103,6 +103,8 @@ export interface Conversation {
   forwardingOff?: boolean;
   /** A chat with a person of another organisation (external access, D88): each organisation keeps its own copy; no files. */
   external?: boolean;
+  /** For an external chat (T-239): 1 a message request to accept or block, 2 the other person blocked. */
+  externalState?: number;
 }
 
 /** Conversation types as numbered by the server. */

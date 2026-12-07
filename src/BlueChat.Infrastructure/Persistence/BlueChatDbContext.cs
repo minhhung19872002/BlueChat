@@ -270,6 +270,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
         {
             e.ToTable("conversation_members", "chat");
             e.Property(x => x.Role).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.ExternalState).HasConversion<string>().HasMaxLength(20);
             e.HasIndex(x => new { x.ConversationId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.UserId, x.LeftAt });
             e.HasIndex(x => new { x.TenantId, x.UserId, x.PinnedOrder }).HasFilter("pinned_order IS NOT NULL AND deleted_at IS NULL");
