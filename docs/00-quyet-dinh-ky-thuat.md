@@ -484,7 +484,8 @@ previewing in messages".
 
 - `GET /api/v1/people?q=` tìm người **đang hoạt động trong cùng tổ chức** theo tên hoặc e-mail, bỏ dấu/hoa thường
   (`chat.bc_fold`), không liệt kê chính mình; khách bị từ chối (403). Nguồn tạm là `org.users_cache` nên chỉ thấy người đã
-  đăng nhập ít nhất một lần — đủ dùng thật trong lúc chờ danh bạ BlueID (Z1, B3), khi có B3 chỉ đổi nguồn.
+  đăng nhập ít nhất một lần — đủ dùng thật trong lúc chờ danh bạ BlueID (Z1, B3), khi có B3 chỉ đổi nguồn. **Đã đổi (D83,
+  2026-12-07):** `org.users_cache` giờ là bản sao cả danh bạ BlueID của tổ chức.
 - Web: nút "Chat mới" (một người → chat 1-1 dùng lại nếu đã có; từ hai người → chat nhóm phải có tên), bảng "Người trong
   chat" cho chat nhóm: đổi tên, xoá người, thêm người với lựa chọn chia sẻ lịch sử (không / N ngày / toàn bộ), rời chat.
   Lỗi hiện đúng tiêu đề máy chủ trả (ví dụ chính sách không cho xoá).
@@ -1998,3 +1999,26 @@ phẩm 1.0 (`BlueAdmin docs/05-hop-dong-quan-tri.md`). BlueChat cài dưới `{A
   `<span data-type="sticker" data-id="sticker:<id>">tên</span>` (chữ = tên, dùng cho xem trước, tìm kiếm, trình đọc màn hình); trả lời,
   chuyển tiếp, lưu giữ như tin thường. Mỗi tin một sticker (cái thứ hai còn lại là chữ). Máy chủ kiểm chính sách và sticker còn trong kho
   khi gửi/sửa (`sticker_invalid`). Gửi sticker không xoá bản nháp đang gõ (như chuyển tiếp tin).
+
+## D83. Bản sao danh bạ BlueID của từng tổ chức (2026-12-07)
+
+**Bối cảnh.** "Chat mới", nhóm toàn tổ chức, quản lý trực tiếp chỉ thấy người đã đăng nhập BlueChat ít nhất một lần. BlueID 1.19–1.25
+đã có danh bạ máy-với-máy cho sản phẩm (hợp đồng 3.4, 8.5): `GET /internal/v1/tenants` (tenant BlueChat phục vụ) và
+`users/delta` của từng tenant bằng client credentials với `tenant=<tid>`.
+
+**Quyết định.**
+- Gói `BlueID.AspNetCore` 1.19 → **1.25**. `DirectorySync` đọc một vòng `users/delta` của một tổ chức, ghi vào `org.users_cache`:
+  tên, địa chỉ (`mail`, không có thì `userPrincipalName`), phòng ban, chức danh, quản lý (`managerId` → id của người trong bản sao), khách
+  (`accountType = GUEST`), khoá (`DISABLED` / `accountEnabled = false`), xoá (`@removed`, `DELETED`). Tài khoản tài nguyên (phòng,
+  hộp thư chung) không phải người của BlueChat: bỏ qua. Vòng đầy đủ (lần đầu, hoặc token hết hạn/mất) = cả danh bạ còn sống: người
+  BlueChat giữ mà vòng không có → xoá. Người được xoá chỉ đổi `status`, dữ liệu của họ ở lại như khi BlueID gửi `user.deleted`.
+- Token delta giữ trong Valkey `bc:directory:users:{tenant}` (25 ngày, BlueID giữ 30); mất thì chỉ chậm hơn (vòng đầy đủ). Khoá
+  `bc:directory:lock:{tenant}` để hai nút không chạy cùng lúc; nút gặp khoá đặt `bc:directory:again:{tenant}` và nút đang chạy làm thêm
+  một vòng, nên thay đổi xảy ra giữa vòng không phải đợi lượt sau.
+- Khi nào chạy: `DirectorySyncWorker` mỗi `BC_DIRECTORY_SYNC_SECONDS` (mặc định 900, 0 = tắt) cho mọi tenant BlueID nói BlueChat phục vụ
+  **và** đã có hàng ở BlueChat (có người đăng nhập một lần, hàng tenant được tạo lúc đó — không tự tạo tenant từ danh sách); và ngay
+  khi BlueID gửi sự kiện `user.*` (trừ `sessions_revoked`, `credentials_changed`). Đồng bộ lỗi chỉ ghi cảnh báo, không làm sự kiện
+  bị gửi lại (vòng định kỳ làm lại).
+- Đăng nhập lần đầu của người đã có trong bản sao dùng đúng hàng đó (khớp `sub`), nên chat đã mở với họ trước khi họ đăng nhập vẫn là của họ.
+- Thử: `DirectorySyncTests` với bộ phát thẻ thử có thêm client credentials (`tenant=`), `/internal/v1/tenants` và `users/delta`
+  (khuôn y hệt BlueID: phong bì `data`, `nextCursor`, `deltaToken`, `@removed`).

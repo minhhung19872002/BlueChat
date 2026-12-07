@@ -27,6 +27,7 @@ builder.Services.AddHostedService<BlueChat.Infrastructure.Push.PushWorker>();
 builder.Services.AddHostedService<BlueChat.Infrastructure.Activity.MissedDigestWorker>();
 builder.Services.AddHostedService<BlueChat.Infrastructure.Meetings.MeetingMailWorker>();
 builder.Services.AddHostedService<TenantPurgeWorker>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueChat.Infrastructure.Identity.DirectorySyncWorker>());
 builder.Services.AddHostedService<BlueChat.Infrastructure.Calls.CallSweepWorker>();
 builder.Services.AddHostedService<BlueChat.Infrastructure.Calls.RecordingEventsWorker>();
 builder.Services.AddHostedService<BlueChat.Infrastructure.Calls.RecordingExpiryWorker>();

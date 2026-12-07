@@ -4,6 +4,7 @@ using System.Net;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -43,6 +44,9 @@ public sealed class TestBlueId : IAsyncDisposable
     private readonly ConcurrentDictionary<string, byte> _usedRefreshTokens = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string> _tenantNames = new(StringComparer.Ordinal);
     private readonly ConcurrentQueue<string> _endSessionHints = new();
+    private readonly ConcurrentDictionary<string, string> _servedTenants = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<(long Seq, string Id, JsonObject? User)>> _directory = new(StringComparer.Ordinal);
+    private long _directorySeq;
     private int _refreshCount;
     private int _refreshReuseCount;
 
@@ -78,6 +82,31 @@ public sealed class TestBlueId : IAsyncDisposable
 
     /// <summary>The name GET /directory/v1/tenant answers for <paramref name="tid"/>.</summary>
     public void SetTenantName(string tid, string name) => _tenantNames[tid] = name;
+
+    /// <summary>A tenant BlueChat serves (contract 3.4): listed by GET /internal/v1/tenants, its directory readable.</summary>
+    public void ServeTenant(string tid, string name) => _servedTenants[tid] = name;
+
+    /// <summary>Puts a person (contract 8.3 user object, <c>id</c> required) into the directory of <paramref name="tid"/>: a change
+    /// the next users/delta round returns.</summary>
+    public void PutDirectoryUser(string tid, JsonObject user)
+    {
+        lock (_directory)
+        {
+            Changes(tid).Add((++_directorySeq, (string)user["id"]!, (JsonObject)user.DeepClone()));
+        }
+    }
+
+    /// <summary>Deletes a person from the directory of <paramref name="tid"/> (users/delta returns it with <c>@removed</c>).</summary>
+    public void RemoveDirectoryUser(string tid, string id)
+    {
+        lock (_directory)
+        {
+            Changes(tid).Add((++_directorySeq, id, null));
+        }
+    }
+
+    private List<(long Seq, string Id, JsonObject? User)> Changes(string tid) =>
+        _directory.TryGetValue(tid, out var list) ? list : _directory[tid] = [];
 
     public static async Task<TestBlueId> StartAsync(int port = 0, string listenHost = "127.0.0.1", string? publicAuthority = null)
     {
@@ -123,6 +152,8 @@ public sealed class TestBlueId : IAsyncDisposable
             return to is not null && IsLoopback(to) ? Results.Redirect(to) : Results.Text("signed out");
         });
         app.MapGet("/directory/v1/tenant", (HttpContext ctx) => self.DirectoryTenant(ctx));
+        app.MapGet("/directory/v1/users/delta", (HttpContext ctx) => self.UsersDelta(ctx));
+        app.MapGet("/internal/v1/tenants", (HttpContext ctx) => self.ServedTenants(ctx));
         await app.StartAsync();
         self.Authority = (publicAuthority ?? app.Urls.First().Replace("[::]", "127.0.0.1", StringComparison.Ordinal)).TrimEnd('/');
         return self;
@@ -331,6 +362,28 @@ public sealed class TestBlueId : IAsyncDisposable
                 }
 
                 return Error("invalid_target");
+            case "client_credentials":
+                // Contract 3.4: the product's application, for the directory of a tenant it serves (tenant=) or the internal API.
+                var tenant = F("tenant");
+                if (tenant is not null && !_servedTenants.ContainsKey(tenant))
+                {
+                    return Error("invalid_request");
+                }
+
+                var now = DateTime.UtcNow;
+                var claims = new List<Claim>
+                {
+                    new("sub", ClientId), new("client_id", ClientId), new("tid", tenant ?? "platform"), new("idtyp", "app"),
+                    new("scope", F("scope") ?? ""), new("jti", Guid.NewGuid().ToString("N")),
+                };
+                var app = new JwtSecurityToken(Issuer, resource ?? Issuer, claims, now.AddSeconds(-5), now.AddMinutes(10),
+                    new SigningCredentials(_key, SecurityAlgorithms.RsaSha256));
+                app.Header["typ"] = "at+jwt";
+                return Results.Json(new Dictionary<string, object>
+                {
+                    ["access_token"] = new JwtSecurityTokenHandler().WriteToken(app), ["token_type"] = "Bearer", ["expires_in"] = 600,
+                    ["scope"] = F("scope") ?? "",
+                });
             default:
                 return Error("unsupported_grant_type");
         }
@@ -373,6 +426,72 @@ public sealed class TestBlueId : IAsyncDisposable
         {
             data = new { id = tid, name = _tenantNames.GetValueOrDefault(tid, tid), defaultLocale = "vi", defaultTimeZone = "Asia/Ho_Chi_Minh", status = "active" },
         });
+    }
+
+    private static string? AppTenant(HttpContext ctx)
+    {
+        var auth = ctx.Request.Headers.Authorization.FirstOrDefault();
+        if (auth is null || !auth.StartsWith("Bearer ", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var jwt = new JsonWebToken(auth["Bearer ".Length..]);
+        return jwt.TryGetPayloadValue<string>("idtyp", out var type) && type == "app" && jwt.TryGetPayloadValue<string>("tid", out var tid) ? tid : null;
+    }
+
+    /// <summary>Contract 8.5: one page per round; the token is the change sequence the round reached.</summary>
+    private IResult UsersDelta(HttpContext ctx)
+    {
+        if (AppTenant(ctx) is not { } tid || !_servedTenants.ContainsKey(tid))
+        {
+            return Results.Unauthorized();
+        }
+
+        long since = 0;
+        var token = ctx.Request.Query["deltaToken"].FirstOrDefault();
+        if (token is not null && !long.TryParse(token, out since))
+        {
+            return Results.Json(new { success = false, data = (object?)null, message = "bad token", errors = new[] { new { code = "delta_token_invalid", field = (string?)null } } },
+                statusCode: 400);
+        }
+
+        var items = new JsonArray();
+        long reached;
+        lock (_directory)
+        {
+            reached = _directorySeq;
+            var latest = Changes(tid).Where(c => c.Seq > since).GroupBy(c => c.Id, StringComparer.Ordinal).Select(g => g.MaxBy(c => c.Seq));
+            foreach (var change in latest)
+            {
+                if (change.User is { } user)
+                {
+                    items.Add(user.DeepClone());
+                }
+                else if (token is not null)
+                {
+                    items.Add(new JsonObject { ["id"] = change.Id, ["@removed"] = new JsonObject { ["reason"] = "deleted" } });
+                }
+            }
+        }
+
+        var data = new JsonObject { ["items"] = items, ["nextCursor"] = null, ["deltaToken"] = reached.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+        return Results.Json(new JsonObject { ["success"] = true, ["data"] = data, ["message"] = null, ["errors"] = new JsonArray() });
+    }
+
+    private IResult ServedTenants(HttpContext ctx)
+    {
+        if (AppTenant(ctx) is null)
+        {
+            return Results.Unauthorized();
+        }
+
+        var items = _servedTenants.OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => new
+        {
+            id = t.Key, name = t.Value, status = "ACTIVE", defaultLocale = "vi", defaultTimeZone = "Asia/Ho_Chi_Minh", dataRegion = "vn",
+            subscriptions = new[] { new { sku = "chat.standard", seats = 100, validFrom = "2026-01-01T00:00:00Z", validTo = (string?)null, trial = false } },
+        });
+        return Results.Json(new { success = true, data = new { items, nextCursor = (string?)null }, message = (string?)null, errors = Array.Empty<object>() });
     }
 
     private static string ResourceScopes(string requested) =>

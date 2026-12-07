@@ -34,6 +34,9 @@ public sealed class BcSettings
     /// <summary>Also fetch security events by polling (RFC 8936, contract 7.4) when BlueID cannot push to this API.</summary>
     public bool BlueIdPollEvents { get; init; }
 
+    /// <summary>Seconds between directory delta rounds per served tenant (docs/00 D83); 0 turns the sync off.</summary>
+    public int DirectorySyncSeconds { get; init; } = 900;
+
     /// <summary>A root certificate to trust for BlueID only (BlueID dev's Caddy CA); unset: the OS trust store.</summary>
     public string? BlueIdCaFile { get; init; }
 
@@ -112,6 +115,7 @@ public sealed class BcSettings
             BlueIdEventToken = Optional(config["BC_BLUEID_EVENT_TOKEN"]),
             BlueIdCaFile = Optional(config["BC_BLUEID_CA_FILE"]),
             BlueIdPollEvents = string.Equals(config["BC_BLUEID_POLL_EVENTS"], "true", StringComparison.OrdinalIgnoreCase),
+            DirectorySyncSeconds = int.TryParse(config["BC_DIRECTORY_SYNC_SECONDS"], out var directorySeconds) && directorySeconds >= 0 ? directorySeconds : 900,
             BlueIdRequireHttps = !string.Equals(config["BC_BLUEID_ALLOW_HTTP"], "true", StringComparison.OrdinalIgnoreCase),
             WebUrl = Required("BC_WEB_URL").TrimEnd('/'),
             TrustedProxies = List(config["BC_TRUSTED_PROXIES"]),

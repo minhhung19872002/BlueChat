@@ -122,9 +122,19 @@ public sealed class ValkeyEventStore(IConnectionMultiplexer valkey) : IBlueIdEve
 /// Idempotent: BlueID delivers at least once.
 /// </summary>
 public sealed class BlueChatEventHandler(BlueChatDbContext db, SessionRecords sessions, IConnectionMultiplexer valkey, TimeProvider clock,
-    ILogger<BlueChatEventHandler> log) : IBlueIdEventHandler
+    DirectorySync directory, ILogger<BlueChatEventHandler> log) : IBlueIdEventHandler
 {
     public async Task HandleAsync(BlueIdEvent e, CancellationToken ct)
+    {
+        await ReactAsync(e, ct);
+        // Every change of a person (created, renamed, moved, locked, deleted…) also reaches the directory copy (docs/00 D83).
+        if (e.Type.StartsWith("user.", StringComparison.Ordinal) && e.Type is not "user.sessions_revoked" and not "user.credentials_changed")
+        {
+            await directory.SyncTenantAsync(e.TenantId, ct);
+        }
+    }
+
+    private async Task ReactAsync(BlueIdEvent e, CancellationToken ct)
     {
         switch (e.Type)
         {
