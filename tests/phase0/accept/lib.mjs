@@ -13,12 +13,26 @@ export const outDir = fileURLToPath(new URL('./out/', import.meta.url));
 mkdirSync(outDir, { recursive: true });
 export const sizes = [{ name: 'laptop', width: 1366, height: 768 }, { name: 'phone', width: 375, height: 812 }];
 
+/** A 10-second 300 Hz tone (16-bit mono 16 kHz WAV) in out/, which Chromium loops as the fake microphone. */
+function steadyTone() {
+  const rate = 16000, samples = rate * 10, data = Buffer.alloc(44 + samples * 2);
+  data.write('RIFF', 0); data.writeUInt32LE(36 + samples * 2, 4); data.write('WAVEfmt ', 8);
+  data.writeUInt32LE(16, 16); data.writeUInt16LE(1, 20); data.writeUInt16LE(1, 22); data.writeUInt32LE(rate, 24);
+  data.writeUInt32LE(rate * 2, 28); data.writeUInt16LE(2, 32); data.writeUInt16LE(16, 34); data.write('data', 36); data.writeUInt32LE(samples * 2, 40);
+  for (let i = 0; i < samples; i++) data.writeInt16LE(Math.round(Math.sin((2 * Math.PI * 300 * i) / rate) * 12000), 44 + i * 2);
+  const file = `${outDir}steady-tone.wav`;
+  writeFileSync(file, data);
+  return file;
+}
+
 let browser;
 export async function launch() {
   // BlueID dev serves a certificate from its own Caddy CA.
   // Fake camera and microphone (a test pattern and a tone), and screen sharing without a picker, for the call groups.
+  // FAKE_VOICE=1: the microphone hears a steady tone instead of Chromium's short beeps, long enough to count as speech.
+  const voice = process.env.FAKE_VOICE === '1' ? [`--use-file-for-fake-audio-capture=${steadyTone()}`] : [];
   browser ??= await chromium.launch({ headless: true, args: ['--ignore-certificate-errors', '--use-fake-device-for-media-stream',
-    '--use-fake-ui-for-media-stream', '--auto-select-desktop-capture-source=Entire screen', '--autoplay-policy=no-user-gesture-required'] });
+    '--use-fake-ui-for-media-stream', '--auto-select-desktop-capture-source=Entire screen', '--autoplay-policy=no-user-gesture-required', ...voice] });
   return browser;
 }
 
