@@ -13,6 +13,7 @@ const vote = vi.fn();
 const moderateQuestion = vi.fn();
 const reply = vi.fn();
 const options = vi.fn();
+const questionsCsv = vi.fn();
 vi.mock("../api/meetings", async (original) => ({
   ...(await original<typeof import("../api/meetings")>()),
   meetingsApi: {
@@ -20,6 +21,7 @@ vi.mock("../api/meetings", async (original) => ({
     options: (id: string) => options(id), vote: (id: string, on: boolean) => vote(id, on),
     moderateQuestion: (id: string, action: string) => moderateQuestion(id, action),
     reply: (id: string, text: string, asOrganizer: boolean) => reply(id, text, asOrganizer),
+    questionsCsv: (id: string) => questionsCsv(id),
   },
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); handlers.clear(); });
@@ -32,6 +34,23 @@ const q = (id: string, text: string, change: Partial<MeetingQuestion> = {}): Mee
 });
 
 describe("meeting Q&A", () => {
+  it("lets those running the meeting export the Q&A as CSV, and no one else (T-172)", async () => {
+    questions.mockResolvedValue([]);
+    questionsCsv.mockResolvedValue(new Blob(["Question"], { type: "text/csv" }));
+    URL.createObjectURL = vi.fn(() => "blob:qa");
+    URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    render(<QaPanel meetingId="m1" organizer onClose={() => undefined} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Export to CSV" }));
+    await waitFor(() => expect(click).toHaveBeenCalled());
+    expect(questionsCsv).toHaveBeenCalledWith("m1");
+    cleanup();
+    render(<QaPanel meetingId="m1" organizer={false} presenter onClose={() => undefined} />);
+    await screen.findByText("No questions yet.");
+    expect(screen.queryByRole("button", { name: "Export to CSV" })).toBeNull();
+    click.mockRestore();
+  });
+
   it("asks anonymously when the meeting allows it and names nobody on anonymous questions (T-172)", async () => {
     options.mockResolvedValue({ qaAnonymousPosts: true });
     questions.mockResolvedValue([q("1", "Salaries?", { anonymous: true, authorId: "", authorName: "" }), q("22", "Mine?", { anonymous: true, mine: true, authorName: "" })]);

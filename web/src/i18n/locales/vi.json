@@ -1269,6 +1269,7 @@
     "downloadFailed": "Không tải được báo cáo."
   },
   "qa": {
+    "export": "Xuất ra CSV",
     "title": "Hỏi & đáp",
     "askAnonymously": "Hỏi ẩn danh",
     "anonymous": "Ẩn danh",

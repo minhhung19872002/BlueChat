@@ -1269,6 +1269,7 @@
     "downloadFailed": "The report could not be downloaded."
   },
   "qa": {
+    "export": "Export to CSV",
     "title": "Q&A",
     "askAnonymously": "Ask anonymously",
     "anonymous": "Anonymous",

@@ -70,6 +70,20 @@ export function QaPanel({ meetingId, organizer: runs, presenter = false, onClose
       .catch(() => { setText(body); setFailed(true); });
   };
 
+  /** Organizers and co-organizers download every question and its answers (T-172). */
+  const exportCsv = async () => {
+    try {
+      const url = URL.createObjectURL(await meetingsApi.questionsCsv(meetingId));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "questions.csv";
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setFailed(true);
+    }
+  };
+
   const waiting = questions.filter((q) => q.state === QuestionState.Pending);
   // Unanswered first, then by votes, then oldest first.
   const published = questions.filter((q) => q.state === QuestionState.Published)
@@ -109,6 +123,7 @@ export function QaPanel({ meetingId, organizer: runs, presenter = false, onClose
     <aside className="bc-call-chat bc-call-qa" aria-label={t("qa.title")}>
       <header>
         <h2>{t("qa.title")}</h2>
+        {runs && <button type="button" onClick={() => void exportCsv()}>{t("qa.export")}</button>}
         <button type="button" onClick={onClose}>{t("call.dismiss")}</button>
       </header>
       <div className="bc-call-qa-list">

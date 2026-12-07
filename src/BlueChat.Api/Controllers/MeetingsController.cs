@@ -127,6 +127,11 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<MeetingQuestionDto>>> Questions(Guid meetingId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetMeetingQuestions(meetingId), ct));
 
+    /// <summary>T-172: the questions and answers as CSV, for organizers and co-organizers.</summary>
+    [HttpGet("{meetingId:guid}/questions/export")]
+    public async Task<IActionResult> ExportQuestions(Guid meetingId, CancellationToken ct) =>
+        File(System.Text.Encoding.UTF8.GetBytes(await mediator.Send(new ExportMeetingQuestions(meetingId), ct)), "text/csv; charset=utf-8", "questions.csv");
+
     public sealed record AskBody(string Text, bool Anonymous = false);
 
     [HttpPost("{meetingId:guid}/questions")]

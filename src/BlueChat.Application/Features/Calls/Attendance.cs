@@ -76,19 +76,12 @@ public sealed class GetAttendanceHandler(BlueChatDbContext db, ICurrentUser curr
     /// </summary>
     public static string Csv(AttendanceReportDto report)
     {
-        static string Field(string? value) => value is null ? "" : value.IndexOfAny([',', '"', '\n', '\r']) >= 0 || value.StartsWith(' ') || value.EndsWith(' ')
-            ? "\"" + value.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"" : value;
-
-        // A cell starting with = + - @ would be run as a formula by spreadsheets (CSV injection): a leading apostrophe keeps it text.
-        static string Text(string? value) => value is { Length: > 0 } && "=+-@\t\r".Contains(value[0], StringComparison.Ordinal) ? "'" + value : value ?? "";
-
-        static string Time(DateTimeOffset? at) => at?.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture) ?? "";
         var csv = new StringBuilder("﻿");
         csv.Append("Name,Email,Role,First join,Last leave,Duration (s)\r\n");
         foreach (var p in report.People)
         {
-            csv.Append(Field(Text(p.DisplayName))).Append(',').Append(Field(Text(p.Email))).Append(',').Append(p.Role?.ToString() ?? "")
-                .Append(',').Append(Time(p.FirstJoin)).Append(',').Append(Time(p.LastLeave)).Append(',')
+            csv.Append(CsvCells.Text(p.DisplayName)).Append(',').Append(CsvCells.Text(p.Email)).Append(',').Append(p.Role?.ToString() ?? "")
+                .Append(',').Append(CsvCells.Time(p.FirstJoin)).Append(',').Append(CsvCells.Time(p.LastLeave)).Append(',')
                 .Append(p.Seconds.ToString(CultureInfo.InvariantCulture)).Append("\r\n");
         }
 

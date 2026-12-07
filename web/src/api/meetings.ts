@@ -189,6 +189,12 @@ export const meetingsApi = {
     const name = /filename="?([^";]+)"?/.exec(response.headers.get("Content-Disposition") ?? "")?.[1] ?? "attendance.csv";
     return { blob: await response.blob(), name };
   },
+  /** The Q&A as a CSV file (T-172), for organizers and co-organizers. */
+  questionsCsv: async (id: string): Promise<Blob> => {
+    const response = await fetch(`${config().apiUrl}/api/v1/meetings/${id}/questions/export`, { headers: { Accept: "text/csv", ...sessionHeaders() } });
+    if (!response.ok) throw new ApiError(response.status, `http_${response.status}`, response.statusText);
+    return response.blob();
+  },
   byCode: (code: string) => request<MeetingLobby>("GET", `/api/v1/meetings/by-code/${encodeURIComponent(code)}`),
   /** Joins by code; the passcode only when not invited. Returns the meeting, whose chat holds its call. */
   join: (code: string, passcode: string | null) => request<Meeting>("POST", `/api/v1/meetings/by-code/${encodeURIComponent(code)}/join`, { passcode }),

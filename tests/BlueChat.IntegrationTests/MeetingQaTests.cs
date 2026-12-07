@@ -159,6 +159,17 @@ public sealed class MeetingQaTests(StackFixture stack)
         (replies[1].GetProperty("asOrganizer").GetBoolean(), replies[1].GetProperty("authorId").GetGuid()).Should().Be((true, Guid.Empty));
         (await ListAsync(bo, meeting)).Single().GetProperty("replies")[0].GetProperty("authorId").GetGuid().Should().Be(bo.Id, "one's own name stays");
         await RefusedAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/questions/{question}/replies", new { text = " " }), HttpStatusCode.BadRequest, "validation_failed");
+
+        // The organiser exports the Q&A as CSV (Learn: "export the event's questions and answers to a CSV file"); a question that
+        // looks like a formula stays text. Attendees cannot export.
+        await DataAsync(await bo.Client.PostAsJsonAsync($"/api/v1/meetings/{meeting}/questions", new { text = "=HYPERLINK(\"x\")" }));
+        await RefusedAsync(await an.Client.GetAsync($"/api/v1/meetings/{meeting}/questions/export"), HttpStatusCode.Forbidden, "meeting_organizer_only");
+        var export = await org.Client.GetAsync($"/api/v1/meetings/{meeting}/questions/export");
+        export.Content.Headers.ContentType!.MediaType.Should().Be("text/csv");
+        var lines = (await export.Content.ReadAsStringAsync()).TrimStart('﻿').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        lines[0].Should().Be("Question,Asked by,Asked at,State,Answered,Votes,Replies");
+        lines[1].Should().StartWith("When?,An,").And.EndWith(",Published,No,0,\"Bo: Friday, I think | Organizer: Friday 10:00\"");
+        lines[2].Should().StartWith("\"'=HYPERLINK(\"\"x\"\")\",Bo,");
     }
 
     [Fact]

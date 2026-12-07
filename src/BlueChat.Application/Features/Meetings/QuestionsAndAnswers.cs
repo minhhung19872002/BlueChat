@@ -149,6 +149,39 @@ public sealed class MeetingQuestions(BlueChatDbContext db, ICurrentUser currentU
     }
 }
 
+/// <summary>
+/// The meeting's questions and answers as a CSV file (T-172). Microsoft Learn "Manage Q&amp;A for Teams meetings" (updated 2026-07-09,
+/// read 2026-12-07): organizers and co-organizers can "export the event's questions and answers to a CSV file". Every question,
+/// pending and dismissed ones included; an anonymous question names nobody, as everywhere else.
+/// </summary>
+public sealed record ExportMeetingQuestions(Guid MeetingId) : IRequest<string>;
+
+public sealed class ExportMeetingQuestionsHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, MeetingQuestions questions)
+    : IRequestHandler<ExportMeetingQuestions, string>
+{
+    public async Task<string> Handle(ExportMeetingQuestions request, CancellationToken ct)
+    {
+        var meeting = await access.RequireAsync(request.MeetingId, ct);
+        if (!Organizers.Includes(meeting, currentUser.UserId))
+        {
+            throw AppException.Forbidden("meeting_organizer_only");
+        }
+
+        var list = await db.MeetingQuestions.AsNoTracking().Where(q => q.MeetingId == meeting.Id).OrderBy(q => q.CreatedAt).ThenBy(q => q.Id).ToListAsync(ct);
+        var csv = new System.Text.StringBuilder("﻿");
+        csv.Append("Question,Asked by,Asked at,State,Answered,Votes,Replies\r\n");
+        foreach (var q in await questions.DtosAsync(meeting, list, ct))
+        {
+            var replies = string.Join(" | ", (q.Replies ?? []).Select(r => (r.AsOrganizer ? "Organizer" : r.AuthorName) + ": " + r.Text));
+            csv.Append(Calls.CsvCells.Text(q.Text)).Append(',').Append(Calls.CsvCells.Text(q.Anonymous ? "Anonymous" : q.AuthorName)).Append(',')
+                .Append(Calls.CsvCells.Time(q.AskedAt)).Append(',').Append(q.State).Append(',').Append(q.Answered ? "Yes" : "No").Append(',')
+                .Append(q.Votes.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append(',').Append(Calls.CsvCells.Text(replies)).Append("\r\n");
+        }
+
+        return csv.ToString();
+    }
+}
+
 public sealed class GetMeetingQuestionsHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, MeetingQuestions questions)
     : IRequestHandler<GetMeetingQuestions, IReadOnlyList<MeetingQuestionDto>>
 {
