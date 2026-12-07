@@ -102,15 +102,19 @@ function CustomEmojiTools({ library, canUpload }: { library: { id: string; name:
     setError(null);
     try { await action(); } catch (failure) { setError(failure instanceof ApiError ? failure.title : t("people.failed")); } finally { setBusy(false); }
   };
+  const add = () => {
+    if (file && name.trim().length >= 2 && !busy) void run(async () => { await addCustomEmoji(name.trim(), file); setName(""); setFile(null); });
+  };
   const deletable = library.filter((item) => item.canDelete);
   return <div className="bc-emoji-custom-tools">
-    {canUpload && <form onSubmit={(event) => { event.preventDefault(); if (file) void run(async () => { await addCustomEmoji(name.trim(), file); setName(""); setFile(null); }); }}>
+    {/* Not a <form>: the picker sits inside the composer's form, and a nested form submits the page in a real browser. */}
+    {canUpload && <div role="group" aria-label={t("emoji.customAdd")}>
       <input aria-label={t("emoji.customName")} placeholder={t("emoji.customName")} value={name} maxLength={32}
-        onChange={(event) => setName(event.target.value.toLowerCase())} />
+        onChange={(event) => setName(event.target.value.toLowerCase())} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); add(); } }} />
       <input type="file" aria-label={t("emoji.customImage")} accept="image/png,image/gif,image/jpeg,image/webp" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
-      <button type="submit" className="bc-people-primary" disabled={busy || !file || name.trim().length < 2}>{t("emoji.customAdd")}</button>
+      <button type="button" className="bc-people-primary" disabled={busy || !file || name.trim().length < 2} onClick={add}>{t("emoji.customAdd")}</button>
       <small>{t("emoji.customHint")}</small>
-    </form>}
+    </div>}
     {deletable.length > 0 && <ul className="bc-emoji-custom-list">{deletable.map((item) => <li key={item.id}>:{item.name}:
       <button type="button" className="bc-chat-action" disabled={busy} aria-label={t("emoji.customDelete", { name: item.name })}
         onClick={() => void run(() => deleteCustomEmoji(item.id))}>{t("teams.remove")}</button></li>)}</ul>}

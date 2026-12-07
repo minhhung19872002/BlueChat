@@ -23,7 +23,10 @@ const { stickerMessage } = await import("../../api/stickers");
 describe("organisation stickers", () => {
   it("are found by name, picked, added and removed by those who may", async () => {
     const onPick = vi.fn();
-    render(<StickerPicker onPick={onPick} onClose={vi.fn()} />);
+    // Inside the composer's form, as in the app: adding must not submit it (a nested form reloaded the page in real browsers).
+    const outer = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+    const { container } = render(<form onSubmit={outer}><StickerPicker onPick={onPick} onClose={vi.fn()} /></form>);
+    expect(container.querySelectorAll("form form")).toHaveLength(0);
     fireEvent.change(screen.getByRole("searchbox", { name: "sticker.search" }), { target: { value: "mèo" } });
     expect(screen.queryByRole("button", { name: "sticker.send" })).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "sticker.send" })).toHaveLength(1);
@@ -35,6 +38,7 @@ describe("organisation stickers", () => {
     fireEvent.change(screen.getByLabelText("sticker.image"), { target: { files: [file] } });
     fireEvent.click(screen.getByRole("button", { name: "sticker.add" }));
     await waitFor(() => expect(addSticker).toHaveBeenCalledWith("Vỗ tay", file));
+    expect(outer).not.toHaveBeenCalled();
     expect(screen.getAllByRole("button", { name: "sticker.delete" })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "sticker.delete" }));
     await waitFor(() => expect(deleteSticker).toHaveBeenCalledWith("s1"));
