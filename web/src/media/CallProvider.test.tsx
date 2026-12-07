@@ -27,6 +27,8 @@ vi.mock("./callConnection", () => ({
   },
 }));
 const shown: { audience?: number | null }[] = [];
+const rang: string[] = [];
+vi.mock("./IncomingCall", () => ({ IncomingCall: (props: { callerName: string }) => { rang.push(props.callerName); return <p>ringing {props.callerName}</p>; } }));
 vi.mock("./CallView", () => ({ CallView: (props: { call: { audience?: number | null } }) => { shown.push(props.call); return null; } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); handlers.clear(); connections.length = 0; shown.length = 0; });
 
@@ -68,5 +70,16 @@ describe("call provider", () => {
     await act(async () => { release({ callId: "call-1", participant: "p-me", signalUrl: "wss://node/ws", ticket: "t", role: 2, permissions: 16, meetingId: "m1" }); });
     await waitFor(() => expect(shown.length).toBeGreaterThan(0));
     expect(shown.at(-1)?.audience).toBe(2);
+  });
+
+  it("rings for a call of another organisation and stops once my stand-in there answered elsewhere (T-239)", async () => {
+    const far = { ...call, id: "call-far", startedBy: "ann-there", participants: [{ userId: "ann-there", response: 1, joinedAt: null, role: null },
+      { userId: "me-there", response: 0, joinedAt: null, role: null }] };
+    const view = render(<CallProvider me="me"><p>app</p></CallProvider>);
+    act(() => handlers.forEach((h) => h({ type: "call.ringing", payload: { call: far, callerName: "Ann", hostId: "north", meId: "me-there" } })));
+    expect(await view.findByText("ringing Ann")).toBeTruthy();
+    const answered = { ...far, participants: [far.participants[0], { userId: "me-there", response: 1, joinedAt: null, role: null }] };
+    act(() => handlers.forEach((h) => h({ type: "call.changed", payload: { call: answered, callerName: "Ann", hostId: "north", meId: "me-there" } })));
+    await waitFor(() => expect(view.queryByText("ringing Ann")).toBeNull());
   });
 });

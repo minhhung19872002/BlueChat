@@ -35,8 +35,15 @@ public static partial class SharedChannelGuests
 
     /// <summary>A meeting of the channel, once joined from its post: the room's ticket (the media node does the rest) and the
     /// connection's quality reports — not ending, inviting or moderating.</summary>
-    [GeneratedRegex(@"^/api/v1/calls/[0-9a-fA-F-]{36}/(ticket|quality)/?$")]
+    [GeneratedRegex(@"^/api/v1/calls/[0-9a-fA-F-]{36}/(ticket|quality|decline)/?$")]
     private static partial Regex Calls();
+
+    [GeneratedRegex(@"^/api/v1/calls/[0-9a-fA-F-]{36}/?$")]
+    private static partial Regex Call();
+
+    /// <summary>A call's own routes: also open to a person of an external chat (external access, not direct connect, T-239).</summary>
+    public static bool IsCallPath(string method, PathString path) => path.Value is { } value
+        && ((HttpMethods.IsPost(method) && Calls().IsMatch(value)) || (HttpMethods.IsGet(method) && Call().IsMatch(value)));
 
     /// <summary>The invited owner of a team of their organisation answers the invite, choosing one of their teams there.</summary>
     [GeneratedRegex(@"^/api/v1/teams/[0-9a-fA-F-]{36}/channels/[0-9a-fA-F-]{36}/external-shares/[0-9a-fA-F-]{36}/(accept|decline)/?$")]
@@ -50,7 +57,7 @@ public static partial class SharedChannelGuests
         && ((Paths().IsMatch(value) && !value.Contains("/files", StringComparison.Ordinal)) || (HttpMethods.IsGet(method) && Members().IsMatch(value))
             || (Activity().IsMatch(value) && (HttpMethods.IsGet(method) ? value.TrimEnd('/') == "/api/v1/activity" : HttpMethods.IsPost(method)))
             || (HttpMethods.IsGet(method) && ChannelFiles().IsMatch(value))
-            || (HttpMethods.IsPost(method) && Calls().IsMatch(value))
+            || IsCallPath(method, path)
             || (HttpMethods.IsPost(method) && ShareAnswers().IsMatch(value))
             || (Files().IsMatch(value) && FileMethodAllowed(method, value.TrimEnd('/'))));
 
@@ -85,7 +92,9 @@ public static partial class SharedChannelGuests
 public sealed class SharedChannelGuestIdentity(BlueChatDbContext db, ExternalAccess access, JobIdentity identity, Tenancy.ITenantContext tenantContext,
     TimeProvider clock)
 {
-    public async Task<bool> ResolveAsync(ClaimsPrincipal principal, Guid hostTenantId, CancellationToken ct)
+    /// <param name="call">The request is one of a call's own routes: external access (chat, T-239) is enough there; everything else of a
+    /// shared channel needs direct connect.</param>
+    public async Task<bool> ResolveAsync(ClaimsPrincipal principal, Guid hostTenantId, bool call, CancellationToken ct)
     {
         var sub = principal.FindFirstValue(BlueIdClaims.Subject);
         var tid = principal.FindFirstValue(BlueIdClaims.Tenant);
@@ -104,7 +113,8 @@ public sealed class SharedChannelGuestIdentity(BlueChatDbContext db, ExternalAcc
             return false;
         }
 
-        if ((await access.BetweenAsync(host.BlueIdTenantId, tid, ct))?.DirectInbound != true)
+        var between = await access.BetweenAsync(host.BlueIdTenantId, tid, ct);
+        if (between?.DirectInbound != true && !(call && between?.ExternalInbound == true))
         {
             return false;
         }

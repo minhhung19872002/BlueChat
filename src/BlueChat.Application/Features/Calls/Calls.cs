@@ -111,6 +111,14 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
         Audience = dto.Participants.Count(p => p.Role == CallRole.Attendee && p.Response == CallResponse.Joined),
     };
 
+    private static JsonElement Across(JsonElement payload, Guid hostId, Guid standIn)
+    {
+        var node = System.Text.Json.Nodes.JsonNode.Parse(payload.GetRawText())!.AsObject();
+        node["hostId"] = hostId;
+        node["meId"] = standIn;
+        return JsonSerializer.SerializeToElement(node);
+    }
+
     /// <summary>Tells every device of every member (ringing starts, stops, the call changes): one event type, the call inside.</summary>
     public async Task PublishAsync(Call call, string type, CancellationToken ct)
     {
@@ -134,9 +142,12 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
             : atTheDoor.Contains(userId) ? JsonSerializer.SerializeToElement(new { call = Audience(dto, userId), callerName = caller }, ValkeyUserEventPublisher.Json)
             : audiencePayload;
 
-        // The call's organisation, not the caller's: an anonymous guest has none (T-178).
-        await events.PublishManyAsync(members.Select(userId => new UserEvent(Guid.CreateVersion7(), call.TenantId, userId, type, PayloadFor(userId),
-            clock.GetUtcNow())).ToList(), ct);
+        // The call's organisation, not the caller's: an anonymous guest has none (T-178). A stand-in (a person of another organisation, in an
+        // external chat or a shared channel) hears of it in their own organisation, told the host and who they are there (T-239, T-073).
+        var homes = await SharedChannelGuests.HomesAsync(db, members, ct);
+        await events.PublishManyAsync(members.Select(userId => homes.TryGetValue(userId, out var home)
+            ? new UserEvent(Guid.CreateVersion7(), home.TenantId, home.UserId, type, Across(PayloadFor(userId), call.TenantId, userId), clock.GetUtcNow())
+            : new UserEvent(Guid.CreateVersion7(), call.TenantId, userId, type, PayloadFor(userId), clock.GetUtcNow())).ToList(), ct);
 
         // A channel meeting's post shows that its room opened: every reader of the channel reloads it (BUG-122; CallEndings tells them it closed).
         if (type == "call.ringing")
@@ -148,7 +159,7 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
 
 public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, MediaNodes nodes, BlueChat.Infrastructure.Push.PushOutbox push,
     MeetingRooms rooms, BlueChat.Infrastructure.Policies.IPolicyResolver policies, BlueChat.Infrastructure.Compliance.InformationBarriers barriers,
-    BlueChat.Infrastructure.Activity.ActivityFeed activity, TimeProvider clock)
+    BlueChat.Infrastructure.Activity.ActivityFeed activity, TimeProvider clock, BlueChat.Application.Features.Chat.ExternalChatRelay external)
     : IRequestHandler<StartCall, CallDto>
 {
     public async Task<CallDto> Handle(StartCall request, CancellationToken ct)
@@ -157,6 +168,10 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
         {
             throw AppException.NotFound("conversation_not_found");
         }
+
+        // A chat with someone of another organisation (T-239): only while both organisations and both people allow it, not before a
+        // message request is accepted, never with someone who blocked the caller.
+        await external.RequireAllowedAsync(request.ConversationId, attachments: false, ct);
 
         // A call already going on in this chat: join it instead of starting a second one.
         if (await db.Calls.FirstOrDefaultAsync(c => c.ConversationId == request.ConversationId && c.State != CallState.Ended, ct) is { } running)

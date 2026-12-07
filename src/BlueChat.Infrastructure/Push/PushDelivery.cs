@@ -231,7 +231,7 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
         };
         var title = string.Format(culture, JsonStringLocalizerFactory.Get($"push.{kind}", culture), actor);
         // Another organisation's shared channel opens in the person's own app, from the list of such channels.
-        var url = to.TenantId != message.TenantId ? "/teams?external=1"
+        var url = to.TenantId != message.TenantId ? message.Kind == PushKind.Call ? "/calls" : "/teams?external=1"
             : message.Kind == PushKind.Call && message.ConversationId is { } callChat ? $"/chat?c={callChat}"
             : activity is { Kind: ActivityKind.MissedCall, ConversationId: { } missedChat } ? $"/chat?c={missedChat}"
             : activity is { Kind: ActivityKind.MeetingInvite } ? "/calendar"

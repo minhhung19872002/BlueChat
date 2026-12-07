@@ -2168,7 +2168,13 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   web thay ô soạn bằng thanh Chấp nhận / Chặn. `PUT /api/v1/chats/{id}/external-request {blocked}`: false chấp nhận hoặc bỏ chặn,
   true chặn. Bị chặn: người kia không gửi/mở lại chat được, không thấy hiện diện (403 `external_access_blocked`); người chặn cũng
   không viết cho tới khi bỏ chặn, và cũng không thấy hiện diện của người bị chặn.
-- Chưa có: chat nhóm với người ngoài, gọi/họp, kênh chia sẻ liên tenant (`directConnect`, T-073).
+- Gọi (2026-12-08): cuộc gọi nằm ở bản chat của người gọi; bắt đầu (và tham gia cuộc gọi đang chạy) cần đúng các điều kiện như gửi tin
+  (`external_access_blocked`, `external_request_pending`). Mọi sự kiện cuộc gọi (`call.ringing`, `call.changed`, `call.ended`) tới bản
+  ghi đại diện được gửi tới **tài khoản của chính người đó ở tổ chức nhà**, kèm `hostId` và `meId` (họ ở bên kia là ai); thông báo đẩy
+  cuộc gọi đến thiết bị của họ (mở `/calls`). Họ đọc cuộc gọi, lấy vé, từ chối, gửi chất lượng **qua tổ chức chủ** (`X-BlueChat-Host`;
+  với các đường của cuộc gọi, truy cập bên ngoài là đủ, không cần direct connect); phần còn lại đi thẳng tới nút media. Web: `callsApi`
+  nhớ `callId → hostId` từ sự kiện; `CallProvider` nhận ra mình bằng `meId`. Kết thúc/mời/điều hành cuộc gọi không mở qua tổ chức chủ.
+- Chưa có: chat nhóm với người ngoài; họp có lịch mời người ngoài.
 - Thử: `ExternalChatsTests` (bộ phát thẻ thử có `crossTenantAccess`, `external/users/by-address`), Vitest `ChatPeople.test.tsx`, `PoliciesAdmin.test.tsx`.
 
 ## D89. API công khai theo phạm vi uỷ quyền (2026-12-07, T-215 phần 1; BlueID R4, hợp đồng 3.1 bản 1.26)

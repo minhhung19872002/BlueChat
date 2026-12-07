@@ -1,7 +1,7 @@
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
-import { CallPermission, callsApi, CallResponse, CallState, runsMeeting, type CallInfo } from "../api/calls";
+import { CallPermission, callsApi, CallResponse, CallState, callSelf, rememberCallHost, runsMeeting, type CallInfo } from "../api/calls";
 import { ApiError } from "../api/errors";
 import { meetingsApi } from "../api/meetings";
 import { onConnected, onEvent } from "../realtime/gateway";
@@ -175,8 +175,11 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   }, [join, t]);
 
   useEffect(() => onEvent((event) => {
-    const payload = event.payload as { call?: CallInfo; callerName?: string; callId?: string };
-    if (event.type === "call.ringing" && payload.call && payload.call.startedBy !== me && !activeRef.current) {
+    const payload = event.payload as { call?: CallInfo; callerName?: string; callId?: string; hostId?: string; meId?: string };
+    // A call of another organisation (T-239): its routes go through that host, where I am `meId`.
+    if (payload.hostId && payload.call) rememberCallHost(payload.call.id, payload.hostId, payload.meId);
+    const self = payload.meId ?? me;
+    if (event.type === "call.ringing" && payload.call && payload.call.startedBy !== self && !activeRef.current) {
       setRinging({ call: payload.call, callerName: payload.callerName ?? "" });
     } else if (event.type === "recording.changed" && payload.callId && activeRef.current?.call.id === payload.callId) {
       // The recorder finished or failed (BUG-085): the room's "recording" state is read again.
@@ -186,7 +189,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       const call = payload.call;
       latestRef.current.set(call.id, call);
       // Answered (or declined) on another of my devices: this one stops ringing.
-      const mine = call.participants.find((p) => p.userId === me);
+      const mine = call.participants.find((p) => p.userId === self);
       if (mine && mine.response !== CallResponse.Pending) setRinging((current) => current?.call.id === call.id ? null : current);
       // The room I am in: who is in and who waits in its lobby.
       setActive((current) => current?.call.id === call.id ? { ...current, call } : current);
@@ -290,7 +293,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
         </div>
       </section>}
       {active && snapshot && snapshot.state !== "closed" && <Suspense fallback={null}><CallView snapshot={snapshot} connection={active.connection} callId={active.call.id}
-        conversationId={active.call.conversationId} call={active.call} role={active.role} permissions={active.permissions} me={me} meetingId={active.meetingId} speaker={active.speaker} breakoutOf={breakoutOf.current}
+        conversationId={active.call.conversationId} call={active.call} role={active.role} permissions={active.permissions} me={callSelf(active.call.id) ?? me} meetingId={active.meetingId} speaker={active.speaker} breakoutOf={breakoutOf.current}
         onSwitch={(conversationId, parent) => void switchTo(conversationId, parent)} onHangUp={hangUp} /></Suspense>}
       {active && roomClosesAt && <RoomCountdown closesAt={roomClosesAt} />}
       {notice && <div className="bc-call-announce" role="status"><strong>{t("breakout.fromOrganizer")}</strong> {notice}

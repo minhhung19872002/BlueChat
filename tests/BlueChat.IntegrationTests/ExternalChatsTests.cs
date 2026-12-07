@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using BlueChat.Infrastructure.Realtime;
 using BlueChat.TestSupport;
+using Microsoft.Extensions.DependencyInjection;
 using StackExchange.Redis;
 using static BlueChat.IntegrationTests.StackFixture;
 
@@ -190,5 +191,65 @@ public sealed class ExternalChatsTests(StackFixture stack)
         using var content = new StringContent(set, Encoding.ASCII);
         content.Headers.ContentType = new MediaTypeHeaderValue("application/secevent+jwt");
         return await http.PostAsync("/blueid/events", content);
+    }
+
+    [Fact]
+    public async Task A_call_in_an_external_chat_rings_the_other_person_at_home_who_joins_through_the_host()
+    {
+        var north = "cn-" + Guid.NewGuid().ToString("N")[..10];
+        var south = "cs-" + Guid.NewGuid().ToString("N")[..10];
+        stack.BlueId.ServeTenant(north, "North");
+        stack.BlueId.ServeTenant(south, "South");
+        var annUser = TestUser.New(north, "Ann") with { Email = $"ann@{north}.test" };
+        var benUser = TestUser.New(south, "Ben") with { Email = $"ben@{south}.test" };
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        var ben = stack.Client(stack.BlueId.Token(benUser), "en");
+        var northId = (await DataAsync(await ann.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        stack.BlueId.PutExternalPerson(benUser.Email!, south, benUser.Subject, "Ben");
+        stack.BlueId.SetExternalAccess(north, south, true);
+        var annChat = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/external", new { address = benUser.Email }))).GetProperty("id").GetGuid();
+        var benChat = (await DataAsync(await ben.GetAsync("/api/v1/chats"))).EnumerateArray().Single(c => c.GetProperty("external").GetBoolean())
+            .GetProperty("id").GetGuid();
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        await BlueChat.Infrastructure.Calls.MediaNodes.ReportAsync(valkey.GetDatabase(), new BlueChat.Infrastructure.Calls.MediaNodeInfo("node-external",
+            "wss://node-external.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow), new Dictionary<Guid, int>());
+
+        // Before accepting the request Ben cannot call.
+        (await CodeAsync(await ben.PostAsJsonAsync($"/api/v1/chats/{benChat}/calls", new { video = false }))).Should().Be("external_request_pending");
+
+        // Ann calls in her copy: Ben's own account rings, told the host and who he is there.
+        var rang = new TaskCompletionSource<UserEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await valkey.GetSubscriber().SubscribeAsync(ValkeyUserEventPublisher.ChannelFor(benId), (_, value) =>
+        {
+            var userEvent = JsonSerializer.Deserialize<UserEvent>((byte[])value!, ValkeyUserEventPublisher.Json)!;
+            if (userEvent.UserId == benId && userEvent.Type == "call.ringing") rang.TrySetResult(userEvent);
+        });
+        var call = await DataAsync(await ann.PostAsJsonAsync($"/api/v1/chats/{annChat}/calls", new { video = false }));
+        var callId = call.GetProperty("id").GetGuid();
+        var ringing = await rang.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        ringing.Payload.GetProperty("hostId").GetGuid().Should().Be(northId);
+        ringing.Payload.GetProperty("call").GetProperty("id").GetGuid().Should().Be(callId);
+        var meThere = ringing.Payload.GetProperty("meId").GetGuid();
+
+        // Through the host he reads the call and gets its ticket as his stand-in; nothing else of the call.
+        var benHost = stack.Client(stack.BlueId.Token(benUser), "en");
+        benHost.DefaultRequestHeaders.Add("X-BlueChat-Host", northId.ToString());
+        (await DataAsync(await benHost.GetAsync($"/api/v1/calls/{callId}"))).GetProperty("participants").EnumerateArray()
+            .Select(p => p.GetProperty("userId").GetGuid()).Should().Contain(meThere);
+        (await DataAsync(await benHost.PostAsync($"/api/v1/calls/{callId}/ticket", null))).GetProperty("participant").GetString().Should().Be(meThere.ToString("N"));
+        (await benHost.PostAsync($"/api/v1/calls/{callId}/end", null)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await benHost.GetAsync($"/api/v1/chats/{annChat}/messages")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await DataAsync(await benHost.PostAsync($"/api/v1/calls/{callId}/decline", null));
+
+        // Ben blocks Ann: her calls are refused, and so are his through her organisation.
+        await DataAsync(await ben.PutAsJsonAsync($"/api/v1/chats/{benChat}/external-request", new { blocked = true }));
+        (await CodeAsync(await ann.PostAsJsonAsync($"/api/v1/chats/{annChat}/calls", new { video = false }))).Should().Be("external_access_blocked");
+
+        // External access turned off: nothing through the host either.
+        await DataAsync(await ben.PutAsJsonAsync($"/api/v1/chats/{benChat}/external-request", new { blocked = false }));
+        stack.BlueId.SetExternalAccess(north, south, false);
+        stack.Api.Services.GetRequiredService<BlueChat.Infrastructure.Identity.ExternalAccess>().Forget();
+        (await benHost.GetAsync($"/api/v1/calls/{callId}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 }

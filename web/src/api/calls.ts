@@ -48,10 +48,19 @@ export interface CallTicket {
   meetingId?: string | null;
 }
 
+/** Calls of another organisation I am in (an external chat or a shared channel, T-239/T-073): their routes go through that host. */
+const hosts = new Map<string, { hostId: string; meId: string | undefined }>();
+export function rememberCallHost(callId: string, hostId: string, meId?: string) { hosts.set(callId, { hostId, meId }); }
+/** Who I am in a call of another organisation (my stand-in there). */
+export const callSelf = (callId: string) => hosts.get(callId)?.meId;
+const hostOf = (path: string) => { const id = /^\/api\/v1\/calls\/([0-9a-f-]{36})/i.exec(path)?.[1]; return id ? hosts.get(id)?.hostId : undefined; };
+
 // Calls ring and run app-wide (outside the chat screen), so they call the API without the full client.
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json", "Accept-Language": document.documentElement.lang || "en" };
   Object.assign(headers, sessionHeaders());
+  const host = hostOf(path);
+  if (host) headers["X-BlueChat-Host"] = host;
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const response = await fetch(config().apiUrl + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   if (!response.ok) {

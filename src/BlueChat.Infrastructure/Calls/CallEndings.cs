@@ -80,7 +80,11 @@ public sealed class CallEndings(BlueChatDbContext db, IMessageStore store, Activ
         var members = await db.ConversationMembers.AsNoTracking().Where(m => m.ConversationId == call.ConversationId && m.LeftAt == null)
             .Select(m => m.UserId).ToListAsync(ct);
         var payload = JsonSerializer.SerializeToElement(new { callId = call.Id, conversationId = call.ConversationId, how, missed }, ValkeyUserEventPublisher.Json);
-        await events.PublishManyAsync(members.Select(userId => new UserEvent(Guid.CreateVersion7(), call.TenantId, userId, "call.ended", payload, now)).ToList(), ct);
+        // Stand-ins hear it in their own organisation (T-239, T-073).
+        var homes = await Identity.SharedChannelGuests.HomesAsync(db, members, ct);
+        await events.PublishManyAsync(members.Select(userId => homes.TryGetValue(userId, out var home)
+            ? new UserEvent(Guid.CreateVersion7(), home.TenantId, home.UserId, "call.ended", payload, now)
+            : new UserEvent(Guid.CreateVersion7(), call.TenantId, userId, "call.ended", payload, now)).ToList(), ct);
         // A channel meeting's post says its room is closed: the channel's readers reload it, not only those in the thread (BUG-122).
         await ChannelPostNotice.PublishAsync(db, events, call.TenantId, call.ConversationId, now, ct);
     }

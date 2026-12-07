@@ -188,7 +188,8 @@ public static class InfrastructureServices
                 {
                     if (!SharedChannelGuests.Allows(ctx.Request.Method, ctx.Request.Path) || !PublicApi.IsFirstParty(ctx.User, ctx.RequestServices.GetRequiredService<BcSettings>())
                         || !BlueIdClaims.AllowsMethod(ctx.User, ctx.Request.Method)
-                        || !await ctx.RequestServices.GetRequiredService<SharedChannelGuestIdentity>().ResolveAsync(ctx.User, host, ctx.RequestAborted))
+                        || !await ctx.RequestServices.GetRequiredService<SharedChannelGuestIdentity>().ResolveAsync(ctx.User, host,
+                            SharedChannelGuests.IsCallPath(ctx.Request.Method, ctx.Request.Path), ctx.RequestAborted))
                     {
                         await onFailure(ctx, ResolveFailure.NotAllowed);
                         return;
