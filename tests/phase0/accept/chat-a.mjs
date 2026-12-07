@@ -1,6 +1,6 @@
 // Acceptance group "chat-a" (docs/doi-chieu-teams.md 8.1, T-001…T-015) through the web app against BlueID dev, at both sizes.
 //   PASSWORD=… node accept/chat-a.mjs   (A, B, C: sample members of acme.test; nothing of a real company)
-import { runGroup, signIn, api, base, clearDrafts } from './lib.mjs';
+import { runGroup, signIn, api, base, clearDrafts, until } from './lib.mjs';
 
 const [loginA, loginB, loginC, loginD] = ['ana.nguyen@acme.test', 'ana.wang@acme.test', 'chloe.le@acme.test', 'aroha.nguyen@acme.test'];
 const run = Date.now() % 100000;
@@ -34,24 +34,39 @@ const send = async (page, text) => {
   await page.keyboard.press('Enter');
   // Sent: shown as one's own message, and the compose box is empty again.
   await page.locator('.bc-chat-message.is-own .bc-message-body').filter({ hasText: text }).last().waitFor();
-  if ((await box.innerText()).trim() !== '') throw new Error('the compose box kept the text');
+  await until(async () => (await box.innerText()).trim() === '', 'the compose box empties after sending');
 };
 
 
 /** Opens a chat from the list by its title. */
 async function openChat(page, size, title) {
   await toList(page, size);
-  await list(page).getByRole('button', { name: new RegExp(`${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }).first().click();
+  // The row's name is its title, perhaps after a presence word and before a subtitle ("1 tin chưa đọc", a draft); its options
+  // button's name starts "Tuỳ chọn khác cho".
+  const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  await list(page).getByRole('button', { name: new RegExp(`^(?!Tuỳ chọn)(\\S+ )?${escaped}`) }).first().click();
   await page.getByRole('heading', { name: title, exact: true }).waitFor();
 }
 async function members(page) {
   const panel = page.getByRole('region', { name: 'Người trong chat' });
-  if (!(await panel.isVisible().catch(() => false))) await page.getByRole('button', { name: 'Người trong chat' }).click();
-  await panel.waitFor();
+  // The button toggles the panel: click, give it a moment to open, click again only if it did not.
+  await until(async () => {
+    if (await panel.isVisible().catch(() => false)) return true;
+    await page.getByRole('button', { name: 'Người trong chat' }).click();
+    return panel.waitFor({ timeout: 3000 }).then(() => true, () => false);
+  }, 'people panel open', 30000);
   return panel;
 }
+/** No composer control lies under another one (BUG-100: at phone width the send button covered "send later"). */
+async function composerClear(page) {
+  const boxes = await page.locator('.bc-composer-footer').first().evaluate((footer) =>
+    [...footer.querySelectorAll('button, select, input:not([type=file])')].map((el) => { const r = el.getBoundingClientRect(); return { name: el.getAttribute('aria-label') ?? el.textContent.trim(), l: r.left, r: r.right, t: r.top, b: r.bottom }; }));
+  for (const [i, one] of boxes.entries()) for (const other of boxes.slice(i + 1)) {
+    if (one.l < other.r - 1 && other.l < one.r - 1 && one.t < other.b - 1 && other.t < one.b - 1) throw new Error(`"${one.name}" overlaps "${other.name}"`);
+  }
+}
 const chatsOf = async (page, query = '') => (await api(page, 'GET', `/api/v1/chats${query}`)).body.data;
-const messagesOf = async (page, id) => (await api(page, 'GET', `/api/v1/chats/${id}/messages`)).body.data.messages;
+const messagesOf = async (page, id) => (await api(page, 'GET', `/api/v1/chats/${id}/messages`)).body?.data?.messages;
 
 async function setup(size) {
   const a = await signIn(loginA, size);
@@ -107,12 +122,10 @@ const rows = [
     const panel = await members(a);
     await panel.getByRole('button', { name: 'Dùng emoji' }).click();
     await a.getByRole('dialog', { name: 'Dùng emoji' }).locator('.bc-emoji-grid button').first().click();
-    await a.waitForFunction(async (id) => {
-      const r = await fetch('/api/v1/chats', { headers: { 'X-BlueChat-Csrf': '1' } });
-      return (await r.json()).data.find((c) => c.id === id)?.imageVersion;
-    }, x.groupId, { timeout: 15000 });
-    const shown = (await chatsOf(b)).find((c) => c.id === x.groupId);
-    if (!shown?.imageVersion) throw new Error('B does not see the image');
+    await until(async () => (await chatsOf(b)).find((c) => c.id === x.groupId)?.imageVersion, 'B sees the group image');
+    await toList(a, size);
+    await list(a).locator('img').first().waitFor();
+    await openChat(a, size, x.group);
   } },
   { id: 'T-005', title: 'Thêm người, không kèm lịch sử', async check(x, size) {
     const { a, d, md } = x;
@@ -121,17 +134,34 @@ const rows = [
     await a.getByRole('option', { name: new RegExp(md.displayName) }).first().click();
     await panel.getByRole('radio', { name: 'Không kèm lịch sử' }).check();
     await panel.getByRole('button', { name: 'Thêm', exact: true }).click();
-    await panel.getByText(md.displayName).waitFor();
-    const seen = await messagesOf(d, x.groupId);
+    const seen = await until(() => messagesOf(d, x.groupId), 'D can read the chat');
+    await until(async () => (await api(a, 'GET', `/api/v1/chats/${x.groupId}/members`)).body.data.some((m) => m.userId === md.userId), 'D is a member');
     if (seen.some((m) => m.bodyText?.startsWith('Chào cả nhóm'))) throw new Error('D sees history it was not given');
   } },
-  { id: 'T-006', title: 'Xoá người khỏi chat', async check(x, size) {
-    const { a, d, md } = x;
-    const panel = await members(a);
-    await panel.getByRole('listitem').filter({ hasText: md.displayName }).getByRole('button', { name: 'Xoá' }).click();
-    await panel.getByRole('listitem').filter({ hasText: md.displayName }).waitFor({ state: 'detached' });
-    const r = await api(d, 'POST', `/api/v1/chats/${x.groupId}/messages`, { clientMessageId: crypto.randomUUID(), text: 'vẫn ở đây?' });
-    if (r.status < 400) throw new Error(`removed person could still send (${r.status})`);
+  { id: 'T-006', title: 'Xoá người khỏi chat (theo chính sách nhắn tin)', async check(x, size) {
+    const { a, d, md, ma } = x;
+    // Default policy: no remove action is offered (BUG-097).
+    let panel = await members(a);
+    await panel.getByRole('listitem').filter({ hasText: md.displayName }).waitFor();
+    if (await panel.getByRole('button', { name: 'Xoá' }).count()) throw new Error('remove offered although the policy does not allow it');
+    // A policy that allows it, for A only, made by the organisation's admin and removed afterwards.
+    const admin = await signIn('admin@acme.test', size);
+    const policy = (await api(admin, 'POST', '/api/v1/admin/policies', { type: 0, name: `Thử xoá người ${run} ${size.name}`, settings: { allowRemoveGroupChatMembers: true } })).body.data;
+    try {
+      await api(admin, 'POST', `/api/v1/admin/policies/${policy.id}/assignments`, { userIds: [ma.userId] });
+      await a.reload();
+      await openChat(a, size, x.group);
+      panel = await members(a);
+      const row = panel.getByRole('listitem').filter({ hasText: md.displayName });
+      await row.getByRole('button', { name: 'Xoá' }).click();
+      await row.waitFor({ state: 'detached' });
+      const r = await api(d, 'POST', `/api/v1/chats/${x.groupId}/messages`, { clientMessageId: crypto.randomUUID(), text: 'vẫn ở đây?' });
+      if (r.status < 400) throw new Error(`removed person could still send (${r.status})`);
+    } finally {
+      await api(admin, 'DELETE', `/api/v1/admin/policies/assignments/0/${ma.userId}`);
+      await api(admin, 'DELETE', `/api/v1/admin/policies/${policy.id}`);
+      await admin.context().close();
+    }
   } },
   { id: 'T-007', title: 'Rời chat', async check(x, size) {
     const { c, a } = x;
@@ -148,6 +178,7 @@ const rows = [
   { id: 'T-008', title: 'Chat với chính mình', async check(x, size) {
     const { a } = x;
     await openChat(a, size, 'Chỉ mình tôi');
+    await composerClear(a);
     await send(a, `Ghi chú ${run} ${size.name}`);
   } },
   { id: 'T-009', title: 'Ghim chat', async check(x, size) {
@@ -179,20 +210,20 @@ const rows = [
   } },
   { id: 'T-012', title: 'Đánh dấu chưa đọc', async check(x, size) {
     const { a } = x;
+    // Read first, so only the mark makes it unread.
+    await openChat(a, size, x.group);
+    await until(async () => { const c = (await chatsOf(a)).find((c) => c.id === x.groupId); return !c.markedUnread && c.unreadCount === 0; }, 'read before marking');
     await chatOptions(a, size, x.group);
     await a.getByRole('menuitem', { name: 'Đánh dấu chưa đọc' }).or(a.getByRole('button', { name: 'Đánh dấu chưa đọc', exact: true })).first().click();
     const flagged = async () => (await chatsOf(a)).find((c) => c.id === x.groupId);
-    const before = await flagged();
-    if (!(before.markedUnread || before.unreadCount > 0)) throw new Error('not unread after marking');
+    await until(async () => { const c = await flagged(); return c.markedUnread || c.unreadCount > 0; }, 'unread after marking');
     // A second session of A sees it unread too.
     const again = await signIn(loginA, size);
     const there = (await chatsOf(again)).find((c) => c.id === x.groupId);
     await again.context().close();
     if (!(there.markedUnread || there.unreadCount > 0)) throw new Error('other session does not see it unread');
     await openChat(a, size, x.group);
-    await a.waitForTimeout(1500);
-    const after = await flagged();
-    if (after.markedUnread || after.unreadCount > 0) throw new Error('still unread after reading');
+    await until(async () => { const c = await flagged(); return !c.markedUnread && c.unreadCount === 0; }, 'read again after opening');
   } },
   { id: 'T-013', title: 'Lọc danh sách', async check(x, size) {
     const { a } = x;
@@ -221,20 +252,31 @@ const rows = [
   } },
   { id: 'T-015', title: 'Gộp chat và kênh', shot: true, async check(x, size) {
     const { a } = x;
-    const set = (layout) => api(a, 'PUT', '/api/v1/me/settings', { chatLayout: layout });
-    const settings = (await api(a, 'GET', '/api/v1/me/settings')).body.data;
+    // A is in a team, so its channels have something to show in the chat list.
+    const teams = (await api(a, 'GET', '/api/v1/teams')).body.data ?? [];
+    const team = teams[0]?.name ?? (await api(a, 'POST', '/api/v1/teams', { name: `Nhóm chat-a ${run}`, firstChannelName: 'Chung' })).body.data.name;
+    const layout = async (label) => {
+      await a.goto(`${base}/settings`);
+      // An Ant Design select: open it, then choose the option from its pop-up list.
+      await a.locator('.ant-select', { has: a.locator('#bc-chat-layout') }).click();
+      await a.locator('.ant-select-item-option', { hasText: label }).click();
+      await until(async () => (await api(a, 'GET', '/api/v1/me/settings')).body.data.chatLayout === (label.startsWith('Gộp') ? 'combined' : 'separate'), 'layout saved');
+    };
     try {
-      await api(a, 'PUT', '/api/v1/me/settings', { ...settings, chatLayout: "combined" });
+      await layout('Gộp chung trong Chat');
       await a.goto(`${base}/chat`);
-      await a.getByRole('navigation', { name: 'Ứng dụng' }).waitFor();
-      if (await a.getByRole('navigation', { name: 'Ứng dụng' }).getByRole('link', { name: 'Nhóm' }).count()) throw new Error('Teams still in the app bar');
+      const nav = a.getByRole('navigation', { name: 'Ứng dụng' });
+      await nav.getByRole('link', { name: 'Trò chuyện' }).waitFor();
+      if (await nav.getByRole('link', { name: 'Nhóm', exact: true }).count()) throw new Error('Teams still in the app bar');
       await toList(a, size);
       await list(a).getByText(/Nhóm và kênh/i).first().waitFor();
+      await list(a).getByText(team).first().waitFor();
+      await a.screenshot({ path: `${(await import('./lib.mjs')).outDir}chat-a-T-015-combined-${size.name}.png` });
     } finally {
-      await api(a, 'PUT', '/api/v1/me/settings', settings);
-      void set;
+      await layout('Tách riêng (Chat và Nhóm)');
       await a.goto(`${base}/chat`);
     }
+    await a.getByRole('navigation', { name: 'Ứng dụng' }).getByRole('link', { name: 'Nhóm', exact: true }).waitFor({ timeout: 15000 });
   } },
 ];
 

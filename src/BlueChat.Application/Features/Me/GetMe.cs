@@ -8,7 +8,7 @@ namespace BlueChat.Application.Features.Me;
 public sealed record MeDto(
     Guid UserId, Guid TenantId, string TenantName, string DisplayName, string? Email, bool IsGuest,
     IReadOnlyList<string> Permissions, UserSettingsDto Settings, IReadOnlyList<string>? BlockedApps = null, bool ChooseBusyOption = false,
-    BlueChat.Infrastructure.Policies.AppSetupPolicySettings? AppSetup = null);
+    BlueChat.Infrastructure.Policies.AppSetupPolicySettings? AppSetup = null, bool RemoveGroupChatMembers = false);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -26,6 +26,8 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             // The calling policy lets the person pick their own busy option in Settings (T-233, BusyOnBusy "UserOverride").
             (await policies.CallingAsync(me.UserId, ct)).BusyOnBusy == BlueChat.Infrastructure.Policies.BusyOnBusyMode.UserOverride,
             // The app bar (T-237): the admin's pins and whether I may pin my own (my pins are in Settings).
-            await policies.AppSetupAsync(me.UserId, ct));
+            await policies.AppSetupAsync(me.UserId, ct),
+            // The messaging policy's "remove people from group chats" (T-006): without it the remove action is not offered (BUG-097).
+            (await policies.MessagingAsync(me.UserId, ct)).AllowRemoveGroupChatMembers);
     }
 }

@@ -126,7 +126,8 @@ export function MembersPanel({ title, members, search, onAdd, onRemove, onRename
   members: MemberView[];
   search: (query: string) => Promise<Person[]>;
   onAdd: (people: Person[], history: "none" | "days" | "all", days: number | null) => Promise<void>;
-  onRemove: (userId: string) => Promise<void>;
+  /** Absent when the messaging policy does not let the person remove people (BUG-097). */
+  onRemove?: (userId: string) => Promise<void>;
   onRename: (title: string) => Promise<void>;
   onLeave: () => Promise<void>;
   onClose: () => void;
@@ -174,7 +175,7 @@ export function MembersPanel({ title, members, search, onAdd, onRemove, onRename
       }} />}
       <ul className="bc-people-members">
         {members.map((member) => <li key={member.userId}><span>{member.displayName}</span>
-          {!member.self && <button type="button" className="bc-chat-action" onClick={() => void run(() => onRemove(member.userId), "people.removeFailed")}>{t("people.removeMember")}</button>}
+          {!member.self && onRemove && <button type="button" className="bc-chat-action" onClick={() => void run(() => onRemove(member.userId), "people.removeFailed")}>{t("people.removeMember")}</button>}
         </li>)}
       </ul>
       <h3><UserAddOutlined aria-hidden="true" /> {t("people.add")}</h3>

@@ -89,8 +89,13 @@ public sealed class ChatMembershipTests(StackFixture stack)
 
         await ExpectCodeAsync(await DeleteAsync(owner, $"/api/v1/chats/{group.Id}/members/{target.Id}"),
             HttpStatusCode.Forbidden, "policy_denied");
+        // BUG-097: the web offers the remove action only when /me says the policy allows it.
+        async Task<bool> MayRemoveAsync() => (await StackFixture.DataAsync(await stack.Client(stack.BlueId.Token(owner.User)).GetAsync("/api/v1/me")))
+            .GetProperty("removeGroupChatMembers").GetBoolean();
+        (await MayRemoveAsync()).Should().BeFalse();
 
         await AllowRemovalAsync(owner);
+        (await MayRemoveAsync()).Should().BeTrue();
         var notice = await StackFixture.DataAsync(await DeleteAsync(owner, $"/api/v1/chats/{group.Id}/members/{target.Id}"));
         notice.GetProperty("event").GetProperty("type").GetString().Should().Be("member.removed");
         await SendAsync(owner, group.Id, "after removal");

@@ -33,7 +33,11 @@ export async function signIn(login, size = sizes[0]) {
   if (!(await secret.isVisible().catch(() => false))) { await page.keyboard.press('Enter'); await secret.waitFor(); }
   await secret.fill(password);
   await page.keyboard.press('Enter');
-  await page.waitForURL((url) => url.origin === new URL(base).origin && !url.pathname.startsWith('/signin'), { timeout: 30000 });
+  await page.waitForURL((url) => url.origin === new URL(base).origin && !url.pathname.startsWith('/signin'), { timeout: 30000 })
+    .catch(async (error) => {
+      await page.screenshot({ path: `${outDir}signin-${login.split('@')[0]}-${size.width}.png` });
+      throw new Error(`${login} stayed at ${page.url()}`, { cause: error });
+    });
   await page.getByRole('navigation').first().waitFor({ timeout: 30000 });
   return page;
 }
@@ -43,6 +47,17 @@ export const api = (page, method, path, body) => page.evaluate(async ([m, p, b])
   const res = await fetch(p, { method: m, headers: { 'Content-Type': 'application/json', 'X-BlueChat-Csrf': '1' }, body: b ? JSON.stringify(b) : undefined });
   return { status: res.status, body: await res.json().catch(() => null) };
 }, [method, path, body]);
+
+/** Waits until `probe()` returns something truthy (checked every 300 ms), or fails with `what`. */
+export async function until(probe, what, timeout = 15000) {
+  const end = Date.now() + timeout;
+  for (;;) {
+    const value = await probe();
+    if (value) return value;
+    if (Date.now() > end) throw new Error(`timed out: ${what}`);
+    await new Promise((r) => setTimeout(r, 300));
+  }
+}
 
 /** Empties the drafts an earlier run left on the server, so no chat opens with old text in its compose box. */
 export async function clearDrafts(page) {
@@ -89,7 +104,9 @@ export async function runGroup(group, setup, rows, { only } = {}) {
         result.sizes[size.name] = 'ok';
         console.log(`ok   ${row.id} ${size.name} ${row.title}`);
       } catch (error) {
-        result.sizes[size.name] = String(error?.message ?? error).split('\n')[0].slice(0, 300);
+        // The first line of the group's own file in the stack says which step failed.
+        const where = String(error?.stack ?? '').split('\n').find((line) => line.includes(`${group}.mjs`))?.match(/:(\d+):\d+\)?$/)?.[1];
+        result.sizes[size.name] = `${String(error?.message ?? error).split('\n')[0].slice(0, 300)}${where ? ` (line ${where})` : ''}`;
         console.log(`FAIL ${row.id} ${size.name} ${row.title}: ${result.sizes[size.name]}`);
         await (ctx.page)?.screenshot({ path: `${outDir}${group}-${row.id}-${size.name}-fail.png` }).catch(() => undefined);
       }
@@ -99,8 +116,10 @@ export async function runGroup(group, setup, rows, { only } = {}) {
   const list = Object.values(results);
   writeFileSync(`${outDir}${group}.json`, JSON.stringify(list, null, 2));
   await browser?.close();
+  // A row passes only when it ran and passed at every size it runs at; a row left out (ONLY) is not counted as passed.
+  const passed = list.filter((r) => Object.keys(r.sizes).length > 0 && Object.values(r.sizes).every((v) => v === 'ok'));
   const failed = list.filter((r) => Object.values(r.sizes).some((v) => v !== 'ok'));
-  console.log(`${group}: ${list.length - failed.length}/${list.length} rows ok`);
+  console.log(`${group}: ${passed.length}/${list.length} rows ok${failed.length ? `, failed: ${failed.map((r) => r.id).join(' ')}` : ''}`);
   process.exitCode = failed.length ? 1 : 0;
   return list;
 }

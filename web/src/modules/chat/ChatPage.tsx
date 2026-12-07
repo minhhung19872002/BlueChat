@@ -40,6 +40,8 @@ export default function ChatPage() {
   const navigate = useNavigate();
   const currentUserId = useSession((state) => state.me?.userId);
   const isGuest = useSession((state) => state.me?.isGuest) ?? false;
+  // The messaging policy decides whether people can be removed from group chats (T-006, BUG-097).
+  const canRemoveMembers = useSession((state) => state.me?.removeGroupChatMembers) ?? false;
   const websiteAllowed = useAppAllowed("website");
   // Combined view (T-015, docs/00 D66): the teams and channels I am in, under my chats; a channel opens in its team.
   const combined = useSession((state) => state.settings?.chatLayout) === "combined";
@@ -312,6 +314,8 @@ export default function ChatPage() {
   // Reading position moves only when the newest messages are on screen.
   const newestShown = thread.atNewest ? thread.messages.at(-1)?.sequence ?? 0 : 0;
   // Read when the read is sent, without re-sending reads when only this changes (that would clear "mark as unread").
+  // Choosing a chat in the list reads it again, even the one already open that was marked unread (BUG-098).
+  const [opened, setOpened] = useState(0);
   const atNewestRef = useRef(thread.atNewest);
   atNewestRef.current = thread.atNewest;
   useEffect(() => {
@@ -329,7 +333,7 @@ export default function ChatPage() {
         }
       })
       .catch(() => undefined);
-  }, [newestShown, queryClient, selectedId]);
+  }, [newestShown, queryClient, selectedId, opened]);
 
   const send = useCallback(async ({ text, html, importance, files, draftRevision }: { text: string; html: string; importance: number; files: File[]; draftRevision: number }) => {
     if (!selectedId) return;
@@ -458,7 +462,7 @@ export default function ChatPage() {
       await api.addMembers(selectedId, people.map((person) => person.userId), history === "none" ? 0 : history === "days" ? 1 : 2, days);
       await refreshMembers();
     }}
-    onRemove={async (userId) => { await api.removeMember(selectedId, userId); await refreshMembers(); }}
+    onRemove={canRemoveMembers ? async (userId) => { await api.removeMember(selectedId, userId); await refreshMembers(); } : undefined}
     onRename={async (title) => { await api.rename(selectedId, title); await refreshMembers(); }}
     onLeave={async () => { await api.leave(selectedId); setShowMembers(false); await refreshMembers(); }}
     onImage={async (file) => {
@@ -549,7 +553,7 @@ export default function ChatPage() {
   return <>
     {webhooksFor && <WebhooksDialog target={{ conversationId: webhooksFor }} onClose={() => setWebhooksFor(null)} />}
     <ChatWorkspace conversations={conversations} selectedId={openChannel ? null : selectedId} messages={messageViews}
-    onSelect={(id) => { setOpenChannel(null); setSelectedId(id); }} onWebhooks={webhooksAllowed ? setWebhooksFor : undefined}
+    onSelect={(id) => { setOpenChannel(null); setSelectedId(id); setOpened((n) => n + 1); }} onWebhooks={webhooksAllowed ? setWebhooksFor : undefined}
     mainOverride={combined && openChannel ? <Suspense fallback={<p className="bc-chat-status">{t("app.loading")}</p>}>
       <ChannelPane embedded={openChannel} /></Suspense> : undefined}
     channelsSection={combined && (myTeams.data ?? []).length > 0 ? <TeamsAndChannels teams={myTeams.data!} sections={sections.data ?? []} onMove={moveChannel}

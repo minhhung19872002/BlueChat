@@ -1,7 +1,7 @@
 .bc-composer { margin: 0 auto 1.5rem; width: min(48rem, calc(100% - 3rem)); padding: 0.75rem; border: 1px solid var(--bc-border); border-radius: 1rem; background: var(--bc-surface); }
 .bc-composer textarea { display: block; width: 100%; resize: vertical; min-height: 3rem; border: 0; padding: 0.3rem; background: transparent; color: var(--bc-text); font: inherit; }
 .bc-composer-footer { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; color: var(--bc-textMuted); font-size: 0.8rem; }
-.bc-composer-actions { display: flex; align-items: center; gap: 0.35rem; min-width: 0; }
+.bc-composer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; min-width: 0; }
 .bc-composer button { border: 0; border-radius: 0.6rem; font: inherit; font-weight: 700; cursor: pointer; }
 .bc-composer .bc-composer-send { padding: 0.6rem 1rem; background: var(--bc-primary); color: var(--bc-onPrimary); white-space: nowrap; }
 .bc-composer button:disabled { opacity: 0.6; cursor: not-allowed; }

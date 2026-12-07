@@ -71,6 +71,13 @@ describe("people panels", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Not allowed by policy");
   });
 
+  it("offers no remove action when the messaging policy does not allow it (BUG-097)", () => {
+    render(<MembersPanel title="Team" members={[{ userId: "me", displayName: "Me", self: true }, { userId: "b", displayName: "Bob", self: false }]}
+      search={search} onAdd={vi.fn()} onRename={vi.fn()} onLeave={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByText("Bob")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "people.removeMember" })).toBeNull();
+  });
+
   it("uses a chosen emoji as the group image", async () => {
     const file = new File(["png"], "chat-emoji.png", { type: "image/png" });
     emojiImage.mockResolvedValue(file);

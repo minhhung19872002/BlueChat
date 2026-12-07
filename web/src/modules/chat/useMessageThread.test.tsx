@@ -105,6 +105,21 @@ describe("message thread", () => {
     await waitFor(() => expect(result.current.messages.map((item) => item.sequence)).toEqual([1]));
   });
 
+  it("catches up when it comes back to a chat whose window is cached (BUG-099)", async () => {
+    api.messages.mockImplementation((id: string) => Promise.resolve(page(1, 1, 1, false, id === "a" ? 10 : 20)));
+    api.changes.mockResolvedValue({ messages: [], hasMore: false, changeCursor: 20 });
+    const { result, rerender } = renderHook(({ id }) => useMessageThread(id, null), { wrapper, initialProps: { id: "a" } });
+    await waitFor(() => expect(result.current.messages).toHaveLength(1));
+    rerender({ id: "b" });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(api.changes).not.toHaveBeenCalled();
+
+    api.changes.mockResolvedValue({ messages: [message(2, 11, "while away")], hasMore: false, changeCursor: 11 });
+    rerender({ id: "a" });
+    await waitFor(() => expect(result.current.messages.map((item) => item.bodyText)).toEqual(["m1", "while away"]));
+    expect(api.changes).toHaveBeenCalledWith("a", 10);
+  });
+
   it("keeps each chat's change cursor to itself", async () => {
     api.messages.mockImplementation((id: string) => Promise.resolve(page(1, 1, 1, false, id === "a" ? 5000 : 30)));
     api.changes.mockResolvedValue({ messages: [], hasMore: false, changeCursor: 5000 });

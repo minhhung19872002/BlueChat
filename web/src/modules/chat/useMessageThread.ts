@@ -146,6 +146,12 @@ export function useMessageThread(conversationId: string | null, anchor: number |
     return state.run;
   }, [conversationId, merge]);
 
+  // Coming back to a chat whose window is still cached (realtime events only reach the open chat) fetches what changed
+  // while another chat was open (BUG-099). The cursor effect above has already taken the cached page's position.
+  useEffect(() => {
+    if (conversationId && queryClient.getQueryData(key)) void catchUp().catch(() => undefined);
+  }, [key, catchUp, conversationId, queryClient]);
+
   // Coming back to the tab (or the network) repairs anything missed meanwhile.
   useEffect(() => {
     const onVisible = () => { if (document.visibilityState === "visible") void catchUp().catch(() => undefined); };

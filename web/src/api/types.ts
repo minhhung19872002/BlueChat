@@ -64,6 +64,8 @@ export interface Me {
   chooseBusyOption?: boolean;
   /** The app setup policy (T-237): the admin's pinned apps in order, and whether the person pins their own. */
   appSetup?: { pinnedApps: string[]; userPinning: boolean };
+  /** The messaging policy lets the person remove people from group chats (T-006). */
+  removeGroupChatMembers?: boolean;
 }
 
 export interface Conversation {
