@@ -88,6 +88,11 @@ public sealed partial class CrossAccessTests(StackFixture stack)
         var file = await FileUploadTests.UploadAsync(alice.Client, chat, "plan.txt", "plan"u8.ToArray());
         await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
             new { clientMessageId = Guid.CreateVersion7(), text = "file", attachmentIds = new[] { file } }));
+        // An earlier version of the file (T-122), so the version routes are tried with a real one.
+        var update = await FileUploadTests.UploadAsync(alice.Client, chat, "plan.txt", "plan v2"u8.ToArray());
+        await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/files/{file}/versions", new { fileId = update }));
+        var version = (await StackFixture.DataAsync(await alice.Client.GetAsync($"/api/v1/files/{file}/versions"))).EnumerateArray()
+            .Single(v => !v.GetProperty("current").GetBoolean()).GetProperty("id").GetGuid();
 
         var endpoints = Routes(typeof(ChatsController), "/api/v1/chats/").Concat(Routes(typeof(FilesController), "/api/v1/files/"))
             .Where(route => !route.Template.Contains("{conversationId", StringComparison.Ordinal) && route.Template.Contains('{'))
@@ -103,6 +108,7 @@ public sealed partial class CrossAccessTests(StackFixture stack)
                     "id" => scheduled.ToString(),
                     "sectionId" => section.ToString(),
                     "fileId" => file.ToString(),
+                    "versionId" => version.ToString(),
                     var other => throw new InvalidOperationException($"No value for {{{other}}} in {template}"),
                 });
                 using var request = new HttpRequestMessage(new HttpMethod(method), path);
@@ -115,7 +121,7 @@ public sealed partial class CrossAccessTests(StackFixture stack)
                 }
                 else if (method is "POST" or "PUT")
                 {
-                    request.Content = JsonContent.Create(new { text = "taken", name = "taken", sendAt = DateTimeOffset.UtcNow.AddHours(3), conversationIds = Array.Empty<Guid>() });
+                    request.Content = JsonContent.Create(new { text = "taken", name = "taken", sendAt = DateTimeOffset.UtcNow.AddHours(3), conversationIds = Array.Empty<Guid>(), fileId = Guid.CreateVersion7() });
                 }
 
                 var response = await caller.Client.SendAsync(request);
