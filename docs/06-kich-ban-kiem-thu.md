@@ -60,7 +60,17 @@ docs/12 §5. Script: `cd tests/phase0 && PASSWORD=… node identity-blueid.mjs` 
 | ID-04 | Đăng xuất một thiết bị | Về trang đăng nhập, API trả 401; thiết bị kia vẫn dùng được; đăng nhập lại thì BlueID hỏi mật khẩu (phiên BlueID đã hết) | 406 ms về trang đăng nhập; đăng nhập lại 1 336 ms có hỏi mật khẩu | ✅ |
 | ID-05 | Đồng bộ danh bạ (D83) | Vòng đầy đủ `users/delta` khi API khởi động | tenant lớn 10 054 người, tenant nhỏ 40 người | ✅ |
 | ID-06 | Sticker của tổ chức (D82) end-to-end, hai người | Thêm, tìm, gửi giữ chữ đang gõ, xem ở 375 px, tắt sticker, tắt thêm sticker, gỡ | 7/7 sau khi sửa BUG-093 | ✅ |
-| ID-07 | Thu hồi một phiên, khoá/mở tài khoản, xoá/khôi phục người, tạm dừng/mở lại tenant | BlueChat từ chối ngay khi nhận sự kiện, đo thời gian | Chờ BlueID chỉ cách làm trên một tenant thử riêng (không khoá người hay dừng tenant mà BlueMail đang dùng); trong tiến trình đã có `BlueIdEventsTests` | ⏳ |
+| ID-07 | Người dùng thu hồi **một** phiên ở cổng BlueID (`/me/v1/sessions`) | Chỉ trình duyệt đó bị từ chối; thiết bị kia và người khác vẫn dùng | 542 ms từ trả lời của BlueID tới 401 | ✅ |
+| ID-08 | Quản trị viên thu hồi mọi phiên của một người | Mọi trình duyệt của người đó bị từ chối, người khác không | 232 ms | ✅ |
+| ID-09 | Khoá rồi mở tài khoản | Bị từ chối ngay; mở rồi đăng nhập lại được | 209 ms | ✅ |
+| ID-10 | Xoá rồi khôi phục người dùng | Bị từ chối ngay; khôi phục rồi đăng nhập lại được | 258 ms | ✅ |
+| ID-11 | Người điều hành nền tảng tạm dừng tenant | Mọi người của tenant bị từ chối | 383 ms và 394 ms (hai người) | ✅ |
+| ID-12 | Mở lại tenant | Đăng nhập lại được | 2 871 ms từ trả lời của BlueID tới khi đăng nhập xong (gồm một lần đăng nhập ~1,3 s). BlueID trả lời trước khi `tenant.resumed` tới BlueChat: đăng nhập trong khoảng hở đó vẫn bị từ chối | ✅ |
+
+ID-07..12 chạy bằng `PASSWORD=… OPERATOR_PASSWORD=… node identity-admin-blueid.mjs` (kết quả `out/identity-admin.json`), **chỉ** trên tenant thử
+`chattest` mà phiên BlueID tạo cho BlueChat (không đụng acme). Mật khẩu là của BlueID dev, không ghi vào kho mã. Ghi chú: thẻ cấp trong
+cùng giây với lệnh "thu hồi mọi phiên" cũng bị coi là đã thu hồi (`iat` tính theo giây, hợp đồng 7.5), nên đăng nhập lại ngay trong
+giây đó bị từ chối; script đợi 1,5 s trước khi đăng nhập lại.
 
 ## Phase 2 (lõi chat, đang làm)
 
