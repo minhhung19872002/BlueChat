@@ -58,6 +58,8 @@ public static class BlueIdClaims
                 _ => null,
             })
             .Concat(HasScope(principal, AdminCenter.Scope) && AdminCenter.IsGlobalAdmin(principal) ? [BlueChat.Domain.AdminRole.TenantAdmin] : [])
+            // BlueID 1.27 (contract 13.3): the tenant-wide admin role CHAT_ADMIN, given to people only, is BlueChat's administrator.
+            .Concat(principal.FindAll(AdminCenter.BlueIdAdminRoles).Any(c => c.Value == AdminCenter.ChatAdminRole) ? [BlueChat.Domain.AdminRole.TenantAdmin] : [])
             .OfType<BlueChat.Domain.AdminRole>().Distinct().Order().ToList();
 
     public static bool HasScope(ClaimsPrincipal principal, string scope) =>

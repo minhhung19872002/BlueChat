@@ -9,9 +9,10 @@ interface StubProps {
   initialHtml?: string;
   onChange: (html: string, text: string) => void;
   onSubmit?: () => void;
+  enterSends?: boolean;
 }
 
-export const RichEditor = forwardRef<RichEditorHandle, StubProps>(function RichEditorStub({ label, initialHtml = "", onChange, onSubmit }, ref) {
+export const RichEditor = forwardRef<RichEditorHandle, StubProps>(function RichEditorStub({ label, initialHtml = "", onChange, onSubmit, enterSends = false }, ref) {
   const [value, setValue] = useState(initialHtml);
   useImperativeHandle(ref, () => ({
     insertText: (text) => setValue((current) => { onChange(current + text, current + text); return current + text; }),
@@ -26,5 +27,5 @@ export const RichEditor = forwardRef<RichEditorHandle, StubProps>(function RichE
     codeBlock: () => setValue((current) => { const html = `<pre><code>${current}</code></pre>`; onChange(html, current); return html; }),
   }));
   return <textarea aria-label={label} value={value} onChange={(event) => { setValue(event.target.value); onChange(event.target.value, event.target.value); }}
-    onKeyDown={(event) => { if (event.ctrlKey && event.key === "Enter") { event.preventDefault(); onSubmit?.(); } }} />;
+    onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || (enterSends && !event.shiftKey))) { event.preventDefault(); onSubmit?.(); } }} />;
 });

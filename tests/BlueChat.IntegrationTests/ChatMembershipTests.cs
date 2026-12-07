@@ -114,6 +114,10 @@ public sealed class ChatMembershipTests(StackFixture stack)
         var leaver = group.Members[2];
         var left = await StackFixture.DataAsync(await PostAsync(leaver, $"/api/v1/chats/{group.Id}/leave", null));
         left.GetProperty("event").GetProperty("type").GetString().Should().Be("member.left");
+        // BUG-096: the others still name who left (their messages and the "left" notice), not only the current members.
+        var former = await StackFixture.DataAsync(await stack.Client(stack.BlueId.Token(group.Members[0].User)).GetAsync($"/api/v1/chats/{group.Id}/former-members"));
+        former.EnumerateArray().Select(m => m.GetProperty("userId").GetGuid()).Should().Equal(leaver.Id);
+        former[0].GetProperty("displayName").GetString().Should().NotBeNullOrEmpty();
         (await PostAsync(leaver, $"/api/v1/chats/{group.Id}/leave", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
         var self = await StackFixture.DataAsync(await PostAsync(leaver, "/api/v1/chats/self", null));
@@ -125,6 +129,8 @@ public sealed class ChatMembershipTests(StackFixture stack)
         await SendAsync(leaver, group.Id, "back again");
         // "No history" on re-adding hides everything before it, including the time away.
         (await TextsAsync(leaver, group.Id)).Should().Equal("members.added", "back again");
+        (await StackFixture.DataAsync(await stack.Client(stack.BlueId.Token(group.Members[0].User)).GetAsync($"/api/v1/chats/{group.Id}/former-members")))
+            .GetArrayLength().Should().Be(0, "back in the chat, they are a member again");
     }
 
     [Fact]

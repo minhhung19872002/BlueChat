@@ -40,8 +40,10 @@ interface RichEditorProps {
   /** Show the formatting toolbar ("expanded compose box"). */
   showToolbar?: boolean;
   onChange: (html: string, text: string) => void;
-  /** Ctrl/Cmd+Enter. */
+  /** Ctrl/Cmd+Enter, and Enter too when {@link enterSends}. */
   onSubmit?: () => void;
+  /** The normal (not expanded) compose box: Enter sends, Shift+Enter starts a new line (BUG-095, as Teams). */
+  enterSends?: boolean;
   /** Files pasted or dropped into the editor; without it, files are ignored by the editor. */
   onFiles?: (files: File[]) => void;
 }
@@ -49,12 +51,14 @@ interface RichEditorProps {
 /** TipTap editor (spec §1). Markdown-style shortcuts come from StarterKit's input rules: **bold**, *italic*, # heading,
  * - list, 1. list, > quote, ``` code block. The server sanitises whatever this produces. */
 export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEditor(
-  { label, placeholder, initialHtml = "", disabled = false, mentionItems = [], showToolbar = false, onChange, onSubmit, onFiles }, ref) {
+  { label, placeholder, initialHtml = "", disabled = false, mentionItems = [], showToolbar = false, onChange, onSubmit, onFiles, enterSends = false }, ref) {
   const { t } = useTranslation();
   const items = useRef(mentionItems);
   items.current = mentionItems;
   const submit = useRef(onSubmit);
   submit.current = onSubmit;
+  const enter = useRef(enterSends);
+  enter.current = enterSends;
   const files = useRef(onFiles);
   files.current = onFiles;
   const takeFiles = (list: FileList | null | undefined) => {
@@ -84,7 +88,8 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
       handlePaste: (_view, event) => takeFiles(event.clipboardData?.files),
       handleDrop: (_view, event) => takeFiles((event as DragEvent).dataTransfer?.files),
       handleKeyDown: (_view, event) => {
-        if (!event.isComposing && !suggesting.current && (event.ctrlKey || event.metaKey) && event.key === "Enter") {
+        if (!event.isComposing && !suggesting.current && event.key === "Enter"
+          && (event.ctrlKey || event.metaKey || (enter.current && !event.shiftKey && !event.altKey))) {
           submit.current?.();
           return true;
         }

@@ -42,6 +42,9 @@ public static class AdminCenter
         p.FindFirstValue(BlueIdClaims.TokenSubjectType) == "app" && p.FindAll(BlueIdClaims.Roles).Any(c => c.Value == AppRole)
         && p.FindFirstValue(BlueIdClaims.Tenant) is { Length: > 0 } tid ? tid : null;
 
+    /// <summary>BlueID 1.27's administrator role for BlueChat (contract 13.3); it grants no BlueID permission.</summary>
+    public const string ChatAdminRole = "CHAT_ADMIN";
+
     public static bool IsGlobalAdmin(ClaimsPrincipal p) => p.FindAll(BlueIdAdminRoles).Any(c => c.Value == GlobalAdminRole);
 
     /// <summary>BlueID contract 5.3: a support session's token carries <c>act</c> with <c>bid_support = true</c>.</summary>

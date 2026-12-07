@@ -1,0 +1,106 @@
+// Shared harness for the Teams-parity acceptance runs (docs/doi-chieu-teams.md "Đang làm" → "Xong"): real browsers (headless Chromium)
+// against the host-run dev stack signed in through BlueID dev (CLAUDE.md "Sign in through BlueID dev"), at 1366×768 and 375×812, checking
+// that nothing scrolls sideways. Each group file exports `rows` (T-ids with a check per row) and runs them at both sizes.
+//   WEB_URL=http://localhost:5173 PASSWORD=… node accept/<group>.mjs  → accept/out/<group>.json and screenshots (deviceScaleFactor 1)
+import { chromium } from 'playwright';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+export const base = process.env.WEB_URL ?? 'http://localhost:5173';
+export const password = process.env.PASSWORD;
+if (!password) throw new Error('PASSWORD is required (BlueID dev sample password, BlueID docs/12 section 5)');
+export const outDir = fileURLToPath(new URL('./out/', import.meta.url));
+mkdirSync(outDir, { recursive: true });
+export const sizes = [{ name: 'laptop', width: 1366, height: 768 }, { name: 'phone', width: 375, height: 812 }];
+
+let browser;
+export async function launch() {
+  // BlueID dev serves a certificate from its own Caddy CA.
+  browser ??= await chromium.launch({ headless: true, args: ['--ignore-certificate-errors'] });
+  return browser;
+}
+
+/** Signs in through BlueID dev and returns a page on the web app. */
+export async function signIn(login, size = sizes[0]) {
+  const context = await (await launch()).newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1,
+    hasTouch: size.width < 600, isMobile: size.width < 600, ignoreHTTPSErrors: true, locale: 'vi-VN' });
+  const page = await context.newPage();
+  await page.goto(base);
+  await page.getByRole('button', { name: /^(Sign in with BlueID|Đăng nhập bằng BlueID)$/ }).click();
+  await page.waitForURL((url) => url.origin !== new URL(base).origin, { timeout: 30000 });
+  await page.locator('input[type=email], input[name=username], input[autocomplete=username]').first().fill(login);
+  const secret = page.locator('input[type=password]');
+  if (!(await secret.isVisible().catch(() => false))) { await page.keyboard.press('Enter'); await secret.waitFor(); }
+  await secret.fill(password);
+  await page.keyboard.press('Enter');
+  await page.waitForURL((url) => url.origin === new URL(base).origin && !url.pathname.startsWith('/signin'), { timeout: 30000 });
+  await page.getByRole('navigation').first().waitFor({ timeout: 30000 });
+  return page;
+}
+
+/** The API through the page's own session (BFF cookie + CSRF header), for setting up and reading back what the screen did. */
+export const api = (page, method, path, body) => page.evaluate(async ([m, p, b]) => {
+  const res = await fetch(p, { method: m, headers: { 'Content-Type': 'application/json', 'X-BlueChat-Csrf': '1' }, body: b ? JSON.stringify(b) : undefined });
+  return { status: res.status, body: await res.json().catch(() => null) };
+}, [method, path, body]);
+
+/** Empties the drafts an earlier run left on the server, so no chat opens with old text in its compose box. */
+export async function clearDrafts(page) {
+  for (const d of (await api(page, 'GET', '/api/v1/chats/drafts')).body?.data ?? []) {
+    await api(page, 'PUT', `/api/v1/chats/${d.conversationId}/draft`, { text: '', html: null, importance: 0, revision: (d.revision ?? 0) + 1, device: 'accept' });
+  }
+}
+
+/** Nothing is past the screen's right edge, unless inside something that scrolls or clips (as layout-sizes.mjs). */
+export async function fits(page) {
+  return page.evaluate(() => {
+    const width = window.innerWidth;
+    const wide = [...document.querySelectorAll('body *')].filter((e) => {
+      const r = e.getBoundingClientRect();
+      if (r.width === 0 || r.right <= width + 1) return false;
+      for (let a = e.parentElement; a; a = a.parentElement) {
+        const o = getComputedStyle(a).overflowX;
+        if ((o === 'auto' || o === 'scroll' || o === 'hidden') && a.getBoundingClientRect().right <= width + 1) return false;
+      }
+      return !e.closest('[aria-hidden="true"]');
+    }).slice(0, 3).map((e) => e.className || e.tagName);
+    return { ok: document.documentElement.scrollWidth <= width && wide.length === 0, scroll: document.documentElement.scrollWidth, width, wide };
+  });
+}
+
+/**
+ * Runs a group: for each size, `setup(size)` once, then every row's check in order. A row passes when its check passes at both sizes and
+ * the page fits after it. Writes out/<group>.json; exits 1 if any row failed.
+ */
+export async function runGroup(group, setup, rows, { only } = {}) {
+  const results = Object.fromEntries(rows.map((r) => [r.id, { id: r.id, title: r.title, sizes: {} }]));
+  for (const size of sizes) {
+    const ctx = await setup(size);
+    for (const row of rows) {
+      if (only && !only.includes(row.id)) continue;
+      if (row.sizes && !row.sizes.includes(size.name)) continue;
+      const result = results[row.id];
+      try {
+        const page = await row.check(ctx, size);
+        const target = page ?? ctx.page;
+        const fit = await fits(target);
+        if (!fit.ok) throw new Error(`sideways scroll ${fit.scroll} > ${fit.width} (${fit.wide.join(', ')})`);
+        if (row.shot) await target.screenshot({ path: `${outDir}${group}-${row.id}-${size.name}.png` });
+        result.sizes[size.name] = 'ok';
+        console.log(`ok   ${row.id} ${size.name} ${row.title}`);
+      } catch (error) {
+        result.sizes[size.name] = String(error?.message ?? error).split('\n')[0].slice(0, 300);
+        console.log(`FAIL ${row.id} ${size.name} ${row.title}: ${result.sizes[size.name]}`);
+        await (ctx.page)?.screenshot({ path: `${outDir}${group}-${row.id}-${size.name}-fail.png` }).catch(() => undefined);
+      }
+    }
+    await ctx.close?.();
+  }
+  const list = Object.values(results);
+  writeFileSync(`${outDir}${group}.json`, JSON.stringify(list, null, 2));
+  await browser?.close();
+  const failed = list.filter((r) => Object.values(r.sizes).some((v) => v !== 'ok'));
+  console.log(`${group}: ${list.length - failed.length}/${list.length} rows ok`);
+  process.exitCode = failed.length ? 1 : 0;
+  return list;
+}

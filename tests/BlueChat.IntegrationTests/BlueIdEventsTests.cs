@@ -121,6 +121,18 @@ public sealed class BlueIdEventsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task BlueIDs_CHAT_ADMIN_admin_role_gives_the_admin_permissions()
+    {
+        // BlueID 1.27 (contract 13.3): bid_admin_roles CHAT_ADMIN, people only, the whole tenant.
+        var tid = NewTenant();
+        using var admin = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Admin") with { BlueIdAdminRoles = ["CHAT_ADMIN"] }));
+        using var other = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Helpdesk") with { BlueIdAdminRoles = ["HELPDESK_ADMIN"] }));
+        (await StackFixture.DataAsync(await admin.GetAsync("/api/v1/me"))).GetProperty("permissions").EnumerateArray().Select(p => p.GetString()!)
+            .Should().BeEquivalentTo(RolePermissions.Of(AdminRole.TenantAdmin));
+        (await StackFixture.DataAsync(await other.GetAsync("/api/v1/me"))).GetProperty("permissions").GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
     public async Task A_deleted_tenant_loses_every_row_and_answers_not_provisioned()
     {
         var tid = NewTenant();

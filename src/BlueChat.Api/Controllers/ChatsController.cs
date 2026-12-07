@@ -106,6 +106,11 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<ConversationMemberDto>>> Members(Guid conversationId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetConversationMembers(conversationId), ct));
 
+    /// <summary>Names of people who left or were removed, for their messages and the chat's system messages (BUG-096).</summary>
+    [HttpGet("{conversationId:guid}/former-members")]
+    public async Task<ApiResponse<IReadOnlyList<FormerMemberDto>>> FormerMembers(Guid conversationId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetFormerConversationMembers(conversationId), ct));
+
     [HttpDelete("{conversationId:guid}/members/{userId:guid}")]
     public async Task<ApiResponse<MessageDto>> RemoveMember(Guid conversationId, Guid userId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new RemoveConversationMember(conversationId, userId), ct));

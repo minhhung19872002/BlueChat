@@ -250,6 +250,8 @@ export const api = {
     request<ChatMessage>("PUT", `/api/v1/chats/${conversationId}/image`, { fileId }),
   rename: (conversationId: string, title: string) => request<ChatMessage>("PUT", `/api/v1/chats/${conversationId}/title`, { title }),
   members: (conversationId: string) => request<ConversationMember[]>("GET", `/api/v1/chats/${conversationId}/members`),
+  /** Names of people who left or were removed (BUG-096). */
+  formerMembers: (conversationId: string) => request<{ userId: string; displayName: string }[]>("GET", `/api/v1/chats/${conversationId}/former-members`),
   saveDraft: (conversationId: string, text: string, replyToMessageId: string | null, importance: number, html = "", revision = 0) =>
     request<Draft | null>("PUT", `/api/v1/chats/${conversationId}/draft`, { text, replyToMessageId, importance, html: html || null, revision, device: DRAFT_DEVICE }),
   sendMessage: (conversationId: string, clientMessageId: string, text: string,

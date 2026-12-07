@@ -229,7 +229,7 @@ function ReplyBox({ postId, onReply, startOpen = false, mentionItems, offerChann
         <option value="thread">{t("posts.threadOnly")}</option>
         <option value="both">{t("posts.threadAndChannel")}</option>
       </select></label>}
-    <RichEditor ref={editor} label={t("posts.replyLabel")} placeholder={t("posts.replyLabel")} mentionItems={mentionItems}
+    <RichEditor ref={editor} label={t("posts.replyLabel")} placeholder={t("posts.replyLabel")} mentionItems={mentionItems} enterSends
       onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} />
     <button type="submit" className="bc-people-primary" disabled={busy || !body.text.trim()} aria-label={t("posts.sendReply")}><SendOutlined aria-hidden="true" /></button>
     {error && <p className="bc-composer-error" role="alert">{error}</p>}
@@ -272,7 +272,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, canPost, canReply 
         event.preventDefault();
         void send(body.text.trim(), body.html).then((sent) => { if (sent) { reset(); setFiles([]); } });
       }}>
-        <RichEditor ref={editor} label={t("posts.message")} placeholder={t("posts.threadPlaceholder")} mentionItems={mentionItems}
+        <RichEditor ref={editor} label={t("posts.message")} placeholder={t("posts.threadPlaceholder")} mentionItems={mentionItems} enterSends
           onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} />
         {files.length > 0 && <ul className="bc-people-chips" aria-label={t("posts.files")}>{files.map((file) => <li key={file.id}>{file.name}</li>)}</ul>}
         <div className="bc-post-new-actions">

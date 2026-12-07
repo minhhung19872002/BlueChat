@@ -2220,3 +2220,10 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Chưa có: thông báo, đẩy thời gian thực, tệp, cuộc họp kênh, cảm xúc/sửa trên giao diện của người ngoài (API có), chia sẻ kênh với cả
   nhóm của tổ chức khác.
 - Thử: `CrossTenantChannelsTests`, Vitest `ExternalChannelsPanel.test.tsx`.
+
+## D93. Vai trò quản trị CHAT_ADMIN của BlueID (2026-12-07, BlueID 1.27, hợp đồng 13.3)
+
+- BlueID 1.27 thêm vai trò quản trị `CHAT_ADMIN` (chỉ gán cho người, cho cả tenant, có trong `bid_admin_roles` của thẻ truy cập và
+  thẻ định danh, không cho quyền nào ở BlueID). BlueChat coi nó như vai trò ứng dụng `Chat.Admin`: quản trị viên của tổ chức
+  (`AdminRole.TenantAdmin`), cộng với vai trò gán ở trung tâm quản trị của BlueChat. Vai trò quản trị khác của BlueID không cho gì.
+- Gói `BlueID.AspNetCore` vẫn ở 1.26.0: chỉ đọc thêm một giá trị của claim đã có. Thử: `BlueIDs_CHAT_ADMIN_admin_role_gives_…`.

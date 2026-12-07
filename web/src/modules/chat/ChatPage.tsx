@@ -148,7 +148,11 @@ export default function ChatPage() {
     presenceUserId: conversation.type === ConversationType.OneOnOne
       ? (conversation.directUserOneId === currentUserId ? conversation.directUserTwoId : conversation.directUserOneId) : null,
   })), [chats.data, currentUserId, draftOf, self.data?.id, t]);
-  const names = useMemo(() => new Map((members.data ?? []).map((member) => [member.userId, member.displayName])), [members.data]);
+  // People who left or were removed are named from the former members (BUG-096), current members win.
+  const formerMembers = useQuery({ queryKey: ["chat", selectedId ?? "none", "former-members", members.data?.length], queryFn: () => api.formerMembers(selectedId!),
+    enabled: selectedId !== null && members.data !== undefined });
+  const names = useMemo(() => new Map([...(formerMembers.data ?? []), ...(members.data ?? [])].map((member) => [member.userId, member.displayName])),
+    [members.data, formerMembers.data]);
   const seenUpTo = receipts.data?.available ? receipts.data.seenUpTo ?? 0 : null;
   // Previews load lazily per message that contains a web link; the server caches pages for a day.
   const linked = useMemo(() => thread.messages.filter((message) => !message.isDeleted && LINK.test(message.bodyText)), [thread.messages]);

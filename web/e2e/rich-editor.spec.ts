@@ -193,3 +193,28 @@ test("Ctrl+F finds messages without accents, marks the match and keeps only mess
   await box.press("Escape");
   await expect(box).toBeHidden();
 });
+
+// BUG-095: as Teams ("Start new line: Shift+Enter"; "Send (expanded compose box): Ctrl+Enter"), Enter sends from the normal box and
+// Shift+Enter starts a new line; in the expanded box Enter starts a new line and Ctrl+Enter sends.
+test("Enter sends from the normal box, Shift+Enter starts a new line; the expanded box keeps Enter for new lines", async ({ page }) => {
+  await page.goto("/preview.html");
+  const editor = page.getByRole("textbox", { name: "Soạn tin nhắn" });
+  const own = page.locator(".bc-chat-message.is-own .bc-message-body");
+  await editor.click();
+  await editor.pressSequentially("dòng một");
+  await page.keyboard.press("Shift+Enter");
+  await editor.pressSequentially("dòng hai");
+  await page.keyboard.press("Enter");
+  await expect(own.last()).toContainText("dòng một");
+  await expect(own.last()).toContainText("dòng hai");
+  await expect(editor).toHaveText("");
+
+  await page.getByRole("button", { name: "Định dạng" }).first().click();
+  await editor.click();
+  await editor.pressSequentially("đoạn một");
+  await page.keyboard.press("Enter");
+  await editor.pressSequentially("đoạn hai");
+  await expect(editor.locator("p")).toHaveCount(2);
+  await page.keyboard.press("Control+Enter");
+  await expect(own.last()).toContainText("đoạn hai");
+});

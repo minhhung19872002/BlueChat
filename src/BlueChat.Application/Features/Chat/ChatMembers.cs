@@ -305,6 +305,31 @@ public sealed class GetConversationMembersValidator : AbstractValidator<GetConve
     public GetConversationMembersValidator() => RuleFor(request => request.ConversationId).NotEmpty();
 }
 
+/// <summary>The names of people who were in the chat and left or were removed (BUG-096): their messages and the chat's system
+/// messages name them, not their ids.</summary>
+public sealed record GetFormerConversationMembers(Guid ConversationId) : IRequest<IReadOnlyList<FormerMemberDto>>;
+
+public sealed record FormerMemberDto(Guid UserId, string DisplayName);
+
+public sealed class GetFormerConversationMembersHandler(BlueChatDbContext db, ICurrentUser currentUser)
+    : IRequestHandler<GetFormerConversationMembers, IReadOnlyList<FormerMemberDto>>
+{
+    public async Task<IReadOnlyList<FormerMemberDto>> Handle(GetFormerConversationMembers request, CancellationToken ct)
+    {
+        var me = await db.ConversationMembers.AsNoTracking().FirstOrDefaultAsync(member => member.ConversationId == request.ConversationId
+            && member.UserId == currentUser.UserId, ct) ?? throw AppException.NotFound("conversation_not_found");
+        // The same rule as the current members: an audience member learns nothing of the rest of the audience (BUG-079).
+        var audience = me.Role == ConversationMemberRole.Audience;
+        return await (
+            from member in db.ConversationMembers
+            join user in db.Users on member.UserId equals user.Id
+            where member.ConversationId == request.ConversationId && member.LeftAt != null
+                && !db.ConversationMembers.Any(other => other.ConversationId == member.ConversationId && other.UserId == member.UserId && other.LeftAt == null)
+                && (!audience || member.Role != ConversationMemberRole.Audience)
+            select new FormerMemberDto(user.Id, user.DisplayName)).Distinct().ToListAsync(ct);
+    }
+}
+
 public sealed class GetConversationMembersHandler(BlueChatDbContext db, ICurrentUser currentUser)
     : IRequestHandler<GetConversationMembers, IReadOnlyList<ConversationMemberDto>>
 {
