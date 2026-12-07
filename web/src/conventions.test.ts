@@ -152,6 +152,16 @@ describe("layout", () => {
       expect(css, page).toMatch(new RegExp(`\\.${page} \\.bc-content \\{[^}]*display: flex`));
     }
   });
+
+  it("the call's side panels stay above its controls, however many rows the controls wrap to (BUG-115)", () => {
+    const css = readFileSync(join(__dirname, "media", "calls.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    // Placed in the grid rows above the controls (row 4), an absolute panel takes those rows as its box.
+    for (const panel of ["bc-call-chat", "bc-call-people", "bc-call-add", "bc-call-view-menu", "bc-call-self", "bc-call-reaction-bar", "bc-call-notice"]) {
+      const rule = [...css.matchAll(/([^{}]*)\{([^}]*)\}/g)]
+        .find((m) => (m[1] ?? "").includes(`.bc-call > .${panel}`) && /grid-row:\s*1 \/ 4/.test(m[2] ?? ""));
+      expect(rule, panel).toBeTruthy();
+    }
+  });
 });
 
 describe("shortcuts", () => {

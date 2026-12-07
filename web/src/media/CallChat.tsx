@@ -30,7 +30,8 @@ export function CallChat({ conversationId, meetingId = null, canPoll = false, ru
     const load = () => void meetingsApi.options(meetingId).then((o) => { if (live) setChatOff(o.chat === "Off"); }).catch(() => undefined);
     load();
     const off = onEvent((event) => {
-      if (event.type === "call.changed" && (event.payload as { conversationId?: unknown } | null)?.conversationId === conversationId) load();
+      // The event carries the call (BUG-114).
+      if (event.type === "call.changed" && (event.payload as { call?: { conversationId?: unknown } } | null)?.call?.conversationId === conversationId) load();
     });
     return () => { live = false; off(); };
   }, [meetingId, conversationId]);

@@ -251,6 +251,9 @@
 .bc-prejoin-devices label { display: grid; gap: 0.25rem; font-size: 0.85rem; }
 .bc-prejoin-devices select { min-inline-size: 14rem; padding: 0.3rem; border-radius: 0.4rem; }
 .bc-prejoin .bc-call-controls { grid-row: auto; }
+/* Cancel and Join now are words, not icons: as wide as their words (BUG-113). */
+.bc-prejoin .bc-call-controls button:not([aria-label]) { inline-size: auto; padding-inline: 1.25rem; border-radius: 1.5rem; font-size: 1rem; white-space: nowrap; }
+.bc-prejoin .bc-call-controls button.bc-primary { background: var(--bc-primary); color: var(--bc-onPrimary); }
 
 /* Layouts (T-159–T-163). Speaker: the large tile spans the row, the others are a strip under it. */
 .bc-call-grid[data-layout="speaker"] {
@@ -384,6 +387,14 @@
 /* One column: the pager shares row 3 with the grid and would otherwise open a second column beside it. */
 .bc-call-status, .bc-call-screen, .bc-call-grid, .bc-call-pager, .bc-call-controls { grid-column: 1; }
 .bc-call-controls { flex-wrap: wrap; }
+/* The side panels take the rows above the controls as their box: on a phone the controls wrap to two or three rows, and a
+   panel (or the self view) a fixed 5rem off the bottom covered them, its own toggle and the hang-up button included (BUG-115). */
+.bc-call > .bc-call-chat, .bc-call > .bc-call-people, .bc-call > .bc-call-add, .bc-call > .bc-call-view-menu,
+.bc-call > .bc-call-self, .bc-call > .bc-call-reaction-bar, .bc-call > .bc-call-notice {
+  grid-row: 1 / 4;
+  grid-column: 1;
+  inset-block-end: 0;
+}
 @media (max-width: 720px) {
   .bc-call { padding: 0.75rem; gap: 0.5rem; }
   .bc-call-status { text-align: start; padding-inline-end: 8rem; font-size: 0.9rem; }

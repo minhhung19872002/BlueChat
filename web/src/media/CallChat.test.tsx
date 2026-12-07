@@ -78,13 +78,13 @@ describe("chat in a call", () => {
     expect(screen.queryByRole("button", { name: "New poll" })).toBeNull();
   });
 
-  it("locks the box while the organiser has the meeting chat off, and opens it when they turn it on", async () => {
+  it("locks the box while the organiser has the meeting chat off, and opens it when they turn it on (BUG-114: the event carries the call)", async () => {
     messages.mockResolvedValue({ messages: [] });
     options.mockResolvedValueOnce({ chat: "Off" }).mockResolvedValueOnce({ chat: "On" });
     render(<CallChat conversationId="c1" meetingId="m1" onClose={() => undefined} />);
     expect(await screen.findByText("The organizer turned the meeting chat off.")).toBeTruthy();
     expect(screen.queryByLabelText("Write a message")).toBeNull();
-    act(() => { for (const handler of handlers) handler({ type: "call.changed", payload: { conversationId: "c1" } }); });
+    act(() => { for (const handler of handlers) handler({ type: "call.changed", payload: { call: { conversationId: "c1" }, callerName: "Ana" } }); });
     await waitFor(() => expect(screen.queryByText("The organizer turned the meeting chat off.")).toBeNull());
   });
 });
