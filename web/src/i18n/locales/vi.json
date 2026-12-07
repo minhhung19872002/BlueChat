@@ -1407,7 +1407,9 @@
     "layoutGrid": "Lưới",
     "layoutSpeaker": "Người nói",
     "expired": "Bản ghi này đã hết hạn và đã bị xoá.",
-    "expiresOn": "Hết hạn {date}"
+    "expiresOn": "Hết hạn {date}",
+    "disabled": "Chính sách của tổ chức không cho ghi cuộc họp này.",
+    "failed": "Chưa ghi được. Hãy thử lại sau ít phút."
   },
   "guest": {
     "title": "Tham gia cuộc họp",

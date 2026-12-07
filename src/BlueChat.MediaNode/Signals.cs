@@ -227,6 +227,9 @@ public static class Signals
     /// <summary>Who is in the spotlight for everyone (T-162), or nobody.</summary>
     public static string Spotlight(string? participant) => JsonSerializer.Serialize(new { v = Version, type = "spotlight", participant });
 
+    /// <summary>The call is being recorded, or no longer (T-174): everyone in it is told, guests too (BUG-118).</summary>
+    public static string Recording(bool on) => JsonSerializer.Serialize(new { v = Version, type = "recording", on });
+
     public static string Error(string code) => Write(new { v = Version, type = "error", code });
 
     private static string Write<T>(T value) => JsonSerializer.Serialize(value, Json);

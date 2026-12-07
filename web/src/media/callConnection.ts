@@ -57,6 +57,8 @@ export interface CallSnapshot {
   quality: Quality | null;
   /** My microphone hears me talking while I am muted (T-167). */
   talkingWhileMuted: boolean;
+  /** The node says the call is being recorded (T-174): what a guest, who gets no call events, goes by (BUG-118). */
+  recording: boolean;
   /** A device stopped working during the call (unplugged, taken by another app) (T-167). */
   deviceProblem: "microphone" | "camera" | null;
   error: string | null;
@@ -105,7 +107,7 @@ export class CallConnection {
     this.pc = this.newPeer();
     this.snapshot = { state: "connecting", participants: [], video: new Map(), audio: [], speaker: null, micOn: true, cameraOn: video, error: null,
       sharing: [], sharingScreen: false, sharingSound: false, onHold: false, held: [], permissions: null, mutedByOthers: false, closedReason: null,
-      hands: [], reactions: [], states: {}, spotlight: null, quality: null, talkingWhileMuted: false, deviceProblem: null };
+      hands: [], reactions: [], states: {}, spotlight: null, quality: null, talkingWhileMuted: false, deviceProblem: null, recording: false };
   }
 
   private leaving = false;
@@ -445,6 +447,9 @@ export class CallConnection {
         break;
       case "spotlight":
         this.update({ spotlight: typeof message.participant === "string" ? message.participant : null });
+        break;
+      case "recording":
+        this.update({ recording: message.on === true });
         break;
       case "hands":
         this.update({ hands: (message.participants as string[]) ?? [] });

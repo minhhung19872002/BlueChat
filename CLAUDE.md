@@ -38,6 +38,7 @@ Remote: https://github.com/minhhung19872002/BlueChat (branch `main`). Commit per
 
 ## Sign in through BlueID dev (host processes)
 - `scripts/dev-blueid.sh api|gateway|media|web` (one terminal each) on top of `scripts/dev-up.sh`; open http://localhost:5173.
+  Recording (T-174) also needs `scripts/dev-blueid.sh recorder` (port 5183).
   Needs hosts `127.0.0.1 id.blue.test` and BlueID dev running; accounts in BlueID docs/12 §5 (e.g. `admin@acme.test`).
 - Port 5173 is also BlueMail's Vite port: only one of them can run. Acme's language is Vietnamese (UI labels follow the tenant).
 - Two-person call check there: `cd tests/phase0 && WEB_URL=http://localhost:5173 LOGIN_A=… LOGIN_B=… PASSWORD=… node web-call.mjs`.

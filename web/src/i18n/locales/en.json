@@ -1407,7 +1407,9 @@
     "layoutGrid": "Grid",
     "layoutSpeaker": "Speaker",
     "expired": "This recording has expired and was deleted.",
-    "expiresOn": "Expires {date}"
+    "expiresOn": "Expires {date}",
+    "disabled": "Your organization's policy does not allow recording this meeting.",
+    "failed": "Recording could not start. Try again in a moment."
   },
   "guest": {
     "title": "Join the meeting",

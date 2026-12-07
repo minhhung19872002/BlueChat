@@ -318,4 +318,20 @@ public sealed class ModerationTests : IAsyncLifetime
         await lan.Socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
         (await NextAsync(recorder, "never")).GetProperty("reason").GetString().Should().Be("call_ended");
     }
+
+    [Fact]
+    public async Task Everyone_in_the_call_learns_it_is_being_recorded_guests_too_and_when_it_stops()
+    {
+        // BUG-118: a guest has no gateway events; the node itself tells everyone in the call.
+        var call = Guid.NewGuid();
+        var lan = await JoinAsync(call, "Lan");
+        var recorder = await RecorderAsync(call);
+        await NextAsync(recorder, "hello");
+        (await NextAsync(lan.Socket, "recording")).GetProperty("on").GetBoolean().Should().BeTrue();
+        var late = await JoinAsync(call, "Late");
+        (await NextAsync(late.Socket, "recording")).GetProperty("on").GetBoolean().Should().BeTrue("someone arriving is told at once");
+
+        await recorder.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        (await NextAsync(lan.Socket, "recording")).GetProperty("on").GetBoolean().Should().BeFalse();
+    }
 }

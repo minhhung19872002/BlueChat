@@ -38,7 +38,8 @@ public static class RelayProtocol
         [property: JsonPropertyName("hands")] IReadOnlyList<string>? Hands = null,
         [property: JsonPropertyName("states")] IReadOnlyList<MediaState>? States = null,
         [property: JsonPropertyName("watched")] IReadOnlyList<bool>? Watched = null,
-        [property: JsonPropertyName("reaction")] string? Reaction = null);
+        [property: JsonPropertyName("reaction")] string? Reaction = null,
+        [property: JsonPropertyName("on")] bool? On = null);
 
     public static string Write(Message message) => JsonSerializer.Serialize(message, Json);
 
@@ -171,6 +172,9 @@ public sealed class RelayTap
     public void States(IReadOnlyList<MediaState> states) => _sendText(RelayProtocol.Write(new RelayProtocol.Message(RelayProtocol.Version, "states", States: states)));
 
     public void Spotlight(string? participantId) => _sendText(JsonSerializer.Serialize(new { v = RelayProtocol.Version, type = "spotlight", participant = participantId }));
+
+    /// <summary>The origin's call is being recorded, or no longer: the edge tells its viewers.</summary>
+    public void Recording(bool on) => _sendText(RelayProtocol.Write(new RelayProtocol.Message(RelayProtocol.Version, "recording", On: on)));
 
     public void Reaction(string participantId, string reaction) =>
         _sendText(RelayProtocol.Write(new RelayProtocol.Message(RelayProtocol.Version, "reaction", participantId, Reaction: reaction)));

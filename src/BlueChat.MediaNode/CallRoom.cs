@@ -18,6 +18,8 @@ public sealed class CallRoom : IDisposable
     private RecordingTap? _tap;
     private Action? _recordingClosed;
     private string? _spotlight;
+    /// <summary>On an edge: the origin's call is being recorded.</summary>
+    private bool _remoteRecording;
     private readonly ConcurrentDictionary<string, MediaState> _states = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, long> _lastReaction = new(StringComparer.Ordinal);
     private string? _lastSpeaker;
@@ -87,6 +89,11 @@ public sealed class CallRoom : IDisposable
         if (Volatile.Read(ref _spotlight) is { } spotlight)
         {
             channel.Send(Signals.Spotlight(spotlight));
+        }
+
+        if (_tap is not null || Volatile.Read(ref _remoteRecording))
+        {
+            channel.Send(Signals.Recording(true));
         }
     }
 
@@ -317,6 +324,7 @@ public sealed class CallRoom : IDisposable
             }
 
             _tap.OnScreens(Room.Sharing().ToList());
+            AnnounceRecording(true);
             return true;
         }
     }
@@ -325,9 +333,24 @@ public sealed class CallRoom : IDisposable
     {
         lock (_hands)
         {
+            var was = _tap;
             _tap?.Stop();
             _tap = null;
             _recordingClosed = null;
+            if (was is not null)
+            {
+                AnnounceRecording(false);
+            }
+        }
+    }
+
+    /// <summary>Everyone here and every edge learns the recording started or stopped (BUG-118: guests have no other way).</summary>
+    private void AnnounceRecording(bool on)
+    {
+        Broadcast(Signals.Recording(on));
+        foreach (var relay in _relays.Values)
+        {
+            relay.Recording(on);
         }
     }
 
@@ -376,6 +399,11 @@ public sealed class CallRoom : IDisposable
         if (Volatile.Read(ref _spotlight) is { } spotlight)
         {
             relay.Spotlight(spotlight);
+        }
+
+        if (_tap is not null)
+        {
+            relay.Recording(true);
         }
     }
 
@@ -477,6 +505,10 @@ public sealed class CallRoom : IDisposable
             case "spotlight":
                 Volatile.Write(ref _spotlight, message.Participant);
                 Broadcast(Signals.Spotlight(message.Participant));
+                break;
+            case "recording":
+                Volatile.Write(ref _remoteRecording, message.On == true);
+                Broadcast(Signals.Recording(message.On == true));
                 break;
             case "reaction" when message is { Participant: { } who, Reaction: { } reaction }:
                 Broadcast(Signals.Reaction(who, reaction));

@@ -9,11 +9,13 @@ const lobby = vi.fn((_callId: string, _userIds: string[], _admit: boolean) => Pr
 const moderate = vi.fn((_callId: string, _action: string, _userIds?: string[]) => Promise.resolve({}));
 const setRole = vi.fn((_callId: string, _userId: string, _role: number) => Promise.resolve({}));
 const end = vi.fn((_callId: string) => Promise.resolve({}));
+const setRecording = vi.fn((_callId: string, _on: boolean): Promise<unknown> => Promise.resolve({}));
 vi.mock("../api/calls", async (original) => ({
   ...(await original<typeof import("../api/calls")>()),
   callsApi: { people: (q: string) => people(q), invite: (c: string, u: string) => invite(c, u),
     lobby: (c: string, u: string[], a: boolean) => lobby(c, u, a), moderate: (c: string, a: string, u?: string[]) => moderate(c, a, u),
-    setRole: (c: string, u: string, r: number) => setRole(c, u, r), end: (c: string) => end(c) },
+    setRole: (c: string, u: string, r: number) => setRole(c, u, r), end: (c: string) => end(c),
+    setRecording: (c: string, on: boolean) => setRecording(c, on) },
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -22,7 +24,7 @@ const { CallView } = await import("./CallView");
 const snapshot: CallSnapshot = {
   state: "connected", participants: [{ id: "bob", name: "Bob" }], video: new Map(), audio: [], speaker: null, micOn: true,
   cameraOn: false, error: null, sharing: [], sharingScreen: false, sharingSound: false, onHold: false, held: [],
-  permissions: null, mutedByOthers: false, closedReason: null, hands: [], reactions: [], states: {}, spotlight: null, quality: null, talkingWhileMuted: false, deviceProblem: null,
+  permissions: null, mutedByOthers: false, closedReason: null, hands: [], reactions: [], states: {}, spotlight: null, quality: null, talkingWhileMuted: false, deviceProblem: null, recording: false,
 };
 const connection = { localStream: null, setHold: vi.fn(), setMic: vi.fn(), setCamera: vi.fn(() => Promise.resolve()), shareScreen: vi.fn(), stopSharing: vi.fn(() => Promise.resolve()),
   setHand: vi.fn(), react: vi.fn(), selfId: "me", setView: vi.fn(), setSpotlight: vi.fn() } as unknown as CallConnection;
@@ -30,6 +32,26 @@ const connection = { localStream: null, setHold: vi.fn(), setMic: vi.fn(), setCa
 vi.mock("./ringtone", () => ({ startHoldTone: () => () => undefined, startRing: () => () => undefined }));
 
 describe("call view", () => {
+  it("says why recording did not start instead of doing nothing (BUG-119)", async () => {
+    const { ApiError } = await import("../api/errors");
+    const call = { id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "org", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [{ userId: "org", response: 1, joinedAt: "", role: 0, displayName: "Organiser" }] };
+    setRecording.mockRejectedValueOnce(new ApiError(403, "recording_disabled", "Forbidden"));
+    render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} role={0} permissions={15} onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
+    expect(await screen.findByText("Your organization's policy does not allow recording this meeting.")).toBeTruthy();
+    setRecording.mockRejectedValueOnce(new ApiError(503, "recorder_unavailable", "Service Unavailable"));
+    fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
+    expect(await screen.findByText("Recording could not start. Try again in a moment.")).toBeTruthy();
+  });
+
+  it("tells a guest the call is being recorded: the node says so, there is no call record to read (BUG-118)", () => {
+    const { rerender } = render(<CallView snapshot={snapshot} connection={connection} callId="call-1" onHangUp={() => undefined} />);
+    expect(screen.queryByText("This meeting is being recorded")).toBeNull();
+    rerender(<CallView snapshot={{ ...snapshot, recording: true }} connection={connection} callId="call-1" onHangUp={() => undefined} />);
+    expect(screen.getByText("This meeting is being recorded")).toBeTruthy();
+  });
+
   it("holds and says when the others hold", () => {
     const { rerender } = render(<CallView snapshot={snapshot} connection={connection} callId="call-1" onHangUp={() => undefined} />);
     fireEvent.click(screen.getByRole("button", { name: "Hold" }));

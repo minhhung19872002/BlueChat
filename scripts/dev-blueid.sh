@@ -2,7 +2,7 @@
 # Run BlueChat on the host against BlueID dev (BlueID docs/12), where client "bluechat" is registered with
 # http://localhost:5173/signin-oidc: web (Vite) 5173, API 5180, Gateway 5181, media node 5182 (UDP/TCP 50000).
 # Data: the dev stack's Postgres/Valkey/Garage (scripts/dev-up.sh). One process per call, each in its own terminal:
-#   scripts/dev-blueid.sh api | gateway | media | web
+#   scripts/dev-blueid.sh api | gateway | media | web | recorder
 # Start api first and the others once it answers: each `dotnet run` builds, and parallel builds lock each other's files.
 # Needs: hosts line "127.0.0.1 id.blue.test", BlueID dev running, a BlueID clone at BC_BLUEID_REPO (default ../BlueID)
 # holding deploy/dev/products/bluechat.key.pem (kid bluechat-1). Accounts: BlueID docs/12 section 5.
@@ -43,7 +43,10 @@ main() {
       export BC_MEDIA_TICKET_KEYS_URL=http://127.0.0.1:5180/api/v1/calls/ticket-keys BC_MEDIA_SIGNAL_URL=ws://localhost:5173/media/ws
       ASPNETCORE_URLS=http://127.0.0.1:5182 exec dotnet run --no-launch-profile --project src/BlueChat.MediaNode ;;
     web) cd web && BC_DEV_BLUEID_AUTHORITY=$BC_BLUEID_AUTHORITY exec npx vite --host 127.0.0.1 ;;
-    *) echo "usage: $0 api|gateway|media|web" >&2; exit 2 ;;
+    # Records calls (T-174) into the dev stack's Garage; the API commands it through Valkey, it reaches the node through Vite.
+    recorder) export BC_RECORDER_ID=recorder-dev BC_RECORDER_DIR="$here/.dev/recorder"
+      ASPNETCORE_URLS=http://127.0.0.1:5183 exec dotnet run --no-launch-profile --project src/BlueChat.Recorder ;;
+    *) echo "usage: $0 api|gateway|media|web|recorder" >&2; exit 2 ;;
   esac
 }
 

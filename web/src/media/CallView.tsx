@@ -8,6 +8,7 @@ import { MeetingNotesPanel } from "./MeetingNotesPanel";
 import { startHoldTone } from "./ringtone";
 import { playChime } from "../notify/chime";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ApiError } from "../api/errors";
 import { CallPermission, CallResponse, CallRole, callsApi, runsMeeting, type CallInfo } from "../api/calls";
 import { useTranslation } from "react-i18next";
 import { REACTIONS, VIDEO_TILES, type CallConnection, type CallSnapshot } from "./callConnection";
@@ -193,6 +194,8 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   const [hideSelf, setHideSelf] = useState(false);
   const [hideCameraOff, setHideCameraOff] = useState(false);
   const [viewing, setViewing] = useState(false);
+  // Why recording did not start, when the server said no (BUG-119).
+  const [recordingError, setRecordingError] = useState<string | null>(null);
   /** Zoom on the shared screen I watch (T-158): 1 fits, up to 3×; the tile scrolls to pan. */
   const [zoom, setZoom] = useState(1);
   const cameraOff = useMemo(() => new Set(Object.entries(snapshot.states).filter(([, s]) => !s.camera).map(([id]) => id)), [snapshot.states]);
@@ -342,7 +345,8 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
           onClick={() => setChoosing((open) => !open)}><ApartmentOutlined aria-hidden="true" /></button>}
         {call && (role === null || runsMeeting(role) || role === CallRole.Presenter) && <button type="button" aria-pressed={!!call.recording}
           aria-label={t(call.recording ? "recording.stop" : "recording.start")}
-          onClick={() => void callsApi.setRecording(callId, !call.recording).catch(() => undefined)}><VideoCameraAddOutlined aria-hidden="true" /></button>}
+          onClick={() => { setRecordingError(null); void callsApi.setRecording(callId, !call.recording)
+            .catch((error: unknown) => setRecordingError(error instanceof ApiError && error.code === "recording_disabled" ? "recording.disabled" : "recording.failed")); }}><VideoCameraAddOutlined aria-hidden="true" /></button>}
         {meetingId && <button type="button" aria-pressed={noting} aria-label={t("meetingNotes.title")} onClick={() => setNoting((open) => !open)}>
           <FileTextOutlined aria-hidden="true" /></button>}
         {meetingId && <button type="button" aria-pressed={asking} aria-label={t("qa.title")} onClick={() => setAsking((open) => !open)}>
@@ -373,7 +377,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         {REACTIONS.map((r) => <button key={r} type="button" aria-label={t(`call.reaction_${r}`)} onClick={() => connection.react(r)}>{REACTION_GLYPH[r]}</button>)}
       </div>}
       {snapshot.mutedByOthers && <p className="bc-call-notice" role="status">{t("call.mutedByOthers")}</p>}
-      {call?.recording && <p className="bc-call-recording" role="status"><span aria-hidden="true" />{t("recording.banner")}</p>}
+      {(call?.recording || snapshot.recording) && <p className="bc-call-recording" role="status"><span aria-hidden="true" />{t("recording.banner")}</p>}
       {snapshot.talkingWhileMuted && !snapshot.mutedByOthers && <p className="bc-call-notice" role="status">{t("call.talkingWhileMuted")}</p>}
       {snapshot.deviceProblem && <p className="bc-call-error-inline" role="alert">{t(snapshot.deviceProblem === "microphone" ? "call.micStopped" : "call.cameraStopped")}</p>}
       {snapshot.quality && <p className={`bc-call-quality bc-call-quality-${snapshot.quality}`} role="status"
@@ -391,6 +395,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         canPoll={role === null || runsMeeting(role) || role === CallRole.Presenter} />}
       {adding && <AddPeople callId={callId} inCall={snapshot.participants.map((p) => p.id)} onClose={() => setAdding(false)} />}
       {snapshot.error && <p className="bc-call-error-inline" role="alert">{snapshot.error}</p>}
+      {recordingError && <p className="bc-call-error-inline" role="alert">{t(recordingError)}</p>}
     </section>
   );
 }
