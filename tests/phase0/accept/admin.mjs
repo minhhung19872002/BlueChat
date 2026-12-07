@@ -4,7 +4,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { runGroup, signIn, api, base, until, fits, launch } from './lib.mjs';
-import { loginA, loginB, loginD, openChat, send } from './chat-lib.mjs';
+import { loginA, loginB, loginD, openChat, send, toList } from './chat-lib.mjs';
 
 const loginE = 'admin@acme.test';
 const run = Date.now() % 100000;
@@ -435,6 +435,24 @@ const rows = [
     await b.goto(`${base}/chat?c=${chat}`);
     await b.getByRole('form', { name: 'Soạn tin nhắn' }).getByRole('button', { name: 'Thăm dò mới' }).waitFor();
     await until(async () => (await pinned(b)).includes('Tệp') || size.name === 'phone', 'the whole bar again');
+  } },
+  { id: 'T-239', title: 'Truy cập bên ngoài, khi hai tổ chức chưa cho nhau: mở chat theo e-mail người tổ chức khác bị từ chối rõ ràng, không tạo chat', shot: true, async check(x) {
+    const { a } = x;
+    // BlueID dev leaves cross-tenant access unset (= off) between acme.test and bluemail.test; the allowed case is ExternalChatsTests.
+    const before = ((await api(a, 'GET', '/api/v1/chats')).body.data ?? []).length;
+    await a.goto(`${base}/chat`);
+    await toList(a, x.size);
+    await a.getByRole('button', { name: 'Chat mới' }).filter({ visible: true }).first().click();
+    const form = a.getByRole('form', { name: 'Người ngoài tổ chức (địa chỉ e-mail đầy đủ)' });
+    const box = form.getByRole('textbox');
+    await box.fill('aarav.kim@bluemail');
+    if (await form.getByRole('button', { name: 'Mở chat' }).isEnabled()) throw new Error('an incomplete address can be sent');
+    await box.fill('aarav.kim@bluemail.test');
+    await form.getByRole('button', { name: 'Mở chat' }).click();
+    await a.getByRole('alert').filter({ hasText: 'Tổ chức của bạn hoặc của họ không cho chat giữa hai tổ chức.' }).waitFor();
+    await fits(a);
+    const after = ((await api(a, 'GET', '/api/v1/chats')).body.data ?? []).length;
+    if (after !== before) throw new Error('a chat was made although access is off');
   } },
   { id: 'T-240', title: 'Khách mời: chủ nhóm thêm khách bằng e-mail, khách có trong nhóm ngay; khách đăng nhập bằng mã, thấy nhóm và đăng bài, không tạo được nhóm', shot: true, async check(x) {
     const { e, size, made } = x;
