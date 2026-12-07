@@ -86,7 +86,7 @@ public sealed record TeamSettings
 /// role in a private channel (T-071).</summary>
 public sealed record ChannelDto(Guid Id, string Name, string? Description, bool IsGeneral, int SortOrder, bool Hidden = false, int? PinnedOrder = null,
     ChannelType Type = ChannelType.Standard, ChannelMemberRole? MyChannelRole = null, ChannelLayout Layout = ChannelLayout.Posts, Guid? HostTeamId = null,
-    ChannelNotificationsDto? Notifications = null);
+    ChannelNotificationsDto? Notifications = null, DateTimeOffset? LastActivityAt = null);
 
 /// <summary>The caller's notification settings for a channel (T-082).</summary>
 public sealed record ChannelNotificationsDto(bool NewPosts, bool Banner, bool IncludeThreadReplies);
@@ -476,12 +476,17 @@ public sealed class GetMyTeamsHandler(BlueChatDbContext db, ICurrentUser current
         var preferences = await ChannelPreferences.OfAsync(db, currentUser.UserId, allTeamIds, ct);
         var roles = await PrivateChannels.MyRolesAsync(db, currentUser.UserId, allTeamIds, ct);
         var channels = own.ToLookup(channel => channel.TeamId);
+        // When each channel last had a post or a reply, for lists sorted by recent activity (T-015 "Channels only").
+        var readableIds = readable.Select(channel => channel.Id).ToList();
+        var activity = await db.Conversations.AsNoTracking().Where(post => post.ChannelId != null && readableIds.Contains(post.ChannelId.Value) && post.LastMessageAt != null)
+            .GroupBy(post => post.ChannelId!.Value).Select(group => new { group.Key, Last = group.Max(post => post.LastMessageAt) }).ToDictionaryAsync(item => item.Key, item => item.Last, ct);
+        ChannelDto Dto(Channel channel) => ChannelPreferences.ToDto(channel, preferences, roles) with { LastActivityAt = activity.GetValueOrDefault(channel.Id) };
         return mine.Select(item => new TeamDto(item.team.Id, item.team.Name, item.team.Description, item.team.Visibility, item.Role,
             TeamSettings.Parse(item.team.Settings),
             channels[item.team.Id].OrderByDescending(channel => channel.IsGeneral).ThenBy(channel => channel.SortOrder)
-                .Select(channel => ChannelPreferences.ToDto(channel, preferences, roles))
+                .Select(Dto)
                 .Concat(received[item.team.Id].OrderBy(channel => channel.Name).ThenBy(channel => channel.Id)
-                    .Select(channel => ChannelPreferences.ToDto(channel, preferences, roles) with { HostTeamId = channel.TeamId }))
+                    .Select(channel => Dto(channel) with { HostTeamId = channel.TeamId }))
                 .ToList(),
             item.team.ArchivedAt is not null, item.Role == TeamMemberRole.Owner ? item.team.JoinCode : null, item.team.AvatarKey,
             !mineIds.Contains(item.team.Id))).ToList();

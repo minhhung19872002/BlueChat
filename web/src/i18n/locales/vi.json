@@ -493,6 +493,7 @@
     "more": "+{count} cuộc họp khác"
   },
   "chat": {
+    "channelsByRecent": "Mới hoạt động lên trước",
     "channelsOnly": "Chỉ kênh",
     "workspace": "KHÔNG GIAN CỦA BẠN",
     "listLabel": "Danh sách trò chuyện",

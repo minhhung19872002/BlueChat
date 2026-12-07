@@ -311,6 +311,8 @@ export interface TeamChannel {
   layout: number;
   /** A shared channel listed under one of the user's teams it is shared with: the team it lives in, for every call. */
   hostTeamId?: string | null;
+  /** When the channel last had a post or reply (T-015 "Channels only" by recent activity). */
+  lastActivityAt?: string | null;
   /** The user's notifications for this channel (T-082). */
   notifications?: { newPosts: boolean; banner: boolean; includeThreadReplies: boolean } | null;
 }

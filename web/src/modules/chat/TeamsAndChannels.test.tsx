@@ -25,8 +25,21 @@ describe("chats and channels combined (T-015)", () => {
     expect([...container.querySelectorAll(".bc-chat-conversation-copy")].map((row) => row.textContent))
       .toEqual(["# GeneralDesign", "# GeneralSales", "# Leads", "# Reviews"]);
     expect(localStorage.getItem("bc.channelsOnly")).toBe("true");
+    // Most recent activity first: a channel never posted in goes last.
+    cleanup();
+    const active = [
+      { id: "t1", name: "Design", archived: false, channels: [{ id: "c1", name: "General", lastActivityAt: "2026-12-01T00:00:00Z" },
+        { id: "c2", name: "Reviews", lastActivityAt: "2026-12-07T00:00:00Z" }] },
+      { id: "t2", name: "Sales", archived: false, channels: [{ id: "c4", name: "Leads", lastActivityAt: null }] },
+    ] as unknown as Parameters<typeof TeamsAndChannels>[0]["teams"];
+    const again = render(<MemoryRouter><TeamsAndChannels teams={active} /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Most recent first" }));
+    expect([...again.container.querySelectorAll(".bc-chat-conversation-copy")].map((row) => row.textContent)).toEqual(["# Reviews", "# General", "# Leads"]);
+    localStorage.removeItem("bc.channelsByRecent");
+    cleanup();
+    const back = render(<MemoryRouter><TeamsAndChannels teams={teams} /></MemoryRouter>);
     fireEvent.click(screen.getByRole("button", { name: "Channels only" }));
-    expect(container.querySelectorAll(".bc-chat-team")).toHaveLength(2);
+    expect(back.container.querySelectorAll(".bc-chat-team")).toHaveLength(2);
     localStorage.removeItem("bc.channelsOnly");
   });
 

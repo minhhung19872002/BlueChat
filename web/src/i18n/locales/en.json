@@ -493,6 +493,7 @@
     "more": "+{count} more"
   },
   "chat": {
+    "channelsByRecent": "Most recent first",
     "channelsOnly": "Channels only",
     "workspace": "YOUR WORKSPACE",
     "listLabel": "Conversations",

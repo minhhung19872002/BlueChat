@@ -47,6 +47,11 @@ public sealed class ChannelPostsTests(StackFixture stack)
         var replies = thread.GetProperty("replies").EnumerateArray().ToList();
         replies.Should().HaveCount(2);
         replies[0].GetProperty("isDeleted").GetBoolean().Should().BeTrue();
+
+        // The team list says when each channel was last active (T-015, "Channels only" by recent activity).
+        var listed = (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/teams"))).EnumerateArray().Single(item => item.GetProperty("id").GetGuid() == team)
+            .GetProperty("channels").EnumerateArray().Single(item => item.GetProperty("id").GetGuid() == channel);
+        listed.GetProperty("lastActivityAt").GetDateTimeOffset().Should().BeCloseTo(DateTimeOffset.UtcNow, TimeSpan.FromMinutes(1));
     }
 
     [Fact]

@@ -697,13 +697,17 @@ export function TeamsAndChannels({ teams, sections = [], onMove, onOpen, openId 
   // General) keeps its team (support.microsoft.com, explore-the-new-chat-and-channels-experience, read 2026-12-07). Kept per device.
   const [channelsOnly, setChannelsOnly] = useState(() => localStorage.getItem("bc.channelsOnly") === "true");
   const toggle = () => setChannelsOnly((on) => { localStorage.setItem("bc.channelsOnly", String(!on)); return !on; });
+  const [byRecent, setByRecent] = useState(() => localStorage.getItem("bc.channelsByRecent") === "true");
+  const toggleRecent = () => setByRecent((on) => { localStorage.setItem("bc.channelsByRecent", String(!on)); return !on; });
   const active = teams.filter((team) => !team.archived);
   const flat = active.flatMap((team) => team.channels.filter((channel) => !filed.has(channel.id)).map((channel) => ({ team, channel })))
-    .sort((a, b) => a.channel.name.localeCompare(b.channel.name, i18n.language) || a.team.name.localeCompare(b.team.name, i18n.language));
+    .sort((a, b) => (byRecent ? (b.channel.lastActivityAt ?? "").localeCompare(a.channel.lastActivityAt ?? "") : 0)
+      || a.channel.name.localeCompare(b.channel.name, i18n.language) || a.team.name.localeCompare(b.team.name, i18n.language));
   const shared = (name: string) => flat.filter((entry) => entry.channel.name.toLocaleLowerCase() === name.toLocaleLowerCase()).length > 1;
   return <div className="bc-chat-custom-section" role="group" aria-label={t("chat.teamsAndChannels")}>
     <div className="bc-chat-section-label">{t("chat.teamsAndChannels")}
-      <button type="button" className="bc-chat-more" aria-pressed={channelsOnly} onClick={toggle}>{t("chat.channelsOnly")}</button></div>
+      <button type="button" className="bc-chat-more" aria-pressed={channelsOnly} onClick={toggle}>{t("chat.channelsOnly")}</button>
+      {channelsOnly && <button type="button" className="bc-chat-more" aria-pressed={byRecent} onClick={toggleRecent}>{t("chat.channelsByRecent")}</button>}</div>
     {channelsOnly ? flat.map(({ team, channel }) => <ChannelEntry key={channel.id} team={team} channel={channel} sections={sections} onMove={onMove}
       onOpen={onOpen} open={openId === channel.id} showTeam={shared(channel.name)} />)
     : active.map((team) => <div key={team.id} className="bc-chat-team">
