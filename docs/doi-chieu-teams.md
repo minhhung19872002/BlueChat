@@ -327,7 +327,7 @@ Cột "Hành vi" và "Nguồn" điền khi làm chức năng đó (không ghi th
 | T-211 | Webhook đi (khi @nhắc, ký HMAC, trả lời đăng lại) | 10.1 | learn.microsoft.com/microsoftteams/platform/webhooks-and-connectors/how-to/add-outgoing-webhook (cập nhật 2026-11-23, đọc 2026-12-06) | | Đang làm (D50) — theo nhóm, chủ nhóm thêm/gỡ, khoá hiện một lần; @tên trong bài/trả lời kênh chuẩn gọi dịch vụ HTTPS, ký `HMAC` SHA-256, 5 giây, chặn địa chỉ nội bộ; câu trả lời (văn bản hoặc thẻ) đăng vào cùng luồng "qua <tên>" | Câu trả lời đứng tên người tạo webhook (chưa có danh tính ứng dụng); chưa đối chiếu Teams | `OutgoingWebhookTests`, `OutgoingWebhooksSection.test.tsx` |
 | T-212 | Bot API: sự kiện tin nhắn/cài đặt, gửi tin và thẻ, cập nhật thẻ, nhắn chủ động | 10.1 | | | Chưa làm | | |
 | T-213 | Tab ứng dụng có SSO, danh sách miền hợp lệ | 10.1 | | | Chưa làm | | |
-| T-214 | Quản lý ứng dụng trong tenant (duyệt, chặn, ghim) | 10.1 | | | Chưa làm | | |
+| T-214 | Quản lý ứng dụng trong tenant (duyệt, chặn, ghim) | 10.1 | Learn "Manage app permission policies" (2026-02-27), "Manage agents and app setup policies" (2026-08-18), đọc 2026-12-07 | | Đang làm — chặn: chính sách quyền ứng dụng mặc định của tổ chức chặn cho mọi người, chính sách riêng cho từng người (T-237); ghim: chính sách thiết lập ứng dụng (T-237) | Duyệt/cho phép ứng dụng bên thứ ba và ứng dụng tuỳ chỉnh chờ Phase 10 (cần danh tính ứng dụng từ BlueID) | `AppPermissionPolicyTests`, `AppSetupPolicyTests` |
 | T-215 | API công khai + đăng ký nhận thay đổi | 10.1 | | | Chưa làm | | |
 
 ### 10.2 Trung tâm quản trị
