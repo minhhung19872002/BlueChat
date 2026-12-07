@@ -66,6 +66,17 @@ describe("global search", () => {
     expect(await screen.findByText("at /teams?team=t1&channel=c1")).toBeTruthy();
   });
 
+  it("looks for /goto places by name whatever filter a search left on (BUG-108)", async () => {
+    searchApi.search.mockResolvedValue({ messages: [], people: [], files: [], teams: [{ teamId: "t1", teamName: "Sales", channelId: null, channelName: null }] });
+    render(<MemoryRouter><GlobalSearch /></MemoryRouter>);
+    const box = screen.getByRole("searchbox", { name: "search.label" });
+    fireEvent.change(box, { target: { value: "ab" } });
+    fireEvent.click(await screen.findByRole("button", { name: "search.filter.mentions" }));
+    fireEvent.change(box, { target: { value: "/goto sales" } });
+    await waitFor(() => expect(searchApi.search).toHaveBeenLastCalledWith("sales", {}));
+    expect(await screen.findByRole("button", { name: /Sales/ })).toBeTruthy();
+  });
+
   it("opens with text typed when started from elsewhere, as /goto from the composer (T-114)", () => {
     const handle = createRef<GlobalSearchHandle>();
     render(<MemoryRouter><GlobalSearch ref={handle} /></MemoryRouter>);

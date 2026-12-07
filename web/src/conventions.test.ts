@@ -125,6 +125,35 @@ describe("dynamic keys", () => {
   });
 });
 
+describe("layout", () => {
+  it("the top bar with the search box (Ctrl+E) shows on wide screens too, not only on phones (BUG-107)", () => {
+    const css = readFileSync(join(__dirname, "styles.css"), "utf8");
+    // The wide-screen defaults: the rules left once every @media block is taken out.
+    let top = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    for (let at = top.indexOf("@media"); at >= 0; at = top.indexOf("@media")) {
+      let i = top.indexOf("{", at) + 1;
+      for (let depth = 1; depth > 0; i++) depth += top[i] === "{" ? 1 : top[i] === "}" ? -1 : 0;
+      top = top.slice(0, at) + top.slice(i);
+    }
+    const rules = [...top.matchAll(/([^{}]*)\{([^}]*)\}/g)].filter((m) => m[1]?.trim() === ".bc-topbar").map((m) => m[2] ?? "");
+    expect(rules.length).toBeGreaterThan(0);
+    for (const rule of rules) expect(rule).not.toMatch(/display:\s*none/);
+  });
+
+  it("a page of one pane (no list beside it) shows that pane on phones too (BUG-109)", () => {
+    const css = readFileSync(join(__dirname, "styles.css"), "utf8");
+    const pages = sources.filter((file) => file.endsWith(".tsx") && !file.endsWith(".test.tsx"))
+      .map((file) => readFileSync(file, "utf8"))
+      .filter((code) => code.includes("\"bc-module") && !code.includes("bc-list"))
+      .flatMap((code) => [...code.matchAll(/className="bc-module ([\w-]+)"/g)].map((m) => m[1] ?? ""));
+    expect(pages.length).toBeGreaterThan(0);
+    for (const page of pages) {
+      expect(css, page).toMatch(new RegExp(`\\.${page} \\{[^}]*grid-template-columns: minmax\\(0, 1fr\\)`));
+      expect(css, page).toMatch(new RegExp(`\\.${page} \\.bc-content \\{[^}]*display: flex`));
+    }
+  });
+});
+
 describe("shortcuts", () => {
   it("Ctrl+Shift+<n> maps to the n-th app; plain Ctrl+<n> stays with the browser", async () => {
     const { appForShortcut } = await import("./layout/apps");

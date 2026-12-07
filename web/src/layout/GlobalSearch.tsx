@@ -71,6 +71,11 @@ export const GlobalSearch = forwardRef<GlobalSearchHandle>(function GlobalSearch
     if (text.length < 2 && !narrowed) { setResults(empty); return; }
     let live = true;
     const timer = window.setTimeout(() => {
+      // /goto and /chat look for places and people by name: the filters of a search do not narrow them (BUG-108).
+      if (isCommand) {
+        void searchApi.search(text, {}).then((found) => { if (live) setResults(found); }).catch(() => { if (live) setResults(empty); });
+        return;
+      }
       const base = filter === "none" ? {} : filter === "files" ? { hasFile: true, scope: "all" as const } : { mentionsMe: true, scope: "messages" as const };
       const extra = {
         ...(sender ? { from: sender.id, scope: "messages" as const } : {}),

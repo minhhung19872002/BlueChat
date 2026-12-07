@@ -91,7 +91,8 @@ export async function fits(page) {
  */
 export async function runGroup(group, setup, rows, { only } = {}) {
   const results = Object.fromEntries(rows.map((r) => [r.id, { id: r.id, title: r.title, sizes: {} }]));
-  for (const size of sizes) {
+  // SIZE=phone (or laptop) reruns one size only.
+  for (const size of sizes.filter((s) => !process.env.SIZE || s.name === process.env.SIZE)) {
     const ctx = await setup(size);
     for (const row of rows) {
       if (only && !only.includes(row.id)) continue;

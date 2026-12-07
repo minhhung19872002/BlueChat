@@ -92,16 +92,32 @@ body {
 .bc-shell {
   display: grid;
   grid-template-columns: 5rem minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   block-size: 100%;
 }
 
+/* Wide screens: a thin bar above the content holding the search box (Ctrl+E); the logo and the person's menu are on the rail. */
 .bc-topbar {
-  display: none;
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.4rem 0.75rem;
+  background: var(--bc-surface);
+  border-block-end: 1px solid var(--bc-border);
+}
+
+@media (min-width: 721px) {
+  .bc-topbar > .bc-logo,
+  .bc-topbar > .bc-user-button {
+    display: none;
+  }
 }
 
 .bc-rail {
   grid-column: 1;
+  grid-row: 1 / span 2;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -197,6 +213,7 @@ body {
 
 .bc-main {
   grid-column: 2;
+  grid-row: 2;
   min-inline-size: 0;
   overflow: auto;
   background: var(--bc-bg);
@@ -331,6 +348,7 @@ html[data-density="compact"] .bc-page {
   }
 
   .bc-topbar {
+    grid-column: 1;
     grid-row: 1;
     display: flex;
     align-items: center;
@@ -426,7 +444,7 @@ html[data-density="compact"] .bc-page {
 .bc-search-results li button { display: grid; inline-size: 100%; gap: 0.1rem; padding: 0.4rem 0.5rem; border: 0; border-radius: 6px; background: transparent; color: var(--bc-text); text-align: start; cursor: pointer; }
 .bc-search-results li button:hover, .bc-search-results li button:focus-visible { background: var(--bc-selected); color: var(--bc-onSelected); }
 .bc-search-results li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bc-textMuted); }
-.bc-search-filters { display: flex; gap: 0.5rem; padding: 0.25rem; }
+.bc-search-filters { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0.25rem; }
 .bc-search-filters button { border: 1px solid var(--bc-border); border-radius: 999px; padding: 0.15rem 0.6rem; background: transparent; color: var(--bc-text); cursor: pointer; }
 .bc-search-filters button[aria-pressed="true"] { background: var(--bc-primary); color: var(--bc-onPrimary); border-color: var(--bc-primary); }
 .bc-search-empty { margin: 0.5rem; color: var(--bc-textMuted); }
@@ -520,7 +538,10 @@ html[data-density="compact"] .bc-page {
 }
 
 /* Full search results (T-110). */
-.bc-search-page .bc-content { align-items: stretch; justify-content: flex-start; padding: 1.5rem; gap: 1rem; }
+/* One pane, as wide as the screen, at every size: no list beside it, and the phone rule that hides content panes must not hide it (BUG-109). */
+.bc-search-page { grid-template-columns: minmax(0, 1fr); }
+.bc-search-page .bc-content { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; padding: 1.5rem; gap: 1rem;
+  min-inline-size: 0; max-inline-size: 56rem; }
 .bc-search-page-form { display: flex; gap: 0.5rem; }
 .bc-search-page-form input { flex: 1; }
 .bc-search-page-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
