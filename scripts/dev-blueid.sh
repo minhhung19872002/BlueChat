@@ -33,7 +33,8 @@ main() {
   export ASPNETCORE_ENVIRONMENT=Development
 
   case "${1:-}" in
-    api) ASPNETCORE_URLS=http://127.0.0.1:5180 exec dotnet run --no-launch-profile --project src/BlueChat.Api ;;
+    # BC_API_URLS=http://0.0.0.0:5180 lets containers (BlueAdmin through host.docker.internal) reach the API.
+    api) ASPNETCORE_URLS=${BC_API_URLS:-http://127.0.0.1:5180} exec dotnet run --no-launch-profile --project src/BlueChat.Api ;;
     gateway) ASPNETCORE_URLS=http://127.0.0.1:5181 exec dotnet run --no-launch-profile --project src/BlueChat.Gateway ;;
     media)
       # DTLS through the OS OpenSSL 3.x; on Windows Git for Windows ships one (CLAUDE.md).
