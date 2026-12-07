@@ -12,6 +12,15 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); vi.restoreAllMocks(); });
 const { ComplianceAdmin } = await import("./ComplianceAdmin");
 
 describe("retention and holds admin", () => {
+  it("counts what policies for some people or teams would remove even when nothing org-wide removes it (BUG-135)", async () => {
+    compliance.policies.mockResolvedValue([{ id: "r1", name: "Project", locations: 2, action: 1, days: 1, enabled: true, userIds: [], teamIds: ["t1"] }]);
+    compliance.preview.mockResolvedValue({ chatsAfterDays: null, chatMessages: 0, channelsAfterDays: null, channelMessages: 3, chatFilesAfterDays: null, chatFiles: 0,
+      channelFilesAfterDays: null, channelFiles: 0 });
+    compliance.holds.mockResolvedValue([]);
+    render(<QueryClientProvider client={new QueryClient()}><ComplianceAdmin canEdit /></QueryClientProvider>);
+    expect(await screen.findByText(/Chats: never removed\. Channel messages: 3 now, under policies for some people or teams\./)).toBeTruthy();
+  });
+
   it("shows what would be removed, adds a policy after confirming, and holds people", async () => {
     compliance.policies.mockResolvedValue([{ id: "r1", name: "Keep 7 years", locations: 3, action: 0, days: 2555, enabled: true }]);
     compliance.preview.mockResolvedValue({ chatsAfterDays: 365, chatMessages: 42, channelsAfterDays: null, channelMessages: 0, chatFilesAfterDays: 30, chatFiles: 5,

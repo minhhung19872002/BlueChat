@@ -51,6 +51,19 @@ describe("chat composer", () => {
     expect(input.value).toBe("<pre><code></code></pre>");
   });
 
+  it("says why the server refused a message, such as a data loss prevention policy, and keeps the draft (BUG-136)", async () => {
+    const { ApiError } = await import("../../api/errors");
+    const send = vi.fn().mockRejectedValue(new ApiError(422, "dlp_blocked", "The message has protected information, so it was not sent."));
+    render(<ChatComposer onSend={send} />);
+    const input = screen.getByRole("textbox") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "card 4111 1111 1111 1111" } });
+    fireEvent.click(screen.getByRole("button", { name: "composer.send" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("The message has protected information, so it was not sent.");
+    expect(alert.textContent).toContain("composer.draftKept");
+    expect(input.value).toBe("card 4111 1111 1111 1111");
+  });
+
   it("preserves the draft when sending fails and clears it after a retry succeeds", async () => {
     const send = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(undefined);
     render(<ChatComposer onSend={send} />);

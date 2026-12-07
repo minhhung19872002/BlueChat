@@ -11,6 +11,7 @@ import { MentionedStatusNotes } from "../../presence/PeerStatusNote";
 import { chooseStatus } from "../../presence/StatusMenu";
 import { Availability } from "../../api/presence";
 import { useSession } from "../../store/session";
+import { ApiError } from "../../api/errors";
 import "./ChatComposer.css";
 
 export interface ComposedMessage {
@@ -84,7 +85,8 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
   // The organisation's emojis go into the text too (T-062), loaded when the full picker opens.
   const customLibrary = useCustomEmojis(allEmoji);
   const [sending, setSending] = useState(false);
-  const [failed, setFailed] = useState(false);
+  // false, true (it failed), or the server's reason when it refused the message (BUG-136: a DLP policy, a barrier…).
+  const [failed, setFailed] = useState<boolean | string>(false);
   const inFlight = useRef(false);
   const lastTypingAt = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -160,8 +162,8 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
       setImportance(0);
       setFiles([]);
       setShowEmoji(false);
-    } catch {
-      setFailed(true);
+    } catch (error) {
+      setFailed(refusal(error));
     } finally {
       inFlight.current = false;
       setSending(false);
@@ -177,8 +179,8 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
     try {
       await onSend({ ...stickerMessage(sticker), files: [], importance: 0, draftRevision: 0 });
       setShowStickers(false);
-    } catch {
-      setFailed(true);
+    } catch (error) {
+      setFailed(refusal(error));
     } finally {
       inFlight.current = false;
       setSending(false);
@@ -238,7 +240,7 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
         <button type="button" disabled={sending} aria-expanded={allEmoji} onClick={() => setAllEmoji((open) => !open)}>{t("composer.moreEmoji")}</button></div>}
       {showEmoji && allEmoji && <EmojiPicker label={t("composer.chooseEmoji")} custom onClose={() => setAllEmoji(false)} onPick={(emoji) => insertEmoji(emoji)} />}
       {showStickers && <StickerPicker disabled={sending} onClose={() => setShowStickers(false)} onPick={(sticker) => void sendSticker(sticker)} />}
-      {failed && <p className="bc-composer-error" role="alert">{t("composer.sendFailed")}</p>}
+      {failed && <p className="bc-composer-error" role="alert">{typeof failed === "string" ? `${failed} ${t("composer.draftKept")}` : t("composer.sendFailed")}</p>}
       <div className="bc-composer-footer">
         <div className="bc-composer-actions">
           <button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("composer.format.toggle")} aria-pressed={expanded} onClick={() => setExpanded((value) => !value)}><FontSizeOutlined aria-hidden="true" /></button>
@@ -268,4 +270,9 @@ function textOf(html: string): string {
   const template = document.createElement("template");
   template.innerHTML = html;
   return template.content.textContent ?? "";
+}
+
+/** The server's reason for refusing a message (a 4xx with a title), or true when it simply failed. */
+function refusal(error: unknown): boolean | string {
+  return error instanceof ApiError && error.status >= 400 && error.status < 500 && error.title ? error.title : true;
 }

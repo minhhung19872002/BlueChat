@@ -31,8 +31,10 @@ export function ComplianceAdmin({ canEdit }: { canEdit: boolean }) {
   const locations = (flags: number) => [flags & RetentionLocation.Chats ? t("admin.compliance.chats") : null,
     flags & RetentionLocation.ChannelMessages ? t("admin.compliance.channels") : null, flags & RetentionLocation.ChatFiles ? t("admin.compliance.chatFiles") : null,
     flags & RetentionLocation.ChannelFiles ? t("admin.compliance.channelFiles") : null].filter(Boolean).join(", ");
+  // Without an org-wide period, policies for some people or teams may still remove items now: their count is shown (BUG-135).
   const after = (days: number | null | undefined, count: number | undefined) =>
-    days === null || days === undefined ? t("admin.compliance.never") : t("admin.compliance.after", { days, count: count ?? 0 });
+    days !== null && days !== undefined ? t("admin.compliance.after", { days, count: count ?? 0 })
+      : (count ?? 0) > 0 ? t("admin.compliance.scopedOnly", { count }) : t("admin.compliance.never");
   const actionName = (a: number) => t(a === RetentionAction.Retain ? "admin.compliance.retain" : a === RetentionAction.Delete ? "admin.compliance.delete"
     : "admin.compliance.retainThenDelete");
   const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" });
