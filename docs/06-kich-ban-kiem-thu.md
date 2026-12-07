@@ -66,6 +66,8 @@ docs/12 §5. Script: `cd tests/phase0 && PASSWORD=… node identity-blueid.mjs` 
 | ID-10 | Xoá rồi khôi phục người dùng | Bị từ chối ngay; khôi phục rồi đăng nhập lại được | 258 ms | ✅ |
 | ID-11 | Người điều hành nền tảng tạm dừng tenant | Mọi người của tenant bị từ chối | 383 ms và 394 ms (hai người) | ✅ |
 | ID-12 | Mở lại tenant | Đăng nhập lại được | 2 871 ms từ trả lời của BlueID tới khi đăng nhập xong (gồm một lần đăng nhập ~1,3 s). BlueID trả lời trước khi `tenant.resumed` tới BlueChat: đăng nhập trong khoảng hở đó vẫn bị từ chối | ✅ |
+| ID-13 | Tên tổ chức (BUG-094) | Tên lấy từ danh sách tenant được phục vụ, không phải mã tenant | chattest "BlueChat nghiệm thu", "Blue Mail Test" sau vòng đồng bộ đầu | ✅ |
+| ID-14 | Đồng bộ nhóm danh bạ (D86) | Vòng đầy đủ `groups/delta`, chỉ thành viên trực tiếp | 10 nhóm, 10 006 lượt thành viên | ✅ |
 
 ID-07..12 chạy bằng `PASSWORD=… OPERATOR_PASSWORD=… node identity-admin-blueid.mjs` (kết quả `out/identity-admin.json`), **chỉ** trên tenant thử
 `chattest` mà phiên BlueID tạo cho BlueChat (không đụng acme). Mật khẩu là của BlueID dev, không ghi vào kho mã. Ghi chú: thẻ cấp trong
