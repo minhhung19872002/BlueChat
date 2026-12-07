@@ -46,6 +46,10 @@ public static class BlueIdClaims
     /// <summary>BlueChat's application roles at BlueID (contract 3.1): Chat.Admin and Chat.ComplianceReader.</summary>
     public const string Roles = "roles";
 
+    /// <summary>
+    /// BlueChat's roles from the token. Through BlueAdmin (scope chat.admin) the tenant's BlueID global administrator counts as a
+    /// BlueChat administrator too (BlueAdmin contract 2.3, docs/00 D81); BlueChat's own tokens keep to Chat.Admin.
+    /// </summary>
     public static IReadOnlyList<BlueChat.Domain.AdminRole> AdminRoles(ClaimsPrincipal principal) =>
         principal.FindAll(Roles).Select(c => c.Value switch
             {
@@ -53,6 +57,7 @@ public static class BlueIdClaims
                 "Chat.ComplianceReader" => BlueChat.Domain.AdminRole.ComplianceOfficer,
                 _ => null,
             })
+            .Concat(HasScope(principal, AdminCenter.Scope) && AdminCenter.IsGlobalAdmin(principal) ? [BlueChat.Domain.AdminRole.TenantAdmin] : [])
             .OfType<BlueChat.Domain.AdminRole>().Distinct().Order().ToList();
 
     public static bool HasScope(ClaimsPrincipal principal, string scope) =>

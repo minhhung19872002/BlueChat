@@ -1903,3 +1903,21 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   phòng chính (`roomId: null`). Bộ phòng xếp sẵn: 403 `breakout_choose_denied`; phòng chưa mở: 409 `breakout_closed`. Cuộc gọi đi
   theo sự kiện "meeting.breakout" như khi người tổ chức xếp. Người tổ chức vẫn xếp/chuyển người bằng tay được.
 
+
+## D81. Hợp đồng quản trị của BlueAdmin `/blueadmin/v1` (2026-12-07)
+
+BlueAdmin (trung tâm quản trị chung của bộ Blue) yêu cầu P-CHAT-01…11 (`BlueAdmin docs/yeu-cau/P-chat.md`) theo hợp đồng quản trị sản
+phẩm 1.0 (`BlueAdmin docs/05-hop-dong-quan-tri.md`). BlueChat cài dưới `{API}/blueadmin/v1`, theo cách BlueMail đã làm.
+
+- Thẻ (P-CHAT-01): thẻ uỷ quyền phạm vi `chat.admin` (BlueID hợp đồng 1.23, B-04) chỉ mở `/blueadmin`, không mở API của BlueChat; ngược
+  lại thẻ của BlueChat và phiên web không mở `/blueadmin` → `403 insufficient_scope`. Thẻ ứng dụng của BlueAdmin (`idtyp = app`, vai trò
+  `AdminCenter.Read`, B-06) chỉ đọc summary/health/báo cáo của tenant `tid` (không tạo tenant mới). Người gọi qua BlueAdmin cần quyền
+  BlueChat như ở trang quản trị riêng (Chat.Admin) — hoặc là quản trị viên toàn cục của tenant ở BlueID (`bid_admin_roles` có
+  `GLOBAL_ADMIN`, chỉ tính qua BlueAdmin). Phiên hỗ trợ (`act`) chỉ đọc (`support_session_read_only`).
+- Mọi trả lời dưới `/blueadmin` (cả lỗi) có `BlueAdmin-Contract: 1.0` và khuôn của hợp đồng (`errors: [{code, field}]`, không phải
+  problem+json). Chuỗi hiện ra là cặp khoá + chữ theo `Accept-Language`, lấy từ tệp dịch của API.
+- summary: người hoạt động 7 ngày (như báo cáo sử dụng), số nhóm, kênh, cuộc họp đã diễn ra hôm nay (cuộc gọi của cuộc họp bắt đầu từ
+  0 giờ UTC); việc cần làm: nhóm không có chủ (`CHAT_TEAMS_OWNERLESS`), máy chủ media đầy ≥ 90 % (`CHAT_MEDIA_NODES_BUSY`).
+- health: `messaging` (PostgreSQL + Valkey, đường tin tới gateway), `calls` (nút media còn sống: không có → INTERRUPTED, tất cả đầy →
+  DEGRADED), `recording` (máy ghi còn sống). TURN không báo về đâu mà API đọc được nên không liệt kê. Không lộ tên máy, địa chỉ.
+- links: `admin_center`, `reports` (trang `/admin` của web). `user_settings`: BlueChat không có trang quản trị theo từng người — không trả.

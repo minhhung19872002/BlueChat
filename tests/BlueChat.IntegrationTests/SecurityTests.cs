@@ -176,7 +176,7 @@ public sealed partial class SecurityTests(StackFixture stack)
         foreach (var (type, method) in actions)
         {
             bool Has<T>() where T : Attribute => method.GetCustomAttribute<T>() is not null || type.GetCustomAttribute<T>() is not null;
-            (Has<RequirePermissionAttribute>() || Has<SelfGuardedAttribute>() || Has<AllowAnonymousAttribute>())
+            (Has<RequirePermissionAttribute>() || Has<AdminCenterAccessAttribute>() || Has<SelfGuardedAttribute>() || Has<AllowAnonymousAttribute>())
                 .Should().BeTrue($"{type.Name}.{method.Name} must declare [RequirePermission], [SelfGuarded] or [AllowAnonymous]");
             if (method.GetCustomAttribute<RequirePermissionAttribute>() is { } rp)
             {

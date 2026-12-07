@@ -224,6 +224,12 @@ public sealed class TestBlueId : IAsyncDisposable
 
         // Contract 5.3 (1.18): roles is always a JSON array.
         claims.AddRange(user.Roles.Select(role => new Claim("roles", role)));
+        // Contract 1.22: the tenant's BlueID administrator roles; 5.3: who acts for the person (a support session).
+        claims.AddRange(user.BlueIdAdminRoles.Select(role => new Claim("bid_admin_roles", role)));
+        if (user.Act is not null)
+        {
+            claims.Add(new Claim("act", user.Act, System.IdentityModel.Tokens.Jwt.JsonClaimValueTypes.Json));
+        }
         return claims;
     }
 
@@ -440,6 +446,12 @@ public sealed record TestUser(string Subject, string Tenant, string Name, string
 
     /// <summary>BlueChat's application roles at BlueID (Chat.Admin, Chat.ComplianceReader).</summary>
     public IReadOnlyList<string> Roles { get; init; } = [];
+
+    /// <summary>BlueID administrator roles of the tenant (claim bid_admin_roles, e.g. GLOBAL_ADMIN).</summary>
+    public IReadOnlyList<string> BlueIdAdminRoles { get; init; } = [];
+
+    /// <summary>The act claim as JSON (e.g. a support session's), or none.</summary>
+    public string? Act { get; init; }
 
     public static TestUser New(string tenant, string name, string? email = null) =>
         new(Guid.NewGuid().ToString("N"), tenant, name, email);

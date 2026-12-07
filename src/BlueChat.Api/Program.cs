@@ -83,6 +83,20 @@ await using (var scope = app.Services.CreateAsyncScope())
 }
 
 app.UseForwardedHeaders();
+// Every answer under /blueadmin, errors included, names the BlueAdmin contract BlueChat implements (docs/00 D81).
+app.Use((ctx, next) =>
+{
+    if (AdminCenter.IsPath(ctx.Request.Path))
+    {
+        ctx.Response.OnStarting(() =>
+        {
+            ctx.Response.Headers[AdminCenter.VersionHeader] = AdminCenter.Version;
+            return Task.CompletedTask;
+        });
+    }
+
+    return next(ctx);
+});
 app.UseBlueChatExceptionHandler();
 // Registered before authentication/authorization so their 401/403/404 without a body get a problem+json body.
 app.UseStatusCodePages(async ctx =>
@@ -95,7 +109,7 @@ app.UseStatusCodePages(async ctx =>
 
     var code = http.Response.StatusCode switch
     {
-        401 => "unauthenticated",
+        401 => BlueChat.Infrastructure.Identity.AdminCenter.IsPath(http.Request.Path) ? "unauthorized" : "unauthenticated",
         403 => "forbidden",
         404 => "not_found",
         405 => "bad_request",
@@ -129,6 +143,7 @@ app.UseBlueChatIdentity((ctx, failure) => Problems.WriteAsync(ctx, HttpStatusCod
     ResolveFailure.UserLocked => "user_locked",
     ResolveFailure.NotAllowed => "token_not_allowed",
     ResolveFailure.GuestAccessDisabled => "guest_access_disabled",
+    ResolveFailure.InsufficientScope => "insufficient_scope",
     _ => "missing_tenant_claim",
 }));
 app.UseRateLimiter();

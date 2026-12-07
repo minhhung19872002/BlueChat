@@ -170,8 +170,29 @@ public static class InfrastructureServices
             if (ctx.User.Identity?.IsAuthenticated == true)
             {
                 var resolver = ctx.RequestServices.GetRequiredService<IdentityResolver>();
+                // BlueAdmin's tokens open /blueadmin and nothing else; nothing else opens /blueadmin (docs/00 D81).
+                var adminPath = AdminCenter.IsPath(ctx.Request.Path);
+                var adminScope = BlueIdClaims.HasScope(ctx.User, AdminCenter.Scope);
+                if (adminPath && AdminCenter.AppTenant(ctx.User) is { } appTenant)
+                {
+                    await resolver.ResolveAppTenantAsync(appTenant, ctx.RequestAborted);
+                    AdminCenter.SetCaller(ctx, new AdminCenterCaller(IsApp: true, IsSupport: false));
+                    await next(ctx);
+                    return;
+                }
+
+                if (adminPath != adminScope || (adminPath && !BlueIdClaims.IsUserToken(ctx.User)))
+                {
+                    await onFailure(ctx, ResolveFailure.InsufficientScope);
+                    return;
+                }
+
                 var failure = await resolver.ResolveAsync(ctx.User, ctx.RequestAborted);
-                if (failure == ResolveFailure.None && !BlueIdClaims.AllowsMethod(ctx.User, ctx.Request.Method))
+                if (adminPath)
+                {
+                    AdminCenter.SetCaller(ctx, new AdminCenterCaller(IsApp: false, IsSupport: AdminCenter.IsSupportSession(ctx.User)));
+                }
+                else if (failure == ResolveFailure.None && !BlueIdClaims.AllowsMethod(ctx.User, ctx.Request.Method))
                 {
                     failure = ResolveFailure.NotAllowed;
                 }

@@ -14,8 +14,15 @@ namespace BlueChat.Api.Web;
 /// <summary>Response envelope of every successful API call (spec §7.3).</summary>
 public sealed record ApiResponse<T>(bool Success, T? Data, string? Message = null, IReadOnlyDictionary<string, string[]>? Errors = null);
 
+/// <summary>The BlueAdmin contract's envelope (3.1): errors are a list of stable codes, each maybe naming a field.</summary>
+public sealed record AdminCenterResponse<T>(bool Success, T? Data, string? Message, IReadOnlyList<AdminCenterFieldError> Errors);
+
+public sealed record AdminCenterFieldError(string Code, string? Field);
+
 public static class ApiResponse
 {
+    public static AdminCenterResponse<T> AdminCenter<T>(T data) => new(true, data, null, []);
+
     public static ApiResponse<T> Ok<T>(T data) => new(true, data);
 }
 
@@ -47,6 +54,48 @@ public sealed class RequirePermissionAttribute(string permission) : Attribute, I
 }
 
 /// <summary>
+/// An endpoint of BlueAdmin's contract (docs/00 D81). Only BlueAdmin's tokens reach it (the identity middleware); here: BlueAdmin
+/// acting for a person needs <see cref="Permission"/> of that person in BlueChat; BlueAdmin's own token (AdminCenter.Read) only where
+/// <see cref="App"/> allows; a support session never where <see cref="Write"/> is set.
+/// </summary>
+[AttributeUsage(AttributeTargets.Method | AttributeTargets.Class, AllowMultiple = false)]
+public sealed class AdminCenterAccessAttribute(string permission) : Attribute, IAsyncAuthorizationFilter
+{
+    public string Permission { get; } = permission;
+
+    public bool App { get; init; }
+
+    public bool Write { get; init; }
+
+    public Task OnAuthorizationAsync(AuthorizationFilterContext context)
+    {
+        var http = context.HttpContext;
+        if (http.User.Identity?.IsAuthenticated != true)
+        {
+            context.Result = new ChallengeResult();
+            return Task.CompletedTask;
+        }
+
+        var caller = AdminCenter.Caller(http);
+        var me = http.RequestServices.GetRequiredService<ICurrentUser>();
+        string? refusal = caller switch
+        {
+            null => "insufficient_scope",
+            { IsApp: true } => App && !Write ? null : "insufficient_scope",
+            _ when !me.IsResolved || !me.Has(Permission) => "forbidden",
+            { IsSupport: true } when Write => "support_session_read_only",
+            _ => null,
+        };
+        if (refusal is not null)
+        {
+            context.Result = Problems.Result(http, HttpStatusCode.Forbidden, refusal);
+        }
+
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>
 /// An authenticated endpoint that only touches the caller's own data; <see cref="Reason"/> says why no permission is
 /// needed. The guard itself is authentication (applied by [Authorize]).
 /// </summary>
@@ -61,7 +110,14 @@ public static class Problems
 {
     public static ObjectResult Result(HttpContext ctx, HttpStatusCode status, string code,
         IReadOnlyDictionary<string, string[]>? errors = null) =>
-        new(Build(ctx, (int)status, code, errors)) { StatusCode = (int)status, ContentTypes = { "application/problem+json" } };
+        AdminCenter.IsPath(ctx.Request.Path)
+            ? new(AdminCenterError(ctx, code, [])) { StatusCode = (int)status }
+            : new(Build(ctx, (int)status, code, errors)) { StatusCode = (int)status, ContentTypes = { "application/problem+json" } };
+
+    /// <summary>The BlueAdmin contract's error shape (3.1): the envelope with a message in the caller's language and stable codes.</summary>
+    public static AdminCenterResponse<object> AdminCenterError(HttpContext ctx, string code, IReadOnlyList<AdminCenterFieldError> fields) =>
+        new(false, null, JsonStringLocalizerFactory.Get("error." + code, RequestCulture(ctx)),
+            [new AdminCenterFieldError(code, null), .. fields.Where(f => f.Field is not null)]);
 
     public static ProblemDetails Build(HttpContext ctx, int status, string code, IReadOnlyDictionary<string, string[]>? errors = null)
     {
@@ -86,6 +142,12 @@ public static class Problems
     public static async Task WriteAsync(HttpContext ctx, HttpStatusCode status, string code)
     {
         ctx.Response.StatusCode = (int)status;
+        if (AdminCenter.IsPath(ctx.Request.Path))
+        {
+            await ctx.Response.WriteAsJsonAsync(AdminCenterError(ctx, code, []));
+            return;
+        }
+
         ctx.Response.ContentType = "application/problem+json";
         await ctx.Response.WriteAsJsonAsync(Build(ctx, (int)status, code), (System.Text.Json.JsonSerializerOptions?)null, "application/problem+json");
     }
@@ -122,6 +184,12 @@ public static class Problems
             {
                 case AppException a:
                     await WriteAsync(ctx, (HttpStatusCode)a.Status, a.Code);
+                    break;
+                case ValidationException v when AdminCenter.IsPath(ctx.Request.Path):
+                    ctx.Response.StatusCode = 400;
+                    await ctx.Response.WriteAsJsonAsync(AdminCenterError(ctx, "validation_failed",
+                        v.Errors.Select(f => new AdminCenterFieldError(f.ErrorCode.StartsWith("field_", StringComparison.Ordinal) ? f.ErrorCode : "field_invalid",
+                            ToCamel(f.PropertyName))).ToList()));
                     break;
                 case ValidationException v:
                     var culture = RequestCulture(ctx);

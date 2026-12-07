@@ -7,7 +7,7 @@ using static BlueChat.IntegrationTests.StackFixture;
 
 namespace BlueChat.IntegrationTests;
 
-/// <summary>The meeting policy's scheduling rights and the options new meetings start with (T-232, docs/00 D74); channel creation (T-235, D75).</summary>
+/// <summary>The meeting policy's scheduling rights and the options new meetings start with (T-232, docs/00 D81); channel creation (T-235, D75).</summary>
 [Collection(StackCollection.Name)]
 public sealed class MeetingPolicyDefaultsTests(StackFixture stack)
 {

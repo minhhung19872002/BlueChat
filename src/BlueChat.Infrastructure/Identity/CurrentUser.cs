@@ -78,6 +78,9 @@ public enum ResolveFailure
 
     /// <summary>A guest while the organisation's guest access is off (docs/00 D64).</summary>
     GuestAccessDisabled,
+
+    /// <summary>BlueAdmin's token (scope chat.admin) outside /blueadmin, or any other token on /blueadmin (docs/00 D81).</summary>
+    InsufficientScope,
 }
 
 /// <summary>
@@ -142,6 +145,22 @@ public sealed class IdentityResolver(
         }
 
         return ResolveFailure.None;
+    }
+
+    /// <summary>
+    /// BlueAdmin's application token for one tenant (docs/00 D81): no person, only the tenant. A tenant that never used BlueChat has
+    /// nothing to read, so nothing is created for it.
+    /// </summary>
+    public async Task ResolveAppTenantAsync(string tid, CancellationToken ct)
+    {
+        var key = $"bc:identity-app:{tid}";
+        if (!cache.TryGetValue(key, out Guid tenantId))
+        {
+            tenantId = await db.Tenants.IgnoreQueryFilters().AsNoTracking().Where(t => t.BlueIdTenantId == tid).Select(t => t.Id).FirstOrDefaultAsync(ct);
+            cache.Set(key, tenantId, CacheFor);
+        }
+
+        tenantContext.Set(tenantId, null);
     }
 
     private async Task<CachedResolution> LoadAsync(string sub, string tid, string name, string? email, bool guest,

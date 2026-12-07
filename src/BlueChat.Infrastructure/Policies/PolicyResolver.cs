@@ -94,7 +94,7 @@ public sealed record MeetingPolicySettings
     public bool AllowAnonymousUsersToJoinMeeting { get; init; } = true;
 
     // The rest from Set-CsTeamsMeetingPolicy (learn.microsoft.com/powershell/module/microsoftteams/set-csteamsmeetingpolicy,
-    // updated 2026-12-02, read 2026-12-06), T-232 / docs/00 D74.
+    // updated 2026-12-02, read 2026-12-06), T-232 / docs/00 D81.
 
     /// <summary>"AllowMeetNow: Determines whether a user can start ad-hoc meetings." (BlueChat: Meet now in a channel.)</summary>
     public bool AllowMeetNow { get; init; } = true;

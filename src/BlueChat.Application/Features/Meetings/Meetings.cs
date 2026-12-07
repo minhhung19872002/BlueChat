@@ -689,7 +689,7 @@ public sealed record MeetingOptionsDto
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
     };
 
-    /// <summary>A new meeting's options as the organiser's meeting policy sets them (T-232, docs/00 D74).</summary>
+    /// <summary>A new meeting's options as the organiser's meeting policy sets them (T-232, docs/00 D81).</summary>
     public static string FromPolicy(BlueChat.Infrastructure.Policies.MeetingPolicySettings policy) =>
         System.Text.Json.JsonSerializer.Serialize(new MeetingOptionsDto
         {
