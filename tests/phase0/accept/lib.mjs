@@ -68,8 +68,9 @@ export async function clearDrafts(page) {
 
 /** Nothing is past the screen's right edge, unless inside something that scrolls or clips (as layout-sizes.mjs). */
 export async function fits(page) {
-  return page.evaluate(() => {
-    const width = window.innerWidth;
+  // The size's own width: on a phone (isMobile) a page wider than the screen widens innerWidth with it and zooms out,
+  // so innerWidth would hide the overflow (BUG-106).
+  return page.evaluate((width) => {
     const wide = [...document.querySelectorAll('body *')].filter((e) => {
       const r = e.getBoundingClientRect();
       if (r.width === 0 || r.right <= width + 1) return false;
@@ -79,8 +80,9 @@ export async function fits(page) {
       }
       return !e.closest('[aria-hidden="true"]');
     }).slice(0, 3).map((e) => e.className || e.tagName);
-    return { ok: document.documentElement.scrollWidth <= width && wide.length === 0, scroll: document.documentElement.scrollWidth, width, wide };
-  });
+    return { ok: document.documentElement.scrollWidth <= width && window.innerWidth <= width && wide.length === 0, scroll: document.documentElement.scrollWidth,
+      width, inner: window.innerWidth, wide };
+  }, page.viewportSize().width);
 }
 
 /**

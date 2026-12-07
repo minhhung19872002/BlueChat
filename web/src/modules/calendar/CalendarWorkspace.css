@@ -2,7 +2,7 @@
 .bc-calendar-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1.5rem 2rem; background: var(--bc-surface); border-block-end: 1px solid var(--bc-border); }
 .bc-calendar-kicker, .bc-calendar-agenda-title span { color: var(--bc-textMuted); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; }
 .bc-calendar-header h1 { font-size: 1.6rem; margin: 0.3rem 0 0; letter-spacing: -0.03em; }
-.bc-calendar-controls { display: flex; gap: 0.5rem; }
+.bc-calendar-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .bc-calendar-controls button { min-inline-size: 2.75rem; block-size: 2.75rem; padding: 0 0.8rem; border: 1px solid var(--bc-border); border-radius: 0.65rem; background: var(--bc-surface); color: var(--bc-text); font: inherit; cursor: pointer; }
 .bc-calendar-controls button:hover { background: var(--bc-surfaceRaised); }
 .bc-calendar-body { max-inline-size: 78rem; margin: auto; padding: 2rem; }

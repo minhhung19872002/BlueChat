@@ -412,7 +412,8 @@ html[data-density="compact"] .bc-page {
 .bc-quiet-days legend { margin-block-end: 0.25rem; }
 
 /* The search across BlueChat (spec 8.6). */
-.bc-search { position: relative; flex: 1; max-inline-size: 34rem; margin-inline: 1rem; }
+/* min-inline-size 0: the box gives way on a narrow top bar instead of pushing the account button off screen (BUG-106). */
+.bc-search { position: relative; flex: 1; min-inline-size: 0; max-inline-size: 34rem; margin-inline: 1rem; }
 .bc-search-box { display: flex; align-items: center; gap: 0.5rem; padding: 0.35rem 0.75rem; border-radius: 8px; background: var(--bc-surface); border: 1px solid var(--bc-border); }
 .bc-search-box input { flex: 1; border: 0; background: transparent; color: var(--bc-text); outline: none; min-inline-size: 0; }
 .bc-search-results { position: absolute; inset-inline: 0; inset-block-start: calc(100% + 4px); z-index: 50; max-block-size: 70vh; overflow: auto; padding: 0.5rem;
