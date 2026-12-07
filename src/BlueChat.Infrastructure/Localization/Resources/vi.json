@@ -478,5 +478,22 @@
   "admin_center.audit.user.deleted": "Xoá tài khoản",
   "admin_center.audit.user.restored": "Khôi phục tài khoản",
   "admin_center.audit.user.sessions_revoked": "Đăng xuất mọi phiên",
-  "error.range_too_large": "Mỗi lần chỉ hỏi tối đa 90 ngày."
+  "error.range_too_large": "Mỗi lần chỉ hỏi tối đa 90 ngày.",
+  "admin_center.set.group.guests": "Khách và truy cập bên ngoài",
+  "admin_center.set.group.meetings": "Cuộc họp",
+  "admin_center.set.group.retention": "Lưu giữ tin nhắn",
+  "admin_center.set.externalAccess": "Truy cập bên ngoài",
+  "admin_center.set.externalAccess.blocked": "Chưa có",
+  "admin_center.set.externalAccess.help": "Người của tổ chức khác vào được dưới dạng khách; trò chuyện với họ từ chính tổ chức của họ thì chưa có.",
+  "admin_center.set.guestAccess": "Truy cập của khách",
+  "admin_center.set.guestAccess.help": "Tắt: khách không mở được BlueChat nữa (vẫn được giữ, bật lại thì vào lại được).",
+  "admin_center.set.meetingRecording": "Ghi hình cuộc họp",
+  "admin_center.set.meetingRecording.help": "Người tổ chức và người trong họp có được ghi hình không.",
+  "admin_center.set.recordingExpirationDays": "Bản ghi hết hạn sau (ngày)",
+  "admin_center.set.recordingExpirationDays.help": "-1: không bao giờ. Chỉ áp dụng cho bản ghi mới.",
+  "admin_center.set.anonymousJoin": "Người ẩn danh được vào họp",
+  "admin_center.set.anonymousJoin.help": "Người không đăng nhập vào được bằng liên kết cuộc họp.",
+  "admin_center.set.messageRetentionDays": "Tin chat bị xoá sau (ngày)",
+  "admin_center.set.messageRetentionDays.help": "Đặt bằng chính sách lưu giữ toàn tổ chức trong trang quản trị BlueChat; trống: giữ mãi.",
+  "admin_center.set.default_policy_name": "Mặc định của tổ chức"
 }

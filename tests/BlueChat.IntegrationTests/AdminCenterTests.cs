@@ -329,6 +329,62 @@ public sealed class AdminCenterTests(StackFixture stack)
             .Should().Contain(e => e.GetProperty("code").GetString() == "field_required" && e.GetProperty("field").GetString() == "from");
     }
 
+    [Fact]
+    public async Task Settings_change_the_organisation_default_policies_all_or_none_with_etag()
+    {
+        var tenant = "ac-" + Guid.NewGuid().ToString("N")[..10];
+        var adminUser = TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] };
+        var adminApi = stack.Client(stack.BlueId.Token(adminUser), "en");
+        await DataAsync(await adminApi.GetAsync("/api/v1/me"));
+        var admin = Admin(adminUser);
+
+        var got = await admin.GetAsync("/blueadmin/v1/settings");
+        var etag = got.Headers.ETag!.Tag;
+        var data = (await EnvelopeAsync(got, HttpStatusCode.OK)).GetProperty("data");
+        JsonElement Field(JsonElement doc, string key) => doc.GetProperty("fields").EnumerateArray().Single(f => f.GetProperty("key").GetString() == key);
+        (Field(data, "guestAccess").GetProperty("value").GetBoolean(), Field(data, "guestAccess").GetProperty("editable").GetBoolean()).Should().Be((true, true));
+        Field(data, "guestAccess").GetProperty("tags").EnumerateArray().Select(t => t.GetString()).Should().Equal("security");
+        Field(data, "recordingExpirationDays").GetProperty("value").GetInt32().Should().Be(120);
+        Field(data, "messageRetentionDays").GetProperty("value").ValueKind.Should().Be(JsonValueKind.Null);
+        data.GetProperty("etag").GetString().Should().Be(etag);
+
+        HttpRequestMessage Patch(object values, string? ifMatch)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Patch, "/blueadmin/v1/settings") { Content = JsonContent.Create(new { values }) };
+            if (ifMatch is not null)
+            {
+                request.Headers.TryAddWithoutValidation("If-Match", ifMatch);
+            }
+
+            return request;
+        }
+
+        var bad = await EnvelopeAsync(await admin.SendAsync(Patch(new { guestAccess = false, recordingExpirationDays = 0, messageRetentionDays = 30, colour = "x" }, etag)),
+            HttpStatusCode.BadRequest);
+        bad.GetProperty("errors").EnumerateArray().Skip(1).Select(e => (e.GetProperty("field").GetString(), e.GetProperty("code").GetString())).Should().Equal(
+            ("recordingExpirationDays", "field_invalid"), ("messageRetentionDays", "field_read_only"), ("colour", "field_unknown"));
+        FirstCode(await EnvelopeAsync(await admin.SendAsync(Patch(new { guestAccess = false }, null)), HttpStatusCode.PreconditionFailed)).Should().Be("if_match_required");
+
+        var changed = await admin.SendAsync(Patch(new { guestAccess = false, recordingExpirationDays = 30 }, etag));
+        var after = (await EnvelopeAsync(changed, HttpStatusCode.OK)).GetProperty("data");
+        (Field(after, "guestAccess").GetProperty("value").GetBoolean(), Field(after, "recordingExpirationDays").GetProperty("value").GetInt32()).Should().Be((false, 30));
+        changed.Headers.ETag!.Tag.Should().NotBe(etag);
+        FirstCode(await EnvelopeAsync(await admin.SendAsync(Patch(new { guestAccess = true }, etag)), HttpStatusCode.PreconditionFailed)).Should().Be("etag_mismatch");
+
+        // The change is the organisation's default policies, which BlueChat applies.
+        var policies = (await DataAsync(await adminApi.GetAsync("/api/v1/admin/policies"))).EnumerateArray().ToList();
+        var guest = policies.Single(p => p.GetProperty("type").GetInt32() == (int)PolicyType.Guest);
+        (guest.GetProperty("isDefault").GetBoolean(), guest.GetProperty("settings").GetProperty("allowGuestAccess").GetBoolean()).Should().Be((true, false));
+        policies.Single(p => p.GetProperty("type").GetInt32() == (int)PolicyType.Meeting).GetProperty("settings").GetProperty("newMeetingRecordingExpirationDays")
+            .GetInt32().Should().Be(30);
+
+        (await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/domains/acme.vn/records"), HttpStatusCode.OK)).GetProperty("data").GetProperty("items")
+            .GetArrayLength().Should().Be(0);
+        var app = stack.Client(stack.BlueId.Token(new TestUser("blueadmin", tenant, "BlueAdmin") { TokenType = "app", Scopes = "", Roles = ["AdminCenter.Read"] }), "en");
+        Field((await EnvelopeAsync(await app.GetAsync("/blueadmin/v1/settings"), HttpStatusCode.OK)).GetProperty("data"), "guestAccess")
+            .GetProperty("editable").GetBoolean().Should().BeFalse();
+    }
+
         private static async Task<List<(string, string)>> TeamRolesAsync(HttpClient member, Guid team) =>
         (await DataAsync(await member.GetAsync($"/api/v1/teams/{team}/members"))).EnumerateArray()
             .Select(m => (m.GetProperty("displayName").GetString()!, ((TeamMemberRole)m.GetProperty("role").GetInt32()).ToString())).ToList();

@@ -478,5 +478,22 @@
   "admin_center.audit.user.deleted": "Account deleted",
   "admin_center.audit.user.restored": "Account restored",
   "admin_center.audit.user.sessions_revoked": "Sessions signed out",
-  "error.range_too_large": "Ask for 90 days or fewer at a time."
+  "error.range_too_large": "Ask for 90 days or fewer at a time.",
+  "admin_center.set.group.guests": "Guests and external access",
+  "admin_center.set.group.meetings": "Meetings",
+  "admin_center.set.group.retention": "Message retention",
+  "admin_center.set.externalAccess": "External access",
+  "admin_center.set.externalAccess.blocked": "Not available",
+  "admin_center.set.externalAccess.help": "People of other organisations can join as guests; chatting with them from their own organisation is not available yet.",
+  "admin_center.set.guestAccess": "Guest access",
+  "admin_center.set.guestAccess.help": "Off: guests can no longer open BlueChat (they are kept and come back when it is on again).",
+  "admin_center.set.meetingRecording": "Meeting recording",
+  "admin_center.set.meetingRecording.help": "Whether organisers and people in meetings may record.",
+  "admin_center.set.recordingExpirationDays": "Recordings expire after (days)",
+  "admin_center.set.recordingExpirationDays.help": "-1: never. Applies to new recordings only.",
+  "admin_center.set.anonymousJoin": "Anonymous people can join meetings",
+  "admin_center.set.anonymousJoin.help": "People who are not signed in can join with the meeting link.",
+  "admin_center.set.messageRetentionDays": "Chat messages deleted after (days)",
+  "admin_center.set.messageRetentionDays.help": "Set by the organisation-wide retention policies in BlueChat's admin centre; empty: kept.",
+  "admin_center.set.default_policy_name": "Organisation default"
 }

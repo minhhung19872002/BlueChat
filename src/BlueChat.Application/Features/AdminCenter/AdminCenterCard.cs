@@ -17,13 +17,13 @@ namespace BlueChat.Application.Features.AdminCenter;
 
 public sealed record AdminCenterOption(string Value, string LabelKey, string Label);
 
-public sealed record AdminCenterConstraints(IReadOnlyList<AdminCenterOption>? Options = null);
+public sealed record AdminCenterConstraints(IReadOnlyList<AdminCenterOption>? Options = null, long? Min = null, long? Max = null);
 
 public sealed record AdminCenterListItem(string Id, string Label, string? Detail = null);
 
 /// <summary>A field descriptor of the contract (3.3): BlueAdmin draws the field from it.</summary>
 public sealed record AdminCenterField(string Key, string Type, string LabelKey, string Label, object? Value, bool Editable, string? Group = null,
-    AdminCenterConstraints? Constraints = null, string? DescriptionKey = null, string? Description = null);
+    AdminCenterConstraints? Constraints = null, string? DescriptionKey = null, string? Description = null, IReadOnlyList<string>? Tags = null);
 
 public sealed record AdminCenterGroup(string Key, string LabelKey, string Label);
 

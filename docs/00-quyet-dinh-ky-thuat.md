@@ -1941,3 +1941,11 @@ phẩm 1.0 (`BlueAdmin docs/05-hop-dong-quan-tri.md`). BlueChat cài dưới `{A
   tên đối tượng hiện tại, tên hành động), trang bằng `cursor` = id dòng cuối (`a_<id>`). `details` = các giá trị phẳng cấp đầu của giá trị
   mới. Để BlueAdmin thấy đủ "tạo/xoá nhóm, đổi chủ sở hữu", việc chủ nhóm tự tạo nhóm, xoá nhóm và đổi vai trò thành viên nay cũng được ghi
   nhật ký (`team.create`, `team.delete`, `team.member.role`; thao tác của quản trị viên vẫn do lệnh quản trị ghi, không ghi đôi).
+- Cài đặt (P-CHAT-08): BlueChat giữ cài đặt cấp tổ chức trong **chính sách mặc định** từng loại, nên `GET|PATCH /settings` đọc/ghi chính
+  sách mặc định khách (`guestAccess`, `security`) và họp (`meetingRecording`, `recordingExpirationDays` −1 hoặc 1–99999,
+  `anonymousJoin`, `security`); chưa có chính sách loại đó thì tạo "Mặc định của tổ chức" (thành mặc định). Ghi qua lệnh sửa chính sách
+  sẵn có → nhật ký `policy.update`/`policy.create`, có hiệu lực với mọi người không có chính sách riêng. Chỉ đọc: `externalAccess`
+  (`BLOCKED` — chưa có, T-239) và `messageRetentionDays` (kỳ ngắn nhất của chính sách lưu giữ toàn tổ chức xoá tin chat; `null` = giữ).
+  ETag = băm id + cài đặt của các chính sách mặc định; nguyên tử như thẻ người. Thẻ ứng dụng đọc được, `editable: false`.
+- Bản ghi DNS (P-CHAT-06): BlueChat không cần bản ghi nào cho tên miền của tổ chức → luôn `items: []` (không trả `domain_not_found`, vì
+  BlueChat không giữ danh sách tên miền; BlueID giữ).

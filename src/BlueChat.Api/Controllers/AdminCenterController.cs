@@ -60,6 +60,34 @@ public sealed class AdminCenterController(IMediator mediator, ICurrentUser me) :
         return Ok(ApiResponse.AdminCenter(await mediator.Send(new GetAdminCenterReport(name, period, top, cursor), ct)));
     }
 
+    /// <summary>Organisation-wide settings (contract 9): the organisation's default guest and meeting policies, retention shown.</summary>
+    [HttpGet("settings")]
+    [AdminCenterAccess(Permissions.PoliciesView, App = true)]
+    public async Task<AdminCenterResponse<AdminCenterSettingsDto>> Settings(CancellationToken ct)
+    {
+        var canEdit = AdminCenter.Caller(HttpContext) is { IsApp: false, IsSupport: false } && me.Has(Permissions.PoliciesEdit);
+        var settings = await mediator.Send(new GetAdminCenterSettings(canEdit), ct);
+        Response.Headers.ETag = settings.Etag;
+        return ApiResponse.AdminCenter(settings);
+    }
+
+    /// <summary>Changes settings with If-Match, all or none (contract 3.4, 9).</summary>
+    [HttpPatch("settings")]
+    [AdminCenterAccess(Permissions.PoliciesEdit, Write = true)]
+    public async Task<AdminCenterResponse<AdminCenterSettingsDto>> PatchSettings(CardPatchBody body, CancellationToken ct)
+    {
+        var settings = await mediator.Send(new PatchAdminCenterSettings(Request.Headers.IfMatch.FirstOrDefault(), body.Values), ct);
+        Response.Headers.ETag = settings.Etag;
+        return ApiResponse.AdminCenter(settings);
+    }
+
+    /// <summary>DNS records BlueChat needs for a domain (contract 7): none, BlueChat is reached at its own address whatever the domain.</summary>
+    [HttpGet("domains/{domain}/records")]
+    [AdminCenterAccess(Permissions.PoliciesView, App = true)]
+    public AdminCenterResponse<DomainRecordsDto> DomainRecords(string domain) => ApiResponse.AdminCenter(new DomainRecordsDto([]));
+
+    public sealed record DomainRecordsDto(IReadOnlyList<object> Items);
+
     /// <summary>The organisation's audit log for BlueAdmin's combined search (contract 11).</summary>
     [HttpGet("audit")]
     [AdminCenterAccess(Permissions.AuditView, App = true)]
