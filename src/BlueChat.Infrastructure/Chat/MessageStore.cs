@@ -107,9 +107,10 @@ public sealed record StoreMessageRequest(
 
 public sealed record ForwardSource(Guid ConversationId, Guid MessageId);
 
-/// <summary>A forwarded copy: who wrote it and when, with the body as it was when forwarded.</summary>
+/// <summary>A forwarded copy: who wrote it and when, with the body as it was when forwarded. The writer's name is kept too:
+/// people of the chat it goes to need not know the writer (BUG-102); copies made before it carry none.</summary>
 public sealed record ForwardedMessage(Guid ConversationId, Guid MessageId, Guid SenderId, DateTimeOffset SentAt, string BodyHtml,
-    string BodyText);
+    string BodyText, string? SenderName = null);
 
 /// <summary>A file sent with a message; the bytes are fetched from <c>/api/v1/files/{FileId}/content</c>.</summary>
 public sealed record AttachmentView(Guid FileId, string Name, long Size, string ContentType, bool Inline);
@@ -619,8 +620,11 @@ public sealed class MessageStore(
             throw AppException.Forbidden("meeting_forwarding_off");
         }
 
+        var senderIds = readable.Select(message => message.SenderId).Distinct().ToArray();
+        var names = await db.Users.AsNoTracking().Where(user => senderIds.Contains(user.Id))
+            .ToDictionaryAsync(user => user.Id, user => user.DisplayName, ct);
         return readable.Select(message => new ForwardedMessage(message.ConversationId, message.Id, message.SenderId,
-            message.CreatedAt, message.BodyHtml, message.BodyText)).ToList();
+            message.CreatedAt, message.BodyHtml, message.BodyText, names.GetValueOrDefault(message.SenderId))).ToList();
     }
 
     /// <summary>Reads only the one option the store needs from a meeting's options (camelCase JSON, see MeetingOptionsDto).</summary>

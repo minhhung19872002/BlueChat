@@ -1,73 +1,9 @@
 // Acceptance group "chat-a" (docs/doi-chieu-teams.md 8.1, T-001…T-015) through the web app against BlueID dev, at both sizes.
 //   PASSWORD=… node accept/chat-a.mjs   (A, B, C: sample members of acme.test; nothing of a real company)
 import { runGroup, signIn, api, base, clearDrafts, until } from './lib.mjs';
+import { loginA, loginB, loginC, loginD, list, phone, toList, chatOptions, pickPeople, send, openChat, members, composerClear, chatsOf, messagesOf } from './chat-lib.mjs';
 
-const [loginA, loginB, loginC, loginD] = ['ana.nguyen@acme.test', 'ana.wang@acme.test', 'chloe.le@acme.test', 'aroha.nguyen@acme.test'];
 const run = Date.now() % 100000;
-const list = (page) => page.getByRole('complementary', { name: 'Danh sách trò chuyện' });
-const phone = (size) => size.width < 600;
-/** On a phone the open chat covers the list: back to it. */
-async function toList(page, size) {
-  if (!phone(size)) return;
-  const back = page.getByRole('button', { name: 'Trở lại danh sách trò chuyện' }).filter({ visible: true });
-  const newChat = page.getByRole('button', { name: 'Chat mới' }).filter({ visible: true });
-  await back.or(newChat).first().waitFor();
-  if (await back.count()) await back.first().click();
-  await newChat.waitFor();
-}
-async function chatOptions(page, size, title) {
-  await toList(page, size);
-  await list(page).getByRole('button', { name: `Tuỳ chọn khác cho ${title}` }).click();
-}
-async function pickPeople(page, names) {
-  const panel = page.getByRole('region', { name: 'Chat mới' });
-  for (const name of names) {
-    await panel.getByRole('textbox', { name: 'Tìm người' }).fill(name);
-    await panel.getByRole('option', { name: new RegExp(name) }).first().click();
-  }
-  return panel;
-}
-const send = async (page, text) => {
-  const box = page.getByRole('form', { name: 'Soạn tin nhắn' }).getByRole('textbox', { name: 'Soạn tin nhắn' });
-  await box.click();
-  await box.pressSequentially(text);
-  await page.keyboard.press('Enter');
-  // Sent: shown as one's own message, and the compose box is empty again.
-  await page.locator('.bc-chat-message.is-own .bc-message-body').filter({ hasText: text }).last().waitFor();
-  await until(async () => (await box.innerText()).trim() === '', 'the compose box empties after sending');
-};
-
-
-/** Opens a chat from the list by its title. */
-async function openChat(page, size, title) {
-  await toList(page, size);
-  // The row's name is its title, perhaps after a presence word and before a subtitle ("1 tin chưa đọc", a draft); its options
-  // button's name starts "Tuỳ chọn khác cho".
-  const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  await list(page).getByRole('button', { name: new RegExp(`^(?!Tuỳ chọn)(\\S+ )?${escaped}`) }).first().click();
-  await page.getByRole('heading', { name: title, exact: true }).waitFor();
-}
-async function members(page) {
-  const panel = page.getByRole('region', { name: 'Người trong chat' });
-  // The button toggles the panel: click, give it a moment to open, click again only if it did not.
-  await until(async () => {
-    if (await panel.isVisible().catch(() => false)) return true;
-    await page.getByRole('button', { name: 'Người trong chat' }).click();
-    return panel.waitFor({ timeout: 3000 }).then(() => true, () => false);
-  }, 'people panel open', 30000);
-  return panel;
-}
-/** No composer control lies under another one (BUG-100: at phone width the send button covered "send later"). */
-async function composerClear(page) {
-  const boxes = await page.locator('.bc-composer-footer').first().evaluate((footer) =>
-    [...footer.querySelectorAll('button, select, input:not([type=file])')].map((el) => { const r = el.getBoundingClientRect(); return { name: el.getAttribute('aria-label') ?? el.textContent.trim(), l: r.left, r: r.right, t: r.top, b: r.bottom }; }));
-  for (const [i, one] of boxes.entries()) for (const other of boxes.slice(i + 1)) {
-    if (one.l < other.r - 1 && other.l < one.r - 1 && one.t < other.b - 1 && other.t < one.b - 1) throw new Error(`"${one.name}" overlaps "${other.name}"`);
-  }
-}
-const chatsOf = async (page, query = '') => (await api(page, 'GET', `/api/v1/chats${query}`)).body.data;
-const messagesOf = async (page, id) => (await api(page, 'GET', `/api/v1/chats/${id}/messages`)).body?.data?.messages;
-
 async function setup(size) {
   const a = await signIn(loginA, size);
   const b = await signIn(loginB, size);

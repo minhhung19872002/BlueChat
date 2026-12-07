@@ -206,6 +206,8 @@ export interface ForwardedMessage {
   sentAt: string;
   bodyHtml: string;
   bodyText: string;
+  /** The writer's name when forwarded; the chat it went to may not know the writer (BUG-102). */
+  senderName?: string | null;
 }
 
 /** Message importance as numbered by the server. */

@@ -641,7 +641,7 @@ export function toMessageView(message: ChatMessage, currentUserId: string | unde
     importance: message.importance === Importance.Urgent ? "urgent" : message.importance === Importance.Important ? "important" : undefined,
     status: own && seenUpTo !== null && !message.isDeleted ? (message.sequence <= seenUpTo ? "seen" : "sent") : undefined,
     quote: message.replyTo ? { author: person(message.replyTo.senderId), text: message.replyTo.preview, deleted: message.replyTo.isDeleted } : undefined,
-    forwarded: message.forwarded?.map((copy) => ({ author: person(copy.senderId), text: copy.bodyText })),
+    forwarded: message.forwarded?.map((copy) => ({ author: copy.senderId === currentUserId ? t("chat.you") : copy.senderName ?? person(copy.senderId), text: copy.bodyText })),
     deleted: message.isDeleted,
     reactions: message.reactions.map((reaction) => ({
       emoji: reaction.emoji,

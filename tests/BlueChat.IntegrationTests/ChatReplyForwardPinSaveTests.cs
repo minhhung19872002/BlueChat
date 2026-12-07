@@ -59,6 +59,9 @@ public sealed class ChatReplyForwardPinSaveTests(StackFixture stack)
         var copies = forwarded.GetProperty("forwarded").EnumerateArray().ToList();
         copies.Select(copy => copy.GetProperty("bodyText").GetString()).Should().Equal("one", "three");
         copies[0].GetProperty("senderId").GetGuid().Should().Be(alice.Id);
+        // The writer's name goes with the copy: the chat it goes to may not know the writer (BUG-102).
+        var aliceName = (await DataAsync(await alice.Client.GetAsync("/api/v1/me"))).GetProperty("displayName").GetString();
+        copies[0].GetProperty("senderName").GetString().Should().Be(aliceName);
 
         // Carol cannot read the source chat, yet sees the copies; later edits of the source do not change them.
         await DataAsync(await alice.Client.PutAsJsonAsync($"/api/v1/chats/{source}/messages/{ids[0]}", new { text = "one (edited)" }));

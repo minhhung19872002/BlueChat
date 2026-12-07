@@ -2,7 +2,7 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import ChatPage, { applyNewMessage } from "./ChatPage";
+import ChatPage, { applyNewMessage, toMessageView } from "./ChatPage";
 
 const { api } = vi.hoisted(() => ({
   api: {
@@ -201,5 +201,16 @@ describe("new messages in the cached chat list", () => {
     void client.fetchQuery({ queryKey: ["chats"], queryFn: () => new Promise((resolve) => { finish = resolve; }), staleTime: 0 });
     expect(applyNewMessage(client, event("a", "other", "2026-11-29T06:00:00Z"), "me")).toBe(false);
     finish([chat("a", null)]);
+  });
+});
+
+describe("forwarded copies", () => {
+  it("name the writer by the name kept with the copy, even when this chat does not know them (BUG-102)", () => {
+    const view = toMessageView({ id: "m", conversationId: "c", sequence: 1, changeSequence: 1, senderId: "me", clientMessageId: "x", kind: 0,
+      bodyHtml: "see", bodyText: "see", importance: 0, event: null, reactions: [], sentAt: "2026-12-07T00:00:00Z", editedAt: null,
+      isDeleted: false, replyTo: null, mentions: [], attachments: [],
+      forwarded: [{ conversationId: "o", messageId: "s", senderId: "stranger", sentAt: "2026-12-07T00:00:00Z", bodyHtml: "hi", bodyText: "hi", senderName: "Ana Wang" }] } as never,
+      "me", ((key: string) => key) as never);
+    expect(view.forwarded?.[0]?.author).toBe("Ana Wang");
   });
 });
