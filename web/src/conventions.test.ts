@@ -162,6 +162,13 @@ describe("layout", () => {
       expect(rule, panel).toBeTruthy();
     }
   });
+
+  it("the phone's bottom rail shares the width out, whatever the text size: its list may be narrower than its labels (BUG-123)", () => {
+    const css = readFileSync(join(__dirname, "styles.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const phone = css.slice(css.indexOf("@media (max-width: 720px)"));
+    const list = [...phone.matchAll(/([^{}]*)\{([^}]*)\}/g)].find((m) => (m[1] ?? "").trim() === ".bc-rail-apps");
+    expect(list?.[2]).toMatch(/min-inline-size:\s*0/);
+  });
 });
 
 describe("shortcuts", () => {

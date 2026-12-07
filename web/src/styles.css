@@ -384,6 +384,8 @@ html[data-density="compact"] .bc-page {
     flex-direction: row;
     justify-content: space-around;
     gap: 0;
+    /* Narrower than its labels at larger text: the items share the width and the labels shorten (BUG-123). */
+    min-inline-size: 0;
   }
 
   .bc-rail-apps > li {
