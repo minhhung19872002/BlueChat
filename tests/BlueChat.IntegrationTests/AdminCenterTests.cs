@@ -174,4 +174,58 @@ public sealed class AdminCenterTests(StackFixture stack)
             { Content = JsonContent.Create(new { values = new { meetingPolicy = "default" } }) };
         FirstCode(await EnvelopeAsync(await support.SendAsync(supportPatch), HttpStatusCode.Forbidden)).Should().Be("support_session_read_only");
     }
+
+    [Fact]
+    public async Task Offboarding_hands_the_teams_to_new_owners_then_removes_the_person_once_per_request()
+    {
+        var tenant = "ac-" + Guid.NewGuid().ToString("N")[..10];
+        var adminUser = TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] };
+        await DataAsync(await stack.Client(stack.BlueId.Token(adminUser), "en").GetAsync("/api/v1/me"));
+        var lan = TestUser.New(tenant, "Lan");
+        var minh = TestUser.New(tenant, "Minh");
+        var lanClient = stack.Client(stack.BlueId.Token(lan), "en");
+        await DataAsync(await lanClient.GetAsync("/api/v1/me"));
+        var minhId = (await DataAsync(await stack.Client(stack.BlueId.Token(minh), "en").GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var team = (await DataAsync(await lanClient.PostAsJsonAsync("/api/v1/teams", new { name = "Kho", firstChannelName = "Chung", memberIds = new[] { minhId } })))
+            .GetProperty("id").GetGuid();
+        var admin = Admin(adminUser);
+        var url = $"/blueadmin/v1/users/{lan.Subject}/offboarding";
+
+        var steps = (await EnvelopeAsync(await admin.GetAsync(url), HttpStatusCode.OK)).GetProperty("data").GetProperty("steps");
+        steps.EnumerateArray().Select(s => (s.GetProperty("id").GetString(), s.GetProperty("defaultSelected").GetBoolean()))
+            .Should().Equal(("transferTeamOwnership", true), ("removeFromTeams", true));
+
+        object Run(bool dryRun, Guid requestId) => new
+        {
+            steps = new object[] { new { id = "transferTeamOwnership", parameters = new { newOwners = new[] { minh.Subject } } }, new { id = "removeFromTeams" } },
+            dryRun, requestId,
+        };
+        static IEnumerable<(string?, string?)> Statuses(JsonElement data) =>
+            data.GetProperty("results").EnumerateArray().Select(r => (r.GetProperty("id").GetString(), r.GetProperty("status").GetString()));
+
+        var preview = (await EnvelopeAsync(await admin.PostAsJsonAsync(url, Run(true, Guid.NewGuid())), HttpStatusCode.OK)).GetProperty("data");
+        Statuses(preview).Should().Equal(("transferTeamOwnership", "WOULD_SUCCEED"), ("removeFromTeams", "WOULD_SUCCEED"));
+        (await TeamRolesAsync(lanClient, team)).Should().Contain(("Lan", "Owner"), "a dry run changes nothing");
+
+        FirstCode(await EnvelopeAsync(await admin.PostAsJsonAsync(url, new { steps = new[] { new { id = "deleteMailbox" } }, dryRun = false }), HttpStatusCode.NotFound))
+            .Should().Be("step_not_found");
+
+        var requestId = Guid.NewGuid();
+        var done = (await EnvelopeAsync(await admin.PostAsJsonAsync(url, Run(false, requestId)), HttpStatusCode.OK)).GetProperty("data");
+        Statuses(done).Should().Equal(("transferTeamOwnership", "SUCCEEDED"), ("removeFromTeams", "SUCCEEDED"));
+        done.GetProperty("operation").ValueKind.Should().Be(JsonValueKind.Null);
+        var minhClient = stack.Client(stack.BlueId.Token(minh), "en");
+        (await TeamRolesAsync(minhClient, team)).Should().Equal(("Minh", "Owner"));
+
+        // The same request again: the same answer; a new one finds nothing left to do.
+        Statuses((await EnvelopeAsync(await admin.PostAsJsonAsync(url, Run(false, requestId)), HttpStatusCode.OK)).GetProperty("data"))
+            .Should().Equal(("transferTeamOwnership", "SUCCEEDED"), ("removeFromTeams", "SUCCEEDED"));
+        Statuses((await EnvelopeAsync(await admin.PostAsJsonAsync(url, Run(false, Guid.NewGuid())), HttpStatusCode.OK)).GetProperty("data"))
+            .Should().Equal(("transferTeamOwnership", "SKIPPED"), ("removeFromTeams", "SKIPPED"));
+        FirstCode(await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/operations/op_1"), HttpStatusCode.NotFound)).Should().Be("operation_not_found");
+    }
+
+    private static async Task<List<(string, string)>> TeamRolesAsync(HttpClient member, Guid team) =>
+        (await DataAsync(await member.GetAsync($"/api/v1/teams/{team}/members"))).EnumerateArray()
+            .Select(m => (m.GetProperty("displayName").GetString()!, ((TeamMemberRole)m.GetProperty("role").GetInt32()).ToString())).ToList();
 }

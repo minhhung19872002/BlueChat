@@ -404,5 +404,19 @@
   "admin_center.card.team_members": "{0} members",
   "admin_center.prov.first_sign_in": "BlueChat sets the person up when they first sign in.",
   "error.if_match_required": "Send the version you changed (If-Match).",
-  "error.etag_mismatch": "Someone changed this in the meantime. Load it again."
+  "error.etag_mismatch": "Someone changed this in the meantime. Load it again.",
+  "admin_center.off.transfer": "Hand over the teams they own",
+  "admin_center.off.transfer.help": "They own {0} teams. The people chosen become owners of each of them.",
+  "admin_center.off.new_owners": "New owners",
+  "admin_center.off.remove": "Remove from every team",
+  "admin_center.off.remove.help": "They are a member of {0} teams. Their messages and files stay in the teams.",
+  "admin_center.off.no_owned_teams": "They own no team.",
+  "admin_center.off.no_teams": "They are in no team.",
+  "admin_center.off.new_owners_invalid": "Choose one or more other people of the organisation (not guests) as new owners.",
+  "admin_center.off.transfer.done": "New owners in {0} teams.",
+  "admin_center.off.transfer.partly": "New owners in {0} of {1} teams; the others could not be changed (archived?).",
+  "admin_center.off.remove.done": "Removed from {0} teams.",
+  "admin_center.off.remove.partly": "Removed from {0} of {1} teams.",
+  "error.step_not_found": "BlueChat has no such step.",
+  "error.operation_not_found": "No such operation."
 }

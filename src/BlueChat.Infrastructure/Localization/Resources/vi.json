@@ -404,5 +404,19 @@
   "admin_center.card.team_members": "{0} thành viên",
   "admin_center.prov.first_sign_in": "BlueChat tạo tài khoản cho người này khi họ đăng nhập lần đầu.",
   "error.if_match_required": "Hãy gửi phiên bản bạn đã sửa (If-Match).",
-  "error.etag_mismatch": "Đã có người sửa trong lúc này. Hãy tải lại."
+  "error.etag_mismatch": "Đã có người sửa trong lúc này. Hãy tải lại.",
+  "admin_center.off.transfer": "Giao lại các nhóm người này làm chủ",
+  "admin_center.off.transfer.help": "Người này làm chủ {0} nhóm. Những người được chọn trở thành chủ sở hữu của từng nhóm.",
+  "admin_center.off.new_owners": "Chủ sở hữu mới",
+  "admin_center.off.remove": "Đưa ra khỏi mọi nhóm",
+  "admin_center.off.remove.help": "Người này là thành viên của {0} nhóm. Tin nhắn và tệp của họ vẫn ở lại trong nhóm.",
+  "admin_center.off.no_owned_teams": "Không làm chủ nhóm nào.",
+  "admin_center.off.no_teams": "Không ở nhóm nào.",
+  "admin_center.off.new_owners_invalid": "Hãy chọn một hoặc nhiều người khác trong tổ chức (không phải khách) làm chủ sở hữu mới.",
+  "admin_center.off.transfer.done": "Đã có chủ sở hữu mới ở {0} nhóm.",
+  "admin_center.off.transfer.partly": "Đã có chủ sở hữu mới ở {0}/{1} nhóm; các nhóm còn lại không đổi được (đã lưu trữ?).",
+  "admin_center.off.remove.done": "Đã đưa ra khỏi {0} nhóm.",
+  "admin_center.off.remove.partly": "Đã đưa ra khỏi {0}/{1} nhóm.",
+  "error.step_not_found": "BlueChat không có bước này.",
+  "error.operation_not_found": "Không có thao tác này."
 }

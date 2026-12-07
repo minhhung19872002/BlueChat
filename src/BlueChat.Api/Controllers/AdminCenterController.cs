@@ -40,6 +40,25 @@ public sealed class AdminCenterController(IMediator mediator, ICurrentUser me) :
 
     public sealed record CardPatchBody(System.Text.Json.JsonElement Values);
 
+    /// <summary>What BlueChat does when someone leaves (contract 6.1).</summary>
+    [HttpGet("users/{sub}/offboarding")]
+    [AdminCenterAccess(Permissions.TeamsEdit)]
+    public async Task<AdminCenterResponse<AdminCenterStepsDto>> Offboarding(string sub, CancellationToken ct) =>
+        ApiResponse.AdminCenter(await mediator.Send(new GetAdminCenterOffboarding(sub), ct));
+
+    /// <summary>Runs (or with dryRun only checks) the chosen steps; quick, so always 200 without an operation (contract 6.2).</summary>
+    [HttpPost("users/{sub}/offboarding")]
+    [AdminCenterAccess(Permissions.TeamsEdit, Write = true)]
+    public async Task<AdminCenterResponse<AdminCenterOffboardingResultDto>> RunOffboarding(string sub, OffboardingBody body, CancellationToken ct) =>
+        ApiResponse.AdminCenter(await mediator.Send(new RunAdminCenterOffboarding(sub, body.Steps ?? [], body.DryRun, body.RequestId), ct));
+
+    public sealed record OffboardingBody(IReadOnlyList<AdminCenterStepRun>? Steps, bool DryRun, Guid? RequestId);
+
+    /// <summary>Long operations (contract 8): BlueChat runs none, every step finishes within the request.</summary>
+    [HttpGet("operations/{id}")]
+    [AdminCenterAccess(Permissions.TeamsEdit)]
+    public IActionResult Operation(string id) => Problems.Result(HttpContext, System.Net.HttpStatusCode.NotFound, "operation_not_found");
+
     /// <summary>Whether BlueChat knows the person yet (contract 5.3).</summary>
     [HttpGet("users/{sub}/provisioning")]
     [AdminCenterAccess(Permissions.PoliciesView)]

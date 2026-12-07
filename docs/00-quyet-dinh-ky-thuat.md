@@ -1927,3 +1927,8 @@ phẩm 1.0 (`BlueAdmin docs/05-hop-dong-quan-tri.md`). BlueChat cài dưới `{A
   chỉ đọc `field_read_only`, giá trị sai `field_invalid`), mỗi lần đổi ghi `policy.assign`/`policy.unassign` vào nhật ký như trang quản
   trị riêng. BlueChat chỉ biết một người từ lần đăng nhập đầu và không tra từng người ở danh bạ BlueID: người chưa gặp → `PENDING`
   (khác hợp đồng: `sub` lạ/khác tenant không trả 404 được vì không phân biệt với người chưa đăng nhập; không lộ gì vì thẻ rỗng).
+- Nghỉ việc (P-CHAT-05): `transferTeamOwnership` (tham số `newOwners`, `users`, đề xuất là quản lý của người đó) — mỗi người được chọn
+  thành chủ sở hữu của từng nhóm người nghỉ đang làm chủ; `removeFromTeams` — đưa ra khỏi mọi nhóm (tin và tệp ở lại). Chạy giao trước
+  rồi mới gỡ; mỗi thay đổi đi qua lệnh quản trị nhóm sẵn có nên vào nhật ký (`team.member.role`/`add`/`remove`). Cả hai nhanh → luôn
+  200, `operation: null`; `dryRun` chỉ kiểm (`WOULD_SUCCEED`/`WOULD_FAIL`); `requestId` nhớ 24 giờ ở Valkey. Thao tác dài (P-CHAT-11):
+  BlueChat không có, `GET /operations/{id}` luôn 404 `operation_not_found`.
