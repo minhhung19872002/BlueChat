@@ -31,6 +31,8 @@ internal sealed record DailyChat(DateOnly Day, int ChatMessages, int ChannelMess
 
 internal sealed record DailyMeetings(DateOnly Day, int Meetings, int MeetingMinutes);
 
+internal sealed record DailyExperience(DateOnly Day, int Sessions, int PoorSessions);
+
 internal sealed record AdoptionDays(Guid UserId, int Communication, int Meetings, int Teamwork, int Mobility);
 
 /// <summary>
@@ -58,6 +60,7 @@ internal static class AdminCenterReportBook
         ]),
         Info("adoption", "PER_USER", ["D7", "D30"],
             [Column("user", "user"), Column("communication", "int"), Column("meetings", "int"), Column("teamwork", "int"), Column("mobility", "int")]),
+        Info("experience", "DAILY", ["D7", "D30"], [Column("date", "date"), Column("sessions", "int", true), Column("poorSessions", "int", true)]),
     ];
 
     private static AdminCenterReportInfo Info(string name, string kind, IReadOnlyList<string> periods, IReadOnlyList<AdminCenterColumn> columns)
@@ -114,6 +117,27 @@ internal static class AdminCenterReportBook
                     """).ToListAsync(ct))
                 {
                     rows.Add(new() { ["date"] = Date(d.Day), ["chatMessages"] = d.ChatMessages, ["channelMessages"] = d.ChannelMessages });
+                }
+
+                break;
+            case "experience":
+                // Contract 10.4 (P-CHAT-13): a session is one person's stay in one call or meeting that the browser measured (T-242,
+                // docs/00 D53) with at least one classified minute, counted on the day of its first minute; poor when any minute's
+                // audio or received video was poor by the Call Quality Dashboard thresholds (CallQualityRules). No names, no addresses.
+                foreach (var d in await db.Database.SqlQuery<DailyExperience>($"""
+                    WITH days AS (SELECT generate_series({from}::timestamp, {to}::timestamp, interval '1 day')::date AS day),
+                    stays AS (
+                        SELECT (min(q."from") AT TIME ZONE 'UTC')::date AS day,
+                            bool_or(q.quality = 'Poor' OR q.video_quality = 'Poor') AS poor
+                        FROM chat.call_quality_reports q
+                        WHERE q.tenant_id = {tenant} AND q.deleted_at IS NULL AND (q.quality <> 'Unclassified' OR q.video_quality <> 'Unclassified')
+                        GROUP BY q.call_id, q.user_id
+                        HAVING min(q."from") >= {start} AND min(q."from") < {end})
+                    SELECT d.day AS day, count(s.day)::int AS sessions, count(s.day) FILTER (WHERE s.poor)::int AS poor_sessions
+                    FROM days d LEFT JOIN stays s ON s.day = d.day GROUP BY d.day ORDER BY d.day
+                    """).ToListAsync(ct))
+                {
+                    rows.Add(new() { ["date"] = Date(d.Day), ["sessions"] = d.Sessions, ["poorSessions"] = d.PoorSessions });
                 }
 
                 break;

@@ -2022,6 +2022,11 @@ phẩm 1.0 (`BlueAdmin docs/05-hop-dong-quan-tri.md`). BlueChat cài dưới `{A
   `communication` = viết tin trong chat (không tính kênh), `meetings` = vào phòng của một cuộc họp hoặc tạo cuộc họp (người tổ chức, tính
   ngày tạo), `teamwork` = bài hoặc trả lời trong kênh nhóm, `mobility` = dùng BlueChat trên Android/iOS (`admin.device_activity`, T-241).
   Chỉ người có ít nhất một hạng mục > 0, xếp theo tên. Cuộc gọi thường không tính là họp (hợp đồng chỉ nói cuộc họp).
+- Chất lượng kết nối (P-CHAT-13, hợp đồng 10.4, 2026-12-08): `experience` theo ngày, kỳ D7/D30, cột `sessions`, `poorSessions`. Một
+  phiên là một người trong một cuộc gọi hay cuộc họp mà trình duyệt đã báo chất lượng (T-242, D53) có ít nhất một phút được phân loại;
+  tính vào ngày của phút đầu tiên. Phiên kém khi có phút nào âm thanh hoặc video nhận được kém theo ngưỡng của Call Quality Dashboard
+  (`CallQualityRules`: trễ khứ hồi > 500 ms, mất gói > 10 %, dao động > 30 ms; video theo khung hình mất). Rớt kết nối chưa được đo riêng.
+  Không có tên người, không có địa chỉ IP.
 - Nhật ký (P-CHAT-09): `GET /audit` đọc nhật ký kiểm toán sẵn có của tổ chức (chuỗi băm, D52), mới trước, `from`/`to` bắt buộc ≤ 90 ngày
   (`range_too_large`), lọc `actor` (sub), `action` (tiền tố), `target` (sub của người hoặc id nhóm/kênh/chính sách), `q` (tên người làm,
   tên đối tượng hiện tại, tên hành động), trang bằng `cursor` = id dòng cuối (`a_<id>`). `details` = các giá trị phẳng cấp đầu của giá trị

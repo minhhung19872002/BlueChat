@@ -248,7 +248,7 @@ public sealed class AdminCenterTests(StackFixture stack)
 
         var admin = Admin(adminUser);
         var list = (await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/reports"), HttpStatusCode.OK)).GetProperty("data").GetProperty("items");
-        list.EnumerateArray().Select(r => r.GetProperty("name").GetString()).Should().Equal("activeUsers", "chatActivity", "meetingActivity", "userActivity", "adoption");
+        list.EnumerateArray().Select(r => r.GetProperty("name").GetString()).Should().Equal("activeUsers", "chatActivity", "meetingActivity", "userActivity", "adoption", "experience");
 
         var active = (await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/reports/activeUsers?period=D7"), HttpStatusCode.OK)).GetProperty("data");
         var day = DateOnly.FromDateTime(yesterday).ToString("yyyy-MM-dd");
@@ -350,6 +350,57 @@ public sealed class AdminCenterTests(StackFixture stack)
         (Value(0, "communication"), Value(0, "meetings"), Value(0, "teamwork"), Value(0, "mobility")).Should().Be((2, 0, 1, 0));
         (Value(1, "communication"), Value(1, "meetings"), Value(1, "teamwork"), Value(1, "mobility")).Should().Be((0, 1, 0, 2));
         FirstCode(await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/reports/adoption?period=D90"), HttpStatusCode.BadRequest)).Should().Be("period_unsupported");
+    }
+
+    [Fact]
+    public async Task Experience_counts_each_day_the_measured_call_and_meeting_stays_and_those_with_poor_quality()
+    {
+        var tenant = "ax-" + Guid.NewGuid().ToString("N")[..10];
+        var adminUser = TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] };
+        var me = await DataAsync(await stack.Client(stack.BlueId.Token(adminUser), "en").GetAsync("/api/v1/me"));
+        var (tenantId, adminId) = (me.GetProperty("tenantId").GetGuid(), me.GetProperty("userId").GetGuid());
+        var lanId = (await DataAsync(await stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Lan")), "en").GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+
+        // Yesterday: the admin's stay in call 1 is good (two minutes), Lan's in call 1 had one poor audio minute, Lan's in call 2 a
+        // poor video minute; one stay was too short to classify (not counted). Three days ago: one good stay. Today: not reported yet.
+        var today = DateTimeOffset.UtcNow.UtcDateTime.Date;
+        var yesterday = new DateTimeOffset(today.AddDays(-1).AddHours(10), TimeSpan.Zero);
+        var (call1, call2, call3, call4) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            void Report(Guid call, Guid user, DateTimeOffset at, StreamQuality audio, StreamQuality video = StreamQuality.Unclassified) =>
+                db.CallQualityReports.Add(new CallQualityReport
+                {
+                    TenantId = tenantId, CallId = call, UserId = user, From = at, To = at.AddMinutes(1), AudioPackets = 3000, Quality = audio, VideoQuality = video,
+                });
+            Report(call1, adminId, yesterday, StreamQuality.Good);
+            Report(call1, adminId, yesterday.AddMinutes(1), StreamQuality.Good);
+            Report(call1, lanId, yesterday, StreamQuality.Good);
+            Report(call1, lanId, yesterday.AddMinutes(1), StreamQuality.Poor);
+            Report(call2, lanId, yesterday.AddHours(2), StreamQuality.Good, StreamQuality.Poor);
+            Report(call3, adminId, yesterday.AddHours(3), StreamQuality.Unclassified);
+            Report(call4, adminId, yesterday.AddDays(-2), StreamQuality.Good);
+            Report(call4, lanId, new DateTimeOffset(today.AddHours(1), TimeSpan.Zero), StreamQuality.Poor);
+            await db.SaveChangesAsync();
+        }
+
+        var admin = Admin(adminUser);
+        var info = (await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/reports"), HttpStatusCode.OK)).GetProperty("data").GetProperty("items")
+            .EnumerateArray().Single(r => r.GetProperty("name").GetString() == "experience");
+        (info.GetProperty("kind").GetString(), string.Join(",", info.GetProperty("periods").EnumerateArray().Select(p => p.GetString())))
+            .Should().Be(("DAILY", "D7,D30"));
+        info.GetProperty("columns").EnumerateArray().Select(c => c.GetProperty("key").GetString()).Should().Equal("date", "sessions", "poorSessions");
+
+        var rows = (await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/reports/experience?period=D7"), HttpStatusCode.OK)).GetProperty("data").GetProperty("rows")
+            .EnumerateArray().ToDictionary(r => r.GetProperty("date").GetString()!, r => (r.GetProperty("sessions").GetInt32(), r.GetProperty("poorSessions").GetInt32()));
+        rows.Should().HaveCount(7);
+        string Day(int back) => DateOnly.FromDateTime(today.AddDays(-back)).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        rows[Day(1)].Should().Be((3, 2));
+        rows[Day(3)].Should().Be((1, 0));
+        rows[Day(2)].Should().Be((0, 0));
+        rows.Should().NotContainKey(Day(0));
+        FirstCode(await EnvelopeAsync(await admin.GetAsync("/blueadmin/v1/reports/experience?period=D90"), HttpStatusCode.BadRequest)).Should().Be("period_unsupported");
     }
 
     [Fact]
