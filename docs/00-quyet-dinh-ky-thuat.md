@@ -579,7 +579,7 @@ việc thay đổi chỉ ở `App.tsx`, `AppShell.tsx`, `Pages.tsx`. Các cờ t
 
 Mỗi dòng một việc; phiên làm việc làm việc khác trong lúc chờ.
 
-- Cổng 5173 cho BlueMail chạy lại bộ e2e cũ khoảng 5–6 giờ (đề nghị ban đêm): lúc đó BlueChat dev không mở được ở 5173.
+- ~~Cổng 5173 cho BlueMail chạy bộ e2e cũ~~ — đã quyết 2026-12-08: BlueMail dùng 5173 từ 23:00 đến 05:00, BlueChat bật lại vite sau đó.
 - Tổ chức thứ hai có quản trị viên (tạo tenant mới ở BlueID dev hoặc đặt lại mật khẩu chattest): T-073, T-239, T-213 nhiều tenant.
 - Cho phép thao tác có giao diện (`--headed`) trên Teams desktop của chủ dự án, chỉ trong chat "Just me": khoảng 30 mục JM của docs/10.
 - Nhiều máy tải để đo 10 000 người xem town hall: T-189.
