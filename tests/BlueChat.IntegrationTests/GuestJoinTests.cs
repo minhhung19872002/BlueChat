@@ -64,11 +64,7 @@ public sealed class GuestJoinTests(StackFixture stack)
     {
         var tenant = "guest-" + Guid.NewGuid().ToString("N")[..10];
         var org = await PersonAsync(tenant, "Organiser");
-        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
-        {
-            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-guest2", "wss://node-guest2.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
-                new Dictionary<Guid, int>());
-        }
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-guest2");
 
         var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
         {
@@ -102,11 +98,7 @@ public sealed class GuestJoinTests(StackFixture stack)
     {
         var tenant = "guest-" + Guid.NewGuid().ToString("N")[..10];
         var org = await PersonAsync(tenant, "Organiser");
-        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
-        {
-            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-guest3", "wss://node-guest3.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
-                new Dictionary<Guid, int>());
-        }
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-guest3");
 
         var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
         {
@@ -138,11 +130,7 @@ public sealed class GuestJoinTests(StackFixture stack)
     {
         var tenant = "guest-" + Guid.NewGuid().ToString("N")[..10];
         var org = await PersonAsync(tenant, "Organiser");
-        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
-        {
-            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-guest", "wss://node-guest.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
-                new Dictionary<Guid, int>());
-        }
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-guest");
 
         var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
         {
@@ -252,11 +240,7 @@ public sealed class GuestJoinTests(StackFixture stack)
     {
         var tenant = "guest-" + Guid.NewGuid().ToString("N")[..10];
         var org = await PersonAsync(tenant, "Organiser");
-        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
-        {
-            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-guest", "wss://node-guest.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
-                new Dictionary<Guid, int>());
-        }
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-guest");
 
         var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
         {

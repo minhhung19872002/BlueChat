@@ -1,0 +1,54 @@
+using BlueChat.Infrastructure.Calls;
+using StackExchange.Redis;
+
+namespace BlueChat.IntegrationTests;
+
+/// <summary>
+/// A media node that stays reported for the whole test, as a running node does with its heartbeat. One report lives only
+/// <see cref="MediaNodes.Expiry"/> (15 s), which a busy machine can outlast between the report and the call (BUG-081).
+/// </summary>
+internal sealed class LiveMediaNode : IAsyncDisposable
+{
+    private readonly ConnectionMultiplexer valkey;
+    private readonly MediaNodeInfo info;
+    private readonly CancellationTokenSource stop = new();
+    private readonly Task beat;
+
+    private LiveMediaNode(ConnectionMultiplexer valkey, MediaNodeInfo info)
+    {
+        this.valkey = valkey;
+        this.info = info;
+        beat = BeatAsync();
+    }
+
+    public static async Task<LiveMediaNode> StartAsync(string valkeyConnection, string id, int capacity = 300)
+    {
+        var valkey = await ConnectionMultiplexer.ConnectAsync(valkeyConnection);
+        var info = new MediaNodeInfo(id, $"wss://{id}.media.test/media/ws", 0, capacity, DateTimeOffset.UtcNow);
+        await MediaNodes.ReportAsync(valkey.GetDatabase(), info, new Dictionary<Guid, int>());
+        return new LiveMediaNode(valkey, info);
+    }
+
+    private async Task BeatAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(stop.Token))
+            {
+                await MediaNodes.ReportAsync(valkey.GetDatabase(), info with { ReportedAt = DateTimeOffset.UtcNow }, new Dictionary<Guid, int>());
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await stop.CancelAsync();
+        await beat;
+        stop.Dispose();
+        await valkey.DisposeAsync();
+    }
+}
