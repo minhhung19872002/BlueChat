@@ -86,5 +86,11 @@ public sealed class AppSubmissionsTests(StackFixture stack)
         var now = (await DataAsync(await admin.GetAsync("/api/v1/admin/apps"))).EnumerateArray().Single();
         (now.GetProperty("id").GetGuid(), now.GetProperty("contentUrl").GetString(), now.GetProperty("enabled").GetBoolean())
             .Should().Be((appId, "https://rota.example.com/v2", true));
+
+        // Deleted by an admin, the app's submissions go with it: nothing is left to send an update of.
+        (await admin.DeleteAsync($"/api/v1/admin/apps/{appId}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await DataAsync(await ann.GetAsync("/api/v1/apps/submissions"))).GetArrayLength().Should().Be(0);
+        var orphan = await ann.PostAsJsonAsync("/api/v1/apps/submissions", update);
+        (orphan.StatusCode, await CodeAsync(orphan)).Should().Be((HttpStatusCode.NotFound, "app_not_found"));
     }
 }

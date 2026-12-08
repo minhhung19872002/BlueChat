@@ -25,6 +25,17 @@ describe("apps page", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("on a phone shows the chosen app instead of the list, with a way back (BUG-143)", () => {
+    useSession.getState().setMe(me([]));
+    const { container } = render(<AppsPage />);
+    const page = container.querySelector(".bc-apps-page")!;
+    expect(page.classList.contains("bc-apps-detail-open")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: /Polls/ }));
+    expect(page.classList.contains("bc-apps-detail-open")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Back to apps" }));
+    expect(page.classList.contains("bc-apps-detail-open")).toBe(false);
+  });
+
   it("offers the person's custom apps only when the app setup policy lets them upload (T-214)", () => {
     useSession.getState().setMe(me([]));
     const { unmount } = render(<AppsPage />);

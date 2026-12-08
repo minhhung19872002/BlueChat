@@ -1982,6 +1982,7 @@
       "reason": "Lý do: {reason}",
       "status": { "Pending": "Chờ duyệt", "Published": "Đã xuất bản", "Rejected": "Bị từ chối" }
     },
+    "back": "Trở lại danh sách ứng dụng",
     "tabFrame": "{name} (ứng dụng)"
   },
   "sticker": {

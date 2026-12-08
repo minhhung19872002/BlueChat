@@ -183,6 +183,8 @@ public sealed class DeleteTenantAppHandler(BlueChatDbContext db, ICurrentUser cu
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.ChannelTabs.Where(t => t.AppId == app.Id).ExecuteUpdateAsync(s => s.SetProperty(t => t.DeletedAt, now), ct);
         await db.ChatTabs.Where(t => t.AppId == app.Id).ExecuteUpdateAsync(s => s.SetProperty(t => t.DeletedAt, now), ct);
+        // Its submissions too (T-214): there is no app left to update.
+        await db.AppSubmissions.Where(s => s.AppId == app.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.DeletedAt, now), ct);
         app.DeletedAt = now;
         await db.SaveChangesAsync(ct);
         await audit.WriteAsync(new AuditEntry("app.delete", AuditResult.Success, currentUser.TenantId, currentUser.UserId, Entity: "app",

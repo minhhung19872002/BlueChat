@@ -1982,6 +1982,7 @@
       "reason": "Reason: {reason}",
       "status": { "Pending": "Waiting for approval", "Published": "Published", "Rejected": "Rejected" }
     },
+    "back": "Back to apps",
     "tabFrame": "{name} (app)"
   },
   "sticker": {

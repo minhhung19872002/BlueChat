@@ -55,6 +55,9 @@ async function setup(size) {
       for (const p of ((await api(e, 'GET', '/api/v1/admin/policies?type=4')).body?.data ?? []).filter((x) => /^NT chặn /.test(x.name))) {
         await api(e, 'DELETE', `/api/v1/admin/policies/${p.id}`).catch(() => undefined);
       }
+      for (const p of ((await api(e, 'GET', '/api/v1/admin/policies?type=5')).body?.data ?? []).filter((x) => /^NT gửi ứng dụng /.test(x.name))) {
+        await api(e, 'DELETE', `/api/v1/admin/policies/${p.id}`).catch(() => undefined);
+      }
       for (const app of ((await api(e, 'GET', '/api/v1/admin/apps')).body?.data ?? []).filter((x) => /^Ứng dụng NT /.test(x.name))) {
         await api(e, 'DELETE', `/api/v1/admin/apps/${app.id}`).catch(() => undefined);
       }
@@ -212,6 +215,73 @@ const rows = [
     await api(e, 'DELETE', `/api/v1/admin/policies/${((await api(e, 'GET', '/api/v1/admin/policies?type=4')).body.data ?? []).find((p) => p.name === policyName).id}`);
     await (await channel(b, x)).getByRole('tablist').getByRole('tab', { name: tabName }).waitFor();
     await api(a, 'DELETE', `/api/v1/teams/${x.teamId}/channels/${x.channelId}/tabs/${tab.id}`);
+  } },
+  { id: 'T-214-submit', title: 'Duyệt ứng dụng tuỳ chỉnh: người được phép gửi ứng dụng, quản trị viên xuất bản; bản cập nhật bị từ chối (có lý do) thì bản cũ giữ nguyên', shot: true, async check(x) {
+    const { a, e, ma, size } = x;
+    const name = `Ứng dụng NT gửi ${run} ${size.name}`;
+    // Without the app setup policy's upload setting there is nothing to send from.
+    await a.goto(`${base}/apps`);
+    await a.getByRole('button', { name: /Webhook đến/ }).first().waitFor();
+    if (await a.getByRole('button', { name: 'Ứng dụng tuỳ chỉnh của bạn' }).count()) throw new Error('A may send apps without the policy');
+    const policy = (await api(e, 'POST', '/api/v1/admin/policies', { type: 5, name: `NT gửi ứng dụng ${run} ${size.name}`, settings: { uploadCustomApps: true } })).body.data;
+    await api(e, 'POST', `/api/v1/admin/policies/${policy.id}/assignments`, { userIds: [ma.userId] });
+
+    // A sends an app.
+    await until(async () => (await api(a, 'GET', '/api/v1/me')).body.data.appSetup?.uploadCustomApps === true, 'the policy reached A', 90000);
+    await a.goto(`${base}/apps`);
+    await a.getByRole('button', { name: 'Ứng dụng tuỳ chỉnh của bạn' }).click();
+    const mine = a.getByRole('article', { name: 'Ứng dụng tuỳ chỉnh của bạn' });
+    await mine.getByRole('button', { name: 'Gửi ứng dụng để duyệt' }).click();
+    const form = mine.getByRole('form', { name: 'Gửi ứng dụng để duyệt' });
+    await form.getByRole('textbox', { name: 'Tên', exact: true }).fill(name);
+    await form.getByRole('textbox', { name: 'Mô tả' }).fill('Ứng dụng gửi duyệt của nghiệm thu');
+    await form.getByRole('textbox', { name: 'Mã ứng dụng BlueID' }).fill(`nt-sent-${run}`);
+    await form.getByRole('textbox', { name: 'Trang của tab (https)' }).fill(`${host}/sent.html`);
+    await fits(a);
+    await form.getByRole('button', { name: 'Gửi duyệt' }).click();
+    const item = mine.getByRole('listitem').filter({ hasText: name }).filter({ hasText: '/sent.html' });
+    await item.getByText('Chờ duyệt', { exact: true }).waitFor();
+    if (((await api(a, 'GET', '/api/v1/apps')).body.data ?? []).some((app) => app.name === name)) throw new Error('a waiting app can be added');
+
+    // E sees it waiting, with who sent it, and publishes it.
+    const s = await appsSection(e);
+    const waiting = s.getByRole('region', { name: 'Chờ duyệt' });
+    const row = waiting.getByRole('listitem').filter({ hasText: name });
+    await row.getByText(`do ${ma.displayName} gửi`).waitFor();
+    await row.getByText('Ứng dụng mới', { exact: true }).waitFor();
+    await fits(e);
+    await row.getByRole('button', { name: 'Xuất bản' }).click();
+    await row.waitFor({ state: 'detached' });
+    await s.locator('.bc-admin-list > li').filter({ hasText: name }).first().waitFor();
+    await a.reload();
+    await a.getByRole('button', { name: 'Ứng dụng tuỳ chỉnh của bạn' }).click();
+    await item.getByText('Đã xuất bản', { exact: true }).waitFor();
+    await until(async () => ((await api(a, 'GET', '/api/v1/apps')).body.data ?? []).some((app) => app.name === name), 'the published app can be added');
+
+    // A sends an update; E rejects it with a reason; the published page stays.
+    await item.getByRole('button', { name: 'Gửi bản cập nhật' }).click();
+    const update = mine.getByRole('form', { name: 'Gửi bản cập nhật' });
+    await update.getByRole('textbox', { name: 'Trang của tab (https)' }).fill(`${host}/sent-v2.html`);
+    await update.getByRole('button', { name: 'Gửi duyệt' }).click();
+    const updated = mine.getByRole('listitem').filter({ hasText: name }).filter({ hasText: 'sent-v2' });
+    await updated.getByText('Chờ duyệt', { exact: true }).waitFor();
+    const s2 = await appsSection(e);
+    const pending = s2.getByRole('region', { name: 'Chờ duyệt' }).getByRole('listitem').filter({ hasText: name }).filter({ hasText: 'sent-v2' });
+    await pending.getByText(`Bản cập nhật của ${name}`).waitFor();
+    await pending.getByRole('button', { name: 'Từ chối' }).click();
+    const reject = pending.getByRole('form', { name: 'Từ chối' });
+    await reject.getByRole('textbox', { name: 'Lý do (người gửi thấy được)' }).fill('Trang v2 chưa sẵn sàng');
+    await fits(e);
+    await reject.getByRole('button', { name: 'Từ chối' }).click();
+    await pending.waitFor({ state: 'detached' });
+    await a.reload();
+    await a.getByRole('button', { name: 'Ứng dụng tuỳ chỉnh của bạn' }).click();
+    const rejected = updated;
+    await rejected.getByText('Bị từ chối', { exact: true }).waitFor();
+    await rejected.getByText('Lý do: Trang v2 chưa sẵn sàng').waitFor();
+    const still = ((await api(a, 'GET', '/api/v1/apps')).body.data ?? []).find((app) => app.name === name);
+    if (!still?.contentUrl.endsWith('/sent.html')) throw new Error(`the rejected update changed the app: ${JSON.stringify(still)}`);
+    await fits(a);
   } },
   { id: 'T-214', title: 'Quản lý ứng dụng trong tenant: tắt ứng dụng thì tab của nó ẩn và không thêm được; bật lại thì hiện; xoá thì tab đi theo', shot: true, async check(x) {
     const { a, b, e, appName, size } = x;

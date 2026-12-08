@@ -515,6 +515,17 @@ html[data-density="compact"] .bc-page {
   padding: 2rem;
 }
 
+/* Phone: the list, or the chosen app with a way back (BUG-143). */
+.bc-apps-back { display: none; }
+
+@media (max-width: 720px) {
+  .bc-apps-detail-open .bc-list { display: none; }
+  .bc-apps-detail-open .bc-content { display: block; overflow-y: auto; }
+  .bc-apps-back { display: inline-grid; place-items: center; margin: 1rem 1rem 0; inline-size: 2.5rem; block-size: 2.5rem; border: 0;
+    border-radius: 0.5rem; background: transparent; color: inherit; cursor: pointer; }
+  .bc-apps-detail { padding: 1rem; }
+}
+
 /* Custom apps sent for approval (T-214). */
 .bc-apps-submissions {
   margin: 0 0 1rem;
