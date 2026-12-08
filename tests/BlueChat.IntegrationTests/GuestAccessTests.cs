@@ -37,15 +37,19 @@ public sealed class GuestAccessTests(StackFixture stack)
         // The organisation's default Guest policy: no chat, no editing, no calls.
         var policy = await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies", new
         {
-            type = (int)PolicyType.Guest, name = "Guests", settings = new { allowChat = false, allowEditSentMessages = false, allowPrivateCalling = false },
+            type = (int)PolicyType.Guest, name = "Guests", settings = new { allowChat = false, allowEditSentMessages = false, allowPrivateCalling = false, allowMeetNow = false },
         }));
         await DataAsync(await admin.PutAsync($"/api/v1/admin/policies/{policy.GetProperty("id").GetGuid()}/default", null));
 
         (await RefusedAsync(await gail.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", Text("again")))).Should().Be((HttpStatusCode.Forbidden, "guest_chat_disabled"));
         (await RefusedAsync(await gail.Client.PutAsJsonAsync($"/api/v1/chats/{chat}/messages/{sent}", new { text = "edited" }))).Item1.Should().Be(HttpStatusCode.Forbidden);
         (await RefusedAsync(await gail.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).Should().Be((HttpStatusCode.Forbidden, "calling_disabled"));
+        // The apps are told, so they offer none of it to the guest (BUG-148: "Meet now" was still offered).
+        var gailMe = await DataAsync(await gail.Client.GetAsync("/api/v1/me"));
+        new[] { "editSentMessages", "privateCalling", "meetNow" }.Select(f => gailMe.GetProperty(f).GetBoolean()).Should().Equal(false, false, false);
         // Members are not guests: the Guest policy does nothing to them.
         await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", Text("still here")));
+        (await DataAsync(await ann.Client.GetAsync("/api/v1/me"))).GetProperty("meetNow").GetBoolean().Should().BeTrue();
 
         // Guest access off: the guest is refused everywhere (kept, and back when it is on again).
         var off = await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.Guest, name = "Closed", settings = new { allowGuestAccess = false } }));

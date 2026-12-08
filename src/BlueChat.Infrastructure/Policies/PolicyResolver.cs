@@ -404,8 +404,12 @@ public sealed class PolicyResolver(BlueChatDbContext db, Microsoft.Extensions.Ca
     public async Task<TeamsPolicySettings> TeamsAsync(Guid userId, CancellationToken ct = default) =>
         Parse<TeamsPolicySettings>(await EffectiveSettingsAsync(PolicyType.Teams, userId, ct));
 
-    public async Task<MeetingPolicySettings> MeetingAsync(Guid userId, CancellationToken ct = default) =>
-        Parse<MeetingPolicySettings>(await EffectiveSettingsAsync(PolicyType.Meeting, userId, ct));
+    public async Task<MeetingPolicySettings> MeetingAsync(Guid userId, CancellationToken ct = default)
+    {
+        var settings = Parse<MeetingPolicySettings>(await EffectiveSettingsAsync(PolicyType.Meeting, userId, ct));
+        // A guest's "Meet now" is also the organisation's guest access setting (docs/00 D64, BUG-148).
+        return await GuestAsync(userId, ct) is { AllowMeetNow: false } ? settings with { AllowMeetNow = false } : settings;
+    }
 
     public async Task<CallingPolicySettings> CallingAsync(Guid userId, CancellationToken ct = default)
     {

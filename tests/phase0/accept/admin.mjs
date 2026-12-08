@@ -23,7 +23,7 @@ async function setup(size) {
   const me = async (p) => (await api(p, 'GET', '/api/v1/me')).body.data;
   const [ma, mb, md, me_] = [await me(a), await me(b), await me(d), await me(e)];
   const made = [];
-  return { page: e, a, b, d, e, ma, mb, md, me: me_, size, made,
+  const x = { page: e, a, b, d, e, ma, mb, md, me: me_, size, made,
     close: async () => {
       for (const id of made) await api(e, 'DELETE', `/api/v1/admin/teams/${id}`).catch(() => undefined);
       // Test policies left by this group (theirs start "QT "; a deleted policy's people go back to the default).
@@ -32,8 +32,10 @@ async function setup(size) {
           if (/^QT |^Nhắn tin hạn chế \d+ /.test(p.name)) await api(e, 'DELETE', `/api/v1/admin/policies/${p.id}`).catch(() => undefined);
         }
       }
+      if (x.guest) await x.guest.context().close();
       for (const p of [a, b, d, e]) await p.context().close();
     } };
+  return x;
 }
 
 /** BlueID dev's mail (Mailpit): invitations and guests' one-time codes. */
@@ -579,6 +581,85 @@ const rows = [
     } finally {
       await g.context().close();
     }
+  } },
+  { id: 'T-060', title: 'Quyền khách trong nhóm: mặc định khách không thêm kênh; chủ nhóm bật "Khách được tạo và sửa kênh" thì khách tạo được kênh', shot: true, async check(x) {
+    const { e, size, made } = x;
+    const email = `khach.nghiemthu.${size.name}@doitac.test`;
+    const teamName = `Nhóm quyền khách ${run} ${size.name}`;
+    const team = (await api(e, 'POST', '/api/v1/teams', { name: teamName, firstChannelName: 'Chung', memberIds: [] })).body.data;
+    made.push(team.id);
+    const invited = await api(e, 'POST', `/api/v1/teams/${team.id}/guests`, { email, displayName: `Khách nghiệm thu ${size.name}` });
+    if (invited.status !== 200) throw new Error(`could not add the guest (${invited.status})`);
+    const g = x.guest ??= await guestSignIn(email, size);
+    x.mg = (await api(g, 'GET', '/api/v1/me')).body.data;
+    x.guestTeam = { id: team.id, name: teamName };
+    const list = g.getByRole('complementary', { name: 'Nhóm và kênh' });
+    const addChannel = list.getByRole('button', { name: `Thêm kênh vào ${teamName}` });
+    await g.goto(`${base}/teams`);
+    await list.getByText(teamName, { exact: true }).waitFor();
+    if (await addChannel.count()) throw new Error('a guest is offered a new channel by default');
+    // The owner lets guests create channels.
+    await e.goto(`${base}/teams`);
+    await e.getByRole('complementary', { name: 'Nhóm và kênh' }).getByRole('button', { name: `Quản lý ${teamName}`, exact: true }).click();
+    const manage = e.getByRole('region', { name: `Quản lý ${teamName}`, exact: true });
+    const allow = manage.getByRole('checkbox', { name: 'Khách được tạo và sửa kênh' });
+    await allow.click(); // saved first, then shown checked
+    await until(async () => (await api(e, 'GET', `/api/v1/teams/${team.id}`)).body.data.settings?.guestsCanCreateUpdateChannels === true, 'the setting saved');
+    // The guest makes one.
+    await g.goto(`${base}/teams`);
+    await addChannel.click();
+    const panel = g.getByRole('region', { name: 'Kênh mới' });
+    const channel = `Khách lập ${run}`;
+    await panel.getByRole('textbox', { name: 'Tên kênh' }).fill(channel);
+    await fits(g);
+    await panel.getByRole('button', { name: 'Lưu', exact: true }).click();
+    await until(async () => ((await api(e, 'GET', `/api/v1/teams/${team.id}`)).body.data.channels ?? []).some((c) => c.name === channel), 'the guest\'s channel', 20000);
+  } },
+  { id: 'T-236', title: 'Chính sách khách: không sửa, không xoá tin, không gọi, không họp ngay — khách không thấy các lựa chọn đó, API từ chối; về mặc định', shot: true, async check(x) {
+    const { e, ma, size } = x;
+    if (!x.guest) throw new Error('T-060 did not run first');
+    const g = x.guest;
+    const name = `QT khách ${run} ${size.name}`;
+    const { policies, row } = await newPolicy(e, 'Truy cập của khách', name,
+      { 'Sửa tin đã gửi': 'Tắt', 'Xoá tin đã gửi': 'Tắt', 'Gọi điện': 'Tắt', 'Họp ngay trong kênh': 'Tắt' });
+    await adminFits(e);
+    const email = `khach.nghiemthu.${size.name}@doitac.test`;
+    await assignPolicy(e, policies, row, name, x.mg.displayName, email);
+    const chatTitle = `Chat có khách ${run} ${size.name}`;
+    const chat = (await api(e, 'POST', '/api/v1/chats/group', { title: chatTitle, participantIds: [x.mg.userId, ma.userId] })).body.data.id;
+    // The guest's own message has neither edit nor delete; the chat offers no call.
+    const text = `khách theo chính sách ${run}`;
+    await g.goto(`${base}/chat`);
+    await openChat(g, size, chatTitle);
+    await send(g, text);
+    const mine = g.locator('.bc-chat-message.is-own').filter({ hasText: text }).last();
+    await mine.hover();
+    await mine.locator('.bc-chat-actions').waitFor();
+    for (const label of ['Sửa tin nhắn', 'Xoá tin nhắn']) if (await mine.getByRole('button', { name: label, exact: true }).count()) throw new Error(`${label} offered to the guest against the policy`);
+    for (const label of ['Gọi thoại', 'Gọi video']) if (await g.getByRole('button', { name: label, exact: true }).count()) throw new Error(`${label} offered to the guest against the policy`);
+    await fits(g);
+    // The team's channel offers no "Meet now".
+    const channelId = ((await api(g, 'GET', `/api/v1/teams/${x.guestTeam.id}`)).body.data.channels ?? []).find((c) => c.name === 'Chung').id;
+    await g.goto(`${base}/teams?team=${x.guestTeam.id}&channel=${channelId}`);
+    const region = g.getByRole('region', { name: 'Chung', exact: true });
+    await region.getByRole('heading', { name: 'Chung', exact: true }).waitFor();
+    await region.getByRole('tab').first().waitFor();
+    if (await region.getByRole('button', { name: 'Họp ngay', exact: true }).count()) throw new Error('meet now offered to the guest against the policy');
+    // The server refuses all of them.
+    const sent = (await messagesOf(g, chat)).find((m) => m.bodyText?.includes(text));
+    const edit = await api(g, 'PUT', `/api/v1/chats/${chat}/messages/${sent.id}`, { text: `${text} sửa` });
+    if (edit.status !== 403) throw new Error(`the API let the guest edit (${edit.status})`);
+    const call = await api(g, 'POST', `/api/v1/chats/${chat}/calls`, { video: false });
+    if (call.status !== 403) throw new Error(`the API let the guest call (${call.status})`);
+    const meetNow = await api(g, 'POST', `/api/v1/teams/${x.guestTeam.id}/channels/${channelId}/meet-now`, { title: null, video: true });
+    if (meetNow.status !== 403) throw new Error(`the API let the guest meet now (${meetNow.status})`);
+
+    // Back to the default: the guest edits again.
+    await dropPolicy(e, 'Truy cập của khách', name, x.mg.displayName, email, 'Truy cập của khách');
+    await g.goto(`${base}/chat`);
+    await openChat(g, size, chatTitle);
+    const again = g.locator('.bc-chat-message.is-own').filter({ hasText: text }).last();
+    await until(async () => { await again.hover(); return (await again.getByRole('button', { name: 'Sửa tin nhắn', exact: true }).count()) > 0; }, 'edit offered again', 20000);
   } },
   { id: 'T-241', title: 'Báo cáo sử dụng: số liệu theo người trong khoảng thời gian, tải CSV', shot: true, async check(x) {
     const { b, e, ma, mb } = x;

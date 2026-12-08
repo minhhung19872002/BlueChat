@@ -44,15 +44,16 @@ type Panel =
   | { kind: "notifications"; teamId: string; channelId: string };
 
 /**
- * What the user may do with a team's channels: owners always; members when the owners allow it; guests never. Private channels
- * also need the teams policy to allow them (BUG-146).
+ * What the user may do with a team's channels: owners always; members when the owners allow it; guests when the owners allow
+ * guests to (T-060, BUG-147), never private channels. Private channels also need the teams policy to allow them (BUG-146).
  */
 function channelRights(team: Team, privateAllowed = true) {
   const owner = team.myRole === TeamRole.Owner && !team.archived;
   const member = team.myRole === TeamRole.Member && !team.archived;
+  const guest = team.myRole === TeamRole.Guest && !team.archived;
   return {
-    canEditChannels: owner || (member && team.settings.membersCanCreateUpdateChannels),
-    canDeleteChannels: owner || (member && team.settings.membersCanDeleteRestoreChannels),
+    canEditChannels: owner || (member && team.settings.membersCanCreateUpdateChannels) || (guest && (team.settings.guestsCanCreateUpdateChannels ?? false)),
+    canDeleteChannels: owner || (member && team.settings.membersCanDeleteRestoreChannels) || (guest && (team.settings.guestsCanDeleteChannels ?? false)),
     canCreatePrivate: privateAllowed && (owner || (member && team.settings.membersCanCreatePrivateChannels)),
     isOwner: team.myRole === TeamRole.Owner,
   };
