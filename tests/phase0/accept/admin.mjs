@@ -107,6 +107,16 @@ async function adminTeam(e, name, view = 'Mọi nhóm') {
 }
 
 
+/** Whether the account menu offers "Góp ý" (closes the menu again). */
+async function feedbackOffered(page) {
+  await page.getByRole('button', { name: /^Trình đơn tài khoản/ }).click();
+  await page.getByRole('menuitem').first().waitFor();
+  const offered = await page.getByRole('menuitem', { name: 'Góp ý', exact: true }).count() > 0;
+  await page.keyboard.press('Escape');
+  await page.getByRole('menuitem').first().waitFor({ state: 'hidden' }).catch(() => undefined);
+  return offered;
+}
+
 /** The policies section on one type's tab. */
 async function policiesTab(e, tab) {
   await e.goto(`${base}/admin`);
@@ -270,12 +280,12 @@ const rows = [
     await until(async () => !!(await teamOf(d, team.id)), 'the team is back for D');
     await adminFits(e);
   } },
-  { id: 'T-231', title: 'Chính sách nhắn tin: tạo, gán cho một người, chat theo đó (không sửa/xoá tin, không tin khẩn), về mặc định', shot: true, async check(x) {
+  { id: 'T-231', title: 'Chính sách nhắn tin: tạo, gán cho một người, chat theo đó (không sửa/xoá tin, không tin khẩn, không góp ý), về mặc định', shot: true, async check(x) {
     const { b, e, mb, ma, md, size } = x;
     const name = `QT nhắn tin ${run} ${size.name}`;
     const chatTitle = `Chính sách nhắn tin ${run} ${size.name}`;
     const chat = (await api(b, 'POST', '/api/v1/chats/group', { title: chatTitle, participantIds: [ma.userId, md.userId] })).body.data.id;
-    const { policies, row } = await newPolicy(e, 'Nhắn tin', name, { 'Sửa tin đã gửi': 'Tắt', 'Xoá tin đã gửi': 'Tắt', 'Tin khẩn': 'Tắt' });
+    const { policies, row } = await newPolicy(e, 'Nhắn tin', name, { 'Sửa tin đã gửi': 'Tắt', 'Xoá tin đã gửi': 'Tắt', 'Tin khẩn': 'Tắt', 'Gửi góp ý cho quản trị viên': 'Tắt' });
     await adminFits(e);
     await assignPolicy(e, policies, row, name, mb.displayName, loginB);
     (await effectiveOf(e, policies, mb.displayName, loginB, 'Nhắn tin')).getByText(name).waitFor();
@@ -295,6 +305,10 @@ const rows = [
     const sent = (await messagesOf(b, chat)).find((m) => m.bodyText?.includes(text));
     const edit = await api(b, 'PUT', `/api/v1/chats/${chat}/messages/${sent.id}`, { text: `${text} sửa` });
     if (edit.status !== 403) throw new Error(`the API let B edit (${edit.status})`);
+    // No feedback to the administrators either (P-CHAT-14): the account menu has no "Góp ý" and the API refuses.
+    if (await feedbackOffered(b)) throw new Error('feedback offered against the policy');
+    const feedback = await api(b, 'POST', '/api/v1/me/feedback', { kind: 1, rating: null, text: `chính sách ${run}`, area: 'chat', platform: 'web', appVersion: null, contactAllowed: false });
+    if (feedback.status !== 403) throw new Error(`the API took feedback against the policy (${feedback.status})`);
 
     // Back to the default: B edits again.
     await dropPolicy(e, 'Nhắn tin', name, mb.displayName, loginB, 'Nhắn tin');
@@ -302,6 +316,7 @@ const rows = [
     await openChat(b, size, chatTitle);
     const again = b.locator('.bc-chat-message.is-own').filter({ hasText: text }).last();
     await until(async () => { await again.hover(); return (await again.getByRole('button', { name: 'Sửa tin nhắn', exact: true }).count()) > 0; }, 'edit offered again', 20000);
+    if (!await feedbackOffered(b)) throw new Error('feedback not offered again');
   } },
   { id: 'T-232', title: 'Chính sách cuộc họp: không họp ngay, không lên lịch họp riêng (chỉ họp trong kênh), không ghi hình; về mặc định', shot: true, async check(x) {
     const { a, b, e, mb, size, made } = x;

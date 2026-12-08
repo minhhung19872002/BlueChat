@@ -46,13 +46,15 @@ export async function openChat(page, size, title) {
   // The row's name is its title, perhaps after a presence word and before a subtitle ("1 tin chưa đọc", a draft); its options
   // button's name starts "Tuỳ chọn khác cho".
   const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  // Right after loading, a phone may open the first chat over the list a moment later: go back and try again then.
+  // Right after loading, a phone may open the last chat over the list a moment later, even after the row was clicked: go back
+  // and try again until this chat's heading shows.
   const row = list(page).getByRole('button', { name: new RegExp(`^(?!Tuỳ chọn)(\\S+ )?${escaped}`) }).first();
+  const heading = page.getByRole('heading', { name: title, exact: true });
   await until(async () => {
     await toList(page, size);
-    return row.click({ timeout: 5000 }).then(() => true, () => false);
-  }, `open ${title}`, 30000);
-  await page.getByRole('heading', { name: title, exact: true }).waitFor();
+    const clicked = await row.click({ timeout: 5000 }).then(() => true, () => false);
+    return clicked && await heading.waitFor({ timeout: 5000 }).then(() => true, () => false);
+  }, `open ${title}`, 45000);
 }
 export async function members(page) {
   const panel = page.getByRole('region', { name: 'Người trong chat' });
