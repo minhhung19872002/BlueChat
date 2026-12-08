@@ -25,6 +25,9 @@ export function AppTabFrame({ name, app, context }: { name: string; app: AppTabI
   const frame = useRef<HTMLIFrameElement>(null);
   const latest = useRef({ app, context, locale: i18n.language });
   latest.current = { app, context, locale: i18n.language };
+  /** The page's origin once it asked to hear of theme changes (Teams: "registerOnThemeChangeHandler"). */
+  const themeWatcher = useRef<string | null>(null);
+  const currentTheme = () => document.documentElement.dataset.theme ?? "light";
 
   useEffect(() => {
     const listen = (event: MessageEvent) => {
@@ -42,6 +45,9 @@ export function AppTabFrame({ name, app, context }: { name: string; app: AppTabI
       if (data.method === "getContext") {
         reply({ result: { ...where, app: { id: current.id, name: current.name }, locale,
           theme: document.documentElement.dataset.theme ?? "light" } });
+      } else if (data.method === "onThemeChange") {
+        themeWatcher.current = event.origin;
+        reply({ result: { theme: currentTheme() } });
       } else if (data.method === "getAuthToken") {
         appsApi.token(current.id)
           .then((token) => reply({ result: { token: token.accessToken, expiresAt: token.expiresAt } }))
@@ -52,7 +58,21 @@ export function AppTabFrame({ name, app, context }: { name: string; app: AppTabI
       }
     };
     window.addEventListener("message", listen);
-    return () => window.removeEventListener("message", listen);
+    // The theme changes (in settings, or the system's): a page that asked hears it, at its origin, while the app still lists it.
+    let shown = currentTheme();
+    const observer = new MutationObserver(() => {
+      const theme = currentTheme();
+      const origin = themeWatcher.current;
+      const target = frame.current?.contentWindow;
+      if (theme === shown) return;
+      shown = theme;
+      if (!origin || !target) return;
+      const { app: current } = latest.current;
+      if (!appAllows(new URL(origin).host, current.contentUrl, current.validDomains)) return;
+      target.postMessage({ bluechat: 1, event: "themeChange", theme }, origin);
+    });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => { window.removeEventListener("message", listen); observer.disconnect(); };
   }, []);
 
   return <iframe ref={frame} className="bc-app-tab" title={t("apps.tabFrame", { name })} src={app.contentUrl}

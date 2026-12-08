@@ -41,6 +41,18 @@ describe("app tab bridge (D87)", () => {
     expect(token).toHaveBeenCalledWith("a1");
   });
 
+  it("tells a page that asked for it when the theme changes, at its own origin only (D87)", async () => {
+    document.documentElement.dataset.theme = "light";
+    const { post, ask } = show();
+    ask("onThemeChange", "https://evil.example.org", undefined, 7);
+    ask("onThemeChange", "https://tasks.example.com", undefined, 8);
+    expect(post).toHaveBeenCalledWith({ bluechat: 1, id: 8, result: { theme: "light" } }, "https://tasks.example.com");
+    post.mockClear();
+    document.documentElement.dataset.theme = "dark";
+    await waitFor(() => expect(post).toHaveBeenCalledWith({ bluechat: 1, event: "themeChange", theme: "dark" }, "https://tasks.example.com"));
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
   it("stays silent for other origins, plain http and other windows; passes BlueChat's refusal on", async () => {
     token.mockRejectedValue(new ApiError(403, "app_sso_not_configured", "Not set up"));
     const { post, ask } = show();

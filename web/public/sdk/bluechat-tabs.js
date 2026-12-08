@@ -3,6 +3,7 @@
  *   <script src="https://<your BlueChat>/sdk/bluechat-tabs.js"></script>
  *   const context = await BlueChatTabs.getContext();   // { user, tenant, team, channel, locale, theme }
  *   const { token, expiresAt } = await BlueChatTabs.getAuthToken();   // aud = api://<your client id>, scp = access_as_user
+ *   BlueChatTabs.onThemeChange(function (theme) { ... });   // "light" | "dark" | "contrast", whenever the person changes it
  * Send the token to your own server and check it there (BlueID's JWKS); do not keep it in the page. Errors reject with an
  * Error whose `code` is BlueChat's (app_sso_not_configured, app_sso_denied, app_blocked, not_in_tab, timeout).
  */
@@ -10,9 +11,14 @@
   "use strict";
   var next = 0;
   var pending = {};
+  var themeHandlers = [];
   window.addEventListener("message", function (event) {
     if (event.source !== window.parent) return;
     var data = event.data;
+    if (data && data.bluechat === 1 && data.event === "themeChange") {
+      themeHandlers.slice().forEach(function (handler) { handler(data.theme); });
+      return;
+    }
     if (!data || data.bluechat !== 1 || !pending[data.id]) return;
     var call = pending[data.id];
     delete pending[data.id];
@@ -51,5 +57,10 @@
   window.BlueChatTabs = {
     getContext: function () { return ask("getContext"); },
     getAuthToken: function () { return ask("getAuthToken"); },
+    /** Calls handler(theme) on every change from now on; resolves with the theme now. */
+    onThemeChange: function (handler) {
+      themeHandlers.push(handler);
+      return ask("onThemeChange").then(function (result) { return result.theme; });
+    },
   };
 })();
