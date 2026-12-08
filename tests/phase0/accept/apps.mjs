@@ -13,8 +13,10 @@ const host = 'https://tab-nt.example.test';
 const sdk = readFileSync(new URL('../../../web/public/sdk/bluechat-tabs.js', import.meta.url), 'utf8');
 // The tab: shows what BlueChat tells it, and what getAuthToken answered.
 const tabPage = `<!doctype html><meta charset="utf-8"><title>Tab NT</title><script src="${host}/sdk.js"></script>
-<p id="context">…</p><p id="token">…</p>
+<p id="context">…</p><p id="token">…</p><p id="theme">…</p>
 <script>
+  BlueChatTabs.onThemeChange((t) => { document.getElementById('theme').textContent = 'changed ' + t; })
+    .then((t) => { const p = document.getElementById('theme'); if (p.textContent === '…') p.textContent = 'now ' + t; });
   BlueChatTabs.getContext().then((c) => { document.getElementById('context').textContent = JSON.stringify(c); },
     (e) => { document.getElementById('context').textContent = 'error ' + e.code; });
   BlueChatTabs.getAuthToken().then((t) => { document.getElementById('token').textContent = 'token ' + (t.token ? 'yes' : 'no'); },
@@ -107,6 +109,17 @@ const rows = [
     const text = JSON.stringify(told);
     for (const want of [teamName, 'Chung', x.ma.displayName]) if (!text.includes(want)) throw new Error(`the context lacks ${want}: ${text}`);
     await until(async () => (await frame.locator('#token').innerText().catch(() => '…')).startsWith('error app_sso'), 'getAuthToken refused', 20000);
+    // The theme changes (here from A's other device): the page that asked hears it (D87).
+    await until(async () => (await frame.locator('#theme').innerText().catch(() => '…')).startsWith('now '), 'the tab heard the theme now', 20000);
+    const settings = (await api(a, 'GET', '/api/v1/me/settings')).body.data;
+    const other = settings.theme === 'dark' ? 'contrast' : 'dark';
+    await api(a, 'PUT', '/api/v1/me/settings', { ...settings, theme: other });
+    try {
+      await until(async () => (await frame.locator('#theme').innerText().catch(() => '…')) === `changed ${other}`, 'the tab heard the theme change', 20000);
+    } finally {
+      await api(a, 'PUT', '/api/v1/me/settings', { ...settings });
+    }
+    await until(async () => (await frame.locator('#theme').innerText().catch(() => '…')) === `changed ${settings.theme}`, 'the tab heard the theme back', 20000);
     await fits(a);
     // B, a member, sees the same tab.
     const theirs = await channel(b, x);
