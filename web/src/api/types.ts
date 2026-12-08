@@ -580,3 +580,16 @@ export interface FileHit {
   contentType?: string | null;
   inline?: boolean;
 }
+
+/** Feedback a person sends to their organisation's administrators (P-CHAT-14). */
+export interface FeedbackBody {
+  /** 0 praise, 1 problem, 2 suggestion. */
+  kind: number;
+  rating: number | null;
+  text: string;
+  area: string;
+  platform: "web" | "desktop" | "android" | "ios";
+  appVersion: string;
+  /** The administrators may contact the sender; only then is the sender kept. */
+  contactAllowed: boolean;
+}

@@ -1,6 +1,7 @@
 import { insufficientClaims, sessionHeaders, signIn } from "../auth/auth";
 import { config } from "../config";
 import i18n from "../i18n";
+import type { FeedbackBody } from "./types";
 import type { ChatMessage, ChatSection, SharedFile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, ScheduledMessage, UserSettings, Team, TeamChannel, TeamMember, TeamSettings, PublicTeam, DeletedChannel, ChannelPost, TeamJoinRequest, PrivateChannelMember, PrivateChannelSummary, ChannelModeration, TeamTag, ChannelNote, ChannelShare, ChannelInvite, TeamTemplate, TeamCodeJoin, TeamLink, ChannelFolder, ChannelMentions, ActivityEntry, FileHit, FileVersion } from "./types";
 import { DRAFT_DEVICE } from "./draftRevision";
 
@@ -60,6 +61,8 @@ export const api = {
   me: () => request<Me>("GET", "/api/v1/me"),
   settings: () => request<UserSettings>("GET", "/api/v1/me/settings"),
   saveSettings: (s: UserSettings) => request<UserSettings>("PUT", "/api/v1/me/settings", s),
+  /** Feedback for the organisation's administrators (P-CHAT-14); kind 0 praise, 1 problem, 2 suggestion. */
+  sendFeedback: (body: FeedbackBody) => request<{ id: string }>("POST", "/api/v1/me/feedback", body),
   conversations: () => request<Conversation[]>("GET", "/api/v1/chats"),
   /** Also the hidden chats, to find and unhide them. */
   allConversations: () => request<Conversation[]>("GET", "/api/v1/chats?includeHidden=true"),

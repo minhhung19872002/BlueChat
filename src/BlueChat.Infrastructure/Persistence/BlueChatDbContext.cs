@@ -155,6 +155,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<CallQualityReport> CallQualityReports => Set<CallQualityReport>();
 
+    public DbSet<ProductFeedback> ProductFeedback => Set<ProductFeedback>();
+
     public DbSet<OutgoingWebhook> OutgoingWebhooks => Set<OutgoingWebhook>();
 
     public DbSet<OutgoingWebhookCall> OutgoingWebhookCalls => Set<OutgoingWebhookCall>();
@@ -478,6 +480,18 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Error).HasMaxLength(500);
             e.HasIndex(x => new { x.Status, x.CreatedAt }).HasFilter("status = 'Pending'");
             e.HasIndex(x => new { x.TenantId, x.WebhookId, x.MessageId }).IsUnique();
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<ProductFeedback>(e =>
+        {
+            e.ToTable("product_feedback", "admin");
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Text).HasMaxLength(4000);
+            e.Property(x => x.Area).HasMaxLength(30);
+            e.Property(x => x.Platform).HasMaxLength(10);
+            e.Property(x => x.AppVersion).HasMaxLength(40);
+            e.HasIndex(x => new { x.TenantId, x.CreatedAt });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

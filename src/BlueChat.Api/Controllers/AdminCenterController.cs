@@ -95,6 +95,13 @@ public sealed class AdminCenterController(IMediator mediator, ICurrentUser me) :
         [FromQuery] string? action, [FromQuery] string? target, [FromQuery] string? q, [FromQuery] int? top, [FromQuery] string? cursor, CancellationToken ct) =>
         ApiResponse.AdminCenter(await mediator.Send(new GetAdminCenterAudit(from, to, actor, action, target, q, top, cursor), ct));
 
+    /// <summary>Feedback people sent from the app (contract 11.1, P-CHAT-14); senders only when they allowed contact.</summary>
+    [HttpGet("feedback")]
+    [AdminCenterAccess(Permissions.ReportsView, App = true)]
+    public async Task<AdminCenterResponse<AdminCenterFeedbackDto>> Feedback([FromQuery] DateTimeOffset? from, [FromQuery] DateTimeOffset? to, [FromQuery] string? kind,
+        [FromQuery] int? top, [FromQuery] string? cursor, CancellationToken ct) =>
+        ApiResponse.AdminCenter(await mediator.Send(new GetAdminCenterFeedback(from, to, kind, top, cursor), ct));
+
     /// <summary>What BlueChat does when someone leaves (contract 6.1).</summary>
     [HttpGet("users/{sub}/offboarding")]
     [AdminCenterAccess(Permissions.TeamsEdit)]

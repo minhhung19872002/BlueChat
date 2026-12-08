@@ -1843,3 +1843,37 @@ public sealed class BotActivity : Entity
 
     public string? Error { get; set; }
 }
+
+public enum FeedbackKind
+{
+    Praise,
+    Problem,
+    Suggestion,
+}
+
+/// <summary>
+/// admin.product_feedback (P-CHAT-14, docs/00 D81): what a person sent from the app to their organisation's administrators. The sender
+/// is kept only when they allowed the administrators to contact them; otherwise the row names nobody.
+/// </summary>
+public sealed class ProductFeedback : Entity
+{
+    public FeedbackKind Kind { get; set; }
+
+    /// <summary>1–5, or none.</summary>
+    public int? Rating { get; set; }
+
+    public required string Text { get; set; }
+
+    /// <summary>One of <c>FeedbackAreas.All</c>.</summary>
+    public required string Area { get; set; }
+
+    /// <summary>web, desktop, android or ios.</summary>
+    public required string Platform { get; set; }
+
+    public string? AppVersion { get; set; }
+
+    public bool ContactAllowed { get; set; }
+
+    /// <summary>The sender, only when <see cref="ContactAllowed"/>.</summary>
+    public Guid? UserId { get; set; }
+}

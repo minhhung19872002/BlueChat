@@ -44,6 +44,7 @@
     "signOut": "Sign out",
     "settings": "Settings",
     "shortcuts": "Keyboard shortcuts",
+    "feedback": "Feedback",
     "list": "{app} list",
     "content": "Content",
     "guest": "Guest"
@@ -2010,5 +2011,36 @@
     "add": "Add bot",
     "choose": "Choose a bot",
     "remove": "Remove"
+  },
+  "feedback": {
+    "title": "Feedback for your administrators",
+    "intro": "Your feedback goes to your organisation's administrators and nowhere else.",
+    "kind": "Kind of feedback",
+    "kinds": {
+      "praise": "Praise",
+      "problem": "Problem",
+      "suggestion": "Suggestion"
+    },
+    "rating": "Rating (optional)",
+    "area": "About",
+    "text": "Your feedback",
+    "areas": {
+      "chat": "Chat",
+      "teams": "Teams and channels",
+      "meetings": "Meetings",
+      "calls": "Calls",
+      "files": "Files",
+      "notifications": "Notifications",
+      "calendar": "Calendar",
+      "apps": "Apps",
+      "other": "Other"
+    },
+    "contact": "My administrators may contact me about this (if not chosen, the feedback does not carry your name)",
+    "send": "Send",
+    "cancel": "Cancel",
+    "close": "Close",
+    "thanks": "Sent. Thank you for your feedback.",
+    "failed": "Your feedback could not be sent. Try again.",
+    "tooMany": "You have sent a lot of feedback this hour. Try again later."
   }
 }

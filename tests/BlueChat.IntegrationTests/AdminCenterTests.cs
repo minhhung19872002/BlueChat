@@ -404,6 +404,78 @@ public sealed class AdminCenterTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Feedback_sent_from_the_app_reaches_the_administrators_naming_only_those_who_allowed_contact()
+    {
+        var tenant = "af-" + Guid.NewGuid().ToString("N")[..10];
+        var adminUser = TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] };
+        await DataAsync(await stack.Client(stack.BlueId.Token(adminUser), "en").GetAsync("/api/v1/me"));
+        var lan = TestUser.New(tenant, "Lan", "lan@acme.test");
+        var lanClient = stack.Client(stack.BlueId.Token(lan), "en");
+        var lanMe = await DataAsync(await lanClient.GetAsync("/api/v1/me"));
+        var minhClient = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Minh")), "en");
+        var minhId = (await DataAsync(await minhClient.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+
+        object Body(FeedbackKind kind, int? rating, string text, string area, bool contact, string platform = "web") =>
+            new { kind = (int)kind, rating, text, area, platform, appVersion = "0.1.0", contactAllowed = contact };
+        await DataAsync(await lanClient.PostAsJsonAsync("/api/v1/me/feedback", Body(FeedbackKind.Problem, 2, "  Không mở được tệp lớn ", "files", true)));
+        var anonymous = (await DataAsync(await minhClient.PostAsJsonAsync("/api/v1/me/feedback", Body(FeedbackKind.Praise, 5, "Gọi rất rõ", "calls", false, "android"))))
+            .GetProperty("id").GetGuid();
+        await DataAsync(await minhClient.PostAsJsonAsync("/api/v1/me/feedback", Body(FeedbackKind.Suggestion, null, "Thêm chủ đề tối", "other", false)));
+        (await minhClient.PostAsJsonAsync("/api/v1/me/feedback", Body(FeedbackKind.Problem, 2, "x", "nowhere", true))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await minhClient.PostAsJsonAsync("/api/v1/me/feedback", Body(FeedbackKind.Problem, 6, "x", "chat", true))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await minhClient.PostAsJsonAsync("/api/v1/me/feedback", Body(FeedbackKind.Problem, null, new string('x', 4001), "chat", true))).StatusCode
+            .Should().Be(HttpStatusCode.BadRequest);
+
+        // Without consent nothing in the stored row leads back to Minh, not even its creator.
+        var (scope, db) = stack.Db(lanMe.GetProperty("tenantId").GetGuid());
+        await using (scope)
+        {
+            var row = await db.ProductFeedback.SingleAsync(f => f.Id == anonymous);
+            (row.UserId, row.CreatedBy, row.UpdatedBy).Should().Be(((Guid?)null, (Guid?)null, (Guid?)null));
+        }
+
+        var admin = Admin(adminUser);
+        var range = $"from={Uri.EscapeDataString(DateTimeOffset.UtcNow.AddDays(-1).ToString("O"))}&to={Uri.EscapeDataString(DateTimeOffset.UtcNow.AddMinutes(1).ToString("O"))}";
+        var all = (await EnvelopeAsync(await admin.GetAsync($"/blueadmin/v1/feedback?{range}"), HttpStatusCode.OK)).GetProperty("data");
+        var items = all.GetProperty("items").EnumerateArray().ToList();
+        items.Select(i => i.GetProperty("kind").GetString()).Should().Equal("SUGGESTION", "PRAISE", "PROBLEM");
+        var problem = items[2];
+        (problem.GetProperty("text").GetString(), problem.GetProperty("rating").GetInt32(), problem.GetProperty("area").GetString(),
+            problem.GetProperty("areaLabel").GetString(), problem.GetProperty("platform").GetString(), problem.GetProperty("appVersion").GetString())
+            .Should().Be(("Không mở được tệp lớn", 2, "files", "Files", "web", "0.1.0"));
+        problem.GetProperty("contactAllowed").GetBoolean().Should().BeTrue();
+        (problem.GetProperty("user").GetProperty("id").GetString(), problem.GetProperty("user").GetProperty("userPrincipalName").GetString())
+            .Should().Be((lan.Subject, "lan@acme.test"));
+        items[1].GetProperty("user").ValueKind.Should().Be(JsonValueKind.Null);
+        items[1].GetProperty("platform").GetString().Should().Be("android");
+        items[0].GetProperty("rating").ValueKind.Should().Be(JsonValueKind.Null);
+        _ = minhId;
+
+        // Filtered by kind, and paged.
+        (await EnvelopeAsync(await admin.GetAsync($"/blueadmin/v1/feedback?{range}&kind=PRAISE"), HttpStatusCode.OK)).GetProperty("data").GetProperty("items")
+            .EnumerateArray().Select(i => i.GetProperty("text").GetString()).Should().Equal("Gọi rất rõ");
+        var first = (await EnvelopeAsync(await admin.GetAsync($"/blueadmin/v1/feedback?{range}&top=2"), HttpStatusCode.OK)).GetProperty("data");
+        first.GetProperty("items").GetArrayLength().Should().Be(2);
+        var next = first.GetProperty("nextCursor").GetString();
+        var second = (await EnvelopeAsync(await admin.GetAsync($"/blueadmin/v1/feedback?{range}&top=2&cursor={Uri.EscapeDataString(next!)}"), HttpStatusCode.OK))
+            .GetProperty("data");
+        second.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("kind").GetString()).Should().Equal("PROBLEM");
+        second.GetProperty("nextCursor").ValueKind.Should().Be(JsonValueKind.Null);
+        var wide = $"from={Uri.EscapeDataString(DateTimeOffset.UtcNow.AddDays(-100).ToString("O"))}&to={Uri.EscapeDataString(DateTimeOffset.UtcNow.ToString("O"))}";
+        FirstCode(await EnvelopeAsync(await admin.GetAsync($"/blueadmin/v1/feedback?{wide}"), HttpStatusCode.BadRequest)).Should().Be("range_too_large");
+        FirstCode(await EnvelopeAsync(await admin.GetAsync($"/blueadmin/v1/feedback?{range}&cursor=f_nope"), HttpStatusCode.BadRequest)).Should().Be("cursor_invalid");
+
+        // A person sends at most ten an hour.
+        for (var i = 0; i < 8; i++)
+        {
+            await DataAsync(await minhClient.PostAsJsonAsync("/api/v1/me/feedback", Body(FeedbackKind.Suggestion, null, $"ý {i}", "chat", false)));
+        }
+
+        (await minhClient.PostAsJsonAsync("/api/v1/me/feedback", Body(FeedbackKind.Suggestion, null, "thêm", "chat", false))).StatusCode
+            .Should().Be(HttpStatusCode.TooManyRequests);
+    }
+
+    [Fact]
     public async Task Audit_lists_team_and_policy_changes_newest_first_with_names_filters_and_pages()
     {
         var tenant = "ac-" + Guid.NewGuid().ToString("N")[..10];

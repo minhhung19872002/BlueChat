@@ -2027,6 +2027,14 @@ phẩm 1.0 (`BlueAdmin docs/05-hop-dong-quan-tri.md`). BlueChat cài dưới `{A
   tính vào ngày của phút đầu tiên. Phiên kém khi có phút nào âm thanh hoặc video nhận được kém theo ngưỡng của Call Quality Dashboard
   (`CallQualityRules`: trễ khứ hồi > 500 ms, mất gói > 10 %, dao động > 30 ms; video theo khung hình mất). Rớt kết nối chưa được đo riêng.
   Không có tên người, không có địa chỉ IP.
+- Góp ý về sản phẩm (P-CHAT-14, hợp đồng 11.1, 2026-12-08): người dùng gửi từ menu tài khoản › "Góp ý" (Learn "Manage feedback
+  policies in Teams", cập nhật 2026-08-28: "Settings and more (...) > Feedback > Report a problem"): loại (khen, báo lỗi, đề xuất), đánh
+  giá 1–5 tuỳ chọn, phần (chat, nhóm, họp, gọi, tệp, thông báo, lịch, ứng dụng, khác), nội dung ≤ 4000 ký tự, và ô "quản trị viên được
+  liên hệ" (mặc định tắt). Góp ý chỉ đến quản trị viên của tổ chức (BlueAdmin `GET /feedback`, quyền xem báo cáo). Không đồng ý liên
+  hệ thì hàng `admin.product_feedback` không giữ gì dẫn về người gửi, kể cả `created_by` (ghi bằng INSERT riêng, không qua dấu tự
+  động); giới hạn 10 góp ý mỗi người mỗi giờ đếm trong Valkey (`429 feedback_too_many`). `platform` của ứng dụng Windows là `desktop`;
+  `appVersion` là phiên bản trong `web/package.json`. Không có ảnh chụp màn hình, tệp hay nhật ký máy. Chưa có chính sách tắt góp ý
+  (Learn có "Allow users to submit feedback", mặc định bật).
 - Nhật ký (P-CHAT-09): `GET /audit` đọc nhật ký kiểm toán sẵn có của tổ chức (chuỗi băm, D52), mới trước, `from`/`to` bắt buộc ≤ 90 ngày
   (`range_too_large`), lọc `actor` (sub), `action` (tiền tố), `target` (sub của người hoặc id nhóm/kênh/chính sách), `q` (tên người làm,
   tên đối tượng hiện tại, tên hành động), trang bằng `cursor` = id dòng cuối (`a_<id>`). `details` = các giá trị phẳng cấp đầu của giá trị

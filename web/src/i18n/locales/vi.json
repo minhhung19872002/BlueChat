@@ -44,6 +44,7 @@
     "signOut": "Đăng xuất",
     "settings": "Cài đặt",
     "shortcuts": "Phím tắt",
+    "feedback": "Góp ý",
     "list": "Danh sách {app}",
     "content": "Nội dung",
     "guest": "Khách"
@@ -2010,5 +2011,36 @@
     "add": "Thêm bot",
     "choose": "Chọn bot",
     "remove": "Gỡ"
+  },
+  "feedback": {
+    "title": "Góp ý cho quản trị viên",
+    "intro": "Góp ý của bạn đến quản trị viên của tổ chức, không đến nơi nào khác.",
+    "kind": "Loại góp ý",
+    "kinds": {
+      "praise": "Khen",
+      "problem": "Báo lỗi",
+      "suggestion": "Đề xuất"
+    },
+    "rating": "Đánh giá (không bắt buộc)",
+    "area": "Về phần nào",
+    "text": "Nội dung",
+    "areas": {
+      "chat": "Trò chuyện",
+      "teams": "Nhóm và kênh",
+      "meetings": "Cuộc họp",
+      "calls": "Cuộc gọi",
+      "files": "Tệp",
+      "notifications": "Thông báo",
+      "calendar": "Lịch",
+      "apps": "Ứng dụng",
+      "other": "Khác"
+    },
+    "contact": "Quản trị viên được liên hệ với tôi về góp ý này (khi không chọn, góp ý không kèm tên bạn)",
+    "send": "Gửi",
+    "cancel": "Huỷ",
+    "close": "Đóng",
+    "thanks": "Đã gửi. Cảm ơn bạn đã góp ý.",
+    "failed": "Chưa gửi được góp ý. Hãy thử lại.",
+    "tooMany": "Bạn đã gửi nhiều góp ý trong giờ này. Hãy thử lại sau."
   }
 }

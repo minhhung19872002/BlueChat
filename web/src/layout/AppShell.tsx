@@ -22,6 +22,7 @@ const PresenceSettingsDialog = lazy(() => import("../presence/PresenceSettingsDi
 import { Logo } from "./Logo";
 // The shortcuts list (an antd table) loads when first opened, not with every page (docs/00 D71).
 const ShortcutsDialog = lazy(() => import("./ShortcutsDialog").then((m) => ({ default: m.ShortcutsDialog })));
+const FeedbackDialog = lazy(() => import("./FeedbackDialog").then((m) => ({ default: m.FeedbackDialog })));
 import { appBar, appForShortcut, type RailApp } from "./apps";
 
 /**
@@ -40,6 +41,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
   const more = bar.more.filter(shown);
   const navigate = useNavigate();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [messageOpen, setMessageOpen] = useState(false);
   const [presenceSettingsOpen, setPresenceSettingsOpen] = useState(false);
   const search = useRef<GlobalSearchHandle>(null);
@@ -98,6 +100,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
     { key: "settings", icon: <SettingOutlined />, label: t("shell.settings"), onClick: () => navigate("/settings") },
     ...(isAdmin ? [{ key: "admin", icon: <SafetyOutlined />, label: t("nav.admin"), onClick: () => navigate("/admin") }] : []),
     { key: "shortcuts", label: t("shell.shortcuts"), onClick: () => setShortcutsOpen(true) },
+    { key: "feedback", label: t("shell.feedback"), onClick: () => setFeedbackOpen(true) },
     { type: "divider" },
     {
       key: "signout",
@@ -171,6 +174,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
         {preview ? children : <CallProvider me={me?.userId}>{children}</CallProvider>}
       </main>
       {shortcutsOpen && <Suspense fallback={null}><ShortcutsDialog open onClose={() => setShortcutsOpen(false)} /></Suspense>}
+      {feedbackOpen && <Suspense fallback={null}><FeedbackDialog onClose={() => setFeedbackOpen(false)} /></Suspense>}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
+import { version } from "./package.json";
 
 // Dev server: Api (5180) and Gateway (5181) run as separate processes; /api and /hubs are proxied so the SPA calls
 // its own origin (config.json leaves apiUrl/gatewayUrl empty in that case).
@@ -24,6 +25,8 @@ const devConfig = (): Plugin => ({
 
 export default defineConfig({
   plugins: [react(), devConfig()],
+  // The web app's version, sent with feedback (P-CHAT-14).
+  define: { __BC_VERSION__: JSON.stringify(version) },
   server: {
     port: 5173,
     strictPort: true,

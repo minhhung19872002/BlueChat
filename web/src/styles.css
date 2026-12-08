@@ -603,3 +603,7 @@ html[data-density="compact"] .bc-page {
   background: none; border: 0; border-radius: 0.5rem; color: inherit; font: inherit; cursor: pointer; }
 .bc-search-page-list button:hover { background: var(--bc-surfaceRaised); }
 
+
+/* Feedback dialog (P-CHAT-14): one labelled field per row. */
+.bc-feedback-field { display: grid; gap: 0.35rem; margin: 0 0 0.9rem; padding: 0; border: 0; }
+.bc-feedback-field legend { margin-bottom: 0.35rem; font-size: inherit; }

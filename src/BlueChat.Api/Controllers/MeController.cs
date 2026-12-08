@@ -30,4 +30,9 @@ public sealed class MeController(IMediator mediator) : ControllerBase
     [HttpPut("speed-dial")]
     public async Task<ApiResponse<IReadOnlyList<SpeedDialEntry>>> PutSpeedDial(SpeedDialBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SetSpeedDial(body.UserIds ?? []), ct));
+
+    /// <summary>Feedback for the organisation's administrators (P-CHAT-14); the sender is kept only when they allow contact.</summary>
+    [HttpPost("feedback")]
+    public async Task<ApiResponse<SendFeedbackResult>> SendFeedback(SendFeedback body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(body, ct));
 }
