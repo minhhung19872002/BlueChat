@@ -142,23 +142,29 @@ public static class PresenceRules
             auto = activity == PresenceActivities.Presenting ? PresenceAvailability.DoNotDisturb : PresenceAvailability.Busy;
         }
 
-        if (settings?.Status is not { } set || settings.StatusUntil is { } until && until <= now)
+        if (!SetByHand(settings, now))
         {
             return auto;
         }
 
-        return set == PresenceAvailability.Offline || Rank(set) > Rank(auto) ? set : auto;
+        // In a call or a meeting any status may be picked and it lasts for it; otherwise a status only lowers what was worked out
+        // (Microsoft Learn presence-admins, updated 2026-07-28: "Users in a call or in a meeting can select any status, and it lasts
+        // during the call or the meeting. Otherwise, users can select any status that is less available …", BUG-149).
+        var set = settings!.Status!.Value;
+        return activity is not null || set == PresenceAvailability.Offline || Rank(set) > Rank(auto) ? set : auto;
     }
+
+    private static bool SetByHand(PresenceSettings? settings, DateTimeOffset now) =>
+        settings?.Status is not null && (settings.StatusUntil is null || settings.StatusUntil > now);
 
     public static PresenceDto ToDto(Guid userId, PresenceSettings? settings, IReadOnlyList<DevicePresence> devices, DateTimeOffset now, string? activity = null)
     {
         var messageLive = settings?.Message is not null && (settings.MessageUntil is null || settings.MessageUntil > now);
         var outOfOffice = settings?.OutOfOfficeStart is { } start && start <= now && (settings.OutOfOfficeEnd is null || settings.OutOfOfficeEnd > now);
         var availability = Effective(settings, devices, now, activity);
-        // The activity shows only while it is what others see ("Appear offline" or Do not disturb set by hand hide it).
-        var dndByHand = settings?.Status == PresenceAvailability.DoNotDisturb && (settings.StatusUntil is null || settings.StatusUntil > now);
-        var shown = activity == PresenceActivities.Presenting ? availability == PresenceAvailability.DoNotDisturb && !dndByHand
-            : availability == PresenceAvailability.Busy;
+        // The activity shows only while it is what others see: a status set by hand is shown instead (BUG-149).
+        var shown = !SetByHand(settings, now) && (activity == PresenceActivities.Presenting ? availability == PresenceAvailability.DoNotDisturb
+            : availability == PresenceAvailability.Busy);
         return new PresenceDto(userId, availability, messageLive ? settings!.Message : null,
             messageLive && settings!.ShowMessageWhenMessaging, outOfOffice, outOfOffice ? settings!.OutOfOfficeMessage : null,
             shown ? activity : null);

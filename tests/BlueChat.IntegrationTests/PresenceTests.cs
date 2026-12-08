@@ -105,6 +105,17 @@ public sealed class PresenceTests(StackFixture stack)
         (await ActivityAsync(ann, ben)).Should().Be((PresenceAvailability.Busy, "InAMeeting"));
         (await ActivityAsync(ann, cat)).Should().Be((PresenceAvailability.Available, null));
 
+        // In a meeting a person may pick any status, and it is what others see for the meeting (Microsoft Learn presence-admins,
+        // updated 2026-07-28: "Users in a call or in a meeting can select any status, and it lasts during the call or the meeting").
+        async Task SetAsync(PresenceAvailability? status) =>
+            await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync("/api/v1/presence/status", new { status = (int?)status }));
+        await SetAsync(PresenceAvailability.Busy);
+        (await ActivityAsync(ann, ben)).Should().Be((PresenceAvailability.Busy, (string?)null), "a status set by hand is not the meeting (BUG-149)");
+        await SetAsync(PresenceAvailability.Available);
+        (await ActivityAsync(ann, ben)).Should().Be((PresenceAvailability.Available, (string?)null));
+        await SetAsync(null);
+        (await ActivityAsync(ann, ben)).Should().Be((PresenceAvailability.Busy, "InAMeeting"));
+
         // Cancelled, it no longer counts.
         await StackFixture.DataAsync(await ann.Client.PostAsync($"/api/v1/meetings/{meeting}/cancel", null));
         (await ActivityAsync(ann, ben)).Should().Be((PresenceAvailability.Available, null));
