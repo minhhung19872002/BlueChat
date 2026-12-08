@@ -23,6 +23,8 @@ Ký hiệu cột **Cách làm**:
 
 Thứ tự ưu tiên: làm hết **JM**, rồi **JM↺**, rồi hỏi chủ sản phẩm về **XEM**, cuối cùng hẹn giờ chạy các kịch bản **2N**.
 
+Ghi chú 2026-12-08: agent-desktop ở chế độ không giành chuột/bàn phím (mặc định của phiên tự động) đọc được cây giao diện của Teams desktop nhưng không mở được menu của nó (bấm "Settings and more" không có tác dụng) và không gửi được phím tắt. Các mục **JM** còn lại cần chế độ `--headed` (chuột và bàn phím thật), nên chỉ làm khi chủ sản phẩm cho phép điều khiển máy bằng thao tác thật trong lúc đó.
+
 ---
 
 ## 1. Danh sách chat (thanh Chat bên trái)
