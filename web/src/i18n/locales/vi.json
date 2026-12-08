@@ -1570,6 +1570,7 @@
         "EveryoneUserOverride": "Mọi người"
       },
       "setting": {
+        "uploadCustomApps": "Gửi ứng dụng tuỳ chỉnh để duyệt",
         "userPinning": "Người dùng tự ghim ứng dụng",
         "pinnedApps": "Ứng dụng ghim trên thanh ứng dụng (theo thứ tự này)",
         "allowEditSentMessages": "Sửa tin đã gửi",
@@ -1847,6 +1848,14 @@
       "turnOff": "Tắt",
       "turnOn": "Bật",
       "tabCount": "{count} tab",
+      "pendingTitle": "Chờ duyệt",
+      "pendingNone": "Không có ứng dụng nào chờ duyệt.",
+      "newApp": "Ứng dụng mới",
+      "updateOf": "Bản cập nhật của {name}",
+      "sentBy": "do {name} gửi",
+      "publish": "Xuất bản",
+      "reject": "Từ chối",
+      "rejectReason": "Lý do (người gửi thấy được)",
       "confirmDelete": "Xoá ứng dụng {name}? Các tab của nó cũng bị gỡ."
     },
     "bots": {
@@ -1961,6 +1970,17 @@
         "body": "Hỏi một câu có lựa chọn trong chat, kênh hoặc cuộc họp và xem câu trả lời.",
         "where": "Tạo từ ô soạn tin hoặc chat của cuộc họp."
       }
+    },
+    "custom": {
+      "title": "Ứng dụng tuỳ chỉnh của bạn",
+      "hint": "Gửi một ứng dụng tab cho tổ chức dùng. Đăng ký nó ở BlueID trước (API của nó cho phép sẵn BlueChat). Quản trị viên xuất bản hoặc từ chối; trước khi xuất bản thì chưa ai dùng được.",
+      "none": "Bạn chưa gửi ứng dụng nào.",
+      "new": "Gửi ứng dụng để duyệt",
+      "sendUpdate": "Gửi bản cập nhật",
+      "send": "Gửi duyệt",
+      "isUpdate": "bản cập nhật",
+      "reason": "Lý do: {reason}",
+      "status": { "Pending": "Chờ duyệt", "Published": "Đã xuất bản", "Rejected": "Bị từ chối" }
     },
     "tabFrame": "{name} (ứng dụng)"
   },

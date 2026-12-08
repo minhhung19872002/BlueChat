@@ -63,7 +63,7 @@ export interface Me {
   /** The calling policy lets the person choose their busy option in Settings (T-233). */
   chooseBusyOption?: boolean;
   /** The app setup policy (T-237): the admin's pinned apps in order, and whether the person pins their own. */
-  appSetup?: { pinnedApps: string[]; userPinning: boolean };
+  appSetup?: { pinnedApps: string[]; userPinning: boolean; uploadCustomApps?: boolean };
   /** The messaging policy lets the person remove people from group chats (T-006). */
   removeGroupChatMembers?: boolean;
   /** The messaging policy lets the person edit, delete (and restore) their sent messages and send urgent ones (BUG-133). */

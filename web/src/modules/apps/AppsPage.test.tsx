@@ -1,17 +1,18 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import "../../i18n";
 import { useSession } from "../../store/session";
 import type { Me } from "../../api/types";
 import AppsPage from "./AppsPage";
 
-const me = (blockedApps: string[]) => ({
+const me = (blockedApps: string[], uploadCustomApps = false) => ({
   userId: "u1", tenantId: "t1", tenantName: "Acme", displayName: "An", email: null, isGuest: false, permissions: [],
-  settings: {}, blockedApps,
+  settings: {}, blockedApps, appSetup: { pinnedApps: [], userPinning: true, uploadCustomApps },
 }) as unknown as Me;
 
 describe("apps page", () => {
   beforeEach(() => useSession.getState().clear());
+  afterEach(cleanup);
 
   it("lists BlueChat's apps and says which the policy blocks", () => {
     useSession.getState().setMe(me(["polls"]));
@@ -22,5 +23,15 @@ describe("apps page", () => {
     expect(screen.getByRole("status").textContent).toContain("blocks this app");
     fireEvent.click(screen.getByRole("button", { name: /Website/ }));
     expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("offers the person's custom apps only when the app setup policy lets them upload (T-214)", () => {
+    useSession.getState().setMe(me([]));
+    const { unmount } = render(<AppsPage />);
+    expect(screen.queryByRole("button", { name: "Your custom apps" })).toBeNull();
+    unmount();
+    useSession.getState().setMe(me([], true));
+    render(<AppsPage />);
+    expect(screen.getByRole("button", { name: "Your custom apps" })).toBeTruthy();
   });
 });

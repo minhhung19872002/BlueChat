@@ -26,7 +26,7 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
   [PolicyType.AppPermission]: [{ key: "blockedApps", kind: "set", options: BUILT_IN_APPS }],
   // The app bar (T-237): pinned apps in order; nothing chosen leaves the platform's value (every app, BlueChat's order).
   [PolicyType.AppSetup]: [{ key: "pinnedApps", kind: "order", options: railApps.map((a) => a.key), label: (o) => `nav.${o}` },
-    { key: "userPinning", kind: "bool" }],
+    { key: "userPinning", kind: "bool" }, { key: "uploadCustomApps", kind: "bool" }],
   [PolicyType.Meeting]: [
     { key: "allowCloudRecording", kind: "bool" }, { key: "newMeetingRecordingExpirationDays", kind: "number", min: -1, max: 99999 },
     { key: "allowAnonymousUsersToJoinMeeting", kind: "bool" }, { key: "allowMeetNow", kind: "bool" },

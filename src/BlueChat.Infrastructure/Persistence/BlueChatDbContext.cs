@@ -69,6 +69,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<TenantApp> Apps => Set<TenantApp>();
 
+    public DbSet<AppSubmission> AppSubmissions => Set<AppSubmission>();
+
     public DbSet<DirectoryGroup> DirectoryGroups => Set<DirectoryGroup>();
 
     public DbSet<DirectoryGroupMember> DirectoryGroupMembers => Set<DirectoryGroupMember>();
@@ -1051,6 +1053,20 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.BlueIdClientId).HasMaxLength(100);
             e.Property(x => x.ContentUrl).HasMaxLength(2048);
             e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<AppSubmission>(e =>
+        {
+            e.ToTable("app_submissions", "admin");
+            e.Property(x => x.Name).HasMaxLength(64);
+            e.Property(x => x.Description).HasMaxLength(500);
+            e.Property(x => x.BlueIdClientId).HasMaxLength(100);
+            e.Property(x => x.ContentUrl).HasMaxLength(2048);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Reason).HasMaxLength(500);
+            e.HasIndex(x => new { x.TenantId, x.Status });
+            e.HasIndex(x => new { x.TenantId, x.SubmittedBy });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

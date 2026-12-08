@@ -5,6 +5,12 @@ export interface AppTabInfo { id: string; name: string; contentUrl: string; vali
 export interface TenantApp { id: string; name: string; description: string | null; blueIdClientId: string; contentUrl: string; validDomains: string[];
   enabled: boolean; tabs: number }
 export interface AppTabToken { accessToken: string; expiresAt: string }
+/** A custom app sent for the organisation's approval (T-214): new (appId null) or an update of a published app. */
+export interface AppSubmission { id: string; appId: string | null; name: string; description: string | null; blueIdClientId: string;
+  contentUrl: string; validDomains: string[]; status: "Pending" | "Published" | "Rejected"; submittedBy: string; submitterName: string;
+  submittedAt: string; decidedAt: string | null; reason: string | null }
+export interface AppSubmissionInput { appId: string | null; name: string; description: string | null; blueIdClientId: string; contentUrl: string;
+  validDomains: string[] }
 export interface AppInput { name: string; description: string | null; blueIdClientId: string; contentUrl: string; validDomains: string[]; enabled: boolean }
 
 export const appsApi = {
@@ -14,6 +20,11 @@ export const appsApi = {
   create: (app: AppInput) => request<TenantApp>("POST", "/api/v1/admin/apps", app),
   update: (id: string, app: AppInput) => request<TenantApp>("PUT", `/api/v1/admin/apps/${id}`, app),
   remove: (id: string) => request<boolean>("DELETE", `/api/v1/admin/apps/${id}`),
+  mySubmissions: () => request<AppSubmission[]>("GET", "/api/v1/apps/submissions"),
+  submit: (app: AppSubmissionInput) => request<AppSubmission>("POST", "/api/v1/apps/submissions", app),
+  pending: () => request<AppSubmission[]>("GET", "/api/v1/admin/apps/submissions"),
+  publish: (id: string) => request<AppSubmission>("POST", `/api/v1/admin/apps/submissions/${id}/publish`),
+  reject: (id: string, reason: string | null) => request<AppSubmission>("POST", `/api/v1/admin/apps/submissions/${id}/reject`, { reason }),
 };
 
 /**

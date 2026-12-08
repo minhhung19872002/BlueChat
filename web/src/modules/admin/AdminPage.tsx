@@ -13,8 +13,11 @@ import { BotsAdmin } from "./BotsAdmin";
 import "./AdminPage.css";
 
 /** Admin (spec §10.2): what the signed-in person's permissions allow; the rest arrives in its phase (spec §14). */
+/** A stable empty list for the selector below (a new [] each time re-renders without end once the session is gone). */
+const NO_PERMISSIONS: string[] = [];
+
 export default function AdminPage() {
-  const permissions = useSession((s) => s.me?.permissions ?? []);
+  const permissions = useSession((s) => s.me?.permissions ?? NO_PERMISSIONS);
   const policies = permissions.includes("chat.admin.policies.view");
   const audit = permissions.includes("chat.admin.audit.view");
   const reports = permissions.includes("chat.admin.reports.view");

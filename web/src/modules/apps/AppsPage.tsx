@@ -1,9 +1,13 @@
-import { ApiOutlined, BarChartOutlined, GlobalOutlined, SendOutlined } from "@ant-design/icons";
+import { ApiOutlined, AppstoreAddOutlined, BarChartOutlined, GlobalOutlined, SendOutlined } from "@ant-design/icons";
 import { Typography } from "antd";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../store/session";
 import { BUILT_IN_APPS, type BuiltInApp } from "./appAccess";
+import { MyAppSubmissions } from "./MyAppSubmissions";
+
+/** One empty list: a selector returning a new [] each time would re-render without end once the session is gone. */
+const NONE: string[] = [];
 
 const ICONS: Record<BuiltInApp, ReactNode> = {
   incomingWebhook: <ApiOutlined />, outgoingWebhook: <SendOutlined />, website: <GlobalOutlined />, polls: <BarChartOutlined />,
@@ -11,12 +15,14 @@ const ICONS: Record<BuiltInApp, ReactNode> = {
 
 /**
  * Apps: the apps BlueChat comes with, what each does and where to find it, and whether the organisation's app permission
- * policy blocks it for this person (T-237, docs/00 D73).
+ * policy blocks it for this person (T-237, docs/00 D73); and, when the app setup policy allows it, the custom apps they send for
+ * approval (T-214).
  */
 export default function AppsPage() {
   const { t } = useTranslation();
-  const blocked = useSession((s) => s.me?.blockedApps ?? []);
-  const [selected, setSelected] = useState<BuiltInApp>(BUILT_IN_APPS[0]);
+  const blocked = useSession((s) => s.me?.blockedApps ?? NONE);
+  const upload = useSession((s) => s.me?.appSetup?.uploadCustomApps ?? false);
+  const [selected, setSelected] = useState<BuiltInApp | "custom">(BUILT_IN_APPS[0]);
   const isBlocked = (app: BuiltInApp) => blocked.includes(app);
   return (
     <div className="bc-module">
@@ -31,15 +37,21 @@ export default function AppsPage() {
             </button>
           </li>)}
         </ul>
+        {upload && <ul className="bc-apps-list" aria-label={t("apps.custom.title")}>
+          <li><button type="button" className="bc-apps-item" aria-current={selected === "custom" ? "true" : undefined} onClick={() => setSelected("custom")}>
+            <span className="bc-apps-icon" aria-hidden="true"><AppstoreAddOutlined /></span>
+            <span className="bc-apps-name">{t("apps.custom.title")}</span>
+          </button></li>
+        </ul>}
       </section>
       <section className="bc-content" aria-label={t("shell.content")}>
-        <article className="bc-apps-detail">
+        {selected === "custom" ? <MyAppSubmissions /> : <article className="bc-apps-detail">
           <span className="bc-apps-icon bc-apps-icon-large" aria-hidden="true">{ICONS[selected]}</span>
           <Typography.Title level={2}>{t(`apps.app.${selected}.name`)}</Typography.Title>
           <Typography.Paragraph>{t(`apps.app.${selected}.body`)}</Typography.Paragraph>
           <Typography.Paragraph type="secondary">{t(`apps.app.${selected}.where`)}</Typography.Paragraph>
           {isBlocked(selected) && <Typography.Paragraph role="status" type="warning">{t("apps.blockedBody")}</Typography.Paragraph>}
-        </article>
+        </article>}
       </section>
     </div>
   );

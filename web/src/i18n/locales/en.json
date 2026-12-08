@@ -1570,6 +1570,7 @@
         "EveryoneUserOverride": "Everyone"
       },
       "setting": {
+        "uploadCustomApps": "Send custom apps for approval",
         "userPinning": "People pin their own apps",
         "pinnedApps": "Pinned apps on the app bar (in this order)",
         "allowEditSentMessages": "Edit sent messages",
@@ -1847,6 +1848,14 @@
       "turnOff": "Turn off",
       "turnOn": "Turn on",
       "tabCount": "{count} tabs",
+      "pendingTitle": "Pending approval",
+      "pendingNone": "No apps are waiting for approval.",
+      "newApp": "New app",
+      "updateOf": "Update of {name}",
+      "sentBy": "sent by {name}",
+      "publish": "Publish",
+      "reject": "Reject",
+      "rejectReason": "Reason (the sender sees it)",
       "confirmDelete": "Delete the app {name}? Its tabs are removed."
     },
     "bots": {
@@ -1961,6 +1970,17 @@
         "body": "Ask a question with choices in a chat, a channel or a meeting and see the answers come in.",
         "where": "Start one from the message box or the meeting chat."
       }
+    },
+    "custom": {
+      "title": "Your custom apps",
+      "hint": "Send a tab app your organisation should use. Register it in BlueID first (its API pre-authorizing BlueChat). Admins publish it or reject it; nothing is used before they publish.",
+      "none": "You haven't sent any apps.",
+      "new": "Send an app for approval",
+      "sendUpdate": "Send an update",
+      "send": "Send for approval",
+      "isUpdate": "update",
+      "reason": "Reason: {reason}",
+      "status": { "Pending": "Waiting for approval", "Published": "Published", "Rejected": "Rejected" }
     },
     "tabFrame": "{name} (app)"
   },

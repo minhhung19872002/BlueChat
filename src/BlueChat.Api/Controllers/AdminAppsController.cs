@@ -38,15 +38,46 @@ public sealed class AdminAppsController(IMediator mediator) : ControllerBase
         await mediator.Send(new DeleteTenantApp(id), ct);
         return ApiResponse.Ok(true);
     }
+
+    public sealed record RejectBody(string? Reason);
+
+    /// <summary>Custom apps people sent for approval and not yet decided (T-214).</summary>
+    [HttpGet("submissions")]
+    [RequirePermission(Permissions.PoliciesView)]
+    public async Task<ApiResponse<IReadOnlyList<AppSubmissionDto>>> Pending(CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetPendingAppSubmissions(), ct));
+
+    [HttpPost("submissions/{id:guid}/publish")]
+    [RequirePermission(Permissions.PoliciesEdit)]
+    public async Task<ApiResponse<AppSubmissionDto>> Publish(Guid id, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new PublishAppSubmission(id), ct));
+
+    [HttpPost("submissions/{id:guid}/reject")]
+    [RequirePermission(Permissions.PoliciesEdit)]
+    public async Task<ApiResponse<AppSubmissionDto>> Reject(Guid id, RejectBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new RejectAppSubmission(id, body.Reason), ct));
 }
 
 /// <summary>The organisation's apps for people: those they may add as tabs, and the token a tab's page asks for (contract 9.1).</summary>
 [ApiController]
 [Authorize]
 [Route("api/v1/apps")]
-[SelfGuarded("Apps of the caller's own organisation (tenant filter); the token is the caller's own, traded at BlueID, which checks the app's pre-authorization.")]
+[SelfGuarded("Apps of the caller's own organisation (tenant filter); the token is the caller's own, traded at BlueID, which checks the app's pre-authorization; submissions are the caller's own and need the app setup policy's upload setting.")]
 public sealed class AppsController(IMediator mediator) : ControllerBase
 {
+    public sealed record SubmitBody(Guid? AppId, string Name, string? Description, string BlueIdClientId, string ContentUrl, IReadOnlyList<string>? ValidDomains);
+
+    /// <summary>The caller's custom apps sent for approval (T-214).</summary>
+    [HttpGet("submissions")]
+    public async Task<ApiResponse<IReadOnlyList<AppSubmissionDto>>> MySubmissions(CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetMyAppSubmissions(), ct));
+
+    /// <summary>Sends a custom app (or an update of a published one) for the organisation's approval; needs "upload custom apps".</summary>
+    [HttpPost("submissions")]
+    public async Task<ApiResponse<AppSubmissionDto>> Submit(SubmitBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SubmitApp(body.AppId, body.Name ?? "", body.Description, body.BlueIdClientId ?? "", body.ContentUrl ?? "",
+            body.ValidDomains ?? []), ct));
+
     [HttpGet]
     public async Task<ApiResponse<IReadOnlyList<AppTabInfo>>> Available(CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetAvailableApps(), ct));
 

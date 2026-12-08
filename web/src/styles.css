@@ -515,6 +515,47 @@ html[data-density="compact"] .bc-page {
   padding: 2rem;
 }
 
+/* Custom apps sent for approval (T-214). */
+.bc-apps-submissions {
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.bc-apps-submissions li {
+  padding-block: 0.5rem;
+  border-block-end: 1px solid var(--bc-border);
+}
+
+.bc-apps-status {
+  padding: 0 0.5rem;
+  font-size: 0.8em;
+  border: 1px solid var(--bc-border);
+  border-radius: 999px;
+}
+
+.bc-apps-submission-url {
+  color: var(--bc-textMuted);
+  overflow-wrap: anywhere;
+}
+
+.bc-apps-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.bc-apps-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.bc-apps-form-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
 /* Status settings (T-102, T-104, T-105). */
 .bc-presence-form {
   display: flex;

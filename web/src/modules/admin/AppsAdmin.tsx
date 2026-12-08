@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../../api/client";
-import { appsApi, type AppInput, type TenantApp } from "../../api/apps";
+import { appsApi, type AppInput, type AppSubmission, type TenantApp } from "../../api/apps";
 
 const EMPTY: AppInput = { name: "", description: null, blueIdClientId: "", contentUrl: "https://", validDomains: [], enabled: true };
 
@@ -28,6 +28,7 @@ export function AppsAdmin({ canEdit }: { canEdit: boolean }) {
     <h2>{t("admin.apps.title")}</h2>
     <p className="bc-admin-hint">{t("admin.apps.hint")}</p>
     {error && <p role="alert">{error}</p>}
+    <PendingSubmissions canEdit={canEdit} apps={apps.data ?? []} run={run} />
     <ul className="bc-admin-list">
       {(apps.data ?? []).map((app) => <li key={app.id}>
         <strong>{app.name}</strong>{!app.enabled && <span className="bc-admin-badge">{t("admin.apps.off")}</span>}
@@ -46,6 +47,48 @@ export function AppsAdmin({ canEdit }: { canEdit: boolean }) {
     {editing !== null && <AppEditor key={editing === "new" ? "new" : editing.id} initial={editing === "new" ? EMPTY : input(editing)}
       onSave={(app) => run(editing === "new" ? appsApi.create(app) : appsApi.update(editing.id, app)).then(() => setEditing(null))}
       onCancel={() => setEditing(null)} />}
+  </section>;
+}
+
+/**
+ * Custom apps people sent for approval (T-214): nothing of one is used until it is published; publishing an update replaces the
+ * app's details, rejecting it leaves the published app as it was.
+ */
+function PendingSubmissions({ canEdit, apps, run }: { canEdit: boolean; apps: TenantApp[]; run: (work: Promise<unknown>) => Promise<unknown> }) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const pending = useQuery({ queryKey: ["admin-app-submissions"], queryFn: appsApi.pending });
+  const [rejecting, setRejecting] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
+  const decide = (work: Promise<unknown>) =>
+    run(work).then(() => queryClient.invalidateQueries({ queryKey: ["admin-app-submissions"] })).then(() => setRejecting(null)).catch(() => undefined);
+  const items = pending.data ?? [];
+  const current = (s: AppSubmission) => apps.find((a) => a.id === s.appId)?.name;
+  return <section className="bc-admin-subsection" aria-label={t("admin.apps.pendingTitle")}>
+    <h3>{t("admin.apps.pendingTitle")}</h3>
+    {items.length === 0 && <p>{t("admin.apps.pendingNone")}</p>}
+    <ul className="bc-admin-list">
+      {items.map((s) => <li key={s.id}>
+        <strong>{s.name}</strong>
+        <span className="bc-admin-badge">{s.appId ? t("admin.apps.updateOf", { name: current(s) ?? s.name }) : t("admin.apps.newApp")}</span>
+        <span> · {s.contentUrl} · {s.blueIdClientId} · {t("admin.apps.sentBy", { name: s.submitterName })}</span>
+        {s.description && <p className="bc-admin-hint">{s.description}</p>}
+        {canEdit && rejecting !== s.id && <span className="bc-admin-actions">
+          <button type="button" className="bc-primary" onClick={() => void decide(appsApi.publish(s.id))}>{t("admin.apps.publish")}</button>
+          <button type="button" onClick={() => { setRejecting(s.id); setReason(""); }}>{t("admin.apps.reject")}</button>
+        </span>}
+        {rejecting === s.id && <form className="bc-admin-form" aria-label={t("admin.apps.reject")} onSubmit={(event) => {
+          event.preventDefault();
+          void decide(appsApi.reject(s.id, reason.trim() || null));
+        }}>
+          <label>{t("admin.apps.rejectReason")}<input value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} /></label>
+          <div className="bc-admin-actions">
+            <button type="submit">{t("admin.apps.reject")}</button>
+            <button type="button" onClick={() => setRejecting(null)}>{t("admin.policies.cancel")}</button>
+          </div>
+        </form>}
+      </li>)}
+    </ul>
   </section>;
 }
 

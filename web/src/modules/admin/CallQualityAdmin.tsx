@@ -102,7 +102,7 @@ export function CallQualityAdmin() {
  */
 function BuildingData() {
   const { t } = useTranslation();
-  const canUpload = useSession((s) => s.me?.permissions ?? []).includes("chat.admin.tenant.edit");
+  const canUpload = useSession((s) => s.me?.permissions.includes("chat.admin.tenant.edit") ?? false);
   const queryClient = useQueryClient();
   const sites = useQuery({ queryKey: ["admin-building-data"], queryFn: reportsApi.buildingData });
   const upload = useMutation({

@@ -851,6 +851,44 @@ public sealed class TenantApp : Entity
     public bool Enabled { get; set; } = true;
 }
 
+public enum AppSubmissionStatus
+{
+    Pending,
+    Published,
+    Rejected,
+}
+
+/// <summary>
+/// admin.app_submissions: a custom app a person sent for the organisation's approval (T-214, docs/00 D87), new or an update of a
+/// published app. Nothing of it is used until an admin publishes it; a rejected update leaves the published app as it was.
+/// </summary>
+public sealed class AppSubmission : Entity
+{
+    /// <summary>The published app this updates; null for a new app.</summary>
+    public Guid? AppId { get; set; }
+
+    public Guid SubmittedBy { get; set; }
+
+    public required string Name { get; set; }
+
+    public string? Description { get; set; }
+
+    public required string BlueIdClientId { get; set; }
+
+    public required string ContentUrl { get; set; }
+
+    public List<string> ValidDomains { get; set; } = [];
+
+    public AppSubmissionStatus Status { get; set; }
+
+    public Guid? DecidedBy { get; set; }
+
+    public DateTimeOffset? DecidedAt { get; set; }
+
+    /// <summary>The admin's reason, when rejected.</summary>
+    public string? Reason { get; set; }
+}
+
 /// <summary>admin.policy_group_assignments: a policy assigned to a directory group (T-238, D86). Per type the group with the
 /// lowest <see cref="Rank"/> (1 = highest) that a person directly belongs to gives their policy, unless one is assigned to them.</summary>
 public sealed class PolicyGroupAssignment : Entity

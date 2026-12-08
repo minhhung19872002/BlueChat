@@ -2142,6 +2142,17 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
 - Sự kiện đổi giao diện (2026-12-08; Learn "Building tabs with the Teams JavaScript client library": giao diện đổi qua một sự kiện
   riêng): `BlueChatTabs.onThemeChange(handler)` báo cho khung biết trang muốn nghe (trả về giao diện hiện tại); khi người dùng đổi
   sáng/tối/tương phản cao, BlueChat gửi `{event: "themeChange", theme}` tới đúng origin đã hỏi, chỉ khi ứng dụng còn liệt kê origin đó.
+- **Gửi ứng dụng tuỳ chỉnh để duyệt** (2026-12-08, T-214; Learn "Use the Teams App Submission API to submit and approve your custom
+  apps", cập nhật 2026-06-01, đọc 2026-12-08: bản gửi "doesn't publish the app to your organization's app store yet"; quản trị viên
+  thấy ở "Pending approval" rồi **Publish**; "If you reject the update, the earlier version of the app remains published"; khi một bản
+  đang chờ, "only the developer who submitted it can submit an update"). Chính sách thiết lập ứng dụng có `uploadCustomApps` (mặc định
+  tắt, như "Upload custom apps"). Người được phép gửi ở trang Ứng dụng → "Ứng dụng tuỳ chỉnh của bạn" (`POST /api/v1/apps/submissions`,
+  cùng các trường như quản trị viên thêm; `appId` = bản cập nhật của ứng dụng đã xuất bản), xem trạng thái/lý do (`GET …/submissions`).
+  Bản gửi nằm ở `admin.app_submissions`, chưa ai dùng được. Quản trị viên (quyền chính sách) thấy "Chờ duyệt" ở trang Ứng dụng của quản
+  trị (`GET /api/v1/admin/apps/submissions`, người gửi), **Xuất bản** (đi qua đúng đường lưu như khi quản trị viên tự sửa: tên duy nhất,
+  tab đi theo trang mới, giữ bật/tắt của bản cũ) hoặc **Từ chối** kèm lý do (bản đang xuất bản giữ nguyên). Gửi lại khi bản của mình đang
+  chờ thì thay bản đó; bản của người khác đang chờ → 409 `app_submission_pending`; quyết hai lần → 409 `app_submission_decided`. Mỗi bước
+  ghi nhật ký kiểm toán. Learn không nói người gửi được báo; BlueChat chỉ hiện trạng thái ở danh sách của họ.
 - Chưa có: ứng dụng nhiều tenant (ứng dụng của tổ chức khác dùng trong tổ chức này: cần BlueID cho phép Token Exchange tới ứng dụng
   đăng ký ở tenant khác).
 - Thử: `AppTabsTests` (bộ phát thẻ thử có Token Exchange `api://…` và uỷ quyền trước), `AppRulesTests`, Vitest `AppTabFrame.test.tsx`,

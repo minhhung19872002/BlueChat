@@ -277,6 +277,9 @@ public sealed record AppSetupPolicySettings
     public IReadOnlyList<string> PinnedApps { get; init; } = RailApps.All;
 
     public bool UserPinning { get; init; } = true;
+
+    /// <summary>The person may send custom apps for the organisation's approval (T-214); off unless an admin turns it on.</summary>
+    public bool UploadCustomApps { get; init; }
 }
 
 /// <summary>The apps of BlueChat's app bar; one not pinned is under "More apps".</summary>
