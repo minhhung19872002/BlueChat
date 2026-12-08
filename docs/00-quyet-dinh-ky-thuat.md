@@ -575,6 +575,18 @@ sang job Hangfire mà không đổi bảng hay API.
 Đề xuất: giữ 6.30.6 cho tới Phase 14 (hoàn thiện), nâng lên 7.x khi rà bảo mật; nếu chủ sản phẩm muốn nâng ngay thì
 việc thay đổi chỉ ở `App.tsx`, `AppShell.tsx`, `Pages.tsx`. Các cờ tương lai v7 (`v7_startTransition`, `v7_relativeSplatPath`) đã bật trong `App.tsx` và trang xem trước (2026-11-29), nên hành vi đã như v7.
 
+## Z10. Chờ chủ dự án quyết (cập nhật 2026-12-08)
+
+Mỗi dòng một việc; phiên làm việc làm việc khác trong lúc chờ.
+
+- Cổng 5173 cho BlueMail chạy lại bộ e2e cũ khoảng 5–6 giờ (đề nghị ban đêm): lúc đó BlueChat dev không mở được ở 5173.
+- Tổ chức thứ hai có quản trị viên (tạo tenant mới ở BlueID dev hoặc đặt lại mật khẩu chattest): T-073, T-239, T-213 nhiều tenant.
+- Cho phép thao tác có giao diện (`--headed`) trên Teams desktop của chủ dự án, chỉ trong chat "Just me": khoảng 30 mục JM của docs/10.
+- Nhiều máy tải để đo 10 000 người xem town hall: T-189.
+- BlueID R7 (ứng dụng tenant dùng `client_credentials` cho bot): T-212.
+- BlueID cho dịch vụ đọc danh sách quản trị viên của tổ chức (hiện `admin-role-assignments` chỉ nhận thẻ quản trị ủy quyền): T-053
+  "mọi quản trị viên tự làm chủ nhóm toàn tổ chức".
+
 ## Z4 — kết quả (2026-11-25, `sh tests/interop/run-z4.sh`)
 
 | Công cụ | Phiên bản | Kết quả với nguyên mẫu OpenSSL (Linux, 3.0.13) |
