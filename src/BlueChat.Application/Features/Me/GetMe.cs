@@ -12,7 +12,7 @@ public sealed record MeDto(
     bool EditSentMessages = true, bool DeleteSentMessages = true, bool UrgentMessages = true,
     bool PrivateCalling = true, bool MeetNow = true, bool ScheduleMeetings = true, bool ScheduleChannelMeetings = true, bool CloudRecording = true,
     bool Webinars = true, bool TownHalls = true, bool PublicWebinars = true, bool PublicTownHalls = true,
-    bool CreateTeams = true, bool PrivateChannels = true, bool SharedChannels = true);
+    bool CreateTeams = true, bool PrivateChannels = true, bool SharedChannels = true, bool Feedback = true);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -47,6 +47,8 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             events.EventAccessType == BlueChat.Infrastructure.Policies.EventAccess.Everyone,
             events.TownhallEventAttendeeAccess == BlueChat.Infrastructure.Policies.EventAccess.Everyone,
             // The teams policy: creating teams, private and shared channels (BUG-146).
-            teams.AllowCreateTeams, teams.AllowPrivateChannelCreation, teams.AllowSharedChannelCreation);
+            teams.AllowCreateTeams, teams.AllowPrivateChannelCreation, teams.AllowSharedChannelCreation,
+            // Feedback to the administrators (P-CHAT-14).
+            messaging.AllowUserFeedback);
     }
 }

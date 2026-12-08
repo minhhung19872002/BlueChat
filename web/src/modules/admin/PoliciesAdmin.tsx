@@ -18,7 +18,7 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
   [PolicyType.Messaging]: [
     { key: "allowEditSentMessages", kind: "bool" }, { key: "allowDeleteSentMessages", kind: "bool" }, { key: "allowRemoveGroupChatMembers", kind: "bool" },
     { key: "readReceipts", kind: "choice", options: ["UserControlled", "OnForEveryone", "OffForEveryone"] }, { key: "allowUrgentMessages", kind: "bool" },
-    { key: "allowUrlPreviews", kind: "bool" }, { key: "allowCustomEmojis", kind: "bool" }, { key: "allowUploadCustomEmojis", kind: "bool" }, { key: "allowStickers", kind: "bool" }, { key: "allowUploadStickers", kind: "bool" },
+    { key: "allowUrlPreviews", kind: "bool" }, { key: "allowCustomEmojis", kind: "bool" }, { key: "allowUploadCustomEmojis", kind: "bool" }, { key: "allowStickers", kind: "bool" }, { key: "allowUploadStickers", kind: "bool" }, { key: "allowUserFeedback", kind: "bool" },
     { key: "allowDeleteCustomEmojis", kind: "bool" }, { key: "maxChatFileMegabytes", kind: "number", min: 1, max: 250000 },
   ],
   [PolicyType.Teams]: [{ key: "allowCreateTeams", kind: "bool" }, { key: "websiteTabDomains", kind: "list" },

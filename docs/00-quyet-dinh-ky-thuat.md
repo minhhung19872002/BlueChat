@@ -2033,8 +2033,8 @@ phẩm 1.0 (`BlueAdmin docs/05-hop-dong-quan-tri.md`). BlueChat cài dưới `{A
   liên hệ" (mặc định tắt). Góp ý chỉ đến quản trị viên của tổ chức (BlueAdmin `GET /feedback`, quyền xem báo cáo). Không đồng ý liên
   hệ thì hàng `admin.product_feedback` không giữ gì dẫn về người gửi, kể cả `created_by` (ghi bằng INSERT riêng, không qua dấu tự
   động); giới hạn 10 góp ý mỗi người mỗi giờ đếm trong Valkey (`429 feedback_too_many`). `platform` của ứng dụng Windows là `desktop`;
-  `appVersion` là phiên bản trong `web/package.json`. Không có ảnh chụp màn hình, tệp hay nhật ký máy. Chưa có chính sách tắt góp ý
-  (Learn có "Allow users to submit feedback", mặc định bật).
+  `appVersion` là phiên bản trong `web/package.json`. Không có ảnh chụp màn hình, tệp hay nhật ký máy. Chính sách nhắn tin có
+  `allowUserFeedback` (Learn "Allow users to submit feedback", mặc định bật): tắt thì web ẩn "Góp ý", máy chủ trả `403 feedback_disabled`.
 - Nhật ký (P-CHAT-09): `GET /audit` đọc nhật ký kiểm toán sẵn có của tổ chức (chuỗi băm, D52), mới trước, `from`/`to` bắt buộc ≤ 90 ngày
   (`range_too_large`), lọc `actor` (sub), `action` (tiền tố), `target` (sub của người hoặc id nhóm/kênh/chính sách), `q` (tên người làm,
   tên đối tượng hiện tại, tên hành động), trang bằng `cursor` = id dòng cuối (`a_<id>`). `details` = các giá trị phẳng cấp đầu của giá trị

@@ -59,6 +59,12 @@ public sealed record MessagingPolicySettings
     /// <summary>Largest file a person may upload into a chat; BlueChat's target from docs/doi-chieu-teams.md (Z6):
     /// 100 MB, which a tenant policy may raise.</summary>
     public int MaxChatFileMegabytes { get; init; } = 100;
+
+    /// <summary>People may send feedback to their administrators (P-CHAT-14). Microsoft Learn feedback-manage (updated 2026-10-23, read
+    /// 2026-12-08): "Allow users to submit feedback to Microsoft"; "When the following policies are set to Not Configured, it has the same
+    /// effect as if you set the policies to Enabled" — so on by default. Teams keeps it in a feedback policy of its own; BlueChat keeps it
+    /// with the messaging policy.</summary>
+    public bool AllowUserFeedback { get; init; } = true;
 }
 
 /// <summary>Teams policy settings (spec §10.2). Microsoft: "Your org can restrict who can create teams"

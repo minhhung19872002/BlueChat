@@ -473,6 +473,16 @@ public sealed class AdminCenterTests(StackFixture stack)
 
         (await minhClient.PostAsJsonAsync("/api/v1/me/feedback", Body(FeedbackKind.Suggestion, null, "thêm", "chat", false))).StatusCode
             .Should().Be(HttpStatusCode.TooManyRequests);
+
+        // A policy turns feedback off (Learn feedback-manage: "Allow users to submit feedback", on when not configured): the app is
+        // told, so it offers no "Feedback", and the server refuses.
+        (await DataAsync(await lanClient.GetAsync("/api/v1/me"))).GetProperty("feedback").GetBoolean().Should().BeTrue();
+        await DataAsync(await stack.Client(stack.BlueId.Token(adminUser), "en").PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.Messaging, name = "Global", settings = new { allowUserFeedback = false } }));
+        (await DataAsync(await lanClient.GetAsync("/api/v1/me"))).GetProperty("feedback").GetBoolean().Should().BeFalse();
+        var off = await lanClient.PostAsJsonAsync("/api/v1/me/feedback", Body(FeedbackKind.Problem, null, "vẫn gửi", "chat", true));
+        (off.StatusCode, (await off.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString())
+            .Should().Be((HttpStatusCode.Forbidden, "feedback_disabled"));
     }
 
     [Fact]

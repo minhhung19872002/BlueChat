@@ -1586,6 +1586,7 @@
         "allowUploadCustomEmojis": "Add custom emojis",
         "allowStickers": "Stickers in conversations",
         "allowUploadStickers": "Add stickers",
+        "allowUserFeedback": "Send feedback to administrators",
         "allowDeleteCustomEmojis": "Delete custom emojis",
         "maxChatFileMegabytes": "Largest file in chats (MB)",
         "allowCreateTeams": "Create teams",

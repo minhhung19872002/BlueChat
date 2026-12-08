@@ -85,6 +85,8 @@ export interface Me {
   createTeams?: boolean;
   privateChannels?: boolean;
   sharedChannels?: boolean;
+  /** The messaging policy lets the person send feedback to the administrators (P-CHAT-14). */
+  feedback?: boolean;
 }
 
 export interface Conversation {

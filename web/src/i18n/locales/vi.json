@@ -1586,6 +1586,7 @@
         "allowUploadCustomEmojis": "Thêm emoji tuỳ chỉnh",
         "allowStickers": "Sticker trong hội thoại",
         "allowUploadStickers": "Thêm sticker",
+        "allowUserFeedback": "Gửi góp ý cho quản trị viên",
         "allowDeleteCustomEmojis": "Xoá emoji tuỳ chỉnh",
         "maxChatFileMegabytes": "Tệp lớn nhất trong chat (MB)",
         "allowCreateTeams": "Tạo nhóm",

@@ -47,11 +47,17 @@ public sealed class SendFeedbackValidator : AbstractValidator<SendFeedback>
     }
 }
 
-public sealed class SendFeedbackHandler(BlueChatDbContext db, ICurrentUser currentUser, IConnectionMultiplexer valkey, TimeProvider clock)
+public sealed class SendFeedbackHandler(BlueChatDbContext db, ICurrentUser currentUser, BlueChat.Infrastructure.Policies.IPolicyResolver policies,
+    IConnectionMultiplexer valkey, TimeProvider clock)
     : IRequestHandler<SendFeedback, SendFeedbackResult>
 {
     public async Task<SendFeedbackResult> Handle(SendFeedback request, CancellationToken ct)
     {
+        if (!(await policies.MessagingAsync(currentUser.UserId, ct)).AllowUserFeedback)
+        {
+            throw AppException.Forbidden("feedback_disabled");
+        }
+
         // The limit is counted in Valkey per person and hour, since an anonymous row does not say who sent it.
         var now = clock.GetUtcNow();
         var key = $"bc:feedback:{currentUser.TenantId:N}:{currentUser.UserId:N}:{now:yyyyMMddHH}";

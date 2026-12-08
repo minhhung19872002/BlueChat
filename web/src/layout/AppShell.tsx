@@ -100,7 +100,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
     { key: "settings", icon: <SettingOutlined />, label: t("shell.settings"), onClick: () => navigate("/settings") },
     ...(isAdmin ? [{ key: "admin", icon: <SafetyOutlined />, label: t("nav.admin"), onClick: () => navigate("/admin") }] : []),
     { key: "shortcuts", label: t("shell.shortcuts"), onClick: () => setShortcutsOpen(true) },
-    { key: "feedback", label: t("shell.feedback"), onClick: () => setFeedbackOpen(true) },
+    ...(me?.feedback !== false ? [{ key: "feedback", label: t("shell.feedback"), onClick: () => setFeedbackOpen(true) }] : []),
     { type: "divider" },
     {
       key: "signout",
