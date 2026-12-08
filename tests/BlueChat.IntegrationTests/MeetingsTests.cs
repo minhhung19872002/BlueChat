@@ -91,7 +91,8 @@ public sealed class MeetingsTests(StackFixture stack)
     private async Task<List<string>> CalendarsTo(string address, int count)
     {
         using var http = new HttpClient { BaseAddress = stack.MailApi };
-        var deadline = DateTime.UtcNow.AddSeconds(15);
+        // Up to a minute: on a busy machine (the whole suite with browsers) the mail took longer than 15 s once (BUG-069).
+        var deadline = DateTime.UtcNow.AddSeconds(60);
         while (true)
         {
             await stack.Api.Services.GetRequiredService<MeetingMails>().RunAsync(CancellationToken.None);
