@@ -1,0 +1,44 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import TeamsPage from "./TeamsPage";
+
+const owned = { id: "t1", name: "Mine", archived: false, myRole: 0, sharedOnly: false, imageKey: null,
+  settings: { membersCanCreateUpdateChannels: true, membersCanDeleteRestoreChannels: true, membersCanCreatePrivateChannels: true },
+  channels: [{ id: "c1", name: "General", isGeneral: true, type: 0, hidden: false, pinnedOrder: null, myChannelRole: null, hostTeamId: null, layout: 0 }] };
+const { me } = vi.hoisted(() => ({ me: { current: {} as Record<string, unknown> } }));
+vi.mock("../../api/client", () => ({
+  api: new Proxy({}, { get: (_target, name: string) => () => Promise.resolve(name === "teams" ? [owned] : []) }),
+}));
+vi.mock("../../api/activityBadge", () => ({ markChannelActivityRead: () => Promise.resolve() }));
+vi.mock("../../realtime/gateway", () => ({ onEvent: () => () => undefined }));
+vi.mock("../../media/CallProvider", () => ({ useCalls: () => ({ inCall: false, prepare: vi.fn() }) }));
+vi.mock("../../store/session", () => ({ useSession: (pick: (state: unknown) => unknown) => pick({ me: me.current }) }));
+vi.mock("./RichEditor", () => import("../chat/richEditorStub"));
+vi.mock("../chat/RichEditor", () => import("../chat/richEditorStub"));
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
+afterEach(() => cleanup());
+
+async function openNewChannel() {
+  render(<QueryClientProvider client={new QueryClient()}><TeamsPage /></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: "teams.addChannelTo" }));
+  await screen.findByRole("textbox", { name: "teams.description" });
+}
+
+describe("the teams policy (BUG-146)", () => {
+  it("offers creating teams and private and shared channels when it allows them", async () => {
+    me.current = { userId: "me", isGuest: false, blockedApps: [] };
+    await openNewChannel();
+    expect(screen.getByRole("button", { name: "teams.create" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: /teams.privateChannel/ })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: /teams.sharedChannel/ })).toBeTruthy();
+  });
+
+  it("offers none of them when it turns them off", async () => {
+    me.current = { userId: "me", isGuest: false, blockedApps: [], createTeams: false, privateChannels: false, sharedChannels: false };
+    await openNewChannel();
+    expect(screen.queryByRole("button", { name: "teams.create" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: /teams.privateChannel/ })).toBeNull();
+    expect(screen.queryByRole("radio", { name: /teams.sharedChannel/ })).toBeNull();
+  });
+});

@@ -407,6 +407,48 @@ const rows = [
     await b.getByRole('dialog', { name: 'Town hall mới' }).getByRole('radio', { name: 'Cả người không có tài khoản' }).waitFor();
     await b.getByRole('dialog', { name: 'Town hall mới' }).getByRole('button', { name: 'Huỷ' }).click();
   } },
+  { id: 'T-235', title: 'Chính sách nhóm: không tạo nhóm, không tạo kênh riêng hay kênh chia sẻ (không có các lựa chọn đó); về mặc định', shot: true, async check(x) {
+    const { b, e, mb, size, made } = x;
+    const name = `QT nhóm ${run} ${size.name}`;
+    // B owns a team made before the policy.
+    const teamName = `Nhóm của B ${run} ${size.name}`;
+    const team = (await api(b, 'POST', '/api/v1/teams', { name: teamName, firstChannelName: 'Chung', memberIds: [] })).body.data;
+    made.push(team.id);
+    const { policies, row } = await newPolicy(e, 'Nhóm', name, { 'Tạo nhóm': 'Tắt', 'Tạo kênh riêng': 'Tắt', 'Tạo kênh chia sẻ': 'Tắt' });
+    await adminFits(e);
+    await assignPolicy(e, policies, row, name, mb.displayName, loginB);
+    const teamList = b.getByRole('complementary', { name: 'Nhóm và kênh' });
+    // Whether "Create a team" is offered, on the list (a phone shows the new channel's panel in its place), then a new channel.
+    const newChannel = async (createOffered) => {
+      await b.goto(`${base}/teams`);
+      const addChannel = teamList.getByRole('button', { name: `Thêm kênh vào ${teamName}` });
+      await addChannel.waitFor();
+      const create = teamList.getByRole('button', { name: 'Tạo nhóm', exact: true });
+      if (createOffered) await create.waitFor();
+      else if (await create.count()) throw new Error('creating a team offered against the policy');
+      await addChannel.click();
+      const panel = b.getByRole('region', { name: 'Kênh mới' });
+      await panel.getByRole('textbox', { name: 'Tên kênh' }).waitFor();
+      return panel;
+    };
+    // No "Create a team"; a new channel is a standard one only.
+    let panel = await newChannel(false);
+    for (const kind of ['Riêng tư', 'Chia sẻ']) {
+      if (await panel.getByRole('radio', { name: new RegExp(`^${kind}`) }).count()) throw new Error(`a ${kind} channel offered against the policy`);
+    }
+    await fits(b);
+    // The server refuses them anyway.
+    const made2 = await api(b, 'POST', '/api/v1/teams', { name: `Không được ${run}`, firstChannelName: 'Chung', memberIds: [] });
+    if (made2.status !== 403) throw new Error(`the API let B create a team (${made2.status})`);
+    const privateChannel = await api(b, 'POST', `/api/v1/teams/${team.id}/channels`, { name: `Riêng ${run}`, type: 1, memberIds: [] });
+    if (privateChannel.status !== 403) throw new Error(`the API let B create a private channel (${privateChannel.status})`);
+
+    // Back to the default: all of them again.
+    await dropPolicy(e, 'Nhóm', name, mb.displayName, loginB, 'Nhóm');
+    panel = await newChannel(true);
+    await panel.getByRole('radio', { name: /^Riêng tư/ }).waitFor();
+    await panel.getByRole('radio', { name: /^Chia sẻ/ }).waitFor();
+  } },
   { id: 'T-237', title: 'Chính sách ứng dụng: tổ chức ghim và sắp thanh ứng dụng, người dùng ghim thêm trong Cài đặt, chặn một ứng dụng; về mặc định', shot: true, async check(x) {
     const { a, b, e, ma, mb, size } = x;
     const setupName = `QT thanh ứng dụng ${run} ${size.name}`;

@@ -89,5 +89,8 @@ public sealed class MeetingPolicyDefaultsTests(StackFixture stack)
         }
 
         await DataAsync(await ChannelAsync("Open", ChannelType.Standard));
+        // The apps are told, so they offer neither (BUG-146); creating teams stays allowed.
+        var me = await DataAsync(await ann.Client.GetAsync("/api/v1/me"));
+        new[] { "createTeams", "privateChannels", "sharedChannels" }.Select(f => me.GetProperty(f).GetBoolean()).Should().Equal(true, false, false);
     }
 }

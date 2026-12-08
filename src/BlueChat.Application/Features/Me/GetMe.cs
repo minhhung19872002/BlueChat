@@ -11,7 +11,8 @@ public sealed record MeDto(
     BlueChat.Infrastructure.Policies.AppSetupPolicySettings? AppSetup = null, bool RemoveGroupChatMembers = false,
     bool EditSentMessages = true, bool DeleteSentMessages = true, bool UrgentMessages = true,
     bool PrivateCalling = true, bool MeetNow = true, bool ScheduleMeetings = true, bool ScheduleChannelMeetings = true, bool CloudRecording = true,
-    bool Webinars = true, bool TownHalls = true, bool PublicWebinars = true, bool PublicTownHalls = true);
+    bool Webinars = true, bool TownHalls = true, bool PublicWebinars = true, bool PublicTownHalls = true,
+    bool CreateTeams = true, bool PrivateChannels = true, bool SharedChannels = true);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -27,6 +28,7 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
         var calling = await policies.CallingAsync(me.UserId, ct);
         var meeting = await policies.MeetingAsync(me.UserId, ct);
         var events = await policies.EventsAsync(me.UserId, ct);
+        var teams = await policies.TeamsAsync(me.UserId, ct);
         return new MeDto(me.UserId, me.TenantId, tenantName, me.DisplayName, me.Email, isGuest,
             me.Permissions.OrderBy(p => p, StringComparer.Ordinal).ToList(), settings,
             (await policies.AppsAsync(me.UserId, ct)).BlockedApps.Intersect(BlueChat.Infrastructure.Policies.BuiltInApps.All).ToList(),
@@ -43,6 +45,8 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             meeting.AllowCloudRecording, events.AllowWebinars, events.AllowTownhalls,
             // Events kept to the organisation offer no public choice (BUG-145).
             events.EventAccessType == BlueChat.Infrastructure.Policies.EventAccess.Everyone,
-            events.TownhallEventAttendeeAccess == BlueChat.Infrastructure.Policies.EventAccess.Everyone);
+            events.TownhallEventAttendeeAccess == BlueChat.Infrastructure.Policies.EventAccess.Everyone,
+            // The teams policy: creating teams, private and shared channels (BUG-146).
+            teams.AllowCreateTeams, teams.AllowPrivateChannelCreation, teams.AllowSharedChannelCreation);
     }
 }

@@ -81,6 +81,10 @@ export interface Me {
   /** The events policy lets this person open webinars / town halls to anyone with the link (BUG-145). */
   publicWebinars?: boolean;
   publicTownHalls?: boolean;
+  /** The teams policy: creating teams, private and shared channels (BUG-146). */
+  createTeams?: boolean;
+  privateChannels?: boolean;
+  sharedChannels?: boolean;
 }
 
 export interface Conversation {

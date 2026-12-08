@@ -43,14 +43,17 @@ type Panel =
   | { kind: "moderation"; teamId: string; channelId: string }
   | { kind: "notifications"; teamId: string; channelId: string };
 
-/** What the user may do with a team's channels: owners always; members when the owners allow it; guests never. */
-function channelRights(team: Team) {
+/**
+ * What the user may do with a team's channels: owners always; members when the owners allow it; guests never. Private channels
+ * also need the teams policy to allow them (BUG-146).
+ */
+function channelRights(team: Team, privateAllowed = true) {
   const owner = team.myRole === TeamRole.Owner && !team.archived;
   const member = team.myRole === TeamRole.Member && !team.archived;
   return {
     canEditChannels: owner || (member && team.settings.membersCanCreateUpdateChannels),
     canDeleteChannels: owner || (member && team.settings.membersCanDeleteRestoreChannels),
-    canCreatePrivate: owner || (member && team.settings.membersCanCreatePrivateChannels),
+    canCreatePrivate: privateAllowed && (owner || (member && team.settings.membersCanCreatePrivateChannels)),
     isOwner: team.myRole === TeamRole.Owner,
   };
 }
@@ -68,6 +71,10 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   const isGuest = useSession((state) => state.me?.isGuest) ?? false;
   const canEditSent = useSession((state) => state.me?.editSentMessages) !== false;
   const canDeleteSent = useSession((state) => state.me?.deleteSentMessages) !== false;
+  // The teams policy (BUG-146): what it turns off is not offered; the server refuses it anyway.
+  const createAllowed = useSession((state) => state.me?.createTeams) !== false;
+  const privateAllowed = useSession((state) => state.me?.privateChannels) !== false;
+  const sharedAllowed = useSession((state) => state.me?.sharedChannels) !== false;
   // The meeting policy's "Meet now" (BUG-134).
   const canMeetNow = useSession((state) => state.me?.meetNow) !== false;
   const canOrgWide = useSession((state) => state.me?.permissions?.includes("chat.admin.teams.edit")) ?? false;
@@ -161,11 +168,11 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     }
   }, [link, teams.isSuccess]);
   const summaries: TeamSummary[] = useMemo(() => list.map((team) => ({
-    id: team.id, name: team.name, archived: team.archived, imageKey: team.imageKey, sharedOnly: team.sharedOnly, ...channelRights(team),
+    id: team.id, name: team.name, archived: team.archived, imageKey: team.imageKey, sharedOnly: team.sharedOnly, ...channelRights(team, privateAllowed),
     channels: team.channels.map((channel) => ({ id: channel.id, name: channel.name, description: channel.description, isGeneral: channel.isGeneral,
       hidden: channel.hidden, pinnedOrder: channel.pinnedOrder, isPrivate: channel.type !== ChannelType.Standard, isShared: channel.type === ChannelType.Shared, channelOwner: channel.myChannelRole === ChannelRole.Owner,
       hostTeamId: channel.hostTeamId })),
-  })), [list]);
+  })), [list, privateAllowed]);
   // Opening a channel clears its share of the Teams badge (T-092: "The count clears when the channel is opened").
   useEffect(() => {
     if (selected) void markChannelActivityRead(selected.channelId).catch(() => undefined);
@@ -281,10 +288,10 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     }} />;
   } else if (panel?.kind === "addChannel") {
     const teamId = panel.teamId;
-    const rights = find(teamId) ? channelRights(find(teamId)!) : null;
+    const rights = find(teamId) ? channelRights(find(teamId)!, privateAllowed) : null;
     panelView = <ChannelPanel key={`add-${teamId}`} title={t("teams.newChannel")} onClose={() => setPanel(null)}
       allowStandard={rights?.canEditChannels ?? false} allowPrivate={rights?.canCreatePrivate ?? false}
-      allowShared={find(teamId)?.myRole === TeamRole.Owner && !find(teamId)?.archived} search={api.people}
+      allowShared={sharedAllowed && find(teamId)?.myRole === TeamRole.Owner && !find(teamId)?.archived} search={api.people}
       teamMembers={(panelPeople.data ?? []).filter((person) => person.userId !== currentUserId)}
       onSave={async (name, description, type, memberIds) => {
       const channel = await api.createChannel(teamId, name, description, type, memberIds);
@@ -580,7 +587,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
         invites={<ExternalTeamInvites invites={externalInvites.data ?? []}
           ownedTeams={list.filter((team) => team.myRole === TeamRole.Owner && !team.sharedOnly).map((team) => ({ id: team.id, name: team.name }))} />} /> : panelView} onTeamAction={onTeamAction} onMoveTeam={onMoveTeam} onMovePinned={onMovePinned} onChannelAction={onChannelAction}
     actions={isGuest ? null : <>
-      <button type="button" onClick={() => setPanel({ kind: "create" })}><PlusOutlined aria-hidden="true" />{t("teams.create")}</button>
+      {createAllowed && <button type="button" onClick={() => setPanel({ kind: "create" })}><PlusOutlined aria-hidden="true" />{t("teams.create")}</button>}
       <button type="button" onClick={() => setPanel({ kind: "join" })}><UsergroupAddOutlined aria-hidden="true" />{t("teams.join")}</button>
       {externalCount > 0 && <button type="button" onClick={() => { setPanel(null); setShowExternal(true); }}>
         {t("teams.externalOpen", { count: externalCount })}</button>}
