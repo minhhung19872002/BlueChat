@@ -1740,6 +1740,9 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   chính sách chỉ cho tổ chức (403 `webinar_public_disabled`, `townhall_public_disabled`, cả khi lưu cài đặt webinar); webinar
   công khai tạo trước khi đổi chính sách không còn hiện với người ngoài, không nhận đăng ký ẩn danh, khách không vào được;
   bắt đầu town hall khi đã bị tắt (403); ghi hình webinar/town hall theo chính sách sự kiện (thêm vào chính sách họp).
+- Giao diện (2026-12-08): `/me` mang `webinars`, `townHalls`, `publicWebinars`, `publicTownHalls`; lịch không có "Webinar mới" /
+  "Town hall mới" khi bị tắt, và hai hộp thoại không có lựa chọn công khai khi chính sách chỉ cho tổ chức (webinar mặc định chỉ
+  tổ chức) (BUG-145).
 
 ## D64. Thiết lập truy cập của khách (T-236, 2026-12-06)
 
@@ -1753,6 +1756,8 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   khách); gọi riêng → gộp vào chính sách gọi; sửa/xoá tin → gộp vào chính sách nhắn tin; camera và chia sẻ màn hình → bỏ khỏi
   quyền trên vé cuộc gọi (Single application coi như cho phép: trình duyệt cho người dùng chọn cửa sổ, BlueChat không ép được);
   họp ngay trong kênh → 403; Chat tắt → khách không gửi tin trong chat (vẫn đăng trong kênh của nhóm mình).
+- Giao diện (2026-12-08): "Họp ngay" của khách gộp vào chính sách họp nên `/me.meetNow` của khách theo thiết lập khách, kênh không
+  còn nút "Họp ngay" (BUG-148); sửa/xoá tin và gọi điện đã đi qua `/me` từ trước.
 - Giphy, meme, sticker, immersive reader: BlueChat không có các tính năng đó nên không có mục tương ứng.
 
 ## D65. Khách mời: giới hạn trải nghiệm (T-240 phần không cần BlueID, 2026-12-06)
@@ -1787,6 +1792,7 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
 - Thiết lập nhóm thêm `GuestsCanCreateUpdateChannels`, `GuestsCanDeleteChannels` (mặc định tắt, chủ nhóm bật trong Cài đặt
   nhóm › Quyền của khách). Quy tắc kênh đọc quyền của khách như quyền thành viên (`ForGuests`): khách không bao giờ tạo kênh
   riêng tư/chia sẻ, thẻ hay tab. Tài khoản khách luôn mang vai trò Guest trong nhóm (BUG-071).
+- Trang Nhóm của khách đọc hai thiết lập đó: bật thì có nút thêm kênh (chỉ kênh chuẩn), xoá kênh khi được xoá (BUG-147, 2026-12-08).
 
 ## D68. Phép thử tải chat, lần đo đầu (Phase 12, 2026-12-06)
 
@@ -1918,6 +1924,8 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   `AllowSharedChannelCreation`. Trang không nêu mặc định; giá trị nền của BlueChat cho phép cả hai (như trước).
 - Áp theo chính sách của người tạo, trước luật của nhóm (thành viên được tạo kênh riêng, chỉ chủ nhóm tạo kênh chia sẻ):
   403 `private_channel_creation_disabled` / `shared_channel_creation_disabled`. Kênh đã có không bị ảnh hưởng.
+- Giao diện (2026-12-08): `/me` mang `createTeams`, `privateChannels`, `sharedChannels`; trang Nhóm không có "Tạo nhóm" và các
+  lựa chọn kênh Riêng tư / Chia sẻ khi chính sách tắt (BUG-146).
 - `AllowOrgWideTeamCreation`, `EnablePrivateTeamDiscovery` không áp dụng: BlueChat không có nhóm toàn tổ chức, không cho tìm
   nhóm riêng.
 
