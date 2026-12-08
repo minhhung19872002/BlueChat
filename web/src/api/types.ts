@@ -78,6 +78,9 @@ export interface Me {
   cloudRecording?: boolean;
   webinars?: boolean;
   townHalls?: boolean;
+  /** The events policy lets this person open webinars / town halls to anyone with the link (BUG-145). */
+  publicWebinars?: boolean;
+  publicTownHalls?: boolean;
 }
 
 export interface Conversation {

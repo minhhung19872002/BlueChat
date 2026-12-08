@@ -11,7 +11,7 @@ public sealed record MeDto(
     BlueChat.Infrastructure.Policies.AppSetupPolicySettings? AppSetup = null, bool RemoveGroupChatMembers = false,
     bool EditSentMessages = true, bool DeleteSentMessages = true, bool UrgentMessages = true,
     bool PrivateCalling = true, bool MeetNow = true, bool ScheduleMeetings = true, bool ScheduleChannelMeetings = true, bool CloudRecording = true,
-    bool Webinars = true, bool TownHalls = true);
+    bool Webinars = true, bool TownHalls = true, bool PublicWebinars = true, bool PublicTownHalls = true);
 
 public sealed record GetMe : IRequest<MeDto>;
 
@@ -40,6 +40,9 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
             messaging.AllowEditSentMessages, messaging.AllowDeleteSentMessages, messaging.AllowUrgentMessages,
             // Calling, meeting and events policies: what they turn off is not offered (BUG-134).
             calling.AllowPrivateCalling, meeting.AllowMeetNow, meeting.AllowPrivateMeetingScheduling, meeting.AllowChannelMeetingScheduling,
-            meeting.AllowCloudRecording, events.AllowWebinars, events.AllowTownhalls);
+            meeting.AllowCloudRecording, events.AllowWebinars, events.AllowTownhalls,
+            // Events kept to the organisation offer no public choice (BUG-145).
+            events.EventAccessType == BlueChat.Infrastructure.Policies.EventAccess.Everyone,
+            events.TownhallEventAttendeeAccess == BlueChat.Infrastructure.Policies.EventAccess.Everyone);
     }
 }

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type { Meeting } from "../../api/meetings";
 import { townHallsApi } from "../../api/townhalls";
+import { useSession } from "../../store/session";
 import { zonedInstant } from "../calendar/calendarDates";
 import "./WebinarPage.css";
 import "../calendar/CalendarWorkspace.css";
@@ -25,6 +26,8 @@ export function NewTownHallDialog({ day, timeZone, onClose, onCreated }: {
   const [presenters, setPresenters] = useState<{ userId: string; displayName: string }[]>([]);
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ userId: string; displayName: string }[]>([]);
+  // Kept to the organisation by the events policy: no public choice (BUG-145).
+  const publicAllowed = useSession((s) => s.me?.publicTownHalls !== false);
   const [isPublic, setPublic] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<Meeting | null>(null);
@@ -93,7 +96,7 @@ export function NewTownHallDialog({ day, timeZone, onClose, onCreated }: {
       <fieldset className="bc-webinar-settings">
         <legend>{t("townHall.audience")}</legend>
         <label><input type="radio" name="bc-townhall-audience" checked={!isPublic} onChange={() => setPublic(false)} />{t("webinar.private")}</label>
-        <label><input type="radio" name="bc-townhall-audience" checked={isPublic} onChange={() => setPublic(true)} />{t("townHall.public")}</label>
+        {publicAllowed && <label><input type="radio" name="bc-townhall-audience" checked={isPublic} onChange={() => setPublic(true)} />{t("townHall.public")}</label>}
       </fieldset>
       <p className="bc-meeting-hint">{t("townHall.viewOnly")}</p>
       <label>{t("meeting.details")}<textarea value={details} maxLength={4000} onChange={(e) => setDetails(e.target.value)} /></label>

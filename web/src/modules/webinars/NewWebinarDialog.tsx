@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type { Meeting } from "../../api/meetings";
 import { webinarLink, webinarsApi, type WebinarQuestion } from "../../api/webinars";
+import { useSession } from "../../store/session";
 import { zonedInstant } from "../calendar/calendarDates";
 import "./WebinarPage.css";
 import "../calendar/CalendarWorkspace.css";
@@ -26,7 +27,9 @@ export function NewWebinarDialog({ day, timeZone, onClose, onCreated }: {
   const [presenters, setPresenters] = useState<{ userId: string; displayName: string }[]>([]);
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ userId: string; displayName: string }[]>([]);
-  const [isPublic, setPublic] = useState(true);
+  // Kept to the organisation by the events policy: no public choice (BUG-145).
+  const publicAllowed = useSession((s) => s.me?.publicWebinars !== false);
+  const [isPublic, setPublic] = useState(publicAllowed);
   const [capacity, setCapacity] = useState("");
   const [waitlist, setWaitlist] = useState(false);
   const [approval, setApproval] = useState(false);
@@ -102,7 +105,7 @@ export function NewWebinarDialog({ day, timeZone, onClose, onCreated }: {
       </ul>}
       <fieldset className="bc-webinar-settings">
         <legend>{t("webinar.registration")}</legend>
-        <label><input type="radio" name="bc-webinar-audience" checked={isPublic} onChange={() => setPublic(true)} />{t("webinar.public")}</label>
+        {publicAllowed && <label><input type="radio" name="bc-webinar-audience" checked={isPublic} onChange={() => setPublic(true)} />{t("webinar.public")}</label>}
         <label><input type="radio" name="bc-webinar-audience" checked={!isPublic} onChange={() => setPublic(false)} />{t("webinar.private")}</label>
         <label>{t("webinar.capacity")}<input type="number" min={1} max={1000} value={capacity} placeholder={t("webinar.noLimit")}
           onChange={(e) => setCapacity(e.target.value)} /></label>

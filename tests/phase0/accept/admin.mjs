@@ -371,6 +371,42 @@ const rows = [
     await b.goto(`${base}/chat?c=${chat}`);
     await b.getByRole('button', { name: 'Gọi thoại', exact: true }).waitFor();
   } },
+  { id: 'T-234', title: 'Chính sách webinar và town hall: không tổ chức webinar, town hall chỉ trong tổ chức (không có lựa chọn công khai); về mặc định', shot: true, async check(x) {
+    const { b, e, mb, size } = x;
+    const name = `QT sự kiện ${run} ${size.name}`;
+    const { policies, row } = await newPolicy(e, 'Webinar và town hall', name, { 'Tổ chức webinar': 'Tắt', 'Ai được xem town hall': 'Chỉ tổ chức của tôi' });
+    await adminFits(e);
+    await assignPolicy(e, policies, row, name, mb.displayName, loginB);
+    const calendar = async () => {
+      await b.goto(`${base}/calendar`);
+      await b.getByRole('button', { name: 'Town hall mới', exact: true }).waitFor();
+    };
+    await calendar();
+    if (await b.getByRole('button', { name: 'Webinar mới', exact: true }).count()) throw new Error('a new webinar offered against the policy');
+    // A town hall, kept to the organisation: anyone-with-the-link is not a choice.
+    await b.getByRole('button', { name: 'Town hall mới', exact: true }).click();
+    const dialog = b.getByRole('dialog', { name: 'Town hall mới' });
+    await dialog.getByRole('radio', { name: 'Chỉ người trong tổ chức' }).waitFor();
+    const open = dialog.getByRole('radio', { name: 'Cả người không có tài khoản' });
+    if (await open.count() && await open.isEnabled()) throw new Error('a public town hall offered against the policy');
+    await fits(b);
+    await dialog.getByRole('button', { name: 'Huỷ' }).click();
+    // The server refuses both anyway.
+    const when = { startAt: new Date(Date.now() + 86400000).toISOString(), endAt: new Date(Date.now() + 90000000).toISOString(), timeZone: 'Asia/Ho_Chi_Minh' };
+    const webinar = await api(b, 'POST', '/api/v1/webinars', { title: `Không được ${run}`, descriptionHtml: null, ...when, presenterIds: [],
+      settings: { public: false, capacity: null, waitlist: false, requireApproval: false, registrationOpen: true, questions: [] } });
+    if (webinar.status !== 403) throw new Error(`the API let B hold a webinar (${webinar.status})`);
+    const hall = await api(b, 'POST', '/api/v1/townhalls', { title: `Không được ${run}`, descriptionHtml: null, ...when, presenterIds: [], public: true });
+    if (hall.status !== 403) throw new Error(`the API let B hold a public town hall (${hall.status})`);
+
+    // Back to the default: both again.
+    await dropPolicy(e, 'Webinar và town hall', name, mb.displayName, loginB, 'Webinar và town hall');
+    await calendar();
+    await b.getByRole('button', { name: 'Webinar mới', exact: true }).waitFor();
+    await b.getByRole('button', { name: 'Town hall mới', exact: true }).click();
+    await b.getByRole('dialog', { name: 'Town hall mới' }).getByRole('radio', { name: 'Cả người không có tài khoản' }).waitFor();
+    await b.getByRole('dialog', { name: 'Town hall mới' }).getByRole('button', { name: 'Huỷ' }).click();
+  } },
   { id: 'T-237', title: 'Chính sách ứng dụng: tổ chức ghim và sắp thanh ứng dụng, người dùng ghim thêm trong Cài đặt, chặn một ứng dụng; về mặc định', shot: true, async check(x) {
     const { a, b, e, ma, mb, size } = x;
     const setupName = `QT thanh ứng dụng ${run} ${size.name}`;

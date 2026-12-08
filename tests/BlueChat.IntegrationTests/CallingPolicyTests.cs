@@ -86,11 +86,11 @@ public sealed class CallingPolicyTests(StackFixture stack)
             settings = new { allowMeetNow = false, allowPrivateMeetingScheduling = false, allowCloudRecording = false } }))).GetProperty("id").GetGuid();
         await DataAsync(await admin.Client.PostAsJsonAsync($"/api/v1/admin/policies/{meetingPolicy}/assignments", new { userIds = new[] { cy.Id } }));
         var eventsPolicy = (await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.LiveEvents, name = "No events",
-            settings = new { allowWebinars = false, allowTownhalls = false } }))).GetProperty("id").GetGuid();
+            settings = new { allowWebinars = false, allowTownhalls = false, townhallEventAttendeeAccess = "EveryoneInCompanyExcludingGuests" } }))).GetProperty("id").GetGuid();
         await DataAsync(await admin.Client.PostAsJsonAsync($"/api/v1/admin/policies/{eventsPolicy}/assignments", new { userIds = new[] { cy.Id } }));
         var cyMe = await DataAsync(await cy.Client.GetAsync("/api/v1/me"));
-        string[] flags = ["meetNow", "scheduleMeetings", "scheduleChannelMeetings", "cloudRecording", "webinars", "townHalls"];
-        flags.Select(f => cyMe.GetProperty(f).GetBoolean()).Should().Equal(false, false, true, false, false, false);
+        string[] flags = ["meetNow", "scheduleMeetings", "scheduleChannelMeetings", "cloudRecording", "webinars", "townHalls", "publicWebinars", "publicTownHalls"];
+        flags.Select(f => cyMe.GetProperty(f).GetBoolean()).Should().Equal(false, false, true, false, false, false, true, false);
     }
 
     [Fact]

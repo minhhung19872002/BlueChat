@@ -6,6 +6,8 @@ import "../../i18n";
 import { ApiError } from "../../api/errors";
 import type { Meeting } from "../../api/meetings";
 import type { WebinarPage as Page } from "../../api/webinars";
+import type { Me } from "../../api/types";
+import { useSession } from "../../store/session";
 
 const calls = {
   page: vi.fn(), register: vi.fn(), cancel: vi.fn(), settings: vi.fn(), registrations: vi.fn(), answer: vi.fn(), saveSettings: vi.fn(), exportCsv: vi.fn(),
@@ -137,5 +139,19 @@ describe("a new town hall", () => {
     expect((await screen.findByLabelText("Link to the town hall") as HTMLInputElement).value).toMatch(/\/meet\/555566667777$/);
     expect(createTownHall).toHaveBeenCalledWith(expect.objectContaining({ title: "All hands", public: true, presenterIds: [], startAt: "2026-12-10T10:00:00.000Z" }));
     expect(onCreated).toHaveBeenCalled();
+  });
+
+  it("offers no public choice when the events policy keeps town halls to the organisation (BUG-145)", async () => {
+    useSession.setState({ me: { userId: "me", publicTownHalls: false } as Me });
+    try {
+      createTownHall.mockResolvedValue({ id: "m8", title: "Inside", joinCode: "555566668888" });
+      render(<NewTownHallDialog day={new Date("2026-12-10T00:00:00Z")} timeZone="UTC" onClose={() => undefined} onCreated={() => undefined} />);
+      expect(screen.queryByLabelText("Also people without an account")).toBeNull();
+      fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Inside" } });
+      fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+      await waitFor(() => expect(createTownHall).toHaveBeenLastCalledWith(expect.objectContaining({ title: "Inside", public: false })));
+    } finally {
+      useSession.setState({ me: null });
+    }
   });
 });
