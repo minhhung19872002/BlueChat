@@ -69,6 +69,9 @@ Remote: https://github.com/minhhung19872002/BlueChat (branch `main`). Commit per
 - Town hall scale without browsers (T-189): CallLabs as above (more edges: `--node edgeN --http 53xx --udp …`), one presenter
   `CALL=<guid> VIEWERS=1 DURATION=900000 SIMULCAST=1 node cascade-browsers.mjs`, then `dotnet run -c Release --project tools/ViewerLoad --
   --call <guid> --edges http://127.0.0.1:5299,… --viewers 300` (synthetic view-only attendees; numbers in docs/00 D62).
+- Bots in the real UI (T-212): start the API with `BC_CALLBACK_ALLOW_NETWORKS=127.0.0.1/32 BC_CALLBACK_ALLOW_HTTP=true` (development only),
+  then `cd tests/phase0 && NODE_EXTRA_CA_CERTS=../../.dev/blueid-dev-root.crt PASSWORD=… node accept/bots.mjs` (registers and deletes a
+  BlueID app in acme; the bot's answers wait on BlueID request R7, docs/00 Z1).
 - `turnutils_uclient` picks random channel numbers 0x4000–0x7FFE: both 400 and a clean relay are correct (BUG-007).
 
 ## Load, sample data, desktop, API doc (Phase 12–14)

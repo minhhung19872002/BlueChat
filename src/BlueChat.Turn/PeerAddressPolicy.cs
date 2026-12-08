@@ -66,6 +66,12 @@ public sealed class PeerAddressPolicy
 
     public static PeerAddressPolicy DenyPrivate() => new(PeerPolicyMode.DenyPrivate, []);
 
+    /// <summary>
+    /// Public addresses and, besides them, these internal networks (an operator's own service, e.g. a bot run on the same host in
+    /// development). The ranges refused in every mode stay refused.
+    /// </summary>
+    public static PeerAddressPolicy DenyPrivateExcept(IEnumerable<IPNetwork> networks) => new(PeerPolicyMode.DenyPrivate, networks.ToArray());
+
     public bool IsAllowed(IPAddress address)
     {
         var a = Canonical(address);
@@ -74,7 +80,7 @@ public sealed class PeerAddressPolicy
             return false;
         }
 
-        return Mode == PeerPolicyMode.AllowList ? In(_allowed, a) : !In(Internal, a);
+        return Mode == PeerPolicyMode.AllowList ? In(_allowed, a) : In(_allowed, a) || !In(Internal, a);
     }
 
     /// <summary>

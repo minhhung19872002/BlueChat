@@ -51,6 +51,16 @@ public class PeerAddressPolicyTests
     };
 
     [Theory]
+    [InlineData("127.0.0.1", true)]
+    [InlineData("127.0.0.2", false)]
+    [InlineData("10.0.0.1", false)]
+    [InlineData("8.8.8.8", true)]
+    [InlineData("169.254.169.254", false)]
+    public void Deny_private_except_lets_only_the_listed_internal_networks_through(string address, bool allowed) =>
+        PeerAddressPolicy.DenyPrivateExcept([IPNetwork.Parse("127.0.0.1/32"), IPNetwork.Parse("169.254.169.254/32")])
+            .IsAllowed(IPAddress.Parse(address)).Should().Be(allowed);
+
+    [Theory]
     [MemberData(nameof(DenyPrivateCases))]
     public void Deny_private_mode(string address, bool allowed) =>
         PeerAddressPolicy.DenyPrivate().IsAllowed(IPAddress.Parse(address)).Should().Be(allowed);

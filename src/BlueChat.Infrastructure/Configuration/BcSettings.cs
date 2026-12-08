@@ -54,6 +54,15 @@ public sealed class BcSettings
     public IReadOnlyList<string> TrustedProxies { get; init; } = [];
 
     /// <summary>
+    /// Internal networks outgoing webhooks, bots and change notifications may call besides public addresses (BC_CALLBACK_ALLOW_NETWORKS);
+    /// empty in production. For a bot run on the same host in development.
+    /// </summary>
+    public IReadOnlyList<System.Net.IPNetwork> CallbackAllowNetworks { get; init; } = [];
+
+    /// <summary>Those calls may use plain http (BC_CALLBACK_ALLOW_HTTP=true); development only.</summary>
+    public bool CallbackAllowHttp { get; init; }
+
+    /// <summary>
     /// E-mail addresses given the TenantAdmin role the first time they sign in, when their tenant has no admin yet
     /// (bootstrap of a new tenant; afterwards admins assign roles in the admin centre).
     /// </summary>
@@ -125,6 +134,9 @@ public sealed class BcSettings
             BlueIdRequireHttps = !string.Equals(config["BC_BLUEID_ALLOW_HTTP"], "true", StringComparison.OrdinalIgnoreCase),
             WebUrl = Required("BC_WEB_URL").TrimEnd('/'),
             TrustedProxies = List(config["BC_TRUSTED_PROXIES"]),
+            CallbackAllowNetworks = List(config["BC_CALLBACK_ALLOW_NETWORKS"]).Select(cidr => System.Net.IPNetwork.TryParse(cidr, out var network) ? network
+                : throw new InvalidOperationException($"BC_CALLBACK_ALLOW_NETWORKS: {cidr} is not a CIDR range.")).ToList(),
+            CallbackAllowHttp = string.Equals(config["BC_CALLBACK_ALLOW_HTTP"], "true", StringComparison.OrdinalIgnoreCase),
             BootstrapAdmins = List(config["BC_BOOTSTRAP_ADMINS"]).Select(e => e.ToLowerInvariant()).ToHashSet(StringComparer.Ordinal),
             PlatformTenants = List(config["BC_PLATFORM_TENANTS"]).ToHashSet(StringComparer.Ordinal),
             LogDirectory = config["BC_LOG_DIR"] ?? "logs",

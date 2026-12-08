@@ -133,6 +133,12 @@ Nguồn: `docs/05-hop-dong-tich-hop.md` bản **1.15** (2026-11-29, đã duyệt
   dụng, kèm sự kiện khi thay đổi. Chưa gấp. **BlueID 1.26 có (docs/05 4.6: `externalAccess`/`directConnect` vào/ra, mặc định tắt;
   `GET /directory/v1/crossTenantAccess/{tenant|tên miền}`, `GET /directory/v1/external/users/by-address`, sự kiện
   `tenant.cross_tenant_changed`); BlueChat chưa làm (T-239, T-073).**
+- **R7 — Thẻ ứng dụng cho bot do tenant tự đăng ký (2026-12-08, T-212).** Quản trị viên tenant đăng ký ứng dụng bí mật
+  (`POST /admin/v1/applications`) và gán được vai trò `Chat.Bot` của BlueChat cho nó (`/admin/v1/app-role-assignments`,
+  `applicationId`), nhưng ứng dụng đó chỉ có grant `authorization_code`, `refresh_token` (BlueID `AppFeatures.cs`, đăng ký ứng dụng),
+  nên `client_credentials` trả `unauthorized_client` và bot không có thẻ ứng dụng (`idtyp = app`) để gọi Bot API. Xin BlueID: cho ứng
+  dụng bí mật của tenant dùng `client_credentials` (ít nhất khi có vai trò ứng dụng được gán — như Entra cấp thẻ chỉ có vai trò đã
+  được quản trị viên đồng ý). Chặn nghiệm thu T-212 ở giao diện thật (`tests/phase0/accept/bots.mjs`).
 
 **Phía BlueChat khi tích hợp** (không phải việc của BlueID): sửa `src/BlueChat.Infrastructure/Identity/BlueId.cs` theo
 bảng trên (audience, `typ`, `acct` thay `guest`, bỏ `tenant_name`), cho bộ phát thẻ thử nghiệm của CI phát đúng khuôn

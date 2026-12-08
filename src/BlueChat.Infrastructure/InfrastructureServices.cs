@@ -80,7 +80,10 @@ public static class InfrastructureServices
         services.AddSingleton<Chat.WebhookRateLimit>();
         services.AddSingleton<Common.PublicFormLimit>();
         services.AddSingleton<Calls.GuestJoinLimit>();
-        services.AddSingleton(new Chat.OutgoingWebhookOptions());
+        services.AddSingleton(new Chat.OutgoingWebhookOptions
+        {
+            Addresses = BlueChat.Turn.PeerAddressPolicy.DenyPrivateExcept(settings.CallbackAllowNetworks), AllowHttp = settings.CallbackAllowHttp,
+        });
         services.AddSingleton<Chat.OutgoingWebhookSender>();
         services.AddSingleton<Chat.OutgoingWebhookKeys>();
         services.AddSingleton<Calls.MediaNodes>();

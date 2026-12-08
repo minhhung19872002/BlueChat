@@ -31,6 +31,9 @@ x-server-env: &server-env
   BC_BLUEID_ALLOW_HTTP: ${BC_BLUEID_ALLOW_HTTP:-false}
   BC_WEB_URL: https://${BC_WEB_HOST:?BC_WEB_HOST is required}${BC_PUBLIC_PORT_SUFFIX:-}
   BC_TRUSTED_PROXIES: ${BC_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+  # Development only (deploy/.env.example): internal networks and plain http for webhooks, bots and change notifications.
+  BC_CALLBACK_ALLOW_NETWORKS: ${BC_CALLBACK_ALLOW_NETWORKS:-}
+  BC_CALLBACK_ALLOW_HTTP: ${BC_CALLBACK_ALLOW_HTTP:-false}
   BC_BOOTSTRAP_ADMINS: ${BC_BOOTSTRAP_ADMINS:-}
   BC_PLATFORM_TENANTS: ${BC_PLATFORM_TENANTS:-}
 
