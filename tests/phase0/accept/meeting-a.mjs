@@ -160,6 +160,8 @@ const rows = [
     await control(c, 'Trò chuyện').click();
     const box = callView(c).getByRole('textbox', { name: 'Viết tin nhắn' });
     await box.fill(`trong họp ${run} ${x.size.name}`);
+    // Sending waits until the meeting is read (whether its chat is a channel thread): Enter before that does nothing.
+    await until(() => callView(c).getByRole('button', { name: 'Gửi', exact: true }).isEnabled(), 'the call chat ready to send');
     await box.press('Enter');
     await control(b, 'Trò chuyện').click();
     await callView(b).getByText(`trong họp ${run} ${x.size.name}`).first().waitFor();
