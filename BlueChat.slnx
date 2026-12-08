@@ -28,6 +28,7 @@
     <Project Path="tools/WebmMux/WebmMux.csproj" />
     <Project Path="tools/RecordLab/RecordLab.csproj" />
     <Project Path="tools/TurnRunner/TurnRunner.csproj" />
+    <Project Path="tools/ViewerLoad/ViewerLoad.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/BlueChat.Desktop.Tests/BlueChat.Desktop.Tests.csproj" />

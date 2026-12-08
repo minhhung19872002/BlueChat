@@ -320,6 +320,7 @@ public sealed class CallSession : IDisposable
         }
 
         var isVideo = header.PayloadType == VideoPt;
+        var fresh = true;
         if (Room.Room.PublicationOf(header.Ssrc) is { } publication && publication.Participant == Participant.Id)
         {
             lock (_up)
@@ -333,15 +334,22 @@ public sealed class CallSession : IDisposable
                 // Retransmissions fill NACK gaps but are not "received" for jitter and loss (RFC 4588 §8).
                 if (retransmission)
                 {
-                    up.Nacks?.Repaired(header.SequenceNumber);
+                    fresh = up.Nacks?.Repaired(header.SequenceNumber) ?? true;
                 }
                 else
                 {
                     // BUG-063: recorded for every stream; "Nacks?.Arrived(Stats.Record(…))" skipped the record for audio.
                     var extended = up.Stats.Record(header.SequenceNumber, header.Timestamp, now, Room.Clock.TimestampFrequency);
-                    up.Nacks?.Arrived(extended, now);
+                    fresh = up.Nacks?.Arrived(extended, now) ?? true;
                 }
             }
+        }
+
+        // A video packet already forwarded (a probe copy over RTX, a network duplicate) goes nowhere again: receivers would get one
+        // sequence number twice and refuse it as an SRTP replay (BUG-140).
+        if (!fresh)
+        {
+            return;
         }
 
         var level = -1;

@@ -66,6 +66,9 @@ Remote: https://github.com/minhhung19872002/BlueChat (branch `main`). Commit per
   then `cd tests/phase0 && node web-meeting-lab.mjs` (web client from `web/preview/LabCall.tsx`; one browser and tone per person, or AEC eats the mic).
 - Cascading (docs/00 D62): two CallLabs sharing a key — `--key <pem> --node origin` and `--key <pem> --node edge --http 5299 --udp 50020
   --tcp 50021 --origin ws://127.0.0.1:5298 --origin-node origin` — then `cd tests/phase0 && SIMULCAST=1 VIEWERS=24 node cascade-browsers.mjs`.
+- Town hall scale without browsers (T-189): CallLabs as above (more edges: `--node edgeN --http 53xx --udp …`), one presenter
+  `CALL=<guid> VIEWERS=1 DURATION=900000 SIMULCAST=1 node cascade-browsers.mjs`, then `dotnet run -c Release --project tools/ViewerLoad --
+  --call <guid> --edges http://127.0.0.1:5299,… --viewers 300` (synthetic view-only attendees; numbers in docs/00 D62).
 - `turnutils_uclient` picks random channel numbers 0x4000–0x7FFE: both 400 and a clean relay are correct (BUG-007).
 
 ## Load, sample data, desktop, API doc (Phase 12–14)

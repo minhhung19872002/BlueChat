@@ -86,4 +86,21 @@ public sealed class ReceiveStatsTests
         nacks.Arrived(20, 300); // 15..19 missing
         nacks.Due(2000, Hz, due).Should().Be(0, "older than a second: a key frame request takes over");
     }
+
+    [Fact]
+    public void Only_a_packet_that_fills_a_gap_or_moves_on_is_new_and_a_copy_of_one_already_here_is_not()
+    {
+        // BUG-140: a sender's RTX of a packet the node already has (Chrome probes its bandwidth with such copies) was forwarded
+        // again, so every receiver got the same sequence number twice and its SRTP refused the second as a replay.
+        var nacks = new NackGenerator();
+        nacks.Arrived(10, 0).Should().BeTrue("the first packet");
+        nacks.Arrived(11, 0).Should().BeTrue();
+        nacks.Arrived(11, 0).Should().BeFalse("the same packet twice");
+        nacks.Arrived(14, 0).Should().BeTrue("a jump forward; 12 and 13 missing");
+        nacks.Repaired(12).Should().BeTrue("a retransmission filling the gap");
+        nacks.Repaired(12).Should().BeFalse("filled already");
+        nacks.Repaired(11).Should().BeFalse("never missing: a probe copy");
+        nacks.Arrived(13, 0).Should().BeTrue("late, but still missing");
+        nacks.Arrived(13, 0).Should().BeFalse();
+    }
 }

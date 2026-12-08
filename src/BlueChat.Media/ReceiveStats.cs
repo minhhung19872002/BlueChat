@@ -97,19 +97,19 @@ public sealed class NackGenerator
 
     public int Missing => _missing.Count;
 
-    /// <summary>An arrival by extended sequence number: a jump forward records the gap; a late one fills it.</summary>
-    public void Arrived(long extended, long nowTicks)
+    /// <summary>An arrival by extended sequence number: a jump forward records the gap; a late one fills it. False: a packet
+    /// already here (or too late to be waited for), which must not be forwarded again (BUG-140).</summary>
+    public bool Arrived(long extended, long nowTicks)
     {
         if (_highest < 0 || extended == _highest + 1)
         {
             _highest = Math.Max(_highest, extended);
-            return;
+            return true;
         }
 
         if (extended <= _highest)
         {
-            _missing.Remove(extended);
-            return;
+            return _missing.Remove(extended);
         }
 
         for (var s = Math.Max(_highest + 1, extended - MaxMissing); s < extended; s++)
@@ -122,16 +122,14 @@ public sealed class NackGenerator
         {
             _missing.Remove(_missing.Keys.First());
         }
+
+        return true;
     }
 
-    /// <summary>A retransmission (RTX, 16-bit original sequence number) filled a gap near the newest packet.</summary>
-    public void Repaired(ushort sequence)
-    {
-        if (_highest >= 0)
-        {
-            _missing.Remove(_highest + SequenceNumbers.Diff(sequence, (ushort)_highest));
-        }
-    }
+    /// <summary>A retransmission (RTX, 16-bit original sequence number) near the newest packet. True when it fills a gap; false for
+    /// a copy of a packet already here (a sender probing its bandwidth with RTX, BUG-140), which must not be forwarded again.</summary>
+    public bool Repaired(ushort sequence) =>
+        _highest >= 0 && _missing.Remove(_highest + SequenceNumbers.Diff(sequence, (ushort)_highest));
 
     /// <summary>Sequence numbers (16-bit) to ask for now; at most <paramref name="into"/>.Length.</summary>
     public int Due(long nowTicks, long ticksPerSecond, Span<ushort> into)

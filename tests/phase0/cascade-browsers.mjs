@@ -20,7 +20,7 @@ mkdirSync('out', { recursive: true });
 // One Chromium holds about fifteen call pages: a new one for every eight viewers.
 const launch = () => chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
 const browsers = [await launch()];
-const call = randomUUID();
+const call = process.env.CALL ?? randomUUID(); // CALL: join a call ViewerLoad (tools/ViewerLoad) also watches
 let ok = true;
 try {
   const open = async (base, name, extra, width = WIDTH, browser = browsers[0]) => {

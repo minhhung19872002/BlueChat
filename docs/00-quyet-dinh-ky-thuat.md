@@ -1700,6 +1700,25 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   người xem. Người xem xin lớp nhỏ (LAYER=0): gốc giữ lại hai lớp lớn, gói qua relay 1 028 so với 2 905 khi xin lớp đầy.
   Giới hạn đo là máy chạy trình duyệt (khoảng 15 trang mỗi tiến trình Chromium, RAM), không phải nút: con số mục tiêu
   (Teams 10 000 người xem) cần nhiều máy tải; ghi lại khi có (cùng phép thử 50 người của Phase 7, D39).
+- **Người xem tổng hợp (2026-12-08)**, `tools/ViewerLoad`: mỗi người xem là đúng cái trình duyệt với vé chỉ xem là đối với nút —
+  WebSocket + offer (ba phần âm thanh và một phần video chỉ nhận, BUNDLE, rtcp-mux), ICE phía điều khiển (nút là ICE-lite), DTLS
+  client (OpenSSL như nút), SRTP của BlueChat; xem người trên sân khấu, xin khung khoá bằng PLI khi lỡ khung đầu, đếm gói giải mã được
+  theo loại, khung khoá VP8, khoảng trống dài nhất giữa hai gói video (> 500 ms tính là đứng hình). Không giải mã hình/tiếng. Người
+  trình bày là Chromium thật (`cascade-browsers.mjs` với `CALL=` cố định, simulcast). Một máy (16 luồng, ~3 GB RAM trống), gốc + N
+  nút biên + trình duyệt + bộ tạo tải cùng chạy, lớp nhỏ nhất, 30 s:
+
+  | Người xem | Nút biên | Kết nối | Có hình + tiếng | Đứng hình | Kết nối p50/p99 | Khoảng trống p50/p99 |
+  |---|---|---|---|---|---|---|
+  | 100 | 1 | 100 | 100 | 0 | 78 / 340 ms | 108 / 108 ms |
+  | 300 | 1 | 300 | 300 | 0 | 163 / 335 ms | 95 / 96 ms |
+  | 600 | 1 | 481 | 481 | 0 | 230 / 18 327 ms | — (quá sức một nút: 81 không có answer, 36 hết giờ DTLS) |
+  | 600 | 3 | 600 | 600 | 0 | 105 / 500 ms | 129 / 155 ms |
+  | 900 | 3 | 900 | 900 | 0 (lần đầu 89 người trống 0,5 s) | 124 / 506 ms | 115 / 313 ms |
+  | 1 200 | 4 | 1 200 | 1 200 | 0 | 124 / 448 ms | 125 / 196 ms |
+  | 2 000 | 4 | 2 000 | 2 000 | 0 | 234 / 5 398 ms | 194 / 343 ms |
+
+  Lúc 900 người, mỗi nút biên (300 người) dùng ~0,55 lõi, bộ tạo tải ~2 lõi; máy ~70 %. Lỗi BUG-140 (gói RTX thăm dò bị chuyển tiếp
+  lại) tìm ra nhờ phép đo này. 10 000 người vẫn cần nhiều máy (≈ 34 nút biên ở mức 300/nút của Z7, và bộ tạo tải trên máy khác).
 
 ## D63. Chính sách sự kiện: webinar và town hall (T-234, 2026-12-06)
 
@@ -2120,7 +2139,11 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   context có `chat` (mã, tên) thay cho nhóm/kênh. Tắt ứng dụng thì tab ẩn (đang mở thì về Trò chuyện), sửa trang thì tab theo, xoá thì
   tab đi theo, số tab của ứng dụng gồm cả tab chat. Khi chính sách không cho tab trang web, tab ứng dụng vẫn thêm/đổi tên/gỡ được.
 - Chặn từng ứng dụng cho từng người: chính sách quyền ứng dụng (D73, 2026-12-08).
-- Chưa có: ứng dụng nhiều tenant, sự kiện đổi giao diện.
+- Sự kiện đổi giao diện (2026-12-08; Learn "Building tabs with the Teams JavaScript client library": giao diện đổi qua một sự kiện
+  riêng): `BlueChatTabs.onThemeChange(handler)` báo cho khung biết trang muốn nghe (trả về giao diện hiện tại); khi người dùng đổi
+  sáng/tối/tương phản cao, BlueChat gửi `{event: "themeChange", theme}` tới đúng origin đã hỏi, chỉ khi ứng dụng còn liệt kê origin đó.
+- Chưa có: ứng dụng nhiều tenant (ứng dụng của tổ chức khác dùng trong tổ chức này: cần BlueID cho phép Token Exchange tới ứng dụng
+  đăng ký ở tenant khác).
 - Thử: `AppTabsTests` (bộ phát thẻ thử có Token Exchange `api://…` và uỷ quyền trước), `AppRulesTests`, Vitest `AppTabFrame.test.tsx`,
   `AppsAdmin.test.tsx`, `ChannelView.test.tsx`.
 

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Town hall scale measurement (T-189, docs/00 D62): synthetic view-only attendees built on BlueChat's own ICE/DTLS/SRTP
+       libraries, so one machine holds hundreds of viewers where a browser holds about fifteen. Not shipped. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\BlueChat.Media.Dtls\BlueChat.Media.Dtls.csproj" />
+    <ProjectReference Include="..\..\src\BlueChat.Media.Srtp\BlueChat.Media.Srtp.csproj" />
+    <ProjectReference Include="..\..\src\BlueChat.Media.Stun\BlueChat.Media.Stun.csproj" />
+    <ProjectReference Include="..\..\src\BlueChat.Media.Ice\BlueChat.Media.Ice.csproj" />
+  </ItemGroup>
+</Project>
