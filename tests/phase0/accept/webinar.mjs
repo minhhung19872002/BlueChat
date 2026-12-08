@@ -1,4 +1,4 @@
-// Acceptance group "webinar" (docs/doi-chieu-teams.md: T-185, T-187) through the web app against BlueID dev and the host media
+// Acceptance group "webinar" (docs/doi-chieu-teams.md: T-185, T-187, T-188) through the web app against BlueID dev and the host media
 // node, at both sizes. A schedules webinars from the calendar; people without an account register on the public page and use the
 // private link from their real mail (Mailpit, MAILPIT); B registers inside the organisation and is approved; C presents.
 //   PASSWORD=… node accept/webinar.mjs
@@ -170,6 +170,7 @@ const rows = [
       endAt: new Date(start.getTime() + 3600000).toISOString(), timeZone: 'Asia/Ho_Chi_Minh', presenterIds: [mc.userId],
       settings: { public: true, capacity: null, waitlist: false, requireApproval: false, registrationOpen: true, questions: [] } })).body.data;
     x.made.push(w.id);
+    x.live = { id: w.id, title };
     // A stranger registers and opens the private link from the mail.
     const g = await stranger(size);
     const mail = `khach.truc.tiep.${run}.${size.name}@example.test`;
@@ -209,11 +210,48 @@ const rows = [
       if (!(await control(g, 'Micro của bạn bị tắt trong cuộc họp này').isVisible())) throw new Error('the shortcut opened the microphone');
       const gfit = await fits(g);
       if (!gfit.ok) throw new Error(`the attendee's call scrolls sideways: ${gfit.scroll} > ${gfit.width}`);
+      // Attendance is sampled every few seconds (T-176): stay until it has the stranger, as anyone watching would.
+      await until(async () => {
+        const [room] = (await api(a, 'GET', `/api/v1/meetings/${w.id}/rooms`)).body.data ?? [];
+        const report = room && (await api(a, 'GET', `/api/v1/calls/${room.callId}/attendance`)).body.data;
+        return report?.people.some((p) => p.displayName === 'Khách Xem');
+      }, 'the stranger is in the attendance', 30000);
       await control(g, 'Rời cuộc gọi').click();
     } finally {
       await g.context().close();
     }
     for (const p of [c, a]) await control(p, 'Rời cuộc gọi').click();
+  } },
+  { id: 'T-188', title: 'Webinar: danh sách đăng ký có câu trả lời và thời gian đã dự, tải CSV; điểm danh của lần họp (ai, vai trò, vào/rời, bao lâu), tải CSV', shot: true, async check(x) {
+    const { a, ma, mc } = x;
+    if (!x.live) throw new Error('T-187 did not run first');
+    const { title } = x.live;
+    const card = await calendarCard(a, title);
+    await card.getByRole('button', { name: 'Đăng ký', exact: true }).click();
+    const list = a.getByRole('dialog', { name: `Đăng ký: ${title}` });
+    const guest = list.getByRole('row').filter({ hasText: 'Khách Xem' });
+    await guest.getByText('Đã đăng ký', { exact: true }).waitFor();
+    // The stranger was in the webinar: how long, not "did not attend" (the call is written up when it ends).
+    await until(async () => {
+      await list.getByRole('button', { name: 'Đóng', exact: true }).click();
+      await (await calendarCard(a, title)).getByRole('button', { name: 'Đăng ký', exact: true }).click();
+      const cells = await guest.getByRole('cell').allInnerTexts();
+      return cells.some((c) => /\d+:\d\d/.test(c) || /\d+ (giây|phút)/.test(c));
+    }, "the stranger's time in the webinar is shown", 60000);
+    const [download] = await Promise.all([a.waitForEvent('download'), list.getByRole('button', { name: 'Tải CSV' }).click()]);
+    const csv = await (await download.createReadStream()).toArray().then((parts) => Buffer.concat(parts).toString('utf8'));
+    if (!csv.includes('Khách Xem') || !/attend|dự/i.test(csv.split(/\r?\n/)[0])) throw new Error(`the registrations CSV is ${csv.slice(0, 300)}`);
+    await fits(a);
+    await list.getByRole('button', { name: 'Đóng', exact: true }).click();
+
+    // Attendance of the meeting: everyone who came, with their role and times.
+    await (await calendarCard(a, title)).getByRole('button', { name: 'Điểm danh', exact: true }).click();
+    const attendance = a.getByRole('dialog', { name: `Điểm danh · ${title}` });
+    for (const name of ['Khách Xem', ma.displayName, mc.displayName]) await attendance.getByRole('row').filter({ hasText: name }).first().waitFor();
+    const [report] = await Promise.all([a.waitForEvent('download'), attendance.getByRole('button', { name: 'Tải CSV' }).click()]);
+    const text = await (await report.createReadStream()).toArray().then((parts) => Buffer.concat(parts).toString('utf8'));
+    for (const name of ['Khách Xem', mc.displayName]) if (!text.includes(name)) throw new Error(`the attendance CSV lacks ${name}`);
+    await fits(a);
   } },
 ];
 
