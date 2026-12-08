@@ -8,32 +8,14 @@
 //   NODE_EXTRA_CA_CERTS=../../.dev/blueid-dev-root.crt PASSWORD=… node accept/bots.mjs
 import { createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
-import { runGroup, signIn, api, base, until, fits, launch } from './lib.mjs';
+import { runGroup, signIn, api, base, until, fits, blueIdPortal, blueIdUrl as blueId, chatResourceId as chatResource } from './lib.mjs';
 import { loginA, toList, send } from './chat-lib.mjs';
 
 const loginE = 'admin@acme.test';
 const run = Date.now() % 100000;
-const blueId = process.env.BLUEID_URL ?? 'https://id.blue.test:54443';
 const apiUrl = process.env.API_URL ?? 'http://127.0.0.1:5180';
 const resource = process.env.BLUECHAT_RESOURCE ?? 'https://api.chat.blue.test';
-const chatResource = '01a210db-d7fe-7263-b984-3101c2c793cd';
-
-/** E in BlueID dev's admin portal: runs `work` (fetch calls) in the portal's page. */
-async function portal(work, arg) {
-  const context = await (await launch()).newContext({ ignoreHTTPSErrors: true });
-  try {
-    const page = await context.newPage();
-    await page.goto(`${blueId}/login?fresh=true`);
-    await page.locator('#UserName').fill(loginE);
-    await page.locator('#login-next').click();
-    await page.locator('#Password').fill(process.env.PASSWORD);
-    await page.locator('#login-submit').click();
-    await page.waitForURL('**/portal/**', { timeout: 30000 });
-    return await page.evaluate(work, arg);
-  } finally {
-    await context.close();
-  }
-}
+const portal = (work, arg) => blueIdPortal(loginE, work, arg);
 
 /** The bot: what it heard, and how it answers. */
 function startBot(app) {

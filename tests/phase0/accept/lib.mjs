@@ -36,6 +36,27 @@ export async function launch() {
   return browser;
 }
 
+export const blueIdUrl = process.env.BLUEID_URL ?? 'https://id.blue.test:54443';
+/** BlueChat's resource in BlueID dev (its id, for app roles and pre-authorization). */
+export const chatResourceId = '01a210db-d7fe-7263-b984-3101c2c793cd';
+
+/** Signs `login` in to BlueID dev's admin portal and runs `work(arg)` in its page (fetch with the portal's session). */
+export async function blueIdPortal(login, work, arg) {
+  const context = await (await launch()).newContext({ ignoreHTTPSErrors: true });
+  try {
+    const page = await context.newPage();
+    await page.goto(`${blueIdUrl}/login?fresh=true`);
+    await page.locator('#UserName').fill(login);
+    await page.locator('#login-next').click();
+    await page.locator('#Password').fill(password);
+    await page.locator('#login-submit').click();
+    await page.waitForURL('**/portal/**', { timeout: 30000 });
+    return await page.evaluate(work, arg);
+  } finally {
+    await context.close();
+  }
+}
+
 /** Signs in through BlueID dev and returns a page on the web app. */
 export async function signIn(login, size = sizes[0]) {
   const context = await (await launch()).newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1,

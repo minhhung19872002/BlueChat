@@ -4,7 +4,7 @@
 // No app is registered in BlueID dev for SSO, so getAuthToken answers with BlueChat's refusal; tokens are AppTabsTests' part.
 //   PASSWORD=… node accept/apps.mjs
 import { readFileSync } from 'node:fs';
-import { runGroup, signIn, api, base, until, fits } from './lib.mjs';
+import { runGroup, signIn, api, base, until, fits, blueIdPortal } from './lib.mjs';
 import { loginA, loginB } from './chat-lib.mjs';
 
 const loginE = 'admin@acme.test';
@@ -19,7 +19,8 @@ const tabPage = `<!doctype html><meta charset="utf-8"><title>Tab NT</title><scri
     .then((t) => { const p = document.getElementById('theme'); if (p.textContent === '…') p.textContent = 'now ' + t; });
   BlueChatTabs.getContext().then((c) => { document.getElementById('context').textContent = JSON.stringify(c); },
     (e) => { document.getElementById('context').textContent = 'error ' + e.code; });
-  BlueChatTabs.getAuthToken().then((t) => { document.getElementById('token').textContent = 'token ' + (t.token ? 'yes' : 'no'); },
+  // The token's audience only (the token itself stays in the page).
+  BlueChatTabs.getAuthToken().then((t) => { document.getElementById('token').textContent = 'token ' + JSON.parse(atob(t.token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).aud; },
     (e) => { document.getElementById('token').textContent = 'error ' + e.code; });
 </script>`;
 
@@ -52,8 +53,13 @@ async function setup(size) {
   const made = (await api(a, 'POST', '/api/v1/teams', { name: teamName, firstChannelName: 'Chung', memberIds: [mb.userId] })).body.data;
   const channelId = ((await api(a, 'GET', `/api/v1/teams/${made.id}`)).body.data.channels ?? []).find((c) => c.name === 'Chung').id;
   const appName = `Ứng dụng NT ${run} ${size.name}`;
-  return { page: a, a, b, e, ma, mb, size, teamId: made.id, teamName, channelId, appName,
+  const blueIdApps = [];
+  return { page: a, a, b, e, ma, mb, size, teamId: made.id, teamName, channelId, appName, blueIdApps,
     close: async () => {
+      for (const id of blueIdApps) {
+        await blueIdPortal(loginE, async (app) => (await fetch(`/admin/v1/applications/${app}`, { method: 'DELETE', headers: { 'X-BlueID-CSRF': '1' } })).status, id)
+          .catch(() => undefined);
+      }
       for (const p of ((await api(e, 'GET', '/api/v1/admin/policies?type=4')).body?.data ?? []).filter((x) => /^NT chặn /.test(x.name))) {
         await api(e, 'DELETE', `/api/v1/admin/policies/${p.id}`).catch(() => undefined);
       }
@@ -126,6 +132,38 @@ const rows = [
     await theirs.getByRole('tablist').getByRole('tab', { name: `Tab NT ${x.size.name}` }).click();
     await until(async () => (await b.frameLocator("iframe.bc-app-tab").locator('#context').innerText().catch(() => '…')).includes(mb.displayName),
       'B\'s tab got B\'s context', 20000);
+  } },
+  { id: 'T-213-sso', title: 'SSO của tab: ứng dụng đăng ký ở BlueID (API bật, cho phép sẵn BlueChat) — trang của tab xin thẻ và nhận thẻ của người đang xem cho API của ứng dụng', shot: true, async check(x) {
+    const { a, b, e, mb, size, blueIdApps } = x;
+    // BlueID: the tab app's registration with its API (api://{clientId}) pre-authorizing BlueChat (contract 9.1).
+    const registered = await blueIdPortal(loginE, async ([name]) => {
+      const csrf = { 'Content-Type': 'application/json', 'X-BlueID-CSRF': '1' };
+      const made = await (await fetch('/admin/v1/applications', { method: 'POST', headers: csrf,
+        body: JSON.stringify({ name, kind: 'confidential', redirectUris: ['https://tab-nt.example.test/signin'], scopes: [], secretDays: 1 }) })).json();
+      if (!made.success) return { error: JSON.stringify(made) };
+      const api = await fetch(`/admin/v1/applications/${made.data.app.id}/api`, { method: 'PUT', headers: csrf,
+        body: JSON.stringify({ enabled: true, preAuthorizedResources: ['https://api.chat.blue.test'] }) });
+      return { id: made.data.app.id, clientId: made.data.app.clientId, api: api.status, apiBody: await api.text() };
+    }, [`Tab SSO NT ${run} ${size.name}`]);
+    if (registered.id) blueIdApps.push(registered.id);
+    if (registered.error || registered.api !== 200) throw new Error(`BlueID did not register the tab app: ${JSON.stringify(registered)}`);
+    const name = `Ứng dụng NT sso ${run} ${size.name}`;
+    const app = (await api(e, 'POST', '/api/v1/admin/apps', { name, description: null, blueIdClientId: registered.clientId,
+      contentUrl: `${host}/sso.html`, validDomains: [], enabled: true })).body.data;
+    const tabName = `SSO NT ${size.name}`;
+    const tab = (await api(a, 'POST', `/api/v1/teams/${x.teamId}/channels/${x.channelId}/tabs`, { name: tabName, appId: app.id })).body.data;
+    for (const [who, page] of [['A', a], ['B', b]]) {
+      const region = await channel(page, x);
+      await region.getByRole('tablist').getByRole('tab', { name: tabName }).click();
+      const token = page.frameLocator('iframe.bc-app-tab').locator('#token');
+      await until(async () => (await token.innerText().catch(() => '…')) !== '…', `${who}'s tab asked for a token`, 30000);
+      const got = await token.innerText();
+      if (got !== `token api://${registered.clientId}`) throw new Error(`${who}'s tab got "${got}"`);
+    }
+    // B's token is B's: the context the page shows names B.
+    if (!(await b.frameLocator('iframe.bc-app-tab').locator('#context').innerText()).includes(mb.displayName)) throw new Error("B's tab shows someone else");
+    await fits(a);
+    await api(a, 'DELETE', `/api/v1/teams/${x.teamId}/channels/${x.channelId}/tabs/${tab.id}`);
   } },
   { id: 'T-086', title: 'Tab ứng dụng trong kênh: đổi tên, gỡ; chủ nhóm làm, thành viên thấy theo', shot: true, async check(x) {
     const { a, b, size } = x;
