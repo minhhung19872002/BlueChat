@@ -801,6 +801,11 @@ Chủ sản phẩm cho bắt đầu Phase 4 trước BlueID (2026-11-30); như P
   disturb, nên BlueChat hiện Không làm phiền kèm hoạt động "Đang trình bày" (thắng Đang họp/Đang gọi). Trang không nói việc
   tắt thông báo khi trình bày: thông báo đẩy vẫn chỉ theo Không làm phiền người đó tự đặt. Người tự đặt Không làm phiền hoặc
   Hiện là ngoại tuyến không lộ hoạt động.
+- Trạng thái tự đặt khi đang gọi hay họp (BUG-149, 2026-12-08): Learn presence-admins (cập nhật 2026-07-28, đọc 2026-12-08)
+  viết "Users in a call or in a meeting can select any status, and it lasts during the call or the meeting. Otherwise, users
+  can select any status that is less available than the automatically calculated status". Vì vậy trong lúc có hoạt động
+  (đang gọi, đang họp theo phòng hay theo lịch, đang trình bày), trạng thái tự đặt nào cũng là thứ người khác thấy, kể cả
+  Sẵn sàng, và hoạt động không hiện kèm; bỏ đặt thì quay về hoạt động. Ngoài lúc đó quy tắc chỉ hạ mức ở trên vẫn giữ.
 
 ## D26. Thông báo đẩy Web Push (Phase 4, lát 3: T-093)
 
