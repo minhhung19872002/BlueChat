@@ -572,7 +572,9 @@
       "callDeclined": "Cuộc gọi từ {actor} đã bị từ chối.",
       "callEnded": "Cuộc gọi đã kết thúc · {duration}",
       "recordingReady": "Bản ghi do {actor} bắt đầu đã sẵn sàng.",
-      "recordingFailed": "Không tạo được bản ghi do {actor} bắt đầu."
+      "recordingFailed": "Không tạo được bản ghi do {actor} bắt đầu.",
+      "membersAutoAdded": "{people} đã được tự động thêm vào nhóm.",
+      "membersAutoRemoved": "{people} đã được tự động xoá khỏi nhóm."
     },
     "left": "Bạn không còn ở trong chat này. Các tin nhắn trước đó vẫn xem được.",
     "edited": "Đã sửa",

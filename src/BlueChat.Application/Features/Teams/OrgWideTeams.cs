@@ -1,11 +1,13 @@
 using System.Text.Json;
 using BlueChat.Domain;
+using BlueChat.Infrastructure.Chat;
 using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Persistence;
 using BlueChat.Infrastructure.Realtime;
 using BlueChat.Infrastructure.Tenancy;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BlueChat.Application.Features.Teams;
 
@@ -14,9 +16,12 @@ namespace BlueChat.Application.Features.Teams;
 /// <see cref="MaxPerTenant"/> per organisation and only while it has at most <see cref="MaxPeople"/> people. Every active member
 /// account of the organisation is a member, kept in step with the BlueID directory copy (D83): people who join are added, people
 /// locked or deleted are removed. Guests and resource accounts are never added. Someone an owner removed (or who was removed while
-/// locked) is not added back by the sync — an owner adds them again by hand, as in Teams. Members cannot leave.
+/// locked) is not added back by the sync — an owner adds them again by hand, as in Teams. Members cannot leave. People the sync
+/// adds or removes after the team was made are named in a notice in the first channel ("When Teams automatically adds or removes
+/// someone, a notification is sent to the first created channel of the team").
 /// </summary>
-public sealed class OrgWideTeams(BlueChatDbContext db, ITenantContext tenant, IUserEventPublisher events, TimeProvider clock) : IDirectoryListener
+public sealed class OrgWideTeams(BlueChatDbContext db, ITenantContext tenant, IUserEventPublisher events, IServiceScopeFactory scopes, TimeProvider clock)
+    : IDirectoryListener
 {
     public const int MaxPerTenant = 5;
     public const int MaxPeople = 10_000;
@@ -31,12 +36,13 @@ public sealed class OrgWideTeams(BlueChatDbContext db, ITenantContext tenant, IU
             .Select(team => team.Id).ToListAsync(ct);
         foreach (var teamId in teams)
         {
-            await SyncAsync(tenantId, teamId, ct);
+            await SyncAsync(tenantId, teamId, ct, announce: true);
         }
     }
 
     /// <summary>Brings one org-wide team in step with the organisation's people; the caller's transaction (if any) holds the team lock.</summary>
-    public async Task SyncAsync(Guid tenantId, Guid teamId, CancellationToken ct)
+    /// <paramref name="announce"/> posts the notices; making the team adds everyone without one.</summary>
+    public async Task SyncAsync(Guid tenantId, Guid teamId, CancellationToken ct, bool announce = false)
     {
         var own = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
         await using (own)
@@ -72,6 +78,46 @@ public sealed class OrgWideTeams(BlueChatDbContext db, ITenantContext tenant, IU
                 var payload = JsonSerializer.SerializeToElement(new { teamId });
                 await events.PublishManyAsync(told.Select(userId => new UserEvent(Guid.CreateVersion7(), tenantId, userId, "team.changed", payload, now)).ToList(), ct);
             }
+
+            if (announce)
+            {
+                await AnnounceAsync(tenantId, teamId, SystemEventTypes.MembersAutoAdded, added, ct);
+                await AnnounceAsync(tenantId, teamId, SystemEventTypes.MembersAutoRemoved, removed.Select(member => member.UserId).ToList(), ct);
+            }
         }
+    }
+
+    /// <summary>A notice post in the team's first channel naming who the sync added or removed. It is written as the team's longest
+    /// standing owner (a message has a sender), in a scope of its own, so the caller's identity and unit of work stay untouched.</summary>
+    private async Task AnnounceAsync(Guid tenantId, Guid teamId, string type, IReadOnlyList<Guid> people, CancellationToken ct)
+    {
+        if (people.Count == 0)
+        {
+            return;
+        }
+
+        await using var scope = scopes.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var scoped = services.GetRequiredService<BlueChatDbContext>();
+        services.GetRequiredService<ITenantContext>().Set(tenantId, null);
+        var channel = await scoped.Channels.AsNoTracking().Where(item => item.TeamId == teamId && item.IsGeneral).Select(item => (Guid?)item.Id).FirstOrDefaultAsync(ct);
+        var owner = await (
+            from member in scoped.TeamMembers.AsNoTracking()
+            join user in scoped.Users.AsNoTracking() on member.UserId equals user.Id
+            where member.TeamId == teamId && member.Role == TeamMemberRole.Owner && user.Status == UserStatus.Active
+            orderby member.CreatedAt
+            select (Guid?)member.UserId).FirstOrDefaultAsync(ct);
+        if (channel is not { } channelId || owner is not { } ownerId
+            || await services.GetRequiredService<JobIdentity>().ActAsAsync(tenantId, ownerId, ct) != ResolveFailure.None)
+        {
+            return;
+        }
+
+        var post = new Conversation { Type = ConversationType.ChannelThread, TeamId = teamId, ChannelId = channelId };
+        scoped.Conversations.Add(post);
+        scoped.ConversationMembers.Add(new ConversationMember { ConversationId = post.Id, UserId = ownerId, Role = ConversationMemberRole.Owner, JoinedAt = clock.GetUtcNow() });
+        await scoped.SaveChangesAsync(ct);
+        await services.GetRequiredService<IMessageStore>().StoreSystemAsync(post.Id, new SystemEvent(type, ownerId, people), _ => Task.CompletedTask, ct);
+        await services.GetRequiredService<ChannelPostAccess>().PublishAsync(teamId, channelId, post.Id, ct);
     }
 }

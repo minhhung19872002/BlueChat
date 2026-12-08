@@ -2090,8 +2090,12 @@ Theo Learn "Create an org-wide team" (learn.microsoft.com/microsoftteams/create-
   khỏi nhóm). Người **đã từng** có hàng trong nhóm (chủ nhóm xoá, hoặc bị bỏ lúc bị khoá) không được thêm lại tự động — như Learn
   ("team owners can manually add or remove users"; người bị khoá rồi mở lại "may need to be manually added").
 - Thành viên không rời được (`org_wide_leave_invalid`); web ẩn nút "Rời nhóm". Learn khuyên chỉ chủ nhóm đăng trong kênh đầu và tắt
-  @nhóm: để chủ nhóm tự chỉnh trong cài đặt nhóm, BlueChat không đổi mặc định. Learn có thông báo vào kênh đầu khi thêm/bớt người:
-  BlueChat chưa đăng thông báo này.
+  @nhóm: để chủ nhóm tự chỉnh trong cài đặt nhóm, BlueChat không đổi mặc định.
+- Thông báo (2026-12-08): Learn "When Teams automatically adds or removes someone, a notification is sent to the first created
+  channel of the team". Mỗi vòng đồng bộ có người được thêm (hoặc bị bỏ) đăng một bài thông báo vào kênh đầu, tin hệ thống
+  `members.autoAdded` / `members.autoRemoved` kèm danh sách người; lúc tạo nhóm thì không đăng (mọi người được thêm cùng lúc).
+  Bài có người gửi là chủ nhóm lâu nhất còn hoạt động (tin nào cũng cần người gửi), ghi trong phạm vi DI riêng nên danh tính của
+  yêu cầu đang chạy không đổi. Web vẽ bài này thành một dòng mờ, không có ô trả lời.
 - Thử: `OrgWideTeamsTests`.
 
 ## D85. Chủ nhóm mời khách bằng e-mail (2026-12-07, T-240, BlueID R1)

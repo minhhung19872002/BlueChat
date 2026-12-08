@@ -11,7 +11,7 @@ import type { TFunction } from "i18next";
 import { api } from "../../api/client";
 import { withDlpReason } from "../../api/dlp";
 import { nextDraftRevision } from "../../api/draftRevision";
-import { ConversationType, Importance, MessageKind, type ChatSection, type Conversation, type Draft, type ChatMessage, type SystemEvent, type TeamTag, type UserEvent } from "../../api/types";
+import { ConversationType, Importance, MessageKind, type ChatSection, type Conversation, type Draft, type ChatMessage, type TeamTag, type UserEvent } from "../../api/types";
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { CHANNEL_DRAG, ChatWorkspace, type ChatTab, type ChatMessageView, type ConversationSummary, type ListAction, type SectionAction } from "./ChatWorkspace";
@@ -26,7 +26,7 @@ import { useAppAllowed } from "../apps/appAccess";
 import { ChatWebsiteTabs } from "./ChatWebsiteTabs";
 import { pollsApi } from "../../api/polls";
 import { useCalls } from "../../media/CallProvider";
-import { callDuration } from "../../media/duration";
+import { systemText } from "./systemText";
 import { useNavigate } from "react-router-dom";
 
 const chatsKey = ["chats"] as const;
@@ -692,22 +692,6 @@ export function toMessageView(message: ChatMessage, currentUserId: string | unde
       mine: currentUserId !== undefined && reaction.userIds.includes(currentUserId),
     })),
   };
-}
-
-function systemText(event: SystemEvent, person: (userId: string) => string, t: Translate): string {
-  const values = { actor: person(event.actorId), people: event.userIds.map(person).join(", "), title: event.title ?? "" };
-  switch (event.type) {
-    case "members.added": return t("chat.system.membersAdded", values);
-    case "member.removed": return t("chat.system.memberRemoved", values);
-    case "member.left": return t("chat.system.memberLeft", values);
-    case "conversation.renamed": return t("chat.system.renamed", values);
-    case "conversation.imageChanged": return t("chat.system.imageChanged", values);
-    case "call.missed": return t("chat.system.callMissed", values);
-    case "call.declined": return t("chat.system.callDeclined", values);
-    case "call.ended": return t("chat.system.callEnded", { ...values, duration: callDuration(Number(event.title ?? 0)) });
-    case "recording.ready": return t("chat.system.recordingReady", values);
-    case "recording.failed": return t("chat.system.recordingFailed", values);
-  }
 }
 
 /** Applies a new message to the cached chat list: newer last-message time, one more unread when someone else sent it (up

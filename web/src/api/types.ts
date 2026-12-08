@@ -123,7 +123,7 @@ export const MessageKind = { Text: 0, System: 1 } as const;
 /** Payload of a system message; the client renders it in the reader's language. */
 export interface SystemEvent {
   type: "members.added" | "member.removed" | "member.left" | "conversation.renamed" | "conversation.imageChanged"
-    | "call.missed" | "call.declined" | "call.ended" | "recording.ready" | "recording.failed";
+    | "call.missed" | "call.declined" | "call.ended" | "recording.ready" | "recording.failed" | "members.autoAdded" | "members.autoRemoved";
   actorId: string;
   userIds: string[];
   title: string | null;

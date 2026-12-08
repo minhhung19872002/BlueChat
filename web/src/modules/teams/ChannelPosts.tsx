@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../../api/client";
 import { fileObjectUrl } from "../../api/tus";
-import type { ChatMessage } from "../../api/types";
+import { MessageKind, type ChatMessage } from "../../api/types";
+import { systemText } from "../chat/systemText";
 import { SafeHtml } from "../chat/SafeHtml";
 import { AttachmentList } from "../chat/Attachments";
 import { RichEditor, type MentionItem, type RichEditorHandle } from "../chat/RichEditor";
@@ -90,6 +91,14 @@ function Body({ message }: { message: ChatMessage }) {
   if (message.card) return <AdaptiveCard card={message.card} onAction={(action) => api.cardAction(message.conversationId, message.id, action)} />;
   return message.bodyHtml ? <SafeHtml className="bc-post-body" html={message.bodyHtml} /> : <p className="bc-post-body">{message.bodyText}</p>;
 }
+
+/** A notice the server posted (an org-wide team's automatic member changes, T-053): one line and its time, no replies. */
+function Notice({ message, nameOf, formatTime }: { message: ChatMessage; nameOf: (id: string) => string; formatTime: (iso: string) => string }) {
+  const { t } = useTranslation();
+  return <article className="bc-post bc-post-notice"><p>{message.event && systemText(message.event, nameOf, t)} <time dateTime={message.sentAt}>{formatTime(message.sentAt)}</time></p></article>;
+}
+
+const isNotice = (message: ChatMessage) => message.kind === MessageKind.System;
 
 function Byline({ message, nameOf, formatTime }: { message: ChatMessage; nameOf: (id: string) => string; formatTime: (iso: string) => string }) {
   const { t } = useTranslation();
@@ -263,7 +272,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, canPost, canReply 
   return <div className="bc-threads">
     <div className="bc-threads-main">
       {loading ? <p className="bc-teams-status">{t("app.loading")}</p> : posts.length === 0 ? <div className="bc-teams-empty"><h3>{t("posts.emptyTitle")}</h3><p>{t("posts.emptyThreads")}</p></div>
-        : <ol className="bc-post-list">{ordered.map((item) => <li key={item.postId}>
+        : <ol className="bc-post-list">{ordered.map((item) => <li key={item.postId}>{isNotice(item.post) ? <Notice message={item.post} nameOf={nameOf} formatTime={formatTime} /> : <>
           <article className={`bc-post bc-thread-root${open === item.postId ? " is-open" : ""}`} aria-label={t("posts.untitled", { name: nameOf(item.post.senderId) })}>
             {item.repliedInPostId && posts.some((other) => other.postId === item.repliedInPostId) && <button type="button" className="bc-post-replied-in"
               onClick={() => { setOpen(item.repliedInPostId!); onShowAllReplies(item.repliedInPostId!); }}>{t("posts.repliedInThread")}</button>}
@@ -271,7 +280,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, canPost, canReply 
             <button type="button" className="bc-post-reply-link" aria-expanded={open === item.postId}
               onClick={() => { setOpen(item.postId); onShowAllReplies(item.postId); }}>
               {item.replyCount > 0 ? t("posts.threadReplies", { count: item.replyCount }) : t("posts.replyInThread")}</button>
-          </article>
+          </article></>}
         </li>)}</ol>}
       {canPost && <form ref={form} className="bc-thread-compose" aria-label={t("posts.new")} onSubmit={(event) => {
         event.preventDefault();
@@ -386,7 +395,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, canPost, canReply
     </div>
     {newestFirst && composer}
     {loading ? <p className="bc-teams-status">{t("app.loading")}</p> : posts.length === 0 ? <div className="bc-teams-empty"><h3>{t("posts.emptyTitle")}</h3><p>{t("posts.emptyBody")}</p></div>
-      : <ol className="bc-post-list">{ordered.map((item) => <li key={item.postId}>
+      : <ol className="bc-post-list">{ordered.map((item) => <li key={item.postId}>{isNotice(item.post) ? <Notice message={item.post} nameOf={nameOf} formatTime={formatTime} /> : <>
         <article className="bc-post" aria-label={item.subject ?? t("posts.untitled", { name: nameOf(item.post.senderId) })}>
           {item.announcementColor ? <Banner color={item.announcementColor} imageId={item.announcementImageId}><small>{t("posts.announcement")}</small>{item.subject}</Banner>
             : item.subject && <h3>{item.subject}</h3>}
@@ -401,7 +410,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, canPost, canReply
           {canReply && <ReplyBox postId={item.postId} onReply={onReply} mentionItems={mentionItems} />}
           {onFollow && <button type="button" className="bc-post-reply-link" aria-pressed={Boolean(item.following)}
             onClick={() => void onFollow(item.postId, !item.following)}>{t(item.following ? "posts.following" : "posts.follow")}</button>}
-        </article>
+        </article></>}
       </li>)}</ol>}
     {!newestFirst && composer}
   </div>;

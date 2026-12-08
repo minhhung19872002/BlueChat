@@ -28,15 +28,21 @@ public sealed class OrgWideTeamsTests(StackFixture stack)
         await ExpectAsync(await ben.Client.PostAsJsonAsync("/api/v1/teams", create), HttpStatusCode.Forbidden, "org_wide_admin_only");
         var team = await StackFixture.DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/teams", create));
         var id = team.GetProperty("id").GetGuid();
+        var general = team.GetProperty("channels")[0].GetProperty("id").GetGuid();
         (await MembersAsync(admin, id)).Should().BeEquivalentTo(new Dictionary<Guid, int>
         {
             [admin.Id] = (int)TeamMemberRole.Owner, [ben.Id] = (int)TeamMemberRole.Member, [cat.Id] = (int)TeamMemberRole.Member,
         });
         _ = guest;
+        // Making the team adds everyone without a notice; only later automatic changes are posted.
+        (await NoticesAsync(admin, id, general)).Should().BeEmpty();
 
         // Someone who signs in for the first time is in it at once; members cannot leave.
         var dan = await SignInAsync(TestUser.New(tid, "Dan"));
         (await MembersAsync(admin, id)).Should().ContainKey(dan.Id);
+        // Learn "Create an org-wide team" (updated 2026-10-07): "When Teams automatically adds or removes someone, a notification
+        // is sent to the first created channel of the team".
+        (await NoticesAsync(admin, id, general)).Should().Equal(("members.autoAdded", dan.Id));
         await ExpectAsync(await ben.Client.PostAsync($"/api/v1/teams/{id}/leave", null), HttpStatusCode.BadRequest, "org_wide_leave_invalid");
 
         // An owner's removal sticks: the next pass does not add Cat back.
@@ -52,6 +58,7 @@ public sealed class OrgWideTeamsTests(StackFixture stack)
         (await PushAsync(stack.BlueId.SecurityEvent("user.disabled", tid, "user", dan.Subject, """{"reason":"admin_action"}"""))).StatusCode
             .Should().Be(HttpStatusCode.Accepted);
         (await MembersAsync(admin, id)).Should().NotContainKey(dan.Id);
+        (await NoticesAsync(ben, id, general)).Should().Equal(("members.autoAdded", dan.Id), ("members.autoRemoved", dan.Id));
 
         // At most five per organisation.
         for (var i = 2; i <= 5; i++)
@@ -76,6 +83,13 @@ public sealed class OrgWideTeamsTests(StackFixture stack)
     private static async Task<Dictionary<Guid, int>> MembersAsync(Person viewer, Guid teamId) =>
         (await StackFixture.DataAsync(await viewer.Client.GetAsync($"/api/v1/teams/{teamId}/members")))
         .EnumerateArray().ToDictionary(m => m.GetProperty("userId").GetGuid(), m => m.GetProperty("role").GetInt32());
+
+    /// <summary>The automatic member notices in the channel, oldest first: event type and the one person each names.</summary>
+    private static async Task<List<(string, Guid)>> NoticesAsync(Person viewer, Guid teamId, Guid channelId) =>
+        (await StackFixture.DataAsync(await viewer.Client.GetAsync($"/api/v1/teams/{teamId}/channels/{channelId}/posts")))
+        .EnumerateArray().Select(post => post.GetProperty("post")).Where(post => post.GetProperty("kind").GetInt32() == (int)MessageKind.System)
+        .OrderBy(post => post.GetProperty("sentAt").GetDateTimeOffset())
+        .Select(post => post.GetProperty("event")).Select(e => (e.GetProperty("type").GetString()!, e.GetProperty("userIds")[0].GetGuid())).ToList();
 
     private async Task<Guid> TenantAsync(Person person)
     {

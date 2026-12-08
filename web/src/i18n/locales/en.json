@@ -572,7 +572,9 @@
       "callDeclined": "The call from {actor} was declined.",
       "callEnded": "Call ended · {duration}",
       "recordingReady": "The recording {actor} started is ready.",
-      "recordingFailed": "The recording {actor} started could not be made."
+      "recordingFailed": "The recording {actor} started could not be made.",
+      "membersAutoAdded": "Added to the team automatically: {people}.",
+      "membersAutoRemoved": "Removed from the team automatically: {people}."
     },
     "left": "You are no longer in this chat. Earlier messages stay available.",
     "edited": "Edited",

@@ -63,6 +63,9 @@ public static class SystemEventTypes
     public const string MemberLeft = "member.left";
     public const string Renamed = "conversation.renamed";
     public const string ImageChanged = "conversation.imageChanged";
+    /// <summary>An org-wide team's sync added (or removed) these people (T-053).</summary>
+    public const string MembersAutoAdded = "members.autoAdded";
+    public const string MembersAutoRemoved = "members.autoRemoved";
 }
 
 public static class MessageLimits

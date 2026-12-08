@@ -78,3 +78,8 @@
 .bc-channel-folders { display: grid; gap: 0.5rem; margin-bottom: 0.75rem; }
 .bc-channel-folder-path { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
 .bc-channel-folder { display: flex; align-items: center; gap: 0.5rem; }
+
+/* A notice of the server (T-053): a quiet line, not a post one replies to. */
+.bc-post.bc-post-notice { background: transparent; border-style: dashed; }
+.bc-post-notice p { margin: 0; color: var(--bc-textMuted); font-size: 0.85rem; }
+.bc-post-notice time { margin-inline-start: .5rem; }

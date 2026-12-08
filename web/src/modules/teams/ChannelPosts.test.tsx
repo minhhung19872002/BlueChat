@@ -283,4 +283,12 @@ describe("channel posts", () => {
     expect(onJoinMeeting).toHaveBeenCalledWith("p9");
     expect(screen.getAllByRole("button", { name: "meeting.join" })).toHaveLength(1);
   });
+
+  it("shows an org-wide team's automatic member change as a notice without replies (T-053)", () => {
+    const notice = message("m7", "ann", "", { kind: 1, event: { type: "members.autoAdded", actorId: "ann", userIds: ["dan", "eve"], title: null } });
+    render(<ChannelPosts {...base} posts={[{ postId: "p7", subject: null, post: notice, replyCount: 0, replies: [] }]} newestFirst onPost={vi.fn()} onReply={vi.fn()} />);
+    expect(screen.getByText(/^chat\.system\.membersAutoAdded/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "posts.reply" })).toBeNull();
+    expect(screen.queryByText("ANN")).toBeNull();
+  });
 });
