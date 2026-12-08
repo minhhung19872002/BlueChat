@@ -35,11 +35,7 @@ public sealed class CallQualityTests(StackFixture stack)
         var ann = await PersonAsync(tenant, "Ann");
         var bob = await PersonAsync(tenant, "Bob");
         var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
-        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
-        {
-            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-cq", "wss://node-cq.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
-                new Dictionary<Guid, int>());
-        }
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-cq");
 
         var chat = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
         var callId = (await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
@@ -113,11 +109,7 @@ public sealed class CallQualityTests(StackFixture stack)
         var ann = await PersonAsync(tenant, "Ann");
         var bob = await PersonAsync(tenant, "Bob");
         var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
-        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
-        {
-            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-cq", "wss://node-cq.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
-                new Dictionary<Guid, int>());
-        }
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-cq");
 
         var chat = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
         var callId = (await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();

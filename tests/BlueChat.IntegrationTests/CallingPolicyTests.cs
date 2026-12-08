@@ -34,11 +34,7 @@ public sealed class CallingPolicyTests(StackFixture stack)
         var bob = await PersonAsync(tenant, "Bob");
         var cy = await PersonAsync(tenant, "Cy");
         var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
-        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
-        {
-            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-pol", "wss://node-pol.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
-                new Dictionary<Guid, int>());
-        }
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-pol");
 
         async Task<Guid> Policy(string name, object settings, Guid user)
         {
@@ -101,11 +97,7 @@ public sealed class CallingPolicyTests(StackFixture stack)
         var bob = await PersonAsync(tenant, "Bob");
         var cy = await PersonAsync(tenant, "Cy");
         var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
-        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
-        {
-            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-busy", "wss://node-busy.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
-                new Dictionary<Guid, int>());
-        }
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-busy");
 
         await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.Calling, name = "Global", settings = new { } }));
         var policy = (await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies",
@@ -156,11 +148,7 @@ public sealed class CallingPolicyTests(StackFixture stack)
         var ann = await PersonAsync(tenant, "Ann");
         var bob = await PersonAsync(tenant, "Bob");
         var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
-        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
-        {
-            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-mpol", "wss://node-mpol.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
-                new Dictionary<Guid, int>());
-        }
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-mpol");
 
         // T-232: Set-CsTeamsMeetingPolicy AllowIPVideo, ScreenSharingMode, AllowIPAudio — "in a user's meetings or calls".
         await DataAsync(await admin.Client.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.Meeting, name = "Global", settings = new { } }));

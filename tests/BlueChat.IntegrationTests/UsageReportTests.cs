@@ -30,11 +30,7 @@ public sealed class UsageReportTests(StackFixture stack)
         var bob = await PersonAsync(tenant, "=Bob");
         var idle = await PersonAsync(tenant, "Idle");
         var admin = await PersonAsync(tenant, "Admin", ["Chat.Admin"]);
-        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
-        {
-            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-use", "wss://node-use.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
-                new Dictionary<Guid, int>());
-        }
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-use");
 
         var start = DateTimeOffset.UtcNow.AddMinutes(-1);
         var chat = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();

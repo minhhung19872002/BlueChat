@@ -37,11 +37,7 @@ public sealed class TownHallTests(StackFixture stack)
         var speaker = await PersonAsync(tenant, "Speaker");
         var ann = await PersonAsync(tenant, "Ann");
         var bob = await PersonAsync(tenant, "Bob");
-        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
-        {
-            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-th", "wss://node-th.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
-                new Dictionary<Guid, int>());
-        }
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-th");
 
         var meeting = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/townhalls", new
         {
@@ -115,11 +111,7 @@ public sealed class TownHallTests(StackFixture stack)
         var tenant = "th-" + Guid.NewGuid().ToString("N")[..10];
         var org = await PersonAsync(tenant, "Organiser");
         var ann = await PersonAsync(tenant, "Ann");
-        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
-        {
-            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-th", "wss://node-th.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
-                new Dictionary<Guid, int>());
-        }
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-th");
 
         var meeting = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/townhalls", new
         {
@@ -155,11 +147,7 @@ public sealed class TownHallTests(StackFixture stack)
     {
         var tenant = "th-" + Guid.NewGuid().ToString("N")[..10];
         var org = await PersonAsync(tenant, "Organiser");
-        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
-        {
-            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-th2", "wss://node-th2.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
-                new Dictionary<Guid, int>());
-        }
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-th2");
 
         var meeting = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/townhalls", new
         {

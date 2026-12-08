@@ -67,11 +67,7 @@ public sealed class BuildingDataTests(StackFixture stack)
         (await DataAsync(await admin.GetAsync("/api/v1/admin/reports/building-data"))).EnumerateArray().Select(s => s.GetProperty("buildingName").GetString())
             .Should().Equal("Hanoi HQ", "Hanoi Lab", "SEATTLE-SEA-1");
 
-        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
-        {
-            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-bd", "wss://node-bd.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
-                new Dictionary<Guid, int>());
-        }
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-bd");
 
         var chat = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bobId }))).GetProperty("id").GetGuid();
         var callId = (await DataAsync(await ann.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();

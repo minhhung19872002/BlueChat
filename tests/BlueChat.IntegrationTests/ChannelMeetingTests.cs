@@ -37,11 +37,7 @@ public sealed class ChannelMeetingTests(StackFixture stack)
         var ben = await PersonAsync(tenant, "Ben");
         var outsider = await PersonAsync(tenant, "Out");
         var cy = await PersonAsync(tenant, "Cy");
-        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
-        {
-            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-channel", "wss://node-channel.media.test/media/ws", 0, 300,
-                DateTimeOffset.UtcNow), new Dictionary<Guid, int>());
-        }
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-channel");
 
         var team = await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Team", firstChannelName = "General", memberIds = new[] { ben.Id, cy.Id } }));
         var (teamId, channelId) = (team.GetProperty("id").GetGuid(), team.GetProperty("channels")[0].GetProperty("id").GetGuid());
@@ -103,11 +99,7 @@ public sealed class ChannelMeetingTests(StackFixture stack)
         var ann = await PersonAsync(tenant, "Ann");
         var ben = await PersonAsync(tenant, "Ben");
         var guest = await PersonAsync(tenant, "Guest");
-        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
-        {
-            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-channel", "wss://node-channel.media.test/media/ws", 0, 300,
-                DateTimeOffset.UtcNow), new Dictionary<Guid, int>());
-        }
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-channel");
 
         var team = await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Team", firstChannelName = "General", memberIds = new[] { ben.Id } }));
         var (teamId, channelId) = (team.GetProperty("id").GetGuid(), team.GetProperty("channels")[0].GetProperty("id").GetGuid());

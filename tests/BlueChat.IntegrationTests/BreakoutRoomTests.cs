@@ -42,11 +42,7 @@ public sealed class BreakoutRoomTests(StackFixture stack)
         }
 
         var (an, bo, chi) = (people[0], people[1], people[2]);
-        await using (var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection))
-        {
-            await MediaNodes.ReportAsync(valkey.GetDatabase(), new MediaNodeInfo("node-bo", "wss://node-bo.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow),
-                new Dictionary<Guid, int>());
-        }
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-bo");
 
         var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
         {
