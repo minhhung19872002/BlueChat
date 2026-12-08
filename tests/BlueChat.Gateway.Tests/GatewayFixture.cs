@@ -57,6 +57,8 @@ public sealed class GatewayFixture : IAsyncLifetime
             ["BC_BLUEID_AUTHORITY"] = BlueId.Authority,
             ["BC_BLUEID_ALLOW_HTTP"] = "true",
             ["BC_BLUEID_RESOURCE"] = TestBlueId.Audience,
+            // BlueChat's own client: its tokens open the whole API, others only the public one (docs/00 D89).
+            ["BC_BLUEID_CLIENT_ID"] = TestBlueId.ClientId,
             ["BC_WEB_URL"] = "http://web.bluechat.test",
             ["BC_LOG_DIR"] = logs,
             ["BC_GATEWAY_MAX_CONNECTIONS_PER_USER"] = MaxConnectionsPerUser.ToString(System.Globalization.CultureInfo.InvariantCulture),
