@@ -396,6 +396,9 @@
   grid-column: 1;
   inset-block-end: 0;
 }
+/* The reactions sit at the bottom of the same box: while they are open a side panel ends above them, or on a phone (where the
+   panel is as wide as the screen) they covered its composer (BUG-144). */
+.bc-call:has(> .bc-call-reaction-bar) > :is(.bc-call-chat, .bc-call-people, .bc-call-add) { inset-block-end: 3.75rem; }
 @media (max-width: 720px) {
   .bc-call { padding: 0.75rem; gap: 0.5rem; }
   .bc-call-status { text-align: start; padding-inline-end: 8rem; font-size: 0.9rem; }

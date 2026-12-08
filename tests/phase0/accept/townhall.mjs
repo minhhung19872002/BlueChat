@@ -1,4 +1,4 @@
-// Acceptance group "townhall" (docs/doi-chieu-teams.md: T-189) through the web app against BlueID dev and the host media node,
+// Acceptance group "townhall" (docs/doi-chieu-teams.md: T-189, T-190) through the web app against BlueID dev and the host media node,
 // at both sizes. A schedules a town hall from the calendar with C presenting; B and D open its link and wait; A and C are in the
 // green room; A starts it; B and D watch the stage and react, without microphone or camera, and do not see each other.
 //   PASSWORD=… node accept/townhall.mjs
@@ -11,6 +11,12 @@ const control = (page, name) => callView(page).getByRole('button', { name, exact
 const two = (n) => String(n).padStart(2, '0');
 const localDate = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 const localTime = (d) => `${two(d.getHours())}:${two(d.getMinutes())}`;
+const panel = (page, name) => page.getByRole('complementary', { name, exact: true });
+async function open(page, name) {
+  if (!(await panel(page, name).isVisible().catch(() => false))) await control(page, name).click();
+  await panel(page, name).waitFor();
+  return panel(page, name);
+}
 const cardOf = (page, title) => page.locator('.bc-calendar-meetings > li').filter({ hasText: title }).first();
 
 async function setup(size) {
@@ -90,8 +96,67 @@ const rows = [
     const fit = await fits(b);
     if (!fit.ok) throw new Error(`the attendee's view scrolls sideways: ${fit.scroll} > ${fit.width}`);
     void mb;
-    for (const p of [b, d, c]) await control(p, 'Rời cuộc gọi').click();
+    x.live = true; // T-190 goes on in this town hall
     return b;
+  } },
+  { id: 'T-190', title: 'Town hall: Hỏi & Đáp kiểm duyệt sẵn — câu hỏi của người dự chờ người tổ chức đăng, người khác bình chọn, người tổ chức trả lời và ẩn', async check(x) {
+    const { a, b, c, d, size } = x;
+    if (!x.live) throw new Error('T-189 did not run first');
+    const asked = `Lộ trình quý tới ${run} ${size.name}?`;
+    const hidden = `Câu hỏi lạc đề ${run} ${size.name}`;
+    // B asks: it waits for moderation and only B (as theirs) and the organiser see it.
+    const bQa = await open(b, 'Hỏi & đáp');
+    // With the reactions open as well, the question box and its button are not covered (BUG-144: on a phone they were).
+    if (!(await callView(b).getByRole('toolbar', { name: 'Cảm xúc' }).isVisible())) await control(b, 'Cảm xúc').click();
+    for (const target of [bQa.getByRole('textbox', { name: 'Đặt câu hỏi' }), bQa.getByRole('button', { name: 'Hỏi', exact: true })]) {
+      const covered = await target.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        return hit && !el.contains(hit) ? (hit.closest('[aria-label]')?.getAttribute('aria-label') ?? hit.tagName) : null;
+      });
+      if (covered) throw new Error(`the Q&A's ${await target.getAttribute('aria-label') ?? 'button'} is covered by ${covered}`);
+    }
+    await bQa.getByRole('textbox', { name: 'Đặt câu hỏi' }).fill(asked);
+    await bQa.getByRole('button', { name: 'Hỏi', exact: true }).click();
+    await bQa.getByText('Câu hỏi của bạn đang chờ duyệt').first().waitFor({ timeout: 15000 });
+    const dQa = await open(d, 'Hỏi & đáp');
+    await dQa.getByRole('textbox', { name: 'Đặt câu hỏi' }).fill(hidden);
+    await dQa.getByRole('button', { name: 'Hỏi', exact: true }).click();
+    await dQa.getByText('Câu hỏi của bạn đang chờ duyệt').first().waitFor({ timeout: 15000 });
+    if (await dQa.getByText(asked).count()) throw new Error("an attendee sees another's question waiting for moderation");
+    const aQa = await open(a, 'Hỏi & đáp');
+    const waiting = aQa.getByRole('region', { name: 'Chờ duyệt' });
+    await waiting.getByText(asked).waitFor({ timeout: 20000 });
+    await waiting.getByText(hidden).waitFor({ timeout: 20000 });
+    // The organiser publishes one and hides the other.
+    await waiting.getByRole('listitem').filter({ hasText: asked }).getByRole('button', { name: 'Đăng' }).click();
+    await waiting.getByRole('listitem').filter({ hasText: hidden }).getByRole('button', { name: 'Ẩn' }).click();
+    const item = dQa.getByRole('listitem').filter({ hasText: asked }).first();
+    await item.waitFor({ timeout: 20000 });
+    // The presenter sees it too; D votes.
+    const cQa = await open(c, 'Hỏi & đáp');
+    await cQa.getByText(asked).first().waitFor({ timeout: 20000 });
+    await item.getByRole('button', { name: 'Bình chọn câu hỏi này (0)' }).click();
+    await item.getByRole('button', { name: 'Bỏ bình chọn (1)' }).waitFor({ timeout: 15000 });
+    // The organiser replies as the organiser and marks it answered; everyone sees it.
+    const aItem = aQa.getByRole('listitem').filter({ hasText: asked }).first();
+    await aItem.getByRole('button', { name: 'Trả lời', exact: true }).click();
+    const answer = `Có trong thư tuần sau ${run}`;
+    await aQa.getByRole('textbox', { name: `Trả lời: ${asked}` }).fill(answer);
+    await aQa.getByRole('checkbox', { name: 'Trả lời với tư cách Người tổ chức' }).check();
+    await aQa.getByRole('button', { name: 'Gửi', exact: true }).click();
+    await aItem.getByRole('button', { name: 'Đánh dấu đã trả lời' }).click();
+    const bItem = bQa.getByRole('listitem').filter({ hasText: asked }).first();
+    await bItem.getByText('Đã trả lời').waitFor({ timeout: 20000 });
+    const replies = bItem.getByRole('list', { name: 'Các câu trả lời' });
+    await replies.getByText(answer).waitFor({ timeout: 20000 });
+    await replies.getByText('Người tổ chức', { exact: true }).waitFor();
+    // The hidden one never reaches anyone else.
+    if (await bQa.getByText(hidden).count()) throw new Error('a hidden question reached an attendee');
+    const fit = await fits(b);
+    if (!fit.ok) throw new Error(`the Q&A scrolls sideways: ${fit.scroll} > ${fit.width}`);
+    await b.screenshot({ path: `accept/out/townhall-qa-${size.name}.png` });
+    for (const p of [b, d, c]) await control(p, 'Rời cuộc gọi').click();
   } },
 ];
 
