@@ -2159,8 +2159,12 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   tab đi theo trang mới, giữ bật/tắt của bản cũ) hoặc **Từ chối** kèm lý do (bản đang xuất bản giữ nguyên). Gửi lại khi bản của mình đang
   chờ thì thay bản đó; bản của người khác đang chờ → 409 `app_submission_pending`; quyết hai lần → 409 `app_submission_decided`. Mỗi bước
   ghi nhật ký kiểm toán. Learn không nói người gửi được báo; BlueChat chỉ hiện trạng thái ở danh sách của họ.
-- Chưa có: ứng dụng nhiều tenant (ứng dụng của tổ chức khác dùng trong tổ chức này: cần BlueID cho phép Token Exchange tới ứng dụng
-  đăng ký ở tenant khác).
+- **Ứng dụng nhiều tenant** (đọc lại hợp đồng 9.1, 2026-12-08): BlueID đã cho đổi thẻ tới ứng dụng của tổ chức khác khi ứng dụng đó
+  là nhiều tenant và tổ chức này đã thêm nó ở BlueID (`POST /admin/v1/applications/external`; "ứng dụng của chính tenant, hoặc ứng dụng
+  nhiều tenant tenant đã thêm"). BlueChat không cần gì riêng: quản trị viên thêm ứng dụng bằng mã client của nó như mọi ứng dụng,
+  BlueID quyết; `app.preauthorization_changed` (phát ở tổ chức chủ của ứng dụng) bỏ thẻ đang giữ của ứng dụng đó ở **mọi** tổ chức
+  (`AppTabTokens.Forget` theo mã client). Chưa thử thật: cần quản trị viên của một tenant dev thứ hai (bluemail.test thuộc BlueMail,
+  mật khẩu chattest không có trong kho).
 - Thử: `AppTabsTests` (bộ phát thẻ thử có Token Exchange `api://…` và uỷ quyền trước), `AppRulesTests`, Vitest `AppTabFrame.test.tsx`,
   `AppsAdmin.test.tsx`, `ChannelView.test.tsx`.
 
