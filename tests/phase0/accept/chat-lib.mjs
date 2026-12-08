@@ -14,8 +14,12 @@ export async function toList(page, size) {
   await newChat.waitFor();
 }
 export async function chatOptions(page, size, title) {
-  await toList(page, size);
-  await list(page).getByRole('button', { name: `Tuỳ chọn khác cho ${title}` }).click();
+  // Right after loading, a phone may open the last chat over the list a moment later: go back and try again until the menu opens.
+  await until(async () => {
+    await toList(page, size);
+    const opened = await list(page).getByRole('button', { name: `Tuỳ chọn khác cho ${title}` }).click({ timeout: 5000 }).then(() => true, () => false);
+    return opened && await page.getByRole('menu').first().waitFor({ timeout: 2000 }).then(() => true, () => false);
+  }, `options of ${title}`, 30000);
 }
 export async function pickPeople(page, names) {
   const panel = page.getByRole('region', { name: 'Chat mới' });
