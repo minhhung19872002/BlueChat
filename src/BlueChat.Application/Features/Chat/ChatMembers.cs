@@ -90,7 +90,8 @@ public sealed class AddConversationMembersHandler(
     ICurrentUser currentUser,
     IMessageStore store,
     BlueChat.Infrastructure.Compliance.InformationBarriers barriers,
-    TimeProvider clock) : IRequestHandler<AddConversationMembers, MessageDto>
+    TimeProvider clock,
+    ExternalChatRelay relay) : IRequestHandler<AddConversationMembers, MessageDto>
 {
     public async Task<MessageDto> Handle(AddConversationMembers request, CancellationToken ct)
     {
@@ -105,6 +106,20 @@ public sealed class AddConversationMembersHandler(
         if (activeUsers != userIds.Length)
         {
             throw AppException.NotFound("user_not_found");
+        }
+
+        // People of another organisation join only by address, into a chat already linked with theirs (T-239), one organisation per chat.
+        var standIns = await db.Users.Where(user => userIds.Contains(user.Id) && user.ExternalTenantId != null).Select(user => user.ExternalTenantId!.Value)
+            .Distinct().ToListAsync(ct);
+        if (standIns.Count > 0)
+        {
+            var linked = conversation.FederationId is null ? []
+                : await db.ConversationMembers.Where(m => m.ConversationId == conversation.Id)
+                    .Join(db.Users, m => m.UserId, u => u.Id, (m, u) => u.ExternalTenantId).Where(t => t != null).Select(t => t!.Value).Distinct().ToListAsync(ct);
+            if (conversation.FederationId is null || standIns.Count > 1 || linked.Any(t => t != standIns[0]))
+            {
+                throw AppException.BadRequest("external_group_one_organisation");
+            }
         }
 
         var members = await db.ConversationMembers.Where(m => m.ConversationId == conversation.Id && m.LeftAt == null).Select(m => m.UserId).ToListAsync(ct);
@@ -157,6 +172,7 @@ public sealed class AddConversationMembersHandler(
                     member.LastReadSequence = Math.Max(member.LastReadSequence, sequence - 1);
                 }
             }, ct);
+        await relay.RosterAsync(conversation.Id, add: [], remove: [], ct);
         return SendMessageHandler.ToDto(stored);
     }
 
@@ -179,7 +195,8 @@ public sealed class RemoveConversationMemberHandler(
     ICurrentUser currentUser,
     IMessageStore store,
     IPolicyResolver policies,
-    TimeProvider clock) : IRequestHandler<RemoveConversationMember, MessageDto>
+    TimeProvider clock,
+    ExternalChatRelay relay) : IRequestHandler<RemoveConversationMember, MessageDto>
 {
     public async Task<MessageDto> Handle(RemoveConversationMember request, CancellationToken ct)
     {
@@ -213,12 +230,15 @@ public sealed class RemoveConversationMemberHandler(
 
                 GroupMembership.End(target, sequence, clock);
             }, ct);
+        // Someone of the other organisation removed here: their copy lets them go too (T-239).
+        var removed = await db.Users.AsNoTracking().Where(u => u.Id == request.UserId && u.ExternalTenantId != null).Select(u => u.BlueIdUserId).ToListAsync(ct);
+        await relay.RosterAsync(conversation.Id, add: [], remove: removed, ct);
         return SendMessageHandler.ToDto(stored);
     }
 }
 
 /// <summary>Leaving is for group chats only; one-to-one and self chats cannot be left. Messages stay in the history.</summary>
-public sealed class LeaveConversationHandler(BlueChatDbContext db, ICurrentUser currentUser, IMessageStore store, TimeProvider clock)
+public sealed class LeaveConversationHandler(BlueChatDbContext db, ICurrentUser currentUser, IMessageStore store, TimeProvider clock, ExternalChatRelay relay)
     : IRequestHandler<LeaveConversation, MessageDto>
 {
     public async Task<MessageDto> Handle(LeaveConversation request, CancellationToken ct)
@@ -233,11 +253,12 @@ public sealed class LeaveConversationHandler(BlueChatDbContext db, ICurrentUser 
                     .FirstOrDefault(item => item.UserId == currentUser.UserId) ?? throw AppException.NotFound("conversation_not_found");
                 GroupMembership.End(member, sequence, clock);
             }, ct);
+        await relay.RosterAsync(conversation.Id, add: [], remove: [], ct);
         return SendMessageHandler.ToDto(stored);
     }
 }
 
-public sealed class RenameConversationHandler(BlueChatDbContext db, ICurrentUser currentUser, IMessageStore store)
+public sealed class RenameConversationHandler(BlueChatDbContext db, ICurrentUser currentUser, IMessageStore store, ExternalChatRelay relay)
     : IRequestHandler<RenameConversation, MessageDto>
 {
     public async Task<MessageDto> Handle(RenameConversation request, CancellationToken ct)
@@ -255,6 +276,7 @@ public sealed class RenameConversationHandler(BlueChatDbContext db, ICurrentUser
 
                 conversation.Title = title;
             }, ct);
+        await relay.RosterAsync(conversation.Id, add: [], remove: [], ct);
         return SendMessageHandler.ToDto(stored);
     }
 }

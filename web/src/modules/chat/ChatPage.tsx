@@ -489,6 +489,7 @@ export default function ChatPage() {
       await api.addMembers(selectedId, people.map((person) => person.userId), history === "none" ? 0 : history === "days" ? 1 : 2, days);
       await refreshMembers();
     }}
+    onAddExternal={async (address) => { await api.addExternalMember(selectedId, address); await refreshMembers(); }}
     onRemove={canRemoveMembers ? async (userId) => { await api.removeMember(selectedId, userId); await refreshMembers(); } : undefined}
     onRename={async (title) => { await api.rename(selectedId, title); await refreshMembers(); }}
     onLeave={async () => { await api.leave(selectedId); setShowMembers(false); await refreshMembers(); }}

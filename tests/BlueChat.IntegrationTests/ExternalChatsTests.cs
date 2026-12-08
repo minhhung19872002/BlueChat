@@ -252,4 +252,138 @@ public sealed class ExternalChatsTests(StackFixture stack)
         stack.Api.Services.GetRequiredService<BlueChat.Infrastructure.Identity.ExternalAccess>().Forget();
         (await benHost.GetAsync($"/api/v1/calls/{callId}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
+
+    [Fact]
+    public async Task A_group_chat_takes_people_of_one_other_organisation_whose_copy_follows_its_people_and_messages()
+    {
+        var north = "gn-" + Guid.NewGuid().ToString("N")[..10];
+        var south = "gs-" + Guid.NewGuid().ToString("N")[..10];
+        var east = "ge-" + Guid.NewGuid().ToString("N")[..10];
+        stack.BlueId.ServeTenant(north, "North");
+        stack.BlueId.ServeTenant(south, "South");
+        stack.BlueId.ServeTenant(east, "East");
+        var annUser = TestUser.New(north, "Ann") with { Email = $"ann@{north}.test" };
+        var benUser = TestUser.New(south, "Ben") with { Email = $"ben@{south}.test" };
+        var eveUser = TestUser.New(east, "Eve") with { Email = $"eve@{east}.test" };
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        var cat = stack.Client(stack.BlueId.Token(TestUser.New(north, "Cat")), "en");
+        var ben = stack.Client(stack.BlueId.Token(benUser), "en");
+        var eve = stack.Client(stack.BlueId.Token(eveUser), "en");
+        await DataAsync(await ann.GetAsync("/api/v1/me"));
+        var catId = (await DataAsync(await cat.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var dan = stack.Client(stack.BlueId.Token(TestUser.New(north, "Dan")), "en");
+        var danId = (await DataAsync(await dan.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        await DataAsync(await ben.GetAsync("/api/v1/me"));
+        await DataAsync(await eve.GetAsync("/api/v1/me"));
+        stack.BlueId.PutExternalPerson(benUser.Email!, south, benUser.Subject, "Ben");
+        stack.BlueId.PutExternalPerson(eveUser.Email!, east, eveUser.Subject, "Eve");
+        stack.BlueId.SetExternalAccess(north, south, true);
+        stack.BlueId.SetExternalAccess(north, east, true);
+
+        var group = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/group", new { title = "Launch", participantIds = new[] { catId, danId } })))
+            .GetProperty("id").GetGuid();
+        await DataAsync(await ann.PostAsJsonAsync($"/api/v1/chats/{group}/external-members", new { address = benUser.Email }));
+        (await CodeAsync(await ann.PostAsJsonAsync($"/api/v1/chats/{group}/external-members", new { address = eveUser.Email })))
+            .Should().Be("external_group_one_organisation");
+
+        // South gets its own copy: Ben, with stand-ins for Ann, Cat and Dan, under the same title.
+        Guid benGroup = default;
+        for (var i = 0; i < 100 && benGroup == default; i++)
+        {
+            benGroup = (await DataAsync(await ben.GetAsync("/api/v1/chats"))).EnumerateArray()
+                .Where(c => c.GetProperty("title").GetString() == "Launch").Select(c => c.GetProperty("id").GetGuid()).FirstOrDefault();
+            if (benGroup == default) await Task.Delay(100);
+        }
+
+        benGroup.Should().NotBe(default(Guid));
+        (await DataAsync(await ben.GetAsync($"/api/v1/chats/{benGroup}/members"))).EnumerateArray().Select(m => m.GetProperty("displayName").GetString())
+            .Should().BeEquivalentTo(["Ann", "Ben", "Cat", "Dan"]);
+
+        // Messages go both ways, to everyone in each copy.
+        await DataAsync(await cat.PostAsJsonAsync($"/api/v1/chats/{group}/messages", new { clientMessageId = Guid.NewGuid(), text = "Hello South" }));
+        await UntilAsync(ben, benGroup, m => m.Any(x => x.GetProperty("bodyText").GetString() == "Hello South"));
+        await DataAsync(await ben.PostAsJsonAsync($"/api/v1/chats/{benGroup}/messages", new { clientMessageId = Guid.NewGuid(), text = "Hello North" }));
+        await UntilAsync(cat, group, m => m.Any(x => x.GetProperty("bodyText").GetString() == "Hello North"));
+
+        // Renamed in North: South's copy follows. Cat leaves: South's stand-in for Cat goes.
+        await DataAsync(await ann.PutAsJsonAsync($"/api/v1/chats/{group}/title", new { title = "Launch day" }));
+        await DataAsync(await cat.PostAsync($"/api/v1/chats/{group}/leave", null));
+        for (var i = 0; i < 100; i++)
+        {
+            var members = (await DataAsync(await ben.GetAsync($"/api/v1/chats/{benGroup}/members"))).EnumerateArray().Select(m => m.GetProperty("displayName").GetString()).ToList();
+            var title = (await DataAsync(await ben.GetAsync("/api/v1/chats"))).EnumerateArray().Single(c => c.GetProperty("id").GetGuid() == benGroup).GetProperty("title").GetString();
+            if (!members.Contains("Cat") && title == "Launch day") break;
+            await Task.Delay(100);
+        }
+
+        (await DataAsync(await ben.GetAsync($"/api/v1/chats/{benGroup}/members"))).EnumerateArray().Select(m => m.GetProperty("displayName").GetString())
+            .Should().BeEquivalentTo(["Ann", "Ben", "Dan"]);
+
+        // Ben leaves in his copy: North's copy lets his stand-in go.
+        await DataAsync(await ben.PostAsync($"/api/v1/chats/{benGroup}/leave", null));
+        for (var i = 0; i < 100 && (await DataAsync(await ann.GetAsync($"/api/v1/chats/{group}/members"))).EnumerateArray()
+            .Any(m => m.GetProperty("displayName").GetString() == "Ben"); i++)
+        {
+            await Task.Delay(100);
+        }
+
+        (await DataAsync(await ann.GetAsync($"/api/v1/chats/{group}/members"))).EnumerateArray().Select(m => m.GetProperty("displayName").GetString())
+            .Should().BeEquivalentTo(["Ann", "Dan"]);
+    }
+
+    [Fact]
+    public async Task A_meeting_invites_someone_of_another_organisation_by_address_who_answers_and_joins_through_the_host()
+    {
+        var north = "mn-" + Guid.NewGuid().ToString("N")[..10];
+        var south = "ms-" + Guid.NewGuid().ToString("N")[..10];
+        stack.BlueId.ServeTenant(north, "North");
+        stack.BlueId.ServeTenant(south, "South");
+        var annUser = TestUser.New(north, "Ann") with { Email = $"ann@{north}.test" };
+        var benUser = TestUser.New(south, "Ben") with { Email = $"ben@{south}.test" };
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        var ben = stack.Client(stack.BlueId.Token(benUser), "en");
+        var northId = (await DataAsync(await ann.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        await DataAsync(await ben.GetAsync("/api/v1/me"));
+        stack.BlueId.PutExternalPerson(benUser.Email!, south, benUser.Subject, "Ben");
+        stack.BlueId.SetExternalAccess(north, south, true);
+
+        var start = DateTimeOffset.UtcNow.AddMinutes(-5);
+        var meeting = await DataAsync(await ann.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Partner sync", startAt = start, endAt = start.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { email = benUser.Email, required = true }, new { email = "someone@example.test", required = false } },
+        }));
+        var meetingId = meeting.GetProperty("meeting").GetProperty("id").GetGuid();
+
+        // Invited as himself: a person of the meeting (not an address), and the meeting is on his list at home.
+        var invitees = meeting.GetProperty("meeting").GetProperty("invitees").EnumerateArray().ToList();
+        invitees.Should().Contain(i => i.GetProperty("displayName").GetString() == "Ben" && i.GetProperty("userId").ValueKind != JsonValueKind.Null);
+        invitees.Should().Contain(i => i.GetProperty("email").GetString() == "someone@example.test");
+        var mine = (await DataAsync(await ben.GetAsync("/api/v1/external-meetings"))).EnumerateArray().Single();
+        mine.GetProperty("meetingId").GetGuid().Should().Be(meetingId);
+        mine.GetProperty("hostId").GetGuid().Should().Be(northId);
+        mine.GetProperty("organizer").GetString().Should().Be("Ann");
+        var conversationId = mine.GetProperty("conversationId").GetGuid();
+
+        // Through the host: he reads and accepts it, then joins its call and gets the room's ticket.
+        var benHost = stack.Client(stack.BlueId.Token(benUser), "en");
+        benHost.DefaultRequestHeaders.Add("X-BlueChat-Host", northId.ToString());
+        (await DataAsync(await benHost.GetAsync($"/api/v1/meetings/{meetingId}"))).GetProperty("title").GetString().Should().Be("Partner sync");
+        await DataAsync(await benHost.PostAsJsonAsync($"/api/v1/meetings/{meetingId}/response", new { response = 1 }));
+        (await DataAsync(await ben.GetAsync("/api/v1/external-meetings"))).EnumerateArray().Single().GetProperty("response").GetInt32()
+            .Should().Be(1);
+        var call = await DataAsync(await benHost.PostAsJsonAsync($"/api/v1/chats/{conversationId}/calls", new { video = false }));
+        var callId = call.GetProperty("id").GetGuid();
+        (await DataAsync(await benHost.PostAsync($"/api/v1/calls/{callId}/ticket", null))).GetProperty("participant").GetString()
+            .Should().Be(mine.GetProperty("meId").GetGuid().ToString("N"));
+        // Nothing else of the meeting through the host: not its chat, not its options.
+        (await benHost.GetAsync($"/api/v1/chats/{conversationId}/messages")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await benHost.GetAsync($"/api/v1/meetings/{meetingId}/options")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // External access turned off: gone from his list, and nothing through the host.
+        stack.BlueId.SetExternalAccess(north, south, false);
+        stack.Api.Services.GetRequiredService<BlueChat.Infrastructure.Identity.ExternalAccess>().Forget();
+        (await DataAsync(await ben.GetAsync("/api/v1/external-meetings"))).EnumerateArray().Should().BeEmpty();
+        (await benHost.GetAsync($"/api/v1/meetings/{meetingId}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
 }

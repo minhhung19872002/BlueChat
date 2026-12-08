@@ -78,6 +78,29 @@ describe("people panels", () => {
     expect(screen.queryByRole("button", { name: "people.removeMember" })).toBeNull();
   });
 
+  it("adds someone of another organisation by address and shows the server's reason when a second organisation is refused (T-239)", async () => {
+    const onAddExternal = vi.fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new ApiError(400, "external_group_one_organisation", "One other organisation per group chat"));
+    render(<MembersPanel title="Team" members={[{ userId: "me", displayName: "Me", self: true }]}
+      search={search} onAdd={vi.fn()} onAddExternal={onAddExternal} onRename={vi.fn()} onLeave={vi.fn()} onClose={vi.fn()} />);
+    const input = screen.getByLabelText("people.externalAddress") as HTMLInputElement;
+    const add = screen.getByRole("button", { name: "people.addExternal" }) as HTMLButtonElement;
+    expect(add.disabled).toBe(true);
+    fireEvent.change(input, { target: { value: " ben@south.test " } });
+    fireEvent.click(add);
+    await waitFor(() => expect(onAddExternal).toHaveBeenCalledWith("ben@south.test"));
+    await waitFor(() => expect(input.value).toBe(""));
+    fireEvent.change(input, { target: { value: "eve@east.test" } });
+    fireEvent.click(add);
+    expect((await screen.findByRole("alert")).textContent).toBe("One other organisation per group chat");
+  });
+
+  it("offers no address field where adding other organisations is not offered", () => {
+    render(<MembersPanel title="Team" members={[]} search={search} onAdd={vi.fn()} onRename={vi.fn()} onLeave={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.queryByLabelText("people.externalAddress")).toBeNull();
+  });
+
   it("uses a chosen emoji as the group image", async () => {
     const file = new File(["png"], "chat-emoji.png", { type: "image/png" });
     emojiImage.mockResolvedValue(file);

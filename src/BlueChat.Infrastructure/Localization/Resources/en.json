@@ -382,6 +382,7 @@
   "error.card_action_invalid": "This card action is not valid.",
   "error.group_chat_only": "Only a group chat has this.",
   "error.external_team_already_invited": "That person's team is already invited to this channel.",
+  "error.external_group_one_organisation": "A group chat can have people of one other organisation.",
   "error.app_blocked": "Your organization's policy blocks this app.",
   "error.external_channel_not_shared": "Only shared channels can have people from other organisations.",
   "error.external_member_not_owner": "People from other organisations can't be channel owners.",

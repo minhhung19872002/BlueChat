@@ -1,0 +1,17 @@
+import { request } from "./client";
+import type { CallInfo } from "./calls";
+
+/** A meeting of another organisation the person is invited to (T-239); `meId` is the person there. Response: 0 none, 1 accepted,
+ * 2 tentative, 3 declined. */
+export interface ExternalMeeting { hostId: string; hostName: string; meetingId: string; title: string; startAt: string; endAt: string;
+  timeZone: string; organizer: string; conversationId: string; response: number; meId: string }
+
+// Everything but the list goes through the host organisation, named in a header.
+const host = (m: ExternalMeeting) => ({ "X-BlueChat-Host": m.hostId });
+
+export const externalMeetingsApi = {
+  list: () => request<ExternalMeeting[]>("GET", "/api/v1/external-meetings"),
+  respond: (m: ExternalMeeting, response: 1 | 2 | 3) => request<unknown>("POST", `/api/v1/meetings/${m.meetingId}/response`, { response }, host(m)),
+  /** Starts the meeting's call, or joins the one going on. */
+  join: (m: ExternalMeeting) => request<CallInfo>("POST", `/api/v1/chats/${m.conversationId}/calls`, { video: false }, host(m)),
+};

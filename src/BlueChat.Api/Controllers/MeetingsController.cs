@@ -30,6 +30,11 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public sealed record JoinBody(string? Passcode);
 
     /// <summary>A meeting by its join code (T-147): what it is and whether a passcode is needed.</summary>
+    /// <summary>At home: meetings of other organisations the caller is invited to (T-239), joined through those organisations.</summary>
+    [HttpGet("/api/v1/external-meetings")]
+    public async Task<ApiResponse<IReadOnlyList<ExternalMeetingDto>>> External(CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetExternalMeetings(), ct));
+
     [HttpGet("by-code/{code}")]
     public async Task<ApiResponse<MeetingLobbyDto>> ByCode(string code, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetMeetingByCode(code), ct));

@@ -247,7 +247,8 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
 }
 
 public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, IMediator mediator, TimeProvider clock,
-    BlueChat.Infrastructure.Policies.IPolicyResolver policies, BlueChat.Infrastructure.Activity.ActivityFeed activity) : IRequestHandler<CreateMeeting, CreatedMeetingDto>
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies, BlueChat.Infrastructure.Activity.ActivityFeed activity, ExternalInvitees external)
+    : IRequestHandler<CreateMeeting, CreatedMeetingDto>
 {
     public async Task<CreatedMeetingDto> Handle(CreateMeeting request, CancellationToken ct)
     {
@@ -259,6 +260,8 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
             throw AppException.Forbidden(request.TeamId is not null ? "channel_meeting_scheduling_disabled" : "meeting_scheduling_disabled");
         }
 
+        // People of other organisations invited by address come as themselves (T-239).
+        request = request with { Invitees = await external.ResolveAsync(request.Invitees, [], ct) };
         await access.CheckInviteesAsync(request.Invitees, currentUser.UserId, ct);
         var now = clock.GetUtcNow();
         var passcode = MeetingRules.NewPasscode();
@@ -351,7 +354,8 @@ public sealed class CreateMeetingHandler(BlueChatDbContext db, ICurrentUser curr
     }
 }
 
-public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess access, TimeProvider clock) : IRequestHandler<UpdateMeeting, MeetingDto>
+public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess access, TimeProvider clock, ExternalInvitees external,
+    BlueChat.Infrastructure.Activity.ActivityFeed activity) : IRequestHandler<UpdateMeeting, MeetingDto>
 {
     public async Task<MeetingDto> Handle(UpdateMeeting request, CancellationToken ct)
     {
@@ -361,6 +365,9 @@ public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess acc
             throw AppException.Conflict("meeting_cancelled");
         }
 
+        // Addresses invited before stay as they were; new addresses of people of other organisations come as themselves (T-239).
+        var asAddresses = await db.MeetingInvitees.Where(i => i.MeetingId == meeting.Id && i.Email != null).Select(i => i.Email!).ToListAsync(ct);
+        request = request with { Invitees = await external.ResolveAsync(request.Invitees, asAddresses, ct) };
         await access.CheckInviteesAsync(request.Invitees, meeting.OrganizerId, ct);
         meeting.Title = request.Title.Trim();
         meeting.DescriptionHtml = MeetingRules.CleanDescription(request.DescriptionHtml);
@@ -407,6 +414,11 @@ public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess acc
                     ConversationId = meeting.ConversationId, UserId = userId, Role = ConversationMemberRole.Member, JoinedAt = now,
                 });
             }
+
+            if (input.UserId is { } invitedId)
+            {
+                activity.MeetingInvite(invitedId, meeting.ConversationId, meeting.Title);
+            }
         }
 
         var chat = await db.Conversations.FirstAsync(c => c.Id == meeting.ConversationId, ct);
@@ -415,6 +427,7 @@ public sealed class UpdateMeetingHandler(BlueChatDbContext db, MeetingAccess acc
         await MeetingMails.EnqueueAsync(db, meeting, "REQUEST", invited, null, now, ct);
         await MeetingMails.EnqueueAsync(db, meeting, "CANCEL", dropped, null, now, ct);
         await db.SaveChangesAsync(ct);
+        await activity.PublishAsync(ct);
         return await access.DtoAsync(meeting, ct);
     }
 }

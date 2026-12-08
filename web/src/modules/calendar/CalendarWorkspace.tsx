@@ -22,6 +22,7 @@ const WEBINAR = 4;
 /** ... and for a town hall (docs/00 D61). */
 const TOWN_HALL = 5;
 import "./CalendarWorkspace.css";
+import { ExternalMeetingsSection } from "./ExternalMeetings";
 
 /**
  * The Calendar screen (spec §9.2, T-145): a week in the person's time zone and first weekday, the meetings they organise
@@ -114,6 +115,7 @@ export function CalendarWorkspace() {
           </div>
         </div>
       </header>
+      <ExternalMeetingsSection timeZone={timeZone} />
       <div className="bc-calendar-body">
         <div className="bc-calendar-range"><div><h2>{view === "month" ? format(selection, { month: "long", year: "numeric" })
           : <>{format(week, { day: "numeric", month: "long" })} – {format(addDays(week, 6), { day: "numeric", month: "long", year: "numeric" })}</>}</h2>

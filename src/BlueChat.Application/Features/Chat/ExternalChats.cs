@@ -104,6 +104,75 @@ public sealed class StartExternalChatHandler(BlueChatDbContext db, ICurrentUser 
 }
 
 /// <summary>
+/// Adds a person of another organisation to a group chat by e-mail address (T-239; Learn "Communicate with users from other organizations":
+/// external people chat "1:1 and group"). One other organisation per group chat. Their organisation gets its own copy through the relay
+/// (<see cref="ExternalChatRelay.Roster"/>), with the group's people of this organisation as stand-ins.
+/// </summary>
+public sealed record AddExternalGroupMember(Guid ConversationId, string Address) : IRequest<MessageDto>;
+
+public sealed class AddExternalGroupMemberValidator : AbstractValidator<AddExternalGroupMember>
+{
+    public AddExternalGroupMemberValidator() =>
+        RuleFor(r => r.Address).NotEmpty().MaximumLength(320).EmailAddress().WithErrorCode("external_address_invalid");
+}
+
+public sealed class AddExternalGroupMemberHandler(BlueChatDbContext db, ICurrentUser currentUser, ExternalAccess access, IMediator mediator,
+    IServiceScopeFactory scopes, IPolicyResolver policies, ExternalChatRelay relay) : IRequestHandler<AddExternalGroupMember, MessageDto>
+{
+    public async Task<MessageDto> Handle(AddExternalGroupMember request, CancellationToken ct)
+    {
+        var conversation = await db.Conversations.FirstOrDefaultAsync(c => c.Id == request.ConversationId && c.Type == ConversationType.Group
+            && db.ConversationMembers.Any(m => m.ConversationId == c.Id && m.UserId == currentUser.UserId && m.LeftAt == null), ct)
+            ?? throw AppException.NotFound("conversation_not_found");
+        var me = await db.Users.AsNoTracking().SingleAsync(u => u.Id == currentUser.UserId, ct);
+        if (me.IsGuest || me.ExternalTenantId is not null || !(await policies.ExternalAccessAsync(me.Id, ct)).AllowExternalChat)
+        {
+            throw AppException.Forbidden("external_access_blocked");
+        }
+
+        var mine = await db.Tenants.AsNoTracking().SingleAsync(t => t.Id == currentUser.TenantId, ct);
+        var person = await access.FindAsync(mine.BlueIdTenantId, request.Address.Trim(), ct);
+        if (!person.Access.ExternalOutbound)
+        {
+            throw AppException.Forbidden("external_access_blocked");
+        }
+
+        var theirs = await db.Tenants.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(t => t.BlueIdTenantId == person.TenantId && t.DeletedAt == null && t.Status == TenantStatus.Active, ct)
+            ?? throw AppException.NotFound("external_org_not_served");
+        var them = await db.Users.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(u => u.TenantId == theirs.Id && u.BlueIdUserId == person.Subject && u.DeletedAt == null
+                && u.Status == UserStatus.Active && u.ExternalTenantId == null && !u.IsGuest, ct)
+            ?? throw AppException.NotFound("external_user_not_found");
+        if (!await ExternalPeople.PolicyAllowsAsync(scopes, theirs.Id, them.Id, ct))
+        {
+            throw AppException.Forbidden("external_access_blocked");
+        }
+
+        // One other organisation per group chat: a third would need the two others to allow each other too.
+        var others = await (from m in db.ConversationMembers
+                            join u in db.Users on m.UserId equals u.Id
+                            where m.ConversationId == conversation.Id && u.ExternalTenantId != null
+                            select u.ExternalTenantId!.Value).Distinct().ToListAsync(ct);
+        if (others.Any(o => o != theirs.Id))
+        {
+            throw AppException.BadRequest("external_group_one_organisation");
+        }
+
+        var standIn = await ExternalPeople.StandInAsync(db, person.Subject, theirs.Id, them.DisplayName, them.Email, ct);
+        if (conversation.FederationId is null)
+        {
+            conversation.FederationId = Guid.CreateVersion7();
+            await db.SaveChangesAsync(ct);
+        }
+
+        var added = await mediator.Send(new AddConversationMembers(conversation.Id, [standIn], HistoryVisibility.None, null), ct);
+        await relay.RosterAsync(conversation.Id, add: [person.Subject], remove: [], ct);
+        return added;
+    }
+}
+
+/// <summary>
 /// Answers a chat someone of another organisation started (T-239), from Microsoft Support "Accept or block a message request in a
 /// one-on-one chat": "When you accept, the sender can send you messages in Teams"; "When you block a person, they can't send you
 /// messages in Teams. They also can't view your status." <c>Blocked</c> false accepts, or unblocks.
@@ -221,7 +290,12 @@ public sealed class ExternalChatRelay(BlueChatDbContext db, ICurrentUser current
     public const string React = "react";
     public const string Read = "read";
 
-    private sealed record Link(Guid ConversationId, Guid FederationId, Guid PartnerTenantId, string Subject, string PartnerSubject);
+    /// <summary>A group chat's people (T-239): each side sends its own people (the other side keeps stand-ins for exactly them), the title,
+    /// and which of the other side's people were added or removed here.</summary>
+    public const string Roster = "roster";
+
+    /// <summary><c>PartnerSubject</c>: the other person of a one-on-one chat; null for a group chat.</summary>
+    private sealed record Link(Guid ConversationId, Guid FederationId, Guid PartnerTenantId, string Subject, string? PartnerSubject);
 
     /// <summary>Refuses what an external chat cannot carry, or anything at all once either organisation stops allowing it.</summary>
     public async Task RequireAllowedAsync(Guid conversationId, bool attachments, CancellationToken ct)
@@ -263,6 +337,12 @@ public sealed class ExternalChatRelay(BlueChatDbContext db, ICurrentUser current
             || await StateAsync(link.ConversationId, ct) == ExternalChatState.Blocked)
         {
             return false;
+        }
+
+        if (link.PartnerSubject is null)
+        {
+            // A group chat: its other organisation's people were each allowed when added.
+            return true;
         }
 
         var them = await db.Users.IgnoreQueryFilters().AsNoTracking()
@@ -322,6 +402,24 @@ public sealed class ExternalChatRelay(BlueChatDbContext db, ICurrentUser current
             "chat.typing", payload, now)).ToList(), ct);
     }
 
+    /// <summary>Tells the other copy of a group chat who of this organisation is in it now, its title, and who of theirs was added or removed here.</summary>
+    public async Task RosterAsync(Guid conversationId, IReadOnlyList<string> add, IReadOnlyList<string> remove, CancellationToken ct)
+    {
+        if (await LinkAsync(conversationId, ct) is not { PartnerSubject: null })
+        {
+            return;
+        }
+
+        var title = await db.Conversations.AsNoTracking().Where(c => c.Id == conversationId).Select(c => c.Title).SingleAsync(ct);
+        var people = await (from m in db.ConversationMembers
+                            join u in db.Users on m.UserId equals u.Id
+                            where m.ConversationId == conversationId && m.LeftAt == null && u.ExternalTenantId == null
+                            select new { subject = u.BlueIdUserId, name = u.DisplayName, email = u.Email }).ToListAsync(ct);
+        var actor = await db.Users.AsNoTracking().Where(u => u.Id == currentUser.UserId)
+            .Select(u => new { subject = u.BlueIdUserId, name = u.DisplayName, email = u.Email }).SingleAsync(ct);
+        await QueueAsync(conversationId, Roster, Guid.NewGuid(), new { title, actor, people, add, remove }, ct);
+    }
+
     /// <summary>The client id of a message of this copy (both copies share it).</summary>
     public Task<Guid> ClientIdAsync(Guid conversationId, Guid messageId, CancellationToken ct) =>
         db.Messages.AsNoTracking().Where(m => m.ConversationId == conversationId && m.Id == messageId).Select(m => m.ClientMessageId).SingleAsync(ct);
@@ -331,10 +429,23 @@ public sealed class ExternalChatRelay(BlueChatDbContext db, ICurrentUser current
     private async Task<Link?> LinkAsync(Guid conversationId, CancellationToken ct)
     {
         var chat = await db.Conversations.AsNoTracking().Where(c => c.Id == conversationId && c.FederationId != null)
-            .Select(c => new { c.FederationId, c.DirectUserOneId, c.DirectUserTwoId }).SingleOrDefaultAsync(ct);
+            .Select(c => new { c.FederationId, c.Type, c.DirectUserOneId, c.DirectUserTwoId }).SingleOrDefaultAsync(ct);
         if (chat is null)
         {
             return null;
+        }
+
+        if (chat.Type == ConversationType.Group)
+        {
+            // Its one other organisation: of anyone who was ever in it, so the last of them leaving is still told.
+            var self = await db.Users.AsNoTracking().Where(u => u.Id == currentUser.UserId).Select(u => new { u.BlueIdUserId, u.ExternalTenantId })
+                .SingleOrDefaultAsync(ct);
+            var partners = await (from m in db.ConversationMembers
+                                  join u in db.Users on m.UserId equals u.Id
+                                  where m.ConversationId == conversationId && u.ExternalTenantId != null
+                                  select u.ExternalTenantId!.Value).Distinct().ToListAsync(ct);
+            return self is null || self.ExternalTenantId is not null || partners.Count != 1 ? null
+                : new Link(conversationId, chat.FederationId!.Value, partners[0], self.BlueIdUserId, null);
         }
 
         var people = await db.Users.AsNoTracking().Where(u => u.Id == chat.DirectUserOneId || u.Id == chat.DirectUserTwoId)
@@ -352,7 +463,8 @@ public sealed class ExternalChatRelay(BlueChatDbContext db, ICurrentUser current
 /// id; an edit, deletion or reaction that comes before its message is tried again. Refusals of the other organisation are final.
 /// </summary>
 public sealed class ExternalChatDispatch(BlueChatDbContext db, JobIdentity identity, IMediator mediator, TimeProvider clock,
-    ILogger<ExternalChatDispatch> log)
+    ILogger<ExternalChatDispatch> log, BlueChat.Infrastructure.Tenancy.ITenantContext tenantContext,
+    BlueChat.Infrastructure.Realtime.IUserEventPublisher events)
 {
     private const int MaxAttempts = 8;
 
@@ -419,6 +531,12 @@ public sealed class ExternalChatDispatch(BlueChatDbContext db, JobIdentity ident
 
     private async Task ApplyAsync(FederationOutboxItem item, CancellationToken ct)
     {
+        if (item.Kind == ExternalChatRelay.Roster)
+        {
+            await RosterAsync(item, ct);
+            return;
+        }
+
         var chat = await db.Conversations.IgnoreQueryFilters().AsNoTracking()
             .Where(c => c.TenantId == item.TargetTenantId && c.FederationId == item.FederationId && c.DeletedAt == null)
             .Select(c => (Guid?)c.Id).FirstOrDefaultAsync(ct) ?? throw AppException.NotFound("conversation_not_found");
@@ -464,6 +582,85 @@ public sealed class ExternalChatDispatch(BlueChatDbContext db, JobIdentity ident
                 await mediator.Send(new MarkConversationRead(chat, sequence), ct);
                 break;
         }
+    }
+
+    /// <summary>A group chat's people, from its other copy: stand-ins for exactly the people the other side sends, this side's own people
+    /// added or removed as it says. The first one makes this organisation's copy.</summary>
+    private async Task RosterAsync(FederationOutboxItem item, CancellationToken ct)
+    {
+        using var doc = JsonDocument.Parse(item.Payload);
+        var p = doc.RootElement;
+        static (string Subject, string Name, string? Email) Person(JsonElement e) =>
+            (e.GetProperty("subject").GetString()!, e.GetProperty("name").GetString()!, e.TryGetProperty("email", out var m) ? m.GetString() : null);
+        var actor = Person(p.GetProperty("actor"));
+        var people = p.GetProperty("people").EnumerateArray().Select(Person).ToList();
+        var add = p.GetProperty("add").EnumerateArray().Select(e => e.GetString()!).ToList();
+        var remove = p.GetProperty("remove").EnumerateArray().Select(e => e.GetString()!).ToList();
+        var title = p.TryGetProperty("title", out var t) ? t.GetString() : null;
+
+        // This unit of work is the target organisation's; the one who acted there is their stand-in.
+        tenantContext.Set(item.TargetTenantId, null);
+        var actorThere = await ExternalPeople.StandInAsync(db, actor.Subject, item.TenantId, actor.Name, actor.Email, ct);
+        if (await identity.ActAsAsync(item.TargetTenantId, actorThere, ct) != ResolveFailure.None)
+        {
+            throw AppException.Forbidden("external_access_blocked");
+        }
+
+        var chat = await db.Conversations.FirstOrDefaultAsync(c => c.FederationId == item.FederationId, ct);
+        if (chat is null)
+        {
+            if (add.Count == 0)
+            {
+                return;
+            }
+
+            chat = new Conversation { Type = ConversationType.Group, Title = title, FederationId = item.FederationId };
+            db.Conversations.Add(chat);
+        }
+        else if (chat.Type != ConversationType.Group)
+        {
+            return;
+        }
+
+        chat.Title = title;
+        var theirs = new List<System.Guid>();
+        foreach (var person in people)
+        {
+            theirs.Add(await ExternalPeople.StandInAsync(db, person.Subject, item.TenantId, person.Name, person.Email, ct));
+        }
+
+        var added = await db.Users.AsNoTracking().Where(u => add.Contains(u.BlueIdUserId) && u.ExternalTenantId == null && !u.IsGuest
+            && u.Status == UserStatus.Active).Select(u => u.Id).ToListAsync(ct);
+        var removed = await db.Users.AsNoTracking().Where(u => remove.Contains(u.BlueIdUserId) && u.ExternalTenantId == null).Select(u => u.Id).ToListAsync(ct);
+        var now = clock.GetUtcNow();
+        var rows = await db.ConversationMembers.Where(m => m.ConversationId == chat.Id).ToListAsync(ct);
+        var sourceStandIns = await db.Users.AsNoTracking().Where(u => u.ExternalTenantId == item.TenantId).Select(u => u.Id).ToListAsync(ct);
+        foreach (var row in rows.Where(r => r.LeftAt == null && ((sourceStandIns.Contains(r.UserId) && !theirs.Contains(r.UserId)) || removed.Contains(r.UserId))))
+        {
+            row.LeftAt = now;
+        }
+
+        foreach (var userId in theirs.Concat(added).Distinct())
+        {
+            var row = rows.FirstOrDefault(r => r.UserId == userId);
+            if (row is null)
+            {
+                db.ConversationMembers.Add(new ConversationMember { ConversationId = chat.Id, UserId = userId, Role = ConversationMemberRole.Member, JoinedAt = now });
+            }
+            else if (row.LeftAt is not null && (added.Contains(userId) || theirs.Contains(userId)))
+            {
+                row.LeftAt = null;
+                row.JoinedAt = now;
+                row.HistoryToSequence = null;
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+        var locals = await db.ConversationMembers.AsNoTracking().Where(m => m.ConversationId == chat.Id
+                && db.Users.Any(u => u.Id == m.UserId && u.ExternalTenantId == null)).Select(m => m.UserId).ToListAsync(ct);
+        var payload = JsonSerializer.SerializeToElement(new { conversationId = chat.Id });
+        await events.PublishManyAsync(locals.Select(user => new BlueChat.Infrastructure.Realtime.UserEvent(System.Guid.CreateVersion7(), item.TargetTenantId, user,
+            "chat.list.changed", payload, now)).ToList(), ct);
     }
 
     private async Task<Guid> MessageAsync(Guid chat, Guid clientMessageId, Guid? sender, CancellationToken ct) =>

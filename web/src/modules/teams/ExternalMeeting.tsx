@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
-import { externalChannelsApi, type ExternalChannel } from "../../api/externalChannels";
+import { externalChannelsApi } from "../../api/externalChannels";
 import type { CallTicket } from "../../api/calls";
 import { CallConnection, VIDEO_TILES, type CallSnapshot } from "../../media/callConnection";
 import { CallView } from "../../media/CallView";
 import "../../media/calls.css";
 
 /**
- * Enters a meeting of another organisation's shared channel (T-073, docs/00 D92): the room's ticket comes through the host and the media
+ * Enters a meeting of another organisation — of its shared channel (T-073, docs/00 D92) or one it invited the person to (T-239): the room's ticket comes through the host and the media
  * node does the rest, as for a guest. Reconnecting asks the host for a fresh ticket.
  */
-export function enterExternalMeeting(channel: ExternalChannel, ticket: CallTicket): CallConnection {
+export function enterExternalMeeting(channel: { hostId: string }, ticket: CallTicket): CallConnection {
   const connection = new CallConnection(ticket.participant, VIDEO_TILES, true, async () => {
     const again = await externalChannelsApi.ticket(channel, ticket.callId);
     return { signalUrl: again.signalUrl, ticket: again.ticket };

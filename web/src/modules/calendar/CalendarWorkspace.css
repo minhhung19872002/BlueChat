@@ -1,5 +1,11 @@
 .bc-calendar { min-block-size: 100%; background: var(--bc-bg); color: var(--bc-text); }
 .bc-calendar-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1.5rem 2rem; background: var(--bc-surface); border-block-end: 1px solid var(--bc-border); }
+/* Meetings of other organisations (T-239): a short list under the header, only when there are any. */
+.bc-calendar-external { padding: 0.75rem 2rem; background: var(--bc-surface); border-block-end: 1px solid var(--bc-border); }
+.bc-calendar-external h2 { margin: 0 0 0.5rem; font-size: 1rem; }
+.bc-calendar-external ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.bc-calendar-external li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
+.bc-calendar-external li .bc-meeting-actions { margin-inline-start: auto; }
 .bc-calendar-kicker, .bc-calendar-agenda-title span { color: var(--bc-textMuted); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; }
 .bc-calendar-header h1 { font-size: 1.6rem; margin: 0.3rem 0 0; letter-spacing: -0.03em; }
 .bc-calendar-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; }

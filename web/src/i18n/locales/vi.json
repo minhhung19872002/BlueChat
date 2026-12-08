@@ -521,6 +521,10 @@
     "addExternalAddress": "E-mail của họ"
   },
   "calendar": {
+    "externalTitle": "Cuộc họp của tổ chức khác",
+    "externalFrom": "từ {organizer}, {organisation}",
+    "externalJoin": "Tham gia",
+    "externalFailed": "Không thực hiện được. Hãy thử lại.",
     "workspace": "KHÔNG GIAN CỦA BẠN",
     "today": "Hôm nay",
     "previousWeek": "Tuần trước",
@@ -798,6 +802,8 @@
     "historyDays": "Kèm lịch sử trong số ngày gần nhất:",
     "historyAll": "Kèm toàn bộ lịch sử",
     "days": "Số ngày",
+    "externalAddress": "Địa chỉ e-mail của người ở tổ chức khác",
+    "addExternal": "Thêm người của tổ chức khác",
     "addButton": "Thêm",
     "leave": "Rời chat",
     "renameFailed": "Không đổi được tên chat.",

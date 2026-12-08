@@ -2174,8 +2174,20 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   cuộc gọi đến thiết bị của họ (mở `/calls`). Họ đọc cuộc gọi, lấy vé, từ chối, gửi chất lượng **qua tổ chức chủ** (`X-BlueChat-Host`;
   với các đường của cuộc gọi, truy cập bên ngoài là đủ, không cần direct connect); phần còn lại đi thẳng tới nút media. Web: `callsApi`
   nhớ `callId → hostId` từ sự kiện; `CallProvider` nhận ra mình bằng `meId`. Kết thúc/mời/điều hành cuộc gọi không mở qua tổ chức chủ.
-- Chưa có: chat nhóm với người ngoài; họp có lịch mời người ngoài.
-- Thử: `ExternalChatsTests` (bộ phát thẻ thử có `crossTenantAccess`, `external/users/by-address`), Vitest `ChatPeople.test.tsx`, `PoliciesAdmin.test.tsx`.
+- Chat nhóm (2026-12-08): thêm người của tổ chức khác vào chat nhóm bằng địa chỉ e-mail (`POST /chats/{id}/external-members`),
+  cùng điều kiện như chat 1:1; **một tổ chức khác cho mỗi chat nhóm** (`external_group_one_organisation`), vì tổ chức thứ ba cần cả hai
+  bên kia cho phép nhau. Mỗi bên giữ bản chat nhóm của mình (cùng `FederationId`); ngoài tin nhắn, bộ chuyển tiếp mang thêm loại
+  `roster`: mỗi bên gửi danh sách người **của mình** đang trong chat, tiêu đề, và người của bên kia được thêm/gỡ ở đây. Bên nhận giữ bản
+  ghi đại diện đúng bằng danh sách đó (người rời ở bên này thì bản ghi đại diện ở bên kia cũng rời), người của mình chỉ được thêm khi bên
+  kia mời và chỉ bị gỡ khi bên kia gỡ; bản `roster` đầu tiên tạo bản chat của bên nhận. Thêm/gỡ/rời/đổi tên đều gửi `roster`. Bản ghi
+  đại diện không thêm được vào nhóm bằng id (chỉ qua địa chỉ).
+- Họp có lịch (2026-12-08): người được mời bằng địa chỉ e-mail mà BlueID trả về là người của một tổ chức truy cập bên ngoài cho phép (cả hai
+  phía, cả chính sách của người tổ chức lẫn của họ) được mời **là chính họ**: bản ghi đại diện ở tổ chức chủ thay cho địa chỉ (lời mời
+  hoạt động tới tài khoản nhà của họ, thư ICS vẫn gửi). Địa chỉ đã mời từ trước giữ nguyên; ai không tra được vẫn là khách ẩn danh theo
+  liên kết. Ở nhà: `GET /api/v1/external-meetings` (chỉ khi truy cập bên ngoài còn cho phép) và mục "Cuộc họp của tổ chức khác" trong
+  Lịch; qua tổ chức chủ họ đọc cuộc họp, trả lời, bắt đầu/tham gia cuộc gọi của chat cuộc họp (`POST /chats/{id}/calls`, chỉ khi chat
+  đó là phòng họp) và lấy vé — không đọc chat, tuỳ chọn hay điều hành cuộc họp.
+- Thử: `ExternalChatsTests` (cả `A_group_chat_takes_people_of_one_other_organisation…`, `A_meeting_invites_someone_of_another_organisation…`; bộ phát thẻ thử có `crossTenantAccess`, `external/users/by-address`), Vitest `ChatPeople.test.tsx`, `PoliciesAdmin.test.tsx`.
 
 ## D89. API công khai theo phạm vi uỷ quyền (2026-12-07, T-215 phần 1; BlueID R4, hợp đồng 3.1 bản 1.26)
 

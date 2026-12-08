@@ -119,13 +119,15 @@ export function NewChatPanel({ search, searchTags, onCreate, onClose, onExternal
 export interface MemberView { userId: string; displayName: string; self: boolean }
 
 /** Members of a group chat: add people with a history choice, remove someone, rename, leave. */
-export function MembersPanel({ title, members, search, onAdd, onRemove, onRename, onLeave, onClose, onImage }: {
+export function MembersPanel({ title, members, search, onAdd, onAddExternal, onRemove, onRename, onLeave, onClose, onImage }: {
   title: string;
   /** Sets the group chat image from a picture file (PNG, JPEG, GIF or WebP up to 4 MB); null removes it. */
   onImage?: (file: File | null) => Promise<void>;
   members: MemberView[];
   search: (query: string) => Promise<Person[]>;
   onAdd: (people: Person[], history: "none" | "days" | "all", days: number | null) => Promise<void>;
+  /** Adds a person of another organisation by e-mail address; absent where that is not offered. */
+  onAddExternal?: (address: string) => Promise<void>;
   /** Absent when the messaging policy does not let the person remove people (BUG-097). */
   onRemove?: (userId: string) => Promise<void>;
   onRename: (title: string) => Promise<void>;
@@ -139,6 +141,7 @@ export function MembersPanel({ title, members, search, onAdd, onRemove, onRename
   const [history, setHistory] = useState<"none" | "days" | "all">("all");
   const [days, setDays] = useState(7);
   const [name, setName] = useState(title);
+  const [address, setAddress] = useState("");
   const [error, setError] = useState<string | null>(null);
   const run = async (action: () => Promise<void>, failure: string) => {
     setError(null);
@@ -189,6 +192,12 @@ export function MembersPanel({ title, members, search, onAdd, onRemove, onRename
       </fieldset>
       <button type="button" className="bc-people-primary" disabled={adding.length === 0}
         onClick={() => void run(async () => { await onAdd(adding, history, history === "days" ? days : null); setAdding([]); }, "people.addFailed")}>{t("people.addButton")}</button>
+      {onAddExternal && <div className="bc-people-row">
+        <input type="email" aria-label={t("people.externalAddress")} placeholder={t("people.externalAddress")} value={address} maxLength={320}
+          onChange={(event) => setAddress(event.target.value)} />
+        <button type="button" className="bc-chat-action" disabled={!address.trim()}
+          onClick={() => void run(async () => { await onAddExternal(address.trim()); setAddress(""); }, "people.addFailed")}>{t("people.addExternal")}</button>
+      </div>}
       {error && <p className="bc-composer-error" role="alert">{error}</p>}
       <button type="button" className="bc-chat-action bc-people-leave" onClick={() => void run(onLeave, "people.leaveFailed")}>{t("people.leave")}</button>
     </section>

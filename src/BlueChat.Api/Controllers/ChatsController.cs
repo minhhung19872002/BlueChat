@@ -94,6 +94,11 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<ConversationDto>> External(CreateExternalChatRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new StartExternalChat(request.Address), ct));
 
+    /// <summary>A person of another organisation into a group chat, by e-mail address (T-239): one other organisation per group chat.</summary>
+    [HttpPost("{conversationId:guid}/external-members")]
+    public async Task<ApiResponse<MessageDto>> AddExternalMember(Guid conversationId, CreateExternalChatRequest request, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new AddExternalGroupMember(conversationId, request.Address), ct));
+
     [HttpPost("group")]
     public async Task<ApiResponse<ConversationDto>> Group(CreateGroupChatRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new CreateGroupConversation(request.Title, request.ParticipantIds), ct));

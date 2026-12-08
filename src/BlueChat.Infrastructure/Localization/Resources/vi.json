@@ -382,6 +382,7 @@
   "error.card_action_invalid": "Hành động thẻ không hợp lệ.",
   "error.group_chat_only": "Chỉ chat nhóm mới có mục này.",
   "error.external_team_already_invited": "Nhóm của người này đã được mời vào kênh.",
+  "error.external_group_one_organisation": "Một chat nhóm chỉ có thể có người của một tổ chức khác.",
   "error.app_blocked": "Chính sách của tổ chức chặn ứng dụng này.",
   "error.external_channel_not_shared": "Chỉ kênh chia sẻ mới có người của tổ chức khác.",
   "error.external_member_not_owner": "Người của tổ chức khác không làm chủ kênh được.",

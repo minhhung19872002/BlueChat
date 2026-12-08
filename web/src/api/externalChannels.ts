@@ -15,7 +15,7 @@ export interface ExternalTeamInvite { shareId: string; hostId: string; hostName:
 
 const base = (c: ExternalChannel) => `/api/v1/teams/${c.teamId}/channels/${c.channelId}/posts`;
 // The host organisation is named in a header; there the person acts as themselves, on the channel's posts only.
-const host = (c: ExternalChannel) => ({ "X-BlueChat-Host": c.hostId });
+const host = (c: { hostId: string }) => ({ "X-BlueChat-Host": c.hostId });
 
 export const externalChannelsApi = {
   list: () => request<ExternalChannel[]>("GET", "/api/v1/external-channels"),
@@ -41,8 +41,8 @@ export const externalChannelsApi = {
   /** A meeting of the channel (T-073): join from its post, then the room's ticket — both through the host. */
   joinMeeting: (c: ExternalChannel, postId: string) =>
     request<{ postId: string; meetingId: string; title: string; call: { id: string } }>("POST", `${base(c)}/${postId}/join-meeting`, undefined, host(c)),
-  ticket: (c: ExternalChannel, callId: string) => request<CallTicket>("POST", `/api/v1/calls/${callId}/ticket`, undefined, host(c)),
-  reportQuality: (c: ExternalChannel, callId: string, summary: unknown) =>
+  ticket: (c: { hostId: string }, callId: string) => request<CallTicket>("POST", `/api/v1/calls/${callId}/ticket`, undefined, host(c)),
+  reportQuality: (c: { hostId: string }, callId: string, summary: unknown) =>
     request<boolean>("POST", `/api/v1/calls/${callId}/quality`, summary, host(c)),
   /** Teams of other organisations a channel is shared with (T-073): invited through their owner, accepted at home, approved here. */
   teamShares: (teamId: string, channelId: string) => request<ExternalTeamShare[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/external-shares`),

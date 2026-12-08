@@ -173,6 +173,13 @@ public sealed class StartCallHandler(BlueChatDbContext db, ICurrentUser currentU
         // message request is accepted, never with someone who blocked the caller.
         await external.RequireAllowedAsync(request.ConversationId, attachments: false, ct);
 
+        // Someone of another organisation starts or joins a call here only in a scheduled meeting they are invited to (T-239).
+        if (await db.Users.AnyAsync(u => u.Id == currentUser.UserId && u.ExternalTenantId != null, ct)
+            && await rooms.ForChatAsync(request.ConversationId, ct) is null)
+        {
+            throw AppException.NotFound("conversation_not_found");
+        }
+
         // A call already going on in this chat: join it instead of starting a second one.
         if (await db.Calls.FirstOrDefaultAsync(c => c.ConversationId == request.ConversationId && c.State != CallState.Ended, ct) is { } running)
         {

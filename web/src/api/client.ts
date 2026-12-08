@@ -249,6 +249,9 @@ export const api = {
     request<Conversation>("PUT", `/api/v1/chats/${conversationId}/external-request`, { blocked }),
   groupConversation: (title: string, participantIds: string[]) => request<Conversation>("POST", "/api/v1/chats/group", { title, participantIds }),
   /** history: 0 none, 1 the last `days` days, 2 all (server numbering). */
+  /** A person of another organisation into a group chat by e-mail address (T-239): one other organisation per group chat. */
+  addExternalMember: (conversationId: string, address: string) =>
+    request<ChatMessage>("POST", `/api/v1/chats/${conversationId}/external-members`, { address }),
   addMembers: (conversationId: string, userIds: string[], history: number, historyDays: number | null) =>
     request<ChatMessage>("POST", `/api/v1/chats/${conversationId}/members`, { userIds, history, historyDays }),
   removeMember: (conversationId: string, userId: string) => request<ChatMessage>("DELETE", `/api/v1/chats/${conversationId}/members/${userId}`),

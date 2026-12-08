@@ -521,6 +521,10 @@
     "addExternalAddress": "Their e-mail address"
   },
   "calendar": {
+    "externalTitle": "Meetings of other organisations",
+    "externalFrom": "from {organizer}, {organisation}",
+    "externalJoin": "Join",
+    "externalFailed": "That didn't work. Try again.",
     "workspace": "YOUR WORKSPACE",
     "today": "Today",
     "previousWeek": "Previous week",
@@ -798,6 +802,8 @@
     "historyDays": "Include history from the past days:",
     "historyAll": "Include all history",
     "days": "Number of days",
+    "externalAddress": "E-mail address of someone in another organisation",
+    "addExternal": "Add from another organisation",
     "addButton": "Add",
     "leave": "Leave chat",
     "renameFailed": "The chat could not be renamed.",
