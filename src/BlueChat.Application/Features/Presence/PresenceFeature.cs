@@ -215,7 +215,9 @@ public sealed class PresenceService(BlueChatDbContext db, ICurrentUser currentUs
     }
 }
 
-public sealed record GetPresence(IReadOnlyList<Guid> UserIds) : IRequest<IReadOnlyList<PresenceDto>>;
+/// <summary>People's presence. <c>AsOrganisation</c>: the organisation's application (Presence.Read.All, Graph getPresencesByUserId with
+/// the application permission) — people of its own organisation only, and it subscribes to nothing.</summary>
+public sealed record GetPresence(IReadOnlyList<Guid> UserIds, bool AsOrganisation = false) : IRequest<IReadOnlyList<PresenceDto>>;
 
 public sealed record GetMyPresence : IRequest<MyPresenceDto>;
 
@@ -278,7 +280,8 @@ public sealed class SetPriorityAccessValidator : AbstractValidator<SetPriorityAc
 }
 
 public sealed class GetPresenceHandler(BlueChatDbContext db, ICurrentUser currentUser, PresenceStore store, TimeProvider clock,
-    ExternalAccess access, IServiceScopeFactory scopes, BlueChat.Infrastructure.Policies.IPolicyResolver policies) : IRequestHandler<GetPresence, IReadOnlyList<PresenceDto>>
+    ExternalAccess access, IServiceScopeFactory scopes, BlueChat.Infrastructure.Policies.IPolicyResolver policies,
+    BlueChat.Infrastructure.Tenancy.ITenantContext tenantContext) : IRequestHandler<GetPresence, IReadOnlyList<PresenceDto>>
 {
     public async Task<IReadOnlyList<PresenceDto>> Handle(GetPresence request, CancellationToken ct)
     {
@@ -290,16 +293,21 @@ public sealed class GetPresenceHandler(BlueChatDbContext db, ICurrentUser curren
             .Select(user => new { user.Id, user.ExternalTenantId, user.BlueIdUserId }).ToListAsync(ct);
         var known = people.Where(p => p.ExternalTenantId is null).Select(p => p.Id).ToList();
         var settings = await db.PresenceSettings.AsNoTracking().Where(item => known.Contains(item.UserId)).ToDictionaryAsync(item => item.UserId, ct);
-        await store.WatchAsync(currentUser.TenantId, currentUser.UserId, known, now);
+        var tenantId = request.AsOrganisation ? tenantContext.TenantId!.Value : currentUser.TenantId;
+        if (!request.AsOrganisation)
+        {
+            await store.WatchAsync(tenantId, currentUser.UserId, known, now);
+        }
+
         var activities = await PresenceActivities.OfAsync(db, known, now, ct);
         var result = new List<PresenceDto>();
         foreach (var id in known)
         {
-            result.Add(PresenceRules.ToDto(id, settings.GetValueOrDefault(id), await store.DevicesAsync(currentUser.TenantId, id, now), now,
+            result.Add(PresenceRules.ToDto(id, settings.GetValueOrDefault(id), await store.DevicesAsync(tenantId, id, now), now,
                 activities.GetValueOrDefault(id)));
         }
 
-        foreach (var partner in people.Where(p => p.ExternalTenantId is not null).GroupBy(p => p.ExternalTenantId!.Value))
+        foreach (var partner in people.Where(p => p.ExternalTenantId is not null && !request.AsOrganisation).GroupBy(p => p.ExternalTenantId!.Value))
         {
             result.AddRange(await ExternalAsync(partner.Key, partner.ToDictionary(p => p.BlueIdUserId, p => p.Id), now, ct));
         }

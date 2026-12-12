@@ -550,6 +550,15 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
         _received.Select(n => n.GetProperty("value")[0]).Where(n => n.GetProperty("subscriptionId").GetGuid() == chatsId).Should().ContainSingle();
         _received.Select(n => n.GetProperty("value")[0]).Where(n => n.GetProperty("subscriptionId").GetGuid() == channelsId).Should().ContainSingle();
 
+        // Presence.Read.All: people of its own organisation only, and nothing else.
+        var presenceApp = App("Presence.Read.All");
+        var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        (await DataAsync(await presenceApp.GetAsync($"/api/v1/presence?ids={benId},{cyId},{eveId}"))).EnumerateArray()
+            .Select(p => p.GetProperty("userId").GetGuid()).Should().BeEquivalentTo([benId, cyId]);
+        (await presenceApp.GetAsync("/api/v1" + note.GetProperty("resource").GetString())).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await presenceApp.GetAsync("/api/v1/presence/me")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await chatsApp.GetAsync($"/api/v1/presence?ids={benId}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
         // Renewed, reauthorised (the role is checked again) and deleted by the application itself.
         await DataAsync(await chatsApp.PatchAsJsonAsync($"/api/v1/subscriptions/{chatsId}", new { expirationDateTime = DateTimeOffset.UtcNow.AddMinutes(50) }));
         (await chatsApp.PostAsync($"/api/v1/subscriptions/{chatsId}/reauthorize", null)).StatusCode.Should().Be(HttpStatusCode.NoContent);

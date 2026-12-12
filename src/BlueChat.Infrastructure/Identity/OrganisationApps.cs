@@ -8,13 +8,15 @@ namespace BlueChat.Infrastructure.Identity;
 /// permissions for messages (T-215, docs/00 D90): <c>Chat.Messages.Read.All</c> (Graph Chat.Read.All) subscribes to every chat of its
 /// organisation and reads any chat message; <c>Channel.Messages.Read.All</c> (ChannelMessage.Read.All) the same for channel messages.
 /// Only these requests take such a token: change subscriptions, <c>GET /api/v1/chats/{id}/messages/{id}</c> and
-/// <c>GET /api/v1/teams/{id}/channels/{id}/posts/{id}/messages/{id}</c> — the addresses its notifications name.
+/// <c>GET /api/v1/teams/{id}/channels/{id}/posts/{id}/messages/{id}</c> — the addresses its notifications name — and, with
+/// <c>Presence.Read.All</c> (Graph Presence.Read.All), <c>GET /api/v1/presence?ids=</c> for people of its organisation.
 /// </summary>
 public static class OrganisationApps
 {
     public const string SubscriptionsPath = "/api/v1/subscriptions";
     public const string ChatsRole = "Chat.Messages.Read.All";
     public const string ChannelsRole = "Channel.Messages.Read.All";
+    public const string PresenceRole = "Presence.Read.All";
 
     /// <summary>The role that opens this request for an organisation's application; null when no role does.</summary>
     public static string[]? Roles(string method, PathString path)
@@ -30,6 +32,11 @@ public static class OrganisationApps
         }
 
         var s = (path.Value ?? "").Trim('/').Split('/');
+        if (s is ["api", "v1", "presence"])
+        {
+            return [PresenceRole];
+        }
+
         // api/v1/chats/{c}/messages/{m}
         if (s is ["api", "v1", "chats", var chat, "messages", var message] && Guid.TryParse(chat, out _) && Guid.TryParse(message, out _))
         {

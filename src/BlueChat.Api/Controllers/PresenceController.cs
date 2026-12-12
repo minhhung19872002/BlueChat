@@ -1,6 +1,7 @@
 using BlueChat.Api.Web;
 using BlueChat.Application.Features.Presence;
 using BlueChat.Domain;
+using BlueChat.Infrastructure.Identity;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
@@ -9,7 +10,7 @@ namespace BlueChat.Api.Controllers;
 /// <summary>Presence (spec 8.5): reading people's presence in the organisation, and the caller's own.</summary>
 [ApiController]
 [Route("api/v1/presence")]
-[SelfGuarded("Reading is limited to people of the caller's tenant; every change is to the caller's own presence.")]
+[SelfGuarded("Reading is limited to people of the caller's tenant; every change is to the caller's own presence. An organisation's application token (Presence.Read.All) reaches only the read (OrganisationApps).")]
 public sealed class PresenceController(IMediator mediator) : ControllerBase
 {
     public sealed record HeartbeatBody(string DeviceId, bool Active, string? Platform = null);
@@ -28,7 +29,7 @@ public sealed class PresenceController(IMediator mediator) : ControllerBase
     {
         var parsed = (ids ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(value => Guid.TryParse(value, out var id) ? id : Guid.Empty).ToList();
-        return ApiResponse.Ok(await mediator.Send(new GetPresence(parsed.Contains(Guid.Empty) ? [] : parsed), ct));
+        return ApiResponse.Ok(await mediator.Send(new GetPresence(parsed.Contains(Guid.Empty) ? [] : parsed, OrganisationApps.IsApp(User)), ct));
     }
 
     [HttpGet("me")]

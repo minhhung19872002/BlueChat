@@ -2323,6 +2323,10 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   `insufficient_scope`, kể cả khi người dùng là quản trị viên. Quyền của người dùng vẫn áp như mọi yêu cầu.
 - Ứng dụng của chính BlueChat (BFF web, vỏ desktop) giữ toàn bộ API theo `chat.read`/`chat.write` như trước.
 - Chưa có: thẻ ứng dụng (`idtyp=app`) với vai trò `*.All`, đăng ký nhận thay đổi (webhook tới ứng dụng), Bot API (`Chat.Bot`).
+  Sau đó (2026-12-13, BlueID R7): đăng ký và đọc tin bằng `Chat.Messages.Read.All` / `Channel.Messages.Read.All` (D90);
+  `Presence.Read.All` — `GET /api/v1/presence?ids=` cho người của chính tổ chức, không theo dõi thay đổi, không người tổ chức khác
+  (Graph getPresencesByUserId với quyền ứng dụng Presence.Read.All). Ứng dụng tổ chức đi qua `OrganisationApps`, mỗi vai trò mở đúng
+  các đường đó. Còn chưa: `Chat.Create.All`, `Team.Read.All`, `Team.Manage.All`, `Meetings.ReadWrite.All`.
 - Thử: `PublicApiTests`.
 
 ## D90. Đăng ký nhận thay đổi của tin nhắn (2026-12-07, T-215 phần 2)
