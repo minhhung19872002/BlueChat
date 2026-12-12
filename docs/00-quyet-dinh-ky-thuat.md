@@ -564,7 +564,7 @@ sang job Hangfire mà không đổi bảng hay API.
 
 ---
 
-## D17. Cảnh báo `npm audit` của react-router-dom 6.30.6 (2026-11-29) — **chủ sản phẩm chọn có nâng lên 7.x không**
+## D17. Cảnh báo `npm audit` của react-router-dom 6.30.6 (2026-11-29) — đã nâng lên 7.18.7 (2026-12-12)
 
 `npm audit --omit=dev` báo 2 lỗ hổng mức trung bình, chỉ sửa được bằng react-router 7 (thay đổi phá vỡ):
 - GHSA-wrjc-x8rr-h8h6 (chuyển hướng mở bằng dấu `\` trong `<Link>`/`useNavigate`): BlueChat chỉ điều hướng tới đường
@@ -574,6 +574,13 @@ sang job Hangfire mà không đổi bảng hay API.
 
 Đề xuất: giữ 6.30.6 cho tới Phase 14 (hoàn thiện), nâng lên 7.x khi rà bảo mật; nếu chủ sản phẩm muốn nâng ngay thì
 việc thay đổi chỉ ở `App.tsx`, `AppShell.tsx`, `Pages.tsx`. Các cờ tương lai v7 (`v7_startTransition`, `v7_relativeSplatPath`) đã bật trong `App.tsx` và trang xem trước (2026-11-29), nên hành vi đã như v7.
+
+**2026-12-12 — đã nâng lên react-router-dom 7.18.7.** `npm audit` báo thêm hai lỗ hổng (công bố 2026-12-01), chỉ sửa ở 7.18.3+:
+GHSA-x8j4-g9rr-8j87 / CVE-2026-139998 (mức **cao**, ReDoS trong `matchPath`/`matchRoutes`, có ở chế độ Declarative mà BlueChat
+dùng: một liên kết dựng sẵn có thể làm treo thẻ trình duyệt của người bấm) và GHSA-7m2v-44vx-v55w (chuyển hướng mở qua ký tự tab
+trong `redirect()`, chỉ chế độ Data/Framework, BlueChat không dùng). Lỗ hổng mức cao vượt điều kiện "giữ tới khi rà bảo mật" ở trên,
+nên nâng theo đề xuất của chính mục này. Thay đổi: bỏ prop `future` (v7 đã mặc định như vậy) ở `App.tsx` và `preview/main.tsx`;
+typecheck, 497 phép thử vitest, build đều qua; `npm audit --omit=dev` còn 0.
 
 ## Z10. Chờ chủ dự án quyết (cập nhật 2026-12-08)
 

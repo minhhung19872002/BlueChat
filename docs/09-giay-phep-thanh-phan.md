@@ -69,7 +69,7 @@ Mọi gói NuGet/npm và image chạy thật phải có trong bảng này trư�
 | antd, @ant-design/icons | 5.29.3 / 5.6.1 | MIT | Thành phần giao diện |
 | @tanstack/react-query | 5.108.3 | MIT | Tải và đệm dữ liệu |
 | zustand | 5.1.0 | MIT | Trạng thái phiên |
-| react-router-dom | 6.30.6 | MIT | Điều hướng |
+| react-router-dom | 7.18.7 | MIT | Điều hướng |
 | i18next, react-i18next, i18next-icu | 27.2.4 / 18.0.3 / 2.7.1 | MIT | Đa ngôn ngữ |
 | intl-messageformat | 12.2.1 | BSD-3-Clause | Định dạng ICU cho i18next-icu |
 | @microsoft/signalr | 11.0.0 | MIT | Kết nối Gateway |
