@@ -36,7 +36,7 @@ Mọi gói NuGet/npm và image chạy thật phải có trong bảng này trư�
 
 | Gói | Phiên bản | Giấy phép | Dùng ở |
 |---|---|---|---|
-| Microsoft.EntityFrameworkCore, Microsoft.EntityFrameworkCore.Relational, Microsoft.EntityFrameworkCore.Design | 10.0.15 | MIT | ORM |
+| Microsoft.EntityFrameworkCore, Microsoft.EntityFrameworkCore.Relational, Microsoft.EntityFrameworkCore.Design | 10.0.16 | MIT | ORM |
 | Npgsql, Npgsql.EntityFrameworkCore.PostgreSQL | 10.0.4 | PostgreSQL License | Trình điều khiển PostgreSQL |
 | EFCore.NamingConventions | 10.0.1 | Apache-2.0 | snake_case |
 | MediatR | 12.5.0 | Apache-2.0 (bản 12.x; không nâng ≥ 13 thương mại) | CQRS |
@@ -44,15 +44,16 @@ Mọi gói NuGet/npm và image chạy thật phải có trong bảng này trư�
 | Serilog.AspNetCore, Serilog.Sinks.File | 10.0.0 / 7.0.0 | Apache-2.0 | Log JSON |
 | StackExchange.Redis | 3.4.35 | MIT | Máy khách Valkey |
 | BlueID.AspNetCore | 1.18.1 | Nội bộ (sản phẩm Blue, cùng chủ sở hữu; không phát hành công khai) | Kiểm thẻ BlueID theo hợp đồng 1.18, sự kiện thu hồi, danh bạ. Lấy từ GitHub Packages của chủ kho (`nuget.config`, token `GITHUB_PACKAGES_TOKEN`) |
-| Microsoft.AspNetCore.Authentication.JwtBearer | 10.0.15 | MIT | Kiểm token BlueID |
-| Microsoft.AspNetCore.Authentication.OpenIdConnect | 10.0.15 | MIT | Đăng nhập web qua API (BFF, docs/00 D32) |
-| Microsoft.AspNetCore.DataProtection.StackExchangeRedis | 10.0.15 | MIT | Khoá Data Protection dùng chung giữa các nút API/Gateway (cookie phiên) |
-| Microsoft.AspNetCore.SignalR.StackExchangeRedis | 10.0.15 | MIT | Backplane SignalR qua Valkey |
+| Microsoft.AspNetCore.Authentication.JwtBearer | 10.0.16 | MIT | Kiểm token BlueID |
+| Microsoft.AspNetCore.Authentication.OpenIdConnect | 10.0.16 | MIT | Đăng nhập web qua API (BFF, docs/00 D32) |
+| Microsoft.AspNetCore.DataProtection.StackExchangeRedis | 10.0.16 | MIT | Khoá Data Protection dùng chung giữa các nút API/Gateway (cookie phiên) |
+| Microsoft.AspNetCore.SignalR.StackExchangeRedis | 10.0.16 | MIT | Backplane SignalR qua Valkey |
+| Microsoft.Bcl.Cryptography | 10.0.16 | MIT | Gói gián tiếp (qua Microsoft.IdentityModel.Tokens), ghim bản có bản vá CVE-2026-128145 |
 | Swashbuckle.AspNetCore | 10.3.1 | MIT | OpenAPI (chỉ môi trường phát triển) |
 | HtmlSanitizer | 11.0.74 | MIT | Lọc HTML thân tin nhắn trên máy chủ (spec §1, thư viện bảo mật) |
 | AngleSharp, AngleSharp.Css (phụ thuộc của HtmlSanitizer) | 1.11.0 / 1.6.0 | MIT | Bộ phân tích HTML/CSS cho HtmlSanitizer |
 | Testcontainers, Testcontainers.PostgreSql | 4.17.0 | MIT | kiểm thử (image `postgres:16.16-alpine`, `postgres:16-alpine`, `valkey/valkey:8.1.12-alpine3.24`) |
-| Microsoft.AspNetCore.Mvc.Testing, Microsoft.AspNetCore.SignalR.Client | 10.0.15 | MIT | kiểm thử |
+| Microsoft.AspNetCore.Mvc.Testing, Microsoft.AspNetCore.SignalR.Client | 10.0.16 | MIT | kiểm thử |
 
 ## Gói .NET của ứng dụng desktop (Phase 13)
 
