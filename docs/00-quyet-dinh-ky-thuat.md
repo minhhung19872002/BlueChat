@@ -2358,8 +2358,18 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
 - Lọc (2026-12-13, cùng trang Graph): `?$search=từ` cho chat, kênh và mọi chat của một người — tin có chuỗi đó, không phân biệt hoa
   thường (Graph nói "keyword-based search", không nói cách khớp); `?$filter=mentions/any(u: u/mentioned/user/id eq '<id>')` cho chat
   và kênh — tin @nhắc đúng người đó. Một tham số mỗi đăng ký; tham số khác thì `validation_failed`. Xét lúc thay đổi xảy ra.
-- Chưa có: nội dung mã hoá trong thông báo, đăng ký cấp tổ chức (`/chats/getAllMessages`, `/teams/getAllMessages` — chỉ quyền ứng
-  dụng), thẻ ứng dụng.
+- Kèm nội dung (2026-12-13). Nguồn: Graph "Set up change notifications that include resource data"
+  (learn.microsoft.com/graph/change-notifications-with-resource-data, cập nhật 2026-04-17) và trang chatMessage (cập nhật 2026-04-03),
+  đọc 2026-12-13. `includeResourceData: true` cần `encryptionCertificate` (X.509 base64, chỉ khoá công khai, RSA 2.048–4.096 bit, không
+  kiểm nơi cấp) và `encryptionCertificateId` (≤ 128 ký tự, trả lại khi tạo; chứng chỉ thì không); thiếu/sai → 400
+  `subscription_certificate_invalid` (Graph không nói rõ lỗi). Đổi khoá bằng `PATCH` kèm chứng chỉ và mã mới. Mỗi thông báo có
+  `encryptedContent {data, dataSignature, dataKey, encryptionCertificateId, encryptionCertificateThumbprint}`: khoá AES-256 dùng một lần,
+  AES-CBC PKCS7 với IV là 16 byte đầu của khoá, khoá bọc bằng RSA-OAEP SHA-1 (mẫu C#/Java của Graph giải bằng SHA-1), `dataSignature` =
+  HMAC-SHA256 của dữ liệu đã mã hoá bằng khoá đó; `resourceData {id}` vẫn có. Nội dung là tin như `GET` của API trả (MessageDto), đọc
+  lúc gửi, trong cửa sổ lịch sử của người đó; tin đã xoá ra `isDeleted` không có chữ. Không có `validationTokens` (JWT của Microsoft
+  identity platform, không có tương đương ở BlueID): ứng dụng kiểm bằng `clientState` và chữ ký HMAC.
+- Chưa có: đăng ký cấp tổ chức (`/chats/getAllMessages`, `/teams/getAllMessages` — chỉ quyền ứng dụng; BlueID 1.36 đã có thẻ ứng
+  dụng, R7).
 - Thử: `ChangeSubscriptionsTests`.
 
 ## D91. Bot API (2026-12-07, T-212)

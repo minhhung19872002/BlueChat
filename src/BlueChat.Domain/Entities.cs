@@ -1797,6 +1797,15 @@ public sealed class ChangeSubscription : Entity
 
     /// <summary>When the last reauthorizationRequired was queued, or the application last reauthorised.</summary>
     public DateTimeOffset? ChallengedAt { get; set; }
+
+    /// <summary>Notifications carry the changed message, encrypted with <see cref="EncryptionCertificate"/>'s public key.</summary>
+    public bool IncludeResourceData { get; set; }
+
+    /// <summary>The application's X.509 certificate (base64 DER, RSA 2048–4096 bits); only its public key is used.</summary>
+    public string? EncryptionCertificate { get; set; }
+
+    /// <summary>The application's own name for the certificate, sent back with every encrypted notification.</summary>
+    public string? EncryptionCertificateId { get; set; }
 }
 
 /// <summary>chat.change_notifications (docs/00 D90): one notification waiting to be delivered, tried again for up to four hours.</summary>

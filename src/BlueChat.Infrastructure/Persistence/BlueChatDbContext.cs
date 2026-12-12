@@ -1035,6 +1035,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.ClientState).HasMaxLength(128);
             e.Property(x => x.LifecycleNotificationUrl).HasMaxLength(2048);
             e.Property(x => x.Search).HasMaxLength(100);
+            e.Property(x => x.EncryptionCertificate).HasMaxLength(8192);
+            e.Property(x => x.EncryptionCertificateId).HasMaxLength(128);
             e.HasIndex(x => new { x.TenantId, x.ConversationId });
             e.HasIndex(x => new { x.TenantId, x.ChannelId });
             e.HasIndex(x => new { x.TenantId, x.UserId });

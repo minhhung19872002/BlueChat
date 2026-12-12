@@ -1270,9 +1270,23 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deleted_at");
 
+                    b.Property<string>("EncryptionCertificate")
+                        .HasMaxLength(8192)
+                        .HasColumnType("character varying(8192)")
+                        .HasColumnName("encryption_certificate");
+
+                    b.Property<string>("EncryptionCertificateId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("encryption_certificate_id");
+
                     b.Property<DateTimeOffset>("ExpiresAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_at");
+
+                    b.Property<bool>("IncludeResourceData")
+                        .HasColumnType("boolean")
+                        .HasColumnName("include_resource_data");
 
                     b.Property<string>("LifecycleNotificationUrl")
                         .HasMaxLength(2048)

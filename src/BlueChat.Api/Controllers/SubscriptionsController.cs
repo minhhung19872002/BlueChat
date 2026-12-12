@@ -18,7 +18,8 @@ public sealed class SubscriptionsController(IMediator mediator, BcSettings setti
     [HttpPost]
     public async Task<ApiResponse<ChangeSubscriptionDto>> Create(SubscriptionBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new CreateChangeSubscription(body.Resource, body.ChangeType, body.NotificationUrl, body.ClientState,
-            body.ExpirationDateTime, Rights(), body.LifecycleNotificationUrl), ct));
+            body.ExpirationDateTime, Rights(), body.LifecycleNotificationUrl,
+            new ResourceDataRequest(body.IncludeResourceData, body.EncryptionCertificate, body.EncryptionCertificateId)), ct));
 
     [HttpGet]
     public async Task<ApiResponse<IReadOnlyList<ChangeSubscriptionDto>>> List(CancellationToken ct) =>
@@ -26,7 +27,8 @@ public sealed class SubscriptionsController(IMediator mediator, BcSettings setti
 
     [HttpPatch("{id:guid}")]
     public async Task<ApiResponse<ChangeSubscriptionDto>> Renew(Guid id, RenewSubscriptionBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new RenewChangeSubscription(id, body.ExpirationDateTime, Rights().ClientId), ct));
+        ApiResponse.Ok(await mediator.Send(new RenewChangeSubscription(id, body.ExpirationDateTime, Rights().ClientId, body.EncryptionCertificate,
+            body.EncryptionCertificateId), ct));
 
     /// <summary>Graph's answer to reauthorizationRequired: 204 when the token and the person's right still hold.</summary>
     [HttpPost("{id:guid}/reauthorize")]
@@ -58,6 +60,7 @@ public sealed class SubscriptionsController(IMediator mediator, BcSettings setti
 }
 
 public sealed record SubscriptionBody(string Resource, string ChangeType, string NotificationUrl, string? ClientState, DateTimeOffset ExpirationDateTime,
-    string? LifecycleNotificationUrl = null);
+    string? LifecycleNotificationUrl = null, bool IncludeResourceData = false, string? EncryptionCertificate = null, string? EncryptionCertificateId = null);
 
-public sealed record RenewSubscriptionBody(DateTimeOffset ExpirationDateTime);
+/// <summary>A new certificate with its id rotates the encryption key of a subscription that includes resource data.</summary>
+public sealed record RenewSubscriptionBody(DateTimeOffset ExpirationDateTime, string? EncryptionCertificate = null, string? EncryptionCertificateId = null);

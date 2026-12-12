@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using BlueChat.Application.Features.Apps;
 using BlueChat.Infrastructure.Chat;
@@ -371,5 +373,100 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
         await DataAsync(await ben.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "unheard" }));
         await Task.Delay(1500);
         _received.Count.Should().Be(before);
+    }
+
+    /// <summary>A self-signed certificate as an application would make one; the application keeps the private key.</summary>
+    private static (string Certificate, RSA Key) NewCertificate(int bits)
+    {
+        var key = RSA.Create(bits);
+        var request = new CertificateRequest("CN=notifications", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30));
+        return (Convert.ToBase64String(certificate.Export(X509ContentType.Cert)), key);
+    }
+
+    /// <summary>What Graph's samples do: unwrap the key with OAEP SHA-1, check the HMAC over the encrypted data, then AES-CBC with the key's first 16 bytes.</summary>
+    private static JsonElement Decrypt(JsonElement encrypted, RSA key)
+    {
+        var symmetric = key.Decrypt(Convert.FromBase64String(encrypted.GetProperty("dataKey").GetString()!), RSAEncryptionPadding.OaepSHA1);
+        var data = Convert.FromBase64String(encrypted.GetProperty("data").GetString()!);
+        Convert.ToBase64String(HMACSHA256.HashData(symmetric, data)).Should().Be(encrypted.GetProperty("dataSignature").GetString());
+        using var aes = Aes.Create();
+        aes.Key = symmetric;
+        return JsonDocument.Parse(aes.DecryptCbc(data, symmetric.AsSpan(0, 16), PaddingMode.PKCS7)).RootElement.Clone();
+    }
+
+    [Fact]
+    public async Task With_resource_data_a_notification_carries_the_message_encrypted_for_the_application_and_the_key_can_be_rotated()
+    {
+        var tid = "cr-" + Guid.NewGuid().ToString("N")[..10];
+        var annUser = TestUser.New(tid, "Ann");
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        var ben = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Ben")), "en");
+        await DataAsync(await ann.GetAsync("/api/v1/me"));
+        var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var chat = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/direct", new { userId = benId }))).GetProperty("id").GetGuid();
+        var app = stack.Client(stack.BlueId.Token(annUser with { Client = "archive-app", Scopes = "chat.read" }), "en");
+        var (first, firstKey) = NewCertificate(2048);
+        using var firstOwned = firstKey;
+        var body = new { resource = $"/chats/{chat}/messages", changeType = "created,updated,deleted", notificationUrl = new Uri(_root, "/hook").ToString(),
+            clientState = "rich-1", expirationDateTime = DateTimeOffset.UtcNow.AddMinutes(30), includeResourceData = true,
+            encryptionCertificate = (string?)first, encryptionCertificateId = (string?)"key-1" };
+
+        // The certificate is required, must be RSA 2048–4096, and comes with its id.
+        var (weak, weakKey) = NewCertificate(1024);
+        weakKey.Dispose();
+        foreach (var wrong in new[] { body with { encryptionCertificate = null }, body with { encryptionCertificate = weak },
+                     body with { encryptionCertificate = "not a certificate" }, body with { encryptionCertificateId = null } })
+        {
+            var refused = await app.PostAsJsonAsync("/api/v1/subscriptions", wrong);
+            (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.BadRequest, "subscription_certificate_invalid"));
+        }
+
+        var created = await DataAsync(await app.PostAsJsonAsync("/api/v1/subscriptions", body));
+        var id = created.GetProperty("id").GetGuid();
+        (created.GetProperty("includeResourceData").GetBoolean(), created.GetProperty("encryptionCertificateId").GetString()).Should().Be((true, "key-1"));
+        created.TryGetProperty("encryptionCertificate", out _).Should().BeFalse("Graph does not hand the certificate back");
+
+        var sent = await DataAsync(await ben.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "invoice 42" }));
+        var messageId = sent.GetProperty("id").GetGuid();
+        var note = await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == id && n.GetProperty("changeType").GetString() == "created");
+        note.GetProperty("resourceData").GetProperty("id").GetGuid().Should().Be(messageId);
+        var encrypted = note.GetProperty("encryptedContent");
+        encrypted.GetProperty("encryptionCertificateId").GetString().Should().Be("key-1");
+        encrypted.GetProperty("encryptionCertificateThumbprint").GetString().Should()
+            .Be(X509CertificateLoader.LoadCertificate(Convert.FromBase64String(first)).Thumbprint);
+        var message = Decrypt(encrypted, firstKey);
+        (message.GetProperty("id").GetGuid(), message.GetProperty("bodyText").GetString(), message.GetProperty("senderId").GetGuid())
+            .Should().Be((messageId, "invoice 42", benId));
+
+        // Edited: the message as it reads now.
+        await DataAsync(await ben.PutAsJsonAsync($"/api/v1/chats/{chat}/messages/{messageId}", new { text = "invoice 43" }));
+        note = await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == id && n.GetProperty("changeType").GetString() == "updated");
+        Decrypt(note.GetProperty("encryptedContent"), firstKey).GetProperty("bodyText").GetString().Should().Be("invoice 43");
+
+        // A new certificate by PATCH (Graph rotates keys so); not for a subscription without resource data.
+        var (second, secondKey) = NewCertificate(3072);
+        using var secondOwned = secondKey;
+        var bad = await app.PatchAsJsonAsync($"/api/v1/subscriptions/{id}", new { expirationDateTime = DateTimeOffset.UtcNow.AddMinutes(40), encryptionCertificate = second });
+        (bad.StatusCode, await CodeAsync(bad)).Should().Be((HttpStatusCode.BadRequest, "subscription_certificate_invalid"));
+        var rotated = await DataAsync(await app.PatchAsJsonAsync($"/api/v1/subscriptions/{id}",
+            new { expirationDateTime = DateTimeOffset.UtcNow.AddMinutes(40), encryptionCertificate = second, encryptionCertificateId = "key-2" }));
+        rotated.GetProperty("encryptionCertificateId").GetString().Should().Be("key-2");
+        var plain = await DataAsync(await app.PostAsJsonAsync("/api/v1/subscriptions", body with { includeResourceData = false, encryptionCertificate = null,
+            encryptionCertificateId = null }));
+        bad = await app.PatchAsJsonAsync($"/api/v1/subscriptions/{plain.GetProperty("id").GetGuid()}",
+            new { expirationDateTime = DateTimeOffset.UtcNow.AddMinutes(40), encryptionCertificate = second, encryptionCertificateId = "key-2" });
+        (bad.StatusCode, await CodeAsync(bad)).Should().Be((HttpStatusCode.BadRequest, "subscription_certificate_invalid"));
+
+        // Deleted: encrypted with the new key, the message shown as deleted without its text.
+        await DataAsync(await ben.DeleteAsync($"/api/v1/chats/{chat}/messages/{messageId}"));
+        note = await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == id && n.GetProperty("changeType").GetString() == "deleted");
+        note.GetProperty("encryptedContent").GetProperty("encryptionCertificateId").GetString().Should().Be("key-2");
+        var deleted = Decrypt(note.GetProperty("encryptedContent"), secondKey);
+        deleted.GetProperty("isDeleted").GetBoolean().Should().BeTrue();
+        deleted.GetProperty("bodyText").GetString().Should().NotContain("invoice");
+        // The plain subscription's notification still has no content.
+        (await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == plain.GetProperty("id").GetGuid()))
+            .TryGetProperty("encryptedContent", out _).Should().BeFalse();
     }
 }

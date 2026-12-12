@@ -1,4 +1,7 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using BlueChat.Application.Features.Chat;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using BlueChat.Application.Features.Teams;
@@ -17,7 +20,12 @@ using Microsoft.Extensions.Logging;
 namespace BlueChat.Application.Features.Apps;
 
 public sealed record ChangeSubscriptionDto(Guid Id, string Resource, string ChangeType, string NotificationUrl, string? ClientState,
-    DateTimeOffset ExpirationDateTime, string ApplicationId, string? LifecycleNotificationUrl = null);
+    DateTimeOffset ExpirationDateTime, string ApplicationId, string? LifecycleNotificationUrl = null, bool IncludeResourceData = false,
+    string? EncryptionCertificateId = null);
+
+/// <summary>Graph's rich notifications: <c>includeResourceData</c> with the application's certificate (base64 X.509, public key only) and its
+/// own name for it. Sent together; on renewal both replace the stored ones (key rotation).</summary>
+public sealed record ResourceDataRequest(bool IncludeResourceData, string? EncryptionCertificate, string? EncryptionCertificateId);
 
 /// <summary>Which resources the caller's token may subscribe to (D89): chats by chat.read/write, channels by channel.messages.read.</summary>
 public sealed record SubscriptionRights(string ClientId, bool Chats, bool Channels);
@@ -27,11 +35,14 @@ public sealed record SubscriptionRights(string ClientId, bool Chats, bool Channe
 /// as Microsoft Graph does for chatMessage: the address is first checked with a validation token it must echo within 10 seconds.
 /// </summary>
 public sealed record CreateChangeSubscription(string Resource, string ChangeType, string NotificationUrl, string? ClientState,
-    DateTimeOffset ExpirationDateTime, SubscriptionRights Rights, string? LifecycleNotificationUrl = null) : IRequest<ChangeSubscriptionDto>;
+    DateTimeOffset ExpirationDateTime, SubscriptionRights Rights, string? LifecycleNotificationUrl = null, ResourceDataRequest? ResourceData = null)
+    : IRequest<ChangeSubscriptionDto>;
 
 public sealed record GetChangeSubscriptions(string ClientId) : IRequest<IReadOnlyList<ChangeSubscriptionDto>>;
 
-public sealed record RenewChangeSubscription(Guid Id, DateTimeOffset ExpirationDateTime, string ClientId) : IRequest<ChangeSubscriptionDto>;
+/// <summary>Moves the expiry; with a certificate and its id, also replaces the encryption certificate (Graph rotates keys by PATCH).</summary>
+public sealed record RenewChangeSubscription(Guid Id, DateTimeOffset ExpirationDateTime, string ClientId, string? EncryptionCertificate = null,
+    string? EncryptionCertificateId = null) : IRequest<ChangeSubscriptionDto>;
 
 public sealed record DeleteChangeSubscription(Guid Id, string ClientId) : IRequest;
 
@@ -127,7 +138,8 @@ public static partial class ChangeSubscriptionRules
         string.Join(',', ChangeTypes.Where(type => value.Split(',', StringSplitOptions.TrimEntries).Contains(type)));
 
     internal static ChangeSubscriptionDto ToDto(ChangeSubscription s) =>
-        new(s.Id, s.Resource, s.ChangeTypes, s.NotificationUrl, s.ClientState, s.ExpiresAt, s.ClientId, s.LifecycleNotificationUrl);
+        new(s.Id, s.Resource, s.ChangeTypes, s.NotificationUrl, s.ClientState, s.ExpiresAt, s.ClientId, s.LifecycleNotificationUrl,
+            s.IncludeResourceData, s.EncryptionCertificateId);
 
     /// <summary>Queues a lifecycle notification (only for a subscription with a lifecycle address).</summary>
     internal static void QueueLifecycle(BlueChatDbContext db, ChangeSubscription s, string lifecycleEvent, DateTimeOffset now)
@@ -156,6 +168,77 @@ public sealed class CreateChangeSubscriptionValidator : AbstractValidator<Create
         RuleFor(r => r.LifecycleNotificationUrl).Must(url => url is null || (Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme is "https" or "http"
             && url.Length <= 2048)).WithErrorCode("subscription_url_invalid");
         RuleFor(r => r.ClientState).MaximumLength(128);
+    }
+}
+
+/// <summary>
+/// Encrypts a notification's resource data as Microsoft Graph does ("Set up change notifications that include resource data",
+/// learn.microsoft.com/graph/change-notifications-with-resource-data, updated 2026-04-17, read 2026-12-13): a single-use symmetric key per
+/// item; the data with AES-CBC, PKCS7 padding, the IV being "the first 16 bytes of the symmetric key"; the key with the certificate's RSA public
+/// key and OAEP (SHA-1, as Graph's own C# and Java samples decrypt it); <c>dataSignature</c> = HMAC-SHA256 of the encrypted data under the
+/// symmetric key. All base64. The certificate is RSA, 2,048 to 4,096 bits; its issuer is not checked ("doesn't verify the certificate issuer").
+/// </summary>
+public static class ResourceDataEncryption
+{
+    /// <summary>A readable certificate with its id, or <c>subscription_certificate_invalid</c>.</summary>
+    public static void Require(string? certificate, string? certificateId)
+    {
+        using var loaded = Load(certificate);
+        if (loaded is null || certificateId is not { Length: > 0 and <= 128 })
+        {
+            throw AppException.BadRequest("subscription_certificate_invalid");
+        }
+    }
+
+    public static X509Certificate2? Load(string? base64)
+    {
+        if (string.IsNullOrWhiteSpace(base64) || base64.Length > 8192)
+        {
+            return null;
+        }
+
+        try
+        {
+            var certificate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(base64.Trim()));
+            using var rsa = certificate.GetRSAPublicKey();
+            if (rsa is { KeySize: >= 2048 and <= 4096 })
+            {
+                return certificate;
+            }
+
+            certificate.Dispose();
+            return null;
+        }
+        catch (Exception error) when (error is FormatException or CryptographicException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Graph's <c>encryptedContent</c>: data, dataSignature, dataKey, encryptionCertificateId, encryptionCertificateThumbprint.</summary>
+    public static object Encrypt(byte[] content, string certificateBase64, string certificateId)
+    {
+        using var certificate = Load(certificateBase64) ?? throw new InvalidOperationException("the subscription's certificate cannot be read");
+        using var rsa = certificate.GetRSAPublicKey()!;
+        var key = RandomNumberGenerator.GetBytes(32);
+        try
+        {
+            using var aes = Aes.Create();
+            aes.Key = key;
+            var data = aes.EncryptCbc(content, key.AsSpan(0, 16), PaddingMode.PKCS7);
+            return new
+            {
+                data = Convert.ToBase64String(data),
+                dataSignature = Convert.ToBase64String(HMACSHA256.HashData(key, data)),
+                dataKey = Convert.ToBase64String(rsa.Encrypt(key, RSAEncryptionPadding.OaepSHA1)),
+                encryptionCertificateId = certificateId,
+                encryptionCertificateThumbprint = certificate.Thumbprint,
+            };
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+        }
     }
 }
 
@@ -197,6 +280,14 @@ public sealed class CreateChangeSubscriptionHandler(BlueChatDbContext db, ICurre
             ChangeTypes = ChangeSubscriptionRules.Normalise(request.ChangeType), NotificationUrl = request.NotificationUrl,
             ClientState = request.ClientState, ExpiresAt = request.ExpirationDateTime, LifecycleNotificationUrl = request.LifecycleNotificationUrl,
         };
+        if (request.ResourceData is { IncludeResourceData: true } data)
+        {
+            ResourceDataEncryption.Require(data.EncryptionCertificate, data.EncryptionCertificateId);
+            subscription.IncludeResourceData = true;
+            subscription.EncryptionCertificate = data.EncryptionCertificate!.Trim();
+            subscription.EncryptionCertificateId = data.EncryptionCertificateId;
+        }
+
         if (request.ExpirationDateTime <= now || request.ExpirationDateTime > now + ChangeSubscriptionRules.Longest(subscription))
         {
             throw AppException.BadRequest("subscription_expiration_invalid");
@@ -291,6 +382,17 @@ public sealed class RenewChangeSubscriptionHandler(BlueChatDbContext db, ICurren
         }
 
         subscription.ExpiresAt = request.ExpirationDateTime;
+        if (request.EncryptionCertificate is { } certificate || request.EncryptionCertificateId is not null)
+        {
+            ResourceDataEncryption.Require(request.EncryptionCertificate, request.EncryptionCertificateId);
+            if (!subscription.IncludeResourceData)
+            {
+                throw AppException.BadRequest("subscription_certificate_invalid");
+            }
+
+            (subscription.EncryptionCertificate, subscription.EncryptionCertificateId) = (request.EncryptionCertificate!.Trim(), request.EncryptionCertificateId);
+        }
+
         await db.SaveChangesAsync(ct);
         return ChangeSubscriptionRules.ToDto(subscription);
     }
@@ -495,21 +597,64 @@ public sealed class ChangeNotificationDispatch(BlueChatDbContext db, JobIdentity
             }
         }
 
-        var tenant = await db.Tenants.AsNoTracking().Where(t => t.Id == subscription.TenantId).Select(t => t.BlueIdTenantId).SingleAsync(ct);
-        var body = JsonSerializer.SerializeToUtf8Bytes(new
+        object? encryptedContent = null;
+        if (subscription.IncludeResourceData)
         {
-            value = new[]
+            // The message as the person reads it now (as the API's GET gives it), never past their window of the chat.
+            if (await MessageJsonAsync(subscription, item.MessageId, ct) is not { } content)
             {
-                new
-                {
-                    subscriptionId = subscription.Id, changeType = item.ChangeType, clientState = subscription.ClientState,
-                    subscriptionExpirationDateTime = subscription.ExpiresAt, resource = item.Resource,
-                    resourceData = new { id = item.MessageId }, tenantId = tenant,
-                },
-            },
-        }, JsonSerializerOptions.Web);
+                return false;
+            }
+
+            encryptedContent = ResourceDataEncryption.Encrypt(content, subscription.EncryptionCertificate!, subscription.EncryptionCertificateId!);
+        }
+
+        var tenant = await db.Tenants.AsNoTracking().Where(t => t.Id == subscription.TenantId).Select(t => t.BlueIdTenantId).SingleAsync(ct);
+        var notification = JsonSerializer.SerializeToNode(new
+        {
+            subscriptionId = subscription.Id, changeType = item.ChangeType, clientState = subscription.ClientState,
+            subscriptionExpirationDateTime = subscription.ExpiresAt, resource = item.Resource,
+            resourceData = new { id = item.MessageId }, tenantId = tenant,
+        }, JsonSerializerOptions.Web)!.AsObject();
+        if (encryptedContent is not null)
+        {
+            notification["encryptedContent"] = JsonSerializer.SerializeToNode(encryptedContent, JsonSerializerOptions.Web);
+        }
+
+        var body = JsonSerializer.SerializeToUtf8Bytes(new System.Text.Json.Nodes.JsonObject { ["value"] = new System.Text.Json.Nodes.JsonArray(notification) },
+            JsonSerializerOptions.Web);
         await sender.PostAsync(subscription.NotificationUrl, "application/json", body, null, TimeSpan.FromSeconds(10), ct);
         return true;
+    }
+
+    private async Task<byte[]?> MessageJsonAsync(ChangeSubscription subscription, Guid messageId, CancellationToken ct)
+    {
+        var row = await db.Messages.AsNoTracking().FirstOrDefaultAsync(m => m.Id == messageId, ct);
+        if (row is null)
+        {
+            return null;
+        }
+
+        MessageViews.ReadWindow window;
+        if (subscription.ChannelId is null)
+        {
+            var member = await db.ConversationMembers.AsNoTracking()
+                .FirstOrDefaultAsync(m => m.ConversationId == row.ConversationId && m.UserId == subscription.UserId && m.LeftAt == null, ct);
+            if (member is null || row.Sequence < member.HistoryFromSequence || (member.HistoryToSequence is { } last && row.Sequence > last))
+            {
+                return null;
+            }
+
+            window = MessageViews.ReadWindow.Of(member);
+        }
+        else
+        {
+            // Everyone who reads the channel reads the whole post.
+            window = new MessageViews.ReadWindow(0, null);
+        }
+
+        var view = (await MessageViews.LoadAsync(db, [row], ct, new Dictionary<Guid, MessageViews.ReadWindow> { [row.ConversationId] = window }))[0];
+        return JsonSerializer.SerializeToUtf8Bytes(SendMessageHandler.ToDto(view), JsonSerializerOptions.Web);
     }
 
     private async Task<bool> MayReadAsync(ChangeSubscription subscription, CancellationToken ct)
