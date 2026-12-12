@@ -418,6 +418,8 @@
     "onlyModerators": "Chỉ người điều tiết",
     "everyoneButGuests": "Mọi người trừ khách",
     "membersCanReply": "Mọi người được trả lời",
+    "botsCanPost": "Ứng dụng (bot) được đăng",
+    "connectorsCanPost": "Webhook đến được đăng",
     "moderators": "Người điều tiết",
     "ownersModerate": "Chủ nhóm luôn là người điều tiết.",
     "startFrom": "Bắt đầu từ",

@@ -14,7 +14,10 @@ namespace BlueChat.Application.Features.Teams;
 /// can start a new post"; moderators "Control whether team members can reply to existing channel messages"; it applies to
 /// standard channels, not the General or private channels
 /// (support.microsoft.com/office/change-moderator-roles-and-settings-in-a-channel-6ac54758-3440-4f6a-9bd5-cebf97cb7ea6,
-/// read 2026-11-29). Team owners are always moderators.</summary>
+/// read 2026-11-29). Team owners are always moderators. Moderators also choose "Allow or disallow bots to submit channel messages"
+/// and "Allow or disallow connectors to submit channel messages" (same page, read 2026-12-12; Graph channelModerationSettings
+/// allowNewMessageFromBots / allowNewMessageFromConnectors, learn.microsoft.com, updated 2025-12-03). Neither source gives a
+/// default; both start allowed, as apps could post before moderation was turned on.</summary>
 public sealed record ChannelModeration
 {
     public bool Enabled { get; init; }
@@ -26,6 +29,12 @@ public sealed record ChannelModeration
 
     public IReadOnlyList<Guid> Moderators { get; init; } = [];
 
+    /// <summary>Bots (and outgoing webhooks' answers) may post and reply while moderation is on.</summary>
+    public bool BotsCanPost { get; init; } = true;
+
+    /// <summary>Incoming webhooks (connectors) may post while moderation is on.</summary>
+    public bool ConnectorsCanPost { get; init; } = true;
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public static ChannelModeration Parse(string json) =>
@@ -35,10 +44,26 @@ public sealed record ChannelModeration
 
     public bool IsModerator(TeamMemberRole role, Guid userId) => role == TeamMemberRole.Owner || Moderators.Contains(userId);
 
-    /// <summary>Throws when the person may not start a post (<paramref name="reply"/> false) or reply (true).</summary>
-    public void RequireMayWrite(TeamMemberRole role, Guid userId, bool reply)
+    /// <summary>Throws when the person may not start a post (<paramref name="reply"/> false) or reply (true). An app's message
+    /// follows the app rule, whoever it writes as.</summary>
+    public void RequireMayWrite(TeamMemberRole role, Guid userId, bool reply, ChannelWriter writer = ChannelWriter.Person)
     {
-        if (!Enabled || IsModerator(role, userId))
+        if (!Enabled)
+        {
+            return;
+        }
+
+        switch (writer)
+        {
+            case ChannelWriter.Bot when !BotsCanPost:
+                throw AppException.Forbidden("channel_bots_moderated");
+            case ChannelWriter.Connector when !ConnectorsCanPost:
+                throw AppException.Forbidden("channel_connectors_moderated");
+            case ChannelWriter.Bot or ChannelWriter.Connector:
+                return;
+        }
+
+        if (IsModerator(role, userId))
         {
             return;
         }
@@ -51,13 +76,27 @@ public sealed record ChannelModeration
     }
 }
 
-public sealed record ChannelModerationDto(bool Enabled, bool EveryoneExceptGuestsCanPost, bool MembersCanReply, IReadOnlyList<Guid> Moderators, bool YouModerate);
+/// <summary>Who writes a channel message: a person, a bot (its message marked by app), or an incoming webhook (named, not by app).</summary>
+public enum ChannelWriter
+{
+    Person,
+    Bot,
+    Connector,
+}
+
+public static class ChannelWriters
+{
+    public static ChannelWriter Of(bool byApp, string? via) => byApp ? ChannelWriter.Bot : via is not null ? ChannelWriter.Connector : ChannelWriter.Person;
+}
+
+public sealed record ChannelModerationDto(bool Enabled, bool EveryoneExceptGuestsCanPost, bool MembersCanReply, IReadOnlyList<Guid> Moderators, bool YouModerate,
+    bool BotsCanPost = true, bool ConnectorsCanPost = true);
 
 public sealed record GetChannelModeration(Guid TeamId, Guid ChannelId) : IRequest<ChannelModerationDto>;
 
 /// <summary>Team owners turn moderation on or off and choose the rules and moderators (team members).</summary>
 public sealed record SetChannelModeration(Guid TeamId, Guid ChannelId, bool Enabled, bool EveryoneExceptGuestsCanPost, bool MembersCanReply,
-    IReadOnlyList<Guid> Moderators) : IRequest<ChannelModerationDto>;
+    IReadOnlyList<Guid> Moderators, bool? BotsCanPost = null, bool? ConnectorsCanPost = null) : IRequest<ChannelModerationDto>;
 
 public sealed class GetChannelModerationValidator : AbstractValidator<GetChannelModeration>
 {
@@ -87,7 +126,7 @@ public sealed class GetChannelModerationHandler(BlueChatDbContext db, ICurrentUs
         var role = await posts.RoleInTeamAsync(request.TeamId, ct);
         var moderation = ChannelModeration.Parse((await db.Channels.AsNoTracking().SingleAsync(item => item.Id == channel.Id, ct)).Moderation);
         return new ChannelModerationDto(moderation.Enabled, moderation.EveryoneExceptGuestsCanPost, moderation.MembersCanReply, moderation.Moderators,
-            moderation.IsModerator(role, currentUser.UserId));
+            moderation.IsModerator(role, currentUser.UserId), moderation.BotsCanPost, moderation.ConnectorsCanPost);
     }
 }
 
@@ -112,15 +151,17 @@ public sealed class SetChannelModerationHandler(BlueChatDbContext db, TeamAccess
             throw AppException.BadRequest("channel_members_not_in_team");
         }
 
+        var before = ChannelModeration.Parse(channel.Moderation);
         var moderation = new ChannelModeration
         {
             Enabled = request.Enabled, EveryoneExceptGuestsCanPost = request.EveryoneExceptGuestsCanPost, MembersCanReply = request.MembersCanReply, Moderators = moderators,
+            BotsCanPost = request.BotsCanPost ?? before.BotsCanPost, ConnectorsCanPost = request.ConnectorsCanPost ?? before.ConnectorsCanPost,
         };
         channel.Moderation = moderation.Serialize();
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         await teams.PublishAsync(team.Id, null, ct);
         return new ChannelModerationDto(moderation.Enabled, moderation.EveryoneExceptGuestsCanPost, moderation.MembersCanReply, moderation.Moderators,
-            YouModerate: true);
+            YouModerate: true, moderation.BotsCanPost, moderation.ConnectorsCanPost);
     }
 }

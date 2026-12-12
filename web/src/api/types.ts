@@ -490,6 +490,9 @@ export interface ChannelModeration {
   membersCanReply: boolean;
   moderators: string[];
   youModerate: boolean;
+  /** Bots and incoming webhooks (connectors) may post while moderation is on; both start allowed. */
+  botsCanPost?: boolean;
+  connectorsCanPost?: boolean;
 }
 
 /** A channel's shared note page; saves name the version they started from. */

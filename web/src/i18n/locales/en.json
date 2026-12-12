@@ -418,6 +418,8 @@
     "onlyModerators": "Only moderators",
     "everyoneButGuests": "Everyone except guests",
     "membersCanReply": "Everyone can reply",
+    "botsCanPost": "Apps (bots) can post",
+    "connectorsCanPost": "Incoming webhooks can post",
     "moderators": "Moderators",
     "ownersModerate": "Team owners always moderate.",
     "startFrom": "Start from",

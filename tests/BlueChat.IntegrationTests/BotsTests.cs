@@ -214,6 +214,19 @@ public sealed class BotsTests(StackFixture stack) : IAsyncLifetime
         var newPost = await DataAsync(await bot.PostAsJsonAsync($"/api/v1/bot/teams/{teamId}/channels/{channelId}/posts", new { text = "Daily report" }));
         newPost.GetProperty("post").GetProperty("via").GetString().Should().Be("HelpBot");
 
+        // A moderated channel (T-081): bots post while its moderators allow them, even where only moderators start posts.
+        var news = (await DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels", new { name = "News" }))).GetProperty("id").GetGuid();
+        var moderation = $"/api/v1/teams/{teamId}/channels/{news}/moderation";
+        var rules = await DataAsync(await ann.PutAsJsonAsync(moderation, new { enabled = true, everyoneExceptGuestsCanPost = false, membersCanReply = false }));
+        rules.GetProperty("botsCanPost").GetBoolean().Should().BeTrue();
+        var botPost = await DataAsync(await bot.PostAsJsonAsync($"/api/v1/bot/teams/{teamId}/channels/{news}/posts", new { text = "Moderated report" }));
+        await DataAsync(await ann.PutAsJsonAsync(moderation, new { enabled = true, everyoneExceptGuestsCanPost = false, membersCanReply = false, botsCanPost = false }));
+        refused = await bot.PostAsJsonAsync($"/api/v1/bot/teams/{teamId}/channels/{news}/posts", new { text = "not now" });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "channel_bots_moderated"));
+        refused = await bot.PostAsJsonAsync($"/api/v1/bot/conversations/{botPost.GetProperty("postId").GetGuid()}/activities", new { text = "nor here" });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "channel_bots_moderated"));
+        (await DataAsync(await ann.GetAsync(moderation))).GetProperty("botsCanPost").GetBoolean().Should().BeFalse();
+
         // Uninstalled: the bot hears so and cannot write there any more.
         (await ann.DeleteAsync($"/api/v1/teams/{teamId}/bots/{botId}")).StatusCode.Should().Be(HttpStatusCode.OK);
         await NextAsync(a => a.GetProperty("type").GetString() == "installationUpdate" && a.GetProperty("action").GetString() == "remove");

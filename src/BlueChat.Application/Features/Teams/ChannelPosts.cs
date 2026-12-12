@@ -191,9 +191,9 @@ public sealed class ChannelPostAccess(BlueChatDbContext db, ICurrentUser current
 {
     /// <summary>Standard channels: every team member reads; members and owners write while the team is not archived.</summary>
     /// <summary>Moderation (T-081): may the caller start a post (<paramref name="reply"/> false) or reply here?</summary>
-    public async Task RequireMayWriteAsync(Guid teamId, Channel channel, bool reply, CancellationToken ct)
+    public async Task RequireMayWriteAsync(Guid teamId, Channel channel, bool reply, CancellationToken ct, ChannelWriter writer = ChannelWriter.Person)
     {
-        ChannelModeration.Parse(channel.Moderation).RequireMayWrite(await RoleInTeamAsync(teamId, ct), currentUser.UserId, reply);
+        ChannelModeration.Parse(channel.Moderation).RequireMayWrite(await RoleInTeamAsync(teamId, ct), currentUser.UserId, reply, writer);
     }
 
     /// <summary>The caller's role in the parent team; people of a shared channel outside it count as members.</summary>
@@ -400,7 +400,7 @@ public sealed class CreateChannelPostHandler(BlueChatDbContext db, ICurrentUser 
     public async Task<ChannelPostDto> Handle(CreateChannelPost request, CancellationToken ct)
     {
         var (team, channel) = await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
-        await access.RequireMayWriteAsync(request.TeamId, channel, reply: false, ct);
+        await access.RequireMayWriteAsync(request.TeamId, channel, reply: false, ct, ChannelWriters.Of(request.ByApp, request.Via));
         var scope = await access.MentionScopeAsync(team, channel, ct);
         // A repeated request (lost answer, retry) returns the post the first one made.
         var earlier = await db.Messages.AsNoTracking().Where(message => message.SenderId == currentUser.UserId && message.ClientMessageId == request.ClientMessageId)
@@ -465,7 +465,8 @@ public sealed class ReplyToChannelPostHandler(IMessageStore store, ChannelPostAc
     public async Task<MessageDto> Handle(ReplyToChannelPost request, CancellationToken ct)
     {
         var (team, channel) = await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
-        await access.RequireMayWriteAsync(request.TeamId, channel, reply: true, ct);
+        var writer = ChannelWriters.Of(request.ByApp, request.Via);
+        await access.RequireMayWriteAsync(request.TeamId, channel, reply: true, ct, writer);
         if (request.AlsoToChannel)
         {
             if (channel.Layout != ChannelLayout.Threads)
@@ -474,7 +475,7 @@ public sealed class ReplyToChannelPostHandler(IMessageStore store, ChannelPostAc
             }
 
             // Starting a channel message is a post, not a reply: the channel's moderation decides.
-            await access.RequireMayWriteAsync(request.TeamId, channel, reply: false, ct);
+            await access.RequireMayWriteAsync(request.TeamId, channel, reply: false, ct, writer);
         }
 
         await access.RequirePostAsync(request.TeamId, request.ChannelId, request.PostId, ct);

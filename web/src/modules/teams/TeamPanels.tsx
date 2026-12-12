@@ -304,6 +304,8 @@ export function ModerationPanel({ channelName, moderation, teamMembers, onSave, 
   const [enabled, setEnabled] = useState(moderation.enabled);
   const [everyone, setEveryone] = useState(moderation.everyoneExceptGuestsCanPost);
   const [reply, setReply] = useState(moderation.membersCanReply);
+  const [bots, setBots] = useState(moderation.botsCanPost ?? true);
+  const [connectors, setConnectors] = useState(moderation.connectorsCanPost ?? true);
   const [moderators, setModerators] = useState<Set<string>>(() => new Set(moderation.moderators));
   return <Panel title={t("teams.moderation", { name: channelName })} onClose={onClose}>
     <p className="bc-teams-status">{t("teams.moderationHint")}</p>
@@ -314,6 +316,8 @@ export function ModerationPanel({ channelName, moderation, teamMembers, onSave, 
         <label><input type="radio" name="bc-moderation-post" checked={everyone} onChange={() => setEveryone(true)} />{t("teams.everyoneButGuests")}</label>
       </fieldset>
       <label className="bc-team-toggle"><input type="checkbox" checked={reply} onChange={(event) => setReply(event.target.checked)} />{t("teams.membersCanReply")}</label>
+      <label className="bc-team-toggle"><input type="checkbox" checked={bots} onChange={(event) => setBots(event.target.checked)} />{t("teams.botsCanPost")}</label>
+      <label className="bc-team-toggle"><input type="checkbox" checked={connectors} onChange={(event) => setConnectors(event.target.checked)} />{t("teams.connectorsCanPost")}</label>
       <fieldset className="bc-team-choice"><legend>{t("teams.moderators")}</legend>
         {teamMembers.filter((member) => member.role !== TeamRole.Owner).map((member) => <label key={member.userId}><input type="checkbox" checked={moderators.has(member.userId)}
           onChange={(event) => setModerators((current) => { const next = new Set(current); if (event.target.checked) next.add(member.userId); else next.delete(member.userId); return next; })} />{member.displayName}</label>)}
@@ -322,7 +326,7 @@ export function ModerationPanel({ channelName, moderation, teamMembers, onSave, 
     </>}
     {error && <p className="bc-composer-error" role="alert">{error}</p>}
     <button type="button" className="bc-people-primary" disabled={busy}
-      onClick={() => void run(() => onSave({ enabled, everyoneExceptGuestsCanPost: everyone, membersCanReply: reply, moderators: [...moderators] }))}>{t("teams.save")}</button>
+      onClick={() => void run(() => onSave({ enabled, everyoneExceptGuestsCanPost: everyone, membersCanReply: reply, moderators: [...moderators], botsCanPost: bots, connectorsCanPost: connectors }))}>{t("teams.save")}</button>
   </Panel>;
 }
 

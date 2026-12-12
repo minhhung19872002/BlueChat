@@ -206,7 +206,7 @@ describe("team panels", () => {
     await waitFor(() => expect(handlers.onRemove).toHaveBeenLastCalledWith("u2"));
   });
 
-  it("turns moderation on with who starts posts, replies and moderators", async () => {
+  it("turns moderation on with who starts posts, replies, apps and moderators", async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(<ModerationPanel channelName="News" moderation={{ enabled: false, everyoneExceptGuestsCanPost: false, membersCanReply: true, moderators: [], youModerate: true }}
       teamMembers={members} onSave={onSave} onClose={vi.fn()} />);
@@ -215,8 +215,10 @@ describe("team panels", () => {
     expect(screen.queryByRole("checkbox", { name: "Me" })).toBeNull();
     fireEvent.click(screen.getByRole("checkbox", { name: "Lan" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "teams.membersCanReply" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "teams.connectorsCanPost" }));
     fireEvent.click(screen.getByRole("button", { name: "teams.save" }));
-    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ enabled: true, everyoneExceptGuestsCanPost: false, membersCanReply: false, moderators: ["u2"] }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ enabled: true, everyoneExceptGuestsCanPost: false, membersCanReply: false, moderators: ["u2"],
+      botsCanPost: true, connectorsCanPost: false }));
   });
 
   it("lists tags with their people and lets those allowed add, change and delete them", async () => {

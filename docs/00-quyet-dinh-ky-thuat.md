@@ -1423,8 +1423,8 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   "application/vnd.microsoft.card.adaptive","content":{…}}]}` (một thẻ). MessageCard cũ không hỗ trợ (400). Tối đa 28 KB (413);
   giới hạn 4/giây, 60/30 giây, 100/giờ mỗi webhook, đếm cả yêu cầu hỏng (429, đếm trong Valkey). Sai id, sai bí mật, đã tắt
   hoặc đã xoá đều trả 404 như nhau.
-- Tin được gửi **là của người sở hữu** qua đúng lệnh gửi thường (`JobIdentity`): vẫn kiểm thành viên, điều tiết kênh, cổng
-  chat họp…; hiện "qua <tên webhook>". Người sở hữu không còn hoạt động → 403. Tin có thẻ không sửa được (409).
+- Tin được gửi **là của người sở hữu** qua đúng lệnh gửi thường (`JobIdentity`): vẫn kiểm thành viên, điều tiết kênh (kênh có điều tiết:
+  theo công tắc "Webhook đến được đăng" của kênh thay cho luật người, 2026-12-12, D91), cổng chat họp…; hiện "qua <tên webhook>". Người sở hữu không còn hoạt động → 403. Tin có thẻ không sửa được (409).
 - Tập con thẻ (kiểm và dựng lại ở máy chủ, chỉ giữ thuộc tính trong danh sách): phiên bản ≤ 1.6; TextBlock (text, size,
   weight, color, isSubtle, wrap, maxLines, horizontalAlignment), Image (https hoặc data URL PNG/JPEG/GIF Base64), Container,
   ColumnSet/Column, FactSet, ActionSet; Action.OpenUrl (http/https), Action.ShowCard, Action.ToggleVisibility — đúng nhóm
@@ -2342,6 +2342,13 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   (`POST conversations/{id}/activities`), sửa (`PUT …/{messageId}`), xoá (`DELETE`), lấy chat cá nhân để nhắn chủ động
   (`POST conversations {userId}` — chỉ với người đã cài, nếu không 403 `bot_not_installed`), bài mới trong kênh
   (`POST teams/{t}/channels/{c}/posts`). Chỉ sửa/xoá được tin của chính mình (kho tin chỉ cho người gửi sửa).
+- **Kênh có điều tiết** (T-081, 2026-12-12): người điều tiết chọn "Ứng dụng (bot) được đăng" và "Webhook đến được đăng"
+  (`BotsCanPost`, `ConnectorsCanPost` trong `channels.moderation`) theo "Allow or disallow bots / connectors to submit channel
+  messages" (support.microsoft.com/office/6ac54758-3440-4f6a-9bd5-cebf97cb7ea6, đọc 2026-12-12) và Graph
+  `allowNewMessageFromBots` / `allowNewMessageFromConnectors` (cập nhật 2025-12-03). Tin của ứng dụng theo công tắc đó, không
+  theo luật người (ai bắt đầu bài, có được trả lời) dù nó ghi dưới tên người cài: bot và câu trả lời của webhook đi (`by_app`)
+  là bot, webhook đến (`Via`, không `by_app`) là connector. Microsoft không nêu mặc định: cả hai mặc định cho phép, như trước
+  khi bật điều tiết. Bị chặn: 403 `channel_bots_moderated` / `channel_connectors_moderated`.
 - **Trong kênh**: tin của bot lưu dưới người đã cài (chủ nhóm hoặc thành viên) (`Via` = tên bot, `by_app`) — cùng cách webhook đi (D50): giữ nguyên quyền
   kênh, DLP, kiểm duyệt của người đó, hiện tên bot kèm "Ứng dụng"; chủ nhóm không sửa/xoá tin của bot, bot chỉ sửa/xoá tin nó viết
   (không đụng tin riêng của chủ nhóm), sửa/xoá trong kênh đi qua đường của kênh (BUG-139); gỡ bot khỏi nhóm thì bot hết quyền viết ở đó.

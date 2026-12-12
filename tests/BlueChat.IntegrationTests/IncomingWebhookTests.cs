@@ -121,6 +121,18 @@ public sealed class IncomingWebhookTests(StackFixture stack)
         posts.Should().Contain(p => p.GetProperty("post").GetProperty("bodyText").GetString()!.StartsWith("alert ", StringComparison.Ordinal)
             && p.GetProperty("post").GetProperty("via").GetString() == "Pager");
 
+        // A moderated channel (T-081): connectors post while its moderators allow them; the person rule does not apply to them.
+        var news = (await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels", new { name = "News" }))).GetProperty("id").GetGuid();
+        var newsUrl = (await DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/webhooks", new { name = "Feed", teamId, channelId = news }))).GetProperty("url").GetString()!;
+        var moderation = $"/api/v1/teams/{teamId}/channels/{news}/moderation";
+        (await DataAsync(await ann.Client.PutAsJsonAsync(moderation, new { enabled = true, everyoneExceptGuestsCanPost = false })))
+            .GetProperty("connectorsCanPost").GetBoolean().Should().BeTrue();
+        await Task.Delay(1100);
+        (await PostAsync(newsUrl, """{"text":"moderated news"}""")).StatusCode.Should().Be(HttpStatusCode.OK);
+        await DataAsync(await ann.Client.PutAsJsonAsync(moderation, new { enabled = true, everyoneExceptGuestsCanPost = false, connectorsCanPost = false }));
+        var refused = await PostAsync(newsUrl, """{"text":"not now"}""");
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "channel_connectors_moderated"));
+
         // Nobody else's chat or channel: a webhook can only be made where the caller may post.
         var stranger = await PersonAsync(tenant, "Stranger");
         (await stranger.Client.PostAsJsonAsync("/api/v1/webhooks", new { name = "X", teamId, channelId })).IsSuccessStatusCode.Should().BeFalse();

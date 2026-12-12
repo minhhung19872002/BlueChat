@@ -211,7 +211,7 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     [HttpPut("{teamId:guid}/channels/{channelId:guid}/moderation")]
     public async Task<ApiResponse<ChannelModerationDto>> SetModeration(Guid teamId, Guid channelId, ChannelModerationRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SetChannelModeration(teamId, channelId, request.Enabled, request.EveryoneExceptGuestsCanPost,
-            request.MembersCanReply ?? true, request.Moderators ?? []), ct));
+            request.MembersCanReply ?? true, request.Moderators ?? [], request.BotsCanPost, request.ConnectorsCanPost), ct));
 
     [HttpGet("{teamId:guid}/tags")]
     public async Task<ApiResponse<IReadOnlyList<TeamTagDto>>> Tags(Guid teamId, CancellationToken ct) =>
@@ -553,7 +553,8 @@ public sealed record CrossPostChannelsRequest(IReadOnlyList<CrossPostTarget>? Ch
 
 public sealed record CrossPostRequest(Guid ClientMessageId, IReadOnlyList<CrossPostTarget>? Channels, string? Subject, string? Text, string? Html);
 
-public sealed record ChannelModerationRequest(bool Enabled, bool EveryoneExceptGuestsCanPost, bool? MembersCanReply, IReadOnlyList<Guid>? Moderators);
+public sealed record ChannelModerationRequest(bool Enabled, bool EveryoneExceptGuestsCanPost, bool? MembersCanReply, IReadOnlyList<Guid>? Moderators,
+    bool? BotsCanPost = null, bool? ConnectorsCanPost = null);
 
 public sealed record OrderRequest(IReadOnlyList<Guid>? Ids);
 
