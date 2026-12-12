@@ -6,6 +6,7 @@ import { PolicyType, policiesApi, type DirectoryGroup, type EffectivePolicy, typ
 import type { Person } from "../../api/types";
 import { BUILT_IN_APPS } from "../apps/appAccess";
 import { appsApi } from "../../api/apps";
+import { botsApi } from "../../api/bots";
 import { railApps } from "../../layout/apps";
 
 /** One setting of a policy type, as the form shows it; an absent key means "the platform's value". */
@@ -28,7 +29,9 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
   [PolicyType.AppPermission]: [{ key: "blockedApps", kind: "set", options: BUILT_IN_APPS }],
   // The app bar (T-237): pinned apps in order; nothing chosen leaves the platform's value (every app, BlueChat's order).
   [PolicyType.AppSetup]: [{ key: "pinnedApps", kind: "order", options: railApps.map((a) => a.key), label: (o) => `nav.${o}` },
-    { key: "userPinning", kind: "bool" }, { key: "uploadCustomApps", kind: "bool" }],
+    { key: "userPinning", kind: "bool" }, { key: "uploadCustomApps", kind: "bool" },
+    // Bots installed for the policy's people (T-237), by name: the organisation's enabled bots.
+    { key: "installedBots", kind: "set", options: [] }],
   [PolicyType.Meeting]: [
     { key: "allowCloudRecording", kind: "bool" }, { key: "newMeetingRecordingExpirationDays", kind: "number", min: -1, max: 99999 },
     { key: "allowAnonymousUsersToJoinMeeting", kind: "bool" }, { key: "allowMeetNow", kind: "bool" },
@@ -118,6 +121,7 @@ function PolicyEditor({ type, policy, onSave, onCancel }: { type: number; policy
   const [values, setValues] = useState<Record<string, unknown>>(policy?.settings ?? {});
   // The organisation's own apps may be blocked too, as app:<id> (T-214, D87).
   const tenantApps = useQuery({ queryKey: ["admin-apps"], queryFn: appsApi.list, enabled: type === PolicyType.AppPermission });
+  const bots = useQuery({ queryKey: ["available-bots"], queryFn: botsApi.available, enabled: type === PolicyType.AppSetup });
   const templates = useQuery({ queryKey: ["admin-team-templates"], queryFn: api.allTeamTemplates, enabled: type === PolicyType.Teams });
   const set = (key: string, value: unknown) => setValues((v) => {
     const next = { ...v };
@@ -177,6 +181,7 @@ function PolicyEditor({ type, policy, onSave, onCancel }: { type: number; policy
           const chosen = Array.isArray(value) ? value as string[] : [];
           const options: [string, string][] = [...f.options.map((o): [string, string] => [o, t(`admin.policies.choice.${o}`)]),
             ...(f.key === "blockedApps" ? (tenantApps.data ?? []).map((app): [string, string] => [`app:${app.id}`, app.name]) : []),
+            ...(f.key === "installedBots" ? (bots.data ?? []).map((bot): [string, string] => [bot.id, bot.name]) : []),
             ...(f.key === "hiddenTeamTemplates" ? (templates.data ?? []).map((template): [string, string] => [template.id, template.name]) : [])];
           return <fieldset key={f.key}><legend>{label}</legend>
             {options.map(([o, text]) => <label key={o}><input type="checkbox" checked={chosen.includes(o)}

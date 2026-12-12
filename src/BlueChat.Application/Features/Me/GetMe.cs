@@ -23,6 +23,12 @@ public sealed class GetMeHandler(BlueChatDbContext db, ICurrentUser me, IMediato
     {
         var tenantName = await db.Tenants.Select(t => t.Name).FirstAsync(ct);
         var isGuest = await db.Users.Where(u => u.Id == me.UserId).Select(u => u.IsGuest).FirstAsync(ct);
+        if (!isGuest)
+        {
+            // The bots the app setup policy installs (T-237): "on behalf of users when they use Teams".
+            await mediator.Send(new BlueChat.Application.Features.Apps.InstallPolicyBots(), ct);
+        }
+
         var settings = await mediator.Send(new GetMySettings(), ct);
         var messaging = await policies.MessagingAsync(me.UserId, ct);
         var calling = await policies.CallingAsync(me.UserId, ct);

@@ -88,7 +88,8 @@ public static class PolicySettingsSchemas
                 && t.HiddenTeamTemplates.Count <= TeamsPolicySettings.MaxHiddenTeamTemplates && t.HiddenTeamTemplates.Distinct().Count() == t.HiddenTeamTemplates.Count,
             MeetingPolicySettings m => m.NewMeetingRecordingExpirationDays is -1 or (>= 1 and <= 99_999),
             AppPermissionPolicySettings a => a.BlockedApps.Count <= 500 && a.BlockedApps.All(AppPermissionPolicySettings.IsKnown),
-            AppSetupPolicySettings s => RailApps.Valid(s.PinnedApps),
+            AppSetupPolicySettings s => RailApps.Valid(s.PinnedApps) && s.InstalledBots.Count <= AppSetupPolicySettings.MaxInstalledBots
+                && s.InstalledBots.Distinct().Count() == s.InstalledBots.Count,
             _ => true,
         };
         return inRange ? settings.GetRawText() : throw AppException.BadRequest("policy_settings_invalid");

@@ -1943,8 +1943,13 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   `pinnedApps` (ghim thêm, thứ tự của mình, hiện dưới các ghim của quản trị — "display below those pinned by the admins") và
   `unpinnedApps` (bỏ ghim mục của quản trị — "can unpin … if user pinning is allowed"); tắt thì chỉ còn ghim của quản trị
   ("only the agents and apps pinned by the admins"). Khác Microsoft: ghim riêng không bị xoá khi tắt mà chỉ bị bỏ qua (bật lại thì
-  có lại); áp ngay ở lần tải `/me` kế tiếp thay vì "a few hours". Cài sẵn và tải ứng dụng tuỳ chỉnh chưa làm: chưa có ứng dụng bên
-  thứ ba.
+  có lại); áp ngay ở lần tải `/me` kế tiếp thay vì "a few hours". Tải ứng dụng tuỳ chỉnh để duyệt: `uploadCustomApps` (T-214).
+- Cài sẵn (2026-12-13): `installedBots` (tối đa 100 bot của tổ chức, không trùng). Learn teams-app-setup-policies (cập nhật
+  2026-08-18, đọc 2026-12-13): "Setup policies let you add the allowed agents and apps on behalf of users when they use Teams";
+  "Users can't remove an agent or app from their client if an admin adds it". BlueChat cài ở lần mở `/me` kế tiếp (trừ khách): bot
+  được cài cá nhân, có chat riêng với người đó và nhận `installationUpdate` như khi người đó tự mở; bot tắt thì bỏ qua; hai lần mở
+  cùng lúc vẫn chỉ cài một lần (chỉ mục duy nhất). Người dùng không có lối gỡ bot cá nhân nên "không gỡ được" giữ đúng. Bỏ bot khỏi
+  chính sách không gỡ bản đã cài (Learn không nói). Tab trang cá nhân của ứng dụng tuỳ chỉnh chưa có nên chưa cài sẵn được.
 
 ## D74. Chính sách họp: quyền lên lịch và tuỳ chọn mặc định (T-232, 2026-12-06)
 

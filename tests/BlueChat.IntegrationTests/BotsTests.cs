@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using static BlueChat.IntegrationTests.StackFixture;
 
@@ -71,6 +72,41 @@ public sealed class BotsTests(StackFixture stack) : IAsyncLifetime
         }
 
         throw new TimeoutException("the bot heard nothing");
+    }
+
+    [Fact]
+    public async Task The_app_setup_policy_installs_bots_for_its_people_when_they_open_BlueChat()
+    {
+        var tid = "bp-" + Guid.NewGuid().ToString("N")[..10];
+        var admin = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Admin") with { Roles = ["Chat.Admin"] }), "en");
+        var ann = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Ann")), "en");
+        var ben = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Ben")), "en");
+        await DataAsync(await admin.GetAsync("/api/v1/me"));
+        var annId = (await DataAsync(await ann.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var endpoint = new Uri(_root, "/bot").ToString();
+        var helper = (await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/bots", new { name = "Helper", blueIdClientId = "helper-" + tid, endpoint }))).GetProperty("id").GetGuid();
+        var off = (await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/bots", new { name = "Off", blueIdClientId = "off-" + tid, endpoint }))).GetProperty("id").GetGuid();
+        await DataAsync(await admin.PutAsJsonAsync($"/api/v1/admin/bots/{off}", new { name = "Off", blueIdClientId = "off-" + tid, endpoint, enabled = false }));
+
+        var refused = await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.AppSetup, name = "Twice", settings = new { installedBots = new[] { helper, helper } } });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.BadRequest, "policy_settings_invalid"));
+        await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.AppSetup, name = "Global", settings = new { } }));
+        var policy = (await DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.AppSetup, name = "Helpdesk", settings = new { installedBots = new[] { helper, off } } }))).GetProperty("id").GetGuid();
+        await DataAsync(await admin.PostAsJsonAsync($"/api/v1/admin/policies/{policy}/assignments", new { userIds = new[] { annId } }));
+
+        // Ann opens BlueChat (twice at once): Helper is installed once, in her personal chat with it, and hears it; the disabled bot is not.
+        await Task.WhenAll(ann.GetAsync("/api/v1/me"), ann.GetAsync("/api/v1/me"));
+        await DataAsync(await ann.GetAsync("/api/v1/me"));
+        var added = await NextAsync(a => a.GetProperty("type").GetString() == "installationUpdate" && a.GetProperty("action").GetString() == "add");
+        added.Activity.GetProperty("conversation").GetProperty("conversationType").GetString().Should().Be("personal");
+        var (scope, db) = stack.Db();
+        await using (scope)
+        {
+            var installed = await db.BotInstallations.IgnoreQueryFilters().Where(i => i.UserId == annId || i.UserId == benId).Where(i => i.DeletedAt == null).Select(i => new { i.BotId, i.UserId }).ToListAsync();
+            installed.Select(i => (i.BotId, i.UserId)).Should().Equal([(helper, (Guid?)annId)]);
+        }
     }
 
     [Fact]

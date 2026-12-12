@@ -10,6 +10,7 @@ using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Configuration;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Policies;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -39,6 +40,10 @@ public sealed record GetAvailableBots : IRequest<IReadOnlyList<BotInfo>>;
 public sealed record OpenBotChat(Guid BotId) : IRequest<ConversationDto>;
 
 public sealed record GetTeamBots(Guid TeamId) : IRequest<IReadOnlyList<BotInfo>>;
+
+/// <summary>Installs for the caller the bots their app setup policy names (T-237) and they do not have yet; disabled or deleted bots
+/// are left out. Run when the person opens BlueChat.</summary>
+public sealed record InstallPolicyBots : IRequest;
 
 public sealed record InstallTeamBot(Guid TeamId, Guid BotId) : IRequest<IReadOnlyList<BotInfo>>;
 
@@ -216,6 +221,35 @@ public sealed class OpenBotChatHandler(BlueChatDbContext db, ICurrentUser curren
         }
 
         return chat;
+    }
+}
+
+public sealed class InstallPolicyBotsHandler(BlueChatDbContext db, ICurrentUser currentUser, IPolicyResolver policies, IMediator mediator)
+    : IRequestHandler<InstallPolicyBots>
+{
+    public async Task Handle(InstallPolicyBots request, CancellationToken ct)
+    {
+        var named = (await policies.AppSetupAsync(currentUser.UserId, ct)).InstalledBots;
+        if (named.Count == 0)
+        {
+            return;
+        }
+
+        var missing = await db.Bots.AsNoTracking().Where(b => named.Contains(b.Id) && b.Enabled)
+            .Where(b => !db.BotInstallations.Any(i => i.BotId == b.Id && i.UserId == currentUser.UserId))
+            .OrderBy(b => b.Name).Select(b => b.Id).ToListAsync(ct);
+        foreach (var botId in missing)
+        {
+            try
+            {
+                await mediator.Send(new OpenBotChat(botId), ct);
+            }
+            catch (DbUpdateException error) when (IdentityResolver.IsUniqueViolation(error))
+            {
+                // Another request of the same person installed it at the same moment.
+                db.ChangeTracker.Clear();
+            }
+        }
     }
 }
 

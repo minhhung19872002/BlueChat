@@ -7,6 +7,8 @@ const policies = { list: vi.fn(), create: vi.fn(), update: vi.fn(), makeDefault:
   groupAssignments: vi.fn().mockResolvedValue([]), assignGroup: vi.fn(), removeGroup: vi.fn(), directoryGroups: vi.fn() };
 const people = vi.fn();
 const allTemplates = vi.fn().mockResolvedValue([]);
+const availableBots = vi.fn().mockResolvedValue([]);
+vi.mock("../../api/bots", () => ({ botsApi: { available: () => availableBots() } }));
 vi.mock("../../api/policies", async (original) => ({ ...(await original<typeof import("../../api/policies")>()), policiesApi: policies }));
 const tenantApps = vi.fn().mockResolvedValue([]);
 vi.mock("../../api/apps", async (original) => ({ ...(await original<typeof import("../../api/apps")>()),
@@ -118,6 +120,19 @@ describe("policies admin", () => {
     fireEvent.click(await screen.findByRole("checkbox", { name: "Plan board" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(policies.create).toHaveBeenCalledWith(4, "No board", { blockedApps: ["app:a1"] }));
+  });
+
+  it("installs the organisation's bots for an app setup policy's people (T-237)", async () => {
+    policies.list.mockResolvedValue([{ id: "p5", type: 5, name: "Global", isDefault: true, settings: {}, assigned: 0 }]);
+    policies.create.mockResolvedValue({});
+    availableBots.mockResolvedValue([{ id: "bot1", name: "Helper", description: null }]);
+    show();
+    fireEvent.click(await screen.findByRole("tab", { name: "App setup" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New policy" }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Helpdesk" } });
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Helper" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(policies.create).toHaveBeenCalledWith(5, "Helpdesk", expect.objectContaining({ installedBots: ["bot1"] })));
   });
 
   it("hides team templates, built-in or the organisation's, from a Teams policy's people (T-051)", async () => {

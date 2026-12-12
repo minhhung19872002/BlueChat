@@ -1608,6 +1608,7 @@
       },
       "setting": {
         "uploadCustomApps": "Send custom apps for approval",
+        "installedBots": "Bots installed for these people (they cannot remove them)",
         "userPinning": "People pin their own apps",
         "pinnedApps": "Pinned apps on the app bar (in this order)",
         "allowEditSentMessages": "Edit sent messages",

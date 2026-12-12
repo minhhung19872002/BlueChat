@@ -1608,6 +1608,7 @@
       },
       "setting": {
         "uploadCustomApps": "Gửi ứng dụng tuỳ chỉnh để duyệt",
+        "installedBots": "Bot cài sẵn cho những người này (họ không gỡ được)",
         "userPinning": "Người dùng tự ghim ứng dụng",
         "pinnedApps": "Ứng dụng ghim trên thanh ứng dụng (theo thứ tự này)",
         "allowEditSentMessages": "Sửa tin đã gửi",

@@ -294,6 +294,13 @@ public sealed record AppSetupPolicySettings
 
     /// <summary>The person may send custom apps for the organisation's approval (T-214); off unless an admin turns it on.</summary>
     public bool UploadCustomApps { get; init; }
+
+    /// <summary>The organisation's bots installed for the person (T-237). Microsoft Learn teams-app-setup-policies (updated 2026-08-18,
+    /// read 2026-12-13): "Setup policies let you add the allowed agents and apps on behalf of users when they use Teams"; "Users can't
+    /// remove an agent or app from their client if an admin adds it". BlueChat installs them the next time the person opens BlueChat.</summary>
+    public IReadOnlyList<Guid> InstalledBots { get; init; } = [];
+
+    public const int MaxInstalledBots = 100;
 }
 
 /// <summary>The apps of BlueChat's app bar; one not pinned is under "More apps".</summary>
