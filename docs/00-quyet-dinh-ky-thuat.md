@@ -582,7 +582,7 @@ trong `redirect()`, chỉ chế độ Data/Framework, BlueChat không dùng). L�
 nên nâng theo đề xuất của chính mục này. Thay đổi: bỏ prop `future` (v7 đã mặc định như vậy) ở `App.tsx` và `preview/main.tsx`;
 typecheck, 497 phép thử vitest, build đều qua; `npm audit --omit=dev` còn 0.
 
-## Z10. Chờ chủ dự án quyết (cập nhật 2026-12-08)
+## Z10. Chờ chủ dự án quyết (cập nhật 2026-12-13)
 
 Mỗi dòng một việc; phiên làm việc làm việc khác trong lúc chờ.
 
@@ -593,6 +593,8 @@ Mỗi dòng một việc; phiên làm việc làm việc khác trong lúc chờ.
 - BlueID R7 (ứng dụng tenant dùng `client_credentials` cho bot): T-212.
 - BlueID cho dịch vụ đọc danh sách quản trị viên của tổ chức (hiện `admin-role-assignments` chỉ nhận thẻ quản trị ủy quyền): T-053
   "mọi quản trị viên tự làm chủ nhóm toàn tổ chức".
+- Chủ nhóm xoá tin của người khác trong kênh (Graph teamMessagingSettings `allowOwnerDeleteMessages`, không nêu mặc định): có làm
+  không, và mặc định bật hay tắt (T-059, 2026-12-13).
 
 ## Z4 — kết quả (2026-11-25, `sh tests/interop/run-z4.sh`)
 
