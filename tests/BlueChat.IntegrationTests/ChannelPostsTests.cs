@@ -175,6 +175,36 @@ public sealed class ChannelPostsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Owners_decide_whether_members_edit_and_delete_their_channel_messages()
+    {
+        var (ann, ben, _, team, channel) = await TeamAsync();
+        var own = await PostAsync(ann, team, channel, null, "của chủ nhóm");
+        var post = await PostAsync(ben, team, channel, null, "của Ben");
+        string Message(JsonElement made) => $"{Base(team, channel)}/posts/{made.GetProperty("postId").GetGuid()}/messages/{made.GetProperty("post").GetProperty("id").GetGuid()}";
+        string Settings(bool edit, bool delete) => System.Text.Json.JsonSerializer.Serialize(new
+        {
+            membersCanCreateUpdateChannels = true, membersCanDeleteRestoreChannels = true, membersCanEditMessages = edit, membersCanDeleteMessages = delete,
+        });
+        async Task SetAsync(bool edit, bool delete) => await StackFixture.DataAsync(await ann.Client.PutAsync($"/api/v1/teams/{team}/settings",
+            new StringContent(Settings(edit, delete), System.Text.Encoding.UTF8, "application/json")));
+
+        var settings = (await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/teams/{team}"))).GetProperty("settings");
+        (settings.GetProperty("membersCanEditMessages").GetBoolean(), settings.GetProperty("membersCanDeleteMessages").GetBoolean()).Should().Be((true, true));
+        await SetAsync(edit: false, delete: false);
+        await Expect(await ben.Client.PutAsJsonAsync(Message(post), new { text = "sửa" }), HttpStatusCode.Forbidden, "team_permission_denied");
+        await Expect(await ben.Client.DeleteAsync(Message(post)), HttpStatusCode.Forbidden, "team_permission_denied");
+        // Owners are not limited by what they set for members.
+        (await StackFixture.DataAsync(await ann.Client.PutAsJsonAsync(Message(own), new { text = "chủ nhóm sửa" }))).GetProperty("bodyText").GetString()
+            .Should().Be("chủ nhóm sửa");
+
+        await SetAsync(edit: true, delete: false);
+        (await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync(Message(post), new { text = "Ben sửa" }))).GetProperty("bodyText").GetString().Should().Be("Ben sửa");
+        await Expect(await ben.Client.DeleteAsync(Message(post)), HttpStatusCode.Forbidden, "team_permission_denied");
+        await SetAsync(edit: true, delete: true);
+        await StackFixture.DataAsync(await ben.Client.DeleteAsync(Message(post)));
+    }
+
+    [Fact]
     public async Task An_announcement_has_a_headline_and_a_banner_colour()
     {
         var (ann, ben, _, team, channel) = await TeamAsync();

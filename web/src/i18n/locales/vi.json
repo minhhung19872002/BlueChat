@@ -495,6 +495,8 @@
     "notifyHint": "Bạn luôn được báo khi có người nhắc tới bạn hoặc trả lời bài của bạn. Bạn theo dõi một bài khi viết, trả lời hoặc được nhắc trong bài đó.",
     "membersCanManageTabs": "Thêm và bỏ tab",
     "membersCanAddRemoveApps": "Thêm và gỡ ứng dụng",
+    "membersCanEditMessages": "Sửa tin của mình",
+    "membersCanDeleteMessages": "Xoá tin của mình",
     "guestPermissions": "Quyền của khách",
     "guestsCanCreate": "Khách được tạo và sửa kênh",
     "guestsCanDelete": "Khách được xoá kênh",

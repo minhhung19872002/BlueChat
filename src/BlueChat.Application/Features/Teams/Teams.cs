@@ -60,6 +60,15 @@ public sealed record TeamSettings
     /// (learn.microsoft.com/en-us/graph/api/resources/teammembersettings, updated 2024-11-23, read 2026-12-12). On by default.</summary>
     public bool MembersCanAddRemoveApps { get; init; } = true;
 
+    /// <summary>Members (and guests) edit, and delete or restore, their own messages in the team's channels. Graph
+    /// teamMessagingSettings: "allowUserEditMessages: If set to true, users can edit their messages", "allowUserDeleteMessages: If set
+    /// to true, users can delete their messages" (learn.microsoft.com/en-us/graph/api/resources/teammessagingsettings, updated
+    /// 2024-11-21, read 2026-12-13). No default is given; both start on, as before. Owners, who set them, are not limited; the
+    /// messaging policy still applies to everyone.</summary>
+    public bool MembersCanEditMessages { get; init; } = true;
+
+    public bool MembersCanDeleteMessages { get; init; } = true;
+
     /// <summary>@team and @channel in channel posts (T-061). Microsoft Support: "A team owner must first enable these
     /// features" (support.microsoft.com/en-us/teams/notifications-settings/use-mentions-to-get-someone-s-attention-in-microsoft-teams,
     /// read 2026-11-30), so members may not until an owner allows it; owners always may (docs/00 D22).</summary>
@@ -123,7 +132,8 @@ public sealed record UpdateTeam(Guid TeamId, string Name, string? Description) :
 public sealed record UpdateTeamSettings(Guid TeamId, bool MembersCanCreateUpdateChannels, bool MembersCanDeleteRestoreChannels,
     bool? MembersCanCreatePrivateChannels = null, bool? MembersCanManageTags = null, bool? MembersCanMentionTeam = null,
     bool? MembersCanMentionChannel = null, bool? MembersCanManageTabs = null, bool? GuestsCanCreateUpdateChannels = null,
-    bool? GuestsCanDeleteChannels = null, bool? MembersCanAddRemoveApps = null) : IRequest<TeamDto>;
+    bool? GuestsCanDeleteChannels = null, bool? MembersCanAddRemoveApps = null, bool? MembersCanEditMessages = null,
+    bool? MembersCanDeleteMessages = null) : IRequest<TeamDto>;
 
 public sealed record GetTeamMembers(Guid TeamId) : IRequest<IReadOnlyList<TeamMemberDto>>;
 
@@ -630,6 +640,8 @@ public sealed class UpdateTeamSettingsHandler(BlueChatDbContext db, TeamAccess a
             GuestsCanCreateUpdateChannels = request.GuestsCanCreateUpdateChannels ?? TeamSettings.Parse(team.Settings).GuestsCanCreateUpdateChannels,
             GuestsCanDeleteChannels = request.GuestsCanDeleteChannels ?? TeamSettings.Parse(team.Settings).GuestsCanDeleteChannels,
             MembersCanAddRemoveApps = request.MembersCanAddRemoveApps ?? TeamSettings.Parse(team.Settings).MembersCanAddRemoveApps,
+            MembersCanEditMessages = request.MembersCanEditMessages ?? TeamSettings.Parse(team.Settings).MembersCanEditMessages,
+            MembersCanDeleteMessages = request.MembersCanDeleteMessages ?? TeamSettings.Parse(team.Settings).MembersCanDeleteMessages,
         }).Serialize();
         await db.SaveChangesAsync(ct);
         await access.PublishAsync(team.Id, null, ct);

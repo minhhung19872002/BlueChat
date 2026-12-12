@@ -316,6 +316,10 @@ describe("team panels", () => {
     const { rerender } = render(<TeamManagePanel team={team} members={members} currentUserId="me" deleted={deleted} search={search} {...handlers} />);
     fireEvent.click(screen.getByRole("checkbox", { name: "teams.membersCanCreate" }));
     await waitFor(() => expect(handlers.onSettings).toHaveBeenCalledWith({ membersCanCreateUpdateChannels: false, membersCanDeleteRestoreChannels: true, membersCanCreatePrivateChannels: true, membersCanManageTags: true, membersCanMentionTeam: false, membersCanMentionChannel: false, membersCanManageTabs: true }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "teams.membersCanDeleteMessages" }));
+    await waitFor(() => expect(handlers.onSettings).toHaveBeenLastCalledWith(expect.objectContaining({ membersCanDeleteMessages: false })));
+    fireEvent.click(screen.getByRole("checkbox", { name: "teams.membersCanAddRemoveApps" }));
+    await waitFor(() => expect(handlers.onSettings).toHaveBeenLastCalledWith(expect.objectContaining({ membersCanAddRemoveApps: false })));
     expect(screen.getAllByRole("button", { name: "teams.makeOwner" })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "teams.makeOwner" }));
     await waitFor(() => expect(handlers.onRole).toHaveBeenCalledWith("u2", TeamRole.Owner));

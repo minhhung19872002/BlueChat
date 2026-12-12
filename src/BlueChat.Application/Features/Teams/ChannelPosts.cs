@@ -196,6 +196,15 @@ public sealed class ChannelPostAccess(BlueChatDbContext db, ICurrentUser current
         ChannelModeration.Parse(channel.Moderation).RequireMayWrite(await RoleInTeamAsync(teamId, ct), currentUser.UserId, reply, writer);
     }
 
+    /// <summary>Editing or deleting one's own channel messages (T-059): owners always; members and guests while the team allows it.</summary>
+    public async Task RequireTeamMessageRightAsync(Team team, Func<TeamSettings, bool> right, CancellationToken ct)
+    {
+        if (await RoleInTeamAsync(team.Id, ct) != TeamMemberRole.Owner && !right(TeamSettings.Parse(team.Settings)))
+        {
+            throw AppException.Forbidden("team_permission_denied");
+        }
+    }
+
     /// <summary>The caller's role in the parent team; people of a shared channel outside it count as members.</summary>
     public async Task<TeamMemberRole> RoleInTeamAsync(Guid teamId, CancellationToken ct) =>
         await db.TeamMembers.Where(member => member.TeamId == teamId && member.UserId == currentUser.UserId)
@@ -508,6 +517,11 @@ public sealed class EditChannelMessageHandler(IMessageStore store, ChannelPostAc
         await access.RequirePostAsync(request.TeamId, request.ChannelId, request.PostId, ct);
         await access.EnsureMemberAsync(request.PostId, ct);
         await BlueChat.Application.Features.Apps.AppMessages.RequireMayChangeAsync(db, bot, request.PostId, request.MessageId, ct);
+        if (!bot.IsSet)
+        {
+            await access.RequireTeamMessageRightAsync(team, settings => settings.MembersCanEditMessages, ct);
+        }
+
         var stored = await store.EditAsync(request.PostId, request.MessageId, request.Text, bodyHtml: request.Html,
             scope: await access.MentionScopeAsync(team, channel, ct), ct: ct, dlpOverrideReason: request.DlpOverrideReason);
         await access.PublishAsync(request.TeamId, request.ChannelId, request.PostId, ct);
@@ -520,10 +534,15 @@ public sealed class SetChannelMessageDeletedHandler(IMessageStore store, Channel
 {
     public async Task<MessageDto> Handle(SetChannelMessageDeleted request, CancellationToken ct)
     {
-        await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
+        var (team, _) = await access.RequireChannelAsync(request.TeamId, request.ChannelId, write: true, ct);
         await access.RequirePostAsync(request.TeamId, request.ChannelId, request.PostId, ct);
         await access.EnsureMemberAsync(request.PostId, ct);
         await BlueChat.Application.Features.Apps.AppMessages.RequireMayChangeAsync(db, bot, request.PostId, request.MessageId, ct);
+        if (!bot.IsSet)
+        {
+            await access.RequireTeamMessageRightAsync(team, settings => settings.MembersCanDeleteMessages, ct);
+        }
+
         var stored = await store.SetDeletedAsync(request.PostId, request.MessageId, request.Deleted, ct);
         await access.PublishAsync(request.TeamId, request.ChannelId, request.PostId, ct);
         return SendMessageHandler.ToDto(stored);

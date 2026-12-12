@@ -654,6 +654,12 @@ Chủ sản phẩm (2026-11-29) cho bắt đầu Phase 3 trước khi tích hợ
 - Khách: vai trò `Guest` có trong mô hình nhưng chỉ đến từ tài khoản khách của BlueID (Z1, B4 và yêu cầu R1).
 - Quyền thành viên với kênh (`MembersCanCreateUpdateChannels`, `MembersCanDeleteRestoreChannels`) mặc định bật; chính sách
   Teams `AllowCreateTeams` (mặc định bật) chặn tạo nhóm.
+- Thêm 2026-12-12/13 (T-059): "Thêm và gỡ ứng dụng" (`MembersCanAddRemoveApps`, Graph `allowAddRemoveApps`), "Sửa tin của mình" và
+  "Xoá tin của mình" trong kênh của nhóm (`MembersCanEditMessages`, `MembersCanDeleteMessages`, Graph teamMessagingSettings
+  `allowUserEditMessages` / `allowUserDeleteMessages`, cập nhật 2024-11-21, đọc 2026-12-13). Graph không nêu mặc định: cả ba bật
+  như hành vi trước đó. Áp cho thành viên và khách, không cho chủ nhóm (người đặt); chính sách nhắn tin vẫn áp cho mọi người; tin của
+  bot không bị (bot sửa tin của nó theo D91). `allowOwnerDeleteMessages` (chủ nhóm xoá tin của mọi người) chưa làm: Graph không nêu
+  mặc định, mà cho chủ nhóm xoá tin người khác là quyền mới cần quyết định riêng.
 - Độ dài tên nhóm 256 và tên kênh 50 ký tự là lựa chọn của BlueChat (Microsoft không ghi).
 - Sự kiện realtime `team.changed` (`teamId`) tới mọi thành viên và người vừa bị xoá/vừa rời; client tải lại nhóm.
 - Chưa có trong lát này: bài đăng trong kênh (lát 2, dùng `chat.conversations` kiểu `ChannelThread` qua `IMessageStore`),

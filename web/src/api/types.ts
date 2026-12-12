@@ -372,6 +372,9 @@ export interface TeamSettings {
   membersCanManageTabs?: boolean;
   /** Members add and remove the team's apps (owners always may, guests never). */
   membersCanAddRemoveApps?: boolean;
+  /** Members and guests edit / delete their own channel messages (owners always may). */
+  membersCanEditMessages?: boolean;
+  membersCanDeleteMessages?: boolean;
   /** Members may use @team / @channel in posts (owners always may). */
   membersCanMentionTeam: boolean;
   membersCanMentionChannel: boolean;

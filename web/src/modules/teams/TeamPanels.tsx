@@ -523,6 +523,10 @@ export function TeamManagePanel({ team, members, currentUserId, deleted, search,
         onChange={(event) => void run(() => onSettings({ ...team.settings, membersCanManageTabs: event.target.checked }))} />{t("teams.membersCanManageTabs")}</label>
       <label className="bc-team-toggle"><input type="checkbox" checked={team.settings.membersCanAddRemoveApps ?? true} disabled={busy}
         onChange={(event) => void run(() => onSettings({ ...team.settings, membersCanAddRemoveApps: event.target.checked }))} />{t("teams.membersCanAddRemoveApps")}</label>
+      <label className="bc-team-toggle"><input type="checkbox" checked={team.settings.membersCanEditMessages ?? true} disabled={busy}
+        onChange={(event) => void run(() => onSettings({ ...team.settings, membersCanEditMessages: event.target.checked }))} />{t("teams.membersCanEditMessages")}</label>
+      <label className="bc-team-toggle"><input type="checkbox" checked={team.settings.membersCanDeleteMessages ?? true} disabled={busy}
+        onChange={(event) => void run(() => onSettings({ ...team.settings, membersCanDeleteMessages: event.target.checked }))} />{t("teams.membersCanDeleteMessages")}</label>
       <h3>{t("teams.guestPermissions")}</h3>
       <label className="bc-team-toggle"><input type="checkbox" checked={team.settings.guestsCanCreateUpdateChannels ?? false} disabled={busy}
         onChange={(event) => void run(() => onSettings({ ...team.settings, guestsCanCreateUpdateChannels: event.target.checked }))} />{t("teams.guestsCanCreate")}</label>

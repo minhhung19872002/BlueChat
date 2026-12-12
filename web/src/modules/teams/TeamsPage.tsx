@@ -435,6 +435,8 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     queryFn: () => api.channelTabs(selected!.teamId, selected!.channelId), enabled: selected !== null });
   const selectedChannelInfo = selected ? locate(selected.teamId, selected.channelId)?.channel : undefined;
   // Team owners, the channel's owners, and members when the team allows it (T-085).
+  const teamAllows = (right: "membersCanEditMessages" | "membersCanDeleteMessages") =>
+    !selectedTeam || selectedTeam.myRole === TeamRole.Owner || (selectedTeam.settings[right] ?? true);
   const mayManageTabs = selectedTeam !== undefined && !selectedTeam.archived && (selectedTeam.myRole === TeamRole.Owner
     || selectedChannelInfo?.myChannelRole === ChannelRole.Owner
     || (selectedTeam.myRole === TeamRole.Member && (selectedTeam.settings.membersCanManageTabs ?? true)));
@@ -549,12 +551,12 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       await queryClient.invalidateQueries({ queryKey: postsKey });
     }}
     currentUserId={currentUserId}
-    // Editing and deleting one's posts and replies, as the messaging policy allows (BUG-133).
-    onEdit={canEditSent ? async (postId, messageId, text, html) => {
+    // Editing and deleting one's posts and replies, as the messaging policy (BUG-133) and the team's settings allow (T-059).
+    onEdit={canEditSent && teamAllows("membersCanEditMessages") ? async (postId, messageId, text, html) => {
       await withDlpReason((reason) => api.editPostMessage(selected.teamId, selected.channelId, postId, messageId, text, html ?? null, reason), askDlp);
       await reloadPost(postId);
     } : undefined}
-    onDelete={canDeleteSent ? async (postId, messageId, deleted) => {
+    onDelete={canDeleteSent && teamAllows("membersCanDeleteMessages") ? async (postId, messageId, deleted) => {
       await api.setPostMessageDeleted(selected.teamId, selected.channelId, postId, messageId, deleted); await reloadPost(postId);
     } : undefined}
     onReact={async (postId, messageId, emoji, present) => { await api.reactToPostMessage(selected.teamId, selected.channelId, postId, messageId, emoji, present); await reloadPost(postId); }}
