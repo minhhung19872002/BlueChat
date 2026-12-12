@@ -6,6 +6,7 @@ using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Localization;
 using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Policies;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -66,7 +67,9 @@ internal static class TeamTemplateStore
         ?? throw AppException.NotFound("team_template_not_found");
 }
 
-public sealed record GetTeamTemplates : IRequest<IReadOnlyList<TeamTemplateDto>>;
+/// <summary><c>All</c>: every template, hidden ones too, for those who keep templates or their policies; otherwise the ones the
+/// caller's Teams policy does not hide.</summary>
+public sealed record GetTeamTemplates(bool All = false) : IRequest<IReadOnlyList<TeamTemplateDto>>;
 
 /// <summary>Admins: a new template of the tenant, or a change to one (<c>Id</c> set).</summary>
 public sealed record SaveTeamTemplate(Guid? Id, string Name, string? Description, TeamVisibility Visibility, TeamSettings? Settings,
@@ -121,12 +124,22 @@ public sealed class SaveTeamTemplateFromTeamValidator : AbstractValidator<SaveTe
     }
 }
 
-public sealed class GetTeamTemplatesHandler(BlueChatDbContext db) : IRequestHandler<GetTeamTemplates, IReadOnlyList<TeamTemplateDto>>
+public sealed class GetTeamTemplatesHandler(BlueChatDbContext db, ICurrentUser currentUser, IPolicyResolver policies)
+    : IRequestHandler<GetTeamTemplates, IReadOnlyList<TeamTemplateDto>>
 {
-    public async Task<IReadOnlyList<TeamTemplateDto>> Handle(GetTeamTemplates request, CancellationToken ct) =>
-        BuiltInTeamTemplates.List(CultureInfo.CurrentUICulture)
+    public async Task<IReadOnlyList<TeamTemplateDto>> Handle(GetTeamTemplates request, CancellationToken ct)
+    {
+        if (request.All && !currentUser.Has(Permissions.TeamTemplatesEdit) && !currentUser.Has(Permissions.PoliciesView))
+        {
+            throw AppException.Forbidden("forbidden");
+        }
+
+        var hidden = request.All ? [] : (await policies.TeamsAsync(currentUser.UserId, ct)).HiddenTeamTemplates;
+        return BuiltInTeamTemplates.List(CultureInfo.CurrentUICulture)
             .Concat((await db.TeamTemplates.AsNoTracking().OrderBy(item => item.Name).ThenBy(item => item.Id).ToListAsync(ct)).Select(TeamTemplateStore.ToDto))
+            .Where(template => !hidden.Contains(template.Id))
             .ToList();
+    }
 }
 
 public sealed class SaveTeamTemplateHandler(BlueChatDbContext db, ICurrentUser currentUser, AuditWriter audit) : IRequestHandler<SaveTeamTemplate, TeamTemplateDto>

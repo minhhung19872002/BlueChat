@@ -1622,6 +1622,7 @@
         "maxChatFileMegabytes": "Largest file in chats (MB)",
         "allowCreateTeams": "Create teams",
         "websiteTabDomains": "Website tab domains (comma-separated; empty: any HTTPS site)",
+        "hiddenTeamTemplates": "Team templates hidden from these people (new templates show)",
         "allowCloudRecording": "Record meetings",
         "newMeetingRecordingExpirationDays": "Recordings expire after (days, -1 never)",
         "allowAnonymousUsersToJoinMeeting": "People without an account can join meetings",

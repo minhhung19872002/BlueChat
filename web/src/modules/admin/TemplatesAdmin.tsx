@@ -32,7 +32,7 @@ function channelsOf(text: string) {
 export function TemplatesAdmin() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const templates = useQuery({ queryKey: ["admin-team-templates"], queryFn: api.teamTemplates });
+  const templates = useQuery({ queryKey: ["admin-team-templates"], queryFn: api.allTeamTemplates });
   const [draft, setDraft] = useState<Draft | null>(null);
   const [query, setQuery] = useState("");
   const teams = useQuery({ queryKey: ["admin-teams", query, "all"], queryFn: () => adminTeamsApi.list(query, false, false), enabled: query.trim().length >= 2 });

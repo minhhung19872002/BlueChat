@@ -180,6 +180,8 @@ export const api = {
   activityRead: (id: string, read: boolean) => request<unknown>("POST", `/api/v1/activity/${id}/${read ? "read" : "unread"}`),
   activityReadAll: () => request<unknown>("POST", "/api/v1/activity/read-all"),
   teamTemplates: () => request<TeamTemplate[]>("GET", "/api/v1/teams/templates"),
+  /** Every template, hidden ones too (T-051): for template keepers and policy admins. */
+  allTeamTemplates: () => request<TeamTemplate[]>("GET", "/api/v1/teams/templates?all=true"),
   channelInvites: (teamId: string) => request<ChannelInvite[]>("GET", `/api/v1/teams/${teamId}/channel-invites`),
   answerChannelInvite: (teamId: string, channelId: string, accept: boolean) =>
     request<unknown>("POST", `/api/v1/teams/${teamId}/channel-invites/${channelId}/${accept ? "accept" : "decline"}`),

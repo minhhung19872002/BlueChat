@@ -6,7 +6,7 @@ import "../../i18n";
 const teams = { list: vi.fn(), createTemplate: vi.fn(), updateTemplate: vi.fn(), deleteTemplate: vi.fn(), templateFromTeam: vi.fn() };
 const templates = vi.fn();
 vi.mock("../../api/adminTeams", () => ({ adminTeamsApi: teams }));
-vi.mock("../../api/client", async (original) => ({ ...(await original<typeof import("../../api/client")>()), api: { teamTemplates: () => templates() } }));
+vi.mock("../../api/client", async (original) => ({ ...(await original<typeof import("../../api/client")>()), api: { allTeamTemplates: () => templates() } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.restoreAllMocks(); });
 
 const { TemplatesAdmin } = await import("./TemplatesAdmin");

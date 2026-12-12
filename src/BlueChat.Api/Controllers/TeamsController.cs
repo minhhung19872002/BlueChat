@@ -287,8 +287,8 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     }
 
     [HttpGet("templates")]
-    public async Task<ApiResponse<IReadOnlyList<TeamTemplateDto>>> Templates(CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new GetTeamTemplates(), ct));
+    public async Task<ApiResponse<IReadOnlyList<TeamTemplateDto>>> Templates([FromQuery] bool all, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetTeamTemplates(all), ct));
 
     [HttpGet("{teamId:guid}/private-channels")]
     public async Task<ApiResponse<IReadOnlyList<PrivateChannelSummaryDto>>> PrivateChannelList(Guid teamId, CancellationToken ct) =>

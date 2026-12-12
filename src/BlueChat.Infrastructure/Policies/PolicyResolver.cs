@@ -77,6 +77,14 @@ public sealed record TeamsPolicySettings
     /// <summary>Domains website tabs may open (T-085; "example.com" covers its subdomains). Empty: any https site.</summary>
     public IReadOnlyList<string> WebsiteTabDomains { get; init; } = [];
 
+    /// <summary>Team templates hidden from the people of this policy (T-051). Microsoft Learn templates-policies (updated 2026-12-09,
+    /// read 2026-12-13): "Within each templates policy, you can designate which templates are shown or hidden"; "Any new templates
+    /// are visible by default"; "You can hide a max of 100 templates per policy". Teams keeps it in a policy of its own; BlueChat keeps
+    /// it with the Teams policy, assigned to people the same way.</summary>
+    public IReadOnlyList<Guid> HiddenTeamTemplates { get; init; } = [];
+
+    public const int MaxHiddenTeamTemplates = 100;
+
     // Set-CsTeamsChannelsPolicy (learn.microsoft.com/powershell/module/microsoftteams/set-csteamschannelspolicy, updated
     // 2026-08-20, read 2026-12-06; T-235, docs/00 D75). The page states no default; BlueChat's platform value allows both.
 

@@ -549,6 +549,10 @@ public sealed class CreateTeamHandler(BlueChatDbContext db, ICurrentUser current
         var others = (request.MemberIds ?? []).Where(id => id != currentUser.UserId).Distinct().ToList();
         await access.RequireActiveUsersAsync(others, ct);
         var template = request.TemplateId is { } templateId ? await TeamTemplateStore.RequireAsync(db, templateId, ct) : null;
+        if (request.TemplateId is { } chosen && (await policies.TeamsAsync(currentUser.UserId, ct)).HiddenTeamTemplates.Contains(chosen))
+        {
+            throw AppException.Forbidden("team_template_hidden");
+        }
 
         // One person's team creations run one at a time, so the ownership limit holds.
         await using var transaction = await db.Database.BeginTransactionAsync(ct);

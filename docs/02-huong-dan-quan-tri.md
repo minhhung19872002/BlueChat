@@ -51,7 +51,7 @@ Mở **Quản trị** trên thanh ứng dụng (chỉ người có quyền thấ
 | Mục | Ai | Làm gì |
 |---|---|---|
 | Nhóm | quản trị viên | Xem mọi nhóm, chủ nhóm, lưu trữ/khôi phục/xoá, đổi chủ; kênh của nhóm (kể cả kênh riêng): đổi tên, xoá, khôi phục |
-| Mẫu nhóm | quản trị viên (quyền `chat.admin.teams.templates.edit`) | Mẫu của tổ chức: tên, mô tả, riêng tư/công khai, tối đa 15 kênh (mỗi dòng "tên" hoặc "tên: mô tả"); tạo mới, sửa, xoá, tạo từ một nhóm có sẵn. Mẫu có sẵn của BlueChat chỉ xem |
+| Mẫu nhóm | quản trị viên (quyền `chat.admin.teams.templates.edit`) | Mẫu của tổ chức: tên, mô tả, riêng tư/công khai, tối đa 15 kênh (mỗi dòng "tên" hoặc "tên: mô tả"); tạo mới, sửa, xoá, tạo từ một nhóm có sẵn. Mẫu có sẵn của BlueChat chỉ xem. Ẩn mẫu với một số người: chính sách Nhóm → "Mẫu nhóm ẩn với những người này" |
 | Ứng dụng (bot) | quản trị viên | Bot của tổ chức; trong nhóm, chủ nhóm quyết thành viên có được thêm/gỡ ứng dụng không; người dùng tắt thông báo của từng ứng dụng trong Cài đặt |
 | Chính sách | quản trị viên | Nhắn tin, Cuộc họp, Cuộc gọi, Webinar và town hall, Truy cập của khách, Nhóm, Ứng dụng (chặn từng ứng dụng sẵn có hoặc của tổ chức): tạo chính sách, đặt mặc định, gán cho người; xem chính sách hiệu lực của một người |
 | Ứng dụng | quản trị viên | Ứng dụng tab của tổ chức: tên, mã ứng dụng BlueID, trang https của tab, miền hợp lệ; tắt thì tab của nó ẩn ở mọi kênh và chat, xoá thì tab đi theo |

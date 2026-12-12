@@ -22,7 +22,9 @@ export const POLICY_FIELDS: Record<number, Field[]> = {
     { key: "allowDeleteCustomEmojis", kind: "bool" }, { key: "maxChatFileMegabytes", kind: "number", min: 1, max: 250000 },
   ],
   [PolicyType.Teams]: [{ key: "allowCreateTeams", kind: "bool" }, { key: "websiteTabDomains", kind: "list" },
-    { key: "allowPrivateChannelCreation", kind: "bool" }, { key: "allowSharedChannelCreation", kind: "bool" }],
+    { key: "allowPrivateChannelCreation", kind: "bool" }, { key: "allowSharedChannelCreation", kind: "bool" },
+    // Templates hidden from the policy's people (T-051): every template, built-in and the organisation's, by name.
+    { key: "hiddenTeamTemplates", kind: "set", options: [] }],
   [PolicyType.AppPermission]: [{ key: "blockedApps", kind: "set", options: BUILT_IN_APPS }],
   // The app bar (T-237): pinned apps in order; nothing chosen leaves the platform's value (every app, BlueChat's order).
   [PolicyType.AppSetup]: [{ key: "pinnedApps", kind: "order", options: railApps.map((a) => a.key), label: (o) => `nav.${o}` },
@@ -116,6 +118,7 @@ function PolicyEditor({ type, policy, onSave, onCancel }: { type: number; policy
   const [values, setValues] = useState<Record<string, unknown>>(policy?.settings ?? {});
   // The organisation's own apps may be blocked too, as app:<id> (T-214, D87).
   const tenantApps = useQuery({ queryKey: ["admin-apps"], queryFn: appsApi.list, enabled: type === PolicyType.AppPermission });
+  const templates = useQuery({ queryKey: ["admin-team-templates"], queryFn: api.allTeamTemplates, enabled: type === PolicyType.Teams });
   const set = (key: string, value: unknown) => setValues((v) => {
     const next = { ...v };
     if (value === undefined) delete next[key]; else next[key] = value;
@@ -173,7 +176,8 @@ function PolicyEditor({ type, policy, onSave, onCancel }: { type: number; policy
           // Each ticked option is in the list; nothing ticked leaves the platform's value (nothing blocked).
           const chosen = Array.isArray(value) ? value as string[] : [];
           const options: [string, string][] = [...f.options.map((o): [string, string] => [o, t(`admin.policies.choice.${o}`)]),
-            ...(f.key === "blockedApps" ? (tenantApps.data ?? []).map((app): [string, string] => [`app:${app.id}`, app.name]) : [])];
+            ...(f.key === "blockedApps" ? (tenantApps.data ?? []).map((app): [string, string] => [`app:${app.id}`, app.name]) : []),
+            ...(f.key === "hiddenTeamTemplates" ? (templates.data ?? []).map((template): [string, string] => [template.id, template.name]) : [])];
           return <fieldset key={f.key}><legend>{label}</legend>
             {options.map(([o, text]) => <label key={o}><input type="checkbox" checked={chosen.includes(o)}
               onChange={(e) => {

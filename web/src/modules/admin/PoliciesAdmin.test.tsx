@@ -6,11 +6,12 @@ import "../../i18n";
 const policies = { list: vi.fn(), create: vi.fn(), update: vi.fn(), makeDefault: vi.fn(), remove: vi.fn(), assign: vi.fn(), unassign: vi.fn(), effective: vi.fn(),
   groupAssignments: vi.fn().mockResolvedValue([]), assignGroup: vi.fn(), removeGroup: vi.fn(), directoryGroups: vi.fn() };
 const people = vi.fn();
+const allTemplates = vi.fn().mockResolvedValue([]);
 vi.mock("../../api/policies", async (original) => ({ ...(await original<typeof import("../../api/policies")>()), policiesApi: policies }));
 const tenantApps = vi.fn().mockResolvedValue([]);
 vi.mock("../../api/apps", async (original) => ({ ...(await original<typeof import("../../api/apps")>()),
   appsApi: { list: () => tenantApps() } }));
-vi.mock("../../api/client", async (original) => ({ ...(await original<typeof import("../../api/client")>()), api: { people: (q: string) => people(q) } }));
+vi.mock("../../api/client", async (original) => ({ ...(await original<typeof import("../../api/client")>()), api: { people: (q: string) => people(q), allTeamTemplates: () => allTemplates() } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); policies.groupAssignments.mockResolvedValue([]); });
 
 const { PoliciesAdmin } = await import("./PoliciesAdmin");
@@ -117,5 +118,19 @@ describe("policies admin", () => {
     fireEvent.click(await screen.findByRole("checkbox", { name: "Plan board" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(policies.create).toHaveBeenCalledWith(4, "No board", { blockedApps: ["app:a1"] }));
+  });
+
+  it("hides team templates, built-in or the organisation's, from a Teams policy's people (T-051)", async () => {
+    policies.list.mockResolvedValue([{ id: "p3", type: 8, name: "Global", isDefault: true, settings: {}, assigned: 0 }]);
+    policies.create.mockResolvedValue({});
+    allTemplates.mockResolvedValue([{ id: "b1", name: "Project", description: null, visibility: 1, channels: [], builtIn: true },
+      { id: "o1", name: "Store", description: null, visibility: 1, channels: [], builtIn: false }]);
+    show();
+    fireEvent.click(await screen.findByRole("tab", { name: "Teams" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New policy" }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Shops only" } });
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Project" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(policies.create).toHaveBeenCalledWith(8, "Shops only", { hiddenTeamTemplates: ["b1"] }));
   });
 });

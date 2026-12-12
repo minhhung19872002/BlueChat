@@ -1622,6 +1622,7 @@
         "maxChatFileMegabytes": "Tệp lớn nhất trong chat (MB)",
         "allowCreateTeams": "Tạo nhóm",
         "websiteTabDomains": "Tên miền tab trang web (cách nhau bằng dấu phẩy; để trống: mọi trang HTTPS)",
+        "hiddenTeamTemplates": "Mẫu nhóm ẩn với những người này (mẫu mới vẫn hiện)",
         "allowCloudRecording": "Ghi hình cuộc họp",
         "newMeetingRecordingExpirationDays": "Bản ghi hết hạn sau (ngày, -1 không hết hạn)",
         "allowAnonymousUsersToJoinMeeting": "Người không có tài khoản được vào họp",

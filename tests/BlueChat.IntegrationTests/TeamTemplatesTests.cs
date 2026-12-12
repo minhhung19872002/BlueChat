@@ -103,6 +103,40 @@ public sealed class TeamTemplatesTests(StackFixture stack)
         }
     }
 
+    [Fact]
+    public async Task A_teams_policy_hides_templates_from_its_people()
+    {
+        var tenant = "tt-" + Guid.NewGuid().ToString("N")[..10];
+        var admin = await ClientAsync(tenant, "Admin", StackFixture.BootstrapAdmin);
+        var member = await ClientAsync(tenant, "Member", null);
+        var other = await ClientAsync(tenant, "Other", null);
+        var memberId = (await StackFixture.DataAsync(await member.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var own = (await StackFixture.DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/team-templates",
+            new { name = "Cửa hàng", visibility = 1, channels = new[] { new { name = "Đơn hàng" } } }))).GetProperty("id").GetGuid();
+        var builtIn = (await StackFixture.DataAsync(await member.GetAsync("/api/v1/teams/templates")))[0].GetProperty("id").GetGuid();
+
+        // Each id at most once; the default policy says nothing, so a new template shows.
+        await StackFixture.DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies", new { type = (int)PolicyType.Teams, name = "Global", settings = new { } }));
+        await Expect(await admin.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.Teams, name = "Twice", settings = new { hiddenTeamTemplates = new[] { own, own } } }), HttpStatusCode.BadRequest, "policy_settings_invalid");
+        var policy = (await StackFixture.DataAsync(await admin.PostAsJsonAsync("/api/v1/admin/policies",
+            new { type = (int)PolicyType.Teams, name = "Shops", settings = new { hiddenTeamTemplates = new[] { builtIn } } }))).GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await admin.PostAsJsonAsync($"/api/v1/admin/policies/{policy}/assignments", new { userIds = new[] { memberId } }));
+
+        var seen = (await StackFixture.DataAsync(await member.GetAsync("/api/v1/teams/templates"))).EnumerateArray().Select(item => item.GetProperty("id").GetGuid()).ToList();
+        seen.Should().Contain(own).And.NotContain(builtIn);
+        (await StackFixture.DataAsync(await other.GetAsync("/api/v1/teams/templates"))).EnumerateArray().Select(item => item.GetProperty("id").GetGuid())
+            .Should().Contain(builtIn);
+        await Expect(await member.PostAsJsonAsync("/api/v1/teams", new { name = "Lén", firstChannelName = "Chung", templateId = builtIn }),
+            HttpStatusCode.Forbidden, "team_template_hidden");
+        await Expect(await member.PostAsJsonAsync("/api/v1/teams", new { name = "Được", firstChannelName = "Chung", templateId = own }), HttpStatusCode.OK, null);
+
+        // Every template for those who keep them or their policies; nobody else.
+        (await StackFixture.DataAsync(await admin.GetAsync("/api/v1/teams/templates?all=true"))).EnumerateArray().Select(item => item.GetProperty("id").GetGuid())
+            .Should().Contain([own, builtIn]);
+        await Expect(await member.GetAsync("/api/v1/teams/templates?all=true"), HttpStatusCode.Forbidden, "forbidden");
+    }
+
     private async Task<HttpClient> ClientAsync(string tenant, string name, string? email)
     {
         var client = stack.Client(stack.BlueId.Token(TestUser.New(tenant, name, email)), "vi");
