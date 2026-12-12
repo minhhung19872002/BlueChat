@@ -20,7 +20,8 @@ làm phiền).
 
 ## Hoạt động
 
-Nhắc tên bạn, trả lời, cảm xúc, cuộc gọi nhỡ, lời mời họp, được thêm vào nhóm, bài mới ở kênh bạn theo dõi; lọc theo loại
+Nhắc tên bạn, trả lời, cảm xúc, cuộc gọi nhỡ, lời mời họp, được thêm vào nhóm, bài mới ở kênh bạn theo dõi, thông báo của
+ứng dụng (bot) bạn đã cài hoặc có trong chat/kênh của bạn — bấm vào mở chat hay bài liên quan; lọc theo loại
 (cả nhắc nhãn) và tìm trong dòng hoạt động. Số trên biểu tượng là mục chưa xem. Khi
 BlueChat mở ở mục khác, hoạt động mới hiện thành thông báo nhỏ (có âm thanh nếu bật); khi trình duyệt đóng là thông báo đẩy
 (nếu cho phép), trong giờ yên lặng thì không.
@@ -43,8 +44,10 @@ BlueChat mở ở mục khác, hoạt động mới hiện thành thông báo nh
 
 - Tạo nhóm (trống, từ nhóm khác hoặc từ mẫu), riêng tư hay công khai; vào nhóm công khai hoặc bằng mã nhóm.
 - Kênh chuẩn, riêng tư (chỉ thành viên kênh), chia sẻ (cả người ngoài nhóm). Bài đăng có luồng trả lời; thông báo kênh;
-  đăng chéo nhiều kênh; điều tiết (ai được đăng/trả lời); tab trang web; ghi chú kênh; tệp của kênh.
-- Chủ nhóm: thành viên và vai trò, thẻ (nhắc cả nhóm người theo thẻ), quyền của thành viên và của khách, mã nhóm, lưu trữ.
+  đăng chéo nhiều kênh; điều tiết (ai được đăng/trả lời, ứng dụng và webhook đến có được đăng không); tab trang web; ghi chú
+  kênh; tệp của kênh.
+- Chủ nhóm: thành viên và vai trò, thẻ (nhắc cả nhóm người theo thẻ), quyền của thành viên (cả "Thêm và gỡ ứng dụng") và của
+  khách, mã nhóm, lưu trữ.
 
 ## Lịch và cuộc họp
 
@@ -77,7 +80,8 @@ Tệp chương trình bị chặn.
 ## Cài đặt
 
 Giao diện (sáng, tối, tương phản cao; mật độ; cỡ chữ), ngôn ngữ, múi giờ, giờ 12/24, ngày đầu tuần, chat và kênh gộp/tách,
-xác nhận đã đọc, âm thanh thông báo, giờ yên lặng, thư tóm tắt hoạt động bỏ lỡ.
+xác nhận đã đọc, âm thanh thông báo, giờ yên lặng, thư tóm tắt hoạt động bỏ lỡ, bật/tắt thông báo của từng ứng dụng (hiện khi
+ứng dụng đó đã gửi bạn thông báo).
 
 ## Ứng dụng Windows
 
