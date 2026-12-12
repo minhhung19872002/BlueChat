@@ -202,6 +202,7 @@
   "error.channel_share_invalid": "Không chia sẻ được kênh này với nhóm đó.",
   "error.channel_invite_not_found": "Lời mời này không còn hoặc đã hết hạn.",
   "error.team_template_not_found": "Mẫu này không còn nữa.",
+  "error.subscription_user_not_self": "Chỉ đăng ký được mọi chat của chính bạn.",
   "error.bot_notification_preview_too_long": "Phần xem trước của thông báo quá dài.",
   "error.bot_notification_text_invalid": "Thông báo cần tiêu đề từ 1 đến 64 ký tự.",
   "error.bot_recipient_not_here": "Người này không ở trong chat hoặc kênh này.",

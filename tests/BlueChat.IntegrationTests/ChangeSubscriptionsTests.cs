@@ -225,6 +225,47 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
         _received.Should().NotContain(n => n.GetProperty("value")[0].GetProperty("subscriptionId").GetGuid() == id);
     }
 
+    [Fact]
+    public async Task A_person_subscribes_an_application_to_all_their_chats_new_ones_included_and_only_their_own()
+    {
+        var tid = "ca-" + Guid.NewGuid().ToString("N")[..10];
+        var annUser = TestUser.New(tid, "Ann");
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        var ben = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Ben")), "en");
+        var cy = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Cy")), "en");
+        var annId = (await DataAsync(await ann.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var cyId = (await DataAsync(await cy.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var direct = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/direct", new { userId = benId }))).GetProperty("id").GetGuid();
+        var app = stack.Client(stack.BlueId.Token(annUser with { Client = "inbox-app", Scopes = "chat.read" }), "en");
+        var body = new { resource = $"/users/{annId}/chats/getAllMessages", changeType = "created", notificationUrl = new Uri(_root, "/hook").ToString(),
+            clientState = "all-1", expirationDateTime = DateTimeOffset.UtcNow.AddMinutes(30) };
+
+        var refused = await app.PostAsJsonAsync("/api/v1/subscriptions", body with { resource = $"/users/{benId}/chats/getAllMessages" });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "subscription_user_not_self"));
+        var id = (await DataAsync(await app.PostAsJsonAsync("/api/v1/subscriptions", body))).GetProperty("id").GetGuid();
+
+        // A chat she had and one made after subscribing both count; a chat she is not in does not.
+        var group = (await DataAsync(await ben.PostAsJsonAsync("/api/v1/chats/group", new { title = "Later", participantIds = new[] { annId, cyId } })))
+            .GetProperty("id").GetGuid();
+        var others = (await DataAsync(await ben.PostAsJsonAsync("/api/v1/chats/direct", new { userId = cyId }))).GetProperty("id").GetGuid();
+        await DataAsync(await ben.PostAsJsonAsync($"/api/v1/chats/{others}/messages", new { clientMessageId = Guid.NewGuid(), text = "not for Ann" }));
+        await DataAsync(await ben.PostAsJsonAsync($"/api/v1/chats/{direct}/messages", new { clientMessageId = Guid.NewGuid(), text = "one" }));
+        await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == id && n.GetProperty("resource").GetString()!.StartsWith($"/chats/{direct}/", StringComparison.Ordinal));
+        await DataAsync(await cy.PostAsJsonAsync($"/api/v1/chats/{group}/messages", new { clientMessageId = Guid.NewGuid(), text = "two" }));
+        await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == id && n.GetProperty("resource").GetString()!.StartsWith($"/chats/{group}/", StringComparison.Ordinal));
+
+        // Leaving one chat stops its notifications only.
+        await DataAsync(await ann.PostAsync($"/api/v1/chats/{group}/leave", null));
+        await DataAsync(await cy.PostAsJsonAsync($"/api/v1/chats/{group}/messages", new { clientMessageId = Guid.NewGuid(), text = "after Ann" }));
+        await DataAsync(await ben.PostAsJsonAsync($"/api/v1/chats/{direct}/messages", new { clientMessageId = Guid.NewGuid(), text = "three" }));
+        await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == id && n.GetProperty("resource").GetString()!.StartsWith($"/chats/{direct}/", StringComparison.Ordinal)
+            && _received.Count(r => r.GetProperty("value")[0].GetProperty("resource").GetString()!.StartsWith($"/chats/{direct}/", StringComparison.Ordinal)) == 2);
+        _received.Select(r => r.GetProperty("value")[0].GetProperty("resource").GetString()!)
+            .Should().NotContain(r => r.StartsWith($"/chats/{others}/", StringComparison.Ordinal)).And.ContainSingle(r => r.StartsWith($"/chats/{group}/", StringComparison.Ordinal));
+        (await DataAsync(await app.GetAsync("/api/v1/subscriptions"))).EnumerateArray().Select(s => s.GetProperty("id").GetGuid()).Should().Equal(id);
+    }
+
     private async Task<JsonElement> NextLifecycleAsync(Func<JsonElement, bool> match)
     {
         for (var i = 0; i < 200; i++)

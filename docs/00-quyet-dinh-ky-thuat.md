@@ -2351,7 +2351,12 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   kênh, tài khoản tắt), đăng ký bị bỏ và báo; trước đây đăng ký vẫn sống mà thông báo bị bỏ. `missed` không áp cho chatMessage (Graph).
   Dạng thông báo: `{value:[{subscriptionId, subscriptionExpirationDateTime, tenantId, clientState, lifecycleEvent}]}`, không có
   resource. Gửi qua cùng hàng đợi (`change_type = lifecycle`, cột `lifecycle_event`), cùng quy tắc thử lại.
-- Chưa có: nội dung mã hoá trong thông báo, đăng ký cấp người dùng/tổ chức (`getAllMessages`), thẻ ứng dụng.
+- Mọi chat của một người (2026-12-13): `/users/{id}/chats/getAllMessages`, Graph cho uỷ quyền với Chat.Read/Chat.ReadWrite
+  (teams-changenotifications-chatmessage, cập nhật 2026-04-03, đọc 2026-12-13). Thẻ uỷ quyền chỉ thấy chat của người đó nên id phải
+  là người gọi (`subscription_user_not_self`). Mỗi thay đổi xét người đó có ở chat lúc ấy không: chat tạo sau khi đăng ký cũng tính,
+  chat đã rời thì bỏ thông báo nhưng đăng ký vẫn còn (chỉ bỏ đăng ký khi tài khoản tắt). Không gồm bài kênh.
+- Chưa có: nội dung mã hoá trong thông báo, đăng ký cấp tổ chức (`/chats/getAllMessages`, `/teams/getAllMessages` — chỉ quyền ứng
+  dụng), `$search`/`$filter=mentions`, thẻ ứng dụng.
 - Thử: `ChangeSubscriptionsTests`.
 
 ## D91. Bot API (2026-12-07, T-212)

@@ -202,6 +202,7 @@
   "error.channel_share_invalid": "This channel cannot be shared with that team.",
   "error.channel_invite_not_found": "This invite is gone or has expired.",
   "error.team_template_not_found": "This template no longer exists.",
+  "error.subscription_user_not_self": "A subscription to all chats is only for your own chats.",
   "error.bot_notification_preview_too_long": "The notification preview is too long.",
   "error.bot_notification_text_invalid": "The notification needs a title of 1 to 64 characters.",
   "error.bot_recipient_not_here": "That person is not in this chat or channel.",

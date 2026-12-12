@@ -1225,6 +1225,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool>("AllChats")
+                        .HasColumnType("boolean")
+                        .HasColumnName("all_chats");
+
                     b.Property<DateTimeOffset?>("ChallengedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("challenged_at");

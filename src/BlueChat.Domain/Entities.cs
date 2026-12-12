@@ -1765,8 +1765,11 @@ public sealed class ChangeSubscription : Entity
     /// <summary>As the application wrote it: /chats/{id}/messages or /teams/{id}/channels/{id}/messages.</summary>
     public required string Resource { get; set; }
 
-    /// <summary>The chat; null for a channel.</summary>
+    /// <summary>The chat; null for a channel or for all the person's chats.</summary>
     public Guid? ConversationId { get; set; }
+
+    /// <summary>/users/{id}/chats/getAllMessages: every chat the person is in at the time of each change.</summary>
+    public bool AllChats { get; set; }
 
     public Guid? TeamId { get; set; }
 
