@@ -203,8 +203,8 @@ public static class InfrastructureServices
                 }
 
                 var resolver = ctx.RequestServices.GetRequiredService<IdentityResolver>();
-                // An organisation's application with an organisation-wide read role, on change subscriptions only (docs/00 D90).
-                if (AppSubscribers.IsPath(ctx.Request.Path) && AppSubscribers.AppTenant(ctx.User) is { } subscriberTenant)
+                // An organisation's application with an organisation-wide read role: its subscriptions and the messages they name (docs/00 D90).
+                if (OrganisationApps.AppTenant(ctx.User, ctx.Request.Method, ctx.Request.Path) is { } subscriberTenant)
                 {
                     await resolver.ResolveAppTenantAsync(subscriberTenant, ctx.RequestAborted);
                     if (ctx.RequestServices.GetRequiredService<ITenantContext>().TenantId is not { } subscriber || subscriber == Guid.Empty

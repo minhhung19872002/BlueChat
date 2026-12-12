@@ -48,10 +48,10 @@ public sealed class SubscriptionsController(IMediator mediator, BcSettings setti
     private SubscriptionRights Rights()
     {
         var client = User.FindFirst("client_id")?.Value ?? User.FindFirst("azp")?.Value ?? "";
-        // An organisation's application acting as itself (only its organisation-wide subscriptions, AppSubscribers).
-        if (AppSubscribers.IsApp(User))
+        // An organisation's application acting as itself (only its organisation-wide subscriptions, OrganisationApps).
+        if (OrganisationApps.IsApp(User))
         {
-            return new SubscriptionRights(client, AppSubscribers.Has(User, AppSubscribers.ChatsRole), AppSubscribers.Has(User, AppSubscribers.ChannelsRole), App: true);
+            return new SubscriptionRights(client, OrganisationApps.Has(User, OrganisationApps.ChatsRole), OrganisationApps.Has(User, OrganisationApps.ChannelsRole), App: true);
         }
 
         if (PublicApi.IsFirstParty(User, settings))

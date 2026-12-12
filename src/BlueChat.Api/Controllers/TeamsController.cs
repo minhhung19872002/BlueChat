@@ -2,6 +2,7 @@ using BlueChat.Api.Web;
 using BlueChat.Application.Features.Chat;
 using BlueChat.Application.Features.Teams;
 using BlueChat.Domain;
+using BlueChat.Infrastructure.Identity;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
@@ -9,7 +10,7 @@ namespace BlueChat.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/teams")]
-[SelfGuarded("Every operation checks the caller's team membership and role in the team handlers.")]
+[SelfGuarded("Every operation checks the caller's team membership and role in the team handlers; an organisation's application token reaches only GET of one post message, with its organisation-wide role (OrganisationApps).")]
 public sealed class TeamsController(IMediator mediator) : ControllerBase
 {
     [HttpGet]
@@ -472,6 +473,11 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         await mediator.Send(new DeleteChannelFolder(teamId, channelId, folderId), ct);
         return ApiResponse.Ok<object>(new { removed = true });
     }
+
+    /// <summary>One message of a post (the post or a reply); also for an organisation's application with Channel.Messages.Read.All.</summary>
+    [HttpGet("{teamId:guid}/channels/{channelId:guid}/posts/{postId:guid}/messages/{messageId:guid}")]
+    public async Task<ApiResponse<MessageDto>> PostMessage(Guid teamId, Guid channelId, Guid postId, Guid messageId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetChannelMessage(teamId, channelId, postId, messageId, OrganisationApps.IsApp(User)), ct));
 
     [HttpPut("{teamId:guid}/channels/{channelId:guid}/posts/{postId:guid}/messages/{messageId:guid}")]
     public async Task<ApiResponse<Application.Features.Chat.MessageDto>> EditPostMessage(Guid teamId, Guid channelId, Guid postId, Guid messageId,

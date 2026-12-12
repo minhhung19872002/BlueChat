@@ -2373,12 +2373,17 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   nhật 2026-12-11, đọc 2026-12-13): `/chats/getAllMessages` cần Chat.Read.All, `/teams/getAllMessages` cần ChannelMessage.Read.All, cả
   hai chỉ quyền ứng dụng (uỷ quyền "Not supported"); "Duplicate subscriptions aren't allowed" → 409. BlueChat: thẻ ứng dụng BlueID
   (`idtyp = app`, BlueID R7, hợp đồng 1.36) của tổ chức với vai trò `Chat.Messages.Read.All` (mọi chat, kể cả chat họp; không gồm bài
-  kênh) hoặc `Channel.Messages.Read.All` (mọi kênh của tổ chức) chỉ mở `/api/v1/subscriptions` (`AppSubscribers`), không đường nào
-  khác; thẻ người tới hai tài nguyên này → 403 `insufficient_scope`, ứng dụng tới tài nguyên của một người/chat/kênh cũng 403. Đăng ký
+  kênh) hoặc `Channel.Messages.Read.All` (mọi kênh của tổ chức) chỉ mở `/api/v1/subscriptions` (`OrganisationApps`), không đường nào
+  khác (2026-12-13: cộng `GET` một tin, xem dưới); thẻ người tới hai tài nguyên này → 403 `insufficient_scope`, ứng dụng tới tài nguyên của một người/chat/kênh cũng 403. Đăng ký
   không thuộc người nào (`user_id` rỗng), của ứng dụng (`client_id`) trong tổ chức; trùng tài nguyên và loại thay đổi → 409
   `subscription_duplicate`; 25 đăng ký sống mỗi ứng dụng; không nhận `$search`/`$filter` (Graph không ghi cho hai tài nguyên này).
   Hạn, vòng đời, kèm nội dung như trên; `reauthorize` kiểm lại vai trò. Gửi: tổ chức còn hoạt động, nội dung đọc toàn bộ (không có
   cửa sổ lịch sử của người nào). Chỉ tổ chức của chính ứng dụng (`tid` của thẻ).
+- Đọc một tin theo địa chỉ của thông báo (2026-12-13): `GET /api/v1/chats/{c}/messages/{m}` (Graph `GET /chats/{id}/messages/{id}`) và
+  `GET /api/v1/teams/{t}/channels/{c}/posts/{p}/messages/{m}`, ra MessageDto như danh sách tin. Người: trong cửa sổ lịch sử của mình (chat
+  đã rời vẫn đọc tới lúc rời), kênh thì phải đọc được kênh; tin đã xoá ra `isDeleted` không có chữ; tin của chat khác → 404. Ứng dụng của
+  tổ chức (`OrganisationApps`): `Chat.Messages.Read.All` đọc mọi chat của tổ chức, `Channel.Messages.Read.All` mọi bài kênh — chỉ đúng
+  hai đường này cộng đăng ký, không danh sách tin, không đường nào khác; tổ chức khác → 404.
 - Chưa có: Graph cho quyền ứng dụng đăng ký cả chat/kênh riêng (`/chats/{id}/messages` với Chat.Read.All) — BlueChat chỉ cho ứng dụng
   hai tài nguyên cấp tổ chức.
 - Thử: `ChangeSubscriptionsTests`.

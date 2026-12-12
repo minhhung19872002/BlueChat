@@ -535,6 +535,16 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
         var post = await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == channelsId);
         post.GetProperty("resource").GetString().Should().StartWith($"/teams/{teamId}/channels/{channel}/posts/");
         post.TryGetProperty("encryptedContent", out _).Should().BeFalse();
+        // The address a notification names is one GET away, for the role that subscribed to it and no other.
+        (await DataAsync(await chatsApp.GetAsync("/api/v1" + note.GetProperty("resource").GetString()))).GetProperty("bodyText").GetString()
+            .Should().Be("quarterly numbers");
+        (await DataAsync(await channelsApp.GetAsync("/api/v1" + post.GetProperty("resource").GetString()))).GetProperty("bodyText").GetString()
+            .Should().Be("stock count");
+        (await channelsApp.GetAsync("/api/v1" + note.GetProperty("resource").GetString())).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await chatsApp.GetAsync("/api/v1" + post.GetProperty("resource").GetString())).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await chatsApp.GetAsync($"/api/v1/chats/{chat}/messages")).StatusCode.Should().Be(HttpStatusCode.Forbidden, "only one message by its address");
+        var elsewhere = (await DataAsync(await dan.GetAsync($"/api/v1/chats/{otherChat}/messages"))).GetProperty("messages")[0].GetProperty("id").GetGuid();
+        (await chatsApp.GetAsync($"/api/v1/chats/{otherChat}/messages/{elsewhere}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         await Task.Delay(1000);
         // Each saw only its own kind, and nothing of the other organisation.
         _received.Select(n => n.GetProperty("value")[0]).Where(n => n.GetProperty("subscriptionId").GetGuid() == chatsId).Should().ContainSingle();
@@ -546,5 +556,39 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
         (await channelsApp.PostAsync($"/api/v1/subscriptions/{chatsId}/reauthorize", null)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await chatsApp.DeleteAsync($"/api/v1/subscriptions/{chatsId}")).StatusCode.Should().Be(HttpStatusCode.OK);
         (await DataAsync(await chatsApp.GetAsync("/api/v1/subscriptions"))).GetArrayLength().Should().Be(1);
+    }
+
+    [Fact]
+    public async Task A_person_reads_one_message_by_the_address_a_notification_names_within_what_they_may_read()
+    {
+        var tid = "cg-" + Guid.NewGuid().ToString("N")[..10];
+        var annUser = TestUser.New(tid, "Ann");
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        var ben = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Ben")), "en");
+        var cy = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Cy")), "en");
+        await DataAsync(await ann.GetAsync("/api/v1/me"));
+        var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        await DataAsync(await cy.GetAsync("/api/v1/me"));
+        var chat = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/direct", new { userId = benId }))).GetProperty("id").GetGuid();
+        var message = (await DataAsync(await ben.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "hi Ann" })))
+            .GetProperty("id").GetGuid();
+        var team = await DataAsync(await ann.PostAsJsonAsync("/api/v1/teams", new { name = "Kho", firstChannelName = "Chung", memberIds = Array.Empty<Guid>() }));
+        var (teamId, channel) = (team.GetProperty("id").GetGuid(), team.GetProperty("channels")[0].GetProperty("id").GetGuid());
+        var post = await DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels/{channel}/posts", new { clientMessageId = Guid.NewGuid(), text = "kiểm kê" }));
+        var (postId, root) = (post.GetProperty("postId").GetGuid(), post.GetProperty("post").GetProperty("id").GetGuid());
+
+        // Another application for Ann, with her delegated scopes.
+        var app = stack.Client(stack.BlueId.Token(annUser with { Client = "reader-app", Scopes = "chat.read channel.messages.read" }), "en");
+        (await DataAsync(await app.GetAsync($"/api/v1/chats/{chat}/messages/{message}"))).GetProperty("bodyText").GetString().Should().Be("hi Ann");
+        (await DataAsync(await app.GetAsync($"/api/v1/teams/{teamId}/channels/{channel}/posts/{postId}/messages/{root}"))).GetProperty("bodyText").GetString()
+            .Should().Be("kiểm kê");
+        // Cy is in neither; a message of another chat is not found through this one.
+        (await cy.GetAsync($"/api/v1/chats/{chat}/messages/{message}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await cy.GetAsync($"/api/v1/teams/{teamId}/channels/{channel}/posts/{postId}/messages/{root}")).StatusCode.Should().NotBe(HttpStatusCode.OK);
+        (await ann.GetAsync($"/api/v1/chats/{chat}/messages/{root}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        // Deleted: still there, without its text.
+        await DataAsync(await ben.DeleteAsync($"/api/v1/chats/{chat}/messages/{message}"));
+        var deleted = await DataAsync(await ann.GetAsync($"/api/v1/chats/{chat}/messages/{message}"));
+        (deleted.GetProperty("isDeleted").GetBoolean(), deleted.GetProperty("bodyText").GetString()).Should().Be((true, ""));
     }
 }

@@ -3,6 +3,7 @@ using BlueChat.Application.Features.Apps;
 using BlueChat.Application.Features.Chat;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Chat;
+using BlueChat.Infrastructure.Identity;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
@@ -10,7 +11,7 @@ namespace BlueChat.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/chats")]
-[SelfGuarded("Every operation is scoped to the caller by the chat handlers' active-membership checks.")]
+[SelfGuarded("Every operation is scoped to the caller by the chat handlers' active-membership checks; an organisation's application token reaches only GET of one message, with its organisation-wide role (OrganisationApps).")]
 public sealed class ChatsController(IMediator mediator) : ControllerBase
 {
     [HttpGet]
@@ -147,6 +148,11 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<MessagePageDto>> Messages(Guid conversationId, [FromQuery] long afterSequence = 0,
         [FromQuery] int limit = 50, [FromQuery] long? beforeSequence = null, CancellationToken ct = default) =>
         ApiResponse.Ok(await mediator.Send(new GetMessages(conversationId, afterSequence, limit, beforeSequence), ct));
+
+    /// <summary>One message (Graph GET /chats/{id}/messages/{id}); also for an organisation's application with Chat.Messages.Read.All.</summary>
+    [HttpGet("{conversationId:guid}/messages/{messageId:guid}")]
+    public async Task<ApiResponse<MessageDto>> Message(Guid conversationId, Guid messageId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetChatMessage(conversationId, messageId, OrganisationApps.IsApp(User)), ct));
 
     [HttpGet("{conversationId:guid}/files")]
     public async Task<ApiResponse<IReadOnlyList<BlueChat.Application.Features.Files.SharedFileDto>>> Files(Guid conversationId,
