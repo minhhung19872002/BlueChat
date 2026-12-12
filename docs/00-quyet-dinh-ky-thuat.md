@@ -721,8 +721,9 @@ Nguồn: learn.microsoft.com/en-us/microsoftteams/shared-channels (cập nhật 
   dạng số/ngày vẫn bất biến). Mẫu dựng sẵn không lưu trong CSDL nên không cần `tenant_id`.
 - Mẫu riêng của tenant ở `team.templates`; quản trị viên (quyền `chat.admin.teams.templates.edit`) tạo, sửa, xoá, tạo từ
   một nhóm có sẵn (kênh chuẩn trừ kênh đầu, cài đặt, riêng tư/công khai). Mỗi thay đổi ghi nhật ký kiểm tra.
-- Chưa có: giao diện quản trị mẫu (Phase 11, cùng trang quản trị), chính sách mẫu gán cho người/nhóm (Phase 11), ứng dụng
-  và tab trong mẫu (Phase 9–10). Mẫu không tạo nhóm toàn tổ chức (D84: chỉ tạo từ đầu).
+- Giao diện quản trị mẫu (2026-12-13): mục "Mẫu nhóm" trong trang Quản trị (`TemplatesAdmin`) — danh sách (mẫu có sẵn chỉ
+  xem), tạo/sửa (tên, mô tả, riêng tư/công khai, kênh mỗi dòng một), xoá, tạo từ nhóm có sẵn; sửa giữ nguyên cài đặt đã lưu của mẫu.
+- Chưa có: chính sách mẫu gán cho người/nhóm, ứng dụng và tab trong mẫu. Mẫu không tạo nhóm toàn tổ chức (D84: chỉ tạo từ đầu).
 
 ## D22. Nhắc tên trong kênh: người, @nhóm, @kênh, nhãn (T-035, T-036, T-061)
 

@@ -1,5 +1,8 @@
 import { request } from "./client";
-import type { TeamMember } from "./types";
+import type { TeamMember, TeamSettings, TeamTemplate } from "./types";
+
+/** An organisation template as admins send it (T-051): visibility 0 public, 1 private; at most 15 channels. */
+export interface TemplateBody { name: string; description: string | null; visibility: number; settings: TeamSettings | null; channels: { name: string; description: string | null }[] }
 
 export interface AdminTeam { id: string; name: string; visibility: number; members: number; owners: number; channels: number; archived: boolean; createdAt: string; deletedAt: string | null }
 
@@ -9,6 +12,10 @@ export interface AdminChannel { id: string; name: string; description: string | 
 export interface AdminChannelMember { userId: string; displayName: string; email: string | null; role: number; external?: boolean }
 
 export const adminTeamsApi = {
+  createTemplate: (body: TemplateBody) => request<TeamTemplate>("POST", "/api/v1/admin/team-templates", body),
+  updateTemplate: (id: string, body: TemplateBody) => request<TeamTemplate>("PUT", `/api/v1/admin/team-templates/${id}`, body),
+  deleteTemplate: (id: string) => request<{ deleted: boolean }>("DELETE", `/api/v1/admin/team-templates/${id}`),
+  templateFromTeam: (teamId: string, name: string) => request<TeamTemplate>("POST", `/api/v1/admin/team-templates/from-team/${teamId}`, { name, description: null }),
   channels: (teamId: string) => request<AdminChannel[]>("GET", `/api/v1/admin/teams/${teamId}/channels`),
   updateChannel: (teamId: string, channelId: string, name: string, description: string | null) =>
     request<AdminChannel>("PUT", `/api/v1/admin/teams/${teamId}/channels/${channelId}`, { name, description }),

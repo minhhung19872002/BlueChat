@@ -540,6 +540,8 @@ export interface TeamTemplate {
   visibility: number;
   channels: { name: string; description: string | null }[];
   builtIn: boolean;
+  /** What a team made from it starts with (member rights and the like). */
+  settings?: TeamSettings;
 }
 
 /** Who a channel post may mention: its readers, and groups by the key the editor sends (team, channel, tag:<id>). */

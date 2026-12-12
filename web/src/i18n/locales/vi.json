@@ -1501,6 +1501,30 @@
     "confirmDelete": "Gỡ webhook đi {name}?"
   },
   "admin": {
+    "templates": {
+      "title": "Mẫu nhóm",
+      "hint": "Mẫu của tổ chức: kênh, chế độ riêng tư và quyền thành viên mà nhóm mới có sẵn. Mọi người chọn mẫu khi tạo nhóm.",
+      "channels": "{count} kênh",
+      "builtIn": "có sẵn",
+      "edit": "Sửa",
+      "delete": "Xoá",
+      "confirmDelete": "Xoá mẫu {name}? Các nhóm đã tạo từ mẫu này giữ nguyên.",
+      "new": "Mẫu mới",
+      "editing": "Sửa mẫu",
+      "name": "Tên",
+      "description": "Mô tả",
+      "visibility": "Riêng tư",
+      "private": "Riêng tư",
+      "public": "Công khai",
+      "channelList": "Kênh",
+      "channelHelp": "Mỗi dòng một kênh, \"tên\" hoặc \"tên: mô tả\"; tối đa {max}. Nhóm nào cũng có thêm kênh đầu tiên.",
+      "save": "Lưu",
+      "cancel": "Huỷ",
+      "fromTeam": "Tạo mẫu từ một nhóm",
+      "findTeam": "Tìm nhóm",
+      "namePrompt": "Tên của mẫu mới",
+      "makeTemplate": "Tạo mẫu"
+    },
     "policies": {
       "moveDown": "Đưa {name} xuống",
       "moveUp": "Đưa {name} lên",

@@ -6,6 +6,7 @@ import { CallQualityAdmin } from "./CallQualityAdmin";
 import { ComplianceAdmin } from "./ComplianceAdmin";
 import { EDiscoveryAdmin } from "./EDiscoveryAdmin";
 import { TeamsAdmin } from "./TeamsAdmin";
+import { TemplatesAdmin } from "./TemplatesAdmin";
 import { UsageAdmin } from "./UsageAdmin";
 import { PoliciesAdmin } from "./PoliciesAdmin";
 import { AppsAdmin } from "./AppsAdmin";
@@ -24,9 +25,11 @@ export default function AdminPage() {
   const teams = permissions.includes("chat.admin.teams.view");
   const compliance = permissions.includes("chat.admin.compliance.view");
   const ediscovery = permissions.includes("chat.admin.ediscovery.run");
-  if (!policies && !audit && !reports && !teams && !compliance && !ediscovery) return <EmptyModule module="admin" />;
+  const templates = permissions.includes("chat.admin.teams.templates.edit");
+  if (!policies && !audit && !reports && !teams && !compliance && !ediscovery && !templates) return <EmptyModule module="admin" />;
   return <div className="bc-admin">
     {teams && <TeamsAdmin canEdit={permissions.includes("chat.admin.teams.edit")} />}
+    {templates && <TemplatesAdmin />}
     {policies && <PoliciesAdmin canEdit={permissions.includes("chat.admin.policies.edit")} />}
     {policies && <AppsAdmin canEdit={permissions.includes("chat.admin.policies.edit")} />}
     {policies && <BotsAdmin canEdit={permissions.includes("chat.admin.policies.edit")} />}
