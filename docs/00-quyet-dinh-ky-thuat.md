@@ -2355,8 +2355,11 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   (teams-changenotifications-chatmessage, cập nhật 2026-04-03, đọc 2026-12-13). Thẻ uỷ quyền chỉ thấy chat của người đó nên id phải
   là người gọi (`subscription_user_not_self`). Mỗi thay đổi xét người đó có ở chat lúc ấy không: chat tạo sau khi đăng ký cũng tính,
   chat đã rời thì bỏ thông báo nhưng đăng ký vẫn còn (chỉ bỏ đăng ký khi tài khoản tắt). Không gồm bài kênh.
+- Lọc (2026-12-13, cùng trang Graph): `?$search=từ` cho chat, kênh và mọi chat của một người — tin có chuỗi đó, không phân biệt hoa
+  thường (Graph nói "keyword-based search", không nói cách khớp); `?$filter=mentions/any(u: u/mentioned/user/id eq '<id>')` cho chat
+  và kênh — tin @nhắc đúng người đó. Một tham số mỗi đăng ký; tham số khác thì `validation_failed`. Xét lúc thay đổi xảy ra.
 - Chưa có: nội dung mã hoá trong thông báo, đăng ký cấp tổ chức (`/chats/getAllMessages`, `/teams/getAllMessages` — chỉ quyền ứng
-  dụng), `$search`/`$filter=mentions`, thẻ ứng dụng.
+  dụng), thẻ ứng dụng.
 - Thử: `ChangeSubscriptionsTests`.
 
 ## D91. Bot API (2026-12-07, T-212)

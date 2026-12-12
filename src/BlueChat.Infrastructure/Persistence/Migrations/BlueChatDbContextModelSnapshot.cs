@@ -1279,6 +1279,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(2048)")
                         .HasColumnName("lifecycle_notification_url");
 
+                    b.Property<Guid?>("MentionedUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("mentioned_user_id");
+
                     b.Property<string>("NotificationUrl")
                         .IsRequired()
                         .HasMaxLength(2048)
@@ -1290,6 +1294,11 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)")
                         .HasColumnName("resource");
+
+                    b.Property<string>("Search")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("search");
 
                     b.Property<Guid?>("TeamId")
                         .HasColumnType("uuid")

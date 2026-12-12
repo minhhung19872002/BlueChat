@@ -266,6 +266,46 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
         (await DataAsync(await app.GetAsync("/api/v1/subscriptions"))).EnumerateArray().Select(s => s.GetProperty("id").GetGuid()).Should().Equal(id);
     }
 
+    [Fact]
+    public async Task A_subscription_can_ask_only_for_a_keyword_or_for_mentions_of_someone()
+    {
+        var tid = "cf-" + Guid.NewGuid().ToString("N")[..10];
+        var annUser = TestUser.New(tid, "Ann");
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        var ben = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Ben")), "en");
+        var annId = (await DataAsync(await ann.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var chat = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/direct", new { userId = benId }))).GetProperty("id").GetGuid();
+        var app = stack.Client(stack.BlueId.Token(annUser with { Client = "filter-app", Scopes = "chat.read" }), "en");
+        object Body(string resource) => new { resource, changeType = "created", notificationUrl = new Uri(_root, "/hook").ToString(),
+            expirationDateTime = DateTimeOffset.UtcNow.AddMinutes(30) };
+
+        foreach (var bad in new[] { $"/chats/{chat}/messages?$top=5", $"/chats/{chat}/messages?$search=", $"/users/{annId}/chats/getAllMessages?$filter=mentions/any(u: u/mentioned/user/id eq '{annId}')" })
+        {
+            var refused = await app.PostAsJsonAsync("/api/v1/subscriptions", Body(bad));
+            (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.BadRequest, "validation_failed"), bad);
+        }
+
+        var keyword = (await DataAsync(await app.PostAsJsonAsync("/api/v1/subscriptions", Body($"/chats/{chat}/messages?$search=invoice")))).GetProperty("id").GetGuid();
+        var mentions = (await DataAsync(await app.PostAsJsonAsync("/api/v1/subscriptions",
+            Body($"/chats/{chat}/messages?$filter=mentions/any(u: u/mentioned/user/id eq '{annId}')")))).GetProperty("id").GetGuid();
+
+        async Task<Guid> Send(string text, string? html = null) => (await DataAsync(await ben.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.NewGuid(), text, html }))).GetProperty("id").GetGuid();
+        var plain = await Send("lunch?");
+        var invoice = await Send("The INVOICE is ready");
+        var named = await Send("@Ann look", $"""<p><span data-type="mention" data-id="{annId}">@Ann</span> look</p>""");
+        var last = await Send("invoice for @Ann", $"""<p>invoice for <span data-type="mention" data-id="{annId}">@Ann</span></p>""");
+        await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == keyword && n.GetProperty("resourceData").GetProperty("id").GetGuid() == last);
+        await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == mentions && n.GetProperty("resourceData").GetProperty("id").GetGuid() == last);
+
+        IEnumerable<Guid> Heard(Guid subscription) => _received.Select(r => r.GetProperty("value")[0])
+            .Where(v => v.GetProperty("subscriptionId").GetGuid() == subscription).Select(v => v.GetProperty("resourceData").GetProperty("id").GetGuid());
+        Heard(keyword).Should().BeEquivalentTo([invoice, last]);
+        Heard(mentions).Should().BeEquivalentTo([named, last]);
+        Heard(keyword).Concat(Heard(mentions)).Should().NotContain(plain);
+    }
+
     private async Task<JsonElement> NextLifecycleAsync(Func<JsonElement, bool> match)
     {
         for (var i = 0; i < 200; i++)

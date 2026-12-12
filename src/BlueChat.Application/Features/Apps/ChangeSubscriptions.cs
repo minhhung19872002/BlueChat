@@ -79,6 +79,47 @@ public static partial class ChangeSubscriptionRules
     [GeneratedRegex("^/chats/(?<chat>[0-9a-fA-F-]{36})/messages/")]
     internal static partial Regex ChatOfResource();
 
+    [GeneratedRegex("^mentions/any\\(u: ?u/mentioned/user/id eq '(?<user>[0-9a-fA-F-]{36})'\\)$")]
+    private static partial Regex MentionsFilter();
+
+    /// <summary>
+    /// The resource's path and its one optional query, as Graph's chatMessage page allows (read 2026-12-13): "keyword-based search via
+    /// the $search query parameter" for chat, channel and user-level subscriptions, and, for chats and channels, "$filter=mentions/any(u:
+    /// u/mentioned/user/id eq '…')" for "messages where a specific user has been mentioned". Null when the query is anything else.
+    /// </summary>
+    public static (string Path, string? Search, Guid? Mentioned)? Split(string resource)
+    {
+        var at = resource.IndexOf('?', StringComparison.Ordinal);
+        if (at < 0)
+        {
+            return (resource, null, null);
+        }
+
+        var path = resource[..at];
+        var query = resource[(at + 1)..];
+        var eq = query.IndexOf('=', StringComparison.Ordinal);
+        if (eq < 0 || query.Contains('&', StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var (name, value) = (query[..eq], Uri.UnescapeDataString(query[(eq + 1)..].Replace('+', ' ')).Trim());
+        if (name == "$search")
+        {
+            value = value.Trim('"');
+            return value.Length is > 0 and <= 100 ? (path, value, null) : null;
+        }
+
+        return name == "$filter" && !UserChats().IsMatch(path) && MentionsFilter().Match(value) is { Success: true } m
+            ? (path, null, Guid.Parse(m.Groups["user"].Value))
+            : null;
+    }
+
+    /// <summary>Whether a changed message passes the subscription's query.</summary>
+    internal static bool Passes(string? search, Guid? mentioned, StoredMessage message) =>
+        (search is null || message.BodyText.Contains(search, StringComparison.OrdinalIgnoreCase))
+        && (mentioned is null || (message.Mentions ?? []).Any(m => m.Kind == MessageMention.User && m.UserId == mentioned));
+
     public static bool IsChangeType(string value) =>
         value.Split(',', StringSplitOptions.TrimEntries).All(ChangeTypes.Contains) && value.Split(',').Length is > 0 and <= 3;
 
@@ -105,8 +146,9 @@ public sealed class CreateChangeSubscriptionValidator : AbstractValidator<Create
 {
     public CreateChangeSubscriptionValidator()
     {
-        RuleFor(r => r.Resource).NotEmpty().Must(r => ChangeSubscriptionRules.Chat().IsMatch(r) || ChangeSubscriptionRules.Channel().IsMatch(r)
-                || ChangeSubscriptionRules.UserChats().IsMatch(r))
+        RuleFor(r => r.Resource).NotEmpty().MaximumLength(300).Must(r => ChangeSubscriptionRules.Split(r) is { } split
+                && (ChangeSubscriptionRules.Chat().IsMatch(split.Path) || ChangeSubscriptionRules.Channel().IsMatch(split.Path)
+                    || ChangeSubscriptionRules.UserChats().IsMatch(split.Path)))
             .WithErrorCode("subscription_resource_invalid");
         RuleFor(r => r.ChangeType).NotEmpty().Must(ChangeSubscriptionRules.IsChangeType).WithErrorCode("subscription_change_type_invalid");
         RuleFor(r => r.NotificationUrl).NotEmpty().Must(url => Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme is "https" or "http"
@@ -147,8 +189,10 @@ public sealed class CreateChangeSubscriptionHandler(BlueChatDbContext db, ICurre
     public async Task<ChangeSubscriptionDto> Handle(CreateChangeSubscription request, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
+        var (path, search, mentioned) = ChangeSubscriptionRules.Split(request.Resource)!.Value;
         var subscription = new ChangeSubscription
         {
+            Search = search, MentionedUserId = mentioned,
             UserId = currentUser.UserId, ClientId = request.Rights.ClientId, Resource = request.Resource,
             ChangeTypes = ChangeSubscriptionRules.Normalise(request.ChangeType), NotificationUrl = request.NotificationUrl,
             ClientState = request.ClientState, ExpiresAt = request.ExpirationDateTime, LifecycleNotificationUrl = request.LifecycleNotificationUrl,
@@ -158,7 +202,7 @@ public sealed class CreateChangeSubscriptionHandler(BlueChatDbContext db, ICurre
             throw AppException.BadRequest("subscription_expiration_invalid");
         }
 
-        if (ChangeSubscriptionRules.UserChats().Match(request.Resource) is { Success: true } user)
+        if (ChangeSubscriptionRules.UserChats().Match(path) is { Success: true } user)
         {
             if (!request.Rights.Chats)
             {
@@ -172,7 +216,7 @@ public sealed class CreateChangeSubscriptionHandler(BlueChatDbContext db, ICurre
 
             subscription.AllChats = true;
         }
-        else if (ChangeSubscriptionRules.Chat().Match(request.Resource) is { Success: true } chat)
+        else if (ChangeSubscriptionRules.Chat().Match(path) is { Success: true } chat)
         {
             if (!request.Rights.Chats)
             {
@@ -195,7 +239,7 @@ public sealed class CreateChangeSubscriptionHandler(BlueChatDbContext db, ICurre
                 throw AppException.Forbidden("insufficient_scope");
             }
 
-            var match = ChangeSubscriptionRules.Channel().Match(request.Resource);
+            var match = ChangeSubscriptionRules.Channel().Match(path);
             var (team, channel) = await channels.RequireChannelAsync(Guid.Parse(match.Groups["team"].Value), Guid.Parse(match.Groups["channel"].Value),
                 write: false, ct);
             (subscription.TeamId, subscription.ChannelId) = (team.Id, channel.Id);
@@ -342,8 +386,9 @@ public sealed class ChangeSubscriptionListener(BlueChatDbContext db, ChangeNotif
         var subscriptions = await db.ChangeSubscriptions.AsNoTracking()
             .Where(s => s.ExpiresAt > now && (s.ConversationId == message.ConversationId || (place.ChannelId != null && s.ChannelId == place.ChannelId)
                 || (s.AllChats && chat && db.ConversationMembers.Any(m => m.ConversationId == message.ConversationId && m.UserId == s.UserId && m.LeftAt == null))))
-            .Select(s => new { s.Id, s.ChangeTypes }).ToListAsync(ct);
-        var wanted = subscriptions.Where(s => s.ChangeTypes.Split(',').Contains(changeType)).ToList();
+            .Select(s => new { s.Id, s.ChangeTypes, s.Search, s.MentionedUserId }).ToListAsync(ct);
+        var wanted = subscriptions.Where(s => s.ChangeTypes.Split(',').Contains(changeType)
+            && ChangeSubscriptionRules.Passes(s.Search, s.MentionedUserId, message)).ToList();
         if (wanted.Count == 0)
         {
             return;

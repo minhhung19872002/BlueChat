@@ -1771,6 +1771,12 @@ public sealed class ChangeSubscription : Entity
     /// <summary>/users/{id}/chats/getAllMessages: every chat the person is in at the time of each change.</summary>
     public bool AllChats { get; set; }
 
+    /// <summary><c>?$search=</c>: only messages whose text holds this (any case).</summary>
+    public string? Search { get; set; }
+
+    /// <summary><c>?$filter=mentions/any(u: u/mentioned/user/id eq '…')</c>: only messages naming this person with @.</summary>
+    public Guid? MentionedUserId { get; set; }
+
     public Guid? TeamId { get; set; }
 
     public Guid? ChannelId { get; set; }
