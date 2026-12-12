@@ -59,6 +59,18 @@ describe("team templates admin (T-051)", () => {
     await waitFor(() => expect(teams.templateFromTeam).toHaveBeenCalledWith("t1", "Sales template"));
   });
 
+  it("starts a new template from another one, built-in ones included", async () => {
+    templates.mockResolvedValue([{ ...builtIn, settings: { membersCanManageTags: false } }]);
+    teams.createTemplate.mockResolvedValue(own);
+    renderIt();
+    fireEvent.click(await screen.findByRole("button", { name: "New template from Project" }));
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Project (copy)");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(teams.createTemplate).toHaveBeenCalledWith({ name: "Project (copy)", description: null, visibility: 1,
+      settings: { membersCanManageTags: false }, channels: [{ name: "Plans", description: null }] }));
+    expect(teams.updateTemplate).not.toHaveBeenCalled();
+  });
+
   it("refuses more than 15 channels before sending", async () => {
     templates.mockResolvedValue([]);
     renderIt();

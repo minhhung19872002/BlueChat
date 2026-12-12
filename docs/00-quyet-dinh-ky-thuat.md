@@ -729,7 +729,9 @@ Nguồn: learn.microsoft.com/en-us/microsoftteams/shared-channels (cập nhật 
   chọn mẫu hiện/ẩn, "Any new templates are visible by default", tối đa 100 mẫu ẩn. Teams để nó thành loại chính sách riêng;
   BlueChat gộp vào chính sách Nhóm để khỏi thêm một loại. `GET /teams/templates` bỏ mẫu bị ẩn; tạo nhóm từ mẫu bị ẩn trả
   `team_template_hidden` (403); `?all=true` (người giữ mẫu hoặc xem chính sách) trả mọi mẫu.
-- Chưa có: ứng dụng và tab trong mẫu, tạo mẫu từ mẫu khác. Mẫu không tạo nhóm toàn tổ chức (D84: chỉ tạo từ đầu).
+- Tạo mẫu từ mẫu khác (2026-12-13): nút "Nhân bản" trên mọi mẫu, kể cả mẫu có sẵn, mở biểu mẫu mẫu mới đã điền kênh, cài
+  đặt, riêng tư của mẫu gốc; lưu thành mẫu của tổ chức (không cần API riêng).
+- Chưa có: ứng dụng và tab trong mẫu. Mẫu không tạo nhóm toàn tổ chức (D84: chỉ tạo từ đầu).
 
 ## D22. Nhắc tên trong kênh: người, @nhóm, @kênh, nhãn (T-035, T-036, T-061)
 

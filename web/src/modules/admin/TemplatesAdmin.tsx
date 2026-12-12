@@ -57,7 +57,11 @@ export function TemplatesAdmin() {
         {(templates.data ?? []).map((template) => <li key={template.id}>
           <strong>{template.name}</strong>
           <span>{t("admin.templates.channels", { count: template.channels.length })}</span>
-          {template.builtIn ? <span className="bc-admin-badge">{t("admin.templates.builtIn")}</span> : <span className="bc-admin-actions">
+          {template.builtIn && <span className="bc-admin-badge">{t("admin.templates.builtIn")}</span>}
+          {/* A new template starting from this one (built-in ones too): a copy, saved as the organisation's own. */}
+          <button type="button" aria-label={t("admin.templates.copyOf", { name: template.name })}
+            onClick={() => setDraft({ ...toDraft(template), id: null, name: t("admin.templates.copyName", { name: template.name }) })}>{t("admin.templates.copy")}</button>
+          {!template.builtIn && <span className="bc-admin-actions">
             <button type="button" onClick={() => setDraft(toDraft(template))}>{t("admin.templates.edit")}</button>
             <button type="button" onClick={() => {
               if (window.confirm(t("admin.templates.confirmDelete", { name: template.name }))) run(adminTeamsApi.deleteTemplate(template.id));
