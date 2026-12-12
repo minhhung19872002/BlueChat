@@ -170,6 +170,38 @@ public sealed class MediaNodes(IConnectionMultiplexer valkey)
         return total;
     }
 
+    /// <summary>
+    /// One person's audio over the last minute as their node received it (T-242): <c>bc:media:uplink:{callId}:{node}</c> holds, per
+    /// participant (N format), loss fraction, jitter in ms and the seconds with audio. Null when no live node has any.
+    /// </summary>
+    public async Task<(double LossAvg, double JitterMsAvg)?> UplinkAudioAsync(Guid callId, Guid userId)
+    {
+        var db = valkey.GetDatabase();
+        foreach (var node in await LiveAsync())
+        {
+            var value = await db.StringGetAsync($"bc:media:uplink:{callId:N}:{node.Id}");
+            if (value.IsNullOrEmpty)
+            {
+                continue;
+            }
+
+            try
+            {
+                if (JsonSerializer.Deserialize<Dictionary<string, double[]>>(value.ToString()) is { } all
+                    && all.TryGetValue(userId.ToString("N"), out var audio) && audio.Length >= 3 && audio[2] > 0)
+                {
+                    return (audio[0], audio[1]);
+                }
+            }
+            catch (JsonException)
+            {
+                // A node writing something else: nothing to add.
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Who the live nodes report in a call right now (none when nothing is reported).</summary>
     public Task<IReadOnlySet<Guid>> PeopleAsync(Guid callId) => IdsAsync(callId, PeopleKey);
 

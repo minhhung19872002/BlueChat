@@ -1736,7 +1736,9 @@
       "video": "Video",
       "frameLoss": "Khung hình mất",
       "rtt": "Khứ hồi",
-      "jitter": "Jitter"
+      "jitter": "Jitter",
+      "atNode": "Tại máy chủ (mất gói · jitter)",
+      "atNodeHint": "Âm thanh của người này khi tới máy chủ media BlueChat trong phút vừa qua"
     },
     "usage": {
       "devices": "Số người theo thiết bị",

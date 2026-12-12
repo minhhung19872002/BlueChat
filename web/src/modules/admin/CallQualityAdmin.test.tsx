@@ -23,7 +23,7 @@ describe("call quality admin", () => {
     });
     reports.callQualityOfCall.mockResolvedValue([{ userId: "u", displayName: "Bob", from: "2026-12-06T08:01:00Z", to: "2026-12-06T08:02:00Z", quality: 1,
       audioPackets: 3000, rttMsAvg: 650, rttMsMax: 900, lossUpAvg: 0.01, lossDownAvg: 0.02, jitterMsAvg: 5, connection: "relay",
-      videoQuality: 1, videoPackets: 4000, videoFrameLossAvg: 0.62, videoLossAvg: 0.2 }]);
+      videoQuality: 1, videoPackets: 4000, videoFrameLossAvg: 0.62, videoLossAvg: 0.2, nodeLossUpAvg: 0.031, nodeJitterUpMsAvg: 12.4 }]);
     render(<QueryClientProvider client={new QueryClient()}><CallQualityAdmin /></QueryClientProvider>);
     expect(await screen.findByText(/2 calls, 10 minutes reported: 3 poor \(37.5 % of those judged\)/)).toBeTruthy();
     expect(screen.getByText("50 %")).toBeTruthy();
@@ -44,6 +44,8 @@ describe("call quality admin", () => {
     expect(await screen.findByText("Bob")).toBeTruthy();
     expect(screen.getAllByRole("cell", { name: "Poor" })).toHaveLength(2);
     expect(screen.getByRole("cell", { name: "62 %" })).toBeTruthy();
+    // The same minute as the media node received Bob's audio (T-242).
+    expect(screen.getByRole("cell", { name: "3.1 % · 12 ms" })).toBeTruthy();
     expect(reports.callQualityOfCall).toHaveBeenCalledWith("c1");
     fireEvent.change(screen.getByLabelText("Period"), { target: { value: "30" } });
     const [from, to] = reports.callQuality.mock.calls.at(-1)! as [string, string];

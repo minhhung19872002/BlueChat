@@ -1736,7 +1736,9 @@
       "video": "Video",
       "frameLoss": "Frames lost",
       "rtt": "Round trip",
-      "jitter": "Jitter"
+      "jitter": "Jitter",
+      "atNode": "At the server (loss · jitter)",
+      "atNodeHint": "The person's audio as BlueChat's media server received it over the last minute"
     },
     "usage": {
       "devices": "People by device",

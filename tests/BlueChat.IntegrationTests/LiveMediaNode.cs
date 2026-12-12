@@ -21,6 +21,11 @@ internal sealed class LiveMediaNode : IAsyncDisposable
         beat = BeatAsync();
     }
 
+    /// <summary>What the node received of each person's audio over the last minute (T-242), as a real node writes it.</summary>
+    public Task ReportUplinkAsync(Guid callId, Guid userId, double loss, double jitterMs, int seconds) =>
+        valkey.GetDatabase().StringSetAsync($"bc:media:uplink:{callId:N}:{info.Id}",
+            System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, double[]> { [userId.ToString("N")] = [loss, jitterMs, seconds] }), TimeSpan.FromMinutes(1));
+
     public static async Task<LiveMediaNode> StartAsync(string valkeyConnection, string id, int capacity = 300)
     {
         var valkey = await ConnectionMultiplexer.ConnectAsync(valkeyConnection);

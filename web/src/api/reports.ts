@@ -20,6 +20,8 @@ export interface CallQualityReport {
   lossUpAvg: number | null; lossDownAvg: number | null; jitterMsAvg: number | null; connection: string | null;
   videoQuality?: number; videoPackets?: number; videoFrameLossAvg?: number | null; videoLossAvg?: number | null;
   network?: string | null; building?: string | null; videoFreezes?: number | null; videoFreezeMs?: number | null;
+  /** The person's audio as the media node received it over the minute (T-242): loss fraction and jitter (ms). */
+  nodeLossUpAvg?: number | null; nodeJitterUpMsAvg?: number | null;
 }
 
 export interface UsageRow {

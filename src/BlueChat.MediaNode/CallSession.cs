@@ -33,11 +33,18 @@ public sealed class CallSession : IDisposable
     private readonly byte[] _rtcpOut = new byte[1500];
     private long _lastReportTicks;
 
+    private readonly UplinkWindow _uplinkAudio = new();
+
     private sealed class Upstream(uint ssrc, MediaKind kind)
     {
+        public MediaKind Kind { get; } = kind;
+
         public ReceiveStats Stats { get; } = new(ssrc, kind == MediaKind.Audio ? 48_000 : 90_000);
 
         public NackGenerator? Nacks { get; } = kind == MediaKind.Video ? new NackGenerator() : null;
+
+        /// <summary>Packets at the last report: a second without any (muted) says nothing about the network.</summary>
+        public long ReceivedAtReport { get; set; }
     }
 
     public CallSession(CallRoom room, Participant participant, PeerTransport transport, string displayName)
@@ -122,6 +129,15 @@ public sealed class CallSession : IDisposable
     public long Sent { get; private set; }
 
     public long Retransmitted { get; private set; }
+
+    /// <summary>The last minute of this person's audio as it reached the node (T-242): loss and jitter averages, seconds with audio.</summary>
+    public UplinkWindow.Summary? UplinkAudio()
+    {
+        lock (_up)
+        {
+            return _uplinkAudio.Summarise();
+        }
+    }
 
     /// <summary>What this sender's streams look like on arrival (for diagnostics): ssrc, packets, expected-minus-received.</summary>
     public IReadOnlyList<(uint Ssrc, long Received, int Lost, int MissingNow)> UpstreamStats()
@@ -833,7 +849,15 @@ public sealed class CallSession : IDisposable
                 _lastReportTicks = now;
                 foreach (var up in _upstream.Values.Take(blocks.Length))
                 {
-                    blocks[blockCount++] = up.Stats.Report(now, hz);
+                    var block = up.Stats.Report(now, hz);
+                    blocks[blockCount++] = block;
+                    if (up.Kind == MediaKind.Audio && up.Stats.Received > up.ReceivedAtReport)
+                    {
+                        // Audio runs at 48 kHz: jitter in timestamp units / 48 = milliseconds (RFC 3550 §6.4.1).
+                        _uplinkAudio.Add(block.FractionLost / 256.0, block.Jitter / 48.0);
+                    }
+
+                    up.ReceivedAtReport = up.Stats.Received;
                 }
             }
 

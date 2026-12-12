@@ -1668,6 +1668,12 @@ public sealed class CallQualityReport : Entity
 
     public double? JitterMsAvg { get; set; }
 
+    /// <summary>The person's audio over the last minute as the media node received it (T-242): loss fraction and jitter (ms).
+    /// Null when the node had nothing (no audio sent, or no live node).</summary>
+    public double? NodeLossUpAvg { get; set; }
+
+    public double? NodeJitterUpMsAvg { get; set; }
+
     /// <summary>udp, tcp or relay.</summary>
     public string? Connection { get; set; }
 

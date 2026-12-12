@@ -1554,6 +1554,11 @@ chat: đổ chuông (WebSocket + Web Push), nhận/từ chối, cuộc gọi nh�
   đứng (`freezeCount`, `totalFreezesDuration` của webrtc-stats; thử Playwright 2026-12-07: Chromium và Firefox đều có). Không đưa vào
   phân loại tốt/kém (bộ phân loại của Microsoft không dùng); hiện theo từng người từng phút và cộng theo cuộc gọi, cuộc gọi có đứng
   hình cũng vào danh sách cần xem.
+- Phía nút media (2026-12-13): mỗi giây nút đã tính tỉ lệ mất và jitter của từng luồng gửi lên cho báo cáo nhận RTCP (RFC 3550
+  §6.4); các giây có âm thanh (bỏ giây tắt tiếng) vào cửa sổ 60 giây theo người (`UplinkWindow`), nút ghi mỗi 5 s vào
+  `bc:media:uplink:{callId}:{node}` (hết hạn 15 s). Khi trình duyệt gửi phút của mình, API gắn kèm `NodeLossUpAvg`/`NodeJitterUpMsAvg`
+  (cột "Tại máy chủ" ở bảng từng phút). Chỉ để xem đối chiếu, không vào phân loại tốt/kém (ngưỡng của Microsoft dựa trên số đo phía
+  thiết bị); không có nút hay Valkey thì để trống, báo cáo của trình duyệt vẫn lưu.
 
 ## D54. Báo cáo sử dụng (T-241, 2026-12-06)
 

@@ -121,6 +121,9 @@ public sealed class CallQualityTests(StackFixture stack)
             connection = "udp", videoPackets = packets, videoFrameLossAvg = frameLoss, videoLossAvg = loss, videoFreezes = freezes, videoFreezeMs = freezeMs,
         };
 
+        // The node's view of Ann's audio goes with her minutes (T-242).
+        await node.ReportUplinkAsync(callId, ann.Id, 0.031, 12.4, 60);
+
         // Frames lost decides when known (a lossy minute with frames shown is good); packets lost only without it; few packets: not judged.
         foreach (var minute in new[] { Video(0, 4000, 0.1, 0.3, 2, 1500), Video(1, 4000, 0.6, 0.0, 1, 800), Video(2, 4000, null, 0.2), Video(3, 300, 0.9, 0.9), Video(4, 0, null, null) })
         {
@@ -137,6 +140,7 @@ public sealed class CallQualityTests(StackFixture stack)
         // Frozen video per person and minute (spec 10.2 "đóng băng khung hình theo người"), apart from the classification.
         (detail[0].GetProperty("videoFreezes").GetInt32(), detail[0].GetProperty("videoFreezeMs").GetDouble()).Should().Be((2, 1500));
         detail[2].GetProperty("videoFreezes").ValueKind.Should().Be(System.Text.Json.JsonValueKind.Null, "the browser did not count");
+        (detail[0].GetProperty("nodeLossUpAvg").GetDouble(), detail[0].GetProperty("nodeJitterUpMsAvg").GetDouble()).Should().Be((0.031, 12.4));
         var period = $"from={Uri.EscapeDataString(now.AddHours(-1).ToString("O"))}&to={Uri.EscapeDataString(now.AddHours(1).ToString("O"))}";
         var summary = await DataAsync(await admin.Client.GetAsync($"/api/v1/admin/reports/call-quality?{period}"));
         var totals = summary.GetProperty("totals");
