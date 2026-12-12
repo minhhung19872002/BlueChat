@@ -110,6 +110,8 @@
   "chat.mention.everyone": "Mọi người",
   "error.team_not_found": "Nhóm này không còn hoặc bạn không ở trong nhóm.",
   "error.team_owner_required": "Chỉ chủ nhóm làm được việc này.",
+  "error.team_owner_invalid": "Hãy chỉ định một người đang hoạt động của tổ chức (không phải khách) làm chủ nhóm.",
+  "error.channel_owner_required": "Hãy chỉ định một thành viên của nhóm làm chủ kênh riêng tư hoặc kênh chia sẻ.",
   "error.team_permission_denied": "Chủ nhóm không cho thành viên làm việc này.",
   "error.team_name_invalid": "Tên nhóm cần có, tối đa 256 ký tự.",
   "error.team_description_invalid": "Mô tả tối đa 1.024 ký tự.",

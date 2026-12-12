@@ -22,6 +22,7 @@ public static class OrganisationApps
     public const string PresenceRole = "Presence.Read.All";
     public const string TeamsRole = "Team.Read.All";
     public const string CreateChatsRole = "Chat.Create.All";
+    public const string ManageTeamsRole = "Team.Manage.All";
 
     /// <summary>The role that opens this request for an organisation's application; null when no role does.</summary>
     public static string[]? Roles(string method, PathString path)
@@ -35,6 +36,11 @@ public static class OrganisationApps
         if (HttpMethods.IsPost(method) && s is ["api", "v1", "chats"])
         {
             return [CreateChatsRole];
+        }
+
+        if (ManagesTeams(method, s))
+        {
+            return [ManageTeamsRole];
         }
 
         if (!HttpMethods.IsGet(method))
@@ -52,7 +58,7 @@ public static class OrganisationApps
             || (s is ["api", "v1", "teams", var ofTeam, "members"] && Guid.TryParse(ofTeam, out _))
             || (s is ["api", "v1", "teams", var inTeam, "channels", var channel, "members"] && Guid.TryParse(inTeam, out _) && Guid.TryParse(channel, out _)))
         {
-            return [TeamsRole];
+            return [TeamsRole, ManageTeamsRole];
         }
 
         // api/v1/chats/{c}/messages/{m}
@@ -68,6 +74,32 @@ public static class OrganisationApps
             : null;
     }
 
+    /// <summary>
+    /// Team.Manage.All (Graph Team.Create, Channel.Create, TeamMember.ReadWrite.All, ChannelMember.ReadWrite.All, TeamSettings.ReadWrite.All):
+    /// creating a team (with its owner) or a channel, changing a team's name, description and settings, archiving, and team and channel
+    /// members. Not deleting a team or a channel, nor renaming a channel.
+    /// </summary>
+    private static bool ManagesTeams(string method, string[] s)
+    {
+        static bool Id(string value) => Guid.TryParse(value, out _);
+        var post = HttpMethods.IsPost(method);
+        var put = HttpMethods.IsPut(method);
+        var delete = HttpMethods.IsDelete(method);
+        return s switch
+        {
+            ["api", "v1", "teams"] => post,
+            ["api", "v1", "teams", var t] => put && Id(t),
+            ["api", "v1", "teams", var t, "settings"] => put && Id(t),
+            ["api", "v1", "teams", var t, "archive" or "unarchive"] => post && Id(t),
+            ["api", "v1", "teams", var t, "members"] => post && Id(t),
+            ["api", "v1", "teams", var t, "members", var u] => (put || delete) && Id(t) && Id(u),
+            ["api", "v1", "teams", var t, "channels"] => post && Id(t),
+            ["api", "v1", "teams", var t, "channels", var c, "members"] => post && Id(t) && Id(c),
+            ["api", "v1", "teams", var t, "channels", var c, "members", var u] => (put || delete) && Id(t) && Id(c) && Id(u),
+            _ => false,
+        };
+    }
+
     /// <summary>The BlueID tenant of an application token holding a role that opens this request; null for any other token or request.</summary>
     public static string? AppTenant(ClaimsPrincipal p, string method, PathString path) =>
         IsApp(p) && Roles(method, path) is { } roles && p.FindAll(BlueIdClaims.Roles).Any(c => roles.Contains(c.Value))
@@ -76,4 +108,17 @@ public static class OrganisationApps
     public static bool IsApp(ClaimsPrincipal p) => p.FindFirstValue(BlueIdClaims.TokenSubjectType) == "app";
 
     public static bool Has(ClaimsPrincipal p, string role) => p.FindAll(BlueIdClaims.Roles).Any(c => c.Value == role);
+}
+
+/// <summary>
+/// An organisation's application managing teams (role Team.Manage.All): the request acts as the application's own user, which team rules
+/// treat like an admin — an owner of every team without being a member (docs/00 D89).
+/// </summary>
+public sealed class OrganisationAppCaller
+{
+    public string? ClientId { get; private set; }
+
+    public bool ManagesTeams => ClientId is not null;
+
+    internal void Set(string clientId) => ClientId = clientId;
 }

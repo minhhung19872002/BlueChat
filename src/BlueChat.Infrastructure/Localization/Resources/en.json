@@ -110,6 +110,8 @@
   "chat.mention.everyone": "everyone",
   "error.team_not_found": "This team is unavailable.",
   "error.team_owner_required": "Only team owners can do this.",
+  "error.team_owner_invalid": "Name an active person of the organisation (not a guest) as the team's owner.",
+  "error.channel_owner_required": "Name a member of the team as the owner of a private or shared channel.",
   "error.team_permission_denied": "The team owners do not allow members to do this.",
   "error.team_name_invalid": "Give the team a name of up to 256 characters.",
   "error.team_description_invalid": "The description can have up to 1,024 characters.",

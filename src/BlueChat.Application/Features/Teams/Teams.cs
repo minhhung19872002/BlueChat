@@ -351,7 +351,8 @@ public sealed class JoinPublicTeamValidator : AbstractValidator<JoinPublicTeam>
 }
 
 /// <summary>Membership checks, the per-team lock and the realtime notice shared by the team and channel handlers.</summary>
-public sealed class TeamAccess(BlueChatDbContext db, ICurrentUser currentUser, IUserEventPublisher events, TimeProvider clock, ActivityFeed activity)
+public sealed class TeamAccess(BlueChatDbContext db, ICurrentUser currentUser, IUserEventPublisher events, TimeProvider clock, ActivityFeed activity,
+    OrganisationAppCaller app)
 {
     /// <summary>Which of these people are guest accounts (BlueID acct = guest): they are guests in any team.</summary>
     public static async Task<HashSet<Guid>> GuestsAmongAsync(BlueChatDbContext db, IEnumerable<Guid> userIds, CancellationToken ct)
@@ -367,9 +368,12 @@ public sealed class TeamAccess(BlueChatDbContext db, ICurrentUser currentUser, I
     /// Set by the admin endpoints (permission <c>chat.admin.teams.edit</c> already checked, T-230, docs/00 D55): for this
     /// request the caller manages any team of the organisation as its owner would, through the same rules.
     /// </summary>
-    public bool ActingAsAdmin { get; private set; }
+    private bool _admin;
 
-    public void ActAsAdmin() => ActingAsAdmin = true;
+    /// <summary>An admin, or an organisation's application with Team.Manage.All: an owner of every team without being a member.</summary>
+    public bool ActingAsAdmin => _admin || app.ManagesTeams;
+
+    public void ActAsAdmin() => _admin = true;
 
     /// <summary>The caller's membership; a team the caller is not in is reported as missing (no existence leak).</summary>
     public async Task<(Team Team, TeamMember Member)> RequireMemberAsync(Guid teamId, CancellationToken ct)
@@ -455,7 +459,7 @@ public sealed class TeamAccess(BlueChatDbContext db, ICurrentUser currentUser, I
     /// <summary>Active people of the tenant among <paramref name="userIds"/>; any other id makes the request fail.</summary>
     public async Task RequireActiveUsersAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct)
     {
-        var active = await db.Users.CountAsync(user => userIds.Contains(user.Id) && user.Status == UserStatus.Active, ct);
+        var active = await db.Users.CountAsync(user => userIds.Contains(user.Id) && user.Status == UserStatus.Active && user.ApplicationClientId == null, ct);
         if (active != userIds.Count)
         {
             throw AppException.NotFound("user_not_found");

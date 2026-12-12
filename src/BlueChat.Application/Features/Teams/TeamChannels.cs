@@ -67,8 +67,11 @@ public sealed record DeletedChannelDto(Guid Id, string Name, DateTimeOffset Dele
 /// (<c>MemberIds</c>) must be members of the team: "The person who creates a private channel is the private channel owner";
 /// "Anyone, including guests, can be added … as long as they're existing members of the team"
 /// (learn.microsoft.com/en-us/microsoftteams/private-channels, updated 2026-10-07, read 2026-11-29).</summary>
+/// <summary><c>OwnerId</c>: an organisation's application (Team.Manage.All) names the owner of a private or shared channel, a member of the team
+/// (Graph channel-post: a private channel's members include an owner, learn.microsoft.com/graph/api/channel-post, updated 2026-04-22, read
+/// 2026-12-13); the application itself is never one of its members.</summary>
 public sealed record CreateChannel(Guid TeamId, string Name, string? Description, ChannelType Type = ChannelType.Standard,
-    IReadOnlyList<Guid>? MemberIds = null) : IRequest<ChannelDto>;
+    IReadOnlyList<Guid>? MemberIds = null, Guid? OwnerId = null) : IRequest<ChannelDto>;
 
 /// <summary>Renames and describes a channel; <c>Layout</c> (when given) switches between posts and threads (T-077, T-078).
 /// Microsoft: the layout is changed under "Edit channel" → "Conversation layout"
@@ -222,14 +225,22 @@ internal static class ChannelRules
 }
 
 public sealed class CreateChannelHandler(BlueChatDbContext db, ICurrentUser currentUser, TeamAccess access, TimeProvider clock,
-    BlueChat.Infrastructure.Policies.IPolicyResolver policies) : IRequestHandler<CreateChannel, ChannelDto>
+    BlueChat.Infrastructure.Policies.IPolicyResolver policies, OrganisationAppCaller app) : IRequestHandler<CreateChannel, ChannelDto>
 {
     public async Task<ChannelDto> Handle(CreateChannel request, CancellationToken ct)
     {
+        // The application is not a member: a private or shared channel it creates belongs to the owner it names.
+        var ownerId = currentUser.UserId;
+        if (app.ManagesTeams && request.Type != ChannelType.Standard)
+        {
+            ownerId = request.OwnerId is { } named && await db.TeamMembers.AnyAsync(m => m.TeamId == request.TeamId && m.UserId == named
+                && m.Role != TeamMemberRole.Guest, ct) ? named : throw AppException.BadRequest("channel_owner_required");
+        }
+
         // The creator's teams policy: private and shared channels each can be turned off (T-235).
         if (request.Type != ChannelType.Standard)
         {
-            var policy = await policies.TeamsAsync(currentUser.UserId, ct);
+            var policy = await policies.TeamsAsync(ownerId, ct);
             if (request.Type == ChannelType.Private ? !policy.AllowPrivateChannelCreation : !policy.AllowSharedChannelCreation)
             {
                 throw AppException.Forbidden(request.Type == ChannelType.Private ? "private_channel_creation_disabled" : "shared_channel_creation_disabled");
@@ -244,7 +255,7 @@ public sealed class CreateChannelHandler(BlueChatDbContext db, ICurrentUser curr
             ChannelType.Shared => false,
             _ => settings.MembersCanCreateUpdateChannels,
         }, ct);
-        var others = (request.MemberIds ?? []).Where(id => id != currentUser.UserId).Distinct().ToList();
+        var others = (request.MemberIds ?? []).Where(id => id != ownerId).Distinct().ToList();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await access.LockAsync(request.TeamId, ct);
         // Private channels take members of the team; shared channels anyone active in the organisation.
@@ -268,7 +279,7 @@ public sealed class CreateChannelHandler(BlueChatDbContext db, ICurrentUser curr
         db.Channels.Add(channel);
         if (isPrivate)
         {
-            db.ChannelMembers.Add(new ChannelMember { ChannelId = channel.Id, TeamId = request.TeamId, UserId = currentUser.UserId, Role = ChannelMemberRole.Owner });
+            db.ChannelMembers.Add(new ChannelMember { ChannelId = channel.Id, TeamId = request.TeamId, UserId = ownerId, Role = ChannelMemberRole.Owner });
             foreach (var userId in others)
             {
                 db.ChannelMembers.Add(new ChannelMember { ChannelId = channel.Id, TeamId = request.TeamId, UserId = userId });

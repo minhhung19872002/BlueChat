@@ -106,6 +106,7 @@ public static class BlueIdAuthentication
         services.AddScoped<AppTabTokens>();
         services.AddScoped<ExternalAccess>();
         services.AddScoped<BotCaller>();
+        services.AddScoped<OrganisationAppCaller>();
         services.AddScoped<BotIdentity>();
         services.AddScoped<SharedChannelGuestIdentity>();
         services.AddSingleton<DirectorySyncWorker>();

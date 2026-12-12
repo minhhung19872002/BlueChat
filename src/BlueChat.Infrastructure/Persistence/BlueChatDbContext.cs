@@ -226,6 +226,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.Department).HasMaxLength(200);
             e.Property(x => x.JobTitle).HasMaxLength(200);
+            e.Property(x => x.ApplicationClientId).HasMaxLength(200);
             // "Only one cached user per BlueID subject per tenant" is a database rule (lesson 1).
             e.HasIndex(x => new { x.TenantId, x.BlueIdUserId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.Email });

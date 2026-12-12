@@ -1,6 +1,7 @@
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Persistence;
+using BlueChat.Infrastructure.Tenancy;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -88,5 +89,33 @@ public sealed class GetOrganisationChannelMembersHandler(BlueChatDbContext db)
                       where member.ChannelId == request.ChannelId
                       orderby member.Role, user.DisplayName, user.Id
                       select new PrivateChannelMemberDto(user.Id, user.DisplayName, user.Email, member.Role, user.ExternalTenantId != null)).ToListAsync(ct);
+    }
+}
+
+/// <summary>
+/// Graph's <c>POST /teams</c> with the application permission Team.Create (learn.microsoft.com/graph/api/team-post, updated 2026-12-05, read
+/// 2026-12-13): "When issuing a request with application permissions, a user must be specified in the members collection" as its owner.
+/// BlueChat role <c>Team.Manage.All</c>: the team is made as that owner would make it (their teams policy, their name as its creator), with
+/// the other people as members.
+/// </summary>
+public sealed record CreateOrganisationTeam(Guid OwnerId, string Name, string? Description, TeamVisibility Visibility, string FirstChannelName,
+    IReadOnlyList<Guid>? MemberIds, Guid? TemplateId) : IRequest<OrganisationTeamDto>;
+
+public sealed class CreateOrganisationTeamHandler(BlueChatDbContext db, ITenantContext tenant, BlueChat.Infrastructure.Identity.JobIdentity identity,
+    IMediator mediator) : IRequestHandler<CreateOrganisationTeam, OrganisationTeamDto>
+{
+    public async Task<OrganisationTeamDto> Handle(CreateOrganisationTeam request, CancellationToken ct)
+    {
+        var owner = await db.Users.AsNoTracking().AnyAsync(u => u.Id == request.OwnerId && u.Status == UserStatus.Active && !u.IsGuest
+            && u.ExternalTenantId == null && u.BotId == null && u.ApplicationClientId == null, ct);
+        if (!owner || tenant.TenantId is not { } tenantId
+            || await identity.ActAsAsync(tenantId, request.OwnerId, ct) != BlueChat.Infrastructure.Identity.ResolveFailure.None)
+        {
+            throw AppException.BadRequest("team_owner_invalid");
+        }
+
+        var team = await mediator.Send(new CreateTeam(request.Name, request.Description, request.Visibility, request.FirstChannelName,
+            request.MemberIds, request.TemplateId), ct);
+        return await mediator.Send(new GetOrganisationTeam(team.Id), ct);
     }
 }

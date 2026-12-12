@@ -10,7 +10,7 @@ namespace BlueChat.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/teams")]
-[SelfGuarded("Every operation checks the caller's team membership and role in the team handlers; an organisation's application token reaches only GET of one post message (Channel.Messages.Read.All) and the reads of teams, channels and members (Team.Read.All), by its organisation-wide role (OrganisationApps).")]
+[SelfGuarded("Every operation checks the caller's team membership and role in the team handlers; an organisation's application token reaches only GET of one post message (Channel.Messages.Read.All) the reads of teams, channels and members (Team.Read.All), and with Team.Manage.All creating teams and channels, team settings, archiving and members, as an owner of every team (TeamAccess), by its organisation-wide role (OrganisationApps).")]
 public sealed class TeamsController(IMediator mediator) : ControllerBase
 {
     /// <summary>The caller's teams; for an organisation's application with Team.Read.All, every team of the organisation.</summary>
@@ -20,9 +20,11 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         : Ok(ApiResponse.Ok(await mediator.Send(new GetMyTeams(), ct)));
 
     [HttpPost]
-    public async Task<ApiResponse<TeamDto>> Create(CreateTeamRequest request, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new CreateTeam(request.Name, request.Description,
-            request.Visibility ?? TeamVisibility.Private, request.FirstChannelName, request.MemberIds, request.TemplateId), ct));
+    public async Task<IActionResult> Create(CreateTeamRequest request, CancellationToken ct) => OrganisationApps.IsApp(User)
+        ? Ok(ApiResponse.Ok(await mediator.Send(new CreateOrganisationTeam(request.OwnerId ?? Guid.Empty, request.Name, request.Description,
+            request.Visibility ?? TeamVisibility.Private, request.FirstChannelName, request.MemberIds, request.TemplateId), ct)))
+        : Ok(ApiResponse.Ok(await mediator.Send(new CreateTeam(request.Name, request.Description,
+            request.Visibility ?? TeamVisibility.Private, request.FirstChannelName, request.MemberIds, request.TemplateId), ct)));
 
     [HttpPut("order")]
     public async Task<ApiResponse<object>> ReorderTeams(OrderRequest request, CancellationToken ct)
@@ -207,7 +209,8 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
 
     [HttpPost("{teamId:guid}/channels")]
     public async Task<ApiResponse<ChannelDto>> CreateChannel(Guid teamId, ChannelRequest request, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new CreateChannel(teamId, request.Name, request.Description, request.Type ?? ChannelType.Standard, request.MemberIds), ct));
+        ApiResponse.Ok(await mediator.Send(new CreateChannel(teamId, request.Name, request.Description, request.Type ?? ChannelType.Standard, request.MemberIds,
+            request.OwnerId), ct));
 
     [HttpGet("{teamId:guid}/channels/{channelId:guid}/moderation")]
     public async Task<ApiResponse<ChannelModerationDto>> Moderation(Guid teamId, Guid channelId, CancellationToken ct) =>
@@ -524,7 +527,7 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
 }
 
 public sealed record CreateTeamRequest(string Name, string? Description, TeamVisibility? Visibility, string FirstChannelName, IReadOnlyList<Guid>? MemberIds,
-    Guid? TemplateId = null);
+    Guid? TemplateId = null, Guid? OwnerId = null);
 
 public sealed record UpdateTeamRequest(string Name, string? Description);
 
@@ -541,7 +544,8 @@ public sealed record InviteTeamGuestRequest(string? Email, string? DisplayName);
 
 public sealed record TeamRoleRequest(TeamMemberRole Role);
 
-public sealed record ChannelRequest(string Name, string? Description, ChannelType? Type = null, IReadOnlyList<Guid>? MemberIds = null, ChannelLayout? Layout = null);
+public sealed record ChannelRequest(string Name, string? Description, ChannelType? Type = null, IReadOnlyList<Guid>? MemberIds = null, ChannelLayout? Layout = null,
+    Guid? OwnerId = null);
 
 public sealed record TeamCodeRequest(string? Code);
 

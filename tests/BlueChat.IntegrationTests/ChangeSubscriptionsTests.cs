@@ -652,6 +652,68 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task An_organisations_application_manages_teams_with_Team_Manage_All_as_an_owner_of_every_team()
+    {
+        var tid = "cm-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Ann")), "en");
+        var ben = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Ben")), "en");
+        var cy = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Cy")), "en");
+        var annId = (await DataAsync(await ann.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var cyId = (await DataAsync(await cy.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        HttpClient App(params string[] roles) => stack.Client(stack.BlueId.Token(new TestUser("app-provisioning", tid, "Provisioning")
+            { TokenType = "app", Client = "provisioning-org", Scopes = "", Roles = roles }), "en");
+        var app = App("Team.Manage.All");
+        async Task<(HttpStatusCode, string?)> Status(HttpResponseMessage response) => (response.StatusCode, await CodeAsync(response));
+
+        // Graph: with application permissions a user must be named as the team's owner.
+        (await Status(await app.PostAsJsonAsync("/api/v1/teams", new { name = "Kho", firstChannelName = "Chung", memberIds = new[] { benId } })))
+            .Should().Be((HttpStatusCode.BadRequest, "team_owner_invalid"));
+        var team = await DataAsync(await app.PostAsJsonAsync("/api/v1/teams", new { name = "Kho", firstChannelName = "Chung", ownerId = annId, memberIds = new[] { benId } }));
+        var teamId = team.GetProperty("id").GetGuid();
+        var members = await DataAsync(await ann.GetAsync($"/api/v1/teams/{teamId}/members"));
+        members.EnumerateArray().Select(m => (m.GetProperty("userId").GetGuid(), m.GetProperty("role").GetInt32())).Should().BeEquivalentTo([(annId, 0), (benId, 1)]);
+
+        // Name, settings, members and archiving, as an owner would — without being a member.
+        (await DataAsync(await app.PutAsJsonAsync($"/api/v1/teams/{teamId}", new { name = "Kho Bắc", description = "Kho hàng" }))).GetProperty("name").GetString()
+            .Should().Be("Kho Bắc");
+        (await app.PutAsJsonAsync($"/api/v1/teams/{teamId}/settings", new { membersCanCreateUpdateChannels = false, membersCanDeleteRestoreChannels = false }))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        (await app.PostAsJsonAsync($"/api/v1/teams/{teamId}/members", new { userIds = new[] { cyId } })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await app.PutAsJsonAsync($"/api/v1/teams/{teamId}/members/{cyId}", new { role = 0 })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await app.DeleteAsync($"/api/v1/teams/{teamId}/members/{benId}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await DataAsync(await app.GetAsync($"/api/v1/teams/{teamId}/members"))).EnumerateArray()
+            .Select(m => (m.GetProperty("userId").GetGuid(), m.GetProperty("role").GetInt32())).Should().BeEquivalentTo([(annId, 0), (cyId, 0)]);
+
+        // A private channel needs an owner it names, a member of the team; the application is not among the channel's people.
+        (await Status(await app.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels", new { name = "Riêng", type = 1, memberIds = new[] { annId } })))
+            .Should().Be((HttpStatusCode.BadRequest, "channel_owner_required"));
+        (await Status(await app.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels", new { name = "Riêng", type = 1, ownerId = benId })))
+            .Should().Be((HttpStatusCode.BadRequest, "channel_owner_required"));
+        var priv = (await DataAsync(await app.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels", new { name = "Riêng", type = 1, ownerId = cyId, memberIds = new[] { annId } })))
+            .GetProperty("id").GetGuid();
+        (await DataAsync(await app.GetAsync($"/api/v1/teams/{teamId}/channels/{priv}/members"))).EnumerateArray()
+            .Select(m => (m.GetProperty("userId").GetGuid(), m.GetProperty("role").GetInt32())).Should().BeEquivalentTo([(cyId, 0), (annId, 1)]);
+        (await app.DeleteAsync($"/api/v1/teams/{teamId}/channels/{priv}/members/{annId}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        var standard = await DataAsync(await app.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels", new { name = "Nhập hàng" }));
+        (await DataAsync(await ann.GetAsync($"/api/v1/teams/{teamId}"))).GetProperty("channels").EnumerateArray().Select(c => c.GetProperty("id").GetGuid())
+            .Should().Contain(standard.GetProperty("id").GetGuid());
+
+        (await app.PostAsync($"/api/v1/teams/{teamId}/archive", null)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await DataAsync(await app.GetAsync($"/api/v1/teams/{teamId}"))).GetProperty("archived").GetBoolean().Should().BeTrue();
+        (await app.PostAsync($"/api/v1/teams/{teamId}/unarchive", null)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Not deleting a team or renaming a channel, not posting; without the role nothing changes; the application is nobody's colleague.
+        (await app.DeleteAsync($"/api/v1/teams/{teamId}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await app.PutAsJsonAsync($"/api/v1/teams/{teamId}/channels/{priv}", new { name = "x" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await app.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels/{priv}/posts", new { clientMessageId = Guid.NewGuid(), text = "x" })).StatusCode
+            .Should().Be(HttpStatusCode.Forbidden);
+        (await App("Team.Read.All").PostAsJsonAsync($"/api/v1/teams/{teamId}/members", new { userIds = new[] { benId } })).StatusCode
+            .Should().Be(HttpStatusCode.Forbidden);
+        (await DataAsync(await ann.GetAsync("/api/v1/people?q=Provisioning"))).EnumerateArray().Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_person_reads_one_message_by_the_address_a_notification_names_within_what_they_may_read()
     {
         var tid = "cg-" + Guid.NewGuid().ToString("N")[..10];

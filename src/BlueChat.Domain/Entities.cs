@@ -89,6 +89,12 @@ public sealed class UserCache : Entity
     /// <summary>A bot's identity in its personal chats (docs/00 D91); never a member of the organisation.</summary>
     public Guid? BotId { get; set; }
 
+    /// <summary>
+    /// An organisation's application managing teams with its own token (role Team.Manage.All, T-215): the name its changes are shown
+    /// under; never a member of the organisation.
+    /// </summary>
+    public string? ApplicationClientId { get; set; }
+
     public string? Department { get; set; }
 
     public string? JobTitle { get; set; }

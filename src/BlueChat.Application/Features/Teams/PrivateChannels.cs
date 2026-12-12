@@ -174,7 +174,7 @@ public sealed class AddChannelMembersHandler(BlueChatDbContext db, PrivateChanne
             ? await db.TeamMembers.CountAsync(member => member.TeamId == team.Id && request.UserIds.Contains(member.UserId), ct) != request.UserIds.Count
             // People of other organisations come only by address, through direct connect (D92); bots never.
             : await db.Users.CountAsync(user => request.UserIds.Contains(user.Id) && user.Status == UserStatus.Active && user.ExternalTenantId == null
-                && user.BotId == null, ct) != request.UserIds.Count)
+                && user.BotId == null && user.ApplicationClientId == null, ct) != request.UserIds.Count)
         {
             throw AppException.BadRequest(channel.Type == ChannelType.Private ? "channel_members_not_in_team" : "user_not_found");
         }

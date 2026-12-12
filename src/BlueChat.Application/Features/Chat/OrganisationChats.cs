@@ -53,7 +53,7 @@ public sealed class CreateOrganisationChatHandler(BlueChatDbContext db,
         }
 
         var people = await db.Users.AsNoTracking()
-            .Where(u => ids.Contains(u.Id) && u.Status == UserStatus.Active && u.ExternalTenantId == null && u.BotId == null)
+            .Where(u => ids.Contains(u.Id) && u.Status == UserStatus.Active && u.ExternalTenantId == null && u.BotId == null && u.ApplicationClientId == null)
             .Select(u => new { u.Id, u.IsGuest }).ToListAsync(ct);
         if (people.Count != ids.Length)
         {

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Claims;
 using BlueChat.Infrastructure.Audit;
 using BlueChat.Infrastructure.Chat;
 using BlueChat.Infrastructure.Configuration;
@@ -207,11 +208,23 @@ public static class InfrastructureServices
                 if (OrganisationApps.AppTenant(ctx.User, ctx.Request.Method, ctx.Request.Path) is { } subscriberTenant)
                 {
                     await resolver.ResolveAppTenantAsync(subscriberTenant, ctx.RequestAborted);
+                    var jobs = ctx.RequestServices.GetRequiredService<JobIdentity>();
+                    // Team.Manage.All changes act under the application's own user (shown as the one who made them); reads act for no one.
+                    var manages = !HttpMethods.IsGet(ctx.Request.Method) && OrganisationApps.Roles(ctx.Request.Method, ctx.Request.Path) is [OrganisationApps.ManageTeamsRole];
+                    var client = ctx.User.FindFirstValue("client_id") ?? ctx.User.FindFirstValue("azp");
                     if (ctx.RequestServices.GetRequiredService<ITenantContext>().TenantId is not { } subscriber || subscriber == Guid.Empty
-                        || await ctx.RequestServices.GetRequiredService<JobIdentity>().ActForTenantAsync(subscriber, ctx.RequestAborted) != ResolveFailure.None)
+                        || (manages && client is null)
+                        || await (manages
+                            ? jobs.ActAsApplicationAsync(subscriber, client!, ctx.User.FindFirstValue("name") ?? ctx.User.FindFirstValue("app_displayname"), ctx.RequestAborted)
+                            : jobs.ActForTenantAsync(subscriber, ctx.RequestAborted)) != ResolveFailure.None)
                     {
                         await onFailure(ctx, ResolveFailure.TenantSuspended);
                         return;
+                    }
+
+                    if (manages)
+                    {
+                        ctx.RequestServices.GetRequiredService<OrganisationAppCaller>().Set(client!);
                     }
 
                     await next(ctx);

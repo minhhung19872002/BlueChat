@@ -6368,6 +6368,11 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("ApplicationClientId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("application_client_id");
+
                     b.Property<string>("AvatarKey")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")

@@ -2337,7 +2337,17 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   thông tin áp như khi người tạo; mọi thành viên chat nhóm là chủ (khách là khách) như Graph; ứng dụng **không** là thành viên và không
   đọc/gửi tin trong đó. Trả `OrganisationChatDto` (id, loại, tên, thành viên). Cùng địa chỉ cho người dùng (thẻ uỷ quyền, `chat.write`):
   danh sách phải có chính họ, rồi đi như `/chats/direct` hay `/chats/group`.
-  Còn chưa: `Team.Manage.All`, `Meetings.ReadWrite.All`.
+  `Team.Manage.All` (Graph team-post với Team.Create, cập nhật 2026-12-05: "When issuing a request with application permissions, a user must
+  be specified in the members collection"; channel-post, cập nhật 2026-04-22; TeamMember.ReadWrite.All, ChannelMember.ReadWrite.All,
+  TeamSettings.ReadWrite.All; đọc 2026-12-13): `POST /api/v1/teams` phải có `ownerId` (người đang hoạt động của tổ chức, không khách;
+  `team_owner_invalid`) — nhóm được tạo như chính người đó tạo (chính sách nhóm của họ, tên họ là người tạo) và trả `OrganisationTeamDto`;
+  `PUT /teams/{id}`, `PUT …/settings`, `POST …/archive|unarchive`, thành viên nhóm (`POST …/members`, `PUT|DELETE …/members/{u}`), tạo kênh
+  (`POST …/channels`; kênh riêng tư/chia sẻ phải có `ownerId` là thành viên nhóm, `channel_owner_required`), thành viên kênh. Các thay đổi
+  này chạy dưới **người dùng của ứng dụng** (`users_cache.application_client_id`, tên lấy từ thẻ, tạo lần đầu dùng; như bot, không là
+  thành viên tổ chức: không có trong tìm người, chính sách, báo cáo, không thêm được vào nhóm/chat) và luật nhóm coi nó như quản trị viên —
+  chủ của mọi nhóm mà không là thành viên (`TeamAccess.ActingAsAdmin`). Không xoá nhóm, không sửa/xoá kênh (Graph cần quyền khác), không
+  đăng bài. Vai trò này cũng đọc như `Team.Read.All` (ReadWrite gồm đọc).
+  Còn chưa: `Meetings.ReadWrite.All`.
 - Thử: `PublicApiTests`.
 
 ## D90. Đăng ký nhận thay đổi của tin nhắn (2026-12-07, T-215 phần 2)
