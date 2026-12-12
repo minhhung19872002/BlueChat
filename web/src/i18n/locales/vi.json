@@ -280,7 +280,8 @@
       "newPost": "{name} đã đăng bài trong {place}",
       "threadReply": "{name} đã trả lời trong bài bạn theo dõi",
       "missedCall": "Cuộc gọi nhỡ từ {name}",
-      "meetingInvite": "{name} mời bạn họp: {title}"
+      "meetingInvite": "{name} mời bạn họp: {title}",
+      "appNotification": "{name}: {title}"
     },
     "search": "Tìm trong hoạt động"
   },

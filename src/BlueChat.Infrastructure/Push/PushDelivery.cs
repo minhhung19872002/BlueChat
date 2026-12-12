@@ -221,7 +221,7 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
         var text = await db.Messages.IgnoreQueryFilters().Where(item => item.Id == message.MessageId && item.DeletedAt == null)
             .Select(item => new { item.BodyText, item.ConversationId, item.Sequence }).FirstOrDefaultAsync(ct);
         var activity = message.ActivityId is { } id
-            ? await db.ActivityItems.IgnoreQueryFilters().Where(item => item.Id == id).Select(item => new { item.Kind, item.TeamId, item.ChannelId, item.ConversationId }).FirstOrDefaultAsync(ct)
+            ? await db.ActivityItems.IgnoreQueryFilters().Where(item => item.Id == id).Select(item => new { item.Kind, item.TeamId, item.ChannelId, item.ConversationId, item.Detail, item.Preview }).FirstOrDefaultAsync(ct)
             : null;
         var kind = message.Kind switch
         {
@@ -229,16 +229,18 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
             PushKind.UrgentReminder => "urgent",
             _ => (activity?.Kind.ToString() ?? "Message").ToLowerInvariant(),
         };
-        var title = string.Format(culture, JsonStringLocalizerFactory.Get($"push.{kind}", culture), actor);
+        // An app's notification (T-090) names the app and its reason; other entries ignore the second value.
+        var title = string.Format(culture, JsonStringLocalizerFactory.Get($"push.{kind}", culture), actor, activity?.Detail ?? "");
         // Another organisation's shared channel opens in the person's own app, from the list of such channels.
         var url = to.TenantId != message.TenantId ? message.Kind == PushKind.Call ? "/calls" : "/teams?external=1"
             : message.Kind == PushKind.Call && message.ConversationId is { } callChat ? $"/chat?c={callChat}"
             : activity is { Kind: ActivityKind.MissedCall, ConversationId: { } missedChat } ? $"/chat?c={missedChat}"
             : activity is { Kind: ActivityKind.MeetingInvite } ? "/calendar"
+            : activity is { Kind: ActivityKind.AppNotification, ChannelId: null, ConversationId: { } appChat } ? $"/chat?c={appChat}"
             : activity is { ChannelId: { } channel, TeamId: { } team } ? $"/teams?team={team}&channel={channel}&post={activity.ConversationId}"
             : text is not null ? $"/chat?c={text.ConversationId}&s={text.Sequence}&m={message.MessageId}"
             : activity?.TeamId is { } teamOnly ? $"/teams?team={teamOnly}" : "/activity";
-        var body = text?.BodyText is { } bodyText ? bodyText.Length > 120 ? bodyText[..120] + "…" : bodyText : "";
+        var body = text?.BodyText is { } bodyText ? bodyText.Length > 120 ? bodyText[..120] + "…" : bodyText : activity?.Preview ?? "";
         if (message.Kind == PushKind.Call && message.ConversationId is { } ringingChat)
         {
             // The call still ringing in that chat: the notification answers or declines it from its own buttons (T-132).

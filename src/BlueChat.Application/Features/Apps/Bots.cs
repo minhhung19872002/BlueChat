@@ -64,6 +64,27 @@ public sealed record CreateBotConversation(Guid UserId) : IRequest<Guid>;
 /// <summary>A new post in a channel of a team the bot is installed in.</summary>
 public sealed record PostBotChannelMessage(Guid TeamId, Guid ChannelId, string? Text, JsonElement? Card) : IRequest<ChannelPostDto>;
 
+/// <summary>An activity feed notification from the bot (T-090). Microsoft Graph "Send activity feed notifications" (updated 2026-11-26,
+/// read 2026-12-13): "The Teams app must be installed for the recipient, either personally or in a team or chat they're part of";
+/// sendActivityNotification: "Microsoft Teams shows the first 150 characters" of the preview. Like its <c>systemDefault</c> type the
+/// reason is free text (no declared activity types). Without <c>ConversationId</c> it is about the person's chat with the bot; with
+/// one it is about that chat or channel post, which the bot must be in and the person must read.</summary>
+public sealed record SendBotNotification(Guid UserId, Guid? ConversationId, string? Text, string? Preview) : IRequest;
+
+public sealed class SendBotNotificationValidator : AbstractValidator<SendBotNotification>
+{
+    /// <summary>The reason fits the feed's detail column; the preview is cut to what Teams shows.</summary>
+    public const int TextLength = 64;
+    public const int PreviewLength = 150;
+
+    public SendBotNotificationValidator()
+    {
+        RuleFor(r => r.UserId).NotEmpty();
+        RuleFor(r => r.Text).Must(t => t is not null && t.Trim().Length is > 0 and <= TextLength).WithErrorCode("bot_notification_text_invalid");
+        RuleFor(r => r.Preview).Must(p => p is null || p.Length <= 4000).WithErrorCode("bot_notification_preview_too_long");
+    }
+}
+
 public sealed class SaveBotValidator : AbstractValidator<SaveBot>
 {
     public SaveBotValidator(OutgoingWebhookOptions options)
@@ -635,6 +656,46 @@ public sealed class PostBotChannelMessageHandler(BotPlaces places, BotCaller bot
         await places.ActAsInstallerAsync(request.TeamId, ct);
         return await mediator.Send(new CreateChannelPost(request.TeamId, request.ChannelId, Guid.NewGuid(), null, text.Length > 0 ? text : bot.Name, null,
             Card: card, Via: bot.Name, ByApp: true), ct);
+    }
+}
+
+public sealed class SendBotNotificationHandler(BlueChatDbContext db, BotCaller bot, BotPlaces places, BlueChat.Infrastructure.Activity.ActivityFeed activity)
+    : IRequestHandler<SendBotNotification>
+{
+    public async Task Handle(SendBotNotification request, CancellationToken ct)
+    {
+        Guid conversationId;
+        Guid? teamId = null, channelId = null;
+        if (request.ConversationId is { } about)
+        {
+            var place = await places.RequireAsync(about, ct);
+            (conversationId, teamId, channelId) = (place.ConversationId, place.TeamId, place.ChannelId);
+            var reads = channelId is { } channel
+                ? await db.Channels.AsNoTracking().FirstOrDefaultAsync(c => c.Id == channel, ct) is { } found
+                    && await ChannelReaders.UserIds(db, found).AnyAsync(id => id == request.UserId, ct)
+                : await db.ConversationMembers.AnyAsync(m => m.ConversationId == conversationId && m.UserId == request.UserId && m.LeftAt == null, ct);
+            if (!reads)
+            {
+                throw AppException.Forbidden("bot_recipient_not_here");
+            }
+        }
+        else
+        {
+            conversationId = await db.BotInstallations.AsNoTracking()
+                .Where(i => i.BotId == bot.BotId && i.UserId == request.UserId && i.ConversationId != null)
+                .Select(i => i.ConversationId!.Value).FirstOrDefaultAsync(ct);
+            if (conversationId == Guid.Empty)
+            {
+                throw AppException.Forbidden("bot_not_installed");
+            }
+        }
+
+        var preview = request.Preview?.Trim() is { Length: > 0 } text
+            ? text.Length > SendBotNotificationValidator.PreviewLength ? text[..(SendBotNotificationValidator.PreviewLength - 1)] + "…" : text
+            : null;
+        activity.AppNotification(request.UserId, bot.BotUserId, conversationId, teamId, channelId, request.Text!.Trim(), preview);
+        await db.SaveChangesAsync(ct);
+        await activity.PublishAsync(ct);
     }
 }
 

@@ -34,4 +34,14 @@ describe("activity page", () => {
     expect(activityTarget({ ...entry, conversationId: "p1", teamId: "t1", channelId: "ch1", postId: "p1" })).toBe("/teams?team=t1&channel=ch1&post=p1");
     expect(activityTarget({ ...entry, kind: 7, conversationId: null, messageId: null, sequence: null, teamId: "t1" })).toBe("/teams?team=t1");
   });
+
+  it("shows an app's notification with its name, reason and preview, and opens the chat it is about (T-090)", async () => {
+    const app = { ...entry, id: "a2", kind: 14, actorName: "HelpBot", messageId: null, sequence: null, place: null, detail: "Ticket assigned", preview: "Printer on floor 3" };
+    expect(activityTarget(app)).toBe("/chat?c=c1");
+    api.activity.mockResolvedValue([app]);
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/activity"]}><Routes>
+      <Route path="/activity" element={<ActivityPage />} /></Routes></MemoryRouter></QueryClientProvider>);
+    expect(await screen.findByRole("button", { name: /activity.text.appNotification:HelpBot/ })).toBeTruthy();
+    expect(screen.getAllByText(/Printer on floor 3/).length).toBeGreaterThan(0);
+  });
 });

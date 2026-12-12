@@ -264,6 +264,7 @@
   "push.teamjoinrequest": "{0} đề nghị thêm người vào một nhóm bạn làm chủ",
   "push.madeteamowner": "{0} đã đặt bạn làm chủ nhóm",
   "push.message": "{0}",
+  "push.appnotification": "{0}: {1}",
   "push.newpost": "{0} đã đăng bài trong kênh",
   "push.threadreply": "{0} đã trả lời trong bài bạn theo dõi",
   "digest.subject": "Bạn có {0} hoạt động mới trong BlueChat",

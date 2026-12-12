@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
 using BlueChat.Infrastructure.Chat;
+using BlueChat.Domain;
 using BlueChat.TestSupport;
 using BlueChat.Turn;
 using Microsoft.AspNetCore.Builder;
@@ -149,6 +150,19 @@ public sealed class BotsTests(StackFixture stack) : IAsyncLifetime
         refused = await bot.PostAsJsonAsync("/api/v1/bot/conversations", new { userId = benId });
         (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "bot_not_installed"));
 
+        // Activity feed notifications (T-090): to someone who installed it, about their chat with it; the preview cut to 150.
+        await DataAsync(await bot.PostAsJsonAsync("/api/v1/bot/notifications", new { userId = annId, text = "Ticket assigned", preview = new string('p', 200) }));
+        var notified = (await DataAsync(await ann.GetAsync("/api/v1/activity"))).EnumerateArray().First(a => a.GetProperty("kind").GetInt32() == (int)ActivityKind.AppNotification);
+        (notified.GetProperty("actorName").GetString(), notified.GetProperty("detail").GetString(), notified.GetProperty("conversationId").GetGuid())
+            .Should().Be(("HelpBot", "Ticket assigned", chat));
+        notified.GetProperty("preview").GetString()!.Length.Should().Be(150);
+        refused = await bot.PostAsJsonAsync("/api/v1/bot/notifications", new { userId = benId, text = "Ticket assigned" });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "bot_not_installed"));
+        refused = await bot.PostAsJsonAsync("/api/v1/bot/notifications", new { userId = annId, conversationId = direct, text = "Not here" });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "bot_not_installed"));
+        refused = await bot.PostAsJsonAsync("/api/v1/bot/notifications", new { userId = annId, text = new string('t', 65) });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.BadRequest, "validation_failed"));
+
         // A group chat (T-212): a member adds it; it hears only @mentions and answers as the app, written under who added it.
         var carl = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Carl")), "en");
         var carlId = (await DataAsync(await carl.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
@@ -197,6 +211,10 @@ public sealed class BotsTests(StackFixture stack) : IAsyncLifetime
         await DataAsync(await ben.PostAsJsonAsync(posts, new { clientMessageId = Guid.NewGuid(), text = "no mention here" }));
         var post = await DataAsync(await ben.PostAsJsonAsync(posts, new { clientMessageId = Guid.NewGuid(), text = "@HelpBot status please" }));
         var postId = post.GetProperty("postId").GetGuid();
+        // A notification about a channel post goes to people who read the channel, and opens that post.
+        await DataAsync(await bot.PostAsJsonAsync("/api/v1/bot/notifications", new { userId = benId, conversationId = postId, text = "Status asked" }));
+        var aboutPost = (await DataAsync(await ben.GetAsync("/api/v1/activity"))).EnumerateArray().First(a => a.GetProperty("kind").GetInt32() == (int)ActivityKind.AppNotification);
+        (aboutPost.GetProperty("postId").GetGuid(), aboutPost.GetProperty("channelId").GetGuid()).Should().Be((postId, channelId));
         var mention = await NextAsync(a => a.GetProperty("type").GetString() == "message" && a.TryGetProperty("text", out var said) && said.GetString() == "@HelpBot status please");
         mention.Activity.GetProperty("conversation").GetProperty("conversationType").GetString().Should().Be("channel");
         _received.Select(a => a.Body).Should().NotContain(b => b.Contains("no mention here"));

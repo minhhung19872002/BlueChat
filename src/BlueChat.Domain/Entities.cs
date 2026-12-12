@@ -1023,6 +1023,10 @@ public enum ActivityKind
 
     /// <summary>A member asked to add people to a team this person owns (T-056): the request waits for an owner.</summary>
     TeamJoinRequest,
+
+    /// <summary>An installed app (bot) notified this person (T-090, docs/00 D91): its reason in <c>Detail</c>, its text in
+    /// <c>Preview</c>; the actor is the bot's own user.</summary>
+    AppNotification,
 }
 
 /// <summary>activity.items: one entry of a person's activity feed (spec 8.4). What it points at (conversation, message,
@@ -1045,6 +1049,9 @@ public sealed class ActivityItem : Entity
 
     /// <summary>The emoji of a reaction.</summary>
     public string? Detail { get; set; }
+
+    /// <summary>An app notification's preview text (Teams "shows the first 150 characters").</summary>
+    public string? Preview { get; set; }
 
     public DateTimeOffset? ReadAt { get; set; }
 }

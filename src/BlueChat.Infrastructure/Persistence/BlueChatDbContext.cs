@@ -368,6 +368,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
         {
             e.ToTable("items", "activity");
             e.Property(x => x.Detail).HasMaxLength(64);
+            e.Property(x => x.Preview).HasMaxLength(150);
             e.HasIndex(x => new { x.TenantId, x.UserId, x.CreatedAt });
             e.HasIndex(x => x.CreatedAt);
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);

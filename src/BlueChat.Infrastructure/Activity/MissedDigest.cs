@@ -137,7 +137,7 @@ public sealed class MissedDigest(IServiceScopeFactory scopes, BcSettings setting
                            orderby item.CreatedAt descending
                            select new
                            {
-                               item.Kind, item.CreatedAt, item.ConversationId, item.TeamId, item.ChannelId, item.MessageId,
+                               item.Kind, item.CreatedAt, item.ConversationId, item.TeamId, item.ChannelId, item.MessageId, item.Detail, item.Preview,
                                Actor = db.Users.Where(person => person.Id == item.ActorId).Select(person => person.DisplayName).FirstOrDefault(),
                                Text = db.Messages.Where(message => message.Id == item.MessageId).Select(message => message.BodyText).FirstOrDefault(),
                                Team = db.Teams.Where(team => team.Id == item.TeamId).Select(team => team.Name).FirstOrDefault(),
@@ -159,9 +159,9 @@ public sealed class MissedDigest(IServiceScopeFactory scopes, BcSettings setting
             .Append(WebUtility.HtmlEncode(T("digest.intro"))).Append("</p><ul>");
         foreach (var item in shown)
         {
-            var line = string.Format(culture, T($"push.{item.Kind.ToString().ToLowerInvariant()}"), item.Actor ?? "");
+            var line = string.Format(culture, T($"push.{item.Kind.ToString().ToLowerInvariant()}"), item.Actor ?? "", item.Detail ?? "");
             var place = item.Channel is not null ? $"{item.Team} · {item.Channel}" : item.Chat ?? item.Team;
-            var preview = item.Text is null ? null : item.Text.Length > 160 ? item.Text[..160] + "…" : item.Text;
+            var preview = item.Text is null ? item.Preview : item.Text.Length > 160 ? item.Text[..160] + "…" : item.Text;
             var url = settings.WebUrl + (item.Kind == ActivityKind.MeetingInvite ? "/calendar"
                 : item.ChannelId is not null ? $"/teams?team={item.TeamId}&channel={item.ChannelId}&post={item.ConversationId}"
                 : item.ConversationId is not null ? $"/chat?c={item.ConversationId}&m={item.MessageId}" : $"/teams?team={item.TeamId}");

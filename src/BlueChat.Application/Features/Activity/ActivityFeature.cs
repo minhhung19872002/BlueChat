@@ -111,7 +111,7 @@ public sealed class GetActivityHandler(BlueChatDbContext db, ICurrentUser curren
                           }).Take(request.Limit).ToListAsync(ct);
         return rows.Select(row => new ActivityItemDto(row.item.Id, row.item.Kind, row.item.ActorId, row.Actor, row.item.ConversationId, row.item.MessageId,
             row.item.TeamId, row.item.ChannelId, row.item.ChannelId is null ? null : row.item.ConversationId,
-            row.Text is null ? null : row.Text.Length > PreviewLength ? row.Text[..PreviewLength] + "…" : row.Text,
+            row.Text is null ? row.item.Preview : row.Text.Length > PreviewLength ? row.Text[..PreviewLength] + "…" : row.Text,
             row.Channel is not null ? $"{row.Team} · {row.Channel}" : row.Chat ?? row.Team, row.item.Detail, row.item.CreatedAt, row.item.ReadAt is not null,
             row.Sequence)).ToList();
     }

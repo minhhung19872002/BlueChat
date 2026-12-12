@@ -2342,6 +2342,16 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   (`POST conversations/{id}/activities`), sửa (`PUT …/{messageId}`), xoá (`DELETE`), lấy chat cá nhân để nhắn chủ động
   (`POST conversations {userId}` — chỉ với người đã cài, nếu không 403 `bot_not_installed`), bài mới trong kênh
   (`POST teams/{t}/channels/{c}/posts`). Chỉ sửa/xoá được tin của chính mình (kho tin chỉ cho người gửi sửa).
+- **Thông báo vào dòng Hoạt động** (T-090, 2026-12-13): `POST /api/v1/bot/notifications {userId, text, preview?, conversationId?}`
+  tạo mục `AppNotification` (người làm = người dùng của bot, lý do ở `detail`, xem trước ở cột mới `activity.items.preview`).
+  Microsoft Graph "Send activity feed notifications" (cập nhật 2026-11-26, đọc 2026-12-13): "The Teams app must be installed for the
+  recipient, either personally or in a team or chat they're part of"; `previewText`: "Microsoft Teams shows the first 150
+  characters". Nên: không có `conversationId` thì người nhận phải đã cài bot cá nhân và mục mở chat với bot (403
+  `bot_not_installed`); có thì bot phải ở chat/kênh đó (như khi gửi tin) và người nhận phải đọc được nó (403
+  `bot_recipient_not_here`), mục mở đúng chat hoặc bài. Lý do 1–64 ký tự (giới hạn cột `detail` của BlueChat; Graph không nêu),
+  xem trước cắt còn 150. Chỉ có loại tự do như `systemDefault`: ứng dụng của BlueChat không có manifest khai `activityTypes`.
+  Mục vẫn theo luật hiện của dòng hoạt động (giữ 30 ngày, ẩn khi người nhận rời chat/kênh), có đẩy, bật lên trong ứng dụng và vào
+  thư tóm tắt. Chưa có: tắt thông báo của riêng một ứng dụng trong Cài đặt (Teams có khi ứng dụng đã gửi lần đầu).
 - **Kênh có điều tiết** (T-081, 2026-12-12): người điều tiết chọn "Ứng dụng (bot) được đăng" và "Webhook đến được đăng"
   (`BotsCanPost`, `ConnectorsCanPost` trong `channels.moderation`) theo "Allow or disallow bots / connectors to submit channel
   messages" (support.microsoft.com/office/6ac54758-3440-4f6a-9bd5-cebf97cb7ea6, đọc 2026-12-12) và Graph

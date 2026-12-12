@@ -88,7 +88,7 @@ public sealed class PeopleBotsController(IMediator mediator) : ControllerBase
 
 /// <summary>
 /// The Bot API (D91), called with the bot's BlueID application token (role Chat.Bot): messages into conversations it is installed in,
-/// updates and deletions of its own, proactive personal chats, new channel posts.
+/// updates and deletions of its own, proactive personal chats, new channel posts, activity feed notifications.
 /// </summary>
 [ApiController]
 [Authorize]
@@ -118,6 +118,13 @@ public sealed class BotApiController(IMediator mediator) : ControllerBase
     [HttpPost("teams/{teamId:guid}/channels/{channelId:guid}/posts")]
     public async Task<ApiResponse<ChannelPostDto>> Post(Guid teamId, Guid channelId, BotActivityBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new PostBotChannelMessage(teamId, channelId, body.Text, body.Card), ct));
+
+    [HttpPost("notifications")]
+    public async Task<ApiResponse<bool>> Notify(BotNotificationBody body, CancellationToken ct)
+    {
+        await mediator.Send(new SendBotNotification(body.UserId, body.ConversationId, body.Text, body.Preview), ct);
+        return ApiResponse.Ok(true);
+    }
 }
 
 public sealed record BotBody(string Name, string? Description, string BlueIdClientId, string Endpoint, bool Enabled = true);
@@ -127,3 +134,5 @@ public sealed record InstallBotBody(Guid BotId);
 public sealed record BotActivityBody(string? Text, JsonElement? Card = null);
 
 public sealed record BotConversationBody(Guid UserId);
+
+public sealed record BotNotificationBody(Guid UserId, string? Text, string? Preview = null, Guid? ConversationId = null);
