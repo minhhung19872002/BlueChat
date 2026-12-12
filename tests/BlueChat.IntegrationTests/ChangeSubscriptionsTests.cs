@@ -559,6 +559,29 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
         (await presenceApp.GetAsync("/api/v1/presence/me")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await chatsApp.GetAsync($"/api/v1/presence?ids={benId}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
+        // Team.Read.All: every team of its organisation with every channel, private ones included, and the members.
+        var priv = await DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels", new { name = "Riêng", type = 1, memberIds = Array.Empty<Guid>() }));
+        var privId = priv.GetProperty("id").GetGuid();
+        var benTeam = (await DataAsync(await ben.PostAsJsonAsync("/api/v1/teams", new { name = "An", firstChannelName = "Chung", memberIds = Array.Empty<Guid>() })))
+            .GetProperty("id").GetGuid();
+        (await DataAsync(await dan.PostAsJsonAsync("/api/v1/teams", new { name = "Other", firstChannelName = "Chung", memberIds = Array.Empty<Guid>() }))).ValueKind
+            .Should().Be(JsonValueKind.Object);
+        var teamsApp = App("Team.Read.All");
+        var teams = await DataAsync(await teamsApp.GetAsync("/api/v1/teams"));
+        teams.EnumerateArray().Select(t => t.GetProperty("id").GetGuid()).Should().BeEquivalentTo([teamId, benTeam]);
+        var kho = await DataAsync(await teamsApp.GetAsync($"/api/v1/teams/{teamId}"));
+        kho.GetProperty("channels").EnumerateArray().Select(c => c.GetProperty("id").GetGuid()).Should().Contain([channel, privId]);
+        kho.TryGetProperty("myRole", out _).Should().BeFalse();
+        (await DataAsync(await teamsApp.GetAsync($"/api/v1/teams/{teamId}/members"))).EnumerateArray().Should().ContainSingle();
+        (await DataAsync(await teamsApp.GetAsync($"/api/v1/teams/{teamId}/channels/{privId}/members"))).EnumerateArray().Should().ContainSingle();
+        (await teamsApp.GetAsync($"/api/v1/teams/{teamId}/channels/{channel}/posts")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await teamsApp.PostAsJsonAsync("/api/v1/teams", new { name = "X", firstChannelName = "Y", memberIds = Array.Empty<Guid>() })).StatusCode
+            .Should().Be(HttpStatusCode.Forbidden);
+        (await chatsApp.GetAsync("/api/v1/teams")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        // Another organisation's team is not found.
+        var otherTeam = (await DataAsync(await dan.GetAsync("/api/v1/teams")))[0].GetProperty("id").GetGuid();
+        (await teamsApp.GetAsync($"/api/v1/teams/{otherTeam}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
         // Renewed, reauthorised (the role is checked again) and deleted by the application itself.
         await DataAsync(await chatsApp.PatchAsJsonAsync($"/api/v1/subscriptions/{chatsId}", new { expirationDateTime = DateTimeOffset.UtcNow.AddMinutes(50) }));
         (await chatsApp.PostAsync($"/api/v1/subscriptions/{chatsId}/reauthorize", null)).StatusCode.Should().Be(HttpStatusCode.NoContent);

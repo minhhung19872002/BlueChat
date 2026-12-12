@@ -9,7 +9,9 @@ namespace BlueChat.Infrastructure.Identity;
 /// organisation and reads any chat message; <c>Channel.Messages.Read.All</c> (ChannelMessage.Read.All) the same for channel messages.
 /// Only these requests take such a token: change subscriptions, <c>GET /api/v1/chats/{id}/messages/{id}</c> and
 /// <c>GET /api/v1/teams/{id}/channels/{id}/posts/{id}/messages/{id}</c> — the addresses its notifications name — and, with
-/// <c>Presence.Read.All</c> (Graph Presence.Read.All), <c>GET /api/v1/presence?ids=</c> for people of its organisation.
+/// <c>Presence.Read.All</c> (Graph Presence.Read.All), <c>GET /api/v1/presence?ids=</c> for people of its organisation; with
+/// <c>Team.Read.All</c> (Graph Team.ReadBasic.All, Channel.ReadBasic.All, TeamMember.Read.All), <c>GET /api/v1/teams</c>,
+/// <c>/teams/{id}</c>, <c>/teams/{id}/members</c> and <c>/teams/{id}/channels/{id}/members</c>.
 /// </summary>
 public static class OrganisationApps
 {
@@ -17,6 +19,7 @@ public static class OrganisationApps
     public const string ChatsRole = "Chat.Messages.Read.All";
     public const string ChannelsRole = "Channel.Messages.Read.All";
     public const string PresenceRole = "Presence.Read.All";
+    public const string TeamsRole = "Team.Read.All";
 
     /// <summary>The role that opens this request for an organisation's application; null when no role does.</summary>
     public static string[]? Roles(string method, PathString path)
@@ -35,6 +38,14 @@ public static class OrganisationApps
         if (s is ["api", "v1", "presence"])
         {
             return [PresenceRole];
+        }
+
+        if (s is ["api", "v1", "teams"]
+            || (s is ["api", "v1", "teams", var team] && Guid.TryParse(team, out _))
+            || (s is ["api", "v1", "teams", var ofTeam, "members"] && Guid.TryParse(ofTeam, out _))
+            || (s is ["api", "v1", "teams", var inTeam, "channels", var channel, "members"] && Guid.TryParse(inTeam, out _) && Guid.TryParse(channel, out _)))
+        {
+            return [TeamsRole];
         }
 
         // api/v1/chats/{c}/messages/{m}

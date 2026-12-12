@@ -2326,7 +2326,11 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   Sau đó (2026-12-13, BlueID R7): đăng ký và đọc tin bằng `Chat.Messages.Read.All` / `Channel.Messages.Read.All` (D90);
   `Presence.Read.All` — `GET /api/v1/presence?ids=` cho người của chính tổ chức, không theo dõi thay đổi, không người tổ chức khác
   (Graph getPresencesByUserId với quyền ứng dụng Presence.Read.All). Ứng dụng tổ chức đi qua `OrganisationApps`, mỗi vai trò mở đúng
-  các đường đó. Còn chưa: `Chat.Create.All`, `Team.Read.All`, `Team.Manage.All`, `Meetings.ReadWrite.All`.
+  các đường đó. `Team.Read.All` (Graph Team.ReadBasic.All "all teams in an organization", Channel.ReadBasic.All, TeamMember.Read.All,
+  ChannelMember.Read.All): `GET /api/v1/teams` (mọi nhóm của tổ chức, kể cả đã lưu trữ, mỗi nhóm kèm mọi kênh kể cả riêng tư và chia
+  sẻ), `/teams/{id}`, `/teams/{id}/members`, `/teams/{id}/channels/{id}/members` (kênh riêng tư/chia sẻ); dạng riêng
+  `OrganisationTeamDto` không có vai trò, thứ tự, tuỳ chọn hay mã tham gia của ai. Không đọc bài kênh (vai trò khác), không ghi.
+  Còn chưa: `Chat.Create.All`, `Team.Manage.All`, `Meetings.ReadWrite.All`.
 - Thử: `PublicApiTests`.
 
 ## D90. Đăng ký nhận thay đổi của tin nhắn (2026-12-07, T-215 phần 2)

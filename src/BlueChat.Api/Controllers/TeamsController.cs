@@ -10,12 +10,14 @@ namespace BlueChat.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/teams")]
-[SelfGuarded("Every operation checks the caller's team membership and role in the team handlers; an organisation's application token reaches only GET of one post message, with its organisation-wide role (OrganisationApps).")]
+[SelfGuarded("Every operation checks the caller's team membership and role in the team handlers; an organisation's application token reaches only GET of one post message (Channel.Messages.Read.All) and the reads of teams, channels and members (Team.Read.All), by its organisation-wide role (OrganisationApps).")]
 public sealed class TeamsController(IMediator mediator) : ControllerBase
 {
+    /// <summary>The caller's teams; for an organisation's application with Team.Read.All, every team of the organisation.</summary>
     [HttpGet]
-    public async Task<ApiResponse<IReadOnlyList<TeamDto>>> Mine(CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new GetMyTeams(), ct));
+    public async Task<IActionResult> Mine(CancellationToken ct) => OrganisationApps.IsApp(User)
+        ? Ok(ApiResponse.Ok(await mediator.Send(new GetOrganisationTeams(), ct)))
+        : Ok(ApiResponse.Ok(await mediator.Send(new GetMyTeams(), ct)));
 
     [HttpPost]
     public async Task<ApiResponse<TeamDto>> Create(CreateTeamRequest request, CancellationToken ct) =>
@@ -87,8 +89,9 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         ApiResponse.Ok(await mediator.Send(new SearchPublicTeams(q), ct));
 
     [HttpGet("{teamId:guid}")]
-    public async Task<ApiResponse<TeamDto>> Get(Guid teamId, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new GetTeam(teamId), ct));
+    public async Task<IActionResult> Get(Guid teamId, CancellationToken ct) => OrganisationApps.IsApp(User)
+        ? Ok(ApiResponse.Ok(await mediator.Send(new GetOrganisationTeam(teamId), ct)))
+        : Ok(ApiResponse.Ok(await mediator.Send(new GetTeam(teamId), ct)));
 
     [HttpPut("{teamId:guid}")]
     public async Task<ApiResponse<TeamDto>> Update(Guid teamId, UpdateTeamRequest request, CancellationToken ct) =>
@@ -164,7 +167,7 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
 
     [HttpGet("{teamId:guid}/members")]
     public async Task<ApiResponse<IReadOnlyList<TeamMemberDto>>> Members(Guid teamId, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new GetTeamMembers(teamId), ct));
+        ApiResponse.Ok(OrganisationApps.IsApp(User) ? await mediator.Send(new GetOrganisationTeamMembers(teamId), ct) : await mediator.Send(new GetTeamMembers(teamId), ct));
 
     [HttpPost("{teamId:guid}/members")]
     public async Task<ApiResponse<IReadOnlyList<TeamMemberDto>>> AddMembers(Guid teamId, AddTeamMembersRequest request, CancellationToken ct) =>
@@ -297,7 +300,8 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
 
     [HttpGet("{teamId:guid}/channels/{channelId:guid}/members")]
     public async Task<ApiResponse<IReadOnlyList<PrivateChannelMemberDto>>> ChannelMembers(Guid teamId, Guid channelId, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new GetChannelMembers(teamId, channelId), ct));
+        ApiResponse.Ok(OrganisationApps.IsApp(User)
+            ? await mediator.Send(new GetOrganisationChannelMembers(teamId, channelId), ct) : await mediator.Send(new GetChannelMembers(teamId, channelId), ct));
 
     /// <summary>A person of another organisation, by e-mail address, into a shared channel (direct connect, docs/00 D92).</summary>
     [HttpPost("{teamId:guid}/channels/{channelId:guid}/external-members")]
