@@ -21,7 +21,7 @@ làm phiền).
 ## Hoạt động
 
 Nhắc tên bạn, trả lời, cảm xúc, cuộc gọi nhỡ, lời mời họp, được thêm vào nhóm, bài mới ở kênh bạn theo dõi, thông báo của
-ứng dụng (bot) bạn đã cài hoặc có trong chat/kênh của bạn — bấm vào mở chat hay bài liên quan; lọc theo loại
+ứng dụng (bot) bạn đã cài (kể cả bot tổ chức cài sẵn cho bạn: chat với nó có sẵn trong Trò chuyện) hoặc có trong chat/kênh của bạn — bấm vào mở chat hay bài liên quan; lọc theo loại
 (cả nhắc nhãn) và tìm trong dòng hoạt động. Số trên biểu tượng là mục chưa xem. Khi
 BlueChat mở ở mục khác, hoạt động mới hiện thành thông báo nhỏ (có âm thanh nếu bật); khi trình duyệt đóng là thông báo đẩy
 (nếu cho phép), trong giờ yên lặng thì không.
@@ -42,7 +42,8 @@ BlueChat mở ở mục khác, hoạt động mới hiện thành thông báo nh
 
 ## Nhóm và kênh
 
-- Tạo nhóm (trống, từ nhóm khác hoặc từ mẫu), riêng tư hay công khai; vào nhóm công khai hoặc bằng mã nhóm.
+- Tạo nhóm (trống, từ nhóm khác hoặc từ mẫu), riêng tư hay công khai; vào nhóm công khai hoặc bằng mã nhóm. Danh sách mẫu gồm
+  mẫu có sẵn và mẫu của tổ chức, trừ những mẫu quản trị viên ẩn với bạn.
 - Kênh chuẩn, riêng tư (chỉ thành viên kênh), chia sẻ (cả người ngoài nhóm). Bài đăng có luồng trả lời; thông báo kênh;
   đăng chéo nhiều kênh; điều tiết (ai được đăng/trả lời, ứng dụng và webhook đến có được đăng không); tab trang web; ghi chú
   kênh; tệp của kênh.
