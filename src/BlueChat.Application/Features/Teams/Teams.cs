@@ -53,6 +53,13 @@ public sealed record TeamSettings
     /// <summary>Members "create, update, and remove tabs" (T-085); on by default like the other member rights.</summary>
     public bool MembersCanManageTabs { get; init; } = true;
 
+    /// <summary>Members add and remove apps (bots) in the team. Microsoft Support "Team owner, member, and guest capabilities"
+    /// gives owners and members, not guests, "Add apps (such as tabs, bots, or connectors)"
+    /// (support.microsoft.com/en-us/office/team-owner-member-and-guest-capabilities-in-teams-d03fdf5b-1a6e-48e4-8e07-b13e1350ec7b,
+    /// read 2026-12-12); Graph teamMemberSettings: "allowAddRemoveApps: If set to true, members can add and remove apps"
+    /// (learn.microsoft.com/en-us/graph/api/resources/teammembersettings, updated 2024-11-23, read 2026-12-12). On by default.</summary>
+    public bool MembersCanAddRemoveApps { get; init; } = true;
+
     /// <summary>@team and @channel in channel posts (T-061). Microsoft Support: "A team owner must first enable these
     /// features" (support.microsoft.com/en-us/teams/notifications-settings/use-mentions-to-get-someone-s-attention-in-microsoft-teams,
     /// read 2026-11-30), so members may not until an owner allows it; owners always may (docs/00 D22).</summary>
@@ -71,7 +78,7 @@ public sealed record TeamSettings
     public TeamSettings ForGuests() => this with
     {
         MembersCanCreateUpdateChannels = GuestsCanCreateUpdateChannels, MembersCanDeleteRestoreChannels = GuestsCanDeleteChannels,
-        MembersCanCreatePrivateChannels = false, MembersCanManageTags = false, MembersCanManageTabs = false,
+        MembersCanCreatePrivateChannels = false, MembersCanManageTags = false, MembersCanManageTabs = false, MembersCanAddRemoveApps = false,
     };
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -116,7 +123,7 @@ public sealed record UpdateTeam(Guid TeamId, string Name, string? Description) :
 public sealed record UpdateTeamSettings(Guid TeamId, bool MembersCanCreateUpdateChannels, bool MembersCanDeleteRestoreChannels,
     bool? MembersCanCreatePrivateChannels = null, bool? MembersCanManageTags = null, bool? MembersCanMentionTeam = null,
     bool? MembersCanMentionChannel = null, bool? MembersCanManageTabs = null, bool? GuestsCanCreateUpdateChannels = null,
-    bool? GuestsCanDeleteChannels = null) : IRequest<TeamDto>;
+    bool? GuestsCanDeleteChannels = null, bool? MembersCanAddRemoveApps = null) : IRequest<TeamDto>;
 
 public sealed record GetTeamMembers(Guid TeamId) : IRequest<IReadOnlyList<TeamMemberDto>>;
 
@@ -622,6 +629,7 @@ public sealed class UpdateTeamSettingsHandler(BlueChatDbContext db, TeamAccess a
             MembersCanManageTabs = request.MembersCanManageTabs ?? TeamSettings.Parse(team.Settings).MembersCanManageTabs,
             GuestsCanCreateUpdateChannels = request.GuestsCanCreateUpdateChannels ?? TeamSettings.Parse(team.Settings).GuestsCanCreateUpdateChannels,
             GuestsCanDeleteChannels = request.GuestsCanDeleteChannels ?? TeamSettings.Parse(team.Settings).GuestsCanDeleteChannels,
+            MembersCanAddRemoveApps = request.MembersCanAddRemoveApps ?? TeamSettings.Parse(team.Settings).MembersCanAddRemoveApps,
         }).Serialize();
         await db.SaveChangesAsync(ct);
         await access.PublishAsync(team.Id, null, ct);

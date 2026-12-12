@@ -213,21 +213,32 @@ public sealed class GetTeamBotsHandler(BlueChatDbContext db, ICurrentUser curren
     }
 }
 
+/// <summary>Who adds and removes a team's apps: owners always, members while the team allows it (<see cref="TeamSettings.MembersCanAddRemoveApps"/>),
+/// guests never.</summary>
+internal static class TeamApps
+{
+    public static async Task RequireRightAsync(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess access, Guid teamId, CancellationToken ct)
+    {
+        var team = await db.Teams.AsNoTracking().FirstOrDefaultAsync(t => t.Id == teamId, ct);
+        if (team is null || !await db.TeamMembers.AnyAsync(m => m.TeamId == teamId && m.UserId == currentUser.UserId, ct))
+        {
+            throw AppException.NotFound("team_not_found");
+        }
+
+        var role = await access.RoleInTeamAsync(teamId, ct);
+        if (role != TeamMemberRole.Owner && !(role == TeamMemberRole.Member && TeamSettings.Parse(team.Settings).MembersCanAddRemoveApps))
+        {
+            throw AppException.Forbidden("team_permission_denied");
+        }
+    }
+}
+
 public sealed class InstallTeamBotHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess access, IMediator mediator, BotActivitySignal signal)
     : IRequestHandler<InstallTeamBot, IReadOnlyList<BotInfo>>
 {
     public async Task<IReadOnlyList<BotInfo>> Handle(InstallTeamBot request, CancellationToken ct)
     {
-        if (!await db.TeamMembers.AnyAsync(m => m.TeamId == request.TeamId && m.UserId == currentUser.UserId, ct))
-        {
-            throw AppException.NotFound("team_not_found");
-        }
-
-        if (await access.RoleInTeamAsync(request.TeamId, ct) != TeamMemberRole.Owner)
-        {
-            throw AppException.Forbidden("team_owner_required");
-        }
-
+        await TeamApps.RequireRightAsync(db, currentUser, access, request.TeamId, ct);
         var bot = await BotRules.EnabledAsync(db, request.BotId, ct);
         if (!await db.BotInstallations.AnyAsync(i => i.BotId == bot.Id && i.TeamId == request.TeamId, ct))
         {
@@ -246,12 +257,7 @@ public sealed class UninstallTeamBotHandler(BlueChatDbContext db, ICurrentUser c
 {
     public async Task Handle(UninstallTeamBot request, CancellationToken ct)
     {
-        if (await access.RoleInTeamAsync(request.TeamId, ct) != TeamMemberRole.Owner
-            || !await db.TeamMembers.AnyAsync(m => m.TeamId == request.TeamId && m.UserId == currentUser.UserId, ct))
-        {
-            throw AppException.Forbidden("team_owner_required");
-        }
-
+        await TeamApps.RequireRightAsync(db, currentUser, access, request.TeamId, ct);
         var installation = await db.BotInstallations.FirstOrDefaultAsync(i => i.BotId == request.BotId && i.TeamId == request.TeamId, ct)
             ?? throw AppException.NotFound("bot_not_found");
         installation.DeletedAt = clock.GetUtcNow();

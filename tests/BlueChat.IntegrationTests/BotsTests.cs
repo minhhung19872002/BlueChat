@@ -177,13 +177,22 @@ public sealed class BotsTests(StackFixture stack) : IAsyncLifetime
         refused = await ann.PostAsJsonAsync($"/api/v1/chats/{direct}/bots", new { botId });
         (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.BadRequest, "group_chat_only"));
 
-        // A team: only owners install it; there it hears @mentions and answers in the thread, "via" its name.
+        // A team: owners install it, members only while the team lets them add and remove apps; there it hears @mentions and
+        // answers in the thread, "via" its name.
         var team = await DataAsync(await ann.PostAsJsonAsync("/api/v1/teams", new { name = "Support", firstChannelName = "General", memberIds = new[] { benId } }));
         var teamId = team.GetProperty("id").GetGuid();
         var channelId = team.GetProperty("channels")[0].GetProperty("id").GetGuid();
+        team.GetProperty("settings").GetProperty("membersCanAddRemoveApps").GetBoolean().Should().BeTrue();
+        await DataAsync(await ann.PutAsJsonAsync($"/api/v1/teams/{teamId}/settings",
+            new { membersCanCreateUpdateChannels = true, membersCanDeleteRestoreChannels = true, membersCanAddRemoveApps = false }));
         refused = await ben.PostAsJsonAsync($"/api/v1/teams/{teamId}/bots", new { botId });
-        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "team_owner_required"));
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "team_permission_denied"));
         (await DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{teamId}/bots", new { botId }))).GetArrayLength().Should().Be(1);
+        refused = await ben.DeleteAsync($"/api/v1/teams/{teamId}/bots/{botId}");
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "team_permission_denied"));
+        await DataAsync(await ann.PutAsJsonAsync($"/api/v1/teams/{teamId}/settings",
+            new { membersCanCreateUpdateChannels = true, membersCanDeleteRestoreChannels = true, membersCanAddRemoveApps = true }));
+        (await DataAsync(await ben.PostAsJsonAsync($"/api/v1/teams/{teamId}/bots", new { botId }))).GetArrayLength().Should().Be(1);
         var posts = $"/api/v1/teams/{teamId}/channels/{channelId}/posts";
         await DataAsync(await ben.PostAsJsonAsync(posts, new { clientMessageId = Guid.NewGuid(), text = "no mention here" }));
         var post = await DataAsync(await ben.PostAsJsonAsync(posts, new { clientMessageId = Guid.NewGuid(), text = "@HelpBot status please" }));

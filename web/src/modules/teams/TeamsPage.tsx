@@ -381,7 +381,8 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
         onAvatar={async (avatar) => { await api.setTeamImage(team.id, null, avatar); await refresh(); }}
         appsSection={<>
           <OutgoingWebhooksSection teamId={team.id} canManage={!team.archived && team.myRole === TeamRole.Owner && outgoingAllowed} />
-          <TeamBotsSection teamId={team.id} canManage={!team.archived && team.myRole === TeamRole.Owner} />
+          <TeamBotsSection teamId={team.id} canManage={!team.archived && (team.myRole === TeamRole.Owner
+            || (team.myRole === TeamRole.Member && (team.settings.membersCanAddRemoveApps ?? true)))} />
         </>}
         tagsSection={<TagsSection tags={teamTags.data ?? []} members={members.data ?? []}
           canManage={!team.archived && (team.myRole === TeamRole.Owner || (team.myRole === TeamRole.Member && team.settings.membersCanManageTags))}

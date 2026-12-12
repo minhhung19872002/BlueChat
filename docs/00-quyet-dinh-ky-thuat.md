@@ -2320,8 +2320,12 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - **Đăng ký**: quản trị viên (quyền chính sách) thêm bot ở trang quản trị (`admin.bots`): tên, mô tả, mã client BlueID, địa chỉ nhận tin
   https. Khoá HMAC sinh ở BlueChat, niêm phong bằng Data Protection, hiện **một lần** (đổi được). Mỗi bot có một người dùng riêng
   (`users.bot_id`) không thuộc danh bạ: không có trong tìm người, nhóm toàn tổ chức, báo cáo sử dụng, gán chính sách.
-- **Cài đặt** (`chat.bot_installations`): cá nhân — mở chat với bot (`POST /api/v1/bots/{id}/chat`) là cài; nhóm — chỉ chủ nhóm
-  (`team_owner_required`). Cài/gỡ gửi `installationUpdate` (`action` add/remove).
+- **Cài đặt** (`chat.bot_installations`): cá nhân — mở chat với bot (`POST /api/v1/bots/{id}/chat`) là cài; nhóm — chủ nhóm, và
+  thành viên khi nhóm bật "Thêm và gỡ ứng dụng" (`MembersCanAddRemoveApps`, mặc định bật; khách không bao giờ; không được thì
+  `team_permission_denied`, 2026-12-12). Microsoft: bảng "Team owner, member, and guest capabilities" cho chủ nhóm và thành viên
+  "Add apps (such as tabs, bots, or connectors)", khách không (support.microsoft.com/…/d03fdf5b-1a6e-48e4-8e07-b13e1350ec7b, đọc
+  2026-12-12); Graph `teamMemberSettings.allowAddRemoveApps` "members can add and remove apps" (learn.microsoft.com, cập nhật
+  2024-11-23, đọc 2026-12-12). Cài/gỡ gửi `installationUpdate` (`action` add/remove).
 - **Bot nghe gì**: mọi tin người gửi trong chat cá nhân với bot; trong nhóm đã cài chỉ bài/trả lời **@nhắc tên bot** (luật
   `OutgoingWebhookRules.Mentions`). Không gửi lại tin của chính bot, tin qua webhook/bot khác (`Via`). Hoạt động dạng Bot Framework
   (`type`, `id`, `text`, `from`, `recipient`, `conversation{id, conversationType}`, `channelData{tenant, team, channel}`), xếp hàng ở
@@ -2331,7 +2335,7 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   (`POST conversations/{id}/activities`), sửa (`PUT …/{messageId}`), xoá (`DELETE`), lấy chat cá nhân để nhắn chủ động
   (`POST conversations {userId}` — chỉ với người đã cài, nếu không 403 `bot_not_installed`), bài mới trong kênh
   (`POST teams/{t}/channels/{c}/posts`). Chỉ sửa/xoá được tin của chính mình (kho tin chỉ cho người gửi sửa).
-- **Trong kênh**: tin của bot lưu dưới chủ nhóm đã cài (`Via` = tên bot, `by_app`) — cùng cách webhook đi (D50): giữ nguyên quyền
+- **Trong kênh**: tin của bot lưu dưới người đã cài (chủ nhóm hoặc thành viên) (`Via` = tên bot, `by_app`) — cùng cách webhook đi (D50): giữ nguyên quyền
   kênh, DLP, kiểm duyệt của người đó, hiện tên bot kèm "Ứng dụng"; chủ nhóm không sửa/xoá tin của bot, bot chỉ sửa/xoá tin nó viết
   (không đụng tin riêng của chủ nhóm), sửa/xoá trong kênh đi qua đường của kênh (BUG-139); gỡ bot khỏi nhóm thì bot hết quyền viết ở đó.
 - Thẻ: Adaptive Card qua `AdaptiveCards.Check` (D49). Thẻ **của bot** (2026-12-08) có thêm ô nhập (Input.Text/Number/Date/Toggle/
