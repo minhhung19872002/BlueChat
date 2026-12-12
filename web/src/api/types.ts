@@ -31,6 +31,8 @@ export interface UserSettings {
   /** My own app bar (T-237), while my app setup policy allows user pinning: apps I pinned (my order) and admin pins I removed. */
   pinnedApps?: string[];
   unpinnedApps?: string[];
+  /** Apps (bots) whose activity notifications I turned off (T-090). */
+  mutedApps?: string[];
 }
 
 export const defaultSettings: UserSettings = {

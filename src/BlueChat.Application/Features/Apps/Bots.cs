@@ -690,6 +690,13 @@ public sealed class SendBotNotificationHandler(BlueChatDbContext db, BotCaller b
             }
         }
 
+        // Turned off by the person (Settings, T-090): nothing reaches their feed. The bot hears success either way.
+        var settings = await db.UserSettings.AsNoTracking().Where(s => s.UserId == request.UserId).Select(s => s.Settings).FirstOrDefaultAsync(ct);
+        if (settings is not null && JsonSerializer.Deserialize<Me.UserSettingsDto>(settings, Me.UserSettingsDto.Json)!.MutedApps.Contains(bot.BotId))
+        {
+            return;
+        }
+
         var preview = request.Preview?.Trim() is { Length: > 0 } text
             ? text.Length > SendBotNotificationValidator.PreviewLength ? text[..(SendBotNotificationValidator.PreviewLength - 1)] + "…" : text
             : null;

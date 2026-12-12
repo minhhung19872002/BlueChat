@@ -140,6 +140,7 @@
     "pushRefused": "Notifications were not allowed for BlueChat.",
     "pushFailed": "Could not change notifications.",
     "sound": "Play a sound with notifications",
+    "appNotifications": "Notifications from apps",
     "quiet": "Quiet time",
     "quietHelp": "No push notifications in these hours or on these days. BlueChat still shows everything when you open it, and your status does not change.",
     "quietFrom": "Daily from",

@@ -140,6 +140,7 @@
     "pushRefused": "BlueChat chưa được phép hiện thông báo.",
     "pushFailed": "Không đổi được cài đặt thông báo.",
     "sound": "Phát âm báo khi có thông báo",
+    "appNotifications": "Thông báo từ ứng dụng",
     "quiet": "Giờ yên lặng",
     "quietHelp": "Không gửi thông báo đẩy trong các giờ hoặc ngày này. Mở BlueChat vẫn thấy đủ, trạng thái của bạn không đổi.",
     "quietFrom": "Hằng ngày từ",

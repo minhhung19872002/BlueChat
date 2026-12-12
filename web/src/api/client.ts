@@ -60,6 +60,7 @@ export async function request<T>(method: string, path: string, body?: unknown, e
 export const api = {
   me: () => request<Me>("GET", "/api/v1/me"),
   settings: () => request<UserSettings>("GET", "/api/v1/me/settings"),
+  notifyingApps: () => request<{ botId: string; name: string; muted: boolean }[]>("GET", "/api/v1/me/notifying-apps"),
   saveSettings: (s: UserSettings) => request<UserSettings>("PUT", "/api/v1/me/settings", s),
   /** Feedback for the organisation's administrators (P-CHAT-14); kind 0 praise, 1 problem, 2 suggestion. */
   sendFeedback: (body: FeedbackBody) => request<{ id: string }>("POST", "/api/v1/me/feedback", body),

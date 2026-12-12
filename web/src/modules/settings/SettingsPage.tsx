@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { App as AntApp, Card, Form, Radio, Select, Switch, Typography } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -243,6 +243,9 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
   const [enabled, setEnabled] = useState(false);
   const [busy, setBusy] = useState(false);
   const supported = pushSupported();
+  // Apps appear once they have notified the person (T-090); turning one off keeps its notifications out of the feed.
+  const apps = useQuery({ queryKey: ["notifying-apps"], queryFn: api.notifyingApps, retry: false });
+  const muted = settings.mutedApps ?? [];
   useEffect(() => { void pushEnabled().then(setEnabled).catch(() => setEnabled(false)); }, []);
   const toggle = async (on: boolean) => {
     setBusy(true);
@@ -286,5 +289,9 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
           {weekdayName(day, i18n.language)}</label>)}
       </fieldset>
     </>}
+    {(apps.data ?? []).length > 0 && <fieldset className="bc-quiet-days"><legend>{t("settings.appNotifications")}</legend>
+      {apps.data!.map((app) => <label key={app.botId}><Switch size="small" checked={!muted.includes(app.botId)} aria-label={app.name}
+        onChange={(on) => change("mutedApps", on ? muted.filter((id) => id !== app.botId) : [...muted, app.botId])} /> {app.name}</label>)}
+    </fieldset>}
   </Card>;
 }

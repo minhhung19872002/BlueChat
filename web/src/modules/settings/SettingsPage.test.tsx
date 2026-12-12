@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { App } from "antd";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultSettings } from "../../api/types";
+import { api } from "../../api/client";
 import { useSession } from "../../store/session";
 import SettingsPage from "./SettingsPage";
 
@@ -12,8 +13,11 @@ Object.defineProperty(window, "matchMedia", { writable: true, value: () => ({ ma
 const { push } = vi.hoisted(() => ({ push: { supported: true, enablePush: vi.fn(), disablePush: vi.fn(), pushEnabled: vi.fn().mockResolvedValue(false) } }));
 vi.mock("../../push/webPush", () => ({ pushSupported: () => push.supported, enablePush: push.enablePush, disablePush: push.disablePush, pushEnabled: push.pushEnabled }));
 afterEach(() => { cleanup(); useSession.getState().clear(); });
+beforeEach(() => { vi.spyOn(api, "notifyingApps").mockResolvedValue([]); });
 
-describe("settings persistence", () => {
+// The first render of the whole page takes about 2.4 s on an idle machine (antd's first styles); with the full suite running in
+// parallel it passed the default 5 s once (BUG-151), so these tests get 20 s.
+describe("settings persistence", { timeout: 20_000 }, () => {
   it("lets a person unpin the organisation's apps, pin others and reorder their own when the policy allows (T-237)", async () => {
     const save = vi.fn((next: typeof defaultSettings) => Promise.resolve(next));
     const me = { userId: "u", tenantId: "t", tenantName: "T", displayName: "U", email: null, isGuest: false, permissions: [], settings: defaultSettings,
@@ -87,5 +91,18 @@ describe("settings persistence", () => {
     render(<QueryClientProvider client={client}><App><SettingsPage saveSettings={vi.fn()} /></App></QueryClientProvider>);
     expect(screen.getByText("settings.pushUnsupported")).toBeTruthy();
     expect((screen.getByRole("switch", { name: "settings.push" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("lists the apps that notified the person and turns one's notifications off (T-090)", async () => {
+    vi.spyOn(api, "notifyingApps").mockResolvedValue([{ botId: "b1", name: "HelpBot", muted: false }, { botId: "b2", name: "Pager", muted: true }]);
+    const save = vi.fn((next: typeof defaultSettings) => Promise.resolve(next));
+    useSession.getState().setSettings({ ...defaultSettings, mutedApps: ["b2"] });
+    render(<QueryClientProvider client={new QueryClient()}><App><SettingsPage saveSettings={save} /></App></QueryClientProvider>);
+    const help = await screen.findByRole("switch", { name: "HelpBot" });
+    expect(help.getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("switch", { name: "Pager" }).getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(help);
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(save.mock.calls.at(-1)![0].mutedApps).toEqual(["b2", "b1"]);
   });
 });

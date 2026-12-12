@@ -64,6 +64,13 @@ public sealed record UserSettingsDto
 
     public IReadOnlyList<string> UnpinnedApps { get; init; } = [];
 
+    /// <summary>Apps (bots) whose activity notifications I turned off (T-090). Microsoft Graph "Send activity feed notifications"
+    /// (updated 2026-11-26, read 2026-12-13): "Notification settings become available after the app sends its first
+    /// notification", and a person can turn an app's notifications off.</summary>
+    public IReadOnlyList<Guid> MutedApps { get; init; } = [];
+
+    public const int MaxMutedApps = 100;
+
     public static readonly UserSettingsDto Default = new();
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -82,6 +89,26 @@ public sealed record QuietHoursDto
 }
 
 public sealed record GetMySettings : IRequest<UserSettingsDto>;
+
+/// <summary>An app that notified me, or whose notifications I turned off: what Settings lists to turn them on or off.</summary>
+public sealed record NotifyingAppDto(Guid BotId, string Name, bool Muted);
+
+public sealed record GetNotifyingApps : IRequest<IReadOnlyList<NotifyingAppDto>>;
+
+public sealed class GetNotifyingAppsHandler(BlueChatDbContext db, ICurrentUser me, TimeProvider clock) : IRequestHandler<GetNotifyingApps, IReadOnlyList<NotifyingAppDto>>
+{
+    public async Task<IReadOnlyList<NotifyingAppDto>> Handle(GetNotifyingApps request, CancellationToken ct)
+    {
+        var json = await db.UserSettings.Where(s => s.UserId == me.UserId).Select(s => s.Settings).FirstOrDefaultAsync(ct);
+        Guid[] muted = json is null ? [] : [.. JsonSerializer.Deserialize<UserSettingsDto>(json, UserSettingsDto.Json)!.MutedApps];
+        var from = clock.GetUtcNow() - BlueChat.Infrastructure.Activity.ActivityFeed.Retention;
+        var senders = db.ActivityItems.Where(item => item.UserId == me.UserId && item.Kind == ActivityKind.AppNotification && item.CreatedAt > from)
+            .Select(item => item.ActorId);
+        var bots = await db.Bots.AsNoTracking().Where(bot => senders.Contains(bot.UserId) || muted.Contains(bot.Id))
+            .OrderBy(bot => bot.Name).Select(bot => new { bot.Id, bot.Name }).ToListAsync(ct);
+        return bots.Select(bot => new NotifyingAppDto(bot.Id, bot.Name, muted.Contains(bot.Id))).ToList();
+    }
+}
 
 public sealed record UpdateMySettings(UserSettingsDto Settings) : IRequest<UserSettingsDto>;
 
@@ -115,6 +142,8 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
         RuleFor(x => x.Settings.BusyOnBusy).Must(value => value is "Disabled" or "Enabled" or "Unanswered").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.PinnedApps).Must(RailApps.Valid).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.UnpinnedApps).Must(RailApps.Valid).WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.MutedApps).Must(apps => apps is not null && apps.Count <= UserSettingsDto.MaxMutedApps && apps.Distinct().Count() == apps.Count
+            && !apps.Contains(Guid.Empty)).WithErrorCode("settings_invalid");
     }
 }
 

@@ -162,6 +162,15 @@ public sealed class BotsTests(StackFixture stack) : IAsyncLifetime
         (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "bot_not_installed"));
         refused = await bot.PostAsJsonAsync("/api/v1/bot/notifications", new { userId = annId, text = new string('t', 65) });
         (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.BadRequest, "validation_failed"));
+        // Settings list the app once it notified; turned off, its notifications stay out of the feed (the bot still hears success).
+        var apps = (await DataAsync(await ann.GetAsync("/api/v1/me/notifying-apps"))).EnumerateArray().ToList();
+        (apps.Single().GetProperty("name").GetString(), apps.Single().GetProperty("muted").GetBoolean()).Should().Be(("HelpBot", false));
+        var mine = System.Text.Json.Nodes.JsonNode.Parse((await DataAsync(await ann.GetAsync("/api/v1/me/settings"))).GetRawText())!.AsObject();
+        mine["mutedApps"] = new System.Text.Json.Nodes.JsonArray(System.Text.Json.Nodes.JsonValue.Create(botId));
+        await DataAsync(await ann.PutAsJsonAsync("/api/v1/me/settings", mine));
+        await DataAsync(await bot.PostAsJsonAsync("/api/v1/bot/notifications", new { userId = annId, text = "Muted one" }));
+        (await DataAsync(await ann.GetAsync("/api/v1/activity"))).EnumerateArray().Should().NotContain(a => a.GetProperty("detail").GetString() == "Muted one");
+        (await DataAsync(await ann.GetAsync("/api/v1/me/notifying-apps"))).EnumerateArray().Single().GetProperty("muted").GetBoolean().Should().BeTrue();
 
         // A group chat (T-212): a member adds it; it hears only @mentions and answers as the app, written under who added it.
         var carl = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Carl")), "en");

@@ -2351,7 +2351,9 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   `bot_recipient_not_here`), mục mở đúng chat hoặc bài. Lý do 1–64 ký tự (giới hạn cột `detail` của BlueChat; Graph không nêu),
   xem trước cắt còn 150. Chỉ có loại tự do như `systemDefault`: ứng dụng của BlueChat không có manifest khai `activityTypes`.
   Mục vẫn theo luật hiện của dòng hoạt động (giữ 30 ngày, ẩn khi người nhận rời chat/kênh), có đẩy, bật lên trong ứng dụng và vào
-  thư tóm tắt. Chưa có: tắt thông báo của riêng một ứng dụng trong Cài đặt (Teams có khi ứng dụng đã gửi lần đầu).
+  thư tóm tắt. Cài đặt › Thông báo liệt kê ứng dụng đã gửi thông báo trong 30 ngày (Microsoft: "Notification settings become
+  available after the app sends its first notification") kèm công tắc từng ứng dụng (`mutedApps` trong cài đặt người dùng,
+  `GET /api/v1/me/notifying-apps`); đã tắt thì thông báo không vào dòng hoạt động, bot vẫn nhận thành công.
 - **Kênh có điều tiết** (T-081, 2026-12-12): người điều tiết chọn "Ứng dụng (bot) được đăng" và "Webhook đến được đăng"
   (`BotsCanPost`, `ConnectorsCanPost` trong `channels.moderation`) theo "Allow or disallow bots / connectors to submit channel
   messages" (support.microsoft.com/office/6ac54758-3440-4f6a-9bd5-cebf97cb7ea6, đọc 2026-12-12) và Graph

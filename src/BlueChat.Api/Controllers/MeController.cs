@@ -21,6 +21,10 @@ public sealed class MeController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<UserSettingsDto>> PutSettings(UserSettingsDto settings, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new UpdateMySettings(settings), ct));
 
+    [HttpGet("notifying-apps")]
+    public async Task<ApiResponse<IReadOnlyList<NotifyingAppDto>>> NotifyingApps(CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new GetNotifyingApps(), ct));
+
     public sealed record SpeedDialBody(IReadOnlyList<Guid> UserIds);
 
     [HttpGet("speed-dial")]
