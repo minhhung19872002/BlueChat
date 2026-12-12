@@ -3,6 +3,7 @@ using BlueChat.Application.Features.Apps;
 using BlueChat.Application.Features.Chat;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Chat;
+using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Identity;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
@@ -11,7 +12,7 @@ namespace BlueChat.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/chats")]
-[SelfGuarded("Every operation is scoped to the caller by the chat handlers' active-membership checks; an organisation's application token reaches only GET of one message, with its organisation-wide role (OrganisationApps).")]
+[SelfGuarded("Every operation is scoped to the caller by the chat handlers' active-membership checks; an organisation's application token reaches only GET of one message and POST of a new chat, with its organisation-wide roles (OrganisationApps).")]
 public sealed class ChatsController(IMediator mediator) : ControllerBase
 {
     [HttpGet]
@@ -81,6 +82,37 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
     [HttpPost("{conversationId:guid}/unread")]
     public async Task<ApiResponse<ConversationDto>> MarkUnread(Guid conversationId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new MarkConversationUnread(conversationId), ct));
+
+    /// <summary>
+    /// Graph's <c>POST /chats</c> (T-215): every member listed, the caller included; one-on-one returns the existing chat. An organisation's
+    /// application (role Chat.Create.All) creates a chat among people of its organisation without being a member.
+    /// </summary>
+    [HttpPost]
+    public async Task<IActionResult> Create(CreateChatRequest request, [FromServices] ICurrentUser me, CancellationToken ct)
+    {
+        var chatType = request.ChatType ?? (ConversationType)(-1);
+        var members = request.Members ?? [];
+        if (OrganisationApps.IsApp(User))
+        {
+            return Ok(ApiResponse.Ok(await mediator.Send(new CreateOrganisationChat(chatType, request.Topic, members), ct)));
+        }
+
+        var others = members.Where(id => id != me.UserId).Distinct().ToList();
+        if (!members.Contains(me.UserId) || others.Count != members.Count - 1)
+        {
+            throw AppException.BadRequest("group_members_invalid");
+        }
+
+        return chatType switch
+        {
+            ConversationType.OneOnOne when others.Count == 1 && string.IsNullOrWhiteSpace(request.Topic) =>
+                Ok(ApiResponse.Ok(await mediator.Send(new GetOrCreateDirectConversation(others[0]), ct))),
+            ConversationType.OneOnOne => throw AppException.BadRequest(others.Count == 1 ? "chat_topic_invalid" : "group_members_invalid"),
+            ConversationType.Group when string.IsNullOrWhiteSpace(request.Topic) => throw AppException.BadRequest("chat_topic_invalid"),
+            ConversationType.Group => Ok(ApiResponse.Ok(await mediator.Send(new CreateGroupConversation(request.Topic!, others), ct))),
+            _ => throw AppException.BadRequest("validation_failed"),
+        };
+    }
 
     [HttpPost("self")]
     public async Task<ApiResponse<ConversationDto>> Self(CancellationToken ct) =>
@@ -333,6 +365,8 @@ public sealed record ChatTabRequest(string? Name, string? Url, Guid? AppId = nul
         return ApiResponse.Ok<object>(new { });
     }
 }
+
+public sealed record CreateChatRequest(ConversationType? ChatType, string? Topic, IReadOnlyList<Guid>? Members);
 
 public sealed record CreateDirectChatRequest(Guid UserId);
 

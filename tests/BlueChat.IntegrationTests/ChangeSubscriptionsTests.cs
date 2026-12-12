@@ -591,6 +591,67 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task An_organisations_application_creates_chats_among_its_people_with_Chat_Create_All()
+    {
+        var tid = "cc-" + Guid.NewGuid().ToString("N")[..10];
+        var annUser = TestUser.New(tid, "Ann");
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        var ben = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Ben")), "en");
+        var cy = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Cy")), "en");
+        var annId = (await DataAsync(await ann.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var cyId = (await DataAsync(await cy.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var otherTid = "cy-" + Guid.NewGuid().ToString("N")[..10];
+        var danId = (await DataAsync(await stack.Client(stack.BlueId.Token(TestUser.New(otherTid, "Dan")), "en").GetAsync("/api/v1/me")))
+            .GetProperty("userId").GetGuid();
+        HttpClient App(params string[] roles) => stack.Client(stack.BlueId.Token(new TestUser("app-onboarding", tid, "Onboarding")
+            { TokenType = "app", Client = "onboarding-org", Scopes = "", Roles = roles }), "en");
+        var app = App("Chat.Create.All");
+
+        // A one-on-one chat between two of its people; asking again returns the same chat (Graph: "returns the existing chat").
+        var direct = await DataAsync(await app.PostAsJsonAsync("/api/v1/chats", new { chatType = 0, members = new[] { annId, benId } }));
+        var directId = direct.GetProperty("id").GetGuid();
+        direct.GetProperty("members").EnumerateArray().Select(m => m.GetProperty("userId").GetGuid()).Should().BeEquivalentTo([annId, benId]);
+        (await DataAsync(await app.PostAsJsonAsync("/api/v1/chats", new { chatType = 0, members = new[] { benId, annId } }))).GetProperty("id").GetGuid()
+            .Should().Be(directId);
+        (await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/direct", new { userId = benId }))).GetProperty("id").GetGuid().Should().Be(directId);
+
+        // A named group chat of three; every member is an owner, the application is not a member, and the people see it in their list.
+        var group = await DataAsync(await app.PostAsJsonAsync("/api/v1/chats", new { chatType = 1, topic = "Chào mừng", members = new[] { annId, benId, cyId } }));
+        var groupId = group.GetProperty("id").GetGuid();
+        group.GetProperty("members").EnumerateArray().Should().HaveCount(3).And.OnlyContain(m => m.GetProperty("role").GetInt32() == 0);
+        (await DataAsync(await cy.GetAsync("/api/v1/chats"))).EnumerateArray().Select(c => c.GetProperty("id").GetGuid()).Should().Contain(groupId);
+        await DataAsync(await cy.PostAsJsonAsync($"/api/v1/chats/{groupId}/messages", new { clientMessageId = Guid.NewGuid(), text = "xin chào" }));
+
+        // Wrong shapes, people of another organisation, and the application without the role, or reaching anything else.
+        async Task Refused(object body, HttpStatusCode status, string code)
+        {
+            var response = await app.PostAsJsonAsync("/api/v1/chats", body);
+            (response.StatusCode, await CodeAsync(response)).Should().Be((status, code));
+        }
+
+        await Refused(new { chatType = 0, members = new[] { annId } }, HttpStatusCode.BadRequest, "group_members_invalid");
+        await Refused(new { chatType = 0, topic = "x", members = new[] { annId, cyId } }, HttpStatusCode.BadRequest, "chat_topic_invalid");
+        await Refused(new { chatType = 1, members = new[] { annId, benId, cyId } }, HttpStatusCode.BadRequest, "chat_topic_invalid");
+        await Refused(new { chatType = 1, topic = "x", members = new[] { annId, benId } }, HttpStatusCode.BadRequest, "group_members_invalid");
+        await Refused(new { chatType = 0, members = new[] { annId, danId } }, HttpStatusCode.NotFound, "user_not_found");
+        (await App("Team.Read.All").PostAsJsonAsync("/api/v1/chats", new { chatType = 0, members = new[] { annId, cyId } })).StatusCode
+            .Should().Be(HttpStatusCode.Forbidden);
+        (await app.GetAsync($"/api/v1/chats/{groupId}/messages")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await app.PostAsJsonAsync($"/api/v1/chats/{groupId}/messages", new { clientMessageId = Guid.NewGuid(), text = "x" })).StatusCode
+            .Should().Be(HttpStatusCode.Forbidden);
+
+        // A person (another application with chat.write) creates through the same address, and must be among the members.
+        var annApp = stack.Client(stack.BlueId.Token(annUser with { Client = "planner-app", Scopes = "chat.write" }), "en");
+        var mine = await DataAsync(await annApp.PostAsJsonAsync("/api/v1/chats", new { chatType = 1, topic = "Kho", members = new[] { benId, annId, cyId } }));
+        mine.GetProperty("type").GetInt32().Should().Be(1);
+        (await ben.PostAsJsonAsync("/api/v1/chats", new { chatType = 1, topic = "Kho", members = new[] { annId, cyId, danId } })).StatusCode
+            .Should().Be(HttpStatusCode.BadRequest);
+        (await DataAsync(await ben.PostAsJsonAsync("/api/v1/chats", new { chatType = 0, members = new[] { benId, annId } }))).GetProperty("id").GetGuid()
+            .Should().Be(directId);
+    }
+
+    [Fact]
     public async Task A_person_reads_one_message_by_the_address_a_notification_names_within_what_they_may_read()
     {
         var tid = "cg-" + Guid.NewGuid().ToString("N")[..10];

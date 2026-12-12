@@ -2330,7 +2330,14 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   ChannelMember.Read.All): `GET /api/v1/teams` (mọi nhóm của tổ chức, kể cả đã lưu trữ, mỗi nhóm kèm mọi kênh kể cả riêng tư và chia
   sẻ), `/teams/{id}`, `/teams/{id}/members`, `/teams/{id}/channels/{id}/members` (kênh riêng tư/chia sẻ); dạng riêng
   `OrganisationTeamDto` không có vai trò, thứ tự, tuỳ chọn hay mã tham gia của ai. Không đọc bài kênh (vai trò khác), không ghi.
-  Còn chưa: `Chat.Create.All`, `Team.Manage.All`, `Meetings.ReadWrite.All`.
+  `Chat.Create.All` (Graph chat-post với quyền ứng dụng Chat.Create, learn.microsoft.com/graph/api/chat-post, cập nhật 2025-12-03, đọc
+  2026-12-13: "Every user who will participate in the chat … must be specified", một-một đã có thì "returns the existing chat", tên chỉ cho
+  chat nhóm): `POST /api/v1/chats` `{chatType: 0|1, topic, members}` — một-một đúng 2 người, nhóm 3 người trở lên và phải có tên (chat nhóm
+  của BlueChat luôn có tên; `chat_topic_invalid`); người của chính tổ chức đang hoạt động (không người tổ chức khác, không bot); rào cản
+  thông tin áp như khi người tạo; mọi thành viên chat nhóm là chủ (khách là khách) như Graph; ứng dụng **không** là thành viên và không
+  đọc/gửi tin trong đó. Trả `OrganisationChatDto` (id, loại, tên, thành viên). Cùng địa chỉ cho người dùng (thẻ uỷ quyền, `chat.write`):
+  danh sách phải có chính họ, rồi đi như `/chats/direct` hay `/chats/group`.
+  Còn chưa: `Team.Manage.All`, `Meetings.ReadWrite.All`.
 - Thử: `PublicApiTests`.
 
 ## D90. Đăng ký nhận thay đổi của tin nhắn (2026-12-07, T-215 phần 2)
