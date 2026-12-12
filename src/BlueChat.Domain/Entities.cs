@@ -1756,8 +1756,9 @@ public sealed class FederationOutboxItem : Entity
 /// </summary>
 public sealed class ChangeSubscription : Entity
 {
-    /// <summary>The person it acts for: notifications stop when they can no longer read the place.</summary>
-    public Guid UserId { get; set; }
+    /// <summary>The person it acts for: notifications stop when they can no longer read the place. Null for the organisation's
+    /// application-level subscriptions (/chats/getAllMessages, /teams/getAllMessages), which act for no one.</summary>
+    public Guid? UserId { get; set; }
 
     /// <summary>The application (<c>client_id</c> of its token).</summary>
     public required string ClientId { get; set; }
@@ -1768,8 +1769,12 @@ public sealed class ChangeSubscription : Entity
     /// <summary>The chat; null for a channel or for all the person's chats.</summary>
     public Guid? ConversationId { get; set; }
 
-    /// <summary>/users/{id}/chats/getAllMessages: every chat the person is in at the time of each change.</summary>
+    /// <summary>/users/{id}/chats/getAllMessages: every chat the person is in at the time of each change; without a person
+    /// (/chats/getAllMessages), every chat of the organisation.</summary>
     public bool AllChats { get; set; }
+
+    /// <summary>/teams/getAllMessages: every channel message of the organisation (application only).</summary>
+    public bool AllChannels { get; set; }
 
     /// <summary><c>?$search=</c>: only messages whose text holds this (any case).</summary>
     public string? Search { get; set; }

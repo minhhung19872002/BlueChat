@@ -469,4 +469,82 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
         (await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == plain.GetProperty("id").GetGuid()))
             .TryGetProperty("encryptedContent", out _).Should().BeFalse();
     }
+
+    [Fact]
+    public async Task An_organisations_application_subscribes_to_all_its_chats_or_channels_with_its_own_token_and_roles()
+    {
+        var tid = "co-" + Guid.NewGuid().ToString("N")[..10];
+        var annUser = TestUser.New(tid, "Ann");
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        var ben = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Ben")), "en");
+        var cy = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Cy")), "en");
+        await DataAsync(await ann.GetAsync("/api/v1/me"));
+        await DataAsync(await ben.GetAsync("/api/v1/me"));
+        var cyId = (await DataAsync(await cy.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        // A chat Ann is not in, and a channel.
+        var chat = (await DataAsync(await ben.PostAsJsonAsync("/api/v1/chats/direct", new { userId = cyId }))).GetProperty("id").GetGuid();
+        var team = await DataAsync(await ann.PostAsJsonAsync("/api/v1/teams", new { name = "Kho", firstChannelName = "Chung", memberIds = Array.Empty<Guid>() }));
+        var (teamId, channel) = (team.GetProperty("id").GetGuid(), team.GetProperty("channels")[0].GetProperty("id").GetGuid());
+        // Another organisation's chat must never reach this application.
+        var otherTid = "cx-" + Guid.NewGuid().ToString("N")[..10];
+        var dan = stack.Client(stack.BlueId.Token(TestUser.New(otherTid, "Dan")), "en");
+        var eveId = (await DataAsync(await stack.Client(stack.BlueId.Token(TestUser.New(otherTid, "Eve")), "en").GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var otherChat = (await DataAsync(await dan.PostAsJsonAsync("/api/v1/chats/direct", new { userId = eveId }))).GetProperty("id").GetGuid();
+
+        HttpClient App(params string[] roles) => stack.Client(stack.BlueId.Token(new TestUser("app-compliance", tid, "Archive")
+            { TokenType = "app", Client = "archive-org", Scopes = "", Roles = roles }), "en");
+        var chatsApp = App("Chat.Messages.Read.All");
+        var channelsApp = App("Channel.Messages.Read.All");
+        var (certificate, key) = NewCertificate(2048);
+        using var owned = key;
+        var body = new { resource = "/chats/getAllMessages", changeType = "created", notificationUrl = new Uri(_root, "/hook").ToString(), clientState = "org-1",
+            expirationDateTime = DateTimeOffset.UtcNow.AddMinutes(30), includeResourceData = true, encryptionCertificate = certificate, encryptionCertificateId = "org-key" };
+
+        // Application permissions only: a person's token cannot, nor can the application without the role; no query options; an
+        // application token opens nothing else.
+        var refused = await stack.Client(stack.BlueId.Token(annUser with { Client = "archive-org", Scopes = "chat.read" }), "en").PostAsJsonAsync("/api/v1/subscriptions", body);
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "insufficient_scope"));
+        refused = await channelsApp.PostAsJsonAsync("/api/v1/subscriptions", body);
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "insufficient_scope"));
+        refused = await chatsApp.PostAsJsonAsync("/api/v1/subscriptions", body with { resource = $"/chats/{chat}/messages" });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "insufficient_scope"));
+        (await chatsApp.PostAsJsonAsync("/api/v1/subscriptions", body with { resource = "/chats/getAllMessages?$search=x" })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await chatsApp.GetAsync("/api/v1/me")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await App("Chat.Bot").GetAsync("/api/v1/subscriptions")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        var chats = await DataAsync(await chatsApp.PostAsJsonAsync("/api/v1/subscriptions", body));
+        var chatsId = chats.GetProperty("id").GetGuid();
+        var duplicate = await chatsApp.PostAsJsonAsync("/api/v1/subscriptions", body);
+        (duplicate.StatusCode, await CodeAsync(duplicate)).Should().Be((HttpStatusCode.Conflict, "subscription_duplicate"));
+        var channels = await DataAsync(await channelsApp.PostAsJsonAsync("/api/v1/subscriptions", body with { resource = "/teams/getAllMessages",
+            includeResourceData = false, encryptionCertificate = (string)null!, encryptionCertificateId = (string)null! }));
+        var channelsId = channels.GetProperty("id").GetGuid();
+        // The application lists its own; a person using the same application does not see them.
+        (await DataAsync(await chatsApp.GetAsync("/api/v1/subscriptions"))).EnumerateArray().Select(s => s.GetProperty("id").GetGuid())
+            .Should().BeEquivalentTo([chatsId, channelsId]);
+        (await DataAsync(await stack.Client(stack.BlueId.Token(annUser with { Client = "archive-org", Scopes = "chat.read" }), "en").GetAsync("/api/v1/subscriptions")))
+            .GetArrayLength().Should().Be(0);
+
+        await DataAsync(await dan.PostAsJsonAsync($"/api/v1/chats/{otherChat}/messages", new { clientMessageId = Guid.NewGuid(), text = "elsewhere" }));
+        var sent = await DataAsync(await ben.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "quarterly numbers" }));
+        var note = await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == chatsId);
+        note.GetProperty("resource").GetString().Should().Be($"/chats/{chat}/messages/{sent.GetProperty("id").GetGuid()}");
+        Decrypt(note.GetProperty("encryptedContent"), key).GetProperty("bodyText").GetString().Should().Be("quarterly numbers");
+
+        await DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels/{channel}/posts", new { clientMessageId = Guid.NewGuid(), text = "stock count" }));
+        var post = await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == channelsId);
+        post.GetProperty("resource").GetString().Should().StartWith($"/teams/{teamId}/channels/{channel}/posts/");
+        post.TryGetProperty("encryptedContent", out _).Should().BeFalse();
+        await Task.Delay(1000);
+        // Each saw only its own kind, and nothing of the other organisation.
+        _received.Select(n => n.GetProperty("value")[0]).Where(n => n.GetProperty("subscriptionId").GetGuid() == chatsId).Should().ContainSingle();
+        _received.Select(n => n.GetProperty("value")[0]).Where(n => n.GetProperty("subscriptionId").GetGuid() == channelsId).Should().ContainSingle();
+
+        // Renewed, reauthorised (the role is checked again) and deleted by the application itself.
+        await DataAsync(await chatsApp.PatchAsJsonAsync($"/api/v1/subscriptions/{chatsId}", new { expirationDateTime = DateTimeOffset.UtcNow.AddMinutes(50) }));
+        (await chatsApp.PostAsync($"/api/v1/subscriptions/{chatsId}/reauthorize", null)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await channelsApp.PostAsync($"/api/v1/subscriptions/{chatsId}/reauthorize", null)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await chatsApp.DeleteAsync($"/api/v1/subscriptions/{chatsId}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await DataAsync(await chatsApp.GetAsync("/api/v1/subscriptions"))).GetArrayLength().Should().Be(1);
+    }
 }

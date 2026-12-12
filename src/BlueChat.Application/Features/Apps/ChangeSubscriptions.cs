@@ -27,8 +27,10 @@ public sealed record ChangeSubscriptionDto(Guid Id, string Resource, string Chan
 /// own name for it. Sent together; on renewal both replace the stored ones (key rotation).</summary>
 public sealed record ResourceDataRequest(bool IncludeResourceData, string? EncryptionCertificate, string? EncryptionCertificateId);
 
-/// <summary>Which resources the caller's token may subscribe to (D89): chats by chat.read/write, channels by channel.messages.read.</summary>
-public sealed record SubscriptionRights(string ClientId, bool Chats, bool Channels);
+/// <summary>Which resources the caller's token may subscribe to (D89): chats by chat.read/write, channels by channel.messages.read. For an
+/// organisation's application acting as itself (<c>App</c>), the organisation's chats by Chat.Messages.Read.All and its channels by
+/// Channel.Messages.Read.All.</summary>
+public sealed record SubscriptionRights(string ClientId, bool Chats, bool Channels, bool App = false);
 
 /// <summary>
 /// Subscribes an application, for the signed-in person, to messages created, updated or deleted in one chat or channel (T-215, D90),
@@ -38,13 +40,13 @@ public sealed record CreateChangeSubscription(string Resource, string ChangeType
     DateTimeOffset ExpirationDateTime, SubscriptionRights Rights, string? LifecycleNotificationUrl = null, ResourceDataRequest? ResourceData = null)
     : IRequest<ChangeSubscriptionDto>;
 
-public sealed record GetChangeSubscriptions(string ClientId) : IRequest<IReadOnlyList<ChangeSubscriptionDto>>;
+public sealed record GetChangeSubscriptions(SubscriptionRights Rights) : IRequest<IReadOnlyList<ChangeSubscriptionDto>>;
 
 /// <summary>Moves the expiry; with a certificate and its id, also replaces the encryption certificate (Graph rotates keys by PATCH).</summary>
-public sealed record RenewChangeSubscription(Guid Id, DateTimeOffset ExpirationDateTime, string ClientId, string? EncryptionCertificate = null,
+public sealed record RenewChangeSubscription(Guid Id, DateTimeOffset ExpirationDateTime, SubscriptionRights Rights, string? EncryptionCertificate = null,
     string? EncryptionCertificateId = null) : IRequest<ChangeSubscriptionDto>;
 
-public sealed record DeleteChangeSubscription(Guid Id, string ClientId) : IRequest;
+public sealed record DeleteChangeSubscription(Guid Id, SubscriptionRights Rights) : IRequest;
 
 /// <summary>Answers a reauthorizationRequired (Graph <c>POST /subscriptions/{id}/reauthorize</c>, 204): the caller's token and their
 /// right to the chat or channel are checked again; the expiry stays as it was.</summary>
@@ -87,6 +89,27 @@ public static partial class ChangeSubscriptionRules
     [GeneratedRegex("^/users/(?<user>[0-9a-fA-F-]{36})/chats/getAllMessages$")]
     public static partial Regex UserChats();
 
+    /// <summary>Organisation-wide, application permissions only (Graph subscription-post-subscriptions, updated 2026-12-11, read
+    /// 2026-12-13): /chats/getAllMessages with Chat.Read.All, /teams/getAllMessages with ChannelMessage.Read.All; delegated "Not
+    /// supported"; no query options documented for them.</summary>
+    [GeneratedRegex("^/chats/getAllMessages$")]
+    public static partial Regex TenantChats();
+
+    [GeneratedRegex("^/teams/getAllMessages$")]
+    public static partial Regex TenantChannels();
+
+    /// <summary>The caller's own subscriptions: the person's with this application, or the application's own organisation-wide ones.</summary>
+    internal static IQueryable<ChangeSubscription> Owned(IQueryable<ChangeSubscription> query, SubscriptionRights rights, ICurrentUser currentUser)
+    {
+        if (rights.App)
+        {
+            return query.Where(s => s.UserId == null && s.ClientId == rights.ClientId);
+        }
+
+        var person = currentUser.UserId;
+        return query.Where(s => s.UserId == person && s.ClientId == rights.ClientId);
+    }
+
     [GeneratedRegex("^/chats/(?<chat>[0-9a-fA-F-]{36})/messages/")]
     internal static partial Regex ChatOfResource();
 
@@ -110,6 +133,11 @@ public static partial class ChangeSubscriptionRules
         var query = resource[(at + 1)..];
         var eq = query.IndexOf('=', StringComparison.Ordinal);
         if (eq < 0 || query.Contains('&', StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        if (TenantChats().IsMatch(path) || TenantChannels().IsMatch(path))
         {
             return null;
         }
@@ -160,7 +188,8 @@ public sealed class CreateChangeSubscriptionValidator : AbstractValidator<Create
     {
         RuleFor(r => r.Resource).NotEmpty().MaximumLength(300).Must(r => ChangeSubscriptionRules.Split(r) is { } split
                 && (ChangeSubscriptionRules.Chat().IsMatch(split.Path) || ChangeSubscriptionRules.Channel().IsMatch(split.Path)
-                    || ChangeSubscriptionRules.UserChats().IsMatch(split.Path)))
+                    || ChangeSubscriptionRules.UserChats().IsMatch(split.Path) || ChangeSubscriptionRules.TenantChats().IsMatch(split.Path)
+                    || ChangeSubscriptionRules.TenantChannels().IsMatch(split.Path)))
             .WithErrorCode("subscription_resource_invalid");
         RuleFor(r => r.ChangeType).NotEmpty().Must(ChangeSubscriptionRules.IsChangeType).WithErrorCode("subscription_change_type_invalid");
         RuleFor(r => r.NotificationUrl).NotEmpty().Must(url => Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme is "https" or "http"
@@ -276,7 +305,7 @@ public sealed class CreateChangeSubscriptionHandler(BlueChatDbContext db, ICurre
         var subscription = new ChangeSubscription
         {
             Search = search, MentionedUserId = mentioned,
-            UserId = currentUser.UserId, ClientId = request.Rights.ClientId, Resource = request.Resource,
+            ClientId = request.Rights.ClientId, Resource = request.Resource,
             ChangeTypes = ChangeSubscriptionRules.Normalise(request.ChangeType), NotificationUrl = request.NotificationUrl,
             ClientState = request.ClientState, ExpiresAt = request.ExpirationDateTime, LifecycleNotificationUrl = request.LifecycleNotificationUrl,
         };
@@ -293,7 +322,28 @@ public sealed class CreateChangeSubscriptionHandler(BlueChatDbContext db, ICurre
             throw AppException.BadRequest("subscription_expiration_invalid");
         }
 
-        if (ChangeSubscriptionRules.UserChats().Match(path) is { Success: true } user)
+        var tenantChats = ChangeSubscriptionRules.TenantChats().IsMatch(path);
+        if (tenantChats || ChangeSubscriptionRules.TenantChannels().IsMatch(path))
+        {
+            // Application permissions only: a person's token cannot reach the whole organisation.
+            if (!request.Rights.App || !(tenantChats ? request.Rights.Chats : request.Rights.Channels))
+            {
+                throw AppException.Forbidden("insufficient_scope");
+            }
+
+            (subscription.AllChats, subscription.AllChannels) = (tenantChats, !tenantChats);
+            // "Duplicate subscriptions aren't allowed": the same resource and change types return 409.
+            if (await db.ChangeSubscriptions.AnyAsync(s => s.UserId == null && s.ClientId == subscription.ClientId && s.Resource == subscription.Resource
+                    && s.ChangeTypes == subscription.ChangeTypes && s.ExpiresAt > now, ct))
+            {
+                throw new AppException(409, "subscription_duplicate");
+            }
+        }
+        else if (request.Rights.App)
+        {
+            throw AppException.Forbidden("insufficient_scope");
+        }
+        else if (ChangeSubscriptionRules.UserChats().Match(path) is { Success: true } user)
         {
             if (!request.Rights.Chats)
             {
@@ -336,7 +386,16 @@ public sealed class CreateChangeSubscriptionHandler(BlueChatDbContext db, ICurre
             (subscription.TeamId, subscription.ChannelId) = (team.Id, channel.Id);
         }
 
-        if (await db.ChangeSubscriptions.CountAsync(s => s.UserId == currentUser.UserId && s.ExpiresAt > now, ct) >= ChangeSubscriptionRules.MaxPerPerson)
+        if (!request.Rights.App)
+        {
+            subscription.UserId = currentUser.UserId;
+        }
+
+        // 25 live ones per person (any application), or per application for its organisation-wide ones.
+        var live = request.Rights.App
+            ? db.ChangeSubscriptions.Where(s => s.UserId == null && s.ClientId == request.Rights.ClientId)
+            : db.ChangeSubscriptions.Where(s => s.UserId == subscription.UserId);
+        if (await live.CountAsync(s => s.ExpiresAt > now, ct) >= ChangeSubscriptionRules.MaxPerPerson)
         {
             throw new AppException(429, "subscription_limit");
         }
@@ -360,8 +419,8 @@ public sealed class GetChangeSubscriptionsHandler(BlueChatDbContext db, ICurrent
     public async Task<IReadOnlyList<ChangeSubscriptionDto>> Handle(GetChangeSubscriptions request, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        return (await db.ChangeSubscriptions.AsNoTracking()
-                .Where(s => s.UserId == currentUser.UserId && s.ClientId == request.ClientId && s.ExpiresAt > now).OrderBy(s => s.CreatedAt).ToListAsync(ct))
+        return (await ChangeSubscriptionRules.Owned(db.ChangeSubscriptions.AsNoTracking(), request.Rights, currentUser)
+                .Where(s => s.ExpiresAt > now).OrderBy(s => s.CreatedAt).ToListAsync(ct))
             .Select(ChangeSubscriptionRules.ToDto).ToList();
     }
 }
@@ -373,8 +432,8 @@ public sealed class RenewChangeSubscriptionHandler(BlueChatDbContext db, ICurren
     {
         var now = clock.GetUtcNow();
         // "Expired subscriptions are deleted": one past its time cannot be renewed.
-        var subscription = await db.ChangeSubscriptions.FirstOrDefaultAsync(s => s.Id == request.Id && s.UserId == currentUser.UserId
-                && s.ClientId == request.ClientId && s.ExpiresAt > now, ct)
+        var subscription = await ChangeSubscriptionRules.Owned(db.ChangeSubscriptions, request.Rights, currentUser)
+                .FirstOrDefaultAsync(s => s.Id == request.Id && s.ExpiresAt > now, ct)
             ?? throw AppException.NotFound("subscription_not_found");
         if (request.ExpirationDateTime <= now || request.ExpirationDateTime > now + ChangeSubscriptionRules.Longest(subscription))
         {
@@ -404,10 +463,18 @@ public sealed class ReauthorizeChangeSubscriptionHandler(BlueChatDbContext db, I
     public async Task Handle(ReauthorizeChangeSubscription request, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        var subscription = await db.ChangeSubscriptions.FirstOrDefaultAsync(s => s.Id == request.Id && s.UserId == currentUser.UserId
-                && s.ClientId == request.Rights.ClientId && s.ExpiresAt > now, ct)
+        var subscription = await ChangeSubscriptionRules.Owned(db.ChangeSubscriptions, request.Rights, currentUser)
+                .FirstOrDefaultAsync(s => s.Id == request.Id && s.ExpiresAt > now, ct)
             ?? throw AppException.NotFound("subscription_not_found");
-        if (subscription.AllChats)
+        if (subscription.UserId is null)
+        {
+            // The application's role is checked again (its token was just validated).
+            if (!(subscription.AllChats ? request.Rights.Chats : request.Rights.Channels))
+            {
+                throw AppException.Forbidden("insufficient_scope");
+            }
+        }
+        else if (subscription.AllChats)
         {
             if (!request.Rights.Chats)
             {
@@ -445,8 +512,8 @@ public sealed class DeleteChangeSubscriptionHandler(BlueChatDbContext db, ICurre
 {
     public async Task Handle(DeleteChangeSubscription request, CancellationToken ct)
     {
-        var subscription = await db.ChangeSubscriptions.FirstOrDefaultAsync(s => s.Id == request.Id && s.UserId == currentUser.UserId
-                && s.ClientId == request.ClientId, ct)
+        var subscription = await ChangeSubscriptionRules.Owned(db.ChangeSubscriptions, request.Rights, currentUser)
+                .FirstOrDefaultAsync(s => s.Id == request.Id, ct)
             ?? throw AppException.NotFound("subscription_not_found");
         subscription.DeletedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(ct);
@@ -487,6 +554,7 @@ public sealed class ChangeSubscriptionListener(BlueChatDbContext db, ChangeNotif
         var chat = place.Type != ConversationType.ChannelThread;
         var subscriptions = await db.ChangeSubscriptions.AsNoTracking()
             .Where(s => s.ExpiresAt > now && (s.ConversationId == message.ConversationId || (place.ChannelId != null && s.ChannelId == place.ChannelId)
+                || (s.UserId == null && ((s.AllChats && chat) || (s.AllChannels && !chat)))
                 || (s.AllChats && chat && db.ConversationMembers.Any(m => m.ConversationId == message.ConversationId && m.UserId == s.UserId && m.LeftAt == null))))
             .Select(s => new { s.Id, s.ChangeTypes, s.Search, s.MentionedUserId }).ToListAsync(ct);
         var wanted = subscriptions.Where(s => s.ChangeTypes.Split(',').Contains(changeType)
@@ -578,7 +646,15 @@ public sealed class ChangeNotificationDispatch(BlueChatDbContext db, JobIdentity
             return false;
         }
 
-        if (await identity.ActAsAsync(subscription.TenantId, subscription.UserId, ct) != ResolveFailure.None
+        if (subscription.UserId is null)
+        {
+            // The organisation's application: acts for no person; a suspended organisation gets nothing.
+            if (await identity.ActForTenantAsync(subscription.TenantId, ct) != ResolveFailure.None)
+            {
+                return false;
+            }
+        }
+        else if (await identity.ActAsAsync(subscription.TenantId, subscription.UserId.Value, ct) != ResolveFailure.None
             || (!subscription.AllChats && !await MayReadAsync(subscription, ct)))
         {
             // The person can no longer read the place (left, removed, account off): Graph removes such a subscription and says so.
@@ -587,7 +663,7 @@ public sealed class ChangeNotificationDispatch(BlueChatDbContext db, JobIdentity
         }
 
         // All the person's chats: a chat they have left since is skipped, the subscription stays.
-        if (subscription.AllChats)
+        if (subscription.AllChats && subscription.UserId is not null)
         {
             var of = ChangeSubscriptionRules.ChatOfResource().Match(item.Resource);
             var chatId = of.Success ? Guid.Parse(of.Groups["chat"].Value) : Guid.Empty;
@@ -636,10 +712,10 @@ public sealed class ChangeNotificationDispatch(BlueChatDbContext db, JobIdentity
         }
 
         MessageViews.ReadWindow window;
-        if (subscription.ChannelId is null)
+        if (subscription.UserId is { } person && subscription.ChannelId is null)
         {
             var member = await db.ConversationMembers.AsNoTracking()
-                .FirstOrDefaultAsync(m => m.ConversationId == row.ConversationId && m.UserId == subscription.UserId && m.LeftAt == null, ct);
+                .FirstOrDefaultAsync(m => m.ConversationId == row.ConversationId && m.UserId == person && m.LeftAt == null, ct);
             if (member is null || row.Sequence < member.HistoryFromSequence || (member.HistoryToSequence is { } last && row.Sequence > last))
             {
                 return null;
@@ -649,7 +725,7 @@ public sealed class ChangeNotificationDispatch(BlueChatDbContext db, JobIdentity
         }
         else
         {
-            // Everyone who reads the channel reads the whole post.
+            // Everyone who reads the channel reads the whole post; the organisation's application reads everything.
             window = new MessageViews.ReadWindow(0, null);
         }
 

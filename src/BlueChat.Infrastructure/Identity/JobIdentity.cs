@@ -30,4 +30,18 @@ public sealed class JobIdentity(BlueChatDbContext db, ITenantContext tenantConte
             new HashSet<string>(StringComparer.Ordinal)), sessionId: null);
         return ResolveFailure.None;
     }
+
+    /// <summary>Work for the organisation itself, done for no person (an application's organisation-wide subscription).</summary>
+    public async Task<ResolveFailure> ActForTenantAsync(Guid tenantId, CancellationToken ct)
+    {
+        var active = await db.Tenants.IgnoreQueryFilters().AsNoTracking()
+            .AnyAsync(item => item.Id == tenantId && item.DeletedAt == null && item.Status == TenantStatus.Active, ct);
+        if (!active)
+        {
+            return ResolveFailure.TenantSuspended;
+        }
+
+        tenantContext.Set(tenantId, null);
+        return ResolveFailure.None;
+    }
 }

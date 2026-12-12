@@ -2368,8 +2368,18 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   HMAC-SHA256 của dữ liệu đã mã hoá bằng khoá đó; `resourceData {id}` vẫn có. Nội dung là tin như `GET` của API trả (MessageDto), đọc
   lúc gửi, trong cửa sổ lịch sử của người đó; tin đã xoá ra `isDeleted` không có chữ. Không có `validationTokens` (JWT của Microsoft
   identity platform, không có tương đương ở BlueID): ứng dụng kiểm bằng `clientState` và chữ ký HMAC.
-- Chưa có: đăng ký cấp tổ chức (`/chats/getAllMessages`, `/teams/getAllMessages` — chỉ quyền ứng dụng; BlueID 1.36 đã có thẻ ứng
-  dụng, R7).
+- Cấp tổ chức (2026-12-13). Nguồn: Graph "Create subscription" (learn.microsoft.com/graph/api/subscription-post-subscriptions, cập
+  nhật 2026-12-11, đọc 2026-12-13): `/chats/getAllMessages` cần Chat.Read.All, `/teams/getAllMessages` cần ChannelMessage.Read.All, cả
+  hai chỉ quyền ứng dụng (uỷ quyền "Not supported"); "Duplicate subscriptions aren't allowed" → 409. BlueChat: thẻ ứng dụng BlueID
+  (`idtyp = app`, BlueID R7, hợp đồng 1.36) của tổ chức với vai trò `Chat.Messages.Read.All` (mọi chat, kể cả chat họp; không gồm bài
+  kênh) hoặc `Channel.Messages.Read.All` (mọi kênh của tổ chức) chỉ mở `/api/v1/subscriptions` (`AppSubscribers`), không đường nào
+  khác; thẻ người tới hai tài nguyên này → 403 `insufficient_scope`, ứng dụng tới tài nguyên của một người/chat/kênh cũng 403. Đăng ký
+  không thuộc người nào (`user_id` rỗng), của ứng dụng (`client_id`) trong tổ chức; trùng tài nguyên và loại thay đổi → 409
+  `subscription_duplicate`; 25 đăng ký sống mỗi ứng dụng; không nhận `$search`/`$filter` (Graph không ghi cho hai tài nguyên này).
+  Hạn, vòng đời, kèm nội dung như trên; `reauthorize` kiểm lại vai trò. Gửi: tổ chức còn hoạt động, nội dung đọc toàn bộ (không có
+  cửa sổ lịch sử của người nào). Chỉ tổ chức của chính ứng dụng (`tid` của thẻ).
+- Chưa có: Graph cho quyền ứng dụng đăng ký cả chat/kênh riêng (`/chats/{id}/messages` với Chat.Read.All) — BlueChat chỉ cho ứng dụng
+  hai tài nguyên cấp tổ chức.
 - Thử: `ChangeSubscriptionsTests`.
 
 ## D91. Bot API (2026-12-07, T-212)

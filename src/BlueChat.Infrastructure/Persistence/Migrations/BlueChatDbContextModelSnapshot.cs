@@ -1225,6 +1225,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool>("AllChannels")
+                        .HasColumnType("boolean")
+                        .HasColumnName("all_channels");
+
                     b.Property<bool>("AllChats")
                         .HasColumnType("boolean")
                         .HasColumnName("all_chats");
@@ -1330,7 +1334,7 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("updated_by");
 
-                    b.Property<Guid>("UserId")
+                    b.Property<Guid?>("UserId")
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
 

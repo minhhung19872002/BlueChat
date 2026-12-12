@@ -12,7 +12,7 @@ namespace BlueChat.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/v1/subscriptions")]
-[SelfGuarded("The caller's own subscriptions of the calling application; the chat or channel must be readable by the caller when subscribing and on every delivery.")]
+[SelfGuarded("The caller's own subscriptions of the calling application; the chat or channel must be readable by the caller when subscribing and on every delivery. An organisation's application token (Chat.Messages.Read.All / Channel.Messages.Read.All) reaches only its own organisation-wide subscriptions.")]
 public sealed class SubscriptionsController(IMediator mediator, BcSettings settings) : ControllerBase
 {
     [HttpPost]
@@ -23,11 +23,11 @@ public sealed class SubscriptionsController(IMediator mediator, BcSettings setti
 
     [HttpGet]
     public async Task<ApiResponse<IReadOnlyList<ChangeSubscriptionDto>>> List(CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new GetChangeSubscriptions(Rights().ClientId), ct));
+        ApiResponse.Ok(await mediator.Send(new GetChangeSubscriptions(Rights()), ct));
 
     [HttpPatch("{id:guid}")]
     public async Task<ApiResponse<ChangeSubscriptionDto>> Renew(Guid id, RenewSubscriptionBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new RenewChangeSubscription(id, body.ExpirationDateTime, Rights().ClientId, body.EncryptionCertificate,
+        ApiResponse.Ok(await mediator.Send(new RenewChangeSubscription(id, body.ExpirationDateTime, Rights(), body.EncryptionCertificate,
             body.EncryptionCertificateId), ct));
 
     /// <summary>Graph's answer to reauthorizationRequired: 204 when the token and the person's right still hold.</summary>
@@ -41,13 +41,19 @@ public sealed class SubscriptionsController(IMediator mediator, BcSettings setti
     [HttpDelete("{id:guid}")]
     public async Task<ApiResponse<bool>> Delete(Guid id, CancellationToken ct)
     {
-        await mediator.Send(new DeleteChangeSubscription(id, Rights().ClientId), ct);
+        await mediator.Send(new DeleteChangeSubscription(id, Rights()), ct);
         return ApiResponse.Ok(true);
     }
 
     private SubscriptionRights Rights()
     {
         var client = User.FindFirst("client_id")?.Value ?? User.FindFirst("azp")?.Value ?? "";
+        // An organisation's application acting as itself (only its organisation-wide subscriptions, AppSubscribers).
+        if (AppSubscribers.IsApp(User))
+        {
+            return new SubscriptionRights(client, AppSubscribers.Has(User, AppSubscribers.ChatsRole), AppSubscribers.Has(User, AppSubscribers.ChannelsRole), App: true);
+        }
+
         if (PublicApi.IsFirstParty(User, settings))
         {
             return new SubscriptionRights(client, true, true);

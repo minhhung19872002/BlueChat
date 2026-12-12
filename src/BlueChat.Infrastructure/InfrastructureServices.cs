@@ -203,6 +203,21 @@ public static class InfrastructureServices
                 }
 
                 var resolver = ctx.RequestServices.GetRequiredService<IdentityResolver>();
+                // An organisation's application with an organisation-wide read role, on change subscriptions only (docs/00 D90).
+                if (AppSubscribers.IsPath(ctx.Request.Path) && AppSubscribers.AppTenant(ctx.User) is { } subscriberTenant)
+                {
+                    await resolver.ResolveAppTenantAsync(subscriberTenant, ctx.RequestAborted);
+                    if (ctx.RequestServices.GetRequiredService<ITenantContext>().TenantId is not { } subscriber || subscriber == Guid.Empty
+                        || await ctx.RequestServices.GetRequiredService<JobIdentity>().ActForTenantAsync(subscriber, ctx.RequestAborted) != ResolveFailure.None)
+                    {
+                        await onFailure(ctx, ResolveFailure.TenantSuspended);
+                        return;
+                    }
+
+                    await next(ctx);
+                    return;
+                }
+
                 // BlueAdmin's tokens open /blueadmin and nothing else; nothing else opens /blueadmin (docs/00 D81).
                 var adminPath = AdminCenter.IsPath(ctx.Request.Path);
                 var adminScope = BlueIdClaims.HasScope(ctx.User, AdminCenter.Scope);
