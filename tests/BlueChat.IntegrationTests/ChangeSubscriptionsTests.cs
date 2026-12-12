@@ -26,6 +26,7 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
     private OutgoingWebhookOptions _options = null!;
     private (PeerAddressPolicy Addresses, bool Http, TimeSpan Timeout) _saved;
     private readonly ConcurrentQueue<JsonElement> _received = new();
+    private readonly ConcurrentQueue<JsonElement> _lifecycle = new();
     private int _validations;
     private int _failures;
 
@@ -47,6 +48,17 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
             return Results.Accepted();
         });
         _service.MapPost("/mute", () => Results.Text("nope", "text/plain"));
+        // A separate lifecycle address (Graph: "can be the same as the notificationUrl").
+        _service.MapPost("/life", async (HttpContext ctx) =>
+        {
+            if (ctx.Request.Query["validationToken"].FirstOrDefault() is { } token)
+            {
+                return Results.Text(token, "text/plain");
+            }
+
+            _lifecycle.Enqueue(JsonDocument.Parse(await new StreamReader(ctx.Request.Body).ReadToEndAsync()).RootElement.Clone());
+            return Results.Accepted();
+        });
         // Answers the handshake, then fails as often as _failures says (a service that is down for a while).
         _service.MapPost("/flaky", async (HttpContext ctx) =>
         {
@@ -166,6 +178,67 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
         await DueNowAsync(down.Id, n => n.CreatedAt = DateTimeOffset.UtcNow.AddHours(-4).AddMinutes(-1));
         var dropped = await StateAsync(n => n.Id == down.Id && n.Done);
         (dropped.Attempts, dropped.Error).Should().Be((2, "callback_status_503"));
+    }
+
+    [Fact]
+    public async Task With_a_lifecycle_address_a_subscription_lasts_days_is_challenged_before_it_ends_and_told_when_removed()
+    {
+        var tid = "cl-" + Guid.NewGuid().ToString("N")[..10];
+        var annUser = TestUser.New(tid, "Ann");
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        var ben = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Ben")), "en");
+        var cy = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Cy")), "en");
+        await DataAsync(await ann.GetAsync("/api/v1/me"));
+        var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var cyId = (await DataAsync(await cy.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var chat = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/group", new { title = "Ops", participantIds = new[] { benId, cyId } })))
+            .GetProperty("id").GetGuid();
+        var app = stack.Client(stack.BlueId.Token(annUser with { Client = "ops-app", Scopes = "chat.read" }), "en");
+        var body = new { resource = $"/chats/{chat}/messages", changeType = "created", notificationUrl = new Uri(_root, "/hook").ToString(),
+            clientState = "life-1", expirationDateTime = DateTimeOffset.UtcNow.AddDays(2), lifecycleNotificationUrl = (string?)new Uri(_root, "/life").ToString() };
+
+        // Three days at most with a lifecycle address; the lifecycle address answers the handshake too.
+        var refused = await app.PostAsJsonAsync("/api/v1/subscriptions", body with { expirationDateTime = DateTimeOffset.UtcNow.AddDays(4) });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.BadRequest, "subscription_expiration_invalid"));
+        refused = await app.PostAsJsonAsync("/api/v1/subscriptions", body with { lifecycleNotificationUrl = new Uri(_root, "/mute").ToString() });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.BadRequest, "subscription_validation_failed"));
+        var created = await DataAsync(await app.PostAsJsonAsync("/api/v1/subscriptions", body));
+        var id = created.GetProperty("id").GetGuid();
+        created.GetProperty("lifecycleNotificationUrl").GetString().Should().Be(body.lifecycleNotificationUrl);
+
+        // Its last hour: reauthorizationRequired, Graph's shape with no resource; the application reauthorises (204).
+        await DataAsync(await app.PatchAsJsonAsync($"/api/v1/subscriptions/{id}", new { expirationDateTime = DateTimeOffset.UtcNow.AddMinutes(50) }));
+        var challenge = await NextLifecycleAsync(n => n.GetProperty("lifecycleEvent").GetString() == "reauthorizationRequired");
+        challenge.GetProperty("subscriptionId").GetGuid().Should().Be(id);
+        challenge.GetProperty("clientState").GetString().Should().Be("life-1");
+        challenge.GetProperty("tenantId").GetString().Should().Be(tid);
+        challenge.TryGetProperty("resource", out _).Should().BeFalse();
+        (await app.PostAsync($"/api/v1/subscriptions/{id}/reauthorize", null)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await ben.PostAsync($"/api/v1/subscriptions/{id}/reauthorize", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // Ann leaves the chat: the next change finds she cannot read it, so the subscription goes and the application is told.
+        await DataAsync(await ann.PostAsync($"/api/v1/chats/{chat}/leave", null));
+        await DataAsync(await ben.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "after Ann" }));
+        var removed = await NextLifecycleAsync(n => n.GetProperty("lifecycleEvent").GetString() == "subscriptionRemoved");
+        removed.GetProperty("subscriptionId").GetGuid().Should().Be(id);
+        (await DataAsync(await app.GetAsync("/api/v1/subscriptions"))).GetArrayLength().Should().Be(0);
+        _received.Should().NotContain(n => n.GetProperty("value")[0].GetProperty("subscriptionId").GetGuid() == id);
+    }
+
+    private async Task<JsonElement> NextLifecycleAsync(Func<JsonElement, bool> match)
+    {
+        for (var i = 0; i < 200; i++)
+        {
+            var found = _lifecycle.Select(n => n.GetProperty("value")[0]).FirstOrDefault(match);
+            if (found.ValueKind != JsonValueKind.Undefined)
+            {
+                return found;
+            }
+
+            await Task.Delay(100);
+        }
+
+        throw new TimeoutException("no such lifecycle notification");
     }
 
     [Fact]

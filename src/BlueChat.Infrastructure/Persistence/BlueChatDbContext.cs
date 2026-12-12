@@ -1033,6 +1033,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.ChangeTypes).HasMaxLength(40);
             e.Property(x => x.NotificationUrl).HasMaxLength(2048);
             e.Property(x => x.ClientState).HasMaxLength(128);
+            e.Property(x => x.LifecycleNotificationUrl).HasMaxLength(2048);
             e.HasIndex(x => new { x.TenantId, x.ConversationId });
             e.HasIndex(x => new { x.TenantId, x.ChannelId });
             e.HasIndex(x => new { x.TenantId, x.UserId });
@@ -1043,6 +1044,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
         {
             e.ToTable("change_notifications", "chat");
             e.Property(x => x.ChangeType).HasMaxLength(20);
+            e.Property(x => x.LifecycleEvent).HasMaxLength(40);
             e.Property(x => x.Resource).HasMaxLength(400);
             e.Property(x => x.Error).HasMaxLength(500);
             e.HasIndex(x => x.DueAt).HasFilter("done = false");

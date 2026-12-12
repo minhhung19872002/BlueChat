@@ -2341,7 +2341,17 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
 - Hàng đợi `chat.change_notifications`, gửi bằng bộ gửi của webhook đi (chỉ địa chỉ công khai, kiểm lúc kết nối), 10 giây mỗi lần;
   lỗi thì đợi 20 s, 40 s… tới 30 phút, sau 4 giờ thì bỏ. Mỗi lần gửi kiểm lại: đăng ký còn hạn, người còn hoạt động và còn đọc được nơi
   đó, nếu không thì bỏ thông báo.
-- Chưa có: thông báo vòng đời, nội dung mã hoá trong thông báo, đăng ký cấp người dùng/tổ chức (`getAllMessages`), thẻ ứng dụng.
+- Thông báo vòng đời (2026-12-13). Nguồn: Graph "Reduce missing subscriptions and change notifications"
+  (learn.microsoft.com/graph/change-notifications-lifecycle-events, cập nhật 2026-04-07) và tài nguyên subscription
+  (learn.microsoft.com/graph/api/resources/subscription, cập nhật 2026-09-17), đọc 2026-12-13. `lifecycleNotificationUrl` chỉ đặt khi
+  tạo (cũng bắt tay validationToken, được trùng địa chỉ chính); có nó thì hạn tối đa 4.320 phút (3 ngày), không có thì 1 giờ.
+  `reauthorizationRequired`: Graph không nói trước bao lâu ("Don't assume the frequency"); BlueChat gửi trong giờ cuối trước khi hết
+  hạn, 15 phút một lần, tới khi gia hạn hoặc gọi `POST /subscriptions/{id}/reauthorize` (204; kiểm lại thẻ và quyền đọc của người
+  đó, không đổi hạn). `subscriptionRemoved`: khi một lần gửi thấy người đó không còn đọc được nơi đăng ký (rời chat, mất quyền
+  kênh, tài khoản tắt), đăng ký bị bỏ và báo; trước đây đăng ký vẫn sống mà thông báo bị bỏ. `missed` không áp cho chatMessage (Graph).
+  Dạng thông báo: `{value:[{subscriptionId, subscriptionExpirationDateTime, tenantId, clientState, lifecycleEvent}]}`, không có
+  resource. Gửi qua cùng hàng đợi (`change_type = lifecycle`, cột `lifecycle_event`), cùng quy tắc thử lại.
+- Chưa có: nội dung mã hoá trong thông báo, đăng ký cấp người dùng/tổ chức (`getAllMessages`), thẻ ứng dụng.
 - Thử: `ChangeSubscriptionsTests`.
 
 ## D91. Bot API (2026-12-07, T-212)

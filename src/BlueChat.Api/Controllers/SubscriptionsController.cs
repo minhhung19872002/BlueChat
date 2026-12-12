@@ -18,7 +18,7 @@ public sealed class SubscriptionsController(IMediator mediator, BcSettings setti
     [HttpPost]
     public async Task<ApiResponse<ChangeSubscriptionDto>> Create(SubscriptionBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new CreateChangeSubscription(body.Resource, body.ChangeType, body.NotificationUrl, body.ClientState,
-            body.ExpirationDateTime, Rights()), ct));
+            body.ExpirationDateTime, Rights(), body.LifecycleNotificationUrl), ct));
 
     [HttpGet]
     public async Task<ApiResponse<IReadOnlyList<ChangeSubscriptionDto>>> List(CancellationToken ct) =>
@@ -27,6 +27,14 @@ public sealed class SubscriptionsController(IMediator mediator, BcSettings setti
     [HttpPatch("{id:guid}")]
     public async Task<ApiResponse<ChangeSubscriptionDto>> Renew(Guid id, RenewSubscriptionBody body, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new RenewChangeSubscription(id, body.ExpirationDateTime, Rights().ClientId), ct));
+
+    /// <summary>Graph's answer to reauthorizationRequired: 204 when the token and the person's right still hold.</summary>
+    [HttpPost("{id:guid}/reauthorize")]
+    public async Task<IActionResult> Reauthorize(Guid id, CancellationToken ct)
+    {
+        await mediator.Send(new ReauthorizeChangeSubscription(id, Rights()), ct);
+        return NoContent();
+    }
 
     [HttpDelete("{id:guid}")]
     public async Task<ApiResponse<bool>> Delete(Guid id, CancellationToken ct)
@@ -49,6 +57,7 @@ public sealed class SubscriptionsController(IMediator mediator, BcSettings setti
     }
 }
 
-public sealed record SubscriptionBody(string Resource, string ChangeType, string NotificationUrl, string? ClientState, DateTimeOffset ExpirationDateTime);
+public sealed record SubscriptionBody(string Resource, string ChangeType, string NotificationUrl, string? ClientState, DateTimeOffset ExpirationDateTime,
+    string? LifecycleNotificationUrl = null);
 
 public sealed record RenewSubscriptionBody(DateTimeOffset ExpirationDateTime);

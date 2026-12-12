@@ -1781,6 +1781,13 @@ public sealed class ChangeSubscription : Entity
     public string? ClientState { get; set; }
 
     public DateTimeOffset ExpiresAt { get; set; }
+
+    /// <summary>Where lifecycle notifications go (reauthorizationRequired, subscriptionRemoved); set only when subscribing. With it a
+    /// subscription may last up to three days.</summary>
+    public string? LifecycleNotificationUrl { get; set; }
+
+    /// <summary>When the last reauthorizationRequired was queued, or the application last reauthorised.</summary>
+    public DateTimeOffset? ChallengedAt { get; set; }
 }
 
 /// <summary>chat.change_notifications (docs/00 D90): one notification waiting to be delivered, tried again for up to four hours.</summary>
@@ -1788,7 +1795,11 @@ public sealed class ChangeNotification : Entity
 {
     public Guid SubscriptionId { get; set; }
 
+    /// <summary>created, updated, deleted, or "lifecycle" with <see cref="LifecycleEvent"/>.</summary>
     public required string ChangeType { get; set; }
+
+    /// <summary>reauthorizationRequired or subscriptionRemoved, sent to the lifecycle address.</summary>
+    public string? LifecycleEvent { get; set; }
 
     /// <summary>The changed message as a resource path (/chats/{id}/messages/{id}, or the channel's with the post).</summary>
     public required string Resource { get; set; }
