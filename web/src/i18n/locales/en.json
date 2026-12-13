@@ -1156,6 +1156,8 @@
     "prepare": "Prepare a poll"
   },
   "call": {
+    "scamSuspected": "Scam suspected.",
+    "scamHint": "{name} may be pretending to be your organisation or someone in it. Don't share passwords, codes or payment details.",
     "video": "Video call",
     "audio": "Audio call",
     "title": "Call",

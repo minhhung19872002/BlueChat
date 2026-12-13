@@ -1156,6 +1156,8 @@
     "prepare": "Soạn một thăm dò"
   },
   "call": {
+    "scamSuspected": "Nghi lừa đảo.",
+    "scamHint": "{name} có thể đang giả danh tổ chức của bạn hoặc một người trong tổ chức. Đừng cung cấp mật khẩu, mã xác nhận hay thông tin thanh toán.",
     "video": "Gọi video",
     "audio": "Gọi thoại",
     "title": "Cuộc gọi",

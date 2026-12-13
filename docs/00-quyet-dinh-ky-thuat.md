@@ -2911,5 +2911,7 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   lúc tạo, không xét lại. `ConversationDto.impersonationSuspected`.
 - Web: `ExternalRequestBar` — cảnh báo đỏ (`role=alert`); bấm Chấp nhận phải xác nhận lần hai ("Vẫn chấp nhận", kèm lời nhắc không gửi
   mật khẩu/mã/thanh toán); Chặn vẫn một bước và trở thành nút chính.
-- Chưa có: cảnh báo "Nghi lừa đảo" ở cuộc gọi đến/cuộc họp từ người ngoài; báo cáo cho quản trị (đã có báo cáo tin nhắn T-324).
-- Thử: `ExternalChatsTests.A_request_from_someone_named_like_the_organisation…`, `ExternalRequestBar.test.tsx`.
+- Cuộc gọi (Microsoft Support "Protect against impersonation attempts in Microsoft Teams calling", đọc 2026-12-13): cuộc gọi đến từ
+  người có lời mời chat bị đánh dấu và chưa trả lời mang `scamSuspected` trong `call.ringing` gửi về nhà; màn cuộc gọi đến ghi "Nghi lừa
+  đảo" kèm lời nhắc. Chưa có: nhãn trong cuộc họp, báo cáo cho quản trị (đã có báo cáo tin nhắn T-324, cuộc gọi T-328).
+- Thử: `ExternalChatsTests.A_request_from_someone_named_like_the_organisation…`, `ExternalRequestBar.test.tsx`, `IncomingCall.test.tsx`.

@@ -15,7 +15,7 @@ import { PreJoin, type PreJoinChoice } from "./PreJoin";
 import "./calls.css";
 import { useActiveCall } from "./activeCall";
 
-interface Ringing { call: CallInfo; callerName: string }
+interface Ringing { call: CallInfo; callerName: string; scamSuspected?: boolean }
 
 interface CallContextValue {
   /** Starts a call in a chat, or joins the one going on there (T-130). */
@@ -175,12 +175,12 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   }, [join, t]);
 
   useEffect(() => onEvent((event) => {
-    const payload = event.payload as { call?: CallInfo; callerName?: string; callId?: string; hostId?: string; meId?: string };
+    const payload = event.payload as { call?: CallInfo; callerName?: string; callId?: string; hostId?: string; meId?: string; scamSuspected?: boolean };
     // A call of another organisation (T-239): its routes go through that host, where I am `meId`.
     if (payload.hostId && payload.call) rememberCallHost(payload.call.id, payload.hostId, payload.meId);
     const self = payload.meId ?? me;
     if (event.type === "call.ringing" && payload.call && payload.call.startedBy !== self && !activeRef.current) {
-      setRinging({ call: payload.call, callerName: payload.callerName ?? "" });
+      setRinging({ call: payload.call, callerName: payload.callerName ?? "", scamSuspected: payload.scamSuspected === true });
     } else if (event.type === "recording.changed" && payload.callId && activeRef.current?.call.id === payload.callId) {
       // The recorder finished or failed (BUG-085): the room's "recording" state is read again.
       void callsApi.get(payload.callId).then((call) => setActive((current) => current?.call.id === call.id ? { ...current, call } : current))
@@ -269,7 +269,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   return (
     <CallContext.Provider value={value}>
       {children}
-      {ringing && !active && <IncomingCall callerName={ringing.callerName} video={ringing.call.video}
+      {ringing && !active && <IncomingCall callerName={ringing.callerName} video={ringing.call.video} scamSuspected={ringing.scamSuspected === true}
         onAccept={(video) => void join(ringing.call, video)}
         onDecline={() => { void callsApi.decline(ringing.call.id).catch(() => undefined); setRinging(null); }}
         onReply={(text) => {

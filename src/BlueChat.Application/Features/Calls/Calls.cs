@@ -117,12 +117,32 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
         Audience = dto.Participants.Count(p => p.Role == CallRole.Attendee && p.Response == CallResponse.Joined),
     };
 
-    private static JsonElement Across(JsonElement payload, Guid hostId, Guid standIn)
+    private static JsonElement Across(JsonElement payload, Guid hostId, Guid standIn, bool scamSuspected = false)
     {
         var node = System.Text.Json.Nodes.JsonNode.Parse(payload.GetRawText())!.AsObject();
         node["hostId"] = hostId;
         node["meId"] = standIn;
+        if (scamSuspected)
+        {
+            node["scamSuspected"] = true;
+        }
+
         return JsonSerializer.SerializeToElement(node);
+    }
+
+    /// <summary>People at home whose copy of this external chat is a message request flagged as possible impersonation (T-330, D116).</summary>
+    private async Task<HashSet<Guid>> SuspectedAtHomeAsync(Guid conversationId, List<Guid> homeUsers, CancellationToken ct)
+    {
+        var federation = await db.Conversations.AsNoTracking().Where(c => c.Id == conversationId).Select(c => c.FederationId).FirstOrDefaultAsync(ct);
+        if (federation is null)
+        {
+            return [];
+        }
+
+        return (await db.ConversationMembers.IgnoreQueryFilters().AsNoTracking()
+            .Where(m => homeUsers.Contains(m.UserId) && m.ImpersonationSuspected && m.ExternalState == ExternalChatState.Pending && m.DeletedAt == null
+                && db.Conversations.IgnoreQueryFilters().Any(c => c.Id == m.ConversationId && c.FederationId == federation && c.DeletedAt == null))
+            .Select(m => m.UserId).ToListAsync(ct)).ToHashSet();
     }
 
     /// <summary>Tells every device of every member (ringing starts, stops, the call changes): one event type, the call inside.</summary>
@@ -151,8 +171,11 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
         // The call's organisation, not the caller's: an anonymous guest has none (T-178). A stand-in (a person of another organisation, in an
         // external chat or a shared channel) hears of it in their own organisation, told the host and who they are there (T-239, T-073).
         var homes = await SharedChannelGuests.HomesAsync(db, members, ct);
+        // Rung at home from a chat whose message request looked like impersonation and is not answered yet: "scam suspected" (T-330).
+        var suspected = homes.Count == 0 ? [] : await SuspectedAtHomeAsync(call.ConversationId, homes.Values.Select(h => h.UserId).ToList(), ct);
         await events.PublishManyAsync(members.Select(userId => homes.TryGetValue(userId, out var home)
-            ? new UserEvent(Guid.CreateVersion7(), home.TenantId, home.UserId, type, Across(PayloadFor(userId), call.TenantId, userId), clock.GetUtcNow())
+            ? new UserEvent(Guid.CreateVersion7(), home.TenantId, home.UserId, type,
+                Across(PayloadFor(userId), call.TenantId, userId, suspected.Contains(home.UserId)), clock.GetUtcNow())
             : new UserEvent(Guid.CreateVersion7(), call.TenantId, userId, type, PayloadFor(userId), clock.GetUtcNow())).ToList(), ct);
 
         // A channel meeting's post shows that its room opened: every reader of the channel reloads it (BUG-122; CallEndings tells them it closed).

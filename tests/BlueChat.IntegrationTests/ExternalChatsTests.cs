@@ -56,18 +56,47 @@ public sealed class ExternalChatsTests(StackFixture stack)
         // Southwind's name as a word (a token carries no organisation name, so here it is the organisation's id), one with a name of
         // their own (T-330).
         var flagged = new Dictionary<string, bool>();
+        var writers = new Dictionary<string, (HttpClient Client, Guid Chat)>();
         foreach (var name in new[] { "carla LEE", $"{south} Helpdesk", "Nora" })
         {
             var writer = stack.Client(stack.BlueId.Token(TestUser.New(north, name)), "en");
             await DataAsync(await writer.GetAsync("/api/v1/me"));
-            await DataAsync(await writer.PostAsJsonAsync("/api/v1/chats/external", new { address = benUser.Email }));
+            var chat = await DataAsync(await writer.PostAsJsonAsync("/api/v1/chats/external", new { address = benUser.Email }));
             var request = (await DataAsync(await ben.GetAsync("/api/v1/chats"))).EnumerateArray()
                 .Single(c => c.GetProperty("external").GetBoolean() && c.GetProperty("title").GetString() == name);
             request.GetProperty("externalState").GetInt32().Should().Be(1);
             flagged[name] = request.GetProperty("impersonationSuspected").GetBoolean();
+            writers[name] = (writer, chat.GetProperty("id").GetGuid());
         }
 
         flagged.Should().Equal(new Dictionary<string, bool> { ["carla LEE"] = true, [$"{south} Helpdesk"] = true, ["Nora"] = false });
+
+        // Their calls ring Ben at home: "scam suspected" while the flagged request is unanswered, nothing for the other.
+        var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
+        await BlueChat.Infrastructure.Calls.MediaNodes.ReportAsync(valkey.GetDatabase(), new BlueChat.Infrastructure.Calls.MediaNodeInfo("node-scam",
+            "wss://node-scam.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow), new Dictionary<Guid, int>());
+        var rings = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>();
+        await valkey.GetSubscriber().SubscribeAsync(ValkeyUserEventPublisher.ChannelFor(benId), (_, value) =>
+        {
+            var userEvent = JsonSerializer.Deserialize<UserEvent>((byte[])value!, ValkeyUserEventPublisher.Json)!;
+            if (userEvent.Type == "call.ringing")
+            {
+                rings[userEvent.Payload.GetProperty("callerName").GetString()!] = userEvent.Payload.TryGetProperty("scamSuspected", out var scam) && scam.GetBoolean();
+            }
+        });
+        foreach (var name in new[] { "carla LEE", "Nora" })
+        {
+            await DataAsync(await writers[name].Client.PostAsJsonAsync($"/api/v1/chats/{writers[name].Chat}/calls", new { video = false }));
+        }
+
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (rings.Count < 2 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(100);
+        }
+
+        rings.Should().Equal(new Dictionary<string, bool> { ["carla LEE"] = true, ["Nora"] = false });
     }
 
     [Fact]
