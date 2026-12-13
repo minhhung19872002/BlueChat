@@ -2775,6 +2775,9 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - App Windows (`src/BlueChat.Desktop.Windows`): mục đánh dấu "Ghim cửa sổ lên trên cùng" trong menu khay; bật thì cửa sổ ở trên các cửa sổ
   khác (`TopMost`), lưu ở `desktop.json` (`KeepOnTop`, mặc định tắt) và giữ qua các lần mở. Chỉ build được kiểm; chưa chạy thử app (chạy
   thử ghi HKCU và %APPDATA%, xem CLAUDE.md). Mục trong menu của trang web chưa có (cần thông điệp cầu nối mới).
+- Chạy thử trong app 2026-12-13 (bản Debug, trỏ tới Vite 5391): khởi động với `KeepOnTop` tắt → cửa sổ không có WS_EX_TOPMOST; đặt
+  `"KeepOnTop": true` trong desktop.json rồi mở lại → cửa sổ có WS_EX_TOPMOST (đọc bằng GetWindowLong). Bật/tắt từ menu khay chưa bấm thử
+  (cần thao tác chuột thật trên khay). Đã trả desktop.json về như cũ và xoá `HKCU\Software\Classes\bluechat`, `%LOCALAPPDATA%\BlueChat` do lần chạy tạo.
 
 ## D105. Đánh dấu mọi chat đã đọc (2026-12-13, T-319)
 
