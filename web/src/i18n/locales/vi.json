@@ -596,6 +596,7 @@
     "more": "+{count} cuộc họp khác"
   },
   "chat": {
+    "previewFile": "Đã gửi tệp",
     "previewMine": "Bạn: {text}",
     "previewFrom": "{name}: {text}",
     "copyLink": "Sao chép liên kết",

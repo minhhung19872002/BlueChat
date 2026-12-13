@@ -596,6 +596,7 @@
     "more": "+{count} more"
   },
   "chat": {
+    "previewFile": "Sent a file",
     "previewMine": "You: {text}",
     "previewFrom": "{name}: {text}",
     "copyLink": "Copy link",

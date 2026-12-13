@@ -187,7 +187,8 @@ export default function ChatPage() {
   // The newest message under each chat (T-359): "You: …" for mine, the sender's first name in a group, the text alone one-on-one.
   const listPreviews = useSession((state) => state.settings.chatListPreviews ?? true);
   const listPreview = useCallback((conversation: Conversation) => {
-    const text = conversation.lastPreview ?? "";
+    // A message with no text carries files only.
+    const text = conversation.lastPreview || t("chat.previewFile");
     if (conversation.lastSenderId === currentUserId) return t("chat.previewMine", { text });
     if (conversation.type === ConversationType.OneOnOne || !conversation.lastSenderName) return text;
     return t("chat.previewFrom", { name: conversation.lastSenderName.split(" ")[0], text });
@@ -198,7 +199,7 @@ export default function ChatPage() {
       : conversation.external ? t("chat.externalTitle", { name: conversation.title ?? "" }) : conversation.title ?? t("chat.conversation"),
     // A chat with unsent text says so, like an e-mail draft; otherwise the unread count.
     subtitle: draftOf.get(conversation.id) ? t("chat.draftLabel", { text: draftOf.get(conversation.id) })
-      : listPreviews && conversation.lastPreview ? listPreview(conversation)
+      : listPreviews && conversation.lastSenderId && conversation.lastPreview != null ? listPreview(conversation)
       : conversation.unreadCount >= MAX_UNREAD ? t("chat.unreadMany") : conversation.unreadCount > 0 ? t("chat.unread", { count: conversation.unreadCount }) : undefined,
     readOnlyNotice: conversation.hasLeft ? t("chat.left") : undefined,
     pinned: conversation.pinnedOrder !== null,

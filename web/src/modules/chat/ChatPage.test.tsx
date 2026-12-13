@@ -105,7 +105,8 @@ describe("chat page", () => {
     const row = { unreadCount: 0, lastReadSequence: 0, hasLeft: false, pinnedOrder: null, hidden: false, mutedUntil: null, markedUnread: false, imageVersion: null };
     api.conversations.mockResolvedValue([{ ...row, id: "self", type: 2, title: null },
       { ...row, id: "ana", type: 0, title: "Ana", lastSenderId: "ana-id", lastSenderName: "Ana Vu", lastPreview: "See you at nine" },
-      { ...row, id: "crew", type: 1, title: "Crew", lastSenderId: "bo-id", lastSenderName: "Bo Le", lastPreview: "Shipped" }]);
+      { ...row, id: "crew", type: 1, title: "Crew", lastSenderId: "bo-id", lastSenderName: "Bo Le", lastPreview: "Shipped" },
+      { ...row, id: "zed", type: 0, title: "Zed", lastSenderId: "zed-id", lastSenderName: "Zed", lastPreview: "" }]);
     api.messages.mockResolvedValue({ messages: [], hasMore: false, lastSequence: 0, changeCursor: 0, newestSequence: 0 });
     api.markConversationRead.mockResolvedValue({ lastReadSequence: 0 });
     const view = () => render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChatPage /></QueryClientProvider></MemoryRouter>);
@@ -113,6 +114,7 @@ describe("chat page", () => {
     // One-on-one: the text alone; a group names who wrote it.
     expect(await screen.findByText("See you at nine")).toBeTruthy();
     expect(await screen.findByText("chat.previewFrom")).toBeTruthy();
+    expect(screen.getByText("chat.previewFile")).toBeTruthy();
     cleanup();
     session.settings = { chatListPreviews: false };
     view();
