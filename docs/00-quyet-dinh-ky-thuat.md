@@ -2424,6 +2424,7 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   thành viên gián tiếp của kênh chia sẻ (`notifyOnIndirectMembershipUpdate`). Thử: `…Private_channel_membership_notifies…`.
   `/teams/{id}/channels/{id}/sharedWithTeams` (cùng trang; người đọc được kênh hoặc ứng dụng, chỉ kênh chia sẻ): chia sẻ thành hiệu lực
   (với nhóm trong tổ chức hoặc nhóm tổ chức khác) → created, hết chia sẻ → deleted; nội dung `id`, `displayName`, `isHostTeam`, `tenantId`.
+  Ứng dụng (`Team.Read.All`) đọc danh sách ở `GET /api/v1/teams/{t}/channels/{c}/shares` (Graph sharedwithchannelteaminfo-list).
   Thử: `…A_shared_channel_tells…`.
 - Hiện diện (2026-12-13; Graph changenotifications-for-presence, cập nhật 2026-08-15, đọc 2026-12-13): `/communications/presences/{id}` và
   `/communications/presences?$filter=id in ('…','…')` (tối đa 650 người), chỉ uỷ quyền (`presence.read`; ứng dụng → 403), chỉ `updated`,

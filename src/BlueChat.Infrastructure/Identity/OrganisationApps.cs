@@ -72,7 +72,8 @@ public static class OrganisationApps
         if (s is ["api", "v1", "teams"]
             || (s is ["api", "v1", "teams", var team] && Guid.TryParse(team, out _))
             || (s is ["api", "v1", "teams", var ofTeam, "members"] && Guid.TryParse(ofTeam, out _))
-            || (s is ["api", "v1", "teams", var inTeam, "channels", var channel, "members"] && Guid.TryParse(inTeam, out _) && Guid.TryParse(channel, out _)))
+            || (s is ["api", "v1", "teams", var inTeam, "channels", var channel, "members" or "shares"] && Guid.TryParse(inTeam, out _)
+                && Guid.TryParse(channel, out _)))
         {
             return [TeamsRole, ManageTeamsRole];
         }

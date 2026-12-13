@@ -1288,6 +1288,9 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
             .Should().Be(("created", $"/teams/{team}/channels/{channel}/sharedWithTeams/{other}"));
         Decrypt(shared.GetProperty("encryptedContent"), key).GetProperty("displayName").GetString().Should().Be("Sổ sách");
         await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == appSub);
+        // The application reads what it was told about.
+        (await DataAsync(await app.GetAsync($"/api/v1/teams/{team}/channels/{channel}/shares"))).EnumerateArray().Should().ContainSingle();
+        (await app.GetAsync($"/api/v1/teams/{team}/channels/{standard}/shares")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         await DataAsync(await ann.DeleteAsync($"/api/v1/teams/{team}/channels/{channel}/shares/{other}"));
         await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == sub && n.GetProperty("changeType").GetString() == "deleted");
     }

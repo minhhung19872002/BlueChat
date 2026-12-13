@@ -119,3 +119,24 @@ public sealed class CreateOrganisationTeamHandler(BlueChatDbContext db, ITenantC
         return await mediator.Send(new GetOrganisationTeam(team.Id), ct);
     }
 }
+
+/// <summary>
+/// The teams a shared channel is shared with, for an organisation's application (role Team.Read.All; Graph "List sharedWithChannelTeamInfo",
+/// learn.microsoft.com/graph/api/sharedwithchannelteaminfo-list, application ChannelSettings.Read.All, read 2026-12-13): what the
+/// sharedWithTeams change notifications name (docs/00 D90).
+/// </summary>
+public sealed record GetOrganisationChannelShares(Guid TeamId, Guid ChannelId) : IRequest<IReadOnlyList<ChannelShareDto>>;
+
+public sealed class GetOrganisationChannelSharesHandler(BlueChatDbContext db, TimeProvider clock)
+    : IRequestHandler<GetOrganisationChannelShares, IReadOnlyList<ChannelShareDto>>
+{
+    public async Task<IReadOnlyList<ChannelShareDto>> Handle(GetOrganisationChannelShares request, CancellationToken ct)
+    {
+        if (!await db.Channels.AnyAsync(c => c.Id == request.ChannelId && c.TeamId == request.TeamId && c.Type == ChannelType.Shared, ct))
+        {
+            throw AppException.NotFound("channel_not_found");
+        }
+
+        return await ChannelSharing.ListAsync(db, request.ChannelId, clock.GetUtcNow(), ct);
+    }
+}

@@ -250,7 +250,8 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
 
     [HttpGet("{teamId:guid}/channels/{channelId:guid}/shares")]
     public async Task<ApiResponse<IReadOnlyList<ChannelShareDto>>> Shares(Guid teamId, Guid channelId, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new GetChannelShares(teamId, channelId), ct));
+        ApiResponse.Ok(OrganisationApps.IsApp(User)
+            ? await mediator.Send(new GetOrganisationChannelShares(teamId, channelId), ct) : await mediator.Send(new GetChannelShares(teamId, channelId), ct));
 
     [HttpPost("{teamId:guid}/channels/{channelId:guid}/shares/{targetTeamId:guid}")]
     public async Task<ApiResponse<IReadOnlyList<ChannelShareDto>>> Share(Guid teamId, Guid channelId, Guid targetTeamId, CancellationToken ct) =>
