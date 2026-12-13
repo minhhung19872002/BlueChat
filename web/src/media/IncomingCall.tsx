@@ -1,3 +1,4 @@
+import { inDesktopApp } from "../desktop/bridge";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../store/session";
@@ -15,12 +16,15 @@ export function IncomingCall({ callerName, video, scamSuspected = false, onAccep
   const [replying, setReplying] = useState(false);
   const [text, setText] = useState("");
   const ringtone = useSession((state) => state.settings.ringtone ?? "classic");
+  const accept = inDesktopApp() ? "Ctrl+Shift" : "Alt+Shift";
   useEffect(() => startRing(ringtone), [ringtone]);
   // Microsoft Support "Keyboard shortcuts for Microsoft Teams" (read 2026-12-14): "Accept video call." Ctrl+Shift+A, "Accept audio
-  // call." Ctrl+Shift+S, "Decline call." Ctrl+Shift+D (T-389).
+  // call." Ctrl+Shift+S, "Decline call." Ctrl+Shift+D (T-389); the web app accepts with Alt+Shift+A and Alt+Shift+S (T-433), which a
+  // browser does not keep for itself. Both work everywhere; the buttons name the one for where BlueChat runs.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey) return;
+      if (!event.shiftKey || event.metaKey || event.ctrlKey === event.altKey) return;
+      if (event.altKey && event.code === "KeyD") return;
       if (event.code === "KeyA" && video) onAccept(true);
       else if (event.code === "KeyS") onAccept(false);
       else if (event.code === "KeyD") onDecline();
@@ -35,8 +39,8 @@ export function IncomingCall({ callerName, video, scamSuspected = false, onAccep
       <p id="bc-call-incoming-title">{t(video ? "call.incomingVideo" : "call.incomingAudio", { name: callerName })}</p>
       {scamSuspected && <p className="bc-call-scam"><strong>{t("call.scamSuspected")}</strong> {t("call.scamHint", { name: callerName })}</p>}
       <div className="bc-call-incoming-actions">
-        {video && <button type="button" className="bc-call-accept" title="Ctrl+Shift+A" onClick={() => onAccept(true)}>{t("call.acceptVideo")}</button>}
-        <button type="button" className="bc-call-accept" title="Ctrl+Shift+S" onClick={() => onAccept(false)}>{t("call.acceptAudio")}</button>
+        {video && <button type="button" className="bc-call-accept" title={`${accept}+A`} onClick={() => onAccept(true)}>{t("call.acceptVideo")}</button>}
+        <button type="button" className="bc-call-accept" title={`${accept}+S`} onClick={() => onAccept(false)}>{t("call.acceptAudio")}</button>
         <button type="button" className="bc-call-decline" title="Ctrl+Shift+D" onClick={onDecline}>{t("call.decline")}</button>
         <button type="button" className="bc-call-reply" aria-expanded={replying} onClick={() => setReplying((open) => !open)}>{t("call.reply")}</button>
       </div>

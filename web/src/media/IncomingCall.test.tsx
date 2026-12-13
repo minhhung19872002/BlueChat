@@ -36,4 +36,19 @@ describe("an incoming call", () => {
     fireEvent.keyDown(window, { code: "KeyA", ctrlKey: true, shiftKey: true });
     expect(onAccept).not.toHaveBeenCalled();
   });
+
+  it("answers with Alt+Shift+A or Alt+Shift+S as in the web app, and names them on the buttons in a browser (T-433)", () => {
+    const onAccept = vi.fn();
+    const onDecline = vi.fn();
+    render(<IncomingCall callerName="Ben" video onAccept={onAccept} onDecline={onDecline} onReply={noop} />);
+    fireEvent.keyDown(window, { code: "KeyA", altKey: true, shiftKey: true });
+    expect(onAccept).toHaveBeenLastCalledWith(true);
+    fireEvent.keyDown(window, { code: "KeyS", altKey: true, shiftKey: true });
+    expect(onAccept).toHaveBeenLastCalledWith(false);
+    fireEvent.keyDown(window, { code: "KeyD", altKey: true, shiftKey: true }); // declining stays Ctrl+Shift+D
+    fireEvent.keyDown(window, { code: "KeyA", ctrlKey: true, altKey: true, shiftKey: true });
+    expect(onDecline).not.toHaveBeenCalled();
+    expect(onAccept).toHaveBeenCalledTimes(2);
+    expect(document.querySelector(".bc-call-accept")?.getAttribute("title")).toBe("Alt+Shift+A");
+  });
 });
