@@ -2801,8 +2801,9 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Nguồn: Microsoft Support "What's new in Microsoft Teams" (https://support.microsoft.com/en-us/office/d7092a6d-c896-424c-b362-a472d5f105de,
   mục April 2026 "Control the size of shared content in a meeting", đọc 2026-12-13): kéo thanh chia giữa nội dung chia sẻ và lưới video.
 - Web, màn cuộc gọi: thanh chia (`role="separator"`) ngay dưới màn hình đang chia sẻ; kéo chuột hoặc phím ↑/↓ (bước 5%), Home/End đổi chiều
-  cao màn hình chia sẻ trong 25–85% cửa sổ; nhấp đúp về cỡ mặc định của bố cục. Chỉ ở máy người xem, không gửi đi. Chưa xem bằng mắt trong
-  trình duyệt thật (vị trí thanh dựa vào khoảng cách giữa các hàng lưới). Thử: `CallView.test.tsx`.
+  cao màn hình chia sẻ trong 25–85% cửa sổ; nhấp đúp về cỡ mặc định của bố cục. Chỉ ở máy người xem, không gửi đi. Đã kéo thử trong Chromium
+  trên `preview.html?call&share` (2026-12-13): màn hình chia sẻ 516 → 361 px, lưới video lớn theo; lần đầu thanh rơi sang cột khung bên (rộng 0)
+  và có màu trong suốt, đã sửa (`grid-column: 1`, màu riêng của màn cuộc gọi). Thử: `CallView.test.tsx`.
 
 ## D108. Dấu @ cho chat có tin chưa đọc nhắc tên mình (2026-12-13, T-322)
 
