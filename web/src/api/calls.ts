@@ -30,7 +30,9 @@ export interface CallInfo {
     /** An anonymous guest (T-178): shown as unverified. */
     guest?: boolean;
     /** Microphone or camera turned off for this person by those running the meeting (T-164). */
-    micDisabled?: boolean; cameraDisabled?: boolean }[];
+    micDisabled?: boolean; cameraDisabled?: boolean;
+    /** Trust badge (T-329): 1 a guest account of the organisation, 2 someone from another organisation. */
+    trust?: number }[];
   /** Being recorded now (T-174): everyone shows the banner. */
   recording?: boolean;
 }

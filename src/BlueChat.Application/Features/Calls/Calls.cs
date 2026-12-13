@@ -20,7 +20,9 @@ public sealed record CallDto(Guid Id, Guid ConversationId, bool Video, CallState
 
 /// <summary><see cref="Guest"/>: an anonymous guest (T-178) — shown with an "Unverified" label.</summary>
 public sealed record CallParticipantDto(Guid UserId, CallResponse Response, DateTimeOffset? JoinedAt, CallRole? Role = null, string? DisplayName = null,
-    bool Guest = false, bool MicDisabled = false, bool CameraDisabled = false);
+    bool Guest = false, bool MicDisabled = false, bool CameraDisabled = false,
+    /// <summary>How the person relates to the organisation, for the trust badge (T-329): 1 a guest account, 2 from another organisation.</summary>
+    int Trust = 0);
 
 /// <summary>What a browser needs to join: the ticket and the node's signalling WebSocket.</summary>
 public sealed record CallTicketDto(Guid CallId, string Ticket, string SignalUrl, string Participant, DateTimeOffset ExpiresAt,
@@ -82,10 +84,14 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
     {
         // Names too: the lobby lists people the organiser may not share a chat with yet.
         var participants = await db.CallParticipants.AsNoTracking().Where(p => p.CallId == call.Id)
-            .Select(p => new { p, DisplayName = p.GuestName ?? db.Users.Where(u => u.Id == p.UserId).Select(u => u.DisplayName).FirstOrDefault() })
+            .Select(p => new
+            {
+                p, DisplayName = p.GuestName ?? db.Users.Where(u => u.Id == p.UserId).Select(u => u.DisplayName).FirstOrDefault(),
+                Trust = p.GuestName != null ? 0 : db.Users.Where(u => u.Id == p.UserId).Select(u => u.ExternalTenantId != null ? 2 : u.IsGuest ? 1 : 0).FirstOrDefault(),
+            })
             .Where(x => x.DisplayName != null).OrderBy(x => x.p.CreatedAt)
             .Select(x => new CallParticipantDto(x.p.UserId, x.p.Response, x.p.JoinedAt, x.p.Role, x.DisplayName, x.p.GuestName != null,
-                x.p.MicDisabled, x.p.CameraDisabled)).ToListAsync(ct);
+                x.p.MicDisabled, x.p.CameraDisabled, x.Trust)).ToListAsync(ct);
         var recording = await db.Recordings.AsNoTracking().AnyAsync(r => r.CallId == call.Id && r.Status == RecordingStatus.Recording, ct);
         return new CallDto(call.Id, call.ConversationId, call.Video, call.State, call.StartedBy, call.CreatedAt, call.AnsweredAt, call.EndedAt, participants,
             recording);

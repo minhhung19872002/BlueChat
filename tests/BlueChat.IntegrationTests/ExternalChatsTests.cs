@@ -231,6 +231,11 @@ public sealed class ExternalChatsTests(StackFixture stack)
         ringing.Payload.GetProperty("hostId").GetGuid().Should().Be(northId);
         ringing.Payload.GetProperty("call").GetProperty("id").GetGuid().Should().Be(callId);
         var meThere = ringing.Payload.GetProperty("meId").GetGuid();
+        // In Ann's view of the call Ben's stand-in has the "from another organisation" trust badge, Ann none (T-329).
+        var trusts = (await DataAsync(await ann.GetAsync($"/api/v1/calls/{callId}"))).GetProperty("participants").EnumerateArray()
+            .ToDictionary(p => p.GetProperty("userId").GetGuid(), p => p.GetProperty("trust").GetInt32());
+        trusts[meThere].Should().Be(2);
+        trusts.Where(t => t.Key != meThere).Select(t => t.Value).Should().AllBeEquivalentTo(0);
 
         // Through the host he reads the call and gets its ticket as his stand-in; nothing else of the call.
         var benHost = stack.Client(stack.BlueId.Token(benUser), "en");
