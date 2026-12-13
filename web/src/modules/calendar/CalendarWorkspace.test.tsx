@@ -12,9 +12,10 @@ const setOptions = vi.fn((_id: string, o: unknown) => Promise.resolve(o));
 const cancelOccurrence = vi.fn((_id: string, _at: string) => Promise.resolve({}));
 const moveOccurrence = vi.fn((_id: string, _at: string, _start: Date, _end: Date) => Promise.resolve({}));
 const setShowAs = vi.fn();
+const cancelMeeting = vi.fn((_id: string) => Promise.resolve({}));
 vi.mock("../../api/meetings", async (original) => ({
   ...(await original<typeof import("../../api/meetings")>()),
-  meetingsApi: { setShowAs: (id: string, v: number) => setShowAs(id, v), availability: vi.fn().mockResolvedValue([]), list: (from: Date, to: Date) => list(from, to), respond: (id: string, r: number) => respond(id, r), create: (i: unknown) => create(i), cancel: vi.fn(),
+  meetingsApi: { setShowAs: (id: string, v: number) => setShowAs(id, v), availability: vi.fn().mockResolvedValue([]), list: (from: Date, to: Date) => list(from, to), respond: (id: string, r: number) => respond(id, r), create: (i: unknown) => create(i), cancel: (id: string) => cancelMeeting(id),
     options: () => options(), setOptions: (id: string, o: unknown) => setOptions(id, o),
     cancelOccurrence: (id: string, at: string) => cancelOccurrence(id, at),
     moveOccurrence: (id: string, at: string, start: Date, end: Date) => moveOccurrence(id, at, start, end) },
@@ -100,6 +101,21 @@ describe("calendar", () => {
     fireEvent.keyDown(second, { code: "KeyJ", altKey: true, shiftKey: true });
     expect(prepare).toHaveBeenCalledTimes(1);
     expect(prepare.mock.calls[0]![1]).toBe(secondTitle);
+    // Ctrl+J joins too; Delete cancels only the organiser's meeting, after the question (T-399).
+    prepare.mockClear();
+    const first = screen.getAllByRole("button", { name: "Join" })[0]!;
+    fireEvent.keyDown(first, { code: "KeyJ", key: "j", ctrlKey: true });
+    expect(prepare).toHaveBeenCalledWith("chat-m1", "Sprint review");
+    const confirm = vi.fn(() => true);
+    vi.stubGlobal("confirm", confirm);
+    const mine = screen.getByRole("button", { name: "Cancel meeting" }).closest("li")!;
+    const others = [...document.querySelectorAll("li")].filter((li) => li !== mine && li.querySelector("button"));
+    for (const li of others) fireEvent.keyDown(li.querySelector("button")!, { key: "Delete", code: "Delete" });
+    expect(confirm).not.toHaveBeenCalled();
+    fireEvent.keyDown(mine.querySelector("button")!, { key: "Delete", code: "Delete" });
+    expect(confirm).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(cancelMeeting).toHaveBeenCalledTimes(1));
+    vi.unstubAllGlobals();
     vi.useRealTimers();
   });
 

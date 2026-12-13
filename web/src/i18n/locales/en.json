@@ -85,6 +85,7 @@
     "selectSomething": "Nothing selected"
   },
   "shortcuts": {
+    "cancelMeeting": "Cancel the meeting you are on, if you organise it (in the Calendar)",
     "calendarDays": "Show 1 to 7 days (in the Calendar)",
     "discardMeeting": "Discard the new meeting",
     "calendarViews": "Day, work week, week or month view (in the Calendar)",

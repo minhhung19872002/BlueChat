@@ -252,11 +252,19 @@ export function CalendarWorkspace() {
           <ul className="bc-calendar-meetings">
             {dayMeetings.map((m) => (
               <li key={`${m.id}-${m.startAt}`} className={m.cancelled ? "is-cancelled" : ""} onKeyDown={(event) => {
-                // "Join from meeting details." Alt+Shift+J (T-395; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14):
-                // the meeting whose row has the focus.
-                if (event.code !== "KeyJ" || !event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey || m.cancelled || calls.inCall) return;
-                event.preventDefault();
-                calls.prepare(m.conversationId, m.title);
+                // On the meeting whose row has the focus (Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14):
+                // "Join from meeting details." Alt+Shift+J (T-395) and "Join event" Ctrl+J; "Delete an event." Delete — the organiser
+                // cancels it, after the usual question (T-399).
+                if (m.cancelled || event.metaKey) return;
+                const joinKey = event.code === "KeyJ" && ((event.altKey && event.shiftKey && !event.ctrlKey) || (event.ctrlKey && !event.altKey && !event.shiftKey));
+                if (joinKey && !calls.inCall) {
+                  event.preventDefault();
+                  calls.prepare(m.conversationId, m.title);
+                } else if (event.key === "Delete" && !event.ctrlKey && !event.altKey && !event.shiftKey && m.organizerId === me
+                  && !(event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement)) {
+                  event.preventDefault();
+                  cancel(m);
+                }
               }}>
                 <div className="bc-calendar-meeting-time">{clock.format(new Date(m.startAt))} – {clock.format(new Date(m.endAt))}</div>
                 <div className="bc-calendar-meeting-main">
