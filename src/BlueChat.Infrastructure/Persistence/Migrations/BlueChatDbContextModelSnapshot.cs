@@ -1358,6 +1358,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("search");
 
+                    b.Property<bool>("SharedWithTeams")
+                        .HasColumnType("boolean")
+                        .HasColumnName("shared_with_teams");
+
                     b.Property<Guid?>("TeamId")
                         .HasColumnType("uuid")
                         .HasColumnName("team_id");

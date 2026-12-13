@@ -1221,6 +1221,44 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task A_shared_channel_tells_when_it_is_shared_with_a_team_and_when_no_longer()
+    {
+        var tid = "sw-" + Guid.NewGuid().ToString("N")[..10];
+        var annUser = TestUser.New(tid, "Ann");
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        await DataAsync(await ann.GetAsync("/api/v1/me"));
+        var team = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/teams", new { name = "Kho", firstChannelName = "Chung", memberIds = Array.Empty<Guid>() })))
+            .GetProperty("id").GetGuid();
+        var other = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/teams", new { name = "Sổ sách", firstChannelName = "Chung", memberIds = Array.Empty<Guid>() })))
+            .GetProperty("id").GetGuid();
+        var channel = (await DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{team}/channels", new { name = "Chung tay", type = 2 }))).GetProperty("id").GetGuid();
+        var standard = (await DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{team}/channels", new { name = "Thường" }))).GetProperty("id").GetGuid();
+        var (certificate, key) = NewCertificate(2048);
+        using var owned = key;
+        object Body(Guid on) => new
+        {
+            resource = $"/teams/{team}/channels/{on}/sharedWithTeams", changeType = "created,deleted", notificationUrl = new Uri(_root, "/hook").ToString(),
+            clientState = "s", expirationDateTime = DateTimeOffset.UtcNow.AddMinutes(30), includeResourceData = true, encryptionCertificate = certificate,
+            encryptionCertificateId = "k",
+        };
+        var reader = stack.Client(stack.BlueId.Token(annUser with { Client = "share-app", Scopes = "channel.read" }), "en");
+        (await reader.PostAsJsonAsync("/api/v1/subscriptions", Body(standard))).StatusCode.Should().Be(HttpStatusCode.NotFound, "not a shared channel");
+        var sub = (await DataAsync(await reader.PostAsJsonAsync("/api/v1/subscriptions", Body(channel)))).GetProperty("id").GetGuid();
+        var app = stack.Client(stack.BlueId.Token(new TestUser("app-share", tid, "Share") { TokenType = "app", Client = "share-org", Scopes = "",
+            Roles = ["Team.Read.All"] }), "en");
+        var appSub = (await DataAsync(await app.PostAsJsonAsync("/api/v1/subscriptions", Body(channel)))).GetProperty("id").GetGuid();
+
+        await DataAsync(await ann.PostAsync($"/api/v1/teams/{team}/channels/{channel}/shares/{other}", null));
+        var shared = await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == sub);
+        (shared.GetProperty("changeType").GetString(), shared.GetProperty("resource").GetString())
+            .Should().Be(("created", $"/teams/{team}/channels/{channel}/sharedWithTeams/{other}"));
+        Decrypt(shared.GetProperty("encryptedContent"), key).GetProperty("displayName").GetString().Should().Be("Sổ sách");
+        await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == appSub);
+        await DataAsync(await ann.DeleteAsync($"/api/v1/teams/{team}/channels/{channel}/shares/{other}"));
+        await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == sub && n.GetProperty("changeType").GetString() == "deleted");
+    }
+
+    [Fact]
     public async Task A_person_reads_one_message_by_the_address_a_notification_names_within_what_they_may_read()
     {
         var tid = "cg-" + Guid.NewGuid().ToString("N")[..10];

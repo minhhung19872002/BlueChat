@@ -1798,6 +1798,9 @@ public sealed class ChangeSubscription : Entity
     /// to) is sent along, and its changes are notified too.</summary>
     public bool UserSpecific { get; set; }
 
+    /// <summary>The teams a shared channel (<see cref="ChannelId"/>) is shared with: /teams/{id}/channels/{id}/sharedWithTeams.</summary>
+    public bool SharedWithTeams { get; set; }
+
     /// <summary>Meeting (or call) recordings once ready: …/onlineMeetings/getAllRecordings, …/adhocCalls/getAllRecordings,
     /// /communications/onlineMeetings/{id}/recordings.</summary>
     public bool Recordings { get; set; }

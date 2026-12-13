@@ -2386,7 +2386,10 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   `/teams/{id}/channels/getAllMembers` uỷ quyền ChannelMember.Read.All, `/teams/getAllChannels/getAllMembers` chỉ ứng dụng): người trong
   nhóm (`channel.read`/`team.manage`) chỉ được báo về kênh mình ở trong (hoặc về chính mình), ứng dụng có `Team.Read.All`/`Team.Manage.All`
   thấy mọi kênh. Thêm → created, đổi vai trò → updated, gỡ/rời → deleted; `resource = /teams/{t}/channels/{c}/members/{u}`. Chưa có:
-  thành viên gián tiếp của kênh chia sẻ (`notifyOnIndirectMembershipUpdate`), `sharedWithTeams`. Thử: `…Private_channel_membership_notifies…`.
+  thành viên gián tiếp của kênh chia sẻ (`notifyOnIndirectMembershipUpdate`). Thử: `…Private_channel_membership_notifies…`.
+  `/teams/{id}/channels/{id}/sharedWithTeams` (cùng trang; người đọc được kênh hoặc ứng dụng, chỉ kênh chia sẻ): chia sẻ thành hiệu lực
+  (với nhóm trong tổ chức hoặc nhóm tổ chức khác) → created, hết chia sẻ → deleted; nội dung `id`, `displayName`, `isHostTeam`, `tenantId`.
+  Thử: `…A_shared_channel_tells…`.
 - Hiện diện (2026-12-13; Graph changenotifications-for-presence, cập nhật 2026-08-15, đọc 2026-12-13): `/communications/presences/{id}` và
   `/communications/presences?$filter=id in ('…','…')` (tối đa 650 người), chỉ uỷ quyền (`presence.read`; ứng dụng → 403), chỉ `updated`,
   tối đa 1 giờ kể cả có địa chỉ vòng đời, một đăng ký hiện diện cho mỗi người với mỗi ứng dụng (409). Hiện diện tự đổi (máy rảnh, cuộc gọi,

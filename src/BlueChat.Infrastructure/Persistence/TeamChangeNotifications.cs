@@ -162,6 +162,29 @@ public sealed class TeamChangeNotifications(TimeProvider clock) : SaveChangesInt
             await QueueViewpointsAsync(db, views, ct);
         }
 
+        var shares = new List<(Guid Tenant, Guid Team, Guid Channel, Guid Shared, string ChangeType)>();
+        foreach (var entry in db.ChangeTracker.Entries<ChannelShare>())
+        {
+            if (ShareChange(entry.State, entry.Property(s => s.Status), entry.Property(s => s.DeletedAt)) is { } change)
+            {
+                shares.Add((entry.Entity.TenantId, entry.Entity.TeamId, entry.Entity.ChannelId, entry.Entity.SharedWithTeamId, change));
+            }
+        }
+
+        foreach (var entry in db.ChangeTracker.Entries<ChannelExternalShare>())
+        {
+            if (entry.Entity.PartnerTeamId is { } partnerTeam
+                && ShareChange(entry.State, entry.Property(s => s.Status), entry.Property(s => s.DeletedAt)) is { } change)
+            {
+                shares.Add((entry.Entity.TenantId, entry.Entity.TeamId, entry.Entity.ChannelId, partnerTeam, change));
+            }
+        }
+
+        if (shares.Count > 0)
+        {
+            await QueueSharesAsync(db, shares, ct);
+        }
+
         var ready = db.ChangeTracker.Entries<Recording>().Where(e => e.State == EntityState.Modified && e.Entity.Status == RecordingStatus.Ready
             && e.Property(r => r.Status).IsModified && !Equals(e.Property(r => r.Status).OriginalValue, RecordingStatus.Ready)).Select(e => e.Entity).ToList();
         foreach (var recording in ready)
@@ -303,6 +326,57 @@ public sealed class TeamChangeNotifications(TimeProvider clock) : SaveChangesInt
                 db.ChangeNotifications.Add(new ChangeNotification
                 {
                     TenantId = s.TenantId, SubscriptionId = s.Id, ChangeType = "updated", Resource = $"/chats/{chat}", MessageId = chat, DueAt = now,
+                });
+            }
+        }
+    }
+
+    /// <summary>A share becoming active is "created"; an active one ending (deleted, or no longer active) is "deleted".</summary>
+    private static string? ShareChange(EntityState state, Microsoft.EntityFrameworkCore.ChangeTracking.PropertyEntry<ChannelShare, ChannelShareStatus> status,
+        Microsoft.EntityFrameworkCore.ChangeTracking.PropertyEntry<ChannelShare, DateTimeOffset?> deleted) =>
+        ShareChange(state, status.CurrentValue, status.OriginalValue, status.IsModified, deleted.CurrentValue, deleted.OriginalValue);
+
+    private static string? ShareChange(EntityState state,
+        Microsoft.EntityFrameworkCore.ChangeTracking.PropertyEntry<ChannelExternalShare, ChannelShareStatus> status,
+        Microsoft.EntityFrameworkCore.ChangeTracking.PropertyEntry<ChannelExternalShare, DateTimeOffset?> deleted) =>
+        ShareChange(state, status.CurrentValue, status.OriginalValue, status.IsModified, deleted.CurrentValue, deleted.OriginalValue);
+
+    private static string? ShareChange(EntityState state, ChannelShareStatus status, ChannelShareStatus wasStatus, bool statusModified,
+        DateTimeOffset? deletedAt, DateTimeOffset? wasDeletedAt)
+    {
+        var active = status == ChannelShareStatus.Active && deletedAt is null;
+        if (state == EntityState.Added)
+        {
+            return active ? "created" : null;
+        }
+
+        if (state != EntityState.Modified)
+        {
+            return null;
+        }
+
+        var wasActive = (statusModified ? wasStatus : status) == ChannelShareStatus.Active && wasDeletedAt is null;
+        return active == wasActive ? null : active ? "created" : "deleted";
+    }
+
+    private async Task QueueSharesAsync(BlueChatDbContext db, List<(Guid Tenant, Guid Team, Guid Channel, Guid Shared, string ChangeType)> shares,
+        CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var channelIds = shares.Select(s => s.Channel).Distinct().ToList();
+        var subscriptions = await db.ChangeSubscriptions.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.SharedWithTeams && s.DeletedAt == null && s.ExpiresAt > now && s.ChannelId != null && channelIds.Contains(s.ChannelId.Value))
+            .Select(s => new { s.Id, s.TenantId, s.ChannelId, s.ChangeTypes }).ToListAsync(ct);
+        foreach (var s in subscriptions)
+        {
+            var types = s.ChangeTypes.Split(',');
+            // Channel ids are unique across organisations; a share added in this save has no tenant stamped yet.
+            foreach (var share in shares.Where(c => c.Channel == s.ChannelId && types.Contains(c.ChangeType)).Distinct())
+            {
+                db.ChangeNotifications.Add(new ChangeNotification
+                {
+                    TenantId = s.TenantId, SubscriptionId = s.Id, ChangeType = share.ChangeType,
+                    Resource = $"/teams/{share.Team}/channels/{share.Channel}/sharedWithTeams/{share.Shared}", MessageId = share.Shared, DueAt = now,
                 });
             }
         }
