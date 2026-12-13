@@ -14,6 +14,9 @@ export interface MeetingInvitee {
   response: number;
 }
 
+/** When one person is taken (T-347): busy (0) or tentative (1), times only. */
+export interface PersonAvailability { userId: string; busy: { startAt: string; endAt: string; kind: number }[] }
+
 /** One past meeting in the recaps list (T-346). */
 export interface MeetingRecapItem { meetingId: string; title: string; type: number; organizerId: string; lastMetAt: string; attended: boolean;
   hasRecording: boolean; hasNotes: boolean }
@@ -179,6 +182,9 @@ export const meetingsApi = {
   moderateQuestion: (questionId: string, action: "Publish" | "Dismiss" | "Answered" | "Reopen") =>
     request<MeetingQuestion>("POST", `/api/v1/meetings/questions/${questionId}/moderate`, { action }),
   recap: (id: string) => request<MeetingRecap>("GET", `/api/v1/meetings/${id}/recap`),
+  /** When people are busy (0) or tentative (1) in a period, for the scheduler of a new meeting (T-347): times only. */
+  availability: (userIds: string[], from: string, to: string) =>
+    request<PersonAvailability[]>("POST", "/api/v1/meetings/availability", { userIds, from, to }),
   /** My past meetings with their recaps, newest first (T-346). */
   recaps: ({ q, attended, recorded }: { q: string; attended: boolean; recorded: boolean }) => request<MeetingRecapItem[]>("GET",
     `/api/v1/meetings/recaps?q=${encodeURIComponent(q)}&attended=${attended}&recorded=${recorded}`),

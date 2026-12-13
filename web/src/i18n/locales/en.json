@@ -2369,5 +2369,16 @@
     "youAttended": "You attended",
     "hasRecording": "Recording",
     "hasNotes": "Notes"
+  },
+  "scheduler": {
+    "title": "Scheduler",
+    "person": "Person",
+    "busy": "Busy",
+    "tentative": "Tentative",
+    "free": "Free",
+    "pick": "{time}, {name}: {state}. Start the meeting at {time}",
+    "failed": "Availability could not be loaded.",
+    "everyoneFree": "Everyone is free at this time.",
+    "someoneBusy": "Someone is busy or tentative at this time."
   }
 }

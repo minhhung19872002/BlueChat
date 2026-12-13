@@ -93,3 +93,22 @@
 .bc-recaps-list li > div { display: grid; gap: 0.15rem; min-inline-size: 0; }
 .bc-recaps-tags { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 .bc-recaps-tags span { padding: 0 0.45rem; border-radius: 0.75rem; background: var(--bc-surfaceRaised); font-size: 0.85em; }
+
+/* The scheduler of a new meeting (T-347): busy and tentative shaded, free left plain, the meeting's time outlined. */
+.bc-scheduler { display: grid; gap: 0.4rem; }
+.bc-scheduler h3 { margin: 0; font-size: 1rem; }
+.bc-scheduler-scroll { overflow-x: auto; border: 1px solid var(--bc-border); border-radius: 0.5rem; }
+.bc-scheduler table { border-collapse: collapse; font-size: 0.8rem; }
+.bc-scheduler th { padding: 0.2rem 0.4rem; font-weight: 500; text-align: start; white-space: nowrap; }
+.bc-scheduler thead th { padding-inline: 0.15rem; font-size: 0.75rem; border-inline-start: 1px solid var(--bc-border); }
+.bc-scheduler tbody th { position: sticky; inset-inline-start: 0; background: var(--bc-surface); max-inline-size: 9rem; overflow: hidden; text-overflow: ellipsis; }
+.bc-scheduler td { padding: 0; border-inline-start: 1px solid var(--bc-border); }
+.bc-scheduler td button { display: block; inline-size: 1.1rem; block-size: 1.6rem; border: 0; padding: 0; background: transparent; cursor: pointer; }
+.bc-scheduler .is-busy, .bc-scheduler-legend .is-busy { background: var(--bc-primary); }
+.bc-scheduler .is-tentative, .bc-scheduler-legend .is-tentative {
+  background: repeating-linear-gradient(45deg, var(--bc-primary) 0 3px, transparent 3px 6px); }
+.bc-scheduler td.is-chosen { outline: 2px solid var(--bc-text); outline-offset: -2px; }
+.bc-scheduler td button:focus-visible { outline: 2px solid var(--bc-text); outline-offset: -2px; }
+.bc-scheduler-legend { display: flex; align-items: center; gap: 0.35rem; margin: 0; font-size: 0.85rem; }
+.bc-scheduler-legend span { display: inline-block; inline-size: 0.9rem; block-size: 0.9rem; border: 1px solid var(--bc-border); border-radius: 0.15rem; }
+.bc-scheduler-legend span + span, .bc-scheduler-legend span:not(:first-child) { margin-inline-start: 0.6rem; }

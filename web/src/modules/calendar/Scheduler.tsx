@@ -1,0 +1,77 @@
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { meetingsApi, type PersonAvailability } from "../../api/meetings";
+import { zonedInstant } from "./calendarDates";
+
+const FIRST_HOUR = 7;
+const LAST_HOUR = 20;
+const SLOT = 30;
+const slots = Array.from({ length: ((LAST_HOUR - FIRST_HOUR) * 60) / SLOT }, (_, index) => FIRST_HOUR * 60 + index * SLOT);
+const clock = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+
+/**
+ * The scheduler of a new meeting (T-347): one row per person, half hours from 07:00 to 20:00 of the chosen day in the meeting's time zone;
+ * busy and tentative times shaded, the meeting's own time marked; choosing a free half hour moves the meeting there. Microsoft Support
+ * "Schedule a meeting in Microsoft Teams" (read 2026-12-13): "Shaded areas show when attendees are busy or have tentative meetings."
+ */
+export function Scheduler({ date, timeZone, time, minutes, people, onPick, load = meetingsApi.availability }: {
+  date: string; timeZone: string; time: string; minutes: number;
+  people: { userId: string; label: string }[]; onPick: (time: string) => void;
+  /** Where availability comes from (the preview page gives sample data). */
+  load?: (userIds: string[], from: string, to: string) => Promise<PersonAvailability[]>;
+}) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState<PersonAvailability[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const ids = people.map((person) => person.userId).join(",");
+  const dayStart = zonedInstant(new Date(`${date}T00:00:00Z`), 0, timeZone);
+  useEffect(() => {
+    if (!ids || !/^\d{4}-\d{2}-\d{2}$/.test(date)) { setBusy([]); return; }
+    let live = true;
+    setFailed(false);
+    const from = zonedInstant(new Date(`${date}T00:00:00Z`), 0, timeZone);
+    void load(ids.split(","), from.toISOString(), new Date(from.getTime() + 24 * 3_600_000).toISOString())
+      .then((found) => { if (live) setBusy(found); }).catch(() => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, [ids, date, timeZone, load]);
+  const [hours, mins] = time.split(":").map(Number);
+  const chosen = (hours ?? 0) * 60 + (mins ?? 0);
+  const stateOf = (userId: string, slot: number): "busy" | "tentative" | "free" => {
+    const start = dayStart.getTime() + slot * 60_000;
+    const end = start + SLOT * 60_000;
+    const overlapping = busy?.find((person) => person.userId === userId)?.busy
+      .filter((item) => new Date(item.startAt).getTime() < end && new Date(item.endAt).getTime() > start) ?? [];
+    return overlapping.some((item) => item.kind === 0) ? "busy" : overlapping.length > 0 ? "tentative" : "free";
+  };
+  const allFree = (slot: number) => people.every((person) => stateOf(person.userId, slot) === "free");
+  if (people.length === 0) return null;
+  return <section className="bc-scheduler" aria-label={t("scheduler.title")}>
+    <h3>{t("scheduler.title")}</h3>
+    {failed ? <p role="alert">{t("scheduler.failed")}</p> : busy === null ? <p className="bc-meeting-hint">{t("app.loading")}</p> : <>
+      <div className="bc-scheduler-scroll">
+        <table>
+          <thead><tr><th scope="col"><span className="bc-visually-hidden">{t("scheduler.person")}</span></th>
+            {slots.filter((slot) => slot % 60 === 0).map((slot) => <th key={slot} scope="col" colSpan={60 / SLOT}>{clock(slot)}</th>)}</tr></thead>
+          <tbody>
+            {people.map((person) => <tr key={person.userId}>
+              <th scope="row">{person.label}</th>
+              {slots.map((slot) => {
+                const state = stateOf(person.userId, slot);
+                const inMeeting = slot >= chosen && slot < chosen + minutes;
+                return <td key={slot} className={`is-${state}${inMeeting ? " is-chosen" : ""}`}
+                  title={`${clock(slot)} · ${t(`scheduler.${state}`)}`}>
+                  <button type="button" aria-label={t("scheduler.pick", { time: clock(slot), name: person.label, state: t(`scheduler.${state}`) })}
+                    onClick={() => onPick(clock(slot))} />
+                </td>;
+              })}
+            </tr>)}
+          </tbody>
+        </table>
+      </div>
+      <p className="bc-scheduler-legend"><span className="is-busy" /> {t("scheduler.busy")} <span className="is-tentative" /> {t("scheduler.tentative")}
+        <span className="is-free" /> {t("scheduler.free")}</p>
+      <p className="bc-meeting-hint" role="status">{people.length > 0 && slots.filter((slot) => slot >= chosen && slot < chosen + minutes).every(allFree)
+        ? t("scheduler.everyoneFree") : t("scheduler.someoneBusy")}</p>
+    </>}
+  </section>;
+}

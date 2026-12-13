@@ -2369,5 +2369,16 @@
     "youAttended": "Bạn đã dự",
     "hasRecording": "Bản ghi",
     "hasNotes": "Ghi chú"
+  },
+  "scheduler": {
+    "title": "Lịch rảnh",
+    "person": "Người",
+    "busy": "Bận",
+    "tentative": "Tạm thời",
+    "free": "Rảnh",
+    "pick": "{time}, {name}: {state}. Bắt đầu cuộc họp lúc {time}",
+    "failed": "Không tải được lịch rảnh.",
+    "everyoneFree": "Mọi người đều rảnh vào giờ này.",
+    "someoneBusy": "Có người bận hoặc chưa chắc vào giờ này."
   }
 }

@@ -3126,3 +3126,16 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   mình theo đúng luật xem tổng kết (người tổ chức, người được mời, thành viên chat), mới nhất trước theo lần họp gần nhất; cờ "đã dự"
   (có điểm danh của mình), "có bản ghi" (bản ghi Ready), "có ghi chú"; `before` để lật trang. Không có bảng mới.
 - Thử: `MeetingQaTests.My_past_meetings_are_listed…`, `RecapsDialog.test.tsx`.
+
+## D133. Lịch rảnh khi đặt cuộc họp (2026-12-13, T-347)
+
+- Microsoft Support "Schedule a meeting in Microsoft Teams" (đọc 2026-12-13), mục Scheduler: "The Scheduler grid will show each attendee's
+  schedule. Shaded areas show when attendees are busy or have tentative meetings. Unshaded areas show when attendees are free."
+- `POST /api/v1/meetings/availability` `{ userIds, from, to }` (1–20 người, tối đa 14 ngày, lỗi `availability_invalid`): chỉ giờ, không
+  tên cuộc họp hay người cùng họp. Bận: cuộc họp mình tổ chức hoặc đã nhận; tạm thời: trả lời "tạm thời" hoặc chưa trả lời; từ chối và
+  đã huỷ thì rảnh; chuỗi lặp được trải ra (lần dời theo giờ mới, lần huỷ bỏ đi). Chỉ người của tổ chức mình, không qua rào chắn thông
+  tin (người khác coi như không biết); khách không gọi được.
+- Web: `modules/calendar/Scheduler.tsx` trong hộp "Cuộc họp mới" khi đã mời ít nhất một người của tổ chức: hàng cho mình và từng người,
+  ô nửa giờ 07:00–20:00 theo múi giờ của cuộc họp; chọn một ô dời giờ bắt đầu tới đó; dòng trạng thái nói mọi người rảnh hay có người
+  bận. Trang xem thử `preview.html?scheduler`.
+- Thử: `MeetingsTests.The_scheduler_shows_when_people_are_busy_or_tentative_and_nothing_else`, `Scheduler.test.tsx`.

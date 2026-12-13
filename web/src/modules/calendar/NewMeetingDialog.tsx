@@ -6,6 +6,7 @@ import { useSession } from "../../store/session";
 import { ChannelType } from "../../api/types";
 import { meetingsApi, type Meeting } from "../../api/meetings";
 import { zonedInstant } from "./calendarDates";
+import { Scheduler } from "./Scheduler";
 import "./CalendarWorkspace.css";
 
 interface Invitee { key: string; label: string; userId?: string; email?: string; required: boolean }
@@ -55,6 +56,10 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
   // The meeting policy (BUG-134): without private scheduling a meeting goes in a channel; without channel scheduling, in none.
   const privateAllowed = useSession((s) => s.me?.scheduleMeetings) !== false;
   const channelAllowed = useSession((s) => s.me?.scheduleChannelMeetings) !== false;
+  // The scheduler (T-347): me and the people of my organisation invited, once someone is.
+  const myId = useSession((s) => s.me?.userId);
+  const invitedPeople = invitees.filter((i) => i.userId).map((i) => ({ userId: i.userId!, label: i.label }));
+  const schedulerPeople = invitedPeople.length === 0 ? [] : [...(myId ? [{ userId: myId, label: t("chat.you") }] : []), ...invitedPeople];
   useEffect(() => {
     if (!privateAllowed && !channel && channels[0]) setChannel(channels[0].key);
   }, [privateAllowed, channel, channels]);
@@ -161,6 +166,8 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
           </li>
         ))}
       </ul>}
+      <Scheduler date={date} timeZone={timeZone} time={time} minutes={minutes} onPick={setTime}
+        people={schedulerPeople} />
       {channelAllowed && <label>{t("meeting.channel")}
         <select value={channel} onChange={(e) => setChannel(e.target.value)}>
           {privateAllowed && <option value="">{t("meeting.noChannel")}</option>}

@@ -12,6 +12,7 @@ import { EmptyModule } from "../src/layout/EmptyModule";
 import { railApps } from "../src/layout/apps";
 import { antdTheme, applyAppearance } from "../src/theme/tokens";
 import { ChatPreview } from "./ChatPreview";
+import { Scheduler } from "../src/modules/calendar/Scheduler";
 import { ActivityPreview } from "./ActivityPreview";
 import { FilesPreview } from "./FilesPreview";
 import { TeamsPreview } from "./TeamsPreview";
@@ -100,7 +101,19 @@ useDownloads.setState({ entries: [
   { id: "d2", fileId: "f2", name: "bao-cao-thang-11.xlsx", startedAt: Date.now() - 30_000, state: "failed" },
   { id: "d3", fileId: "f3", name: "anh-su-kien.zip", startedAt: Date.now() - 5_000, state: "downloading" },
 ] });
+// The scheduler of a new meeting with sample availability (T-347).
+const sampleBusy = (userIds: string[]) => Promise.resolve(userIds.map((userId, index) => ({ userId, busy: index === 0 ? [] : [
+  { startAt: `2027-03-01T0${index + 1}:00:00Z`, endAt: `2027-03-01T0${index + 2}:30:00Z`, kind: 0 },
+  { startAt: "2027-03-01T07:00:00Z", endAt: "2027-03-01T07:30:00Z", kind: index % 2 },
+] })));
+function SchedulerPreview() {
+  const [time, setTime] = useState("09:00");
+  useEffect(() => applyAppearance(defaultSettings.theme, defaultSettings.density, defaultSettings.fontScale), []);
+  return <div style={{ padding: 24, maxWidth: 760 }} className="bc-meeting-dialog"><Scheduler date="2027-03-01" timeZone="Asia/Ho_Chi_Minh" time={time} minutes={60}
+    onPick={setTime} load={sampleBusy} people={[{ userId: "me", label: "Bạn" }, { userId: "an", label: "An Nguyễn" }, { userId: "binh", label: "Bình Trần" }]} /></div>;
+}
 const recordingId = new URLSearchParams(window.location.search).get("recording");
 createRoot(document.getElementById("root")!).render(recordingId ? <RecordingPreview id={recordingId} />
   : new URLSearchParams(window.location.search).has("lab") ? <LabCall />
+  : new URLSearchParams(window.location.search).has("scheduler") ? <SchedulerPreview />
   : new URLSearchParams(window.location.search).has("call") ? <CallPreview /> : <Preview />);

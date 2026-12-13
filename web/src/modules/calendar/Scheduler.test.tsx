@@ -1,0 +1,43 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import "../../i18n";
+
+const availability = vi.fn();
+vi.mock("../../api/meetings", async (original) => ({
+  ...(await original<typeof import("../../api/meetings")>()),
+  meetingsApi: { availability: (...args: unknown[]) => availability(...args) as Promise<unknown> },
+}));
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+const { Scheduler } = await import("./Scheduler");
+
+describe("scheduler (T-347)", () => {
+  it("shades busy and tentative half hours per person, says whether everyone is free, and moves the meeting to a chosen time", async () => {
+    availability.mockResolvedValue([
+      { userId: "me", busy: [] },
+      { userId: "an", busy: [{ startAt: "2027-03-01T09:00:00Z", endAt: "2027-03-01T10:00:00Z", kind: 0 },
+        { startAt: "2027-03-01T11:00:00Z", endAt: "2027-03-01T11:30:00Z", kind: 1 }] },
+    ]);
+    const onPick = vi.fn();
+    const { rerender } = render(<Scheduler date="2027-03-01" timeZone="UTC" time="09:00" minutes={30} onPick={onPick}
+      people={[{ userId: "me", label: "You" }, { userId: "an", label: "An" }]} />);
+    expect(await screen.findByRole("button", { name: "09:00, An: Busy. Start the meeting at 09:00" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "09:30, An: Busy. Start the meeting at 09:30" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "11:00, An: Tentative. Start the meeting at 11:00" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "10:00, An: Free. Start the meeting at 10:00" })).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("Someone is busy or tentative at this time.");
+    expect(availability).toHaveBeenCalledWith(["me", "an"], "2027-03-01T00:00:00.000Z", "2027-03-02T00:00:00.000Z");
+
+    fireEvent.click(screen.getByRole("button", { name: "10:00, You: Free. Start the meeting at 10:00" }));
+    expect(onPick).toHaveBeenCalledWith("10:00");
+    rerender(<Scheduler date="2027-03-01" timeZone="UTC" time="10:00" minutes={60} onPick={onPick}
+      people={[{ userId: "me", label: "You" }, { userId: "an", label: "An" }]} />);
+    expect(screen.getByRole("status").textContent).toBe("Everyone is free at this time.");
+  });
+
+  it("shows nothing until someone is invited", () => {
+    const { container } = render(<Scheduler date="2027-03-01" timeZone="UTC" time="09:00" minutes={30} onPick={vi.fn()} people={[]} />);
+    expect(container.textContent).toBe("");
+    expect(availability).not.toHaveBeenCalled();
+  });
+});

@@ -28,6 +28,42 @@ public sealed class MeetingsTests(StackFixture stack)
     };
 
     [Fact]
+    public async Task The_scheduler_shows_when_people_are_busy_or_tentative_and_nothing_else()
+    {
+        // T-347: organiser and accepted = busy; tentative or unanswered = tentative; declined and cancelled = free; series expanded.
+        var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var binh = await PersonAsync(tenant, "Binh");
+        var me = await PersonAsync(tenant, "Me");
+        var day = new DateTimeOffset(2027, 3, 1, 2, 0, 0, TimeSpan.Zero);
+        async Task<Guid> MeetAsync(string title, DateTimeOffset start, string? rrule = null) => (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings",
+            Body(title, start, [new { userId = an.Id, required = true }, new { userId = binh.Id, required = true }], rrule, "UTC"))))
+            .GetProperty("meeting").GetProperty("id").GetGuid();
+        var morning = await MeetAsync("Secret plan", day);
+        await StackFixture.DataAsync(await an.Client.PostAsJsonAsync($"/api/v1/meetings/{morning}/response", new { response = (int)MeetingResponse.Accepted }));
+        await StackFixture.DataAsync(await binh.Client.PostAsJsonAsync($"/api/v1/meetings/{morning}/response", new { response = (int)MeetingResponse.Declined }));
+        await MeetAsync("Daily", day.AddHours(3), "FREQ=DAILY;COUNT=5");
+        var cancelled = await MeetAsync("Dropped", day.AddHours(5));
+        await StackFixture.DataAsync(await org.Client.PostAsync($"/api/v1/meetings/{cancelled}/cancel", null));
+
+        var response = await me.Client.PostAsJsonAsync("/api/v1/meetings/availability", new { userIds = new[] { an.Id, binh.Id, org.Id }, from = day.AddHours(-1), to = day.AddDays(2) });
+        var raw = await response.Content.ReadAsStringAsync();
+        raw.Should().NotContain("Secret plan", "only times are shown");
+        var people = (await StackFixture.DataAsync(response)).EnumerateArray().ToDictionary(p => p.GetProperty("userId").GetGuid(), p => p.GetProperty("busy"));
+        people[an.Id].EnumerateArray().Select(slot => (slot.GetProperty("startAt").GetDateTimeOffset(), slot.GetProperty("kind").GetInt32())).Should().Equal(
+            (day, 0), (day.AddHours(3), 1), (day.AddDays(1).AddHours(3), 1));
+        people[binh.Id].GetArrayLength().Should().Be(2, "declined the morning, has not answered the daily");
+        people[org.Id].EnumerateArray().Select(slot => slot.GetProperty("kind").GetInt32()).Should().Equal(0, 0, 0);
+
+        (await me.Client.PostAsJsonAsync("/api/v1/meetings/availability", new { userIds = new[] { an.Id }, from = day, to = day.AddDays(15) }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var other = await PersonAsync("meet-" + Guid.NewGuid().ToString("N")[..10], "Elsewhere");
+        (await StackFixture.DataAsync(await other.Client.PostAsJsonAsync("/api/v1/meetings/availability", new { userIds = new[] { an.Id }, from = day, to = day.AddDays(1) })))
+            .GetArrayLength().Should().Be(0, "people of another organisation are unknown");
+    }
+
+    [Fact]
     public async Task A_meeting_is_seen_by_its_people_changed_by_its_organiser_and_every_change_raises_its_sequence()
     {
         var tenant = "meet-" + Guid.NewGuid().ToString("N")[..10];
