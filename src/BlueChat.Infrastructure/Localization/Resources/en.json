@@ -85,6 +85,7 @@
   "error.meeting_invitees_invalid": "The invitee list is not valid.",
   "error.attendance_report_off": "Attendance reports are turned off in this meeting's options.",
   "error.meeting_lobby_closed": "This meeting doesn't let people wait in the lobby: ask the organiser to invite you.",
+  "error.recording_access_forbidden": "The organiser keeps this meeting's recordings to some people.",
   "error.meeting_organizer_only": "Only the organiser can change this meeting.",
   "error.meeting_qa_off": "The organiser has turned off Q&A for this meeting.",
   "error.meeting_cancelled": "This meeting has been cancelled.",

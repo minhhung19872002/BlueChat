@@ -207,9 +207,17 @@ describe("calendar", () => {
     fireEvent.click(within(screen.getByRole("list", { name: "Who can present?" })).getByLabelText("An"));
     fireEvent.click(within(screen.getByRole("group", { name: /Co-organisers/ })).getByLabelText("An"));
     fireEvent.click(screen.getByLabelText("Allow mic for attendees"));
+    // T-368–T-372: who admits, nobody waiting, who records, who watches the recordings (specific people), the attendance report.
+    fireEvent.change(screen.getByLabelText("Who can admit from the lobby?"), { target: { value: "Organizers" } });
+    fireEvent.click(screen.getByLabelText("Reject anyone who can't bypass the lobby"));
+    fireEvent.change(screen.getByLabelText("Who can record?"), { target: { value: "NoOne" } });
+    fireEvent.change(screen.getByLabelText("Who can watch the recordings?"), { target: { value: "Specific" } });
+    fireEvent.click(within(screen.getByRole("list", { name: "Who can watch the recordings?" })).getByLabelText("An"));
+    fireEvent.click(screen.getByLabelText("Allow attendance report"));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(setOptions).toHaveBeenCalled());
-    expect(setOptions.mock.calls[0]![1]).toMatchObject({ presenters: "Specific", presenterIds: ["u-an"], attendeeMic: false, coOrganizerIds: ["u-an"] });
+    expect(setOptions.mock.calls[0]![1]).toMatchObject({ presenters: "Specific", presenterIds: ["u-an"], attendeeMic: false, coOrganizerIds: ["u-an"],
+      lobbyAdmitters: "Organizers", rejectLobby: true, recorders: "NoOne", recordingAccess: "Specific", recordingViewerIds: ["u-an"], attendanceReport: false });
     vi.useRealTimers();
   });
 

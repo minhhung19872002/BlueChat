@@ -207,10 +207,11 @@ public sealed class RecordingTests(StackFixture stack)
         }
 
         // The meeting's options let nobody record (T-371): the organiser neither; back to the default, they may.
-        object Options(string recorders) => new
+        object Options(string recorders, string recordingAccess = "Everyone", Guid[]? recordingViewerIds = null) => new
         {
             lobbyBypass = "Organization", presenters = "Organizers", presenterIds = Array.Empty<Guid>(), attendeeMic = true, attendeeCamera = true,
             chat = "On", reactions = true, recordAutomatically = false, locked = false, hideAttendeeNames = false, allowForwarding = true, recorders,
+            recordingAccess, recordingViewerIds = recordingViewerIds ?? [],
         };
         await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options("NoOne")));
         await RefusedAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = true }), HttpStatusCode.Forbidden, "recording_forbidden");
@@ -257,6 +258,17 @@ public sealed class RecordingTests(StackFixture stack)
         messages.GetProperty("messages").EnumerateArray()
             .Select(m => m.TryGetProperty("event", out var e) && e.ValueKind == JsonValueKind.Object ? e.GetProperty("type").GetString() : null)
             .Should().Contain(RecordingFinisher.Ready);
+
+        // The meeting's options keep the recording to its organisers (T-372): An, who attended, no longer watches it nor sees it in the
+        // recap; named among specific people, An does again.
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options("Organizers", "Organizers")));
+        await RefusedAsync(await an.Client.GetAsync($"/api/v1/recordings/{start.RecordingId}"), HttpStatusCode.Forbidden, "recording_access_forbidden");
+        (await DataAsync(await an.Client.GetAsync($"/api/v1/meetings/{id}/recap"))).GetProperty("recordings").GetArrayLength().Should().Be(0);
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/recordings/{start.RecordingId}"))).GetProperty("id").GetGuid().Should().Be(start.RecordingId);
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options("Organizers", "Specific", [an.Id])));
+        await DataAsync(await an.Client.GetAsync($"/api/v1/recordings/{start.RecordingId}"));
+        (await DataAsync(await an.Client.GetAsync($"/api/v1/meetings/{id}/recap"))).GetProperty("recordings").GetArrayLength().Should().Be(1);
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options("Organizers")));
 
         // Its files stream to the people of the call, in byte ranges for seeking; only files the manifest lists.
         var bytes = Enumerable.Range(0, 1000).Select(i => (byte)i).ToArray();

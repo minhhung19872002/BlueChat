@@ -8,6 +8,7 @@ import "./CalendarWorkspace.css";
 const BYPASS = ["Organizers", "Invited", "Organization", "Everyone"] as const;
 const ADMITTERS = ["OrganizersAndPresenters", "Organizers"] as const;
 const RECORDERS = ["OrganizersAndPresenters", "Organizers", "NoOne"] as const;
+const RECORDING_ACCESS = ["Everyone", "Organizers", "Specific"] as const;
 const PRESENTERS = ["Organizers", "Specific", "Organization", "Everyone"] as const;
 const PRODUCTION = ["Organizers", "Presenters", "Specific"] as const;
 const ATTENDEE_VIEW = ["On", "Preview", "Off"] as const;
@@ -61,6 +62,19 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
             {RECORDERS.map((v) => <option key={v} value={v}>{t(`meetingOptions.recorders_${v}`)}</option>)}
           </select>
         </label>
+        <label>{t("meetingOptions.recordingAccess")}
+          <select value={options.recordingAccess ?? "Everyone"} onChange={(e) => set({ recordingAccess: e.target.value as NonNullable<MeetingOptions["recordingAccess"]> })}>
+            {RECORDING_ACCESS.map((v) => <option key={v} value={v}>{t(`meetingOptions.recordingAccess_${v}`)}</option>)}
+          </select>
+        </label>
+        {options.recordingAccess === "Specific" && <ul aria-label={t("meetingOptions.recordingAccess")}>
+          {members.map((i) => {
+            const viewers = options.recordingViewerIds ?? [];
+            return <li key={i.userId}><label><input type="checkbox" checked={viewers.includes(i.userId!)}
+              onChange={(e) => set({ recordingViewerIds: e.target.checked ? [...viewers, i.userId!] : viewers.filter((x) => x !== i.userId) })} />
+              {i.displayName ?? i.userId}</label></li>;
+          })}
+        </ul>}
         <label className="bc-meeting-switch"><input type="checkbox" checked={options.rejectLobby ?? false}
           onChange={(e) => set({ rejectLobby: e.target.checked })} />{t("meetingOptions.rejectLobby")}</label>
         <label>{t("meetingOptions.presenters")}

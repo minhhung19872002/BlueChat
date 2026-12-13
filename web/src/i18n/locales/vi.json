@@ -1480,6 +1480,10 @@
     "noChannel": "Không có kênh"
   },
   "meetingOptions": {
+    "recordingAccess": "Ai được xem bản ghi?",
+    "recordingAccess_Everyone": "Mọi người trong cuộc họp",
+    "recordingAccess_Organizers": "Chỉ người tổ chức và đồng tổ chức",
+    "recordingAccess_Specific": "Người cụ thể",
     "recorders": "Ai được ghi hình?",
     "recorders_OrganizersAndPresenters": "Người tổ chức, đồng tổ chức và người trình bày",
     "recorders_Organizers": "Chỉ người tổ chức và đồng tổ chức",

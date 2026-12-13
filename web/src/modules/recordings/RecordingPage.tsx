@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router-dom";
-import { request } from "../../api/client";
+import { ApiError, request } from "../../api/client";
 import { config } from "../../config";
 import { callDuration } from "../../media/duration";
 import "./RecordingPage.css";
@@ -107,7 +107,9 @@ export default function RecordingPage() {
     }
   }, [time, playing, speed, streams]);
 
-  if (recording.isError) return <section className="bc-recording"><h1>{t("recording.notFound")}</h1></section>;
+  // Kept to some people by the meeting's options (T-372): the API says so.
+  if (recording.isError) return <section className="bc-recording"><h1>{recording.error instanceof ApiError && recording.error.code === "recording_access_forbidden"
+    ? recording.error.title : t("recording.notFound")}</h1></section>;
   const r = recording.data;
   if (!r) return <section className="bc-recording"><p>{t("app.loading")}</p></section>;
   if (r.status === Deleted) return <section className="bc-recording"><h1>{t("recording.title")}</h1><p>{t("recording.deleted")}</p></section>;

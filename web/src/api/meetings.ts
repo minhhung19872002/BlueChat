@@ -70,6 +70,9 @@ export interface MeetingOptions {
   rejectLobby?: boolean;
   /** Who may start the recording (T-371); older meetings may not say: organisers and presenters. */
   recorders?: "OrganizersAndPresenters" | "Organizers" | "NoOne";
+  /** Who watches the recordings (T-372); older meetings may not say: everyone of the meeting. */
+  recordingAccess?: "Everyone" | "Organizers" | "Specific";
+  recordingViewerIds?: string[];
   presenters: "Organizers" | "Specific" | "Organization" | "Everyone";
   presenterIds: string[];
   attendeeMic: boolean;

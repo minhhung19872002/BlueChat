@@ -657,6 +657,19 @@ public enum MeetingRecorders
     NoOne,
 }
 
+/// <summary>
+/// Who watches the meeting's recordings (T-372; Microsoft Support "Meeting options in Microsoft Teams", read 2026-12-14: "Who has access to
+/// the recording and transcript": "everyone, organizers and co-organizers, or specific people"). Everyone means the meeting's people, as
+/// before; the organisers always watch.
+/// </summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<RecordingAccess>))]
+public enum RecordingAccess
+{
+    Everyone,
+    Organizers,
+    Specific,
+}
+
 [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<LobbyBypass>))]
 public enum LobbyBypass
 {
@@ -735,6 +748,11 @@ public sealed record MeetingOptionsDto
     public bool RecordAutomatically { get; init; }
 
     public MeetingRecorders Recorders { get; init; } = MeetingRecorders.OrganizersAndPresenters;
+
+    public RecordingAccess RecordingAccess { get; init; } = RecordingAccess.Everyone;
+
+    /// <summary>With <see cref="RecordingAccess.Specific"/>: who besides the organisers watches the recordings, at most 100.</summary>
+    public IReadOnlyList<Guid> RecordingViewerIds { get; init; } = [];
 
     public bool Locked { get; init; }
 
@@ -816,6 +834,18 @@ public static class Organizers
     public static bool Includes(Meeting meeting, Guid userId) =>
         meeting.OrganizerId == userId || MeetingOptionsDto.Read(meeting.Options).CoOrganizerIds.Contains(userId);
 
+    /// <summary>Watches the meeting's recordings, as its options say (T-372).</summary>
+    public static bool WatchesRecordings(Meeting meeting, Guid userId)
+    {
+        var options = MeetingOptionsDto.Read(meeting.Options);
+        return options.RecordingAccess switch
+        {
+            RecordingAccess.Organizers => Includes(meeting, userId),
+            RecordingAccess.Specific => Includes(meeting, userId) || options.RecordingViewerIds.Contains(userId),
+            _ => true,
+        };
+    }
+
     /// <summary>Starts and ends a town hall: its organisers and its producers (T-334).</summary>
     public static bool Produces(Meeting meeting, Guid userId)
     {
@@ -846,6 +876,9 @@ public sealed class UpdateMeetingOptionsValidator : AbstractValidator<UpdateMeet
         RuleFor(x => x.Options.LobbyBypass).IsInEnum().WithErrorCode("meeting_options_invalid");
         RuleFor(x => x.Options.LobbyAdmitters).IsInEnum().WithErrorCode("meeting_options_invalid");
         RuleFor(x => x.Options.Recorders).IsInEnum().WithErrorCode("meeting_options_invalid");
+        RuleFor(x => x.Options.RecordingAccess).IsInEnum().WithErrorCode("meeting_options_invalid");
+        RuleFor(x => x.Options.RecordingViewerIds).NotNull().Must(ids => ids is not null && ids.Count <= 100 && ids.Distinct().Count() == ids.Count)
+            .WithErrorCode("meeting_options_invalid");
         RuleFor(x => x.Options.Presenters).IsInEnum().WithErrorCode("meeting_options_invalid");
         RuleFor(x => x.Options.Chat).IsInEnum().WithErrorCode("meeting_options_invalid");
         RuleFor(x => x.Options.ProductionControl).IsInEnum().WithErrorCode("meeting_options_invalid");

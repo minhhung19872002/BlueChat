@@ -44,8 +44,10 @@ public sealed class GetMeetingRecapHandler(BlueChatDbContext db, ICurrentUser cu
             .GroupBy(q => 1).Select(g => new { Total = g.Count(), Answered = g.Count(q => q.Answered) }).FirstOrDefaultAsync(ct);
         var polls = await db.Polls.AsNoTracking().Where(p => p.ConversationId == meeting.ConversationId).OrderBy(p => p.CreatedAt)
             .Select(p => new RecapPollDto(p.Id, p.MessageId, p.Question, p.ClosedAt != null)).ToListAsync(ct);
-        var recordings = await db.Recordings.AsNoTracking().Where(r => r.ConversationId == meeting.ConversationId).OrderBy(r => r.CreatedAt)
-            .Select(r => new RecapRecordingDto(r.Id, r.CallId, r.Status, r.CreatedAt, r.DurationMs, r.ExpiresAt)).ToListAsync(ct);
+        // Only for those the meeting's options let watch them (T-372).
+        var recordings = !Organizers.WatchesRecordings(meeting, currentUser.UserId) ? []
+            : await db.Recordings.AsNoTracking().Where(r => r.ConversationId == meeting.ConversationId).OrderBy(r => r.CreatedAt)
+                .Select(r => new RecapRecordingDto(r.Id, r.CallId, r.Status, r.CreatedAt, r.DurationMs, r.ExpiresAt)).ToListAsync(ct);
         return new MeetingRecapDto(meeting.Id, meeting.Title, meeting.ConversationId, rooms, messages,
             note is null ? null : new MeetingNoteDto(note.Html, note.Text, note.Version, note.UpdatedBy, note.UpdatedAt),
             questions?.Total ?? 0, questions?.Answered ?? 0, polls, runs && MeetingOptionsDto.Read(meeting.Options).AttendanceReport, recordings);

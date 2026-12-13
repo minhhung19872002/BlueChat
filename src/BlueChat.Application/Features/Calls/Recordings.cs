@@ -148,8 +148,15 @@ public sealed class GetChatRecordingsHandler(BlueChatDbContext db, IMediator med
         var list = new List<RecordingDto>();
         foreach (var id in ids)
         {
-            // Each through GetRecording: the same right to watch it.
-            list.Add(await mediator.Send(new GetRecording(id), ct));
+            // Each through GetRecording: the same right to watch it; those kept from them by the meeting's options are left out (T-372).
+            try
+            {
+                list.Add(await mediator.Send(new GetRecording(id), ct));
+            }
+            catch (AppException error) when (error.Code == "recording_access_forbidden")
+            {
+                return [];
+            }
         }
 
         return list;
@@ -191,7 +198,8 @@ public sealed class RecordingTenantHandler(BlueChatDbContext db) : IRequestHandl
         await db.Recordings.AsNoTracking().Where(r => r.Id == request.RecordingId).Select(r => r.TenantId).SingleAsync(ct);
 }
 
-public sealed class GetRecordingHandler(BlueChatDbContext db, CallAccess access) : IRequestHandler<GetRecording, RecordingDto>
+public sealed class GetRecordingHandler(BlueChatDbContext db, CallAccess access, MeetingRooms rooms, ICurrentUser currentUser)
+    : IRequestHandler<GetRecording, RecordingDto>
 {
     public async Task<RecordingDto> Handle(GetRecording request, CancellationToken ct)
     {
@@ -199,6 +207,12 @@ public sealed class GetRecordingHandler(BlueChatDbContext db, CallAccess access)
             ?? throw AppException.NotFound("recording_not_found");
         // The call's chat members watch it (spec §6.7 "quyền xem theo thành viên cuộc họp").
         await access.RequireAsync(recording.CallId, ct);
+        // A meeting's options may keep its recordings to the organisers or to specific people (T-372).
+        if (await rooms.ForChatAsync(recording.ConversationId, ct) is { } meeting && !Organizers.WatchesRecordings(meeting, currentUser.UserId))
+        {
+            throw AppException.Forbidden("recording_access_forbidden");
+        }
+
         using var manifest = JsonDocument.Parse(recording.Manifest);
         return new RecordingDto(recording.Id, recording.CallId, recording.ConversationId, recording.StartedBy, recording.Status, recording.CreatedAt,
             recording.EndedAt, recording.DurationMs, manifest.RootElement.Clone(), recording.ExpiresAt);
