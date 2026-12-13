@@ -10,7 +10,7 @@ import type { Me } from "../../api/types";
 import { useSession } from "../../store/session";
 
 const calls = {
-  page: vi.fn(), register: vi.fn(), cancel: vi.fn(), settings: vi.fn(), registrations: vi.fn(), answer: vi.fn(), saveSettings: vi.fn(), exportCsv: vi.fn(),
+  page: vi.fn(), imageUrl: vi.fn((code: string, image: string) => `/api/v1/events/${code}/${image}`), theming: vi.fn(), saveTheming: vi.fn(), register: vi.fn(), cancel: vi.fn(), settings: vi.fn(), registrations: vi.fn(), answer: vi.fn(), saveSettings: vi.fn(), exportCsv: vi.fn(),
 };
 vi.mock("../../api/webinars", async (original) => ({
   ...(await original<typeof import("../../api/webinars")>()),
@@ -25,6 +25,7 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const { WebinarPage } = await import("./WebinarPage");
 const { RegistrationsDialog } = await import("./RegistrationsDialog");
+const { EventThemingDialog } = await import("./EventThemingDialog");
 
 const launch: Page = {
   code: "123456789012", title: "Product launch", descriptionHtml: "<p>What is new</p>", startAt: "2026-12-10T02:00:00Z", endAt: "2026-12-10T03:00:00Z",
@@ -35,6 +36,31 @@ const client = () => new QueryClient({ defaultOptions: { queries: { retry: false
 const open = (path: string, signedIn = false, onSignIn = vi.fn()) => render(<QueryClientProvider client={client()}>
   <MemoryRouter initialEntries={[path]}><Routes><Route path="/webinar/:code" element={<WebinarPage signedIn={signedIn} onSignIn={onSignIn} />} /></Routes></MemoryRouter>
 </QueryClientProvider>);
+
+describe("event theming (T-337)", () => {
+  it("shows the organiser's banner, logo and colour on the registration page", async () => {
+    calls.page.mockResolvedValue({ ...launch, theming: { themeColor: "#1b5e20", banner: true, logo: true } });
+    open("/webinar/123456789012");
+    const page = await screen.findByRole("main", { name: "Product launch" });
+    expect(page.classList.contains("bc-webinar-themed")).toBe(true);
+    expect(page.style.getPropertyValue("--bc-event")).toBe("#1b5e20");
+    expect(page.querySelector(".bc-webinar-banner")?.getAttribute("src")).toBe("/api/v1/events/123456789012/banner");
+    expect(screen.getByRole("img", { name: "Logo of Lan" }).getAttribute("src")).toBe("/api/v1/events/123456789012/logo");
+  });
+
+  it("keeps the images it has, sets a colour and removes the logo", async () => {
+    calls.theming.mockResolvedValue({ themeColor: null, banner: true, logo: true, bannerFileId: "b1", logoFileId: "l1" });
+    calls.saveTheming.mockResolvedValue({});
+    const onClose = vi.fn();
+    render(<EventThemingDialog meeting={{ id: "m1", conversationId: "c1" } as Meeting} onClose={onClose} />);
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Use my own colour" }));
+    fireEvent.change(screen.getByLabelText("Theme colour", { selector: "input[type=color]" }), { target: { value: "#0d47a1" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[1]!);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls.saveTheming).toHaveBeenCalledWith("m1", { bannerFileId: "b1", logoFileId: null, themeColor: "#0d47a1" }));
+    expect(onClose).toHaveBeenCalled();
+  });
+});
 
 describe("webinar registration page", () => {
   it("registers someone without an account with name, email and the required answer", async () => {

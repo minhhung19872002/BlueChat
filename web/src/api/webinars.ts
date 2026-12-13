@@ -33,6 +33,17 @@ export interface WebinarPage {
   seatsLeft: number | null;
   questions: WebinarQuestion[];
   cancelled: boolean;
+  /** The event's theming (T-337). */
+  theming?: EventTheming | null;
+}
+
+/** An event's banner, logo and theme colour (T-337); file ids only in the organisers' view. */
+export interface EventTheming {
+  themeColor: string | null;
+  banner: boolean;
+  logo: boolean;
+  bannerFileId?: string | null;
+  logoFileId?: string | null;
 }
 
 export interface WebinarRegistration {
@@ -73,6 +84,11 @@ const code = (c: string) => encodeURIComponent(c);
 
 export const webinarsApi = {
   page: (c: string) => open<WebinarPage>("GET", `/api/v1/webinars/${code(c)}`),
+  /** Where an event's banner or logo is served (T-337), for anyone with the code. */
+  imageUrl: (c: string, image: "banner" | "logo") => `${config().apiUrl}/api/v1/events/${code(c)}/${image}`,
+  theming: (meetingId: string) => request<EventTheming>("GET", `/api/v1/meetings/${meetingId}/theming`),
+  saveTheming: (meetingId: string, theming: { bannerFileId: string | null; logoFileId: string | null; themeColor: string | null }) =>
+    request<EventTheming>("PUT", `/api/v1/meetings/${meetingId}/theming`, theming),
   register: (c: string, name: string | null, email: string | null, answers: Record<string, string>) =>
     open<number>("POST", `/api/v1/webinars/${code(c)}/register`, { name, email, answers }),
   cancel: (c: string, token: string) => open<boolean>("POST", `/api/v1/webinars/${code(c)}/cancel`, { token }),

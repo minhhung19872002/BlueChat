@@ -139,10 +139,21 @@ public sealed class MeetingMails(IServiceScopeFactory scopes, BcSettings setting
             text.Append(description);
         }
 
-        var html = new StringBuilder("<p><strong>").Append(WebUtility.HtmlEncode(subject)).Append("</strong><br>").Append(WebUtility.HtmlEncode(when)).Append("</p>");
+        // An event's theming (T-337: the banner shows "across town hall emails", the theme colour customises "email links").
+        var themed = meeting.Type is MeetingType.Webinar or MeetingType.TownHall;
+        var html = new StringBuilder();
+        if (themed && meeting.BannerFileId is not null)
+        {
+            html.Append("<p><img src=\"").Append(WebUtility.HtmlEncode($"{settings.WebUrl}/api/v1/events/{meeting.JoinCode}/banner"))
+                .Append("\" alt=\"\" width=\"600\" style=\"max-width:100%;height:auto\"></p>");
+        }
+
+        var linkStyle = themed && meeting.ThemeColor is { } colour
+            ? $" style=\"display:inline-block;padding:8px 16px;border-radius:4px;background:{colour};color:#ffffff;text-decoration:none\"" : "";
+        html.Append("<p><strong>").Append(WebUtility.HtmlEncode(subject)).Append("</strong><br>").Append(WebUtility.HtmlEncode(when)).Append("</p>");
         if (!cancel)
         {
-            html.Append("<p><a href=\"").Append(WebUtility.HtmlEncode(joinUrl)).Append("\">").Append(WebUtility.HtmlEncode(L("meetingMail.joinButton"))).Append("</a></p>");
+            html.Append("<p><a href=\"").Append(WebUtility.HtmlEncode(joinUrl)).Append('"').Append(linkStyle).Append('>').Append(WebUtility.HtmlEncode(L("meetingMail.joinButton"))).Append("</a></p>");
             if (mail.JoinUrl is null)
             {
                 html.Append("<p>").Append(WebUtility.HtmlEncode(L("meetingMail.code", code)));

@@ -2300,5 +2300,23 @@
     "external": "External",
     "guestHint": "A guest in your organisation",
     "externalHint": "From another organisation"
+  },
+  "eventTheming": {
+    "title": "Event theming",
+    "hint": "A banner, a logo and a colour for the buttons and links on the event's page and in its emails.",
+    "banner": "Banner image",
+    "logo": "Logo",
+    "default": "BlueChat's own",
+    "chosen": "Your image",
+    "choose": "Choose an image",
+    "remove": "Remove",
+    "color": "Theme colour",
+    "customColor": "Use my own colour",
+    "uploading": "Uploading…",
+    "bannerSmall": "The banner is smaller than {width}×{height} px: it may look blurred.",
+    "logoSmall": "The logo is smaller than {width}×{height} px: it may look blurred.",
+    "save": "Save",
+    "cancel": "Cancel",
+    "logoOf": "Logo of {name}"
   }
 }

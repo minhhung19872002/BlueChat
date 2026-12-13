@@ -168,6 +168,17 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
         ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Calls.GetMeetingRooms(meetingId), ct));
 
     /// <summary>Meeting options (T-148): anyone who sees the meeting reads them; the organiser changes them.</summary>
+    /// <summary>An event's theming (T-337): banner, logo and theme colour of a webinar or town hall.</summary>
+    [HttpGet("{meetingId:guid}/theming")]
+    public async Task<ApiResponse<BlueChat.Application.Features.Meetings.EventThemingDto>> Theming(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Meetings.GetEventTheming(meetingId), ct));
+
+    [HttpPut("{meetingId:guid}/theming")]
+    public async Task<ApiResponse<BlueChat.Application.Features.Meetings.EventThemingDto>> SetTheming(Guid meetingId, ThemingBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Meetings.SetEventTheming(meetingId, body.BannerFileId, body.LogoFileId, body.ThemeColor), ct));
+
+    public sealed record ThemingBody(Guid? BannerFileId, Guid? LogoFileId, string? ThemeColor);
+
     [HttpGet("{meetingId:guid}/options")]
     public async Task<ApiResponse<MeetingOptionsDto>> Options(Guid meetingId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetMeetingOptions(meetingId), ct));

@@ -2300,5 +2300,23 @@
     "external": "Bên ngoài",
     "guestHint": "Khách trong tổ chức của bạn",
     "externalHint": "Thuộc tổ chức khác"
+  },
+  "eventTheming": {
+    "title": "Giao diện sự kiện",
+    "hint": "Ảnh banner, logo và màu cho nút và liên kết trên trang sự kiện và trong email.",
+    "banner": "Ảnh banner",
+    "logo": "Logo",
+    "default": "Mặc định của BlueChat",
+    "chosen": "Ảnh của bạn",
+    "choose": "Chọn ảnh",
+    "remove": "Bỏ",
+    "color": "Màu chủ đề",
+    "customColor": "Dùng màu riêng",
+    "uploading": "Đang tải lên…",
+    "bannerSmall": "Banner nhỏ hơn {width}×{height} px: có thể bị mờ.",
+    "logoSmall": "Logo nhỏ hơn {width}×{height} px: có thể bị mờ.",
+    "save": "Lưu",
+    "cancel": "Huỷ",
+    "logoOf": "Logo của {name}"
   }
 }

@@ -24,7 +24,8 @@ public sealed record WebinarSettingsDto(bool Public, int? Capacity, bool Require
 
 /// <summary>What anyone with the link sees of a webinar (its registration page).</summary>
 public sealed record WebinarPageDto(string Code, string Title, string? DescriptionHtml, DateTimeOffset StartAt, DateTimeOffset EndAt, string TimeZone,
-    string OrganizerName, bool Public, bool RegistrationOpen, int? SeatsLeft, IReadOnlyList<WebinarQuestion> Questions, bool Cancelled);
+    string OrganizerName, bool Public, bool RegistrationOpen, int? SeatsLeft, IReadOnlyList<WebinarQuestion> Questions, bool Cancelled,
+    EventThemingDto? Theming = null);
 
 /// <summary>A registration; <paramref name="AttendedSeconds"/>: time in the webinar's calls all told (T-188), null if they never came.</summary>
 public sealed record WebinarRegistrationDto(Guid Id, string Name, string Email, RegistrationStatus Status, DateTimeOffset RegisteredAt,
@@ -218,7 +219,8 @@ public sealed class GetWebinarPageHandler(BlueChatDbContext db, WebinarLookup lo
         var organizer = await db.Users.Where(u => u.Id == meeting.OrganizerId).Select(u => u.DisplayName).FirstOrDefaultAsync(ct) ?? "";
         var left = webinar.Capacity is { } cap ? Math.Max(0, cap - await lookup.TakenAsync(meeting.Id, ct)) : (int?)null;
         return new WebinarPageDto(meeting.JoinCode, meeting.Title, meeting.DescriptionHtml, meeting.StartAt, meeting.EndAt, meeting.TimeZone, organizer,
-            webinar.Public, webinar.RegistrationOpen && meeting.CancelledAt is null, left, WebinarRules.Questions(webinar.Questions), meeting.CancelledAt is not null);
+            webinar.Public, webinar.RegistrationOpen && meeting.CancelledAt is null, left, WebinarRules.Questions(webinar.Questions), meeting.CancelledAt is not null,
+            EventThemingDto.Of(meeting));
     }
 }
 

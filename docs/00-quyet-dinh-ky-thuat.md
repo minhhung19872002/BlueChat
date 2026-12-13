@@ -3009,3 +3009,18 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Đọc rõ: trong tin và khung soạn, chữ nằm trên nền tô luôn tối (`!important`, kể cả khi người gửi đặt màu chữ sáng), nên ở giao diện tối và
   tương phản cao không bị chữ sáng trên nền sáng. Khi hệ điều hành bật màu bắt buộc (`forced-colors`), nền tô thành `Mark`/`MarkText` thay vì
   bị trình duyệt xoá. Đã xem ảnh chụp ở giao diện tối, tương phản cao và forced colors.
+
+## D123. Giao diện sự kiện: banner, logo, màu chủ đề (2026-12-13, T-337)
+
+- Nguồn: Microsoft Support "Customize a town hall in Microsoft Teams" (đọc 2026-12-13): "Banner image", "Logo", "Theme color" để
+  "customize event buttons, icons, and email links sent to attendees"; banner "at least 920x230px", logo "at least 280x280px"; banner hiện
+  "across town hall emails leading up to the event". Bài không nói bố cục, nền hay thẻ tên trong sự kiện, nên BlueChat không làm những thứ đó.
+- Máy chủ: `Meeting.BannerFileId`, `LogoFileId`, `ThemeColor` (migration `EventTheming`), chỉ webinar và town hall
+  (400 `event_theming_not_event`). `PUT/GET /api/v1/meetings/{id}/theming` cho người tổ chức/đồng tổ chức; ảnh là tệp của họ tải vào chat của
+  sự kiện, ảnh hiển thị được, tối đa 5 MB (400 `event_image_invalid`); màu `#rrggbb` mà chữ trắng đạt 4,5:1 (400 `event_theme_color_invalid`).
+  Ảnh phục vụ ẩn danh ở `GET /api/v1/events/{code}/banner|logo` (ai có mã sự kiện, như trang đăng ký và email gửi người ngoài). Dọn tệp không
+  xoá ảnh đang dùng làm giao diện.
+- Email mời/nhắc của sự kiện: banner ở đầu, nút "Tham gia" theo màu chủ đề. Trang đăng ký webinar: banner, logo, nút chính theo màu.
+- Kích thước khuyến nghị chỉ là lời nhắc (như Teams gọi là "tip"): web cảnh báo khi ảnh nhỏ hơn, không chặn.
+- Thử: `WebinarTests.An_event_is_themed_with_a_banner_a_logo_and_a_readable_colour_on_its_page_and_in_its_mails` (email đọc lại qua Mailpit),
+  `Webinars.test.tsx`.

@@ -31,6 +31,60 @@ public sealed class WebinarTests(StackFixture stack)
     };
 
     [Fact]
+    public async Task An_event_is_themed_with_a_banner_a_logo_and_a_readable_colour_on_its_page_and_in_its_mails()
+    {
+        var tenant = "wth-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var speaker = await PersonAsync(tenant, "Speaker");
+        var meeting = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/webinars", Webinar("Themed", true, null, false, false, [], [speaker.Id])));
+        var (meetingId, code, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("joinCode").GetString()!, meeting.GetProperty("conversationId").GetGuid());
+        byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0];
+        var banner = await FileUploadTests.UploadAsync(org.Client, chat, "banner.png", png);
+        var logo = await FileUploadTests.UploadAsync(org.Client, chat, "logo.png", png);
+        var text = await FileUploadTests.UploadAsync(org.Client, chat, "notes.txt", "hello"u8.ToArray());
+
+        // Only images, only a colour white text reads on, only by the organisers (T-337).
+        (await CodeAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/theming", new { bannerFileId = text }))).Should().Be("event_image_invalid");
+        (await CodeAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/theming", new { themeColor = "#ffee00" }))).Should().Be("event_theme_color_invalid");
+        (await speaker.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/theming", new { themeColor = "#1b5e20" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var themed = await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/theming", new { bannerFileId = banner, logoFileId = logo, themeColor = "#1B5E20" }));
+        (themed.GetProperty("themeColor").GetString(), themed.GetProperty("banner").GetBoolean(), themed.GetProperty("logo").GetBoolean()).Should().Be(("#1b5e20", true, true));
+
+        // The registration page shows it to anyone with the link, images included.
+        var anon = stack.Client(language: "en");
+        var page = await DataAsync(await anon.GetAsync($"/api/v1/webinars/{code}"));
+        page.GetProperty("theming").GetProperty("themeColor").GetString().Should().Be("#1b5e20");
+        var image = await anon.GetAsync($"/api/v1/events/{code}/banner");
+        (image.StatusCode, image.Content.Headers.ContentType?.MediaType).Should().Be((HttpStatusCode.OK, "image/png"));
+        (await image.Content.ReadAsByteArrayAsync()).Should().Equal(png);
+        (await anon.GetAsync($"/api/v1/events/{code}/logo")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // The registrant's invitation carries the banner and the coloured join link.
+        await DataAsync(await anon.PostAsJsonAsync($"/api/v1/webinars/{code}/register", new { name = "Tam", email = $"tam-{tenant}@ext.test", answers = new Dictionary<string, string>() }));
+        string html = "";
+        for (var i = 0; i < 100 && html.Length == 0; i++)
+        {
+            using var mail = new HttpClient { BaseAddress = stack.MailApi };
+            var found = (await mail.GetFromJsonAsync<JsonElement>($"/api/v1/search?query={Uri.EscapeDataString($"to:tam-{tenant}@ext.test")}")).GetProperty("messages");
+            if (found.GetArrayLength() > 0)
+            {
+                html = (await mail.GetFromJsonAsync<JsonElement>($"/api/v1/message/{found[0].GetProperty("ID").GetString()}")).GetProperty("HTML").GetString()!;
+            }
+            else
+            {
+                await Task.Delay(200);
+            }
+        }
+
+        html.Should().Contain($"/api/v1/events/{code}/banner").And.Contain("background:#1b5e20");
+
+        // Clearing the theming leaves BlueChat's own.
+        var cleared = await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{meetingId}/theming", new { }));
+        (cleared.GetProperty("banner").GetBoolean(), cleared.GetProperty("themeColor").ValueKind).Should().Be((false, JsonValueKind.Null));
+        (await anon.GetAsync($"/api/v1/events/{code}/banner")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task A_public_webinar_takes_registrations_up_to_its_capacity_waitlists_the_rest_and_moves_them_up_when_someone_cancels()
     {
         var tenant = "web-" + Guid.NewGuid().ToString("N")[..10];

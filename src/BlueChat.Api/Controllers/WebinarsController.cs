@@ -47,6 +47,19 @@ public sealed class WebinarsController(IMediator mediator) : ControllerBase
     public async Task<IActionResult> Export(Guid meetingId, CancellationToken ct) =>
         File(System.Text.Encoding.UTF8.GetBytes(await mediator.Send(new ExportWebinarRegistrations(meetingId), ct)), "text/csv; charset=utf-8", "registrations.csv");
 
+    /// <summary>An event's banner or logo (T-337), for its page and mails: anyone with the code.</summary>
+    [AllowAnonymous]
+    [HttpGet("events/{code}/{image:regex(^(banner|logo)$)}")]
+    public async Task<IActionResult> Image(string code, string image, CancellationToken ct)
+    {
+        var stored = await mediator.Send(new BlueChat.Application.Features.Meetings.GetEventImage(code,
+            image == "banner" ? BlueChat.Application.Features.Meetings.EventImage.Banner : BlueChat.Application.Features.Meetings.EventImage.Logo), ct);
+        Response.RegisterForDisposeAsync(stored);
+        Response.Headers.XContentTypeOptions = "nosniff";
+        Response.Headers.CacheControl = "public, max-age=300";
+        return File(stored.Content, stored.ContentType.StartsWith("image/", StringComparison.Ordinal) ? stored.ContentType : "application/octet-stream");
+    }
+
     [AllowAnonymous]
     [HttpGet("webinars/{code}")]
     public async Task<ApiResponse<WebinarPageDto>> Page(string code, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetWebinarPage(code), ct));

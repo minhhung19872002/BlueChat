@@ -625,6 +625,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.PasscodeHash).HasMaxLength(200);
             e.Property(x => x.IcsUid).HasMaxLength(200);
             e.Property(x => x.Options).HasColumnType("jsonb");
+            e.Property(x => x.ThemeColor).HasMaxLength(7);
             // Joining by code finds the meeting before any tenant is known: unique across the installation.
             e.HasIndex(x => x.JoinCode).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.StartAt });

@@ -14,6 +14,7 @@ import { RecapDialog } from "./RecapDialog";
 import { NewMeetingDialog } from "./NewMeetingDialog";
 import { NewWebinarDialog } from "../webinars/NewWebinarDialog";
 import { RegistrationsDialog } from "../webinars/RegistrationsDialog";
+import { EventThemingDialog } from "../webinars/EventThemingDialog";
 import { NewTownHallDialog } from "../webinars/NewTownHallDialog";
 import { townHallsApi } from "../../api/townhalls";
 
@@ -48,6 +49,7 @@ export function CalendarWorkspace() {
   const [creatingWebinar, setCreatingWebinar] = useState(false);
   const [creatingTownHall, setCreatingTownHall] = useState(false);
   const [registrationsOf, setRegistrationsOf] = useState<Meeting | null>(null);
+  const [themingOf, setThemingOf] = useState<Meeting | null>(null);
   const [optionsOf, setOptionsOf] = useState<Meeting | null>(null);
   const [attendanceOf, setAttendanceOf] = useState<Meeting | null>(null);
   const [recapOf, setRecapOf] = useState<Meeting | null>(null);
@@ -177,6 +179,7 @@ export function CalendarWorkspace() {
                   {m.organizerId === me && m.type === TOWN_HALL && !m.eventStartedAt && <button type="button"
                     onClick={() => void townHallsApi.start(m.id).then(refresh).catch(() => undefined)}>{t("townHall.start")}</button>}
                   {m.organizerId === me && m.type === WEBINAR && <button type="button" onClick={() => setRegistrationsOf(m)}>{t("webinar.registrations")}</button>}
+                  {m.organizerId === me && (m.type === WEBINAR || m.type === TOWN_HALL) && <button type="button" onClick={() => setThemingOf(m)}>{t("eventTheming.title")}</button>}
                   {m.organizerId === me && <button type="button" onClick={() => setAttendanceOf(m)}>{t("attendance.open")}</button>}
                   {m.organizerId === me && <button type="button" onClick={() => cancel(m)}>{t("meeting.cancel")}</button>}
                 </div>}
@@ -196,6 +199,7 @@ export function CalendarWorkspace() {
       {attendanceOf && <AttendanceDialog meeting={attendanceOf} onClose={() => setAttendanceOf(null)} />}
       {optionsOf && <MeetingOptionsDialog meeting={optionsOf} me={me} onClose={() => setOptionsOf(null)} />}
       {registrationsOf && <RegistrationsDialog meeting={registrationsOf} onClose={() => setRegistrationsOf(null)} />}
+      {themingOf && <EventThemingDialog meeting={themingOf} onClose={() => setThemingOf(null)} />}
       {creatingTownHall && <NewTownHallDialog day={selection} timeZone={timeZone} onClose={() => setCreatingTownHall(false)} onCreated={refresh} />}
       {creatingWebinar && <NewWebinarDialog day={selection} timeZone={timeZone} onClose={() => setCreatingWebinar(false)} onCreated={refresh} />}
       {creating && <NewMeetingDialog day={selection} timeZone={timeZone} onClose={() => setCreating(false)} onCreated={refresh} />}

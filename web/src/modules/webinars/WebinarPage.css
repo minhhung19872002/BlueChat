@@ -9,3 +9,9 @@
 .bc-webinar-question { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0.4rem; align-items: center; }
 .bc-webinar-registrations { inline-size: min(56rem, 96vw); }
 .bc-webinar-registrations td button { margin-inline-end: 0.3rem; }
+/* An event's theming (T-337): the banner across the top, the logo, and buttons in the theme colour (white text reaches 4.5:1, the
+   server checks it). */
+.bc-webinar-banner { display: block; inline-size: 100%; aspect-ratio: 4 / 1; object-fit: cover; border-radius: 0.5rem; }
+.bc-webinar-logo { display: block; inline-size: 4rem; block-size: 4rem; object-fit: contain; border-radius: 0.5rem; }
+.bc-webinar-themed .bc-primary { background: var(--bc-event); border-color: var(--bc-event); color: var(--bc-onEvent, #fff); }
+.bc-webinar-themed a { color: var(--bc-event); }

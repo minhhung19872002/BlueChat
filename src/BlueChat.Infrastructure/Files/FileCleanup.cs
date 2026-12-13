@@ -34,7 +34,9 @@ public sealed class FileCleanup(BlueChatDbContext db, IObjectStore store, BcSett
                     OR (f.status IN ('Ready', 'Blocked') AND f.created_at < {unsent} AND f.library_at IS NULL AND f.version_of IS NULL
                         AND NOT EXISTS (SELECT 1 FROM chat.attachments a WHERE a.file_id = f.id AND a.tenant_id = f.tenant_id AND a.deleted_at IS NULL)
                         AND NOT EXISTS (SELECT 1 FROM chat.conversations c WHERE c.tenant_id = f.tenant_id AND c.avatar_key = replace(f.id::text, '-', ''))
-                        AND NOT EXISTS (SELECT 1 FROM team.teams t WHERE t.tenant_id = f.tenant_id AND t.avatar_key = replace(f.id::text, '-', '') AND t.deleted_at IS NULL)))
+                        AND NOT EXISTS (SELECT 1 FROM team.teams t WHERE t.tenant_id = f.tenant_id AND t.avatar_key = replace(f.id::text, '-', '') AND t.deleted_at IS NULL)
+                        AND NOT EXISTS (SELECT 1 FROM meeting.meetings m WHERE m.tenant_id = f.tenant_id AND m.deleted_at IS NULL
+                            AND (m.banner_file_id = f.id OR m.logo_file_id = f.id))))
                 ORDER BY f.created_at
                 LIMIT {BatchSize}
                 FOR UPDATE OF f SKIP LOCKED

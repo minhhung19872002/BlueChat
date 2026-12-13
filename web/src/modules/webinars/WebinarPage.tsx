@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams, useSearchParams } from "react-router-dom";
 import { ApiError } from "../../api/errors";
@@ -72,7 +72,11 @@ export function WebinarPage({ signedIn, onSignIn }: { signedIn: boolean; onSignI
     && w.questions.every((q) => !q.required || answers[q.id]?.trim());
 
   return (
-    <main className="bc-guest bc-webinar" aria-label={w.title}>
+    <main className={`bc-guest bc-webinar${w.theming?.themeColor ? " bc-webinar-themed" : ""}`} aria-label={w.title}
+      style={w.theming?.themeColor ? ({ "--bc-event": w.theming.themeColor } as CSSProperties) : undefined}>
+      {/* The organiser's theming (T-337): banner, logo, and the colour of the buttons. */}
+      {w.theming?.banner && <img className="bc-webinar-banner" src={webinarsApi.imageUrl(w.code, "banner")} alt="" />}
+      {w.theming?.logo && <img className="bc-webinar-logo" src={webinarsApi.imageUrl(w.code, "logo")} alt={t("eventTheming.logoOf", { name: w.organizerName })} />}
       <span className="bc-webinar-kicker">{t("webinar.title")}</span>
       <h1>{w.title}</h1>
       <p className="bc-webinar-when">{when.format(new Date(w.startAt))} – {until.format(new Date(w.endAt))}</p>
