@@ -188,6 +188,10 @@ interface ChatWorkspaceProps extends MessageActions {
   onSearchChange?: (query: string | null) => void;
   /** Keep only messages with files; with it on, an empty query lists every message with files. */
   onSearchFilesChange?: (hasAttachment: boolean) => void;
+  /** Sender, dates and kind of file (T-051), with the people to choose the sender from. */
+  searchFilters?: SearchFilters;
+  onSearchFiltersChange?: (filters: SearchFilters) => void;
+  searchPeople?: { id: string; name: string }[];
   onJumpTo?: (sequence: number, id: string) => void;
   /** An urgent message waiting to be read, shown above the thread. */
   urgentAlert?: { conversationId: string; text: string } | null;
@@ -204,12 +208,19 @@ export type ChatTab = "chat" | "files" | "photos" | `app:${string}`;
 const CHAT_TABS: ChatTab[] = ["chat", "files", "photos"];
 
 /** Whether the in-chat search has too little to run: two characters, or nothing at all while only files are wanted. */
-function searchTooShort(search: { query: string; hasAttachment?: boolean }): boolean {
+function searchTooShort(search: { query: string; hasAttachment?: boolean; filters?: SearchFilters }): boolean {
   const length = search.query.trim().length;
-  return search.hasAttachment ? length === 1 : length < 2;
+  return search.hasAttachment || hasFilters(search.filters) ? length === 1 : length < 2;
 }
 
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardChannels, onListAction, onWebhooks, onBots, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, onAnswerExternal, replyingTo, onCancelReply, saved, reminders, quickViews, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, mainOverride, sectionChannel, onDropChannel, uploadProgress, onReadBy, onCardAction, onShowFiles, onCall, tab = "chat", onTabChange, tabsExtra, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onSearchFilesChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+/** Find-in-chat filters (T-051): one sender, a day range (dates as yyyy-mm-dd, both days included) and a kind of file. */
+export interface SearchFilters { senderId?: string; from?: string; to?: string; fileType?: string }
+export const SEARCH_FILE_TYPES = ["image", "video", "audio", "pdf", "document", "spreadsheet", "presentation"] as const;
+export function hasFilters(filters?: SearchFilters): boolean {
+  return Boolean(filters && (filters.senderId || filters.from || filters.to || filters.fileType));
+}
+
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardChannels, onListAction, onWebhooks, onBots, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, onAnswerExternal, replyingTo, onCancelReply, saved, reminders, quickViews, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, mainOverride, sectionChannel, onDropChannel, uploadProgress, onReadBy, onCardAction, onShowFiles, onCall, tab = "chat", onTabChange, tabsExtra, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onSearchFilesChange, searchFilters = {}, onSearchFiltersChange, searchPeople = [], onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const searching = filter.trim().length > 0;
@@ -501,7 +512,24 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
                 onClick={() => onSearchFilesChange(!search.hasAttachment)}><PaperClipOutlined aria-hidden="true" />{t("chat.searchWithFiles")}</button>}
               <button type="button" className="bc-chat-more" aria-label={t("chat.searchClose")} onClick={() => onSearchChange?.(null)}><CloseOutlined aria-hidden="true" /></button>
             </div>
-            {searchTooShort(search) ? <p className="bc-chat-status">{t(search.hasAttachment ? "chat.searchHintFiles" : "chat.searchHint")}</p>
+            {onSearchFiltersChange && <div className="bc-chat-search-row bc-chat-search-filters" role="group" aria-label={t("chat.searchFilters")}>
+              <select aria-label={t("chat.searchSender")} value={searchFilters.senderId ?? ""}
+                onChange={(event) => onSearchFiltersChange({ ...searchFilters, senderId: event.target.value || undefined })}>
+                <option value="">{t("chat.searchAnySender")}</option>
+                {searchPeople.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
+              </select>
+              <select aria-label={t("chat.searchFileType")} value={searchFilters.fileType ?? ""}
+                onChange={(event) => onSearchFiltersChange({ ...searchFilters, fileType: event.target.value || undefined })}>
+                <option value="">{t("chat.searchAnyFile")}</option>
+                {SEARCH_FILE_TYPES.map((type) => <option key={type} value={type}>{t(`chat.searchFileTypes.${type}`)}</option>)}
+              </select>
+              <label>{t("chat.searchFrom")}<input type="date" value={searchFilters.from ?? ""} max={searchFilters.to}
+                onChange={(event) => onSearchFiltersChange({ ...searchFilters, from: event.target.value || undefined })} /></label>
+              <label>{t("chat.searchTo")}<input type="date" value={searchFilters.to ?? ""} min={searchFilters.from}
+                onChange={(event) => onSearchFiltersChange({ ...searchFilters, to: event.target.value || undefined })} /></label>
+              {hasFilters(searchFilters) && <button type="button" className="bc-chat-action" onClick={() => onSearchFiltersChange({})}>{t("chat.searchClearFilters")}</button>}
+            </div>}
+            {searchTooShort({ ...search, filters: searchFilters }) ? <p className="bc-chat-status">{t(search.hasAttachment ? "chat.searchHintFiles" : "chat.searchHint")}</p>
               : search.loading ? <p className="bc-chat-status">{t("app.loading")}</p>
               : search.results.length === 0 ? <p className="bc-chat-status">{t("chat.searchNone")}</p>
               : <ul className="bc-chat-search-results">{search.results.map((result) => <li key={result.id}>

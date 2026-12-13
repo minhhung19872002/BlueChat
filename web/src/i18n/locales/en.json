@@ -729,7 +729,24 @@
     "dlpReason": "Give a reason to send this message anyway",
     "badge": "{count} chats with unread messages",
     "externalTitle": "{name} (External)",
-    "meetingSection": "Meeting chats"
+    "meetingSection": "Meeting chats",
+    "searchFilters": "Filters",
+    "searchSender": "Sent by",
+    "searchAnySender": "Anyone",
+    "searchFileType": "Kind of file",
+    "searchAnyFile": "Any or no file",
+    "searchFrom": "From",
+    "searchTo": "To",
+    "searchClearFilters": "Clear filters",
+    "searchFileTypes": {
+      "image": "Images",
+      "video": "Videos",
+      "audio": "Audio",
+      "pdf": "PDF",
+      "document": "Documents",
+      "spreadsheet": "Spreadsheets",
+      "presentation": "Presentations"
+    }
   },
   "composer": {
     "commands": "Commands",

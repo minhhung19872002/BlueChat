@@ -75,8 +75,17 @@ export const api = {
     if (page.limit !== undefined) query.set("limit", String(page.limit));
     return request<MessagePage>("GET", `/api/v1/chats/${conversationId}/messages?${query}`);
   },
-  search: (conversationId: string, q: string, hasAttachment = false) =>
-    request<ChatMessage[]>("GET", `/api/v1/chats/${conversationId}/search?q=${encodeURIComponent(q)}${hasAttachment ? "&hasAttachment=true" : ""}`),
+  search: (conversationId: string, q: string, hasAttachment = false, filters: { senderId?: string; from?: string; to?: string; fileType?: string } = {}) => {
+    const extra = new URLSearchParams();
+    if (hasAttachment) extra.set("hasAttachment", "true");
+    if (filters.senderId) extra.set("senderId", filters.senderId);
+    if (filters.fileType) extra.set("fileType", filters.fileType);
+    // Days in the person's own time: from the start of "from" up to the end of "to".
+    if (filters.from) extra.set("from", new Date(`${filters.from}T00:00:00`).toISOString());
+    if (filters.to) { const end = new Date(`${filters.to}T00:00:00`); end.setDate(end.getDate() + 1); extra.set("to", end.toISOString()); }
+    const rest = extra.toString();
+    return request<ChatMessage[]>("GET", `/api/v1/chats/${conversationId}/search?q=${encodeURIComponent(q)}${rest ? `&${rest}` : ""}`);
+  },
   scheduled: (conversationId: string) => request<ScheduledMessage[]>("GET", `/api/v1/chats/${conversationId}/scheduled`),
   schedule: (conversationId: string, text: string, sendAt: string, importance: number, replyToMessageId: string | null, html = "") =>
     request<ScheduledMessage>("POST", `/api/v1/chats/${conversationId}/scheduled`, { text, sendAt, importance, replyToMessageId, html: html || null }),

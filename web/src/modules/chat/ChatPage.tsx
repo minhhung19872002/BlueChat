@@ -16,7 +16,7 @@ import { nextDraftRevision } from "../../api/draftRevision";
 import { ConversationType, Importance, MessageKind, ReminderStatus, type ChatSection, type Conversation, type Draft, type ChatMessage, type TeamTag, type UserEvent } from "../../api/types";
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
-import { CHANNEL_DRAG, ChatWorkspace, type ChatTab, type ChatMessageView, type ConversationSummary, type ListAction, type SectionAction } from "./ChatWorkspace";
+import { CHANNEL_DRAG, ChatWorkspace, hasFilters, type SearchFilters, type ChatTab, type ChatMessageView, type ConversationSummary, type ListAction, type SectionAction } from "./ChatWorkspace";
 import { useMessageThread } from "./useMessageThread";
 import { useLinkParams } from "../deepLink";
 import { AppTabFrame } from "../apps/AppTabFrame";
@@ -99,6 +99,7 @@ export default function ChatPage() {
   const [searchQuery, setSearchQuery] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [searchFiles, setSearchFiles] = useState(false);
+  const [searchFilters, setSearchFilters] = useState<SearchFilters>({});
   const [newChat, setNewChat] = useState(false);
   const [showMembers, setShowMembers] = useState(false);
   const [tab, setTab] = useState<ChatTab>("chat");
@@ -143,9 +144,10 @@ export default function ChatPage() {
   });
   const thread = useMessageThread(selectedId, anchor);
   const search = useQuery({
-    queryKey: ["chat", selectedId ?? "none", "search", searchTerm, searchFiles],
-    queryFn: () => api.search(selectedId!, searchTerm.trim(), searchFiles),
-    enabled: selectedId !== null && searchQuery !== null && (searchTerm.trim().length >= 2 || (searchFiles && searchTerm.trim().length === 0)),
+    queryKey: ["chat", selectedId ?? "none", "search", searchTerm, searchFiles, searchFilters],
+    queryFn: () => api.search(selectedId!, searchTerm.trim(), searchFiles, searchFilters),
+    enabled: selectedId !== null && searchQuery !== null
+      && (searchTerm.trim().length >= 2 || ((searchFiles || hasFilters(searchFilters)) && searchTerm.trim().length === 0)),
   });
 
   const draftOf = useMemo(() => new Map((drafts.data ?? []).filter((draft) => draft.text.trim())
@@ -280,6 +282,7 @@ export default function ChatPage() {
     setSearchQuery(null);
     setSearchTerm("");
     setSearchFiles(false);
+    setSearchFilters({});
   }, [selectedId]);
   // Search as the user types, after a short pause.
   useEffect(() => {
@@ -630,7 +633,9 @@ export default function ChatPage() {
     focusMessageId={focusId}
     unreadJump={firstUnread !== null && !thread.messages.some((message) => message.sequence === firstUnread) ? () => jumpTo(firstUnread, null) : undefined}
     search={searchQuery === null ? null : { query: searchQuery, results: searchResults, loading: search.isFetching, hasAttachment: searchFiles }}
-    onSearchChange={setSearchQuery} onSearchFilesChange={setSearchFiles} onJumpTo={jumpTo} uploadProgress={upload}
+    onSearchChange={setSearchQuery} onSearchFilesChange={setSearchFiles}
+    searchFilters={searchFilters} onSearchFiltersChange={setSearchFilters}
+    searchPeople={[...names.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))} onJumpTo={jumpTo} uploadProgress={upload}
     onReadBy={async (id) => selectedId ? (await api.readBy(selectedId, id)).map(person) : []}
     onCardAction={(id, action) => selectedId ? api.cardAction(selectedId, id, action) : Promise.reject(new Error("no chat"))}
     sections={sections.data ?? []} onSectionAction={sectionAction}

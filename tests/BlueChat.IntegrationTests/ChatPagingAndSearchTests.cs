@@ -75,6 +75,36 @@ public sealed class ChatPagingAndSearchTests(StackFixture stack)
         (await bob.Client.GetAsync($"/api/v1/chats/{chat}/search?q=a&hasAttachment=true")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
+    [Fact]
+    public async Task Search_keeps_messages_of_one_sender_a_day_range_or_a_kind_of_file()
+    {
+        var (alice, bob, chat) = await DirectChatAsync();
+        async Task<Guid> WithFileAsync(Person person, string name, string text, byte[] bytes)
+        {
+            var file = await FileUploadTests.UploadAsync(person.Client, chat, name, bytes);
+            return (await StackFixture.DataAsync(await person.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+                new { clientMessageId = Guid.CreateVersion7(), text, attachmentIds = new[] { file } }))).GetProperty("id").GetGuid();
+        }
+
+        var sheet = await WithFileAsync(alice, "budget.xlsx", "budget plan", "a,b"u8.ToArray());
+        var pdf = await WithFileAsync(bob, "contract.pdf", "budget contract", "%PDF-1.4 x"u8.ToArray());
+        var note = await SendAsync(bob, chat, "budget is fine");
+        async Task<List<Guid>> FindAsync(string filters) => (await StackFixture.DataAsync(await alice.Client.GetAsync($"/api/v1/chats/{chat}/search?{filters}")))
+            .EnumerateArray().Select(message => message.GetProperty("id").GetGuid()).ToList();
+
+        (await FindAsync($"q=budget&senderId={bob.Id}")).Should().Equal(note, pdf);
+        (await FindAsync($"q=&senderId={alice.Id}")).Should().Equal(sheet);
+        (await FindAsync("q=&fileType=spreadsheet")).Should().Equal(sheet);
+        (await FindAsync("q=budget&fileType=pdf")).Should().Equal(pdf);
+        (await FindAsync("q=&fileType=presentation")).Should().BeEmpty();
+        var today = DateTimeOffset.UtcNow.Date;
+        (await FindAsync($"q=budget&from={Uri.EscapeDataString(new DateTimeOffset(today, TimeSpan.Zero).ToString("O"))}")).Should().Equal(note, pdf, sheet);
+        (await FindAsync($"q=budget&to={Uri.EscapeDataString(new DateTimeOffset(today, TimeSpan.Zero).ToString("O"))}")).Should().BeEmpty();
+        (await alice.Client.GetAsync($"/api/v1/chats/{chat}/search?q=&fileType=archive")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var day = Uri.EscapeDataString(new DateTimeOffset(today, TimeSpan.Zero).ToString("O"));
+        (await alice.Client.GetAsync($"/api/v1/chats/{chat}/search?q=&from={day}&to={day}")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
     private sealed record Person(HttpClient Client, Guid Id);
 
     private async Task<(Person Alice, Person Bob, Guid Chat)> DirectChatAsync()

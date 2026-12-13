@@ -11,9 +11,19 @@ namespace BlueChat.Application.Features.Chat;
 /// <summary>Find messages in one chat (T-044), newest first, ignoring case and accents ("dang" finds "Đặng"). The text
 /// and the names of attached files are searched. <paramref name="HasAttachment"/> keeps only messages with files, and
 /// then the query may be empty (list every message with files). Only what the caller may read is searched; deleted
-/// messages and system notices are not.</summary>
-public sealed record SearchMessages(Guid ConversationId, string Query, int Limit = 20, bool HasAttachment = false)
+/// messages and system notices are not. T-051 (Microsoft Support "What's new in Microsoft Teams", June 2026, read 2026-12-13: search in
+/// chats "with filters for file type, sender and date"): <paramref name="SenderId"/>, a day range (<paramref name="From"/> inclusive,
+/// <paramref name="To"/> exclusive) and <paramref name="FileType"/> (a message with such a file); any filter lets the query be empty.</summary>
+public sealed record SearchMessages(Guid ConversationId, string Query, int Limit = 20, bool HasAttachment = false, Guid? SenderId = null,
+    DateTimeOffset? From = null, DateTimeOffset? To = null, string? FileType = null)
     : IRequest<IReadOnlyList<MessageDto>>;
+
+/// <summary>The kinds of file a chat search can keep (T-051), by the detected content type or, for office files, the name's extension.</summary>
+public static class SearchFileTypes
+{
+    /// <summary>Documents: .doc(x), .odt, .rtf, .txt, .md; spreadsheets: .xls(x), .ods, .csv; presentations: .ppt(x), .odp.</summary>
+    public static readonly IReadOnlyList<string> All = ["image", "video", "audio", "pdf", "document", "spreadsheet", "presentation"];
+}
 
 public sealed class SearchMessagesValidator : AbstractValidator<SearchMessages>
 {
@@ -21,10 +31,16 @@ public sealed class SearchMessagesValidator : AbstractValidator<SearchMessages>
     {
         RuleFor(request => request.ConversationId).NotEmpty();
         // NUL cannot be sent to PostgreSQL as text; such a query is refused rather than failing on the server.
-        RuleFor(request => request.Query).NotNull().Must((request, query) => IsValid(query, request.HasAttachment))
+        RuleFor(request => request.Query).NotNull().Must((request, query) => IsValid(query, Filtered(request)))
+            .WithErrorCode("search_invalid");
+        RuleFor(request => request.FileType).Must(type => type is null || SearchFileTypes.All.Contains(type)).WithErrorCode("search_invalid");
+        RuleFor(request => request).Must(request => request.From is null || request.To is null || request.From < request.To)
             .WithErrorCode("search_invalid");
         RuleFor(request => request.Limit).InclusiveBetween(1, 50);
     }
+
+    private static bool Filtered(SearchMessages request) =>
+        request.HasAttachment || request.SenderId is not null || request.From is not null || request.To is not null || request.FileType is not null;
 
     private static bool IsValid(string? query, bool hasAttachment)
     {
@@ -48,6 +64,40 @@ public sealed class SearchMessagesHandler(BlueChatDbContext db, ICurrentUser cur
         if (request.HasAttachment)
         {
             messages = messages.Where(message => attachments.Any(attachment => attachment.MessageId == message.Id));
+        }
+
+        if (request.SenderId is { } sender)
+        {
+            messages = messages.Where(message => message.SenderId == sender);
+        }
+
+        if (request.From is { } from)
+        {
+            var since = from.ToUniversalTime();
+            messages = messages.Where(message => message.CreatedAt >= since);
+        }
+
+        if (request.To is { } to)
+        {
+            var until = to.ToUniversalTime();
+            messages = messages.Where(message => message.CreatedAt < until);
+        }
+
+        if (request.FileType is { } type)
+        {
+            var files = attachments.Join(db.Files, attachment => attachment.FileId, file => file.Id, (attachment, file) => new { attachment.MessageId, file.Name, file.ContentType });
+            files = type switch
+            {
+                "image" => files.Where(file => file.ContentType.StartsWith("image/")),
+                "video" => files.Where(file => file.ContentType.StartsWith("video/")),
+                "audio" => files.Where(file => file.ContentType.StartsWith("audio/")),
+                "pdf" => files.Where(file => file.ContentType == "application/pdf" || file.Name.ToLower().EndsWith(".pdf")),
+                "document" => files.Where(file => file.Name.ToLower().EndsWith(".doc") || file.Name.ToLower().EndsWith(".docx") || file.Name.ToLower().EndsWith(".odt") || file.Name.ToLower().EndsWith(".rtf") || file.Name.ToLower().EndsWith(".txt") || file.Name.ToLower().EndsWith(".md")),
+                "spreadsheet" => files.Where(file => file.Name.ToLower().EndsWith(".xls") || file.Name.ToLower().EndsWith(".xlsx") || file.Name.ToLower().EndsWith(".ods") || file.Name.ToLower().EndsWith(".csv")),
+                _ => files.Where(file => file.Name.ToLower().EndsWith(".ppt") || file.Name.ToLower().EndsWith(".pptx") || file.Name.ToLower().EndsWith(".odp")),
+            };
+            var withType = files.Select(file => file.MessageId);
+            messages = messages.Where(message => withType.Contains(message.Id));
         }
 
         if (query.Length > 0)

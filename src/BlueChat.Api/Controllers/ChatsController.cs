@@ -195,8 +195,9 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
 
     [HttpGet("{conversationId:guid}/search")]
     public async Task<ApiResponse<IReadOnlyList<MessageDto>>> Search(Guid conversationId, [FromQuery] string? q, [FromQuery] int limit = 20,
-        [FromQuery] bool hasAttachment = false, CancellationToken ct = default) =>
-        ApiResponse.Ok(await mediator.Send(new SearchMessages(conversationId, q ?? "", limit, hasAttachment), ct));
+        [FromQuery] bool hasAttachment = false, [FromQuery] Guid? senderId = null, [FromQuery] DateTimeOffset? from = null, [FromQuery] DateTimeOffset? to = null,
+        [FromQuery] string? fileType = null, CancellationToken ct = default) =>
+        ApiResponse.Ok(await mediator.Send(new SearchMessages(conversationId, q ?? "", limit, hasAttachment, senderId, from, to, fileType), ct));
 
     [HttpPost("{conversationId:guid}/messages")]
     public async Task<ApiResponse<MessageDto>> Send(Guid conversationId, SendChatMessageRequest request, CancellationToken ct) =>

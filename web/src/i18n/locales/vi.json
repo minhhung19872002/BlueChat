@@ -729,7 +729,24 @@
     "dlpReason": "Nêu lý do để vẫn gửi tin này",
     "badge": "{count} cuộc trò chuyện có tin chưa đọc",
     "externalTitle": "{name} (Bên ngoài)",
-    "meetingSection": "Chat cuộc họp"
+    "meetingSection": "Chat cuộc họp",
+    "searchFilters": "Bộ lọc",
+    "searchSender": "Người gửi",
+    "searchAnySender": "Bất kỳ ai",
+    "searchFileType": "Loại tệp",
+    "searchAnyFile": "Có hoặc không có tệp",
+    "searchFrom": "Từ ngày",
+    "searchTo": "Đến ngày",
+    "searchClearFilters": "Xoá bộ lọc",
+    "searchFileTypes": {
+      "image": "Ảnh",
+      "video": "Video",
+      "audio": "Âm thanh",
+      "pdf": "PDF",
+      "document": "Tài liệu",
+      "spreadsheet": "Bảng tính",
+      "presentation": "Bản trình bày"
+    }
   },
   "composer": {
     "commands": "Lệnh",

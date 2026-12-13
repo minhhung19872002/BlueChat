@@ -128,6 +128,26 @@ describe("chat workspace", () => {
     expect(onSearchChange).toHaveBeenLastCalledWith(null);
   });
 
+  it("filters a search by sender, kind of file and dates; any filter searches without words (T-051)", () => {
+    const onSearchFiltersChange = vi.fn();
+    const props = { conversations: [{ id: "c", title: "Chat" }], selectedId: "c", messages: [], onSearchChange: vi.fn(), onSearchFiltersChange,
+      searchPeople: [{ id: "u1", name: "Ann" }, { id: "u2", name: "Bob" }] };
+    const { rerender } = render(<ChatWorkspace {...props} search={{ query: "", loading: false, results: [] }} />);
+    const filters = screen.getByRole("group", { name: "chat.searchFilters" });
+    fireEvent.change(within(filters).getByRole("combobox", { name: "chat.searchSender" }), { target: { value: "u2" } });
+    expect(onSearchFiltersChange).toHaveBeenLastCalledWith({ senderId: "u2" });
+    fireEvent.change(within(filters).getByRole("combobox", { name: "chat.searchFileType" }), { target: { value: "pdf" } });
+    expect(onSearchFiltersChange).toHaveBeenLastCalledWith({ fileType: "pdf" });
+    fireEvent.change(within(filters).getByLabelText("chat.searchFrom"), { target: { value: "2026-12-01" } });
+    expect(onSearchFiltersChange).toHaveBeenLastCalledWith({ from: "2026-12-01" });
+
+    rerender(<ChatWorkspace {...props} searchFilters={{ senderId: "u2" }} search={{ query: "", loading: false, results: [] }} />);
+    expect(screen.queryByText("chat.searchHint")).toBeNull();
+    expect(screen.getByText("chat.searchNone")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "chat.searchClearFilters" }));
+    expect(onSearchFiltersChange).toHaveBeenLastCalledWith({});
+  });
+
   it("shows when each result was sent, marks the match and filters to messages with files", () => {
     const onSearchFilesChange = vi.fn();
     const props = { conversations: [{ id: "c", title: "Chat" }], selectedId: "c", messages: [], onSearchChange: vi.fn(), onSearchFilesChange };

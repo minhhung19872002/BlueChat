@@ -191,3 +191,8 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 .bc-quick-views-unread { font-weight: 700; }
 .bc-quick-views-manage { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.4rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; background: var(--bc-surface); }
 .bc-quick-views-row { display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: 0.3rem; font-size: 0.875rem; }
+/* Find-in-chat filters (T-051): sender, kind of file and dates wrap onto more lines on narrow screens. */
+.bc-chat-search-filters { flex-wrap: wrap; align-items: center; font-size: 0.875rem; }
+.bc-chat-search-filters select, .bc-chat-search-filters label input { border: 1px solid var(--bc-border); border-radius: 0.5rem; padding: 0.25rem 0.4rem; background: var(--bc-bg); color: var(--bc-text); font: inherit; }
+.bc-chat-search-filters label { display: inline-flex; align-items: center; gap: 0.3rem; }
+.bc-chat-search-filters label input { flex: none; }

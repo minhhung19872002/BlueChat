@@ -2719,3 +2719,13 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Danh sách chat (bộ lọc "Tất cả", không tìm): chat cuộc họp chưa tắt tiếng vào nhóm "Chat cuộc họp" dưới "Trò chuyện"; chat cuộc họp đã tắt
   tiếng vẫn ở "Đã tắt tiếng" (T-011). Hộp phím tắt (Ctrl+.) có ô tìm theo tên việc hoặc phím. Thử: `ChatWorkspace.test.tsx`,
   `ShortcutsDialog.test.tsx`.
+
+## D99. Bộ lọc khi tìm trong chat: người gửi, ngày, loại tệp (2026-12-13, T-051)
+
+- Nguồn: Microsoft Support "What's new in Microsoft Teams" (https://support.microsoft.com/en-us/office/d7092a6d-c896-424c-b362-a472d5f105de,
+  mục June 2026 "Find files faster", đọc 2026-12-13): tìm trong chat và kênh "with filters for file type, sender and date", mở bằng Ctrl+F.
+- API `GET /api/v1/chats/{id}/search` thêm `senderId`, `from` (gồm), `to` (không gồm), `fileType` (`image`, `video`, `audio` theo kiểu nội
+  dung đã nhận dạng; `pdf` theo kiểu hoặc đuôi; `document` .doc(x)/.odt/.rtf/.txt/.md, `spreadsheet` .xls(x)/.ods/.csv, `presentation`
+  .ppt(x)/.odp theo đuôi tên). Có bộ lọc thì từ khoá được để trống; loại lạ hoặc `from` ≥ `to` là 400 `search_invalid`.
+- Web: hàng bộ lọc dưới ô tìm (Người gửi, Loại tệp, Từ ngày, Đến ngày — ngày theo giờ máy người dùng, cả hai ngày đều tính), nút "Xoá bộ
+  lọc". Chưa làm cho tìm trong kênh. Thử: `ChatPagingAndSearchTests.Search_keeps_messages_of_one_sender…`, `ChatWorkspace.test.tsx`.
