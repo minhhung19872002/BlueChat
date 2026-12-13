@@ -218,7 +218,7 @@ public sealed class GetMyConversationsHandler(BlueChatDbContext db, ICurrentUser
                     && message.DeletedAt == null && message.Sequence >= member.HistoryFromSequence
                     && (member.HistoryToSequence == null || message.Sequence <= member.HistoryToSequence))
                 .OrderByDescending(message => message.Sequence)
-                .Select(message => new { message.SenderId, Text = message.BodyText.Substring(0, ChatLimits.ListPreviewLength) })
+                .Select(message => new { message.SenderId, Text = message.BodyText.Substring(0, BlueChat.Infrastructure.Chat.MessageStore.ChatPreviewLength) })
                 .FirstOrDefault()
             where last != null
             select new { member.ConversationId, last.SenderId, last.Text })
@@ -228,7 +228,7 @@ public sealed class GetMyConversationsHandler(BlueChatDbContext db, ICurrentUser
         var senderNames = await db.Users.AsNoTracking().IgnoreQueryFilters().Where(user => senders.Contains(user.Id))
             .Select(user => new { user.Id, user.DisplayName }).ToDictionaryAsync(user => user.Id, user => user.DisplayName, ct);
         list = list.Select(c => newestOf.TryGetValue(c.Id, out var item)
-            ? c with { LastSenderId = item.SenderId, LastSenderName = senderNames.GetValueOrDefault(item.SenderId), LastPreview = string.Join(' ', item.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) }
+            ? c with { LastSenderId = item.SenderId, LastSenderName = senderNames.GetValueOrDefault(item.SenderId), LastPreview = BlueChat.Infrastructure.Chat.MessageStore.ListPreview(item.Text) }
             : c).ToList();
         var meetingChats = list.Where(c => c.Type == ConversationType.Meeting).Select(c => c.Id).ToList();
         if (meetingChats.Count > 0)

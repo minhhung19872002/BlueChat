@@ -830,7 +830,8 @@ export function toMessageView(message: ChatMessage, currentUserId: string | unde
  * to the server's cap), list order as the server sorts it. False when the list must be reloaded instead: a system
  * message (rename, members, image), a chat not in the list (new or hidden), or no list yet. */
 export function applyNewMessage(queryClient: QueryClient, payload: unknown, currentUserId: string | undefined): boolean {
-  const message = (payload as { message?: { conversationId?: string; senderId?: string; kind?: number; sentAt?: string } } | null)?.message;
+  const message = (payload as { message?: { conversationId?: string; senderId?: string; kind?: number; sentAt?: string;
+    preview?: string | null; senderName?: string | null } } | null)?.message;
   if (!message?.conversationId || !message.sentAt || message.kind !== MessageKind.Text) return false;
   // A fetch of the list already running would overwrite an in-place change with older data: reload instead.
   if (queryClient.isFetching({ queryKey: chatsKey, exact: true }) > 0) return false;
@@ -841,6 +842,8 @@ export function applyNewMessage(queryClient: QueryClient, payload: unknown, curr
     // Compared as times: the server trims trailing zeros of fractions, so the strings do not sort reliably.
     lastMessageAt: !chat.lastMessageAt || Date.parse(chat.lastMessageAt) < Date.parse(message.sentAt!) ? message.sentAt! : chat.lastMessageAt,
     unreadCount: message.senderId === currentUserId ? chat.unreadCount : Math.min(MAX_UNREAD, chat.unreadCount + 1),
+    // The list's preview (T-359) comes with the notice.
+    ...(typeof message.preview === "string" ? { lastSenderId: message.senderId ?? null, lastSenderName: message.senderName ?? null, lastPreview: message.preview } : {}),
   });
   // Server order: pinned first by their order, then by latest message, newest first.
   next.sort((a, b) => (a.pinnedOrder === null) !== (b.pinnedOrder === null) ? (a.pinnedOrder === null ? 1 : -1)

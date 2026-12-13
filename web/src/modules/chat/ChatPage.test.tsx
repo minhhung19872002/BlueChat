@@ -327,6 +327,15 @@ describe("new messages in the cached chat list", () => {
     expect(client.getQueryData<{ id: string; unreadCount: number }[]>(["chats"])!.find((item) => item.id === "a")!.unreadCount).toBe(0);
   });
 
+  it("takes the list's preview of the newest message from the notice (T-359)", () => {
+    const client = new QueryClient();
+    client.setQueryData(["chats"], [{ ...chat("a", null), lastSenderId: "x", lastSenderName: "Xu", lastPreview: "old" }]);
+    const notice = { conversationId: "a", message: { conversationId: "a", senderId: "bo", sentAt: "2026-11-29T06:00:00Z", kind: 0, preview: "new words", senderName: "Bo Le" } };
+    expect(applyNewMessage(client, notice, "me")).toBe(true);
+    expect(client.getQueryData<{ lastSenderId: string; lastSenderName: string; lastPreview: string }[]>(["chats"])![0])
+      .toMatchObject({ lastSenderId: "bo", lastSenderName: "Bo Le", lastPreview: "new words" });
+  });
+
   it("asks for a reload for system messages, unknown chats and before the list exists", () => {
     const client = new QueryClient();
     expect(applyNewMessage(client, event("a", "other", "2026-11-29T06:00:00Z"), "me")).toBe(false);

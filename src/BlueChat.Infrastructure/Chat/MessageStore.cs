@@ -942,6 +942,16 @@ public sealed class MessageStore(
         return command;
     }
 
+    /// <summary>The chat list's preview of a message (T-359): its first words with line breaks folded, as the list query gives them.</summary>
+    public static string ListPreview(string text)
+    {
+        var start = text.Length > ChatPreviewLength ? text[..ChatPreviewLength] : text;
+        return string.Join(' ', start.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    /// <summary>Characters of a message the chat list shows (T-359).</summary>
+    public const int ChatPreviewLength = 100;
+
     private async Task PublishAsync(StoredMessage message, string type, CancellationToken ct)
     {
         // Everyone who may read this sequence, including a member removed by this very message.
@@ -954,7 +964,12 @@ public sealed class MessageStore(
         // A small notice, not the message: clients fetch the body through the change feed (with their own history window
         // for quotes). A full body could exceed the Gateway's event size limit (a long Vietnamese HTML message is several
         // hundred kilobytes once JSON-escaped) and be dropped, and would be copied once per recipient in Valkey.
-        // camelCase like every API response.
+        // camelCase like every API response. A new text message carries the chat list's short preview (T-359) and who sent it,
+        // so lists update in place: at most a hundred characters, far below the event limit.
+        var listPreview = type == "chat.message.created" && message.Kind == MessageKind.Text && !message.IsDeleted;
+        var senderName = listPreview
+            ? await db.Users.AsNoTracking().IgnoreQueryFilters().Where(user => user.Id == message.SenderId).Select(user => user.DisplayName).FirstOrDefaultAsync(ct)
+            : null;
         var payload = JsonSerializer.SerializeToElement(new
         {
             conversationId = message.ConversationId,
@@ -962,6 +977,8 @@ public sealed class MessageStore(
             {
                 message.Id, message.ConversationId, message.Sequence, message.ChangeSequence, message.SenderId, message.Kind,
                 message.SentAt, message.IsDeleted,
+                preview = listPreview ? ListPreview(message.BodyText) : null,
+                senderName,
             },
         }, JsonSerializerOptions.Web);
         var now = clock.GetUtcNow();

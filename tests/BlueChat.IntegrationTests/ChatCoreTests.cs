@@ -248,6 +248,9 @@ public sealed class ChatCoreTests(StackFixture stack)
 
         var userEvent = await received.Task.WaitAsync(TimeSpan.FromSeconds(5));
         userEvent.Payload.GetProperty("conversationId").GetGuid().Should().Be(conversationId);
+        // The chat list's preview travels with the notice (T-359), not the whole body.
+        userEvent.Payload.GetProperty("message").GetProperty("preview").GetString().Should().Be("Committed before emitted");
+        userEvent.Payload.GetProperty("message").GetProperty("senderName").GetString().Should().NotBeNullOrEmpty();
         var (scope, db) = stack.Db(userEvent.TenantId);
         await using (scope)
         {
