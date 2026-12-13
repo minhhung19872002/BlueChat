@@ -103,6 +103,7 @@
   "error.branded_reactions_full": "The organisation already has 10 branded reactions: delete one first.",
   "error.branded_reaction_name_taken": "A branded reaction already has this name.",
   "error.branded_reaction_not_found": "This branded reaction does not exist.",
+  "error.person_not_found": "This person is not in your organisation's directory.",
   "error.breakouts_open": "Close the breakout rooms first.",
   "error.meeting_producer_not_invited": "Only people added to the town hall can control its production tools.",
   "error.teams_per_person_full": "Someone here is already in 1,000 teams, the most a person can be in.",

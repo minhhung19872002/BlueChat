@@ -1,4 +1,8 @@
 import { useState } from "react";
+import { PersonCardProvider } from "../src/presence/PersonCard";
+
+// The profile card with sample data (T-344): nothing is sent anywhere.
+const previewPeople = { load: async (userId: string) => ({ userId, displayName: "Minh Trần", email: "minh@acme.test", isGuest: false }), chat: () => undefined, call: () => undefined };
 import { ChatWorkspace, type ChatMessageView, type ChatTab, type ConversationSummary, type ListAction } from "../src/modules/chat/ChatWorkspace";
 import { FilesPanel, type SharedFileView } from "../src/modules/chat/FilesPanel";
 import { foldText } from "../src/modules/chat/searchHighlight";
@@ -53,7 +57,7 @@ export function ChatPreview({ messages, onMessage }: { messages: ChatMessageView
       unread: action === "markUnread" ? true : conversation.unread,
     }));
 
-  return <ChatWorkspace conversations={conversations} selectedId="notes" messages={views} previewHint="Chỉ xem thử · Ctrl+Enter để gửi"
+  return <PersonCardProvider actions={previewPeople}><ChatWorkspace conversations={conversations} selectedId="notes" messages={views} previewHint="Chỉ xem thử · Ctrl+Enter để gửi"
     mentionItems={[{ id: "everyone", label: "Mọi người" }, { id: "00000000-0000-7000-8000-000000000001", label: "Minh" }]}
     onSend={({ text, html, files }) => {
       onMessage({ id: crypto.randomUUID(), author: "Bạn", text, html: html || undefined, files: files.map((file) => file.name), own: true,
@@ -101,5 +105,5 @@ export function ChatPreview({ messages, onMessage }: { messages: ChatMessageView
     onSearchChange={(query) => { setSearchQuery(query); if (query === null) setSearchFiles(false); }}
     onSearchFilesChange={setSearchFiles}
     onJumpTo={(_sequence, id) => setFocusId(id)}
-    focusMessageId={focusId} />;
+    focusMessageId={focusId} /></PersonCardProvider>;
 }

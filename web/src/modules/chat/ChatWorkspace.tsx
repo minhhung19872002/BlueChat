@@ -50,6 +50,8 @@ const FILTERS: ListFilter[] = ["all", "unread", "chats", "meetings", "muted"];
 export interface ReactionView { emoji: string; count: number; mine: boolean }
 export interface ChatMessageView {
   id: string; author: string; text: string; files: string[]; own: boolean;
+  /** Whose message (not for an app's): their name opens their profile card (T-344). */
+  authorId?: string;
   /** The author is a guest or from another organisation (T-329). */
   authorTrust?: TrustKind;
   /** Sanitised rich body; when absent the text is shown as is. */

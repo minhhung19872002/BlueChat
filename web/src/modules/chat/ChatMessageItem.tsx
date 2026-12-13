@@ -1,4 +1,5 @@
 import { BookOutlined, DeleteOutlined, EditOutlined, PaperClipOutlined, PushpinOutlined, RollbackOutlined, SendOutlined, SmileOutlined, UndoOutlined } from "@ant-design/icons";
+import { PersonName } from "../../presence/PersonCard";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -96,7 +97,7 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
 
   return (
     <div className={`bc-chat-message ${message.own ? "is-own" : ""}`} tabIndex={0} onKeyDown={onKey} aria-keyshortcuts="R E Delete S F ArrowUp ArrowDown">
-      <strong>{message.author}</strong>{message.authorTrust && <> <TrustBadge kind={message.authorTrust} /></>}{message.via && <span className="bc-msg-via">{message.byApp ? t("chat.appBadge") : t("chat.via", { app: message.via })}</span>}
+      <PersonName userId={message.authorId} name={message.author} />{message.authorTrust && <> <TrustBadge kind={message.authorTrust} /></>}{message.via && <span className="bc-msg-via">{message.byApp ? t("chat.appBadge") : t("chat.via", { app: message.via })}</span>}
       {message.importance && <span className={`bc-chat-importance is-${message.importance}`}>{t(message.importance === "urgent" ? "chat.urgentLabel" : "chat.importantLabel")}</span>}
       {message.quote && <blockquote className="bc-chat-quote"><span>{message.quote.author}</span>{message.quote.deleted ? t("chat.deleted") : message.quote.text}</blockquote>}
       {draft === null ? <>

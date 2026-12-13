@@ -103,6 +103,7 @@
   "error.branded_reactions_full": "Tổ chức đã có 10 biểu cảm thương hiệu: hãy xoá bớt một cái trước.",
   "error.branded_reaction_name_taken": "Đã có biểu cảm thương hiệu tên này.",
   "error.branded_reaction_not_found": "Biểu cảm thương hiệu này không tồn tại.",
+  "error.person_not_found": "Người này không có trong danh bạ tổ chức của bạn.",
   "error.breakouts_open": "Hãy đóng các phòng nhóm trước.",
   "error.meeting_producer_not_invited": "Chỉ người đã được thêm vào town hall mới điều khiển được sự kiện.",
   "error.teams_per_person_full": "Có người đã ở trong 1.000 nhóm, mức tối đa cho một người.",

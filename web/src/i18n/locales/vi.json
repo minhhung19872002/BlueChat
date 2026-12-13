@@ -2342,5 +2342,16 @@
     "save": "Lưu",
     "cancel": "Huỷ",
     "logoOf": "Logo của {name}"
+  },
+  "person": {
+    "open": "Xem hồ sơ của {name}",
+    "card": "Hồ sơ của {name}",
+    "guest": "Khách",
+    "close": "Đóng",
+    "copyEmail": "Sao chép địa chỉ email",
+    "copied": "Đã sao chép",
+    "chat": "Nhắn tin",
+    "call": "Gọi",
+    "videoCall": "Gọi video"
   }
 }

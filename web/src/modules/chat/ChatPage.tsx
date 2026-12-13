@@ -33,6 +33,7 @@ import { systemText } from "./systemText";
 import { useNavigate } from "react-router-dom";
 import { messageReportsApi } from "../../api/messageReports";
 import { trustOf } from "./TrustBadge";
+import { PersonCardProvider, type PersonCardActions } from "../../presence/PersonCard";
 
 const chatsKey = ["chats"] as const;
 const LINK = /https?:\/\//i;
@@ -650,7 +651,13 @@ export default function ChatPage() {
   const moveChannel = (teamId: string, channelId: string, sectionId: string | null) => {
     void api.moveChannelToSection(teamId, channelId, sectionId).then((list) => queryClient.setQueryData(["chat", "sections"], list)).catch(() => undefined);
   };
-  return <>
+  // Profile cards from people's names (T-344): chat or call them in their one-to-one chat.
+  const personActions = useMemo<PersonCardActions>(() => ({
+    load: api.person,
+    chat: (userId) => { void api.directConversation(userId).then((chat) => navigate(`/chat?c=${chat.id}`)).catch(() => undefined); },
+    call: (userId, video) => { void api.directConversation(userId).then((chat) => calls.start(chat.id, video)).catch(() => undefined); },
+  }), [navigate, calls]);
+  return <PersonCardProvider actions={personActions}>
     {webhooksFor && <WebhooksDialog target={{ conversationId: webhooksFor }} onClose={() => setWebhooksFor(null)} />}
     {botsFor && <div className="bc-meeting-dialog" role="dialog" aria-label={t("bots.chatTitle")}>
       <h2>{t("bots.chatTitle")}</h2>
@@ -746,7 +753,7 @@ export default function ChatPage() {
     threadPanel={membersPanel}
     loading={self.isLoading || chats.isLoading || thread.loading} />
     {selectedId && <PollDialog open={pollOpen} onClose={() => setPollOpen(false)} onCreate={async (poll) => { await pollsApi.createInChat(selectedId, poll); }} />}
-  </>;
+  </PersonCardProvider>;
 }
 
 type Translate = TFunction;
@@ -769,6 +776,7 @@ export function toMessageView(message: ChatMessage, currentUserId: string | unde
   return {
     id: message.id,
     author: byApp ? message.via! : person(message.senderId),
+    ...(byApp || own || !message.senderId ? {} : { authorId: message.senderId }),
     text: message.bodyText,
     html: message.bodyHtml || undefined,
     attachments: message.attachments,

@@ -1,0 +1,44 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string, values?: Record<string, string>) => values?.name ? `${key}:${values.name}` : key }) }));
+vi.mock("../realtime/gateway", () => ({ onEvent: () => () => undefined }));
+const { presenceApi } = vi.hoisted(() => ({ presenceApi: { get: vi.fn() } }));
+vi.mock("../api/presence", () => ({ presenceApi, Availability: { Available: 0, Busy: 1, DoNotDisturb: 2, BeRightBack: 3, Away: 4, Offline: 5 } }));
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+const { PersonCardProvider, PersonName } = await import("./PersonCard");
+
+describe("profile card (T-344)", () => {
+  it("opens from a name with availability, notes and email, and chats or calls the person", async () => {
+    presenceApi.get.mockResolvedValue([{ userId: "u1", availability: 1, message: "Heads down until 3", showMessageWhenMessaging: false, outOfOffice: true,
+      outOfOfficeMessage: "Back Monday" }]);
+    const actions = { load: vi.fn().mockResolvedValue({ userId: "u1", displayName: "Lan Pham", email: "lan@acme.test", isGuest: false }), chat: vi.fn(), call: vi.fn() };
+    render(<PersonCardProvider actions={actions}><PersonName userId="u1" name="Lan" /><PersonName name="App" /></PersonCardProvider>);
+    expect(screen.queryByRole("button", { name: "person.open:App" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "person.open:Lan" }));
+    const card = await screen.findByRole("dialog", { name: "person.card:Lan Pham" });
+    expect(actions.load).toHaveBeenCalledWith("u1");
+    expect(await screen.findByText("presence.busy")).toBeTruthy();
+    expect(screen.getByText("Heads down until 3")).toBeTruthy();
+    expect(screen.getByText("presence.outOfOffice: Back Monday")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "lan@acme.test" }).getAttribute("href")).toBe("mailto:lan@acme.test");
+    fireEvent.click(screen.getByRole("button", { name: /person.videoCall/ }));
+    expect(actions.call).toHaveBeenCalledWith("u1", true);
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "person.open:Lan" }));
+    fireEvent.click(await screen.findByRole("button", { name: /person.chat/ }));
+    expect(actions.chat).toHaveBeenCalledWith("u1");
+    fireEvent.click(screen.getByRole("button", { name: "person.open:Lan" }));
+    fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(card).toBeTruthy();
+  });
+
+  it("is plain text without a provider", () => {
+    render(<PersonName userId="u1" name="Lan" />);
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.getByText("Lan")).toBeTruthy();
+  });
+});

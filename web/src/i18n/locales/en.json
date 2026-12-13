@@ -2342,5 +2342,16 @@
     "save": "Save",
     "cancel": "Cancel",
     "logoOf": "Logo of {name}"
+  },
+  "person": {
+    "open": "Show {name}'s profile",
+    "card": "Profile of {name}",
+    "guest": "Guest",
+    "close": "Close",
+    "copyEmail": "Copy email address",
+    "copied": "Copied",
+    "chat": "Chat",
+    "call": "Call",
+    "videoCall": "Video call"
   }
 }

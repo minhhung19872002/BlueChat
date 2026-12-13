@@ -47,6 +47,9 @@ public sealed class BarriersAndDlpTests(StackFixture stack)
         (await DataAsync(await trader.Client.GetAsync("/api/v1/people?q=Analyst"))).GetArrayLength().Should().Be(0);
         (await DataAsync(await analyst.Client.GetAsync("/api/v1/people?q=Trader"))).GetArrayLength().Should().Be(0, "both ways");
         (await DataAsync(await neutral.Client.GetAsync("/api/v1/people?q=Analyst"))).GetArrayLength().Should().Be(1);
+        // Nor through a profile card (T-344).
+        (await trader.Client.GetAsync($"/api/v1/people/{analyst.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await DataAsync(await neutral.Client.GetAsync($"/api/v1/people/{analyst.Id}"))).GetProperty("userId").GetGuid().Should().Be(analyst.Id);
 
         // The old chat stays readable but takes nothing new, not even a call; no new group puts them together.
         (await DataAsync(await analyst.Client.GetAsync($"/api/v1/chats/{old}/messages?beforeSequence=999999"))).GetProperty("messages").GetArrayLength().Should().BeGreaterThan(0);

@@ -3092,3 +3092,14 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   có dải "Cuộc họp đang diễn ra" ở đầu cuộc trò chuyện (một dòng mỗi cuộc họp, chấm đỏ, "Mở luồng", "Tham gia"), và gốc luồng của cuộc họp
   cũng mang dòng trạng thái như bố cục bài đăng. Dùng dữ liệu sẵn có (`meetingLive` của bài), không đổi máy chủ.
 - Thử: `ChannelPosts.test.tsx` ("shows meetings on now above a threads channel").
+
+## D130. Thẻ hồ sơ người dùng (2026-12-13, T-344)
+
+- Đặc tả 8.5 (hiện diện) và cách dùng Teams: bấm tên một người để xem thẻ của họ (trạng thái, lời nhắn, email) và nhắn tin hoặc gọi ngay.
+  Microsoft Support "What's new" tháng 3/2026 nói thẻ hồ sơ có sơ đồ tổ chức; BlueID chưa có quan hệ quản lý nên BlueChat chưa có phần đó.
+- `GET /api/v1/people/{userId}`: một người của tổ chức (tên, email, khách hay không) theo cùng luật với ô chọn người — khách không gọi được,
+  không qua rào chắn thông tin, không người tổ chức khác, ứng dụng hay bot (404 `person_not_found`).
+- Web: `presence/PersonCard.tsx` — `PersonCardProvider` (trang cung cấp cách tải, nhắn tin, gọi) và `PersonName` (tên người gửi trong chat
+  thành nút mở thẻ; không có provider thì là chữ thường). Thẻ: chữ cái đầu, chấm hiện diện, trạng thái, lời nhắn trạng thái, vắng mặt kèm
+  lời nhắn, email (mailto, sao chép), "Nhắn tin", "Gọi", "Gọi video" (mở/tạo chat 1-1 rồi chuyển tới hoặc gọi). Escape đóng thẻ.
+- Thử: `BarriersAndDlpTests` (rào chắn chặn cả thẻ), `PersonCard.test.tsx`; trang xem thử có thẻ của "Minh".

@@ -108,6 +108,8 @@ export const api = {
     request<ChatSection[]>("PUT", `/api/v1/chats/${conversationId}/section`, { sectionId }),
   moveChannelToSection: (teamId: string, channelId: string, sectionId: string | null) =>
     request<ChatSection[]>("PUT", `/api/v1/teams/${teamId}/channels/${channelId}/section`, { sectionId }),
+  /** One person for their profile card (T-344). */
+  person: (userId: string) => request<Person>("GET", `/api/v1/people/${userId}`),
   people: (q: string) => request<Person[]>("GET", `/api/v1/people?q=${encodeURIComponent(q)}`),
   teams: () => request<Team[]>("GET", "/api/v1/teams"),
   createTeam: (body: { name: string; description: string | null; visibility: number; firstChannelName: string; memberIds: string[]; templateId?: string | null }) =>

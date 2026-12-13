@@ -14,3 +14,23 @@
   background: var(--bc-surfaceRaised); font-size: 0.9em; }
 .bc-chat-peer-note p { margin: 0; }
 
+/* A person's profile card (T-344). */
+.bc-person-name { all: unset; cursor: pointer; border-radius: 0.25rem; }
+.bc-person-name:hover strong, .bc-person-name:focus-visible strong { text-decoration: underline; }
+.bc-person-name:focus-visible { outline: 2px solid var(--bc-primary); outline-offset: 2px; }
+.bc-person-card { position: fixed; inset-block-start: 5rem; inset-inline-end: 1.5rem; z-index: 40; inline-size: min(22rem, calc(100vw - 2rem));
+  display: grid; gap: 0.6rem; padding: 1rem; border: 1px solid var(--bc-border); border-radius: 0.75rem; background: var(--bc-surface);
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.2); }
+.bc-person-card header { display: grid; grid-template-columns: auto 1fr auto; gap: 0.75rem; align-items: center; }
+.bc-person-card h2 { margin: 0; font-size: 1.1rem; }
+.bc-person-card header p, .bc-person-card header small { margin: 0; opacity: 0.8; }
+.bc-person-initials { display: grid; place-items: center; inline-size: 3rem; block-size: 3rem; border-radius: 50%; background: var(--bc-primary);
+  color: var(--bc-onPrimary); font-weight: 600; }
+.bc-person-close { border: 0; background: none; font-size: 1.4rem; cursor: pointer; color: inherit; }
+.bc-person-note { margin: 0; padding: 0.4rem 0.6rem; border-radius: 0.5rem; background: var(--bc-surfaceRaised); }
+.bc-person-email { margin: 0; display: flex; align-items: center; gap: 0.4rem; overflow-wrap: anywhere; }
+.bc-person-email button { border: 0; background: none; cursor: pointer; color: inherit; }
+.bc-person-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.bc-person-actions button { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.35rem 0.75rem; border: 1px solid var(--bc-border);
+  border-radius: 1rem; background: var(--bc-surfaceRaised); color: inherit; cursor: pointer; }
+.bc-person-actions button:hover, .bc-person-actions button:focus-visible { border-color: var(--bc-primary); }
