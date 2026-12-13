@@ -89,6 +89,10 @@
     "empty": "Nothing opened yet in this window."
   },
   "shortcuts": {
+    "activityReadAll": "Mark all activity read (in Activity)",
+    "activityUnread": "Show unread activity (in Activity)",
+    "activityCalls": "Show missed calls (in Activity)",
+    "activityMentions": "Show @mentions (in Activity)",
     "composeExpand": "Open or close the formatting (message box)",
     "composeAttach": "Attach a file (message box)",
     "composeImportant": "Mark the message important, or not (message box)",

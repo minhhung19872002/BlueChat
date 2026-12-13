@@ -89,6 +89,10 @@
     "empty": "Cửa sổ này chưa mở nơi nào khác."
   },
   "shortcuts": {
+    "activityReadAll": "Đánh dấu mọi hoạt động đã đọc (trong Hoạt động)",
+    "activityUnread": "Hiện hoạt động chưa đọc (trong Hoạt động)",
+    "activityCalls": "Hiện cuộc gọi nhỡ (trong Hoạt động)",
+    "activityMentions": "Hiện lượt @nhắc tên (trong Hoạt động)",
     "composeExpand": "Mở hoặc đóng thanh định dạng (ô soạn tin)",
     "composeAttach": "Đính kèm tệp (ô soạn tin)",
     "composeImportant": "Đánh dấu tin quan trọng hoặc bỏ (ô soạn tin)",

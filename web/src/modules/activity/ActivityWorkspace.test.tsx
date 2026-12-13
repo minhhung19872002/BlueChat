@@ -11,6 +11,25 @@ describe("activity workspace", () => {
     { id: "two", kind: "meeting", title: "Meeting", description: "A meeting", occurredAt: "2026-11-27T09:00:00Z", read: true },
   ];
 
+  it("filters with Ctrl+Alt+U, C and M, marks all read with Ctrl+Alt+K, and Ctrl+Shift+F goes to the filter (T-421)", () => {
+    const onMarkAllRead = vi.fn();
+    const feed: ActivityItem[] = [...items, { id: "three", kind: "call", title: "Missed call", description: "From Ana", occurredAt: "2026-11-27T10:00:00Z", read: true }];
+    render(<ActivityWorkspace items={feed} selectedId={null} onMarkAllRead={onMarkAllRead} />);
+    const filter = screen.getByRole("combobox") as HTMLSelectElement;
+    const titles = () => screen.getAllByRole("listitem").map((li) => li.textContent ?? "");
+    fireEvent.keyDown(window, { code: "KeyC", ctrlKey: true, altKey: true });
+    expect(filter.value).toBe("call");
+    expect(titles().every((title) => title.includes("Missed call"))).toBe(true);
+    fireEvent.keyDown(window, { code: "KeyM", ctrlKey: true, altKey: true });
+    expect(filter.value).toBe("mention");
+    fireEvent.keyDown(window, { code: "KeyU", ctrlKey: true, altKey: true });
+    expect(filter.value).toBe("unread");
+    fireEvent.keyDown(window, { code: "KeyK", ctrlKey: true, altKey: true });
+    expect(onMarkAllRead).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(window, { code: "KeyF", ctrlKey: true, shiftKey: true });
+    expect(document.activeElement).toBe(filter);
+  });
+
   it("shows an unavailable state without claiming the feed is empty", () => {
     render(<ActivityWorkspace items={[]} selectedId={null} unavailable />);
     expect(screen.getByRole("heading", { name: "activity.unavailableTitle" })).toBeTruthy();
