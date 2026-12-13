@@ -2924,7 +2924,8 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Nguồn: Learn "Limits and specifications for Microsoft Teams", mục Meetings and calls (https://learn.microsoft.com/en-us/microsoftteams/limits-specifications-teams,
   cập nhật 2026-12-09, đọc 2026-12-13): "Breakout rooms can only be created in meetings or events with up to 1,000 attendees", "creating
   breakout rooms in a meeting or event automatically limits the number of attendees to 1,000", không có ở sự kiện cho khán giả lớn.
-  Microsoft Support "Manage breakout rooms in Microsoft Teams": tối đa 50 phòng (BlueChat đã đúng, `Breakouts.MaxRooms`).
+  Số phòng: "What's new in Microsoft Teams" tháng 8–9/2026 "up to 1,000 participants across 100 rooms" (mới hơn trang "Manage breakout
+  rooms", vẫn ghi 50): `Breakouts.MaxRooms` 50 → 100.
 - Máy chủ: `Breakouts.MaxMeetingSize = 1000`. Tạo phòng nhóm bị từ chối ở town hall (400 `breakout_in_town_hall`) và khi cuộc gọi của
   cuộc họp đang có hơn 1.000 người (400 `breakout_meeting_too_large`). Cuộc họp đã có phòng nhóm: người mới lấy vé khi trong phòng đã có
   1.000 người bị từ chối (409 `meeting_full`); người đã ở trong vẫn lấy lại vé được.

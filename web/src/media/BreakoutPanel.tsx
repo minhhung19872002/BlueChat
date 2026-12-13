@@ -47,7 +47,7 @@ export function BreakoutPanel({ meetingId, call, inConversation, onSwitch, onClo
       </header>
       <div className="bc-call-breakouts-body">
         {state && rooms.length === 0 && <form onSubmit={(e) => { e.preventDefault(); create(count); }}>
-          <label>{t("breakout.count")}<input type="number" min={1} max={50} value={count} onChange={(e) => setCount(Number(e.target.value) || 1)} /></label>
+          <label>{t("breakout.count")}<input type="number" min={1} max={100} value={count} onChange={(e) => setCount(Number(e.target.value) || 1)} /></label>
           <label><input type="radio" name="bc-breakout-mode" checked={mode === "automatic"} onChange={() => setMode("automatic")} />{t("breakout.automatic")}</label>
           <label><input type="radio" name="bc-breakout-mode" checked={mode === "manual"} onChange={() => setMode("manual")} />{t("breakout.manual")}</label>
           <label><input type="radio" name="bc-breakout-mode" checked={mode === "choose"} onChange={() => setMode("choose")} />{t("breakout.selfSelect")}</label>

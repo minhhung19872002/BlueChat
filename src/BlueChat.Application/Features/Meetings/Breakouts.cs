@@ -91,7 +91,9 @@ public sealed class Breakouts(BlueChatDbContext db, ICurrentUser currentUser, Me
         return (meetingTitle.Length > keep ? meetingTitle[..keep] : meetingTitle) + room200;
     }
 
-    public const int MaxRooms = 50;
+    /// <summary>Microsoft Support "What's new in Microsoft Teams", August-September 2026 (read 2026-12-13): "Breakout rooms in Teams
+    /// meetings and events now support up to 1,000 participants across 100 rooms" (the older how-to page still says 50; D117).</summary>
+    public const int MaxRooms = 100;
 
     /// <summary>A meeting with breakout rooms holds at most this many people (Learn "Limits and specifications for Microsoft Teams",
     /// Meetings and calls, read 2026-12-13: "creating breakout rooms in a meeting or event automatically limits the number of attendees

@@ -65,6 +65,8 @@ public sealed class BreakoutRoomTests(StackFixture stack)
 
         await RefusedAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/breakouts", new { count = 2, automatic = false }), HttpStatusCode.BadRequest,
             "breakout_meeting_too_large");
+        // At most 100 rooms (What's new, August-September 2026).
+        (await org.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/breakouts", new { count = 101, automatic = false })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
         // One leaves (1,000): rooms can be made, and then nobody new gets in.
         (scope, db) = stack.Db(tenantId);
@@ -73,7 +75,8 @@ public sealed class BreakoutRoomTests(StackFixture stack)
             await db.CallParticipants.Where(p => p.Id == crowd[0].Id).ExecuteUpdateAsync(p => p.SetProperty(x => x.Response, CallResponse.Declined));
         }
 
-        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/breakouts", new { count = 2, automatic = false }));
+        (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/breakouts", new { count = 100, automatic = false })))
+            .GetProperty("rooms").GetArrayLength().Should().Be(100);
         await RefusedAsync(await bo.Client.PostAsync($"/api/v1/calls/{call}/ticket", null), HttpStatusCode.Conflict, "meeting_full");
         await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{call}/ticket", null));
 
