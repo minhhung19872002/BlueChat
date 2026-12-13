@@ -240,6 +240,11 @@ internal sealed class MainForm : Form
                 }
 
                 break;
+            // Ctrl+Shift+T in the page (T-410; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14:
+            // "Pin a window on top." Ctrl+Shift+T): the same switch as the tray's "Keep window on top" (T-318).
+            case { Type: "keepOnTop" }:
+                SetKeepOnTop(!TopMost);
+                break;
             case { Type: "badge", Count: { } count }:
                 Text = count > 0 ? $"({count}) BlueChat" : "BlueChat";
                 _tray.Text = Text;

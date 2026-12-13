@@ -1,7 +1,7 @@
 /**
  * The desktop app's bridge (spec Phase 13, docs/00 D69). Inside the Windows app the page runs in WebView2, which gives it
  * `window.chrome.webview`; in a browser there is none and every call here does nothing. Messages are the JSON of
- * BlueChat.Desktop.Core.BridgeMessage: to the host `notify` (title, body, path) and `badge` (count); from the host
+ * BlueChat.Desktop.Core.BridgeMessage: to the host `notify` (title, body, path), `badge` (count) and `keepOnTop`; from the host
  * `navigate` (a path on this server) and `toggleMute`.
  */
 export type HostMessage = { type: "navigate"; path: string } | { type: "toggleMute" };
@@ -21,6 +21,11 @@ export const inDesktopApp = (): boolean => webview() !== null;
 /** A Windows notification (shown by the app only while its window is not in front). */
 export function notifyHost(title: string, body: string, path: string): void {
   webview()?.postMessage(JSON.stringify({ type: "notify", title, body, path }));
+}
+
+/** Ctrl+Shift+T (T-410): the window on top of others, or no longer, as the tray's "Keep window on top" (T-318). */
+export function toggleKeepOnTopHost(): void {
+  webview()?.postMessage(JSON.stringify({ type: "keepOnTop" }));
 }
 
 /** The unread count in the window title and the tray. */

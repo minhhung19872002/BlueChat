@@ -85,6 +85,7 @@
     "selectSomething": "Chưa chọn mục nào"
   },
   "shortcuts": {
+    "keepOnTop": "Ghim cửa sổ lên trên cùng (ứng dụng desktop)",
     "feedback": "Báo sự cố",
     "goto": "Đến thẳng một cuộc trò chuyện hoặc kênh",
     "newChat": "Bắt đầu trò chuyện mới (Alt+N trong trình duyệt)",

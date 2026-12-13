@@ -15,6 +15,8 @@ describe("shell shortcuts", () => {
     // "Report a problem." Ctrl+Alt+Shift+R (T-409).
     expect(shellShortcut(key({ ctrlKey: true, altKey: true, shiftKey: true, key: "R", code: "KeyR" }))).toBe("feedback");
     expect(shellShortcut(key({ ctrlKey: true, altKey: true, key: "r", code: "KeyR" }))).toBeNull();
+    // "Pin a window on top." Ctrl+Shift+T (T-410), acted on only in the desktop app.
+    expect(shellShortcut(key({ ctrlKey: true, shiftKey: true, key: "T", code: "KeyT" }))).toBe("keepOnTop");
     expect(shellShortcut(key({ key: "g", code: "KeyG" }))).toBeNull();
   });
 });

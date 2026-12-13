@@ -28,7 +28,7 @@ import { Logo } from "./Logo";
 const ShortcutsDialog = lazy(() => import("./ShortcutsDialog").then((m) => ({ default: m.ShortcutsDialog })));
 const FeedbackDialog = lazy(() => import("./FeedbackDialog").then((m) => ({ default: m.FeedbackDialog })));
 import { appBar, appForShortcut, type RailApp } from "./apps";
-import { inDesktopApp } from "../desktop/bridge";
+import { inDesktopApp, toggleKeepOnTopHost } from "../desktop/bridge";
 
 /**
  * Collaboration-app navigation (spec §7.1): app rail on the inline-start side, list pane, content. On narrow screens
@@ -37,8 +37,10 @@ import { inDesktopApp } from "../desktop/bridge";
 /** The shell's own shortcuts: Ctrl+. or Alt+/ the list of shortcuts, Ctrl+E the search box (spec 8.6), Ctrl+G straight to a chat or
  *  channel through /goto (T-407; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14: "Show keyboard shortcuts."
  *  Ctrl+Period (.) or Alt+/, "Go to a specific chat or channel." Ctrl+G) and Ctrl+, the settings. */
-export function shellShortcut(e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "shiftKey" | "altKey" | "key" | "code">): "shortcuts" | "search" | "goto" | "settings" | "feedback" | null {
+export function shellShortcut(e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "shiftKey" | "altKey" | "key" | "code">): "shortcuts" | "search" | "goto" | "settings" | "feedback" | "keepOnTop" | null {
   const mod = e.ctrlKey || e.metaKey;
+  // "Pin a window on top." Ctrl+Shift+T (T-410): only the desktop app has a window to pin.
+  if (mod && e.shiftKey && !e.altKey && e.code === "KeyT") return "keepOnTop";
   // "Report a problem." Ctrl+Alt+Shift+R (T-409): the feedback form, which starts on "problem".
   if (mod && e.altKey && e.shiftKey && e.code === "KeyR") return "feedback";
   if (!mod && e.altKey && !e.shiftKey && e.code === "Slash") return "shortcuts";
@@ -85,12 +87,14 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
     const onKey = (e: KeyboardEvent) => {
       const action = shellShortcut(e);
       if (action === "feedback" && !feedbackAllowed.current) return;
+      if (action === "keepOnTop" && !inDesktopApp()) return;
       if (action) {
         e.preventDefault();
         if (action === "shortcuts") setShortcutsOpen(true);
         else if (action === "search") search.current?.focus();
         else if (action === "goto") search.current?.start("/goto ");
         else if (action === "feedback") setFeedbackOpen(true);
+        else if (action === "keepOnTop") toggleKeepOnTopHost();
         else navigate("/settings");
         return;
       }

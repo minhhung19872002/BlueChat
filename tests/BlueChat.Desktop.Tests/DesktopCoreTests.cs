@@ -80,6 +80,7 @@ public sealed class DesktopCoreTests
         BridgeMessage.Parse("""{"type":"notify","path":"//evil.example/"}""")!.Path.Should().BeNull();
         BridgeMessage.Parse("not json").Should().BeNull();
         new BridgeMessage("toggleMute").ToJson().Should().Be("""{"type":"toggleMute"}""");
+        BridgeMessage.Parse("""{"type":"keepOnTop"}""")!.Type.Should().Be("keepOnTop"); // T-410
     }
 }
 

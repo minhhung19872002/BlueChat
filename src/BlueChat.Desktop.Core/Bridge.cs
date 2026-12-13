@@ -6,7 +6,8 @@ namespace BlueChat.Desktop.Core;
 /// <summary>
 /// Messages between the web app and its desktop host (docs/00 D69), JSON over the web view's message channel. Web to host:
 /// <c>notify</c> (a system notification: title, body, the page to open when clicked), <c>badge</c> (unread count),
-/// <c>inCall</c> (whether a call is on, so the mute shortcut means something). Host to web: <c>toggleMute</c>, <c>navigate</c>
+/// <c>inCall</c> (whether a call is on, so the mute shortcut means something), <c>keepOnTop</c> (Ctrl+Shift+T: the window on top of
+/// others, or no longer, T-410). Host to web: <c>toggleMute</c>, <c>navigate</c>
 /// (a path on the server, from a <c>bluechat:</c> link or a clicked notification).
 /// </summary>
 public sealed record BridgeMessage(
