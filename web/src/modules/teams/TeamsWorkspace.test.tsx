@@ -30,6 +30,8 @@ describe("teams workspace", () => {
     expect(onMarkAllRead).toHaveBeenCalledTimes(1);
     fireEvent.keyDown(screen.getByPlaceholderText("teams.search"), { key: "Enter", shiftKey: true });
     expect(onMarkAllRead).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(screen.getByRole("button", { name: /General/ }), { key: "Escape", shiftKey: true }); // T-408
+    expect(onMarkAllRead).toHaveBeenCalledTimes(2);
   });
 
   it("marks a channel with a meeting going on (T-326)", () => {

@@ -88,7 +88,8 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
     <div className={`bc-teams ${mobileDetail && (selectedChannel || panel) ? "bc-teams-detail-open" : ""}`}>
       <aside className="bc-teams-list" aria-label={t("teams.listLabel")} onKeyDown={onMarkAllRead ? (event) => {
         const typing = event.target instanceof HTMLElement && (event.target.matches("input, textarea, select") || event.target.isContentEditable);
-        if (event.key === "Enter" && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !typing) { event.preventDefault(); onMarkAllRead(); }
+        // Shift+Enter (T-319) or "Mark all as read." Shift+Escape (T-408; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14).
+        if ((event.key === "Enter" || event.key === "Escape") && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !typing) { event.preventDefault(); onMarkAllRead(); }
       } : undefined}>
         <span className="bc-teams-kicker">{t("teams.workspace")}</span><h1>{t("nav.teams")}</h1>
         {!unavailable && actions && <div className="bc-teams-actions">{actions}</div>}

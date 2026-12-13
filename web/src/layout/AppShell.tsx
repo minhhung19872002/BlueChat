@@ -28,6 +28,7 @@ import { Logo } from "./Logo";
 const ShortcutsDialog = lazy(() => import("./ShortcutsDialog").then((m) => ({ default: m.ShortcutsDialog })));
 const FeedbackDialog = lazy(() => import("./FeedbackDialog").then((m) => ({ default: m.FeedbackDialog })));
 import { appBar, appForShortcut, type RailApp } from "./apps";
+import { inDesktopApp } from "../desktop/bridge";
 
 /**
  * Collaboration-app navigation (spec §7.1): app rail on the inline-start side, list pane, content. On narrow screens
@@ -87,7 +88,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
         else navigate("/settings");
         return;
       }
-      const app = appForShortcut(e);
+      const app = appForShortcut(e, inDesktopApp());
       if (app) {
         e.preventDefault();
         navigate(app.path);

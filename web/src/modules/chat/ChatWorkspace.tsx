@@ -520,11 +520,12 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
     <div ref={root} className={`bc-chat ${mobileThread && (selected || mainOverride) ? "bc-chat-thread-open" : ""}`}>
       <aside className="bc-chat-list" aria-label={t("chat.listLabel")} onKeyDown={onMarkAllRead ? (event) => {
         const typing = event.target instanceof HTMLElement && (event.target.matches("input, textarea, select") || event.target.isContentEditable);
-        if (event.key === "Enter" && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !typing) { event.preventDefault(); onMarkAllRead(); }
+        // Shift+Enter (T-319) or "Mark all as read." Shift+Escape (T-408; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14).
+        if ((event.key === "Enter" || event.key === "Escape") && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !typing) { event.preventDefault(); onMarkAllRead(); }
       } : undefined}>
         <span className="bc-chat-eyebrow">{t("chat.workspace")}</span>
         <div className="bc-chat-list-title"><h1>{t("nav.chat")}</h1>
-          {onMarkAllRead && <button type="button" className="bc-chat-more" aria-label={t("chat.markAllRead")} title={t("chat.markAllReadHint")} aria-keyshortcuts="Shift+Enter"
+          {onMarkAllRead && <button type="button" className="bc-chat-more" aria-label={t("chat.markAllRead")} title={t("chat.markAllReadHint")} aria-keyshortcuts="Shift+Enter Shift+Escape"
             onClick={onMarkAllRead}><CheckOutlined aria-hidden="true" /></button>}
           {onNewChat && <button type="button" className="bc-chat-more" aria-label={t("people.newChat")} title="Ctrl+N / Alt+N" onClick={onNewChat}><EditOutlined aria-hidden="true" /></button>}</div>
         {listPanel}

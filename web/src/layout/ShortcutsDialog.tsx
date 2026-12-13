@@ -2,6 +2,7 @@ import { Input, Modal, Table } from "antd";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { railApps } from "./apps";
+import { inDesktopApp } from "../desktop/bridge";
 
 const modifier = typeof navigator !== "undefined" && /Mac/.test(navigator.platform) ? "⌘" : "Ctrl";
 
@@ -18,7 +19,8 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
     { key: "goto", keys: `${modifier}+G`, action: t("shortcuts.goto") },
     ...railApps.map((a, i) => ({
       key: a.key,
-      keys: `${modifier}+Shift+${i + 1}`,
+      // In the desktop app Ctrl+<n> works as well (T-408).
+      keys: inDesktopApp() ? `${modifier}+${i + 1} / ${modifier}+Shift+${i + 1}` : `${modifier}+Shift+${i + 1}`,
       action: t("shortcuts.goTo", { app: t(`nav.${a.key}`) }),
     })),
     // Where they work: in an open chat (T-044) and in a call or meeting (T-153, T-154).
@@ -37,6 +39,7 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
     { key: "replyLast", keys: "Alt+Shift+R", action: t("shortcuts.replyLast") },
     { key: "reactLast", keys: `${modifier}+Alt+R`, action: t("shortcuts.reactLast") },
     { key: "markAllRead", keys: "Shift+Enter", action: t("shortcuts.markAllRead") },
+    { key: "markAllReadEsc", keys: "Shift+Esc", action: t("shortcuts.markAllRead") },
     // On a message chosen with Tab or the arrows (T-327).
     { key: "msgReply", keys: "R", action: t("shortcuts.msgReply") },
     { key: "msgEdit", keys: "E", action: t("shortcuts.msgEdit") },

@@ -41,9 +41,11 @@ export function appBar(setup: { pinnedApps: string[]; userPinning: boolean } | u
   return { pinned, more: railApps.filter((a) => !keys.includes(a.key)), admin, userPinning };
 }
 
-/** Ctrl+Shift+digit opens that rail app; Ctrl+digit and Alt+digit stay with the browser (tab switching). */
-export function appForShortcut(e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "shiftKey" | "altKey" | "code">): RailApp | null {
-  if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey) return null;
+/** Ctrl+Shift+digit opens that rail app; in a browser Ctrl+digit and Alt+digit stay with it (tab switching). The desktop app has no
+ *  tabs, so there Ctrl+digit opens the app too (T-408; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14:
+ *  "Open 1st app on app bar." Ctrl+1 … Ctrl+9). */
+export function appForShortcut(e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "shiftKey" | "altKey" | "code">, desktop = false): RailApp | null {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || (!e.shiftKey && !desktop)) return null;
   const m = /^Digit([1-9])$/.exec(e.code);
   return m ? (railApps[Number(m[1]) - 1] ?? null) : null;
 }

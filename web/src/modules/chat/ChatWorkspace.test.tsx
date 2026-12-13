@@ -231,6 +231,11 @@ describe("chat workspace", () => {
     expect(onMarkAllRead).toHaveBeenCalledTimes(2);
     fireEvent.keyDown(screen.getByPlaceholderText("chat.search"), { key: "Enter", shiftKey: true });
     expect(onMarkAllRead).toHaveBeenCalledTimes(2);
+    // Shift+Escape too (T-408).
+    fireEvent.keyDown(screen.getAllByRole("button", { name: /Chat/ })[0]!, { key: "Escape", shiftKey: true });
+    expect(onMarkAllRead).toHaveBeenCalledTimes(3);
+    fireEvent.keyDown(screen.getByPlaceholderText("chat.search"), { key: "Escape", shiftKey: true });
+    expect(onMarkAllRead).toHaveBeenCalledTimes(3);
   });
 
   it("filters a search by sender, kind of file and dates; any filter searches without words (T-312)", () => {

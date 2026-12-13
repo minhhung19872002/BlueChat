@@ -226,6 +226,9 @@ describe("shortcuts", () => {
     expect(k("Digit8", { ctrlKey: true, shiftKey: true })).toBeNull();
     expect(k("Digit2", { ctrlKey: true })).toBeNull();
     expect(k("Digit2", { altKey: true })).toBeNull();
+    // The desktop app has no tabs: Ctrl+<n> opens the app there (T-408).
+    expect(appForShortcut({ ctrlKey: true, metaKey: false, shiftKey: false, altKey: false, code: "Digit2" }, true)?.key).toBe("chat");
+    expect(appForShortcut({ ctrlKey: true, metaKey: false, shiftKey: false, altKey: true, code: "Digit2" }, true)).toBeNull();
   });
 });
 
