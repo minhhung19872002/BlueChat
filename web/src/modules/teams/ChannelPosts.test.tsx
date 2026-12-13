@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "../../api/types";
 import { ChannelPosts, type ChannelPostView } from "./ChannelPosts";
+import { PersonCardProvider } from "../../presence/PersonCard";
 
 vi.mock("../../api/client", () => ({
   ApiError: class ApiError extends Error {
@@ -295,6 +296,14 @@ describe("channel posts", () => {
     expect(onUpload).toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "posts.publish" }));
     await waitFor(() => expect(onPost).toHaveBeenCalledWith(null, "", null, [], ["f1"], ""));
+  });
+
+  it("opens the author's profile card from a post's byline (T-344)", async () => {
+    const actions = { load: vi.fn().mockResolvedValue({ userId: "ann", displayName: "Ann Le", email: "ann@acme.test", isGuest: false }), chat: vi.fn(), call: vi.fn() };
+    render(<PersonCardProvider actions={actions}><ChannelPosts {...base} posts={posts} newestFirst onPost={vi.fn()} onReply={vi.fn()} onShowAllReplies={vi.fn()} /></PersonCardProvider>);
+    fireEvent.click(screen.getAllByRole("button", { name: /person.open/ })[0]!);
+    expect(await screen.findByRole("dialog", { name: /person.card/ })).toBeTruthy();
+    expect(actions.load).toHaveBeenCalled();
   });
 
   it("shows meetings on now above a threads channel to open or join (T-343)", () => {

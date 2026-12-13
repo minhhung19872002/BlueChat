@@ -21,6 +21,8 @@ import { pollsApi } from "../../api/polls";
 import { useLinkParams } from "../deepLink";
 import { ChannelView } from "./ChannelView";
 import { useCalls } from "../../media/CallProvider";
+import { PersonCardProvider } from "../../presence/PersonCard";
+import { usePersonActions } from "../../presence/usePersonActions";
 import { ChannelNotePanel } from "./ChannelNotePanel";
 import { FilesPanel } from "../chat/FilesPanel";
 import { ChannelFolders, MoveToFolder } from "./ChannelFolders";
@@ -65,6 +67,8 @@ function channelRights(team: Team, privateAllowed = true) {
 /** The Teams app, or one channel on its own (`embedded`: opened from the combined chat list, T-015). */
 export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } = {}) {
   const calls = useCalls();
+  // Profile cards from people's names in posts (T-344).
+  const personActions = usePersonActions();
   const { t, i18n } = useTranslation();
   // A DLP policy that allows overriding asks why a post goes out anyway (T-254).
   const askDlp = (title: string) => window.prompt(title || t("chat.dlpReason"));
@@ -601,7 +605,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     </div>;
   }
 
-  return <>
+  return <PersonCardProvider actions={personActions}>
     {webhooks && <WebhooksDialog target={webhooks} onClose={() => setWebhooks(null)} />}
     <TeamsWorkspace teams={summaries} channelContent={channelContent} selected={selected} onSelect={(selection) => { setPanel(null); setSelected(selection); }}
     unavailable={teams.isError} panel={showExternal && externalCount > 0
@@ -618,5 +622,5 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
         {t("teams.externalOpen", { count: externalCount })}</button>}
     </>} />
     {pollDialog}
-  </>;
+  </PersonCardProvider>;
 }

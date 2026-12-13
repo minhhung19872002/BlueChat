@@ -33,7 +33,8 @@ import { systemText } from "./systemText";
 import { useNavigate } from "react-router-dom";
 import { messageReportsApi } from "../../api/messageReports";
 import { trustOf } from "./TrustBadge";
-import { PersonCardProvider, type PersonCardActions } from "../../presence/PersonCard";
+import { PersonCardProvider } from "../../presence/PersonCard";
+import { usePersonActions } from "../../presence/usePersonActions";
 
 const chatsKey = ["chats"] as const;
 const LINK = /https?:\/\//i;
@@ -652,11 +653,7 @@ export default function ChatPage() {
     void api.moveChannelToSection(teamId, channelId, sectionId).then((list) => queryClient.setQueryData(["chat", "sections"], list)).catch(() => undefined);
   };
   // Profile cards from people's names (T-344): chat or call them in their one-to-one chat.
-  const personActions = useMemo<PersonCardActions>(() => ({
-    load: api.person,
-    chat: (userId) => { void api.directConversation(userId).then((chat) => navigate(`/chat?c=${chat.id}`)).catch(() => undefined); },
-    call: (userId, video) => { void api.directConversation(userId).then((chat) => calls.start(chat.id, video)).catch(() => undefined); },
-  }), [navigate, calls]);
+  const personActions = usePersonActions();
   return <PersonCardProvider actions={personActions}>
     {webhooksFor && <WebhooksDialog target={{ conversationId: webhooksFor }} onClose={() => setWebhooksFor(null)} />}
     {botsFor && <div className="bc-meeting-dialog" role="dialog" aria-label={t("bots.chatTitle")}>

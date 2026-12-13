@@ -3102,4 +3102,6 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Web: `presence/PersonCard.tsx` — `PersonCardProvider` (trang cung cấp cách tải, nhắn tin, gọi) và `PersonName` (tên người gửi trong chat
   thành nút mở thẻ; không có provider thì là chữ thường). Thẻ: chữ cái đầu, chấm hiện diện, trạng thái, lời nhắn trạng thái, vắng mặt kèm
   lời nhắn, email (mailto, sao chép), "Nhắn tin", "Gọi", "Gọi video" (mở/tạo chat 1-1 rồi chuyển tới hoặc gọi). Escape đóng thẻ.
-- Thử: `BarriersAndDlpTests` (rào chắn chặn cả thẻ), `PersonCard.test.tsx`; trang xem thử có thẻ của "Minh".
+- Mở từ tên người gửi trong chat, tên tác giả bài và trả lời trong kênh, và danh sách thành viên chat (không cho chính mình). Cách hành động
+  dùng chung ở `presence/usePersonActions.ts`.
+- Thử: `BarriersAndDlpTests` (rào chắn chặn cả thẻ), `PersonCard.test.tsx`, `ChannelPosts.test.tsx`; trang xem thử có thẻ của "Minh".

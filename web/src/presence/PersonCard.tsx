@@ -2,6 +2,7 @@ import { CopyOutlined, MessageOutlined, PhoneOutlined, VideoCameraOutlined } fro
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Person } from "../api/types";
+import { useSession } from "../store/session";
 import { PresenceDot, availabilityName } from "./PresenceDot";
 import { usePresence } from "./presenceStore";
 import "./presence.css";
@@ -31,7 +32,8 @@ export function PersonCardProvider({ actions, children }: { actions: PersonCardA
 export function PersonName({ userId, name }: { userId?: string | null; name: string }) {
   const { t } = useTranslation();
   const open = useContext(Context);
-  if (!open || !userId) return <strong>{name}</strong>;
+  const me = useSession((state) => state.me?.userId);
+  if (!open || !userId || userId === me) return <strong>{name}</strong>;
   return <button type="button" className="bc-person-name" aria-haspopup="dialog" aria-label={t("person.open", { name })}
     onClick={() => open(userId, name)}><strong>{name}</strong></button>;
 }

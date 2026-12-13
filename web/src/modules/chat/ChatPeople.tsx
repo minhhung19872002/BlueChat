@@ -1,4 +1,5 @@
 import { CloseOutlined, UserAddOutlined } from "@ant-design/icons";
+import { PersonName } from "../../presence/PersonCard";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { EmojiPicker } from "./EmojiPicker";
@@ -180,7 +181,7 @@ export function MembersPanel({ title, members, search, onAdd, onAddExternal, onR
         void run(async () => onImage(await emojiImage(emoji, palettes.light.surfaceRaised)), "people.imageFailed");
       }} />}
       <ul className="bc-people-members">
-        {members.map((member) => <li key={member.userId}><span>{member.displayName}{member.trust && <> <TrustBadge kind={member.trust} /></>}</span>
+        {members.map((member) => <li key={member.userId}><span>{member.self ? member.displayName : <PersonName userId={member.userId} name={member.displayName} />}{member.trust && <> <TrustBadge kind={member.trust} /></>}</span>
           {!member.self && onRemove && <button type="button" className="bc-chat-action" onClick={() => void run(() => onRemove(member.userId), "people.removeFailed")}>{t("people.removeMember")}</button>}
         </li>)}
       </ul>
