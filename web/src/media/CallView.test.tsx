@@ -418,6 +418,11 @@ describe("call view", () => {
     expect((document.querySelector(".bc-call-grid") as HTMLElement).style.getPropertyValue("--bc-call-strip")).toBe("11rem");
     expect(localStorage.getItem("bc.call.strip")).toBe("11");
     localStorage.removeItem("bc.call.strip");
+    // My own video is mirrored to me unless I turn it off, kept on this device (T-356).
+    fireEvent.click(screen.getByRole("checkbox", { name: "Mirror my video" }));
+    expect((screen.getByRole("checkbox", { name: "Mirror my video" }) as HTMLInputElement).checked).toBe(false);
+    expect(localStorage.getItem("bc.call.mirror")).toBe("0");
+    localStorage.removeItem("bc.call.mirror");
   });
 
   it("shows my connection's quality, that I am talking into a muted mic, and a device that stopped", () => {

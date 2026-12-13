@@ -1,4 +1,5 @@
 import { AudioMutedOutlined, AudioOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { useMirror } from "./mirror";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -73,14 +74,16 @@ export function PreJoin({ title, onJoin, onCancel }: { title: string; onJoin: (c
     onJoin({ media: stream, micOn, cameraOn: cameraOn && stream.getVideoTracks().length > 0, speaker });
   };
 
+  const [mirrored, setMirrored] = useMirror();
   return (
     <section className="bc-call bc-prejoin" aria-label={t("call.prejoinTitle", { title })}>
       <h1 className="bc-call-status">{title}</h1>
-      <div className="bc-prejoin-preview">
+      <div className={`bc-prejoin-preview${mirrored ? "" : " is-unmirrored"}`}>
         {cameraOn && stream?.getVideoTracks().length ? <video ref={video} autoPlay playsInline muted aria-label={t("call.preview")} />
           : <p>{t("call.cameraIsOff")}</p>}
       </div>
       <div className="bc-prejoin-devices">
+        <label className="bc-prejoin-check"><input type="checkbox" checked={mirrored} onChange={(event) => setMirrored(event.target.checked)} />{t("call.mirror")}</label>
         <label>{t("call.microphone")}
           <select value={microphone} onChange={(event) => setMicrophone(event.target.value)}>
             <option value="">{t("call.defaultDevice")}</option>

@@ -1,4 +1,5 @@
 import { useSession } from "../store/session";
+import { useMirror } from "./mirror";
 import { useMeetingEnd } from "./useMeetingEnd";
 import type { ShownReaction } from "../api/brandedReactions";
 import { AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
@@ -259,6 +260,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
    * Teams", April 2026, read 2026-12-13: drag the divider between shared content and the video gallery). Null keeps the layout's size.
    */
   const [shareSize, setShareSize] = useState<number | null>(null);
+  const [mirrored, setMirrored] = useMirror();
   const [stripSize, setStripSize] = useState(() => {
     const kept = Number(localStorage.getItem("bc.call.strip"));
     return kept >= STRIP_MIN && kept <= STRIP_MAX ? kept : STRIP_DEFAULT;
@@ -460,9 +462,10 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         <label>{t("call.galleryStrip")}<input type="range" min={STRIP_MIN} max={STRIP_MAX} step={0.5} value={stripSize}
           onChange={(e) => { const value = Number(e.target.value); setStripSize(value); localStorage.setItem("bc.call.strip", String(value)); }} /></label>
         <label><input type="checkbox" checked={hideSelf} onChange={(e) => setHideSelf(e.target.checked)} />{t("call.hideSelf")}</label>
+        <label><input type="checkbox" checked={mirrored} onChange={(e) => setMirrored(e.target.checked)} />{t("call.mirror")}</label>
         <label><input type="checkbox" checked={hideCameraOff} onChange={(e) => setHideCameraOff(e.target.checked)} />{t("call.hideCameraOff")}</label>
       </div>}
-      {local && snapshot.cameraOn && !hideSelf && <div className="bc-call-self"><TrackVideo track={local} muted label={t("call.you")} /></div>}
+      {local && snapshot.cameraOn && !hideSelf && <div className={`bc-call-self${mirrored ? "" : " is-unmirrored"}`}><TrackVideo track={local} muted label={t("call.you")} /></div>}
       {!snapshot.onHold && snapshot.audio.map((track) => <TrackAudio key={track.id} track={track} speaker={speaker} />)}
       {!snapshot.onHold && snapshot.participants.length > 0 && snapshot.participants.every((p) => snapshot.held.includes(p.id)) && <HoldTone />}
       <div className="bc-call-controls">

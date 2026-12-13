@@ -1181,6 +1181,7 @@
     "prepare": "Prepare a poll"
   },
   "call": {
+    "mirror": "Mirror my video",
     "galleryStrip": "Gallery size",
     "meetingEndsSoon": "This meeting is scheduled to end in {minutes} min.",
     "weakNetwork": "Your network connection is weak: others may not see or hear you well.",

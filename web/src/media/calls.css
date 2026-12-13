@@ -61,6 +61,7 @@
 }
 
 .bc-call-self video { width: 100%; display: block; transform: scaleX(-1); }
+.bc-call-self.is-unmirrored video, .bc-prejoin-preview.is-unmirrored video { transform: none; }
 
 .bc-call-controls { grid-row: 4; position: relative; z-index: 1; display: flex; justify-content: center; gap: 0.75rem; }
 
@@ -446,3 +447,4 @@
 .bc-call-miclevel > span { display: block; block-size: 100%; background: #4cc38a; transform: scaleX(0); transform-origin: left; transition: transform 80ms linear; }
 [dir="rtl"] .bc-call-miclevel > span { transform-origin: right; }
 .bc-call-screen-live { position: absolute; inset-block-start: 0.5rem; inset-inline-start: 0.5rem; z-index: 2; }
+.bc-prejoin-devices label.bc-prejoin-check { display: flex; align-items: center; gap: 0.4rem; }
