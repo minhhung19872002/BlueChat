@@ -114,6 +114,15 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
         if (button.getAttribute("aria-expanded") !== "true") button.click();
         return;
       }
+      // "Open 1st … 9th tab on chat header." Alt+1 … Alt+9, for a channel's tabs too (T-431).
+      if (event.altKey && !event.ctrlKey && !event.shiftKey && /^Digit[1-9]$/.test(event.code)) {
+        const tab = detail?.querySelectorAll<HTMLElement>(".bc-channel-tabs [role=tab]")[Number(event.code.slice(5)) - 1];
+        if (!tab) return;
+        event.preventDefault();
+        tab.click();
+        tab.focus();
+        return;
+      }
       if (!event.ctrlKey || event.altKey || event.shiftKey) return;
       let target: HTMLElement | null | undefined = null;
       if (event.code === "KeyL") target = here.querySelector<HTMLElement>(".bc-channel-list button[aria-current=\"true\"]") ?? here.querySelector<HTMLElement>(".bc-channel-list button");

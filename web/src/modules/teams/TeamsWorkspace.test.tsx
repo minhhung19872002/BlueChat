@@ -64,6 +64,19 @@ describe("teams workspace", () => {
     vi.useRealTimers();
   });
 
+  it("opens a channel's nth tab with Alt+1 … Alt+9 (T-431)", () => {
+    const opened = vi.fn();
+    const content = <div className="bc-channel-tabs" role="tablist">
+      <button type="button" role="tab" onClick={() => opened("posts")}>Posts</button><button type="button" role="tab" onClick={() => opened("files")}>Files</button>
+    </div>;
+    render(<TeamsWorkspace teams={teams} selected={{ teamId: "t1", channelId: "c1" }} channelContent={content} />);
+    fireEvent.keyDown(window, { code: "Digit2", altKey: true });
+    expect(opened).toHaveBeenCalledWith("files");
+    expect(document.activeElement?.textContent).toBe("Files");
+    fireEvent.keyDown(window, { code: "Digit5", altKey: true }); // no fifth tab
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
+
   it("marks a channel with a meeting going on (T-326)", () => {
     render(<TeamsWorkspace teams={[{ id: "t1", name: "Project", channels: [{ id: "c1", name: "General", meetingLive: true }, { id: "c2", name: "Ideas" }] }]} selected={null} />);
     expect(screen.getAllByRole("img", { name: "teams.meetingLive" })).toHaveLength(1);
