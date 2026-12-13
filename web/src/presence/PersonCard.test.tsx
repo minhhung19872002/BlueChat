@@ -36,6 +36,18 @@ describe("profile card (T-344)", () => {
     expect(card).toBeTruthy();
   });
 
+  it("opens from a person mentioned in a message, not from @everyone", async () => {
+    presenceApi.get.mockResolvedValue([]);
+    const { SafeHtml } = await import("../modules/chat/SafeHtml");
+    const actions = { load: vi.fn().mockResolvedValue({ userId: "11111111-1111-1111-1111-111111111111", displayName: "Lan Pham", email: null, isGuest: false }), chat: vi.fn(), call: vi.fn() };
+    render(<PersonCardProvider actions={actions}><SafeHtml className="bc-message-body"
+      html='<p>Hi <span data-type="mention" data-id="11111111-1111-1111-1111-111111111111">@Lan</span> and <span data-type="mention" data-id="everyone">@everyone</span></p>' /></PersonCardProvider>);
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    fireEvent.keyDown(screen.getByRole("button", { name: "@Lan" }), { key: "Enter" });
+    expect(await screen.findByRole("dialog", { name: "person.card:Lan Pham" })).toBeTruthy();
+    expect(actions.load).toHaveBeenCalledWith("11111111-1111-1111-1111-111111111111");
+  });
+
   it("is plain text without a provider", () => {
     render(<PersonName userId="u1" name="Lan" />);
     expect(screen.queryByRole("button")).toBeNull();

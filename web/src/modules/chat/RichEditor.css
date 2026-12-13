@@ -34,3 +34,5 @@ pre.has-line-numbers { display: grid; grid-template-columns: auto 1fr; column-ga
 @media (forced-colors: active) {
   .bc-rich-content [style*="background-color"], .bc-message-body [style*="background-color"] { forced-color-adjust: none; background-color: Mark !important; color: MarkText !important; }
 }
+.bc-message-body span[data-type="mention"][role="button"] { cursor: pointer; }
+.bc-message-body span[data-type="mention"][role="button"]:hover { text-decoration: underline; }

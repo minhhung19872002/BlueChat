@@ -28,6 +28,13 @@ export function PersonCardProvider({ actions, children }: { actions: PersonCardA
   </Context.Provider>;
 }
 
+/** Opens a person's card, or null where no page provides cards (mentions in messages use it, T-344). */
+export function usePersonCardOpener(): ((userId: string, name: string) => void) | null {
+  const open = useContext(Context);
+  const me = useSession((state) => state.me?.userId);
+  return open ? (userId, name) => { if (userId !== me) open(userId, name); } : null;
+}
+
 /** A person's name that opens their card when a provider is there (plain text otherwise). */
 export function PersonName({ userId, name }: { userId?: string | null; name: string }) {
   const { t } = useTranslation();

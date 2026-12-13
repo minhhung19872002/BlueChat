@@ -3104,4 +3104,5 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   lời nhắn, email (mailto, sao chép), "Nhắn tin", "Gọi", "Gọi video" (mở/tạo chat 1-1 rồi chuyển tới hoặc gọi). Escape đóng thẻ.
 - Mở từ tên người gửi trong chat, tên tác giả bài và trả lời trong kênh, và danh sách thành viên chat (không cho chính mình). Cách hành động
   dùng chung ở `presence/usePersonActions.ts`.
+- Người được @nhắc trong tin nhắn (không phải @everyone) cũng mở thẻ: `SafeHtml` gắn vai trò nút cho thẻ nhắc khi trang có thẻ hồ sơ, bấm hoặc Enter.
 - Thử: `BarriersAndDlpTests` (rào chắn chặn cả thẻ), `PersonCard.test.tsx`, `ChannelPosts.test.tsx`; trang xem thử có thẻ của "Minh".

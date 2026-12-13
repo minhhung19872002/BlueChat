@@ -3,6 +3,7 @@ import hljs from "highlight.js/lib/common";
 import { useEffect, useMemo, useRef } from "react";
 import { customEmojiImage } from "../../api/customEmojis";
 import { stickerImage } from "../../api/stickers";
+import { usePersonCardOpener } from "../../presence/PersonCard";
 
 const ALLOWED_TAGS = ["p", "br", "strong", "b", "em", "i", "u", "s", "strike", "del", "span", "h1", "h2", "h3", "ul", "ol", "li",
   "blockquote", "pre", "code", "a", "table", "thead", "tbody", "tr", "th", "td", "hr"];
@@ -77,6 +78,20 @@ export function sanitizeMessageHtml(html: string): string {
 export function SafeHtml({ html, className }: { html: string; className?: string }) {
   const clean = useMemo(() => sanitizeMessageHtml(html), [html]);
   const box = useRef<HTMLDivElement>(null);
+  // A person mentioned opens their profile card (T-344), by click or Enter, where the page provides cards.
+  const openPerson = usePersonCardOpener();
+  const personMention = (target: EventTarget | null) => {
+    const span = target instanceof Element ? target.closest<HTMLElement>("span[data-type='mention']") : null;
+    const id = span?.getAttribute("data-id") ?? "";
+    return span && id !== "everyone" && MENTION_ID.test(id) ? { id, name: (span.textContent ?? "").replace(/^@/, "") } : null;
+  };
+  useEffect(() => {
+    for (const span of box.current?.querySelectorAll<HTMLElement>("span[data-type='mention']") ?? []) {
+      if (!openPerson || span.getAttribute("data-id") === "everyone") continue;
+      span.setAttribute("role", "button");
+      span.tabIndex = 0;
+    }
+  }, [clean, openPerson]);
   // Organisation emojis show their image (fetched with the session, as an object URL); the name stays for screen readers.
   useEffect(() => {
     // Code blocks of more than one line get line numbers (T-316; Microsoft Support "What's new in Microsoft Teams", May 2026, read
@@ -123,5 +138,10 @@ export function SafeHtml({ html, className }: { html: string; className?: string
     }
     return () => { live = false; };
   }, [clean]);
-  return <div ref={box} className={className} dangerouslySetInnerHTML={{ __html: clean }} />;
+  return <div ref={box} className={className} dangerouslySetInnerHTML={{ __html: clean }}
+    onClick={openPerson ? (event) => { const found = personMention(event.target); if (found) openPerson(found.id, found.name); } : undefined}
+    onKeyDown={openPerson ? (event) => {
+      const found = event.key === "Enter" ? personMention(event.target) : null;
+      if (found) { event.preventDefault(); event.stopPropagation(); openPerson(found.id, found.name); }
+    } : undefined} />;
 }
