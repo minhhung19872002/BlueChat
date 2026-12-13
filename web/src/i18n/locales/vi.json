@@ -746,7 +746,11 @@
       "document": "Tài liệu",
       "spreadsheet": "Bảng tính",
       "presentation": "Bản trình bày"
-    }
+    },
+    "uploadingFiles": "Đang gửi {names}… {percent}%",
+    "uploadFailed": "Không gửi được {names}.",
+    "uploadRetry": "Thử lại",
+    "uploadDismiss": "Bỏ"
   },
   "composer": {
     "commands": "Lệnh",

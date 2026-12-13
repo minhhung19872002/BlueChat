@@ -153,6 +153,8 @@ interface ChatWorkspaceProps extends MessageActions {
   onDropChannel?: (teamId: string, channelId: string, sectionId: string) => void;
   /** Bytes of the files being sent, while they upload. */
   uploadProgress?: { sent: number; total: number } | null;
+  /** Messages whose files are uploading in the background (T-053), each with its progress, or failed with a retry. */
+  uploads?: { id: string; names: string[]; sent: number; total: number; failed: boolean; onRetry: () => void; onDismiss: () => void }[];
   onReadBy?: (id: string) => Promise<string[]>;
   onCardAction?: MessageActions["onCardAction"];
   /** Opens the chat's Files tab. */
@@ -220,7 +222,7 @@ export function hasFilters(filters?: SearchFilters): boolean {
   return Boolean(filters && (filters.senderId || filters.from || filters.to || filters.fileType));
 }
 
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardChannels, onListAction, onWebhooks, onBots, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, onAnswerExternal, replyingTo, onCancelReply, saved, reminders, quickViews, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, mainOverride, sectionChannel, onDropChannel, uploadProgress, onReadBy, onCardAction, onShowFiles, onCall, tab = "chat", onTabChange, tabsExtra, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onSearchFilesChange, searchFilters = {}, onSearchFiltersChange, searchPeople = [], onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardChannels, onListAction, onWebhooks, onBots, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, onAnswerExternal, replyingTo, onCancelReply, saved, reminders, quickViews, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, mainOverride, sectionChannel, onDropChannel, uploadProgress, uploads = [], onReadBy, onCardAction, onShowFiles, onCall, tab = "chat", onTabChange, tabsExtra, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onSearchFilesChange, searchFilters = {}, onSearchFiltersChange, searchPeople = [], onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const searching = filter.trim().length > 0;
@@ -569,6 +571,14 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
               await onForward(ordered, target, note);
               setForwarding(null);
             }} />}
+          {uploads.map((item) => <div key={item.id} className="bc-chat-replying" role={item.failed ? "alert" : "status"}>
+            {item.failed ? <>
+              <span>{t("chat.uploadFailed", { names: item.names.join(", ") })}</span>
+              <button type="button" className="bc-chat-action" onClick={item.onRetry}>{t("chat.uploadRetry")}</button>
+              <button type="button" className="bc-chat-action" onClick={item.onDismiss}>{t("chat.uploadDismiss")}</button>
+            </> : <label>{t("chat.uploadingFiles", { names: item.names.join(", "), percent: item.total > 0 ? Math.floor((item.sent / item.total) * 100) : 100 })}
+              <progress value={item.sent} max={Math.max(item.total, 1)} /></label>}
+          </div>)}
           {uploadProgress && <div className="bc-chat-replying" role="status">
             <label>{t("files.uploading", { percent: Math.floor((uploadProgress.sent / uploadProgress.total) * 100) })}
               <progress value={uploadProgress.sent} max={uploadProgress.total} /></label>

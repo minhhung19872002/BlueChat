@@ -746,7 +746,11 @@
       "document": "Documents",
       "spreadsheet": "Spreadsheets",
       "presentation": "Presentations"
-    }
+    },
+    "uploadingFiles": "Sending {names}… {percent}%",
+    "uploadFailed": "{names} could not be sent.",
+    "uploadRetry": "Try again",
+    "uploadDismiss": "Discard"
   },
   "composer": {
     "commands": "Commands",

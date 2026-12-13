@@ -40,6 +40,9 @@ const MAX_UNREAD = 100;
 /** Page size of the saved list (the server default). */
 const SAVED_PAGE = 50;
 
+/** A message waiting for its files to finish uploading (T-053). */
+interface UploadJob { id: string; conversationId: string; names: string[]; sent: number; total: number; failed: boolean; retry?: () => void }
+
 export default function ChatPage() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
@@ -118,7 +121,10 @@ export default function ChatPage() {
     setShowMembers(back?.members ?? false);
   }, [selectedId]);
   const photosOnly = tab === "photos";
-  const [upload, setUpload] = useState<{ sent: number; total: number } | null>(null);
+  // Messages whose files are still going up (T-053): the composer is free meanwhile; each is sent once its files are in.
+  const [uploads, setUploads] = useState<UploadJob[]>([]);
+  const selectedRef = useRef(selectedId);
+  selectedRef.current = selectedId;
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   // The open quick view (T-047); Saved and Reminders are two of them.
   const [quickView, setQuickView] = useState<QuickView | null>(null);
@@ -385,19 +391,45 @@ export default function ChatPage() {
 
   const send = useCallback(async ({ text, html, importance, files, draftRevision }: { text: string; html: string; importance: number; files: File[]; draftRevision: number }) => {
     if (!selectedId) return;
-    // Files go up first (resumable); the message then carries their ids. A failed upload keeps the draft for a retry.
-    const attachmentIds: string[] = [];
-    const total = files.reduce((sum, file) => sum + file.size, 0);
-    let done = 0;
-    try {
-      for (const file of files) {
-        if (total > 0) setUpload({ sent: done, total });
-        attachmentIds.push(await uploadFile(selectedId, file, (progress) => setUpload({ sent: done + progress.sent, total })));
-        done += file.size;
-      }
-    } finally {
-      setUpload(null);
+    if (files.length > 0) {
+      // Files go up in the background (T-053; Microsoft Support "What's new in Microsoft Teams", August-September 2026, read 2026-12-13:
+      // files upload in the background and appear in the conversation "as soon as they're ready"): the composer is free at once, and the
+      // message is sent when its files are in, with its client id fixed now so a retry never sends it twice. A failure stays with a retry.
+      const job: UploadJob = { id: crypto.randomUUID(), conversationId: selectedId, names: files.map((file) => file.name), sent: 0,
+        total: files.reduce((sum, file) => sum + file.size, 0), failed: false };
+      const clientMessageId = crypto.randomUUID();
+      const conversationId = selectedId;
+      const options = { ...(replyingTo ? { replyToMessageId: replyingTo } : {}), ...(importance ? { importance } : {}), ...(html ? { html } : {}), draftRevision };
+      const update = (change: Partial<UploadJob>) => setUploads((current) => current.map((item) => item.id === job.id ? { ...item, ...change } : item));
+      const fileIds = new Map<number, string>();
+      const run = async () => {
+        update({ failed: false });
+        try {
+          let done = files.filter((_, index) => fileIds.has(index)).reduce((sum, file) => sum + file.size, 0);
+          for (const [index, file] of files.entries()) {
+            if (fileIds.has(index)) continue;
+            fileIds.set(index, await uploadFile(conversationId, file, (progress) => update({ sent: done + progress.sent })));
+            done += file.size;
+            update({ sent: done });
+          }
+          const attachmentIds = files.map((_, index) => fileIds.get(index)!);
+          const sent: ChatMessage = await withDlpReason((reason) => api.sendMessage(conversationId, clientMessageId, text,
+            reason ? { ...options, attachmentIds, dlpOverrideReason: reason } : { ...options, attachmentIds }), (title) => window.prompt(title || t("chat.dlpReason")));
+          setUploads((current) => current.filter((item) => item.id !== job.id));
+          if (selectedRef.current === conversationId) thread.merge([sent]);
+          await queryClient.invalidateQueries({ queryKey: chatsKey });
+        } catch {
+          update({ failed: true });
+        }
+      };
+      job.retry = () => void run();
+      setUploads((current) => [...current, job]);
+      queryClient.setQueryData<Draft[]>(["chat", "drafts"], (current) => current?.filter((item) => item.conversationId !== selectedId));
+      setReplyingTo(null);
+      void run();
+      return;
     }
+    const attachmentIds: string[] = [];
     const clientMessageId = crypto.randomUUID();
     const options = { ...(replyingTo ? { replyToMessageId: replyingTo } : {}), ...(importance ? { importance } : {}), ...(html ? { html } : {}),
       ...(attachmentIds.length ? { attachmentIds } : {}), draftRevision };
@@ -646,7 +678,9 @@ export default function ChatPage() {
     search={searchQuery === null ? null : { query: searchQuery, results: searchResults, loading: search.isFetching, hasAttachment: searchFiles }}
     onSearchChange={setSearchQuery} onSearchFilesChange={setSearchFiles}
     searchFilters={searchFilters} onSearchFiltersChange={setSearchFilters}
-    searchPeople={[...names.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))} onJumpTo={jumpTo} uploadProgress={upload}
+    searchPeople={[...names.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))} onJumpTo={jumpTo}
+    uploads={uploads.filter((item) => item.conversationId === selectedId).map((item) => ({ ...item,
+      onRetry: () => item.retry?.(), onDismiss: () => setUploads((current) => current.filter((other) => other.id !== item.id)) }))}
     onReadBy={async (id) => selectedId ? (await api.readBy(selectedId, id)).map(person) : []}
     onCardAction={(id, action) => selectedId ? api.cardAction(selectedId, id, action) : Promise.reject(new Error("no chat"))}
     sections={sections.data ?? []} onSectionAction={sectionAction}

@@ -2737,3 +2737,13 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Web: mỗi chat nhớ thẻ đang mở (Chat, Tệp, Ảnh, thẻ ứng dụng) và khung Mọi người có đang mở không, trong phiên làm việc; chọn lại chat thì
   mở đúng như vậy (trước đây luôn về thẻ Chat, đóng khung Mọi người). Ô tìm trong chat và tin đang trả lời vẫn đóng khi đổi chat. Thử:
   `ChatPage.test.tsx` (T-052).
+
+## D101. Gửi tệp chạy nền (2026-12-13, T-053)
+
+- Nguồn: Microsoft Support "What's new in Microsoft Teams" (https://support.microsoft.com/en-us/office/d7092a6d-c896-424c-b362-a472d5f105de,
+  mục August-September 2026 "Keep conversations moving while files upload", đọc 2026-12-13): tệp tải lên ở nền trong chat, kênh và cuộc họp;
+  tệp hiện trong cuộc trò chuyện "as soon as they're ready".
+- Web, chat: gửi tin có tệp thì ô soạn trống và dùng được ngay; tin chờ ở dải "Đang gửi … %" trên ô soạn (theo từng chat), được gửi khi tệp
+  đã lên hết. Mã tin phía máy khách cố định từ lúc bấm gửi, tệp đã lên không tải lại, nên "Thử lại" sau lỗi không gửi trùng; "Bỏ" huỷ tin
+  chờ. Tin chờ sống trong phiên trang (tải lại trang thì mất, như bản nháp chưa gửi). Kênh và khung chat cuộc họp chưa đổi. Thử:
+  `ChatPage.test.tsx` (T-053).

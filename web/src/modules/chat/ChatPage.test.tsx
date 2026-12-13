@@ -28,7 +28,8 @@ const { api } = vi.hoisted(() => ({
 }));
 
 vi.mock("../../api/client", () => ({ api }));
-vi.mock("../../api/tus", () => ({ uploadFile: vi.fn().mockResolvedValue("file-1"), fileObjectUrl: vi.fn() }));
+const tus = vi.hoisted(() => ({ uploadFile: vi.fn() }));
+vi.mock("../../api/tus", () => ({ uploadFile: tus.uploadFile, fileObjectUrl: vi.fn() }));
 vi.mock("../../realtime/gateway", () => ({ onEvent: () => () => undefined }));
 const session = vi.hoisted(() => ({ me: { userId: "me" } as Record<string, unknown>, settings: {}, setSettings: () => undefined }));
 vi.mock("../../store/session", () => ({
@@ -65,6 +66,37 @@ describe("chat page", () => {
     await waitFor(() => expect(api.notifyTyping).toHaveBeenCalledWith("self"));
     fireEvent.click(screen.getByRole("button", { name: "composer.send" }));
     await waitFor(() => expect(api.sendMessage).toHaveBeenCalledWith("self", expect.any(String), "A note", { html: "A note", draftRevision: expect.any(Number) }));
+  });
+
+  it("sends files in the background: the box is free at once, the message goes when its files are in, a failure can be tried again (T-053)", async () => {
+    api.selfConversation.mockResolvedValue({ id: "self", title: null });
+    api.conversations.mockResolvedValue([{ id: "self", type: 2, title: null, unreadCount: 0, lastReadSequence: 0, hasLeft: false,
+      pinnedOrder: null, hidden: false, mutedUntil: null, markedUnread: false }]);
+    api.messages.mockResolvedValue({ messages: [], hasMore: false, lastSequence: 0, changeCursor: 0, newestSequence: 0 });
+    api.markConversationRead.mockResolvedValue({ lastReadSequence: 0 });
+    api.notifyTyping.mockResolvedValue({});
+    api.sendMessage.mockResolvedValue({ id: "m", conversationId: "self", sequence: 1, changeSequence: 1, senderId: "me", clientMessageId: "c", kind: 0,
+      bodyHtml: "", bodyText: "report", importance: 0, event: null, reactions: [], sentAt: "2026-12-13T00:00:00Z", editedAt: null, isDeleted: false,
+      replyTo: null, forwarded: null, mentions: [], attachments: [] });
+    let finish: (id: string) => void = () => undefined;
+    tus.uploadFile.mockImplementationOnce(() => Promise.reject(new Error("network")))
+      .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChatPage /></QueryClientProvider></MemoryRouter>);
+    await screen.findByRole("heading", { name: "chat.self" });
+    fireEvent.change(screen.getByLabelText("composer.files"), { target: { files: [new File(["abc"], "report.pdf")] } });
+    fireEvent.change(screen.getByRole("textbox", { name: "composer.label" }), { target: { value: "report" } });
+    fireEvent.click(screen.getByRole("button", { name: "composer.send" }));
+
+    // The first try fails: the message waits with a retry, and the box is already empty and free.
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByText("chat.uploadFailed")).toBeTruthy();
+    expect((screen.getByRole("textbox", { name: "composer.label" }) as HTMLTextAreaElement).value).toBe("");
+    expect(api.sendMessage).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "chat.uploadRetry" }));
+    expect(await screen.findByText("chat.uploadingFiles")).toBeTruthy();
+    finish("file-9");
+    await waitFor(() => expect(api.sendMessage).toHaveBeenCalledWith("self", expect.any(String), "report", expect.objectContaining({ attachmentIds: ["file-9"] })));
+    await waitFor(() => expect(screen.queryByText("chat.uploadingFiles")).toBeNull());
   });
 
   it("opens the chat a link names, even when the list loads after the page", async () => {
