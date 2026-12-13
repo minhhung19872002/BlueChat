@@ -377,6 +377,10 @@ export default function ChatPage() {
         if (event.type === "chat.message.created" && !applyNewMessage(queryClient, event.payload, currentUserId)) {
           void queryClient.invalidateQueries({ queryKey: chatsKey });
         }
+        // An edit or delete of the newest message changes the list's preview (T-359).
+        if (event.type === "chat.message.updated" && applyChangedNewest(queryClient, event.payload) === "reload") {
+          void queryClient.invalidateQueries({ queryKey: chatsKey });
+        }
         if (typingConversation(event.payload) === selectedId) void thread.catchUp().catch(() => undefined);
       }
       if (event.type === "chat.typing") {
@@ -851,6 +855,21 @@ export function applyNewMessage(queryClient: QueryClient, payload: unknown, curr
     : (b.lastMessageAt ? Date.parse(b.lastMessageAt) : 0) - (a.lastMessageAt ? Date.parse(a.lastMessageAt) : 0));
   queryClient.setQueryData(chatsKey, next);
   return true;
+}
+
+/**
+ * An edited or deleted message that is the newest in its chat (T-359): an edit takes its new preview; a delete asks for the list
+ * again, which finds the message before it. Older messages leave the list alone.
+ */
+export function applyChangedNewest(queryClient: QueryClient, payload: unknown): "applied" | "reload" | "none" {
+  const message = (payload as { message?: { conversationId?: string; sentAt?: string; kind?: number; isDeleted?: boolean; preview?: string | null } } | null)?.message;
+  if (!message?.conversationId || !message.sentAt || message.kind !== MessageKind.Text) return "none";
+  const list = queryClient.getQueryData<Conversation[]>(chatsKey);
+  const chat = list?.find((item) => item.id === message.conversationId);
+  if (!list || !chat?.lastMessageAt || Date.parse(chat.lastMessageAt) !== Date.parse(message.sentAt)) return "none";
+  if (message.isDeleted || typeof message.preview !== "string") return "reload";
+  queryClient.setQueryData(chatsKey, list.map((item) => item === chat ? { ...item, lastPreview: message.preview } : item));
+  return "applied";
 }
 
 function typingConversation(payload: unknown): string | null {

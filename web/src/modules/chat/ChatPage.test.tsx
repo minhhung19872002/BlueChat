@@ -2,7 +2,7 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import ChatPage, { applyNewMessage, toMessageView } from "./ChatPage";
+import ChatPage, { applyChangedNewest, applyNewMessage, toMessageView } from "./ChatPage";
 
 const { api } = vi.hoisted(() => ({
   api: {
@@ -325,6 +325,16 @@ describe("new messages in the cached chat list", () => {
 
     applyNewMessage(client, event("a", "me", "2026-11-29T07:00:00Z"), "me");
     expect(client.getQueryData<{ id: string; unreadCount: number }[]>(["chats"])!.find((item) => item.id === "a")!.unreadCount).toBe(0);
+  });
+
+  it("follows an edit of the newest message and reloads after it is deleted; older messages change nothing (T-359)", () => {
+    const client = new QueryClient();
+    client.setQueryData(["chats"], [{ ...chat("a", "2026-11-29T06:00:00Z"), lastPreview: "typo" }]);
+    const changed = (sentAt: string, over: object) => ({ conversationId: "a", message: { conversationId: "a", sentAt, kind: 0, isDeleted: false, preview: "fixed", ...over } });
+    expect(applyChangedNewest(client, changed("2026-11-29T05:00:00Z", {}))).toBe("none");
+    expect(applyChangedNewest(client, changed("2026-11-29T06:00:00.000Z", {}))).toBe("applied");
+    expect(client.getQueryData<{ lastPreview: string }[]>(["chats"])![0]!.lastPreview).toBe("fixed");
+    expect(applyChangedNewest(client, changed("2026-11-29T06:00:00Z", { isDeleted: true, preview: null }))).toBe("reload");
   });
 
   it("takes the list's preview of the newest message from the notice (T-359)", () => {

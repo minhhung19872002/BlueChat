@@ -964,9 +964,9 @@ public sealed class MessageStore(
         // A small notice, not the message: clients fetch the body through the change feed (with their own history window
         // for quotes). A full body could exceed the Gateway's event size limit (a long Vietnamese HTML message is several
         // hundred kilobytes once JSON-escaped) and be dropped, and would be copied once per recipient in Valkey.
-        // camelCase like every API response. A new text message carries the chat list's short preview (T-359) and who sent it,
-        // so lists update in place: at most a hundred characters, far below the event limit.
-        var listPreview = type == "chat.message.created" && message.Kind == MessageKind.Text && !message.IsDeleted;
+        // camelCase like every API response. A new or edited text message carries the chat list's short preview (T-359) and who
+        // sent it, so lists update in place: at most a hundred characters, far below the event limit.
+        var listPreview = message.Kind == MessageKind.Text && !message.IsDeleted;
         var senderName = listPreview
             ? await db.Users.AsNoTracking().IgnoreQueryFilters().Where(user => user.Id == message.SenderId).Select(user => user.DisplayName).FirstOrDefaultAsync(ct)
             : null;
