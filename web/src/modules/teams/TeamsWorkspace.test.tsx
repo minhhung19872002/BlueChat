@@ -77,6 +77,21 @@ describe("teams workspace", () => {
     expect(opened).toHaveBeenCalledTimes(1);
   });
 
+  it("moves a pinned channel and a team with Ctrl+Alt+Shift+Up/Down (T-438)", () => {
+    const onMovePinned = vi.fn();
+    const onMoveTeam = vi.fn();
+    const two = [{ id: "t1", name: "Project", channels: [{ id: "c1", name: "General", pinnedOrder: 1 }, { id: "c2", name: "Ideas", pinnedOrder: 2 }] },
+      { id: "t2", name: "Sales", channels: [{ id: "c3", name: "Leads" }] }];
+    const { container } = render(<TeamsWorkspace teams={two} selected={null} onMovePinned={onMovePinned} onMoveTeam={onMoveTeam} />);
+    const ideas = container.querySelector<HTMLElement>('[data-pinned-channel="c2"]')!;
+    fireEvent.keyDown(ideas, { key: "ArrowUp", ctrlKey: true, altKey: true, shiftKey: true });
+    expect(onMovePinned).toHaveBeenCalledWith("c2", "c1");
+    fireEvent.keyDown(ideas, { key: "ArrowDown", ctrlKey: true, altKey: true, shiftKey: true }); // already last
+    expect(onMovePinned).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(container.querySelector<HTMLElement>('[data-team="t1"]')!, { key: "ArrowDown", ctrlKey: true, altKey: true, shiftKey: true });
+    expect(onMoveTeam).toHaveBeenCalledWith("t1", "t2");
+  });
+
   it("marks a channel with a meeting going on (T-326)", () => {
     render(<TeamsWorkspace teams={[{ id: "t1", name: "Project", channels: [{ id: "c1", name: "General", meetingLive: true }, { id: "c2", name: "Ideas" }] }]} selected={null} />);
     expect(screen.getAllByRole("img", { name: "teams.meetingLive" })).toHaveLength(1);

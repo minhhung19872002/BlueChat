@@ -55,6 +55,14 @@ const TEAM_DRAG = "application/x-bluechat-team";
 /** The drag data type of a pinned channel being moved in the "Pinned" section. */
 const PIN_DRAG = "application/x-bluechat-pinned-channel";
 
+/** Where Ctrl+Alt+Shift+↑/↓ moves an item of an ordered list: the id it takes the place of, null at an end, undefined for other keys. */
+export function moveKey(event: Pick<KeyboardEvent, "ctrlKey" | "altKey" | "shiftKey" | "key">, order: string[], id: string): string | null | undefined {
+  if (!event.ctrlKey || !event.altKey || !event.shiftKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return undefined;
+  const at = order.indexOf(id);
+  const next = at + (event.key === "ArrowUp" ? -1 : 1);
+  return at < 0 || next < 0 || next >= order.length ? null : order[next]!;
+}
+
 export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unavailable = false, actions, panel, onTeamAction, onMoveTeam, onMovePinned, onChannelAction, channelContent }: TeamsWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
@@ -146,6 +154,7 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  const refocus = (selector: string) => window.setTimeout(() => root.current?.querySelector<HTMLElement>(selector)?.focus(), 0);
   function toggle(teamId: string) {
     setCollapsed((previous) => { const next = new Set(previous); if (next.has(teamId)) next.delete(teamId); else next.add(teamId); return next; });
   }
@@ -178,6 +187,16 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
                   if (dragged && dragged !== channel.id) onMovePinned(dragged, channel.id);
                 } : undefined}>
                 <button type="button" className={selected?.channelId === channel.id ? "is-selected" : ""} aria-current={selected?.channelId === channel.id ? "true" : undefined}
+                  data-pinned-channel={channel.id} onKeyDown={onMovePinned && !query ? (event) => {
+                    // "Move the selected chat or channel up/down in the list." Ctrl+Alt+Shift+↑/↓ (T-438; Microsoft Support "Keyboard shortcuts
+                    // for Microsoft Teams", read 2026-12-14): a pinned channel, as dragging it; the focus stays on it.
+                    const to = moveKey(event, pinned.map((item) => item.channel.id), channel.id);
+                    if (to === undefined) return;
+                    event.preventDefault();
+                    if (to === null) return;
+                    onMovePinned(channel.id, to);
+                    refocus(`[data-pinned-channel="${channel.id}"]`);
+                  } : undefined}
                   onClick={() => { onSelect?.({ teamId: homeOf(team, channel), channelId: channel.id }); setMobileDetail(true); }}>
                   <PushpinOutlined aria-hidden="true" /><span>{channel.name}<small> · {team.name}</small></span></button>
               </li>)}</ul>
@@ -199,7 +218,16 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
               } : undefined}>
               {team.archived && index === active.length && <p className="bc-teams-section">{t("teams.archivedSection")}</p>}
               <div className="bc-team-row">
-                <button type="button" className="bc-team-heading" onClick={() => toggle(team.id)} disabled={Boolean(query)} aria-expanded={expanded}>
+                <button type="button" className="bc-team-heading" onClick={() => toggle(team.id)} disabled={Boolean(query)} aria-expanded={expanded}
+                  data-team={team.id} onKeyDown={movable ? (event) => {
+                    // The same keys move a team among my teams (T-438), as dragging it or its move buttons.
+                    const to = moveKey(event, active.filter((item) => !item.sharedOnly).map((item) => item.id), team.id);
+                    if (to === undefined) return;
+                    event.preventDefault();
+                    if (to === null) return;
+                    onMoveTeam?.(team.id, to);
+                    refocus(`[data-team="${team.id}"]`);
+                  } : undefined}>
                   {expanded ? <DownOutlined aria-hidden="true" /> : <RightOutlined aria-hidden="true" />}<TeamAvatar teamId={team.id} imageKey={team.imageKey} /><strong>{team.name}</strong>{team.archived && <span className="bc-team-badge">{t("teams.archivedBadge")}</span>}{team.sharedOnly && <span className="bc-team-badge">{t("teams.sharedOnlyBadge")}</span>}
                 </button>
                 {onTeamAction && !team.sharedOnly && (team.canEditChannels || team.canCreatePrivate) && <button type="button" className="bc-team-tool" aria-label={t("teams.addChannelTo", { name: team.name })} onClick={() => onTeamAction(team.id, "addChannel")}><PlusOutlined aria-hidden="true" /></button>}
