@@ -80,3 +80,7 @@
 .bc-recap h3 { margin: 0 0 0.3rem; font-size: 0.95rem; }
 .bc-recap ul { margin: 0; padding-inline-start: 1.2rem; }
 .bc-recap-notes { max-block-size: 14rem; overflow: auto; }
+.bc-cloud-files ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; max-block-size: 50vh; overflow: auto; }
+.bc-cloud-files li label { display: flex; align-items: center; gap: 0.5rem; }
+.bc-cloud-files li small { color: var(--bc-muted, #5b6675); margin-inline-start: auto; }
+.bc-meeting-dialog-actions { display: flex; gap: 0.5rem; justify-content: flex-end; }

@@ -59,6 +59,72 @@ public sealed class FileUploads(
         return await StartAsync(conversationId, null, name, length, ct);
     }
 
+    /// <summary>
+    /// A copy of a file the caller may read, ready to send in this chat (T-335, "Attach files" from the cloud): a new file of theirs here,
+    /// so the chat's own readers read it and deleting it here leaves the original. Copied part by part, never whole in memory.
+    /// </summary>
+    public async Task<FileItem> CopyIntoAsync(FileItem source, Guid conversationId, CancellationToken ct)
+    {
+        var isMember = await db.ConversationMembers.AnyAsync(member => member.ConversationId == conversationId
+            && member.UserId == currentUser.UserId && member.LeftAt == null, ct);
+        if (!isMember)
+        {
+            throw AppException.NotFound("conversation_not_found");
+        }
+
+        var limit = (long)(await policies.MessagingAsync(currentUser.UserId, ct)).MaxChatFileMegabytes * 1024 * 1024;
+        if (source.Size > limit)
+        {
+            throw new AppException(413, "file_too_large");
+        }
+
+        var copy = new FileItem
+        {
+            ConversationId = conversationId,
+            UploadedBy = currentUser.UserId,
+            Name = source.Name,
+            Size = source.Size,
+            ContentType = source.ContentType,
+            Inline = source.Inline,
+            Sha256 = source.Sha256,
+            ObjectKey = $"{currentUser.TenantId:N}/{conversationId:N}/{Guid.CreateVersion7():N}",
+        };
+        await using (var stored = await store.GetAsync(Bucket, source.ObjectKey, ct) ?? throw AppException.NotFound("file_not_found"))
+        {
+            if (source.Size == 0)
+            {
+                await store.PutAsync(Bucket, copy.ObjectKey, ReadOnlyMemory<byte>.Empty, copy.ContentType, ct);
+            }
+            else
+            {
+                var uploadId = await store.StartMultipartAsync(Bucket, copy.ObjectKey, copy.ContentType, ct);
+                try
+                {
+                    var parts = new List<UploadedPart>();
+                    var buffer = new byte[PartSize];
+                    int read;
+                    while ((read = await ReadFullAsync(stored.Content, buffer, ct)) > 0)
+                    {
+                        parts.Add(await store.UploadPartAsync(Bucket, copy.ObjectKey, uploadId, parts.Count + 1, buffer.AsMemory(0, read), ct));
+                    }
+
+                    await store.CompleteMultipartAsync(Bucket, copy.ObjectKey, uploadId, parts, ct);
+                }
+                catch
+                {
+                    await store.AbortMultipartAsync(Bucket, copy.ObjectKey, uploadId, CancellationToken.None);
+                    throw;
+                }
+            }
+        }
+
+        copy.ReceivedBytes = source.Size;
+        copy.Status = FileStatus.Ready;
+        db.Files.Add(copy);
+        await db.SaveChangesAsync(ct);
+        return copy;
+    }
+
     private async Task<FileItem> StartAsync(Guid conversationId, Guid? channelId, string name, long length, CancellationToken ct)
     {
 

@@ -91,3 +91,25 @@ internal static class FileAccess
         return readable ? file : throw AppException.NotFound("file_not_found");
     }
 }
+
+/// <summary>
+/// Attaches a file already in BlueChat to a message in this chat (T-335; Microsoft Support "What's new in Microsoft Teams", August-September
+/// 2026, read 2026-12-13: "Select Attach files in a Teams compose box to quickly browse and share cloud-based files"): a copy of a file the
+/// caller may read, which they then send like an upload of their own.
+/// </summary>
+public sealed record CopyFileToChat(Guid ConversationId, Guid FileId) : IRequest<FileDto>;
+
+public sealed class CopyFileToChatHandler(BlueChatDbContext db, ICurrentUser currentUser, BlueChat.Infrastructure.Files.FileUploads uploads)
+    : IRequestHandler<CopyFileToChat, FileDto>
+{
+    public async Task<FileDto> Handle(CopyFileToChat request, CancellationToken ct)
+    {
+        var source = await FileAccess.RequireReadableAsync(db, currentUser, request.FileId, ct);
+        if (source.Status != FileStatus.Ready || source.VersionOf is not null)
+        {
+            throw AppException.NotFound("file_not_found");
+        }
+
+        return FileDto.From(await uploads.CopyIntoAsync(source, request.ConversationId, ct));
+    }
+}

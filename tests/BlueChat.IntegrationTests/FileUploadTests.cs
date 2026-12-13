@@ -196,6 +196,38 @@ public sealed class FileUploadTests(StackFixture stack)
         (await bob.Client.GetAsync($"/api/v1/chats/{group}/image")).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
+    [Fact]
+    public async Task A_file_someone_may_read_is_copied_into_another_chat_and_sent_from_there()
+    {
+        var tenant = "files-" + Guid.NewGuid().ToString("N")[..10];
+        var alice = await PersonAsync(tenant, "Alice");
+        var bob = await PersonAsync(tenant, "Bob");
+        var carol = await PersonAsync(tenant, "Carol");
+        var withBob = (await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = bob.Id }))).GetProperty("id").GetGuid();
+        var bobCarol = (await StackFixture.DataAsync(await bob.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = carol.Id }))).GetProperty("id").GetGuid();
+        var bytes = RandomNumberGenerator.GetBytes(FileUploads.PartSize + 777); // two parts
+        var file = await UploadAsync(alice.Client, withBob, "plan.bin", bytes);
+
+        // Not yet sent: Bob cannot read it, so he cannot copy it either.
+        (await bob.Client.PostAsJsonAsync($"/api/v1/chats/{bobCarol}/files/copy", new { fileId = file })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await StackFixture.DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{withBob}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "", attachmentIds = new[] { file } }));
+
+        // Bob shares it from "Attach files" in his chat with Carol (T-335): a copy of his, sent like an upload.
+        var copy = await StackFixture.DataAsync(await bob.Client.PostAsJsonAsync($"/api/v1/chats/{bobCarol}/files/copy", new { fileId = file }));
+        var copyId = copy.GetProperty("id").GetGuid();
+        copyId.Should().NotBe(file);
+        (copy.GetProperty("name").GetString(), copy.GetProperty("size").GetInt64(), copy.GetProperty("status").GetInt32()).Should().Be(("plan.bin", bytes.Length, 1));
+        (await carol.Client.GetAsync($"/api/v1/files/{copyId}/content")).StatusCode.Should().Be(HttpStatusCode.NotFound, "not sent yet");
+        await StackFixture.DataAsync(await bob.Client.PostAsJsonAsync($"/api/v1/chats/{bobCarol}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "", attachmentIds = new[] { copyId } }));
+        (await carol.Client.GetByteArrayAsync($"/api/v1/files/{copyId}/content")).Should().Equal(bytes);
+        (await carol.Client.GetAsync($"/api/v1/files/{file}/content")).StatusCode.Should().Be(HttpStatusCode.NotFound, "the original stays Alice and Bob's");
+
+        // Only into a chat one is in.
+        (await carol.Client.PostAsJsonAsync($"/api/v1/chats/{withBob}/files/copy", new { fileId = copyId })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
     private sealed record Person(HttpClient Client, Guid Id);
 
     private async Task<(Person Alice, Person Bob, Guid Chat)> DirectChatAsync()

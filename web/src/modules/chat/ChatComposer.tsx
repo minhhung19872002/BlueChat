@@ -1,4 +1,4 @@
-import { ClockCircleOutlined, FontSizeOutlined, PaperClipOutlined, SendOutlined, SmileOutlined, BarChartOutlined, PictureOutlined } from "@ant-design/icons";
+import { ClockCircleOutlined, CloudOutlined, FontSizeOutlined, PaperClipOutlined, SendOutlined, SmileOutlined, BarChartOutlined, PictureOutlined } from "@ant-design/icons";
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { nextDraftRevision } from "../../api/draftRevision";
@@ -13,6 +13,8 @@ import { Availability } from "../../api/presence";
 import { useSession } from "../../store/session";
 import { ApiError } from "../../api/errors";
 import "./ChatComposer.css";
+import { CloudFilePicker, type CloudFile } from "./CloudFilePicker";
+import type { FileHit } from "../../api/types";
 
 export interface ComposedMessage {
   /** Plain text of the message (what search, previews and quotes use). */
@@ -20,6 +22,8 @@ export interface ComposedMessage {
   /** Rich body from the editor; empty when there is no text. The server sanitises it. */
   html: string;
   files: File[];
+  /** Files already in BlueChat chosen from "Attach files" (T-335): copied into this chat when sent. */
+  cloudFiles?: CloudFile[];
   /** 0 standard, 1 important, 2 urgent (server numbering). */
   importance: number;
   /** Revision of the last draft save of this text, so the server ignores a save of it that arrives after the send. */
@@ -60,14 +64,21 @@ interface ChatComposerProps {
   commands?: ComposerCommand[];
   /** Offers making a poll (T-041). */
   onCreatePoll?: () => void;
+  /** Offers files already in BlueChat besides those on this device (T-335): how to list them. */
+  loadCloudFiles?: () => Promise<FileHit[]>;
 }
+
+/** At most this many files on one message (the server's limit). */
+const MAX_FILES = 10;
 
 const DRAFT_SAVE_DELAY_MS = 800;
 
 const emojis = ["😀", "😊", "👍", "❤️", "🎉", "👀"];
 
 /** Reusable composer. The caller owns delivery; a failed delivery leaves the draft intact. */
-export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true, initialHtml = "", initialImportance = 0, draftClearedSignal = 0, onDraftChange, importanceEnabled = false, onSchedule, mentionItems, onCreatePoll, commands = [] }: ChatComposerProps) {
+export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true, initialHtml = "", initialImportance = 0, draftClearedSignal = 0, onDraftChange, importanceEnabled = false, onSchedule, mentionItems, onCreatePoll, commands = [], loadCloudFiles }: ChatComposerProps) {
+  const [cloud, setCloud] = useState<CloudFile[]>([]);
+  const [showCloud, setShowCloud] = useState(false);
   // Urgent messages, as the messaging policy allows (BUG-133).
   const urgentAllowed = useSession((state) => state.me?.urgentMessages) !== false;
   const { t } = useTranslation();
@@ -140,11 +151,11 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
     const text = latest.current.text.trim();
     const exact = allCommands.find((command) => `/${command.name}` === text.toLowerCase());
     if (exact && files.length === 0) { runCommand(exact); return; }
-    if (inFlight.current || (!text && (!attachmentsEnabled || files.length === 0))) return;
+    if (inFlight.current || (!text && (!attachmentsEnabled || files.length + cloud.length === 0))) return;
     inFlight.current = true;
     setSending(true);
     setFailed(false);
-    const message = { text, html: text ? latest.current.html : "", files, importance, draftRevision: nextDraftRevision() };
+    const message = { text, html: text ? latest.current.html : "", files, ...(cloud.length ? { cloudFiles: cloud } : {}), importance, draftRevision: nextDraftRevision() };
     try {
       if (draftTimer.current) window.clearTimeout(draftTimer.current);
       pendingDraft.current = null;
@@ -161,6 +172,7 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
       setBody({ html: "", text: "" });
       setImportance(0);
       setFiles([]);
+      setCloud([]);
       setShowEmoji(false);
     } catch (error) {
       setFailed(refusal(error));
@@ -236,6 +248,9 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
         mentionItems={mentionItems} showToolbar={expanded} enterSends={!expanded} onChange={changeBody} onSubmit={() => void send()}
         onFiles={attachmentsEnabled ? addFiles : undefined} />
       {attachmentsEnabled && files.length > 0 && <ul className="bc-composer-attachments">{files.map((file, index) => <li key={`${file.name}-${index}`}><PaperClipOutlined aria-hidden="true" /> {file.name}<button type="button" disabled={sending} onClick={() => setFiles((current) => current.filter((_, i) => i !== index))} aria-label={t("composer.removeFile", { name: file.name })}>×</button></li>)}</ul>}
+      {attachmentsEnabled && cloud.length > 0 && <ul className="bc-composer-attachments">{cloud.map((file) => <li key={file.fileId}><CloudOutlined aria-hidden="true" /> {file.name}<button type="button" disabled={sending} onClick={() => setCloud((current) => current.filter((x) => x.fileId !== file.fileId))} aria-label={t("composer.removeFile", { name: file.name })}>×</button></li>)}</ul>}
+      {showCloud && loadCloudFiles && <CloudFilePicker load={loadCloudFiles} max={Math.max(0, MAX_FILES - files.length - cloud.length)} onClose={() => setShowCloud(false)}
+        onPick={(picked) => { setCloud((current) => [...current, ...picked.filter((file) => !current.some((x) => x.fileId === file.fileId))]); setShowCloud(false); }} />}
       {showEmoji && <div className="bc-composer-emoji" role="group" aria-label={t("composer.chooseEmoji")}>{emojis.map((emoji) => <button key={emoji} type="button" disabled={sending} onClick={() => insertEmoji(emoji)} aria-label={t("composer.insertEmoji", { emoji })}>{emoji}</button>)}
         <button type="button" disabled={sending} aria-expanded={allEmoji} onClick={() => setAllEmoji((open) => !open)}>{t("composer.moreEmoji")}</button></div>}
       {showEmoji && allEmoji && <EmojiPicker label={t("composer.chooseEmoji")} custom onClose={() => setAllEmoji(false)} onPick={(emoji) => insertEmoji(emoji)} />}
@@ -247,6 +262,8 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
           <button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("composer.chooseEmoji")} aria-expanded={showEmoji} onClick={() => setShowEmoji((value) => !value)}><SmileOutlined aria-hidden="true" /></button>
           {!onSchedule || !scheduling ? <button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("sticker.title")} aria-expanded={showStickers} onClick={() => setShowStickers((value) => !value)}><PictureOutlined aria-hidden="true" /></button> : null}
           {attachmentsEnabled && <><button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("composer.chooseFile")} onClick={() => fileInput.current?.click()}><PaperClipOutlined aria-hidden="true" /></button>
+          {loadCloudFiles && !scheduling && <button className="bc-composer-icon" type="button" disabled={sending} aria-label={t("composer.cloudFiles")} aria-expanded={showCloud}
+            onClick={() => setShowCloud((open) => !open)}><CloudOutlined aria-hidden="true" /></button>}
           <input ref={fileInput} type="file" multiple className="bc-visually-hidden" aria-label={t("composer.files")} disabled={sending} onChange={(event) => { const chosen = Array.from(event.currentTarget.files ?? []); setFiles((current) => [...current, ...chosen]); event.currentTarget.value = ""; }} /></>}
           {importanceEnabled && <select className="bc-composer-importance" aria-label={t("composer.importance")} value={importance} disabled={sending}
             onChange={(event) => { const level = Number(event.target.value); setImportance(level); scheduleDraftSave(latest.current.text, level, latest.current.html); }}>
@@ -259,7 +276,7 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
           {scheduling && <input className="bc-composer-importance" type="datetime-local" aria-label={t("composer.sendAt")} value={sendAt} disabled={sending} onChange={(event) => setSendAt(event.target.value)} />}
           {hint && <span>{hint}</span>}
         </div>
-        <button className="bc-composer-send" type="submit" disabled={sending || (!body.text.trim() && (!attachmentsEnabled || files.length === 0))}><SendOutlined aria-hidden="true" /> {t(scheduling ? "composer.schedule" : "composer.send")}</button>
+        <button className="bc-composer-send" type="submit" disabled={sending || (!body.text.trim() && (!attachmentsEnabled || files.length + cloud.length === 0))}><SendOutlined aria-hidden="true" /> {t(scheduling ? "composer.schedule" : "composer.send")}</button>
       </div>
     </form>
   );

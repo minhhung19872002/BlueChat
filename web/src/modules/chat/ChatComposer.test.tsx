@@ -28,6 +28,27 @@ describe("chat composer", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "sticker.title" })).toBeNull());
   });
 
+  it("attaches files already in BlueChat from the cloud picker and sends them with the message (T-335)", async () => {
+    const send = vi.fn().mockResolvedValue(undefined);
+    const load = () => Promise.resolve([
+      { fileId: "f1", name: "plan.pdf", size: 10, messageId: "m1", conversationId: "c1", sequence: 1, teamId: null, channelId: null, sentAt: "", place: "Lan" },
+      { fileId: "f1", name: "plan.pdf", size: 10, messageId: "m2", conversationId: "c2", sequence: 4, teamId: null, channelId: null, sentAt: "", place: "Minh" },
+      { fileId: "f2", name: "budget.xlsx", size: 20, messageId: "m3", conversationId: "c1", sequence: 2, teamId: null, channelId: null, sentAt: "", place: null }]);
+    render(<ChatComposer onSend={send} loadCloudFiles={load} />);
+    fireEvent.click(screen.getByRole("button", { name: "composer.cloudFiles" }));
+    const picker = await screen.findByRole("dialog", { name: "composer.cloudFiles" });
+    await waitFor(() => expect(picker.querySelectorAll("li")).toHaveLength(2)); // one line per file
+    fireEvent.change(screen.getByRole("searchbox", { name: "composer.cloudFilter" }), { target: { value: "bud" } });
+    expect(picker.querySelectorAll("li")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "composer.cloudAttach" }));
+    expect(screen.queryByRole("dialog", { name: "composer.cloudFiles" })).toBeNull();
+    expect(screen.getByText("budget.xlsx")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /composer.send/ }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ files: [], cloudFiles: [{ fileId: "f2", name: "budget.xlsx", size: 20 }] })));
+    await waitFor(() => expect(screen.queryByText("budget.xlsx")).toBeNull());
+  });
+
   it("lists the / commands, runs one on a click or on send, and sends nothing (T-114)", async () => {
     const send = vi.fn().mockResolvedValue(undefined);
     const mute = vi.fn();

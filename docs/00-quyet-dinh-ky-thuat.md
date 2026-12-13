@@ -2985,3 +2985,16 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   `screen:<id>` trong danh sách; người điều khiển bật/tắt bằng nút mắt trên khung chia sẻ. Kèm sửa lỗi cũ: người vào muộn trước đây không được
   báo `screens` cho tới khi có người bắt đầu/dừng chia sẻ; nay nút media gửi ngay khi vào.
 - Thử: `TownHallTests.Someone_given_production_control_starts_and_ends_the_town_hall_but_changes_no_roles`, `ModerationTests.A_producer_chooses_which_presenters_the_audience_sees_and_can_show_everyone_again`, `…A_shared_screen_reaches_people_arriving_later_and_the_audience_only_once_a_producer_shows_it`, `CascadeTests` (qua nút biên), `CallView.test.tsx`.
+
+## D121. Đính kèm tệp đã có trong BlueChat (2026-12-13, T-335)
+
+- Nguồn: Microsoft Support "What's new in Microsoft Teams", tháng 8–9/2026, "Find and share files faster" (đọc 2026-12-13): "Select Attach
+  files in a Teams compose box to quickly browse and share cloud-based files".
+- Máy chủ: `POST /api/v1/chats/{id}/files/copy {fileId}` chép một tệp người gọi đọc được (quy tắc đọc tệp sẵn có) thành tệp mới của họ trong
+  chat này, sẵn sàng (`Ready`), rồi gửi như tệp tự tải lên. Chép theo phần 8 MB qua multipart của kho đối tượng, không giữ cả tệp trong bộ
+  nhớ; giới hạn cỡ tệp theo chính sách của người gửi; chỉ vào chat mình đang ở.
+- Khác Teams: Teams chia sẻ liên kết tới tệp OneDrive/SharePoint gốc. BlueChat chép, vì quyền đọc tệp gắn với cuộc trò chuyện nơi nó được gửi:
+  người nhận đọc bản chép, không đọc được bản gốc; xoá ở chat này không ảnh hưởng chat kia; lưu giữ/DLP áp cho tin mới như mọi tệp.
+- Web: nút đám mây cạnh nút đính kèm trong khung soạn chat mở "Đính kèm tệp trong BlueChat" (tệp gần đây, mỗi tệp một dòng, lọc theo tên,
+  tối đa 10 tệp mỗi tin tính cả tệp từ máy); gửi chạy nền như tệp tải lên (chép xong thì gửi). Chưa có ở khung soạn bài đăng kênh.
+- Thử: `FileUploadTests.A_file_someone_may_read_is_copied_into_another_chat_and_sent_from_there`, `ChatComposer.test.tsx`.

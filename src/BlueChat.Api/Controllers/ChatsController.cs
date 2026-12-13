@@ -202,6 +202,13 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<MessageDto>> Message(Guid conversationId, Guid messageId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetChatMessage(conversationId, messageId, OrganisationApps.IsApp(User)), ct));
 
+    /// <summary>A copy of a file I may read, ready to attach here (T-335, "Attach files" from the cloud).</summary>
+    [HttpPost("{conversationId:guid}/files/copy")]
+    public async Task<ApiResponse<BlueChat.Application.Features.Files.FileDto>> CopyFile(Guid conversationId, [FromBody] CopyFileBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Files.CopyFileToChat(conversationId, body.FileId), ct));
+
+    public sealed record CopyFileBody(Guid FileId);
+
     [HttpGet("{conversationId:guid}/files")]
     public async Task<ApiResponse<IReadOnlyList<BlueChat.Application.Features.Files.SharedFileDto>>> Files(Guid conversationId,
         [FromQuery] bool imagesOnly = false, [FromQuery] long? beforeSequence = null, [FromQuery] int limit = 50, CancellationToken ct = default) =>

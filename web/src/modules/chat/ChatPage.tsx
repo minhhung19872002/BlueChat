@@ -21,6 +21,7 @@ import { useMessageThread } from "./useMessageThread";
 import { useLinkParams } from "../deepLink";
 import { AppTabFrame } from "../apps/AppTabFrame";
 import { uploadFile } from "../../api/tus";
+import type { CloudFile } from "./CloudFilePicker";
 import { MembersPanel, NewChatPanel, type TagChoice } from "./ChatPeople";
 import { FilesPanel } from "./FilesPanel";
 import { PollDialog } from "./PollDialog";
@@ -396,14 +397,18 @@ export default function ChatPage() {
       .catch(() => undefined);
   }, [newestShown, queryClient, selectedId, opened]);
 
-  const send = useCallback(async ({ text, html, importance, files, draftRevision }: { text: string; html: string; importance: number; files: File[]; draftRevision: number }) => {
+  const loadCloudFiles = useCallback(() => api.filesOverview("recent"), []);
+  const send = useCallback(async ({ text, html, importance, files, cloudFiles = [], draftRevision }: { text: string; html: string; importance: number; files: File[];
+    cloudFiles?: CloudFile[]; draftRevision: number }) => {
     if (!selectedId) return;
-    if (files.length > 0) {
+    if (files.length > 0 || cloudFiles.length > 0) {
       // Files go up in the background (T-314; Microsoft Support "What's new in Microsoft Teams", August-September 2026, read 2026-12-13:
       // files upload in the background and appear in the conversation "as soon as they're ready"): the composer is free at once, and the
       // message is sent when its files are in, with its client id fixed now so a retry never sends it twice. A failure stays with a retry.
-      const job: UploadJob = { id: crypto.randomUUID(), conversationId: selectedId, names: files.map((file) => file.name), sent: 0,
-        total: files.reduce((sum, file) => sum + file.size, 0), failed: false };
+      // Files chosen from BlueChat (T-335) are copied here by the server; they count as done once copied.
+      const job: UploadJob = { id: crypto.randomUUID(), conversationId: selectedId, names: [...files.map((file) => file.name), ...cloudFiles.map((file) => file.name)], sent: 0,
+        total: files.reduce((sum, file) => sum + file.size, 0) + cloudFiles.reduce((sum, file) => sum + file.size, 0), failed: false };
+      const copied = new Map<string, string>();
       const clientMessageId = crypto.randomUUID();
       const conversationId = selectedId;
       const options = { ...(replyingTo ? { replyToMessageId: replyingTo } : {}), ...(importance ? { importance } : {}), ...(html ? { html } : {}), draftRevision };
@@ -419,7 +424,13 @@ export default function ChatPage() {
             done += file.size;
             update({ sent: done });
           }
-          const attachmentIds = files.map((_, index) => fileIds.get(index)!);
+          for (const file of cloudFiles) {
+            if (copied.has(file.fileId)) continue;
+            copied.set(file.fileId, (await api.copyFileToChat(conversationId, file.fileId)).id);
+            done += file.size;
+            update({ sent: done });
+          }
+          const attachmentIds = [...files.map((_, index) => fileIds.get(index)!), ...cloudFiles.map((file) => copied.get(file.fileId)!)];
           const sent: ChatMessage = await withDlpReason((reason) => api.sendMessage(conversationId, clientMessageId, text,
             reason ? { ...options, attachmentIds, dlpOverrideReason: reason } : { ...options, attachmentIds }), (title) => window.prompt(title || t("chat.dlpReason")));
           setUploads((current) => current.filter((item) => item.id !== job.id));
@@ -686,7 +697,7 @@ export default function ChatPage() {
         : null,
     }}
     reminders={{ open: showReminders, due: dueReminders, panel: <RemindersPanel nameOf={person} />, onSet: (messageId, at) => api.setReminder(messageId, at.toISOString()), onToggle: () => setQuickView((open) => open === "reminders" ? null : "reminders") }} onUnsave={unsave}
-    savedWhere={savedWhere} onSavedWhereChange={setSavedWhere} attachmentsEnabled
+    savedWhere={savedWhere} onSavedWhereChange={setSavedWhere} attachmentsEnabled loadCloudFiles={loadCloudFiles}
     typingText={typing?.conversationId === selectedId ? t("chat.typingName", { name: person(typing.userId) }) : undefined}
     hasOlder={thread.hasOlder} hasNewer={thread.hasNewer} onLoadOlder={thread.loadOlder} onLoadNewer={thread.loadNewer}
     onJumpLatest={anchor !== null ? () => { setAnchor(null); setFocusId(null); } : undefined}

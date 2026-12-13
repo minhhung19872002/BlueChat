@@ -17,7 +17,7 @@ vi.mock("../api/calls", async (original) => ({
     setRole: (c: string, u: string, r: number) => setRole(c, u, r), end: (c: string) => end(c),
     setRecording: (c: string, on: boolean) => setRecording(c, on) },
 }));
-const getOptions = vi.fn((_id: string): Promise<{ productionControl?: string; producerIds: string[] }> => Promise.resolve({ producerIds: [] }));
+const getOptions = vi.fn((_id: string): Promise<{ productionControl?: string; attendeeView?: string; producerIds: string[] }> => Promise.resolve({ producerIds: [] }));
 const getMeeting = vi.fn((_id: string): Promise<{ type: number; eventStartedAt: string | null }> => Promise.resolve({ type: 0, eventStartedAt: null }));
 vi.mock("../api/meetings", async (original) => {
   const real = await original<typeof import("../api/meetings")>();
