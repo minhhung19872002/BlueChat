@@ -470,3 +470,6 @@
 .bc-call-bubble span { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .bc-call-bubble-mute { border: 0; border-inline-start: 1px solid #3a4f6e; background: none; color: inherit; padding-inline: 0.6rem; cursor: pointer; }
 .bc-call-bubble:hover, .bc-call-bubble:focus-visible, .bc-call-bubble-mute:hover, .bc-call-bubble-mute:focus-visible { background: #2c3e5c; }
+
+/* The meeting's options opened during the meeting (T-374): the app's colours, not the call's. */
+.bc-call-options .bc-meeting-dialog { color: var(--bc-text); }

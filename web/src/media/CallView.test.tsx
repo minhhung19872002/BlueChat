@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
@@ -21,8 +22,10 @@ const getOptions = vi.fn((_id: string): Promise<{ productionControl?: string; at
 const getMeeting = vi.fn((_id: string): Promise<{ type: number; eventStartedAt: string | null }> => Promise.resolve({ type: 0, eventStartedAt: null }));
 vi.mock("../api/meetings", async (original) => {
   const real = await original<typeof import("../api/meetings")>();
-  return { ...real, meetingsApi: { ...real.meetingsApi, get: (id: string) => getMeeting(id), options: (id: string) => getOptions(id) } };
+  return { ...real, meetingsApi: { ...real.meetingsApi, get: (id: string) => getMeeting(id), options: (id: string) => getOptions(id),
+    setOptions: (id: string, o: unknown) => setOptions(id, o) } };
 });
+const setOptions = vi.fn((_id: string, o: unknown) => Promise.resolve(o));
 const startTownHall = vi.fn((_id: string) => Promise.resolve({}));
 vi.mock("../api/townhalls", () => ({ townHallsApi: { start: (id: string) => startTownHall(id) } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -281,6 +284,28 @@ describe("call view", () => {
     expect((screen.getByRole("button", { name: "Your microphone is turned off for this meeting" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole("button", { name: "Share screen" })).toBeNull();
     expect(screen.getByText("You're an attendee")).toBeTruthy();
+  });
+
+  it("lets those who run the meeting change its options during it, and reads them again after (T-374)", async () => {
+    getMeeting.mockResolvedValue({ id: "m-1", title: "Weekly", organizerId: "org", invitees: [], type: 0, eventStartedAt: null } as unknown as Awaited<ReturnType<typeof getMeeting>>);
+    getOptions.mockResolvedValue({ lobbyBypass: "Organization", presenters: "Everyone", presenterIds: [], attendeeMic: true, attendeeCamera: true, chat: "On",
+      reactions: true, recordAutomatically: false, locked: false, hideAttendeeNames: false, allowForwarding: true, coOrganizerIds: [], producerIds: [] } as Awaited<ReturnType<typeof getOptions>>);
+    const view = (role: number) => <QueryClientProvider client={new QueryClient()}>
+      <CallView snapshot={snapshot} connection={connection} callId="call-1" role={role} permissions={15} meetingId="m-1" me="org" onHangUp={() => undefined} />
+    </QueryClientProvider>;
+    const { rerender } = render(view(0));
+    await waitFor(() => expect(getOptions).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "Meeting options" }));
+    fireEvent.click(await screen.findByLabelText("Lock the meeting (no one else can join)"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(setOptions).toHaveBeenCalledWith("m-1", expect.objectContaining({ locked: true })));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Meeting options" })).toBeNull());
+    await waitFor(() => expect(getOptions.mock.calls.length).toBeGreaterThanOrEqual(3)); // the room's options and the dialog's, read again
+    // An attendee or a presenter has no such button.
+    rerender(view(1));
+    expect(screen.queryByRole("button", { name: "Meeting options" })).toBeNull();
+    getOptions.mockResolvedValue({ producerIds: [] });
+    getMeeting.mockResolvedValue({ type: 0, eventStartedAt: null });
   });
 
   it("offers recording as the meeting's options say, and lets the organiser stop one running (T-371)", async () => {

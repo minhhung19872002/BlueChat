@@ -1230,6 +1230,7 @@
     "prepare": "Soạn một thăm dò"
   },
   "call": {
+    "meetingOptions": "Tùy chọn cuộc họp",
     "incomingVideoOff": "Tắt video đến",
     "lobbyClosed": "Cuộc họp này không cho chờ ở phòng chờ. Hãy nhờ người tổ chức mời bạn.",
     "bubbles": "Tin nhắn chat mới",

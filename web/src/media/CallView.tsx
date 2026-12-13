@@ -3,18 +3,19 @@ import { ScreenMarks } from "./ScreenMarks";
 import { useMirror } from "./mirror";
 import { useMeetingEnd } from "./useMeetingEnd";
 import type { ShownReaction } from "../api/brandedReactions";
-import { AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
+import { SettingOutlined, AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
 import { CallChat } from "./CallChat";
 import { ChatBubbles } from "./ChatBubbles";
 import { QaPanel } from "./QaPanel";
 import { BreakoutPanel } from "./BreakoutPanel";
 import { BreakoutChooser, useChoosableRooms } from "./BreakoutChooser";
 import { MeetingNotesPanel } from "./MeetingNotesPanel";
+import { MeetingOptionsDialog } from "../modules/calendar/MeetingOptionsDialog";
 import { startHoldTone } from "./ringtone";
 import { playChime } from "../notify/chime";
 import { useEffect, useMemo, useRef, useState, useCallback, type CSSProperties } from "react";
 import { ApiError } from "../api/errors";
-import { meetingsApi, type MeetingOptions } from "../api/meetings";
+import { meetingsApi, type Meeting, type MeetingOptions } from "../api/meetings";
 import { townHallsApi } from "../api/townhalls";
 import { CallPermission, CallResponse, CallRole, callsApi, runsMeeting, type CallInfo } from "../api/calls";
 import { useTranslation } from "react-i18next";
@@ -365,13 +366,20 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   // The meeting's options for those who run it and its presenters: presenters let people in too unless they keep it to the organisers
   // (T-368); who may start the recording (T-371). The API decides in the end.
   const [roomOptions, setRoomOptions] = useState<Pick<MeetingOptions, "lobbyAdmitters" | "recorders"> | null>(null);
+  // The meeting's options, changed during the meeting by those who run it (T-374): read again when the dialog closes.
+  const [optionsOf, setOptionsOf] = useState<Meeting | null>(null);
+  const [optionsRead, setOptionsRead] = useState(0);
   useEffect(() => {
     setRoomOptions(null);
     if (!meetingId || !(runsMeeting(role) || role === CallRole.Presenter)) return;
     let live = true;
     void meetingsApi.options(meetingId).then((o) => { if (live) setRoomOptions(o); }).catch(() => undefined);
     return () => { live = false; };
-  }, [meetingId, role]);
+  }, [meetingId, role, optionsRead]);
+  const openOptions = () => {
+    if (!meetingId) return;
+    void meetingsApi.get(meetingId).then(setOptionsOf).catch(() => undefined);
+  };
   const admits = runsMeeting(role) || (role === CallRole.Presenter && roomOptions?.lobbyAdmitters !== "Organizers");
   const recorders = roomOptions?.recorders ?? "OrganizersAndPresenters";
   const mayRecord = role === null || (recorders !== "NoOne" && (runsMeeting(role) || (role === CallRole.Presenter && recorders === "OrganizersAndPresenters")));
@@ -540,6 +548,8 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         </button>}
         {breakoutMeeting && !townHall && runsMeeting(role) && onSwitch && call && <button type="button" aria-pressed={breaking} aria-label={t("breakout.title")}
           onClick={() => setBreaking((open) => !open)}><ApartmentOutlined aria-hidden="true" /></button>}
+        {meetingId && runsMeeting(role) && <button type="button" aria-pressed={optionsOf !== null} aria-label={t("call.meetingOptions")}
+          onClick={openOptions}><SettingOutlined aria-hidden="true" /></button>}
         {choosable && <button type="button" aria-pressed={choosing} aria-label={t("breakout.chooseTitle")}
           onClick={() => setChoosing((open) => !open)}><ApartmentOutlined aria-hidden="true" /></button>}
         {call && (call.recording ? mayStopRecording : recordAllowed && mayRecord) && <button type="button" aria-pressed={!!call.recording}
@@ -616,6 +626,8 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         <span aria-hidden="true" /><span aria-hidden="true" /><span aria-hidden="true" />
         {snapshot.quality !== "good" && <small>{t(`call.quality_${snapshot.quality}`)}</small>}
       </p>}
+      {optionsOf && <div className="bc-call-options"><MeetingOptionsDialog meeting={optionsOf} me={me}
+        onClose={() => { setOptionsOf(null); setOptionsRead((n) => n + 1); }} /></div>}
       {breaking && breakoutMeeting && call && onSwitch && <BreakoutPanel meetingId={breakoutMeeting} call={call} inConversation={call.conversationId}
         onSwitch={(conversationId) => onSwitch(conversationId, conversationId === call.conversationId ? breakoutOf : breakoutMeeting)}
         onClose={() => setBreaking(false)} />}
