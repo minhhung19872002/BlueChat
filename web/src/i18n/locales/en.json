@@ -2258,5 +2258,11 @@
     "openCall": "Report this call",
     "titleCall": "Report a suspicious call",
     "hintCall": "Your organisation's compliance team sees the report. The caller is not told."
+  },
+  "trust": {
+    "guest": "Guest",
+    "external": "External",
+    "guestHint": "A guest in your organisation",
+    "externalHint": "From another organisation"
   }
 }

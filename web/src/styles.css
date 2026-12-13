@@ -630,3 +630,8 @@ html[data-density="compact"] .bc-page {
 
 /* A channel with a meeting going on (T-326), in the Teams list and the combined chat list. */
 .bc-channel-live { margin-inline-start: auto; padding-inline: 0.35rem; border-radius: 999px; background: var(--bc-primary); color: var(--bc-onPrimary); font-size: 0.75rem; }
+
+/* Trust badge next to guests and people from other organisations (T-329). */
+.bc-trust-badge { display: inline-block; padding: 0 0.4rem; border: 1px solid var(--bc-border); border-radius: 999px; font-size: 0.75rem;
+  color: var(--bc-textMuted); vertical-align: middle; }
+.bc-trust-badge.is-external { border-color: var(--bc-primary); color: var(--bc-text); }

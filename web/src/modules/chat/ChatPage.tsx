@@ -31,6 +31,7 @@ import { useCalls } from "../../media/CallProvider";
 import { systemText } from "./systemText";
 import { useNavigate } from "react-router-dom";
 import { messageReportsApi } from "../../api/messageReports";
+import { trustOf } from "./TrustBadge";
 
 const chatsKey = ["chats"] as const;
 const LINK = /https?:\/\//i;
@@ -197,6 +198,9 @@ export default function ChatPage() {
     enabled: selectedId !== null && members.data !== undefined });
   const names = useMemo(() => new Map([...(formerMembers.data ?? []), ...(members.data ?? [])].map((member) => [member.userId, member.displayName])),
     [members.data, formerMembers.data]);
+  // Trust badges by the names of guests and people from other organisations (T-329).
+  const trusts = useMemo(() => new Map((members.data ?? []).flatMap((member) => { const kind = trustOf(member); return kind ? [[member.userId, kind] as const] : []; })),
+    [members.data]);
   const seenUpTo = receipts.data?.available ? receipts.data.seenUpTo ?? 0 : null;
   // Previews load lazily per message that contains a web link; the server caches pages for a day.
   const linked = useMemo(() => thread.messages.filter((message) => !message.isDeleted && LINK.test(message.bodyText)), [thread.messages]);
@@ -213,11 +217,11 @@ export default function ChatPage() {
   const messageViews = useMemo<ChatMessageView[]>(() => thread.messages
     .map((message) => {
       const preview = previewById.get(message.id);
-      return { ...toMessageView(message, currentUserId, t, seenUpTo, names),
+      return { ...toMessageView(message, currentUserId, t, seenUpTo, names), authorTrust: message.senderId ? trusts.get(message.senderId) : undefined,
         preview: preview ? { ...preview, image: preview.hasImage ? { conversationId: message.conversationId, messageId: message.id } : undefined } : undefined };
     }),
   // previewKey stands for previewById, which is rebuilt on every render.
-  [currentUserId, thread.messages, names, seenUpTo, t, previewKey]);
+  [currentUserId, thread.messages, names, trusts, seenUpTo, t, previewKey]);
 
   const conversationTitleRef = useRef<(id: string) => string>(() => "");
   const titles = useMemo(() => new Map(conversations.map((conversation) => [conversation.id, conversation.title])), [conversations]);
@@ -538,7 +542,8 @@ export default function ChatPage() {
   }, [queryClient, selectedId, thread.catchUp]);
   const membersPanel = showMembers && selectedId && selectedChat ? <MembersPanel
     title={selectedChat.title ?? ""}
-    members={(members.data ?? []).map((member) => ({ userId: member.userId, displayName: member.displayName, self: member.userId === currentUserId }))}
+    members={(members.data ?? []).map((member) => ({ userId: member.userId, displayName: member.displayName, self: member.userId === currentUserId,
+      trust: trustOf(member) }))}
     search={api.people}
     onAdd={async (people, history, days) => {
       await api.addMembers(selectedId, people.map((person) => person.userId), history === "none" ? 0 : history === "days" ? 1 : 2, days);

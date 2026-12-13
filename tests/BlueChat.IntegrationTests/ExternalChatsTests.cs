@@ -298,6 +298,9 @@ public sealed class ExternalChatsTests(StackFixture stack)
         benGroup.Should().NotBe(default(Guid));
         (await DataAsync(await ben.GetAsync($"/api/v1/chats/{benGroup}/members"))).EnumerateArray().Select(m => m.GetProperty("displayName").GetString())
             .Should().BeEquivalentTo(["Ann", "Ben", "Cat", "Dan"]);
+        // In each copy the people of the other organisation are marked external, for the trust badge (T-329).
+        (await DataAsync(await ben.GetAsync($"/api/v1/chats/{benGroup}/members"))).EnumerateArray().Where(m => m.GetProperty("external").GetBoolean())
+            .Select(m => m.GetProperty("displayName").GetString()).Should().BeEquivalentTo(["Ann", "Cat", "Dan"]);
 
         // Messages go both ways, to everyone in each copy.
         await DataAsync(await cat.PostAsJsonAsync($"/api/v1/chats/{group}/messages", new { clientMessageId = Guid.NewGuid(), text = "Hello South" }));

@@ -316,7 +316,8 @@ internal static class GroupMembership
 }
 
 /// <summary>A person in a chat as other members see them (names come from the BlueID user cache).</summary>
-public sealed record ConversationMemberDto(Guid UserId, string DisplayName, string? Email, ConversationMemberRole Role, bool IsGuest);
+/// <summary><c>External</c>: someone from another organisation through external access (T-239), shown with a trust badge (T-329).</summary>
+public sealed record ConversationMemberDto(Guid UserId, string DisplayName, string? Email, ConversationMemberRole Role, bool IsGuest, bool External = false);
 
 /// <summary>The current members of a chat, for names, mention suggestions and the participant list. People who left
 /// see the members as they are now, like the rest of the chat they can still read.</summary>
@@ -367,6 +368,6 @@ public sealed class GetConversationMembersHandler(BlueChatDbContext db, ICurrent
             where member.ConversationId == request.ConversationId && member.LeftAt == null
                 && (!audience || member.Role != ConversationMemberRole.Audience || member.UserId == currentUser.UserId)
             orderby user.DisplayName, user.Id
-            select new ConversationMemberDto(user.Id, user.DisplayName, user.Email, member.Role, user.IsGuest)).ToListAsync(ct);
+            select new ConversationMemberDto(user.Id, user.DisplayName, user.Email, member.Role, user.IsGuest, user.ExternalTenantId != null)).ToListAsync(ct);
     }
 }

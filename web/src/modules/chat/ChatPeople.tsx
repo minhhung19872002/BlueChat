@@ -8,6 +8,7 @@ import "../teams/TeamsWorkspace.css";
 import { palettes } from "../../theme/tokens";
 import { ApiError } from "../../api/client";
 import type { Person } from "../../api/types";
+import { TrustBadge, type TrustKind } from "./TrustBadge";
 
 /** A tag of one of the person's teams, offered where people are chosen (T-036): picking it adds everyone in it. */
 export interface TagChoice { id: string; name: string; place: string; people: Person[] }
@@ -116,7 +117,9 @@ export function NewChatPanel({ search, searchTags, onCreate, onClose, onExternal
   );
 }
 
-export interface MemberView { userId: string; displayName: string; self: boolean }
+export interface MemberView { userId: string; displayName: string; self: boolean;
+  /** How the person relates to the organisation, when they are not one of its own (T-329). */
+  trust?: TrustKind }
 
 /** Members of a group chat: add people with a history choice, remove someone, rename, leave. */
 export function MembersPanel({ title, members, search, onAdd, onAddExternal, onRemove, onRename, onLeave, onClose, onImage }: {
@@ -177,7 +180,7 @@ export function MembersPanel({ title, members, search, onAdd, onAddExternal, onR
         void run(async () => onImage(await emojiImage(emoji, palettes.light.surfaceRaised)), "people.imageFailed");
       }} />}
       <ul className="bc-people-members">
-        {members.map((member) => <li key={member.userId}><span>{member.displayName}</span>
+        {members.map((member) => <li key={member.userId}><span>{member.displayName}{member.trust && <> <TrustBadge kind={member.trust} /></>}</span>
           {!member.self && onRemove && <button type="button" className="bc-chat-action" onClick={() => void run(() => onRemove(member.userId), "people.removeFailed")}>{t("people.removeMember")}</button>}
         </li>)}
       </ul>

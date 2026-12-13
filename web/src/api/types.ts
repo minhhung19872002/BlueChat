@@ -226,6 +226,8 @@ export interface ConversationMember {
   email: string | null;
   role: number;
   isGuest: boolean;
+  /** From another organisation through external access (T-329 trust badge). */
+  external?: boolean;
 }
 
 export interface QuotedMessage {

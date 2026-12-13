@@ -12,6 +12,7 @@ import { ScheduledList, type ScheduledView } from "./ScheduledList";
 import type { MentionItem } from "./RichEditor";
 import { highlightMatches } from "./searchHighlight";
 import "./ChatWorkspace.css";
+import type { TrustKind } from "./TrustBadge";
 
 export interface ConversationSummary {
   id: string; title: string; subtitle?: string; readOnlyNotice?: string;
@@ -45,6 +46,8 @@ const FILTERS: ListFilter[] = ["all", "unread", "chats", "meetings", "muted"];
 export interface ReactionView { emoji: string; count: number; mine: boolean }
 export interface ChatMessageView {
   id: string; author: string; text: string; files: string[]; own: boolean;
+  /** The author is a guest or from another organisation (T-329). */
+  authorTrust?: TrustKind;
   /** Sanitised rich body; when absent the text is shown as is. */
   html?: string;
   /** Files sent with the message. */

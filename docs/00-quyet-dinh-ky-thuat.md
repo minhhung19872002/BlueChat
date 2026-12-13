@@ -2865,3 +2865,13 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Web: nút cờ trên thanh cuộc gọi khi người khác bắt đầu cuộc gọi; khung báo cáo là bảng trên thanh (xem bằng mắt `preview.html?call` 1366×768
   và 375×812). Trang Quản trị: dòng cuộc gọi ghi "Một cuộc gọi". Chưa có: chặn người gọi (BlueChat chỉ chặn ở chat bên ngoài, T-239), cảnh báo
   giả mạo thương hiệu. Thử: `MessageReportTests`, `CallView.test.tsx`.
+
+## D114. Nhãn tin cậy cạnh khách và người tổ chức khác (2026-12-13, T-329)
+
+- Nguồn: Microsoft Support "What's new in Microsoft Teams" (https://support.microsoft.com/en-us/office/d7092a6d-c896-424c-b362-a472d5f105de,
+  mục February 2026 "Keep collaborations secure with Trust Indicators", đọc 2026-12-13): nhãn cạnh người bên ngoài cho biết quan hệ với tổ chức.
+- BlueChat có hai quan hệ: khách trong tổ chức (`users.is_guest`) và người tổ chức khác qua truy cập bên ngoài (`users.external_tenant_id`,
+  T-239). `ConversationMemberDto.external` mới; web: nhãn "Khách"/"Bên ngoài" (có tooltip) cạnh tên người gửi tin và trong bảng thành viên chat
+  nhóm. Nhãn chữ của BlueChat, không dùng biểu tượng của Teams. Xem bằng mắt ở `preview.html`, 2026-12-13.
+- Chưa có: nhãn trong kênh và trong cuộc gọi (cuộc gọi đã có "chưa xác minh" cho khách vào bằng liên kết). Thử: `ExternalChatsTests`,
+  `TrustBadge.test.tsx`.

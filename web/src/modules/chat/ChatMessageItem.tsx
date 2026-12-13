@@ -13,6 +13,7 @@ import { PollCard } from "./PollCard";
 import { AdaptiveCard, type CardAction } from "./AdaptiveCard";
 import { RemindMe } from "./RemindMe";
 import { ReportMessage } from "./ReportMessage";
+import { TrustBadge } from "./TrustBadge";
 
 /** Offered first when adding a reaction; any other single emoji can be added through the API. */
 export const QUICK_REACTIONS = ["👍", "❤️", "😄", "🎉", "👀", "✅"] as const;
@@ -95,7 +96,7 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
 
   return (
     <div className={`bc-chat-message ${message.own ? "is-own" : ""}`} tabIndex={0} onKeyDown={onKey} aria-keyshortcuts="R E Delete S F ArrowUp ArrowDown">
-      <strong>{message.author}</strong>{message.via && <span className="bc-msg-via">{message.byApp ? t("chat.appBadge") : t("chat.via", { app: message.via })}</span>}
+      <strong>{message.author}</strong>{message.authorTrust && <> <TrustBadge kind={message.authorTrust} /></>}{message.via && <span className="bc-msg-via">{message.byApp ? t("chat.appBadge") : t("chat.via", { app: message.via })}</span>}
       {message.importance && <span className={`bc-chat-importance is-${message.importance}`}>{t(message.importance === "urgent" ? "chat.urgentLabel" : "chat.importantLabel")}</span>}
       {message.quote && <blockquote className="bc-chat-quote"><span>{message.quote.author}</span>{message.quote.deleted ? t("chat.deleted") : message.quote.text}</blockquote>}
       {draft === null ? <>
