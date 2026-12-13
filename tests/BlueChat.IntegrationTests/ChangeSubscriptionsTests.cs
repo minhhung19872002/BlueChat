@@ -1187,6 +1187,29 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
             "Ben is only invited");
         (await app.GetAsync($"/api/v1/users/{annId}/meetings/{meetingId}/recordings/{recordingId}/files/none.webm")).StatusCode
             .Should().Be(HttpStatusCode.NotFound, "not a file of its manifest");
+        (await DataAsync(await app.GetAsync($"/api/v1/users/{annId}/adhoc-calls/{callId}/recordings"))).GetArrayLength()
+            .Should().Be(0, "a meeting's call is read through the meeting");
+
+        // A call outside a meeting: its recordings are read through the person who started them.
+        var direct = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/direct", new { userId = benId }))).GetProperty("id").GetGuid();
+        Guid adhocRecording, adhocCall;
+        var (scope2, db2) = stack.Db(tenantId);
+        await using (scope2)
+        {
+            var call = new Call { ConversationId = direct, StartedBy = annId, NodeId = "node-0", State = CallState.Ended };
+            var recording = new Recording { CallId = call.Id, ConversationId = direct, StartedBy = annId, RecorderId = "rec-0", Status = RecordingStatus.Ready,
+                EndedAt = DateTimeOffset.UtcNow };
+            db2.Calls.Add(call);
+            db2.Recordings.Add(recording);
+            await db2.SaveChangesAsync();
+            (adhocRecording, adhocCall) = (recording.Id, call.Id);
+        }
+
+        (await DataAsync(await app.GetAsync($"/api/v1/users/{annId}/adhoc-calls/{adhocCall}/recordings/{adhocRecording}"))).GetProperty("id").GetGuid()
+            .Should().Be(adhocRecording);
+        (await app.GetAsync($"/api/v1/users/{benId}/adhoc-calls/{adhocCall}/recordings/{adhocRecording}")).StatusCode.Should().Be(HttpStatusCode.NotFound,
+            "Ben did not start it");
+        (await ann.GetAsync($"/api/v1/users/{annId}/adhoc-calls/{adhocCall}/recordings")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
     [Fact]

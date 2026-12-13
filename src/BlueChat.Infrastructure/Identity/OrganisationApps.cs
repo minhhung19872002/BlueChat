@@ -52,7 +52,9 @@ public static class OrganisationApps
             || (s is ["api", "v1", "users", var reportsOf, "meetings", var reportsFor, "attendance-reports", ..] && HttpMethods.IsGet(method)
                 && s.Length <= 8 && Guid.TryParse(reportsOf, out _) && Guid.TryParse(reportsFor, out _))
             || (s is ["api", "v1", "users", var recordedBy, "meetings", var recordedIn, "recordings", ..] && HttpMethods.IsGet(method)
-                && s[7..] is [] or [_] or [_, "files", _] && Guid.TryParse(recordedBy, out _) && Guid.TryParse(recordedIn, out _)))
+                && s[7..] is [] or [_] or [_, "files", _] && Guid.TryParse(recordedBy, out _) && Guid.TryParse(recordedIn, out _))
+            || (s is ["api", "v1", "users", var caller, "adhoc-calls", var adhoc, "recordings", ..] && HttpMethods.IsGet(method)
+                && s[7..] is [] or [_] or [_, "files", _] && Guid.TryParse(caller, out _) && Guid.TryParse(adhoc, out _)))
         {
             return [MeetingsRole];
         }

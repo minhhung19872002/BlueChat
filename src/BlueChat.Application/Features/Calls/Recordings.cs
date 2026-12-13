@@ -146,6 +146,32 @@ public sealed class GetChatRecordingsHandler(BlueChatDbContext db, IMediator med
     }
 }
 
+/// <summary>
+/// The ready recordings of a call outside any meeting that this person started (Graph adhocCall recordings, learn.microsoft.com/graph/api/
+/// adhoccall-list-recordings, read 2026-12-13: <c>GET /users/{userId}/adhocCalls/{callId}/recordings</c>; the address the change
+/// notification of such a recording names, docs/00 D90). The person reads them as one of the call's people.
+/// </summary>
+public sealed record GetAdhocCallRecordings(Guid CallId, Guid StartedBy) : IRequest<IReadOnlyList<RecordingDto>>;
+
+public sealed class GetAdhocCallRecordingsHandler(BlueChatDbContext db, IMediator mediator) : IRequestHandler<GetAdhocCallRecordings, IReadOnlyList<RecordingDto>>
+{
+    public async Task<IReadOnlyList<RecordingDto>> Handle(GetAdhocCallRecordings request, CancellationToken ct)
+    {
+        var ids = await (from r in db.Recordings.AsNoTracking()
+                         where r.CallId == request.CallId && r.StartedBy == request.StartedBy && r.Status == RecordingStatus.Ready
+                               && !db.Meetings.Any(m => m.ConversationId == r.ConversationId)
+                         orderby r.CreatedAt
+                         select r.Id).ToListAsync(ct);
+        var list = new List<RecordingDto>();
+        foreach (var id in ids)
+        {
+            list.Add(await mediator.Send(new GetRecording(id), ct));
+        }
+
+        return list;
+    }
+}
+
 /// <summary>The tenant a recording belongs to (its files live under it).</summary>
 public sealed record RecordingTenant(Guid RecordingId) : IRequest<Guid>;
 

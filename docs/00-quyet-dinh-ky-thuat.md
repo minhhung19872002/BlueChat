@@ -2367,7 +2367,8 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   Thử: `MeetingRoomTests.Attendance_follows…`.
   Bản ghi (Graph onlinemeeting-list-recordings, đọc 2026-12-13, OnlineMeetingRecording.Read.All, gộp vào `Meetings.ReadWrite.All`):
   `GET …/users/{id}/meetings/{m}/recordings[/{r}[/files/{tệp}]]` — đúng địa chỉ thông báo bản ghi sẵn sàng nêu; tệp phát theo khoảng byte
-  như màn hình xem (T-175). Thử: `…A_ready_meeting_recording…`.
+  như màn hình xem (T-175). Cuộc gọi ngoài họp (Graph adhoccall-list-recordings): `GET …/users/{id}/adhoc-calls/{c}/recordings[/{r}[/files/{tệp}]]`,
+  chỉ bản ghi người đó bắt đầu (đúng địa chỉ thông báo `/users/{id}/adhocCalls/…`). Thử: `…A_ready_meeting_recording…`.
   Nghiệm thu với BlueID dev (2026-12-13, `tests/phase0/accept/org-apps.mjs`, chỉ API — chỉ có máy chủ, không có giao diện): admin@acme.test
   đăng ký ứng dụng bí mật, BlueID gán được cả `Chat.Create.All`, `Team.Read.All`, `Team.Manage.All`, `Meetings.ReadWrite.All`,
   `Presence.Read.All`; thẻ `client_credentials` mang đủ năm vai trò; tạo chat, quản lý nhóm (chủ nhóm chỉ định, kênh riêng tư có chủ kênh,
