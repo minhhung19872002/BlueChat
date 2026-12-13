@@ -209,9 +209,11 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 .bc-lightbox-step:disabled { opacity: 0.4; cursor: default; }
 /* A chat whose unread messages name me (T-322): an @ mark in the accent colour, apart from the plain unread style. */
 .bc-chat-mention-mark { flex: none; display: inline-grid; place-items: center; inline-size: 1.3rem; block-size: 1.3rem; border-radius: 50%; background: var(--bc-primary); color: var(--bc-onPrimary); font-size: 0.8rem; font-weight: 700; }
-/* Report a message (T-324): a small form under the message's actions. */
-.bc-report { position: relative; display: inline-flex; }
-.bc-report-form { position: absolute; inset-block-start: 100%; inset-inline-end: 0; z-index: 20; inline-size: min(20rem, 80vw); display: grid; gap: 0.4rem; padding: 0.6rem;
+/* Report a message (T-324): a small form under the message's actions. Only others' messages (on the start side) have it, so it opens
+   towards the end side, where the pane has room. */
+/* Positioned against the actions bar, not the flag, so the form starts at the message's edge and fits narrow screens. */
+.bc-report { display: inline-flex; }
+.bc-report-form { position: absolute; inset-block-start: 100%; inset-inline-start: 0; z-index: 20; inline-size: min(20rem, 80vw); display: grid; gap: 0.4rem; padding: 0.6rem;
   border: 1px solid var(--bc-border); border-radius: 0.6rem; background: var(--bc-surfaceRaised); color: var(--bc-text); font-size: 0.875rem; }
 .bc-report-form label { display: grid; gap: 0.2rem; }
 .bc-report-form select, .bc-report-form textarea { border: 1px solid var(--bc-border); border-radius: 0.4rem; padding: 0.3rem; background: var(--bc-bg); color: var(--bc-text); font: inherit; }

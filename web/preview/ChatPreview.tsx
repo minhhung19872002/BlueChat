@@ -67,6 +67,7 @@ export function ChatPreview({ messages, onMessage }: { messages: ChatMessageView
     onReply={setReplyingTo}
     onPin={setPinnedId}
     onUnpin={() => setPinnedId(null)}
+    onReport={() => new Promise((resolve) => setTimeout(resolve, 300))}
     onListAction={listAction}
     tab={tab}
     onTabChange={setTab}
