@@ -26,6 +26,7 @@ const PresenceSettingsDialog = lazy(() => import("../presence/PresenceSettingsDi
 import { Logo } from "./Logo";
 // The shortcuts list (an antd table) loads when first opened, not with every page (docs/00 D71).
 const ShortcutsDialog = lazy(() => import("./ShortcutsDialog").then((m) => ({ default: m.ShortcutsDialog })));
+const HelpDialog = lazy(() => import("./HelpDialog").then((m) => ({ default: m.HelpDialog })));
 const FeedbackDialog = lazy(() => import("./FeedbackDialog").then((m) => ({ default: m.FeedbackDialog })));
 import { appBar, appForShortcut, type RailApp } from "./apps";
 import { inDesktopApp, toggleKeepOnTopHost } from "../desktop/bridge";
@@ -39,8 +40,10 @@ import { HistoryMenu } from "./HistoryMenu";
 /** The shell's own shortcuts: Ctrl+. or Alt+/ the list of shortcuts, Ctrl+E the search box (spec 8.6), Ctrl+G straight to a chat or
  *  channel through /goto (T-407; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14: "Show keyboard shortcuts."
  *  Ctrl+Period (.) or Alt+/, "Go to a specific chat or channel." Ctrl+G) and Ctrl+, the settings. */
-export function shellShortcut(e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "shiftKey" | "altKey" | "key" | "code">): "shortcuts" | "search" | "goto" | "settings" | "feedback" | "keepOnTop" | "nextSection" | "previousSection" | "toast" | null {
+export function shellShortcut(e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "shiftKey" | "altKey" | "key" | "code">, desktop = false): "shortcuts" | "help" | "search" | "goto" | "settings" | "feedback" | "keepOnTop" | "nextSection" | "previousSection" | "toast" | null {
   const mod = e.ctrlKey || e.metaKey;
+  // "Open Help." F1 in the desktop app, Ctrl+F1 in the web app (T-422); a browser keeps F1 for its own help.
+  if (e.key === "F1" && !e.shiftKey && !e.altKey) return mod || desktop ? "help" : null;
   // "Move focus to toast." Ctrl+Alt+T (T-415).
   if (mod && e.altKey && !e.shiftKey && e.code === "KeyT") return "toast";
   // Ctrl+F6 and Ctrl+Shift+F6 (T-413): the next or previous part of the window.
@@ -72,6 +75,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
   const navigate = useNavigate();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const feedbackAllowed = useRef(false);
   feedbackAllowed.current = me?.feedback !== false;
   const [messageOpen, setMessageOpen] = useState(false);
@@ -91,12 +95,13 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const action = shellShortcut(e);
+      const action = shellShortcut(e, inDesktopApp());
       if (action === "feedback" && !feedbackAllowed.current) return;
       if (action === "keepOnTop" && !inDesktopApp()) return;
       if (action) {
         e.preventDefault();
         if (action === "shortcuts") setShortcutsOpen(true);
+        else if (action === "help") setHelpOpen(true);
         else if (action === "search") search.current?.focus();
         else if (action === "goto") search.current?.start("/goto ");
         else if (action === "feedback") setFeedbackOpen(true);
@@ -129,6 +134,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
     { type: "divider" },
     { key: "settings", icon: <SettingOutlined />, label: t("shell.settings"), onClick: () => navigate("/settings") },
     ...(isAdmin ? [{ key: "admin", icon: <SafetyOutlined />, label: t("nav.admin"), onClick: () => navigate("/admin") }] : []),
+    { key: "help", label: t("help.title"), extra: inDesktopApp() ? "F1" : "Ctrl+F1", onClick: () => setHelpOpen(true) },
     { key: "shortcuts", label: t("shell.shortcuts"), onClick: () => setShortcutsOpen(true) },
     ...(me?.feedback !== false ? [{ key: "feedback", label: t("shell.feedback"), onClick: () => setFeedbackOpen(true) }] : []),
     { type: "divider" },
@@ -209,6 +215,8 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
       </main>
       {shortcutsOpen && <Suspense fallback={null}><ShortcutsDialog open onClose={() => setShortcutsOpen(false)} /></Suspense>}
       <HistoryMenu />
+      {helpOpen && <Suspense fallback={null}><HelpDialog onClose={() => setHelpOpen(false)} onShortcuts={() => setShortcutsOpen(true)}
+        onFeedback={me?.feedback !== false ? () => setFeedbackOpen(true) : undefined} /></Suspense>}
       {feedbackOpen && <Suspense fallback={null}><FeedbackDialog onClose={() => setFeedbackOpen(false)} /></Suspense>}
     </div>
   );

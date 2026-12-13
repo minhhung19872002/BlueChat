@@ -18,6 +18,7 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
     { key: "search", keys: `${modifier}+E`, action: t("shortcuts.search") },
     { key: "nextSection", keys: `${modifier}+F6`, action: t("shortcuts.nextSection") },
     { key: "previousSection", keys: `${modifier}+Shift+F6`, action: t("shortcuts.previousSection") },
+    { key: "help", keys: inDesktopApp() ? "F1" : `${modifier}+F1`, action: t("shortcuts.help") },
     { key: "history", keys: `${modifier}+H`, action: t("shortcuts.history") },
     { key: "toast", keys: `${modifier}+Alt+T`, action: t("shortcuts.toast") },
     { key: "goto", keys: `${modifier}+G`, action: t("shortcuts.goto") },

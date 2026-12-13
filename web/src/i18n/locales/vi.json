@@ -88,7 +88,47 @@
     "title": "Nơi vừa xem",
     "empty": "Cửa sổ này chưa mở nơi nào khác."
   },
+  "help": {
+    "title": "Trợ giúp",
+    "search": "Tìm trong trợ giúp",
+    "noResults": "Không có chủ đề nào khớp với các từ này.",
+    "topics": {
+      "chat": {
+        "title": "Trò chuyện",
+        "body": "Bắt đầu bằng Trò chuyện mới (Ctrl+N), gõ vào ô soạn tin và nhấn Enter để gửi. Ghim, tắt tiếng, ẩn hoặc xếp cuộc trò chuyện vào mục riêng từ menu của nó."
+      },
+      "channels": {
+        "title": "Nhóm và kênh",
+        "body": "Một nhóm tập hợp mọi người quanh một việc; mỗi kênh chứa bài đăng, tệp và tab của một chủ đề. Trả lời trong chuỗi của bài đăng để giữ cuộc trao đổi liền mạch."
+      },
+      "calendar": {
+        "title": "Lịch và cuộc họp",
+        "body": "Lịch hiện cuộc họp theo ngày, tuần làm việc, tuần, tháng hoặc vài ngày. Tạo bằng Cuộc họp mới, tham gia từ cuộc họp hoặc bằng Ctrl+J."
+      },
+      "calls": {
+        "title": "Cuộc gọi",
+        "body": "Gọi từ cuộc trò chuyện hoặc thẻ của một người. Trong cuộc gọi có thể tắt mic, chia sẻ màn hình, giơ tay, bày tỏ cảm xúc và xem ai đang tham gia."
+      },
+      "files": {
+        "title": "Tệp",
+        "body": "Tệp gửi trong trò chuyện và kênh được giữ ở mục Tệp, nơi có thể tìm, mở và tải lại."
+      },
+      "activity": {
+        "title": "Hoạt động",
+        "body": "Hoạt động liệt kê lượt nhắc tên, trả lời, bày tỏ cảm xúc, cuộc gọi và cuộc họp liên quan tới bạn. Lọc danh sách hoặc đánh dấu tất cả đã đọc bằng Ctrl+Alt+K."
+      },
+      "status": {
+        "title": "Trạng thái và thông báo",
+        "body": "Đặt trạng thái và lời nhắn trạng thái từ ảnh đại diện. Không làm phiền giữ im lặng thông báo; chọn loại thông báo muốn nhận trong Cài đặt."
+      },
+      "settings": {
+        "title": "Cài đặt và phím tắt",
+        "body": "Cài đặt (Ctrl+,) gồm ngôn ngữ, giao diện, thông báo và quyền riêng tư. Bảng phím tắt mở bằng Ctrl+."
+      }
+    }
+  },
   "shortcuts": {
+    "help": "Mở Trợ giúp",
     "activityReadAll": "Đánh dấu mọi hoạt động đã đọc (trong Hoạt động)",
     "activityUnread": "Hiện hoạt động chưa đọc (trong Hoạt động)",
     "activityCalls": "Hiện cuộc gọi nhỡ (trong Hoạt động)",

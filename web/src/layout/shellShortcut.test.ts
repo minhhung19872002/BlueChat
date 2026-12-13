@@ -19,4 +19,11 @@ describe("shell shortcuts", () => {
     expect(shellShortcut(key({ ctrlKey: true, shiftKey: true, key: "T", code: "KeyT" }))).toBe("keepOnTop");
     expect(shellShortcut(key({ key: "g", code: "KeyG" }))).toBeNull();
   });
+  it("opens Help with F1 in the desktop app and Ctrl+F1 anywhere (T-422)", () => {
+    const key = { ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, key: "F1", code: "F1" };
+    expect(shellShortcut(key, true)).toBe("help");
+    expect(shellShortcut(key, false)).toBeNull();
+    expect(shellShortcut({ ...key, ctrlKey: true }, false)).toBe("help");
+  });
+
 });

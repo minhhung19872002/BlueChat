@@ -88,7 +88,47 @@
     "title": "Recent places",
     "empty": "Nothing opened yet in this window."
   },
+  "help": {
+    "title": "Help",
+    "search": "Search help",
+    "noResults": "No topic matches those words.",
+    "topics": {
+      "chat": {
+        "title": "Chat",
+        "body": "Start a chat with New chat (Ctrl+N), write in the message box and send with Enter. Pin, mute, hide or sort chats into your own sections from a chat's menu."
+      },
+      "channels": {
+        "title": "Teams and channels",
+        "body": "A team gathers people around a subject; its channels hold the posts, files and tabs of one topic. Reply in a post's thread to keep the conversation together."
+      },
+      "calendar": {
+        "title": "Calendar and meetings",
+        "body": "The Calendar shows your meetings by day, work week, week, month or a few days. Create one with New meeting, and join from the meeting or with Ctrl+J."
+      },
+      "calls": {
+        "title": "Calls",
+        "body": "Call from a chat or a person's card. In a call you can mute, share your screen, raise your hand, react and see who is there."
+      },
+      "files": {
+        "title": "Files",
+        "body": "Files sent in chats and channels are kept in Files, where you can find, open and download them again."
+      },
+      "activity": {
+        "title": "Activity",
+        "body": "Activity lists mentions, replies, reactions, calls and meetings that concern you. Filter it, or mark everything read with Ctrl+Alt+K."
+      },
+      "status": {
+        "title": "Status and notifications",
+        "body": "Set your status and a status message from your picture. Do not disturb keeps notifications quiet; choose which ones you get in Settings."
+      },
+      "settings": {
+        "title": "Settings and shortcuts",
+        "body": "Settings (Ctrl+,) holds language, theme, notifications and privacy. The keyboard shortcuts list opens with Ctrl+."
+      }
+    }
+  },
   "shortcuts": {
+    "help": "Open Help",
     "activityReadAll": "Mark all activity read (in Activity)",
     "activityUnread": "Show unread activity (in Activity)",
     "activityCalls": "Show missed calls (in Activity)",
