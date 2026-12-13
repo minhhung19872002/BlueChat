@@ -177,7 +177,7 @@ function escapeText(text: string): string {
 }
 
 /** Copies a link to the message and says briefly whether it worked (T-354). */
-function CopyMessageLink({ onCopy }: { onCopy: () => Promise<unknown> }) {
+export function CopyMessageLink({ onCopy, asText = false }: { onCopy: () => Promise<unknown>; asText?: boolean }) {
   const { t } = useTranslation();
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   useEffect(() => {
@@ -186,8 +186,9 @@ function CopyMessageLink({ onCopy }: { onCopy: () => Promise<unknown> }) {
     return () => window.clearTimeout(timer);
   }, [state]);
   return <>
-    <button type="button" className="bc-chat-action" aria-label={t("chat.copyLink")}
-      onClick={() => void onCopy().then(() => setState("copied"), () => setState("failed"))}><LinkOutlined aria-hidden="true" /></button>
+    {asText ? <button type="button" onClick={() => void onCopy().then(() => setState("copied"), () => setState("failed"))}>{t("chat.copyLink")}</button>
+      : <button type="button" className="bc-chat-action" aria-label={t("chat.copyLink")}
+        onClick={() => void onCopy().then(() => setState("copied"), () => setState("failed"))}><LinkOutlined aria-hidden="true" /></button>}
     {state !== "idle" && <span role="status" className="bc-chat-action-status">{t(state === "copied" ? "chat.linkCopied" : "chat.linkCopyFailed")}</span>}
   </>;
 }

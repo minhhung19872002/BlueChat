@@ -538,6 +538,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
         }}
         files={(channelFiles.data ?? []).map((file) => ({ ...file, author: nameOf(file.sentBy), when: formatTime(file.sentAt) }))} /></>}
     posts={<ChannelPosts layout={locate(selected.teamId, selected.channelId)?.channel.layout === 1 ? "threads" : "posts"} loading={posts.isLoading} nameOf={nameOf} formatTime={formatTime} trustOf={trustOf}
+    postLink={(postId) => `${window.location.origin}/teams?team=${encodeURIComponent(selected.teamId)}&channel=${encodeURIComponent(selected.channelId)}&post=${encodeURIComponent(postId)}`}
     onJoinMeeting={calls.inCall ? undefined : (postId) => void api.joinChannelMeeting(selected.teamId, selected.channelId, postId)
       .then((m) => calls.prepare(m.postId, m.title)).catch(() => undefined)}
     posts={(posts.data ?? []).map((post) => fullPosts[post.postId] && fullPosts[post.postId]!.replyCount >= post.replyCount ? fullPosts[post.postId]! : post)}

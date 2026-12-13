@@ -26,6 +26,17 @@ const posts: ChannelPostView[] = [
 const base = { loading: false, nameOf: (id: string) => id.toUpperCase(), formatTime: () => "today", canPost: true, onShowAllReplies: vi.fn(), onOrderChange: vi.fn() };
 
 describe("channel posts", () => {
+  it("copies a link to a post, not to its replies (T-354)", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(<ChannelPosts {...base} posts={posts} newestFirst onPost={vi.fn()} onReply={vi.fn()} postLink={(id) => `https://chat.test/teams?post=${id}`} />);
+    const first = screen.getByRole("article", { name: "Plan" });
+    expect(within(first).getAllByRole("button", { name: "chat.copyLink" })).toHaveLength(1);
+    fireEvent.click(within(first).getByRole("button", { name: "chat.copyLink" }));
+    expect((await within(first).findByRole("status")).textContent).toBe("chat.linkCopied");
+    expect(writeText).toHaveBeenCalledWith("https://chat.test/teams?post=p1");
+  });
+
   it("saves a channel message for oneself (T-027)", async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(<ChannelPosts {...base} posts={posts} newestFirst onPost={vi.fn()} onReply={vi.fn()} onSave={onSave} />);

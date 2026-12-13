@@ -1,4 +1,5 @@
 import { RemindMe } from "../chat/RemindMe";
+import { CopyMessageLink } from "../chat/ChatMessageItem";
 import { PersonName } from "../../presence/PersonCard";
 import { CloseOutlined, CloudOutlined, MessageOutlined, PaperClipOutlined, SendOutlined } from "@ant-design/icons";
 import { useEffect, useRef, useState } from "react";
@@ -81,6 +82,8 @@ interface ChannelPostsProps {
   onReact?: (postId: string, messageId: string, emoji: string, present: boolean) => Promise<void>;
   /** Saves a message for oneself (T-027); it then shows in the chat list's Saved view. */
   onSave?: (postId: string, messageId: string) => Promise<void>;
+  /** "Copy link" on a post (T-354): the address that opens the channel at it. */
+  postLink?: (postId: string) => string;
   /** "threads" (T-078): messages flow like a chat, newest at the bottom, and replies open in a side panel. */
   layout?: "posts" | "threads";
   /** The channels one's own post is in, and changing them (T-080: add or remove channels, or cross-post an existing post). */
@@ -143,7 +146,7 @@ function Banner({ color, imageId, children }: { color: string; imageId?: string 
     style={url ? { "--bc-banner-image": `url("${url}")` } as React.CSSProperties : undefined}>{children}</h3>;
 }
 
-type MessageActions = Pick<ChannelPostsProps, "currentUserId" | "onEdit" | "onDelete" | "onReact" | "onSave" | "nameOf" | "formatTime" | "mentionItems" | "otherChannels" | "postChannels" | "trustOf">;
+type MessageActions = Pick<ChannelPostsProps, "currentUserId" | "onEdit" | "onDelete" | "onReact" | "onSave" | "postLink" | "nameOf" | "formatTime" | "mentionItems" | "otherChannels" | "postChannels" | "trustOf">;
 
 /** Choosing the channels of one's own post (T-080): this channel and the others the person may post in. */
 function PostChannelsEditor({ postId, postChannels, otherChannels, onDone }: {
@@ -177,9 +180,10 @@ function PostChannelsEditor({ postId, postChannels, otherChannels, onDone }: {
 }
 
 /** One message of a post (the post itself or a reply): who and when, the body or its editor, reactions and actions. */
-function MessageBlock({ postId, message, actions }: { postId: string; message: ChatMessage; actions: MessageActions }) {
+function MessageBlock({ postId, message, actions, root = false }: { postId: string; message: ChatMessage; actions: MessageActions;
+  /** The post itself, not a reply. */ root?: boolean }) {
   const { t } = useTranslation();
-  const { currentUserId, onEdit, onDelete, onReact, onSave, nameOf, formatTime, mentionItems, postChannels, otherChannels = [], trustOf } = actions;
+  const { currentUserId, onEdit, onDelete, onReact, onSave, postLink, nameOf, formatTime, mentionItems, postChannels, otherChannels = [], trustOf } = actions;
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState(false);
   const [placing, setPlacing] = useState(false);
@@ -218,10 +222,14 @@ function MessageBlock({ postId, message, actions }: { postId: string; message: C
       {error && <p className="bc-composer-error" role="alert">{error}</p>}
     </form> : <Body message={message} />}
     {!message.isDeleted && message.reactions.length > 0 && <p className="bc-post-reactions">{message.reactions.map((reaction) => <span key={reaction.emoji}><EmojiGlyph value={reaction.emoji} /> {reaction.userIds.length}</span>)}</p>}
-    {!editing && (onReact || onSave || (own && (onEdit || onDelete || postChannels))) && <div className="bc-post-tools">
+    {!editing && (onReact || onSave || (postLink && root) || (own && (onEdit || onDelete || postChannels))) && <div className="bc-post-tools">
       {onReact && !message.isDeleted && <button type="button" aria-pressed={mine} aria-label={t("posts.like")} onClick={() => void onReact(postId, message.id, QUICK_REACTION, !mine)}>{QUICK_REACTION}</button>}
       {onSave && !message.isDeleted && message.kind === 0 && <button type="button" disabled={saved}
         onClick={() => void onSave(postId, message.id).then(() => setSaved(true)).catch(() => undefined)}>{t(saved ? "posts.saved" : "posts.save")}</button>}
+      {postLink && root && !message.isDeleted && <CopyMessageLink asText onCopy={async () => {
+        if (!navigator.clipboard) throw new Error("copy");
+        await navigator.clipboard.writeText(postLink(postId));
+      }} />}
       {onSave && !message.isDeleted && message.kind === 0 && <RemindMe onSet={(at) => api.setReminder(message.id, at.toISOString())} label={t("reminders.remindMe")} />}
       {/* Someone else's post or reply can be reported as suspicious (T-324). */}
       {onSave && !own && currentUserId != null && !message.isDeleted && message.kind === 0 && !message.byApp
@@ -372,9 +380,9 @@ export function ChannelPosts(props: ChannelPostsProps) {
  * opens "the threaded conversation in a side panel"
  * (support.microsoft.com/en-us/teams/teams-channels/send-or-reply-to-a-channel-message-in-microsoft-teams, read 2026-11-29). */
 function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, canReply = canPost, onUpload, cloudFiles, onPost, onReply, onShowAllReplies, currentUserId,
-  onEdit, onDelete, onReact, onSave, mentionItems, onFollow, otherChannels, postChannels, onJoinMeeting }: ChannelPostsProps) {
+  onEdit, onDelete, onReact, onSave, postLink, mentionItems, onFollow, otherChannels, postChannels, onJoinMeeting }: ChannelPostsProps) {
   const { t } = useTranslation();
-  const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, onSave, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
+  const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, onSave, postLink, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
   const { body, setBody, editor, reset } = useBody();
   const form = useRef<HTMLFormElement>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -398,7 +406,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
               onClick={() => { setOpen(item.repliedInPostId!); onShowAllReplies(item.repliedInPostId!); }}>{t("posts.repliedInThread")}</button>}
             {item.meetingId && <p className="bc-post-meeting"><span>{t(item.meetingLive ? "posts.meetingOn" : "posts.meetingOver")}</span>
               {item.meetingLive && onJoinMeeting && <button type="button" className="bc-people-primary" onClick={() => onJoinMeeting(item.postId)}>{t("meeting.join")}</button>}</p>}
-            <MessageBlock postId={item.postId} message={item.post} actions={actions} />
+            <MessageBlock postId={item.postId} message={item.post} actions={actions} root />
             <button type="button" className="bc-post-reply-link" aria-expanded={open === item.postId}
               onClick={() => { setOpen(item.postId); onShowAllReplies(item.postId); }}>
               {item.replyCount > 0 ? t("posts.threadReplies", { count: item.replyCount }) : t("posts.replyInThread")}</button>
@@ -430,7 +438,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
         {onFollow && <button type="button" className="bc-post-reply-link" aria-pressed={Boolean(thread.following)}
           onClick={() => void onFollow(thread.postId, !thread.following)}>{t(thread.following ? "posts.following" : "posts.follow")}</button>}
         <button type="button" className="bc-chat-more" aria-label={t("people.close")} onClick={() => setOpen(null)}><CloseOutlined aria-hidden="true" /></button></header>
-      <MessageBlock postId={thread.postId} message={thread.post} actions={actions} />
+      <MessageBlock postId={thread.postId} message={thread.post} actions={actions} root />
       <ul className="bc-post-replies" aria-label={t("posts.replies")}>{thread.replies.map((reply) => <li key={reply.id}>
         <MessageBlock postId={thread.postId} message={reply} actions={actions} />
       </li>)}</ul>
@@ -440,9 +448,9 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
 }
 
 function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost, canReply = canPost, otherChannels = [], onUpload, cloudFiles, onPost, onReply, onShowAllReplies, newestFirst, onOrderChange, currentUserId,
-  onEdit, onDelete, onReact, onSave, mentionItems, onFollow, onCreatePoll , onJoinMeeting, postChannels }: ChannelPostsProps) {
+  onEdit, onDelete, onReact, onSave, postLink, mentionItems, onFollow, onCreatePoll , onJoinMeeting, postChannels }: ChannelPostsProps) {
   const { t } = useTranslation();
-  const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, onSave, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
+  const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, onSave, postLink, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
   const [composing, setComposing] = useState(false);
   const [subject, setSubject] = useState("");
   const { body, setBody, editor, reset } = useBody();
@@ -518,7 +526,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
             : item.subject && <h3>{item.subject}</h3>}
           {item.meetingId && <p className="bc-post-meeting"><span>{t(item.meetingLive ? "posts.meetingOn" : "posts.meetingOver")}</span>
             {item.meetingLive && onJoinMeeting && <button type="button" className="bc-people-primary" onClick={() => onJoinMeeting(item.postId)}>{t("meeting.join")}</button>}</p>}
-          <MessageBlock postId={item.postId} message={item.post} actions={actions} />
+          <MessageBlock postId={item.postId} message={item.post} actions={actions} root />
           {item.replyCount > item.replies.filter((reply) => !reply.isDeleted).length && <button type="button" className="bc-post-reply-link" onClick={() => onShowAllReplies(item.postId)}>
             {t("posts.showReplies", { count: item.replyCount })}</button>}
           {item.replies.length > 0 && <ul className="bc-post-replies" aria-label={t("posts.replies")}>{item.replies.map((reply) => <li key={reply.id}>
