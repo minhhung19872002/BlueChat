@@ -2397,8 +2397,10 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   `/users/{id}/chats` uỷ quyền; "create and update"): `/chats` cho ứng dụng có `Chat.Messages.Read.All` (BlueID không có vai trò
   Chat.ReadBasic.All riêng), `/chats/{id}` cho thành viên, `/users/{id}/chats` chỉ cho chính mình (`chat.read`/`chat.write`). Chat mới →
   created, đổi tên/ảnh → updated (interceptor `TeamChangeNotifications`, không tính kênh); người chỉ được báo về chat mình đang ở. Nội dung
-  mã hoá: `id`, `topic`, `createdDateTime`, `lastUpdatedDateTime`, `chatType`, `tenantId`. Chưa có: `notifyOnUserSpecificProperties`
-  (viewpoint), `installedToChats`. Thử: `…Chats_notify…`.
+  mã hoá: `id`, `topic`, `createdDateTime`, `lastUpdatedDateTime`, `chatType`, `tenantId`. `?notifyOnUserSpecificProperties=true` trên
+  `/chats/{id}` hoặc `/users/{id}/chats` (chỉ của người): thêm `viewpoint` {`isHidden`, `lastMessageReadDateTime` = thời điểm tin đã đọc
+  cuối} và báo updated khi người đó ẩn chat hoặc đọc thêm (như Graph, bỏ ẩn không báo). Chưa có: `installedToChats`. Thử: `…Chats_notify…`,
+  `…A_persons_own_view_of_a_chat…`.
 - Bản ghi cuộc họp/cuộc gọi (2026-12-13; Graph teams-changenotifications-callrecording-and-calltranscript, cập nhật 2026-06-29, đọc
   2026-12-13): `/communications/onlineMeetings/getAllRecordings`, `/communications/adhocCalls/getAllRecordings` (chỉ ứng dụng),
   `/communications/onlineMeetings/{id}/recordings` (người tổ chức hoặc người trong cuộc họp), `/users/{id}/onlineMeetings/getAllRecordings`,

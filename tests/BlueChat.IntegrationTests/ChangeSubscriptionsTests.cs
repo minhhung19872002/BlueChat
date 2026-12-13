@@ -1179,6 +1179,48 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task A_persons_own_view_of_a_chat_is_sent_along_and_notified_when_asked()
+    {
+        var tid = "vp-" + Guid.NewGuid().ToString("N")[..10];
+        var annUser = TestUser.New(tid, "Ann");
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        var ben = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Ben")), "en");
+        var annId = (await DataAsync(await ann.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var deeId = (await DataAsync(await stack.Client(stack.BlueId.Token(TestUser.New(tid, "Dee")), "en").GetAsync("/api/v1/me")))
+            .GetProperty("userId").GetGuid();
+        var (certificate, key) = NewCertificate(2048);
+        using var owned = key;
+        var reader = stack.Client(stack.BlueId.Token(annUser with { Client = "view-app", Scopes = "chat.read" }), "en");
+        (await reader.PostAsJsonAsync("/api/v1/subscriptions", new { resource = $"/users/{annId}/chats?notifyOnUserSpecificProperties=false",
+            changeType = "updated", notificationUrl = new Uri(_root, "/hook").ToString(), expirationDateTime = DateTimeOffset.UtcNow.AddMinutes(30) }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var sub = (await DataAsync(await reader.PostAsJsonAsync("/api/v1/subscriptions", new
+        {
+            resource = $"/users/{annId}/chats?notifyOnUserSpecificProperties=true", changeType = "created,updated", notificationUrl = new Uri(_root, "/hook").ToString(),
+            clientState = "v", expirationDateTime = DateTimeOffset.UtcNow.AddMinutes(30), includeResourceData = true, encryptionCertificate = certificate,
+            encryptionCertificateId = "k",
+        }))).GetProperty("id").GetGuid();
+        JsonElement View(JsonElement n) => Decrypt(n.GetProperty("encryptedContent"), key).GetProperty("viewpoint");
+
+        var chat = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/group", new { title = "Kho", participantIds = new[] { benId, deeId } })))
+            .GetProperty("id").GetGuid();
+        View(await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == sub && n.GetProperty("changeType").GetString() == "created"))
+            .GetProperty("isHidden").GetBoolean().Should().BeFalse();
+
+        // Ben writes; Ann reads it: her view says read up to that message.
+        var sent = await DataAsync(await ben.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "hello" }));
+        await DataAsync(await ann.PutAsJsonAsync($"/api/v1/chats/{chat}/read", new { sequence = sent.GetProperty("sequence").GetInt64() }));
+        var read = View(await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == sub && n.GetProperty("changeType").GetString() == "updated"
+            && View(n).GetProperty("lastMessageReadDateTime").ValueKind == JsonValueKind.String));
+        read.GetProperty("lastMessageReadDateTime").GetDateTimeOffset().Should().BeCloseTo(sent.GetProperty("sentAt").GetDateTimeOffset(), TimeSpan.FromMilliseconds(1));
+
+        // Ann hides the chat.
+        await DataAsync(await ann.PutAsync($"/api/v1/chats/{chat}/hidden", null));
+        await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == sub && View(n).GetProperty("isHidden").GetBoolean());
+    }
+
+    [Fact]
     public async Task A_person_reads_one_message_by_the_address_a_notification_names_within_what_they_may_read()
     {
         var tid = "cg-" + Guid.NewGuid().ToString("N")[..10];

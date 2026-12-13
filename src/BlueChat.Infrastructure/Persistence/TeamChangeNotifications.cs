@@ -152,6 +152,16 @@ public sealed class TeamChangeNotifications(TimeProvider clock) : SaveChangesInt
             await QueueChatsAsync(db, chats, ct);
         }
 
+        // A person's own view of a chat: hidden, or read further (notifyOnUserSpecificProperties).
+        var views = db.ChangeTracker.Entries<ConversationMember>().Where(e => e.State == EntityState.Modified && e.Entity.LeftAt is null
+                && ((e.Property(m => m.Hidden).IsModified && e.Entity.Hidden && !e.Property(m => m.Hidden).OriginalValue)
+                    || (e.Property(m => m.LastReadSequence).IsModified && e.Entity.LastReadSequence > e.Property(m => m.LastReadSequence).OriginalValue)))
+            .Select(e => (e.Entity.ConversationId, e.Entity.UserId)).Distinct().ToList();
+        if (views.Count > 0)
+        {
+            await QueueViewpointsAsync(db, views, ct);
+        }
+
         var ready = db.ChangeTracker.Entries<Recording>().Where(e => e.State == EntityState.Modified && e.Entity.Status == RecordingStatus.Ready
             && e.Property(r => r.Status).IsModified && !Equals(e.Property(r => r.Status).OriginalValue, RecordingStatus.Ready)).Select(e => e.Entity).ToList();
         foreach (var recording in ready)
@@ -276,6 +286,25 @@ public sealed class TeamChangeNotifications(TimeProvider clock) : SaveChangesInt
             {
                 TenantId = recording.TenantId, SubscriptionId = s.Id, ChangeType = "created", Resource = resource, MessageId = recording.Id, DueAt = now,
             });
+        }
+    }
+
+    private async Task QueueViewpointsAsync(BlueChatDbContext db, List<(Guid Chat, Guid User)> views, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var people = views.Select(v => v.User).Distinct().ToList();
+        var subscriptions = await db.ChangeSubscriptions.AsNoTracking()
+            .Where(s => s.UserSpecific && s.ExpiresAt > now && s.UserId != null && people.Contains(s.UserId.Value))
+            .Select(s => new { s.Id, s.TenantId, s.UserId, s.ConversationId, s.ChangeTypes }).ToListAsync(ct);
+        foreach (var s in subscriptions.Where(s => s.ChangeTypes.Split(',').Contains("updated")))
+        {
+            foreach (var (chat, _) in views.Where(v => v.User == s.UserId && (s.ConversationId is null || s.ConversationId == v.Chat)))
+            {
+                db.ChangeNotifications.Add(new ChangeNotification
+                {
+                    TenantId = s.TenantId, SubscriptionId = s.Id, ChangeType = "updated", Resource = $"/chats/{chat}", MessageId = chat, DueAt = now,
+                });
+            }
         }
     }
 }

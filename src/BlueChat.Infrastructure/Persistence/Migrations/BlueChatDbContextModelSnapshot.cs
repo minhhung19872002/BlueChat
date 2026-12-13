@@ -1382,6 +1382,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
 
+                    b.Property<bool>("UserSpecific")
+                        .HasColumnType("boolean")
+                        .HasColumnName("user_specific");
+
                     b.HasKey("Id")
                         .HasName("pk_change_subscriptions");
 

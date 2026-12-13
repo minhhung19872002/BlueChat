@@ -1794,6 +1794,10 @@ public sealed class ChangeSubscription : Entity
     /// <summary>Chats themselves (created, renamed, given a picture): /chats/{id}, /users/{id}/chats or /chats (with <see cref="AllChats"/>).</summary>
     public bool ChatObjects { get; set; }
 
+    /// <summary>With <see cref="ChatObjects"/> (<c>?notifyOnUserSpecificProperties=true</c>): the person's own view of the chat (hidden, read up
+    /// to) is sent along, and its changes are notified too.</summary>
+    public bool UserSpecific { get; set; }
+
     /// <summary>Meeting (or call) recordings once ready: …/onlineMeetings/getAllRecordings, …/adhocCalls/getAllRecordings,
     /// /communications/onlineMeetings/{id}/recordings.</summary>
     public bool Recordings { get; set; }

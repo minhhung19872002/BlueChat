@@ -168,6 +168,9 @@ public static partial class ChangeSubscriptionRules
     [GeneratedRegex("^/chats$")]
     public static partial Regex AllChatObjects();
 
+    /// <summary>"supported only for chat subscriptions in user context": the payload gains <c>viewpoint</c> (isHidden, lastMessageReadDateTime).</summary>
+    public const string UserSpecificQuery = "notifyOnUserSpecificProperties=true";
+
     [GeneratedRegex("^/chats/(?<chat>[0-9a-fA-F-]{36})$")]
     public static partial Regex OneChat();
 
@@ -281,6 +284,11 @@ public static partial class ChangeSubscriptionRules
 
         var path = resource[..at];
         var query = resource[(at + 1)..];
+        if (query == UserSpecificQuery && (OneChat().IsMatch(path) || UserChatObjects().IsMatch(path)))
+        {
+            return (path, null, null);
+        }
+
         var eq = query.IndexOf('=', StringComparison.Ordinal);
         if (eq < 0 || query.Contains('&', StringComparison.Ordinal))
         {
@@ -502,6 +510,7 @@ public sealed class CreateChangeSubscriptionHandler(BlueChatDbContext db, ICurre
             || ChangeSubscriptionRules.ChatMembers().IsMatch(path);
         var allChatObjects = ChangeSubscriptionRules.AllChatObjects().IsMatch(path);
         subscription.ChatObjects = allChatObjects || ChangeSubscriptionRules.OneChat().IsMatch(path) || ChangeSubscriptionRules.UserChatObjects().IsMatch(path);
+        subscription.UserSpecific = subscription.ChatObjects && request.Resource.EndsWith("?" + ChangeSubscriptionRules.UserSpecificQuery, StringComparison.Ordinal);
         var tenantChats = tenantMembers || allChatObjects || ChangeSubscriptionRules.TenantChats().IsMatch(path);
         var allRecordings = ChangeSubscriptionRules.AllRecordings().Match(path);
         var meetingRecordings = ChangeSubscriptionRules.MeetingRecordings().Match(path);
@@ -1144,12 +1153,30 @@ public sealed class ChangeNotificationDispatch(BlueChatDbContext db, JobIdentity
         var chat = await db.Conversations.IgnoreQueryFilters().AsNoTracking().Where(c => c.Id == chatId && c.TenantId == subscription.TenantId)
             .Select(c => new { c.Id, c.Title, c.CreatedAt, c.UpdatedAt, c.Type }).FirstOrDefaultAsync(ct);
         var tenant = await db.Tenants.AsNoTracking().Where(t => t.Id == subscription.TenantId).Select(t => t.BlueIdTenantId).SingleAsync(ct);
-        return chat is null ? null : JsonSerializer.SerializeToUtf8Bytes(new
+        if (chat is null)
+        {
+            return null;
+        }
+
+        var json = JsonSerializer.SerializeToNode(new
         {
             chat.Id, topic = chat.Title, createdDateTime = chat.CreatedAt, lastUpdatedDateTime = chat.UpdatedAt,
             chatType = chat.Type switch { ConversationType.OneOnOne => "oneOnOne", ConversationType.Meeting => "meeting", ConversationType.Self => "self", _ => "group" },
             tenantId = tenant,
-        }, JsonSerializerOptions.Web);
+        }, JsonSerializerOptions.Web)!.AsObject();
+        if (subscription.UserSpecific && subscription.UserId is { } me)
+        {
+            // chatViewpoint: whether the person hid the chat, and the time of the last message they have read.
+            var member = await db.ConversationMembers.AsNoTracking().Where(m => m.ConversationId == chatId && m.UserId == me)
+                .Select(m => new { m.Hidden, m.LastReadSequence }).FirstOrDefaultAsync(ct);
+            var readUpTo = member is null || member.LastReadSequence == 0 ? null : await db.Messages.AsNoTracking()
+                .Where(m => m.ConversationId == chatId && m.Sequence <= member.LastReadSequence).OrderByDescending(m => m.Sequence)
+                .Select(m => (DateTimeOffset?)m.CreatedAt).FirstOrDefaultAsync(ct);
+            json["viewpoint"] = JsonSerializer.SerializeToNode(new { isHidden = member?.Hidden ?? false, lastMessageReadDateTime = readUpTo },
+                JsonSerializerOptions.Web);
+        }
+
+        return JsonSerializer.SerializeToUtf8Bytes(json, JsonSerializerOptions.Web);
     }
 
     /// <summary>The recording as Graph's callRecording gives it: id, meetingId, callId, createdDateTime, endDateTime, recordingContentUrl,
