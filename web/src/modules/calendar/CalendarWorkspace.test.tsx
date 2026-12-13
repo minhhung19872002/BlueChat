@@ -28,7 +28,7 @@ const session = vi.hoisted(() => ({ me: { userId: "me" } as Record<string, unkno
 vi.mock("../../store/session", () => ({
   useSession: (select: (s: unknown) => unknown) => select(session),
 }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); localStorage.removeItem("bc.calendar.view"); });
 
 const { CalendarWorkspace } = await import("./CalendarWorkspace");
 
@@ -124,6 +124,22 @@ describe("calendar", () => {
     expect(await screen.findByRole("region", { name: /December 30, 2026/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Next month" }));
     expect(screen.getByRole("heading", { name: "January 2027" })).toBeTruthy();
+    vi.useRealTimers();
+  });
+
+  it("shows Monday to Friday in the work week and keeps the chosen view (T-361)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
+    list.mockResolvedValue([]);
+    renderCalendar();
+    fireEvent.click(await screen.findByRole("button", { name: "Work week" }));
+    const days = within(screen.getByRole("group", { name: "Choose a day" })).getAllByRole("button");
+    expect(days).toHaveLength(5);
+    expect(days[0]!.getAttribute("aria-label")).toMatch(/^Monday/);
+    expect(days[4]!.getAttribute("aria-label")).toMatch(/^Friday/);
+    expect(localStorage.getItem("bc.calendar.view")).toBe("workweek");
+    cleanup();
+    renderCalendar();
+    expect(screen.getByRole("button", { name: "Work week" }).getAttribute("aria-pressed")).toBe("true");
     vi.useRealTimers();
   });
 

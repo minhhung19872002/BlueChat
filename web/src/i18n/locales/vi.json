@@ -577,6 +577,7 @@
     "meetingLive": "Đang có cuộc họp"
   },
   "calendar": {
+    "workWeek": "Tuần làm việc",
     "externalTitle": "Cuộc họp của tổ chức khác",
     "externalFrom": "từ {organizer}, {organisation}",
     "externalJoin": "Tham gia",

@@ -577,6 +577,7 @@
     "meetingLive": "Meeting going on now"
   },
   "calendar": {
+    "workWeek": "Work week",
     "externalTitle": "Meetings of other organisations",
     "externalFrom": "from {organizer}, {organisation}",
     "externalJoin": "Join",
