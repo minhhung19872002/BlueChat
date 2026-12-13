@@ -27,6 +27,13 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<MeetingDto>>> List([FromQuery] DateTimeOffset from, [FromQuery] DateTimeOffset to, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetMyMeetings(from, to), ct));
 
+    public sealed record ShowAsBody(MeetingShowAs ShowAs);
+
+    /// <summary>My own "Show as" for this meeting (T-349).</summary>
+    [HttpPut("{meetingId:guid}/show-as")]
+    public async Task<ApiResponse<MeetingDto>> ShowAs(Guid meetingId, ShowAsBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new SetMeetingShowAs(meetingId, body.ShowAs), ct));
+
     public sealed record AvailabilityBody(IReadOnlyList<Guid> UserIds, DateTimeOffset From, DateTimeOffset To, Guid? Except = null);
 
     /// <summary>When the people to invite are busy or tentative (T-347, the scheduler of a new meeting): times only.</summary>

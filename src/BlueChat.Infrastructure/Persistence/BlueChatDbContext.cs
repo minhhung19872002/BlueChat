@@ -186,6 +186,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
     public DbSet<Meeting> Meetings => Set<Meeting>();
 
     public DbSet<MeetingInvitee> MeetingInvitees => Set<MeetingInvitee>();
+    public DbSet<MeetingShowAsChoice> MeetingShowAs => Set<MeetingShowAsChoice>();
 
     public DbSet<MeetingMail> MeetingMails => Set<MeetingMail>();
 
@@ -646,6 +647,14 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             // The sender looks across tenants for what is due.
             e.HasIndex(x => x.NextAttemptAt).HasFilter("sent_at IS NULL AND deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.MeetingId });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<MeetingShowAsChoice>(e =>
+        {
+            e.ToTable("show_as", "meeting");
+            e.Property(x => x.ShowAs).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => new { x.TenantId, x.MeetingId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

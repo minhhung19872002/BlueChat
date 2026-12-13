@@ -37,7 +37,8 @@ public sealed record MeetingDto(
     DateTimeOffset? OccurrenceStart = null,
     DateTimeOffset? EventStartedAt = null,
     Guid? TeamId = null,
-    Guid? ChannelId = null);
+    Guid? ChannelId = null,
+    MeetingShowAs MyShowAs = MeetingShowAs.Busy);
 
 /// <summary>A new meeting and its passcode: shown to the organiser and put in the first invitations (only its hash is kept).</summary>
 public sealed record CreatedMeetingDto(MeetingDto Meeting, string Passcode);
@@ -213,6 +214,8 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
         var teams = channelIds.Count == 0 ? new Dictionary<Guid, Guid>()
             : await db.Channels.AsNoTracking().Where(c => channelIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.TeamId, ct);
         var me = currentUser.UserId;
+        var showAs = await db.MeetingShowAs.AsNoTracking().Where(s => ids.Contains(s.MeetingId) && s.UserId == me)
+            .ToDictionaryAsync(s => s.MeetingId, s => s.ShowAs, ct);
         return meetings.Select(m =>
         {
             var mine = invitees.Where(i => i.MeetingId == m.Id).ToList();
@@ -224,7 +227,8 @@ public sealed class MeetingAccess(BlueChatDbContext db, ICurrentUser currentUser
                 m.OrganizerId == me ? MeetingResponse.Accepted : mine.FirstOrDefault(i => i.UserId == me)?.Response,
                 shown.OrderByDescending(i => i.Required).ThenBy(i => i.Email).Select(i => new MeetingInviteeDto(i.UserId, i.Email,
                     i.UserId is { } id ? names.GetValueOrDefault(id) : null, i.Required, i.Response)).ToList(), EventStartedAt: m.EventStartedAt,
-                TeamId: m.ChannelId is { } channel && teams.TryGetValue(channel, out var team) ? team : null, ChannelId: m.ChannelId);
+                TeamId: m.ChannelId is { } channel && teams.TryGetValue(channel, out var team) ? team : null, ChannelId: m.ChannelId,
+                MyShowAs: showAs.GetValueOrDefault(m.Id, MeetingShowAs.Busy));
         }).ToList();
     }
 
@@ -886,5 +890,43 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUs
         }
 
         return options;
+    }
+}
+
+/// <summary>
+/// My own "Show as" for a meeting (T-349): how it counts in my availability for people scheduling with me. Microsoft Support "Schedule a
+/// meeting in Microsoft Teams" (read 2026-12-13): the Show As value "for all meetings" is "Busy" by default. Mine only: the organiser's and
+/// each invitee's are their own; I must be the organiser or invited.
+/// </summary>
+public sealed record SetMeetingShowAs(Guid MeetingId, MeetingShowAs ShowAs) : IRequest<MeetingDto>;
+
+public sealed class SetMeetingShowAsValidator : AbstractValidator<SetMeetingShowAs>
+{
+    public SetMeetingShowAsValidator() => RuleFor(x => x.ShowAs).IsInEnum();
+}
+
+public sealed class SetMeetingShowAsHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access) : IRequestHandler<SetMeetingShowAs, MeetingDto>
+{
+    public async Task<MeetingDto> Handle(SetMeetingShowAs request, CancellationToken ct)
+    {
+        var meeting = await access.RequireAsync(request.MeetingId, ct);
+        var me = currentUser.UserId;
+        if (meeting.OrganizerId != me && !await db.MeetingInvitees.AnyAsync(i => i.MeetingId == meeting.Id && i.UserId == me, ct))
+        {
+            throw AppException.Forbidden("meeting_not_invited");
+        }
+
+        var choice = await db.MeetingShowAs.FirstOrDefaultAsync(s => s.MeetingId == meeting.Id && s.UserId == me, ct);
+        if (choice is null)
+        {
+            db.MeetingShowAs.Add(new MeetingShowAsChoice { MeetingId = meeting.Id, UserId = me, ShowAs = request.ShowAs });
+        }
+        else
+        {
+            choice.ShowAs = request.ShowAs;
+        }
+
+        await db.SaveChangesAsync(ct);
+        return await access.DtoAsync(meeting, ct);
     }
 }

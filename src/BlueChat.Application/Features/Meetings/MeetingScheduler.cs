@@ -13,6 +13,7 @@ public enum BusyKind
 {
     Busy,
     Tentative,
+    OutOfOffice,
 }
 
 public sealed record BusySlotDto(DateTimeOffset StartAt, DateTimeOffset EndAt, BusyKind Kind);
@@ -67,6 +68,9 @@ public sealed class GetAvailabilityHandler(BlueChatDbContext db, ICurrentUser cu
         var invitees = await db.MeetingInvitees.AsNoTracking().Where(i => ids.Contains(i.MeetingId) && i.UserId != null && people.Contains(i.UserId.Value))
             .Select(i => new { i.MeetingId, UserId = i.UserId!.Value, i.Response }).ToListAsync(ct);
         var exceptions = await db.MeetingOccurrences.AsNoTracking().Where(o => ids.Contains(o.MeetingId)).ToListAsync(ct);
+        // Each person's own "Show as" (T-349) wins: Free leaves them free, the others set the kind.
+        var shownAs = await db.MeetingShowAs.AsNoTracking().Where(s => ids.Contains(s.MeetingId) && people.Contains(s.UserId))
+            .ToDictionaryAsync(s => (s.MeetingId, s.UserId), s => s.ShowAs, ct);
 
         var slots = people.ToDictionary(id => id, _ => new List<BusySlotDto>());
         foreach (var meeting in meetings)
@@ -91,8 +95,19 @@ public sealed class GetAvailabilityHandler(BlueChatDbContext db, ICurrentUser cu
                 }
             }
 
-            foreach (var (userId, kind) in who)
+            foreach (var (userId, answered) in who)
             {
+                var kind = answered;
+                if (shownAs.TryGetValue((meeting.Id, userId), out var chosen))
+                {
+                    if (chosen == MeetingShowAs.Free)
+                    {
+                        continue;
+                    }
+
+                    kind = chosen switch { MeetingShowAs.Tentative => BusyKind.Tentative, MeetingShowAs.OutOfOffice => BusyKind.OutOfOffice, _ => BusyKind.Busy };
+                }
+
                 slots[userId].AddRange(times.Select(time => new BusySlotDto(time.Start, time.End, kind)));
             }
         }

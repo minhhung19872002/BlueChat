@@ -1345,6 +1345,11 @@
     "speedDialRemove": "Remove {name} from speed dial"
   },
   "meeting": {
+    "showAs": "Show as",
+    "showAs_busy": "Busy",
+    "showAs_free": "Free",
+    "showAs_tentative": "Tentative",
+    "showAs_outOfOffice": "Out of office",
     "copyLink": "Copy link",
     "linkCopied": "Meeting link copied",
     "linkCopyFailed": "The link could not be copied",
@@ -2375,6 +2380,7 @@
     "hasNotes": "Notes"
   },
   "scheduler": {
+    "away": "Out of office",
     "organizer": "Organiser",
     "title": "Scheduler",
     "person": "Person",

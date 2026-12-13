@@ -25,6 +25,8 @@ import { townHallsApi } from "../../api/townhalls";
 const WEBINAR = 4;
 /** ... and for a town hall (docs/00 D61). */
 const TOWN_HALL = 5;
+/** "Show as" values in the server's order (T-349). */
+const SHOW_AS = ["busy", "free", "tentative", "outOfOffice"];
 import "./CalendarWorkspace.css";
 import { ExternalMeetingsSection } from "./ExternalMeetings";
 
@@ -177,6 +179,11 @@ export function CalendarWorkspace() {
                   <button type="button" className="bc-primary" disabled={calls.inCall} onClick={() => calls.prepare(m.conversationId, m.title)}>{t("meeting.join")}</button>
                   <button type="button" onClick={() => navigate(`/chat?c=${m.conversationId}`)}>{t("meeting.openChat")}</button>
                   <CopyMeetingLink joinCode={m.joinCode} />
+                  {/* How this meeting shows in my availability (T-349). */}
+                  {!m.cancelled && <label className="bc-calendar-showas">{t("meeting.showAs")}
+                    <select value={m.myShowAs ?? 0} onChange={(event) => void meetingsApi.setShowAs(m.id, Number(event.target.value)).then(refresh).catch(() => undefined)}>
+                      {SHOW_AS.map((name, value) => <option key={name} value={value}>{t(`meeting.showAs_${name}`)}</option>)}
+                    </select></label>}
                   <button type="button" onClick={() => setOptionsOf(m)}>{t("meetingOptions.title")}</button>
                   {m.organizerId === me && m.recurrence && m.occurrenceStart && <>
                     <button type="button" onClick={() => startMoving(m)}>{t("meeting.moveOne")}</button>

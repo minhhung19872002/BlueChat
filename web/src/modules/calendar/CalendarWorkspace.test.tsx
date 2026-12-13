@@ -11,9 +11,10 @@ const options = vi.fn();
 const setOptions = vi.fn((_id: string, o: unknown) => Promise.resolve(o));
 const cancelOccurrence = vi.fn((_id: string, _at: string) => Promise.resolve({}));
 const moveOccurrence = vi.fn((_id: string, _at: string, _start: Date, _end: Date) => Promise.resolve({}));
+const setShowAs = vi.fn();
 vi.mock("../../api/meetings", async (original) => ({
   ...(await original<typeof import("../../api/meetings")>()),
-  meetingsApi: { availability: vi.fn().mockResolvedValue([]), list: (from: Date, to: Date) => list(from, to), respond: (id: string, r: number) => respond(id, r), create: (i: unknown) => create(i), cancel: vi.fn(),
+  meetingsApi: { setShowAs: (id: string, v: number) => setShowAs(id, v), availability: vi.fn().mockResolvedValue([]), list: (from: Date, to: Date) => list(from, to), respond: (id: string, r: number) => respond(id, r), create: (i: unknown) => create(i), cancel: vi.fn(),
     options: () => options(), setOptions: (id: string, o: unknown) => setOptions(id, o),
     cancelOccurrence: (id: string, at: string) => cancelOccurrence(id, at),
     moveOccurrence: (id: string, at: string, start: Date, end: Date) => moveOccurrence(id, at, start, end) },
@@ -93,6 +94,17 @@ describe("calendar", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Copy link" }));
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/meet/123456789012`);
     expect(await screen.findByText("Meeting link copied")).toBeTruthy();
+  });
+
+  it("sets how a meeting shows in my availability (T-349)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
+    list.mockResolvedValue([meeting({ startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T02:30:00Z", myShowAs: 0 })]);
+    setShowAs.mockResolvedValue(meeting({ myShowAs: 3 }));
+    renderCalendar();
+    const select = await screen.findByRole("combobox", { name: "Show as" }) as HTMLSelectElement;
+    expect(select.value).toBe("0");
+    fireEvent.change(select, { target: { value: "3" } });
+    await waitFor(() => expect(setShowAs).toHaveBeenCalledWith("m1", 3));
   });
 
   it("shows a month with each day's meetings and picks a day from it", async () => {

@@ -56,6 +56,18 @@ public sealed class MeetingsTests(StackFixture stack)
         people[binh.Id].GetArrayLength().Should().Be(2, "declined the morning, has not answered the daily");
         people[org.Id].EnumerateArray().Select(slot => slot.GetProperty("kind").GetInt32()).Should().Equal(0, 0, 0);
 
+        // T-349: each person's own "Show as" wins: An shows the morning as out of office, the daily series as free.
+        var daily = (await StackFixture.DataAsync(await an.Client.GetAsync($"/api/v1/meetings?from={Uri.EscapeDataString(day.ToString("O"))}&to={Uri.EscapeDataString(day.AddDays(1).ToString("O"))}")))
+            .EnumerateArray().First(m => m.GetProperty("title").GetString() == "Daily").GetProperty("id").GetGuid();
+        (await StackFixture.DataAsync(await an.Client.PutAsJsonAsync($"/api/v1/meetings/{morning}/show-as", new { showAs = (int)MeetingShowAs.OutOfOffice })))
+            .GetProperty("myShowAs").GetInt32().Should().Be((int)MeetingShowAs.OutOfOffice);
+        await StackFixture.DataAsync(await an.Client.PutAsJsonAsync($"/api/v1/meetings/{daily}/show-as", new { showAs = (int)MeetingShowAs.Free }));
+        (await me.Client.PutAsJsonAsync($"/api/v1/meetings/{morning}/show-as", new { showAs = 1 })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var shown = await StackFixture.DataAsync(await me.Client.PostAsJsonAsync("/api/v1/meetings/availability", new { userIds = new[] { an.Id }, from = day.AddHours(-1), to = day.AddDays(2) }));
+        shown[0].GetProperty("busy").EnumerateArray().Select(slot => (slot.GetProperty("startAt").GetDateTimeOffset(), slot.GetProperty("kind").GetInt32()))
+            .Should().Equal((day, 2));
+        (await StackFixture.DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{morning}"))).GetProperty("myShowAs").GetInt32().Should().Be(0, "the organiser's own stays Busy");
+
         // Moving the morning meeting: it does not count against its own new time.
         (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings/availability", new { userIds = new[] { an.Id }, from = day, to = day.AddHours(1), except = morning })))
             [0].GetProperty("busy").GetArrayLength().Should().Be(0);

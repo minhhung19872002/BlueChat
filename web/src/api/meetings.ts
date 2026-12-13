@@ -44,6 +44,8 @@ export interface Meeting {
   /** A channel meeting's team and channel: its chat is the post's thread (BUG-120). */
   teamId?: string | null;
   channelId?: string | null;
+  /** My own "Show as" (T-349): 0 busy, 1 free, 2 tentative, 3 out of office. */
+  myShowAs?: number;
 }
 
 export interface MeetingInput {
@@ -182,7 +184,9 @@ export const meetingsApi = {
   moderateQuestion: (questionId: string, action: "Publish" | "Dismiss" | "Answered" | "Reopen") =>
     request<MeetingQuestion>("POST", `/api/v1/meetings/questions/${questionId}/moderate`, { action }),
   recap: (id: string) => request<MeetingRecap>("GET", `/api/v1/meetings/${id}/recap`),
-  /** When people are busy (0) or tentative (1) in a period, for the scheduler of a new meeting (T-347): times only. */
+  /** My own "Show as" for a meeting (T-349). */
+  setShowAs: (id: string, showAs: number) => request<Meeting>("PUT", `/api/v1/meetings/${id}/show-as`, { showAs }),
+  /** When people are busy (0), tentative (1) or out of office (2) in a period, for the scheduler of a new meeting (T-347): times only. */
   availability: (userIds: string[], from: string, to: string, except?: string) =>
     request<PersonAvailability[]>("POST", "/api/v1/meetings/availability", { userIds, from, to, ...(except ? { except } : {}) }),
   /** My past meetings with their recaps, newest first (T-346). */

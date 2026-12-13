@@ -38,12 +38,14 @@ export function Scheduler({ date, timeZone, time, minutes, people, onPick, load 
   }, [ids, date, timeZone, load, except]);
   const [hours, mins] = time.split(":").map(Number);
   const chosen = (hours ?? 0) * 60 + (mins ?? 0);
-  const stateOf = (userId: string, slot: number): "busy" | "tentative" | "free" => {
+  const stateOf = (userId: string, slot: number): "busy" | "tentative" | "away" | "free" => {
     const start = dayStart.getTime() + slot * 60_000;
     const end = start + SLOT * 60_000;
     const overlapping = busy?.find((person) => person.userId === userId)?.busy
       .filter((item) => new Date(item.startAt).getTime() < end && new Date(item.endAt).getTime() > start) ?? [];
-    return overlapping.some((item) => item.kind === 0) ? "busy" : overlapping.length > 0 ? "tentative" : "free";
+    // Out of office first, then busy, then tentative (T-349).
+    return overlapping.some((item) => item.kind === 2) ? "away" : overlapping.some((item) => item.kind === 0) ? "busy"
+      : overlapping.length > 0 ? "tentative" : "free";
   };
   const allFree = (slot: number) => people.every((person) => stateOf(person.userId, slot) === "free");
   if (people.length === 0) return null;
@@ -71,6 +73,7 @@ export function Scheduler({ date, timeZone, time, minutes, people, onPick, load 
         </table>
       </div>
       <p className="bc-scheduler-legend"><span className="is-busy" /> {t("scheduler.busy")} <span className="is-tentative" /> {t("scheduler.tentative")}
+        <span className="is-away" /> {t("scheduler.away")}
         <span className="is-free" /> {t("scheduler.free")}</p>
       <p className="bc-meeting-hint" role="status">{people.length > 0 && slots.filter((slot) => slot >= chosen && slot < chosen + minutes).every(allFree)
         ? t("scheduler.everyoneFree") : t("scheduler.someoneBusy")}</p>

@@ -3141,3 +3141,13 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Dời một lần họp: form dời cũng có lưới cho người tổ chức và người được mời chưa từ chối; `except` bỏ chính cuộc họp đó ra để giờ cũ
   không làm họ trông như bận (Microsoft cùng trang: "You'll be notified of invitees' availability before you update the meeting time").
 - Thử: `MeetingsTests.The_scheduler_shows_when_people_are_busy_or_tentative_and_nothing_else`, `Scheduler.test.tsx`.
+
+## D134. "Hiện là" của từng người cho mỗi cuộc họp (2026-12-13, T-349)
+
+- Microsoft Support "Schedule a meeting in Microsoft Teams" (đọc 2026-12-13), mục Show As: giá trị "Show As" mặc định cho mọi cuộc
+  họp là "Busy".
+- Bảng `meeting.show_as` (tenant_id, meeting_id, user_id, show_as: Busy / Free / Tentative / OutOfOffice); không có dòng là Busy. Mỗi
+  người chỉ đặt của mình (người tổ chức hoặc người được mời; người khác 404/403): `PUT /api/v1/meetings/{id}/show-as`; `MeetingDto.myShowAs`.
+- Lịch rảnh (D133) theo lựa chọn này khi có: Rảnh bỏ cuộc họp ra khỏi lịch bận, Vắng mặt là loại thứ ba (`kind` 2, tô màu riêng), còn lại
+  theo trả lời lời mời như trước.
+- Web: ô "Hiện là" ở từng cuộc họp trong Lịch họp. Thử: `MeetingsTests.The_scheduler_shows…`, `CalendarWorkspace.test.tsx`, `Scheduler.test.tsx`.

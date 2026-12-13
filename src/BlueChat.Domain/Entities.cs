@@ -1546,6 +1546,25 @@ public enum MeetingResponse
 }
 
 /// <summary>meeting.invitees: someone invited, from the organisation (UserId) or outside it (Email); required or optional.</summary>
+/// <summary>How a meeting shows in one person's availability (T-349, "Show as"); no row means Busy.</summary>
+public enum MeetingShowAs
+{
+    Busy,
+    Free,
+    Tentative,
+    OutOfOffice,
+}
+
+/// <summary>meeting.show_as: one person's own "Show as" for one meeting (organiser or invitee).</summary>
+public sealed class MeetingShowAsChoice : Entity
+{
+    public Guid MeetingId { get; set; }
+
+    public Guid UserId { get; set; }
+
+    public MeetingShowAs ShowAs { get; set; }
+}
+
 public sealed class MeetingInvitee : Entity
 {
     public Guid MeetingId { get; set; }

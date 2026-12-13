@@ -1345,6 +1345,11 @@
     "speedDialRemove": "Bỏ {name} khỏi quay số nhanh"
   },
   "meeting": {
+    "showAs": "Hiện là",
+    "showAs_busy": "Bận",
+    "showAs_free": "Rảnh",
+    "showAs_tentative": "Tạm thời",
+    "showAs_outOfOffice": "Vắng mặt",
     "copyLink": "Sao chép liên kết",
     "linkCopied": "Đã sao chép liên kết cuộc họp",
     "linkCopyFailed": "Không sao chép được liên kết",
@@ -2375,6 +2380,7 @@
     "hasNotes": "Ghi chú"
   },
   "scheduler": {
+    "away": "Vắng mặt",
     "organizer": "Người tổ chức",
     "title": "Lịch rảnh",
     "person": "Người",
