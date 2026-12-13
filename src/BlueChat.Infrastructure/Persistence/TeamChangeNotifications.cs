@@ -192,6 +192,8 @@ public sealed class TeamChangeNotifications(TimeProvider clock) : SaveChangesInt
             await QueueRecordingAsync(db, recording, ct);
         }
 
+        await QueueMeetingCallEventsAsync(db, ct);
+
         if (changes.Count == 0)
         {
             return;
@@ -309,6 +311,142 @@ public sealed class TeamChangeNotifications(TimeProvider clock) : SaveChangesInt
             {
                 TenantId = recording.TenantId, SubscriptionId = s.Id, ChangeType = "created", Resource = resource, MessageId = recording.Id, DueAt = now,
             });
+        }
+    }
+
+    /// <summary>
+    /// A meeting's call events (Graph <c>…/meetingCallEvents</c>, docs/00 D90): callStarted when a call starts in the meeting's chat,
+    /// callEnded when it ends, rosterUpdated when someone comes into the room, leaves it, or waits in the lobby (<c>participants@delta</c>,
+    /// with <c>removedState</c> for who left). Each event is fixed as it happened.
+    /// </summary>
+    private async Task QueueMeetingCallEventsAsync(BlueChatDbContext db, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var events = new List<(Guid Call, Guid Chat, string Type, (Guid User, bool Lobby, bool Left)? Person)>();
+        foreach (var entry in db.ChangeTracker.Entries<Call>())
+        {
+            if (entry.State == EntityState.Added)
+            {
+                events.Add((entry.Entity.Id, entry.Entity.ConversationId, "callStarted", null));
+            }
+            else if (entry.State == EntityState.Modified && entry.Entity.State == CallState.Ended && entry.Property(c => c.State).IsModified
+                     && !Equals(entry.Property(c => c.State).OriginalValue, CallState.Ended))
+            {
+                events.Add((entry.Entity.Id, entry.Entity.ConversationId, "callEnded", null));
+            }
+        }
+
+        var roster = new List<(Guid Call, Guid User, bool Lobby, bool Left)>();
+        foreach (var entry in db.ChangeTracker.Entries<CallAttendance>())
+        {
+            if (entry.State == EntityState.Added && entry.Entity.LeftAt is null)
+            {
+                roster.Add((entry.Entity.CallId, entry.Entity.UserId, false, false));
+            }
+            else if (entry.State == EntityState.Modified && entry.Entity.LeftAt is not null && entry.Property(a => a.LeftAt).IsModified
+                     && entry.Property(a => a.LeftAt).OriginalValue is null)
+            {
+                roster.Add((entry.Entity.CallId, entry.Entity.UserId, false, true));
+            }
+        }
+
+        foreach (var entry in db.ChangeTracker.Entries<CallParticipant>())
+        {
+            if (entry.Entity.Response == CallResponse.Lobby && (entry.State == EntityState.Added
+                    || (entry.State == EntityState.Modified && entry.Property(p => p.Response).IsModified
+                        && !Equals(entry.Property(p => p.Response).OriginalValue, CallResponse.Lobby))))
+            {
+                roster.Add((entry.Entity.CallId, entry.Entity.UserId, true, false));
+            }
+        }
+
+        if (roster.Count > 0)
+        {
+            var callIds = roster.Select(r => r.Call).Distinct().ToList();
+            var known = events.ToDictionary(e => e.Call, e => e.Chat);
+            var chats = await db.Calls.IgnoreQueryFilters().AsNoTracking().Where(c => callIds.Contains(c.Id))
+                .Select(c => new { c.Id, c.ConversationId }).ToDictionaryAsync(c => c.Id, c => c.ConversationId, ct);
+            foreach (var r in roster)
+            {
+                if (chats.TryGetValue(r.Call, out var chat) || known.TryGetValue(r.Call, out chat))
+                {
+                    events.Add((r.Call, chat, "rosterUpdated", (r.User, r.Lobby, r.Left)));
+                }
+            }
+        }
+
+        if (events.Count == 0)
+        {
+            return;
+        }
+
+        var chatIds = events.Select(e => e.Chat).Distinct().ToList();
+        var meetings = await db.Meetings.IgnoreQueryFilters().AsNoTracking().Where(m => chatIds.Contains(m.ConversationId) && m.DeletedAt == null)
+            .Select(m => new { m.Id, m.ConversationId, m.TenantId }).ToListAsync(ct);
+        if (meetings.Count == 0)
+        {
+            return;
+        }
+
+        var meetingIds = meetings.Select(m => m.Id).ToList();
+        var subscriptions = await db.ChangeSubscriptions.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.MeetingCalls && s.DeletedAt == null && s.ExpiresAt > now && s.MeetingId != null && meetingIds.Contains(s.MeetingId.Value))
+            .Select(s => new { s.Id, s.TenantId, s.MeetingId, s.Resource }).ToListAsync(ct);
+        if (subscriptions.Count == 0)
+        {
+            return;
+        }
+
+        var people = events.Where(e => e.Person is not null).Select(e => e.Person!.Value.User).Distinct().ToList();
+        var users = await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => people.Contains(u.Id))
+            .Select(u => new { u.Id, u.DisplayName, u.TenantId }).ToDictionaryAsync(u => u.Id, ct);
+        var tenants = await db.Tenants.IgnoreQueryFilters().AsNoTracking().Where(t => meetings.Select(m => m.TenantId).Contains(t.Id))
+            .ToDictionaryAsync(t => t.Id, t => t.BlueIdTenantId, ct);
+        foreach (var e in events)
+        {
+            foreach (var meeting in meetings.Where(m => m.ConversationId == e.Chat))
+            {
+                foreach (var s in subscriptions.Where(s => s.MeetingId == meeting.Id && s.TenantId == meeting.TenantId))
+                {
+                    var id = Guid.CreateVersion7();
+                    var data = new System.Text.Json.Nodes.JsonObject
+                    {
+                        ["@odata.type"] = "#microsoft.graph.callEvent", ["id"] = id.ToString(), ["eventType"] = e.Type,
+                        ["eventDateTime"] = now.ToString("O", System.Globalization.CultureInfo.InvariantCulture), ["callId"] = e.Call.ToString(),
+                    };
+                    if (e.Person is { } person)
+                    {
+                        var user = users.GetValueOrDefault(person.User);
+                        var participant = new System.Text.Json.Nodes.JsonObject
+                        {
+                            ["id"] = person.User.ToString(), ["isInLobby"] = person.Lobby,
+                            ["info"] = new System.Text.Json.Nodes.JsonObject
+                            {
+                                ["identity"] = new System.Text.Json.Nodes.JsonObject
+                                {
+                                    ["user"] = new System.Text.Json.Nodes.JsonObject
+                                    {
+                                        ["id"] = person.User.ToString(), ["displayName"] = user?.DisplayName,
+                                        ["tenantId"] = tenants.GetValueOrDefault(meeting.TenantId),
+                                    },
+                                },
+                            },
+                        };
+                        if (person.Left)
+                        {
+                            participant["removedState"] = new System.Text.Json.Nodes.JsonObject { ["reason"] = "Participant has left the meeting call." };
+                        }
+
+                        data["participants@delta"] = new System.Text.Json.Nodes.JsonArray(participant);
+                    }
+
+                    db.ChangeNotifications.Add(new ChangeNotification
+                    {
+                        Id = id, TenantId = meeting.TenantId, SubscriptionId = s.Id, ChangeType = "updated", Resource = s.Resource, MessageId = id,
+                        EventData = data.ToJsonString(), DueAt = now,
+                    });
+                }
+            }
         }
     }
 

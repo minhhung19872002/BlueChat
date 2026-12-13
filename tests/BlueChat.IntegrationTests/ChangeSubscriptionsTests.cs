@@ -1213,6 +1213,85 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task A_meetings_call_events_are_told_to_the_organisations_application_by_join_url()
+    {
+        var tid = "mc-" + Guid.NewGuid().ToString("N")[..10];
+        var annUser = TestUser.New(tid, "Ann");
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        var annId = (await DataAsync(await ann.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var meeting = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Giao ban", startAt = DateTimeOffset.UtcNow.AddHours(3), endAt = DateTimeOffset.UtcNow.AddHours(4), timeZone = "UTC",
+            invitees = Array.Empty<object>(),
+        }))).GetProperty("meeting");
+        var (chat, code) = (meeting.GetProperty("conversationId").GetGuid(), meeting.GetProperty("joinCode").GetString()!);
+        var joinUrl = Uri.EscapeDataString($"https://chat.example.test/meet/{code}");
+        var (certificate, key) = NewCertificate(2048);
+        using var owned = key;
+        object Body(string url, string changeType = "updated") => new
+        {
+            resource = $"communications/onlineMeetings(joinWebUrl='{url}')/meetingCallEvents", changeType, notificationUrl = new Uri(_root, "/hook").ToString(),
+            clientState = "m", expirationDateTime = DateTimeOffset.UtcNow.AddDays(2), lifecycleNotificationUrl = new Uri(_root, "/hook").ToString(),
+            includeResourceData = true, encryptionCertificate = certificate, encryptionCertificateId = "k",
+        };
+        HttpClient App(params string[] roles) => stack.Client(stack.BlueId.Token(new TestUser("app-mc", tid, "Calls") { TokenType = "app", Client = "mc-org",
+            Scopes = "", Roles = roles }), "en");
+        var app = App("Meetings.ReadWrite.All");
+        (await stack.Client(stack.BlueId.Token(annUser with { Client = "mc-app", Scopes = "meetings.artifacts.read" }), "en")
+            .PostAsJsonAsync("/api/v1/subscriptions", Body(joinUrl))).StatusCode.Should().Be(HttpStatusCode.Forbidden, "application permissions only");
+        (await App("Team.Read.All").PostAsJsonAsync("/api/v1/subscriptions", Body(joinUrl))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await app.PostAsJsonAsync("/api/v1/subscriptions", Body(joinUrl, "created"))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await app.PostAsJsonAsync("/api/v1/subscriptions", Body(Uri.EscapeDataString("https://chat.example.test/meet/000")))).StatusCode
+            .Should().Be(HttpStatusCode.NotFound);
+        var sub = (await DataAsync(await app.PostAsJsonAsync("/api/v1/subscriptions", Body(joinUrl)))).GetProperty("id").GetGuid();
+        (await app.PostAsJsonAsync("/api/v1/subscriptions", Body(Uri.EscapeDataString(joinUrl)))).StatusCode.Should().Be(HttpStatusCode.Conflict,
+            "the same meeting, its URL encoded twice");
+
+        async Task<JsonElement> EventAsync(string type)
+        {
+            var told = await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == sub
+                && Decrypt(n.GetProperty("encryptedContent"), key).GetProperty("eventType").GetString() == type);
+            told.GetProperty("changeType").GetString().Should().Be("updated");
+            return Decrypt(told.GetProperty("encryptedContent"), key);
+        }
+
+        Guid tenantId;
+        var (lookup, lookupDb) = stack.Db();
+        await using (lookup)
+        {
+            tenantId = (await lookupDb.Users.IgnoreQueryFilters().SingleAsync(u => u.Id == annId)).TenantId;
+        }
+
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            // As a media node's call starts (no node runs here).
+            var started = new Call { ConversationId = chat, StartedBy = annId, NodeId = "node-0", State = CallState.Active };
+            db.Calls.Add(started);
+            await db.SaveChangesAsync();
+            var callId = started.Id;
+            (await EventAsync("callStarted")).GetProperty("callId").GetGuid().Should().Be(callId);
+            var stretch = new CallAttendance { CallId = callId, UserId = annId, JoinedAt = DateTimeOffset.UtcNow };
+            db.CallAttendance.Add(stretch);
+            await db.SaveChangesAsync();
+            var joined = (await EventAsync("rosterUpdated")).GetProperty("participants@delta")[0];
+            (joined.GetProperty("info").GetProperty("identity").GetProperty("user").GetProperty("id").GetGuid(), joined.GetProperty("isInLobby").GetBoolean(),
+                joined.TryGetProperty("removedState", out _)).Should().Be((annId, false, false));
+            stretch.LeftAt = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync();
+            await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == sub
+                && Decrypt(n.GetProperty("encryptedContent"), key).TryGetProperty("participants@delta", out var delta)
+                && delta[0].TryGetProperty("removedState", out _));
+            var call = await db.Calls.SingleAsync(c => c.Id == callId);
+            call.State = CallState.Ended;
+            call.EndedAt = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync();
+        }
+
+        await EventAsync("callEnded");
+    }
+
+    [Fact]
     public async Task A_persons_own_view_of_a_chat_is_sent_along_and_notified_when_asked()
     {
         var tid = "vp-" + Guid.NewGuid().ToString("N")[..10];

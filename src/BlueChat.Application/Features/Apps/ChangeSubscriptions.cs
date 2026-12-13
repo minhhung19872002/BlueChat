@@ -75,7 +75,8 @@ public static partial class ChangeSubscriptionRules
     public const string Removed = "subscriptionRemoved";
 
     internal static TimeSpan Longest(ChangeSubscription s) =>
-        s.PresenceOf is not null || s.LifecycleNotificationUrl is null ? MaxLifetime : MaxLifetimeWithLifecycle;
+        s.MeetingCalls ? MaxLifetimeWithLifecycle
+        : s.PresenceOf is not null || s.LifecycleNotificationUrl is null ? MaxLifetime : MaxLifetimeWithLifecycle;
 
     public const int MaxPerPerson = 25;
 
@@ -201,6 +202,34 @@ public static partial class ChangeSubscriptionRules
     internal static partial Regex RecordingResource();
 
     /// <summary>
+    /// A meeting's call events (Graph "Get change notifications for Microsoft Teams meeting call updates", learn.microsoft.com/graph/
+    /// changenotifications-for-onlinemeeting, updated 2026-03-04, read 2026-12-13): <c>communications/onlineMeetings(joinWebUrl='{joinWebUrl}')/meetingCallEvents</c>,
+    /// "where the joinWebUrl is the URL-encoded value of the meeting join URL"; application permissions only (OnlineMeetings.Read.All, here
+    /// Meetings.ReadWrite.All); "updated" with eventType callStarted, callEnded or rosterUpdated ("when a participant joins and exits the call
+    /// or lobby"); "A subscription has a maximum expiry period of three days."
+    /// </summary>
+    [GeneratedRegex("^/?communications/onlineMeetings\\(joinWebUrl='(?<url>[^']{1,300})'\\)/meetingCallEvents$")]
+    public static partial Regex MeetingCallEvents();
+
+    /// <summary>The meeting's join code in its join URL (<c>…/meet/{code}</c>), the URL encoded once or twice.</summary>
+    public static string? JoinCodeOf(string encodedUrl)
+    {
+        var url = encodedUrl;
+        for (var i = 0; i < 3 && url.Contains('%', StringComparison.Ordinal); i++)
+        {
+            url = Uri.UnescapeDataString(url);
+        }
+
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        {
+            return null;
+        }
+
+        var segments = uri.AbsolutePath.Trim('/').Split('/');
+        return segments is [.., "meet", var code] && code.Length is > 0 and <= 64 ? code : null;
+    }
+
+    /// <summary>
     /// Presence (Graph "Get change notifications for presence", learn.microsoft.com/graph/changenotifications-for-presence, updated
     /// 2026-08-15, read 2026-12-13): <c>/communications/presences/{id}</c> or <c>/communications/presences?$filter=id in ('…','…')</c>
     /// ("maximum 650 user IDs"); delegated Presence.Read.All only ("Application: Not supported"); "Updated" only; "a maximum expiration
@@ -253,7 +282,8 @@ public static partial class ChangeSubscriptionRules
 
     /// <summary>The right a subscription needs, now and at each reauthorisation.</summary>
     internal static bool Allowed(ChangeSubscription s, SubscriptionRights rights) =>
-        s.Recordings ? rights.Recordings
+        s.MeetingCalls ? rights.App && rights.Recordings
+        : s.Recordings ? rights.Recordings
         : s.SharedWithTeams ? rights.Teams
         : s.PresenceOf is not null ? rights.Presence
         : (s.Members || s.ChannelObjects || s.TeamObjects) && s.ConversationId is null && !s.AllChats ? rights.Teams
@@ -358,6 +388,7 @@ public sealed class CreateChangeSubscriptionValidator : AbstractValidator<Create
     public CreateChangeSubscriptionValidator()
     {
         RuleFor(r => r.Resource).NotEmpty().MaximumLength(30000).Must(r => ChangeSubscriptionRules.PresenceIds(r) is not null
+            || ChangeSubscriptionRules.MeetingCallEvents().IsMatch(r)
             || (r.Length <= 300 && ChangeSubscriptionRules.Split(r) is { } split
                 && (ChangeSubscriptionRules.Chat().IsMatch(split.Path) || ChangeSubscriptionRules.Channel().IsMatch(split.Path)
                     || ChangeSubscriptionRules.UserChats().IsMatch(split.Path) || ChangeSubscriptionRules.TenantChats().IsMatch(split.Path)
@@ -482,7 +513,8 @@ public sealed class CreateChangeSubscriptionHandler(BlueChatDbContext db, ICurre
     {
         var now = clock.GetUtcNow();
         var watched = ChangeSubscriptionRules.PresenceIds(request.Resource);
-        var (path, search, mentioned) = watched is null ? ChangeSubscriptionRules.Split(request.Resource)!.Value : (request.Resource, null, null);
+        var callEvents = ChangeSubscriptionRules.MeetingCallEvents().Match(request.Resource);
+        var (path, search, mentioned) = watched is null && !callEvents.Success ? ChangeSubscriptionRules.Split(request.Resource)!.Value : (request.Resource, null, null);
         var subscription = new ChangeSubscription
         {
             PresenceOf = watched is null ? null : string.Join(',', watched),
@@ -524,7 +556,11 @@ public sealed class CreateChangeSubscriptionHandler(BlueChatDbContext db, ICurre
         var tenantChats = tenantMembers || allChatObjects || ChangeSubscriptionRules.TenantChats().IsMatch(path);
         var allRecordings = ChangeSubscriptionRules.AllRecordings().Match(path);
         var meetingRecordings = ChangeSubscriptionRules.MeetingRecordings().Match(path);
-        if (allRecordings.Success || meetingRecordings.Success)
+        if (callEvents.Success)
+        {
+            await MeetingCallsAsync(subscription, callEvents, request.Rights, now, ct);
+        }
+        else if (allRecordings.Success || meetingRecordings.Success)
         {
             await RecordingsAsync(subscription, allRecordings, meetingRecordings, request.Rights, now, ct);
         }
@@ -696,6 +732,31 @@ public sealed class CreateChangeSubscriptionHandler(BlueChatDbContext db, ICurre
         }
     }
 
+    /// <summary>A meeting's call events, for the organisation's application only; the meeting is found by its join URL.</summary>
+    private async Task MeetingCallsAsync(ChangeSubscription subscription, System.Text.RegularExpressions.Match match, SubscriptionRights rights,
+        DateTimeOffset now, CancellationToken ct)
+    {
+        subscription.MeetingCalls = true;
+        if (!ChangeSubscriptionRules.Allowed(subscription, rights))
+        {
+            throw AppException.Forbidden("insufficient_scope");
+        }
+
+        if (subscription.ChangeTypes != "updated")
+        {
+            throw AppException.BadRequest("subscription_change_type_invalid");
+        }
+
+        var code = ChangeSubscriptionRules.JoinCodeOf(match.Groups["url"].Value) ?? throw AppException.NotFound("meeting_not_found");
+        subscription.MeetingId = await db.Meetings.AsNoTracking().Where(m => m.JoinCode == code).Select(m => (Guid?)m.Id).FirstOrDefaultAsync(ct)
+            ?? throw AppException.NotFound("meeting_not_found");
+        if (await db.ChangeSubscriptions.AnyAsync(s => s.UserId == null && s.ClientId == subscription.ClientId && s.MeetingCalls
+                && s.MeetingId == subscription.MeetingId && s.ExpiresAt > now, ct))
+        {
+            throw new AppException(409, "subscription_duplicate");
+        }
+    }
+
     /// <summary>Recordings: the organisation's for its application; one meeting for someone who may read it; a person's own meetings
     /// (or calls) for them, anyone's for the application.</summary>
     private async Task RecordingsAsync(ChangeSubscription subscription, System.Text.RegularExpressions.Match all, System.Text.RegularExpressions.Match meeting,
@@ -810,7 +871,7 @@ public sealed class ReauthorizeChangeSubscriptionHandler(BlueChatDbContext db, I
         }
 
         // A person must still be where the subscription looks (the application's is organisation-wide; presence is anyone of it).
-        if (subscription.UserId is not null && subscription.PresenceOf is null && !subscription.Recordings)
+        if (subscription.UserId is not null && subscription.PresenceOf is null && !subscription.Recordings && !subscription.MeetingCalls)
         {
             if ((subscription.Members || subscription.ChannelObjects || subscription.TeamObjects) && subscription.TeamId is { } team)
             {
@@ -887,7 +948,7 @@ public sealed class ChangeSubscriptionListener(BlueChatDbContext db, ChangeNotif
         }
 
         var subscriptions = await db.ChangeSubscriptions.AsNoTracking()
-            .Where(s => s.ExpiresAt > now && !s.Members && !s.ChannelObjects && !s.TeamObjects && !s.ChatObjects && !s.Recordings && !s.SharedWithTeams && s.PresenceOf == null && (s.ConversationId == message.ConversationId || (place.ChannelId != null && s.ChannelId == place.ChannelId)
+            .Where(s => s.ExpiresAt > now && !s.Members && !s.ChannelObjects && !s.TeamObjects && !s.ChatObjects && !s.Recordings && !s.MeetingCalls && !s.SharedWithTeams && s.PresenceOf == null && (s.ConversationId == message.ConversationId || (place.ChannelId != null && s.ChannelId == place.ChannelId)
                 || (s.UserId == null && ((s.AllChats && chat) || (s.AllChannels && !chat)))
                 || (s.AllChats && chat && db.ConversationMembers.Any(m => m.ConversationId == message.ConversationId && m.UserId == s.UserId && m.LeftAt == null))))
             .Select(s => new { s.Id, s.ChangeTypes, s.Search, s.MentionedUserId }).ToListAsync(ct);
@@ -1080,7 +1141,8 @@ public sealed class ChangeNotificationDispatch(BlueChatDbContext db, JobIdentity
         if (subscription.IncludeResourceData)
         {
             // The message as the person reads it now (as the API's GET gives it), never past their window of the chat.
-            if (await (subscription.PresenceOf is not null && item.MemberUserId is { } watchedPerson
+            if (await (item.EventData is { } eventData ? Task.FromResult<byte[]?>(System.Text.Encoding.UTF8.GetBytes(eventData))
+                    : subscription.PresenceOf is not null && item.MemberUserId is { } watchedPerson
                         ? PresenceJsonAsync(subscription, watchedPerson, ct)
                     : item.MemberUserId is { } member ? MemberJsonAsync(item, member, ct)
                     : channelResource.Success ? ChannelJsonAsync(subscription, item.MessageId, ct)
@@ -1322,7 +1384,7 @@ public sealed class ChangeNotificationDispatch(BlueChatDbContext db, JobIdentity
 
     private async Task<bool> MayReadAsync(ChangeSubscription subscription, CancellationToken ct)
     {
-        if (subscription.PresenceOf is not null || subscription.Recordings)
+        if (subscription.PresenceOf is not null || subscription.Recordings || subscription.MeetingCalls)
         {
             return true;
         }

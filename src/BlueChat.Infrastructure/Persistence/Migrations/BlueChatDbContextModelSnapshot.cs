@@ -1179,6 +1179,11 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("error");
 
+                    b.Property<string>("EventData")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("event_data");
+
                     b.Property<string>("LifecycleEvent")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
@@ -1316,6 +1321,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasMaxLength(2048)
                         .HasColumnType("character varying(2048)")
                         .HasColumnName("lifecycle_notification_url");
+
+                    b.Property<bool>("MeetingCalls")
+                        .HasColumnType("boolean")
+                        .HasColumnName("meeting_calls");
 
                     b.Property<Guid?>("MeetingId")
                         .HasColumnType("uuid")

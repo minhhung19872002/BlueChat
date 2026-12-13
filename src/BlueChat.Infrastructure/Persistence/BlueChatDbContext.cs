@@ -1051,6 +1051,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.LifecycleEvent).HasMaxLength(40);
             e.Property(x => x.Resource).HasMaxLength(400);
             e.Property(x => x.Error).HasMaxLength(500);
+            e.Property(x => x.EventData).HasMaxLength(4000);
             e.HasIndex(x => x.DueAt).HasFilter("done = false");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });

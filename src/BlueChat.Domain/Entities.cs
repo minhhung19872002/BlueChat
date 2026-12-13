@@ -1812,6 +1812,10 @@ public sealed class ChangeSubscription : Entity
     /// <summary>With <see cref="Recordings"/>: calls outside meetings instead of meetings.</summary>
     public bool AdhocCalls { get; set; }
 
+    /// <summary>A meeting's call events (Graph <c>communications/onlineMeetings(joinWebUrl='…')/meetingCallEvents</c>) for
+    /// <see cref="MeetingId"/>: the call started or ended, people joined, left or wait in the lobby.</summary>
+    public bool MeetingCalls { get; set; }
+
     /// <summary>With <see cref="Recordings"/>: one meeting.</summary>
     public Guid? MeetingId { get; set; }
 
@@ -1879,6 +1883,9 @@ public sealed class ChangeNotification : Entity
 
     /// <summary>For a members subscription: the person added or removed (the system message is <see cref="MessageId"/>).</summary>
     public Guid? MemberUserId { get; set; }
+
+    /// <summary>A meeting call event as it is sent (JSON, Graph callEvent), fixed when it happened.</summary>
+    public string? EventData { get; set; }
 
     public int Attempts { get; set; }
 
