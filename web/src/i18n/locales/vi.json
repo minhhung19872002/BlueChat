@@ -85,6 +85,8 @@
     "selectSomething": "Chưa chọn mục nào"
   },
   "shortcuts": {
+    "replyLast": "Trả lời tin nhắn cuối",
+    "reactLast": "Bày tỏ cảm xúc với tin nhắn cuối",
     "focusList": "Đến danh sách trò chuyện",
     "focusMessages": "Đến các tin nhắn",
     "focusCompose": "Đến ô soạn tin",

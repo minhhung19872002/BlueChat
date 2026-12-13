@@ -85,6 +85,8 @@
     "selectSomething": "Nothing selected"
   },
   "shortcuts": {
+    "replyLast": "Reply to the last message",
+    "reactLast": "React to the last message",
     "focusList": "Go to the chat list",
     "focusMessages": "Go to the messages",
     "focusCompose": "Go to the message box",

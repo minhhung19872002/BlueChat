@@ -76,6 +76,22 @@ describe("chat workspace", () => {
     expect(document.activeElement).toBe(items()[2]);
   });
 
+  it("replies to the last message with Alt+Shift+R and reacts to it with Ctrl+Alt+R (T-403)", () => {
+    const messages = [1, 2].map((n) => ({ id: `m${n}`, author: "a", text: `Message ${n}`, files: [], own: false }));
+    const onReply = vi.fn();
+    const onReact = vi.fn();
+    const { container } = render(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }]} selectedId="a" messages={messages}
+      onSend={vi.fn()} onReply={onReply} onReact={onReact} />);
+    fireEvent.keyDown(window, { code: "KeyR", altKey: true, shiftKey: true });
+    expect(onReply).toHaveBeenCalledWith("m2");
+    fireEvent.keyDown(window, { code: "KeyR", altKey: true, ctrlKey: true });
+    const picker = container.querySelector(".bc-chat-reaction-picker")!;
+    expect(picker.closest(".bc-chat-message")!.textContent).toContain("Message 2");
+    expect(document.activeElement).toBe(picker.querySelector("button"));
+    fireEvent.click(document.activeElement!);
+    expect(onReact).toHaveBeenCalledWith("m2", expect.any(String), true);
+  });
+
   it("filters the list and reports the chosen conversation", () => {
     const onSelect = vi.fn();
     render(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }, { id: "b", title: "Beta" }]} selectedId={null} messages={[]} onSelect={onSelect} />);

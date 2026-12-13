@@ -448,16 +448,29 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   // Moving between the parts of the chat (T-402; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14):
   // "Move focus to chat or channel list." Ctrl+L, "Move focus to message pane." Ctrl+M, "Go to compose box." Ctrl+R and
   // "Jump to last read or newest message." Ctrl+J. Ctrl+R and Ctrl+L would otherwise reload the page or reach the address bar.
+  // Also "Reply to the last message." Alt+Shift+R and "React to the last message." Ctrl+Alt+R (T-403).
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
       const here = root.current;
-      if (!here) return;
+      if (!here || event.metaKey) return;
       const newest = () => {
         const items = here.querySelectorAll<HTMLElement>(".bc-chat-thread-body .bc-chat-message");
         return items[items.length - 1] ?? null;
       };
+      const lastAction = (action: string) => {
+        const items = [...here.querySelectorAll<HTMLElement>(".bc-chat-thread-body .bc-chat-message")].reverse();
+        return items.map((item) => item.querySelector<HTMLElement>(`[data-action="${action}"]`)).find(Boolean) ?? null;
+      };
+      if (event.code === "KeyR" && event.altKey && (event.shiftKey !== event.ctrlKey)) {
+        const button = lastAction(event.shiftKey ? "reply" : "react");
+        if (!button) return;
+        event.preventDefault();
+        button.closest<HTMLElement>(".bc-chat-message")?.focus();
+        if (event.shiftKey || button.getAttribute("aria-expanded") !== "true") button.click();
+        return;
+      }
+      if (!event.ctrlKey || event.altKey || event.shiftKey) return;
       let target: HTMLElement | null = null;
       if (event.code === "KeyL") target = here.querySelector<HTMLElement>(".bc-chat-conversation.is-selected") ?? here.querySelector<HTMLElement>(".bc-chat-conversation");
       else if (event.code === "KeyM") target = here.querySelector<HTMLElement>(".bc-chat-thread-body .bc-chat-message:focus-within") ?? newest();

@@ -78,6 +78,13 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
     setDraft(null);
   };
 
+  // The reaction picker opened from the keyboard (Ctrl+Alt+R, T-403) takes the focus on its first emoji.
+  const pickerOpenedByKey = useRef(false);
+  const picker = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (picking && pickerOpenedByKey.current) picker.current?.querySelector<HTMLElement>("button")?.focus();
+    if (!picking) pickerOpenedByKey.current = false;
+  }, [picking]);
   // Single-key shortcuts on a message that has keyboard focus (T-327; Microsoft Support "What's new in Microsoft Teams", August-September
   // 2026, read 2026-12-13: "single-character shortcuts" for editing, deleting and replying). Only when the message itself has focus, so
   // typing in its controls or the editor is never caught; the arrows move between messages.
@@ -147,8 +154,9 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
         ))}
       </div>}
       {draft === null && <div className="bc-chat-actions">
-        {onReact && <button type="button" className="bc-chat-action" aria-expanded={picking} aria-label={t("chat.addReaction")} onClick={() => setPicking((open) => !open)}><SmileOutlined aria-hidden="true" /></button>}
-        {onReply && <button type="button" className="bc-chat-action" aria-label={t("chat.reply")} onClick={() => onReply(message.id)}><RollbackOutlined aria-hidden="true" /></button>}
+        {onReact && <button type="button" className="bc-chat-action" data-action="react" aria-expanded={picking} aria-label={t("chat.addReaction")}
+          onClick={(event) => { pickerOpenedByKey.current = event.detail === 0; setPicking((open) => !open); }}><SmileOutlined aria-hidden="true" /></button>}
+        {onReply && <button type="button" className="bc-chat-action" data-action="reply" aria-label={t("chat.reply")} onClick={() => onReply(message.id)}><RollbackOutlined aria-hidden="true" /></button>}
         {onStartForward && <button type="button" className="bc-chat-action" aria-label={t("chat.forward")} onClick={() => onStartForward(message.id)}><SendOutlined aria-hidden="true" /></button>}
         {onPin && <button type="button" className="bc-chat-action" aria-label={t("chat.pinMessage")} onClick={() => void onPin(message.id)}><PushpinOutlined aria-hidden="true" /></button>}
         {onSave && <button type="button" className="bc-chat-action" aria-label={t("chat.saveMessage")} onClick={() => void onSave(message.id)}><BookOutlined aria-hidden="true" /></button>}
@@ -159,7 +167,7 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
         {message.own && onEdit && <button type="button" className="bc-chat-action" aria-label={t("chat.edit")} onClick={startEditing}><EditOutlined aria-hidden="true" /></button>}
         {message.own && onDelete && <button type="button" className="bc-chat-action" aria-label={t("chat.delete")} onClick={() => void onDelete(message.id)}><DeleteOutlined aria-hidden="true" /></button>}
       </div>}
-      {picking && onReact && <div className="bc-chat-reaction-picker" role="group" aria-label={t("chat.addReaction")}>
+      {picking && onReact && <div ref={picker} className="bc-chat-reaction-picker" role="group" aria-label={t("chat.addReaction")}>
         {QUICK_REACTIONS.map((emoji) => (
           <button key={emoji} type="button" className="bc-chat-reaction" aria-label={t("chat.reactWith", { emoji })}
             onClick={() => { setPicking(false); void onReact(message.id, emoji, true); }}>{emoji}</button>

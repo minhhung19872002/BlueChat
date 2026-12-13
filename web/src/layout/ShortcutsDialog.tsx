@@ -25,6 +25,8 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
     { key: "focusMessages", keys: `${modifier}+M`, action: t("shortcuts.focusMessages") },
     { key: "focusCompose", keys: `${modifier}+R`, action: t("shortcuts.focusCompose") },
     { key: "newestMessage", keys: `${modifier}+J`, action: t("shortcuts.newestMessage") },
+    { key: "replyLast", keys: "Alt+Shift+R", action: t("shortcuts.replyLast") },
+    { key: "reactLast", keys: `${modifier}+Alt+R`, action: t("shortcuts.reactLast") },
     { key: "markAllRead", keys: "Shift+Enter", action: t("shortcuts.markAllRead") },
     // On a message chosen with Tab or the arrows (T-327).
     { key: "msgReply", keys: "R", action: t("shortcuts.msgReply") },
