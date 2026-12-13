@@ -973,6 +973,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.Property(x => x.Note).HasMaxLength(MessageReportRules.MaxNote);
             e.Property(x => x.ReviewNote).HasMaxLength(MessageReportRules.MaxNote);
             e.HasIndex(x => new { x.TenantId, x.ReporterId, x.MessageId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.ReporterId, x.CallId }).IsUnique().HasFilter("deleted_at IS NULL AND call_id IS NOT NULL");
             e.HasIndex(x => new { x.TenantId, x.Status, x.CreatedAt }).HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });

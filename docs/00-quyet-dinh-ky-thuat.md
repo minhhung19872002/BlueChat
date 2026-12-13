@@ -2854,3 +2854,14 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   ↑/↓ sang tin trước/sau. Chỉ bắt phím khi chính tin có focus (không bắt khi gõ trong nút, ô sửa) và không có Ctrl/Alt/⌘. Có trong hộp phím tắt.
 - Bài đăng và trả lời trong kênh: E, Delete, S, ↑/↓ (trả lời là ô của luồng nên không có R); xem bằng mắt ở `preview.html`, 2026-12-13.
 - Khác Teams: bộ phím cố định, chưa cho người dùng tự đặt ("predefine"). Thử: `MessageShortcuts.test.tsx`, `ChannelPosts.test.tsx`.
+
+## D113. Báo cáo cuộc gọi đáng ngờ (2026-12-13, T-328)
+
+- Nguồn: Microsoft Support "What's new in Microsoft Teams" (https://support.microsoft.com/en-us/office/d7092a6d-c896-424c-b362-a472d5f105de,
+  mục May 2026 và June 2026 "Report suspicious calls", đọc 2026-12-13): chọn Report call trong tuỳ chọn cuộc gọi để báo hoạt động không mong muốn.
+- Dùng chung hàng đợi D110: `chat.message_reports` thêm `call_id` (khi đó `message_id` rỗng; một người báo một cuộc gọi một lần, chỉ mục duy nhất
+  riêng). `POST /api/v1/calls/{id}/report` {reason, note}: người được mời hoặc đã vào cuộc gọi (không thì 404 `call_not_found`); người bắt đầu cuộc gọi
+  là người bị báo, tự báo cuộc gọi của mình: 400 `report_own_call`.
+- Web: nút cờ trên thanh cuộc gọi khi người khác bắt đầu cuộc gọi; khung báo cáo là bảng trên thanh (xem bằng mắt `preview.html?call` 1366×768
+  và 375×812). Trang Quản trị: dòng cuộc gọi ghi "Một cuộc gọi". Chưa có: chặn người gọi (BlueChat chỉ chặn ở chat bên ngoài, T-239), cảnh báo
+  giả mạo thương hiệu. Thử: `MessageReportTests`, `CallView.test.tsx`.

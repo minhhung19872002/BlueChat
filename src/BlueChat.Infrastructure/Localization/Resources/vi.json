@@ -614,6 +614,7 @@
   "error.sticker_name_taken": "Đã có sticker trùng tên.",
   "error.sticker_not_found": "Không tìm thấy sticker.",
   "admin_center.audit.sticker.delete": "Xoá sticker",
+  "error.report_own_call": "Bạn là người bắt đầu cuộc gọi này nên không thể báo cáo nó.",
   "error.report_own_message": "Bạn không thể báo cáo tin nhắn của chính mình.",
   "error.message_report_not_found": "Báo cáo này không còn."
 }

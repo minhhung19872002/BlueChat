@@ -36,6 +36,9 @@ const snapshot: CallSnapshot = {
 const connection = { localStream: null, setHold: vi.fn(), setMic: vi.fn(), setCamera: vi.fn(() => Promise.resolve()), shareScreen: vi.fn(), stopSharing: vi.fn(() => Promise.resolve()),
   setHand: vi.fn(), react: vi.fn(), selfId: "me", setView: vi.fn(), setSpotlight: vi.fn() } as unknown as CallConnection;
 
+const reportCall = vi.fn((_callId: string, _reason: string, _note: string) => Promise.resolve({}));
+vi.mock("../api/messageReports", async (original) => ({ ...(await original<object>()),
+  messageReportsApi: { reportCall: (c: string, r: string, n: string) => reportCall(c, r, n) } }));
 vi.mock("./ringtone", () => ({ startHoldTone: () => () => undefined, startRing: () => () => undefined }));
 
 describe("call view", () => {
@@ -44,6 +47,19 @@ describe("call view", () => {
       participants: [{ userId: "org", response: 1, joinedAt: "", role: 0, displayName: "Organiser" }], audience: 37 };
     render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} me="att" role={2} permissions={16} onHangUp={() => undefined} />);
     expect(screen.getByText("37 watching")).toBeTruthy();
+  });
+
+  it("lets someone report a call they did not start, not the one who started it (T-328)", async () => {
+    const call = { id: "call-1", conversationId: "chat-1", video: false, state: 1, startedBy: "bob", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [{ userId: "bob", response: 1, joinedAt: "", role: null, displayName: "Bob" }] };
+    const { unmount } = render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} me="me" onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "Report this call" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Reason" }), { target: { value: "phishing" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+    await waitFor(() => expect(reportCall).toHaveBeenCalledWith("call-1", "phishing", ""));
+    unmount();
+    render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} me="bob" onHangUp={() => undefined} />);
+    expect(screen.queryByRole("button", { name: "Report this call" })).toBeNull();
   });
 
   it("lets the organiser start a town hall from its green room; the attendees wait until then (BUG-125)", async () => {

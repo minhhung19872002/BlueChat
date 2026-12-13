@@ -1994,7 +1994,8 @@
         "open": "Đang mở",
         "dismissed": "Đã bỏ qua",
         "actioned": "Đã xử lý"
-      }
+      },
+      "call": "Một cuộc gọi (người trong cuộc gọi báo cáo)"
     }
   },
   "webinar": {
@@ -2253,6 +2254,9 @@
       "phishing": "Lừa đảo, giả mạo",
       "harmful": "Có hại hoặc xúc phạm",
       "other": "Lý do khác"
-    }
+    },
+    "openCall": "Báo cáo cuộc gọi này",
+    "titleCall": "Báo cáo cuộc gọi đáng ngờ",
+    "hintCall": "Bộ phận tuân thủ của tổ chức sẽ xem báo cáo. Người gọi không được báo."
   }
 }

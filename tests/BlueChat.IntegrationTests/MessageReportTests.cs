@@ -51,4 +51,36 @@ public sealed class MessageReportTests(StackFixture stack)
         reviewed.GetProperty("reviewNote").GetString().Should().Be("sender warned");
         (await StackFixture.DataAsync(await officer.GetAsync($"/api/v1/admin/message-reports?status={(int)MessageReportStatus.Open}"))).GetArrayLength().Should().Be(0);
     }
+
+    [Fact]
+    public async Task Someone_in_a_call_reports_it_and_the_report_joins_the_same_queue()
+    {
+        var tenant = "callrep-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Ann")));
+        var bob = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Bob")));
+        var cat = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Cat")));
+        var admin = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Admin") with { Roles = ["Chat.Admin"] }));
+        async Task<Guid> IdAsync(HttpClient client) => (await StackFixture.DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var annId = await IdAsync(ann);
+        var bobId = await IdAsync(bob);
+        await IdAsync(cat);
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-callrep");
+        var chat = (await StackFixture.DataAsync(await bob.PostAsJsonAsync("/api/v1/chats/direct", new { userId = annId }))).GetProperty("id").GetGuid();
+        var call = (await StackFixture.DataAsync(await bob.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        var report = $"/api/v1/calls/{call}/report";
+
+        // The caller cannot report their own call; someone not in it cannot see it.
+        (await bob.PostAsJsonAsync(report, new { reason = 1 })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await cat.PostAsJsonAsync(report, new { reason = 1 })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var made = await StackFixture.DataAsync(await ann.PostAsJsonAsync(report, new { reason = (int)MessageReportReason.Phishing, note = "said he was IT" }));
+        made.GetProperty("callId").GetGuid().Should().Be(call);
+        made.GetProperty("senderId").GetGuid().Should().Be(bobId);
+        made.GetProperty("messageId").ValueKind.Should().Be(JsonValueKind.Null);
+        await StackFixture.DataAsync(await ann.PostAsJsonAsync(report, new { reason = (int)MessageReportReason.Harmful }));
+
+        var open = (await StackFixture.DataAsync(await admin.GetAsync("/api/v1/admin/message-reports?status=0"))).EnumerateArray().ToList();
+        open.Should().ContainSingle();
+        open[0].GetProperty("callId").GetGuid().Should().Be(call);
+        open[0].GetProperty("reason").GetInt32().Should().Be((int)MessageReportReason.Harmful);
+    }
 }

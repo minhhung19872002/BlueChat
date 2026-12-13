@@ -430,3 +430,9 @@
 .bc-call-divider::after { content: ""; position: absolute; inset-inline: calc(50% - 2rem); inset-block: 0.25rem; border-radius: 999px; background: rgb(255 255 255 / 0.35); }
 .bc-call-divider:hover::after, .bc-call-divider:focus-visible::after { background: rgb(255 255 255 / 0.85); }
 .bc-call-divider:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 1px; }
+/* Report a call (T-328): the report form is a panel above the toolbar's end, like adding people. */
+.bc-call .bc-report-form { inset-block-start: auto; inset-block-end: calc(100% + 0.5rem); inset-inline-start: auto; inset-inline-end: 1rem;
+  inline-size: min(22rem, calc(100vw - 2rem)); padding: 0.75rem; border: 0; border-radius: 0.75rem; background: #1c2a40; color: #f4f7fb; }
+.bc-call .bc-report-form select, .bc-call .bc-report-form textarea { background: #0f1a2b; color: #f4f7fb; border-color: #2c3d58; }
+.bc-call .bc-report-hint { color: #b8c4d6; }
+.bc-call-controls .bc-report-form button { inline-size: auto; block-size: auto; border-radius: 0.4rem; padding: 0.3rem 0.7rem; font-size: 0.875rem; }

@@ -780,8 +780,13 @@ public sealed class MessageReport : Entity
 
     public Guid ConversationId { get; set; }
 
-    public Guid MessageId { get; set; }
+    /// <summary>The reported message; null when a call is reported.</summary>
+    public Guid? MessageId { get; set; }
 
+    /// <summary>The reported call (T-328); null when a message is reported.</summary>
+    public Guid? CallId { get; set; }
+
+    /// <summary>Who sent the message, or who started the call.</summary>
     public Guid? SenderId { get; set; }
 
     public MessageReportReason Reason { get; set; }

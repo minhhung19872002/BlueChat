@@ -1994,7 +1994,8 @@
         "open": "Open",
         "dismissed": "Dismissed",
         "actioned": "Acted on"
-      }
+      },
+      "call": "A call (reported by someone in it)"
     }
   },
   "webinar": {
@@ -2253,6 +2254,9 @@
       "phishing": "Phishing or scam",
       "harmful": "Harmful or abusive",
       "other": "Something else"
-    }
+    },
+    "openCall": "Report this call",
+    "titleCall": "Report a suspicious call",
+    "hintCall": "Your organisation's compliance team sees the report. The caller is not told."
   }
 }

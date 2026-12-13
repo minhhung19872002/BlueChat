@@ -9,16 +9,18 @@ const REASONS = ["spam", "phishing", "harmful", "other"] as const;
  * Report a message as suspicious (T-324): a reason and an optional note go to the organisation's compliance officers. The reporter is
  * told it was sent; the sender is not told.
  */
-export function ReportMessage({ onReport }: { onReport: (reason: (typeof REASONS)[number], note: string) => Promise<unknown> }) {
+export function ReportMessage({ onReport, call = false }: { onReport: (reason: (typeof REASONS)[number], note: string) => Promise<unknown>;
+  /** Reporting a call rather than a message (T-328): the same form under the call's own labels. */
+  call?: boolean }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<(typeof REASONS)[number]>("spam");
   const [note, setNote] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
   return <span className="bc-report">
-    <button type="button" className="bc-chat-action" aria-label={t("report.open")} aria-expanded={open} onClick={() => { setOpen((value) => !value); setState("idle"); }}>
+    <button type="button" className="bc-chat-action" aria-label={t(call ? "report.openCall" : "report.open")} aria-expanded={open} onClick={() => { setOpen((value) => !value); setState("idle"); }}>
       <FlagOutlined aria-hidden="true" /></button>
-    {open && <form className="bc-report-form" aria-label={t("report.title")} onSubmit={(event) => {
+    {open && <form className="bc-report-form" aria-label={t(call ? "report.titleCall" : "report.title")} onSubmit={(event) => {
       event.preventDefault();
       setState("sending");
       void onReport(reason, note).then(() => { setState("sent"); setNote(""); }, () => setState("failed"));
@@ -27,7 +29,7 @@ export function ReportMessage({ onReport }: { onReport: (reason: (typeof REASONS
         <label>{t("report.reason")}<select value={reason} onChange={(event) => setReason(event.target.value as (typeof REASONS)[number])}>
           {REASONS.map((value) => <option key={value} value={value}>{t(`report.reasons.${value}`)}</option>)}</select></label>
         <label>{t("report.note")}<textarea value={note} maxLength={500} rows={2} onChange={(event) => setNote(event.target.value)} /></label>
-        <p className="bc-report-hint">{t("report.hint")}</p>
+        <p className="bc-report-hint">{t(call ? "report.hintCall" : "report.hint")}</p>
         <div className="bc-report-actions">
           <button type="submit" className="bc-chat-action" disabled={state === "sending"}>{t("report.send")}</button>
           <button type="button" className="bc-chat-action" onClick={() => setOpen(false)}>{t("report.cancel")}</button>

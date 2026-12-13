@@ -32,7 +32,7 @@ export function MessageReportsAdmin({ canEdit }: { canEdit: boolean }) {
       : <ul className="bc-admin-reports">{list.data!.map((report) => <li key={report.id}>
         <p><strong>{t(`report.reasons.${REPORT_REASONS[report.reason] ?? "other"}`)}</strong> · {when.format(new Date(report.createdAt))} ·{" "}
           {t("admin.reports.by", { reporter: report.reporterName ?? report.reporterId, sender: report.senderName ?? report.senderId ?? "" })}</p>
-        <blockquote>{report.text}</blockquote>
+        {report.callId ? <p><em>{t("admin.reports.call")}</em></p> : <blockquote>{report.text}</blockquote>}
         {report.note && <p>{t("admin.reports.note", { note: report.note })}</p>}
         {report.status === 0 ? canEdit && <div className="bc-admin-filters">
           <label>{t("admin.reports.reviewNote")}<input value={notes[report.id] ?? ""} maxLength={500}

@@ -17,6 +17,8 @@ import { useTranslation } from "react-i18next";
 import { REACTIONS, VIDEO_TILES, type CallConnection, type CallSnapshot } from "./callConnection";
 import { arrange, type Layout } from "./layout";
 import { onHost } from "../desktop/bridge";
+import { messageReportsApi } from "../api/messageReports";
+import { ReportMessage } from "../modules/chat/ReportMessage";
 
 /** Meeting type of a town hall (docs/00 D61). */
 const TOWN_HALL = 5;
@@ -411,6 +413,8 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         {runsMeeting(role) && <button type="button" className="bc-call-hangup" aria-label={t("call.endForEveryone")}
           onClick={() => { if (window.confirm(t("call.endConfirm"))) void callsApi.end(callId).catch(() => undefined); }}>
           <StopOutlined aria-hidden="true" /></button>}
+        {/* Someone else's call can be reported as suspicious (T-328). */}
+        {call && me && call.startedBy !== me && <ReportMessage call onReport={(reason, note) => messageReportsApi.reportCall(callId, reason, note)} />}
         <button type="button" aria-pressed={adding} aria-label={t("call.addPeople")} onClick={() => setAdding((open) => !open)}><UserAddOutlined aria-hidden="true" /></button>
         <button type="button" className="bc-call-hangup" aria-label={t("call.hangUp")} onClick={onHangUp}><PhoneOutlined aria-hidden="true" /></button>
       </div>

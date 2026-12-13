@@ -614,6 +614,7 @@
   "error.sticker_name_taken": "A sticker with that name already exists.",
   "error.sticker_not_found": "Sticker not found.",
   "admin_center.audit.sticker.delete": "Deleted a sticker",
+  "error.report_own_call": "You started this call, so you cannot report it.",
   "error.report_own_message": "You cannot report your own message.",
   "error.message_report_not_found": "This report is unavailable."
 }

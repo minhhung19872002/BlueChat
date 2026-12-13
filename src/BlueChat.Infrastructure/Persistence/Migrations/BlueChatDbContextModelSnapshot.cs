@@ -4353,6 +4353,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("CallId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("call_id");
+
                     b.Property<Guid>("ConversationId")
                         .HasColumnType("uuid")
                         .HasColumnName("conversation_id");
@@ -4369,7 +4373,7 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deleted_at");
 
-                    b.Property<Guid>("MessageId")
+                    b.Property<Guid?>("MessageId")
                         .HasColumnType("uuid")
                         .HasColumnName("message_id");
 
@@ -4429,6 +4433,11 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_message_reports_tenant_id");
+
+                    b.HasIndex("TenantId", "ReporterId", "CallId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_message_reports_tenant_id_reporter_id_call_id")
+                        .HasFilter("deleted_at IS NULL AND call_id IS NOT NULL");
 
                     b.HasIndex("TenantId", "ReporterId", "MessageId")
                         .IsUnique()

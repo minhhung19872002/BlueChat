@@ -1,5 +1,6 @@
 using BlueChat.Api.Web;
 using BlueChat.Application.Features.Calls;
+using BlueChat.Application.Features.Chat;
 using BlueChat.Infrastructure.Calls;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -26,6 +27,11 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
 
     [HttpGet("calls/{callId:guid}")]
     public async Task<ApiResponse<CallDto>> Get(Guid callId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetCall(callId), ct));
+
+    /// <summary>Reports a call one was in as suspicious (T-328).</summary>
+    [HttpPost("calls/{callId:guid}/report")]
+    public async Task<ApiResponse<MessageReportDto>> Report(Guid callId, [FromBody] ChatsController.ReportBody body, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new ReportCall(callId, body.Reason, body.Note), ct));
 
     [HttpPost("calls/{callId:guid}/ticket")]
     public async Task<ApiResponse<CallTicketDto>> Ticket(Guid callId, CancellationToken ct) =>

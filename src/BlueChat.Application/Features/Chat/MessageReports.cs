@@ -14,12 +14,24 @@ namespace BlueChat.Application.Features.Chat;
 // from suspicious messages" — people flag suspicious messages). A reader reports a chat message or channel post they can read, with a reason;
 // the compliance officers (and tenant admins) list the open reports and close each as dismissed or acted on. Reviews are audited.
 
-public sealed record MessageReportDto(Guid Id, Guid ConversationId, Guid MessageId, Guid ReporterId, string? ReporterName, Guid? SenderId,
+public sealed record MessageReportDto(Guid Id, Guid ConversationId, Guid? MessageId, Guid ReporterId, string? ReporterName, Guid? SenderId,
     string? SenderName, MessageReportReason Reason, string? Note, string Text, MessageReportStatus Status, DateTimeOffset CreatedAt,
-    Guid? ReviewedBy, DateTimeOffset? ReviewedAt, string? ReviewNote);
+    Guid? ReviewedBy, DateTimeOffset? ReviewedAt, string? ReviewNote, Guid? CallId = null);
 
 /// <summary>Reports a message; reporting the same message again updates the reason and note of the open report.</summary>
 public sealed record ReportMessage(Guid MessageId, MessageReportReason Reason, string? Note) : IRequest<MessageReportDto>;
+
+/// <summary>Reports a call one took part in as suspicious (T-328); the one who started it is the reported person.</summary>
+public sealed record ReportCall(Guid CallId, MessageReportReason Reason, string? Note) : IRequest<MessageReportDto>;
+
+public sealed class ReportCallValidator : AbstractValidator<ReportCall>
+{
+    public ReportCallValidator()
+    {
+        RuleFor(request => request.Reason).IsInEnum();
+        RuleFor(request => request.Note).MaximumLength(MessageReportRules.MaxNote);
+    }
+}
 
 public sealed record GetMessageReports(MessageReportStatus? Status) : IRequest<IReadOnlyList<MessageReportDto>>;
 
@@ -45,13 +57,27 @@ public sealed class ReviewMessageReportValidator : AbstractValidator<ReviewMessa
 
 internal static class MessageReportViews
 {
+    /// <summary>Sets the reason and note; a report made again after a review goes back to the queue.</summary>
+    public static void Reopen(MessageReport report, MessageReportReason reason, string? note)
+    {
+        report.Reason = reason;
+        report.Note = note;
+        if (report.Status != MessageReportStatus.Open)
+        {
+            report.Status = MessageReportStatus.Open;
+            report.ReviewedAt = null;
+            report.ReviewedBy = null;
+            report.ReviewNote = null;
+        }
+    }
+
     public static async Task<IReadOnlyList<MessageReportDto>> DtosAsync(BlueChatDbContext db, IReadOnlyList<MessageReport> reports, CancellationToken ct)
     {
         var ids = reports.SelectMany(report => new[] { report.ReporterId, report.SenderId ?? Guid.Empty }).Where(id => id != Guid.Empty).Distinct().ToList();
         var names = await db.Users.AsNoTracking().Where(user => ids.Contains(user.Id)).ToDictionaryAsync(user => user.Id, user => user.DisplayName, ct);
         return reports.Select(report => new MessageReportDto(report.Id, report.ConversationId, report.MessageId, report.ReporterId,
             names.GetValueOrDefault(report.ReporterId), report.SenderId, report.SenderId is { } sender ? names.GetValueOrDefault(sender) : null,
-            report.Reason, report.Note, report.Text, report.Status, report.CreatedAt, report.ReviewedBy, report.ReviewedAt, report.ReviewNote)).ToList();
+            report.Reason, report.Note, report.Text, report.Status, report.CreatedAt, report.ReviewedBy, report.ReviewedAt, report.ReviewNote, report.CallId)).ToList();
     }
 }
 
@@ -78,17 +104,41 @@ public sealed class ReportMessageHandler(BlueChatDbContext db, ICurrentUser curr
             db.MessageReports.Add(report);
         }
 
-        report.Reason = request.Reason;
-        report.Note = note;
-        if (report.Status != MessageReportStatus.Open)
+        MessageReportViews.Reopen(report, request.Reason, note);
+        await db.SaveChangesAsync(ct);
+        return (await MessageReportViews.DtosAsync(db, [report], ct))[0];
+    }
+}
+
+// Reporting suspicious calls (T-328; Microsoft Support "What's new in Microsoft Teams", May and June 2026, read 2026-12-13: "Report
+// suspicious calls" — Report call in the call's options flags unwanted or malicious activity). Someone who was invited to or took part in
+// the call reports it; it goes to the same queue as reported messages, naming the person who started the call.
+public sealed class ReportCallHandler(BlueChatDbContext db, ICurrentUser currentUser) : IRequestHandler<ReportCall, MessageReportDto>
+{
+    public async Task<MessageReportDto> Handle(ReportCall request, CancellationToken ct)
+    {
+        var call = await db.Calls.AsNoTracking().FirstOrDefaultAsync(item => item.Id == request.CallId, ct);
+        if (call is null || !await db.CallParticipants.AnyAsync(item => item.CallId == call.Id && item.UserId == currentUser.UserId, ct))
         {
-            // Reported again after a review: it goes back to the queue.
-            report.Status = MessageReportStatus.Open;
-            report.ReviewedAt = null;
-            report.ReviewedBy = null;
-            report.ReviewNote = null;
+            throw AppException.NotFound("call_not_found");
         }
 
+        if (call.StartedBy == currentUser.UserId)
+        {
+            throw AppException.BadRequest("report_own_call");
+        }
+
+        var report = await db.MessageReports.FirstOrDefaultAsync(item => item.ReporterId == currentUser.UserId && item.CallId == call.Id, ct);
+        if (report is null)
+        {
+            report = new MessageReport
+            {
+                ReporterId = currentUser.UserId, ConversationId = call.ConversationId, CallId = call.Id, SenderId = call.StartedBy, Text = "",
+            };
+            db.MessageReports.Add(report);
+        }
+
+        MessageReportViews.Reopen(report, request.Reason, string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim());
         await db.SaveChangesAsync(ct);
         return (await MessageReportViews.DtosAsync(db, [report], ct))[0];
     }
