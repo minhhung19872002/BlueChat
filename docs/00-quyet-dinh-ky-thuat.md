@@ -2873,5 +2873,5 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - BlueChat có hai quan hệ: khách trong tổ chức (`users.is_guest`) và người tổ chức khác qua truy cập bên ngoài (`users.external_tenant_id`,
   T-239). `ConversationMemberDto.external` mới; web: nhãn "Khách"/"Bên ngoài" (có tooltip) cạnh tên người gửi tin và trong bảng thành viên chat
   nhóm. Nhãn chữ của BlueChat, không dùng biểu tượng của Teams. Xem bằng mắt ở `preview.html`, 2026-12-13.
-- Chưa có: nhãn trong kênh và trong cuộc gọi (cuộc gọi đã có "chưa xác minh" cho khách vào bằng liên kết). Thử: `ExternalChatsTests`,
-  `TrustBadge.test.tsx`.
+- Kênh: nhãn "Khách" cạnh tên khách của nhóm trong bài đăng và trả lời (vai trò Guest của nhóm). Chưa có: "Bên ngoài" cho người tổ chức khác trong
+  kênh dùng chung, nhãn trong cuộc gọi (cuộc gọi đã có "chưa xác minh"). Thử: `ExternalChatsTests`, `TrustBadge.test.tsx`, `ChannelPosts.test.tsx`.

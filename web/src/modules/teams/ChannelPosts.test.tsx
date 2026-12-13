@@ -250,6 +250,12 @@ describe("channel posts", () => {
     expect(screen.getByRole("button", { name: "posts.saveEdit" })).toBeTruthy();
   });
 
+  it("puts a trust badge by a guest's name (T-329)", () => {
+    const single: ChannelPostView[] = [{ postId: "p1", subject: null, post: message("m1", "gus", "Hello"), replyCount: 0, replies: [] }];
+    render(<ChannelPosts {...base} posts={single} newestFirst trustOf={(id) => id === "gus" ? "guest" : undefined} />);
+    expect(screen.getByText("trust.guest")).toBeTruthy();
+  });
+
   it("offers to report someone else's post, not one's own (T-324)", () => {
     const single: ChannelPostView[] = [{ postId: "p1", subject: null, post: message("m1", "ben", "Buy now"), replyCount: 1, replies: [message("r1", "ann", "mine")] }];
     render(<ChannelPosts {...base} posts={single} newestFirst currentUserId="ann" onSave={vi.fn()} onPost={vi.fn()} onReply={vi.fn()} />);

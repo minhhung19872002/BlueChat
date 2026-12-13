@@ -16,6 +16,7 @@ import { AdaptiveCard } from "../chat/AdaptiveCard";
 import "./ChannelPosts.css";
 import { messageReportsApi } from "../../api/messageReports";
 import { ReportMessage } from "../chat/ReportMessage";
+import { TrustBadge, type TrustKind } from "../chat/TrustBadge";
 
 export interface ChannelPostView {
   postId: string;
@@ -39,6 +40,8 @@ export const ANNOUNCEMENT_COLORS = ["blue", "teal", "green", "amber", "red", "vi
 
 interface ChannelPostsProps {
   posts: ChannelPostView[];
+  /** Guests and people of other organisations, for the trust badge by their names (T-329). */
+  trustOf?: (userId: string) => TrustKind | undefined;
   /** Join the channel meeting a post announces (T-146). */
   onJoinMeeting?: (postId: string) => void;
   loading: boolean;
@@ -104,12 +107,14 @@ function Notice({ message, nameOf, formatTime }: { message: ChatMessage; nameOf:
 
 const isNotice = (message: ChatMessage) => message.kind === MessageKind.System;
 
-function Byline({ message, nameOf, formatTime }: { message: ChatMessage; nameOf: (id: string) => string; formatTime: (iso: string) => string }) {
+function Byline({ message, nameOf, formatTime, trustOf }: { message: ChatMessage; nameOf: (id: string) => string; formatTime: (iso: string) => string;
+  trustOf?: (id: string) => TrustKind | undefined }) {
+  const trust = message.byApp ? undefined : trustOf?.(message.senderId);
   const { t } = useTranslation();
   // An app's own message (an outgoing webhook's answer, a bot's, T-211) is the app's, though stored under the person who added it;
   // an incoming webhook's stays its owner's, "via" the webhook (D48).
   return <p className="bc-post-byline">{message.byApp && message.via ? <><strong>{message.via}</strong><span className="bc-msg-via">{t("chat.appBadge")}</span></>
-    : <><strong>{nameOf(message.senderId)}</strong>{message.via && <span className="bc-msg-via">{t("chat.via", { app: message.via })}</span>}</>} <time dateTime={message.sentAt}>{formatTime(message.sentAt)}</time>
+    : <><strong>{nameOf(message.senderId)}</strong>{trust && <> <TrustBadge kind={trust} /></>}{message.via && <span className="bc-msg-via">{t("chat.via", { app: message.via })}</span>}</>} <time dateTime={message.sentAt}>{formatTime(message.sentAt)}</time>
     {message.editedAt && !message.isDeleted && <span> · {t("chat.edited")}</span>}</p>;
 }
 
@@ -134,7 +139,7 @@ function Banner({ color, imageId, children }: { color: string; imageId?: string 
     style={url ? { "--bc-banner-image": `url("${url}")` } as React.CSSProperties : undefined}>{children}</h3>;
 }
 
-type MessageActions = Pick<ChannelPostsProps, "currentUserId" | "onEdit" | "onDelete" | "onReact" | "onSave" | "nameOf" | "formatTime" | "mentionItems" | "otherChannels" | "postChannels">;
+type MessageActions = Pick<ChannelPostsProps, "currentUserId" | "onEdit" | "onDelete" | "onReact" | "onSave" | "nameOf" | "formatTime" | "mentionItems" | "otherChannels" | "postChannels" | "trustOf">;
 
 /** Choosing the channels of one's own post (T-080): this channel and the others the person may post in. */
 function PostChannelsEditor({ postId, postChannels, otherChannels, onDone }: {
@@ -170,7 +175,7 @@ function PostChannelsEditor({ postId, postChannels, otherChannels, onDone }: {
 /** One message of a post (the post itself or a reply): who and when, the body or its editor, reactions and actions. */
 function MessageBlock({ postId, message, actions }: { postId: string; message: ChatMessage; actions: MessageActions }) {
   const { t } = useTranslation();
-  const { currentUserId, onEdit, onDelete, onReact, onSave, nameOf, formatTime, mentionItems, postChannels, otherChannels = [] } = actions;
+  const { currentUserId, onEdit, onDelete, onReact, onSave, nameOf, formatTime, mentionItems, postChannels, otherChannels = [], trustOf } = actions;
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState(false);
   const [placing, setPlacing] = useState(false);
@@ -199,7 +204,7 @@ function MessageBlock({ postId, message, actions }: { postId: string; message: C
     run();
   };
   return <div className="bc-post-message" tabIndex={0} onKeyDown={onKey} aria-keyshortcuts="E Delete S ArrowUp ArrowDown">
-    <Byline message={message} nameOf={nameOf} formatTime={formatTime} />
+    <Byline message={message} nameOf={nameOf} formatTime={formatTime} trustOf={trustOf} />
     {!editing && !message.isDeleted && message.attachments.length > 0 && <div data-message-id={message.id}><AttachmentList attachments={message.attachments} /></div>}
     {editing ? <form ref={form} className="bc-post-reply" onSubmit={(event) => { event.preventDefault(); void send(body.text.trim(), body.html).then((sent) => { if (sent) setEditing(false); }); }}
       onKeyDown={(event) => { if (event.key === "Escape") setEditing(false); }}>
@@ -334,10 +339,10 @@ export function ChannelPosts(props: ChannelPostsProps) {
 /** The threads layout (T-078). Microsoft: "begin a new conversation by typing a message, then select Send"; "Reply in thread"
  * opens "the threaded conversation in a side panel"
  * (support.microsoft.com/en-us/teams/teams-channels/send-or-reply-to-a-channel-message-in-microsoft-teams, read 2026-11-29). */
-function ChannelThreads({ posts, loading, nameOf, formatTime, canPost, canReply = canPost, onUpload, onPost, onReply, onShowAllReplies, currentUserId,
+function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, canReply = canPost, onUpload, onPost, onReply, onShowAllReplies, currentUserId,
   onEdit, onDelete, onReact, onSave, mentionItems, onFollow, otherChannels, postChannels }: ChannelPostsProps) {
   const { t } = useTranslation();
-  const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, onSave, nameOf, formatTime, mentionItems, otherChannels, postChannels };
+  const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, onSave, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
   const { body, setBody, editor, reset } = useBody();
   const form = useRef<HTMLFormElement>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -392,10 +397,10 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, canPost, canReply 
   </div>;
 }
 
-function ChannelPostList({ posts, loading, nameOf, formatTime, canPost, canReply = canPost, otherChannels = [], onUpload, onPost, onReply, onShowAllReplies, newestFirst, onOrderChange, currentUserId,
+function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost, canReply = canPost, otherChannels = [], onUpload, onPost, onReply, onShowAllReplies, newestFirst, onOrderChange, currentUserId,
   onEdit, onDelete, onReact, onSave, mentionItems, onFollow, onCreatePoll , onJoinMeeting, postChannels }: ChannelPostsProps) {
   const { t } = useTranslation();
-  const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, onSave, nameOf, formatTime, mentionItems, otherChannels, postChannels };
+  const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, onSave, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
   const [composing, setComposing] = useState(false);
   const [subject, setSubject] = useState("");
   const { body, setBody, editor, reset } = useBody();

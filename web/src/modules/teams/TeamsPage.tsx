@@ -29,6 +29,8 @@ import { uploadFile } from "../../api/tus";
 import { ChannelMembersPanel, ChannelNotificationsPanel, ChannelPanel, CreateTeamPanel, JoinTeamPanel, ModerationPanel, TagsSection, TeamLinkPanel, TeamManagePanel } from "./TeamPanels";
 import { TeamsWorkspace, type ChannelAction, type ChannelSelection, type TeamAction, type TeamSummary } from "./TeamsWorkspace";
 import { markAllChannelActivityRead, markChannelActivityRead } from "../../api/activityBadge";
+import type { TrustKind } from "../chat/TrustBadge";
+
 
 const teamsKey = ["teams"] as const;
 
@@ -402,6 +404,8 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
 
   const formatTime = (iso: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
   const nameOf = (userId: string) => people.data?.find((person) => person.userId === userId)?.displayName ?? t("posts.someone");
+  // Team guests get a trust badge by their names in posts (T-329); the team's role says who is a guest.
+  const trustOf = (userId: string): TrustKind | undefined => people.data?.find((person) => person.userId === userId)?.role === TeamRole.Guest ? "guest" : undefined;
   // The team the selected channel is listed under (its own, or one it is shared with).
   const selectedTeam = selected ? locate(selected.teamId, selected.channelId)?.team : undefined;
   const loadFull = async (postId: string) => {
@@ -506,7 +510,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
           </>;
         }}
         files={(channelFiles.data ?? []).map((file) => ({ ...file, author: nameOf(file.sentBy), when: formatTime(file.sentAt) }))} /></>}
-    posts={<ChannelPosts layout={locate(selected.teamId, selected.channelId)?.channel.layout === 1 ? "threads" : "posts"} loading={posts.isLoading} nameOf={nameOf} formatTime={formatTime}
+    posts={<ChannelPosts layout={locate(selected.teamId, selected.channelId)?.channel.layout === 1 ? "threads" : "posts"} loading={posts.isLoading} nameOf={nameOf} formatTime={formatTime} trustOf={trustOf}
     onJoinMeeting={calls.inCall ? undefined : (postId) => void api.joinChannelMeeting(selected.teamId, selected.channelId, postId)
       .then((m) => calls.prepare(m.postId, m.title)).catch(() => undefined)}
     posts={(posts.data ?? []).map((post) => fullPosts[post.postId] && fullPosts[post.postId]!.replyCount >= post.replyCount ? fullPosts[post.postId]! : post)}
