@@ -14,6 +14,10 @@ export interface MeetingInvitee {
   response: number;
 }
 
+/** One past meeting in the recaps list (T-346). */
+export interface MeetingRecapItem { meetingId: string; title: string; type: number; organizerId: string; lastMetAt: string; attended: boolean;
+  hasRecording: boolean; hasNotes: boolean }
+
 export interface Meeting {
   id: string;
   title: string;
@@ -175,6 +179,9 @@ export const meetingsApi = {
   moderateQuestion: (questionId: string, action: "Publish" | "Dismiss" | "Answered" | "Reopen") =>
     request<MeetingQuestion>("POST", `/api/v1/meetings/questions/${questionId}/moderate`, { action }),
   recap: (id: string) => request<MeetingRecap>("GET", `/api/v1/meetings/${id}/recap`),
+  /** My past meetings with their recaps, newest first (T-346). */
+  recaps: ({ q, attended, recorded }: { q: string; attended: boolean; recorded: boolean }) => request<MeetingRecapItem[]>("GET",
+    `/api/v1/meetings/recaps?q=${encodeURIComponent(q)}&attended=${attended}&recorded=${recorded}`),
   /** "Delete recap content" (T-340): the recordings and notes, for organisers; how many parts went. */
   deleteRecap: (id: string) => request<number>("DELETE", `/api/v1/meetings/${id}/recap`),
   /** The meeting's notes (T-173), written together; a save names the version it started from. */

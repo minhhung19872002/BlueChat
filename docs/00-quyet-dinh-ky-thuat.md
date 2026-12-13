@@ -3117,3 +3117,12 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Web: `modules/chat/LinksPanel.tsx` — tên miền là liên kết (mở thẻ mới, `noopener`), địa chỉ đầy đủ, ai gửi và khi nào, "Xem tin nhắn"
   (chat: về thẻ Trò chuyện và nhảy tới tin; kênh: về thẻ Bài đăng, mở bài với mọi trả lời và cuộn tới tin).
 - Thử: `ChannelPostsTests.Links_shared_in_a_channel_and_in_a_chat…`, `FilesPanel.test.tsx`; trang xem thử có thẻ Liên kết.
+
+## D132. Danh sách tổng kết cuộc họp đã qua (2026-12-13, T-346)
+
+- Microsoft Support "What's new in Microsoft Teams", tháng 7/2026 (đọc 2026-12-13): ứng dụng Meeting Recaps để "review past meetings in one
+  place", lọc được. BlueChat: nút "Tổng kết cuộc họp" ở Lịch họp mở danh sách; mỗi dòng mở hộp tổng kết sẵn có (T-177).
+- `GET /api/v1/meetings/recaps?q=&attended=&recorded=&before=&limit=`: cuộc họp chưa huỷ đã từng họp (có cuộc gọi trong chat của nó), của
+  mình theo đúng luật xem tổng kết (người tổ chức, người được mời, thành viên chat), mới nhất trước theo lần họp gần nhất; cờ "đã dự"
+  (có điểm danh của mình), "có bản ghi" (bản ghi Ready), "có ghi chú"; `before` để lật trang. Không có bảng mới.
+- Thử: `MeetingQaTests.My_past_meetings_are_listed…`, `RecapsDialog.test.tsx`.

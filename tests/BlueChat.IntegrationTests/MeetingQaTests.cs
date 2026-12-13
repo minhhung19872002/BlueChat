@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using BlueChat.Domain;
 using BlueChat.TestSupport;
+using Microsoft.EntityFrameworkCore;
 using static BlueChat.IntegrationTests.StackFixture;
 
 namespace BlueChat.IntegrationTests;
@@ -246,6 +247,65 @@ public sealed class MeetingQaTests(StackFixture stack)
         ((QuestionState)asked.GetProperty("state").GetInt32()).Should().Be(QuestionState.Published);
         (await ListAsync(org, meeting)).Should().ContainSingle();
         (await an.Client.PostAsJsonAsync($"/api/v1/meetings/{meeting}/questions", new { text = "   " })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task My_past_meetings_are_listed_with_their_recaps_newest_first_and_filtered()
+    {
+        // T-346: meetings that met, mine as for their recap; filters by title, attended, recorded.
+        var tenant = "rc-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var stranger = await PersonAsync(tenant, "Stranger");
+        async Task<(Guid Meeting, Guid Chat)> MeetingAsync(string title)
+        {
+            var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+            {
+                title, startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+                invitees = new object[] { new { userId = an.Id, required = true } },
+            }));
+            return (created.GetProperty("meeting").GetProperty("id").GetGuid(), created.GetProperty("meeting").GetProperty("conversationId").GetGuid());
+        }
+
+        var weekly = await MeetingAsync("Weekly sync");
+        var review = await MeetingAsync("Design review");
+        await MeetingAsync("Not yet held");
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{review.Meeting}/notes", new { html = "<p>Decided</p>", baseVersion = 0 }));
+        Guid tenantId;
+        var (lookup, lookupDb) = stack.Db();
+        await using (lookup)
+        {
+            tenantId = (await lookupDb.Users.IgnoreQueryFilters().SingleAsync(u => u.Id == org.Id)).TenantId;
+        }
+
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            // The weekly sync met first, with An there and a recording; the review met later without An.
+            // The server stamps CreatedAt on save: two saves give the two calls their order.
+            var first = new Call { ConversationId = weekly.Chat, StartedBy = org.Id, NodeId = "node-0", State = CallState.Ended };
+            db.Calls.Add(first);
+            db.CallAttendance.Add(new CallAttendance { CallId = first.Id, UserId = an.Id, JoinedAt = DateTimeOffset.UtcNow });
+            db.Recordings.Add(new Recording { CallId = first.Id, ConversationId = weekly.Chat, StartedBy = org.Id, RecorderId = "rec-0", Status = RecordingStatus.Ready });
+            await db.SaveChangesAsync();
+            await Task.Delay(20);
+            db.Calls.Add(new Call { ConversationId = review.Chat, StartedBy = org.Id, NodeId = "node-0", State = CallState.Ended });
+            await db.SaveChangesAsync();
+        }
+
+        var all = await DataAsync(await an.Client.GetAsync("/api/v1/meetings/recaps"));
+        all.EnumerateArray().Select(item => item.GetProperty("title").GetString()).Should().Equal("Design review", "Weekly sync");
+        all[0].GetProperty("hasNotes").GetBoolean().Should().BeTrue();
+        all[0].GetProperty("attended").GetBoolean().Should().BeFalse();
+        all[1].GetProperty("hasRecording").GetBoolean().Should().BeTrue();
+        (await DataAsync(await an.Client.GetAsync("/api/v1/meetings/recaps?attended=true"))).EnumerateArray()
+            .Select(item => item.GetProperty("title").GetString()).Should().Equal("Weekly sync");
+        (await DataAsync(await an.Client.GetAsync("/api/v1/meetings/recaps?recorded=true"))).GetArrayLength().Should().Be(1);
+        (await DataAsync(await an.Client.GetAsync("/api/v1/meetings/recaps?q=design"))).EnumerateArray()
+            .Select(item => item.GetProperty("meetingId").GetGuid()).Should().Equal(review.Meeting);
+        var before = Uri.EscapeDataString(all[0].GetProperty("lastMetAt").GetDateTimeOffset().ToString("O"));
+        (await DataAsync(await an.Client.GetAsync($"/api/v1/meetings/recaps?before={before}"))).GetArrayLength().Should().Be(1);
+        (await DataAsync(await stranger.Client.GetAsync("/api/v1/meetings/recaps"))).GetArrayLength().Should().Be(0);
     }
 
     [Fact]

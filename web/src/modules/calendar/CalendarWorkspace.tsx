@@ -11,6 +11,7 @@ import { addDays, civilDayOf, civilToday, sameDay, startOfWeek, zonedInstant, ad
 import { MeetingOptionsDialog } from "./MeetingOptionsDialog";
 import { AttendanceDialog } from "./AttendanceDialog";
 import { RecapDialog } from "./RecapDialog";
+import { RecapsDialog } from "./RecapsDialog";
 import { NewMeetingDialog } from "./NewMeetingDialog";
 import { NewWebinarDialog } from "../webinars/NewWebinarDialog";
 import { RegistrationsDialog } from "../webinars/RegistrationsDialog";
@@ -53,6 +54,8 @@ export function CalendarWorkspace() {
   const [optionsOf, setOptionsOf] = useState<Meeting | null>(null);
   const [attendanceOf, setAttendanceOf] = useState<Meeting | null>(null);
   const [recapOf, setRecapOf] = useState<Meeting | null>(null);
+  // My past meetings and their recaps (T-346).
+  const [recapsOpen, setRecapsOpen] = useState(false);
   /** The occurrence being moved (T-141), with the new date and time typed so far. */
   const [moving, setMoving] = useState<{ meeting: Meeting; date: string; time: string } | null>(null);
   const firstDay = configuredWeekStart ?? localeWeekStart(i18n.language);
@@ -106,6 +109,7 @@ export function CalendarWorkspace() {
             {policy?.webinars !== false && <button type="button" onClick={() => setCreatingWebinar(true)}>{t("webinar.new")}</button>}
             {policy?.townHalls !== false && <button type="button" onClick={() => setCreatingTownHall(true)}>{t("townHall.new")}</button>}
           </>}
+          <button type="button" onClick={() => setRecapsOpen(true)}>{t("recaps.title")}</button>
           <button type="button" onClick={() => setSelection(today)}>{t("calendar.today")}</button>
           <button type="button" aria-label={t(view === "month" ? "calendar.previousMonth" : "calendar.previousWeek")}
             onClick={() => setSelection((day) => (view === "month" ? addMonths(day, -1) : addDays(day, -7)))}><LeftOutlined aria-hidden="true" /></button>
@@ -195,6 +199,7 @@ export function CalendarWorkspace() {
           </ul>
         </section>
       </div>
+      {recapsOpen && <RecapsDialog onClose={() => setRecapsOpen(false)} onOpen={(meeting) => { setRecapsOpen(false); setRecapOf(meeting); }} />}
       {recapOf && <RecapDialog meeting={recapOf} onClose={() => setRecapOf(null)} onAttendance={() => { setAttendanceOf(recapOf); setRecapOf(null); }} />}
       {attendanceOf && <AttendanceDialog meeting={attendanceOf} onClose={() => setAttendanceOf(null)} />}
       {optionsOf && <MeetingOptionsDialog meeting={optionsOf} me={me} onClose={() => setOptionsOf(null)} />}

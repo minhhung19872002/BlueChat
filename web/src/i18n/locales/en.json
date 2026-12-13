@@ -2358,5 +2358,16 @@
   "links": {
     "none": "No links have been shared here yet.",
     "showMessage": "Show message"
+  },
+  "recaps": {
+    "title": "Meeting recaps",
+    "search": "Search past meetings",
+    "attended": "Only meetings I attended",
+    "recorded": "Only recorded meetings",
+    "none": "No past meetings found.",
+    "failed": "Past meetings could not be loaded.",
+    "youAttended": "You attended",
+    "hasRecording": "Recording",
+    "hasNotes": "Notes"
   }
 }

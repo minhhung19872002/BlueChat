@@ -2358,5 +2358,16 @@
   "links": {
     "none": "Chưa ai chia sẻ liên kết ở đây.",
     "showMessage": "Xem tin nhắn"
+  },
+  "recaps": {
+    "title": "Tổng kết cuộc họp",
+    "search": "Tìm cuộc họp đã qua",
+    "attended": "Chỉ cuộc họp tôi đã dự",
+    "recorded": "Chỉ cuộc họp có bản ghi",
+    "none": "Không có cuộc họp đã qua nào.",
+    "failed": "Không tải được các cuộc họp đã qua.",
+    "youAttended": "Bạn đã dự",
+    "hasRecording": "Bản ghi",
+    "hasNotes": "Ghi chú"
   }
 }
