@@ -85,6 +85,7 @@
     "selectSomething": "Nothing selected"
   },
   "shortcuts": {
+    "feedback": "Report a problem",
     "goto": "Go straight to a chat or channel",
     "newChat": "Start a new chat (Alt+N in a browser)",
     "chatTabs": "Open the 1st to 9th tab of the chat",

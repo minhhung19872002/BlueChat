@@ -37,8 +37,10 @@ import { inDesktopApp } from "../desktop/bridge";
 /** The shell's own shortcuts: Ctrl+. or Alt+/ the list of shortcuts, Ctrl+E the search box (spec 8.6), Ctrl+G straight to a chat or
  *  channel through /goto (T-407; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14: "Show keyboard shortcuts."
  *  Ctrl+Period (.) or Alt+/, "Go to a specific chat or channel." Ctrl+G) and Ctrl+, the settings. */
-export function shellShortcut(e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "shiftKey" | "altKey" | "key" | "code">): "shortcuts" | "search" | "goto" | "settings" | null {
+export function shellShortcut(e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "shiftKey" | "altKey" | "key" | "code">): "shortcuts" | "search" | "goto" | "settings" | "feedback" | null {
   const mod = e.ctrlKey || e.metaKey;
+  // "Report a problem." Ctrl+Alt+Shift+R (T-409): the feedback form, which starts on "problem".
+  if (mod && e.altKey && e.shiftKey && e.code === "KeyR") return "feedback";
   if (!mod && e.altKey && !e.shiftKey && e.code === "Slash") return "shortcuts";
   if (!mod || e.shiftKey || e.altKey) return null;
   if (e.key === ".") return "shortcuts";
@@ -62,6 +64,8 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
   const navigate = useNavigate();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const feedbackAllowed = useRef(false);
+  feedbackAllowed.current = me?.feedback !== false;
   const [messageOpen, setMessageOpen] = useState(false);
   const [presenceSettingsOpen, setPresenceSettingsOpen] = useState(false);
   const search = useRef<GlobalSearchHandle>(null);
@@ -80,11 +84,13 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const action = shellShortcut(e);
+      if (action === "feedback" && !feedbackAllowed.current) return;
       if (action) {
         e.preventDefault();
         if (action === "shortcuts") setShortcutsOpen(true);
         else if (action === "search") search.current?.focus();
         else if (action === "goto") search.current?.start("/goto ");
+        else if (action === "feedback") setFeedbackOpen(true);
         else navigate("/settings");
         return;
       }

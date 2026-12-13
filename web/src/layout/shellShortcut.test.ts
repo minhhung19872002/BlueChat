@@ -12,6 +12,9 @@ describe("shell shortcuts", () => {
     expect(shellShortcut(key({ metaKey: true, key: "g", code: "KeyG" }))).toBe("goto");
     expect(shellShortcut(key({ ctrlKey: true, key: "," }))).toBe("settings");
     expect(shellShortcut(key({ ctrlKey: true, shiftKey: true, key: "G", code: "KeyG" }))).toBeNull();
+    // "Report a problem." Ctrl+Alt+Shift+R (T-409).
+    expect(shellShortcut(key({ ctrlKey: true, altKey: true, shiftKey: true, key: "R", code: "KeyR" }))).toBe("feedback");
+    expect(shellShortcut(key({ ctrlKey: true, altKey: true, key: "r", code: "KeyR" }))).toBeNull();
     expect(shellShortcut(key({ key: "g", code: "KeyG" }))).toBeNull();
   });
 });
