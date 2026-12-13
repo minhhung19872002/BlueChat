@@ -53,6 +53,13 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
   const [readers, setReaders] = useState<string[] | null>(null);
   const [allEmoji, setAllEmoji] = useState(false);
 
+  // The reaction picker opened from the keyboard (Ctrl+Alt+R, T-403) takes the focus on its first emoji.
+  const pickerOpenedByKey = useRef(false);
+  const picker = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (picking && pickerOpenedByKey.current) picker.current?.querySelector<HTMLElement>("button")?.focus();
+    if (!picking) pickerOpenedByKey.current = false;
+  }, [picking]);
   if (message.system) return <p className="bc-chat-notice">{message.text}{message.link && <> <Link to={message.link.href}>{message.link.label}</Link></>}</p>;
 
   if (message.deleted) {
@@ -78,13 +85,6 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
     setDraft(null);
   };
 
-  // The reaction picker opened from the keyboard (Ctrl+Alt+R, T-403) takes the focus on its first emoji.
-  const pickerOpenedByKey = useRef(false);
-  const picker = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (picking && pickerOpenedByKey.current) picker.current?.querySelector<HTMLElement>("button")?.focus();
-    if (!picking) pickerOpenedByKey.current = false;
-  }, [picking]);
   // Single-key shortcuts on a message that has keyboard focus (T-327; Microsoft Support "What's new in Microsoft Teams", August-September
   // 2026, read 2026-12-13: "single-character shortcuts" for editing, deleting and replying). Only when the message itself has focus, so
   // typing in its controls or the editor is never caught; the arrows move between messages.
