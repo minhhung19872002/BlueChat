@@ -371,7 +371,7 @@ export function ChannelPosts(props: ChannelPostsProps) {
  * opens "the threaded conversation in a side panel"
  * (support.microsoft.com/en-us/teams/teams-channels/send-or-reply-to-a-channel-message-in-microsoft-teams, read 2026-11-29). */
 function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, canReply = canPost, onUpload, cloudFiles, onPost, onReply, onShowAllReplies, currentUserId,
-  onEdit, onDelete, onReact, onSave, mentionItems, onFollow, otherChannels, postChannels }: ChannelPostsProps) {
+  onEdit, onDelete, onReact, onSave, mentionItems, onFollow, otherChannels, postChannels, onJoinMeeting }: ChannelPostsProps) {
   const { t } = useTranslation();
   const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, onSave, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
   const { body, setBody, editor, reset } = useBody();
@@ -381,13 +381,22 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
   const { error, busy, send } = useSend(async (value, html) => onPost(null, value, null, [], await attachments.ready(), html));
   const thread = posts.find((item) => item.postId === open);
   const ordered = [...posts].reverse();
+  // Meetings on now in this channel (T-343), above the conversation: open their thread or join.
+  const live = posts.filter((item) => item.meetingId && item.meetingLive);
   return <div className="bc-threads">
     <div className="bc-threads-main">
+      {live.length > 0 && <ul className="bc-threads-live" aria-label={t("posts.liveMeetings")}>{live.map((item) => <li key={item.postId}>
+        <span className="bc-threads-live-dot" aria-hidden="true" /><span>{t("posts.meetingOn")}</span>
+        <button type="button" className="bc-post-reply-link" onClick={() => { setOpen(item.postId); onShowAllReplies(item.postId); }}>{t("posts.openThread")}</button>
+        {onJoinMeeting && <button type="button" className="bc-people-primary" onClick={() => onJoinMeeting(item.postId)}>{t("meeting.join")}</button>}
+      </li>)}</ul>}
       {loading ? <p className="bc-teams-status">{t("app.loading")}</p> : posts.length === 0 ? <div className="bc-teams-empty"><h3>{t("posts.emptyTitle")}</h3><p>{t("posts.emptyThreads")}</p></div>
         : <ol className="bc-post-list">{ordered.map((item) => <li key={item.postId}>{isNotice(item.post) ? <Notice message={item.post} nameOf={nameOf} formatTime={formatTime} /> : <>
           <article className={`bc-post bc-thread-root${open === item.postId ? " is-open" : ""}`} aria-label={t("posts.untitled", { name: nameOf(item.post.senderId) })}>
             {item.repliedInPostId && posts.some((other) => other.postId === item.repliedInPostId) && <button type="button" className="bc-post-replied-in"
               onClick={() => { setOpen(item.repliedInPostId!); onShowAllReplies(item.repliedInPostId!); }}>{t("posts.repliedInThread")}</button>}
+            {item.meetingId && <p className="bc-post-meeting"><span>{t(item.meetingLive ? "posts.meetingOn" : "posts.meetingOver")}</span>
+              {item.meetingLive && onJoinMeeting && <button type="button" className="bc-people-primary" onClick={() => onJoinMeeting(item.postId)}>{t("meeting.join")}</button>}</p>}
             <MessageBlock postId={item.postId} message={item.post} actions={actions} />
             <button type="button" className="bc-post-reply-link" aria-expanded={open === item.postId}
               onClick={() => { setOpen(item.postId); onShowAllReplies(item.postId); }}>

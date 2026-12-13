@@ -936,6 +936,8 @@
     "customDelete": "Xoá :{name}:"
   },
   "posts": {
+    "liveMeetings": "Cuộc họp đang diễn ra",
+    "openThread": "Mở luồng",
     "start": "Bắt đầu bài đăng",
     "new": "Bài đăng mới",
     "subject": "Tiêu đề (không bắt buộc)",

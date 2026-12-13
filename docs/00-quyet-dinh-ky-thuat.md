@@ -3083,3 +3083,12 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   camera đang bật thì có nút "Tắt camera" (gửi âm thanh qua mạng yếu quan trọng hơn hình). Bấm đóng thì không hiện lại cho tới khi mạng tốt
   lại một lần, để không làm phiền khi mạng chập chờn. Chỉ ở phía người dùng, không cần máy chủ.
 - Thử: `CallView.test.tsx` ("says so after a while on a weak network").
+
+## D129. Chỉ báo cuộc họp đang diễn ra trong kênh dạng luồng (2026-12-13, T-343)
+
+- Nguồn: Microsoft Support "What's new in Microsoft Teams", tháng 3/2026 (đọc 2026-12-13): "Live meeting indicator for threaded channels" —
+  hiện cuộc họp đang diễn ra trong kênh dạng luồng để vào ngay.
+- Bố cục bài đăng đã có dòng "Cuộc họp đang diễn ra / đã kết thúc" kèm nút Tham gia (T-088); bố cục luồng (T-078) chưa có. Nay bố cục luồng
+  có dải "Cuộc họp đang diễn ra" ở đầu cuộc trò chuyện (một dòng mỗi cuộc họp, chấm đỏ, "Mở luồng", "Tham gia"), và gốc luồng của cuộc họp
+  cũng mang dòng trạng thái như bố cục bài đăng. Dùng dữ liệu sẵn có (`meetingLive` của bài), không đổi máy chủ.
+- Thử: `ChannelPosts.test.tsx` ("shows meetings on now above a threads channel").

@@ -83,3 +83,7 @@
 .bc-post.bc-post-notice { background: transparent; border-style: dashed; }
 .bc-post-notice p { margin: 0; color: var(--bc-textMuted); font-size: 0.85rem; }
 .bc-post-notice time { margin-inline-start: .5rem; }
+/* Meetings on now in a threads channel (T-343), above the conversation. */
+.bc-threads-live { list-style: none; margin: 0 0 0.5rem; padding: 0; display: grid; gap: 0.35rem; }
+.bc-threads-live li { display: flex; align-items: center; gap: 0.6rem; padding: 0.4rem 0.6rem; border-radius: 0.5rem; border: 1px solid var(--bc-border); }
+.bc-threads-live-dot { inline-size: 0.6rem; block-size: 0.6rem; border-radius: 50%; background: var(--bc-danger); }

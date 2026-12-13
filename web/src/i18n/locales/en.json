@@ -936,6 +936,8 @@
     "customDelete": "Delete :{name}:"
   },
   "posts": {
+    "liveMeetings": "Meetings on now",
+    "openThread": "Open thread",
     "start": "Start a post",
     "new": "New post",
     "subject": "Subject (optional)",

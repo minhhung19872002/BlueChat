@@ -297,6 +297,23 @@ describe("channel posts", () => {
     await waitFor(() => expect(onPost).toHaveBeenCalledWith(null, "", null, [], ["f1"], ""));
   });
 
+  it("shows meetings on now above a threads channel to open or join (T-343)", () => {
+    const onJoinMeeting = vi.fn();
+    const onShowAllReplies = vi.fn();
+    const meeting: ChannelPostView = { postId: "pm", subject: null, post: message("mm", "ann", "Stand-up"), replyCount: 0, replies: [], meetingId: "meet-1", meetingLive: true };
+    const over: ChannelPostView = { ...meeting, postId: "po", post: message("mo", "ann", "Yesterday"), meetingId: "meet-0", meetingLive: false };
+    render(<ChannelPosts {...base} layout="threads" posts={[meeting, over]} newestFirst onPost={vi.fn()} onReply={vi.fn()} onShowAllReplies={onShowAllReplies}
+      onJoinMeeting={onJoinMeeting} />);
+    const strip = screen.getByRole("list", { name: "posts.liveMeetings" });
+    expect(strip.querySelectorAll("li")).toHaveLength(1);
+    fireEvent.click(within(strip).getByRole("button", { name: "meeting.join" }));
+    expect(onJoinMeeting).toHaveBeenCalledWith("pm");
+    fireEvent.click(within(strip).getByRole("button", { name: "posts.openThread" }));
+    expect(onShowAllReplies).toHaveBeenCalledWith("pm");
+    expect(screen.getByRole("complementary", { name: "posts.thread" })).toBeTruthy();
+    expect(screen.getByText("posts.meetingOver")).toBeTruthy();
+  });
+
   it("shows the threads layout oldest first, sends without a subject and opens a thread beside", async () => {
     const onPost = vi.fn().mockResolvedValue(undefined);
     const onShowAllReplies = vi.fn();
