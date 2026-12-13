@@ -959,6 +959,46 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task Private_channel_membership_notifies_its_people_and_the_organisations_application_only()
+    {
+        var tid = "pc-" + Guid.NewGuid().ToString("N")[..10];
+        var annUser = TestUser.New(tid, "Ann");
+        var cyUser = TestUser.New(tid, "Cy");
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        var ben = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Ben")), "en");
+        var cy = stack.Client(stack.BlueId.Token(cyUser), "en");
+        await DataAsync(await ann.GetAsync("/api/v1/me"));
+        var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var cyId = (await DataAsync(await cy.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var team = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/teams", new { name = "Kho", firstChannelName = "Chung", memberIds = new[] { benId, cyId } })))
+            .GetProperty("id").GetGuid();
+        var channel = (await DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{team}/channels", new { name = "Riêng", type = 1 }))).GetProperty("id").GetGuid();
+        var body = new { resource = $"/teams/{team}/channels/getAllMembers", changeType = "created,updated,deleted", notificationUrl = new Uri(_root, "/hook").ToString(),
+            clientState = "p", expirationDateTime = DateTimeOffset.UtcNow.AddMinutes(30) };
+        var annSub = (await DataAsync(await stack.Client(stack.BlueId.Token(annUser with { Client = "acl-app", Scopes = "channel.read" }), "en")
+            .PostAsJsonAsync("/api/v1/subscriptions", body))).GetProperty("id").GetGuid();
+        var cySub = (await DataAsync(await stack.Client(stack.BlueId.Token(cyUser with { Client = "acl-app", Scopes = "channel.read" }), "en")
+            .PostAsJsonAsync("/api/v1/subscriptions", body))).GetProperty("id").GetGuid();
+        var app = stack.Client(stack.BlueId.Token(new TestUser("app-acl", tid, "Acl") { TokenType = "app", Client = "acl-org", Scopes = "",
+            Roles = ["Team.Read.All"] }), "en");
+        var appSub = (await DataAsync(await app.PostAsJsonAsync("/api/v1/subscriptions", new { resource = "/teams/getAllChannels/getAllMembers", body.changeType,
+            body.notificationUrl, body.clientState, body.expirationDateTime }))).GetProperty("id").GetGuid();
+
+        // Ben joins the private channel: Ann (in it) and the application hear; Cy (not in it) does not.
+        await DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{team}/channels/{channel}/members", new { userIds = new[] { benId } }));
+        (await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == annSub)).GetProperty("resource").GetString()
+            .Should().Be($"/teams/{team}/channels/{channel}/members/{benId}");
+        await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == appSub && n.GetProperty("changeType").GetString() == "created");
+        // Made an owner, then removed.
+        (await ann.PutAsJsonAsync($"/api/v1/teams/{team}/channels/{channel}/members/{benId}", new { role = 0 })).StatusCode.Should().Be(HttpStatusCode.OK);
+        await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == annSub && n.GetProperty("changeType").GetString() == "updated");
+        (await ann.DeleteAsync($"/api/v1/teams/{team}/channels/{channel}/members/{benId}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == appSub && n.GetProperty("changeType").GetString() == "deleted");
+        await Task.Delay(1500);
+        _received.Select(n => n.GetProperty("value")[0]).Should().NotContain(n => n.GetProperty("subscriptionId").GetGuid() == cySub);
+    }
+
+    [Fact]
     public async Task A_person_reads_one_message_by_the_address_a_notification_names_within_what_they_may_read()
     {
         var tid = "cg-" + Guid.NewGuid().ToString("N")[..10];

@@ -103,6 +103,30 @@ public sealed class TeamChangeNotifications(TimeProvider clock) : SaveChangesInt
             await QueueChannelsAsync(db, channels, ct);
         }
 
+        var inChannels = new List<(Guid Team, Guid Channel, Guid User, string ChangeType)>();
+        foreach (var entry in db.ChangeTracker.Entries<ChannelMember>())
+        {
+            var member = entry.Entity;
+            var deleted = entry.Property(m => m.DeletedAt);
+            var changeType = entry.State switch
+            {
+                EntityState.Added when member.DeletedAt is null => "created",
+                EntityState.Modified when deleted.IsModified && deleted.OriginalValue is null && member.DeletedAt is not null => "deleted",
+                EntityState.Modified when member.DeletedAt is null && entry.Property(m => m.Role).IsModified
+                    && !Equals(entry.Property(m => m.Role).OriginalValue, member.Role) => "updated",
+                _ => null,
+            };
+            if (changeType is not null)
+            {
+                inChannels.Add((member.TeamId, member.ChannelId, member.UserId, changeType));
+            }
+        }
+
+        if (inChannels.Count > 0)
+        {
+            await QueueChannelMembersAsync(db, inChannels, ct);
+        }
+
         if (changes.Count == 0)
         {
             return;
@@ -111,7 +135,7 @@ public sealed class TeamChangeNotifications(TimeProvider clock) : SaveChangesInt
         var now = clock.GetUtcNow();
         var teams = changes.Select(c => c.Team).Distinct().ToList();
         var subscriptions = await db.ChangeSubscriptions.AsNoTracking()
-            .Where(s => s.Members && s.ExpiresAt > now && s.ConversationId == null
+            .Where(s => s.Members && !s.ChannelObjects && s.ExpiresAt > now && s.ConversationId == null
                 && ((s.TeamId != null && teams.Contains(s.TeamId.Value)) || (s.UserId == null && s.AllChannels)))
             .Select(s => new { s.Id, s.TenantId, s.TeamId, s.ChangeTypes }).ToListAsync(ct);
         foreach (var s in subscriptions)
@@ -134,7 +158,7 @@ public sealed class TeamChangeNotifications(TimeProvider clock) : SaveChangesInt
         var teams = channels.Select(c => c.Team).Distinct().ToList();
         // Channel.Empty stands for the team itself.
         var subscriptions = await db.ChangeSubscriptions.AsNoTracking()
-            .Where(s => (s.ChannelObjects || s.TeamObjects) && s.ExpiresAt > now
+            .Where(s => (s.ChannelObjects || s.TeamObjects) && !s.Members && s.ExpiresAt > now
                 && ((s.TeamId != null && teams.Contains(s.TeamId.Value)) || (s.UserId == null && s.AllChannels)))
             .Select(s => new { s.Id, s.TenantId, s.TeamId, s.ChangeTypes, s.TeamObjects }).ToListAsync(ct);
         foreach (var s in subscriptions)
@@ -148,6 +172,27 @@ public sealed class TeamChangeNotifications(TimeProvider clock) : SaveChangesInt
                     TenantId = s.TenantId, SubscriptionId = s.Id, ChangeType = change.ChangeType,
                     Resource = s.TeamObjects ? $"/teams/{change.Team}" : $"/teams/{change.Team}/channels/{change.Channel}",
                     MessageId = s.TeamObjects ? change.Team : change.Channel, DueAt = now,
+                });
+            }
+        }
+    }
+
+    private async Task QueueChannelMembersAsync(BlueChatDbContext db, List<(Guid Team, Guid Channel, Guid User, string ChangeType)> changes, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var teams = changes.Select(c => c.Team).Distinct().ToList();
+        var subscriptions = await db.ChangeSubscriptions.AsNoTracking()
+            .Where(s => s.Members && s.ChannelObjects && s.ExpiresAt > now && ((s.TeamId != null && teams.Contains(s.TeamId.Value)) || (s.UserId == null && s.AllChannels)))
+            .Select(s => new { s.Id, s.TenantId, s.TeamId, s.ChangeTypes }).ToListAsync(ct);
+        foreach (var s in subscriptions)
+        {
+            var types = s.ChangeTypes.Split(',');
+            foreach (var change in changes.Where(c => (s.TeamId is null || c.Team == s.TeamId) && types.Contains(c.ChangeType)).Distinct())
+            {
+                db.ChangeNotifications.Add(new ChangeNotification
+                {
+                    TenantId = s.TenantId, SubscriptionId = s.Id, ChangeType = change.ChangeType,
+                    Resource = $"/teams/{change.Team}/channels/{change.Channel}/members/{change.User}", MemberUserId = change.User, DueAt = now,
                 });
             }
         }

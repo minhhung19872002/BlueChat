@@ -2381,7 +2381,12 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   thành viên nhóm có `channel.read` hoặc `team.manage`, `/teams/getAllMembers` cho ứng dụng có `Team.Read.All` hoặc `Team.Manage.All`.
   Thêm → created, đổi vai trò → updated, gỡ/rời → deleted; ghi ngay trong lần lưu thay đổi (interceptor `TeamChangeNotifications`,
   mọi đường: thêm, mã nhóm, đồng bộ toàn tổ chức, rào cản…). Nội dung mã hoá: `id`, `userId`, `displayName`, `email`, `roles`. Chưa có:
-  thành viên kênh riêng tư/chia sẻ. Thử: `ChangeSubscriptionsTests.Team_membership_notifies…`.
+  Thử: `ChangeSubscriptionsTests.Team_membership_notifies…`.
+- Thành viên kênh riêng tư/chia sẻ (2026-12-13; Graph teams-changenotifications-channelmembership, cập nhật 2026-04-03, đọc 2026-12-13:
+  `/teams/{id}/channels/getAllMembers` uỷ quyền ChannelMember.Read.All, `/teams/getAllChannels/getAllMembers` chỉ ứng dụng): người trong
+  nhóm (`channel.read`/`team.manage`) chỉ được báo về kênh mình ở trong (hoặc về chính mình), ứng dụng có `Team.Read.All`/`Team.Manage.All`
+  thấy mọi kênh. Thêm → created, đổi vai trò → updated, gỡ/rời → deleted; `resource = /teams/{t}/channels/{c}/members/{u}`. Chưa có:
+  thành viên gián tiếp của kênh chia sẻ (`notifyOnIndirectMembershipUpdate`), `sharedWithTeams`. Thử: `…Private_channel_membership_notifies…`.
 - Kênh (2026-12-13; Graph teams-changenotifications-team-and-channel, cập nhật 2025-08-06, đọc 2026-12-13: `/teams/{id}/channels` uỷ quyền
   Channel.ReadBasic.All, `/teams/getAllChannels` chỉ ứng dụng; "only the authorized users will receive notifications for private/shared
   channels"): `/teams/{id}/channels` cho thành viên nhóm (`channel.read`/`team.manage`), `/teams/getAllChannels` cho ứng dụng có
