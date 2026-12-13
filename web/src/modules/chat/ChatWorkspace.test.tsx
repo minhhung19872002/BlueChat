@@ -76,6 +76,22 @@ describe("chat workspace", () => {
     expect(document.activeElement).toBe(items()[2]);
   });
 
+  it("goes to the first message unread at opening with Ctrl+J, or loads it when it is not on screen (T-426)", () => {
+    const messages = [1, 2, 3].map((n) => ({ id: `m${n}`, author: "a", text: `Message ${n}`, files: [], own: false }));
+    const props = { conversations: [{ id: "a", title: "Alpha" }], selectedId: "a", messages, onSend: vi.fn() };
+    const { container, rerender } = render(<ChatWorkspace {...props} firstUnreadId="m2" />);
+    const items = () => [...container.querySelectorAll<HTMLElement>(".bc-chat-thread-body .bc-chat-message")];
+    fireEvent.keyDown(window, { code: "KeyJ", ctrlKey: true });
+    expect(document.activeElement).toBe(items()[1]);
+    const unreadJump = vi.fn();
+    rerender(<ChatWorkspace {...props} firstUnreadId={null} unreadJump={unreadJump} />);
+    fireEvent.keyDown(window, { code: "KeyJ", ctrlKey: true });
+    expect(unreadJump).toHaveBeenCalledTimes(1);
+    rerender(<ChatWorkspace {...props} />);
+    fireEvent.keyDown(window, { code: "KeyJ", ctrlKey: true });
+    expect(document.activeElement).toBe(items()[2]); // nothing unread: the newest
+  });
+
   it("replies to the last message with Alt+Shift+R and reacts to it with Ctrl+Alt+R (T-403)", () => {
     const messages = [1, 2].map((n) => ({ id: `m${n}`, author: "a", text: `Message ${n}`, files: [], own: false }));
     const onReply = vi.fn();

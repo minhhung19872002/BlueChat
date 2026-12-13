@@ -735,6 +735,7 @@ export default function ChatPage() {
     onJumpLatest={anchor !== null ? () => { setAnchor(null); setFocusId(null); } : undefined}
     focusMessageId={focusId}
     unreadJump={firstUnread !== null && !thread.messages.some((message) => message.sequence === firstUnread) ? () => jumpTo(firstUnread, null) : undefined}
+    firstUnreadId={firstUnread !== null ? thread.messages.find((message) => message.sequence === firstUnread)?.id ?? null : null}
     search={searchQuery === null ? null : { query: searchQuery, results: searchResults, loading: search.isFetching, hasAttachment: searchFiles }}
     onSearchChange={setSearchQuery} onSearchFilesChange={setSearchFiles}
     searchFilters={searchFilters} onSearchFiltersChange={setSearchFilters}

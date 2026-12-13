@@ -210,6 +210,8 @@ interface ChatWorkspaceProps extends MessageActions {
   onJumpLatest?: () => void;
   /** Shown when the first unread message is not on screen. */
   unreadJump?: () => void;
+  /** The first message that was unread when the chat opened, when it is loaded: Ctrl+J goes there (T-426). */
+  firstUnreadId?: string | null;
   /** Message to scroll to and highlight. */
   focusMessageId?: string | null;
   /** Search in the selected chat; null when closed. */
@@ -251,7 +253,7 @@ export function hasFilters(filters?: SearchFilters): boolean {
   return Boolean(filters && (filters.senderId || filters.from || filters.to || filters.fileType));
 }
 
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onCopyLink, forwardChannels, onListAction, onWebhooks, onBots, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, onAnswerExternal, onBlockAndReport, replyingTo, onCancelReply, saved, reminders, quickViews, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, mainOverride, sectionChannel, onDropChannel, uploadProgress, uploads = [], onMarkAllRead, onReport, onReadBy, onCardAction, onShowFiles, onPopOut, onCall, tab = "chat", onTabChange, tabsExtra, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onSearchFilesChange, searchFilters = {}, onSearchFiltersChange, searchPeople = [], onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, loadCloudFiles, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, onCopyLink, forwardChannels, onListAction, onWebhooks, onBots, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, onAnswerExternal, onBlockAndReport, replyingTo, onCancelReply, saved, reminders, quickViews, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, mainOverride, sectionChannel, onDropChannel, uploadProgress, uploads = [], onMarkAllRead, onReport, onReadBy, onCardAction, onShowFiles, onPopOut, onCall, tab = "chat", onTabChange, tabsExtra, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, firstUnreadId, focusMessageId, search, onSearchChange, onSearchFilesChange, searchFilters = {}, onSearchFiltersChange, searchPeople = [], onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, loadCloudFiles, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const searching = filter.trim().length > 0;
@@ -507,6 +509,9 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   showMembers.current = selected?.group ? onShowMembers : undefined;
   const popOut = useRef(onPopOut);
   popOut.current = selected ? onPopOut : undefined;
+  // "Jump to last read or newest message." Ctrl+J (T-426): the first message unread at opening, loaded or to be loaded.
+  const lastRead = useRef({ id: firstUnreadId, jump: unreadJump });
+  lastRead.current = { id: firstUnreadId, jump: unreadJump };
   const hasChannels = useRef(false);
   hasChannels.current = Boolean(channelsSection);
   useEffect(() => {
@@ -592,6 +597,18 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
       else if (event.code === "KeyM") target = here.querySelector<HTMLElement>(".bc-chat-thread-body .bc-chat-message:focus-within") ?? newest();
       else if (event.code === "KeyR") target = here.querySelector<HTMLElement>(".bc-chat-thread [contenteditable=\"true\"]");
       else if (event.code === "KeyJ") {
+        const unread = lastRead.current.id ? here.querySelector<HTMLElement>(`#bc-msg-${CSS.escape(lastRead.current.id)} .bc-chat-message`) : null;
+        if (unread) {
+          event.preventDefault();
+          unread.scrollIntoView?.({ block: "center" });
+          unread.focus();
+          return;
+        }
+        if (lastRead.current.jump) {
+          event.preventDefault();
+          lastRead.current.jump();
+          return;
+        }
         target = newest();
         if (threadBody.current) threadBody.current.scrollTop = threadBody.current.scrollHeight;
       } else return;

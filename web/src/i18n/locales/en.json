@@ -169,7 +169,7 @@
     "focusList": "Go to the chat or channel list",
     "focusMessages": "Go to the messages or posts",
     "focusCompose": "Go to the message box or a new post",
-    "newestMessage": "Jump to the newest message",
+    "newestMessage": "Jump to the first unread or the newest message",
     "calendarSearch": "Search your meetings (in the Calendar)",
     "calendarPrint": "Print the calendar (in the Calendar)",
     "cancelMeeting": "Cancel the meeting you are on, if you organise it (in the Calendar)",
