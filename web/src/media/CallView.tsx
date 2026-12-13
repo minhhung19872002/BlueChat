@@ -182,6 +182,10 @@ function People({ call, me, role, inRoom, snapshot, connection }: {
 }
 
 /** The call over the app (T-130, T-131): one tile per other participant, my own picture small, controls at the bottom. */
+/** The shared screen's height limits with the divider (T-321), in % of the window. */
+const SHARE_MIN = 25;
+const SHARE_MAX = 85;
+
 export function CallView({ snapshot, connection, callId, conversationId, call, role: ticketRole = null, permissions: ticketPermissions = 7, me, meetingId = null,
   speaker = "", breakoutOf = null, onSwitch, onHangUp }: {
   snapshot: CallSnapshot; connection: CallConnection; callId: string; conversationId?: string; call?: CallInfo; role?: number | null;
@@ -207,6 +211,12 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   const [recordingError, setRecordingError] = useState<string | null>(null);
   /** Zoom on the shared screen I watch (T-158): 1 fits, up to 3×; the tile scrolls to pan. */
   const [zoom, setZoom] = useState(1);
+  /**
+   * How tall the shared screen is, in % of the window, set with the divider under it (T-321; Microsoft Support "What's new in Microsoft
+   * Teams", April 2026, read 2026-12-13: drag the divider between shared content and the video gallery). Null keeps the layout's size.
+   */
+  const [shareSize, setShareSize] = useState<number | null>(null);
+  const sizeShare = (value: number) => setShareSize(Math.round(Math.min(SHARE_MAX, Math.max(SHARE_MIN, value))));
   const cameraOff = useMemo(() => new Set(Object.entries(snapshot.states).filter(([, s]) => !s.camera).map(([id]) => id)), [snapshot.states]);
   const arrangement = arrange({ participants: snapshot.participants.map((p) => p.id), sharing: snapshot.sharing, speaker: snapshot.speaker,
     spotlight: snapshot.spotlight, pinned, hideCameraOff, cameraOff, layout, page, slots: VIDEO_TILES });
@@ -286,7 +296,9 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         const id = arrangement.screen;
         const track = snapshot.video.get(`screen:${id}`);
         const name = snapshot.participants.find((p) => p.id === id)?.name ?? "";
-        return track && <figure key={`screen-${id}`} className={`bc-call-tile bc-call-screen${layout === "content" ? " bc-call-screen-large" : ""}`}>
+        const shown = shareSize ?? (layout === "content" ? 70 : 60);
+        return track && <><figure key={`screen-${id}`} className={`bc-call-tile bc-call-screen${layout === "content" ? " bc-call-screen-large" : ""}`}
+          style={shareSize === null ? undefined : { blockSize: `${shareSize}vh`, maxBlockSize: `${shareSize}vh` }}>
           <div className="bc-call-screen-scroll" data-zoomed={zoom > 1}>
             <div style={{ inlineSize: `${zoom * 100}%`, blockSize: `${zoom * 100}%` }}><TrackVideo track={track} label={t("call.screenOf", { name })} muted /></div>
           </div>
@@ -297,7 +309,25 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
             <button type="button" aria-label={t("call.zoomIn")} disabled={zoom >= 3} onClick={() => setZoom((z) => Math.min(3, z + 0.5))}>+</button>
             {zoom > 1 && <button type="button" onClick={() => setZoom(1)}>{t("call.zoomFit")}</button>}
           </div>
-        </figure>;
+        </figure>
+        <div className="bc-call-divider" role="separator" tabIndex={0} aria-orientation="horizontal" aria-label={t("call.shareDivider")}
+          aria-valuemin={SHARE_MIN} aria-valuemax={SHARE_MAX} aria-valuenow={shown}
+          onKeyDown={(event) => {
+            const step = event.key === "ArrowUp" ? -5 : event.key === "ArrowDown" ? 5 : 0;
+            if (step) { event.preventDefault(); sizeShare(shown + step); }
+            else if (event.key === "Home") { event.preventDefault(); sizeShare(SHARE_MIN); }
+            else if (event.key === "End") { event.preventDefault(); sizeShare(SHARE_MAX); }
+          }}
+          onDoubleClick={() => setShareSize(null)}
+          onPointerDown={(event) => {
+            event.preventDefault();
+            const startY = event.clientY;
+            const start = shown;
+            const move = (moved: PointerEvent) => sizeShare(start + ((moved.clientY - startY) / window.innerHeight) * 100);
+            const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+            window.addEventListener("pointermove", move);
+            window.addEventListener("pointerup", up);
+          }} /></>;
       })()}
       <div className="bc-call-grid" data-count={Math.max(1, arrangement.tiles.length)} data-layout={arrangement.big ? "speaker" : layout}>
         {arrangement.tiles.map((id) => {

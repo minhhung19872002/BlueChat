@@ -1287,7 +1287,8 @@
     "sideChatWith": "Chat with",
     "sideChatStart": "Start chat",
     "sideChatCancel": "Cancel",
-    "sideChatFailed": "Could not open the chat."
+    "sideChatFailed": "Could not open the chat.",
+    "shareDivider": "Resize shared content and video (drag, or arrow keys; double-click resets)"
   },
   "calls": {
     "history": "Call history",

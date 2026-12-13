@@ -2793,3 +2793,11 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   mục February 2026 "View file search results in grid view", đọc 2026-12-13): Files > View all files, chuyển sang Grid view.
 - Web, màn Tệp: nút chọn Dạng danh sách / Dạng lưới cạnh ô sắp xếp; lưới là các thẻ (biểu tượng, tên, nơi gửi, cỡ, ngày), cùng bộ lọc và
   sắp xếp; lựa chọn nhớ trên thiết bị (`localStorage` `bc.files.layout`). Chưa có ảnh thu nhỏ trong thẻ. Thử: `FilesWorkspace.test.tsx`.
+
+## D107. Thanh chia giữa nội dung chia sẻ và video (2026-12-13, T-321)
+
+- Nguồn: Microsoft Support "What's new in Microsoft Teams" (https://support.microsoft.com/en-us/office/d7092a6d-c896-424c-b362-a472d5f105de,
+  mục April 2026 "Control the size of shared content in a meeting", đọc 2026-12-13): kéo thanh chia giữa nội dung chia sẻ và lưới video.
+- Web, màn cuộc gọi: thanh chia (`role="separator"`) ngay dưới màn hình đang chia sẻ; kéo chuột hoặc phím ↑/↓ (bước 5%), Home/End đổi chiều
+  cao màn hình chia sẻ trong 25–85% cửa sổ; nhấp đúp về cỡ mặc định của bố cục. Chỉ ở máy người xem, không gửi đi. Chưa xem bằng mắt trong
+  trình duyệt thật (vị trí thanh dựa vào khoảng cách giữa các hàng lưới). Thử: `CallView.test.tsx`.

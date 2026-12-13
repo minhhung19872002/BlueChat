@@ -425,3 +425,8 @@
 /* A town hall's green room (BUG-125): what happens, and the organiser's Start. */
 .bc-call-greenroom { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.5rem 0.75rem; padding-inline: 1rem; }
 .bc-call-greenroom button { border: 0; border-radius: 1.5rem; padding: 0.45rem 1rem; cursor: pointer; font: inherit; }
+/* Divider between the shared screen and the video gallery (T-321): drag or arrow keys change the screen's height. */
+.bc-call-divider { grid-row: 2; align-self: end; z-index: 1; block-size: 0.75rem; transform: translateY(100%); cursor: row-resize; border-radius: 999px; touch-action: none; position: relative; }
+.bc-call-divider::after { content: ""; position: absolute; inset-inline: 45%; inset-block: 0.2rem; border-radius: 999px; background: var(--bc-border); }
+.bc-call-divider:hover::after, .bc-call-divider:focus-visible::after { background: var(--bc-primary); }
+.bc-call-divider:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 1px; }

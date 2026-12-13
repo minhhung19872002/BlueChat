@@ -292,6 +292,17 @@ describe("call view", () => {
     expect(screen.getByText("200%")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Fit" }));
     expect(screen.getByText("100%")).toBeTruthy();
+
+    // The divider under the shared screen resizes it (T-321): arrow keys in steps, within limits; a double-click resets.
+    const divider = screen.getByRole("separator");
+    expect(divider.getAttribute("aria-valuenow")).toBe("60");
+    fireEvent.keyDown(divider, { key: "ArrowDown" });
+    expect(divider.getAttribute("aria-valuenow")).toBe("65");
+    expect((document.querySelector(".bc-call-screen") as HTMLElement).style.blockSize).toBe("65vh");
+    fireEvent.keyDown(divider, { key: "Home" });
+    expect(divider.getAttribute("aria-valuenow")).toBe("25");
+    fireEvent.doubleClick(divider);
+    expect((document.querySelector(".bc-call-screen") as HTMLElement).style.blockSize).toBe("");
     vi.unstubAllGlobals();
   });
 
