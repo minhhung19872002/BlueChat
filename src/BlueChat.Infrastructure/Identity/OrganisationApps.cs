@@ -31,7 +31,7 @@ public static class OrganisationApps
     {
         if (path.StartsWithSegments(SubscriptionsPath, StringComparison.Ordinal))
         {
-            return [ChatsRole, ChannelsRole];
+            return [ChatsRole, ChannelsRole, TeamsRole, ManageTeamsRole];
         }
 
         var s = (path.Value ?? "").Trim('/').Split('/');

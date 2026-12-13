@@ -51,17 +51,19 @@ public sealed class SubscriptionsController(IMediator mediator, BcSettings setti
         // An organisation's application acting as itself (only its organisation-wide subscriptions, OrganisationApps).
         if (OrganisationApps.IsApp(User))
         {
-            return new SubscriptionRights(client, OrganisationApps.Has(User, OrganisationApps.ChatsRole), OrganisationApps.Has(User, OrganisationApps.ChannelsRole), App: true);
+            return new SubscriptionRights(client, OrganisationApps.Has(User, OrganisationApps.ChatsRole), OrganisationApps.Has(User, OrganisationApps.ChannelsRole), App: true,
+                Teams: OrganisationApps.Has(User, OrganisationApps.TeamsRole) || OrganisationApps.Has(User, OrganisationApps.ManageTeamsRole));
         }
 
         if (PublicApi.IsFirstParty(User, settings))
         {
-            return new SubscriptionRights(client, true, true);
+            return new SubscriptionRights(client, true, true, Teams: true);
         }
 
         return new SubscriptionRights(client,
             BlueIdClaims.HasScope(User, BlueIdClaims.ReadScope) || BlueIdClaims.HasScope(User, BlueIdClaims.WriteScope),
-            BlueIdClaims.HasScope(User, PublicApi.ChannelMessagesRead));
+            BlueIdClaims.HasScope(User, PublicApi.ChannelMessagesRead),
+            Teams: BlueIdClaims.HasScope(User, PublicApi.ChannelRead) || BlueIdClaims.HasScope(User, PublicApi.TeamManage));
     }
 }
 

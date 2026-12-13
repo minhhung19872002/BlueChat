@@ -30,7 +30,7 @@ public sealed record ResourceDataRequest(bool IncludeResourceData, string? Encry
 /// <summary>Which resources the caller's token may subscribe to (D89): chats by chat.read/write, channels by channel.messages.read. For an
 /// organisation's application acting as itself (<c>App</c>), the organisation's chats by Chat.Messages.Read.All and its channels by
 /// Channel.Messages.Read.All.</summary>
-public sealed record SubscriptionRights(string ClientId, bool Chats, bool Channels, bool App = false);
+public sealed record SubscriptionRights(string ClientId, bool Chats, bool Channels, bool App = false, bool Teams = false);
 
 /// <summary>
 /// Subscribes an application, for the signed-in person, to messages created, updated or deleted in one chat or channel (T-215, D90),
@@ -109,6 +109,23 @@ public static partial class ChangeSubscriptionRules
     [GeneratedRegex("^/chats/getAllMembers$")]
     public static partial Regex TenantChatMembers();
 
+    /// <summary>
+    /// Team membership (Graph "Get change notifications for membership changes in teams", learn.microsoft.com/graph/teams-changenotifications-teammembership,
+    /// updated 2025-08-06, read 2026-12-13): <c>/teams/{id}/members</c> (delegated TeamMember.Read.All) and <c>/teams/getAllMembers</c>
+    /// (application only); a member "added, removed, or updated" (created, deleted, updated — a role change); resource data may be included.
+    /// </summary>
+    [GeneratedRegex("^/teams/(?<team>[0-9a-fA-F-]{36})/members$")]
+    public static partial Regex TeamMembers();
+
+    [GeneratedRegex("^/teams/getAllMembers$")]
+    public static partial Regex TenantTeamMembers();
+
+    /// <summary>The right a subscription needs, now and at each reauthorisation.</summary>
+    internal static bool Allowed(ChangeSubscription s, SubscriptionRights rights) =>
+        s.Members && s.ConversationId is null && !s.AllChats ? rights.Teams
+        : s.AllChats || s.ConversationId is not null ? rights.Chats
+        : rights.Channels;
+
     /// <summary>The caller's own subscriptions: the person's with this application, or the application's own organisation-wide ones.</summary>
     internal static IQueryable<ChangeSubscription> Owned(IQueryable<ChangeSubscription> query, SubscriptionRights rights, ICurrentUser currentUser)
     {
@@ -148,7 +165,8 @@ public static partial class ChangeSubscriptionRules
             return null;
         }
 
-        if (TenantChats().IsMatch(path) || TenantChannels().IsMatch(path) || ChatMembers().IsMatch(path) || TenantChatMembers().IsMatch(path))
+        if (TenantChats().IsMatch(path) || TenantChannels().IsMatch(path) || ChatMembers().IsMatch(path) || TenantChatMembers().IsMatch(path)
+            || TeamMembers().IsMatch(path) || TenantTeamMembers().IsMatch(path))
         {
             return null;
         }
@@ -201,7 +219,8 @@ public sealed class CreateChangeSubscriptionValidator : AbstractValidator<Create
                 && (ChangeSubscriptionRules.Chat().IsMatch(split.Path) || ChangeSubscriptionRules.Channel().IsMatch(split.Path)
                     || ChangeSubscriptionRules.UserChats().IsMatch(split.Path) || ChangeSubscriptionRules.TenantChats().IsMatch(split.Path)
                     || ChangeSubscriptionRules.TenantChannels().IsMatch(split.Path) || ChangeSubscriptionRules.ChatMembers().IsMatch(split.Path)
-                    || ChangeSubscriptionRules.TenantChatMembers().IsMatch(split.Path)))
+                    || ChangeSubscriptionRules.TenantChatMembers().IsMatch(split.Path) || ChangeSubscriptionRules.TeamMembers().IsMatch(split.Path)
+                    || ChangeSubscriptionRules.TenantTeamMembers().IsMatch(split.Path)))
             .WithErrorCode("subscription_resource_invalid");
         RuleFor(r => r.ChangeType).NotEmpty().Must(ChangeSubscriptionRules.IsChangeType).WithErrorCode("subscription_change_type_invalid");
         RuleFor(r => r.NotificationUrl).NotEmpty().Must(url => Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme is "https" or "http"
@@ -335,17 +354,20 @@ public sealed class CreateChangeSubscriptionHandler(BlueChatDbContext db, ICurre
         }
 
         var tenantMembers = ChangeSubscriptionRules.TenantChatMembers().IsMatch(path);
-        subscription.Members = tenantMembers || ChangeSubscriptionRules.ChatMembers().IsMatch(path);
+        var tenantTeamMembers = ChangeSubscriptionRules.TenantTeamMembers().IsMatch(path);
+        var teamMembers = ChangeSubscriptionRules.TeamMembers().Match(path);
+        subscription.Members = tenantMembers || tenantTeamMembers || teamMembers.Success || ChangeSubscriptionRules.ChatMembers().IsMatch(path);
         var tenantChats = tenantMembers || ChangeSubscriptionRules.TenantChats().IsMatch(path);
-        if (tenantChats || ChangeSubscriptionRules.TenantChannels().IsMatch(path))
+        if (tenantChats || tenantTeamMembers || ChangeSubscriptionRules.TenantChannels().IsMatch(path))
         {
-            // Application permissions only: a person's token cannot reach the whole organisation.
-            if (!request.Rights.App || !(tenantChats ? request.Rights.Chats : request.Rights.Channels))
+            // Application permissions only: a person's token cannot reach the whole organisation. /teams/getAllMembers is every team's
+            // members (AllChannels with Members).
+            (subscription.AllChats, subscription.AllChannels) = (tenantChats, !tenantChats);
+            if (!request.Rights.App || !ChangeSubscriptionRules.Allowed(subscription, request.Rights))
             {
                 throw AppException.Forbidden("insufficient_scope");
             }
 
-            (subscription.AllChats, subscription.AllChannels) = (tenantChats, !tenantChats);
             // "Duplicate subscriptions aren't allowed": the same resource and change types return 409.
             if (await db.ChangeSubscriptions.AnyAsync(s => s.UserId == null && s.ClientId == subscription.ClientId && s.Resource == subscription.Resource
                     && s.ChangeTypes == subscription.ChangeTypes && s.ExpiresAt > now, ct))
@@ -356,6 +378,21 @@ public sealed class CreateChangeSubscriptionHandler(BlueChatDbContext db, ICurre
         else if (request.Rights.App)
         {
             throw AppException.Forbidden("insufficient_scope");
+        }
+        else if (teamMembers.Success)
+        {
+            if (!request.Rights.Teams)
+            {
+                throw AppException.Forbidden("insufficient_scope");
+            }
+
+            var team = Guid.Parse(teamMembers.Groups["team"].Value);
+            if (!await db.TeamMembers.AnyAsync(m => m.TeamId == team && m.UserId == currentUser.UserId, ct))
+            {
+                throw AppException.NotFound("team_not_found");
+            }
+
+            subscription.TeamId = team;
         }
         else if (ChangeSubscriptionRules.UserChats().Match(path) is { Success: true } user)
         {
@@ -481,41 +518,33 @@ public sealed class ReauthorizeChangeSubscriptionHandler(BlueChatDbContext db, I
         var subscription = await ChangeSubscriptionRules.Owned(db.ChangeSubscriptions, request.Rights, currentUser)
                 .FirstOrDefaultAsync(s => s.Id == request.Id && s.ExpiresAt > now, ct)
             ?? throw AppException.NotFound("subscription_not_found");
-        if (subscription.UserId is null)
+        if (!ChangeSubscriptionRules.Allowed(subscription, request.Rights))
         {
-            // The application's role is checked again (its token was just validated).
-            if (!(subscription.AllChats ? request.Rights.Chats : request.Rights.Channels))
-            {
-                throw AppException.Forbidden("insufficient_scope");
-            }
+            // The application's role, or the person's scope, is checked again (its token was just validated).
+            throw AppException.Forbidden("insufficient_scope");
         }
-        else if (subscription.AllChats)
-        {
-            if (!request.Rights.Chats)
-            {
-                throw AppException.Forbidden("insufficient_scope");
-            }
-        }
-        else if (subscription.ConversationId is { } chat)
-        {
-            if (!request.Rights.Chats)
-            {
-                throw AppException.Forbidden("insufficient_scope");
-            }
 
-            if (!await db.ConversationMembers.AnyAsync(m => m.ConversationId == chat && m.UserId == currentUser.UserId && m.LeftAt == null, ct))
-            {
-                throw AppException.NotFound("conversation_not_found");
-            }
-        }
-        else
+        // A person must still be where the subscription looks (the application's is organisation-wide).
+        if (subscription.UserId is not null)
         {
-            if (!request.Rights.Channels)
+            if (subscription.Members && subscription.TeamId is { } team)
             {
-                throw AppException.Forbidden("insufficient_scope");
+                if (!await db.TeamMembers.AnyAsync(m => m.TeamId == team && m.UserId == currentUser.UserId, ct))
+                {
+                    throw AppException.NotFound("team_not_found");
+                }
             }
-
-            await channels.RequireChannelAsync(subscription.TeamId!.Value, subscription.ChannelId!.Value, write: false, ct);
+            else if (subscription.ConversationId is { } chat)
+            {
+                if (!await db.ConversationMembers.AnyAsync(m => m.ConversationId == chat && m.UserId == currentUser.UserId && m.LeftAt == null, ct))
+                {
+                    throw AppException.NotFound("conversation_not_found");
+                }
+            }
+            else if (!subscription.AllChats)
+            {
+                await channels.RequireChannelAsync(subscription.TeamId!.Value, subscription.ChannelId!.Value, write: false, ct);
+            }
         }
 
         subscription.ChallengedAt = now;
@@ -759,8 +788,20 @@ public sealed class ChangeNotificationDispatch(BlueChatDbContext db, JobIdentity
     /// Someone removed since is told with what is known of them.</summary>
     private async Task<byte[]?> MemberJsonAsync(ChangeNotification item, Guid userId, CancellationToken ct)
     {
-        var chatId = Guid.Parse(item.Resource.Split('/')[2]);
+        var placeId = Guid.Parse(item.Resource.Split('/')[2]);
         var person = await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => new { u.DisplayName, u.Email }).FirstOrDefaultAsync(ct);
+        if (item.Resource.StartsWith("/teams/", StringComparison.Ordinal))
+        {
+            var role = await db.TeamMembers.AsNoTracking().Where(m => m.TeamId == placeId && m.UserId == userId).Select(m => (TeamMemberRole?)m.Role)
+                .FirstOrDefaultAsync(ct);
+            return person is null ? null : JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                id = userId, userId, person.DisplayName, person.Email,
+                roles = role switch { TeamMemberRole.Owner => OwnerRole, TeamMemberRole.Guest => GuestRole, _ => NoRole },
+            }, JsonSerializerOptions.Web);
+        }
+
+        var chatId = placeId;
         var member = await db.ConversationMembers.AsNoTracking().Where(m => m.ConversationId == chatId && m.UserId == userId)
             .OrderByDescending(m => m.JoinedAt).Select(m => new { m.Role, m.JoinedAt, m.HistoryFromSequence }).FirstOrDefaultAsync(ct);
         if (person is null)
@@ -818,6 +859,11 @@ public sealed class ChangeNotificationDispatch(BlueChatDbContext db, JobIdentity
         if (subscription.ConversationId is { } chat)
         {
             return await db.ConversationMembers.AnyAsync(m => m.ConversationId == chat && m.UserId == subscription.UserId && m.LeftAt == null, ct);
+        }
+
+        if (subscription.Members && subscription.TeamId is { } team)
+        {
+            return await db.TeamMembers.AnyAsync(m => m.TeamId == team && m.UserId == subscription.UserId, ct);
         }
 
         try

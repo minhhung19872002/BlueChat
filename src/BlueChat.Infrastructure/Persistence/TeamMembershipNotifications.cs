@@ -1,0 +1,81 @@
+using BlueChat.Domain;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+
+namespace BlueChat.Infrastructure.Persistence;
+
+/// <summary>
+/// Queues change notifications for team membership (Graph <c>/teams/{id}/members</c>, <c>/teams/getAllMembers</c>; docs/00 D90) in the same
+/// save as the change itself, whichever handler makes it: a member added (created), removed or leaving (deleted), or given another role
+/// (updated). The notification worker delivers them.
+/// </summary>
+public sealed class TeamMembershipNotifications(TimeProvider clock) : SaveChangesInterceptor
+{
+    public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result,
+        CancellationToken cancellationToken = default)
+    {
+        if (eventData.Context is BlueChatDbContext db)
+        {
+            await QueueAsync(db, cancellationToken);
+        }
+
+        return result;
+    }
+
+    public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
+    {
+        if (eventData.Context is BlueChatDbContext db)
+        {
+            QueueAsync(db, CancellationToken.None).GetAwaiter().GetResult();
+        }
+
+        return result;
+    }
+
+    private async Task QueueAsync(BlueChatDbContext db, CancellationToken ct)
+    {
+        var changes = new List<(Guid Team, Guid User, string ChangeType)>();
+        foreach (var entry in db.ChangeTracker.Entries<TeamMember>())
+        {
+            var member = entry.Entity;
+            switch (entry.State)
+            {
+                case EntityState.Added when member.DeletedAt is null:
+                    changes.Add((member.TeamId, member.UserId, "created"));
+                    break;
+                case EntityState.Modified when entry.Property(m => m.DeletedAt).IsModified && entry.Property(m => m.DeletedAt).OriginalValue is null
+                                               && member.DeletedAt is not null:
+                    changes.Add((member.TeamId, member.UserId, "deleted"));
+                    break;
+                case EntityState.Modified when member.DeletedAt is null && entry.Property(m => m.Role).IsModified
+                                               && !Equals(entry.Property(m => m.Role).OriginalValue, member.Role):
+                    changes.Add((member.TeamId, member.UserId, "updated"));
+                    break;
+            }
+        }
+
+        if (changes.Count == 0)
+        {
+            return;
+        }
+
+        var now = clock.GetUtcNow();
+        var teams = changes.Select(c => c.Team).Distinct().ToList();
+        var subscriptions = await db.ChangeSubscriptions.AsNoTracking()
+            .Where(s => s.Members && s.ExpiresAt > now && s.ConversationId == null
+                && ((s.TeamId != null && teams.Contains(s.TeamId.Value)) || (s.UserId == null && s.AllChannels)))
+            .Select(s => new { s.Id, s.TenantId, s.TeamId, s.ChangeTypes }).ToListAsync(ct);
+        foreach (var s in subscriptions)
+        {
+            var types = s.ChangeTypes.Split(',');
+            foreach (var change in changes.Where(c => (s.TeamId is null || c.Team == s.TeamId) && types.Contains(c.ChangeType)).Distinct())
+            {
+                db.ChangeNotifications.Add(new ChangeNotification
+                {
+                    TenantId = s.TenantId, SubscriptionId = s.Id, ChangeType = change.ChangeType, Resource = $"/teams/{change.Team}/members/{change.User}",
+                    MemberUserId = change.User, DueAt = now,
+                });
+            }
+        }
+    }
+}

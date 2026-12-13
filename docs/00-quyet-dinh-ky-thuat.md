@@ -2375,7 +2375,13 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   nhận `$search`/`$filter`. Lấy từ tin hệ thống của chat: thêm người (cả tự đồng bộ) → `created`, gỡ/rời → `deleted`, mỗi người một thông
   báo `resource = /chats/{c}/members/{userId}`, `resourceData.id = userId`; nội dung mã hoá (nếu xin) là thành viên kiểu
   aadUserConversationMember (`id`, `userId`, `displayName`, `email`, `roles`, `visibleHistoryStartDateTime`). Người đăng ký bị gỡ khỏi chat
-  thì đăng ký bị bỏ như với tin nhắn. Chưa có: thành viên nhóm/kênh. Thử: `ChangeSubscriptionsTests.Chat_membership_notifies…`.
+  thì đăng ký bị bỏ như với tin nhắn. Thử: `ChangeSubscriptionsTests.Chat_membership_notifies…`.
+- Thành viên nhóm (2026-12-13; Graph teams-changenotifications-teammembership, cập nhật 2025-08-06, đọc 2026-12-13: `/teams/{id}/members`
+  uỷ quyền TeamMember.Read.All, `/teams/getAllMembers` chỉ quyền ứng dụng; thành viên "added, removed, or updated"): `/teams/{id}/members` cho
+  thành viên nhóm có `channel.read` hoặc `team.manage`, `/teams/getAllMembers` cho ứng dụng có `Team.Read.All` hoặc `Team.Manage.All`.
+  Thêm → created, đổi vai trò → updated, gỡ/rời → deleted; ghi ngay trong lần lưu thay đổi (interceptor `TeamMembershipNotifications`,
+  mọi đường: thêm, mã nhóm, đồng bộ toàn tổ chức, rào cản…). Nội dung mã hoá: `id`, `userId`, `displayName`, `email`, `roles`. Chưa có:
+  thành viên kênh riêng tư/chia sẻ. Thử: `ChangeSubscriptionsTests.Team_membership_notifies…`.
 
 - Nguồn: Graph "Get change notifications for chats and channel messages" (learn.microsoft.com/graph/teams-changenotifications-chatmessage,
   cập nhật 2026-04-03) và "Receive change notifications through webhooks" (learn.microsoft.com/graph/change-notifications-delivery-webhooks,
