@@ -277,7 +277,8 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   const manages = townHall && (permissions & (CallPermission.Moderate | CallPermission.Produce)) !== 0;
   const stageIds = (call?.participants ?? []).filter((x) => x.role !== CallRole.Attendee && x.role !== null && x.role !== undefined).map((x) => x.userId);
   const toggleOnScreen = (id: string) => {
-    const shown = snapshot.onScreen ?? snapshot.participants.map((x) => x.id).filter((x) => stageIds.includes(x));
+    // Until a choice everyone on stage and every shared screen shows; a screen is "screen:<id>".
+    const shown = snapshot.onScreen ?? [...snapshot.participants.map((x) => x.id).filter((x) => stageIds.includes(x)), ...snapshot.sharing.map((x) => `screen:${x}`)];
     connection.setOnScreen(shown.includes(id) ? shown.filter((x) => x !== id) : [...shown, id].slice(-7));
   };
   // The desktop app's global mute shortcut (docs/00 D69), whatever window is in front.
@@ -334,6 +335,12 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
             <div style={{ inlineSize: `${zoom * 100}%`, blockSize: `${zoom * 100}%` }}><TrackVideo track={track} label={t("call.screenOf", { name })} muted /></div>
           </div>
           <figcaption>{t("call.screenOf", { name })}</figcaption>
+          {manages && (() => {
+            const live = snapshot.onScreen === null || snapshot.onScreen.includes(`screen:${id}`);
+            return <button type="button" className="bc-call-screen-live" aria-pressed={live}
+              aria-label={t(live ? "townHall.takeScreenOff" : "townHall.bringScreenOn", { name })}
+              onClick={() => toggleOnScreen(`screen:${id}`)}>{live ? <EyeOutlined aria-hidden="true" /> : <EyeInvisibleOutlined aria-hidden="true" />}</button>;
+          })()}
           <div className="bc-call-zoom" role="group" aria-label={t("call.zoom")}>
             <button type="button" aria-label={t("call.zoomOut")} disabled={zoom <= 1} onClick={() => setZoom((z) => Math.max(1, z - 0.5))}>−</button>
             <span>{Math.round(zoom * 100)}%</span>

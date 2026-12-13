@@ -95,7 +95,9 @@ describe("call view", () => {
   it("lets a producer choose which presenters a town hall's audience sees (T-334)", async () => {
     getMeeting.mockResolvedValue({ type: 5, eventStartedAt: "2026-12-13T00:00:00Z" });
     getOptions.mockResolvedValue({ productionControl: "Presenters", producerIds: [] });
-    const people = { ...snapshot, participants: [{ id: "pre", name: "Pre" }, { id: "lan", name: "Lan" }, { id: "ann", name: "Ann" }] };
+    vi.stubGlobal("MediaStream", class { constructor(public readonly tracks: unknown[]) {} });
+    const people = { ...snapshot, participants: [{ id: "pre", name: "Pre" }, { id: "lan", name: "Lan" }, { id: "ann", name: "Ann" }], sharing: ["lan"],
+      video: new Map([["screen:lan", {} as MediaStreamTrack]]) };
     const call = { id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "pre", startedAt: "", answeredAt: "", endedAt: null,
       participants: [{ userId: "pre", response: 1, joinedAt: "", role: 1, displayName: "Pre" }, { userId: "lan", response: 1, joinedAt: "", role: 1, displayName: "Lan" },
         { userId: "ann", response: 1, joinedAt: "", role: 2, displayName: "Ann" }] };
@@ -104,14 +106,18 @@ describe("call view", () => {
     // Everyone on stage shows until a choice; an attendee has no such button.
     await waitFor(() => expect(getOptions).toHaveBeenCalled());
     fireEvent.click(await screen.findByRole("button", { name: "Take Lan off the attendees' screen" }));
-    expect(connection.setOnScreen).toHaveBeenCalledWith(["pre"]);
+    expect(connection.setOnScreen).toHaveBeenCalledWith(["pre", "screen:lan"]);
     expect(screen.queryByRole("button", { name: "Take Ann off the attendees' screen" })).toBeNull();
     rerender(<CallView snapshot={{ ...people, onScreen: ["pre"] }} connection={connection} callId="call-1" call={call} me="pre" role={1} permissions={15 | 128}
       meetingId="m1" onHangUp={() => undefined} />);
     fireEvent.click(screen.getByRole("button", { name: "Bring Lan on the attendees' screen" }));
     expect(connection.setOnScreen).toHaveBeenLastCalledWith(["pre", "lan"]);
-    fireEvent.click(screen.getByRole("button", { name: "Show everyone on stage" }));
+    // Lan's shared screen is put on too, separately (Teams: shared screens are brought on screen by those who produce).
+    fireEvent.click(screen.getByRole("button", { name: "Show Lan's screen to attendees" }));
+    expect(connection.setOnScreen).toHaveBeenLastCalledWith(["pre", "screen:lan"]);
+    fireEvent.click(screen.getByRole("button", { name: "Show everything to attendees" }));
     expect(connection.setOnScreen).toHaveBeenLastCalledWith(null);
+    vi.unstubAllGlobals();
   });
 
   it("lets a presenter made producer start and end the town hall (T-334)", async () => {

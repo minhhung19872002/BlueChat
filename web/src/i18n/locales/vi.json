@@ -2084,7 +2084,9 @@
     "bringOnScreen": "Đưa {name} lên màn hình khán giả",
     "takeOffScreen": "Đưa {name} khỏi màn hình khán giả",
     "onScreenCount": "Khán giả chỉ thấy người trình bày đã chọn ({count}).",
-    "showEveryone": "Hiện mọi người trình bày",
+    "showEveryone": "Hiện tất cả cho khán giả",
+    "bringScreenOn": "Cho khán giả thấy màn hình của {name}",
+    "takeScreenOff": "Ẩn màn hình của {name} với khán giả",
     "startFailed": "Chưa bắt đầu được town hall. Hãy thử lại."
   },
   "apps": {

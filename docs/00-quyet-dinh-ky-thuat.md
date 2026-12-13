@@ -2976,5 +2976,8 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   của họ đổi theo); tiếng không đổi. Nút biên nhận qua relay (`onscreen` với `shown`). Web: nút mắt trên ô của người trình bày, thanh báo
   "Khán giả chỉ thấy…" với "Hiện mọi người trình bày".
 - Khác Teams: Teams bật sẵn chế độ này cho town hall; BlueChat để mọi người trên sân khấu hiện cho tới khi người điều khiển chọn (không ai bị
-  ẩn bất ngờ). Chưa có: chế độ xem trước ("On with preview"), đưa nội dung chia sẻ lên riêng, tuỳ biến màn sự kiện, phát video OneDrive.
-- Thử: `TownHallTests.Someone_given_production_control_starts_and_ends_the_town_hall_but_changes_no_roles`, `ModerationTests.A_producer_chooses_which_presenters_the_audience_sees_and_can_show_everyone_again`, `CascadeTests` (qua nút biên), `CallView.test.tsx`.
+  ẩn bất ngờ). Chưa có: chế độ xem trước ("On with preview"), tuỳ biến màn sự kiện, phát video OneDrive.
+- Nội dung chia sẻ ("Shared screens first appear in Manage screen as a preview"): khi đã chọn, khán giả chỉ thấy màn hình chia sẻ có
+  `screen:<id>` trong danh sách; người điều khiển bật/tắt bằng nút mắt trên khung chia sẻ. Kèm sửa lỗi cũ: người vào muộn trước đây không được
+  báo `screens` cho tới khi có người bắt đầu/dừng chia sẻ; nay nút media gửi ngay khi vào.
+- Thử: `TownHallTests.Someone_given_production_control_starts_and_ends_the_town_hall_but_changes_no_roles`, `ModerationTests.A_producer_chooses_which_presenters_the_audience_sees_and_can_show_everyone_again`, `…A_shared_screen_reaches_people_arriving_later_and_the_audience_only_once_a_producer_shows_it`, `CascadeTests` (qua nút biên), `CallView.test.tsx`.

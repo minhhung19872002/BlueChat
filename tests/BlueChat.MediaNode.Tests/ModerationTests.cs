@@ -311,6 +311,49 @@ public sealed class ModerationTests : IAsyncLifetime
         await RosterAsync(viewer.Socket, producer.Id, lan.Id, minh.Id, viewer.Id);
     }
 
+    [Fact]
+    public async Task A_shared_screen_reaches_people_arriving_later_and_the_audience_only_once_a_producer_shows_it()
+    {
+        var call = Guid.NewGuid();
+        var producer = await JoinAsync(call, "Producer", CallPermissions.Microphone | CallPermissions.Produce);
+        var lan = await JoinAsync(call, "Lan", CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.ScreenShare);
+        var room = Host.Rooms.Single(r => r.CallId == call);
+        const uint screen = 0x5C5C0001;
+        room.Room.Publish(lan.Id, screen, BlueChat.Media.MediaKind.Video, isScreen: true);
+        var payload = new byte[] { 0x10, 0x00, 0x9d, 0x01, 0x2a, 0x80, 0x02, 0xe0, 0x01, 0x00, 0x00, 0x00 };
+        var packet = new byte[12 + payload.Length];
+        packet[0] = 0x80;
+        packet[1] = 96 | 0x80;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(packet.AsSpan(8), screen);
+        payload.CopyTo(packet, 12);
+        room.Ingress(lan.Id, screen, packet, keyFrame: true, video: true, -1);
+        await ScreensAsync(producer.Socket, lan.Id);
+
+        // Someone arriving while Lan shares learns it at once (it was only told when a share started or stopped).
+        var viewer = await JoinAsync(call, "Viewer", CallPermissions.React);
+        await ScreensAsync(viewer.Socket, lan.Id);
+
+        // Choosing who is on screen hides the share from the audience until it is brought on too (T-334); the stage still sees it.
+        await SendAsync(producer.Socket, new { v = 1, type = "onscreen", participants = new[] { lan.Id } });
+        await ScreensAsync(viewer.Socket);
+        await ScreensAsync(producer.Socket, lan.Id);
+        await SendAsync(producer.Socket, new { v = 1, type = "onscreen", participants = new[] { lan.Id, "screen:" + lan.Id } });
+        await ScreensAsync(viewer.Socket, lan.Id);
+    }
+
+    /// <summary>Waits for a "screens" message naming exactly these sharers.</summary>
+    private static async Task ScreensAsync(WebSocket socket, params string[] expected)
+    {
+        while (true)
+        {
+            var ids = (await NextAsync(socket, "screens")).GetProperty("participants").EnumerateArray().Select(p => p.GetString()!).ToList();
+            if (ids.SequenceEqual(expected))
+            {
+                return;
+            }
+        }
+    }
+
     /// <summary>Waits for a roster naming exactly these people, in any order.</summary>
     private static async Task RosterAsync(WebSocket socket, params string[] expected)
     {

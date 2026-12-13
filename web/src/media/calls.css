@@ -442,3 +442,4 @@
 .bc-call-miclevel { position: absolute; inset-inline: 25%; inset-block-end: 0.3rem; block-size: 0.2rem; border-radius: 0.1rem; background: rgb(255 255 255 / 20%); overflow: hidden; pointer-events: none; }
 .bc-call-miclevel > span { display: block; block-size: 100%; background: #4cc38a; transform: scaleX(0); transform-origin: left; transition: transform 80ms linear; }
 [dir="rtl"] .bc-call-miclevel > span { transform-origin: right; }
+.bc-call-screen-live { position: absolute; inset-block-start: 0.5rem; inset-inline-start: 0.5rem; z-index: 2; }

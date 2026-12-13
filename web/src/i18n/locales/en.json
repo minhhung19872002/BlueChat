@@ -2084,7 +2084,9 @@
     "bringOnScreen": "Bring {name} on the attendees' screen",
     "takeOffScreen": "Take {name} off the attendees' screen",
     "onScreenCount": "Attendees see only the presenters you chose ({count}).",
-    "showEveryone": "Show everyone on stage",
+    "showEveryone": "Show everything to attendees",
+    "bringScreenOn": "Show {name}'s screen to attendees",
+    "takeScreenOff": "Hide {name}'s screen from attendees",
     "startFailed": "The town hall could not start. Try again."
   },
   "apps": {

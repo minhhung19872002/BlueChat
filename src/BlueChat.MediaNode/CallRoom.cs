@@ -99,6 +99,12 @@ public sealed class CallRoom : IDisposable
             channel.Send(Signals.OnScreen(shown));
         }
 
+        // Screens already being shared show at once, not only when the next one starts or stops.
+        if (Room.Sharing() is { Count: > 0 } sharing)
+        {
+            SendScreens(_members[session.Participant.Id], sharing);
+        }
+
         if (_tap is not null || Volatile.Read(ref _remoteRecording))
         {
             channel.Send(Signals.Recording(true));
@@ -268,6 +274,23 @@ public sealed class CallRoom : IDisposable
         Volatile.Write(ref _onScreen, participants);
         Broadcast(Signals.OnScreen(participants));
         BroadcastRoster();
+        var sharing = Room.Sharing();
+        foreach (var member in _members.Values)
+        {
+            SendScreens(member, sharing);
+        }
+    }
+
+    /// <summary>
+    /// Who is sharing a screen, as this member may see it: a view-only audience sees a shared screen only once a producer brought it on
+    /// screen (<c>screen:&lt;id&gt;</c>, T-334: "Shared screens first appear in Manage screen as a preview").
+    /// </summary>
+    private void SendScreens(Member member, IReadOnlyList<string> sharing)
+    {
+        var shown = Volatile.Read(ref _onScreen);
+        member.Channel.Send(Signals.Screens(shown is null || CanSend(member.Session.Participant)
+            ? sharing
+            : [.. sharing.Where(id => shown.Contains("screen:" + id))]));
     }
 
     /// <summary>A reaction for everyone's screen (T-155): with the right to react, at most one every 300 ms per person.</summary>
@@ -702,7 +725,7 @@ public sealed class CallRoom : IDisposable
             _tap?.OnScreens(sharing.ToList());
             foreach (var member in _members.Values)
             {
-                member.Channel.Send(Signals.Screens(sharing));
+                SendScreens(member, sharing);
             }
         }
 
