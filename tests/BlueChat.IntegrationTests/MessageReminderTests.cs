@@ -147,6 +147,12 @@ public sealed class MessageReminderTests(StackFixture stack)
         (await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         changed["skinTone"] = JsonSerializer.SerializeToElement(0);
 
+        // Ctrl+Space to unmute for a moment (T-432): off until turned on.
+        settings.GetProperty("keyboardUnmute").GetBoolean().Should().BeFalse();
+        changed["keyboardUnmute"] = JsonSerializer.SerializeToElement(true);
+        await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed));
+        (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/me/settings"))).GetProperty("keyboardUnmute").GetBoolean().Should().BeTrue();
+
         // The ring for calls (T-357): "classic" by default, one of BlueChat's own rings, nothing else.
         settings.GetProperty("ringtone").GetString().Should().Be("classic");
         changed["enterKey"] = JsonSerializer.SerializeToElement("newline");

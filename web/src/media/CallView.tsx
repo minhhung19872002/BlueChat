@@ -449,9 +449,12 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
     return () => { document.removeEventListener("fullscreenchange", onChange); window.removeEventListener("keydown", onKey); };
   }, [toggleFullScreen]);
   // Hold Ctrl+Space to unmute for a moment (T-381; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14:
-  // "Temporarily unmute. Ctrl+Spacebar"): only while muted by myself, not while typing; letting go mutes again.
+  // "Temporarily unmute. Ctrl+Spacebar"): only while muted by myself, not while typing; letting go mutes again. Only once turned on in
+  // Settings > Privacy (T-432), as Teams asks for "Keyboard shortcut to unmute".
   const talking = useRef(false);
+  const keyboardUnmute = useSession((state) => state.settings?.keyboardUnmute === true);
   useEffect(() => {
+    if (!keyboardUnmute) return;
     const typing = (target: EventTarget | null) => target instanceof HTMLElement
       && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
     const onDown = (event: KeyboardEvent) => {
@@ -471,7 +474,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
     window.addEventListener("keyup", onUp);
     window.addEventListener("blur", onBlur);
     return () => { window.removeEventListener("keydown", onDown); window.removeEventListener("keyup", onUp); window.removeEventListener("blur", onBlur); };
-  }, [connection, canMic, snapshot.micOn, snapshot.mutedByOthers]);
+  }, [connection, canMic, snapshot.micOn, snapshot.mutedByOthers, keyboardUnmute]);
   // Organisers and presenters let people in (Teams' default); a presenter must be in the room, which they are here.
   // The meeting's options for those who run it and its presenters: presenters let people in too unless they keep it to the organisers
   // (T-368); who may start the recording (T-371). The API decides in the end.

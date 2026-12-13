@@ -191,6 +191,9 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
           <Form.Item label={t("settings.readReceipts")} extra={t("settings.readReceiptsHelp")} htmlFor="bc-receipts">
             <Switch id="bc-receipts" checked={settings.readReceiptsEnabled} onChange={(v) => change("readReceiptsEnabled", v)} />
           </Form.Item>
+          <Form.Item label={t("settings.keyboardUnmute")} extra={t("settings.keyboardUnmuteHelp")} htmlFor="bc-keyboard-unmute">
+            <Switch id="bc-keyboard-unmute" checked={settings.keyboardUnmute === true} onChange={(v) => change("keyboardUnmute", v)} />
+          </Form.Item>
         </Card>
       </Form>
     </div>

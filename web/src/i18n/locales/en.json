@@ -223,6 +223,8 @@
     "msgMove": "Move to the previous or next message"
   },
   "settings": {
+    "keyboardUnmute": "Keyboard shortcut to unmute",
+    "keyboardUnmuteHelp": "In a call, hold Ctrl+Space to speak for a moment while you're muted.",
     "quickReactions": "Quick reactions",
     "quickReactionsHelp": "The emoji offered first when you react, up to {count}.",
     "quickReactionRemove": "Remove {emoji}",

@@ -571,12 +571,17 @@ describe("call view", () => {
     delete (HTMLElement.prototype as unknown as Record<string, unknown>).requestFullscreen;
   });
 
-  it("unmutes while Ctrl+Space is held, and mutes again on letting go (T-381)", () => {
+  it("unmutes while Ctrl+Space is held, and mutes again on letting go (T-381), once turned on in Settings (T-432)", async () => {
+    const { useSession } = await import("../store/session");
+    const before = useSession.getState().settings;
     const setMic = vi.fn();
     const mine = { ...connection, setMic } as unknown as CallConnection;
     const view = (micOn: boolean, mutedByOthers = false) => <CallView snapshot={{ ...snapshot, micOn, mutedByOthers }} connection={mine} callId="call-1"
       permissions={7} onHangUp={() => undefined} />;
     const { rerender } = render(view(false));
+    fireEvent.keyDown(window, { code: "Space", key: " ", ctrlKey: true });
+    expect(setMic).not.toHaveBeenCalled(); // off until turned on
+    act(() => useSession.setState({ settings: { ...before, keyboardUnmute: true } }));
     fireEvent.keyDown(window, { code: "Space", key: " ", ctrlKey: true });
     expect(setMic).toHaveBeenLastCalledWith(true);
     rerender(view(true));
@@ -598,6 +603,7 @@ describe("call view", () => {
     rerender(view(false, true));
     fireEvent.keyDown(window, { code: "Space", key: " ", ctrlKey: true });
     expect(setMic).not.toHaveBeenCalled();
+    act(() => useSession.setState({ settings: before }));
   });
 
   it("shows my own reaction on my preview too (T-380)", () => {

@@ -223,6 +223,8 @@
     "msgMove": "Sang tin trước hoặc sau"
   },
   "settings": {
+    "keyboardUnmute": "Phím tắt để bật mic",
+    "keyboardUnmuteHelp": "Trong cuộc gọi, giữ Ctrl+Space để nói tạm thời khi đang tắt mic.",
     "quickReactions": "Cảm xúc nhanh",
     "quickReactionsHelp": "Các biểu tượng hiện đầu tiên khi bày tỏ cảm xúc, tối đa {count}.",
     "quickReactionRemove": "Bỏ {emoji}",

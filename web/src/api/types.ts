@@ -41,6 +41,8 @@ export interface UserSettings {
   quickReactions?: string[];
   /** The emoji skin tone (T-429): 0 the default form, 1-5 light to dark. */
   skinTone?: number;
+  /** Hold Ctrl+Space to unmute for a moment in a call (T-432); off until turned on. */
+  keyboardUnmute?: boolean;
   /** The newest message's first words in the chat list (T-359). */
   chatListPreviews?: boolean;
   /** Names under the app bar's icons (T-365); off shows the icons only. */

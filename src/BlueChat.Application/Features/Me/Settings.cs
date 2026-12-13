@@ -99,6 +99,11 @@ public sealed record UserSettingsDto
     /// 2026-12-14: "Choose the skin tone that you want to use, then select Save."): 0 the default (yellow) form, 1-5 light to dark.</summary>
     public int SkinTone { get; init; }
 
+    /// <summary>Holding Ctrl+Space unmutes for a moment in a call (T-381, T-432; Microsoft Support "Keyboard shortcuts for Microsoft
+    /// Teams", read 2026-12-14: "Temporarily unmute." Ctrl+Spacebar, once "Keyboard shortcut to unmute" is turned on in Settings &gt;
+    /// Privacy): off until I turn it on.</summary>
+    public bool KeyboardUnmute { get; init; }
+
     /// <summary>Quick views at the top of the chat list (T-047; Microsoft Support "Explore the new chat and channels experience in Microsoft
     /// Teams", read 2026-12-13: "Always", "When unread", "Hide"; "Drag sections in Quick views to rearrange"; MC1234574: by default a view
     /// shows "only when a user has at least one message associated with that view", the section "will be collapsible"). Each view of
