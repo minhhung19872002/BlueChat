@@ -774,9 +774,12 @@ public sealed class SendBotNotificationHandler(BlueChatDbContext db, BotCaller b
             // The same chain from this app replaces what it said before.
             var told = targets.Select(t => t.User).ToList();
             var now = clock.GetUtcNow();
-            await db.ActivityItems.Where(item => item.Kind == ActivityKind.AppNotification && item.ActorId == bot.BotUserId && item.ChainId == chain
-                    && told.Contains(item.UserId))
-                .ExecuteUpdateAsync(set => set.SetProperty(item => item.DeletedAt, now), ct);
+            // Tracked, so the old items go only together with the new ones in the one save below.
+            foreach (var earlier in await db.ActivityItems.Where(item => item.Kind == ActivityKind.AppNotification && item.ActorId == bot.BotUserId
+                         && item.ChainId == chain && told.Contains(item.UserId)).ToListAsync(ct))
+            {
+                earlier.DeletedAt = now;
+            }
         }
 
         foreach (var (user, conversation) in targets)
