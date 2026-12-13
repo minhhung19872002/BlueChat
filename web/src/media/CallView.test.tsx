@@ -467,6 +467,16 @@ describe("call view", () => {
     expect(screen.getByTestId("tile-reaction-bob").textContent).toBe("⭐");
   });
 
+  it("shows my own reaction on my preview too (T-380)", () => {
+    class FakeStream { constructor(public readonly tracks: unknown[] = []) {} }
+    vi.stubGlobal("MediaStream", FakeStream);
+    const mine = { ...connection, localStream: new FakeStream() } as unknown as CallConnection;
+    render(<CallView snapshot={{ ...snapshot, cameraOn: true, reactions: [{ key: 1, participant: "me", reaction: "applause" }] }} connection={mine}
+      callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    expect(document.querySelector(".bc-call-self [data-testid='tile-reaction-me']")?.textContent).toBe("👏");
+    vi.unstubAllGlobals();
+  });
+
   it("lowers my raised hand a few seconds after I spoke, unless I keep it raised (T-378)", () => {
     vi.useFakeTimers();
     const setHand = vi.fn();

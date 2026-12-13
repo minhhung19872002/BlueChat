@@ -53,6 +53,13 @@ function useWeakNetwork(quality: string | null) {
   return { shown: poorSince && !dismissed && quality === "poor", dismiss: () => setDismissed(true) };
 }
 
+/** Someone's newest reaction on their own tile, while it flies (T-379; my own on my preview, T-380); screen readers hear the flying one. */
+function TileReaction({ reactions, participant, branded }: { reactions: CallSnapshot["reactions"]; participant: string; branded: ShownReaction[] }) {
+  const latest = reactions.findLast((r) => r.participant === participant);
+  return latest ? <span key={latest.key} className="bc-call-tile-reaction" data-testid={`tile-reaction-${participant}`} aria-hidden="true">
+    {REACTION_GLYPH[latest.reaction] ?? <BrandedGlyph reaction={branded.find((b) => b.key === latest.reaction)} />}</span> : null;
+}
+
 /** A branded reaction flying over the call: its image, or a star for one this person cannot load (a guest, a deleted one). */
 function BrandedGlyph({ reaction }: { reaction?: ShownReaction }) {
   return reaction ? <img className="bc-call-reaction-image" src={reaction.image} alt="" /> : <span aria-hidden="true">⭐</span>;
@@ -501,11 +508,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
               {track ? <TrackVideo track={track} label={p.name} muted /> : <span className="bc-call-initials" aria-hidden="true">{p.name.slice(0, 1).toUpperCase()}</span>}
               {/* Microsoft Support "Express yourself in Teams meetings with live reactions" (read 2026-12-14): reactions "also appear on the
                   profile pictures of participants who send reactions" (T-379); the flying one above already says it to screen readers. */}
-              {(() => {
-                const latest = snapshot.reactions.findLast((r) => r.participant === p.id);
-                return latest && <span key={latest.key} className="bc-call-tile-reaction" data-testid={`tile-reaction-${p.id}`} aria-hidden="true">
-                  {REACTION_GLYPH[latest.reaction] ?? <BrandedGlyph reaction={branded.find((b) => b.key === latest.reaction)} />}</span>;
-              })()}
+              <TileReaction reactions={snapshot.reactions} participant={p.id} branded={branded} />
               <figcaption>{snapshot.spotlight === p.id && <StarOutlined aria-label={t("call.inSpotlight")} />}
                 {snapshot.hands.includes(p.id) && <HandBadge order={snapshot.hands.indexOf(p.id) + 1} />}{p.name}
                 {snapshot.states[p.id]?.mic === false && <AudioMutedOutlined aria-label={t("call.micOffOf", { name: p.name })} />}</figcaption>
@@ -557,7 +560,8 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
           if (e.target.checked) localStorage.setItem("bc.call.bubbles", "off"); else localStorage.removeItem("bc.call.bubbles");
         }} />{t("call.bubblesOff")}</label>}
       </div>}
-      {local && snapshot.cameraOn && !hideSelf && <div className={`bc-call-self${mirrored ? "" : " is-unmirrored"}`}><TrackVideo track={local} muted label={t("call.you")} /></div>}
+      {local && snapshot.cameraOn && !hideSelf && <div className={`bc-call-self${mirrored ? "" : " is-unmirrored"}`}><TrackVideo track={local} muted label={t("call.you")} />
+        <TileReaction reactions={snapshot.reactions} participant={connection.selfId} branded={branded} /></div>}
       {!snapshot.onHold && snapshot.audio.map((track) => <TrackAudio key={track.id} track={track} speaker={speaker} />)}
       {!snapshot.onHold && snapshot.participants.length > 0 && snapshot.participants.every((p) => snapshot.held.includes(p.id)) && <HoldTone />}
       <div className="bc-call-controls">
