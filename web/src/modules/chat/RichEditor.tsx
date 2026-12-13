@@ -162,7 +162,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
       const toolbar = event.currentTarget.querySelector<HTMLElement>(".bc-rich-toolbar");
       if (event.key === "F10" && event.altKey && !event.ctrlKey && !event.shiftKey && toolbar) {
         event.preventDefault();
-        toolbar.querySelector<HTMLElement>("button, select")?.focus();
+        (toolbar.querySelector<HTMLElement>('[tabindex="0"]') ?? toolbar.querySelector<HTMLElement>(TOOLBAR_ITEMS))?.focus();
       } else if (event.key === "Escape" && toolbar?.contains(event.target as Node)) {
         event.preventDefault();
         editor?.commands.focus();
@@ -181,10 +181,24 @@ function highlightOf(editor: Editor): HighlightName | "" {
 }
 
 
+/** The controls of a toolbar that the arrows and Tab stop at. */
+const TOOLBAR_ITEMS = "button:not(:disabled), select:not(:disabled), input:not(:disabled)";
+
+/** Makes one control of a toolbar reachable by Tab (the given one, or the one at an index) and returns its index. */
+export function rovingTabIndex(toolbar: HTMLElement | null, chosen: HTMLElement | number): number {
+  if (!toolbar) return -1;
+  const items = [...toolbar.querySelectorAll<HTMLElement>(TOOLBAR_ITEMS)];
+  let at = typeof chosen === "number" ? chosen : items.indexOf(chosen);
+  if (typeof chosen !== "number" && at < 0) return -1; // focus on something else in the toolbar: leave the stop where it is
+  if (at < 0 || at >= items.length) at = 0;
+  items.forEach((item, index) => { item.tabIndex = index === at ? 0 : -1; });
+  return at;
+}
+
 /** Left and right arrows, Home and End move between a toolbar's controls (T-436), as a toolbar does; a list keeps its own arrows. */
 export function moveInToolbar(event: React.KeyboardEvent<HTMLElement>): void {
   if (event.altKey || event.ctrlKey || event.metaKey || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-  const items = [...event.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled), select:not(:disabled)")];
+  const items = [...event.currentTarget.querySelectorAll<HTMLElement>(TOOLBAR_ITEMS)];
   const at = items.indexOf(event.target as HTMLElement);
   if (at < 0 || items.length === 0) return;
   const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1
@@ -199,8 +213,13 @@ function Toolbar({ editor, t }: { editor: Editor; t: (key: string) => string }) 
       onMouseDown={(event) => event.preventDefault()} onClick={run}>{icon}</button>
   );
   const chain = () => editor.chain().focus();
+  // One stop for Tab (T-437): the control last used keeps tabindex 0, the others -1, so the arrows (T-436) move inside.
+  const bar = useRef<HTMLDivElement>(null);
+  const current = useRef(0);
+  useEffect(() => { rovingTabIndex(bar.current, current.current); });
   return (
-    <div className="bc-rich-toolbar" role="toolbar" aria-label={t("composer.format.label")} aria-orientation="horizontal" onKeyDown={moveInToolbar}>
+    <div className="bc-rich-toolbar" role="toolbar" aria-label={t("composer.format.label")} aria-orientation="horizontal" onKeyDown={moveInToolbar}
+      ref={bar} onFocus={(event) => { const at = rovingTabIndex(event.currentTarget, event.target as HTMLElement); if (at >= 0) current.current = at; }}>
       {button("bold", <BoldOutlined />, editor.isActive("bold"), () => chain().toggleBold().run())}
       {button("italic", <ItalicOutlined />, editor.isActive("italic"), () => chain().toggleItalic().run())}
       {button("underline", <UnderlineOutlined />, editor.isActive("underline"), () => chain().toggleUnderline().run())}
