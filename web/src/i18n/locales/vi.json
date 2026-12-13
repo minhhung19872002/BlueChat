@@ -273,6 +273,7 @@
     "layoutGrid": "Dạng lưới"
   },
   "activity": {
+    "from": "Từ",
     "workspace": "KHÔNG GIAN CỦA BẠN",
     "listLabel": "Dòng hoạt động",
     "filter": "Lọc hoạt động",

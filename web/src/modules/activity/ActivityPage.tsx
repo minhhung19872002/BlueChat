@@ -1,4 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { PersonCardProvider } from "../../presence/PersonCard";
+import { usePersonActions } from "../../presence/usePersonActions";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -64,12 +66,14 @@ export default function ActivityPage() {
     description: [entry.place, entry.preview].filter(Boolean).join(" — "),
     occurredAt: entry.createdAt,
     read: entry.read,
+    ...(entry.actorId && entry.actorName ? { actor: { userId: entry.actorId, name: entry.actorName } } : {}),
   })), [entries, t]);
   const reload = () => queryClient.invalidateQueries({ queryKey: activityKey });
+  const personActions = usePersonActions();
   const markRead = async (id: string) => { await api.activityRead(id, true); await reload(); };
-  return <ActivityWorkspace items={items} selectedId={selectedId} unavailable={feed.isError}
+  return <PersonCardProvider actions={personActions}><ActivityWorkspace items={items} selectedId={selectedId} unavailable={feed.isError}
     onSelect={(id) => { setSelectedId(id); if (!entries.find((entry) => entry.id === id)?.read) void markRead(id); }}
     onMarkRead={(id) => void markRead(id)}
     onMarkAllRead={() => void api.activityReadAll().then(reload)}
-    onOpen={(id) => { const entry = entries.find((item) => item.id === id); const target = entry && activityTarget(entry); if (target) navigate(target); }} />;
+    onOpen={(id) => { const entry = entries.find((item) => item.id === id); const target = entry && activityTarget(entry); if (target) navigate(target); }} /></PersonCardProvider>;
 }

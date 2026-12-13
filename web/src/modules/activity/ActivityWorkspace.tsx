@@ -1,11 +1,14 @@
 import { ArrowLeftOutlined, BellOutlined } from "@ant-design/icons";
+import { PersonName } from "../../presence/PersonCard";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../store/session";
 import "./ActivityWorkspace.css";
 
 export type ActivityKind = "mention" | "tagMention" | "reply" | "reaction" | "call" | "meeting" | "other";
-export interface ActivityItem { id: string; kind: ActivityKind; title: string; description: string; occurredAt: string; read: boolean }
+export interface ActivityItem { id: string; kind: ActivityKind; title: string; description: string; occurredAt: string; read: boolean;
+  /** Who did it: their name opens their profile card (T-344). */
+  actor?: { userId: string; name: string } }
 
 interface ActivityWorkspaceProps {
   items: ActivityItem[];
@@ -56,7 +59,7 @@ export function ActivityWorkspace({ items, selectedId, onSelect, onMarkRead, onM
       <section className="bc-activity-detail" aria-label={selected?.title ?? t("shell.content")}>
         {selected ? <>
           <header className="bc-activity-detail-header"><button className="bc-activity-back" type="button" aria-label={t("activity.back")} onClick={() => setMobileDetail(false)}><ArrowLeftOutlined aria-hidden="true" /></button><div><h2>{t(`activity.kind.${selected.kind}`)}</h2><p>{dateLabel(selected.occurredAt)}</p></div></header>
-          <article className="bc-activity-card"><h3>{selected.title}</h3><p>{selected.description}</p>{onOpen && <button type="button" onClick={() => onOpen(selected.id)}>{t("activity.open")}</button>}{!selected.read && onMarkRead && <button type="button" onClick={() => onMarkRead(selected.id)}>{t("activity.markRead")}</button>}</article>
+          <article className="bc-activity-card"><h3>{selected.title}</h3><p>{selected.description}</p>{selected.actor && <p className="bc-activity-actor">{t("activity.from")} <PersonName userId={selected.actor.userId} name={selected.actor.name} /></p>}{onOpen && <button type="button" onClick={() => onOpen(selected.id)}>{t("activity.open")}</button>}{!selected.read && onMarkRead && <button type="button" onClick={() => onMarkRead(selected.id)}>{t("activity.markRead")}</button>}</article>
         </> : <div className="bc-activity-empty"><span className="bc-activity-empty-icon"><BellOutlined aria-hidden="true" /></span><h2>{unavailable ? t("activity.unavailableTitle") : t("activity.selectTitle")}</h2><p>{unavailable ? t("activity.unavailable") : t("activity.selectBody")}</p></div>}
       </section>
     </div>

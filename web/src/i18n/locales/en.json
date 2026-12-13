@@ -273,6 +273,7 @@
     "layoutGrid": "Grid view"
   },
   "activity": {
+    "from": "From",
     "workspace": "YOUR WORKSPACE",
     "listLabel": "Activity feed",
     "filter": "Filter activity",

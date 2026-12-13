@@ -9,6 +9,7 @@ vi.mock("../../store/session", () => ({ useSession: (pick: (state: { settings: {
 vi.mock("../../realtime/gateway", () => ({ onEvent: () => () => undefined }));
 const { api } = vi.hoisted(() => ({ api: {
   activity: vi.fn(), activitySeen: vi.fn().mockResolvedValue({}), activityRead: vi.fn().mockResolvedValue({}), activityReadAll: vi.fn().mockResolvedValue({}),
+  person: vi.fn().mockResolvedValue({ userId: "u1", displayName: "Ann Le", email: null, isGuest: false }),
 } }));
 vi.mock("../../api/client", () => ({ api }));
 afterEach(cleanup);
@@ -26,6 +27,10 @@ describe("activity page", () => {
     await waitFor(() => expect(api.activitySeen).toHaveBeenCalled());
     fireEvent.click(await screen.findByRole("button", { name: /activity.text.mention:Ann/ }));
     await waitFor(() => expect(api.activityRead).toHaveBeenCalledWith("a1", true));
+    // Who did it opens their profile card (T-344).
+    fireEvent.click(screen.getByRole("button", { name: "person.open:Ann" }));
+    expect(await screen.findByRole("dialog", { name: "person.card:Ann Le" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "person.close" }));
     fireEvent.click(screen.getByRole("button", { name: "activity.open" }));
     expect(await screen.findByText("at /chat?c=c1&s=7&m=m1")).toBeTruthy();
   });
