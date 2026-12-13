@@ -25,6 +25,13 @@ public sealed class CallRoom : IDisposable
     private bool _remoteRecording;
     private readonly ConcurrentDictionary<string, MediaState> _states = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, long> _lastReaction = new(StringComparer.Ordinal);
+
+    // Marks on a shared screen (T-366): whose screen takes them, and the strokes so far (oldest first, at most MaxMarks).
+    private const int MaxMarks = 500;
+    private readonly object _marksSync = new();
+    private string? _annotating;
+    private readonly List<(string Participant, Signals.Mark Mark)> _marks = [];
+    private readonly ConcurrentDictionary<string, (long Since, int Count)> _markRate = new(StringComparer.Ordinal);
     private string? _lastSpeaker;
     private string _lastSharing = "";
 
@@ -109,6 +116,15 @@ public sealed class CallRoom : IDisposable
         {
             channel.Send(Signals.Recording(true));
         }
+
+        lock (_marksSync)
+        {
+            if (_annotating is not null)
+            {
+                channel.Send(Signals.Annotation(_annotating));
+                channel.Send(Signals.Marks([.. _marks]));
+            }
+        }
     }
 
     internal void Remove(CallSession session)
@@ -130,7 +146,111 @@ public sealed class CallRoom : IDisposable
             {
                 Broadcast(Signals.Spotlight(null)); // nor the spotlight
             }
+
+            StopAnnotating(session.Participant.Id); // nor marks on a screen they no longer share
         }
+    }
+
+    /// <summary>
+    /// The person sharing a screen lets everyone who may react mark it, or stops (T-366; Microsoft Support "What's new in Microsoft Teams",
+    /// March 2026, read 2026-12-14: others can annotate a single shared window). Stopping, like the share ending, clears the marks.
+    /// </summary>
+    internal void Annotate(CallSession session, bool on)
+    {
+        var id = session.Participant.Id;
+        if (on)
+        {
+            if (!Room.Sharing().Contains(id))
+            {
+                return;
+            }
+
+            lock (_marksSync)
+            {
+                if (_annotating == id)
+                {
+                    return;
+                }
+
+                _annotating = id;
+                _marks.Clear();
+            }
+
+            Broadcast(Signals.Annotation(id));
+            Broadcast(Signals.Marks([]));
+        }
+        else
+        {
+            StopAnnotating(id);
+        }
+    }
+
+    private void StopAnnotating(string sharer)
+    {
+        lock (_marksSync)
+        {
+            if (_annotating != sharer)
+            {
+                return;
+            }
+
+            _annotating = null;
+            _marks.Clear();
+        }
+
+        Broadcast(Signals.Annotation(null));
+        Broadcast(Signals.Marks([]));
+    }
+
+    /// <summary>One stroke from someone who may react, while a screen takes marks; at most 30 strokes a second each, the oldest
+    /// dropping out past <see cref="MaxMarks"/>.</summary>
+    internal void AddMark(CallSession session, Signals.Mark mark)
+    {
+        var id = session.Participant.Id;
+        if (!session.Participant.Permissions.HasFlag(CallPermissions.React))
+        {
+            return;
+        }
+
+        var now = Clock.GetTimestamp();
+        var rate = _markRate.AddOrUpdate(id, _ => (now, 1),
+            (_, seen) => Clock.GetElapsedTime(seen.Since, now) < TimeSpan.FromSeconds(1) ? (seen.Since, seen.Count + 1) : (now, 1));
+        if (rate.Count > 30)
+        {
+            return;
+        }
+
+        lock (_marksSync)
+        {
+            if (_annotating is null)
+            {
+                return;
+            }
+
+            _marks.Add((id, mark));
+            if (_marks.Count > MaxMarks)
+            {
+                _marks.RemoveAt(0);
+            }
+        }
+
+        Broadcast(Signals.MarkAdded(id, mark));
+    }
+
+    /// <summary>The person sharing, or an organiser, wipes the screen's marks.</summary>
+    internal void ClearMarks(CallSession session)
+    {
+        lock (_marksSync)
+        {
+            if (_annotating is null || (_annotating != session.Participant.Id && !session.Participant.Permissions.HasFlag(CallPermissions.Moderate)))
+            {
+                return;
+            }
+
+            _marks.Clear();
+        }
+
+        Broadcast(Signals.Marks([]));
     }
 
     /// <summary>A receiver asked for a key frame on one of its slots (PLI/FIR): ask that slot's sender, merged.</summary>
@@ -721,6 +841,11 @@ public sealed class CallRoom : IDisposable
         if (string.Join(",", sharing) is var sharingKey && sharingKey != _lastSharing)
         {
             _lastSharing = sharingKey;
+            if (Volatile.Read(ref _annotating) is { } annotating && !sharing.Contains(annotating))
+            {
+                StopAnnotating(annotating); // the shared screen went: so do its marks
+            }
+
             _tap?.Refresh(); // a screen started or stopped: the recorder watches it too
             _tap?.OnScreens(sharing.ToList());
             foreach (var member in _members.Values)

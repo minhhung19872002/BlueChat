@@ -482,6 +482,18 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
                 {
                     room.React(session, message.Reaction!);
                 }
+                else if (message.Type == "annotate" && session is not null)
+                {
+                    room.Annotate(session, message.On == true);
+                }
+                else if (message.Type == "mark" && session is not null)
+                {
+                    room.AddMark(session, message.Mark!);
+                }
+                else if (message.Type == "clearmarks" && session is not null)
+                {
+                    room.ClearMarks(session);
+                }
                 else if (message.Type == "onscreen" && session is not null)
                 {
                     room.OnScreen(session, message.Participants);

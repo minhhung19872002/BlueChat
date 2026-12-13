@@ -28,11 +28,14 @@ public sealed record RosterEntry([property: JsonPropertyName("id")] string Id, [
 /// may add <c>"participant"</c> to lower someone else's); <c>{"v":1,"type":"react","reaction":"like"}</c>;
 /// <c>{"v":1,"type":"state","mic":true,"camera":false}</c>; <c>{"v":1,"type":"spotlight","participant":"…"}</c> (null ends it;
 /// the organiser only); <c>{"v":1,"type":"onscreen","participants":["…"]}</c> (who a view-only audience sees, at most
-/// <see cref="MaxOnScreen"/>; null shows everyone on stage; organisers and producers, T-334).
+/// <see cref="MaxOnScreen"/>; null shows everyone on stage; organisers and producers, T-334); <c>{"v":1,"type":"annotate","on":true}</c>
+/// (the person sharing a screen lets others mark it, T-366); <c>{"v":1,"type":"mark","id":"…","color":0,"points":[x,y,…]}</c> (one stroke,
+/// coordinates 0–<see cref="MarkScale"/> across the shared screen); <c>{"v":1,"type":"clearmarks"}</c>.
 /// Node → client: <c>answer</c> {sdp}, <c>roster</c> {participants:[{id,name}]}, <c>slots</c> {audio,video:[{ssrc,participant}]},
 /// <c>speaker</c> {participant}, <c>muted</c> (an organiser muted me), <c>permissions</c> {permissions} (what I may send now),
 /// <c>hands</c> {participants} (raised, in the order raised), <c>reaction</c> {participant,reaction}, <c>states</c>
-/// {participants:[{id,mic,camera}]}, <c>spotlight</c> {participant|null}, <c>error</c> {code}; the socket closes with reason <c>removed</c> or <c>ended</c> when the meeting's organiser says so.
+/// {participants:[{id,mic,camera}]}, <c>spotlight</c> {participant|null}, <c>annotation</c> {participant|null} (whose shared screen
+/// takes marks), <c>mark</c> {participant,id,color,points}, <c>marks</c> {marks:[…]} (all of them: on joining, or [] when cleared), <c>error</c> {code}; the socket closes with reason <c>removed</c> or <c>ended</c> when the meeting's organiser says so.
 /// </summary>
 public static class Signals
 {
@@ -45,7 +48,21 @@ public static class Signals
 
     /// <summary>A validated client message, or an error code (<c>bad_message</c>, <c>bad_version</c>, <c>unknown_type</c>).</summary>
     public sealed record ClientMessage(string Type, string? Sdp, IReadOnlyList<string>? Participants, IReadOnlyList<int>? Layers = null,
-        string? ScreenMid = null, bool? On = null, string? Participant = null, string? Reaction = null, bool? Camera = null);
+        string? ScreenMid = null, bool? On = null, string? Participant = null, string? Reaction = null, bool? Camera = null, Mark? Mark = null);
+
+    /// <summary>One stroke on a shared screen (T-366): an id the drawer chose, one of <see cref="MarkColors"/> colours, and x,y pairs
+    /// from 0 to <see cref="MarkScale"/> across the screen.</summary>
+    public sealed record Mark([property: JsonPropertyName("id")] string Id, [property: JsonPropertyName("color")] int Color,
+        [property: JsonPropertyName("points")] IReadOnlyList<int> Points);
+
+    /// <summary>A mark's points are fractions of the shared screen, in ten-thousandths.</summary>
+    public const int MarkScale = 10_000;
+
+    /// <summary>The pens: the clients draw them in their theme's colours.</summary>
+    public const int MarkColors = 5;
+
+    /// <summary>At most this many points (x and y pairs) in one stroke; a longer one is sent in pieces.</summary>
+    public const int MaxMarkPoints = 256;
 
     /// <summary>The reactions BlueChat offers (its own set and pictures, T-155).</summary>
     public static readonly IReadOnlySet<string> Reactions = new HashSet<string>(StringComparer.Ordinal) { "like", "love", "applause", "laugh", "wow" };
@@ -196,6 +213,31 @@ public static class Signals
                     return new ClientMessage("spotlight", null, null, Participant: spot.ValueKind == JsonValueKind.Null ? null : spot.GetString());
                 }
 
+                case "annotate":
+                    if (!root.TryGetProperty("on", out var annotate) || annotate.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    {
+                        error = "bad_message";
+                        return null;
+                    }
+
+                    return new ClientMessage("annotate", null, null, On: annotate.GetBoolean());
+                case "clearmarks":
+                    return new ClientMessage("clearmarks", null, null);
+                case "mark":
+                {
+                    if (!root.TryGetProperty("id", out var markId) || markId.ValueKind != JsonValueKind.String || markId.GetString()!.Length is 0 or > 32
+                        || !root.TryGetProperty("color", out var color) || !color.TryGetInt32(out var pen) || pen is < 0 or >= MarkColors
+                        || !root.TryGetProperty("points", out var points) || points.ValueKind != JsonValueKind.Array
+                        || points.GetArrayLength() is < 2 or > MaxMarkPoints * 2 || points.GetArrayLength() % 2 != 0
+                        || points.EnumerateArray().Any(p => !p.TryGetInt32(out var at) || at is < 0 or > MarkScale))
+                    {
+                        error = "bad_message";
+                        return null;
+                    }
+
+                    return new ClientMessage("mark", null, null, Mark: new Mark(markId.GetString()!, pen, points.EnumerateArray().Select(p => p.GetInt32()).ToList()));
+                }
+
                 case "state":
                     if (!root.TryGetProperty("mic", out var mic) || mic.ValueKind is not (JsonValueKind.True or JsonValueKind.False)
                         || !root.TryGetProperty("camera", out var camera) || camera.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
@@ -239,6 +281,17 @@ public static class Signals
     public static string Hands(IReadOnlyList<string> participants) => Write(new { v = Version, type = "hands", participants });
 
     public static string Reaction(string participant, string reaction) => Write(new { v = Version, type = "reaction", participant, reaction });
+
+    /// <summary>Whose shared screen takes marks now (T-366), or nobody's.</summary>
+    public static string Annotation(string? participant) => JsonSerializer.Serialize(new { v = Version, type = "annotation", participant });
+
+    /// <summary>One new stroke, by whom.</summary>
+    public static string MarkAdded(string participant, Mark mark) =>
+        Write(new { v = Version, type = "mark", participant, id = mark.Id, color = mark.Color, points = mark.Points });
+
+    /// <summary>Every stroke now (someone joining), or none (cleared).</summary>
+    public static string Marks(IReadOnlyList<(string Participant, Mark Mark)> marks) =>
+        Write(new { v = Version, type = "marks", marks = marks.Select(item => new { participant = item.Participant, id = item.Mark.Id, color = item.Mark.Color, points = item.Mark.Points }) });
 
     /// <summary>Everyone's microphone and camera as they say (T-157); the node still forwards only what the rights allow.</summary>
     public static string States(IReadOnlyList<MediaState> participants) => Write(new { v = Version, type = "states", participants });

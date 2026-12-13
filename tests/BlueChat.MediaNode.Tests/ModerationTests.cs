@@ -349,6 +349,62 @@ public sealed class ModerationTests : IAsyncLifetime
         await ScreensAsync(viewer.Socket, lan.Id);
     }
 
+    [Fact]
+    public async Task The_person_sharing_lets_others_mark_the_screen_and_the_marks_go_when_they_stop()
+    {
+        var call = Guid.NewGuid();
+        var lan = await JoinAsync(call, "Lan", CallPermissions.Microphone | CallPermissions.ScreenShare | CallPermissions.React);
+        var ann = await JoinAsync(call, "Ann", CallPermissions.Microphone | CallPermissions.React);
+        var room = Host.Rooms.Single(r => r.CallId == call);
+        const uint screen = 0x5C5C0002;
+        room.Room.Publish(lan.Id, screen, BlueChat.Media.MediaKind.Video, isScreen: true);
+        var payload = new byte[] { 0x10, 0x00, 0x9d, 0x01, 0x2a, 0x80, 0x02, 0xe0, 0x01, 0x00, 0x00, 0x00 };
+        var packet = new byte[12 + payload.Length];
+        packet[0] = 0x80;
+        packet[1] = 96 | 0x80;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(packet.AsSpan(8), screen);
+        payload.CopyTo(packet, 12);
+        room.Ingress(lan.Id, screen, packet, keyFrame: true, video: true, -1);
+        await ScreensAsync(ann.Socket, lan.Id);
+
+        // Only the person sharing turns marking on; a stroke before that goes nowhere.
+        await SendAsync(ann.Socket, new { v = 1, type = "annotate", on = true });
+        await SendAsync(ann.Socket, new { v = 1, type = "mark", id = "early", color = 0, points = new[] { 1, 1, 2, 2 } });
+        // A bad message after them, answered on the same socket: the node has handled the two before it.
+        await SendAsync(ann.Socket, new { v = 1, type = "annotate" });
+        (await NextAsync(ann.Socket, "error")).GetProperty("code").GetString().Should().Be("bad_message");
+        await SendAsync(lan.Socket, new { v = 1, type = "annotate", on = true });
+        (await NextAsync(ann.Socket, "annotation")).GetProperty("participant").GetString().Should().Be(lan.Id);
+        await SendAsync(ann.Socket, new { v = 1, type = "mark", id = "s1", color = 2, points = new[] { 0, 0, 5000, 5000, 10000, 10000 } });
+        var mark = await NextAsync(lan.Socket, "mark");
+        mark.GetProperty("participant").GetString().Should().Be(ann.Id);
+        mark.GetProperty("id").GetString().Should().Be("s1");
+        mark.GetProperty("color").GetInt32().Should().Be(2);
+        mark.GetProperty("points").EnumerateArray().Select(p => p.GetInt32()).Should().Equal(0, 0, 5000, 5000, 10000, 10000);
+
+        // A pen outside the set, or a point off the screen, is refused.
+        await SendAsync(ann.Socket, new { v = 1, type = "mark", id = "s2", color = 9, points = new[] { 1, 1 } });
+        (await NextAsync(ann.Socket, "error")).GetProperty("code").GetString().Should().Be("bad_message");
+        await SendAsync(ann.Socket, new { v = 1, type = "mark", id = "s3", color = 1, points = new[] { 1, 10001 } });
+        (await NextAsync(ann.Socket, "error")).GetProperty("code").GetString().Should().Be("bad_message");
+
+        // Someone arriving sees whose screen takes marks and the strokes so far (not the one sent before marking began).
+        var late = await JoinAsync(call, "Late", CallPermissions.React);
+        (await NextAsync(late.Socket, "annotation")).GetProperty("participant").GetString().Should().Be(lan.Id);
+        (await NextAsync(late.Socket, "marks")).GetProperty("marks").EnumerateArray().Select(m => m.GetProperty("id").GetString()).Should().Equal("s1");
+
+        // The person sharing wipes them; leaving ends marking for everyone.
+        await SendAsync(lan.Socket, new { v = 1, type = "clearmarks" });
+        while ((await NextAsync(late.Socket, "marks")).GetProperty("marks").GetArrayLength() != 0)
+        {
+        }
+
+        await lan.Socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        while ((await NextAsync(ann.Socket, "annotation")).GetProperty("participant").ValueKind != JsonValueKind.Null)
+        {
+        }
+    }
+
     /// <summary>Waits for a "screens" message naming exactly these sharers.</summary>
     private static async Task ScreensAsync(WebSocket socket, params string[] expected)
     {
