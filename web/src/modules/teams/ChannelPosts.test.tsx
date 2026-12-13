@@ -220,6 +220,21 @@ describe("channel posts", () => {
     expect(await screen.findByText("posts.uploadFailed")).toBeTruthy();
   });
 
+  it("opens a post's image in the viewer and walks on to a reply's image (T-317)", async () => {
+    fileObjectUrl.mockImplementation((id: string) => Promise.resolve(`blob:${id}`));
+    window.URL.revokeObjectURL = vi.fn();
+    const picture = (fileId: string) => ({ fileId, name: `${fileId}.png`, size: 1, contentType: "image/png", inline: true });
+    const withImages: ChannelPostView[] = [{ postId: "p9", subject: null, post: message("m9", "ann", "look", { attachments: [picture("a")] }), replyCount: 1,
+      replies: [message("r9", "ben", "and this", { attachments: [picture("b")] })] }];
+    render(<ChannelPosts {...base} posts={withImages} newestFirst onPost={vi.fn()} onReply={vi.fn()} />);
+    fireEvent.click((await screen.findAllByRole("button", { name: "files.viewImage" }))[0]!);
+    const viewer = await screen.findByRole("dialog");
+    await waitFor(() => expect(viewer.querySelector("img")?.getAttribute("src")).toBe("blob:a"));
+    fireEvent.click(screen.getByRole("button", { name: "files.viewerNext" }));
+    await waitFor(() => expect(viewer.querySelector("img")?.getAttribute("src")).toBe("blob:b"));
+    expect(viewer.textContent).toContain("BEN");
+  });
+
   it("attaches uploaded files to a new post, which may then have no text", async () => {
     const onPost = vi.fn().mockResolvedValue(undefined);
     const onUpload = vi.fn().mockResolvedValue("f1");

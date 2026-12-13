@@ -2784,3 +2784,5 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   tối đa 200 chat mỗi lần; từng chat đi qua `MarkConversationRead` nên xác nhận đã xem, các phiên khác và chat liên tổ chức như khi mở chat.
 - Web: nút ✓ cạnh tiêu đề danh sách chat và Shift+Enter khi tiêu điểm ở danh sách (không phải lúc đang gõ trong ô); có trong hộp phím tắt.
   Kênh chưa có (chỉ chat). Thử: `ReadAllTests`, `ChatWorkspace.test.tsx` (T-319).
+- Kênh (2026-12-13): bài đăng và trả lời đang hiện cũng mở trình xem ảnh; trước/sau đi qua ảnh của bài và trả lời theo thứ tự thời gian,
+  "Hiện tin nhắn" cuộn tới tin chứa ảnh. Thử: `ChannelPosts.test.tsx` (T-317).

@@ -8,6 +8,7 @@ import { MessageKind, type ChatMessage } from "../../api/types";
 import { systemText } from "../chat/systemText";
 import { SafeHtml } from "../chat/SafeHtml";
 import { AttachmentList } from "../chat/Attachments";
+import { ImageLightbox, LightboxContext, type LightboxImage } from "../chat/Lightbox";
 import { RichEditor, type MentionItem, type RichEditorHandle } from "../chat/RichEditor";
 import { EmojiGlyph } from "../chat/EmojiGlyph";
 import { PollCard } from "../chat/PollCard";
@@ -180,7 +181,7 @@ function MessageBlock({ postId, message, actions }: { postId: string; message: C
   const mine = message.reactions.find((reaction) => reaction.emoji === QUICK_REACTION)?.userIds.includes(currentUserId ?? "") ?? false;
   return <>
     <Byline message={message} nameOf={nameOf} formatTime={formatTime} />
-    {!editing && !message.isDeleted && message.attachments.length > 0 && <AttachmentList attachments={message.attachments} />}
+    {!editing && !message.isDeleted && message.attachments.length > 0 && <div data-message-id={message.id}><AttachmentList attachments={message.attachments} /></div>}
     {editing ? <form ref={form} className="bc-post-reply" onSubmit={(event) => { event.preventDefault(); void send(body.text.trim(), body.html).then((sent) => { if (sent) setEditing(false); }); }}
       onKeyDown={(event) => { if (event.key === "Escape") setEditing(false); }}>
       <RichEditor ref={editor} label={t("posts.editLabel")} initialHtml={message.bodyHtml || plainHtml(message.bodyText)} mentionItems={mentionItems}
@@ -295,7 +296,17 @@ function ReplyBox({ postId, onReply, startOpen = false, mentionItems, offerChann
 
 /** A channel in the posts layout: start a post with an optional subject, read posts with their newest replies, reply. */
 export function ChannelPosts(props: ChannelPostsProps) {
-  return props.layout === "threads" ? <ChannelThreads {...props} /> : <ChannelPostList {...props} />;
+  // The image viewer walks the images of the posts and replies shown, oldest first (T-317 in channels).
+  const [viewing, setViewing] = useState<string | null>(null);
+  const images: LightboxImage[] = [...props.posts].sort((a, b) => a.post.sentAt.localeCompare(b.post.sentAt))
+    .flatMap((item) => [item.post, ...item.replies]).flatMap((message) => message.isDeleted ? [] : message.attachments
+      .filter((file) => file.inline && file.contentType.startsWith("image/"))
+      .map((file) => ({ fileId: file.fileId, name: file.name, messageId: message.id, author: props.nameOf(message.senderId) })));
+  return <LightboxContext.Provider value={setViewing}>
+    {props.layout === "threads" ? <ChannelThreads {...props} /> : <ChannelPostList {...props} />}
+    {viewing && images.some((image) => image.fileId === viewing) && <ImageLightbox images={images} startId={viewing} onClose={() => setViewing(null)}
+      onShowMessage={(id) => document.querySelector(`[data-message-id="${CSS.escape(id)}"]`)?.scrollIntoView?.({ block: "center" })} />}
+  </LightboxContext.Provider>;
 }
 
 /** The threads layout (T-078). Microsoft: "begin a new conversation by typing a message, then select Send"; "Reply in thread"
