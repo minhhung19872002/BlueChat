@@ -475,6 +475,7 @@
     "offline": "Sample data only"
   },
   "teams": {
+    "listWidth": "Width of the teams list",
     "findSender": "Sent by",
     "findAnyone": "Anyone",
     "findInChannel": "Find in {name}",

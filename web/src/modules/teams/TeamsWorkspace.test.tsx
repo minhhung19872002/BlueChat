@@ -92,6 +92,23 @@ describe("teams workspace", () => {
     expect(onMoveTeam).toHaveBeenCalledWith("t1", "t2");
   });
 
+  it("sizes the teams list with its divider, Ctrl+Alt+Enter and Ctrl+Shift+Enter, and keeps it (T-439)", () => {
+    localStorage.removeItem("bc.teams.listWidth");
+    const { container, unmount } = render(<TeamsWorkspace teams={teams} selected={null} />);
+    const divider = screen.getByRole("separator", { name: "teams.listWidth" });
+    fireEvent.keyDown(window, { key: "Enter", ctrlKey: true, altKey: true });
+    expect(document.activeElement).toBe(divider);
+    fireEvent.keyDown(divider, { key: "ArrowRight" });
+    expect(divider.getAttribute("aria-valuenow")).toBe("21");
+    expect((container.firstElementChild as HTMLElement).style.getPropertyValue("--bc-teams-list-width")).toBe("21rem");
+    unmount();
+    render(<TeamsWorkspace teams={teams} selected={null} />);
+    expect(screen.getByRole("separator", { name: "teams.listWidth" }).getAttribute("aria-valuenow")).toBe("21"); // kept
+    fireEvent.keyDown(window, { key: "Enter", ctrlKey: true, shiftKey: true });
+    expect(screen.getByRole("separator", { name: "teams.listWidth" }).getAttribute("aria-valuenow")).toBe("20");
+    expect(localStorage.getItem("bc.teams.listWidth")).toBeNull();
+  });
+
   it("marks a channel with a meeting going on (T-326)", () => {
     render(<TeamsWorkspace teams={[{ id: "t1", name: "Project", channels: [{ id: "c1", name: "General", meetingLive: true }, { id: "c2", name: "Ideas" }] }]} selected={null} />);
     expect(screen.getAllByRole("img", { name: "teams.meetingLive" })).toHaveLength(1);

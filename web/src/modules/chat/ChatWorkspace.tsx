@@ -1,3 +1,4 @@
+import { PaneDivider, usePaneWidth } from "../../layout/PaneDivider";
 import { PresenceDot } from "../../presence/PresenceDot";
 import { PeerStatusNote } from "../../presence/PeerStatusNote";
 import { ArrowLeftOutlined, CheckOutlined, CloseOutlined, EditOutlined, FolderOutlined, MessageOutlined, TeamOutlined, MutedOutlined, MoreOutlined, PaperClipOutlined, PushpinOutlined, SearchOutlined, PhoneOutlined, VideoCameraOutlined, ExportOutlined, DownOutlined, RightOutlined } from "@ant-design/icons";
@@ -46,9 +47,6 @@ export const CHANNEL_DRAG = "application/x-bluechat-channel";
 
 type ListFilter = "all" | "unread" | "chats" | "meetings" | "muted" | "channels";
 /** The chat list's width in rem: the default, and how narrow or wide it may be dragged (T-417). */
-const LIST_WIDTH_DEFAULT = 20;
-const LIST_WIDTH_MIN = 14;
-const LIST_WIDTH_MAX = 32;
 const LIST_WIDTH_KEY = "bc.chat.listWidth";
 const FOLDED_KEY = "bc.chat.foldedSections";
 const FILTERS: ListFilter[] = ["all", "unread", "chats", "meetings", "muted"];
@@ -490,16 +488,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   // The chat list's width (T-417; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14: "Move focus to pane
   // divider." Ctrl+Alt+Enter, "Return pane to the default width." Ctrl+Shift+Enter): dragged or moved with the arrows on the divider,
   // kept on this device, in rem; none means the default.
-  const [listWidth, setListWidthState] = useState<number | null>(() => {
-    const kept = Number(localStorage.getItem(LIST_WIDTH_KEY));
-    return kept >= LIST_WIDTH_MIN && kept <= LIST_WIDTH_MAX ? kept : null;
-  });
-  const setListWidth = (next: number | null) => {
-    const width = next === null ? null : Math.min(LIST_WIDTH_MAX, Math.max(LIST_WIDTH_MIN, Math.round(next * 2) / 2));
-    setListWidthState(width);
-    if (width === null) localStorage.removeItem(LIST_WIDTH_KEY);
-    else localStorage.setItem(LIST_WIDTH_KEY, String(width));
-  };
+  const [listWidth, setListWidth] = usePaneWidth(LIST_WIDTH_KEY);
   const divider = useRef<HTMLDivElement>(null);
   const widthKeys = useRef({ reset: () => setListWidth(null) });
   widthKeys.current = { reset: () => setListWidth(null) };
@@ -706,28 +695,8 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           {!loading && (listFilter === "all" || listFilter === "channels") && channelsSection}
         </>}
       </aside>
-      <div ref={divider} className="bc-chat-divider" role="separator" tabIndex={0} aria-orientation="vertical" aria-label={t("chat.listWidth")}
-        aria-valuemin={LIST_WIDTH_MIN} aria-valuemax={LIST_WIDTH_MAX} aria-valuenow={listWidth ?? LIST_WIDTH_DEFAULT} title="Ctrl+Alt+Enter · Ctrl+Shift+Enter"
-        onKeyDown={(event) => {
-          const now = listWidth ?? LIST_WIDTH_DEFAULT;
-          const next = event.key === "ArrowLeft" ? now - 1 : event.key === "ArrowRight" ? now + 1
-            : event.key === "Home" ? LIST_WIDTH_MIN : event.key === "End" ? LIST_WIDTH_MAX : null;
-          if (next === null) return;
-          event.preventDefault();
-          setListWidth(next);
-        }}
-        onDoubleClick={() => setListWidth(null)}
-        onPointerDown={(event) => {
-          const list = root.current?.querySelector<HTMLElement>(".bc-chat-list");
-          if (!list) return;
-          event.preventDefault();
-          const left = list.getBoundingClientRect().left;
-          const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-          const move = (e: PointerEvent) => setListWidth((e.clientX - left) / rem);
-          const stop = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", stop); };
-          window.addEventListener("pointermove", move);
-          window.addEventListener("pointerup", stop);
-        }} />
+      <PaneDivider ref={divider} className="bc-chat-divider" label={t("chat.listWidth")} width={listWidth} onWidth={setListWidth}
+        pane={() => root.current?.querySelector<HTMLElement>(".bc-chat-list")} />
       <section className="bc-chat-thread" aria-label={mainOverride ? t("shell.content") : selected?.title ?? t("shell.content")}>
         {mainOverride ? <>
           <header className="bc-chat-thread-header bc-chat-override-back"><button type="button" className="bc-chat-back" aria-label={t("chat.back")} onClick={() => setMobileThread(false)}><ArrowLeftOutlined aria-hidden="true" /></button></header>

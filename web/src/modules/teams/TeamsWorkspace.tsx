@@ -1,3 +1,4 @@
+import { PaneDivider, usePaneWidth } from "../../layout/PaneDivider";
 import { ArrowDownOutlined, BellOutlined, ArrowLeftOutlined, ArrowUpOutlined, AuditOutlined, DeleteOutlined, ShareAltOutlined, DownOutlined, EditOutlined, EyeInvisibleOutlined, EyeOutlined, LockOutlined, PlusOutlined, PushpinOutlined, RightOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UserOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -93,6 +94,11 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
   // "Jump to last read or newest message." Ctrl+J and "Reply to the last message." Alt+Shift+R (the newest post's reply);
   // "React to the last message." Ctrl+Alt+R opens the newest post's reactions (T-424).
   const root = useRef<HTMLDivElement>(null);
+  // The list's width (T-439), as in chat (T-417): its own, kept on this device.
+  const [listWidth, setListWidth] = usePaneWidth("bc.teams.listWidth");
+  const divider = useRef<HTMLDivElement>(null);
+  const resetWidth = useRef(() => setListWidth(null));
+  resetWidth.current = () => setListWidth(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const here = root.current;
@@ -103,6 +109,13 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
         return (detail?.querySelector(".bc-posts[data-newest-first]") ? posts[0] : posts[posts.length - 1]) ?? null;
       };
       const later = (find: () => HTMLElement | null | undefined) => window.setTimeout(() => find()?.focus(), 50);
+      // "Move focus to pane divider." Ctrl+Alt+Enter, "Return pane to the default width." Ctrl+Shift+Enter (T-439).
+      if (event.key === "Enter" && !event.defaultPrevented && event.ctrlKey && (event.altKey !== event.shiftKey)) {
+        event.preventDefault();
+        if (event.altKey) divider.current?.focus();
+        else resetWidth.current();
+        return;
+      }
       if (event.code === "KeyR" && event.altKey && event.shiftKey && !event.ctrlKey) {
         const post = newestPost();
         const reply = post?.closest("li")?.querySelector<HTMLElement>('[data-action="reply"]');
@@ -160,7 +173,7 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
   }
 
   return (
-    <div ref={root} className={`bc-teams ${mobileDetail && (selectedChannel || panel) ? "bc-teams-detail-open" : ""}`}>
+    <div ref={root} style={listWidth === null ? undefined : { ["--bc-teams-list-width" as string]: `${listWidth}rem` }} className={`bc-teams ${mobileDetail && (selectedChannel || panel) ? "bc-teams-detail-open" : ""}`}>
       <aside className="bc-teams-list" aria-label={t("teams.listLabel")} onKeyDown={onMarkAllRead ? (event) => {
         const typing = event.target instanceof HTMLElement && (event.target.matches("input, textarea, select") || event.target.isContentEditable);
         // Shift+Enter (T-319) or "Mark all as read." Shift+Escape (T-408; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14).
@@ -243,6 +256,8 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
           })}
         </>}
       </aside>
+      <PaneDivider ref={divider} className="bc-teams-divider" label={t("teams.listWidth")} width={listWidth} onWidth={setListWidth}
+        pane={() => root.current?.querySelector<HTMLElement>(".bc-teams-list")} />
       <section className="bc-teams-detail" aria-label={selectedChannel?.name ?? t("shell.content")}>
         {panel ? <div className="bc-teams-panel"><button type="button" className="bc-teams-back" aria-label={t("teams.back")} onClick={() => setMobileDetail(false)}><ArrowLeftOutlined aria-hidden="true" /></button>{panel}</div>
         : selectedTeam && selectedChannel ? <>

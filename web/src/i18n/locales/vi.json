@@ -475,6 +475,7 @@
     "offline": "Chỉ dùng dữ liệu mẫu"
   },
   "teams": {
+    "listWidth": "Độ rộng danh sách nhóm",
     "findSender": "Người gửi",
     "findAnyone": "Bất kỳ ai",
     "findInChannel": "Tìm trong {name}",
