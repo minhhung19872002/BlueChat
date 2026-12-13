@@ -7,13 +7,11 @@ namespace BlueChat.Infrastructure.Identity;
 /// An organisation's application acting as itself (BlueID application token, <c>idtyp = app</c>, BlueID R7), with Graph's application
 /// permissions for messages (T-215, docs/00 D90): <c>Chat.Messages.Read.All</c> (Graph Chat.Read.All) subscribes to every chat of its
 /// organisation and reads any chat message; <c>Channel.Messages.Read.All</c> (ChannelMessage.Read.All) the same for channel messages.
-/// Only these requests take such a token: change subscriptions, <c>GET /api/v1/chats/{id}/messages/{id}</c> and
-/// <c>GET /api/v1/teams/{id}/channels/{id}/posts/{id}/messages/{id}</c> — the addresses its notifications name — and, with
-/// <c>Presence.Read.All</c> (Graph Presence.Read.All), <c>GET /api/v1/presence?ids=</c> for people of its organisation; with
-/// <c>Team.Read.All</c> (Graph Team.ReadBasic.All, Channel.ReadBasic.All, TeamMember.Read.All), <c>GET /api/v1/teams</c>,
-/// <c>/teams/{id}</c>, <c>/teams/{id}/members</c> and <c>/teams/{id}/channels/{id}/members</c>; with <c>Chat.Create.All</c>
-/// (Graph Chat.Create), <c>POST /api/v1/chats</c>; with <c>Team.Manage.All</c> team changes (<see cref="ManagesTeams"/>); with
-/// <c>Meetings.ReadWrite.All</c> (Graph OnlineMeetings.ReadWrite.All) <c>/api/v1/users/{id}/meetings</c>.
+/// Only the requests <see cref="Roles"/> names take such a token (the list is in docs/00 D89): change subscriptions; with the message roles
+/// the messages, chats, hosted images, pins and paged lists and deltas of chats and channels; with <c>Presence.Read.All</c> presence;
+/// with <c>Team.Read.All</c> (Graph Team.ReadBasic.All, Channel.ReadBasic.All, TeamMember.Read.All) teams, a person's teams, members and
+/// shares; with <c>Chat.Create.All</c> new chats; with <c>Team.Manage.All</c> team changes (<see cref="ManagesTeams"/>); with
+/// <c>Meetings.ReadWrite.All</c> a person's meetings, their attendance reports and recordings, and recordings of calls outside meetings.
 /// </summary>
 public static class OrganisationApps
 {
