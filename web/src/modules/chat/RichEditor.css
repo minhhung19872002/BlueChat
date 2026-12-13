@@ -24,3 +24,6 @@
 
 /* An organisation emoji in the box (T-062): its name, as one unit. */
 .bc-inline-emoji { padding: 0 0.15em; border-radius: 0.25em; background: var(--bc-surfaceRaised); }
+/* Line numbers beside a shown code block (T-316): a gutter column that is not selectable, so a copy takes only the code. */
+pre.has-line-numbers { display: grid; grid-template-columns: auto 1fr; column-gap: 0.8rem; }
+.bc-code-lines { text-align: end; color: var(--bc-textMuted); user-select: none; white-space: pre; border-inline-end: 1px solid var(--bc-border); padding-inline-end: 0.6rem; }

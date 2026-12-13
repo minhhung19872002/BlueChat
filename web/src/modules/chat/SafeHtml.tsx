@@ -79,6 +79,21 @@ export function SafeHtml({ html, className }: { html: string; className?: string
   const box = useRef<HTMLDivElement>(null);
   // Organisation emojis show their image (fetched with the session, as an object URL); the name stays for screen readers.
   useEffect(() => {
+    // Code blocks of more than one line get line numbers (T-316; Microsoft Support "What's new in Microsoft Teams", May 2026, read
+    // 2026-12-13: shared code is formatted "with line numbers"). The gutter is built here, not from the sender's HTML; it is hidden from
+    // screen readers and is not selected, so copying the code copies only the code.
+    for (const pre of box.current?.querySelectorAll<HTMLElement>("pre") ?? []) {
+      const code = pre.querySelector("code");
+      if (!code || pre.querySelector(".bc-code-lines")) continue;
+      const lines = (code.textContent ?? "").replace(/\n$/, "").split("\n").length;
+      if (lines < 2) continue;
+      const gutter = document.createElement("span");
+      gutter.className = "bc-code-lines";
+      gutter.setAttribute("aria-hidden", "true");
+      gutter.textContent = Array.from({ length: lines }, (_, index) => String(index + 1)).join("\n");
+      pre.classList.add("has-line-numbers");
+      pre.prepend(gutter);
+    }
     const spans = [...(box.current?.querySelectorAll<HTMLElement>("span[data-type='emoji']") ?? [])];
     if (spans.length === 0 && !box.current?.querySelector("span[data-type='sticker']")) return;
     let live = true;

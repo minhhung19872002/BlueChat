@@ -2751,3 +2751,11 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   5f582cf, 3dfc254 vẫn ghi mã cũ).
 - Kênh (2026-12-13, T-315): tệp đính kèm bài đăng và trả lời dạng luồng bắt đầu tải ngay khi chọn; nút Đăng không còn khoá khi đang tải —
   bấm Đăng thì bài chờ tệp đang tải xong rồi mang đủ tệp; tệp lỗi được báo và bỏ ra. Thử: `ChannelPosts.test.tsx` (T-315).
+
+## D102. Số dòng cho khối mã trong tin nhắn (2026-12-13, T-316)
+
+- Nguồn: Microsoft Support "What's new in Microsoft Teams" (https://support.microsoft.com/en-us/office/d7092a6d-c896-424c-b362-a472d5f105de,
+  mục May 2026 "Clearer code sharing in Teams chat", đọc 2026-12-13): mã chia sẻ trong chat tự định dạng kèm số dòng.
+- Web: khối mã từ hai dòng trở lên (chat, kênh, mọi nơi dùng `SafeHtml`) có cột số dòng bên trái. Cột được dựng khi hiển thị, không lấy từ
+  HTML người gửi; `aria-hidden` và `user-select: none` nên trình đọc màn hình và việc chép mã không lấy số. Khối một dòng và mã trong dòng
+  giữ nguyên. Thử: `SafeHtmlCode.test.tsx`.
