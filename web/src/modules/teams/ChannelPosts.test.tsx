@@ -235,6 +235,12 @@ describe("channel posts", () => {
     expect(viewer.textContent).toContain("BEN");
   });
 
+  it("offers to report someone else's post, not one's own (T-324)", () => {
+    const single: ChannelPostView[] = [{ postId: "p1", subject: null, post: message("m1", "ben", "Buy now"), replyCount: 1, replies: [message("r1", "ann", "mine")] }];
+    render(<ChannelPosts {...base} posts={single} newestFirst currentUserId="ann" onSave={vi.fn()} onPost={vi.fn()} onReply={vi.fn()} />);
+    expect(screen.getAllByRole("button", { name: "report.open" })).toHaveLength(1);
+  });
+
   it("attaches uploaded files to a new post, which may then have no text", async () => {
     const onPost = vi.fn().mockResolvedValue(undefined);
     const onUpload = vi.fn().mockResolvedValue("f1");

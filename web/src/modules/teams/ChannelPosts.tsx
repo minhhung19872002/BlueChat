@@ -14,6 +14,8 @@ import { EmojiGlyph } from "../chat/EmojiGlyph";
 import { PollCard } from "../chat/PollCard";
 import { AdaptiveCard } from "../chat/AdaptiveCard";
 import "./ChannelPosts.css";
+import { messageReportsApi } from "../../api/messageReports";
+import { ReportMessage } from "../chat/ReportMessage";
 
 export interface ChannelPostView {
   postId: string;
@@ -195,6 +197,9 @@ function MessageBlock({ postId, message, actions }: { postId: string; message: C
       {onSave && !message.isDeleted && message.kind === 0 && <button type="button" disabled={saved}
         onClick={() => void onSave(postId, message.id).then(() => setSaved(true)).catch(() => undefined)}>{t(saved ? "posts.saved" : "posts.save")}</button>}
       {onSave && !message.isDeleted && message.kind === 0 && <RemindMe onSet={(at) => api.setReminder(message.id, at.toISOString())} label={t("reminders.remindMe")} />}
+      {/* Someone else's post or reply can be reported as suspicious (T-324). */}
+      {onSave && !own && currentUserId != null && !message.isDeleted && message.kind === 0 && !message.byApp
+        && <ReportMessage onReport={(reason, note) => messageReportsApi.report(message.conversationId, message.id, reason, note)} />}
       {own && onEdit && !message.isDeleted && <button type="button" onClick={() => { setBody({ html: message.bodyHtml || plainHtml(message.bodyText), text: message.bodyText }); setEditing(true); }}>{t("posts.edit")}</button>}
       {own && postChannels && message.sequence === 1 && message.kind === 0 && !message.isDeleted && <button type="button" aria-pressed={placing}
         onClick={() => setPlacing((open) => !open)}>{t("posts.channels")}</button>}

@@ -2833,5 +2833,5 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   không báo tin của chính mình: 400 `report_own_message`). `GET /api/v1/admin/message-reports?status=` (quyền compliance.view: quản trị viên và
   cán bộ tuân thủ), `POST …/{id}/review` (compliance.edit: chỉ cán bộ tuân thủ, như tách quyền ở BUG-079), có ghi audit `message_report.review`.
 - Web: nút cờ trên tin của người khác (lý do, ghi chú, "người gửi không được báo"); trang Quản trị có mục "Tin nhắn bị báo cáo". Teams còn cho
-  xác nhận tin bị Teams tự đánh dấu là an toàn: BlueChat không tự đánh dấu tin, nên phần đó không có. Bài đăng kênh chưa có nút (API đã nhận).
+  xác nhận tin bị Teams tự đánh dấu là an toàn: BlueChat không tự đánh dấu tin, nên phần đó không có. Bài đăng và trả lời trong kênh cũng có nút (2026-12-13).
   Thử: `MessageReportTests`, `ReportMessage.test.tsx`, `MessageReportsAdmin.test.tsx`.
