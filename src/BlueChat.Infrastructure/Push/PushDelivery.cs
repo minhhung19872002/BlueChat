@@ -213,8 +213,11 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
     /// <summary>What the notification says, in the person's language, and where it leads.</summary>
     private async Task<object> ComposeAsync(PushMessage message, (Guid TenantId, Guid UserId) to, CancellationToken ct)
     {
-        var language = await db.UserSettings.IgnoreQueryFilters().Where(item => item.TenantId == to.TenantId && item.UserId == to.UserId)
-            .Select(item => item.Settings).FirstOrDefaultAsync(ct) is { } json ? Language(json) : null;
+        var settings = await db.UserSettings.IgnoreQueryFilters().Where(item => item.TenantId == to.TenantId && item.UserId == to.UserId)
+            .Select(item => item.Settings).FirstOrDefaultAsync(ct);
+        var language = settings is { } json ? Language(json) : null;
+        // Message text stays out of notifications for someone who turned previews off (T-358).
+        var preview = settings is null || Flag(settings, "notificationPreview") != false;
         language ??= await db.Tenants.IgnoreQueryFilters().Where(tenant => tenant.Id == to.TenantId).Select(tenant => tenant.DefaultLocale).FirstOrDefaultAsync(ct);
         var culture = CultureInfo.GetCultureInfo(language ?? "en");
         var actor = await db.Users.IgnoreQueryFilters().Where(user => user.Id == message.ActorId).Select(user => user.DisplayName).FirstOrDefaultAsync(ct) ?? "";
@@ -247,7 +250,7 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
             : activity is { ChannelId: { } channel, TeamId: { } team } ? $"/teams?team={team}&channel={channel}&post={activity.ConversationId}"
             : text is not null ? $"/chat?c={text.ConversationId}&s={text.Sequence}&m={message.MessageId}"
             : activity?.TeamId is { } teamOnly ? $"/teams?team={teamOnly}" : "/activity";
-        var body = text?.BodyText is { } bodyText ? bodyText.Length > 120 ? bodyText[..120] + "…" : bodyText : activity?.Preview ?? "";
+        var body = !preview ? "" : text?.BodyText is { } bodyText ? bodyText.Length > 120 ? bodyText[..120] + "…" : bodyText : activity?.Preview ?? "";
         if (message.Kind == PushKind.Call && message.ConversationId is { } ringingChat)
         {
             // The call still ringing in that chat: the notification answers or declines it from its own buttons (T-132).
@@ -275,6 +278,19 @@ public sealed class PushSender(BlueChatDbContext db, HttpClient http, BcSettings
             title, body, url, tag = message.MessageId?.ToString() ?? message.ActivityId?.ToString() ?? message.ConversationId?.ToString(),
             renotify = message.Kind == PushKind.UrgentReminder,
         };
+    }
+
+    private static bool? Flag(string json, string name)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return document.RootElement.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False ? value.GetBoolean() : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     private static string? Language(string json)

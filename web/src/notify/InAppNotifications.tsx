@@ -21,6 +21,8 @@ export function InAppNotifications() {
   const navigate = useNavigate();
   const location = useLocation();
   const sound = useSession((state) => state.settings.notificationSound ?? true);
+  // With previews off (T-358) a notification says who and where, not what.
+  const showText = useSession((state) => state.settings.notificationPreview ?? true);
   const me = useSession((state) => state.me?.userId ?? null);
   // A new chat message while the person is elsewhere in BlueChat (not on Chat, where the list shows it).
   useEffect(() => onEvent((event) => {
@@ -35,17 +37,18 @@ export function InAppNotifications() {
       // Mentions come through the activity feed's own notification.
       if (!notice || notice.mentionsMe) return;
       const path = `/chat?c=${payload.conversationId}&s=${payload.message.sequence}`;
-      notifyHost(notice.sender || t("notify.newMessage"), notice.text, path);
+      const text = showText ? notice.text : t("notify.newMessage");
+      notifyHost(notice.sender || t("notify.newMessage"), text, path);
       if (onChat) return;
       if (sound) playChime();
       const key = `${payload.conversationId}:${payload.message.sequence}`;
       notification.open({
-        key, message: notice.sender || t("notify.newMessage"), description: notice.text.length > 140 ? `${notice.text.slice(0, 140)}…` : notice.text,
+        key, message: notice.sender || t("notify.newMessage"), description: text.length > 140 ? `${text.slice(0, 140)}…` : text,
         placement: "bottomRight",
         onClick: () => { notification.destroy(key); navigate(path); },
       });
     });
-  }), [location.pathname, me, navigate, sound, t]);
+  }), [location.pathname, me, navigate, showText, sound, t]);
   // An urgent message still unread rings again with every reminder (T-032); on Chat its warning bar shows it, elsewhere a pop-up.
   useEffect(() => onEvent((event) => {
     if (event.type !== "chat.urgent.reminder") return;
@@ -68,14 +71,14 @@ export function InAppNotifications() {
     const path = payload.teamId && payload.channelId
       ? `/teams?team=${payload.teamId}&channel=${payload.channelId}&post=${payload.conversationId}`
       : `/chat?c=${payload.conversationId}&m=${payload.messageId}`;
-    const preview = payload.preview ?? "";
+    const preview = showText ? payload.preview ?? "" : "";
     notifyHost(t("notify.reminderDue"), preview, path);
     const key = `reminder:${payload.messageId}`;
     notification.open({
       key, message: t("notify.reminderDue"), description: preview, placement: "bottomRight",
       onClick: () => { notification.destroy(key); navigate(path); },
     });
-  }), [navigate, sound, t]);
+  }), [navigate, showText, sound, t]);
   useEffect(() => onEvent((event) => {
     if (event.type !== "activity.new" || location.pathname.startsWith("/activity")) return;
     const payload = event.payload as { id?: string; banner?: boolean } | undefined;
@@ -89,7 +92,7 @@ export function InAppNotifications() {
       if (sound) playChime();
       const title = t(`activity.text.${TEXT_KEYS[entry.kind] ?? "other"}`, { name: entry.actorName ?? t("posts.someone"), place: entry.place ?? "", emoji: entry.detail ?? "",
         title: entry.detail ?? "" });
-      const description = [entry.place, entry.preview].filter(Boolean).join(" — ");
+      const description = [entry.place, showText ? entry.preview : null].filter(Boolean).join(" — ");
       notifyHost(title, description, "/activity");
       notification.open({
         key: entry.id,
@@ -99,6 +102,6 @@ export function InAppNotifications() {
         onClick: () => { notification.destroy(entry.id); navigate("/activity"); },
       });
     }).catch(() => undefined);
-  }), [location.pathname, navigate, sound, t]);
+  }), [location.pathname, navigate, showText, sound, t]);
   return null;
 }

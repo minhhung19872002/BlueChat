@@ -291,6 +291,9 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
         <Button onClick={() => { const stop = startRing(settings.ringtone ?? "classic", true); window.setTimeout(stop, 2500); }}>{t("settings.ringtonePlay")}</Button>
       </div>
     </Form.Item>
+    <Form.Item label={t("settings.preview")} extra={t("settings.previewHelp")} htmlFor="bc-preview">
+      <Switch id="bc-preview" checked={settings.notificationPreview !== false} onChange={(value) => change("notificationPreview", value)} />
+    </Form.Item>
     <Form.Item label={t("settings.sound")} htmlFor="bc-sound">
       <Switch id="bc-sound" checked={settings.notificationSound} onChange={(value) => change("notificationSound", value)} />
     </Form.Item>

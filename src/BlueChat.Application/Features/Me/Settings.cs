@@ -42,6 +42,10 @@ public sealed record UserSettingsDto
     /// <summary>A sound with notifications shown inside the app (T-094).</summary>
     public bool NotificationSound { get; init; } = true;
 
+    /// <summary>Message text in notifications (T-358): off, a notification says who wrote and where, never what (pushes and pop-ups
+    /// in the app). Teams' "Show message preview" in notification settings (used as a user, not compared again).</summary>
+    public bool NotificationPreview { get; init; } = true;
+
     /// <summary>Quiet time (T-095): no pushes in these hours or on these days, in <see cref="TimeZone"/>.</summary>
     public QuietHoursDto QuietHours { get; init; } = new();
 

@@ -9,10 +9,11 @@ type Handler = (event: { type: string; payload?: unknown }) => void;
 const handlers = new Set<Handler>();
 const handler = { call: (event: Parameters<Handler>[0]) => handlers.forEach((item) => item(event)) };
 vi.mock("../realtime/gateway", () => ({ onEvent: (next: Handler) => { handlers.add(next); return () => { handlers.delete(next); }; } }));
-const { latestActivity, chatMessageNotice, playChime, sound } = vi.hoisted(() => ({ latestActivity: vi.fn(), chatMessageNotice: vi.fn(), playChime: vi.fn(), sound: { on: true } }));
+const { latestActivity, chatMessageNotice, playChime, sound } = vi.hoisted(() => ({ latestActivity: vi.fn(), chatMessageNotice: vi.fn(), playChime: vi.fn(), sound: { on: true, preview: true } }));
 vi.mock("../api/activityBadge", () => ({ latestActivity, chatMessageNotice }));
 vi.mock("./chime", () => ({ playChime }));
-vi.mock("../store/session", () => ({ useSession: (pick: (state: { me: { userId: string }; settings: { notificationSound: boolean } }) => unknown) => pick({ me: { userId: "me" }, settings: { notificationSound: sound.on } }) }));
+vi.mock("../store/session", () => ({ useSession: (pick: (state: { me: { userId: string }; settings: { notificationSound: boolean; notificationPreview: boolean } }) => unknown) =>
+  pick({ me: { userId: "me" }, settings: { notificationSound: sound.on, notificationPreview: sound.preview } }) }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe("in-app notifications", () => {
@@ -66,6 +67,17 @@ describe("in-app notifications", () => {
     await act(async () => { handler.call(created(6)); await Promise.resolve(); await Promise.resolve(); });
     expect(screen.queryByText("@me")).toBeNull();
     expect(chatMessageNotice).toHaveBeenCalledWith("c1", 5, "ann", "me");
+  });
+
+  it("say who wrote but not what when message previews are off (T-358)", async () => {
+    sound.preview = false;
+    chatMessageNotice.mockResolvedValueOnce({ sender: "Quang", text: "the salary sheet", mentionsMe: false });
+    render(<MemoryRouter initialEntries={["/teams"]}><InAppNotifications /></MemoryRouter>);
+    await act(async () => { handler.call({ type: "chat.message.created", payload: { conversationId: "c1", message: { sequence: 9, senderId: "ann", kind: 0, isDeleted: false } } }); await Promise.resolve(); });
+    expect(await screen.findByText("Quang")).toBeTruthy();
+    expect(screen.getAllByText("notify.newMessage").length).toBeGreaterThan(0);
+    expect(screen.queryByText("the salary sheet")).toBeNull();
+    sound.preview = true;
   });
 
   it("leave alone the messages of the chat of the call the user is in: the call shows them (BUG-112)", async () => {

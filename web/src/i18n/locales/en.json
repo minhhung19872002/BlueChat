@@ -107,6 +107,8 @@
     "msgMove": "Move to the previous or next message"
   },
   "settings": {
+    "preview": "Show message text in notifications",
+    "previewHelp": "Off: notifications say who wrote and where, not what. Applies to this app and to notifications on your devices.",
     "ringtone": "Ringtone for calls",
     "ringtonePlay": "Play",
     "ringtone_classic": "Two tones",

@@ -67,6 +67,17 @@ public sealed class WebPushTests(StackFixture stack)
         await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync("/api/v1/presence/priority", new { userIds = new[] { ann.Id } }));
         await SendAsync(ann, chat, "ưu tiên");
         Decrypt((await NextPushAsync(browser.Path, 3)).Body, browser.Key, browser.Auth).GetProperty("body").GetString().Should().Be("ưu tiên");
+
+        // With message previews off (T-358) the push says who, not what.
+        var settings = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, System.Text.Json.JsonElement>>(
+            (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/me/settings"))).GetRawText())!;
+        settings["notificationPreview"].GetBoolean().Should().BeTrue();
+        settings["notificationPreview"] = System.Text.Json.JsonSerializer.SerializeToElement(false);
+        await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync("/api/v1/me/settings", settings));
+        await SendAsync(ann, chat, "bảng lương tháng 12");
+        var hidden = Decrypt((await NextPushAsync(browser.Path, 4)).Body, browser.Key, browser.Auth);
+        hidden.GetProperty("title").GetString().Should().Be("Ann");
+        hidden.GetProperty("body").GetString().Should().BeEmpty();
     }
 
     [Fact]
