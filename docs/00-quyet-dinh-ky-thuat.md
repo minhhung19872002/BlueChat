@@ -2700,3 +2700,13 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   Trò chuyện sau cuộc họp. Không có chính sách quản trị; người dùng tắt bằng cài đặt `meetingSideChats` (Cài đặt > Thông báo).
 - Khác/chưa rõ: Microsoft không nói cách bắt đầu, giới hạn số người, ai thấy; BlueChat chỉ cho chọn người đang trong cuộc gọi (đã vào),
   thẻ mất khi đóng khung chat (chat vẫn còn). Thử: `CallChat.test.tsx`.
+
+## D97. Gõ ":tên" để chèn emoji (2026-12-13, T-049)
+
+- Nguồn: Microsoft Support "What's new in Microsoft Teams" (https://support.microsoft.com/en-us/office/d7092a6d-c896-424c-b362-a472d5f105de,
+  mục August-September 2026, đọc 2026-12-13): "Express yourself with emoji shortcuts" — gõ một từ sau dấu hai chấm trong ô soạn tin để tìm
+  và chèn emoji.
+- Ô soạn (TipTap): phần mở rộng `emojiShortcuts` dùng `@tiptap/suggestion` với ký tự ":"; từ 2 chữ trở lên, liệt kê tối đa 8 emoji có một từ
+  trong tên tiếng Anh hoặc tên/từ khoá tiếng Việt (CLDR, không dấu cũng được) bắt đầu bằng chữ đã gõ, tên bắt đầu bằng chữ đó đứng trước.
+  Mũi tên chọn, Enter/Tab chèn emoji thay cho ":tên", Esc đóng. Chỉ bật sau khoảng trắng hoặc đầu dòng nên "10:30" không bị đụng.
+  Danh sách dùng chung cách hiển thị với gợi ý @tên. Thử: `EmojiShortcuts.test.tsx`.

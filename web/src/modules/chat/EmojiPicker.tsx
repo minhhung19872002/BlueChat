@@ -26,6 +26,21 @@ function loadCatalog(): Promise<EmojiGroup[]> {
 
 const MAX_RESULTS = 120;
 
+/** Emoji whose English or Vietnamese name has a word starting with <paramref name="query"/> (":smi" in the compose box, T-049),
+ * the ones whose name starts with it first. */
+export async function searchEmoji(query: string, limit = 8): Promise<{ emoji: string; name: string }[]> {
+  const q = fold(query.trim());
+  if (q.length < 2) return [];
+  const all = (await loadCatalog()).flatMap((item) => item.emoji);
+  const words = (text: string) => fold(text).split(/[^a-z0-9]+/);
+  const scored = all.map(([emoji, name, vi]) => {
+    const english = fold(name);
+    const score = english.startsWith(q) ? 0 : words(name).some((word) => word.startsWith(q)) ? 1 : words(vi).some((word) => word.startsWith(q)) ? 2 : 3;
+    return { emoji, name, score };
+  }).filter((item) => item.score < 3);
+  return scored.sort((a, b) => a.score - b.score).slice(0, limit).map(({ emoji, name }) => ({ emoji, name }));
+}
+
 /** Every emoji, by group or by searching the English Unicode names; Escape closes. */
 export function EmojiPicker({ onPick, onClose, label, custom = false }: { onPick: (emoji: string) => void; onClose: () => void; label: string;
   /** Offer the organisation's own emojis too (reactions, T-062): they are picked as their key, "custom:<id>". */

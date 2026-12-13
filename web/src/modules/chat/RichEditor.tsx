@@ -1,5 +1,4 @@
 import { BoldOutlined, CodeOutlined, FontColorsOutlined, ItalicOutlined, LinkOutlined, OrderedListOutlined, StrikethroughOutlined, TableOutlined, UnderlineOutlined, UnorderedListOutlined } from "@ant-design/icons";
-import type { Editor } from "@tiptap/core";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import Mention from "@tiptap/extension-mention";
 import { Placeholder } from "@tiptap/extension-placeholder";
@@ -7,12 +6,15 @@ import { TableKit } from "@tiptap/extension-table";
 import { TextStyleKit } from "@tiptap/extension-text-style";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import type { SuggestionKeyDownProps, SuggestionProps } from "@tiptap/suggestion";
+import { Extension, type Editor } from "@tiptap/core";
+import { PluginKey } from "@tiptap/pm/state";
+import Suggestion, { type SuggestionKeyDownProps, type SuggestionProps } from "@tiptap/suggestion";
 import { common, createLowlight } from "lowlight";
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import "./RichEditor.css";
 import { CustomEmojiNode } from "./customEmojiNode";
+import { searchEmoji } from "./EmojiPicker";
 
 const lowlight = createLowlight(common);
 /** The languages highlighting knows; the server keeps the class only when it is a plain language name. */
@@ -78,6 +80,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
       TableKit.configure({ table: { resizable: false } }),
       Placeholder.configure({ placeholder: placeholder ?? "" }),
       Mention.configure({ suggestion: mentionSuggestion(() => items.current, suggesting) }),
+      emojiShortcuts(suggesting),
       CustomEmojiNode,
     ],
     content: initialHtml,
@@ -188,53 +191,77 @@ function mentionSuggestion(source: () => MentionItem[], open: { current: boolean
       const q = query.toLocaleLowerCase();
       return source().filter((item) => item.label.toLocaleLowerCase().includes(q)).slice(0, 8);
     },
-    render: () => {
-      let list: HTMLUListElement | null = null;
-      let selected = 0;
-      let current: SuggestionProps<MentionItem> | null = null;
-      const draw = () => {
-        if (!list || !current) return;
-        list.replaceChildren(...current.items.map((item, index) => {
-          const option = document.createElement("li");
-          option.textContent = item.label;
-          option.setAttribute("role", "option");
-          option.setAttribute("aria-selected", String(index === selected));
-          option.addEventListener("mousedown", (event) => { event.preventDefault(); current?.command({ id: item.id, label: item.label }); });
-          return option;
-        }));
-        const rect = current.clientRect?.();
-        if (rect) {
-          list.style.left = `${rect.left + window.scrollX}px`;
-          list.style.top = `${rect.bottom + window.scrollY + 4}px`;
-        }
-        list.hidden = current.items.length === 0;
-      };
-      return {
-        onStart: (props: SuggestionProps<MentionItem>) => {
-          open.current = true;
-          current = props;
-          selected = 0;
-          list = document.createElement("ul");
-          list.className = "bc-mention-list";
-          list.setAttribute("role", "listbox");
-          document.body.append(list);
-          draw();
-        },
-        onUpdate: (props: SuggestionProps<MentionItem>) => { current = props; selected = Math.min(selected, Math.max(0, props.items.length - 1)); draw(); },
-        onKeyDown: ({ event }: SuggestionKeyDownProps) => {
-          if (!current || current.items.length === 0) return false;
-          if (event.key === "ArrowDown") { selected = (selected + 1) % current.items.length; draw(); return true; }
-          if (event.key === "ArrowUp") { selected = (selected + current.items.length - 1) % current.items.length; draw(); return true; }
-          if (event.key === "Enter" || event.key === "Tab") {
-            const item = current.items[selected];
-            if (item) current.command({ id: item.id, label: item.label });
-            return true;
-          }
-          if (event.key === "Escape") { list?.remove(); list = null; return true; }
-          return false;
-        },
-        onExit: () => { open.current = false; list?.remove(); list = null; current = null; },
-      };
+    render: () => suggestionList<MentionItem>((item) => item.label, (props, item) => props.command({ id: item.id, label: item.label }), open),
+  };
+}
+
+/**
+ * Emoji shortcuts (T-049): ":" and two or more letters of an emoji's name list matching emoji under the caret; Enter or Tab puts the emoji
+ * in place of ":name". Microsoft Support "What's new in Microsoft Teams" (August-September 2026, read 2026-12-13): typing a word after a
+ * colon in the compose box finds and adds an emoji. Only after a space or at the start of a line, so "10:30" stays as typed.
+ */
+function emojiShortcuts(open: { current: boolean }) {
+  return Extension.create({
+    name: "emojiShortcuts",
+    addProseMirrorPlugins() {
+      return [Suggestion<{ emoji: string; name: string }>({
+        editor: this.editor,
+        char: ":",
+        pluginKey: new PluginKey("emojiShortcuts"),
+        items: ({ query }) => searchEmoji(query),
+        command: ({ editor, range, props }) => { editor.chain().focus().insertContentAt(range, `${props.emoji} `).run(); },
+        render: () => suggestionList<{ emoji: string; name: string }>((item) => `${item.emoji} ${item.name}`, (props, item) => props.command(item), open),
+      })];
     },
+  });
+}
+
+/** A small list under the caret for a suggestion; arrows choose, Enter or Tab picks, Escape closes. */
+function suggestionList<T>(labelOf: (item: T) => string, pick: (props: SuggestionProps<T>, item: T) => void, open: { current: boolean }) {
+  let list: HTMLUListElement | null = null;
+  let selected = 0;
+  let current: SuggestionProps<T> | null = null;
+  const draw = () => {
+    if (!list || !current) return;
+    list.replaceChildren(...current.items.map((item, index) => {
+      const option = document.createElement("li");
+      option.textContent = labelOf(item);
+      option.setAttribute("role", "option");
+      option.setAttribute("aria-selected", String(index === selected));
+      option.addEventListener("mousedown", (event) => { event.preventDefault(); if (current) pick(current, item); });
+      return option;
+    }));
+    const rect = current.clientRect?.();
+    if (rect) {
+      list.style.left = `${rect.left + window.scrollX}px`;
+      list.style.top = `${rect.bottom + window.scrollY + 4}px`;
+    }
+    list.hidden = current.items.length === 0;
+  };
+  return {
+    onStart: (props: SuggestionProps<T>) => {
+      open.current = true;
+      current = props;
+      selected = 0;
+      list = document.createElement("ul");
+      list.className = "bc-mention-list";
+      list.setAttribute("role", "listbox");
+      document.body.append(list);
+      draw();
+    },
+    onUpdate: (props: SuggestionProps<T>) => { current = props; selected = Math.min(selected, Math.max(0, props.items.length - 1)); draw(); },
+    onKeyDown: ({ event }: SuggestionKeyDownProps) => {
+      if (!current || current.items.length === 0) return false;
+      if (event.key === "ArrowDown") { selected = (selected + 1) % current.items.length; draw(); return true; }
+      if (event.key === "ArrowUp") { selected = (selected + current.items.length - 1) % current.items.length; draw(); return true; }
+      if (event.key === "Enter" || event.key === "Tab") {
+        const item = current.items[selected];
+        if (item) pick(current, item);
+        return true;
+      }
+      if (event.key === "Escape") { list?.remove(); list = null; return true; }
+      return false;
+    },
+    onExit: () => { open.current = false; list?.remove(); list = null; current = null; },
   };
 }
