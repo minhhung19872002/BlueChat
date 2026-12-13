@@ -2119,5 +2119,31 @@
       "nextWeek": "Tuần sau",
       "custom": "Chọn ngày giờ"
     }
+  },
+  "quickViews": {
+    "title": "Xem nhanh",
+    "customize": "Chọn mục xem nhanh",
+    "moveUp": "Đưa {name} lên",
+    "moveDown": "Đưa {name} xuống",
+    "unread": "{count} chưa đọc",
+    "newReplies": "{count} trả lời mới",
+    "emptyMentions": "Chưa ai nhắc tới bạn.",
+    "emptyTagMentions": "Chưa có nhắc tên theo nhãn.",
+    "emptyFollowed": "Bạn chưa theo dõi bài nào. Bài bạn viết hoặc trả lời sẽ tự được theo dõi.",
+    "emptyDrafts": "Không có bản nháp.",
+    "view": {
+      "mentions": "@Nhắc tới tôi",
+      "tagMentions": "Nhắc theo nhãn",
+      "followed": "Bài đang theo dõi",
+      "drafts": "Bản nháp",
+      "saved": "Đã lưu",
+      "reminders": "Lời nhắc"
+    },
+    "mode": {
+      "auto": "Khi có tin",
+      "always": "Luôn hiện",
+      "unread": "Khi có tin chưa đọc",
+      "hide": "Ẩn"
+    }
   }
 }

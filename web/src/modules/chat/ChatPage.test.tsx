@@ -30,7 +30,7 @@ const { api } = vi.hoisted(() => ({
 vi.mock("../../api/client", () => ({ api }));
 vi.mock("../../api/tus", () => ({ uploadFile: vi.fn().mockResolvedValue("file-1"), fileObjectUrl: vi.fn() }));
 vi.mock("../../realtime/gateway", () => ({ onEvent: () => () => undefined }));
-const session = vi.hoisted(() => ({ me: { userId: "me" } as Record<string, unknown> }));
+const session = vi.hoisted(() => ({ me: { userId: "me" } as Record<string, unknown>, settings: {}, setSettings: () => undefined }));
 vi.mock("../../store/session", () => ({
   useSession: (select: (state: { me: Record<string, unknown> }) => unknown) => select(session),
 }));

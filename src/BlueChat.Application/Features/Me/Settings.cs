@@ -73,6 +73,21 @@ public sealed record UserSettingsDto
     /// read 2026-12-13: "the Activity feed, a banner, or both"): "both", "feed" or "banner".</summary>
     public string ReminderNotifications { get; init; } = "both";
 
+    /// <summary>Quick views at the top of the chat list (T-047; Microsoft Support "Explore the new chat and channels experience in Microsoft
+    /// Teams", read 2026-12-13: "Always", "When unread", "Hide"; "Drag sections in Quick views to rearrange"; MC1234574: by default a view
+    /// shows "only when a user has at least one message associated with that view", the section "will be collapsible"). Each view of
+    /// <see cref="QuickViewKeys"/>: "auto" (when it has something, the default), "always", "unread" or "hide".</summary>
+    public IReadOnlyDictionary<string, string> QuickViews { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>The order of the quick views; ones left out follow in <see cref="QuickViewKeys"/> order.</summary>
+    public IReadOnlyList<string> QuickViewOrder { get; init; } = [];
+
+    public bool QuickViewsCollapsed { get; init; }
+
+    public static readonly IReadOnlyList<string> QuickViewKeys = ["mentions", "tagMentions", "followed", "drafts", "saved", "reminders"];
+
+    public static readonly IReadOnlyList<string> QuickViewModes = ["auto", "always", "unread", "hide"];
+
     public const int MaxMutedApps = 100;
 
     public static readonly UserSettingsDto Default = new();
@@ -142,6 +157,10 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
                 && q.Days is not null && q.Days.All(day => day is >= 0 and <= 6) && q.Days.Distinct().Count() == q.Days.Count)
             .WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.MissedActivityEmail).Must(value => value is "hourly" or "daily" or "off").WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.QuickViews).Must(views => views is not null && views.All(view => UserSettingsDto.QuickViewKeys.Contains(view.Key)
+            && UserSettingsDto.QuickViewModes.Contains(view.Value))).WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.QuickViewOrder).Must(order => order is not null && order.Count <= UserSettingsDto.QuickViewKeys.Count
+            && order.Distinct().Count() == order.Count && order.All(UserSettingsDto.QuickViewKeys.Contains)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.ReminderNotifications).Must(value => value is "both" or "feed" or "banner").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.ChatLayout).Must(value => value is "separate" or "combined").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.BusyOnBusy).Must(value => value is "Disabled" or "Enabled" or "Unanswered").WithErrorCode("settings_invalid");

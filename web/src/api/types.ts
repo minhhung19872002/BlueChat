@@ -35,6 +35,10 @@ export interface UserSettings {
   mutedApps?: string[];
   /** How a message reminder that comes due is told (T-046). */
   reminderNotifications?: "both" | "feed" | "banner";
+  /** Quick views of the chat list (T-047): display choice per view, order, and whether the section is collapsed. */
+  quickViews?: Record<string, "auto" | "always" | "unread" | "hide">;
+  quickViewOrder?: string[];
+  quickViewsCollapsed?: boolean;
 }
 
 export const defaultSettings: UserSettings = {
@@ -288,6 +292,12 @@ export interface PinnedMessage {
   message: ChatMessage;
   pinnedBy: string;
   pinnedAt: string;
+}
+
+/** A channel post the person follows (T-047, "Followed threads"). */
+export interface FollowedPost {
+  teamId: string; teamName: string; channelId: string; channelName: string; postId: string; subject: string | null; text: string;
+  authorId: string; lastActivityAt: string; unread: number;
 }
 
 /** Status of a message reminder (T-046). */

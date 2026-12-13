@@ -105,6 +105,8 @@ interface ChatWorkspaceProps extends MessageActions {
   onCancelReply?: () => void;
   saved?: SavedView[] | null;
   /** Message reminders (T-046): the Reminders view in the list, with the number due, and "Remind me" on messages. */
+  /** Quick views (T-047): the section above the list, and the open view's list shown instead of the chats (Saved stays `saved`). */
+  quickViews?: { section: ReactNode; panel: ReactNode | null };
   reminders?: { open: boolean; due: number; onToggle: () => void; panel: ReactNode; onSet: (messageId: string, at: Date) => Promise<{ dueAt: string }> };
   /** More saved messages exist past the ones shown. */
   hasMoreSaved?: boolean;
@@ -207,7 +209,7 @@ function searchTooShort(search: { query: string; hasAttachment?: boolean }): boo
   return search.hasAttachment ? length === 1 : length < 2;
 }
 
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardChannels, onListAction, onWebhooks, onBots, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, onAnswerExternal, replyingTo, onCancelReply, saved, reminders, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, mainOverride, sectionChannel, onDropChannel, uploadProgress, onReadBy, onCardAction, onShowFiles, onCall, tab = "chat", onTabChange, tabsExtra, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onSearchFilesChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardChannels, onListAction, onWebhooks, onBots, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, onAnswerExternal, replyingTo, onCancelReply, saved, reminders, quickViews, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, mainOverride, sectionChannel, onDropChannel, uploadProgress, onReadBy, onCardAction, onShowFiles, onCall, tab = "chat", onTabChange, tabsExtra, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onSearchFilesChange, onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const searching = filter.trim().length > 0;
@@ -389,11 +391,12 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
         <div className="bc-chat-list-title"><h1>{t("nav.chat")}</h1>
           {onNewChat && <button type="button" className="bc-chat-more" aria-label={t("people.newChat")} onClick={onNewChat}><EditOutlined aria-hidden="true" /></button>}</div>
         {listPanel}
-        {onToggleSaved && <button type="button" className="bc-chat-filter bc-chat-saved-toggle" aria-pressed={Boolean(saved)} onClick={onToggleSaved}>{t("chat.saved")}</button>}
-        {reminders && <button type="button" className="bc-chat-filter bc-chat-saved-toggle" aria-pressed={reminders.open} onClick={reminders.onToggle}>
+        {quickViews?.section}
+        {!quickViews && onToggleSaved && <button type="button" className="bc-chat-filter bc-chat-saved-toggle" aria-pressed={Boolean(saved)} onClick={onToggleSaved}>{t("chat.saved")}</button>}
+        {!quickViews && reminders && <button type="button" className="bc-chat-filter bc-chat-saved-toggle" aria-pressed={reminders.open} onClick={reminders.onToggle}>
           {t("reminders.title")}{reminders.due > 0 && <span className="bc-reminder-badge" aria-label={t("reminders.dueCount", { count: reminders.due })}>{reminders.due}</span>}</button>}
         {!unavailable && <label className="bc-chat-search"><SearchOutlined aria-hidden="true" /><span className="bc-chat-sr">{t("chat.search")}</span><input value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={t("chat.search")} /></label>}
-        {reminders?.open ? reminders.panel : saved ? <div className="bc-chat-saved" aria-label={t("chat.saved")}>
+        {quickViews?.panel ? quickViews.panel : reminders?.open ? reminders.panel : saved ? <div className="bc-chat-saved" aria-label={t("chat.saved")}>
           {onSavedWhereChange && <div className="bc-chat-filters" role="radiogroup" aria-label={t("chat.savedWhere")}>
             {(["All", "Chats", "Channels"] as const).map((where) => <button key={where} type="button" role="radio" aria-checked={savedWhere === where}
               className="bc-chat-filter" onClick={() => onSavedWhereChange(where)}>{t(`chat.savedWhere${where}`)}</button>)}

@@ -2671,3 +2671,20 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   chat, có số đến hạn; nhóm Đến hạn / Sắp tới / Đã xong; Xong, Đổi giờ, Gỡ, mở tin. Cài đặt > Thông báo > "Lời nhắc tin nhắn".
 - Khác Teams: không có ẩn/hiện mục Lời nhắc theo cài đặt Quick views; Microsoft không nói giới hạn số lượng hay thời gian, BlueChat đặt
   500 / 366 ngày. Thử: `MessageReminderTests`, `Reminders.test.tsx`.
+
+## D95. Xem nhanh trong danh sách chat (2026-12-13, T-047)
+
+- Nguồn: Microsoft Support "Explore the new chat and channels experience in Microsoft Teams"
+  (https://support.microsoft.com/en-us/topic/d1036ef9-8295-41e4-848a-cb92e3431912, đọc 2026-12-13): Quick views "help you find messages
+  that need your attention, such as @mentions or Followed threads"; mỗi mục "Always" / "When unread" / "Hide"; "Drag sections in Quick
+  views to rearrange". MC1234574 (đăng 2026-02-18, sửa 2026-05-28) và roadmap RM567301 (GA 2026-08): mặc định một mục chỉ hiện "when a
+  user has at least one message associated with that view" (Mentions, Followed threads, Tag mentions); "Saved" luôn hiện hoặc ẩn; phần
+  Quick views thu gọn được, tiêu đề đậm khi có mục chưa đọc.
+- Mục của BlueChat: @Nhắc tới tôi, Nhắc theo nhãn, Bài đang theo dõi, Bản nháp (T-029), Đã lưu (T-027), Lời nhắc (T-046). Cài đặt người
+  dùng: `quickViews` (mỗi mục `auto` = khi có tin, mặc định; `always`; `unread`; `hide`), `quickViewOrder`, `quickViewsCollapsed`; máy chủ
+  từ chối mục hoặc chế độ lạ, thứ tự trùng (`settings_invalid`). Đã lưu chỉ có Luôn hiện/Ẩn; Bản nháp không có "Khi có tin chưa đọc".
+- Nguồn dữ liệu: nhắc tên lấy từ dòng hoạt động (chưa đọc = mục chưa đọc); "Bài đang theo dõi" là API mới `GET /api/v1/me/followed-posts`
+  (bài có `post_follows.following`, trong kênh đang đọc được, mới hoạt động trước; số trả lời chưa đọc = mục Trả lời/Trả lời trong bài
+  chưa đọc của dòng hoạt động); lời nhắc đến hạn tính là chưa đọc.
+- Khác Teams: đổi thứ tự bằng nút lên/xuống (bàn phím dùng được) thay cho kéo thả; chưa có mục "Meeting chats" lọc riêng (đã có bộ lọc
+  Họp ở danh sách). Thử: `QuickViewTests`, `QuickViews.test.tsx`.

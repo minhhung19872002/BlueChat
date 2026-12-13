@@ -1,4 +1,5 @@
 import { RemindersPanel, useReminders } from "./Reminders";
+import { DraftsPanel, FollowedPanel, MentionsPanel, QuickViewsSection, type QuickView } from "./QuickViews";
 import { botsApi } from "../../api/bots";
 import { TeamBotsSection } from "../teams/TeamBotsSection";
 // The bots dialog is drawn as a meeting dialog (BUG-130).
@@ -106,8 +107,10 @@ export default function ChatPage() {
   const photosOnly = tab === "photos";
   const [upload, setUpload] = useState<{ sent: number; total: number } | null>(null);
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
-  const [showSaved, setShowSaved] = useState(false);
-  const [showReminders, setShowReminders] = useState(false);
+  // The open quick view (T-047); Saved and Reminders are two of them.
+  const [quickView, setQuickView] = useState<QuickView | null>(null);
+  const showSaved = quickView === "saved";
+  const showReminders = quickView === "reminders";
   const reminderList = useReminders();
   const dueReminders = (reminderList.data ?? []).filter((item) => item.status === ReminderStatus.Due).length;
   const [savedWhere, setSavedWhere] = useState<"All" | "Chats" | "Channels">("All");
@@ -611,8 +614,15 @@ export default function ChatPage() {
     onCall={canCall && selectedId && !calls.inCall && selectedChat && !selectedChat.hasLeft
       && (selectedChat.type === ConversationType.OneOnOne || selectedChat.type === ConversationType.Group)
       ? (video) => void calls.start(selectedId, video) : undefined}
-    saved={savedViews} hasMoreSaved={saved.hasNextPage} onLoadMoreSaved={() => void saved.fetchNextPage()} onToggleSaved={() => { setShowReminders(false); setShowSaved((open) => !open); }}
-    reminders={{ open: showReminders, due: dueReminders, panel: <RemindersPanel nameOf={person} />, onSet: (messageId, at) => api.setReminder(messageId, at.toISOString()), onToggle: () => { setShowSaved(false); setShowReminders((open) => !open); } }} onUnsave={unsave}
+    saved={savedViews} hasMoreSaved={saved.hasNextPage} onLoadMoreSaved={() => void saved.fetchNextPage()} onToggleSaved={() => setQuickView((open) => open === "saved" ? null : "saved")}
+    quickViews={{
+      section: <QuickViewsSection selected={quickView} onSelect={setQuickView} drafts={drafts.data ?? []} />,
+      panel: quickView === "mentions" ? <MentionsPanel /> : quickView === "tagMentions" ? <MentionsPanel tagsOnly /> : quickView === "followed" ? <FollowedPanel />
+        : quickView === "reminders" ? <RemindersPanel nameOf={person} />
+        : quickView === "drafts" ? <DraftsPanel drafts={drafts.data ?? []} titleOf={(id) => titles.get(id) ?? t("chat.conversation")} onOpen={(id) => { setQuickView(null); setSelectedId(id); }} />
+        : null,
+    }}
+    reminders={{ open: showReminders, due: dueReminders, panel: <RemindersPanel nameOf={person} />, onSet: (messageId, at) => api.setReminder(messageId, at.toISOString()), onToggle: () => setQuickView((open) => open === "reminders" ? null : "reminders") }} onUnsave={unsave}
     savedWhere={savedWhere} onSavedWhereChange={setSavedWhere} attachmentsEnabled
     typingText={typing?.conversationId === selectedId ? t("chat.typingName", { name: person(typing.userId) }) : undefined}
     hasOlder={thread.hasOlder} hasNewer={thread.hasNewer} onLoadOlder={thread.loadOlder} onLoadNewer={thread.loadNewer}

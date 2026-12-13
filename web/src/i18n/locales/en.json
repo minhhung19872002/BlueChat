@@ -2119,5 +2119,31 @@
       "nextWeek": "Next week",
       "custom": "Pick a date and time"
     }
+  },
+  "quickViews": {
+    "title": "Quick views",
+    "customize": "Choose quick views",
+    "moveUp": "Move {name} up",
+    "moveDown": "Move {name} down",
+    "unread": "{count} unread",
+    "newReplies": "{count} new replies",
+    "emptyMentions": "No @mentions of you yet.",
+    "emptyTagMentions": "No tag mentions yet.",
+    "emptyFollowed": "You follow no threads. Posts you write or reply to are followed for you.",
+    "emptyDrafts": "No drafts.",
+    "view": {
+      "mentions": "@Mentions",
+      "tagMentions": "Tag mentions",
+      "followed": "Followed threads",
+      "drafts": "Drafts",
+      "saved": "Saved",
+      "reminders": "Reminders"
+    },
+    "mode": {
+      "auto": "When it has messages",
+      "always": "Always",
+      "unread": "When unread",
+      "hide": "Hide"
+    }
   }
 }
