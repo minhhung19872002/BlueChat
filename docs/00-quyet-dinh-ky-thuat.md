@@ -2379,9 +2379,16 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
 - Thành viên nhóm (2026-12-13; Graph teams-changenotifications-teammembership, cập nhật 2025-08-06, đọc 2026-12-13: `/teams/{id}/members`
   uỷ quyền TeamMember.Read.All, `/teams/getAllMembers` chỉ quyền ứng dụng; thành viên "added, removed, or updated"): `/teams/{id}/members` cho
   thành viên nhóm có `channel.read` hoặc `team.manage`, `/teams/getAllMembers` cho ứng dụng có `Team.Read.All` hoặc `Team.Manage.All`.
-  Thêm → created, đổi vai trò → updated, gỡ/rời → deleted; ghi ngay trong lần lưu thay đổi (interceptor `TeamMembershipNotifications`,
+  Thêm → created, đổi vai trò → updated, gỡ/rời → deleted; ghi ngay trong lần lưu thay đổi (interceptor `TeamChangeNotifications`,
   mọi đường: thêm, mã nhóm, đồng bộ toàn tổ chức, rào cản…). Nội dung mã hoá: `id`, `userId`, `displayName`, `email`, `roles`. Chưa có:
   thành viên kênh riêng tư/chia sẻ. Thử: `ChangeSubscriptionsTests.Team_membership_notifies…`.
+- Kênh (2026-12-13; Graph teams-changenotifications-team-and-channel, cập nhật 2025-08-06, đọc 2026-12-13: `/teams/{id}/channels` uỷ quyền
+  Channel.ReadBasic.All, `/teams/getAllChannels` chỉ ứng dụng; "only the authorized users will receive notifications for private/shared
+  channels"): `/teams/{id}/channels` cho thành viên nhóm (`channel.read`/`team.manage`), `/teams/getAllChannels` cho ứng dụng có
+  `Team.Read.All`/`Team.Manage.All`. Tạo (hoặc khôi phục) → created, đổi tên/mô tả → updated, xoá → deleted; kênh riêng tư/chia sẻ chỉ báo
+  người trong kênh (ứng dụng thấy mọi kênh). Nội dung mã hoá: `id`, `createdDateTime`, `displayName`, `description`, `membershipType`.
+  Cùng interceptor (`TeamChangeNotifications`). Chưa có: thông báo của chính nhóm (`/teams`, `/teams/{id}`).
+  Thử: `ChangeSubscriptionsTests.Channels_notify…`.
 
 - Nguồn: Graph "Get change notifications for chats and channel messages" (learn.microsoft.com/graph/teams-changenotifications-chatmessage,
   cập nhật 2026-04-03) và "Receive change notifications through webhooks" (learn.microsoft.com/graph/change-notifications-delivery-webhooks,

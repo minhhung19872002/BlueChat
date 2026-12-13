@@ -870,6 +870,55 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task Channels_notify_created_renamed_and_deleted_and_a_private_one_only_to_its_people()
+    {
+        var tid = "ch-" + Guid.NewGuid().ToString("N")[..10];
+        var annUser = TestUser.New(tid, "Ann");
+        var benUser = TestUser.New(tid, "Ben");
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        var ben = stack.Client(stack.BlueId.Token(benUser), "en");
+        await DataAsync(await ann.GetAsync("/api/v1/me"));
+        var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var team = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/teams", new { name = "Kho", firstChannelName = "Chung", memberIds = new[] { benId } })))
+            .GetProperty("id").GetGuid();
+        var body = new { resource = $"/teams/{team}/channels", changeType = "created,updated,deleted", notificationUrl = new Uri(_root, "/hook").ToString(),
+            clientState = "c-1", expirationDateTime = DateTimeOffset.UtcNow.AddMinutes(30) };
+        var annSub = (await DataAsync(await stack.Client(stack.BlueId.Token(annUser with { Client = "wiki-app", Scopes = "channel.read" }), "en")
+            .PostAsJsonAsync("/api/v1/subscriptions", body))).GetProperty("id").GetGuid();
+        var benSub = (await DataAsync(await stack.Client(stack.BlueId.Token(benUser with { Client = "wiki-app", Scopes = "channel.read" }), "en")
+            .PostAsJsonAsync("/api/v1/subscriptions", body))).GetProperty("id").GetGuid();
+        var (certificate, key) = NewCertificate(2048);
+        using var owned = key;
+        var app = stack.Client(stack.BlueId.Token(new TestUser("app-wiki", tid, "Wiki") { TokenType = "app", Client = "wiki-org", Scopes = "",
+            Roles = ["Team.Read.All"] }), "en");
+        var appSub = (await DataAsync(await app.PostAsJsonAsync("/api/v1/subscriptions", new { resource = "/teams/getAllChannels", body.changeType,
+            body.notificationUrl, body.clientState, body.expirationDateTime, includeResourceData = true, encryptionCertificate = certificate,
+            encryptionCertificateId = "k" }))).GetProperty("id").GetGuid();
+
+        // A standard channel: everyone in the team, and the application with what it is.
+        var standard = (await DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{team}/channels", new { name = "Nhập hàng" }))).GetProperty("id").GetGuid();
+        (await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == benSub)).GetProperty("resource").GetString()
+            .Should().Be($"/teams/{team}/channels/{standard}");
+        var told = await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == appSub && n.GetProperty("resourceData").GetProperty("id").GetGuid() == standard);
+        Decrypt(told.GetProperty("encryptedContent"), key).GetProperty("displayName").GetString().Should().Be("Nhập hàng");
+
+        // A private channel without Ben: Ann and the application only.
+        var secret = (await DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{team}/channels", new { name = "Riêng", type = 1 }))).GetProperty("id").GetGuid();
+        await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == annSub && n.GetProperty("resourceData").GetProperty("id").GetGuid() == secret);
+        Decrypt((await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == appSub && n.GetProperty("resourceData").GetProperty("id").GetGuid() == secret))
+            .GetProperty("encryptedContent"), key).GetProperty("membershipType").GetString().Should().Be("private");
+
+        // Renamed, then deleted.
+        await DataAsync(await ann.PutAsJsonAsync($"/api/v1/teams/{team}/channels/{standard}", new { name = "Xuất hàng" }));
+        await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == benSub && n.GetProperty("changeType").GetString() == "updated");
+        (await ann.DeleteAsync($"/api/v1/teams/{team}/channels/{standard}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == benSub && n.GetProperty("changeType").GetString() == "deleted");
+        await Task.Delay(1000);
+        _received.Select(n => n.GetProperty("value")[0]).Where(n => n.GetProperty("subscriptionId").GetGuid() == benSub)
+            .Select(n => n.GetProperty("resourceData").GetProperty("id").GetGuid()).Should().NotContain(secret);
+    }
+
+    [Fact]
     public async Task A_person_reads_one_message_by_the_address_a_notification_names_within_what_they_may_read()
     {
         var tid = "cg-" + Guid.NewGuid().ToString("N")[..10];

@@ -7,9 +7,10 @@ namespace BlueChat.Infrastructure.Persistence;
 /// <summary>
 /// Queues change notifications for team membership (Graph <c>/teams/{id}/members</c>, <c>/teams/getAllMembers</c>; docs/00 D90) in the same
 /// save as the change itself, whichever handler makes it: a member added (created), removed or leaving (deleted), or given another role
-/// (updated). The notification worker delivers them.
+/// (updated). Channels the same way (Graph <c>/teams/{id}/channels</c>, <c>/teams/getAllChannels</c>): created (or restored), renamed or
+/// described anew (updated), deleted. The notification worker delivers them.
 /// </summary>
-public sealed class TeamMembershipNotifications(TimeProvider clock) : SaveChangesInterceptor
+public sealed class TeamChangeNotifications(TimeProvider clock) : SaveChangesInterceptor
 {
     public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result,
         CancellationToken cancellationToken = default)
@@ -54,6 +55,35 @@ public sealed class TeamMembershipNotifications(TimeProvider clock) : SaveChange
             }
         }
 
+        var channels = new List<(Guid Team, Guid Channel, string ChangeType)>();
+        foreach (var entry in db.ChangeTracker.Entries<Channel>())
+        {
+            var channel = entry.Entity;
+            var deleted = entry.Property(c => c.DeletedAt);
+            switch (entry.State)
+            {
+                case EntityState.Added when channel.DeletedAt is null:
+                    channels.Add((channel.TeamId, channel.Id, "created"));
+                    break;
+                case EntityState.Modified when deleted.IsModified && deleted.OriginalValue is null && channel.DeletedAt is not null:
+                    channels.Add((channel.TeamId, channel.Id, "deleted"));
+                    break;
+                case EntityState.Modified when deleted.IsModified && deleted.OriginalValue is not null && channel.DeletedAt is null:
+                    channels.Add((channel.TeamId, channel.Id, "created"));
+                    break;
+                case EntityState.Modified when channel.DeletedAt is null
+                                               && ((entry.Property(c => c.Name).IsModified && entry.Property(c => c.Name).OriginalValue != channel.Name)
+                                                   || (entry.Property(c => c.Description).IsModified && entry.Property(c => c.Description).OriginalValue != channel.Description)):
+                    channels.Add((channel.TeamId, channel.Id, "updated"));
+                    break;
+            }
+        }
+
+        if (channels.Count > 0)
+        {
+            await QueueChannelsAsync(db, channels, ct);
+        }
+
         if (changes.Count == 0)
         {
             return;
@@ -74,6 +104,27 @@ public sealed class TeamMembershipNotifications(TimeProvider clock) : SaveChange
                 {
                     TenantId = s.TenantId, SubscriptionId = s.Id, ChangeType = change.ChangeType, Resource = $"/teams/{change.Team}/members/{change.User}",
                     MemberUserId = change.User, DueAt = now,
+                });
+            }
+        }
+    }
+
+    private async Task QueueChannelsAsync(BlueChatDbContext db, List<(Guid Team, Guid Channel, string ChangeType)> channels, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var teams = channels.Select(c => c.Team).Distinct().ToList();
+        var subscriptions = await db.ChangeSubscriptions.AsNoTracking()
+            .Where(s => s.ChannelObjects && s.ExpiresAt > now && ((s.TeamId != null && teams.Contains(s.TeamId.Value)) || (s.UserId == null && s.AllChannels)))
+            .Select(s => new { s.Id, s.TenantId, s.TeamId, s.ChangeTypes }).ToListAsync(ct);
+        foreach (var s in subscriptions)
+        {
+            var types = s.ChangeTypes.Split(',');
+            foreach (var change in channels.Where(c => (s.TeamId is null || c.Team == s.TeamId) && types.Contains(c.ChangeType)).Distinct())
+            {
+                db.ChangeNotifications.Add(new ChangeNotification
+                {
+                    TenantId = s.TenantId, SubscriptionId = s.Id, ChangeType = change.ChangeType, Resource = $"/teams/{change.Team}/channels/{change.Channel}",
+                    MessageId = change.Channel, DueAt = now,
                 });
             }
         }

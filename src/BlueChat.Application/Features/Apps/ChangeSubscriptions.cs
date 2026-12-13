@@ -120,9 +120,24 @@ public static partial class ChangeSubscriptionRules
     [GeneratedRegex("^/teams/getAllMembers$")]
     public static partial Regex TenantTeamMembers();
 
+    /// <summary>
+    /// Channels themselves (Graph "Get change notifications for teams and channels", learn.microsoft.com/graph/teams-changenotifications-team-and-channel,
+    /// updated 2025-08-06, read 2026-12-13): <c>/teams/{id}/channels</c> (delegated Channel.ReadBasic.All; "only the authorized users will
+    /// receive notifications for private/shared channels") and <c>/teams/getAllChannels</c> (application only); created, updated, deleted;
+    /// resource data "similar to that returned by GET".
+    /// </summary>
+    [GeneratedRegex("^/teams/(?<team>[0-9a-fA-F-]{36})/channels$")]
+    public static partial Regex TeamChannels();
+
+    [GeneratedRegex("^/teams/getAllChannels$")]
+    public static partial Regex TenantTeamChannels();
+
+    [GeneratedRegex("^/teams/(?<team>[0-9a-fA-F-]{36})/channels/(?<channel>[0-9a-fA-F-]{36})$")]
+    internal static partial Regex ChannelResource();
+
     /// <summary>The right a subscription needs, now and at each reauthorisation.</summary>
     internal static bool Allowed(ChangeSubscription s, SubscriptionRights rights) =>
-        s.Members && s.ConversationId is null && !s.AllChats ? rights.Teams
+        (s.Members || s.ChannelObjects) && s.ConversationId is null && !s.AllChats ? rights.Teams
         : s.AllChats || s.ConversationId is not null ? rights.Chats
         : rights.Channels;
 
@@ -166,7 +181,7 @@ public static partial class ChangeSubscriptionRules
         }
 
         if (TenantChats().IsMatch(path) || TenantChannels().IsMatch(path) || ChatMembers().IsMatch(path) || TenantChatMembers().IsMatch(path)
-            || TeamMembers().IsMatch(path) || TenantTeamMembers().IsMatch(path))
+            || TeamMembers().IsMatch(path) || TenantTeamMembers().IsMatch(path) || TeamChannels().IsMatch(path) || TenantTeamChannels().IsMatch(path))
         {
             return null;
         }
@@ -220,7 +235,8 @@ public sealed class CreateChangeSubscriptionValidator : AbstractValidator<Create
                     || ChangeSubscriptionRules.UserChats().IsMatch(split.Path) || ChangeSubscriptionRules.TenantChats().IsMatch(split.Path)
                     || ChangeSubscriptionRules.TenantChannels().IsMatch(split.Path) || ChangeSubscriptionRules.ChatMembers().IsMatch(split.Path)
                     || ChangeSubscriptionRules.TenantChatMembers().IsMatch(split.Path) || ChangeSubscriptionRules.TeamMembers().IsMatch(split.Path)
-                    || ChangeSubscriptionRules.TenantTeamMembers().IsMatch(split.Path)))
+                    || ChangeSubscriptionRules.TenantTeamMembers().IsMatch(split.Path) || ChangeSubscriptionRules.TeamChannels().IsMatch(split.Path)
+                    || ChangeSubscriptionRules.TenantTeamChannels().IsMatch(split.Path)))
             .WithErrorCode("subscription_resource_invalid");
         RuleFor(r => r.ChangeType).NotEmpty().Must(ChangeSubscriptionRules.IsChangeType).WithErrorCode("subscription_change_type_invalid");
         RuleFor(r => r.NotificationUrl).NotEmpty().Must(url => Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme is "https" or "http"
@@ -355,10 +371,14 @@ public sealed class CreateChangeSubscriptionHandler(BlueChatDbContext db, ICurre
 
         var tenantMembers = ChangeSubscriptionRules.TenantChatMembers().IsMatch(path);
         var tenantTeamMembers = ChangeSubscriptionRules.TenantTeamMembers().IsMatch(path);
-        var teamMembers = ChangeSubscriptionRules.TeamMembers().Match(path);
-        subscription.Members = tenantMembers || tenantTeamMembers || teamMembers.Success || ChangeSubscriptionRules.ChatMembers().IsMatch(path);
+        var tenantTeamChannels = ChangeSubscriptionRules.TenantTeamChannels().IsMatch(path);
+        var teamChannels = ChangeSubscriptionRules.TeamChannels().Match(path);
+        subscription.ChannelObjects = tenantTeamChannels || teamChannels.Success;
+        var teamMembers = teamChannels.Success ? teamChannels : ChangeSubscriptionRules.TeamMembers().Match(path);
+        subscription.Members = tenantMembers || tenantTeamMembers || (teamMembers.Success && !teamChannels.Success)
+            || ChangeSubscriptionRules.ChatMembers().IsMatch(path);
         var tenantChats = tenantMembers || ChangeSubscriptionRules.TenantChats().IsMatch(path);
-        if (tenantChats || tenantTeamMembers || ChangeSubscriptionRules.TenantChannels().IsMatch(path))
+        if (tenantChats || tenantTeamMembers || tenantTeamChannels || ChangeSubscriptionRules.TenantChannels().IsMatch(path))
         {
             // Application permissions only: a person's token cannot reach the whole organisation. /teams/getAllMembers is every team's
             // members (AllChannels with Members).
@@ -527,7 +547,7 @@ public sealed class ReauthorizeChangeSubscriptionHandler(BlueChatDbContext db, I
         // A person must still be where the subscription looks (the application's is organisation-wide).
         if (subscription.UserId is not null)
         {
-            if (subscription.Members && subscription.TeamId is { } team)
+            if ((subscription.Members || subscription.ChannelObjects) && subscription.TeamId is { } team)
             {
                 if (!await db.TeamMembers.AnyAsync(m => m.TeamId == team && m.UserId == currentUser.UserId, ct))
                 {
@@ -602,7 +622,7 @@ public sealed class ChangeSubscriptionListener(BlueChatDbContext db, ChangeNotif
         }
 
         var subscriptions = await db.ChangeSubscriptions.AsNoTracking()
-            .Where(s => s.ExpiresAt > now && !s.Members && (s.ConversationId == message.ConversationId || (place.ChannelId != null && s.ChannelId == place.ChannelId)
+            .Where(s => s.ExpiresAt > now && !s.Members && !s.ChannelObjects && (s.ConversationId == message.ConversationId || (place.ChannelId != null && s.ChannelId == place.ChannelId)
                 || (s.UserId == null && ((s.AllChats && chat) || (s.AllChannels && !chat)))
                 || (s.AllChats && chat && db.ConversationMembers.Any(m => m.ConversationId == message.ConversationId && m.UserId == s.UserId && m.LeftAt == null))))
             .Select(s => new { s.Id, s.ChangeTypes, s.Search, s.MentionedUserId }).ToListAsync(ct);
@@ -754,11 +774,27 @@ public sealed class ChangeNotificationDispatch(BlueChatDbContext db, JobIdentity
             }
         }
 
+        // A private or shared channel is told only to people in it (the application's organisation-wide subscription sees every channel).
+        var channelResource = ChangeSubscriptionRules.ChannelResource().Match(item.Resource);
+        if (channelResource.Success && subscription.UserId is { } reader)
+        {
+            var channelId = Guid.Parse(channelResource.Groups["channel"].Value);
+            var type = await db.Channels.IgnoreQueryFilters().AsNoTracking().Where(c => c.Id == channelId && c.TenantId == subscription.TenantId)
+                .Select(c => (ChannelType?)c.Type).FirstOrDefaultAsync(ct);
+            if (type is null || (type != ChannelType.Standard && !await db.ChannelMembers.IgnoreQueryFilters()
+                    .AnyAsync(m => m.ChannelId == channelId && m.UserId == reader && m.TenantId == subscription.TenantId, ct)))
+            {
+                return false;
+            }
+        }
+
         object? encryptedContent = null;
         if (subscription.IncludeResourceData)
         {
             // The message as the person reads it now (as the API's GET gives it), never past their window of the chat.
-            if (await (item.MemberUserId is { } member ? MemberJsonAsync(item, member, ct) : MessageJsonAsync(subscription, item.MessageId, ct)) is not { } content)
+            if (await (item.MemberUserId is { } member ? MemberJsonAsync(item, member, ct)
+                    : channelResource.Success ? ChannelJsonAsync(subscription, item.MessageId, ct)
+                    : MessageJsonAsync(subscription, item.MessageId, ct)) is not { } content)
             {
                 return false;
             }
@@ -824,6 +860,18 @@ public sealed class ChangeNotificationDispatch(BlueChatDbContext db, JobIdentity
         }, JsonSerializerOptions.Web);
     }
 
+    /// <summary>The channel as Graph's channel resource gives it: id, createdDateTime, displayName, description, membershipType.</summary>
+    private async Task<byte[]?> ChannelJsonAsync(ChangeSubscription subscription, Guid channelId, CancellationToken ct)
+    {
+        var channel = await db.Channels.IgnoreQueryFilters().AsNoTracking().Where(c => c.Id == channelId && c.TenantId == subscription.TenantId)
+            .Select(c => new { c.Id, c.CreatedAt, c.Name, c.Description, c.Type }).FirstOrDefaultAsync(ct);
+        return channel is null ? null : JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            channel.Id, createdDateTime = channel.CreatedAt, displayName = channel.Name, channel.Description,
+            membershipType = channel.Type switch { ChannelType.Private => "private", ChannelType.Shared => "shared", _ => "standard" },
+        }, JsonSerializerOptions.Web);
+    }
+
     private async Task<byte[]?> MessageJsonAsync(ChangeSubscription subscription, Guid messageId, CancellationToken ct)
     {
         var row = await db.Messages.AsNoTracking().FirstOrDefaultAsync(m => m.Id == messageId, ct);
@@ -861,7 +909,7 @@ public sealed class ChangeNotificationDispatch(BlueChatDbContext db, JobIdentity
             return await db.ConversationMembers.AnyAsync(m => m.ConversationId == chat && m.UserId == subscription.UserId && m.LeftAt == null, ct);
         }
 
-        if (subscription.Members && subscription.TeamId is { } team)
+        if ((subscription.Members || subscription.ChannelObjects) && subscription.TeamId is { } team)
         {
             return await db.TeamMembers.AnyAsync(m => m.TeamId == team && m.UserId == subscription.UserId, ct);
         }

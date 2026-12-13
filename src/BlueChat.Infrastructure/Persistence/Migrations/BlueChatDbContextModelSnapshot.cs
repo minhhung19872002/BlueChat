@@ -1251,6 +1251,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("channel_id");
 
+                    b.Property<bool>("ChannelObjects")
+                        .HasColumnType("boolean")
+                        .HasColumnName("channel_objects");
+
                     b.Property<string>("ClientId")
                         .IsRequired()
                         .HasMaxLength(200)
