@@ -107,9 +107,12 @@
     "msgMove": "Move to the previous or next message"
   },
   "settings": {
+    "availabilityAlerts": "Notify me when available",
+    "availabilityAlertOff": "Stop notifying me about {name}",
+    "turnOff": "Turn off",
     "chatListPreviews": "Show message previews in the chat list",
-    "preview": "Show message text in notifications",
-    "previewHelp": "Off: notifications say who wrote and where, not what. Applies to this app and to notifications on your devices.",
+    "notificationPreview": "Show message text in notifications",
+    "notificationPreviewHelp": "Off: notifications say who wrote and where, not what. Applies to this app and to notifications on your devices.",
     "ringtone": "Ringtone for calls",
     "ringtonePlay": "Play",
     "ringtone_classic": "Two tones",

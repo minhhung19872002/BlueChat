@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { setAvailabilityAlert, useAlertPeople } from "../../notify/AvailabilityAlerts";
 import { RINGTONES, startRing, type RingtoneName } from "../../media/ringtone";
 import { App as AntApp, Button, Card, Form, Radio, Select, Switch, Typography } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -268,6 +269,7 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
   };
   // "/notifications" in a composer opens Settings here (T-114).
   useEffect(() => { if (window.location.hash === "#notifications") document.getElementById("notifications")?.scrollIntoView?.({ block: "start" }); }, []);
+  const alerted = useAlertPeople();
   return <Card id="notifications" title={<h2 className="bc-card-title">{t("settings.notifications")}</h2>}>
     <Form.Item label={t("settings.push")} extra={supported ? t("settings.pushHelp") : t("settings.pushUnsupported")} htmlFor="bc-push">
       <Switch id="bc-push" checked={enabled} disabled={!supported || busy} onChange={(value) => void toggle(value)} />
@@ -294,9 +296,14 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
         <Button onClick={() => { const stop = startRing(settings.ringtone ?? "classic", true); window.setTimeout(stop, 2500); }}>{t("settings.ringtonePlay")}</Button>
       </div>
     </Form.Item>
-    <Form.Item label={t("settings.preview")} extra={t("settings.previewHelp")} htmlFor="bc-preview">
+    <Form.Item label={t("settings.notificationPreview")} extra={t("settings.notificationPreviewHelp")} htmlFor="bc-preview">
       <Switch id="bc-preview" checked={settings.notificationPreview !== false} onChange={(value) => change("notificationPreview", value)} />
     </Form.Item>
+    {alerted.length > 0 && <Form.Item label={t("settings.availabilityAlerts")}>
+      <ul className="bc-alert-people">{alerted.map((person) => <li key={person.userId}>{person.name}
+        <button type="button" aria-label={t("settings.availabilityAlertOff", { name: person.name })}
+          onClick={() => setAvailabilityAlert(person, false)}>{t("settings.turnOff")}</button></li>)}</ul>
+    </Form.Item>}
     <Form.Item label={t("settings.sound")} htmlFor="bc-sound">
       <Switch id="bc-sound" checked={settings.notificationSound} onChange={(value) => change("notificationSound", value)} />
     </Form.Item>

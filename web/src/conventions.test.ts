@@ -38,6 +38,27 @@ describe("translations", () => {
     }
   });
 
+  it("no key is written twice in a section (JSON keeps the last one, silently)", () => {
+    for (const lang of ["en", "vi"]) {
+      const text = readFileSync(join(root, "i18n", "locales", `${lang}.json`), "utf8");
+      const stack: Set<string>[] = [];
+      const repeated: string[] = [];
+      // One key per line in these files: track keys per open object.
+      for (const line of text.split(/\r?\n/)) {
+        const key = /^\s*"([^"]+)":/.exec(line)?.[1];
+        if (key !== undefined) {
+          const current = stack.at(-1);
+          if (current?.has(key)) repeated.push(key); else current?.add(key);
+        }
+        for (const char of line.replace(/"(?:[^"\\]|\\.)*"/g, "")) {
+          if (char === "{") stack.push(new Set());
+          if (char === "}") stack.pop();
+        }
+      }
+      expect(repeated, lang).toEqual([]);
+    }
+  });
+
   it("every literal t('...') key used in code exists", () => {
     const used = new Set<string>();
     for (const f of sources) {

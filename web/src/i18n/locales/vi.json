@@ -107,9 +107,12 @@
     "msgMove": "Sang tin trước hoặc sau"
   },
   "settings": {
+    "availabilityAlerts": "Báo khi sẵn sàng",
+    "availabilityAlertOff": "Thôi báo về {name}",
+    "turnOff": "Tắt",
     "chatListPreviews": "Hiện xem trước tin trong danh sách chat",
-    "preview": "Hiện nội dung tin trong thông báo",
-    "previewHelp": "Tắt: thông báo chỉ nói ai gửi và ở đâu, không hiện nội dung. Áp dụng trong ứng dụng và thông báo trên các thiết bị của bạn.",
+    "notificationPreview": "Hiện nội dung tin trong thông báo",
+    "notificationPreviewHelp": "Tắt: thông báo chỉ nói ai gửi và ở đâu, không hiện nội dung. Áp dụng trong ứng dụng và thông báo trên các thiết bị của bạn.",
     "ringtone": "Nhạc chuông cuộc gọi",
     "ringtonePlay": "Nghe thử",
     "ringtone_classic": "Hai nốt",

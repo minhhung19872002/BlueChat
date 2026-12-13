@@ -1,5 +1,5 @@
 import { notification } from "antd";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { Availability } from "../api/presence";
 import { inDesktopApp, notifyHost } from "../desktop/bridge";
@@ -30,6 +30,13 @@ export function setAvailabilityAlert(person: AlertPerson, on: boolean) {
 }
 
 function subscribe(listener: () => void) { changed.add(listener); return () => { changed.delete(listener); }; }
+
+/** Everyone I am told of, for Settings (T-360). */
+export function useAlertPeople(): AlertPerson[] {
+  const raw = useSyncExternalStore(subscribe, () => localStorage.getItem(KEY) ?? "[]");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => alertPeople(), [raw]);
+}
 
 /** Whether I am told when this person becomes available. */
 export function useAvailabilityAlert(userId: string): boolean {
