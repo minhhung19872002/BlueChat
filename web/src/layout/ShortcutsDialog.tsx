@@ -36,6 +36,7 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
     { key: "talk", keys: "Ctrl+Space", action: t("shortcuts.talk") },
     { key: "leave", keys: `${modifier}+Shift+H`, action: t("shortcuts.leave") },
     { key: "hands", keys: `${modifier}+Shift+L`, action: t("shortcuts.hands") },
+    { key: "schedule", keys: "Alt+N", action: t("shortcuts.schedule") },
     { key: "startAudio", keys: "Alt+Shift+A", action: t("shortcuts.startAudio") },
     { key: "startVideo", keys: "Alt+Shift+V", action: t("shortcuts.startVideo") },
     { key: "acceptVideo", keys: `${modifier}+Shift+A`, action: t("shortcuts.acceptVideo") },

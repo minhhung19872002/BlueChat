@@ -40,6 +40,14 @@ const meeting = (over: object) => ({
 const renderCalendar = () => render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><CalendarWorkspace /></MemoryRouter></QueryClientProvider>);
 
 describe("calendar", () => {
+  it("opens a new meeting with Alt+N (T-393)", async () => {
+    list.mockResolvedValue([]);
+    renderCalendar();
+    await screen.findByRole("button", { name: "New meeting" });
+    fireEvent.keyDown(window, { code: "KeyN", altKey: true });
+    expect(await screen.findByRole("combobox", { name: "Add channel" })).toBeTruthy();
+  });
+
   it("offers only the kinds of meeting the policies let me schedule (BUG-134)", async () => {
     list.mockResolvedValue([]);
     session.me = { userId: "me", scheduleMeetings: false, scheduleChannelMeetings: true, webinars: false, townHalls: false };
@@ -57,6 +65,9 @@ describe("calendar", () => {
       renderCalendar();
       expect(await screen.findByRole("button", { name: "New webinar" })).toBeTruthy();
       expect(screen.queryByRole("button", { name: "New meeting" })).toBeNull();
+      // Alt+N does nothing for whoever may not schedule a meeting (T-393).
+      fireEvent.keyDown(window, { code: "KeyN", altKey: true });
+      expect(screen.queryByRole("combobox", { name: "Add channel" })).toBeNull();
     } finally {
       session.me = { userId: "me" };
     }

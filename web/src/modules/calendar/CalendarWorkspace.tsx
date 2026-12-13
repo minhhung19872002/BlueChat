@@ -69,6 +69,18 @@ export function CalendarWorkspace() {
   const policy = useSession((s) => s.me);
   const [creatingWebinar, setCreatingWebinar] = useState(false);
   const [creatingTownHall, setCreatingTownHall] = useState(false);
+  // "Schedule a meeting." Alt+N (T-393; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14).
+  const maySchedule = !isGuest && (policy?.scheduleMeetings !== false || policy?.scheduleChannelMeetings !== false);
+  useEffect(() => {
+    if (!maySchedule) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.code !== "KeyN" || !event.altKey || event.shiftKey || event.ctrlKey || event.metaKey) return;
+      event.preventDefault();
+      setCreating(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [maySchedule]);
   const [registrationsOf, setRegistrationsOf] = useState<Meeting | null>(null);
   const [themingOf, setThemingOf] = useState<Meeting | null>(null);
   const [optionsOf, setOptionsOf] = useState<Meeting | null>(null);
@@ -129,7 +141,7 @@ export function CalendarWorkspace() {
         <div className="bc-calendar-controls">
           {!isGuest && <>
             {(policy?.scheduleMeetings !== false || policy?.scheduleChannelMeetings !== false) &&
-              <button type="button" className="bc-primary" onClick={() => setCreating(true)}><PlusOutlined aria-hidden="true" /> {t("meeting.new")}</button>}
+              <button type="button" className="bc-primary" title="Alt+N" onClick={() => setCreating(true)}><PlusOutlined aria-hidden="true" /> {t("meeting.new")}</button>}
             {policy?.webinars !== false && <button type="button" onClick={() => setCreatingWebinar(true)}>{t("webinar.new")}</button>}
             {policy?.townHalls !== false && <button type="button" onClick={() => setCreatingTownHall(true)}>{t("townHall.new")}</button>}
           </>}
