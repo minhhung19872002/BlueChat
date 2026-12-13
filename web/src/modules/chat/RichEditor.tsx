@@ -15,7 +15,8 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import "./RichEditor.css";
 import { CustomEmojiNode } from "./customEmojiNode";
-import { searchEmoji } from "./EmojiPicker";
+import { searchEmoji, type EmojiSuggestion } from "./EmojiPicker";
+import { loadCustomEmojis } from "../../api/customEmojis";
 import { colourChannels, highlights, type HighlightName } from "../../theme/tokens";
 
 const lowlight = createLowlight(common);
@@ -217,19 +218,24 @@ function mentionSuggestion(source: () => MentionItem[], open: { current: boolean
 /**
  * Emoji shortcuts (T-049): ":" and two or more letters of an emoji's name list matching emoji under the caret; Enter or Tab puts the emoji
  * in place of ":name". Microsoft Support "What's new in Microsoft Teams" (August-September 2026, read 2026-12-13): typing a word after a
- * colon in the compose box finds and adds an emoji. Only after a space or at the start of a line, so "10:30" stays as typed.
+ * colon in the compose box finds and adds an emoji. Only after a space or at the start of a line, so "10:30" stays as typed. The
+ * organisation's emojis are offered too, shown by name (":name:").
  */
 function emojiShortcuts(open: { current: boolean }) {
   return Extension.create({
     name: "emojiShortcuts",
     addProseMirrorPlugins() {
-      return [Suggestion<{ emoji: string; name: string }>({
+      return [Suggestion<EmojiSuggestion>({
         editor: this.editor,
         char: ":",
         pluginKey: new PluginKey("emojiShortcuts"),
-        items: ({ query }) => searchEmoji(query),
-        command: ({ editor, range, props }) => { editor.chain().focus().insertContentAt(range, `${props.emoji} `).run(); },
-        render: () => suggestionList<{ emoji: string; name: string }>((item) => `${item.emoji} ${item.name}`, (props, item) => props.command(item), open),
+        // The organisation's own emojis too, when it allows them (T-062); without them the Unicode ones still come.
+        items: async ({ query }) => searchEmoji(query, 8, await loadCustomEmojis().then((library) => (library.enabled ? library.emojis : []), () => [])),
+        command: ({ editor, range, props }) => {
+          editor.chain().focus().insertContentAt(range, props.custom
+            ? [{ type: "customEmoji", attrs: { id: props.custom, label: `:${props.name}:` } }, { type: "text", text: " " }] : `${props.emoji} `).run();
+        },
+        render: () => suggestionList<EmojiSuggestion>((item) => (item.custom ? item.emoji : `${item.emoji} ${item.name}`), (props, item) => props.command(item), open),
       })];
     },
   });

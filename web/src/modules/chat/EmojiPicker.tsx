@@ -28,17 +28,24 @@ const MAX_RESULTS = 120;
 
 /** Emoji whose English or Vietnamese name has a word starting with <paramref name="query"/> (":smi" in the compose box, T-049),
  * the ones whose name starts with it first. */
-export async function searchEmoji(query: string, limit = 8): Promise<{ emoji: string; name: string }[]> {
+/** A suggestion: a Unicode emoji, or one of the organisation's (`custom` is its key, "custom:<id>"; T-049, T-062). */
+export interface EmojiSuggestion { emoji: string; name: string; custom?: string }
+
+export async function searchEmoji(query: string, limit = 8, custom: readonly { key: string; name: string }[] = []): Promise<EmojiSuggestion[]> {
   const q = fold(query.trim());
   if (q.length < 2) return [];
   const all = (await loadCatalog()).flatMap((item) => item.emoji);
   const words = (text: string) => fold(text).split(/[^a-z0-9]+/);
+  // The organisation's emojis come first among equally good matches: people type their names on purpose.
+  const own = custom.map((item) => ({ emoji: `:${item.name}:`, name: item.name, custom: item.key,
+    score: fold(item.name).startsWith(q) ? 0 : words(item.name).some((word) => word.startsWith(q)) ? 1 : 3 }));
   const scored = all.map(([emoji, name, vi]) => {
     const english = fold(name);
     const score = english.startsWith(q) ? 0 : words(name).some((word) => word.startsWith(q)) ? 1 : words(vi).some((word) => word.startsWith(q)) ? 2 : 3;
     return { emoji, name, score };
-  }).filter((item) => item.score < 3);
-  return scored.sort((a, b) => a.score - b.score).slice(0, limit).map(({ emoji, name }) => ({ emoji, name }));
+  });
+  return [...own, ...scored].filter((item) => item.score < 3).sort((a, b) => a.score - b.score).slice(0, limit)
+    .map(({ score: _score, ...item }) => item);
 }
 
 /** Every emoji, by group or by searching the English Unicode names; Escape closes. */
