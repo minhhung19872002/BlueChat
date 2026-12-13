@@ -94,6 +94,7 @@
   "error.recording_not_found": "That recording does not exist.",
   "error.breakout_not_found": "That breakout room does not exist.",
   "error.breakouts_open": "Close the breakout rooms first.",
+  "error.meeting_producer_not_presenter": "Producers are chosen from the town hall's presenters.",
   "error.teams_per_person_full": "Someone here is already in 1,000 teams, the most a person can be in.",
   "error.call_full": "This call is full: a call from a chat holds up to 20 people. Start a meeting for more.",
   "error.channel_shares_full": "This channel is already shared with 50 teams, the most it can be.",

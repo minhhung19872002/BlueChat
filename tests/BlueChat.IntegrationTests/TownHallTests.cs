@@ -30,6 +30,42 @@ public sealed class TownHallTests(StackFixture stack)
         (r.StatusCode, (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
 
     [Fact]
+    public async Task A_presenter_made_producer_starts_and_ends_the_town_hall_but_changes_no_roles()
+    {
+        var tenant = "tp-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var speaker = await PersonAsync(tenant, "Speaker");
+        var other = await PersonAsync(tenant, "Other");
+        var ann = await PersonAsync(tenant, "Ann");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-tp");
+        var meeting = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/townhalls", new
+        {
+            title = "Launch", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC", presenterIds = new[] { speaker.Id },
+            @public = false,
+        }));
+        var (id, chat, code) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid(), meeting.GetProperty("joinCode").GetString()!);
+
+        // Only a presenter can be a producer (T-334).
+        var options = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>((await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetRawText())!;
+        options["producerIds"] = JsonSerializer.SerializeToElement(new[] { other.Id });
+        (await RefusedAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options))).Should()
+            .Be((HttpStatusCode.BadRequest, "meeting_producer_not_presenter"));
+        options["producerIds"] = JsonSerializer.SerializeToElement(new[] { speaker.Id });
+        (await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options))).GetProperty("producerIds").EnumerateArray()
+            .Select(x => x.GetGuid()).Should().Equal(speaker.Id);
+
+        // The producer opens the room, starts the town hall, then ends it for everyone; changing a role stays the organisers'.
+        await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/meetings/by-code/{code}/join", new { }));
+        var callId = (await DataAsync(await speaker.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
+        await DataAsync(await speaker.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        await DataAsync(await speaker.Client.PostAsync($"/api/v1/meetings/{id}/townhall/start", null));
+        await DataAsync(await ann.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        (await RefusedAsync(await speaker.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/participants/{ann.Id}/role", new { role = (int)CallRole.Presenter })))
+            .Item1.Should().Be(HttpStatusCode.Forbidden);
+        ((CallState)(await DataAsync(await speaker.Client.PostAsync($"/api/v1/calls/{callId}/end", null))).GetProperty("state").GetInt32()).Should().Be(CallState.Ended);
+    }
+
+    [Fact]
     public async Task Attendees_watch_only_wait_for_the_start_see_the_stage_not_each_other_and_their_questions_are_moderated()
     {
         var tenant = "th-" + Guid.NewGuid().ToString("N")[..10];

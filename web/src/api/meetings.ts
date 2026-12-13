@@ -75,6 +75,8 @@ export interface MeetingOptions {
   qaOff?: boolean;
   /** Co-organisers (T-152): invitees of the organisation, at most 10; only the organiser changes the list. */
   coOrganizerIds: string[];
+  /** A town hall's producers (T-334): presenters who also start and end it. */
+  producerIds?: string[];
 }
 
 export const QuestionState = { Pending: 0, Published: 1, Dismissed: 2 } as const;

@@ -17,10 +17,11 @@ vi.mock("../api/calls", async (original) => ({
     setRole: (c: string, u: string, r: number) => setRole(c, u, r), end: (c: string) => end(c),
     setRecording: (c: string, on: boolean) => setRecording(c, on) },
 }));
+const getOptions = vi.fn((_id: string): Promise<{ producerIds: string[] }> => Promise.resolve({ producerIds: [] }));
 const getMeeting = vi.fn((_id: string): Promise<{ type: number; eventStartedAt: string | null }> => Promise.resolve({ type: 0, eventStartedAt: null }));
 vi.mock("../api/meetings", async (original) => {
   const real = await original<typeof import("../api/meetings")>();
-  return { ...real, meetingsApi: { ...real.meetingsApi, get: (id: string) => getMeeting(id) } };
+  return { ...real, meetingsApi: { ...real.meetingsApi, get: (id: string) => getMeeting(id), options: (id: string) => getOptions(id) } };
 });
 const startTownHall = vi.fn((_id: string) => Promise.resolve({}));
 vi.mock("../api/townhalls", () => ({ townHallsApi: { start: (id: string) => startTownHall(id) } }));
@@ -87,8 +88,19 @@ describe("call view", () => {
     // A presenter waits with the others in the green room: only organisers start it.
     render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={{ ...call, participants: [{ ...call.participants[0]!, userId: "pre", role: 1 }] }}
       me="pre" role={1} permissions={15} meetingId="m1" onHangUp={() => undefined} />);
-    await waitFor(() => expect(getMeeting).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(getOptions).toHaveBeenCalled());
     expect(screen.queryByRole("button", { name: "Start town hall" })).toBeNull();
+  });
+
+  it("lets a presenter made producer start and end the town hall (T-334)", async () => {
+    getMeeting.mockResolvedValue({ type: 5, eventStartedAt: null });
+    getOptions.mockResolvedValue({ producerIds: ["pre"] });
+    const call = { id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "pre", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [{ userId: "pre", response: 1, joinedAt: "", role: 1, displayName: "Presenter" }] };
+    render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} me="pre" role={1} permissions={15}
+      meetingId="m1" onHangUp={() => undefined} />);
+    expect(await screen.findByRole("button", { name: "Start town hall" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "End the meeting for everyone" })).toBeTruthy();
   });
 
   it("offers breakout rooms in a meeting but not in a town hall (T-331)", async () => {

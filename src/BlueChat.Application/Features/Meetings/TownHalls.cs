@@ -80,7 +80,7 @@ public sealed class StartTownHallHandler(BlueChatDbContext db, ICurrentUser curr
     public async Task<MeetingDto> Handle(StartTownHall request, CancellationToken ct)
     {
         var meeting = await access.RequireAsync(request.MeetingId, ct);
-        if (!Organizers.Includes(meeting, currentUser.UserId))
+        if (!Organizers.Produces(meeting, currentUser.UserId))
         {
             throw AppException.Forbidden("meeting_organizer_only");
         }

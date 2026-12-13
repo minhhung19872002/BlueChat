@@ -811,7 +811,7 @@ public sealed record EndCallForEveryone(Guid CallId) : IRequest<CallDto>;
 /// <summary>A meeting's room and who is acting in it, for the moderation handlers.</summary>
 public sealed class MeetingModeration(BlueChatDbContext db, ICurrentUser currentUser, CallAccess access, MeetingRooms rooms)
 {
-    public async Task<(Call Call, Meeting Meeting)> RequireAsync(Guid callId, bool organizerOnly, CancellationToken ct)
+    public async Task<(Call Call, Meeting Meeting)> RequireAsync(Guid callId, bool organizerOnly, CancellationToken ct, bool producers = false)
     {
         var call = await access.RequireAsync(callId, ct);
         var meeting = await rooms.ForChatAsync(call.ConversationId, ct) ?? throw AppException.NotFound("meeting_not_found");
@@ -820,7 +820,8 @@ public sealed class MeetingModeration(BlueChatDbContext db, ICurrentUser current
             throw AppException.Conflict("call_ended");
         }
 
-        if (Organizers.Includes(meeting, currentUser.UserId))
+        // A town hall's producers may act where asked (ending it, T-334), never on people's roles.
+        if (producers ? Organizers.Produces(meeting, currentUser.UserId) : Organizers.Includes(meeting, currentUser.UserId))
         {
             return (call, meeting);
         }
@@ -927,7 +928,7 @@ public sealed class EndCallForEveryoneHandler(CallAccess access, MeetingModerati
 {
     public async Task<CallDto> Handle(EndCallForEveryone request, CancellationToken ct)
     {
-        var (call, _) = await moderation.RequireAsync(request.CallId, organizerOnly: true, ct);
+        var (call, _) = await moderation.RequireAsync(request.CallId, organizerOnly: true, ct, producers: true);
         await nodes.SendToCallAsync(call.NodeId, new NodeCommand(call.Id, NodeAction.End));
         await endings.EndAsync(call, CallEndings.Ended, ct);
         return await access.DtoAsync(call, ct);

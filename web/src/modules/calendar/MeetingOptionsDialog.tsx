@@ -70,6 +70,18 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
             ))}
           </ul>}
         </fieldset>
+        {meeting.type === 5 && options.presenters === "Specific" && <fieldset className="bc-meeting-coorganizers">
+          <legend>{t("meetingOptions.producers")}</legend>
+          <ul>
+            {options.presenterIds.map((id) => {
+              const producers = options.producerIds ?? [];
+              return <li key={id}><label><input type="checkbox" checked={producers.includes(id)}
+                disabled={!producers.includes(id) && producers.length >= 10}
+                onChange={(e) => set({ producerIds: e.target.checked ? [...producers, id] : producers.filter((x) => x !== id) })} />
+                {members.find((i) => i.userId === id)?.displayName ?? id}</label></li>;
+            })}
+          </ul>
+        </fieldset>}
         <label>{t("meetingOptions.chat")}
           <select value={options.chat} onChange={(e) => set({ chat: e.target.value as MeetingOptions["chat"] })}>
             {CHAT.map((v) => <option key={v} value={v}>{t(`meetingOptions.chat_${v}`)}</option>)}

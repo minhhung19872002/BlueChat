@@ -242,13 +242,24 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   // A town hall has no breakout rooms (T-331).
   const [townHall, setTownHall] = useState(false);
   const organising = runsMeeting(role);
+  // A town hall's producers (T-334): presenters the organiser lets start and end it.
+  const [producer, setProducer] = useState(false);
+  const presenting = role === CallRole.Presenter;
   useEffect(() => {
-    if (!meetingId || !organising) { setGreenRoom(false); return; }
+    setProducer(false);
+    if (!meetingId || (!organising && !presenting)) { setGreenRoom(false); return; }
     let live = true;
-    void meetingsApi.get(meetingId).then((m) => { if (live) { setGreenRoom(m.type === TOWN_HALL && !m.eventStartedAt); setTownHall(m.type === TOWN_HALL); } })
-      .catch(() => undefined);
+    void meetingsApi.get(meetingId).then(async (m) => {
+      if (!live) return;
+      setTownHall(m.type === TOWN_HALL);
+      const produces = organising || (m.type === TOWN_HALL && me !== undefined
+        && ((await meetingsApi.options(meetingId).catch(() => null))?.producerIds ?? []).includes(me));
+      if (!live) return;
+      setProducer(!organising && produces);
+      setGreenRoom(produces && m.type === TOWN_HALL && !m.eventStartedAt);
+    }).catch(() => undefined);
     return () => { live = false; };
-  }, [meetingId, organising]);
+  }, [meetingId, organising, presenting, me]);
   const startTownHall = () => {
     if (!meetingId) return;
     setStartFailed(false);
@@ -420,7 +431,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
           <QuestionCircleOutlined aria-hidden="true" /></button>}
         {role !== null && call && <button type="button" aria-pressed={listing} aria-label={t("call.people")} onClick={() => setListing((open) => !open)}>
           <TeamOutlined aria-hidden="true" /></button>}
-        {runsMeeting(role) && <button type="button" className="bc-call-hangup" aria-label={t("call.endForEveryone")}
+        {(runsMeeting(role) || producer) && <button type="button" className="bc-call-hangup" aria-label={t("call.endForEveryone")}
           onClick={() => { if (window.confirm(t("call.endConfirm"))) void callsApi.end(callId).catch(() => undefined); }}>
           <StopOutlined aria-hidden="true" /></button>}
         {/* Someone else's call can be reported as suspicious (T-328). */}

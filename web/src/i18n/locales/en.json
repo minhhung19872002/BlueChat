@@ -1408,6 +1408,7 @@
     "qaAnonymousPosts": "Anonymous Q&A questions",
     "coOrganizers": "Co-organisers (they run the meeting with you)",
     "coOrganizersNone": "Invite people of your organisation to choose co-organisers.",
+    "producers": "Producers (start and end the town hall)",
     "qaPresentersManage": "Presenters manage the Q&A"
   },
   "attendance": {

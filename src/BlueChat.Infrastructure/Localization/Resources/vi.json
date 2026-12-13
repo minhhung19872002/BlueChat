@@ -94,6 +94,7 @@
   "error.recording_not_found": "Bản ghi này không tồn tại.",
   "error.breakout_not_found": "Phòng nhóm này không tồn tại.",
   "error.breakouts_open": "Hãy đóng các phòng nhóm trước.",
+  "error.meeting_producer_not_presenter": "Người điều khiển sự kiện phải là người trình bày của town hall.",
   "error.teams_per_person_full": "Có người đã ở trong 1.000 nhóm, mức tối đa cho một người.",
   "error.call_full": "Cuộc gọi đã đủ người: cuộc gọi từ chat tối đa 20 người. Hãy mở cuộc họp nếu cần nhiều hơn.",
   "error.channel_shares_full": "Kênh này đã được chia sẻ với 50 nhóm, mức tối đa.",

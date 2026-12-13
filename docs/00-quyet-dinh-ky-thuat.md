@@ -2957,3 +2957,16 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   tắt mic"), ngoài state của React để màn cuộc gọi không vẽ lại; `MicLevel` là thanh nhỏ dưới nút mic, chỉ hiện khi mic bật. Mức = căn bậc hai
   của RMS×5, chặn ở 1.
 - Thử: `MicLevel.test.tsx`; xem bằng mắt ở `preview.html?call` (kết nối giả báo mức 0,6).
+
+## D120. Người điều khiển town hall (2026-12-13, T-334)
+
+- Nguồn: Microsoft Support "What's new in Microsoft Teams", tháng 8–9/2026, "Choose who can control production tools in Teams events"
+  (đọc 2026-12-13): "Designate who can start and end an event and manage what attendees see during a Teams event". Bài hướng dẫn liên kết
+  ("Control town hall production tools") chưa đọc được (404), nên chỉ làm phần chắc chắn: bắt đầu và kết thúc.
+- Máy chủ: `MeetingOptionsDto.ProducerIds` (tối đa 10, chỉ town hall, phải là người trình bày, nếu không 400
+  `meeting_producer_not_presenter`; cuộc họp khác bỏ danh sách). `Organizers.Produces`: người tổ chức, đồng tổ chức và người điều khiển bắt
+  đầu town hall và kết thúc cho mọi người; đổi vai trò, sửa tuỳ chọn vẫn chỉ người tổ chức/đồng tổ chức.
+- Web: hộp Tuỳ chọn cuộc họp của town hall có danh sách người điều khiển (chọn trong người trình bày); trong cuộc gọi, người điều khiển thấy
+  "Bắt đầu town hall" ở phòng chờ và nút kết thúc cho mọi người.
+- Chưa có: "manage what attendees see" cho người điều khiển (BlueChat chưa có công cụ sản xuất riêng ngoài nổi bật người).
+- Thử: `TownHallTests.A_presenter_made_producer_starts_and_ends_the_town_hall_but_changes_no_roles`, `CallView.test.tsx`.
