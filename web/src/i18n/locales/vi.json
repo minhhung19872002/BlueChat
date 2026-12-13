@@ -85,6 +85,11 @@
     "selectSomething": "Chưa chọn mục nào"
   },
   "shortcuts": {
+    "filterUnread": "Chỉ hiện trò chuyện chưa đọc",
+    "filterChats": "Chỉ hiện trò chuyện",
+    "filterChannels": "Chỉ hiện kênh",
+    "filterMeetings": "Chỉ hiện trò chuyện cuộc họp",
+    "filterClear": "Bỏ lọc danh sách trò chuyện",
     "replyLast": "Trả lời tin nhắn cuối",
     "reactLast": "Bày tỏ cảm xúc với tin nhắn cuối",
     "focusList": "Đến danh sách trò chuyện",

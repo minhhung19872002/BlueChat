@@ -85,6 +85,11 @@
     "selectSomething": "Nothing selected"
   },
   "shortcuts": {
+    "filterUnread": "Show only unread chats",
+    "filterChats": "Show only chats",
+    "filterChannels": "Show only channels",
+    "filterMeetings": "Show only meeting chats",
+    "filterClear": "Clear the chat list filter",
     "replyLast": "Reply to the last message",
     "reactLast": "React to the last message",
     "focusList": "Go to the chat list",

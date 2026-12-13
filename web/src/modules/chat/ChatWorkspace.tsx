@@ -450,6 +450,8 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   // "Jump to last read or newest message." Ctrl+J. Ctrl+R and Ctrl+L would otherwise reload the page or reach the address bar.
   // Also "Reply to the last message." Alt+Shift+R and "React to the last message." Ctrl+Alt+R (T-403).
   const root = useRef<HTMLDivElement>(null);
+  const hasChannels = useRef(false);
+  hasChannels.current = Boolean(channelsSection);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const here = root.current;
@@ -468,6 +470,16 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
         event.preventDefault();
         button.closest<HTMLElement>(".bc-chat-message")?.focus();
         if (event.shiftKey || button.getAttribute("aria-expanded") !== "true") button.click();
+        return;
+      }
+      // "See all unread chats." Ctrl+Alt+U, "See all chat conversations." Ctrl+Alt+C, "See all channel conversations." Ctrl+Alt+A,
+      // "See all meeting chats." Ctrl+Alt+B, "Clear all filters." Ctrl+Alt+Z (T-404).
+      if (event.ctrlKey && event.altKey && !event.shiftKey) {
+        const views: Record<string, ListFilter> = { KeyU: "unread", KeyC: "chats", KeyB: "meetings", KeyZ: "all", ...(hasChannels.current ? { KeyA: "channels" as const } : {}) };
+        const next = views[event.code];
+        if (!next) return;
+        event.preventDefault();
+        setListFilter(next);
         return;
       }
       if (!event.ctrlKey || event.altKey || event.shiftKey) return;

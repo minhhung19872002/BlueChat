@@ -92,6 +92,23 @@ describe("chat workspace", () => {
     expect(onReact).toHaveBeenCalledWith("m2", expect.any(String), true);
   });
 
+  it("filters the chat list with Ctrl+Alt+U, C, B and clears it with Ctrl+Alt+Z (T-404)", () => {
+    render(<ChatWorkspace conversations={[{ id: "a", title: "Alpha", unread: true }, { id: "b", title: "Beta" }]} selectedId={null} messages={[]} />);
+    const pressed = () => screen.getAllByRole("button").filter((b) => b.classList.contains("bc-chat-filter") && b.getAttribute("aria-pressed") === "true").map((b) => b.textContent);
+    expect(pressed()).toEqual(["chat.filter.all"]);
+    fireEvent.keyDown(window, { code: "KeyU", ctrlKey: true, altKey: true });
+    expect(pressed()).toEqual(["chat.filter.unread"]);
+    expect(screen.queryByRole("button", { name: "Beta" })).toBeNull();
+    fireEvent.keyDown(window, { code: "KeyC", ctrlKey: true, altKey: true });
+    expect(pressed()).toEqual(["chat.filter.chats"]);
+    fireEvent.keyDown(window, { code: "KeyB", ctrlKey: true, altKey: true });
+    expect(pressed()).toEqual(["chat.filter.meetings"]);
+    fireEvent.keyDown(window, { code: "KeyA", ctrlKey: true, altKey: true }); // no channels in this list
+    expect(pressed()).toEqual(["chat.filter.meetings"]);
+    fireEvent.keyDown(window, { code: "KeyZ", ctrlKey: true, altKey: true });
+    expect(pressed()).toEqual(["chat.filter.all"]);
+  });
+
   it("filters the list and reports the chosen conversation", () => {
     const onSelect = vi.fn();
     render(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }, { id: "b", title: "Beta" }]} selectedId={null} messages={[]} onSelect={onSelect} />);
