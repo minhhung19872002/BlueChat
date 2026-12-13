@@ -89,6 +89,13 @@
     "empty": "Nothing opened yet in this window."
   },
   "shortcuts": {
+    "fmtStrike": "Strikethrough (message box)",
+    "fmtQuote": "Block quote (message box)",
+    "fmtCode": "Inline code (message box)",
+    "fmtCodeBlock": "Code block (message box)",
+    "fmtHeading": "Heading 1, 2 or 3 (message box)",
+    "fmtParagraph": "Plain paragraph (message box)",
+    "fmtLink": "Insert a link (message box)",
     "foldSections": "Fold every section of the chat list (again: open them)",
     "paneDivider": "Go to the divider beside the chat list (then the arrows)",
     "paneDefault": "Give the chat list its default width",

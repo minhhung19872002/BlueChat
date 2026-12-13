@@ -89,6 +89,13 @@
     "empty": "Cửa sổ này chưa mở nơi nào khác."
   },
   "shortcuts": {
+    "fmtStrike": "Gạch ngang (ô soạn tin)",
+    "fmtQuote": "Trích dẫn (ô soạn tin)",
+    "fmtCode": "Mã trong dòng (ô soạn tin)",
+    "fmtCodeBlock": "Khối mã (ô soạn tin)",
+    "fmtHeading": "Tiêu đề 1, 2 hoặc 3 (ô soạn tin)",
+    "fmtParagraph": "Đoạn thường (ô soạn tin)",
+    "fmtLink": "Chèn liên kết (ô soạn tin)",
     "foldSections": "Thu gọn mọi mục của danh sách trò chuyện (bấm lại: mở ra)",
     "paneDivider": "Đến thanh chia cạnh danh sách trò chuyện (rồi dùng mũi tên)",
     "paneDefault": "Trả danh sách trò chuyện về độ rộng mặc định",

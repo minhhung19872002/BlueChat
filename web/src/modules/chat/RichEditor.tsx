@@ -23,6 +23,40 @@ const lowlight = createLowlight(common);
 /** The languages highlighting knows; the server keeps the class only when it is a plain language name. */
 const CODE_LANGUAGES = lowlight.listLanguages().sort();
 
+/** Asks for a link's address for the selected text: empty removes the link; only web and mail addresses are taken. */
+function askLink(editor: Editor, prompt: string): void {
+  const previous = editor.getAttributes("link").href as string | undefined;
+  const href = window.prompt(prompt, previous ?? "https://");
+  if (href === null) return;
+  const chain = editor.chain().focus();
+  if (href === "") chain.extendMarkRange("link").unsetLink().run();
+  else if (/^(https?:|mailto:)/i.test(href)) chain.extendMarkRange("link").setLink({ href }).run();
+}
+
+/**
+ * The message box's formatting keys from the "Compose" list (T-419; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read
+ * 2026-12-14): strikethrough Ctrl+Alt+X, block quote Ctrl+Alt+4, inline code Ctrl+Shift+C, code block Ctrl+Shift+B or Ctrl+Alt+5,
+ * paragraph style Ctrl+Alt+P and insert link Ctrl+K. Bold, italic, underline and headings 1-3 (Ctrl+Alt+1/2/3) are the editor's own.
+ * Placed before the editor's own keys, so Ctrl+Shift+B is the code block here, not a quote.
+ */
+export function teamsFormatKeys(linkPrompt: () => string) {
+  return Extension.create({
+    name: "teamsFormatKeys",
+    priority: 1000,
+    addKeyboardShortcuts() {
+      return {
+        "Mod-Alt-x": () => this.editor.chain().focus().toggleStrike().run(),
+        "Mod-Alt-4": () => this.editor.chain().focus().toggleBlockquote().run(),
+        "Mod-Shift-c": () => this.editor.chain().focus().toggleCode().run(),
+        "Mod-Shift-b": () => this.editor.chain().focus().toggleCodeBlock().run(),
+        "Mod-Alt-5": () => this.editor.chain().focus().toggleCodeBlock().run(),
+        "Mod-Alt-p": () => this.editor.chain().focus().setParagraph().run(),
+        "Mod-k": () => { askLink(this.editor, linkPrompt()); return true; },
+      };
+    },
+  });
+}
+
 export interface MentionItem { id: string; label: string }
 
 export interface RichEditorHandle {
@@ -87,6 +121,7 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
       Mention.configure({ suggestion: mentionSuggestion(() => items.current, suggesting) }),
       emojiShortcuts(suggesting),
       CustomEmojiNode,
+      teamsFormatKeys(() => t("composer.format.linkPrompt")),
     ],
     content: initialHtml,
     editable: !disabled,
@@ -183,13 +218,7 @@ function Toolbar({ editor, t }: { editor: Editor; t: (key: string) => string }) 
         {CODE_LANGUAGES.map((language) => <option key={language} value={language}>{language}</option>)}
       </select>}
       {button("table", <TableOutlined />, editor.isActive("table"), () => chain().insertTable({ rows: 2, cols: 2, withHeaderRow: true }).run())}
-      {button("link", <LinkOutlined />, editor.isActive("link"), () => {
-        const previous = editor.getAttributes("link").href as string | undefined;
-        const href = window.prompt(t("composer.format.linkPrompt"), previous ?? "https://");
-        if (href === null) return;
-        if (href === "") chain().extendMarkRange("link").unsetLink().run();
-        else if (/^(https?:|mailto:)/i.test(href)) chain().extendMarkRange("link").setLink({ href }).run();
-      })}
+      {button("link", <LinkOutlined />, editor.isActive("link"), () => askLink(editor, t("composer.format.linkPrompt")))}
     </div>
   );
 }
