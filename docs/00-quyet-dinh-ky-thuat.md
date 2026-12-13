@@ -2365,6 +2365,14 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   đăng ký ứng dụng bí mật, BlueID gán được cả `Chat.Create.All`, `Team.Read.All`, `Team.Manage.All`, `Meetings.ReadWrite.All`,
   `Presence.Read.All`; thẻ `client_credentials` mang đủ năm vai trò; tạo chat, quản lý nhóm (chủ nhóm chỉ định, kênh riêng tư có chủ kênh,
   lưu trữ; xoá nhóm bị từ chối), đặt/đổi/huỷ họp thay người tổ chức, đọc hiện diện và nhóm: 4/4 đạt. Tên ứng dụng chưa có trong thẻ (R8).
+- Delta tin nhắn chat của một người (2026-12-13; Graph chatmessage-delta, cập nhật 2025-11-01, đọc 2026-12-13:
+  `GET /users/{id}/chats/getAllMessages/delta`, chỉ quyền ứng dụng Chat.Read.All, "$top … upper limit is 50", "$filter … only
+  lastModifiedDateTime … gt", "within the last eight months"): `GET /api/v1/users/{id}/chats/messages/delta` cho ứng dụng có
+  `Chat.Messages.Read.All`, nhận `$top`, `$filter=lastModifiedDateTime gt …`, `$skiptoken`, `$deltatoken`; trả `value` (như GET tin),
+  `nextLink` hoặc `deltaLink` (cuối vòng). Con trỏ (thời điểm sửa + id, người) nằm trong liên kết, máy chủ không giữ gì; liên kết của người
+  này không dùng cho người khác (400 `delta_token_invalid`). Mỗi vòng dừng trước hiện tại 5 giây để thay đổi đang lưu không bị lọt (nó vào
+  vòng sau). Chỉ tin người đó được đọc trong từng chat (kể cả chat đã rời, trong khoảng đọc được); tin đã xoá trả về cùng trạng thái xoá;
+  tin đã bị xoá vĩnh viễn theo lưu giữ không trả. Thử: `ChangeSubscriptionsTests.The_organisations_application_pages…`.
 - Thử: `PublicApiTests`.
 
 ## D90. Đăng ký nhận thay đổi của tin nhắn (2026-12-07, T-215 phần 2)

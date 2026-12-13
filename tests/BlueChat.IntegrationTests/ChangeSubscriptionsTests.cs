@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using BlueChat.Application.Features.Apps;
+using BlueChat.Application.Features.Chat;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Chat;
 using BlueChat.TestSupport;
@@ -1256,6 +1257,59 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
         await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == appSub);
         await DataAsync(await ann.DeleteAsync($"/api/v1/teams/{team}/channels/{channel}/shares/{other}"));
         await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == sub && n.GetProperty("changeType").GetString() == "deleted");
+    }
+
+    [Fact]
+    public async Task The_organisations_application_pages_a_persons_chat_messages_and_then_only_what_changed()
+    {
+        var tid = "dl-" + Guid.NewGuid().ToString("N")[..10];
+        var annUser = TestUser.New(tid, "Ann");
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        var ben = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Ben")), "en");
+        var annId = (await DataAsync(await ann.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var deeId = (await DataAsync(await stack.Client(stack.BlueId.Token(TestUser.New(tid, "Dee")), "en").GetAsync("/api/v1/me")))
+            .GetProperty("userId").GetGuid();
+        var chat = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/direct", new { userId = benId }))).GetProperty("id").GetGuid();
+        var ids = new List<Guid>();
+        foreach (var text in new[] { "one", "two", "three" })
+        {
+            ids.Add((await DataAsync(await ben.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text })))
+                .GetProperty("id").GetGuid());
+        }
+
+        var app = stack.Client(stack.BlueId.Token(new TestUser("app-sync", tid, "Sync") { TokenType = "app", Client = "sync-org", Scopes = "",
+            Roles = ["Chat.Messages.Read.All"] }), "en");
+        var teamsOnly = stack.Client(stack.BlueId.Token(new TestUser("app-dir", tid, "Dir") { TokenType = "app", Client = "dir-org", Scopes = "",
+            Roles = ["Team.Read.All"] }), "en");
+        (await teamsOnly.GetAsync($"/api/v1/users/{annId}/chats/messages/delta")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await ann.GetAsync($"/api/v1/users/{annId}/chats/messages/delta")).StatusCode.Should().Be(HttpStatusCode.Forbidden, "application permissions only");
+        (await app.GetAsync($"/api/v1/users/{annId}/chats/messages/delta?$top=51")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // A round stops a few seconds short of now, so the messages just sent come once they have settled.
+        await Task.Delay(GetUserChatMessagesDeltaHandler.Settle + TimeSpan.FromSeconds(1));
+        var first = await DataAsync(await app.GetAsync($"/api/v1/users/{annId}/chats/messages/delta?$top=2"));
+        first.GetProperty("value").GetArrayLength().Should().Be(2);
+        first.GetProperty("deltaLink").ValueKind.Should().Be(JsonValueKind.Null);
+        var second = await DataAsync(await app.GetAsync(first.GetProperty("nextLink").GetString()));
+        second.GetProperty("value").GetArrayLength().Should().Be(1);
+        first.GetProperty("value").EnumerateArray().Concat(second.GetProperty("value").EnumerateArray()).Select(m => m.GetProperty("bodyText").GetString())
+            .Should().Equal("one", "two", "three");
+        var deltaLink = second.GetProperty("deltaLink").GetString()!;
+        (await DataAsync(await app.GetAsync(deltaLink))).GetProperty("value").GetArrayLength().Should().Be(0, "nothing changed");
+
+        // Ben edits one: the next round brings only it.
+        await DataAsync(await ben.PutAsJsonAsync($"/api/v1/chats/{chat}/messages/{ids[1]}", new { text = "two, edited" }));
+        await Task.Delay(GetUserChatMessagesDeltaHandler.Settle + TimeSpan.FromSeconds(1));
+        var changed = await DataAsync(await app.GetAsync(deltaLink));
+        changed.GetProperty("value").EnumerateArray().Select(m => m.GetProperty("bodyText").GetString()).Should().Equal("two, edited");
+
+        // Dee is not in the chat; a link made for Ann does not serve Dee.
+        (await DataAsync(await app.GetAsync($"/api/v1/users/{deeId}/chats/messages/delta"))).GetProperty("value").GetArrayLength().Should().Be(0);
+        var token = deltaLink[(deltaLink.IndexOf("$deltatoken=", StringComparison.Ordinal) + 12)..];
+        (await app.GetAsync($"/api/v1/users/{deeId}/chats/messages/delta?$deltatoken={token}")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await app.GetAsync($"/api/v1/users/{annId}/chats/messages/delta?$filter=createdDateTime gt 2026-01-01")).StatusCode
+            .Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Fact]

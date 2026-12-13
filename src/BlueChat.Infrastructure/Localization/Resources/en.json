@@ -208,6 +208,8 @@
   "error.bot_notification_preview_too_long": "The notification preview is too long.",
   "error.bot_notification_text_invalid": "The notification needs a title of 1 to 64 characters.",
   "error.bot_recipients_invalid": "Name one person, up to 100 people, or everyone in a chat or channel.",
+  "error.delta_token_invalid": "The paging link is not valid. Start again without it.",
+  "error.delta_filter_invalid": "The filter must be lastModifiedDateTime gt followed by a date and time.",
   "error.bot_recipient_not_here": "That person is not in this chat or channel.",
   "error.channel_bots_moderated": "Apps cannot post in this channel.",
   "error.channel_connectors_moderated": "Connectors and webhooks cannot post in this channel.",

@@ -71,8 +71,9 @@ public static class OrganisationApps
             return [TeamsRole, ManageTeamsRole];
         }
 
-        // api/v1/chats/{c}/messages/{m}
-        if (s is ["api", "v1", "chats", var chat, "messages", var message] && Guid.TryParse(chat, out _) && Guid.TryParse(message, out _))
+        // api/v1/chats/{c}/messages/{m}, api/v1/users/{u}/chats/messages/delta (Graph /users/{id}/chats/getAllMessages/delta)
+        if ((s is ["api", "v1", "chats", var chat, "messages", var message] && Guid.TryParse(chat, out _) && Guid.TryParse(message, out _))
+            || (s is ["api", "v1", "users", var person, "chats", "messages", "delta"] && Guid.TryParse(person, out _)))
         {
             return [ChatsRole];
         }
