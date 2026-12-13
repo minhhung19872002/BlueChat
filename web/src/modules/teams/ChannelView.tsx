@@ -12,7 +12,7 @@ export function ChannelView({ posts, files, links, onLinksShown, notes, onFilesS
   apps = [], canAddWebsite = true, appContext }: {
   posts: ReactNode; files: ReactNode; notes?: ReactNode;
   /** The links shared in the channel's posts (T-345). */
-  links?: ReactNode; onLinksShown?: () => void; onFilesShown?: () => void; onNotesShown?: () => void;
+  links?: (showPosts: () => void) => ReactNode; onLinksShown?: () => void; onFilesShown?: () => void; onNotesShown?: () => void;
   /** Meet now in this channel (T-146). */
   /** Meet now (T-146), with the name the person gave (null: the channel's name). */
   onMeetNow?: (title: string | null) => void;
@@ -120,7 +120,7 @@ export function ChannelView({ posts, files, links, onLinksShown, notes, onFilesS
     <div role="tabpanel" id={`bc-channel-panel-${tab}`} aria-labelledby={`bc-channel-tab-${tab}`}
       className={tab === "posts" ? "bc-channel-panel" : shownApp ? "bc-channel-app" : "bc-channel-files"}>
       {shownApp?.app ? <AppTabFrame key={shownApp.id} name={shownApp.name} app={shownApp.app} context={appContext ?? { user: { displayName: "", loginHint: null }, tenant: { name: "" } }} />
-        : tab === "posts" ? posts : tab === "files" ? files : tab === "links" ? links : notes}
+        : tab === "posts" ? posts : tab === "files" ? files : tab === "links" ? links?.(() => choose("posts")) : notes}
     </div>
   </>;
 }

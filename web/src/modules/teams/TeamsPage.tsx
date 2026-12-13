@@ -486,8 +486,16 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
         await api.saveChannelNote(selected.teamId, selected.channelId, html, baseVersion);
         await queryClient.invalidateQueries({ queryKey: noteKey });
       }} />}
-    links={<LinksPanel loading={channelLinks.isLoading}
-      links={(channelLinks.data ?? []).map((link) => ({ ...link, author: nameOf(link.sentBy), when: formatTime(link.sentAt) }))} />}
+    links={(showPosts) => <LinksPanel loading={channelLinks.isLoading}
+      links={(channelLinks.data ?? []).map((link) => ({ ...link, author: nameOf(link.sentBy), when: formatTime(link.sentAt) }))}
+      onShowMessage={(link) => {
+        // Back to the posts, the post opened with all its replies, and the message in view.
+        const found = channelLinks.data?.find((item) => item.messageId === link.messageId);
+        if (!found) return;
+        showPosts();
+        setOpenPost(found.conversationId);
+        window.setTimeout(() => document.querySelector(`[data-message-id="${CSS.escape(found.messageId)}"]`)?.scrollIntoView?.({ block: "center" }), 400);
+      }} />}
     files={<>
       <ChannelFolders folders={channelFolders.data ?? []} current={folder} onOpen={setFolder}
         onCreate={selectedTeam.archived ? undefined : async (name) => {

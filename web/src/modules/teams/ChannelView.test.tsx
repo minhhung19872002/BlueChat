@@ -19,6 +19,17 @@ describe("channel view", () => {
     expect(screen.getByRole("tabpanel").textContent).toBe("the posts");
   });
 
+  it("shows the Links tab, loading it when first shown, and goes back to the posts from a link (T-345)", () => {
+    const onLinksShown = vi.fn();
+    render(<ChannelView posts={<p>the posts</p>} files={<p>files</p>} onLinksShown={onLinksShown}
+      links={(showPosts) => <button type="button" onClick={showPosts}>a link</button>} />);
+    fireEvent.click(screen.getByRole("tab", { name: "chat.tab.links" }));
+    expect(onLinksShown).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "a link" }));
+    expect(screen.getByRole("tab", { name: "posts.tabPosts" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tabpanel").textContent).toBe("the posts");
+  });
+
   it("starts a meeting now with the name given, or the channel's when left empty", () => {
     const onMeetNow = vi.fn();
     render(<ChannelView posts={<p>posts</p>} files={<p>files</p>} onMeetNow={onMeetNow} />);

@@ -3115,5 +3115,5 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   (người đọc được kênh, cả kênh riêng): đọc 500 tin văn bản gần nhất có liên kết, lấy `href` http(s) trong HTML và địa chỉ gõ thành chữ,
   mỗi địa chỉ một lần (lần chia sẻ mới nhất), mới nhất trước, tối đa 100. Không lưu bảng riêng: tin bị xoá thì liên kết biến mất theo.
 - Web: `modules/chat/LinksPanel.tsx` — tên miền là liên kết (mở thẻ mới, `noopener`), địa chỉ đầy đủ, ai gửi và khi nào, "Xem tin nhắn"
-  (chat: về thẻ Trò chuyện và nhảy tới tin).
+  (chat: về thẻ Trò chuyện và nhảy tới tin; kênh: về thẻ Bài đăng, mở bài với mọi trả lời và cuộn tới tin).
 - Thử: `ChannelPostsTests.Links_shared_in_a_channel_and_in_a_chat…`, `FilesPanel.test.tsx`; trang xem thử có thẻ Liên kết.
