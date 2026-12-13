@@ -103,6 +103,8 @@ export function CalendarWorkspace() {
   // My past meetings and their recaps (T-346).
   const [recapsOpen, setRecapsOpen] = useState(false);
   /** The occurrence being moved (T-141), with the new date and time typed so far. */
+  const [query, setQuery] = useState("");
+  const searchBox = useRef<HTMLInputElement>(null);
   const [moving, setMoving] = useState<{ meeting: Meeting; date: string; time: string } | null>(null);
   const firstDay = configuredWeekStart ?? localeWeekStart(i18n.language);
   const week = startOfWeek(selection, firstDay);
@@ -148,6 +150,7 @@ export function CalendarWorkspace() {
       else if (event.key === "?" && !event.ctrlKey && !event.altKey) window.dispatchEvent(new Event("bc:open-shortcuts"));
       // "Print calendar." Ctrl+P (T-400): the print styles keep only the days and meetings shown.
       else if (event.ctrlKey && !event.altKey && !event.shiftKey && event.code === "KeyP") window.print();
+      else if (event.altKey && !event.ctrlKey && !event.shiftKey && event.code === "KeyQ") { searchBox.current?.focus(); searchBox.current?.select(); }
       else return;
       event.preventDefault();
     };
@@ -186,7 +189,14 @@ export function CalendarWorkspace() {
     void meetingsApi.moveOccurrence(moving.meeting.id, moving.meeting.occurrenceStart, start, new Date(start.getTime() + length))
       .then(() => { setMoving(null); refresh(); }).catch(() => undefined);
   };
-  const dayMeetings = onDay(selection);
+  // "Search your calendar." Alt+Q (T-401; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14): the meetings
+  // loaded for the days shown whose title holds the words typed, in time order, each with its day.
+  const searching = query.trim().toLocaleLowerCase(i18n.language);
+  const dayMeetings = searching
+    ? (meetings.data ?? []).filter((m) => searching.split(/\s+/).every((word) => m.title.toLocaleLowerCase(i18n.language).includes(word)))
+      .sort((a, b) => a.startAt.localeCompare(b.startAt))
+    : onDay(selection);
+  const dayOf = (m: Meeting) => format(civilDayOf(new Date(m.startAt), timeZone), { weekday: "short", day: "numeric", month: "short" });
 
   return (
     <div className="bc-calendar">
@@ -201,6 +211,8 @@ export function CalendarWorkspace() {
           </>}
           <button type="button" onClick={() => setRecapsOpen(true)}>{t("recaps.title")}</button>
           <button type="button" title="Ctrl+P" onClick={() => window.print()}>{t("calendar.print")}</button>
+          <input ref={searchBox} type="search" className="bc-calendar-search" aria-label={t("calendar.search")} placeholder={t("calendar.search")}
+            title="Alt+Q" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && query) { e.stopPropagation(); setQuery(""); } }} />
           <button type="button" onClick={() => setSelection(today)}>{t("calendar.today")}</button>
           <button type="button" aria-label={view === "days" ? t("calendar.previousDays", { count: dayCount }) : t(view === "month" ? "calendar.previousMonth" : view === "day" ? "calendar.previousDay" : "calendar.previousWeek")}
             onClick={() => step(-1)}><LeftOutlined aria-hidden="true" /></button>
@@ -246,11 +258,12 @@ export function CalendarWorkspace() {
         </div>}
         <section className="bc-calendar-agenda" aria-label={fullDate(selection)}>
           {/* The day view's heading already names the day. */}
-          {view !== "day" && <div className="bc-calendar-agenda-title"><div><span>{t("calendar.selectedDay")}</span><h3>{fullDate(selection)}</h3></div></div>}
+          {searching ? <div className="bc-calendar-agenda-title"><div><span>{t("calendar.searchResults")}</span><h3>{t("calendar.searchFor", { query: query.trim() })}</h3></div></div>
+            : view !== "day" && <div className="bc-calendar-agenda-title"><div><span>{t("calendar.selectedDay")}</span><h3>{fullDate(selection)}</h3></div></div>}
           {meetings.isError && <div className="bc-calendar-unavailable" role="alert"><h4>{t("calendar.loadFailed")}</h4>
             <button type="button" onClick={() => void meetings.refetch()}>{t("calendar.retry")}</button></div>}
           {meetings.isSuccess && dayMeetings.length === 0 && (
-            <div className="bc-calendar-unavailable"><span className="bc-calendar-icon"><CalendarOutlined aria-hidden="true" /></span><h4>{t("calendar.noMeetings")}</h4><p>{t("calendar.noMeetingsBody")}</p></div>
+            <div className="bc-calendar-unavailable"><span className="bc-calendar-icon"><CalendarOutlined aria-hidden="true" /></span><h4>{t(searching ? "calendar.noResults" : "calendar.noMeetings")}</h4><p>{t(searching ? "calendar.noResultsBody" : "calendar.noMeetingsBody")}</p></div>
           )}
           <ul className="bc-calendar-meetings">
             {dayMeetings.map((m) => (
@@ -269,7 +282,7 @@ export function CalendarWorkspace() {
                   cancel(m);
                 }
               }}>
-                <div className="bc-calendar-meeting-time">{clock.format(new Date(m.startAt))} – {clock.format(new Date(m.endAt))}</div>
+                <div className="bc-calendar-meeting-time">{searching && <>{dayOf(m)} · </>}{clock.format(new Date(m.startAt))} – {clock.format(new Date(m.endAt))}</div>
                 <div className="bc-calendar-meeting-main">
                   <strong>{m.title}</strong>
                   {m.type === WEBINAR && <span className="bc-calendar-tag">{t("webinar.title")}</span>}

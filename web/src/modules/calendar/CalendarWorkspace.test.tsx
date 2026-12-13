@@ -119,6 +119,32 @@ describe("calendar", () => {
     vi.useRealTimers();
   });
 
+  it("searches the meetings of the days shown, focused with Alt+Q (T-401)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
+    list.mockResolvedValue([
+      meeting({ id: "a", title: "Sprint review", startAt: "2026-12-04T02:00:00Z", endAt: "2026-12-04T02:30:00Z" }),
+      meeting({ id: "b", title: "Budget planning", startAt: "2026-12-02T08:00:00Z", endAt: "2026-12-02T08:30:00Z" }),
+      meeting({ id: "c", title: "Sprint planning", startAt: "2026-12-01T02:00:00Z", endAt: "2026-12-01T02:30:00Z" }),
+    ]);
+    renderCalendar();
+    expect(await screen.findByText("Budget planning")).toBeTruthy();
+    expect(screen.queryByText("Sprint review")).toBeNull(); // another day
+    fireEvent.keyDown(window, { code: "KeyQ", altKey: true });
+    const box = screen.getByRole("searchbox", { name: "Search meetings" });
+    expect(document.activeElement).toBe(box);
+    fireEvent.change(box, { target: { value: "sprint" } });
+    const titles = () => [...document.querySelectorAll(".bc-calendar-meetings strong")].map((e) => e.textContent);
+    expect(titles()).toEqual(["Sprint planning", "Sprint review"]);
+    expect(screen.getByText(/Meetings matching “sprint”/)).toBeTruthy();
+    fireEvent.change(box, { target: { value: "sprint rev" } });
+    expect(titles()).toEqual(["Sprint review"]);
+    fireEvent.change(box, { target: { value: "retro" } });
+    expect(screen.getByText("No meetings match")).toBeTruthy();
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(titles()).toEqual(["Budget planning"]);
+    vi.useRealTimers();
+  });
+
   it("copies a meeting's join link (T-348)", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
     list.mockResolvedValue([meeting({ startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T02:30:00Z" })]);

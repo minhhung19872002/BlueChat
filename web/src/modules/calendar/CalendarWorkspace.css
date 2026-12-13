@@ -62,6 +62,9 @@
 .bc-attendance select { margin-inline-start: 0.5rem; }
 
 /* Month view (T-145). */
+/* Searching the meetings of the days shown (T-401). */
+.bc-calendar-search { min-inline-size: 12rem; padding: 0.45rem 0.7rem; border: 1px solid var(--bc-border, #d9dde3); border-radius: 0.5rem; font: inherit;
+  background: var(--bc-surface, #fff); color: inherit; }
 .bc-calendar-view { display: inline-flex; border-radius: 0.5rem; overflow: hidden; }
 .bc-calendar-view button[aria-pressed="true"] { background: var(--bc-accent, #2f6fde); color: #fff; }
 /* The run of days (T-398): a list beside the view buttons, in the same frame; chosen, it looks pressed. */
