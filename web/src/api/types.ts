@@ -37,6 +37,8 @@ export interface UserSettings {
   reminderNotifications?: "both" | "feed" | "banner";
   /** What Enter does in a compose box (T-339): send (Shift+Enter: new line) or a new line (Ctrl+Enter sends). */
   enterKey?: "send" | "newline";
+  /** The ring for calls to me (T-357). */
+  ringtone?: "classic" | "rise" | "pulse" | "soft";
   /** Quick views of the chat list (T-047): display choice per view, order, and whether the section is collapsed. */
   quickViews?: Record<string, "auto" | "always" | "unread" | "hide">;
   quickViewOrder?: string[];

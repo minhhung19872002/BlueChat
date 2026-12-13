@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { App as AntApp, Card, Form, Radio, Select, Switch, Typography } from "antd";
+import { RINGTONES, startRing, type RingtoneName } from "../../media/ringtone";
+import { App as AntApp, Button, Card, Form, Radio, Select, Switch, Typography } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, api } from "../../api/client";
@@ -282,6 +283,13 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
     </Form.Item>
     <Form.Item label={t("settings.sideChats")} extra={t("settings.sideChatsHelp")} htmlFor="bc-side-chats">
       <Switch id="bc-side-chats" checked={settings.meetingSideChats !== false} onChange={(value) => change("meetingSideChats", value)} />
+    </Form.Item>
+    <Form.Item label={t("settings.ringtone")} htmlFor="bc-ringtone">
+      <div className="bc-ringtone">
+        <Select id="bc-ringtone" value={settings.ringtone ?? "classic"} style={{ minWidth: 200 }} onChange={(value) => change("ringtone", value)}
+          options={(Object.keys(RINGTONES) as RingtoneName[]).map((value) => ({ value, label: t(`settings.ringtone_${value}`) }))} />
+        <Button onClick={() => { const stop = startRing(settings.ringtone ?? "classic", true); window.setTimeout(stop, 2500); }}>{t("settings.ringtonePlay")}</Button>
+      </div>
     </Form.Item>
     <Form.Item label={t("settings.sound")} htmlFor="bc-sound">
       <Switch id="bc-sound" checked={settings.notificationSound} onChange={(value) => change("notificationSound", value)} />

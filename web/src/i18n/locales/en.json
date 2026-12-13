@@ -107,6 +107,12 @@
     "msgMove": "Move to the previous or next message"
   },
   "settings": {
+    "ringtone": "Ringtone for calls",
+    "ringtonePlay": "Play",
+    "ringtone_classic": "Two tones",
+    "ringtone_rise": "Rising",
+    "ringtone_pulse": "Pulse",
+    "ringtone_soft": "Soft",
     "moveDown": "Move {name} down",
     "moveUp": "Move {name} up",
     "unpin": "Unpin {name}",

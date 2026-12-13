@@ -107,6 +107,12 @@
     "msgMove": "Sang tin trước hoặc sau"
   },
   "settings": {
+    "ringtone": "Nhạc chuông cuộc gọi",
+    "ringtonePlay": "Nghe thử",
+    "ringtone_classic": "Hai nốt",
+    "ringtone_rise": "Lên dần",
+    "ringtone_pulse": "Nhịp",
+    "ringtone_soft": "Êm",
     "moveDown": "Đưa {name} xuống",
     "moveUp": "Đưa {name} lên",
     "unpin": "Bỏ ghim {name}",

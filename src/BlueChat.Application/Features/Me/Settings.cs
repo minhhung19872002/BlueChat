@@ -92,6 +92,12 @@ public sealed record UserSettingsDto
     /// <summary>Side chats in the meeting chat window (T-048; MC1523090: "Users can turn off the side-chat tab experience").</summary>
     public bool MeetingSideChats { get; init; } = true;
 
+    /// <summary>The ring for calls to me (T-357), one of <see cref="Ringtones"/>: BlueChat's own tones, made in the browser.
+    /// Teams has a ringtone choice under Settings › Calls (used as a user, not compared again).</summary>
+    public string Ringtone { get; init; } = "classic";
+
+    public static readonly IReadOnlyList<string> Ringtones = ["classic", "rise", "pulse", "soft"];
+
     public static readonly IReadOnlyList<string> QuickViewKeys = ["mentions", "tagMentions", "followed", "drafts", "saved", "reminders"];
 
     public static readonly IReadOnlyList<string> QuickViewModes = ["auto", "always", "unread", "hide"];
@@ -171,6 +177,7 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
             && order.Distinct().Count() == order.Count && order.All(UserSettingsDto.QuickViewKeys.Contains)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.ReminderNotifications).Must(value => value is "both" or "feed" or "banner").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.EnterKey).Must(value => value is "send" or "newline").WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.Ringtone).Must(value => UserSettingsDto.Ringtones.Contains(value)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.ChatLayout).Must(value => value is "separate" or "combined").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.BusyOnBusy).Must(value => value is "Disabled" or "Enabled" or "Unanswered").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.PinnedApps).Must(RailApps.Valid).WithErrorCode("settings_invalid");

@@ -1,6 +1,15 @@
-// BlueChat's own ring (no sound files from other products): two short tones every two seconds, made with WebAudio.
-// Returns a function that stops it.
-export function startRing(): () => void {
+/** BlueChat's own rings (T-357; no sound files from other products), made with WebAudio: notes as [offset s, frequency Hz, length s]. */
+export const RINGTONES = {
+  classic: { every: 2000, notes: [[0, 660, 0.22], [0.25, 880, 0.22]] },
+  rise: { every: 2400, notes: [[0, 523, 0.18], [0.2, 659, 0.18], [0.4, 784, 0.18], [0.6, 1047, 0.3]] },
+  pulse: { every: 1500, notes: [[0, 740, 0.12], [0.18, 740, 0.12], [0.36, 740, 0.12]] },
+  soft: { every: 3000, notes: [[0, 392, 0.6], [0.5, 494, 0.7]] },
+} as const satisfies Record<string, { every: number; notes: readonly (readonly [number, number, number])[] }>;
+
+export type RingtoneName = keyof typeof RINGTONES;
+
+/** Starts ringing with the chosen ring (repeating unless <c>once</c>); returns a function that stops it. */
+export function startRing(name: RingtoneName = "classic", once = false): () => void {
   const AudioContextClass = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!AudioContextClass) return () => undefined;
   let context: AudioContext;
@@ -10,24 +19,25 @@ export function startRing(): () => void {
     return () => undefined;
   }
 
+  const tone = RINGTONES[name] ?? RINGTONES.classic;
   const ring = () => {
     const now = context.currentTime;
-    for (const [offset, frequency] of [[0, 660], [0.25, 880]] as const) {
+    for (const [offset, frequency, length] of tone.notes) {
       const oscillator = context.createOscillator();
       const gain = context.createGain();
       oscillator.frequency.value = frequency;
       gain.gain.setValueAtTime(0.0001, now + offset);
       gain.gain.exponentialRampToValueAtTime(0.15, now + offset + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.22);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + length);
       oscillator.connect(gain).connect(context.destination);
       oscillator.start(now + offset);
-      oscillator.stop(now + offset + 0.25);
+      oscillator.stop(now + offset + length + 0.03);
     }
   };
   ring();
-  const timer = window.setInterval(ring, 2000);
+  const timer = once ? undefined : window.setInterval(ring, tone.every);
   return () => {
-    window.clearInterval(timer);
+    if (timer !== undefined) window.clearInterval(timer);
     void context.close().catch(() => undefined);
   };
 }

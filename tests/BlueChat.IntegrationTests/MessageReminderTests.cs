@@ -125,6 +125,16 @@ public sealed class MessageReminderTests(StackFixture stack)
         changed["enterKey"] = JsonSerializer.SerializeToElement("tab");
         (await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
+        // The ring for calls (T-357): "classic" by default, one of BlueChat's own rings, nothing else.
+        settings.GetProperty("ringtone").GetString().Should().Be("classic");
+        changed["enterKey"] = JsonSerializer.SerializeToElement("newline");
+        changed["ringtone"] = JsonSerializer.SerializeToElement("soft");
+        await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed));
+        (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/me/settings"))).GetProperty("ringtone").GetString().Should().Be("soft");
+        changed["ringtone"] = JsonSerializer.SerializeToElement("../alarm.mp3");
+        (await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        changed["ringtone"] = JsonSerializer.SerializeToElement("soft");
+
         var message = await SendAsync(ann, chat, "call the supplier");
         await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync($"/api/v1/me/reminders/{message}", new { dueAt = DateTimeOffset.UtcNow }));
         await SweepAsync();

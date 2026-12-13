@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useSession } from "../store/session";
 import { startRing } from "./ringtone";
 
 const QUICK_REPLIES = ["call.replyLater", "call.replyBusy", "call.replyText"] as const;
@@ -13,7 +14,8 @@ export function IncomingCall({ callerName, video, scamSuspected = false, onAccep
   const { t } = useTranslation();
   const [replying, setReplying] = useState(false);
   const [text, setText] = useState("");
-  useEffect(() => startRing(), []);
+  const ringtone = useSession((state) => state.settings.ringtone ?? "classic");
+  useEffect(() => startRing(ringtone), [ringtone]);
   return (
     <div className="bc-call-incoming" role="alertdialog" aria-labelledby="bc-call-incoming-title">
       <p id="bc-call-incoming-title">{t(video ? "call.incomingVideo" : "call.incomingAudio", { name: callerName })}</p>
