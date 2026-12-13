@@ -72,6 +72,8 @@ Remote: https://github.com/minhhung19872002/BlueChat (branch `main`). Commit per
 - Bots in the real UI (T-212): start the API with `BC_CALLBACK_ALLOW_NETWORKS=127.0.0.1/32 BC_CALLBACK_ALLOW_HTTP=true` (development only),
   then `cd tests/phase0 && NODE_EXTRA_CA_CERTS=../../.dev/blueid-dev-root.crt PASSWORD=… node accept/bots.mjs` (registers and deletes a
   BlueID app in acme; BlueID 1.36+ gives the bot its application token, R7).
+- Organisation application roles (T-215): with only the API running, `cd tests/phase0 && NODE_EXTRA_CA_CERTS=../../.dev/blueid-dev-root.crt PASSWORD=… node
+  accept/org-apps.mjs` (registers a BlueID app with the five roles, calls the API with its application token, deletes the app).
 - `turnutils_uclient` picks random channel numbers 0x4000–0x7FFE: both 400 and a clean relay are correct (BUG-007).
 
 ## Load, sample data, desktop, API doc (Phase 12–14)

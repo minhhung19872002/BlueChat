@@ -141,6 +141,11 @@ Nguồn: `docs/05-hop-dong-tich-hop.md` bản **1.15** (2026-11-29, đã duyệt
   được quản trị viên đồng ý). Chặn nghiệm thu T-212 ở giao diện thật (`tests/phase0/accept/bots.mjs`). **BlueID 1.36 có (2026-12-13,
   BlueID D76): ứng dụng bí mật của tổ chức gọi `client_credentials` với `resource`, không `scope`; thẻ `idtyp = app`, `tid` = tổ chức,
   `roles` = vai trò tổ chức đó gán; chưa gán vai trò → `unauthorized_client`. Nghiệm thu T-212 đạt 2026-12-13.**
+- **R8 — Tên ứng dụng trong thẻ ứng dụng (2026-12-13, T-215).** Thẻ `client_credentials` của BlueID 1.36 không có tên ứng dụng (chỉ
+  `client_id`), và sản phẩm không có API đọc tên ứng dụng (chỉ `/admin/v1/applications`, thẻ quản trị). Thay đổi do ứng dụng có
+  `Team.Manage.All` làm (thêm thành viên, tạo kênh…) vì thế hiện dưới mã `app-…` thay vì tên ứng dụng. Xin BlueID: thêm claim
+  `app_displayname` (tên đăng ký của ứng dụng, như thẻ ứng dụng của Entra) vào thẻ ứng dụng. BlueChat đã đọc claim này (rồi `name`),
+  có thì tên tự đúng, không cần đổi gì. Không chặn.
 
 **Phía BlueChat khi tích hợp** (không phải việc của BlueID): sửa `src/BlueChat.Infrastructure/Identity/BlueId.cs` theo
 bảng trên (audience, `typ`, `acct` thay `guest`, bỏ `tenant_name`), cho bộ phát thẻ thử nghiệm của CI phát đúng khuôn
@@ -2354,6 +2359,10 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   tổ chức, không khách — luật, lời mời, thông báo của họ); chỉ họp người đó tổ chức (được mời thôi → 404). Việc quản trị viên tenant cấp vai
   trò này cho ứng dụng thay cho chính sách truy cập ứng dụng của Graph, áp cho cả tổ chức (Graph cũng cho phép chính sách toàn tenant).
   Thẻ người dùng không vào được đường này. Đủ các vai trò ứng dụng của bảng trên (2026-12-13).
+  Nghiệm thu với BlueID dev (2026-12-13, `tests/phase0/accept/org-apps.mjs`, chỉ API — chỉ có máy chủ, không có giao diện): admin@acme.test
+  đăng ký ứng dụng bí mật, BlueID gán được cả `Chat.Create.All`, `Team.Read.All`, `Team.Manage.All`, `Meetings.ReadWrite.All`,
+  `Presence.Read.All`; thẻ `client_credentials` mang đủ năm vai trò; tạo chat, quản lý nhóm (chủ nhóm chỉ định, kênh riêng tư có chủ kênh,
+  lưu trữ; xoá nhóm bị từ chối), đặt/đổi/huỷ họp thay người tổ chức, đọc hiện diện và nhóm: 4/4 đạt. Tên ứng dụng chưa có trong thẻ (R8).
 - Thử: `PublicApiTests`.
 
 ## D90. Đăng ký nhận thay đổi của tin nhắn (2026-12-07, T-215 phần 2)
