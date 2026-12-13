@@ -85,6 +85,10 @@
     "selectSomething": "Nothing selected"
   },
   "shortcuts": {
+    "zoomIn": "Zoom in on a shared screen",
+    "zoomOut": "Zoom out on a shared screen",
+    "zoomReset": "Fit a shared screen again",
+    "pan": "Move around a zoomed shared screen",
     "leave": "Leave the call",
     "hands": "Hear who has a hand raised (in a call)",
     "talk": "Hold to unmute for a moment (in a call)",

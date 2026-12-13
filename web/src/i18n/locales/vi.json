@@ -85,6 +85,10 @@
     "selectSomething": "Chưa chọn mục nào"
   },
   "shortcuts": {
+    "zoomIn": "Phóng to màn hình chia sẻ",
+    "zoomOut": "Thu nhỏ màn hình chia sẻ",
+    "zoomReset": "Đưa màn hình chia sẻ về vừa khung",
+    "pan": "Di chuyển trong màn hình chia sẻ đang phóng to",
     "leave": "Rời cuộc gọi",
     "hands": "Nghe ai đang giơ tay (trong cuộc gọi)",
     "talk": "Giữ để tạm bật micro (trong cuộc gọi)",

@@ -274,6 +274,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   const [recordingError, setRecordingError] = useState<string | null>(null);
   /** Zoom on the shared screen I watch (T-158): 1 fits, up to 3×; the tile scrolls to pan. */
   const [zoom, setZoom] = useState(1);
+  const screenScroll = useRef<HTMLDivElement>(null);
   /**
    * How tall the shared screen is, in % of the window, set with the divider under it (T-321; Microsoft Support "What's new in Microsoft
    * Teams", April 2026, read 2026-12-13: drag the divider between shared content and the video gallery). Null keeps the layout's size.
@@ -400,6 +401,26 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [connection, canMic, canCamera, handUp, snapshot.micOn, snapshot.cameraOn, onHangUp, handNames, t]);
+  // The shared screen from the keyboard (Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14): Alt+Shift+Plus /
+  // Minus / 0 zoom in, out and back (T-384); Alt+Shift+arrows pan a zoomed screen (T-385).
+  const watchingScreen = arrangement.screen !== null;
+  useEffect(() => {
+    if (!watchingScreen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return;
+      const pan = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[event.code];
+      if (event.code === "Equal" || event.code === "NumpadAdd") setZoom((z) => Math.min(3, z + 0.5));
+      else if (event.code === "Minus" || event.code === "NumpadSubtract") setZoom((z) => Math.max(1, z - 0.5));
+      else if (event.code === "Digit0" || event.code === "Numpad0") setZoom(1);
+      else if (pan && screenScroll.current) {
+        const box = screenScroll.current;
+        box.scrollBy({ left: pan[0]! * box.clientWidth * 0.2, top: pan[1]! * box.clientHeight * 0.2 });
+      } else return;
+      event.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [watchingScreen]);
   // Hold Ctrl+Space to unmute for a moment (T-381; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14:
   // "Temporarily unmute. Ctrl+Spacebar"): only while muted by myself, not while typing; letting go mutes again.
   const talking = useRef(false);
@@ -488,7 +509,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         const shown = shareSize ?? (layout === "content" ? 70 : 60);
         return track && <><figure key={`screen-${id}`} className={`bc-call-tile bc-call-screen${layout === "content" ? " bc-call-screen-large" : ""}`}
           style={shareSize === null ? undefined : { blockSize: `${shareSize}vh`, maxBlockSize: `${shareSize}vh` }}>
-          <div className="bc-call-screen-scroll" data-zoomed={zoom > 1}>
+          <div className="bc-call-screen-scroll" data-zoomed={zoom > 1} ref={screenScroll}>
             <div className="bc-call-screen-picture" style={{ inlineSize: `${zoom * 100}%`, blockSize: `${zoom * 100}%` }}><TrackVideo track={track} label={t("call.screenOf", { name })} muted />
               {snapshot.annotation === id && <ScreenMarks marks={snapshot.marks} aspect={aspectOf(track)}
                 onMark={canReact ? (markId, color, points) => connection.mark(markId, color, points) : undefined}

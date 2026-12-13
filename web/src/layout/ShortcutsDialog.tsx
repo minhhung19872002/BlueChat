@@ -36,6 +36,10 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
     { key: "talk", keys: "Ctrl+Space", action: t("shortcuts.talk") },
     { key: "leave", keys: `${modifier}+Shift+H`, action: t("shortcuts.leave") },
     { key: "hands", keys: `${modifier}+Shift+L`, action: t("shortcuts.hands") },
+    { key: "zoomIn", keys: "Alt+Shift++", action: t("shortcuts.zoomIn") },
+    { key: "zoomOut", keys: "Alt+Shift+-", action: t("shortcuts.zoomOut") },
+    { key: "zoomReset", keys: "Alt+Shift+0", action: t("shortcuts.zoomReset") },
+    { key: "pan", keys: "Alt+Shift+↑ ↓ ← →", action: t("shortcuts.pan") },
   ];
   const q = query.trim().toLocaleLowerCase();
   const rows = q ? all.filter((row) => row.action.toLocaleLowerCase().includes(q) || row.keys.toLocaleLowerCase().includes(q)) : all;

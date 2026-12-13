@@ -95,6 +95,27 @@ describe("call view", () => {
     expect(screen.queryByRole("button", { name: "Start town hall" })).toBeNull();
   });
 
+  it("zooms and pans a shared screen from the keyboard (T-384, T-385)", () => {
+    vi.stubGlobal("MediaStream", class { constructor(public readonly tracks: unknown[]) {} });
+    const sharing = { ...snapshot, participants: [{ id: "lan", name: "Lan" }], sharing: ["lan"], video: new Map([["screen:lan", {} as MediaStreamTrack]]) };
+    render(<CallView snapshot={sharing} connection={connection} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    const percent = () => screen.getByRole("group", { name: "Zoom the shared screen" }).textContent;
+    const scroll = document.querySelector(".bc-call-screen-scroll") as HTMLDivElement;
+    const scrollBy = vi.fn();
+    scroll.scrollBy = scrollBy as unknown as typeof scroll.scrollBy;
+    fireEvent.keyDown(window, { code: "Equal", altKey: true, shiftKey: true });
+    fireEvent.keyDown(window, { code: "NumpadAdd", altKey: true, shiftKey: true });
+    expect(percent()).toContain("200%");
+    fireEvent.keyDown(window, { code: "Minus", altKey: true, shiftKey: true });
+    expect(percent()).toContain("150%");
+    fireEvent.keyDown(window, { code: "ArrowRight", altKey: true, shiftKey: true });
+    expect(scrollBy).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));
+    expect((scrollBy.mock.lastCall![0] as { left: number }).left).toBeGreaterThanOrEqual(0);
+    fireEvent.keyDown(window, { code: "Digit0", altKey: true, shiftKey: true });
+    expect(percent()).toContain("100%");
+    vi.unstubAllGlobals();
+  });
+
   it("lets a producer choose which presenters a town hall's audience sees (T-334)", async () => {
     getMeeting.mockResolvedValue({ type: 5, eventStartedAt: "2026-12-13T00:00:00Z" });
     getOptions.mockResolvedValue({ productionControl: "Presenters", producerIds: [] });
