@@ -128,6 +128,7 @@
     }
   },
   "shortcuts": {
+    "toolbar": "Đến thanh định dạng (ô soạn tin)",
     "joinFromToast": "Tham gia cuộc họp từ thông báo bắt đầu",
     "chatFromToast": "Mở chat cuộc họp từ thông báo bắt đầu",
     "help": "Mở Trợ giúp",

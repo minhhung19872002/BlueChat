@@ -43,6 +43,7 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
     { key: "composeExpand", keys: `${modifier}+Shift+X`, action: t("shortcuts.composeExpand") },
     { key: "composeAttach", keys: "Alt+Shift+O", action: t("shortcuts.composeAttach") },
     { key: "composeImportant", keys: `${modifier}+Shift+I`, action: t("shortcuts.composeImportant") },
+    { key: "toolbar", keys: "Alt+F10", action: t("shortcuts.toolbar") },
     { key: "fmtStrike", keys: `${modifier}+Alt+X`, action: t("shortcuts.fmtStrike") },
     { key: "fmtQuote", keys: `${modifier}+Alt+4`, action: t("shortcuts.fmtQuote") },
     { key: "fmtCode", keys: `${modifier}+Shift+C`, action: t("shortcuts.fmtCode") },

@@ -155,8 +155,19 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
     codeBlock: () => { editor?.chain().focus().setCodeBlock().run(); },
   }), [editor]);
 
+  // "Move focus to the toolbar in an edit field." Alt+F10 (T-435; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read
+  // 2026-12-14): to the formatting toolbar's first button when it is shown; Esc there goes back to the text.
   return (
-    <div className="bc-rich">
+    <div className="bc-rich" onKeyDown={(event) => {
+      const toolbar = event.currentTarget.querySelector<HTMLElement>(".bc-rich-toolbar");
+      if (event.key === "F10" && event.altKey && !event.ctrlKey && !event.shiftKey && toolbar) {
+        event.preventDefault();
+        toolbar.querySelector<HTMLElement>("button, select")?.focus();
+      } else if (event.key === "Escape" && toolbar?.contains(event.target as Node)) {
+        event.preventDefault();
+        editor?.commands.focus();
+      }
+    }}>
       {showToolbar && editor && <Toolbar editor={editor} t={t} />}
       <EditorContent editor={editor} />
     </div>

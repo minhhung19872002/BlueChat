@@ -238,6 +238,14 @@ export function ChatComposer({ onSend, onTyping, hint, attachmentsEnabled = true
         // From the "Compose" list (T-420; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14): "Expand compose
         // box." Ctrl+Shift+X, "Attach file." Alt+Shift+O, "Mark message as important." Ctrl+Shift+I (important, or back to standard).
         const mod = event.ctrlKey || event.metaKey;
+        // Alt+F10 (T-435): the formatting toolbar, opened first when it is closed (the editor moves the focus when it is shown).
+        if (event.key === "F10" && event.altKey && !mod && !event.shiftKey && !expanded) {
+          event.preventDefault();
+          setExpanded(true);
+          const form = event.currentTarget;
+          window.setTimeout(() => form.querySelector<HTMLElement>(".bc-rich-toolbar button, .bc-rich-toolbar select")?.focus(), 0);
+          return;
+        }
         if (mod && event.shiftKey && !event.altKey && event.code === "KeyX") {
           event.preventDefault();
           setExpanded((value) => !value);

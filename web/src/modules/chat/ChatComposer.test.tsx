@@ -19,6 +19,10 @@ describe("chat composer", () => {
     const input = screen.getByRole("textbox");
     const toggle = screen.getByRole("button", { name: "composer.format.toggle" });
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.keyDown(input, { code: "F10", key: "F10", altKey: true }); // T-435: the toolbar, opened first
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.keyDown(input, { code: "KeyX", key: "X", ctrlKey: true, shiftKey: true });
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
     fireEvent.keyDown(input, { code: "KeyX", key: "X", ctrlKey: true, shiftKey: true });
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
     const picker = document.querySelector<HTMLInputElement>("input[type=file]")!;
