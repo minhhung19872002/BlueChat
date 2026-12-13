@@ -68,6 +68,8 @@ export interface MeetingOptions {
   lobbyAdmitters?: "OrganizersAndPresenters" | "Organizers";
   /** Nobody waits in the lobby: whoever cannot bypass it is turned away (T-370). */
   rejectLobby?: boolean;
+  /** Who may start the recording (T-371); older meetings may not say: organisers and presenters. */
+  recorders?: "OrganizersAndPresenters" | "Organizers" | "NoOne";
   presenters: "Organizers" | "Specific" | "Organization" | "Everyone";
   presenterIds: string[];
   attendeeMic: boolean;

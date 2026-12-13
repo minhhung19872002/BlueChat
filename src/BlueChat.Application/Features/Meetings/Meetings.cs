@@ -644,6 +644,19 @@ public enum LobbyAdmitters
     Organizers,
 }
 
+/// <summary>
+/// Who may start the meeting's recording (T-371; Microsoft Support "Meeting options in Microsoft Teams", read 2026-12-14: "Who can record
+/// and transcribe": "organizers and co-organizers; organizers, co-organizers, and presenters; or no one"). Those who run the meeting can
+/// always stop one that is running.
+/// </summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<MeetingRecorders>))]
+public enum MeetingRecorders
+{
+    OrganizersAndPresenters,
+    Organizers,
+    NoOne,
+}
+
 [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<LobbyBypass>))]
 public enum LobbyBypass
 {
@@ -720,6 +733,8 @@ public sealed record MeetingOptionsDto
     public bool Reactions { get; init; } = true;
 
     public bool RecordAutomatically { get; init; }
+
+    public MeetingRecorders Recorders { get; init; } = MeetingRecorders.OrganizersAndPresenters;
 
     public bool Locked { get; init; }
 
@@ -830,6 +845,7 @@ public sealed class UpdateMeetingOptionsValidator : AbstractValidator<UpdateMeet
         RuleFor(x => x.Options).NotNull();
         RuleFor(x => x.Options.LobbyBypass).IsInEnum().WithErrorCode("meeting_options_invalid");
         RuleFor(x => x.Options.LobbyAdmitters).IsInEnum().WithErrorCode("meeting_options_invalid");
+        RuleFor(x => x.Options.Recorders).IsInEnum().WithErrorCode("meeting_options_invalid");
         RuleFor(x => x.Options.Presenters).IsInEnum().WithErrorCode("meeting_options_invalid");
         RuleFor(x => x.Options.Chat).IsInEnum().WithErrorCode("meeting_options_invalid");
         RuleFor(x => x.Options.ProductionControl).IsInEnum().WithErrorCode("meeting_options_invalid");

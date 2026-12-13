@@ -283,6 +283,24 @@ describe("call view", () => {
     expect(screen.getByText("You're an attendee")).toBeTruthy();
   });
 
+  it("offers recording as the meeting's options say, and lets the organiser stop one running (T-371)", async () => {
+    const call = { id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "org", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [{ userId: "org", response: 1, joinedAt: "", role: 0, displayName: "Organiser" }] };
+    getOptions.mockResolvedValue({ producerIds: [], recorders: "NoOne" } as Awaited<ReturnType<typeof getOptions>>);
+    const { rerender } = render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} role={0} permissions={15} meetingId="m-1" onHangUp={() => undefined} />);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Start recording" })).toBeNull());
+    rerender(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={{ ...call, recording: true }} role={0} permissions={15} meetingId="m-1" onHangUp={() => undefined} />);
+    expect(screen.getByRole("button", { name: "Stop recording" })).toBeTruthy();
+    cleanup();
+
+    // Only those who run the meeting: a presenter has no button.
+    getOptions.mockResolvedValue({ producerIds: [], recorders: "Organizers" } as Awaited<ReturnType<typeof getOptions>>);
+    render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} role={1} permissions={15} meetingId="m-1" onHangUp={() => undefined} />);
+    await waitFor(() => expect(getOptions).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Start recording" })).toBeNull());
+    getOptions.mockResolvedValue({ producerIds: [] });
+  });
+
   it("shows a presenter the lobby only when the meeting lets presenters admit (T-368)", async () => {
     const call = {
       id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "org", startedAt: "", answeredAt: "", endedAt: null,

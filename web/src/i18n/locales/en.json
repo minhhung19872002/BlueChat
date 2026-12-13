@@ -1480,6 +1480,10 @@
     "noChannel": "No channel"
   },
   "meetingOptions": {
+    "recorders": "Who can record?",
+    "recorders_OrganizersAndPresenters": "Organisers, co-organisers and presenters",
+    "recorders_Organizers": "Only organisers and co-organisers",
+    "recorders_NoOne": "No one",
     "rejectLobby": "Reject anyone who can't bypass the lobby",
     "attendanceReport": "Allow attendance report",
     "lobbyAdmitters": "Who can admit from the lobby?",

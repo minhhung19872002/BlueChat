@@ -206,6 +206,16 @@ public sealed class RecordingTests(StackFixture stack)
             await db.PolicyAssignments.Where(a => a.UserId == org.Id).ExecuteDeleteAsync();
         }
 
+        // The meeting's options let nobody record (T-371): the organiser neither; back to the default, they may.
+        object Options(string recorders) => new
+        {
+            lobbyBypass = "Organization", presenters = "Organizers", presenterIds = Array.Empty<Guid>(), attendeeMic = true, attendeeCamera = true,
+            chat = "On", reactions = true, recordAutomatically = false, locked = false, hideAttendeeNames = false, allowForwarding = true, recorders,
+        };
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options("NoOne")));
+        await RefusedAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = true }), HttpStatusCode.Forbidden, "recording_forbidden");
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options("Organizers")));
+
         var started = await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = true }));
         started.GetProperty("recording").GetBoolean().Should().BeTrue();
         (await DataAsync(await an.Client.GetAsync($"/api/v1/calls/{callId}"))).GetProperty("recording").GetBoolean().Should().BeTrue("latecomers see it too");
@@ -221,6 +231,8 @@ public sealed class RecordingTests(StackFixture stack)
         // Pressing again changes nothing; stopping tells the recorder.
         await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = true }));
         commands.Should().BeEmpty();
+        // Nobody may start one now, but the organiser still stops the one running (T-371).
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options("NoOne")));
         var stopped = await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = false }));
         stopped.GetProperty("recording").GetBoolean().Should().BeFalse();
         var stop = await NextAsync();
@@ -284,7 +296,8 @@ public sealed class RecordingTests(StackFixture stack)
             .GetAsync(GarageFixture.RecordingsBucket, RecorderProtocol.ObjectKey(start.TenantId, start.RecordingId, "audio-x.webm"), CancellationToken.None))
             .Should().BeNull("the file is deleted from the bucket");
 
-        // Recording again and ending the call stops it.
+        // Recording again (the organisers may, T-371) and ending the call stops it.
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", Options("Organizers")));
         await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/calls/{callId}/recording", new { on = true }));
         var second = await NextAsync();
         await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/end", null));

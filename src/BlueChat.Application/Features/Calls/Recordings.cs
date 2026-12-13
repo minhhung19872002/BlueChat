@@ -38,12 +38,22 @@ public sealed class SetRecordingHandler(BlueChatDbContext db, ICurrentUser curre
             throw AppException.Conflict("call_ended");
         }
 
-        // Who may record: in a meeting those who run it and its presenters (as in Teams), in a call anyone in it.
+        // Who may record: in a meeting as its options say — those who run it and its presenters by default, only those who run it, or
+        // nobody (T-371); those who run it may always stop a recording. In a call anyone in it.
         var me = await db.CallParticipants.AsNoTracking().FirstOrDefaultAsync(p => p.CallId == call.Id && p.UserId == currentUser.UserId, ct);
         var meeting = await rooms.ForChatAsync(call.ConversationId, ct);
+        var whoRecords = meeting is null ? MeetingRecorders.OrganizersAndPresenters : MeetingOptionsDto.Read(meeting.Options).Recorders;
+        var runs = meeting is not null && Organizers.Includes(meeting, currentUser.UserId);
+        var presenter = me is { Response: CallResponse.Joined, Role: CallRole.Presenter };
         var allowed = meeting is null
             ? me is { Response: CallResponse.Joined }
-            : Organizers.Includes(meeting, currentUser.UserId) || me is { Response: CallResponse.Joined, Role: CallRole.Presenter };
+            : !request.On ? runs || (presenter && whoRecords == MeetingRecorders.OrganizersAndPresenters)
+            : whoRecords switch
+            {
+                MeetingRecorders.NoOne => false,
+                MeetingRecorders.Organizers => runs,
+                _ => runs || presenter,
+            };
         if (!allowed)
         {
             throw AppException.Forbidden("recording_forbidden");

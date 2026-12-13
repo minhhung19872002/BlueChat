@@ -7,6 +7,7 @@ import "./CalendarWorkspace.css";
 
 const BYPASS = ["Organizers", "Invited", "Organization", "Everyone"] as const;
 const ADMITTERS = ["OrganizersAndPresenters", "Organizers"] as const;
+const RECORDERS = ["OrganizersAndPresenters", "Organizers", "NoOne"] as const;
 const PRESENTERS = ["Organizers", "Specific", "Organization", "Everyone"] as const;
 const PRODUCTION = ["Organizers", "Presenters", "Specific"] as const;
 const ATTENDEE_VIEW = ["On", "Preview", "Off"] as const;
@@ -53,6 +54,11 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
         <label>{t("meetingOptions.lobbyAdmitters")}
           <select value={options.lobbyAdmitters ?? "OrganizersAndPresenters"} onChange={(e) => set({ lobbyAdmitters: e.target.value as NonNullable<MeetingOptions["lobbyAdmitters"]> })}>
             {ADMITTERS.map((v) => <option key={v} value={v}>{t(`meetingOptions.admitters_${v}`)}</option>)}
+          </select>
+        </label>
+        <label>{t("meetingOptions.recorders")}
+          <select value={options.recorders ?? "OrganizersAndPresenters"} onChange={(e) => set({ recorders: e.target.value as NonNullable<MeetingOptions["recorders"]> })}>
+            {RECORDERS.map((v) => <option key={v} value={v}>{t(`meetingOptions.recorders_${v}`)}</option>)}
           </select>
         </label>
         <label className="bc-meeting-switch"><input type="checkbox" checked={options.rejectLobby ?? false}

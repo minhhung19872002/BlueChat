@@ -14,7 +14,7 @@ import { startHoldTone } from "./ringtone";
 import { playChime } from "../notify/chime";
 import { useEffect, useMemo, useRef, useState, useCallback, type CSSProperties } from "react";
 import { ApiError } from "../api/errors";
-import { meetingsApi } from "../api/meetings";
+import { meetingsApi, type MeetingOptions } from "../api/meetings";
 import { townHallsApi } from "../api/townhalls";
 import { CallPermission, CallResponse, CallRole, callsApi, runsMeeting, type CallInfo } from "../api/calls";
 import { useTranslation } from "react-i18next";
@@ -357,16 +357,20 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
     return () => window.removeEventListener("keydown", onKey);
   }, [connection, canMic, canCamera, handUp, snapshot.micOn, snapshot.cameraOn]);
   // Organisers and presenters let people in (Teams' default); a presenter must be in the room, which they are here.
-  // Presenters let people in too unless the meeting's options keep it to the organisers (T-368); the API decides in the end.
-  const [presentersAdmit, setPresentersAdmit] = useState(true);
+  // The meeting's options for those who run it and its presenters: presenters let people in too unless they keep it to the organisers
+  // (T-368); who may start the recording (T-371). The API decides in the end.
+  const [roomOptions, setRoomOptions] = useState<Pick<MeetingOptions, "lobbyAdmitters" | "recorders"> | null>(null);
   useEffect(() => {
-    setPresentersAdmit(true);
-    if (!meetingId || role !== CallRole.Presenter) return;
+    setRoomOptions(null);
+    if (!meetingId || !(runsMeeting(role) || role === CallRole.Presenter)) return;
     let live = true;
-    void meetingsApi.options(meetingId).then((o) => { if (live) setPresentersAdmit(o.lobbyAdmitters !== "Organizers"); }).catch(() => undefined);
+    void meetingsApi.options(meetingId).then((o) => { if (live) setRoomOptions(o); }).catch(() => undefined);
     return () => { live = false; };
   }, [meetingId, role]);
-  const admits = runsMeeting(role) || (role === CallRole.Presenter && presentersAdmit);
+  const admits = runsMeeting(role) || (role === CallRole.Presenter && roomOptions?.lobbyAdmitters !== "Organizers");
+  const recorders = roomOptions?.recorders ?? "OrganizersAndPresenters";
+  const mayRecord = role === null || (recorders !== "NoOne" && (runsMeeting(role) || (role === CallRole.Presenter && recorders === "OrganizersAndPresenters")));
+  const mayStopRecording = role === null || runsMeeting(role) || (role === CallRole.Presenter && recorders === "OrganizersAndPresenters");
   useLobbyChime(call, admits);
   const [adding, setAdding] = useState(false);
   const [chatting, setChatting] = useState(false);
@@ -532,7 +536,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
           onClick={() => setBreaking((open) => !open)}><ApartmentOutlined aria-hidden="true" /></button>}
         {choosable && <button type="button" aria-pressed={choosing} aria-label={t("breakout.chooseTitle")}
           onClick={() => setChoosing((open) => !open)}><ApartmentOutlined aria-hidden="true" /></button>}
-        {call && (call.recording || recordAllowed) && (role === null || runsMeeting(role) || role === CallRole.Presenter) && <button type="button" aria-pressed={!!call.recording}
+        {call && (call.recording ? mayStopRecording : recordAllowed && mayRecord) && <button type="button" aria-pressed={!!call.recording}
           aria-label={t(call.recording ? "recording.stop" : "recording.start")}
           onClick={() => { setRecordingError(null); void callsApi.setRecording(callId, !call.recording)
             .catch((error: unknown) => setRecordingError(error instanceof ApiError && error.code === "recording_disabled" ? "recording.disabled" : "recording.failed")); }}><VideoCameraAddOutlined aria-hidden="true" /></button>}
