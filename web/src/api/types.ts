@@ -37,6 +37,8 @@ export interface UserSettings {
   reminderNotifications?: "both" | "feed" | "banner";
   /** What Enter does in a compose box (T-339): send (Shift+Enter: new line) or a new line (Ctrl+Enter sends). */
   enterKey?: "send" | "newline";
+  /** The newest message's first words in the chat list (T-359). */
+  chatListPreviews?: boolean;
   /** Message text in notifications (T-358). */
   notificationPreview?: boolean;
   /** The ring for calls to me (T-357). */
@@ -114,6 +116,10 @@ export interface Conversation {
   lastReadSequence: number;
   unreadCount: number;
   lastMessageAt: string | null;
+  /** The newest text message the person can see (T-359): who sent it and its first words. */
+  lastSenderId?: string | null;
+  lastSenderName?: string | null;
+  lastPreview?: string | null;
   /** True after the user left or was removed: past messages stay readable, sending is not possible. */
   hasLeft: boolean;
   /** Position among the user's pinned chats; null when not pinned. */

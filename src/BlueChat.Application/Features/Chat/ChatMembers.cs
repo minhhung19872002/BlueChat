@@ -19,6 +19,9 @@ public static class ChatLimits
     /// <summary>Unread counts in the chat list stop here, so the list costs the same however much waits; clients show "99+".</summary>
     public const int MaxUnreadCount = 100;
 
+    /// <summary>How much of the newest message the chat list shows (T-359).</summary>
+    public const int ListPreviewLength = 100;
+
     /// <summary>People added to a group chat in one step.</summary>
     public const int MaxMembersAddedAtOnce = 200;
 

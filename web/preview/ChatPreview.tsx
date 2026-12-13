@@ -24,7 +24,7 @@ const sampleFiles: SharedFileView[] = [
 
 const initialConversations: ConversationSummary[] = [
   { id: "notes", title: "Ghi chú cá nhân", subtitle: "Không gian riêng của bạn", pinned: true },
-  { id: "launch", title: "Nhóm ra mắt", subtitle: "2 tin nhắn chưa đọc", unread: true, pinned: true },
+  { id: "launch", title: "Nhóm ra mắt", subtitle: "Minh: Mình gửi kế hoạch tuần sau nhé.", unread: true, pinned: true },
   { id: "review", title: "Họp rà soát tuần", meeting: true, muted: true },
 ];
 

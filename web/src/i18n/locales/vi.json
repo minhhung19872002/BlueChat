@@ -107,6 +107,7 @@
     "msgMove": "Sang tin trước hoặc sau"
   },
   "settings": {
+    "chatListPreviews": "Hiện xem trước tin trong danh sách chat",
     "preview": "Hiện nội dung tin trong thông báo",
     "previewHelp": "Tắt: thông báo chỉ nói ai gửi và ở đâu, không hiện nội dung. Áp dụng trong ứng dụng và thông báo trên các thiết bị của bạn.",
     "ringtone": "Nhạc chuông cuộc gọi",
@@ -595,6 +596,8 @@
     "more": "+{count} cuộc họp khác"
   },
   "chat": {
+    "previewMine": "Bạn: {text}",
+    "previewFrom": "{name}: {text}",
     "copyLink": "Sao chép liên kết",
     "linkCopied": "Đã sao chép liên kết",
     "linkCopyFailed": "Không sao chép được liên kết",

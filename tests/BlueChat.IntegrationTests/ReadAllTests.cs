@@ -75,4 +75,34 @@ public sealed class ReadAllTests(StackFixture stack)
         (await StackFixture.DataAsync(await alice.GetAsync("/api/v1/chats"))).EnumerateArray()
             .Single(item => item.GetProperty("id").GetGuid() == group).GetProperty("mentionedUnread").GetBoolean().Should().BeTrue();
     }
+
+    [Fact]
+    public async Task The_chat_list_shows_the_newest_message_and_who_sent_it()
+    {
+        var tenant = "listpreview-" + Guid.NewGuid().ToString("N")[..10];
+        var alice = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Alice Tran")));
+        var bob = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Bob Le")));
+        var aliceId = (await StackFixture.DataAsync(await alice.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var bobId = (await StackFixture.DataAsync(await bob.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var chat = (await StackFixture.DataAsync(await bob.PostAsJsonAsync("/api/v1/chats/direct", new { userId = aliceId }))).GetProperty("id").GetGuid();
+        async Task<Guid> SendAsync(HttpClient from, string text) => (await StackFixture.DataAsync(await from.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text }))).GetProperty("id").GetGuid();
+        async Task<JsonElement> ItemAsync() => (await StackFixture.DataAsync(await alice.GetAsync("/api/v1/chats"))).EnumerateArray()
+            .Single(item => item.GetProperty("id").GetGuid() == chat);
+
+        await SendAsync(bob, "first");
+        var last = await SendAsync(bob, "Lunch at noon?\n" + new string('x', 300));
+        var item = await ItemAsync();
+        item.GetProperty("lastSenderId").GetGuid().Should().Be(bobId);
+        item.GetProperty("lastSenderName").GetString().Should().Be("Bob Le");
+        var preview = item.GetProperty("lastPreview").GetString()!;
+        preview.Should().StartWith("Lunch at noon? xxx", "line breaks fold into spaces");
+        preview.Length.Should().BeLessThanOrEqualTo(100);
+
+        // A deleted message gives way to the one before it.
+        await StackFixture.DataAsync(await bob.DeleteAsync($"/api/v1/chats/{chat}/messages/{last}"));
+        (await ItemAsync()).GetProperty("lastPreview").GetString().Should().Be("first");
+        await SendAsync(alice, "sure");
+        (await ItemAsync()).GetProperty("lastSenderId").GetGuid().Should().Be(aliceId);
+    }
 }

@@ -107,6 +107,7 @@
     "msgMove": "Move to the previous or next message"
   },
   "settings": {
+    "chatListPreviews": "Show message previews in the chat list",
     "preview": "Show message text in notifications",
     "previewHelp": "Off: notifications say who wrote and where, not what. Applies to this app and to notifications on your devices.",
     "ringtone": "Ringtone for calls",
@@ -595,6 +596,8 @@
     "more": "+{count} more"
   },
   "chat": {
+    "previewMine": "You: {text}",
+    "previewFrom": "{name}: {text}",
     "copyLink": "Copy link",
     "linkCopied": "Link copied",
     "linkCopyFailed": "Couldn't copy the link",

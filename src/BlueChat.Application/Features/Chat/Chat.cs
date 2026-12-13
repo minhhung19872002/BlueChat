@@ -35,7 +35,11 @@ public sealed record ConversationDto(
     /// <summary>An unread message names the reader with @ (T-322): the list marks the chat apart from plain unread ones.</summary>
     bool MentionedUnread = false,
     /// <summary>A message request that may be someone posing as this organisation or its people (T-330): shown as high risk.</summary>
-    bool ImpersonationSuspected = false);
+    bool ImpersonationSuspected = false,
+    /// <summary>The newest text message the person can see in the chat (T-359): who sent it and its first words, for the chat list.</summary>
+    Guid? LastSenderId = null,
+    string? LastSenderName = null,
+    string? LastPreview = null);
 
 public sealed record MessageDto(
     Guid Id,
@@ -205,6 +209,27 @@ public sealed class GetMyConversationsHandler(BlueChatDbContext db, ICurrentUser
                 member.PinnedOrder, member.Hidden, member.MutedUntil, member.MarkedUnread, conversation.AvatarKey, false, conversation.FederationId != null,
                 member.ExternalState, mentioned, member.ImpersonationSuspected))
             .ToListAsync(ct);
+        // The newest text message each chat shows the person (T-359), within the part of its history they can read.
+        var ids = list.Select(c => c.Id).ToList();
+        var newest = await (
+            from member in db.ConversationMembers.AsNoTracking()
+            where member.UserId == currentUser.UserId && ids.Contains(member.ConversationId)
+            let last = db.Messages.Where(message => message.ConversationId == member.ConversationId && message.Kind == MessageKind.Text
+                    && message.DeletedAt == null && message.Sequence >= member.HistoryFromSequence
+                    && (member.HistoryToSequence == null || message.Sequence <= member.HistoryToSequence))
+                .OrderByDescending(message => message.Sequence)
+                .Select(message => new { message.SenderId, Text = message.BodyText.Substring(0, ChatLimits.ListPreviewLength) })
+                .FirstOrDefault()
+            where last != null
+            select new { member.ConversationId, last.SenderId, last.Text })
+            .ToListAsync(ct);
+        var newestOf = newest.ToDictionary(item => item.ConversationId);
+        var senders = newest.Select(item => item.SenderId).Distinct().ToList();
+        var senderNames = await db.Users.AsNoTracking().IgnoreQueryFilters().Where(user => senders.Contains(user.Id))
+            .Select(user => new { user.Id, user.DisplayName }).ToDictionaryAsync(user => user.Id, user => user.DisplayName, ct);
+        list = list.Select(c => newestOf.TryGetValue(c.Id, out var item)
+            ? c with { LastSenderId = item.SenderId, LastSenderName = senderNames.GetValueOrDefault(item.SenderId), LastPreview = string.Join(' ', item.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) }
+            : c).ToList();
         var meetingChats = list.Where(c => c.Type == ConversationType.Meeting).Select(c => c.Id).ToList();
         if (meetingChats.Count > 0)
         {
