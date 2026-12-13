@@ -249,6 +249,8 @@ export class CallConnection {
   /** Receives my connection's quality summaries (every minute, and the rest when I leave) for the API (T-242). */
   onQuality: ((summary: QualitySummary) => void) | null = null;
   private levelTimer: ReturnType<typeof setInterval> | null = null;
+  /** Who shows my microphone's level (T-333): told ten times a second, outside React's state so the call view does not redraw. */
+  private readonly levelListeners = new Set<(level: number) => void>();
   private meter: { context: AudioContext; track: MediaStreamTrack } | null = null;
 
   /**
@@ -284,9 +286,19 @@ export class CallConnection {
       analyser.getFloatTimeDomainData(samples);
       let sum = 0;
       for (const v of samples) sum += v * v;
-      const talking = detector.feed(Math.sqrt(sum / samples.length), !this.snapshot.micOn, performance.now());
+      const rms = Math.sqrt(sum / samples.length);
+      // Speech sits around 0.02–0.2 RMS: a square root spreads it over the meter. Nothing shows while muted.
+      const level = this.snapshot.micOn ? Math.min(1, Math.sqrt(rms * 5)) : 0;
+      this.levelListeners.forEach((listener) => listener(level));
+      const talking = detector.feed(rms, !this.snapshot.micOn, performance.now());
       if (talking !== this.snapshot.talkingWhileMuted) this.update({ talkingWhileMuted: talking });
     }, 100);
+  }
+
+  /** My microphone's level, 0–1 (T-333 "mic volume indicator"); returns the unsubscribe. */
+  onMicLevel(listener: (level: number) => void): () => void {
+    this.levelListeners.add(listener);
+    return () => { this.levelListeners.delete(listener); };
   }
 
   /** I am "me" in hands and states (the node's participant id). */

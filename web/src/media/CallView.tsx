@@ -8,7 +8,7 @@ import { BreakoutChooser, useChoosableRooms } from "./BreakoutChooser";
 import { MeetingNotesPanel } from "./MeetingNotesPanel";
 import { startHoldTone } from "./ringtone";
 import { playChime } from "../notify/chime";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { ApiError } from "../api/errors";
 import { meetingsApi } from "../api/meetings";
 import { townHallsApi } from "../api/townhalls";
@@ -20,6 +20,7 @@ import { onHost } from "../desktop/bridge";
 import { messageReportsApi } from "../api/messageReports";
 import { ReportMessage } from "../modules/chat/ReportMessage";
 import { TrustBadge } from "../modules/chat/TrustBadge";
+import { MicLevel } from "./MicLevel";
 
 /** Meeting type of a town hall (docs/00 D61). */
 const TOWN_HALL = 5;
@@ -254,6 +255,8 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
     void townHallsApi.start(meetingId).then(() => setGreenRoom(false)).catch(() => setStartFailed(true));
   };
   const canMic = (permissions & CallPermission.Microphone) !== 0;
+  // My microphone's level under the mic button (T-333); a stand-in connection without a meter shows an empty bar.
+  const micLevel = useCallback((listener: (level: number) => void) => connection.onMicLevel?.(listener) ?? (() => undefined), [connection]);
   const canCamera = (permissions & CallPermission.Camera) !== 0;
   const canShare = (permissions & CallPermission.ScreenShare) !== 0;
   const canReact = (permissions & CallPermission.React) !== 0;
@@ -380,6 +383,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         <button type="button" aria-pressed={!snapshot.micOn} disabled={!canMic} title={canMic ? undefined : t("call.micLocked")}
           aria-label={!canMic ? t("call.micLocked") : snapshot.micOn ? t("call.mute") : t("call.unmute")} onClick={() => connection.setMic(!snapshot.micOn)}>
           {snapshot.micOn ? <AudioOutlined aria-hidden="true" /> : <AudioMutedOutlined aria-hidden="true" />}
+          {snapshot.micOn && <MicLevel subscribe={micLevel} />}
         </button>
         <button type="button" aria-pressed={!snapshot.cameraOn} disabled={!canCamera} title={canCamera ? undefined : t("call.cameraLocked")}
           aria-label={!canCamera ? t("call.cameraLocked") : snapshot.cameraOn ? t("call.cameraOff") : t("call.cameraOn")}

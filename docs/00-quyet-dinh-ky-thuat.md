@@ -2948,3 +2948,12 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Kích thước tin: Teams "khoảng 100 KB mỗi tin"; BlueChat giới hạn HTML 100.000 ký tự (`MessageContent.MaxHtmlLength`), chữ thuần 20.000 ký tự — coi là khớp (đếm theo ký tự, không theo byte).
 - Thử: `SharedChannelsTests.A_channel_is_shared_with_at_most_fifty_teams…`, `CallsTests.A_call_from_a_group_chat_holds_twenty_people`,
   `TeamsTests.A_person_is_in_at_most_a_thousand_teams`.
+
+## D119. Chỉ báo mức micro trong cuộc gọi (2026-12-13, T-333)
+
+- Nguồn: Microsoft Support "What's new in Microsoft Teams Public Preview & Targeted Release", 15/04/2025 (đọc 2026-12-13): "The new mic
+  volume indicator in Teams meetings helps you see your audio levels in real time".
+- Web: `CallConnection.onMicLevel` báo mức micro của chính mình 10 lần mỗi giây từ bộ phân tích âm thanh sẵn có (cũng dùng cho "đang nói khi
+  tắt mic"), ngoài state của React để màn cuộc gọi không vẽ lại; `MicLevel` là thanh nhỏ dưới nút mic, chỉ hiện khi mic bật. Mức = căn bậc hai
+  của RMS×5, chặn ở 1.
+- Thử: `MicLevel.test.tsx`; xem bằng mắt ở `preview.html?call` (kết nối giả báo mức 0,6).

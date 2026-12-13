@@ -38,6 +38,8 @@ export function CallPreview() {
   const [spotlight, setSpotlight] = useState<string | null>(null);
   const [share] = useState(() => (new URLSearchParams(window.location.search).has("share") ? sharedScreen() : null));
   const connection = {
+    // A steady level so the mic volume indicator shows (T-333).
+    onMicLevel: (listener: (level: number) => void) => { listener(0.6); return () => undefined; },
     localStream: null, selfId: "me", setMic: () => undefined, setCamera: async () => undefined, setHold: () => undefined, setHand: () => undefined,
     react: () => undefined, setView: () => undefined, setSpotlight: setSpotlight, shareScreen: async () => undefined, stopSharing: async () => undefined,
   } as unknown as CallConnection;
