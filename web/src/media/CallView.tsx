@@ -252,8 +252,10 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
     void meetingsApi.get(meetingId).then(async (m) => {
       if (!live) return;
       setTownHall(m.type === TOWN_HALL);
-      const produces = organising || (m.type === TOWN_HALL && me !== undefined
-        && ((await meetingsApi.options(meetingId).catch(() => null))?.producerIds ?? []).includes(me));
+      // A town hall's production control (T-334): the organisers, every presenter, or specific people.
+      const options = organising || m.type !== TOWN_HALL || me === undefined ? null : await meetingsApi.options(meetingId).catch(() => null);
+      const produces = organising || (!!options && me !== undefined && (options.productionControl === "Presenters"
+        || (options.productionControl === "Specific" && (options.producerIds ?? []).includes(me))));
       if (!live) return;
       setProducer(!organising && produces);
       setGreenRoom(produces && m.type === TOWN_HALL && !m.eventStartedAt);

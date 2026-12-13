@@ -2960,13 +2960,15 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 
 ## D120. Người điều khiển town hall (2026-12-13, T-334)
 
-- Nguồn: Microsoft Support "What's new in Microsoft Teams", tháng 8–9/2026, "Choose who can control production tools in Teams events"
-  (đọc 2026-12-13): "Designate who can start and end an event and manage what attendees see during a Teams event". Bài hướng dẫn liên kết
-  ("Control town hall production tools") chưa đọc được (404), nên chỉ làm phần chắc chắn: bắt đầu và kết thúc.
-- Máy chủ: `MeetingOptionsDto.ProducerIds` (tối đa 10, chỉ town hall, phải là người trình bày, nếu không 400
-  `meeting_producer_not_presenter`; cuộc họp khác bỏ danh sách). `Organizers.Produces`: người tổ chức, đồng tổ chức và người điều khiển bắt
-  đầu town hall và kết thúc cho mọi người; đổi vai trò, sửa tuỳ chọn vẫn chỉ người tổ chức/đồng tổ chức.
-- Web: hộp Tuỳ chọn cuộc họp của town hall có danh sách người điều khiển (chọn trong người trình bày); trong cuộc gọi, người điều khiển thấy
-  "Bắt đầu town hall" ở phòng chờ và nút kết thúc cho mọi người.
-- Chưa có: "manage what attendees see" cho người điều khiển (BlueChat chưa có công cụ sản xuất riêng ngoài nổi bật người).
+- Nguồn: Microsoft Support "What's new in Microsoft Teams", tháng 8–9/2026 ("Designate who can start and end an event and manage what
+  attendees see"); "Control town hall production tools in Microsoft Teams" (đọc 2026-12-13): ô "Who has control of production tools" với
+  "Organizer and co-organizers", "Organizer, co-organizers, and presenters", "Specific people" (người đã được thêm vào town hall); đổi trong
+  sự kiện "take effect immediately". Bài không nêu mặc định: BlueChat giữ "người tổ chức và đồng tổ chức".
+- Máy chủ: `MeetingOptionsDto.ProductionControl` (Organizers/Presenters/Specific) và `ProducerIds` (tối đa 10; người trình bày hoặc người
+  được mời, nếu không 400 `meeting_producer_not_invited`); cuộc họp thường luôn là Organizers. `Organizers.Produces` cho phép bắt đầu town hall
+  và kết thúc cho mọi người; đổi vai trò, sửa tuỳ chọn vẫn chỉ người tổ chức/đồng tổ chức. Đọc từ tuỳ chọn mỗi lần nên đổi có hiệu lực ngay.
+- Web: hộp Tuỳ chọn cuộc họp của town hall có ô chọn ba mức và danh sách người cụ thể; trong cuộc gọi, người điều khiển thấy "Bắt đầu town
+  hall" ở phòng chờ và nút kết thúc cho mọi người.
+- Chưa có: "Manage what attendees see" (đưa người trình bày/nội dung lên hoặc xuống màn hình khán giả, tối đa 7, chế độ xem trước), tuỳ biến
+  màn sự kiện (bố cục, nền, thẻ tên), phát video từ OneDrive. Khán giả town hall của BlueChat hiện thấy mọi người trình bày đang gửi hình.
 - Thử: `TownHallTests.A_presenter_made_producer_starts_and_ends_the_town_hall_but_changes_no_roles`, `CallView.test.tsx`.

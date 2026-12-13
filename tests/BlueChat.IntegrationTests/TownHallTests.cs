@@ -30,7 +30,7 @@ public sealed class TownHallTests(StackFixture stack)
         (r.StatusCode, (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
 
     [Fact]
-    public async Task A_presenter_made_producer_starts_and_ends_the_town_hall_but_changes_no_roles()
+    public async Task Someone_given_production_control_starts_and_ends_the_town_hall_but_changes_no_roles()
     {
         var tenant = "tp-" + Guid.NewGuid().ToString("N")[..10];
         var org = await PersonAsync(tenant, "Organiser");
@@ -45,11 +45,16 @@ public sealed class TownHallTests(StackFixture stack)
         }));
         var (id, chat, code) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid(), meeting.GetProperty("joinCode").GetString()!);
 
-        // Only a presenter can be a producer (T-334).
+        // By default only the organisers control production: the presenter cannot start it.
+        (await RefusedAsync(await speaker.Client.PostAsync($"/api/v1/meetings/{id}/townhall/start", null))).Item1.Should().Be(HttpStatusCode.Forbidden);
+
+        // "Specific people" must already be in the town hall (T-334).
         var options = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>((await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetRawText())!;
+        options["productionControl"].GetString().Should().Be("Organizers");
+        options["productionControl"] = JsonSerializer.SerializeToElement("Specific");
         options["producerIds"] = JsonSerializer.SerializeToElement(new[] { other.Id });
         (await RefusedAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options))).Should()
-            .Be((HttpStatusCode.BadRequest, "meeting_producer_not_presenter"));
+            .Be((HttpStatusCode.BadRequest, "meeting_producer_not_invited"));
         options["producerIds"] = JsonSerializer.SerializeToElement(new[] { speaker.Id });
         (await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options))).GetProperty("producerIds").EnumerateArray()
             .Select(x => x.GetGuid()).Should().Equal(speaker.Id);

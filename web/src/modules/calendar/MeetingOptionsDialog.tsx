@@ -7,6 +7,7 @@ import "./CalendarWorkspace.css";
 
 const BYPASS = ["Organizers", "Invited", "Organization", "Everyone"] as const;
 const PRESENTERS = ["Organizers", "Specific", "Organization", "Everyone"] as const;
+const PRODUCTION = ["Organizers", "Presenters", "Specific"] as const;
 const CHAT = ["On", "InMeetingOnly", "Off"] as const;
 const SWITCHES = ["attendeeMic", "attendeeCamera", "reactions", "qaOff", "qaModerated", "qaPresentersManage", "qaAnonymousPosts", "recordAutomatically", "locked", "hideAttendeeNames", "allowForwarding"] as const;
 
@@ -70,18 +71,21 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
             ))}
           </ul>}
         </fieldset>
-        {meeting.type === 5 && options.presenters === "Specific" && <fieldset className="bc-meeting-coorganizers">
-          <legend>{t("meetingOptions.producers")}</legend>
-          <ul>
-            {options.presenterIds.map((id) => {
-              const producers = options.producerIds ?? [];
-              return <li key={id}><label><input type="checkbox" checked={producers.includes(id)}
-                disabled={!producers.includes(id) && producers.length >= 10}
-                onChange={(e) => set({ producerIds: e.target.checked ? [...producers, id] : producers.filter((x) => x !== id) })} />
-                {members.find((i) => i.userId === id)?.displayName ?? id}</label></li>;
-            })}
-          </ul>
-        </fieldset>}
+        {meeting.type === 5 && <label>{t("meetingOptions.production")}
+          <select value={options.productionControl ?? "Organizers"}
+            onChange={(e) => set({ productionControl: e.target.value as NonNullable<MeetingOptions["productionControl"]> })}>
+            {PRODUCTION.map((v) => <option key={v} value={v}>{t(`meetingOptions.production_${v}`)}</option>)}
+          </select>
+        </label>}
+        {meeting.type === 5 && options.productionControl === "Specific" && <ul aria-label={t("meetingOptions.production")}>
+          {[...new Set([...options.presenterIds, ...members.map((i) => i.userId!)])].map((id) => {
+            const producers = options.producerIds ?? [];
+            return <li key={id}><label><input type="checkbox" checked={producers.includes(id)}
+              disabled={!producers.includes(id) && producers.length >= 10}
+              onChange={(e) => set({ producerIds: e.target.checked ? [...producers, id] : producers.filter((x) => x !== id) })} />
+              {members.find((i) => i.userId === id)?.displayName ?? id}</label></li>;
+          })}
+        </ul>}
         <label>{t("meetingOptions.chat")}
           <select value={options.chat} onChange={(e) => set({ chat: e.target.value as MeetingOptions["chat"] })}>
             {CHAT.map((v) => <option key={v} value={v}>{t(`meetingOptions.chat_${v}`)}</option>)}

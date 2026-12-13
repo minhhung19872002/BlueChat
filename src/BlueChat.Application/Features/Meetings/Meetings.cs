@@ -647,6 +647,16 @@ public enum Presenters
     Everyone,
 }
 
+/// <summary>Who controls a town hall's production tools (T-334; Microsoft Support "Control town hall production tools in Microsoft
+/// Teams", read 2026-12-13: "Organizer and co-organizers", "Organizer, co-organizers, and presenters", "Specific people").</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<ProductionControl>))]
+public enum ProductionControl
+{
+    Organizers,
+    Presenters,
+    Specific,
+}
+
 [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<MeetingChat>))]
 public enum MeetingChat
 {
@@ -705,9 +715,12 @@ public sealed record MeetingOptionsDto
     /// <summary>Co-organisers (T-152): invitees of the organisation who run the meeting with the organiser, at most 10.</summary>
     public IReadOnlyList<Guid> CoOrganizerIds { get; init; } = [];
 
-    /// <summary>A town hall's producers (T-334; Microsoft Support "What's new in Microsoft Teams", August-September 2026, read 2026-12-13:
-    /// "Designate who can start and end an event and manage what attendees see during a Teams event"): presenters who also start and end it,
-    /// without being co-organisers. At most 10.</summary>
+    /// <summary>Who controls a town hall's production tools — starts and ends it (T-334; Microsoft Support "What's new in Microsoft Teams",
+    /// August-September 2026, read 2026-12-13: "Designate who can start and end an event and manage what attendees see"). Teams states no
+    /// default; BlueChat keeps it with the organisers.</summary>
+    public ProductionControl ProductionControl { get; init; } = ProductionControl.Organizers;
+
+    /// <summary>With <see cref="ProductionControl.Specific"/>: people of the town hall (presenters or invitees) who control it, at most 10.</summary>
     public IReadOnlyList<Guid> ProducerIds { get; init; } = [];
 
     public static readonly System.Text.Json.JsonSerializerOptions Json = new(System.Text.Json.JsonSerializerDefaults.Web)
@@ -751,8 +764,21 @@ public static class Organizers
         meeting.OrganizerId == userId || MeetingOptionsDto.Read(meeting.Options).CoOrganizerIds.Contains(userId);
 
     /// <summary>Starts and ends a town hall: its organisers and its producers (T-334).</summary>
-    public static bool Produces(Meeting meeting, Guid userId) =>
-        Includes(meeting, userId) || meeting.Type == MeetingType.TownHall && MeetingOptionsDto.Read(meeting.Options).ProducerIds.Contains(userId);
+    public static bool Produces(Meeting meeting, Guid userId)
+    {
+        if (Includes(meeting, userId))
+        {
+            return true;
+        }
+
+        var options = MeetingOptionsDto.Read(meeting.Options);
+        return meeting.Type == MeetingType.TownHall && options.ProductionControl switch
+        {
+            ProductionControl.Presenters => options.PresenterIds.Contains(userId),
+            ProductionControl.Specific => options.ProducerIds.Contains(userId),
+            _ => false,
+        };
+    }
 }
 
 public sealed record GetMeetingOptions(Guid MeetingId) : IRequest<MeetingOptionsDto>;
@@ -767,6 +793,7 @@ public sealed class UpdateMeetingOptionsValidator : AbstractValidator<UpdateMeet
         RuleFor(x => x.Options.LobbyBypass).IsInEnum().WithErrorCode("meeting_options_invalid");
         RuleFor(x => x.Options.Presenters).IsInEnum().WithErrorCode("meeting_options_invalid");
         RuleFor(x => x.Options.Chat).IsInEnum().WithErrorCode("meeting_options_invalid");
+        RuleFor(x => x.Options.ProductionControl).IsInEnum().WithErrorCode("meeting_options_invalid");
         RuleFor(x => x.Options.PresenterIds).NotNull().Must(ids => ids is not null && ids.Count <= 100 && ids.Distinct().Count() == ids.Count)
             .WithErrorCode("meeting_options_invalid");
         RuleFor(x => x.Options.CoOrganizerIds).NotNull()
@@ -817,14 +844,18 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUs
 
         // Specific presenters only make sense with that choice; otherwise the list is dropped.
         var options = request.Options.Presenters == Presenters.Specific ? request.Options : request.Options with { PresenterIds = [] };
-        // Producers are a town hall's presenters (T-334); other meetings have none.
+        // Production control is a town hall's (T-334); specific controllers are people already added to it.
         if (meeting.Type != MeetingType.TownHall)
+        {
+            options = options with { ProductionControl = ProductionControl.Organizers, ProducerIds = [] };
+        }
+        else if (options.ProductionControl != ProductionControl.Specific)
         {
             options = options with { ProducerIds = [] };
         }
-        else if (options.ProducerIds.Any(id => !options.PresenterIds.Contains(id)))
+        else if (options.ProducerIds.Any(id => !options.PresenterIds.Contains(id) && !invited.Contains(id)))
         {
-            throw AppException.BadRequest("meeting_producer_not_presenter");
+            throw AppException.BadRequest("meeting_producer_not_invited");
         }
 
         if (meeting.Type == MeetingType.TownHall)

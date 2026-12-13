@@ -1408,7 +1408,10 @@
     "qaAnonymousPosts": "Cho hỏi ẩn danh trong hỏi & đáp",
     "coOrganizers": "Đồng tổ chức (cùng bạn điều hành cuộc họp)",
     "coOrganizersNone": "Hãy mời người trong tổ chức để chọn đồng tổ chức.",
-    "producers": "Người điều khiển (bắt đầu và kết thúc town hall)",
+    "production": "Ai điều khiển sự kiện (bắt đầu và kết thúc)",
+    "production_Organizers": "Người tổ chức và đồng tổ chức",
+    "production_Presenters": "Người tổ chức, đồng tổ chức và người trình bày",
+    "production_Specific": "Người cụ thể",
     "qaPresentersManage": "Người trình bày quản lý Hỏi & Đáp"
   },
   "attendance": {
