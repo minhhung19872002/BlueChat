@@ -176,6 +176,8 @@ export function CalendarWorkspace() {
         <section className="bc-calendar-agenda" aria-label={fullDate(selection)}>
           {/* The day view's heading already names the day. */}
           {view !== "day" && <div className="bc-calendar-agenda-title"><div><span>{t("calendar.selectedDay")}</span><h3>{fullDate(selection)}</h3></div></div>}
+          {meetings.isError && <div className="bc-calendar-unavailable" role="alert"><h4>{t("calendar.loadFailed")}</h4>
+            <button type="button" onClick={() => void meetings.refetch()}>{t("calendar.retry")}</button></div>}
           {meetings.isSuccess && dayMeetings.length === 0 && (
             <div className="bc-calendar-unavailable"><span className="bc-calendar-icon"><CalendarOutlined aria-hidden="true" /></span><h4>{t("calendar.noMeetings")}</h4><p>{t("calendar.noMeetingsBody")}</p></div>
           )}

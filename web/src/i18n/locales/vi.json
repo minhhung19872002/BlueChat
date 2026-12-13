@@ -577,6 +577,8 @@
     "meetingLive": "Đang có cuộc họp"
   },
   "calendar": {
+    "loadFailed": "Không tải được các cuộc họp của bạn.",
+    "retry": "Thử lại",
     "day": "Ngày",
     "previousDay": "Ngày trước",
     "nextDay": "Ngày sau",

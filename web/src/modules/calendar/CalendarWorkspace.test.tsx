@@ -160,6 +160,14 @@ describe("calendar", () => {
     vi.useRealTimers();
   });
 
+  it("says when the meetings could not be loaded and tries again", async () => {
+    list.mockRejectedValueOnce(new Error("down")).mockResolvedValue([]);
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><CalendarWorkspace /></MemoryRouter></QueryClientProvider>);
+    expect((await screen.findByRole("alert")).textContent).toContain("Your meetings couldn't be loaded.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
   it("lets the organiser move or cancel one occurrence of a recurring meeting", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
     list.mockResolvedValue([meeting({ organizerId: "me", recurrence: "FREQ=WEEKLY;BYDAY=WE", startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T02:30:00Z",

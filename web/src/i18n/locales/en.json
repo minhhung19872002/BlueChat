@@ -577,6 +577,8 @@
     "meetingLive": "Meeting going on now"
   },
   "calendar": {
+    "loadFailed": "Your meetings couldn't be loaded.",
+    "retry": "Try again",
     "day": "Day",
     "previousDay": "Previous day",
     "nextDay": "Next day",
