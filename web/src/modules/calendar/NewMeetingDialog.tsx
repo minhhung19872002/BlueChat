@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import { useSession } from "../../store/session";
@@ -84,7 +84,10 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
   const email = query.trim();
   const isEmail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email);
 
+  const sending = useRef(false);
   const create = async () => {
+    if (sending.current) return;
+    sending.current = true;
     setError(null);
     const [hours, mins] = time.split(":").map(Number);
     const start = zonedInstant(new Date(`${date}T00:00:00Z`), (hours ?? 0) * 60 + (mins ?? 0), timeZone);
@@ -100,8 +103,23 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
       onCreated(result.meeting);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : t("meeting.failed"));
+    } finally {
+      sending.current = false;
     }
   };
+  // "Save or send meeting request." Ctrl+S (T-394; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14).
+  const ready = !created && title.trim().length > 0;
+  const createRef = useRef(create);
+  createRef.current = create;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.code !== "KeyS" || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return;
+      event.preventDefault(); // never the browser's "save page"
+      if (ready) void createRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [ready]);
 
   if (created) {
     return (
@@ -180,7 +198,7 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
       {error && <p role="alert">{error}</p>}
       <div className="bc-meeting-actions">
         <button type="button" onClick={onClose}>{t("meeting.cancelEdit")}</button>
-        <button type="button" className="bc-primary" disabled={!title.trim()} onClick={() => void create()}>{t("meeting.send")}</button>
+        <button type="button" className="bc-primary" disabled={!title.trim()} title="Ctrl+S" onClick={() => void create()}>{t("meeting.send")}</button>
       </div>
     </div>
   );

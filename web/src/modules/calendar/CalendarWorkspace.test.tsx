@@ -232,6 +232,23 @@ describe("calendar", () => {
     vi.useRealTimers();
   });
 
+  it("sends the new meeting with Ctrl+S once it has a title, and only once (T-394)", async () => {
+    list.mockResolvedValue([]);
+    create.mockReset();
+    create.mockResolvedValue({ meeting: meeting({ organizerId: "me", joinCode: "987654321012" }), passcode: "Ab3dEf" });
+    renderCalendar();
+    fireEvent.click(await screen.findByRole("button", { name: /New meeting/ }));
+    fireEvent.keyDown(window, { code: "KeyS", ctrlKey: true });
+    expect(create).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Weekly" } });
+    fireEvent.keyDown(window, { code: "KeyS", ctrlKey: true });
+    fireEvent.keyDown(window, { code: "KeyS", ctrlKey: true });
+    await screen.findByText("Ab3dEf");
+    expect(create).toHaveBeenCalledTimes(1);
+    expect((create.mock.calls[0]![0] as { title: string }).title).toBe("Weekly");
+    create.mockReset();
+  });
+
   it("schedules a meeting at the chosen wall-clock time in the person's zone and shows its code and passcode", async () => {
     list.mockResolvedValue([]);
     create.mockResolvedValue({ meeting: meeting({ organizerId: "me", joinCode: "987654321012" }), passcode: "Ab3dEf" });

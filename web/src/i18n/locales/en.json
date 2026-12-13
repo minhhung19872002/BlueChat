@@ -85,6 +85,7 @@
     "selectSomething": "Nothing selected"
   },
   "shortcuts": {
+    "sendMeeting": "Send the new meeting's invitation",
     "schedule": "Schedule a meeting (in the Calendar)",
     "shareBar": "Go to the sharing bar (while you share)",
     "speaker": "Turn your speaker off or on (in a call)",
