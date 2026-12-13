@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using BlueChat.Application.Features.Apps;
+using BlueChat.Domain;
 using BlueChat.Infrastructure.Chat;
 using BlueChat.TestSupport;
 using BlueChat.Turn;
@@ -1101,6 +1102,80 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
             .GetProperty("encryptedContent"), key).GetProperty("topic").GetString().Should().Be("Kho Bắc");
         await Task.Delay(1500);
         _received.Select(n => n.GetProperty("value")[0]).Should().NotContain(n => n.GetProperty("subscriptionId").GetGuid() == cySub);
+    }
+
+    [Fact]
+    public async Task A_ready_meeting_recording_is_told_to_its_organiser_its_people_and_the_organisations_application()
+    {
+        var tid = "rc-" + Guid.NewGuid().ToString("N")[..10];
+        var annUser = TestUser.New(tid, "Ann");
+        var benUser = TestUser.New(tid, "Ben");
+        var cyUser = TestUser.New(tid, "Cy");
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        var annId = (await DataAsync(await ann.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var benId = (await DataAsync(await stack.Client(stack.BlueId.Token(benUser), "en").GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        await DataAsync(await stack.Client(stack.BlueId.Token(cyUser), "en").GetAsync("/api/v1/me"));
+        var meeting = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Review", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = benId, required = true } },
+        }))).GetProperty("meeting");
+        var (meetingId, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        var hook = new Uri(_root, "/hook").ToString();
+        var (certificate, key) = NewCertificate(2048);
+        using var owned = key;
+        object Body(string resource, bool data = false) => new
+        {
+            resource, changeType = "created", notificationUrl = hook, clientState = "r", expirationDateTime = DateTimeOffset.UtcNow.AddMinutes(30),
+            includeResourceData = data, encryptionCertificate = data ? certificate : null, encryptionCertificateId = data ? "k" : null,
+        };
+        HttpClient Reader(TestUser user) => stack.Client(stack.BlueId.Token(user with { Client = "rec-app", Scopes = "meetings.artifacts.read" }), "en");
+        (await Reader(annUser).PostAsJsonAsync("/api/v1/subscriptions", Body("/communications/onlineMeetings/getAllRecordings"))).StatusCode
+            .Should().Be(HttpStatusCode.Forbidden, "the organisation's are for its application");
+        (await Reader(cyUser).PostAsJsonAsync("/api/v1/subscriptions", Body($"/communications/onlineMeetings/{meetingId}/recordings"))).StatusCode
+            .Should().Be(HttpStatusCode.NotFound, "Cy is not in the meeting");
+        var annSub = (await DataAsync(await Reader(annUser).PostAsJsonAsync("/api/v1/subscriptions", Body($"/users/{annId}/onlineMeetings/getAllRecordings"))))
+            .GetProperty("id").GetGuid();
+        var benSub = (await DataAsync(await Reader(benUser).PostAsJsonAsync("/api/v1/subscriptions", Body($"/communications/onlineMeetings/{meetingId}/recordings"))))
+            .GetProperty("id").GetGuid();
+        var app = stack.Client(stack.BlueId.Token(new TestUser("app-rec", tid, "Rec") { TokenType = "app", Client = "rec-org", Scopes = "",
+            Roles = ["Meetings.ReadWrite.All"] }), "en");
+        var appSub = (await DataAsync(await app.PostAsJsonAsync("/api/v1/subscriptions", Body("/communications/onlineMeetings/getAllRecordings", true))))
+            .GetProperty("id").GetGuid();
+        var adhocSub = (await DataAsync(await app.PostAsJsonAsync("/api/v1/subscriptions", Body("/communications/adhocCalls/getAllRecordings"))))
+            .GetProperty("id").GetGuid();
+
+        // The meeting is recorded; the recorder reports it ready.
+        Guid tenantId;
+        var (lookup, lookupDb) = stack.Db();
+        await using (lookup)
+        {
+            tenantId = (await lookupDb.Users.IgnoreQueryFilters().SingleAsync(u => u.Id == annId)).TenantId;
+        }
+
+        var (scope, db) = stack.Db(tenantId);
+        Guid recordingId, callId;
+        await using (scope)
+        {
+            var call = new Call { ConversationId = chat, StartedBy = annId, NodeId = "node-0", State = CallState.Ended };
+            var recording = new Recording { CallId = call.Id, ConversationId = chat, StartedBy = annId, RecorderId = "rec-0", Status = RecordingStatus.Stopping };
+            db.Calls.Add(call);
+            db.Recordings.Add(recording);
+            await db.SaveChangesAsync();
+            recording.Status = RecordingStatus.Ready;
+            recording.EndedAt = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync();
+            (recordingId, callId) = (recording.Id, call.Id);
+        }
+
+        var expected = $"/users/{annId}/onlineMeetings/{meetingId}/recordings/{recordingId}";
+        (await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == annSub)).GetProperty("resource").GetString().Should().Be(expected);
+        (await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == benSub)).GetProperty("changeType").GetString().Should().Be("created");
+        var told = Decrypt((await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == appSub)).GetProperty("encryptedContent"), key);
+        (told.GetProperty("meetingId").GetGuid(), told.GetProperty("callId").GetGuid(), told.GetProperty("meetingOrganizer").GetProperty("user")
+            .GetProperty("id").GetGuid()).Should().Be((meetingId, callId, annId));
+        await Task.Delay(1500);
+        _received.Select(n => n.GetProperty("value")[0]).Should().NotContain(n => n.GetProperty("subscriptionId").GetGuid() == adhocSub, "not a call outside a meeting");
     }
 
     [Fact]

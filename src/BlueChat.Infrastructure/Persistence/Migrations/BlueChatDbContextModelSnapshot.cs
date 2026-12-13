@@ -1229,6 +1229,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool>("AdhocCalls")
+                        .HasColumnType("boolean")
+                        .HasColumnName("adhoc_calls");
+
                     b.Property<bool>("AllChannels")
                         .HasColumnType("boolean")
                         .HasColumnName("all_channels");
@@ -1309,6 +1313,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(2048)")
                         .HasColumnName("lifecycle_notification_url");
 
+                    b.Property<Guid?>("MeetingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("meeting_id");
+
                     b.Property<bool>("Members")
                         .HasColumnType("boolean")
                         .HasColumnName("members");
@@ -1323,6 +1331,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(2048)")
                         .HasColumnName("notification_url");
 
+                    b.Property<Guid?>("OrganiserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organiser_id");
+
                     b.Property<string>("PresenceOf")
                         .HasColumnType("text")
                         .HasColumnName("presence_of");
@@ -1330,6 +1342,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                     b.Property<string>("PresenceSeen")
                         .HasColumnType("text")
                         .HasColumnName("presence_seen");
+
+                    b.Property<bool>("Recordings")
+                        .HasColumnType("boolean")
+                        .HasColumnName("recordings");
 
                     b.Property<string>("Resource")
                         .IsRequired()

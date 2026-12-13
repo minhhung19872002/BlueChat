@@ -52,19 +52,20 @@ public sealed class SubscriptionsController(IMediator mediator, BcSettings setti
         if (OrganisationApps.IsApp(User))
         {
             return new SubscriptionRights(client, OrganisationApps.Has(User, OrganisationApps.ChatsRole), OrganisationApps.Has(User, OrganisationApps.ChannelsRole), App: true,
-                Teams: OrganisationApps.Has(User, OrganisationApps.TeamsRole) || OrganisationApps.Has(User, OrganisationApps.ManageTeamsRole));
+                Teams: OrganisationApps.Has(User, OrganisationApps.TeamsRole) || OrganisationApps.Has(User, OrganisationApps.ManageTeamsRole),
+                Recordings: OrganisationApps.Has(User, OrganisationApps.MeetingsRole));
         }
 
         if (PublicApi.IsFirstParty(User, settings))
         {
-            return new SubscriptionRights(client, true, true, Teams: true, Presence: true);
+            return new SubscriptionRights(client, true, true, Teams: true, Presence: true, Recordings: true);
         }
 
         return new SubscriptionRights(client,
             BlueIdClaims.HasScope(User, BlueIdClaims.ReadScope) || BlueIdClaims.HasScope(User, BlueIdClaims.WriteScope),
             BlueIdClaims.HasScope(User, PublicApi.ChannelMessagesRead),
             Teams: BlueIdClaims.HasScope(User, PublicApi.ChannelRead) || BlueIdClaims.HasScope(User, PublicApi.TeamManage),
-            Presence: BlueIdClaims.HasScope(User, PublicApi.PresenceRead));
+            Presence: BlueIdClaims.HasScope(User, PublicApi.PresenceRead), Recordings: BlueIdClaims.HasScope(User, PublicApi.MeetingsArtifactsRead));
     }
 }
 

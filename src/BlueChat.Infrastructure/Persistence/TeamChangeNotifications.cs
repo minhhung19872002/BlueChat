@@ -152,6 +152,13 @@ public sealed class TeamChangeNotifications(TimeProvider clock) : SaveChangesInt
             await QueueChatsAsync(db, chats, ct);
         }
 
+        var ready = db.ChangeTracker.Entries<Recording>().Where(e => e.State == EntityState.Modified && e.Entity.Status == RecordingStatus.Ready
+            && e.Property(r => r.Status).IsModified && !Equals(e.Property(r => r.Status).OriginalValue, RecordingStatus.Ready)).Select(e => e.Entity).ToList();
+        foreach (var recording in ready)
+        {
+            await QueueRecordingAsync(db, recording, ct);
+        }
+
         if (changes.Count == 0)
         {
             return;
@@ -243,6 +250,32 @@ public sealed class TeamChangeNotifications(TimeProvider clock) : SaveChangesInt
                     DueAt = now,
                 });
             }
+        }
+    }
+
+    /// <summary>A recording just ready (Graph <c>…/getAllRecordings</c>, <c>/communications/onlineMeetings/{id}/recordings</c>): created.</summary>
+    private async Task QueueRecordingAsync(BlueChatDbContext db, Recording recording, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var meeting = await db.Meetings.IgnoreQueryFilters().AsNoTracking()
+            .Where(m => m.ConversationId == recording.ConversationId && m.TenantId == recording.TenantId && m.DeletedAt == null)
+            .Select(m => new { m.Id, m.OrganizerId }).FirstOrDefaultAsync(ct);
+        var adhoc = meeting is null;
+        var organiser = meeting?.OrganizerId ?? recording.StartedBy;
+        var meetingId = meeting?.Id;
+        var subscriptions = await db.ChangeSubscriptions.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.TenantId == recording.TenantId && s.DeletedAt == null && s.Recordings && s.ExpiresAt > now && s.AdhocCalls == adhoc
+                && (s.MeetingId == null || s.MeetingId == meetingId) && (s.OrganiserId == null || s.OrganiserId == organiser))
+            .Select(s => new { s.Id, s.ChangeTypes }).ToListAsync(ct);
+        var resource = adhoc
+            ? $"/users/{organiser}/adhocCalls/{recording.CallId}/recordings/{recording.Id}"
+            : $"/users/{organiser}/onlineMeetings/{meetingId}/recordings/{recording.Id}";
+        foreach (var s in subscriptions.Where(s => s.ChangeTypes.Split(',').Contains("created")))
+        {
+            db.ChangeNotifications.Add(new ChangeNotification
+            {
+                TenantId = recording.TenantId, SubscriptionId = s.Id, ChangeType = "created", Resource = resource, MessageId = recording.Id, DueAt = now,
+            });
         }
     }
 }

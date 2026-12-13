@@ -31,7 +31,8 @@ public sealed record ResourceDataRequest(bool IncludeResourceData, string? Encry
 /// <summary>Which resources the caller's token may subscribe to (D89): chats by chat.read/write, channels by channel.messages.read. For an
 /// organisation's application acting as itself (<c>App</c>), the organisation's chats by Chat.Messages.Read.All and its channels by
 /// Channel.Messages.Read.All.</summary>
-public sealed record SubscriptionRights(string ClientId, bool Chats, bool Channels, bool App = false, bool Teams = false, bool Presence = false);
+public sealed record SubscriptionRights(string ClientId, bool Chats, bool Channels, bool App = false, bool Teams = false, bool Presence = false,
+    bool Recordings = false);
 
 /// <summary>
 /// Subscribes an application, for the signed-in person, to messages created, updated or deleted in one chat or channel (T-215, D90),
@@ -174,6 +175,21 @@ public static partial class ChangeSubscriptionRules
     public static partial Regex UserChatObjects();
 
     /// <summary>
+    /// Recordings (Graph "Get change notifications for transcripts and recordings", learn.microsoft.com/graph/teams-changenotifications-callrecording-and-calltranscript,
+    /// updated 2026-06-29, read 2026-12-13): <c>/communications/onlineMeetings/getAllRecordings</c> and <c>/communications/adhocCalls/getAllRecordings</c>
+    /// (application only), <c>/communications/onlineMeetings/{id}/recordings</c>, <c>/users/{id}/onlineMeetings/getAllRecordings</c> and
+    /// <c>/users/{id}/adhocCalls/getAllRecordings</c> (delegated or application); "created" when a recording is ready. Transcripts are out of scope (T-301).
+    /// </summary>
+    [GeneratedRegex("^/(?:users/(?<user>[0-9a-fA-F-]{36})|communications)/(?<kind>onlineMeetings|adhocCalls)/getAllRecordings$")]
+    public static partial Regex AllRecordings();
+
+    [GeneratedRegex("^/communications/onlineMeetings/(?<meeting>[0-9a-fA-F-]{36})/recordings$")]
+    public static partial Regex MeetingRecordings();
+
+    [GeneratedRegex("^/users/[0-9a-fA-F-]{36}/(?:onlineMeetings|adhocCalls)/[0-9a-fA-F-]{36}/recordings/(?<recording>[0-9a-fA-F-]{36})$")]
+    internal static partial Regex RecordingResource();
+
+    /// <summary>
     /// Presence (Graph "Get change notifications for presence", learn.microsoft.com/graph/changenotifications-for-presence, updated
     /// 2026-08-15, read 2026-12-13): <c>/communications/presences/{id}</c> or <c>/communications/presences?$filter=id in ('…','…')</c>
     /// ("maximum 650 user IDs"); delegated Presence.Read.All only ("Application: Not supported"); "Updated" only; "a maximum expiration
@@ -226,7 +242,8 @@ public static partial class ChangeSubscriptionRules
 
     /// <summary>The right a subscription needs, now and at each reauthorisation.</summary>
     internal static bool Allowed(ChangeSubscription s, SubscriptionRights rights) =>
-        s.PresenceOf is not null ? rights.Presence
+        s.Recordings ? rights.Recordings
+        : s.PresenceOf is not null ? rights.Presence
         : (s.Members || s.ChannelObjects || s.TeamObjects) && s.ConversationId is null && !s.AllChats ? rights.Teams
         : s.AllChats || s.ConversationId is not null ? rights.Chats
         : rights.Channels;
@@ -273,7 +290,8 @@ public static partial class ChangeSubscriptionRules
         if (TenantChats().IsMatch(path) || TenantChannels().IsMatch(path) || ChatMembers().IsMatch(path) || TenantChatMembers().IsMatch(path)
             || TeamMembers().IsMatch(path) || TenantTeamMembers().IsMatch(path) || TeamChannels().IsMatch(path) || TenantTeamChannels().IsMatch(path)
             || OneTeam().IsMatch(path) || AllTeams().IsMatch(path) || TeamChannelMembers().IsMatch(path) || TenantChannelMembers().IsMatch(path)
-            || AllChatObjects().IsMatch(path) || OneChat().IsMatch(path) || UserChatObjects().IsMatch(path))
+            || AllChatObjects().IsMatch(path) || OneChat().IsMatch(path) || UserChatObjects().IsMatch(path) || AllRecordings().IsMatch(path)
+            || MeetingRecordings().IsMatch(path))
         {
             return null;
         }
@@ -332,7 +350,8 @@ public sealed class CreateChangeSubscriptionValidator : AbstractValidator<Create
                     || ChangeSubscriptionRules.TenantTeamChannels().IsMatch(split.Path) || ChangeSubscriptionRules.OneTeam().IsMatch(split.Path)
                     || ChangeSubscriptionRules.AllTeams().IsMatch(split.Path) || ChangeSubscriptionRules.TeamChannelMembers().IsMatch(split.Path)
                     || ChangeSubscriptionRules.TenantChannelMembers().IsMatch(split.Path) || ChangeSubscriptionRules.AllChatObjects().IsMatch(split.Path)
-                    || ChangeSubscriptionRules.OneChat().IsMatch(split.Path) || ChangeSubscriptionRules.UserChatObjects().IsMatch(split.Path))))
+                    || ChangeSubscriptionRules.OneChat().IsMatch(split.Path) || ChangeSubscriptionRules.UserChatObjects().IsMatch(split.Path)
+                    || ChangeSubscriptionRules.AllRecordings().IsMatch(split.Path) || ChangeSubscriptionRules.MeetingRecordings().IsMatch(split.Path))))
             .WithErrorCode("subscription_resource_invalid");
         RuleFor(r => r.ChangeType).NotEmpty().Must(ChangeSubscriptionRules.IsChangeType).WithErrorCode("subscription_change_type_invalid");
         RuleFor(r => r.NotificationUrl).NotEmpty().Must(url => Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme is "https" or "http"
@@ -484,7 +503,13 @@ public sealed class CreateChangeSubscriptionHandler(BlueChatDbContext db, ICurre
         var allChatObjects = ChangeSubscriptionRules.AllChatObjects().IsMatch(path);
         subscription.ChatObjects = allChatObjects || ChangeSubscriptionRules.OneChat().IsMatch(path) || ChangeSubscriptionRules.UserChatObjects().IsMatch(path);
         var tenantChats = tenantMembers || allChatObjects || ChangeSubscriptionRules.TenantChats().IsMatch(path);
-        if (tenantChats || tenantTeamMembers || tenantTeamChannels || ChangeSubscriptionRules.TenantChannels().IsMatch(path))
+        var allRecordings = ChangeSubscriptionRules.AllRecordings().Match(path);
+        var meetingRecordings = ChangeSubscriptionRules.MeetingRecordings().Match(path);
+        if (allRecordings.Success || meetingRecordings.Success)
+        {
+            await RecordingsAsync(subscription, allRecordings, meetingRecordings, request.Rights, now, ct);
+        }
+        else if (tenantChats || tenantTeamMembers || tenantTeamChannels || ChangeSubscriptionRules.TenantChannels().IsMatch(path))
         {
             // Application permissions only: a person's token cannot reach the whole organisation. /teams/getAllMembers is every team's
             // members (AllChannels with Members).
@@ -618,6 +643,59 @@ public sealed class CreateChangeSubscriptionHandler(BlueChatDbContext db, ICurre
         await db.SaveChangesAsync(ct);
         return ChangeSubscriptionRules.ToDto(subscription);
     }
+
+    /// <summary>Recordings: the organisation's for its application; one meeting for someone who may read it; a person's own meetings
+    /// (or calls) for them, anyone's for the application.</summary>
+    private async Task RecordingsAsync(ChangeSubscription subscription, System.Text.RegularExpressions.Match all, System.Text.RegularExpressions.Match meeting,
+        SubscriptionRights rights, DateTimeOffset now, CancellationToken ct)
+    {
+        subscription.Recordings = true;
+        subscription.AdhocCalls = all.Success && all.Groups["kind"].Value == "adhocCalls";
+        if (!rights.Recordings)
+        {
+            throw AppException.Forbidden("insufficient_scope");
+        }
+
+        if (meeting.Success)
+        {
+            var id = Guid.Parse(meeting.Groups["meeting"].Value);
+            var found = await db.Meetings.AsNoTracking().Where(m => m.Id == id).Select(m => new { m.OrganizerId, m.ConversationId }).FirstOrDefaultAsync(ct)
+                ?? throw AppException.NotFound("meeting_not_found");
+            if (!rights.App && found.OrganizerId != currentUser.UserId && !await db.ConversationMembers.AnyAsync(m => m.ConversationId == found.ConversationId
+                    && m.UserId == currentUser.UserId && m.LeftAt == null, ct))
+            {
+                throw AppException.NotFound("meeting_not_found");
+            }
+
+            subscription.MeetingId = id;
+        }
+        else if (all.Groups["user"].Success)
+        {
+            var user = Guid.Parse(all.Groups["user"].Value);
+            if (!rights.App && user != currentUser.UserId)
+            {
+                throw AppException.Forbidden("subscription_user_not_self");
+            }
+
+            if (!await db.Users.AnyAsync(u => u.Id == user && u.ExternalTenantId == null && u.BotId == null && u.ApplicationClientId == null, ct))
+            {
+                throw AppException.NotFound("user_not_found");
+            }
+
+            subscription.OrganiserId = user;
+        }
+        else if (!rights.App)
+        {
+            // The whole organisation's: application permissions only.
+            throw AppException.Forbidden("insufficient_scope");
+        }
+
+        if (rights.App && await db.ChangeSubscriptions.AnyAsync(s => s.UserId == null && s.ClientId == subscription.ClientId
+                && s.Resource == subscription.Resource && s.ChangeTypes == subscription.ChangeTypes && s.ExpiresAt > now, ct))
+        {
+            throw new AppException(409, "subscription_duplicate");
+        }
+    }
 }
 
 public sealed class GetChangeSubscriptionsHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock)
@@ -680,7 +758,7 @@ public sealed class ReauthorizeChangeSubscriptionHandler(BlueChatDbContext db, I
         }
 
         // A person must still be where the subscription looks (the application's is organisation-wide; presence is anyone of it).
-        if (subscription.UserId is not null && subscription.PresenceOf is null)
+        if (subscription.UserId is not null && subscription.PresenceOf is null && !subscription.Recordings)
         {
             if ((subscription.Members || subscription.ChannelObjects || subscription.TeamObjects) && subscription.TeamId is { } team)
             {
@@ -757,7 +835,7 @@ public sealed class ChangeSubscriptionListener(BlueChatDbContext db, ChangeNotif
         }
 
         var subscriptions = await db.ChangeSubscriptions.AsNoTracking()
-            .Where(s => s.ExpiresAt > now && !s.Members && !s.ChannelObjects && !s.TeamObjects && !s.ChatObjects && s.PresenceOf == null && (s.ConversationId == message.ConversationId || (place.ChannelId != null && s.ChannelId == place.ChannelId)
+            .Where(s => s.ExpiresAt > now && !s.Members && !s.ChannelObjects && !s.TeamObjects && !s.ChatObjects && !s.Recordings && s.PresenceOf == null && (s.ConversationId == message.ConversationId || (place.ChannelId != null && s.ChannelId == place.ChannelId)
                 || (s.UserId == null && ((s.AllChats && chat) || (s.AllChannels && !chat)))
                 || (s.AllChats && chat && db.ConversationMembers.Any(m => m.ConversationId == message.ConversationId && m.UserId == s.UserId && m.LeftAt == null))))
             .Select(s => new { s.Id, s.ChangeTypes, s.Search, s.MentionedUserId }).ToListAsync(ct);
@@ -935,6 +1013,17 @@ public sealed class ChangeNotificationDispatch(BlueChatDbContext db, JobIdentity
             }
         }
 
+        // A recording: a person is told only of one they may watch (the call's people).
+        var recordingResource = ChangeSubscriptionRules.RecordingResource().Match(item.Resource);
+        if (recordingResource.Success && subscription.UserId is { } viewer)
+        {
+            var chat = await db.Recordings.AsNoTracking().Where(r => r.Id == item.MessageId).Select(r => (Guid?)r.ConversationId).FirstOrDefaultAsync(ct);
+            if (chat is null || !await db.ConversationMembers.AnyAsync(m => m.ConversationId == chat && m.UserId == viewer && m.LeftAt == null, ct))
+            {
+                return false;
+            }
+        }
+
         object? encryptedContent = null;
         if (subscription.IncludeResourceData)
         {
@@ -945,6 +1034,7 @@ public sealed class ChangeNotificationDispatch(BlueChatDbContext db, JobIdentity
                     : channelResource.Success ? ChannelJsonAsync(subscription, item.MessageId, ct)
                     : ChangeSubscriptionRules.OneTeam().IsMatch(item.Resource) ? TeamJsonAsync(subscription, item.MessageId, ct)
                     : ChangeSubscriptionRules.OneChat().IsMatch(item.Resource) ? ChatJsonAsync(subscription, item.MessageId, ct)
+                    : recordingResource.Success ? RecordingJsonAsync(subscription, item.MessageId, ct)
                     : MessageJsonAsync(subscription, item.MessageId, ct)) is not { } content)
             {
                 return false;
@@ -1062,6 +1152,31 @@ public sealed class ChangeNotificationDispatch(BlueChatDbContext db, JobIdentity
         }, JsonSerializerOptions.Web);
     }
 
+    /// <summary>The recording as Graph's callRecording gives it: id, meetingId, callId, createdDateTime, endDateTime, recordingContentUrl,
+    /// meetingOrganizer.</summary>
+    private async Task<byte[]?> RecordingJsonAsync(ChangeSubscription subscription, Guid recordingId, CancellationToken ct)
+    {
+        var recording = await db.Recordings.IgnoreQueryFilters().AsNoTracking().Where(r => r.Id == recordingId && r.TenantId == subscription.TenantId)
+            .Select(r => new { r.Id, r.CallId, r.ConversationId, r.CreatedAt, r.EndedAt, r.StartedBy }).FirstOrDefaultAsync(ct);
+        if (recording is null)
+        {
+            return null;
+        }
+
+        var meeting = await db.Meetings.IgnoreQueryFilters().AsNoTracking()
+            .Where(m => m.ConversationId == recording.ConversationId && m.TenantId == subscription.TenantId && m.DeletedAt == null)
+            .Select(m => new { m.Id, m.OrganizerId }).FirstOrDefaultAsync(ct);
+        var organiser = meeting?.OrganizerId ?? recording.StartedBy;
+        var name = await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.Id == organiser).Select(u => u.DisplayName).FirstOrDefaultAsync(ct);
+        var tenant = await db.Tenants.AsNoTracking().Where(t => t.Id == subscription.TenantId).Select(t => t.BlueIdTenantId).SingleAsync(ct);
+        return JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            recording.Id, meetingId = meeting?.Id, recording.CallId, createdDateTime = recording.CreatedAt, endDateTime = recording.EndedAt,
+            recordingContentUrl = $"/api/v1/recordings/{recording.Id}",
+            meetingOrganizer = new { user = new { id = organiser, displayName = name, tenantId = tenant } },
+        }, JsonSerializerOptions.Web);
+    }
+
     /// <summary>The team as Graph's team resource gives it: id, createdDateTime, displayName, description, visibility, isArchived.</summary>
     private async Task<byte[]?> TeamJsonAsync(ChangeSubscription subscription, Guid teamId, CancellationToken ct)
     {
@@ -1106,7 +1221,7 @@ public sealed class ChangeNotificationDispatch(BlueChatDbContext db, JobIdentity
 
     private async Task<bool> MayReadAsync(ChangeSubscription subscription, CancellationToken ct)
     {
-        if (subscription.PresenceOf is not null)
+        if (subscription.PresenceOf is not null || subscription.Recordings)
         {
             return true;
         }

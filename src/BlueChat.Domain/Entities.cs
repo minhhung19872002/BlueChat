@@ -1794,6 +1794,19 @@ public sealed class ChangeSubscription : Entity
     /// <summary>Chats themselves (created, renamed, given a picture): /chats/{id}, /users/{id}/chats or /chats (with <see cref="AllChats"/>).</summary>
     public bool ChatObjects { get; set; }
 
+    /// <summary>Meeting (or call) recordings once ready: …/onlineMeetings/getAllRecordings, …/adhocCalls/getAllRecordings,
+    /// /communications/onlineMeetings/{id}/recordings.</summary>
+    public bool Recordings { get; set; }
+
+    /// <summary>With <see cref="Recordings"/>: calls outside meetings instead of meetings.</summary>
+    public bool AdhocCalls { get; set; }
+
+    /// <summary>With <see cref="Recordings"/>: one meeting.</summary>
+    public Guid? MeetingId { get; set; }
+
+    /// <summary>With <see cref="Recordings"/>: meetings organised (or calls started) by this person (/users/{id}/…).</summary>
+    public Guid? OrganiserId { get; set; }
+
     /// <summary>Presence instead of messages (/communications/presences/{id} or ?$filter=id in (…)): the people watched, comma-separated.</summary>
     public string? PresenceOf { get; set; }
 

@@ -84,7 +84,8 @@ public static class PublicApi
                 return [PresenceRead];
             case "subscriptions":
                 // Which resource the token may subscribe to is checked with the request (D90).
-                return [BlueIdClaims.ReadScope, BlueIdClaims.WriteScope, ChannelMessagesRead, ChannelRead, TeamManage, PresenceRead];
+                return [BlueIdClaims.ReadScope, BlueIdClaims.WriteScope, ChannelMessagesRead, ChannelRead, TeamManage, PresenceRead,
+                    MeetingsArtifactsRead];
             default:
                 return null;
         }

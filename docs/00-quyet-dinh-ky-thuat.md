@@ -2399,6 +2399,14 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   created, đổi tên/ảnh → updated (interceptor `TeamChangeNotifications`, không tính kênh); người chỉ được báo về chat mình đang ở. Nội dung
   mã hoá: `id`, `topic`, `createdDateTime`, `lastUpdatedDateTime`, `chatType`, `tenantId`. Chưa có: `notifyOnUserSpecificProperties`
   (viewpoint), `installedToChats`. Thử: `…Chats_notify…`.
+- Bản ghi cuộc họp/cuộc gọi (2026-12-13; Graph teams-changenotifications-callrecording-and-calltranscript, cập nhật 2026-06-29, đọc
+  2026-12-13): `/communications/onlineMeetings/getAllRecordings`, `/communications/adhocCalls/getAllRecordings` (chỉ ứng dụng),
+  `/communications/onlineMeetings/{id}/recordings` (người tổ chức hoặc người trong cuộc họp), `/users/{id}/onlineMeetings/getAllRecordings`,
+  `/users/{id}/adhocCalls/getAllRecordings` (chính mình; ứng dụng: bất kỳ ai). Quyền: `meetings.artifacts.read` cho người, vai trò
+  `Meetings.ReadWrite.All` cho ứng dụng (BlueID không có OnlineMeetingRecording.Read.All riêng). Bản ghi sẵn sàng → created, resource
+  `/users/{tổ chức}/onlineMeetings/{họp}/recordings/{id}` (cuộc gọi ngoài họp: `adhocCalls/{cuộc gọi}`, người tổ chức là người bắt đầu); người
+  chỉ được báo bản ghi mình được xem (người của chat cuộc gọi). Nội dung mã hoá: `id`, `meetingId`, `callId`, `createdDateTime`,
+  `endDateTime`, `recordingContentUrl`, `meetingOrganizer`. Bản chép lời ngoài phạm vi (T-301). Thử: `…A_ready_meeting_recording…`.
 - Kênh (2026-12-13; Graph teams-changenotifications-team-and-channel, cập nhật 2025-08-06, đọc 2026-12-13: `/teams/{id}/channels` uỷ quyền
   Channel.ReadBasic.All, `/teams/getAllChannels` chỉ ứng dụng; "only the authorized users will receive notifications for private/shared
   channels"): `/teams/{id}/channels` cho thành viên nhóm (`channel.read`/`team.manage`), `/teams/getAllChannels` cho ứng dụng có
