@@ -380,19 +380,26 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   // The desktop app's global mute shortcut (docs/00 D69), whatever window is in front.
   useEffect(() => onHost((message) => { if (message.type === "toggleMute" && canMic) connection.setMic(!snapshot.micOn); }),
     [canMic, connection, snapshot.micOn]);
-  // Keyboard (spec 9.3): Ctrl+Shift+M microphone, Ctrl+Shift+O camera, Ctrl+Shift+K hand (T-153, T-154).
+  // Keyboard (spec 9.3): Ctrl+Shift+M microphone, Ctrl+Shift+O camera, Ctrl+Shift+K hand (T-153, T-154); Ctrl+Shift+H leaves (T-382) and
+  // Ctrl+Shift+L tells a screen reader who has a hand up (T-383) (Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14).
+  const [handsSaid, setHandsSaid] = useState("");
+  const handNames = snapshot.hands.map((id) => id === connection.selfId ? t("call.you") : snapshot.participants.find((p) => p.id === id)?.name ?? "")
+    .filter(Boolean).join(", ");
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey) return;
       if (event.code === "KeyM" && canMic) connection.setMic(!snapshot.micOn);
       else if (event.code === "KeyO" && canCamera) void connection.setCamera(!snapshot.cameraOn).catch(() => undefined);
       else if (event.code === "KeyK") connection.setHand(!handUp);
+      else if (event.code === "KeyH") onHangUp();
+      // A new text each time, so the same list is read again when asked again.
+      else if (event.code === "KeyL") setHandsSaid((said) => (handNames ? t("call.handsAre", { names: handNames }) : t("call.noHands")) + (said.endsWith(" ") ? "" : " "));
       else return;
       event.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [connection, canMic, canCamera, handUp, snapshot.micOn, snapshot.cameraOn]);
+  }, [connection, canMic, canCamera, handUp, snapshot.micOn, snapshot.cameraOn, onHangUp, handNames, t]);
   // Hold Ctrl+Space to unmute for a moment (T-381; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14:
   // "Temporarily unmute. Ctrl+Spacebar"): only while muted by myself, not while typing; letting go mutes again.
   const talking = useRef(false);
@@ -679,6 +686,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         <span>{t("call.meetingEndsSoon", { minutes: String(meetingEnd.minutes) })}</span>
         <button type="button" onClick={meetingEnd.dismiss}>{t("call.dismiss")}</button>
       </div>}
+      <p className="bc-visually-hidden" aria-live="polite" data-testid="hands-said">{handsSaid}</p>
       {lowering && <div className="bc-call-notice" role="status">
         <span>{t("call.handLowering")}</span>
         <button type="button" onClick={() => setHandKept(true)}>{t("call.keepHandRaised")}</button>

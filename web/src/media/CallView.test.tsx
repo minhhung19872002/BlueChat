@@ -467,6 +467,22 @@ describe("call view", () => {
     expect(screen.getByTestId("tile-reaction-bob").textContent).toBe("⭐");
   });
 
+  it("leaves with Ctrl+Shift+H and reads out the raised hands with Ctrl+Shift+L (T-382, T-383)", () => {
+    const onHangUp = vi.fn();
+    const two = { ...snapshot, participants: [{ id: "bob", name: "Bob" }, { id: "ann", name: "Ann" }] };
+    const { rerender } = render(<CallView snapshot={two} connection={connection} callId="call-1" permissions={7} onHangUp={onHangUp} />);
+    fireEvent.keyDown(window, { code: "KeyL", ctrlKey: true, shiftKey: true });
+    expect(screen.getByTestId("hands-said").textContent?.trim()).toBe("No hands are raised");
+    rerender(<CallView snapshot={{ ...two, hands: ["ann", "me"] }} connection={connection} callId="call-1" permissions={7} onHangUp={onHangUp} />);
+    fireEvent.keyDown(window, { code: "KeyL", ctrlKey: true, shiftKey: true });
+    const first = screen.getByTestId("hands-said").textContent;
+    expect(first?.trim()).toBe("Hands raised: Ann, You");
+    fireEvent.keyDown(window, { code: "KeyL", ctrlKey: true, shiftKey: true });
+    expect(screen.getByTestId("hands-said").textContent).not.toBe(first); // said again
+    fireEvent.keyDown(window, { code: "KeyH", ctrlKey: true, shiftKey: true });
+    expect(onHangUp).toHaveBeenCalledTimes(1);
+  });
+
   it("unmutes while Ctrl+Space is held, and mutes again on letting go (T-381)", () => {
     const setMic = vi.fn();
     const mine = { ...connection, setMic } as unknown as CallConnection;

@@ -85,6 +85,8 @@
     "selectSomething": "Nothing selected"
   },
   "shortcuts": {
+    "leave": "Leave the call",
+    "hands": "Hear who has a hand raised (in a call)",
     "talk": "Hold to unmute for a moment (in a call)",
     "title": "Keyboard shortcuts",
     "open": "Show keyboard shortcuts",
@@ -1231,6 +1233,8 @@
     "prepare": "Prepare a poll"
   },
   "call": {
+    "handsAre": "Hands raised: {names}",
+    "noHands": "No hands are raised",
     "handLowering": "You spoke, so your hand will be lowered.",
     "keepHandRaised": "Keep it raised",
     "lowerAllHands": "Lower all hands",

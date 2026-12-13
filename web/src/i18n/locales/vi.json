@@ -85,6 +85,8 @@
     "selectSomething": "Chưa chọn mục nào"
   },
   "shortcuts": {
+    "leave": "Rời cuộc gọi",
+    "hands": "Nghe ai đang giơ tay (trong cuộc gọi)",
     "talk": "Giữ để tạm bật micro (trong cuộc gọi)",
     "title": "Phím tắt",
     "open": "Hiện danh sách phím tắt",
@@ -1231,6 +1233,8 @@
     "prepare": "Soạn một thăm dò"
   },
   "call": {
+    "handsAre": "Đang giơ tay: {names}",
+    "noHands": "Không ai giơ tay",
     "handLowering": "Bạn vừa nói nên tay sẽ được hạ.",
     "keepHandRaised": "Giữ tay giơ",
     "lowerAllHands": "Hạ tất cả tay",

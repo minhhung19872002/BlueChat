@@ -23,7 +23,7 @@ describe("keyboard shortcuts (T-200)", () => {
     const search = within(dialog).getByRole("searchbox", { name: "Search shortcuts" });
     fireEvent.change(search, { target: { value: "hand" } });
     expect(within(dialog).getByText("Raise or lower your hand (in a meeting)")).toBeTruthy();
-    expect(within(dialog).getAllByText((_, el) => el?.tagName === "KBD")).toHaveLength(1);
+    expect(within(dialog).getAllByText((_, el) => el?.tagName === "KBD")).toHaveLength(2); // raise or lower, and hear who has one up (T-383)
     fireEvent.change(search, { target: { value: "zzz" } });
     expect(within(dialog).getByText("No shortcut matches.")).toBeTruthy();
   });

@@ -34,6 +34,8 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
     { key: "camera", keys: `${modifier}+Shift+O`, action: t("shortcuts.camera") },
     { key: "hand", keys: `${modifier}+Shift+K`, action: t("shortcuts.hand") },
     { key: "talk", keys: "Ctrl+Space", action: t("shortcuts.talk") },
+    { key: "leave", keys: `${modifier}+Shift+H`, action: t("shortcuts.leave") },
+    { key: "hands", keys: `${modifier}+Shift+L`, action: t("shortcuts.hands") },
   ];
   const q = query.trim().toLocaleLowerCase();
   const rows = q ? all.filter((row) => row.action.toLocaleLowerCase().includes(q) || row.keys.toLocaleLowerCase().includes(q)) : all;
