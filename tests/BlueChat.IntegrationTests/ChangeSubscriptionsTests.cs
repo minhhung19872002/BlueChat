@@ -1354,6 +1354,36 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task The_organisations_application_lists_a_persons_chats_and_reads_a_chat_with_its_members()
+    {
+        var tid = "oc-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Ann")), "en");
+        var ben = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Ben")), "en");
+        var annId = (await DataAsync(await ann.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var chat = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/direct", new { userId = benId }))).GetProperty("id").GetGuid();
+        var app = stack.Client(stack.BlueId.Token(new TestUser("app-arch", tid, "Arch") { TokenType = "app", Client = "arch-org", Scopes = "",
+            Roles = ["Chat.Messages.Read.All"] }), "en");
+        var other = stack.Client(stack.BlueId.Token(new TestUser("app-other", "oc-" + Guid.NewGuid().ToString("N")[..10], "Other")
+            { TokenType = "app", Client = "other-org", Scopes = "", Roles = ["Chat.Messages.Read.All"] }), "en");
+
+        var chats = await DataAsync(await app.GetAsync($"/api/v1/users/{benId}/chats"));
+        chats.EnumerateArray().Select(c => c.GetProperty("id").GetGuid()).Should().Contain(chat);
+        var one = await DataAsync(await app.GetAsync($"/api/v1/chats/{chat}"));
+        one.GetProperty("members").EnumerateArray().Select(m => m.GetProperty("userId").GetGuid()).Should().BeEquivalentTo([annId, benId]);
+        (await DataAsync(await app.GetAsync($"/api/v1/chats/{chat}/members"))).GetArrayLength().Should().Be(2);
+        (await other.GetAsync($"/api/v1/chats/{chat}")).StatusCode.Should().BeOneOf([HttpStatusCode.NotFound, HttpStatusCode.Forbidden],
+            "another organisation's chat");
+        (await other.GetAsync($"/api/v1/users/{benId}/chats")).StatusCode.Should().BeOneOf(HttpStatusCode.NotFound, HttpStatusCode.Forbidden);
+        (await ann.GetAsync($"/api/v1/users/{benId}/chats")).StatusCode.Should().Be(HttpStatusCode.Forbidden, "application permissions only");
+        var teamsOnly = stack.Client(stack.BlueId.Token(new TestUser("app-t", tid, "T") { TokenType = "app", Client = "t-org", Scopes = "",
+            Roles = ["Team.Read.All"] }), "en");
+        (await teamsOnly.GetAsync($"/api/v1/chats/{chat}/members")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        // A person still reads the members of their own chat as before.
+        (await DataAsync(await ben.GetAsync($"/api/v1/chats/{chat}/members"))).GetArrayLength().Should().Be(2);
+    }
+
+    [Fact]
     public async Task The_images_inside_a_message_are_read_with_the_right_to_read_the_message()
     {
         var tid = "hc-" + Guid.NewGuid().ToString("N")[..10];

@@ -12,7 +12,7 @@ namespace BlueChat.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/chats")]
-[SelfGuarded("Every operation is scoped to the caller by the chat handlers' active-membership checks; an organisation's application token reaches only GET of one message and POST of a new chat, with its organisation-wide roles (OrganisationApps).")]
+[SelfGuarded("Every operation is scoped to the caller by the chat handlers' active-membership checks; an organisation's application token reaches only GET of one message, of a chat's members and POST of a new chat, with its organisation-wide roles (OrganisationApps).")]
 public sealed class ChatsController(IMediator mediator) : ControllerBase
 {
     [HttpGet]
@@ -143,7 +143,9 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
 
     [HttpGet("{conversationId:guid}/members")]
     public async Task<ApiResponse<IReadOnlyList<ConversationMemberDto>>> Members(Guid conversationId, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new GetConversationMembers(conversationId), ct));
+        ApiResponse.Ok(OrganisationApps.IsApp(User)
+            ? await mediator.Send(new GetOrganisationChatMembers(conversationId), ct)
+            : await mediator.Send(new GetConversationMembers(conversationId), ct));
 
     /// <summary>Names of people who left or were removed, for their messages and the chat's system messages (BUG-096).</summary>
     [HttpGet("{conversationId:guid}/former-members")]

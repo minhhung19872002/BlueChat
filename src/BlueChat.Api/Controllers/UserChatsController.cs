@@ -21,6 +21,22 @@ public sealed class UserChatsController(IMediator mediator) : ControllerBase
 {
     public sealed record MessagePage(IReadOnlyList<MessageDto> Value, string? NextLink, string? DeltaLink);
 
+    /// <summary>The chats a person is in (Graph <c>/users/{id}/chats</c>).</summary>
+    [HttpGet("users/{userId:guid}/chats")]
+    public async Task<ApiResponse<IReadOnlyList<OrganisationChatDto>>> Chats(Guid userId, CancellationToken ct)
+    {
+        RequireApp();
+        return ApiResponse.Ok(await mediator.Send(new GetOrganisationUserChats(userId), ct));
+    }
+
+    /// <summary>One chat (Graph <c>/chats/{id}</c>); a person reads theirs through the chat list.</summary>
+    [HttpGet("chats/{chatId:guid}")]
+    public async Task<ApiResponse<OrganisationChatDto>> Chat(Guid chatId, CancellationToken ct)
+    {
+        RequireApp();
+        return ApiResponse.Ok(await mediator.Send(new GetOrganisationChat(chatId), ct));
+    }
+
     /// <summary>Graph's query names: <c>$top</c> (at most 50), <c>$filter=lastModifiedDateTime gt … [and lastModifiedDateTime lt …]</c>, <c>$skiptoken</c>.</summary>
     [HttpGet("users/{userId:guid}/chats/messages")]
     public async Task<ApiResponse<MessagePage>> ChatMessages(Guid userId, [FromQuery(Name = "$top")] int? top, [FromQuery(Name = "$filter")] string? filter,
