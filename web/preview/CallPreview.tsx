@@ -51,6 +51,8 @@ export function CallPreview() {
   } as unknown as CallConnection;
   const shown = share ? { ...snapshot, spotlight, sharing: ["p1"], video: new Map([["screen:p1", share]]), sharingScreen: true,
     annotation: marking ? "p1" : null, marks } : { ...snapshot, spotlight };
-  return <CallView snapshot={shown} connection={connection} callId="preview" call={call} role={0} permissions={31} me="me"
+  // ?call&options: a meeting's call, so its options open from the controls (T-374; the page routes the API).
+  const meetingId = new URLSearchParams(window.location.search).has("options") ? "preview-meeting" : null;
+  return <CallView snapshot={shown} connection={connection} callId="preview" call={call} role={0} permissions={31} me="me" meetingId={meetingId}
     onHangUp={() => undefined} />;
 }

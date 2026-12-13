@@ -57,24 +57,6 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
             {ADMITTERS.map((v) => <option key={v} value={v}>{t(`meetingOptions.admitters_${v}`)}</option>)}
           </select>
         </label>
-        <label>{t("meetingOptions.recorders")}
-          <select value={options.recorders ?? "OrganizersAndPresenters"} onChange={(e) => set({ recorders: e.target.value as NonNullable<MeetingOptions["recorders"]> })}>
-            {RECORDERS.map((v) => <option key={v} value={v}>{t(`meetingOptions.recorders_${v}`)}</option>)}
-          </select>
-        </label>
-        <label>{t("meetingOptions.recordingAccess")}
-          <select value={options.recordingAccess ?? "Everyone"} onChange={(e) => set({ recordingAccess: e.target.value as NonNullable<MeetingOptions["recordingAccess"]> })}>
-            {RECORDING_ACCESS.map((v) => <option key={v} value={v}>{t(`meetingOptions.recordingAccess_${v}`)}</option>)}
-          </select>
-        </label>
-        {options.recordingAccess === "Specific" && <ul aria-label={t("meetingOptions.recordingAccess")}>
-          {members.map((i) => {
-            const viewers = options.recordingViewerIds ?? [];
-            return <li key={i.userId}><label><input type="checkbox" checked={viewers.includes(i.userId!)}
-              onChange={(e) => set({ recordingViewerIds: e.target.checked ? [...viewers, i.userId!] : viewers.filter((x) => x !== i.userId) })} />
-              {i.displayName ?? i.userId}</label></li>;
-          })}
-        </ul>}
         <label className="bc-meeting-switch"><input type="checkbox" checked={options.rejectLobby ?? false}
           onChange={(e) => set({ rejectLobby: e.target.checked })} />{t("meetingOptions.rejectLobby")}</label>
         <label>{t("meetingOptions.presenters")}
@@ -125,6 +107,24 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
             {CHAT.map((v) => <option key={v} value={v}>{t(`meetingOptions.chat_${v}`)}</option>)}
           </select>
         </label>
+        <label>{t("meetingOptions.recorders")}
+          <select value={options.recorders ?? "OrganizersAndPresenters"} onChange={(e) => set({ recorders: e.target.value as NonNullable<MeetingOptions["recorders"]> })}>
+            {RECORDERS.map((v) => <option key={v} value={v}>{t(`meetingOptions.recorders_${v}`)}</option>)}
+          </select>
+        </label>
+        <label>{t("meetingOptions.recordingAccess")}
+          <select value={options.recordingAccess ?? "Everyone"} onChange={(e) => set({ recordingAccess: e.target.value as NonNullable<MeetingOptions["recordingAccess"]> })}>
+            {RECORDING_ACCESS.map((v) => <option key={v} value={v}>{t(`meetingOptions.recordingAccess_${v}`)}</option>)}
+          </select>
+        </label>
+        {options.recordingAccess === "Specific" && <ul aria-label={t("meetingOptions.recordingAccess")}>
+          {members.map((i) => {
+            const viewers = options.recordingViewerIds ?? [];
+            return <li key={i.userId}><label><input type="checkbox" checked={viewers.includes(i.userId!)}
+              onChange={(e) => set({ recordingViewerIds: e.target.checked ? [...viewers, i.userId!] : viewers.filter((x) => x !== i.userId) })} />
+              {i.displayName ?? i.userId}</label></li>;
+          })}
+        </ul>}
         {SWITCHES.map((key) => (
           <label key={key} className="bc-meeting-switch"><input type="checkbox" checked={options[key] ?? false} onChange={(e) => set({ [key]: e.target.checked })} />{t(`meetingOptions.${key}`)}</label>
         ))}
