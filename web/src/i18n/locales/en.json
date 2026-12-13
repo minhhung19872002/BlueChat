@@ -94,7 +94,9 @@
     "findInChat": "Find in the open chat",
     "mic": "Turn your microphone on or off (in a call)",
     "camera": "Turn your camera on or off (in a call)",
-    "hand": "Raise or lower your hand (in a meeting)"
+    "hand": "Raise or lower your hand (in a meeting)",
+    "searchLabel": "Search shortcuts",
+    "none": "No shortcut matches."
   },
   "settings": {
     "moveDown": "Move {name} down",
@@ -726,7 +728,8 @@
     "channelOptions": "Options for {channel}",
     "dlpReason": "Give a reason to send this message anyway",
     "badge": "{count} chats with unread messages",
-    "externalTitle": "{name} (External)"
+    "externalTitle": "{name} (External)",
+    "meetingSection": "Meeting chats"
   },
   "composer": {
     "commands": "Commands",

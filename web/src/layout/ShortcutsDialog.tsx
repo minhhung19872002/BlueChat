@@ -1,4 +1,5 @@
-import { Modal, Table } from "antd";
+import { Input, Modal, Table } from "antd";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { railApps } from "./apps";
 
@@ -7,7 +8,9 @@ const modifier = typeof navigator !== "undefined" && /Mac/.test(navigator.platfo
 /** Lists the shortcuts that exist (spec §7.1: Ctrl+. opens it). Only working shortcuts are listed. */
 export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation();
-  const rows = [
+  // Search (T-050; Microsoft Support "What's new in Microsoft Teams", July 2026, read 2026-12-13: the shortcut dialog has a search).
+  const [query, setQuery] = useState("");
+  const all = [
     { key: "open", keys: `${modifier}+.`, action: t("shortcuts.open") },
     { key: "settings", keys: `${modifier}+,`, action: t("shortcuts.settings") },
     { key: "search", keys: `${modifier}+E`, action: t("shortcuts.search") },
@@ -22,9 +25,14 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
     { key: "camera", keys: `${modifier}+Shift+O`, action: t("shortcuts.camera") },
     { key: "hand", keys: `${modifier}+Shift+K`, action: t("shortcuts.hand") },
   ];
+  const q = query.trim().toLocaleLowerCase();
+  const rows = q ? all.filter((row) => row.action.toLocaleLowerCase().includes(q) || row.keys.toLocaleLowerCase().includes(q)) : all;
   return (
     <Modal open={open} onCancel={onClose} footer={null} title={t("shortcuts.title")} destroyOnHidden>
+      <Input.Search allowClear aria-label={t("shortcuts.searchLabel")} placeholder={t("shortcuts.searchLabel")} value={query}
+        onChange={(event) => setQuery(event.target.value)} style={{ marginBlockEnd: 8 }} />
       <Table
+        locale={{ emptyText: t("shortcuts.none") }}
         size="small"
         pagination={false}
         rowKey="key"

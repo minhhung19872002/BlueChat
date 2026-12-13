@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import "../i18n";
 import { ShortcutsDialog } from "./ShortcutsDialog";
@@ -15,5 +15,16 @@ describe("keyboard shortcuts (T-200)", () => {
       expect.stringMatching(/\+Shift\+1$/), expect.stringMatching(/\+F$/), expect.stringMatching(/\+Shift\+M$/), expect.stringMatching(/\+Shift\+O$/),
       expect.stringMatching(/\+Shift\+K$/)]));
     expect(within(dialog).getByText("Raise or lower your hand (in a meeting)")).toBeTruthy();
+  });
+
+  it("finds shortcuts by what they do or by their keys (T-050)", () => {
+    render(<ShortcutsDialog open onClose={() => undefined} />);
+    const dialog = screen.getByRole("dialog");
+    const search = within(dialog).getByRole("searchbox", { name: "Search shortcuts" });
+    fireEvent.change(search, { target: { value: "hand" } });
+    expect(within(dialog).getByText("Raise or lower your hand (in a meeting)")).toBeTruthy();
+    expect(within(dialog).getAllByText((_, el) => el?.tagName === "KBD")).toHaveLength(1);
+    fireEvent.change(search, { target: { value: "zzz" } });
+    expect(within(dialog).getByText("No shortcut matches.")).toBeTruthy();
   });
 });

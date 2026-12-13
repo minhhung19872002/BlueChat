@@ -241,7 +241,10 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   const unsorted = visible.filter((conversation) => !conversation.pinned && !sectionOf.has(conversation.id));
   // T-011: muted chats gather in their own "Muted" section under the others (the Muted filter lists only them anyway).
   const mutedApart = listFilter === "all" && !query;
-  const others = mutedApart ? unsorted.filter((conversation) => !conversation.muted) : unsorted;
+  // Meeting chats too (T-050; Microsoft Support "What's new in Microsoft Teams", June 2026, read 2026-12-13: "Muted chats and meeting
+  // chats are grouped in separate sections"); a muted meeting chat stays under Muted.
+  const others = mutedApart ? unsorted.filter((conversation) => !conversation.muted && !conversation.meeting) : unsorted;
+  const meetingOthers = mutedApart ? unsorted.filter((conversation) => !conversation.muted && conversation.meeting) : [];
   const mutedOthers = mutedApart ? unsorted.filter((conversation) => conversation.muted) : [];
   const [sectionMenu, setSectionMenu] = useState<string | null>(null);
   const sectionAct = (action: SectionAction) => { setMenuFor(null); setSectionMenu(null); void onSectionAction?.(action); };
@@ -452,6 +455,8 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
             })}
             {onSectionAction && <button type="button" className="bc-chat-jump" onClick={() => sectionAct({ type: "create" })}>{t("chat.sections.new")}</button>}
             {(others.length > 0 || draggingChat) && <div className="bc-chat-plain-list" {...dropTarget(null)}><div className="bc-chat-section-label">{t("chat.conversations")}</div>{others.map(item)}</div>}
+            {meetingOthers.length > 0 && <div className="bc-chat-plain-list" role="group" aria-label={t("chat.meetingSection")}>
+              <div className="bc-chat-section-label">{t("chat.meetingSection")}</div>{meetingOthers.map(item)}</div>}
             {mutedOthers.length > 0 && <div className="bc-chat-plain-list" role="group" aria-label={t("chat.mutedSection")}>
               <div className="bc-chat-section-label">{t("chat.mutedSection")}</div>{mutedOthers.map(item)}</div>}
           </>}

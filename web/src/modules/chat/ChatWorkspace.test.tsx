@@ -67,6 +67,10 @@ describe("chat workspace", () => {
     const mutedSection = screen.getByRole("group", { name: "chat.mutedSection" });
     expect(within(mutedSection).getByRole("button", { name: /Muted one/ })).toBeTruthy();
     expect(within(mutedSection).queryByRole("button", { name: "Unread one" })).toBeNull();
+    // T-050: meeting chats too, apart from the other chats.
+    const meetingSection = screen.getByRole("group", { name: "chat.meetingSection" });
+    expect(within(meetingSection).getByRole("button", { name: /Meeting one/ })).toBeTruthy();
+    expect(within(meetingSection).queryByRole("button", { name: /Unread one/ })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "chat.filter.unread" }));
     expect(screen.queryByRole("button", { name: "Pinned one" })).toBeNull();

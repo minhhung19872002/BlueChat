@@ -2710,3 +2710,12 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   trong tên tiếng Anh hoặc tên/từ khoá tiếng Việt (CLDR, không dấu cũng được) bắt đầu bằng chữ đã gõ, tên bắt đầu bằng chữ đó đứng trước.
   Mũi tên chọn, Enter/Tab chèn emoji thay cho ":tên", Esc đóng. Chỉ bật sau khoảng trắng hoặc đầu dòng nên "10:30" không bị đụng.
   Danh sách dùng chung cách hiển thị với gợi ý @tên. Thử: `EmojiShortcuts.test.tsx`.
+
+## D98. Nhóm "Chat cuộc họp" và ô tìm phím tắt (2026-12-13, T-050)
+
+- Nguồn: Microsoft Support "What's new in Microsoft Teams" (https://support.microsoft.com/en-us/office/d7092a6d-c896-424c-b362-a472d5f105de,
+  đọc 2026-12-13): tháng 6/2026 "Better chat organization" — chat đã tắt tiếng và chat cuộc họp gom vào nhóm riêng; tháng 7/2026 "Search for
+  keyboard shortcuts" — hộp phím tắt có ô tìm.
+- Danh sách chat (bộ lọc "Tất cả", không tìm): chat cuộc họp chưa tắt tiếng vào nhóm "Chat cuộc họp" dưới "Trò chuyện"; chat cuộc họp đã tắt
+  tiếng vẫn ở "Đã tắt tiếng" (T-011). Hộp phím tắt (Ctrl+.) có ô tìm theo tên việc hoặc phím. Thử: `ChatWorkspace.test.tsx`,
+  `ShortcutsDialog.test.tsx`.
