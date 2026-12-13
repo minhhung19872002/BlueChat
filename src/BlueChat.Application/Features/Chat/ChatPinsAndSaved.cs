@@ -81,7 +81,7 @@ public sealed class GetPinnedMessageHandler(BlueChatDbContext db, ICurrentUser c
                 throw AppException.NotFound("conversation_not_found");
             }
 
-            var whole = new ConversationMember { ConversationId = request.ConversationId, UserId = currentUser.UserId, HistoryFromSequence = 0 };
+            var whole = new ConversationMember { ConversationId = request.ConversationId, UserId = Guid.Empty, HistoryFromSequence = 0 };
             return await MessageAccess.PinnedAsync(db, whole, request.ConversationId, ct);
         }
 
