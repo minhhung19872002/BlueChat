@@ -1,4 +1,5 @@
 import { RemindMe } from "../chat/RemindMe";
+import { ReadingView } from "../chat/ReadingView";
 import { CopyMessageLink } from "../chat/ChatMessageItem";
 import { PersonName } from "../../presence/PersonCard";
 import { CloseOutlined, CloudOutlined, MessageOutlined, PaperClipOutlined, SendOutlined } from "@ant-design/icons";
@@ -222,10 +223,11 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
       {error && <p className="bc-composer-error" role="alert">{error}</p>}
     </form> : <Body message={message} />}
     {!message.isDeleted && message.reactions.length > 0 && <p className="bc-post-reactions">{message.reactions.map((reaction) => <span key={reaction.emoji}><EmojiGlyph value={reaction.emoji} /> {reaction.userIds.length}</span>)}</p>}
-    {!editing && (onReact || onSave || (postLink && root) || (own && (onEdit || onDelete || postChannels))) && <div className="bc-post-tools">
+    {!editing && (onReact || onSave || (postLink && root) || (!message.isDeleted && message.bodyText.trim() !== "") || (own && (onEdit || onDelete || postChannels))) && <div className="bc-post-tools">
       {onReact && !message.isDeleted && <button type="button" aria-pressed={mine} aria-label={t("posts.like")} onClick={() => void onReact(postId, message.id, QUICK_REACTION, !mine)}>{QUICK_REACTION}</button>}
       {onSave && !message.isDeleted && message.kind === 0 && <button type="button" disabled={saved}
         onClick={() => void onSave(postId, message.id).then(() => setSaved(true)).catch(() => undefined)}>{t(saved ? "posts.saved" : "posts.save")}</button>}
+      {!message.isDeleted && message.kind === 0 && message.bodyText.trim() !== "" && <ReadingView author={message.senderId ? nameOf(message.senderId) : ""} text={message.bodyText} />}
       {postLink && root && !message.isDeleted && <CopyMessageLink asText onCopy={async () => {
         if (!navigator.clipboard) throw new Error("copy");
         await navigator.clipboard.writeText(postLink(postId));

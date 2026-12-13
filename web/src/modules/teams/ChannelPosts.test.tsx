@@ -26,6 +26,15 @@ const posts: ChannelPostView[] = [
 const base = { loading: false, nameOf: (id: string) => id.toUpperCase(), formatTime: () => "today", canPost: true, onShowAllReplies: vi.fn(), onOrderChange: vi.fn() };
 
 describe("channel posts", () => {
+  it("opens the reading view of a post or a reply, not of a deleted one (T-355)", async () => {
+    render(<ChannelPosts {...base} posts={posts} newestFirst onPost={vi.fn()} onReply={vi.fn()} />);
+    const first = screen.getByRole("article", { name: "Plan" });
+    expect(within(first).getAllByRole("button", { name: "reading.open" })).toHaveLength(2);
+    fireEvent.click(within(first).getAllByRole("button", { name: "reading.open" })[1]!);
+    expect(await screen.findByRole("dialog", { name: "reading.title" })).toBeTruthy();
+    expect(screen.getAllByText("Second reply").length).toBeGreaterThan(1);
+  });
+
   it("copies a link to a post, not to its replies (T-354)", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
