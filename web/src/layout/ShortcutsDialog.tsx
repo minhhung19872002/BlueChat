@@ -28,6 +28,7 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
     // Where they work: in an open chat (T-044) and in a call or meeting (T-153, T-154).
     { key: "find", keys: `${modifier}+F`, action: t("shortcuts.findInChat") },
     { key: "newChat", keys: `${modifier}+N / Alt+N`, action: t("shortcuts.newChat") },
+    { key: "popOut", keys: `${modifier}+O`, action: t("shortcuts.popOut") },
     { key: "focusList", keys: `${modifier}+L`, action: t("shortcuts.focusList") },
     { key: "focusMessages", keys: `${modifier}+M`, action: t("shortcuts.focusMessages") },
     { key: "focusCompose", keys: `${modifier}+R`, action: t("shortcuts.focusCompose") },

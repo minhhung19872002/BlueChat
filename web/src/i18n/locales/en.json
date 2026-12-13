@@ -85,6 +85,7 @@
     "selectSomething": "Nothing selected"
   },
   "shortcuts": {
+    "popOut": "Open the chat in a new window",
     "keepOnTop": "Keep the window on top (desktop app)",
     "feedback": "Report a problem",
     "goto": "Go straight to a chat or channel",

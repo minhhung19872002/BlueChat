@@ -452,6 +452,8 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   const root = useRef<HTMLDivElement>(null);
   const newChat = useRef(onNewChat);
   newChat.current = onNewChat;
+  const popOut = useRef(onPopOut);
+  popOut.current = selected ? onPopOut : undefined;
   const hasChannels = useRef(false);
   hasChannels.current = Boolean(channelsSection);
   useEffect(() => {
@@ -488,6 +490,12 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
       if (event.code === "KeyN" && !event.shiftKey && (event.ctrlKey !== event.altKey) && newChat.current) {
         event.preventDefault();
         newChat.current();
+        return;
+      }
+      // "Open existing conversation in new window." Ctrl+O (T-411): the open chat, as its pop-out button.
+      if (event.code === "KeyO" && event.ctrlKey && !event.altKey && !event.shiftKey && popOut.current) {
+        event.preventDefault();
+        popOut.current();
         return;
       }
       // "Open 1st … 9th tab on chat header." Alt+1 … Alt+9 (T-405).
@@ -604,7 +612,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           {mainOverride}
         </> : selected ? <>
           <header className="bc-chat-thread-header"><button type="button" className="bc-chat-back" aria-label={t("chat.back")} onClick={() => setMobileThread(false)}><ArrowLeftOutlined aria-hidden="true" /></button><ChatAvatar conversationId={selected.id} imageVersion={selected.imageVersion} /><div className="bc-chat-thread-title"><h2>{selected.title}</h2>{selected.subtitle && <p>{selected.subtitle}</p>}</div>
-            {onPopOut && <button type="button" className="bc-chat-more" aria-label={t("chat.popOut")} onClick={onPopOut}><ExportOutlined aria-hidden="true" /></button>}
+            {onPopOut && <button type="button" className="bc-chat-more" aria-label={t("chat.popOut")} title="Ctrl+O" onClick={onPopOut}><ExportOutlined aria-hidden="true" /></button>}
             {onCall && <button type="button" className="bc-chat-more" aria-label={t("call.video")} title="Alt+Shift+V" onClick={() => onCall(true)}><VideoCameraOutlined aria-hidden="true" /></button>}
             {onCall && <button type="button" className="bc-chat-more" aria-label={t("call.audio")} title="Alt+Shift+A" onClick={() => onCall(false)}><PhoneOutlined aria-hidden="true" /></button>}
             {onShowFiles && !onTabChange && <button type="button" className="bc-chat-more" aria-label={t("files.tab")} onClick={onShowFiles}><FolderOutlined aria-hidden="true" /></button>}

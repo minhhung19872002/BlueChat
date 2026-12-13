@@ -131,6 +131,16 @@ describe("chat workspace", () => {
     expect(onNewChat).toHaveBeenCalledTimes(2);
   });
 
+  it("opens the chat in a new window with Ctrl+O, only with a chat open (T-411)", () => {
+    const onPopOut = vi.fn();
+    const { rerender } = render(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }]} selectedId="a" messages={[]} onPopOut={onPopOut} />);
+    expect(fireEvent.keyDown(window, { code: "KeyO", ctrlKey: true })).toBe(false);
+    expect(onPopOut).toHaveBeenCalledTimes(1);
+    rerender(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }]} selectedId={null} messages={[]} onPopOut={onPopOut} />);
+    fireEvent.keyDown(window, { code: "KeyO", ctrlKey: true });
+    expect(onPopOut).toHaveBeenCalledTimes(1);
+  });
+
   it("filters the list and reports the chosen conversation", () => {
     const onSelect = vi.fn();
     render(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }, { id: "b", title: "Beta" }]} selectedId={null} messages={[]} onSelect={onSelect} />);
