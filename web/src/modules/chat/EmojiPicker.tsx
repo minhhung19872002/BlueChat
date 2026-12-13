@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../../api/errors";
+import { useSession } from "../../store/session";
 import { addCustomEmoji, deleteCustomEmoji, useCustomEmojis } from "../../api/customEmojis";
 import { EmojiGlyph } from "./EmojiGlyph";
 
@@ -57,8 +58,19 @@ export function EmojiPicker({ onPick, onClose, label, custom = false }: { onPick
   const [groups, setGroups] = useState<EmojiGroup[] | null>(null);
   const [group, setGroup] = useState("smileys");
   const [query, setQuery] = useState("");
-  // Remembered while the page is open, like the last group a person used.
-  const [tone, setTone] = useState(chosenTone);
+  // The tone is my setting (T-429), kept on the server once settings have loaded; before that, while the page is open.
+  const settings = useSession((state) => state.settings);
+  const setSettings = useSession((state) => state.setSettings);
+  const [tone, setTone] = useState(settings?.skinTone ?? chosenTone);
+  const chooseTone = (index: number) => {
+    chosenTone = index;
+    setTone(index);
+    if (!settings || settings.skinTone === index) return;
+    const next = { ...settings, skinTone: index };
+    setSettings(next);
+    // Loaded when needed: the picker is used in many places that never change a setting.
+    void import("../../api/client").then(({ api }) => api.saveSettings(next)).then(setSettings).catch(() => undefined);
+  };
   const search = useRef<HTMLInputElement>(null);
   const library = useCustomEmojis(custom);
   const showCustom = custom && library?.enabled === true && (library.emojis.length > 0 || library.canUpload);
@@ -87,7 +99,7 @@ export function EmojiPicker({ onPick, onClose, label, custom = false }: { onPick
         value={query} onChange={(event) => setQuery(event.target.value)} />
       <div className="bc-emoji-groups" role="group" aria-label={t("emoji.tone")}>
         {TONES.map((swatch, index) => <button key={swatch} type="button" aria-pressed={tone === index} aria-label={t(`emoji.tones.${index}`)}
-          onClick={() => { chosenTone = index; setTone(index); }}>{swatch}</button>)}
+          onClick={() => chooseTone(index)}>{swatch}</button>)}
       </div>
       {!query && groups && <div className="bc-emoji-groups" role="group" aria-label={t("emoji.groups")}>
         {groups.map((item) => <button key={item.group} type="button" aria-pressed={group === item.group} onClick={() => setGroup(item.group)}>

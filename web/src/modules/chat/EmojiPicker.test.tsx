@@ -1,9 +1,12 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EmojiPicker } from "./EmojiPicker";
+import { api } from "../../api/client";
+import { defaultSettings } from "../../api/types";
+import { useSession } from "../../store/session";
 
 const language = { current: "en" };
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: language.current } }) }));
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: language.current } }), initReactI18next: { type: "3rdParty", init: () => undefined } }));
 
 describe("EmojiPicker", () => {
   afterEach(cleanup);
@@ -44,6 +47,23 @@ describe("EmojiPicker", () => {
     fireEvent.click(screen.getByRole("button", { name: "rocket" }));
     expect(onPick).toHaveBeenLastCalledWith("🚀");
     fireEvent.click(screen.getByRole("button", { name: "emoji.tones.0" }));
+  });
+
+  it("keeps the chosen skin tone as my setting and starts from it next time (T-429)", async () => {
+    const save = vi.spyOn(api, "saveSettings").mockImplementation((next) => Promise.resolve(next));
+    useSession.getState().setMe({ userId: "u", tenantId: "t", tenantName: "T", displayName: "U", email: null, isGuest: false, permissions: [],
+      settings: { ...defaultSettings, skinTone: 2 } });
+    const { unmount } = render(<EmojiPicker label="pick" onPick={vi.fn()} onClose={vi.fn()} />);
+    await screen.findByRole("button", { name: "grinning face" });
+    expect(screen.getByRole("button", { name: "emoji.tones.2" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "emoji.tones.4" }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ skinTone: 4 })));
+    unmount();
+    render(<EmojiPicker label="pick" onPick={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "emoji.tones.4" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "emoji.tones.0" }));
+    useSession.getState().clear();
+    save.mockRestore();
   });
 
   it("finds emoji by Vietnamese names without accents and labels them in Vietnamese", async () => {

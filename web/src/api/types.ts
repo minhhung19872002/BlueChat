@@ -39,6 +39,8 @@ export interface UserSettings {
   enterKey?: "send" | "newline";
   /** My quick reactions (T-427), in my order; empty: BlueChat's own six. */
   quickReactions?: string[];
+  /** The emoji skin tone (T-429): 0 the default form, 1-5 light to dark. */
+  skinTone?: number;
   /** The newest message's first words in the chat list (T-359). */
   chatListPreviews?: boolean;
   /** Names under the app bar's icons (T-365); off shows the icons only. */

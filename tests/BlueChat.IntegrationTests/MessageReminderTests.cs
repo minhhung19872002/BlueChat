@@ -138,6 +138,15 @@ public sealed class MessageReminderTests(StackFixture stack)
         (await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         changed["quickReactions"] = JsonSerializer.SerializeToElement(Array.Empty<string>());
 
+        // The emoji skin tone (T-429): 0 (the default form) to 5.
+        settings.GetProperty("skinTone").GetInt32().Should().Be(0);
+        changed["skinTone"] = JsonSerializer.SerializeToElement(3);
+        await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed));
+        (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/me/settings"))).GetProperty("skinTone").GetInt32().Should().Be(3);
+        changed["skinTone"] = JsonSerializer.SerializeToElement(6);
+        (await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        changed["skinTone"] = JsonSerializer.SerializeToElement(0);
+
         // The ring for calls (T-357): "classic" by default, one of BlueChat's own rings, nothing else.
         settings.GetProperty("ringtone").GetString().Should().Be("classic");
         changed["enterKey"] = JsonSerializer.SerializeToElement("newline");
