@@ -175,7 +175,9 @@ public sealed class GetMyConversationsHandler(BlueChatDbContext db, ICurrentUser
     public async Task<IReadOnlyList<ConversationDto>> Handle(GetMyConversations request, CancellationToken ct)
     {
         // Mentions are stored as jsonb [{kind, userId}] (as GlobalSearch's "mentions me" filter reads them).
+        // In chats a message names a person or everyone; team, channel and tag mentions exist only in channel posts.
         var mention = $"[{{\"kind\":\"user\",\"userId\":\"{currentUser.UserId}\"}}]";
+        const string everyone = "[{\"kind\":\"everyone\"}]";
         var list = await (
             from member in db.ConversationMembers
             join conversation in db.Conversations on member.ConversationId equals conversation.Id
@@ -193,7 +195,7 @@ public sealed class GetMyConversationsHandler(BlueChatDbContext db, ICurrentUser
                 && message.Sequence >= member.HistoryFromSequence
                 && (member.HistoryToSequence == null || message.Sequence <= member.HistoryToSequence)
                 && message.SenderId != currentUser.UserId && message.DeletedAt == null
-                && message.Mentions != null && EF.Functions.JsonContains(message.Mentions, mention))
+                && message.Mentions != null && (EF.Functions.JsonContains(message.Mentions, mention) || EF.Functions.JsonContains(message.Mentions, everyone)))
             orderby member.PinnedOrder.HasValue descending, member.PinnedOrder, conversation.LastMessageAt.HasValue descending,
                 conversation.LastMessageAt descending, conversation.Id
             select new ConversationDto(conversation.Id, conversation.Type, conversation.Title, conversation.DirectUserOneId,

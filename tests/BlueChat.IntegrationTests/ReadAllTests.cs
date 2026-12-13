@@ -64,5 +64,15 @@ public sealed class ReadAllTests(StackFixture stack)
         (await MarkedAsync()).Should().BeTrue();
         await StackFixture.DataAsync(await alice.PostAsync("/api/v1/chats/read-all", null));
         (await MarkedAsync()).Should().BeFalse();
+
+        // @everyone in a group chat counts too.
+        var carol = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Carol")));
+        var carolId = (await StackFixture.DataAsync(await carol.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var group = (await StackFixture.DataAsync(await bob.PostAsJsonAsync("/api/v1/chats/group", new { title = "Crew", participantIds = new[] { aliceId, carolId } })))
+            .GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await bob.PostAsJsonAsync($"/api/v1/chats/{group}/messages", new { clientMessageId = Guid.CreateVersion7(), text = "x",
+            html = """<p><span data-type="mention" data-id="everyone">@everyone</span> standup</p>""" }));
+        (await StackFixture.DataAsync(await alice.GetAsync("/api/v1/chats"))).EnumerateArray()
+            .Single(item => item.GetProperty("id").GetGuid() == group).GetProperty("mentionedUnread").GetBoolean().Should().BeTrue();
     }
 }

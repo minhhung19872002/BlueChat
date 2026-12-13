@@ -2808,5 +2808,5 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   mục May 2026 "Special badging for relevant chat updates", đọc 2026-12-13): chỉ báo riêng cho chat cần chú ý vì có @nhắc, gắn thẻ, luồng theo dõi.
 - API: `ConversationDto.mentionedUnread` — có tin chưa đọc (trong khoảng lịch sử người đọc thấy, không phải của chính mình) mà `Mentions`
   jsonb có người đọc (`EF.Functions.JsonContains`, như bộ lọc "nhắc tôi" của tìm kiếm). Web: dấu "@" màu nhấn cạnh chat trong danh sách,
-  tắt khi đọc. Chưa gồm @thẻ/@mọi người và luồng kênh theo dõi (đã có trong Xem nhanh, T-047). Thử: `ReadAllTests`, `ChatWorkspace.test.tsx`.
+  tắt khi đọc; @mọi người trong chat nhóm cũng tính (@nhóm/@kênh/@thẻ chỉ có ở bài kênh). Chưa gồm luồng kênh theo dõi (đã có trong Xem nhanh, T-047). Thử: `ReadAllTests`, `ChatWorkspace.test.tsx`.
 - Bảng đối chiếu: T-318 (ghim cửa sổ) ghi "Đã làm" thay vì "Xong" vì app WinForms chưa có test tự động (CodeScanTests đòi test cho "Xong").
