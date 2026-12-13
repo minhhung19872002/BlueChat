@@ -109,6 +109,19 @@ describe("chat workspace", () => {
     expect(pressed()).toEqual(["chat.filter.all"]);
   });
 
+  it("opens the chat's tabs with Alt+1 to Alt+9 (T-405)", () => {
+    const onTabChange = vi.fn();
+    const { container } = render(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }]} selectedId="a" messages={[]} onTabChange={onTabChange} />);
+    const tabs = [...container.querySelectorAll<HTMLElement>(".bc-chat-tabs [role=tab]")];
+    expect(tabs.length).toBeGreaterThan(1);
+    fireEvent.keyDown(window, { code: "Digit2", altKey: true });
+    expect(onTabChange).toHaveBeenLastCalledWith(tabs[1]!.id.replace("bc-tab-", ""));
+    expect(document.activeElement).toBe(tabs[1]);
+    onTabChange.mockClear();
+    fireEvent.keyDown(window, { code: "Digit9", altKey: true }); // no ninth tab
+    expect(onTabChange).not.toHaveBeenCalled();
+  });
+
   it("filters the list and reports the chosen conversation", () => {
     const onSelect = vi.fn();
     render(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }, { id: "b", title: "Beta" }]} selectedId={null} messages={[]} onSelect={onSelect} />);

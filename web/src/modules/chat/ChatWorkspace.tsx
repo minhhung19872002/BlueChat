@@ -482,6 +482,15 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
         setListFilter(next);
         return;
       }
+      // "Open 1st … 9th tab on chat header." Alt+1 … Alt+9 (T-405).
+      if (event.altKey && !event.ctrlKey && !event.shiftKey && /^Digit[1-9]$/.test(event.code)) {
+        const tab = here.querySelectorAll<HTMLElement>(".bc-chat-tabs [role=tab]")[Number(event.code.slice(5)) - 1];
+        if (!tab) return;
+        event.preventDefault();
+        tab.click();
+        tab.focus();
+        return;
+      }
       if (!event.ctrlKey || event.altKey || event.shiftKey) return;
       let target: HTMLElement | null = null;
       if (event.code === "KeyL") target = here.querySelector<HTMLElement>(".bc-chat-conversation.is-selected") ?? here.querySelector<HTMLElement>(".bc-chat-conversation");

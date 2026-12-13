@@ -30,6 +30,7 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
     { key: "filterChannels", keys: `${modifier}+Alt+A`, action: t("shortcuts.filterChannels") },
     { key: "filterMeetings", keys: `${modifier}+Alt+B`, action: t("shortcuts.filterMeetings") },
     { key: "filterClear", keys: `${modifier}+Alt+Z`, action: t("shortcuts.filterClear") },
+    { key: "chatTabs", keys: "Alt+1 … 9", action: t("shortcuts.chatTabs") },
     { key: "replyLast", keys: "Alt+Shift+R", action: t("shortcuts.replyLast") },
     { key: "reactLast", keys: `${modifier}+Alt+R`, action: t("shortcuts.reactLast") },
     { key: "markAllRead", keys: "Shift+Enter", action: t("shortcuts.markAllRead") },

@@ -85,6 +85,7 @@
     "selectSomething": "Nothing selected"
   },
   "shortcuts": {
+    "chatTabs": "Open the 1st to 9th tab of the chat",
     "filterUnread": "Show only unread chats",
     "filterChats": "Show only chats",
     "filterChannels": "Show only channels",

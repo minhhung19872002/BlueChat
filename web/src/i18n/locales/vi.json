@@ -85,6 +85,7 @@
     "selectSomething": "Chưa chọn mục nào"
   },
   "shortcuts": {
+    "chatTabs": "Mở tab thứ 1 đến 9 của cuộc trò chuyện",
     "filterUnread": "Chỉ hiện trò chuyện chưa đọc",
     "filterChats": "Chỉ hiện trò chuyện",
     "filterChannels": "Chỉ hiện kênh",
