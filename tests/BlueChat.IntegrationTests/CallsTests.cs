@@ -57,6 +57,37 @@ public sealed class CallsTests(StackFixture stack)
         .ToList();
 
     [Fact]
+    public async Task A_call_from_a_group_chat_holds_twenty_people()
+    {
+        var tenant = "c20-" + Guid.NewGuid().ToString("N")[..10];
+        var alice = await PersonAsync(tenant, "Alice");
+        var bob = await PersonAsync(tenant, "Bob");
+        var cara = await PersonAsync(tenant, "Cara");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-c20");
+        var chat = (await DataAsync(await alice.Client.PostAsJsonAsync("/api/v1/chats/group", new { title = "Crowd", participantIds = new[] { bob.Id, cara.Id } })))
+            .GetProperty("id").GetGuid();
+        var call = (await DataAsync(await alice.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        await DataAsync(await alice.Client.PostAsync($"/api/v1/calls/{call}/ticket", null));
+
+        // 19 more already in (written straight to the database): 20, so Bob is turned away (T-332); Alice still gets her ticket again.
+        var tenantId = (await DataAsync(await alice.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            db.CallParticipants.AddRange(Enumerable.Range(0, 19).Select(_ => new CallParticipant
+            {
+                TenantId = tenantId, CallId = call, UserId = Guid.NewGuid(), Response = CallResponse.Joined, JoinedAt = DateTimeOffset.UtcNow,
+            }));
+            await db.SaveChangesAsync();
+        }
+
+        var refused = await bob.Client.PostAsync($"/api/v1/calls/{call}/ticket", null);
+        refused.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("call_full");
+        await DataAsync(await alice.Client.PostAsync($"/api/v1/calls/{call}/ticket", null));
+    }
+
+    [Fact]
     public async Task A_call_rings_the_other_person_and_their_ticket_is_signed_for_the_chosen_node()
     {
         var (alice, bob, chat) = await DirectChatAsync();

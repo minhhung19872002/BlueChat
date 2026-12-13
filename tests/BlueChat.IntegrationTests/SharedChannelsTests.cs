@@ -193,6 +193,43 @@ public sealed class SharedChannelsTests(StackFixture stack)
         opened.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task A_channel_is_shared_with_at_most_fifty_teams_of_this_organisation_and_others_together()
+    {
+        var (owner, _, _, _, team, otherTeam) = await SetupAsync();
+        var channel = (await StackFixture.DataAsync(await owner.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels",
+            new { name = "Năm mươi", type = (int)ChannelType.Shared }))).GetProperty("id").GetGuid();
+        var tenantId = (await StackFixture.DataAsync(await owner.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+
+        // 48 teams here and one invite still open to a team of another organisation; an expired invite does not count (T-332).
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            db.ChannelShares.AddRange(Enumerable.Range(0, 48).Select(_ => new ChannelShare
+            {
+                TenantId = tenantId, ChannelId = channel, TeamId = team, SharedWithTeamId = Guid.CreateVersion7(), Status = ChannelShareStatus.Active,
+            }));
+            db.ChannelShares.Add(new ChannelShare
+            {
+                TenantId = tenantId, ChannelId = channel, TeamId = team, SharedWithTeamId = Guid.CreateVersion7(), Status = ChannelShareStatus.Invited,
+                ExpiresAt = DateTimeOffset.UtcNow.AddDays(-1),
+            });
+            db.ChannelExternalShares.Add(new ChannelExternalShare
+            {
+                TenantId = tenantId, ChannelId = channel, TeamId = team, PartnerTenantId = Guid.CreateVersion7(), OwnerSubject = "far-owner", OwnerName = "Far",
+                Status = ChannelShareStatus.Invited, ExpiresAt = DateTimeOffset.UtcNow.AddDays(3),
+            });
+            await db.SaveChangesAsync();
+        }
+
+        // The 50th team is fine; a 51st is refused.
+        await StackFixture.DataAsync(await owner.Client.PostAsync($"/api/v1/teams/{team}/channels/{channel}/shares/{otherTeam}", null));
+        var third = await OtherOwnedTeamAsync(owner);
+        await Expect(await owner.Client.PostAsync($"/api/v1/teams/{team}/channels/{channel}/shares/{third}", null), HttpStatusCode.Conflict, "channel_shares_full");
+        // Sharing again with a team it already has is still fine.
+        await StackFixture.DataAsync(await owner.Client.PostAsync($"/api/v1/teams/{team}/channels/{channel}/shares/{otherTeam}", null));
+    }
+
     private sealed record Person(HttpClient Client, Guid Id);
 
     private readonly Dictionary<Guid, Guid> ownedTeams = [];

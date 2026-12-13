@@ -94,6 +94,8 @@
   "error.recording_not_found": "That recording does not exist.",
   "error.breakout_not_found": "That breakout room does not exist.",
   "error.breakouts_open": "Close the breakout rooms first.",
+  "error.call_full": "This call is full: a call from a chat holds up to 20 people. Start a meeting for more.",
+  "error.channel_shares_full": "This channel is already shared with 50 teams, the most it can be.",
   "error.breakout_in_town_hall": "Breakout rooms aren't available in a town hall.",
   "error.breakout_meeting_too_large": "Breakout rooms work in meetings of up to 1,000 people.",
   "error.meeting_full": "This meeting is full: with breakout rooms it holds up to 1,000 people.",

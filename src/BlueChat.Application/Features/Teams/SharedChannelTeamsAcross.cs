@@ -120,6 +120,7 @@ public sealed class InviteExternalTeamHandler(BlueChatDbContext db, ICurrentUser
             throw AppException.Conflict("external_team_already_invited");
         }
 
+        await ChannelSharing.RequireRoomAsync(db, channel.Id, now, ct);
         if (existing is not null)
         {
             existing.DeletedAt = now;

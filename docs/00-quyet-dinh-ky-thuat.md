@@ -2930,3 +2930,17 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   1.000 người bị từ chối (409 `meeting_full`); người đã ở trong vẫn lấy lại vé được.
 - Web: nút Phòng nhóm không hiện ở town hall.
 - Thử: `BreakoutRoomTests.Breakout_rooms_need_a_meeting_of_up_to_a_thousand_people…` (999 người ghi thẳng vào cơ sở dữ liệu), `CallView.test.tsx`.
+
+## D118. Đối chiếu giới hạn số với Learn "Limits and specifications" (2026-12-13, T-332)
+
+- Nguồn: https://learn.microsoft.com/en-us/microsoftteams/limits-specifications-teams (cập nhật 2026-12-09, đọc 2026-12-13).
+- Đã khớp từ trước: 250 người trong chat nhóm (200 người thêm một lần), 25.000 thành viên nhóm, 100 chủ nhóm, 1.000 kênh mỗi nhóm (tính
+  cả kênh đã xoá), 5.000 người trong kênh riêng/dùng chung, nhóm toàn tổ chức 10.000 người và 5 nhóm mỗi tổ chức, 10 tệp đính kèm mỗi tin,
+  ký tự và từ cấm trong tên kênh, 50 phòng nhóm, 1.000 người khi có phòng nhóm (D117).
+- Thêm:
+  - Một kênh dùng chung chia sẻ với tối đa 50 nhóm, không kể nhóm của nó, gồm cả nhóm trong tổ chức và nhóm tổ chức khác (đã chia sẻ hoặc
+    lời mời còn hạn): `ChannelSharing.MaxTeams`, 409 `channel_shares_full`. Chia sẻ lại với nhóm đã có vẫn được.
+  - Cuộc gọi từ chat (không phải cuộc họp) tối đa 20 người: người mới lấy vé khi đã có 20 người bị từ chối 409 `call_full` (gợi ý mở cuộc
+    họp); người đã ở trong lấy lại vé được. Cuộc họp và cuộc họp kênh không bị giới hạn này.
+- Chưa làm: mỗi người tối đa 1.000 nhóm; kích thước tin khoảng 100 KB (BlueChat giới hạn theo ký tự).
+- Thử: `SharedChannelsTests.A_channel_is_shared_with_at_most_fifty_teams…`, `CallsTests.A_call_from_a_group_chat_holds_twenty_people`.

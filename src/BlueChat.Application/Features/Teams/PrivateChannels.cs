@@ -317,6 +317,21 @@ internal static class ChannelSharing
 {
     public static readonly TimeSpan StepWindow = TimeSpan.FromDays(14);
 
+    /// <summary>Teams a channel can be shared with, its own excluded, of this organisation and others together (Learn "Limits and
+    /// specifications for Microsoft Teams", read 2026-12-13: "Teams a channel can be shared with | 50 | Excluding parent team"; T-332).</summary>
+    public const int MaxTeams = 50;
+
+    /// <summary>Refuses one more team when the channel is shared with, or has open invites to, <see cref="MaxTeams"/> already.</summary>
+    public static async Task RequireRoomAsync(BlueChatDbContext db, Guid channelId, DateTimeOffset now, CancellationToken ct)
+    {
+        var teams = await db.ChannelShares.CountAsync(s => s.ChannelId == channelId && (s.Status == ChannelShareStatus.Active || s.ExpiresAt > now), ct)
+            + await db.ChannelExternalShares.CountAsync(s => s.ChannelId == channelId && (s.Status == ChannelShareStatus.Active || s.ExpiresAt > now), ct);
+        if (teams >= MaxTeams)
+        {
+            throw AppException.Conflict("channel_shares_full");
+        }
+    }
+
     /// <summary>Shares and the invites still open; an invite past its step's 14 days is gone.</summary>
     public static async Task<IReadOnlyList<ChannelShareDto>> ListAsync(BlueChatDbContext db, Guid channelId, DateTimeOffset now, CancellationToken ct) =>
         await (from share in db.ChannelShares.AsNoTracking()
@@ -360,6 +375,7 @@ public sealed class ShareChannelWithTeamHandler(BlueChatDbContext db, ICurrentUs
         var expired = share is not null && share.Status != ChannelShareStatus.Active && share.ExpiresAt <= now;
         if (share is null || expired)
         {
+            await ChannelSharing.RequireRoomAsync(db, channel.Id, now, ct);
             if (share is not null)
             {
                 share.DeletedAt = now;

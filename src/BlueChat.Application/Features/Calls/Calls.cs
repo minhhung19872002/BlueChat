@@ -551,6 +551,13 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
             throw AppException.Forbidden("barrier_blocked");
         }
 
+        // A call from a chat (not a meeting) holds at most 20 people (T-332; Learn "Limits and specifications for Microsoft Teams", read
+        // 2026-12-13: "Number of people in a video or audio call from chat | 20"); a meeting takes more.
+        if (meeting is null && participant.Response != CallResponse.Joined && inRoom.Count >= CallRules.MaxChatCallPeople)
+        {
+            throw AppException.Conflict("call_full");
+        }
+
         // A meeting with breakout rooms holds at most 1,000 people (T-331): someone new does not get in past that.
         if (meeting is not null && participant.Response != CallResponse.Joined && inRoom.Count >= BlueChat.Application.Features.Meetings.Breakouts.MaxMeetingSize
             && await db.BreakoutRooms.AnyAsync(r => r.MeetingId == meeting.Id, ct))
@@ -1048,4 +1055,11 @@ public sealed class InviteToCallHandler(BlueChatDbContext db, ICurrentUser curre
         await access.PublishAsync(call, "call.ringing", ct);
         return await access.DtoAsync(call, ct);
     }
+}
+
+/// <summary>Limits of calls.</summary>
+public static class CallRules
+{
+    /// <summary>People in a call from a chat (T-332).</summary>
+    public const int MaxChatCallPeople = 20;
 }
