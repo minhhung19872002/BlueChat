@@ -39,6 +39,10 @@ public sealed class BcSettings
     /// <summary>BlueAdmin's resource at BlueID (BC_BLUEADMIN_RESOURCE, BID_RESOURCE_ADMIN there), the target of the launcher.read exchange.</summary>
     public string? BlueAdminResource { get; init; }
 
+    /// <summary>The root BlueAdmin's TLS certificate chains to (BC_BLUEADMIN_CA_FILE), when not a public one: in development BlueAdmin's
+    /// own Caddy root, not BlueID's. Unset: the system's trust.</summary>
+    public string? BlueAdminCaFile { get; init; }
+
     /// <summary>Bearer BlueID sends with pushed security events, when the registration sets one.</summary>
     public string? BlueIdEventToken { get; init; }
 
@@ -137,6 +141,7 @@ public sealed class BcSettings
             BlueIdEventToken = Optional(config["BC_BLUEID_EVENT_TOKEN"]),
             BlueAdminUrl = Optional(config["BC_BLUEADMIN_URL"])?.TrimEnd('/'),
             BlueAdminResource = Optional(config["BC_BLUEADMIN_RESOURCE"]),
+            BlueAdminCaFile = Optional(config["BC_BLUEADMIN_CA_FILE"]),
             BlueIdCaFile = Optional(config["BC_BLUEID_CA_FILE"]),
             BlueIdPollEvents = string.Equals(config["BC_BLUEID_POLL_EVENTS"], "true", StringComparison.OrdinalIgnoreCase),
             DirectorySyncSeconds = int.TryParse(config["BC_DIRECTORY_SYNC_SECONDS"], out var directorySeconds) && directorySeconds >= 0 ? directorySeconds : 900,

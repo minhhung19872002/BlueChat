@@ -2894,6 +2894,10 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Kiểm: `OrganisationTilesTests` (BlueID giả cấp `launcher.read` và đứng thay BlueAdmin ở `/fake-blueadmin`; chạy đỏ với dịch vụ tắt rồi xanh),
   `OrganisationTiles.test.tsx`. Gói vẫn là BlueID.AspNetCore 1.26: phép đổi thẻ nhận phạm vi bất kỳ nên chưa cần 1.38; khi 1.38.0 phát hành
   thì nâng gói và chạy thật với BlueAdmin + BlueID dev (đặt `BC_BLUEADMIN_URL`, `BC_BLUEADMIN_RESOURCE=https://api.admin.blue.test`).
+- Chạy thật 2026-12-13 06:53Z (BlueID dev 1.38, BlueAdmin dev, gói BlueID.AspNetCore 1.26 vì 1.38.0 chưa phát hành):
+  `tests/phase0/accept/org-tiles.mjs` 5/5 — admin@acme.test qua BFF, BlueAdmin trả 2 ô thử do phiên BlueAdmin thêm rồi gỡ. Lần chạy phát
+  hiện BlueAdmin dev dùng gốc Caddy riêng, không phải gốc BlueID: thêm `BC_BLUEADMIN_CA_FILE` (gốc lấy bằng
+  `docker cp blueadmin-caddy-1:/data/caddy/pki/authorities/local/root.crt`, để ngoài repo).
 
 ## D116. Cảnh báo mạo danh ở lời mời chat từ tổ chức khác (2026-12-13, T-330)
 

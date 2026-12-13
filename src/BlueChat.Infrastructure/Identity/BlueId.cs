@@ -104,8 +104,8 @@ public static class BlueIdAuthentication
         services.AddScoped<UserAccessToken>();
         services.AddScoped<GuestInvitations>();
         services.AddScoped<OrganisationTiles>();
-        // BlueAdmin in development is served under the same dev root as BlueID (BlueID docs/12): the same trust applies.
-        services.AddHttpClient(OrganisationTiles.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => (HttpMessageHandler?)TrustedHandler(settings.BlueIdCaFile)
+        // BlueAdmin in development is served under its own Caddy root (BC_BLUEADMIN_CA_FILE), not BlueID's.
+        services.AddHttpClient(OrganisationTiles.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => (HttpMessageHandler?)TrustedHandler(settings.BlueAdminCaFile)
             ?? new HttpClientHandler());
         services.AddScoped<AppTabTokens>();
         services.AddScoped<ExternalAccess>();
