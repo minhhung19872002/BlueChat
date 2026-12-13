@@ -1,0 +1,17 @@
+import { describe, expect, it } from "vitest";
+import { shellShortcut } from "./AppShell";
+
+const key = (over: Partial<KeyboardEvent>) => ({ ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, key: "", code: "", ...over });
+
+describe("shell shortcuts", () => {
+  it("opens the list, the search box, /goto and the settings (T-407)", () => {
+    expect(shellShortcut(key({ ctrlKey: true, key: "." }))).toBe("shortcuts");
+    expect(shellShortcut(key({ altKey: true, key: "/", code: "Slash" }))).toBe("shortcuts");
+    expect(shellShortcut(key({ ctrlKey: true, key: "e", code: "KeyE" }))).toBe("search");
+    expect(shellShortcut(key({ ctrlKey: true, key: "g", code: "KeyG" }))).toBe("goto");
+    expect(shellShortcut(key({ metaKey: true, key: "g", code: "KeyG" }))).toBe("goto");
+    expect(shellShortcut(key({ ctrlKey: true, key: "," }))).toBe("settings");
+    expect(shellShortcut(key({ ctrlKey: true, shiftKey: true, key: "G", code: "KeyG" }))).toBeNull();
+    expect(shellShortcut(key({ key: "g", code: "KeyG" }))).toBeNull();
+  });
+});

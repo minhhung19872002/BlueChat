@@ -12,8 +12,10 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
   const [query, setQuery] = useState("");
   const all = [
     { key: "open", keys: `${modifier}+.`, action: t("shortcuts.open") },
+    { key: "openAlt", keys: "Alt+/", action: t("shortcuts.open") },
     { key: "settings", keys: `${modifier}+,`, action: t("shortcuts.settings") },
     { key: "search", keys: `${modifier}+E`, action: t("shortcuts.search") },
+    { key: "goto", keys: `${modifier}+G`, action: t("shortcuts.goto") },
     ...railApps.map((a, i) => ({
       key: a.key,
       keys: `${modifier}+Shift+${i + 1}`,

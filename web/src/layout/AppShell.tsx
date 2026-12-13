@@ -33,6 +33,20 @@ import { appBar, appForShortcut, type RailApp } from "./apps";
  * Collaboration-app navigation (spec §7.1): app rail on the inline-start side, list pane, content. On narrow screens
  * (PWA phone, 375 px) the rail becomes a bottom bar. Presentation is BlueChat's own.
  */
+/** The shell's own shortcuts: Ctrl+. or Alt+/ the list of shortcuts, Ctrl+E the search box (spec 8.6), Ctrl+G straight to a chat or
+ *  channel through /goto (T-407; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14: "Show keyboard shortcuts."
+ *  Ctrl+Period (.) or Alt+/, "Go to a specific chat or channel." Ctrl+G) and Ctrl+, the settings. */
+export function shellShortcut(e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "shiftKey" | "altKey" | "key" | "code">): "shortcuts" | "search" | "goto" | "settings" | null {
+  const mod = e.ctrlKey || e.metaKey;
+  if (!mod && e.altKey && !e.shiftKey && e.code === "Slash") return "shortcuts";
+  if (!mod || e.shiftKey || e.altKey) return null;
+  if (e.key === ".") return "shortcuts";
+  if (e.key.toLowerCase() === "e") return "search";
+  if (e.code === "KeyG") return "goto";
+  if (e.key === ",") return "settings";
+  return null;
+}
+
 export function AppShell({ children, preview = false }: { children: ReactNode; preview?: boolean }) {
   const { t } = useTranslation();
   const me = useSession((s) => s.me);
@@ -64,21 +78,13 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const mod = e.ctrlKey || e.metaKey;
-      if (mod && !e.shiftKey && !e.altKey && e.key === ".") {
+      const action = shellShortcut(e);
+      if (action) {
         e.preventDefault();
-        setShortcutsOpen(true);
-        return;
-      }
-      // Ctrl+E: the search box (spec 8.6).
-      if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "e") {
-        e.preventDefault();
-        search.current?.focus();
-        return;
-      }
-      if (mod && !e.shiftKey && !e.altKey && e.key === ",") {
-        e.preventDefault();
-        navigate("/settings");
+        if (action === "shortcuts") setShortcutsOpen(true);
+        else if (action === "search") search.current?.focus();
+        else if (action === "goto") search.current?.start("/goto ");
+        else navigate("/settings");
         return;
       }
       const app = appForShortcut(e);
