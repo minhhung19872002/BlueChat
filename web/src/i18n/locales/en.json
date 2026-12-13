@@ -345,6 +345,18 @@
     "offline": "Sample data only"
   },
   "teams": {
+    "findInChannel": "Find in {name}",
+    "findWords": "Words to find",
+    "findHasFile": "Has a file",
+    "findMentionsMe": "Mentions me",
+    "findFrom": "From",
+    "findTo": "To",
+    "findBadRange": "The first day must come before the last.",
+    "findSubmit": "Find",
+    "findFailed": "Search didn't work. Try again.",
+    "findNone": "No posts or replies match.",
+    "findResults": "Posts and replies found",
+    "findUnknownSender": "Someone",
     "linkGone": "This team does not exist any more, or cannot be joined.",
     "linkRequest": "Ask to join",
     "linkJoin": "Join team",

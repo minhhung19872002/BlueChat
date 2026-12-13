@@ -17,6 +17,8 @@ export interface SearchFilters {
   scope?: "all" | "messages" | "people" | "teams" | "files"; hasFile?: boolean; mentionsMe?: boolean;
   /** Messages by this person; messages sent after this instant (T-111). */
   from?: string; after?: string;
+  /** Messages sent before this instant. */
+  before?: string;
   /** Hits of each kind, 1–50 (the box shows a few; the results page more). */
   limit?: number;
   /** Messages and files of one team, or one of its channels (T-111). */
@@ -42,6 +44,7 @@ export const searchApi = {
     if (filters.mentionsMe) params.set("mentionsMe", "true");
     if (filters.from) params.set("from", filters.from);
     if (filters.after) params.set("after", filters.after);
+    if (filters.before) params.set("before", filters.before);
     if (filters.limit) params.set("limit", String(filters.limit));
     if (filters.teamId) params.set("teamId", filters.teamId);
     if (filters.channelId) params.set("channelId", filters.channelId);

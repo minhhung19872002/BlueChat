@@ -25,6 +25,8 @@ import { PersonCardProvider } from "../../presence/PersonCard";
 import { usePersonActions } from "../../presence/usePersonActions";
 import { LinksPanel } from "../chat/LinksPanel";
 import { ChannelNotePanel } from "./ChannelNotePanel";
+import { ChannelSearchPanel } from "./ChannelSearchPanel";
+import { searchApi } from "../../api/search";
 import { FilesPanel } from "../chat/FilesPanel";
 import { ChannelFolders, MoveToFolder } from "./ChannelFolders";
 import { FileVersions } from "../files/FileVersions";
@@ -46,7 +48,8 @@ type Panel =
   | { kind: "editChannel"; teamId: string; channelId: string }
   | { kind: "channelMembers"; teamId: string; channelId: string }
   | { kind: "moderation"; teamId: string; channelId: string }
-  | { kind: "notifications"; teamId: string; channelId: string };
+  | { kind: "notifications"; teamId: string; channelId: string }
+  | { kind: "find"; teamId: string; channelId: string };
 
 /**
  * What the user may do with a team's channels: owners always; members when the owners allow it; guests when the owners allow
@@ -244,6 +247,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     if (action === "members") { setPanel({ kind: "channelMembers", ...selection }); return; }
     if (action === "moderation") { setPanel({ kind: "moderation", ...selection }); return; }
     if (action === "notifications") { setPanel({ kind: "notifications", ...selection }); return; }
+    if (action === "find") { setPanel({ kind: "find", ...selection }); return; }
     if (action !== "delete") {
       const change = action === "pin" || action === "unpin" ? { pinned: action === "pin" } : { hidden: action === "hide" };
       void api.setChannelPreference(selection.teamId, selection.channelId, change).then(refresh);
@@ -330,6 +334,11 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     if (channel) panelView = <ChannelNotificationsPanel key={`notify-${channelId}`} channelName={channel.name} onClose={() => setPanel(null)}
       notifications={channel.notifications ?? { newPosts: false, banner: true, includeThreadReplies: false }}
       onChange={async (change) => { await api.setChannelNotifications(teamId, channelId, change); await refresh(); }} />;
+  } else if (panel?.kind === "find") {
+    const { teamId, channelId } = panel;
+    const channel = locate(teamId, channelId)?.channel;
+    if (channel) panelView = <ChannelSearchPanel key={`find-${channelId}`} teamId={teamId} channelId={channelId} channelName={channel.name} search={searchApi.search}
+      onClose={() => setPanel(null)} onOpenPost={(postId) => { setPanel(null); setSelected({ teamId, channelId }); setOpenPost(postId); }} />;
   } else if (panel?.kind === "moderation") {
     const { teamId, channelId } = panel;
     const channel = locate(teamId, channelId)?.channel;

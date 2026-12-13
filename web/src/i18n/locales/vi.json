@@ -345,6 +345,18 @@
     "offline": "Chỉ dùng dữ liệu mẫu"
   },
   "teams": {
+    "findInChannel": "Tìm trong {name}",
+    "findWords": "Từ cần tìm",
+    "findHasFile": "Có tệp",
+    "findMentionsMe": "Nhắc đến tôi",
+    "findFrom": "Từ ngày",
+    "findTo": "Đến ngày",
+    "findBadRange": "Ngày đầu phải trước ngày cuối.",
+    "findSubmit": "Tìm",
+    "findFailed": "Không tìm được. Thử lại.",
+    "findNone": "Không có bài hay trả lời nào khớp.",
+    "findResults": "Bài và trả lời tìm được",
+    "findUnknownSender": "Một người",
     "linkGone": "Nhóm này không còn, hoặc không vào được.",
     "linkRequest": "Xin vào nhóm",
     "linkJoin": "Vào nhóm",

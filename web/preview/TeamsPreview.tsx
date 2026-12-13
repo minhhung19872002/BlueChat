@@ -4,6 +4,7 @@ import { TeamRole, TeamVisibility, type ChatMessage, type DeletedChannel, type T
 import { ChannelPosts, type ChannelPostView } from "../src/modules/teams/ChannelPosts";
 import { ChannelPanel, CreateTeamPanel, JoinTeamPanel, TeamManagePanel } from "../src/modules/teams/TeamPanels";
 import { TeamsWorkspace, type ChannelSelection } from "../src/modules/teams/TeamsWorkspace";
+import { ChannelSearchPanel } from "../src/modules/teams/ChannelSearchPanel";
 
 const settings = { membersCanCreateUpdateChannels: true, membersCanDeleteRestoreChannels: true, membersCanCreatePrivateChannels: true, membersCanManageTags: true, membersCanMentionTeam: true, membersCanMentionChannel: true, membersCanManageTabs: true };
 const initialTeams: Team[] = [
@@ -22,7 +23,7 @@ const sample = (id: string, senderId: string, bodyText: string): ChatMessage => 
 });
 const names: Record<string, string> = { me: "Bạn", minh: "Minh", lan: "Lan" };
 
-type Panel = { kind: "create" } | { kind: "join" } | { kind: "manage" | "addChannel"; teamId: string } | { kind: "editChannel"; teamId: string; channelId: string };
+type Panel = { kind: "create" } | { kind: "join" } | { kind: "manage" | "addChannel"; teamId: string } | { kind: "editChannel" | "find"; teamId: string; channelId: string };
 
 // A local, labelled prototype: every action changes sample data in memory; nothing is sent to a server.
 export function TeamsPreview() {
@@ -73,6 +74,15 @@ export function TeamsPreview() {
       update(teamId, (team) => ({ ...team, channels: team.channels.map((item) => item.id === channelId ? { ...item, name, description, layout: layout ?? item.layout } : item) }));
       setPanel(null);
     }} />;
+  } else if (panel?.kind === "find") {
+    const { teamId, channelId } = panel;
+    const channel = find(teamId)?.channels.find((item) => item.id === channelId);
+    // The sample search looks through the channel's sample posts and replies.
+    if (channel) view = <ChannelSearchPanel teamId={teamId} channelId={channelId} channelName={channel.name} onClose={() => setPanel(null)}
+      onOpenPost={() => setPanel(null)} search={async (q) => ({ people: [], teams: [], files: [], messages: (posts[channelId] ?? []).flatMap((post) =>
+        [post.post, ...post.replies].filter((message) => message.bodyText.toLowerCase().includes(q.toLowerCase())).map((message) => ({
+          messageId: message.id, conversationId: post.postId, sequence: message.sequence, teamId, channelId, postId: post.postId, senderId: message.senderId,
+          senderName: names[message.senderId] ?? null, text: message.bodyText, sentAt: message.sentAt, place: null }))) })} />;
   } else if (panel?.kind === "manage") {
     const team = find(panel.teamId);
     if (team) view = <TeamManagePanel key={team.id} team={team} members={members} deleted={deleted.filter((item) => item.id.startsWith(team.id))} currentUserId="me"
@@ -146,6 +156,9 @@ export function TeamsPreview() {
     }}
     onChannelAction={(selection, action) => {
       if (action === "edit") { setPanel({ kind: "editChannel", ...selection }); return; }
+      if (action === "find") { setPanel({ kind: "find", ...selection }); return; }
+      // The sample data keeps no notification settings.
+      if (action === "notifications") return;
       // The sample data has no channel people or moderation to manage.
       if (action === "members" || action === "moderation") return;
       if (action !== "delete") {
