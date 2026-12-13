@@ -2729,3 +2729,11 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   .ppt(x)/.odp theo đuôi tên). Có bộ lọc thì từ khoá được để trống; loại lạ hoặc `from` ≥ `to` là 400 `search_invalid`.
 - Web: hàng bộ lọc dưới ô tìm (Người gửi, Loại tệp, Từ ngày, Đến ngày — ngày theo giờ máy người dùng, cả hai ngày đều tính), nút "Xoá bộ
   lọc". Chưa làm cho tìm trong kênh. Thử: `ChatPagingAndSearchTests.Search_keeps_messages_of_one_sender…`, `ChatWorkspace.test.tsx`.
+
+## D100. Quay lại chat như lúc rời đi (2026-12-13, T-052)
+
+- Nguồn: Microsoft Support "What's new in Microsoft Teams" (https://support.microsoft.com/en-us/office/d7092a6d-c896-424c-b362-a472d5f105de,
+  mục June 2026 "Return to where you left off", đọc 2026-12-13): bố cục chat và các khung đang mở được giữ khi chuyển giữa các cuộc trò chuyện.
+- Web: mỗi chat nhớ thẻ đang mở (Chat, Tệp, Ảnh, thẻ ứng dụng) và khung Mọi người có đang mở không, trong phiên làm việc; chọn lại chat thì
+  mở đúng như vậy (trước đây luôn về thẻ Chat, đóng khung Mọi người). Ô tìm trong chat và tin đang trả lời vẫn đóng khi đổi chat. Thử:
+  `ChatPage.test.tsx` (T-052).

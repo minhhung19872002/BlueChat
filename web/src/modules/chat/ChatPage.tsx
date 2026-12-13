@@ -104,7 +104,19 @@ export default function ChatPage() {
   const [showMembers, setShowMembers] = useState(false);
   const [tab, setTab] = useState<ChatTab>("chat");
   const me = useSession((state) => state.me);
-  useEffect(() => setTab("chat"), [selectedId]);
+  // Each chat comes back as it was left (T-052; Microsoft Support "What's new in Microsoft Teams", June 2026, read 2026-12-13: "Chat layout
+  // and open panels are kept when moving between conversations"): its open tab and whether its people panel was open, for this session.
+  const leftAs = useRef(new Map<string, { tab: ChatTab; members: boolean }>());
+  const current = useRef<{ id: string | null; tab: ChatTab; members: boolean }>({ id: null, tab: "chat", members: false });
+  current.current = { id: current.current.id, tab, members: showMembers };
+  useEffect(() => {
+    const before = current.current;
+    if (before.id) leftAs.current.set(before.id, { tab: before.tab, members: before.members });
+    const back = selectedId ? leftAs.current.get(selectedId) : undefined;
+    current.current = { id: selectedId, tab: back?.tab ?? "chat", members: back?.members ?? false };
+    setTab(back?.tab ?? "chat");
+    setShowMembers(back?.members ?? false);
+  }, [selectedId]);
   const photosOnly = tab === "photos";
   const [upload, setUpload] = useState<{ sent: number; total: number } | null>(null);
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
@@ -276,7 +288,6 @@ export default function ChatPage() {
 
   useEffect(() => {
     setReplyingTo(null);
-    setShowMembers(false);
     setAnchor(null);
     setFocusId(null);
     setSearchQuery(null);

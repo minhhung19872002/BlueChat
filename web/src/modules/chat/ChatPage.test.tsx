@@ -215,6 +215,27 @@ describe("reading the open chat", () => {
     expect(screen.getByRole("button", { name: "chat.jumpUnread" })).toBeTruthy();
   });
 
+  it("brings each chat back with the tab it was left on (T-052)", async () => {
+    window.history.replaceState(null, "", "/chat?c=ana");
+    api.selfConversation.mockResolvedValue({ id: "self", title: null });
+    const row = { type: 1, unreadCount: 0, lastReadSequence: 0, hasLeft: false, pinnedOrder: null, hidden: false, mutedUntil: null,
+      markedUnread: false, imageVersion: null, lastMessageAt: null };
+    api.conversations.mockResolvedValue([{ ...row, id: "ana", title: "Ana" }, { ...row, id: "bo", title: "Bo" }]);
+    api.messages.mockResolvedValue({ messages: [], hasMore: false, lastSequence: 0, changeCursor: 0, newestSequence: 0 });
+    api.markConversationRead.mockResolvedValue({ lastReadSequence: 0 });
+    render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChatPage /></QueryClientProvider></MemoryRouter>);
+    await screen.findByRole("heading", { name: "Ana" });
+    fireEvent.click(screen.getByRole("tab", { name: "chat.tab.files" }));
+    expect(screen.getByRole("tab", { name: "chat.tab.files" }).getAttribute("aria-selected")).toBe("true");
+
+    fireEvent.click(screen.getAllByRole("button", { name: /^Bo/ })[0]!);
+    await screen.findByRole("heading", { name: "Bo" });
+    expect(screen.getByRole("tab", { name: "chat.tab.chat" }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.click((await screen.findAllByRole("button", { name: /^Ana/ }))[0]!);
+    await screen.findByRole("heading", { name: "Ana" });
+    expect(screen.getByRole("tab", { name: "chat.tab.files" }).getAttribute("aria-selected")).toBe("true");
+  });
+
   it("reads the open chat again when it is chosen after being marked unread (BUG-098)", async () => {
     api.selfConversation.mockResolvedValue({ id: "self", title: null });
     api.conversations.mockResolvedValue([{ id: "self", type: 2, title: null, unreadCount: 0, lastReadSequence: 1, hasLeft: false,
