@@ -224,10 +224,11 @@ test("with \"Enter starts a new line\" Enter adds a line and Ctrl+Enter sends (T
   const editor = page.getByRole("textbox", { name: "Soạn tin nhắn" });
   await editor.click();
   // The setting as Settings saves it, in the page's own session store.
-  await page.evaluate(async () => {
-    const { useSession } = await import(/* @vite-ignore */ "/src/store/session.ts");
-    useSession.setState((state: { settings: object | null }) => ({ settings: { ...state.settings, enterKey: "newline" } }));
-  });
+  await page.evaluate(async (path) => {
+    type Store = { setState: (change: (state: { settings: object | null }) => object) => void };
+    const { useSession } = await import(/* @vite-ignore */ path) as { useSession: Store };
+    useSession.setState((state) => ({ settings: { ...state.settings, enterKey: "newline" } }));
+  }, "/src/store/session.ts");
   const before = await page.locator(".bc-chat-message.is-own").count();
   await editor.pressSequentially("dòng một");
   await page.keyboard.press("Enter");

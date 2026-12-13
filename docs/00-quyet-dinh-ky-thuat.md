@@ -3044,3 +3044,18 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   gửi); giá trị khác 400 `settings_invalid`. Trang Cài đặt có ô chọn "Phím Enter".
 - Áp ở `RichEditor`, nên mọi ô soạn dùng nó (chat, bài và trả lời kênh, luồng) theo cùng một lựa chọn; ô soạn mở rộng vẫn chỉ gửi bằng Ctrl+Enter.
 - Thử: `MessageReminderTests` (lưu và kiểm giá trị), Playwright `rich-editor.spec.ts` (Enter thêm dòng, Ctrl+Enter gửi, trình duyệt thật).
+
+## D126. Xoá nội dung tổng kết cuộc họp (2026-12-13, T-340)
+
+- Nguồn: Microsoft Support "Recap in Microsoft Teams" (đọc 2026-12-13): "Meeting organizers and co-organizers can delete a recap and its
+  contents, such as the meeting recording, transcript"; "Selective deletion of recap contents isn't currently available"; "This action
+  permanently deletes supported recap contents and can't be undone"; "Shared files will stay in their original locations"; đường đi "More
+  options > Delete recap content". "What's new" tháng 5/2026: "Delete a meeting recording, summary, and notes in one place."
+- `DELETE /api/v1/meetings/{id}/recap` (người tổ chức và đồng tổ chức): mọi bản ghi của cuộc họp (Ready/Failed) bị xoá tệp khỏi kho và
+  chuyển trạng thái mới `RecordingStatus.Deleted` (giữ hàng để thông báo trong chat và trình phát nói "đã xoá"); ghi chú bị làm trống và tăng
+  phiên bản (trình soạn đang mở lưu sẽ bị báo xung đột). BlueChat không lưu bản chép lời hay tóm tắt AI nên không có gì thêm để xoá. Chat, tệp
+  trong chat, Hỏi & đáp, thăm dò, điểm danh giữ nguyên. Đang ghi hình thì từ chối 409 `recap_recording_in_progress`.
+- Phần xoá tệp bản ghi dùng chung với hết hạn (`RecordingExpiry.DeleteFilesAsync`).
+- Web: hộp Tổng kết có "Thêm tuỳ chọn > Xoá nội dung tổng kết" cho người tổ chức, hỏi xác nhận (không hoàn tác, chat và tệp được giữ).
+  Teams không ghi bước xác nhận; BlueChat hỏi vì việc xoá là vĩnh viễn.
+- Thử: `RecordingTests.Organisers_delete_a_meetings_recap_content_its_recordings_and_notes_while_the_chat_stays`, `RecapDialog.test.tsx`.

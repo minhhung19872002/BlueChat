@@ -97,6 +97,7 @@
   "error.event_theme_color_invalid": "Chọn màu dạng #rrggbb đủ tối để chữ trắng đọc rõ.",
   "error.event_image_invalid": "Chọn ảnh (PNG, JPEG, GIF hoặc WebP) tối đa 5 MB đã tải lên cho sự kiện này.",
   "error.event_image_not_found": "Sự kiện không có ảnh này.",
+  "error.recap_recording_in_progress": "Đang ghi hình: dừng ghi trước khi xoá nội dung tổng kết.",
   "error.breakouts_open": "Hãy đóng các phòng nhóm trước.",
   "error.meeting_producer_not_invited": "Chỉ người đã được thêm vào town hall mới điều khiển được sự kiện.",
   "error.teams_per_person_full": "Có người đã ở trong 1.000 nhóm, mức tối đa cho một người.",

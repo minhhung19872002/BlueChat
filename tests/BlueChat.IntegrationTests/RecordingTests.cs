@@ -87,6 +87,68 @@ public sealed class RecordingTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Organisers_delete_a_meetings_recap_content_its_recordings_and_notes_while_the_chat_stays()
+    {
+        var tenant = "rcd-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Retro", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { userId = an.Id, required = true } },
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        await DataAsync(await an.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/notes", new { html = "<p>Action items</p>", baseVersion = 0 }));
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.CreateVersion7(), text = "thanks all" }));
+
+        // A ready recording with its file in the bucket, and one still being made.
+        Guid tenantId;
+        var (lookup, lookupDb) = stack.Db();
+        await using (lookup)
+        {
+            tenantId = (await lookupDb.Users.IgnoreQueryFilters().SingleAsync(u => u.Id == org.Id)).TenantId;
+        }
+
+        var call = new Call { ConversationId = chat, StartedBy = org.Id, NodeId = "node-rcd", EndedAt = DateTimeOffset.UtcNow };
+        var ready = new Recording { CallId = call.Id, ConversationId = chat, StartedBy = org.Id, RecorderId = "rec-0", Status = RecordingStatus.Ready, DurationMs = 1000,
+            Manifest = """{"version":1,"durationMs":1000,"streams":[{"id":"audio-x","kind":"audio","participant":"x","file":"audio-x.webm","offsetMs":0,"durationMs":1000,"frames":50}]}""" };
+        var live = new Recording { CallId = call.Id, ConversationId = chat, StartedBy = org.Id, RecorderId = "rec-1", Status = RecordingStatus.Recording };
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            db.Calls.Add(call);
+            db.Recordings.AddRange(ready, live);
+            await db.SaveChangesAsync();
+        }
+
+        var objects = new BlueChat.Infrastructure.Storage.S3ObjectStore(new HttpClient(), stack.Garage.Options, TimeProvider.System);
+        var key = RecorderProtocol.ObjectKey(tenantId, ready.Id, "audio-x.webm");
+        await objects.PutAsync(GarageFixture.RecordingsBucket, key, new byte[] { 1, 2, 3 }, "video/webm", CancellationToken.None);
+
+        // Organisers only (T-340); not while a recording is being made.
+        (await an.Client.DeleteAsync($"/api/v1/meetings/{id}/recap")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        await RefusedAsync(await org.Client.DeleteAsync($"/api/v1/meetings/{id}/recap"), HttpStatusCode.Conflict, "recap_recording_in_progress");
+        var (scope2, db2) = stack.Db(tenantId);
+        await using (scope2)
+        {
+            await db2.Recordings.Where(r => r.Id == live.Id).ExecuteUpdateAsync(u => u.SetProperty(r => r.Status, RecordingStatus.Failed));
+        }
+
+        (await DataAsync(await org.Client.DeleteAsync($"/api/v1/meetings/{id}/recap"))).GetInt32().Should().Be(3, "two recordings and the notes");
+
+        var recap = await DataAsync(await an.Client.GetAsync($"/api/v1/meetings/{id}/recap"));
+        recap.GetProperty("recordings").EnumerateArray().Select(r => (RecordingStatus)r.GetProperty("status").GetInt32())
+            .Should().AllBeEquivalentTo(RecordingStatus.Deleted);
+        recap.GetProperty("notes").GetProperty("text").GetString().Should().BeEmpty();
+        recap.GetProperty("chatMessages").GetInt32().Should().Be(1, "the chat stays");
+        (await an.Client.GetAsync($"/api/v1/recordings/{ready.Id}/files/audio-x.webm")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await objects.GetAsync(GarageFixture.RecordingsBucket, key, CancellationToken.None)).Should().BeNull("the file is deleted from the bucket");
+        // An editor still open on the old notes is told they changed.
+        (await an.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/notes", new { html = "<p>late</p>", baseVersion = 1 })).StatusCode.Should().Be(HttpStatusCode.Conflict);
+    }
+
+    [Fact]
     public async Task Those_allowed_start_and_stop_recording_through_a_recorder_and_the_ready_recording_lands_in_the_chat()
     {
         var tenant = "rec-" + Guid.NewGuid().ToString("N")[..10];

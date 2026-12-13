@@ -52,6 +52,11 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
         ApiResponse.Ok(await mediator.Send(new UpdateMeeting(meetingId, body.Title ?? "", body.DescriptionHtml, body.StartAt, body.EndAt,
             body.TimeZone ?? "", body.Recurrence, body.Invitees ?? []), ct));
 
+    /// <summary>"Delete recap content" (T-340): the meeting's recordings and notes, for its organisers; how many parts were deleted.</summary>
+    [HttpDelete("{meetingId:guid}/recap")]
+    public async Task<ApiResponse<int>> DeleteRecap(Guid meetingId, CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new DeleteMeetingRecap(meetingId), ct));
+
     /// <summary>After the meeting (T-177): each time it met, its chat, notes, Q&amp;A and polls; attendance for those who run it.</summary>
     [HttpGet("{meetingId:guid}/recap")]
     public async Task<ApiResponse<MeetingRecapDto>> Recap(Guid meetingId, CancellationToken ct) =>

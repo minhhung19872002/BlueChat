@@ -1709,6 +1709,9 @@ public enum RecordingStatus
 
     /// <summary>Past its expiry: the files are deleted, the row stays so the chat's notice says so.</summary>
     Expired,
+
+    /// <summary>Deleted with the meeting's recap content (T-340): the files are gone, the row stays so the chat's notice says so.</summary>
+    Deleted,
 }
 
 /// <summary>chat.recordings: one recording of a call (spec §6.7, T-174); its files are in the recordings bucket.</summary>

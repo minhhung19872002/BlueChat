@@ -1516,6 +1516,11 @@
     "title": "Meeting notes"
   },
   "recap": {
+    "moreOptions": "More options",
+    "deleteContent": "Delete recap content",
+    "deleteConfirm": "Delete this meeting's recordings and notes for good? This can't be undone. The chat and files shared in it stay.",
+    "deleteFailed": "The recap content could not be deleted. Stop any recording in progress and try again.",
+    "recordingDeleted": "deleted",
     "open": "Recap",
     "title": "Recap · {title}",
     "sessions": "When it met",
@@ -1531,6 +1536,7 @@
     "recordingPreparing": "being prepared"
   },
   "recording": {
+    "deleted": "This recording was deleted by the meeting's organisers.",
     "title": "Recording",
     "notFound": "This recording does not exist or is not yours to watch.",
     "notReady": "The recording is still being prepared.",

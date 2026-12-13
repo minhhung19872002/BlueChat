@@ -1516,6 +1516,11 @@
     "title": "Ghi chú cuộc họp"
   },
   "recap": {
+    "moreOptions": "Thêm tuỳ chọn",
+    "deleteContent": "Xoá nội dung tổng kết",
+    "deleteConfirm": "Xoá vĩnh viễn bản ghi và ghi chú của cuộc họp này? Không thể hoàn tác. Chat và tệp đã chia sẻ trong đó vẫn được giữ.",
+    "deleteFailed": "Không xoá được nội dung tổng kết. Hãy dừng ghi hình đang chạy rồi thử lại.",
+    "recordingDeleted": "đã xoá",
     "open": "Tổng kết",
     "title": "Tổng kết · {title}",
     "sessions": "Các lần họp",
@@ -1531,6 +1536,7 @@
     "recordingPreparing": "đang chuẩn bị"
   },
   "recording": {
+    "deleted": "Bản ghi này đã bị người tổ chức cuộc họp xoá.",
     "title": "Bản ghi",
     "notFound": "Bản ghi này không tồn tại hoặc bạn không được xem.",
     "notReady": "Bản ghi vẫn đang được chuẩn bị.",

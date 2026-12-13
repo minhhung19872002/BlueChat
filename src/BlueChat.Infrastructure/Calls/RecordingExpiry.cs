@@ -34,18 +34,24 @@ public sealed class RecordingExpiry(BlueChatDbContext db, IObjectStore store, Bc
                 """).IgnoreQueryFilters().ToListAsync(ct);
         foreach (var recording in rows)
         {
-            foreach (var file in Files(recording.Manifest).Append(RecordingSession.ManifestFile))
-            {
-                await store.DeleteAsync(settings.RecordingsBucket, RecorderProtocol.ObjectKey(recording.TenantId, recording.Id, file), ct);
-            }
-
+            await DeleteFilesAsync(store, settings, recording, ct);
             recording.Status = RecordingStatus.Expired;
-            recording.Manifest = "{}";
         }
 
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return rows.Count;
+    }
+
+    /// <summary>Every file of a recording and its manifest, out of the recordings bucket (expiry, and deleting a recap, T-340).</summary>
+    public static async Task DeleteFilesAsync(IObjectStore store, BcSettings settings, Recording recording, CancellationToken ct)
+    {
+        foreach (var file in Files(recording.Manifest).Append(RecordingSession.ManifestFile))
+        {
+            await store.DeleteAsync(settings.RecordingsBucket, RecorderProtocol.ObjectKey(recording.TenantId, recording.Id, file), ct);
+        }
+
+        recording.Manifest = "{}";
     }
 
     private static List<string> Files(string manifest)

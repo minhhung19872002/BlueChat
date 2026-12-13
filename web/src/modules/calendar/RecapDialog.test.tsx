@@ -1,14 +1,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../i18n";
 import type { Meeting } from "../../api/meetings";
 
 const recap = vi.fn();
+const deleteRecap = vi.fn();
 vi.mock("../../api/meetings", async (original) => ({
   ...(await original<typeof import("../../api/meetings")>()),
-  meetingsApi: { recap: (id: string) => recap(id) },
+  meetingsApi: { recap: (id: string) => recap(id), deleteRecap: (id: string) => deleteRecap(id) },
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -35,6 +36,35 @@ describe("meeting recap", () => {
     expect(screen.getByText(/Lunch\?/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Attendance" }));
     expect(onAttendance).toHaveBeenCalled();
+  });
+
+  it("lets organisers delete the recap content after confirming, and shows the recordings as deleted (T-340)", async () => {
+    const base = { meetingId: "m1", title: "Weekly", conversationId: "chat-m1", chatMessages: 2, questions: 0, answeredQuestions: 0, rooms: [], polls: [] };
+    recap.mockResolvedValueOnce({ ...base, canSeeAttendance: true, notes: { html: "<p>Secret plan</p>", text: "Secret plan", version: 1 },
+      recordings: [{ id: "r1", callId: "c1", status: 2, startedAt: "2026-12-07T02:00:00Z", durationMs: 60000, expiresAt: null }] })
+      .mockResolvedValue({ ...base, canSeeAttendance: true, notes: { html: "", text: "", version: 2 },
+        recordings: [{ id: "r1", callId: "c1", status: 5, startedAt: "2026-12-07T02:00:00Z", durationMs: 60000, expiresAt: null }] });
+    deleteRecap.mockResolvedValue(2);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    show();
+    expect(await screen.findByText("Secret plan")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "More options" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete recap content" }));
+    expect(deleteRecap).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "More options" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete recap content" }));
+    await waitFor(() => expect(deleteRecap).toHaveBeenCalledWith("m1"));
+    expect(await screen.findByText("deleted")).toBeTruthy();
+    expect(screen.queryByText("Secret plan")).toBeNull();
+    confirm.mockRestore();
+  });
+
+  it("offers no deleting to attendees", async () => {
+    recap.mockResolvedValue({ meetingId: "m1", title: "Weekly", conversationId: "c", chatMessages: 0, questions: 0, answeredQuestions: 0, rooms: [], polls: [],
+      canSeeAttendance: false, notes: null });
+    show();
+    expect(await screen.findByText(/0 messages|No messages/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "More options" })).toBeNull();
   });
 
   it("lists the meeting's recordings: a ready one opens the player, an expired one says so", async () => {

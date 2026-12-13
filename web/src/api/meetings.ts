@@ -175,6 +175,8 @@ export const meetingsApi = {
   moderateQuestion: (questionId: string, action: "Publish" | "Dismiss" | "Answered" | "Reopen") =>
     request<MeetingQuestion>("POST", `/api/v1/meetings/questions/${questionId}/moderate`, { action }),
   recap: (id: string) => request<MeetingRecap>("GET", `/api/v1/meetings/${id}/recap`),
+  /** "Delete recap content" (T-340): the recordings and notes, for organisers; how many parts went. */
+  deleteRecap: (id: string) => request<number>("DELETE", `/api/v1/meetings/${id}/recap`),
   /** The meeting's notes (T-173), written together; a save names the version it started from. */
   notes: (id: string) => request<import("./types").ChannelNote>("GET", `/api/v1/meetings/${id}/notes`),
   saveNotes: (id: string, html: string, baseVersion: number) =>

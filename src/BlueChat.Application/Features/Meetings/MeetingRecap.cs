@@ -1,4 +1,8 @@
 using BlueChat.Domain;
+using BlueChat.Infrastructure.Calls;
+using BlueChat.Infrastructure.Common;
+using BlueChat.Infrastructure.Configuration;
+using BlueChat.Infrastructure.Storage;
 using BlueChat.Infrastructure.Identity;
 using BlueChat.Infrastructure.Persistence;
 using MediatR;
@@ -45,5 +49,54 @@ public sealed class GetMeetingRecapHandler(BlueChatDbContext db, ICurrentUser cu
         return new MeetingRecapDto(meeting.Id, meeting.Title, meeting.ConversationId, rooms, messages,
             note is null ? null : new MeetingNoteDto(note.Html, note.Text, note.Version, note.UpdatedBy, note.UpdatedAt),
             questions?.Total ?? 0, questions?.Answered ?? 0, polls, runs, recordings);
+    }
+}
+
+/// <summary>
+/// "Delete recap content" (T-340; Microsoft Support "Recap in Microsoft Teams", read 2026-12-13: "Meeting organizers and co-organizers can
+/// delete a recap and its contents, such as the meeting recording, transcript"; "Selective deletion of recap contents isn't currently
+/// available"; "permanently deletes … and can't be undone"; "Shared files will stay in their original locations"). Here: every recording of
+/// the meeting (files gone, row kept as <see cref="RecordingStatus.Deleted"/> for the chat's notice) and its notes (emptied). The chat, its
+/// files, Q&amp;A, polls and attendance stay. Refused while a recording is still being made.
+/// </summary>
+public sealed record DeleteMeetingRecap(Guid MeetingId) : IRequest<int>;
+
+public sealed class DeleteMeetingRecapHandler(BlueChatDbContext db, ICurrentUser currentUser, MeetingAccess access, IObjectStore store, BcSettings settings)
+    : IRequestHandler<DeleteMeetingRecap, int>
+{
+    public async Task<int> Handle(DeleteMeetingRecap request, CancellationToken ct)
+    {
+        var meeting = await access.RequireAsync(request.MeetingId, ct);
+        if (!Organizers.Includes(meeting, currentUser.UserId))
+        {
+            throw AppException.Forbidden("meeting_organizer_only");
+        }
+
+        var recordings = await db.Recordings.Where(r => r.ConversationId == meeting.ConversationId).ToListAsync(ct);
+        if (recordings.Any(r => r.Status is RecordingStatus.Recording or RecordingStatus.Stopping))
+        {
+            throw AppException.Conflict("recap_recording_in_progress");
+        }
+
+        var deleted = 0;
+        foreach (var recording in recordings.Where(r => r.Status is RecordingStatus.Ready or RecordingStatus.Failed))
+        {
+            await RecordingExpiry.DeleteFilesAsync(store, settings, recording, ct);
+            recording.Status = RecordingStatus.Deleted;
+            deleted++;
+        }
+
+        // The notes are emptied, not removed: an editor still open saves against the next version and is told it changed.
+        var note = await db.MeetingNotes.FirstOrDefaultAsync(n => n.MeetingId == meeting.Id, ct);
+        if (note is not null && (note.Html.Length > 0 || note.Text.Length > 0))
+        {
+            note.Html = "";
+            note.Text = "";
+            note.Version++;
+            deleted++;
+        }
+
+        await db.SaveChangesAsync(ct);
+        return deleted;
     }
 }

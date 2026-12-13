@@ -22,6 +22,7 @@ type Layout = "grid" | "speaker";
 /** Recording states as numbered by the server. */
 const Ready = 2;
 const Expired = 4;
+const Deleted = 5;
 const SPEEDS = [0.5, 1, 1.5, 2] as const;
 
 /** Where a recorded stream should be at a time on the recording's timeline, or null while it has not started or has ended. */
@@ -109,6 +110,7 @@ export default function RecordingPage() {
   if (recording.isError) return <section className="bc-recording"><h1>{t("recording.notFound")}</h1></section>;
   const r = recording.data;
   if (!r) return <section className="bc-recording"><p>{t("app.loading")}</p></section>;
+  if (r.status === Deleted) return <section className="bc-recording"><h1>{t("recording.title")}</h1><p>{t("recording.deleted")}</p></section>;
   if (r.status === Expired) return <section className="bc-recording"><h1>{t("recording.title")}</h1><p>{t("recording.expired")}</p></section>;
   if (r.status !== Ready) return <section className="bc-recording"><h1>{t("recording.title")}</h1><p>{t("recording.notReady")}</p></section>;
 

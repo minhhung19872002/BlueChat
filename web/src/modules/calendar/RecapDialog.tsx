@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { meetingsApi, type Meeting } from "../../api/meetings";
@@ -16,9 +17,29 @@ export function RecapDialog({ meeting, onAttendance, onClose }: { meeting: Meeti
   const recap = useQuery({ queryKey: ["meeting-recap", meeting.id], queryFn: () => meetingsApi.recap(meeting.id) });
   const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
   const r = recap.data;
+  const queryClient = useQueryClient();
+  const [more, setMore] = useState(false);
+  const [deleteFailed, setDeleteFailed] = useState(false);
+  // "More options > Delete recap content" (T-340): everything at once, for good; the chat and shared files stay.
+  const deleteContent = async () => {
+    setMore(false);
+    if (!window.confirm(t("recap.deleteConfirm"))) return;
+    setDeleteFailed(false);
+    try {
+      await meetingsApi.deleteRecap(meeting.id);
+      await queryClient.invalidateQueries({ queryKey: ["meeting-recap", meeting.id] });
+    } catch {
+      setDeleteFailed(true);
+    }
+  };
   return (
     <div className="bc-meeting-dialog bc-recap" role="dialog" aria-label={t("recap.title", { title: meeting.title })}>
       <h2>{t("recap.title", { title: meeting.title })}</h2>
+      {r?.canSeeAttendance && <div className="bc-recap-more">
+        <button type="button" aria-haspopup="menu" aria-expanded={more} onClick={() => setMore((open) => !open)}>{t("recap.moreOptions")}</button>
+        {more && <div role="menu"><button type="button" role="menuitem" onClick={() => void deleteContent()}>{t("recap.deleteContent")}</button></div>}
+      </div>}
+      {deleteFailed && <p role="alert">{t("recap.deleteFailed")}</p>}
       {r && <>
         <section aria-label={t("recap.sessions")}>
           <h3>{t("recap.sessions")}</h3>
@@ -31,7 +52,7 @@ export function RecapDialog({ meeting, onAttendance, onClose }: { meeting: Meeti
           <h3>{t("recap.recordings")}</h3>
           <ul>{r.recordings!.map((rec) => <li key={rec.id}>{when.format(new Date(rec.startedAt))} · {callDuration(Math.round(rec.durationMs / 1000))}
             {" "}{rec.status === 2 ? <button type="button" onClick={() => navigate(`/recordings/${rec.id}`)}>{t("recording.watch")}</button>
-              : <span>{t(rec.status === 4 ? "recap.recordingExpired" : rec.status === 3 ? "recap.recordingFailed" : "recap.recordingPreparing")}</span>}</li>)}</ul>
+              : <span>{t(rec.status === 5 ? "recap.recordingDeleted" : rec.status === 4 ? "recap.recordingExpired" : rec.status === 3 ? "recap.recordingFailed" : "recap.recordingPreparing")}</span>}</li>)}</ul>
         </section>}
         <section aria-label={t("recap.chat")}>
           <h3>{t("recap.chat")}</h3>
