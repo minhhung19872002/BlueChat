@@ -97,7 +97,8 @@
     "hand": "Giơ/hạ tay (trong cuộc họp)",
     "searchLabel": "Tìm phím tắt",
     "none": "Không có phím tắt nào khớp.",
-    "markAllRead": "Đánh dấu mọi chat đã đọc (trong danh sách chat)"
+    "markAllRead": "Đánh dấu mọi chat đã đọc (trong danh sách chat)",
+    "downloads": "Mở tải xuống"
   },
   "settings": {
     "moveDown": "Đưa {name} xuống",
@@ -2197,6 +2198,20 @@
       "always": "Luôn hiện",
       "unread": "Khi có tin chưa đọc",
       "hide": "Ẩn"
+    }
+  },
+  "downloads": {
+    "title": "Tải xuống",
+    "empty": "Tệp bạn tải xuống sẽ hiện ở đây.",
+    "clear": "Xoá danh sách",
+    "close": "Đóng tải xuống",
+    "again": "Tải lại",
+    "retry": "Thử lại",
+    "remove": "Bỏ {name} khỏi danh sách",
+    "state": {
+      "downloading": "Đang tải…",
+      "done": "Đã tải xong",
+      "failed": "Lỗi"
     }
   }
 }

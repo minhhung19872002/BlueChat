@@ -3,6 +3,7 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fileObjectUrl } from "../../api/tus";
 import { LightboxContext } from "./Lightbox";
+import { downloadFile } from "../../store/downloads";
 
 interface AttachmentView { fileId: string; name: string; size: number; contentType: string; inline: boolean }
 
@@ -96,12 +97,7 @@ function FileChip({ attachment, openable = false }: { attachment: AttachmentView
   const download = async () => {
     setError(false);
     try {
-      const url = await fileObjectUrl(attachment.fileId);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = attachment.name;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      await downloadFile(attachment.fileId, attachment.name);
     } catch {
       setError(true);
     }

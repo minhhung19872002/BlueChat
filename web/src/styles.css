@@ -607,3 +607,23 @@ html[data-density="compact"] .bc-page {
 /* Feedback dialog (P-CHAT-14): one labelled field per row. */
 .bc-feedback-field { display: grid; gap: 0.35rem; margin: 0 0 0.9rem; padding: 0; border: 0; }
 .bc-feedback-field legend { margin-bottom: 0.35rem; font-size: inherit; }
+
+/* Download manager in the top bar (T-323): a button at the bar's end and a panel under it. */
+.bc-topbar { position: relative; }
+.bc-downloads { position: absolute; inset-inline-end: 0.75rem; inset-block-start: 50%; transform: translateY(-50%); }
+.bc-downloads-button { inline-size: 2.2rem; block-size: 2.2rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; background: var(--bc-surface); color: var(--bc-text); cursor: pointer; }
+.bc-downloads-button[aria-expanded="true"] { background: var(--bc-selected); color: var(--bc-onSelected); }
+.bc-downloads-panel { position: absolute; inset-inline-end: 0; inset-block-start: calc(100% + 0.5rem); z-index: 50; inline-size: min(24rem, 90vw); max-block-size: 60vh; overflow: auto;
+  padding: 0.75rem; border: 1px solid var(--bc-border); border-radius: 0.75rem; background: var(--bc-surfaceRaised); color: var(--bc-text); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
+.bc-downloads-panel header { display: flex; align-items: center; gap: 0.5rem; }
+.bc-downloads-panel h2 { flex: 1; margin: 0; font-size: 1rem; }
+.bc-downloads-panel ul { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.4rem; }
+.bc-downloads-panel li { display: flex; align-items: center; gap: 0.5rem; }
+.bc-downloads-copy { flex: 1; min-inline-size: 0; display: grid; }
+.bc-downloads-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-downloads-copy span { color: var(--bc-textMuted); font-size: 0.8125rem; }
+.bc-downloads-empty { margin: 0.5rem 0 0; color: var(--bc-textMuted); }
+/* Narrow screens show the logo and the user button in the bar too: the download button takes its place in the row. */
+@media (max-width: 720px) {
+  .bc-downloads { position: relative; inset: auto; transform: none; margin-inline: 0.4rem; }
+}

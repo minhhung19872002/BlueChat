@@ -2813,3 +2813,12 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   jsonb có người đọc (`EF.Functions.JsonContains`, như bộ lọc "nhắc tôi" của tìm kiếm). Web: dấu "@" màu nhấn cạnh chat trong danh sách,
   tắt khi đọc; @mọi người trong chat nhóm cũng tính (@nhóm/@kênh/@thẻ chỉ có ở bài kênh). Chưa gồm luồng kênh theo dõi (đã có trong Xem nhanh, T-047). Thử: `ReadAllTests`, `ChatWorkspace.test.tsx`.
 - Bảng đối chiếu: T-318 (ghim cửa sổ) ghi "Đã làm" thay vì "Xong" vì app WinForms chưa có test tự động (CodeScanTests đòi test cho "Xong").
+
+## D109. Trình quản lý tải xuống (2026-12-13, T-323)
+
+- Nguồn: Microsoft Support "What's new in Microsoft Teams" (https://support.microsoft.com/en-us/office/d7092a6d-c896-424c-b362-a472d5f105de,
+  mục June 2026 "Improved downloads", đọc 2026-12-13): trình quản lý tải xuống ở thanh tiêu đề hoặc mở bằng phím tắt để theo dõi khi làm việc.
+- Web: nút Tải xuống ở cuối thanh trên cùng (hoặc Ctrl+Alt+D, phím của BlueChat; Esc đóng): các tệp đã tải trong phiên, mới nhất trước,
+  trạng thái Đang tải / Đã tải xong / Lỗi và giờ; Thử lại, Tải lại, bỏ khỏi danh sách, Xoá danh sách (giữ cái đang tải); tối đa 30 mục,
+  mất khi tải lại trang. Mọi chỗ tải tệp (đính kèm chat/kênh, trình xem ảnh, màn Tệp, phiên bản tệp) đi qua `store/downloads.ts`; các bản
+  xuất CSV/zip của quản trị không vào danh sách. Chưa xem bằng mắt trong trình duyệt (trang xem thử ẩn thanh trên cùng). Thử: `DownloadsButton.test.tsx`.

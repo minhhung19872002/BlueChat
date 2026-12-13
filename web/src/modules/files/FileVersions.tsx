@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
-import { fileObjectUrl, uploadFile } from "../../api/tus";
+import { uploadFile } from "../../api/tus";
 import type { FileVersion } from "../../api/types";
+import { downloadFile } from "../../store/downloads";
 
 /** Where a new version is uploaded: the chat the file is in, or its channel. */
 export type VersionTarget = string | { teamId: string; channelId: string };
@@ -36,12 +37,7 @@ export function FileVersions({ fileId, name, target, canEdit, onChanged }: { fil
     }
   };
   const download = async (version: FileVersion) => {
-    const url = await fileObjectUrl(version.id);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = name;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    await downloadFile(version.id, name);
   };
   const when = (at: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(at));
   return <div className="bc-file-versions">

@@ -97,7 +97,8 @@
     "hand": "Raise or lower your hand (in a meeting)",
     "searchLabel": "Search shortcuts",
     "none": "No shortcut matches.",
-    "markAllRead": "Mark all chats as read (in the chat list)"
+    "markAllRead": "Mark all chats as read (in the chat list)",
+    "downloads": "Open downloads"
   },
   "settings": {
     "moveDown": "Move {name} down",
@@ -2197,6 +2198,20 @@
       "always": "Always",
       "unread": "When unread",
       "hide": "Hide"
+    }
+  },
+  "downloads": {
+    "title": "Downloads",
+    "empty": "Files you download appear here.",
+    "clear": "Clear list",
+    "close": "Close downloads",
+    "again": "Download again",
+    "retry": "Try again",
+    "remove": "Remove {name} from the list",
+    "state": {
+      "downloading": "Downloading…",
+      "done": "Downloaded",
+      "failed": "Failed"
     }
   }
 }

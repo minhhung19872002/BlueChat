@@ -2,6 +2,7 @@ import { CloseOutlined, DownloadOutlined, LeftOutlined, RightOutlined } from "@a
 import { createContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fileObjectUrl } from "../../api/tus";
+import { downloadFile } from "../../store/downloads";
 
 /** Opens the image viewer at one file; given only where a viewer is shown (a chat's messages). */
 export const LightboxContext = createContext<((fileId: string) => void) | null>(null);
@@ -44,13 +45,7 @@ export function ImageLightbox({ images, startId, onClose, onShowMessage }: {
     return () => window.removeEventListener("keydown", onKey);
   });
   if (!image) return null;
-  const download = () => {
-    if (!url) return;
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = image.name;
-    link.click();
-  };
+  const download = () => void downloadFile(image.fileId, image.name).catch(() => undefined);
   return <div className="bc-lightbox" role="dialog" aria-modal="true" aria-label={t("files.viewer", { name: image.name })}>
     <header className="bc-lightbox-bar">
       <span className="bc-lightbox-title"><strong>{image.name}</strong> <span>{image.author}</span>

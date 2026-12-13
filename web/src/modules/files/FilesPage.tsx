@@ -13,6 +13,7 @@ const MEDIA_PREVIEW_MAX = 100 * 1024 * 1024;
 import { FilesWorkspace, type FileSummary } from "./FilesWorkspace";
 import { FileVersions } from "./FileVersions";
 import { FILE_VIEWS, type FileView } from "./views";
+import { downloadFile } from "../../store/downloads";
 
 const VIEWS = FILE_VIEWS;
 type View = FileView;
@@ -53,12 +54,7 @@ export default function FilesPage() {
   const download = async (id: string) => {
     const hit = hitOf(id);
     if (!hit) return;
-    const url = await fileObjectUrl(hit.fileId);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = hit.name;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    await downloadFile(hit.fileId, hit.name);
   };
   const where = (id: string) => {
     const hit = hitOf(id);

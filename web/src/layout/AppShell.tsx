@@ -11,6 +11,7 @@ import { DesktopBridge } from "../desktop/DesktopBridge";
 import { ActivityBadge } from "./ActivityBadge";
 import { ChatBadge } from "./ChatBadge";
 import { TeamsBadge } from "./TeamsBadge";
+import { DownloadsButton } from "./DownloadsButton";
 import { GlobalSearch, type GlobalSearchHandle } from "./GlobalSearch";
 import { PresenceDot } from "../presence/PresenceDot";
 import { PresenceHeartbeat } from "../presence/PresenceHeartbeat";
@@ -131,6 +132,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
       <header className="bc-topbar">
         <Logo />
         {!preview && <GlobalSearch ref={search} />}
+        {!preview && <DownloadsButton />}
         {!preview && userButton}
         {!preview && me && <PresenceHeartbeat />}
         {!preview && me && <InAppNotifications />}
