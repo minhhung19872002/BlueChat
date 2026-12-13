@@ -72,7 +72,8 @@ public static class OrganisationApps
         }
 
         // api/v1/chats/{c}/messages/{m}, api/v1/users/{u}/chats/messages/delta (Graph /users/{id}/chats/getAllMessages/delta)
-        if ((s is ["api", "v1", "chats", var chat, "messages", var message] && Guid.TryParse(chat, out _) && Guid.TryParse(message, out _))
+        if ((s is ["api", "v1", "chats", var chat, "messages", var message, ..] && Guid.TryParse(chat, out _) && Guid.TryParse(message, out _)
+                && s[6..] is [] or ["hosted-contents"] or ["hosted-contents", _, "value"])
             || (s is ["api", "v1", "users", var person, "chats", "messages"] && Guid.TryParse(person, out _))
             || (s is ["api", "v1", "users", var deltaOf, "chats", "messages", "delta"] && Guid.TryParse(deltaOf, out _)))
         {
@@ -86,8 +87,9 @@ public static class OrganisationApps
         }
 
         // api/v1/teams/{t}/channels/{c}/posts/{p}/messages/{m}
-        return s is ["api", "v1", "teams", var t, "channels", var c, "posts", var p, "messages", var m]
+        return s is ["api", "v1", "teams", var t, "channels", var c, "posts", var p, "messages", var m, ..]
                && Guid.TryParse(t, out _) && Guid.TryParse(c, out _) && Guid.TryParse(p, out _) && Guid.TryParse(m, out _)
+               && s[10..] is [] or ["hosted-contents"] or ["hosted-contents", _, "value"]
             ? [ChannelsRole]
             : null;
     }

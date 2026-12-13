@@ -2378,6 +2378,11 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   `Chat.Messages.Read.All`, mọi tin trong các chat người đó ở, kể cả tin hệ thống) và `GET /api/v1/teams/{id}/channels/messages` (vai trò
   `Channel.Messages.Read.All`, "all the messages in all the public and private channels", gồm trả lời; kênh chia sẻ của nhóm cũng có).
   Trang tối đa 50, `nextLink`, không có `deltaLink`. Bộ lọc khác → 400 `delta_filter_invalid`.
+- Ảnh trong tin (2026-12-13; Graph chatMessageHostedContent, đọc 2026-12-13: "images and code snippets that are hosted in a chat message",
+  đọc bằng quyền đọc tin): `GET …/chats/{c}/messages/{m}/hosted-contents[/{id}/value]` và
+  `…/teams/{t}/channels/{c}/posts/{p}/messages/{m}/hosted-contents[/{id}/value]` cho ai đọc được tin (người có `chat.read`/
+  `channel.messages.read`, ứng dụng có `Chat.Messages.Read.All`/`Channel.Messages.Read.All`). Chỉ ảnh hiện trong tin (`Inline`); tệp gửi
+  kèm vẫn ngoài API công khai (như Graph cần quyền Files cho tệp). Thử: `…The_images_inside_a_message…`.
 - Thử: `PublicApiTests`.
 
 ## D90. Đăng ký nhận thay đổi của tin nhắn (2026-12-07, T-215 phần 2)

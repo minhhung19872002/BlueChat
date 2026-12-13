@@ -1354,6 +1354,40 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task The_images_inside_a_message_are_read_with_the_right_to_read_the_message()
+    {
+        var tid = "hc-" + Guid.NewGuid().ToString("N")[..10];
+        var annUser = TestUser.New(tid, "Ann");
+        var deeUser = TestUser.New(tid, "Dee");
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        var ben = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Ben")), "en");
+        await DataAsync(await ann.GetAsync("/api/v1/me"));
+        var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        await DataAsync(await stack.Client(stack.BlueId.Token(deeUser), "en").GetAsync("/api/v1/me"));
+        var chat = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/direct", new { userId = benId }))).GetProperty("id").GetGuid();
+        // A 1×1 PNG, shown inline; a text file, sent with the message.
+        var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+        var image = await FileUploadTests.UploadAsync(ann, chat, "dot.png", png);
+        var note = await FileUploadTests.UploadAsync(ann, chat, "note.txt", "x"u8.ToArray());
+        var message = (await DataAsync(await ann.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.NewGuid(), text = "ảnh", attachmentIds = new[] { image, note } }))).GetProperty("id").GetGuid();
+        var at = $"/api/v1/chats/{chat}/messages/{message}/hosted-contents";
+
+        var reader = stack.Client(stack.BlueId.Token(annUser with { Client = "arch-app", Scopes = "chat.read" }), "en");
+        var listed = await DataAsync(await reader.GetAsync(at));
+        listed.EnumerateArray().Select(c => c.GetProperty("id").GetGuid()).Should().Equal(image);
+        (await (await reader.GetAsync($"{at}/{image}/value")).Content.ReadAsByteArrayAsync()).Should().Equal(png);
+        (await reader.GetAsync($"{at}/{note}/value")).StatusCode.Should().Be(HttpStatusCode.NotFound, "a file sent with it is not hosted content");
+        var app = stack.Client(stack.BlueId.Token(new TestUser("app-arch", tid, "Arch") { TokenType = "app", Client = "arch-org", Scopes = "",
+            Roles = ["Chat.Messages.Read.All"] }), "en");
+        (await (await app.GetAsync($"{at}/{image}/value")).Content.ReadAsByteArrayAsync()).Should().Equal(png);
+        (await stack.Client(stack.BlueId.Token(deeUser with { Client = "arch-app", Scopes = "chat.read" }), "en").GetAsync($"{at}/{image}/value"))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound, "Dee is not in the chat");
+        (await stack.Client(stack.BlueId.Token(annUser with { Client = "arch-app", Scopes = "channel.read" }), "en").GetAsync($"{at}/{image}/value"))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden, "reading chats needs chat.read");
+    }
+
+    [Fact]
     public async Task A_person_reads_one_message_by_the_address_a_notification_names_within_what_they_may_read()
     {
         var tid = "cg-" + Guid.NewGuid().ToString("N")[..10];
