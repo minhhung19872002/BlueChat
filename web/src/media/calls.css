@@ -141,8 +141,9 @@
   inset-block: 1rem 5rem;
   inset-inline-end: 1rem;
   inline-size: min(22rem, 90vw);
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  /* A column whose message list takes the room the header, side chat tabs (T-048) and box leave. */
+  display: flex;
+  flex-direction: column;
   gap: 0.5rem;
   padding: 0.75rem;
   border-radius: 0.75rem;
@@ -152,7 +153,12 @@
 
 .bc-call-chat header { display: flex; justify-content: space-between; align-items: center; }
 .bc-call-chat h2 { margin: 0; font-size: 1rem; }
-.bc-call-chat ol { list-style: none; margin: 0; padding: 0; overflow: auto; display: grid; gap: 0.5rem; align-content: start; }
+.bc-call-chat ol { list-style: none; margin: 0; padding: 0; overflow: auto; display: grid; gap: 0.5rem; align-content: start; flex: 1; min-block-size: 0; }
+.bc-call-chat-tabs { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.bc-call-chat-tab { display: inline-flex; gap: 0.1rem; }
+.bc-call-chat-tabs [aria-selected="true"] { font-weight: 700; }
+.bc-call-side-chooser { display: flex; flex-direction: column; gap: 0.3rem; margin: 0; border: 1px solid rgb(255 255 255 / 0.2); border-radius: 0.5rem; max-block-size: 40%; overflow: auto; }
+.bc-call-chat-poll { align-self: flex-start; }
 .bc-call-chat li { display: grid; gap: 0.1rem; }
 .bc-call-chat li strong { font-size: 0.8rem; opacity: 0.8; }
 .bc-call-chat li span { white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -2688,3 +2688,15 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   chưa đọc của dòng hoạt động); lời nhắc đến hạn tính là chưa đọc.
 - Khác Teams: đổi thứ tự bằng nút lên/xuống (bàn phím dùng được) thay cho kéo thả; chưa có mục "Meeting chats" lọc riêng (đã có bộ lọc
   Họp ở danh sách). Thử: `QuickViewTests`, `QuickViews.test.tsx`.
+
+## D96. Chat riêng trong khung chat cuộc họp (2026-12-13, T-048)
+
+- Nguồn: MC1523090 "Initiate side conversations within the meeting chat window" (tạo 2026-10-24, sửa 2026-12-02; bản xem trước từ đầu
+  12/2026, GA từ đầu 01/2027; đọc 2026-12-13 qua app.cloudscout.one): "start one-to-one or small-group side conversations within the meeting
+  chat window, preserving chat history"; "conversations remain part of the user's regular Teams chat history"; "does not introduce a new chat
+  surface, admin policy, or meeting option"; "Users can turn off the side-chat tab experience".
+- BlueChat: nút "Chat riêng" trong khung chat của cuộc gọi; chọn người đang trong cuộc gọi: một người mở chat một-một sẵn có (hoặc tạo mới),
+  nhiều người tạo chat nhóm mới mang tên những người đó. Mỗi chat là một thẻ cạnh "Chat cuộc họp", đọc/gửi như chat thường và vẫn nằm trong
+  Trò chuyện sau cuộc họp. Không có chính sách quản trị; người dùng tắt bằng cài đặt `meetingSideChats` (Cài đặt > Thông báo).
+- Khác/chưa rõ: Microsoft không nói cách bắt đầu, giới hạn số người, ai thấy; BlueChat chỉ cho chọn người đang trong cuộc gọi (đã vào),
+  thẻ mất khi đóng khung chat (chat vẫn còn). Thử: `CallChat.test.tsx`.

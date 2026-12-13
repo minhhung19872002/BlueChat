@@ -162,7 +162,9 @@
     "remindersHelp": "Lời nhắc bạn đặt trên tin nhắn sẽ báo khi đến hạn ở đâu. Dù chọn gì, lời nhắc vẫn nằm trong Trò chuyện › Lời nhắc.",
     "reminders_both": "Hoạt động và biểu ngữ",
     "reminders_feed": "Chỉ trong Hoạt động",
-    "reminders_banner": "Chỉ biểu ngữ"
+    "reminders_banner": "Chỉ biểu ngữ",
+    "sideChats": "Chat riêng trong cuộc họp",
+    "sideChatsHelp": "Chat riêng một-một hoặc với vài người ngay trong khung chat cuộc họp, không phải rời cuộc họp. Các chat này vẫn nằm trong Trò chuyện."
   },
   "files": {
     "replaceConfirm": "Đã có {name} ở đây. Tải tệp này lên làm phiên bản mới của nó? (Huỷ để giữ cả hai.)",
@@ -1238,7 +1240,15 @@
     "disableCamera": "Khoá camera",
     "allowCamera": "Cho bật camera",
     "disableCameraOf": "Khoá camera của {name}",
-    "allowCameraOf": "Cho {name} bật camera"
+    "allowCameraOf": "Cho {name} bật camera",
+    "sideChatNew": "Chat riêng",
+    "sideChats": "Các chat trong cuộc gọi",
+    "meetingChat": "Chat cuộc họp",
+    "sideChatClose": "Đóng chat riêng với {name}",
+    "sideChatWith": "Chat với",
+    "sideChatStart": "Bắt đầu chat",
+    "sideChatCancel": "Huỷ",
+    "sideChatFailed": "Không mở được chat."
   },
   "calls": {
     "history": "Lịch sử cuộc gọi",

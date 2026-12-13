@@ -9,6 +9,8 @@ vi.mock("../realtime/gateway", () => ({
 const messages = vi.fn();
 const sendMessage = vi.fn((_chat: string, _id: string, _text: string) => Promise.resolve({}));
 const channelPost = vi.fn();
+const directConversation = vi.fn((_userId: string) => Promise.resolve({ id: "dm1", title: "An" }));
+const groupConversation = vi.fn((_title: string, _ids: string[]) => Promise.resolve({ id: "g1", title: "An, Bo" }));
 const replyToPost = vi.fn((_team: string, _channel: string, _post: string, _id: string, _text: string) => Promise.resolve({}));
 vi.mock("../api/client", () => ({
   api: {
@@ -18,6 +20,8 @@ vi.mock("../api/client", () => ({
     channelPost: (team: string, channel: string, post: string) => channelPost(team, channel, post),
     teamMembers: () => Promise.resolve([{ userId: "bo", displayName: "Bo" }]),
     replyToPost: (team: string, channel: string, post: string, id: string, text: string) => replyToPost(team, channel, post, id, text),
+    directConversation: (userId: string) => directConversation(userId),
+    groupConversation: (title: string, ids: string[]) => groupConversation(title, ids),
   },
 }));
 const createInChat = vi.fn((_chat: string, _poll: object) => Promise.resolve({}));
@@ -115,5 +119,36 @@ describe("chat in a call", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(replyToPost).toHaveBeenCalledWith("t1", "ch1", "post1", expect.any(String), "Early"));
     expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("opens side chats beside the meeting chat: one person their one-on-one chat, several a group chat (T-048)", async () => {
+    messages.mockResolvedValue({ messages: [message(1, "an", "meeting hello")], hasOlder: false, hasNewer: false });
+    render(<CallChat conversationId="chat1" onClose={() => undefined} people={[{ userId: "an", displayName: "An" }, { userId: "bo", displayName: "Bo" }]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Side chat" }));
+    fireEvent.click(screen.getByLabelText("An"));
+    fireEvent.click(screen.getByRole("button", { name: "Start chat" }));
+    await waitFor(() => expect(directConversation).toHaveBeenCalledWith("an"));
+    const tabs = await screen.findByRole("tablist");
+    expect(within(tabs).getByRole("tab", { name: "An" }).getAttribute("aria-selected")).toBe("true");
+    await waitFor(() => expect(messages).toHaveBeenCalledWith("dm1", expect.anything()));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "just us" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledWith("dm1", expect.any(String), "just us"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Side chat" }));
+    fireEvent.click(screen.getByLabelText("An"));
+    fireEvent.click(screen.getByLabelText("Bo"));
+    fireEvent.click(screen.getByRole("button", { name: "Start chat" }));
+    await waitFor(() => expect(groupConversation).toHaveBeenCalledWith("An, Bo", ["an", "bo"]));
+    fireEvent.click(await within(tabs).findByRole("tab", { name: "Meeting chat" }));
+    expect(await screen.findByText("meeting hello")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close the side chat with An" }));
+    expect(within(screen.getByRole("tablist")).queryByRole("tab", { name: "An" })).toBeNull();
+  });
+
+  it("offers no side chats when the person turned them off", () => {
+    messages.mockResolvedValue({ messages: [], hasOlder: false, hasNewer: false });
+    render(<CallChat conversationId="chat1" onClose={() => undefined} people={[{ userId: "an", displayName: "An" }]} sideChats={false} />);
+    expect(screen.queryByRole("button", { name: "Side chat" })).toBeNull();
   });
 });

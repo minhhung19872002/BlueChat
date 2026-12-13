@@ -84,6 +84,9 @@ public sealed record UserSettingsDto
 
     public bool QuickViewsCollapsed { get; init; }
 
+    /// <summary>Side chats in the meeting chat window (T-048; MC1523090: "Users can turn off the side-chat tab experience").</summary>
+    public bool MeetingSideChats { get; init; } = true;
+
     public static readonly IReadOnlyList<string> QuickViewKeys = ["mentions", "tagMentions", "followed", "drafts", "saved", "reminders"];
 
     public static readonly IReadOnlyList<string> QuickViewModes = ["auto", "always", "unread", "hide"];

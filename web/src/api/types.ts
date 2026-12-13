@@ -39,6 +39,8 @@ export interface UserSettings {
   quickViews?: Record<string, "auto" | "always" | "unread" | "hide">;
   quickViewOrder?: string[];
   quickViewsCollapsed?: boolean;
+  /** Side chats in the meeting chat window (T-048). */
+  meetingSideChats?: boolean;
 }
 
 export const defaultSettings: UserSettings = {

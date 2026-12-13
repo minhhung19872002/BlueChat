@@ -162,7 +162,9 @@
     "remindersHelp": "Where reminders you set on messages tell you when they're due. Your reminders stay in Chat › Reminders either way.",
     "reminders_both": "Activity and banner",
     "reminders_feed": "Activity only",
-    "reminders_banner": "Banner only"
+    "reminders_banner": "Banner only",
+    "sideChats": "Side chats in meetings",
+    "sideChatsHelp": "Chat one-on-one or with a few people from the meeting chat without leaving the meeting. The chats stay in Chat."
   },
   "files": {
     "replaceConfirm": "{name} is already here. Upload this as its new version? (Cancel keeps both.)",
@@ -1238,7 +1240,15 @@
     "disableCamera": "Disable camera",
     "allowCamera": "Allow camera",
     "disableCameraOf": "Disable camera for {name}",
-    "allowCameraOf": "Allow camera for {name}"
+    "allowCameraOf": "Allow camera for {name}",
+    "sideChatNew": "Side chat",
+    "sideChats": "Chats in this call",
+    "meetingChat": "Meeting chat",
+    "sideChatClose": "Close the side chat with {name}",
+    "sideChatWith": "Chat with",
+    "sideChatStart": "Start chat",
+    "sideChatCancel": "Cancel",
+    "sideChatFailed": "Could not open the chat."
   },
   "calls": {
     "history": "Call history",

@@ -193,6 +193,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   const { t } = useTranslation();
   // The meeting policy's cloud recording (BUG-134): without it the start button is not offered; a running recording can still be stopped.
   const recordAllowed = useSession((state) => state.me?.cloudRecording) !== false;
+  const sideChats = useSession((state) => state.settings?.meetingSideChats) !== false;
   const [listing, setListing] = useState(false);
   const [reacting, setReacting] = useState(false);
   // Layouts (T-159–T-163): mine only, except the spotlight the organiser sets for everyone.
@@ -421,6 +422,8 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
       {noting && meetingId && <MeetingNotesPanel meetingId={meetingId} call={call} onClose={() => setNoting(false)} />}
       {asking && meetingId && <QaPanel meetingId={meetingId} organizer={runsMeeting(role)} presenter={role === CallRole.Presenter} onClose={() => setAsking(false)} />}
       {chatting && conversationId && <CallChat conversationId={conversationId} meetingId={meetingId} runsMeeting={runsMeeting(role)} onClose={() => setChatting(false)}
+        people={(call?.participants ?? []).filter((p) => p.userId !== me && p.response === CallResponse.Joined && p.displayName)
+          .map((p) => ({ userId: p.userId, displayName: p.displayName! }))} sideChats={sideChats}
         canPoll={role === null || runsMeeting(role) || role === CallRole.Presenter} />}
       {adding && <AddPeople callId={callId} inCall={snapshot.participants.map((p) => p.id)} onClose={() => setAdding(false)} />}
       {snapshot.error && <p className="bc-call-error-inline" role="alert">{snapshot.error}</p>}

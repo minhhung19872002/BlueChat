@@ -1,3 +1,4 @@
+import { CloseOutlined } from "@ant-design/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
@@ -17,11 +18,85 @@ const PAGE = 30;
  * ones as they arrive, and a box to write. The full chat (replies, files, reactions) stays on the Chat screen. Polls show
  * and are answered here, and those who may run them (T-171) start one; they stay in the chat after the meeting.
  * A channel meeting's chat is its post's thread: it is read and written through the channel (BUG-120).
+ * Side chats (T-048; MC1523090, updated 2026-12-02, read 2026-12-13: "start one-to-one or small-group side conversations within the
+ * meeting chat window, preserving chat history"; "Users can turn off the side-chat tab experience"): tabs beside the meeting chat with
+ * the person's ordinary one-on-one or group chats, which stay in Chat after the meeting.
  */
-export function CallChat({ conversationId, meetingId = null, canPoll = false, runsMeeting = false, onClose }: {
+export function CallChat({ conversationId, meetingId = null, canPoll = false, runsMeeting = false, onClose, people = [], sideChats = true }: {
   conversationId: string; meetingId?: string | null; canPoll?: boolean; onClose: () => void;
   /** Organiser or co-organiser: launches the polls prepared for the meeting (T-171). */
   runsMeeting?: boolean;
+  /** The others in the call, for side chats (T-048). */
+  people?: { userId: string; displayName: string }[];
+  /** Side chats beside the meeting chat; the person may turn them off (T-048). */
+  sideChats?: boolean;
+}) {
+  const { t } = useTranslation();
+  const [tabs, setTabs] = useState<{ id: string; title: string }[]>([]);
+  const [active, setActive] = useState<string | null>(null);
+  const [choosing, setChoosing] = useState(false);
+  const open = (tab: { id: string; title: string }) => {
+    setTabs((current) => current.some((item) => item.id === tab.id) ? current : [...current, tab]);
+    setActive(tab.id);
+    setChoosing(false);
+  };
+  return (
+    <aside className="bc-call-chat" aria-label={t("call.chat")}>
+      <header>
+        <h2>{t("call.chat")}</h2>
+        {sideChats && people.length > 0 && <button type="button" aria-expanded={choosing} onClick={() => setChoosing((value) => !value)}>{t("call.sideChatNew")}</button>}
+        <button type="button" onClick={onClose}>{t("call.dismiss")}</button>
+      </header>
+      {sideChats && tabs.length > 0 && <div className="bc-call-chat-tabs" role="tablist" aria-label={t("call.sideChats")}>
+        <button type="button" role="tab" aria-selected={active === null} onClick={() => setActive(null)}>{t("call.meetingChat")}</button>
+        {tabs.map((tab) => <span key={tab.id} className="bc-call-chat-tab">
+          <button type="button" role="tab" aria-selected={active === tab.id} onClick={() => setActive(tab.id)}>{tab.title}</button>
+          <button type="button" aria-label={t("call.sideChatClose", { name: tab.title })} onClick={() => {
+            setTabs((current) => current.filter((item) => item.id !== tab.id));
+            if (active === tab.id) setActive(null);
+          }}><CloseOutlined aria-hidden="true" /></button>
+        </span>)}
+      </div>}
+      {choosing && <SideChatChooser people={people} onOpen={open} onCancel={() => setChoosing(false)} />}
+      {active === null
+        ? <ChatBody conversationId={conversationId} meetingId={meetingId} canPoll={canPoll} runsMeeting={runsMeeting} />
+        : <ChatBody key={active} conversationId={active} />}
+    </aside>
+  );
+}
+
+/** Choosing who a side chat is with: one person opens your one-on-one chat with them, several a new group chat; either stays in Chat. */
+function SideChatChooser({ people, onOpen, onCancel }: { people: { userId: string; displayName: string }[];
+  onOpen: (tab: { id: string; title: string }) => void; onCancel: () => void }) {
+  const { t } = useTranslation();
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const start = async () => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      const names = people.filter((person) => chosen.includes(person.userId)).map((person) => person.displayName);
+      const chat = chosen.length === 1 ? await api.directConversation(chosen[0]!) : await api.groupConversation(names.join(", ").slice(0, 200), chosen);
+      onOpen({ id: chat.id, title: chosen.length === 1 ? names[0]! : chat.title || names.join(", ") });
+    } catch {
+      setFailed(true);
+    } finally { setBusy(false); }
+  };
+  return <fieldset className="bc-call-side-chooser">
+    <legend>{t("call.sideChatWith")}</legend>
+    {people.map((person) => <label key={person.userId}><input type="checkbox" checked={chosen.includes(person.userId)}
+      onChange={(event) => setChosen((current) => event.target.checked ? [...current, person.userId] : current.filter((id) => id !== person.userId))} />
+      {person.displayName}</label>)}
+    {failed && <p role="alert">{t("call.sideChatFailed")}</p>}
+    <button type="button" disabled={chosen.length === 0 || busy} onClick={() => void start()}>{t("call.sideChatStart")}</button>
+    <button type="button" onClick={onCancel}>{t("call.sideChatCancel")}</button>
+  </fieldset>;
+}
+
+/** One chat's newest messages and a box to write: the meeting chat (with its options and polls), or a side chat. */
+function ChatBody({ conversationId, meetingId = null, canPoll = false, runsMeeting = false }: {
+  conversationId: string; meetingId?: string | null; canPoll?: boolean; runsMeeting?: boolean;
 }) {
   // The meeting's "chat" option (T-156): Off locks the box; during the call "only while the meeting is on" stays open.
   const [chatOff, setChatOff] = useState(false);
@@ -110,12 +185,8 @@ export function CallChat({ conversationId, meetingId = null, canPoll = false, ru
   };
 
   return (
-    <aside className="bc-call-chat" aria-label={t("call.chat")}>
-      <header>
-        <h2>{t("call.chat")}</h2>
-        {canPoll && pollsAllowed && thread === null && <button type="button" onClick={() => setPolling(true)}>{t("poll.new")}</button>}
-        <button type="button" onClick={onClose}>{t("call.dismiss")}</button>
-      </header>
+    <>
+      {canPoll && pollsAllowed && thread === null && <button type="button" className="bc-call-chat-poll" onClick={() => setPolling(true)}>{t("poll.new")}</button>}
       {canPoll && pollsAllowed && meetingId && runsMeeting && <PollDrafts meetingId={meetingId} mode="launch" />}
       <ol ref={list}>
         {shown.map((m) => (
@@ -133,6 +204,6 @@ export function CallChat({ conversationId, meetingId = null, canPoll = false, ru
           <button type="submit" disabled={!text.trim() || thread === undefined}>{t("call.replySend")}</button>
         </form>}
       <PollDialog open={polling} onClose={() => setPolling(false)} onCreate={async (poll) => { await pollsApi.createInChat(conversationId, poll); }} />
-    </aside>
+    </>
   );
 }
