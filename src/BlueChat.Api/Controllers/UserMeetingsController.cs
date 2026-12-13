@@ -1,4 +1,5 @@
 using BlueChat.Api.Web;
+using BlueChat.Application.Features.Calls;
 using BlueChat.Application.Features.Meetings;
 using BlueChat.Infrastructure.Common;
 using BlueChat.Infrastructure.Identity;
@@ -47,6 +48,30 @@ public sealed class UserMeetingsController(IMediator mediator) : ControllerBase
         await ActAsync(userId, ct);
         Organised(userId, await mediator.Send(new GetMeeting(meetingId), ct));
         return ApiResponse.Ok(await mediator.Send(new CancelMeeting(meetingId), ct));
+    }
+
+    /// <summary>
+    /// The meeting's attendance reports, one per time it met (Graph "List meetingAttendanceReports", learn.microsoft.com/graph/api/
+    /// meetingattendancereport-list, read 2026-12-13: <c>GET /users/{userId}/onlineMeetings/{meetingId}/attendanceReports</c>, application
+    /// OnlineMeetingArtifact.Read.All; "the attendance reports of an online meeting. Each time an online meeting ends, an attendance report
+    /// is generated for that session").
+    /// </summary>
+    [HttpGet("{meetingId:guid}/attendance-reports")]
+    public async Task<ApiResponse<IReadOnlyList<MeetingRoomDto>>> AttendanceReports(Guid userId, Guid meetingId, CancellationToken ct)
+    {
+        await ActAsync(userId, ct);
+        Organised(userId, await mediator.Send(new GetMeeting(meetingId), ct));
+        return ApiResponse.Ok(await mediator.Send(new GetMeetingRooms(meetingId), ct));
+    }
+
+    /// <summary>One report with its attendance records (Graph meetingattendancereport-get with <c>$expand=attendanceRecords</c>).</summary>
+    [HttpGet("{meetingId:guid}/attendance-reports/{reportId:guid}")]
+    public async Task<ApiResponse<AttendanceReportDto>> AttendanceReport(Guid userId, Guid meetingId, Guid reportId, CancellationToken ct)
+    {
+        await ActAsync(userId, ct);
+        Organised(userId, await mediator.Send(new GetMeeting(meetingId), ct));
+        var report = await mediator.Send(new GetAttendance(reportId), ct);
+        return ApiResponse.Ok(report.MeetingId == meetingId ? report : throw AppException.NotFound("meeting_not_found"));
     }
 
     private async Task ActAsync(Guid userId, CancellationToken ct)

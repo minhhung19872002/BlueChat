@@ -347,6 +347,16 @@ public sealed class MeetingRoomTests(StackFixture stack)
         rooms.EnumerateArray().Single().GetProperty("people").GetInt32().Should().Be(2);
         await RefusedAsync(await an.Client.GetAsync($"/api/v1/calls/{callId}/attendance"), HttpStatusCode.Forbidden, "meeting_organizer_only");
         await RefusedAsync(await an.Client.GetAsync($"/api/v1/meetings/{id}/rooms"), HttpStatusCode.Forbidden, "meeting_organizer_only");
+
+        // The organisation's application reads the same reports through the organiser (Graph attendanceReports).
+        var app = stack.Client(stack.BlueId.Token(new TestUser("app-hr", tenant, "HR") { TokenType = "app", Client = "hr-org", Scopes = "",
+            Roles = ["Meetings.ReadWrite.All"] }), "en");
+        var reports = await DataAsync(await app.GetAsync($"/api/v1/users/{org.Id}/meetings/{id}/attendance-reports"));
+        reports.EnumerateArray().Single().GetProperty("callId").GetGuid().Should().Be(callId);
+        var viaApp = await DataAsync(await app.GetAsync($"/api/v1/users/{org.Id}/meetings/{id}/attendance-reports/{callId}"));
+        viaApp.GetProperty("people").GetArrayLength().Should().Be(2);
+        (await app.GetAsync($"/api/v1/users/{an.Id}/meetings/{id}/attendance-reports")).StatusCode.Should().Be(HttpStatusCode.NotFound, "An is only invited");
+        (await app.GetAsync($"/api/v1/users/{org.Id}/meetings/{id}/attendance-reports/{Guid.NewGuid()}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]

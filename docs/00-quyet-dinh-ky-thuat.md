@@ -2361,6 +2361,10 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   tổ chức, không khách — luật, lời mời, thông báo của họ); chỉ họp người đó tổ chức (được mời thôi → 404). Việc quản trị viên tenant cấp vai
   trò này cho ứng dụng thay cho chính sách truy cập ứng dụng của Graph, áp cho cả tổ chức (Graph cũng cho phép chính sách toàn tenant).
   Thẻ người dùng không vào được đường này. Đủ các vai trò ứng dụng của bảng trên (2026-12-13).
+  Báo cáo điểm danh (Graph meetingattendancereport-list/get, đọc 2026-12-13, "Each time an online meeting ends, an attendance report is
+  generated for that session"; quyền ứng dụng OnlineMeetingArtifact.Read.All, ở BlueChat gộp vào `Meetings.ReadWrite.All` vì BlueID không
+  có vai trò riêng): `GET …/users/{id}/meetings/{m}/attendance-reports[/{callId}]`, mỗi lần họp một báo cáo như người tổ chức xem (T-176).
+  Thử: `MeetingRoomTests.Attendance_follows…`.
   Nghiệm thu với BlueID dev (2026-12-13, `tests/phase0/accept/org-apps.mjs`, chỉ API — chỉ có máy chủ, không có giao diện): admin@acme.test
   đăng ký ứng dụng bí mật, BlueID gán được cả `Chat.Create.All`, `Team.Read.All`, `Team.Manage.All`, `Meetings.ReadWrite.All`,
   `Presence.Read.All`; thẻ `client_credentials` mang đủ năm vai trò; tạo chat, quản lý nhóm (chủ nhóm chỉ định, kênh riêng tư có chủ kênh,

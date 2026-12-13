@@ -48,7 +48,9 @@ public static class OrganisationApps
         // api/v1/users/{u}/meetings[/{m}] — Graph /users/{userId}/onlineMeetings
         if ((s is ["api", "v1", "users", var organiser, "meetings"] && HttpMethods.IsPost(method) && Guid.TryParse(organiser, out _))
             || (s is ["api", "v1", "users", var of, "meetings", var meeting] && (HttpMethods.IsGet(method) || HttpMethods.IsPut(method)
-                || HttpMethods.IsDelete(method)) && Guid.TryParse(of, out _) && Guid.TryParse(meeting, out _)))
+                || HttpMethods.IsDelete(method)) && Guid.TryParse(of, out _) && Guid.TryParse(meeting, out _))
+            || (s is ["api", "v1", "users", var reportsOf, "meetings", var reportsFor, "attendance-reports", ..] && HttpMethods.IsGet(method)
+                && s.Length <= 8 && Guid.TryParse(reportsOf, out _) && Guid.TryParse(reportsFor, out _)))
         {
             return [MeetingsRole];
         }
