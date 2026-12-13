@@ -41,6 +41,13 @@ describe("calls page", () => {
     expect(start).toHaveBeenCalledWith("chat2", true);
   });
 
+  it("opens a person's profile card from their name in the history (T-344)", async () => {
+    history.mockResolvedValue([entry({ callId: "1" })]);
+    render(<QueryClientProvider client={new QueryClient()}><CallsPage /></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Show Alice's profile" }));
+    expect(await screen.findByRole("dialog", { name: "Profile of Alice" })).toBeTruthy();
+  });
+
   it("adds people to speed dial, calls them in their one-on-one chat and removes them", async () => {
     history.mockResolvedValue([]);
     speedDial.mockResolvedValue([{ userId: "a", displayName: "An" }]);

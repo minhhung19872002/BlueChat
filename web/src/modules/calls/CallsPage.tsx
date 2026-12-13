@@ -1,4 +1,6 @@
 import { useSession } from "../../store/session";
+import { PersonCardProvider, PersonName } from "../../presence/PersonCard";
+import { usePersonActions } from "../../presence/usePersonActions";
 import { CloseOutlined, PhoneOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -42,7 +44,7 @@ function SpeedDial() {
       <ul className="bc-calls-list">
         {people.map((p) => (
           <li key={p.userId}>
-            <div className="bc-calls-who"><strong>{p.displayName}</strong></div>
+            <div className="bc-calls-who"><PersonName userId={p.userId} name={p.displayName} /></div>
             <div className="bc-calls-actions">
               {!calls.inCall && <>
                 <button type="button" aria-label={t("calls.callBackAudio", { name: p.displayName })} onClick={() => call(p.userId, false)}><PhoneOutlined aria-hidden="true" /></button>
@@ -79,7 +81,10 @@ export default function CallsPage() {
   }), [refetch]);
 
   const time = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" });
+  // Profile cards from people's names (T-344).
+  const personActions = usePersonActions();
   return (
+    <PersonCardProvider actions={personActions}>
     <section className="bc-calls" aria-labelledby="bc-calls-title">
       <h1 id="bc-calls-title">{t("nav.calls")}</h1>
       {canCall && <SpeedDial />}
@@ -89,7 +94,8 @@ export default function CallsPage() {
         {(history.data ?? []).map((entry) => (
           <li key={entry.callId} className={entry.myResponse === CallResponse.Missed ? "bc-calls-missed" : undefined}>
             <div className="bc-calls-who">
-              <strong>{entry.others.map((p) => p.displayName).join(", ") || t("calls.nobody")}</strong>
+              {entry.others.length === 0 ? <strong>{t("calls.nobody")}</strong>
+                : <span className="bc-calls-names">{entry.others.map((p, index) => <span key={p.userId}>{index > 0 && ", "}<PersonName userId={p.userId} name={p.displayName} /></span>)}</span>}
               <span>{t(describe(entry), { duration: entry.durationSeconds !== null ? callDuration(entry.durationSeconds) : "" })}</span>
               <time dateTime={entry.startedAt}>{time.format(new Date(entry.startedAt))}</time>
             </div>
@@ -103,6 +109,7 @@ export default function CallsPage() {
         ))}
       </ul>
     </section>
+    </PersonCardProvider>
   );
 }
 
