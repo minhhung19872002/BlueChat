@@ -5,6 +5,7 @@ import { useMeetingEnd } from "./useMeetingEnd";
 import type { ShownReaction } from "../api/brandedReactions";
 import { AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
 import { CallChat } from "./CallChat";
+import { ChatBubbles } from "./ChatBubbles";
 import { QaPanel } from "./QaPanel";
 import { BreakoutPanel } from "./BreakoutPanel";
 import { BreakoutChooser, useChoosableRooms } from "./BreakoutChooser";
@@ -358,6 +359,8 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   useLobbyChime(call, admits);
   const [adding, setAdding] = useState(false);
   const [chatting, setChatting] = useState(false);
+  // New chat messages float over the call while the chat is closed, unless turned off on this device (T-367).
+  const [bubbles, setBubbles] = useState(() => localStorage.getItem("bc.call.bubbles") !== "off");
   const [asking, setAsking] = useState(false);
   const [breaking, setBreaking] = useState(false);
   const [noting, setNoting] = useState(false);
@@ -479,6 +482,10 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         <label><input type="checkbox" checked={hideSelf} onChange={(e) => setHideSelf(e.target.checked)} />{t("call.hideSelf")}</label>
         <label><input type="checkbox" checked={mirrored} onChange={(e) => setMirrored(e.target.checked)} />{t("call.mirror")}</label>
         <label><input type="checkbox" checked={hideCameraOff} onChange={(e) => setHideCameraOff(e.target.checked)} />{t("call.hideCameraOff")}</label>
+        {conversationId && <label><input type="checkbox" checked={!bubbles} onChange={(e) => {
+          setBubbles(!e.target.checked);
+          if (e.target.checked) localStorage.setItem("bc.call.bubbles", "off"); else localStorage.removeItem("bc.call.bubbles");
+        }} />{t("call.bubblesOff")}</label>}
       </div>}
       {local && snapshot.cameraOn && !hideSelf && <div className={`bc-call-self${mirrored ? "" : " is-unmirrored"}`}><TrackVideo track={local} muted label={t("call.you")} /></div>}
       {!snapshot.onHold && snapshot.audio.map((track) => <TrackAudio key={track.id} track={track} speaker={speaker} />)}
@@ -594,6 +601,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
       {choosing && choosable && <BreakoutChooser state={choosable} onChosen={() => setChoosing(false)} onClose={() => setChoosing(false)} />}
       {noting && meetingId && <MeetingNotesPanel meetingId={meetingId} call={call} onClose={() => setNoting(false)} />}
       {asking && meetingId && <QaPanel meetingId={meetingId} organizer={runsMeeting(role)} presenter={role === CallRole.Presenter} onClose={() => setAsking(false)} />}
+      {!chatting && bubbles && conversationId && <ChatBubbles conversationId={conversationId} me={me} onOpen={() => setChatting(true)} />}
       {chatting && conversationId && <CallChat conversationId={conversationId} meetingId={meetingId} runsMeeting={runsMeeting(role)} onClose={() => setChatting(false)}
         people={(call?.participants ?? []).filter((p) => p.userId !== me && p.response === CallResponse.Joined && p.displayName)
           .map((p) => ({ userId: p.userId, displayName: p.displayName! }))} sideChats={sideChats}

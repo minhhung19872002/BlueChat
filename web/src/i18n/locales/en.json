@@ -1230,6 +1230,10 @@
     "prepare": "Prepare a poll"
   },
   "call": {
+    "bubbles": "New chat messages",
+    "bubbleOpen": "Open the chat. {name}: {text}",
+    "bubblesMute": "Mute chat bubbles",
+    "bubblesOff": "Don't show chat bubbles",
     "marksStart": "Let others mark my screen",
     "marksStop": "Stop marks",
     "marksSurface": "Draw on the shared screen",

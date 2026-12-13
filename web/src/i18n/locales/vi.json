@@ -1230,6 +1230,10 @@
     "prepare": "Soạn một thăm dò"
   },
   "call": {
+    "bubbles": "Tin nhắn chat mới",
+    "bubbleOpen": "Mở chat. {name}: {text}",
+    "bubblesMute": "Tắt bong bóng chat",
+    "bubblesOff": "Không hiện bong bóng chat",
     "marksStart": "Cho người khác chú thích màn hình",
     "marksStop": "Dừng chú thích",
     "marksSurface": "Vẽ lên màn hình đang chia sẻ",

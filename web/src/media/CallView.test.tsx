@@ -515,4 +515,21 @@ describe("call view", () => {
     fireEvent.click(screen.getByRole("button", { name: "Stop marks" }));
     expect(marking.annotate).toHaveBeenCalledWith(false);
   });
+
+  it("turns chat bubbles off on this device from the View menu (T-367)", () => {
+    localStorage.removeItem("bc.call.bubbles");
+    const { unmount } = render(<CallView snapshot={snapshot} connection={connection} callId="call-1" conversationId="conv-1" onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "View" }));
+    const off = screen.getByRole("checkbox", { name: "Don't show chat bubbles" }) as HTMLInputElement;
+    expect(off.checked).toBe(false);
+    fireEvent.click(off);
+    expect(localStorage.getItem("bc.call.bubbles")).toBe("off");
+    unmount();
+    render(<CallView snapshot={snapshot} connection={connection} callId="call-1" conversationId="conv-1" onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "View" }));
+    const again = screen.getByRole("checkbox", { name: "Don't show chat bubbles" }) as HTMLInputElement;
+    expect(again.checked).toBe(true);
+    fireEvent.click(again);
+    expect(localStorage.getItem("bc.call.bubbles")).toBeNull();
+  });
 });
