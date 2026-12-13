@@ -73,18 +73,26 @@ public sealed record PostBotChannelMessage(Guid TeamId, Guid ChannelId, string? 
 /// read 2026-12-13): "The Teams app must be installed for the recipient, either personally or in a team or chat they're part of";
 /// sendActivityNotification: "Microsoft Teams shows the first 150 characters" of the preview. Like its <c>systemDefault</c> type the
 /// reason is free text (no declared activity types). Without <c>ConversationId</c> it is about the person's chat with the bot; with
-/// one it is about that chat or channel post, which the bot must be in and the person must read.</summary>
-public sealed record SendBotNotification(Guid UserId, Guid? ConversationId, string? Text, string? Preview) : IRequest;
+/// one it is about that chat or channel post, which the bot must be in and the person must read.
+/// Recipients as Graph has them: one person (<c>UserId</c>); up to 100 people at once (<c>UserIds</c>, sendActivityNotificationToRecipients
+/// "up to 100 users at a time"), where those it cannot reach are left out; or everyone in the chat or channel (<c>AllMembers</c>,
+/// chatMembersNotificationRecipient / channelMembersNotificationRecipient). <c>ChainId</c>: "Used to override a previous notification".</summary>
+public sealed record SendBotNotification(Guid? UserId, Guid? ConversationId, string? Text, string? Preview, IReadOnlyList<Guid>? UserIds = null,
+    bool AllMembers = false, long? ChainId = null) : IRequest;
 
 public sealed class SendBotNotificationValidator : AbstractValidator<SendBotNotification>
 {
     /// <summary>The reason fits the feed's detail column; the preview is cut to what Teams shows.</summary>
     public const int TextLength = 64;
     public const int PreviewLength = 150;
+    public const int MaxRecipients = 100;
 
     public SendBotNotificationValidator()
     {
-        RuleFor(r => r.UserId).NotEmpty();
+        RuleFor(r => r).Must(r => (r.UserId is not null ? 1 : 0) + (r.UserIds is not null ? 1 : 0) + (r.AllMembers ? 1 : 0) == 1
+                && r.UserId != Guid.Empty && (!r.AllMembers || r.ConversationId is not null)
+                && (r.UserIds is null || (r.UserIds.Count is > 0 and <= MaxRecipients && !r.UserIds.Contains(Guid.Empty))))
+            .WithErrorCode("bot_recipients_invalid");
         RuleFor(r => r.Text).Must(t => t is not null && t.Trim().Length is > 0 and <= TextLength).WithErrorCode("bot_notification_text_invalid");
         RuleFor(r => r.Preview).Must(p => p is null || p.Length <= 4000).WithErrorCode("bot_notification_preview_too_long");
     }
@@ -693,40 +701,63 @@ public sealed class PostBotChannelMessageHandler(BotPlaces places, BotCaller bot
     }
 }
 
-public sealed class SendBotNotificationHandler(BlueChatDbContext db, BotCaller bot, BotPlaces places, BlueChat.Infrastructure.Activity.ActivityFeed activity)
+public sealed class SendBotNotificationHandler(BlueChatDbContext db, BotCaller bot, BotPlaces places, BlueChat.Infrastructure.Activity.ActivityFeed activity,
+    TimeProvider clock)
     : IRequestHandler<SendBotNotification>
 {
     public async Task Handle(SendBotNotification request, CancellationToken ct)
     {
-        Guid conversationId;
-        Guid? teamId = null, channelId = null;
+        Guid? place = null, teamId = null, channelId = null;
+        Channel? channel = null;
         if (request.ConversationId is { } about)
         {
-            var place = await places.RequireAsync(about, ct);
-            (conversationId, teamId, channelId) = (place.ConversationId, place.TeamId, place.ChannelId);
-            var reads = channelId is { } channel
-                ? await db.Channels.AsNoTracking().FirstOrDefaultAsync(c => c.Id == channel, ct) is { } found
-                    && await ChannelReaders.UserIds(db, found).AnyAsync(id => id == request.UserId, ct)
-                : await db.ConversationMembers.AnyAsync(m => m.ConversationId == conversationId && m.UserId == request.UserId && m.LeftAt == null, ct);
-            if (!reads)
+            var found = await places.RequireAsync(about, ct);
+            (place, teamId, channelId) = (found.ConversationId, found.TeamId, found.ChannelId);
+            channel = channelId is { } inChannel ? await db.Channels.AsNoTracking().FirstOrDefaultAsync(c => c.Id == inChannel, ct) : null;
+        }
+
+        // One person must be reachable; of several, those who are not are left out.
+        var one = request.UserId is not null;
+        var recipients = request.AllMembers
+            ? channel is not null
+                ? await ChannelReaders.UserIds(db, channel).Distinct().ToListAsync(ct)
+                : await db.ConversationMembers.AsNoTracking().Where(m => m.ConversationId == place && m.LeftAt == null).Select(m => m.UserId).ToListAsync(ct)
+            : request.UserIds?.Distinct().ToList() ?? [request.UserId!.Value];
+        recipients.Remove(bot.BotUserId);
+        var targets = new List<(Guid User, Guid Conversation)>();
+        if (place is { } at)
+        {
+            var readers = request.AllMembers ? recipients.ToHashSet()
+                : channel is not null ? (await ChannelReaders.UserIds(db, channel).Where(id => recipients.Contains(id)).ToListAsync(ct)).ToHashSet()
+                : (await db.ConversationMembers.AsNoTracking().Where(m => m.ConversationId == at && m.LeftAt == null && recipients.Contains(m.UserId))
+                    .Select(m => m.UserId).ToListAsync(ct)).ToHashSet();
+            if (one && !readers.Contains(recipients[0]))
             {
                 throw AppException.Forbidden("bot_recipient_not_here");
             }
+
+            targets.AddRange(recipients.Where(readers.Contains).Select(user => (user, at)));
         }
         else
         {
-            conversationId = await db.BotInstallations.AsNoTracking()
-                .Where(i => i.BotId == bot.BotId && i.UserId == request.UserId && i.ConversationId != null)
-                .Select(i => i.ConversationId!.Value).FirstOrDefaultAsync(ct);
-            if (conversationId == Guid.Empty)
+            var personal = await db.BotInstallations.AsNoTracking()
+                .Where(i => i.BotId == bot.BotId && i.UserId != null && recipients.Contains(i.UserId.Value) && i.ConversationId != null)
+                .Select(i => new { User = i.UserId!.Value, Chat = i.ConversationId!.Value }).ToListAsync(ct);
+            if (one && personal.Count == 0)
             {
                 throw AppException.Forbidden("bot_not_installed");
             }
+
+            targets.AddRange(personal.DistinctBy(p => p.User).Select(p => (p.User, p.Chat)));
         }
 
         // Turned off by the person (Settings, T-090): nothing reaches their feed. The bot hears success either way.
-        var settings = await db.UserSettings.AsNoTracking().Where(s => s.UserId == request.UserId).Select(s => s.Settings).FirstOrDefaultAsync(ct);
-        if (settings is not null && JsonSerializer.Deserialize<Me.UserSettingsDto>(settings, Me.UserSettingsDto.Json)!.MutedApps.Contains(bot.BotId))
+        var users = targets.Select(t => t.User).ToList();
+        var settings = await db.UserSettings.AsNoTracking().Where(s => users.Contains(s.UserId)).Select(s => new { s.UserId, s.Settings }).ToListAsync(ct);
+        var muted = settings.Where(s => JsonSerializer.Deserialize<Me.UserSettingsDto>(s.Settings, Me.UserSettingsDto.Json)!.MutedApps.Contains(bot.BotId))
+            .Select(s => s.UserId).ToHashSet();
+        targets.RemoveAll(t => muted.Contains(t.User));
+        if (targets.Count == 0)
         {
             return;
         }
@@ -734,7 +765,21 @@ public sealed class SendBotNotificationHandler(BlueChatDbContext db, BotCaller b
         var preview = request.Preview?.Trim() is { Length: > 0 } text
             ? text.Length > SendBotNotificationValidator.PreviewLength ? text[..(SendBotNotificationValidator.PreviewLength - 1)] + "…" : text
             : null;
-        activity.AppNotification(request.UserId, bot.BotUserId, conversationId, teamId, channelId, request.Text!.Trim(), preview);
+        if (request.ChainId is { } chain)
+        {
+            // The same chain from this app replaces what it said before.
+            var told = targets.Select(t => t.User).ToList();
+            var now = clock.GetUtcNow();
+            await db.ActivityItems.Where(item => item.Kind == ActivityKind.AppNotification && item.ActorId == bot.BotUserId && item.ChainId == chain
+                    && told.Contains(item.UserId))
+                .ExecuteUpdateAsync(set => set.SetProperty(item => item.DeletedAt, now), ct);
+        }
+
+        foreach (var (user, conversation) in targets)
+        {
+            activity.AppNotification(user, bot.BotUserId, conversation, teamId, channelId, request.Text!.Trim(), preview, request.ChainId);
+        }
+
         await db.SaveChangesAsync(ct);
         await activity.PublishAsync(ct);
     }

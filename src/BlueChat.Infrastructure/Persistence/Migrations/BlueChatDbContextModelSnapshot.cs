@@ -87,6 +87,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("actor_id");
 
+                    b.Property<long?>("ChainId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("chain_id");
+
                     b.Property<Guid?>("ChannelId")
                         .HasColumnType("uuid")
                         .HasColumnName("channel_id");

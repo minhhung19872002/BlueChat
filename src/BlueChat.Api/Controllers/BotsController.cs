@@ -122,7 +122,7 @@ public sealed class BotApiController(IMediator mediator) : ControllerBase
     [HttpPost("notifications")]
     public async Task<ApiResponse<bool>> Notify(BotNotificationBody body, CancellationToken ct)
     {
-        await mediator.Send(new SendBotNotification(body.UserId, body.ConversationId, body.Text, body.Preview), ct);
+        await mediator.Send(new SendBotNotification(body.UserId, body.ConversationId, body.Text, body.Preview, body.UserIds, body.AllMembers, body.ChainId), ct);
         return ApiResponse.Ok(true);
     }
 }
@@ -135,4 +135,5 @@ public sealed record BotActivityBody(string? Text, JsonElement? Card = null);
 
 public sealed record BotConversationBody(Guid UserId);
 
-public sealed record BotNotificationBody(Guid UserId, string? Text, string? Preview = null, Guid? ConversationId = null);
+public sealed record BotNotificationBody(Guid? UserId, string? Text, string? Preview = null, Guid? ConversationId = null, IReadOnlyList<Guid>? UserIds = null,
+    bool AllMembers = false, long? ChainId = null);

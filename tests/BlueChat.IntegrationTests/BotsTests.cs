@@ -198,6 +198,20 @@ public sealed class BotsTests(StackFixture stack) : IAsyncLifetime
         (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.Forbidden, "bot_not_installed"));
         refused = await bot.PostAsJsonAsync("/api/v1/bot/notifications", new { userId = annId, text = new string('t', 65) });
         (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.BadRequest, "validation_failed"));
+        // Several at once (up to 100; those it cannot reach are left out), everyone in a chat, and a chain that replaces what it said.
+        await DataAsync(await bot.PostAsJsonAsync("/api/v1/bot/notifications", new { userIds = new[] { annId, benId }, text = "Release out" }));
+        await DataAsync(await bot.PostAsJsonAsync("/api/v1/bot/notifications", new { conversationId = chat, allMembers = true, text = "Everyone here" }));
+        await DataAsync(await bot.PostAsJsonAsync("/api/v1/bot/notifications", new { userId = annId, text = "Build 1 running", chainId = 7 }));
+        await DataAsync(await bot.PostAsJsonAsync("/api/v1/bot/notifications", new { userId = annId, text = "Build 1 passed", chainId = 7 }));
+        var details = (await DataAsync(await ann.GetAsync("/api/v1/activity"))).EnumerateArray()
+            .Where(a => a.GetProperty("kind").GetInt32() == (int)ActivityKind.AppNotification).Select(a => a.GetProperty("detail").GetString()).ToList();
+        details.Should().Contain(["Release out", "Everyone here", "Build 1 passed"]).And.NotContain("Build 1 running");
+        (await DataAsync(await ben.GetAsync("/api/v1/activity"))).EnumerateArray()
+            .Should().NotContain(a => a.GetProperty("kind").GetInt32() == (int)ActivityKind.AppNotification, "Ben has not installed it");
+        refused = await bot.PostAsJsonAsync("/api/v1/bot/notifications", new { userIds = Enumerable.Range(0, 101).Select(_ => Guid.NewGuid()), text = "Too many" });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.BadRequest, "validation_failed"));
+        refused = await bot.PostAsJsonAsync("/api/v1/bot/notifications", new { allMembers = true, text = "Where?" });
+        (refused.StatusCode, await CodeAsync(refused)).Should().Be((HttpStatusCode.BadRequest, "validation_failed"));
         // Settings list the app once it notified; turned off, its notifications stay out of the feed (the bot still hears success).
         var apps = (await DataAsync(await ann.GetAsync("/api/v1/me/notifying-apps"))).EnumerateArray().ToList();
         (apps.Single().GetProperty("name").GetString(), apps.Single().GetProperty("muted").GetBoolean()).Should().Be(("HelpBot", false));

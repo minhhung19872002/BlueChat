@@ -207,6 +207,7 @@
   "error.subscription_user_not_self": "Chỉ đăng ký được mọi chat của chính bạn.",
   "error.bot_notification_preview_too_long": "Phần xem trước của thông báo quá dài.",
   "error.bot_notification_text_invalid": "Thông báo cần tiêu đề từ 1 đến 64 ký tự.",
+  "error.bot_recipients_invalid": "Hãy chọn một người, tối đa 100 người, hoặc mọi người trong một chat hay kênh.",
   "error.bot_recipient_not_here": "Người này không ở trong chat hoặc kênh này.",
   "error.channel_bots_moderated": "Ứng dụng không được đăng trong kênh này.",
   "error.channel_connectors_moderated": "Trình kết nối và webhook không được đăng trong kênh này.",

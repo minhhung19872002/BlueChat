@@ -2516,6 +2516,10 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   `bot_not_installed`); có thì bot phải ở chat/kênh đó (như khi gửi tin) và người nhận phải đọc được nó (403
   `bot_recipient_not_here`), mục mở đúng chat hoặc bài. Lý do 1–64 ký tự (giới hạn cột `detail` của BlueChat; Graph không nêu),
   xem trước cắt còn 150. Chỉ có loại tự do như `systemDefault`: ứng dụng của BlueChat không có manifest khai `activityTypes`.
+  Người nhận như Graph (2026-12-13): một người `userId`; `userIds` tối đa 100 (sendActivityNotificationToRecipients "up to 100 users at
+  a time"), ai bot không tới được thì bỏ qua; `allMembers` cùng `conversationId` = mọi người trong chat/kênh đó
+  (chat/channelMembersNotificationRecipient). Chọn đúng một kiểu, sai → 400 `bot_recipients_invalid`. `chainId` ("Used to override a
+  previous notification"): mục cũ cùng ứng dụng, cùng chain của người nhận bị thay bằng mục mới (cột `activity.items.chain_id`).
   Mục vẫn theo luật hiện của dòng hoạt động (giữ 30 ngày, ẩn khi người nhận rời chat/kênh), có đẩy, bật lên trong ứng dụng và vào
   thư tóm tắt. Cài đặt › Thông báo liệt kê ứng dụng đã gửi thông báo trong 30 ngày (Microsoft: "Notification settings become
   available after the app sends its first notification") kèm công tắc từng ứng dụng (`mutedApps` trong cài đặt người dùng,

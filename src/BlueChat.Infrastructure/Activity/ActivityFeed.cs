@@ -217,11 +217,12 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
     }
 
     /// <summary>An app's notification (T-090): the actor is the bot's user; the entry opens the chat or channel post it is about.</summary>
-    public void AppNotification(Guid userId, Guid botUserId, Guid conversationId, Guid? teamId, Guid? channelId, string reason, string? preview) =>
+    public void AppNotification(Guid userId, Guid botUserId, Guid conversationId, Guid? teamId, Guid? channelId, string reason, string? preview,
+        long? chainId = null) =>
         Add(new ActivityItem
         {
             UserId = userId, Kind = ActivityKind.AppNotification, ActorId = botUserId, ConversationId = conversationId, TeamId = teamId, ChannelId = channelId,
-            Detail = reason, Preview = preview,
+            Detail = reason, Preview = preview, ChainId = chainId,
         });
 
     /// <summary>Someone was added to a team, or made one of its owners.</summary>

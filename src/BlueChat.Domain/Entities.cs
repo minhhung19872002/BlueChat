@@ -1059,6 +1059,10 @@ public sealed class ActivityItem : Entity
     /// <summary>An app notification's preview text (Teams "shows the first 150 characters").</summary>
     public string? Preview { get; set; }
 
+    /// <summary>An app notification's chainId: a later one from the same app with the same chain replaces it ("Used to override a previous
+    /// notification").</summary>
+    public long? ChainId { get; set; }
+
     public DateTimeOffset? ReadAt { get; set; }
 }
 
