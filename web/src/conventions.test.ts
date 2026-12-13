@@ -248,3 +248,22 @@ describe("auth", () => {
     expect(sessionHeaders()).toEqual({ "X-BlueChat-Csrf": "1" });
   });
 });
+
+describe("styles", () => {
+  it("each plain class rule lives in one stylesheet, so one screen's styles cannot leak into another's", () => {
+    const owners = new Map<string, Set<string>>();
+    for (const file of files(root, /\.css$/)) {
+      const text = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+      for (const match of text.matchAll(/([^{}]+)\{/g)) {
+        const selector = match[1]!.trim();
+        if (selector.startsWith("@")) continue;
+        for (const part of selector.split(",")) {
+          const name = /^\.([\w-]+)$/.exec(part.trim())?.[1];
+          if (name) owners.set(name, (owners.get(name) ?? new Set()).add(file.slice(root.length + 1)));
+        }
+      }
+    }
+    expect([...owners].filter(([, where]) => where.size > 1).map(([name, where]) => `${name}: ${[...where].join(", ")}`)).toEqual([]);
+  });
+});
+
