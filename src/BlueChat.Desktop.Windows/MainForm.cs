@@ -17,6 +17,7 @@ internal sealed class MainForm : Form
     private readonly NotifyIcon _tray = new();
     private readonly ToolStripMenuItem _startWithWindows = new(Texts.StartWithWindows) { CheckOnClick = true };
     private readonly ToolStripMenuItem _restart = new(Texts.Restart) { Visible = false };
+    private readonly ToolStripMenuItem _keepOnTop = new(Texts.KeepOnTop) { CheckOnClick = true };
     private readonly Uri _server;
     private readonly Updater _updater;
     private DesktopSettings _settings;
@@ -51,6 +52,12 @@ internal sealed class MainForm : Form
             WindowsIntegration.SetStartWithWindows(_startWithWindows.Checked);
         };
         menu.Items.Add(_startWithWindows);
+        // Pin the window above other windows (T-318; Microsoft Support "What's new in Microsoft Teams", January 2026, read 2026-12-13:
+        // "Pin window on top" under Settings and more), from the tray menu; remembered in desktop.json.
+        _keepOnTop.Checked = settings.KeepOnTop;
+        TopMost = settings.KeepOnTop;
+        _keepOnTop.CheckedChanged += (_, _) => SetKeepOnTop(_keepOnTop.Checked);
+        menu.Items.Add(_keepOnTop);
         menu.Items.Add(Texts.CheckUpdates, null, async (_, _) => await CheckUpdatesAsync(tell: true));
         _restart.Click += (_, _) => Restart();
         menu.Items.Add(_restart);
@@ -66,6 +73,21 @@ internal sealed class MainForm : Form
         }
 
         Load += async (_, _) => await StartAsync(background);
+    }
+
+    private void SetKeepOnTop(bool on)
+    {
+        TopMost = on;
+        if (_keepOnTop.Checked != on)
+        {
+            _keepOnTop.Checked = on;
+        }
+
+        if (_settings.KeepOnTop != on)
+        {
+            _settings = _settings with { KeepOnTop = on };
+            _settings.Save();
+        }
     }
 
     private async Task StartAsync(bool background)

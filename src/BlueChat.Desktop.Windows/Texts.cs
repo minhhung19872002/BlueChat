@@ -10,6 +10,7 @@ internal static class Texts
     public static string Open => Vietnamese ? "Mở BlueChat" : "Open BlueChat";
 
     public static string StartWithWindows => Vietnamese ? "Khởi động cùng Windows" : "Start with Windows";
+    public static string KeepOnTop => Vietnamese ? "Ghim cửa sổ lên trên cùng" : "Keep window on top";
 
     public static string CheckUpdates => Vietnamese ? "Kiểm tra bản cập nhật" : "Check for updates";
 

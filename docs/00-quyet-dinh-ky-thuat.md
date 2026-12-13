@@ -2767,3 +2767,11 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Web: bấm ảnh trong tin chat mở trình xem toàn cửa sổ (tên, người gửi, "n / tổng"), Ảnh trước/Ảnh sau và phím mũi tên đi qua mọi ảnh của
   các tin đã tải theo thứ tự chat, "Hiện tin nhắn" đóng trình xem và cuộn tới tin, tải xuống, Esc để đóng. Ảnh tải bằng phiên người dùng như
   ảnh trong tin. Kênh và danh sách tệp vẫn hiện ảnh như cũ. Thử: `Lightbox.test.tsx`.
+
+## D104. Ghim cửa sổ app desktop lên trên cùng (2026-12-13, T-318)
+
+- Nguồn: Microsoft Support "What's new in Microsoft Teams" (https://support.microsoft.com/en-us/office/d7092a6d-c896-424c-b362-a472d5f105de,
+  mục January 2026 "Keep your Teams window in view", đọc 2026-12-13): Settings and more > Pin window on top.
+- App Windows (`src/BlueChat.Desktop.Windows`): mục đánh dấu "Ghim cửa sổ lên trên cùng" trong menu khay; bật thì cửa sổ ở trên các cửa sổ
+  khác (`TopMost`), lưu ở `desktop.json` (`KeepOnTop`, mặc định tắt) và giữ qua các lần mở. Chỉ build được kiểm; chưa chạy thử app (chạy
+  thử ghi HKCU và %APPDATA%, xem CLAUDE.md). Mục trong menu của trang web chưa có (cần thông điệp cầu nối mới).

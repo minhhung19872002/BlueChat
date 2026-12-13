@@ -10,6 +10,9 @@ public sealed record DesktopSettings
 
     public bool StartWithWindows { get; init; } = true;
 
+    /// <summary>The window stays above other windows (T-318), kept between starts.</summary>
+    public bool KeepOnTop { get; init; }
+
     /// <summary>The global shortcut that turns the microphone on and off during a call (docs/00 D69).</summary>
     public string MuteShortcut { get; init; } = "Ctrl+Alt+M";
 
