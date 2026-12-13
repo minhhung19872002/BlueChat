@@ -75,6 +75,9 @@ export default function SettingsPage({ saveSettings = api.saveSettings }: { save
               ]}
             />
           </Form.Item>
+          <Form.Item label={t("settings.appBarLabels")} htmlFor="bc-app-bar-labels" extra={t("settings.appBarLabelsHelp")}>
+            <Switch id="bc-app-bar-labels" checked={settings.appBarLabels !== false} onChange={(value) => change("appBarLabels", value)} />
+          </Form.Item>
           <Form.Item label={t("settings.chatListPreviews")} htmlFor="bc-list-previews">
             <Switch id="bc-list-previews" checked={settings.chatListPreviews !== false} onChange={(value) => change("chatListPreviews", value)} />
           </Form.Item>

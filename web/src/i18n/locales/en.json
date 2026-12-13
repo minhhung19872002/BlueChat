@@ -107,6 +107,8 @@
     "msgMove": "Move to the previous or next message"
   },
   "settings": {
+    "appBarLabels": "Show names in the app bar",
+    "appBarLabelsHelp": "Off shows only the icons; point at one to see its name.",
     "availabilityAlerts": "Notify me when available",
     "availabilityAlertOff": "Stop notifying me about {name}",
     "turnOff": "Turn off",

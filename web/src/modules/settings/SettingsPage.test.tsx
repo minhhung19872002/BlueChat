@@ -38,6 +38,17 @@ describe("settings persistence", { timeout: 20_000 }, () => {
     expect(screen.queryByText("settings.appBar")).toBeNull();
   });
 
+  it("turns the names under the app bar's icons off and on (T-365)", async () => {
+    const save = vi.fn((next: typeof defaultSettings) => Promise.resolve(next));
+    render(<QueryClientProvider client={new QueryClient()}><App><SettingsPage saveSettings={save} /></App></QueryClientProvider>);
+    const labels = screen.getByRole("switch", { name: "settings.appBarLabels" });
+    expect(labels.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(labels);
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save.mock.calls[0]![0].appBarLabels).toBe(false);
+    expect(useSession.getState().settings.appBarLabels).toBe(false);
+  });
+
   it("disables further edits during a save and restores the previous settings on failure", async () => {
     let reject!: (error: Error) => void;
     const save = vi.fn(() => new Promise<typeof defaultSettings>((_resolve, fail) => { reject = fail; }));

@@ -134,6 +134,11 @@ public sealed class MessageReminderTests(StackFixture stack)
         changed["ringtone"] = JsonSerializer.SerializeToElement("../alarm.mp3");
         (await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         changed["ringtone"] = JsonSerializer.SerializeToElement("soft");
+        // Names under the app bar's icons (T-365): shown by default, kept when turned off.
+        settings.GetProperty("appBarLabels").GetBoolean().Should().BeTrue();
+        changed["appBarLabels"] = JsonSerializer.SerializeToElement(false);
+        await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed));
+        (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/me/settings"))).GetProperty("appBarLabels").GetBoolean().Should().BeFalse();
 
         var message = await SendAsync(ann, chat, "call the supplier");
         await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync($"/api/v1/me/reminders/{message}", new { dueAt = DateTimeOffset.UtcNow }));

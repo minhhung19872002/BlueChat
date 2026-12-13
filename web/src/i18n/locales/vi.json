@@ -107,6 +107,8 @@
     "msgMove": "Sang tin trước hoặc sau"
   },
   "settings": {
+    "appBarLabels": "Hiện tên trên thanh ứng dụng",
+    "appBarLabelsHelp": "Tắt thì chỉ hiện biểu tượng; trỏ vào để xem tên.",
     "availabilityAlerts": "Báo khi sẵn sàng",
     "availabilityAlertOff": "Thôi báo về {name}",
     "turnOff": "Tắt",

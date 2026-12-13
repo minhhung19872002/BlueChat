@@ -179,6 +179,16 @@ body {
   white-space: nowrap;
 }
 
+/* Icons only (T-365): the names stay for screen readers and in the tooltips. */
+.bc-rail-icons .bc-rail-label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .bc-rail-user {
   display: flex;
   justify-content: center;

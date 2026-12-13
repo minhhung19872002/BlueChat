@@ -39,6 +39,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
   // Combined chats and channels (T-015): the channels are in Chat, so Teams leaves the rail.
   const combined = useSession((s) => s.settings?.chatLayout) === "combined";
   const settings = useSession((s) => s.settings);
+  const appBarLabels = settings?.appBarLabels !== false;
   // The app bar as the app setup policy and my own pins make it (T-237); unpinned apps are under "More apps".
   const bar = appBar(me?.appSetup, settings ?? {});
   const shown = (a: RailApp) => !(combined && a.key === "teams");
@@ -146,7 +147,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
         {!preview && messageOpen && <Suspense fallback={null}><StatusMessageDialog open onClose={() => setMessageOpen(false)} /></Suspense>}
         {!preview && presenceSettingsOpen && <Suspense fallback={null}><PresenceSettingsDialog onClose={() => setPresenceSettingsOpen(false)} /></Suspense>}
       </header>
-      <nav className="bc-rail" aria-label={t("nav.label")}>
+      <nav className={appBarLabels ? "bc-rail" : "bc-rail bc-rail-icons"} aria-label={t("nav.label")}>
         <div className="bc-rail-logo">
           <Logo compact />
         </div>

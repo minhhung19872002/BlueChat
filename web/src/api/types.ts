@@ -39,6 +39,8 @@ export interface UserSettings {
   enterKey?: "send" | "newline";
   /** The newest message's first words in the chat list (T-359). */
   chatListPreviews?: boolean;
+  /** Names under the app bar's icons (T-365); off shows the icons only. */
+  appBarLabels?: boolean;
   /** Message text in notifications (T-358). */
   notificationPreview?: boolean;
   /** The ring for calls to me (T-357). */
