@@ -587,6 +587,9 @@
     "more": "+{count} cuộc họp khác"
   },
   "chat": {
+    "copyLink": "Sao chép liên kết",
+    "linkCopied": "Đã sao chép liên kết",
+    "linkCopyFailed": "Không sao chép được liên kết",
     "popOut": "Mở trong cửa sổ mới",
     "channelsByRecent": "Mới hoạt động lên trước",
     "channelsOnly": "Chỉ kênh",

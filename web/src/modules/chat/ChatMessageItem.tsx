@@ -1,6 +1,6 @@
-import { BookOutlined, DeleteOutlined, EditOutlined, PaperClipOutlined, PushpinOutlined, RollbackOutlined, SendOutlined, SmileOutlined, UndoOutlined } from "@ant-design/icons";
+import { BookOutlined, DeleteOutlined, EditOutlined, PaperClipOutlined, PushpinOutlined, RollbackOutlined, SendOutlined, SmileOutlined, UndoOutlined, LinkOutlined } from "@ant-design/icons";
 import { PersonName } from "../../presence/PersonCard";
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { PreviewImage } from "./PreviewImage";
@@ -38,6 +38,8 @@ export interface MessageActions {
   onRemind?: (id: string, at: Date) => Promise<{ dueAt: string }>;
   /** Reports someone else's message as suspicious (T-324). */
   onReport?: (id: string, reason: "spam" | "phishing" | "harmful" | "other", note: string) => Promise<unknown>;
+  /** "Copy link" (T-354): puts a link that opens the chat at this message on the clipboard. */
+  onCopyLink?: (id: string) => Promise<unknown>;
 }
 
 export function ChatMessageItem({ message, actions }: { message: ChatMessageView; actions: MessageActions }) {
@@ -149,6 +151,7 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
         {onStartForward && <button type="button" className="bc-chat-action" aria-label={t("chat.forward")} onClick={() => onStartForward(message.id)}><SendOutlined aria-hidden="true" /></button>}
         {onPin && <button type="button" className="bc-chat-action" aria-label={t("chat.pinMessage")} onClick={() => void onPin(message.id)}><PushpinOutlined aria-hidden="true" /></button>}
         {onSave && <button type="button" className="bc-chat-action" aria-label={t("chat.saveMessage")} onClick={() => void onSave(message.id)}><BookOutlined aria-hidden="true" /></button>}
+        {actions.onCopyLink && !message.system && <CopyMessageLink onCopy={() => actions.onCopyLink!(message.id)} />}
         {actions.onRemind && !message.poll && <RemindMe onSet={(at) => actions.onRemind!(message.id, at)} />}
         {actions.onReport && !message.own && !message.system && <ReportMessage onReport={(reason, note) => actions.onReport!(message.id, reason, note)} />}
         {message.own && onEdit && <button type="button" className="bc-chat-action" aria-label={t("chat.edit")} onClick={startEditing}><EditOutlined aria-hidden="true" /></button>}
@@ -171,4 +174,20 @@ function escapeText(text: string): string {
   const element = document.createElement("p");
   element.textContent = text;
   return element.outerHTML.replace(/\n/g, "<br>");
+}
+
+/** Copies a link to the message and says briefly whether it worked (T-354). */
+function CopyMessageLink({ onCopy }: { onCopy: () => Promise<unknown> }) {
+  const { t } = useTranslation();
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  useEffect(() => {
+    if (state === "idle") return;
+    const timer = window.setTimeout(() => setState("idle"), 2500);
+    return () => window.clearTimeout(timer);
+  }, [state]);
+  return <>
+    <button type="button" className="bc-chat-action" aria-label={t("chat.copyLink")}
+      onClick={() => void onCopy().then(() => setState("copied"), () => setState("failed"))}><LinkOutlined aria-hidden="true" /></button>
+    {state !== "idle" && <span role="status" className="bc-chat-action-status">{t(state === "copied" ? "chat.linkCopied" : "chat.linkCopyFailed")}</span>}
+  </>;
 }

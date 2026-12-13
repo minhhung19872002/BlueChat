@@ -587,6 +587,9 @@
     "more": "+{count} more"
   },
   "chat": {
+    "copyLink": "Copy link",
+    "linkCopied": "Link copied",
+    "linkCopyFailed": "Couldn't copy the link",
     "popOut": "Open in a new window",
     "channelsByRecent": "Most recent first",
     "channelsOnly": "Channels only",

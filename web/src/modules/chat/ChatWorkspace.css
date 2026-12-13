@@ -228,3 +228,4 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 .bc-chat-request-risk { border-block-start: 3px solid var(--bc-danger); }
 .bc-chat-request-warning { color: var(--bc-danger); font-weight: 600; }
 .bc-chat-request-anyway { color: var(--bc-danger); border-color: var(--bc-danger); }
+.bc-chat-action-status { align-self: center; padding-inline: 0.35rem; font-size: 0.8rem; color: var(--bc-text); opacity: 0.75; white-space: nowrap; }

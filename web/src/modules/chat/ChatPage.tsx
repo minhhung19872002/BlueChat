@@ -1,4 +1,5 @@
 import { RemindersPanel, useReminders } from "./Reminders";
+import { messageLink } from "./messageLink";
 import { DraftsPanel, FollowedPanel, MentionsPanel, QuickViewsSection, type QuickView } from "./QuickViews";
 import { botsApi } from "../../api/bots";
 import { TeamBotsSection } from "../teams/TeamBotsSection";
@@ -683,6 +684,11 @@ export default function ChatPage() {
     } : undefined} onDropChannel={combined ? moveChannel : undefined} forwardChannels={channelTargets}
     onSend={send} onTyping={notifyTyping} onEdit={canEditSent ? edit : undefined} onDelete={canDeleteSent ? remove : undefined} onRestore={canDeleteSent ? restore : undefined} onReact={react} onListAction={listAction} onMovePinned={movePinned} onReorderPinned={reorderPinned} hiddenChats={hiddenChats} onUnhide={unhide} onListSearching={setListSearching}
     onReply={setReplyingTo} onPin={(id) => pin(id)} onUnpin={() => pin(null)}
+    onCopyLink={async (id) => {
+      const message = thread.messages.find((item) => item.id === id);
+      if (!message || !selectedId || !navigator.clipboard) throw new Error("copy");
+      await navigator.clipboard.writeText(messageLink(selectedId, message.sequence, id));
+    }}
     onAnswerExternal={(blocked) => { if (selectedId) void api.answerExternal(selectedId, blocked).then(() => queryClient.invalidateQueries({ queryKey: chatsKey })); }}
     onBlockAndReport={(() => {
       // A request that looks like impersonation (T-330): their latest message goes to the organisation's reports as phishing, then they are blocked.
