@@ -157,6 +157,11 @@ public sealed class CallRoom : IDisposable
     /// </summary>
     internal void Annotate(CallSession session, bool on)
     {
+        if (Upstream is not null)
+        {
+            return; // an edge's audience watches; the origin decides
+        }
+
         var id = session.Participant.Id;
         if (on)
         {
@@ -178,6 +183,10 @@ public sealed class CallRoom : IDisposable
 
             Broadcast(Signals.Annotation(id));
             Broadcast(Signals.Marks([]));
+            foreach (var relay in _relays.Values)
+            {
+                relay.Annotation(id);
+            }
         }
         else
         {
@@ -200,6 +209,10 @@ public sealed class CallRoom : IDisposable
 
         Broadcast(Signals.Annotation(null));
         Broadcast(Signals.Marks([]));
+        foreach (var relay in _relays.Values)
+        {
+            relay.Annotation(null);
+        }
     }
 
     /// <summary>One stroke from someone who may react, while a screen takes marks; at most 30 strokes a second each, the oldest
@@ -207,7 +220,7 @@ public sealed class CallRoom : IDisposable
     internal void AddMark(CallSession session, Signals.Mark mark)
     {
         var id = session.Participant.Id;
-        if (!session.Participant.Permissions.HasFlag(CallPermissions.React))
+        if (Upstream is not null || !session.Participant.Permissions.HasFlag(CallPermissions.React))
         {
             return;
         }
@@ -235,6 +248,10 @@ public sealed class CallRoom : IDisposable
         }
 
         Broadcast(Signals.MarkAdded(id, mark));
+        foreach (var relay in _relays.Values)
+        {
+            relay.Mark(id, mark);
+        }
     }
 
     /// <summary>The person sharing, or an organiser, wipes the screen's marks.</summary>
@@ -242,7 +259,8 @@ public sealed class CallRoom : IDisposable
     {
         lock (_marksSync)
         {
-            if (_annotating is null || (_annotating != session.Participant.Id && !session.Participant.Permissions.HasFlag(CallPermissions.Moderate)))
+            if (Upstream is not null || _annotating is null
+                || (_annotating != session.Participant.Id && !session.Participant.Permissions.HasFlag(CallPermissions.Moderate)))
             {
                 return;
             }
@@ -251,6 +269,10 @@ public sealed class CallRoom : IDisposable
         }
 
         Broadcast(Signals.Marks([]));
+        foreach (var relay in _relays.Values)
+        {
+            relay.Marks([]);
+        }
     }
 
     /// <summary>A receiver asked for a key frame on one of its slots (PLI/FIR): ask that slot's sender, merged.</summary>
@@ -587,6 +609,15 @@ public sealed class CallRoom : IDisposable
         {
             relay.Recording(true);
         }
+
+        lock (_marksSync)
+        {
+            if (_annotating is not null)
+            {
+                relay.Annotation(_annotating);
+                relay.Marks([.. _marks]);
+            }
+        }
     }
 
     internal void RemoveRelay(RelayTap relay) => _relays.TryRemove(new KeyValuePair<string, RelayTap>(relay.Id, relay));
@@ -698,6 +729,43 @@ public sealed class CallRoom : IDisposable
             case "reaction" when message is { Participant: { } who, Reaction: { } reaction }:
                 Broadcast(Signals.Reaction(who, reaction));
                 break;
+            case "annotation":
+                lock (_marksSync)
+                {
+                    _annotating = message.Participant;
+                    _marks.Clear();
+                }
+
+                Broadcast(Signals.Annotation(message.Participant));
+                Broadcast(Signals.Marks([]));
+                break;
+            case "mark" when message is { Participant: { } who, Mark: { } mark }:
+                lock (_marksSync)
+                {
+                    if (_annotating is null)
+                    {
+                        break;
+                    }
+
+                    _marks.Add((who, mark));
+                    if (_marks.Count > MaxMarks)
+                    {
+                        _marks.RemoveAt(0);
+                    }
+                }
+
+                Broadcast(Signals.MarkAdded(who, mark));
+                break;
+            case "marks":
+                List<(string, Signals.Mark)> all = [.. (message.Marks ?? []).TakeLast(MaxMarks).Select(m => (m.Participant, m.Mark))];
+                lock (_marksSync)
+                {
+                    _marks.Clear();
+                    _marks.AddRange(all);
+                }
+
+                Broadcast(Signals.Marks(all));
+                break;
         }
     }
 
@@ -738,6 +806,19 @@ public sealed class CallRoom : IDisposable
         BroadcastRoster();
         Broadcast(Signals.Hands(AllHands()));
         Broadcast(Signals.States(AllStates()));
+        bool marking;
+        lock (_marksSync)
+        {
+            marking = _annotating is not null;
+            _annotating = null;
+            _marks.Clear();
+        }
+
+        if (marking)
+        {
+            Broadcast(Signals.Annotation(null)); // the origin says again once the relay is back
+            Broadcast(Signals.Marks([]));
+        }
     }
 
     private string[] AllHands()
@@ -841,7 +922,7 @@ public sealed class CallRoom : IDisposable
         if (string.Join(",", sharing) is var sharingKey && sharingKey != _lastSharing)
         {
             _lastSharing = sharingKey;
-            if (Volatile.Read(ref _annotating) is { } annotating && !sharing.Contains(annotating))
+            if (Upstream is null && Volatile.Read(ref _annotating) is { } annotating && !sharing.Contains(annotating))
             {
                 StopAnnotating(annotating); // the shared screen went: so do its marks
             }

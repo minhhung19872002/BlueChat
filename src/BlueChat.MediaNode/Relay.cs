@@ -14,7 +14,7 @@ namespace BlueChat.MediaNode;
 /// Packets are the room's own form (decrypted, header extensions blanked, audio payload types normalised), so the edge's room
 /// forwards them like any sender's. Binary, version 1: [1][flags: 1 key frame, 2 video][audio level, 0xFF none][participant:
 /// 16 octets][RTP packet]. Text: JSON <c>{"v":1,"type":…}</c> — origin to edge: publish (a stream, before its first packet),
-/// leave, roster, hands, states, spotlight, reaction; edge to origin: keyframe (merged per stream), layers (the simulcast
+/// leave, roster, hands, states, spotlight, reaction, annotation, mark, marks (T-366); edge to origin: keyframe (merged per stream), layers (the simulcast
 /// layers the edge's viewers use of someone), reaction (from the edge's audience).
 /// </summary>
 public static class RelayProtocol
@@ -40,7 +40,12 @@ public static class RelayProtocol
         [property: JsonPropertyName("watched")] IReadOnlyList<bool>? Watched = null,
         [property: JsonPropertyName("reaction")] string? Reaction = null,
         [property: JsonPropertyName("on")] bool? On = null,
-        [property: JsonPropertyName("shown")] IReadOnlyList<string>? Shown = null);
+        [property: JsonPropertyName("shown")] IReadOnlyList<string>? Shown = null,
+        [property: JsonPropertyName("mark")] Signals.Mark? Mark = null,
+        [property: JsonPropertyName("marks")] IReadOnlyList<MarkEntry>? Marks = null);
+
+    /// <summary>A stroke on the shared screen and who drew it (T-366).</summary>
+    public sealed record MarkEntry([property: JsonPropertyName("participant")] string Participant, [property: JsonPropertyName("mark")] Signals.Mark Mark);
 
     public static string Write(Message message) => JsonSerializer.Serialize(message, Json);
 
@@ -180,6 +185,15 @@ public sealed class RelayTap
 
     /// <summary>The origin's call is being recorded, or no longer: the edge tells its viewers.</summary>
     public void Recording(bool on) => _sendText(RelayProtocol.Write(new RelayProtocol.Message(RelayProtocol.Version, "recording", On: on)));
+
+    /// <summary>Whose shared screen takes marks (T-366), or nobody's: the edge's audience sees the marks too.</summary>
+    public void Annotation(string? participantId) => _sendText(JsonSerializer.Serialize(new { v = RelayProtocol.Version, type = "annotation", participant = participantId }));
+
+    public void Mark(string participantId, Signals.Mark mark) =>
+        _sendText(RelayProtocol.Write(new RelayProtocol.Message(RelayProtocol.Version, "mark", participantId, Mark: mark)));
+
+    public void Marks(IReadOnlyList<(string Participant, Signals.Mark Mark)> marks) =>
+        _sendText(RelayProtocol.Write(new RelayProtocol.Message(RelayProtocol.Version, "marks", Marks: [.. marks.Select(m => new RelayProtocol.MarkEntry(m.Participant, m.Mark))])));
 
     public void Reaction(string participantId, string reaction) =>
         _sendText(RelayProtocol.Write(new RelayProtocol.Message(RelayProtocol.Version, "reaction", participantId, Reaction: reaction)));

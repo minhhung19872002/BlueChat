@@ -214,6 +214,55 @@ public sealed class CascadeTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Marks_on_the_shared_screen_reach_the_edges_audience_who_only_watch_them()
+    {
+        var call = Guid.NewGuid();
+        var presenterId = Guid.NewGuid();
+        var p = presenterId.ToString("N");
+        var presenter = await JoinAsync(_origin, Ticket(call, presenterId, "Presenter", CallPermissions.Microphone | CallPermissions.ScreenShare | CallPermissions.React, "origin"));
+        var ann = await JoinAsync(_origin, Ticket(call, Guid.NewGuid(), "Ann", CallPermissions.Microphone | CallPermissions.React, "origin"));
+        var origin = RoomOf(_origin, call);
+        const uint screen = 0x5C5C0003;
+        origin.Room.Publish(p, screen, MediaKind.Video, isScreen: true);
+        origin.Ingress(p, screen, Rtp(screen, 1, 1000, video: true, keyFrame: true), true, true, -1);
+        await NextAsync(ann, "screens", m => m.GetProperty("participants").EnumerateArray().Any(e => e.GetString() == p));
+
+        _edge.Services.GetRequiredService<MediaNodeHost>().Apply(new NodeCommand(call, NodeAction.Upstream,
+            Upstream: $"ws://localhost{MediaNodeHost.RelayPath}", Ticket: Ticket(call, Guid.Empty, "relay", CallPermissions.Relay, "origin")));
+        var viewer = await JoinAsync(_edge, Ticket(call, Guid.NewGuid(), "Viewer", CallPermissions.React, "edge"));
+        var edge = RoomOf(_edge, call);
+        await EventuallyAsync(() => origin.Relays.Count == 1 && edge.Upstream?.Connected == true);
+
+        // The presenter lets others mark; a stroke drawn on the origin reaches the edge's audience.
+        await SendAsync(presenter, new { v = 1, type = "annotate", on = true });
+        await NextAsync(viewer, "annotation", m => m.GetProperty("participant").GetString() == p);
+        await SendAsync(ann, new { v = 1, type = "mark", id = "s1", color = 1, points = new[] { 0, 0, 10000, 10000 } });
+        var mark = await NextAsync(viewer, "mark", _ => true);
+        (mark.GetProperty("id").GetString(), mark.GetProperty("color").GetInt32()).Should().Be(("s1", 1));
+        mark.GetProperty("points").EnumerateArray().Select(x => x.GetInt32()).Should().Equal(0, 0, 10000, 10000);
+
+        // The edge's audience watches only: their strokes and clearing go nowhere (answered on the same socket after them).
+        await SendAsync(viewer, new { v = 1, type = "mark", id = "edge", color = 0, points = new[] { 1, 1, 2, 2 } });
+        await SendAsync(viewer, new { v = 1, type = "clearmarks" });
+        await SendAsync(viewer, new { v = 1, type = "annotate" });
+        (await NextAsync(viewer, "error", _ => true)).GetProperty("code").GetString().Should().Be("bad_message");
+        await SendAsync(ann, new { v = 1, type = "mark", id = "s2", color = 3, points = new[] { 5, 5, 6, 6 } });
+        await NextAsync(viewer, "mark", m => m.GetProperty("id").GetString() == "s2");
+
+        // Someone joining the edge later gets the marks there are.
+        var second = await JoinAsync(_edge, Ticket(call, Guid.NewGuid(), "Second viewer", CallPermissions.React, "edge"));
+        await NextAsync(second, "annotation", m => m.GetProperty("participant").GetString() == p);
+        var marks = await NextAsync(second, "marks", _ => true);
+        marks.GetProperty("marks").EnumerateArray().Select(m => m.GetProperty("id").GetString()).Should().Equal("s1", "s2");
+
+        // Cleared and stopped on the origin: so on the edge.
+        await SendAsync(presenter, new { v = 1, type = "clearmarks" });
+        await NextAsync(second, "marks", m => m.GetProperty("marks").GetArrayLength() == 0);
+        await SendAsync(presenter, new { v = 1, type = "annotate", on = false });
+        await NextAsync(second, "annotation", m => m.GetProperty("participant").ValueKind == JsonValueKind.Null);
+    }
+
+    [Fact]
     public async Task The_relay_needs_the_relay_right_and_a_call_hosted_here()
     {
         var call = Guid.NewGuid();
