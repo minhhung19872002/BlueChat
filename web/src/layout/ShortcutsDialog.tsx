@@ -41,6 +41,7 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
     { key: "acceptVideo", keys: `${modifier}+Shift+A`, action: t("shortcuts.acceptVideo") },
     { key: "acceptAudio", keys: `${modifier}+Shift+S`, action: t("shortcuts.acceptAudio") },
     { key: "decline", keys: `${modifier}+Shift+D`, action: t("shortcuts.decline") },
+    { key: "speaker", keys: `${modifier}+Shift+U`, action: t("shortcuts.speaker") },
     { key: "share", keys: `${modifier}+Shift+E`, action: t("shortcuts.share") },
     { key: "fullScreen", keys: "F11", action: t("shortcuts.fullScreen") },
     { key: "admit", keys: `${modifier}+Shift+Y`, action: t("shortcuts.admit") },

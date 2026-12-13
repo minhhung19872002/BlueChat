@@ -85,7 +85,7 @@ function HoldTone() {
   return null;
 }
 
-function TrackAudio({ track, speaker = "" }: { track: MediaStreamTrack; speaker?: string }) {
+function TrackAudio({ track, speaker = "", muted = false }: { track: MediaStreamTrack; speaker?: string; muted?: boolean }) {
   const ref = useRef<HTMLAudioElement>(null);
   useEffect(() => {
     if (ref.current) ref.current.srcObject = new MediaStream([track]);
@@ -95,7 +95,7 @@ function TrackAudio({ track, speaker = "" }: { track: MediaStreamTrack; speaker?
     const element = ref.current as (HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> }) | null;
     if (element?.setSinkId && speaker) void element.setSinkId(speaker).catch(() => undefined);
   }, [speaker]);
-  return <audio ref={ref} autoPlay />;
+  return <audio ref={ref} autoPlay muted={muted} />;
 }
 
 /** Adds people to the call (T-134): search the organisation, pick someone; they ring. */
@@ -384,6 +384,8 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   // Keyboard (spec 9.3): Ctrl+Shift+M microphone, Ctrl+Shift+O camera, Ctrl+Shift+K hand (T-153, T-154); Ctrl+Shift+H leaves (T-382) and
   // Ctrl+Shift+L tells a screen reader who has a hand up (T-383) (Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14).
   const [handsSaid, setHandsSaid] = useState("");
+  // My speaker off: I hear nobody, the others still hear me (T-391; "Toggle speaker." Ctrl+Shift+U on the same page).
+  const [speakerOff, setSpeakerOff] = useState(false);
   const handNames = snapshot.hands.map((id) => id === connection.selfId ? t("call.you") : snapshot.participants.find((p) => p.id === id)?.name ?? "")
     .filter(Boolean).join(", ");
   useEffect(() => {
@@ -393,6 +395,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
       else if (event.code === "KeyO" && canCamera) void connection.setCamera(!snapshot.cameraOn).catch(() => undefined);
       else if (event.code === "KeyK") connection.setHand(!handUp);
       else if (event.code === "KeyH") onHangUp();
+      else if (event.code === "KeyU") setSpeakerOff((off) => !off);
       // Ctrl+Shift+E ("Toggle share content tray", T-388): BlueChat's tray is the browser's picker, opened as the share button does.
       else if (event.code === "KeyE" && canShare && !snapshot.sharingScreen && "getDisplayMedia" in (navigator.mediaDevices ?? {}))
         void connection.shareScreen().catch(() => undefined);
@@ -633,6 +636,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         <label><input type="checkbox" checked={mirrored} onChange={(e) => setMirrored(e.target.checked)} />{t("call.mirror")}</label>
         <label><input type="checkbox" checked={hideCameraOff} onChange={(e) => setHideCameraOff(e.target.checked)} />{t("call.hideCameraOff")}</label>
         <label><input type="checkbox" checked={fullScreen} onChange={toggleFullScreen} />{t("call.fullScreen")}</label>
+        <label><input type="checkbox" checked={speakerOff} onChange={(e) => setSpeakerOff(e.target.checked)} />{t("call.speakerOff")}</label>
         <label><input type="checkbox" checked={videoFirst} onChange={(e) => {
           setVideoFirst(e.target.checked);
           if (e.target.checked) localStorage.setItem("bc.call.videoFirst", "on"); else localStorage.removeItem("bc.call.videoFirst");
@@ -651,7 +655,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
       </div>}
       {local && snapshot.cameraOn && !hideSelf && <div className={`bc-call-self${mirrored ? "" : " is-unmirrored"}`}><TrackVideo track={local} muted label={t("call.you")} />
         <TileReaction reactions={snapshot.reactions} participant={connection.selfId} branded={branded} /></div>}
-      {!snapshot.onHold && snapshot.audio.map((track) => <TrackAudio key={track.id} track={track} speaker={speaker} />)}
+      {!snapshot.onHold && snapshot.audio.map((track) => <TrackAudio key={track.id} track={track} speaker={speaker} muted={speakerOff} />)}
       {!snapshot.onHold && snapshot.participants.length > 0 && snapshot.participants.every((p) => snapshot.held.includes(p.id)) && <HoldTone />}
       <div className="bc-call-controls">
         <button type="button" aria-pressed={!snapshot.micOn} disabled={!canMic} title={canMic ? undefined : t("call.micLocked")}
@@ -745,6 +749,10 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         <button type="button" onClick={meetingEnd.dismiss}>{t("call.dismiss")}</button>
       </div>}
       <p className="bc-visually-hidden" aria-live="polite" data-testid="hands-said">{handsSaid}</p>
+      {speakerOff && <div className="bc-call-notice" role="status">
+        <span>{t("call.speakerIsOff")}</span>
+        <button type="button" onClick={() => setSpeakerOff(false)}>{t("call.speakerOn")}</button>
+      </div>}
       {lowering && <div className="bc-call-notice" role="status">
         <span>{t("call.handLowering")}</span>
         <button type="button" onClick={() => setHandKept(true)}>{t("call.keepHandRaised")}</button>

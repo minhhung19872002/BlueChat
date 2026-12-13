@@ -511,6 +511,23 @@ describe("call view", () => {
     expect(onHangUp).toHaveBeenCalledTimes(1);
   });
 
+  it("turns my speaker off and on with Ctrl+Shift+U or the View menu (T-391)", () => {
+    vi.stubGlobal("MediaStream", class { constructor(public readonly tracks: unknown[]) {} });
+    const heard = { ...snapshot, audio: ["a1", "a2"].map((id) => ({ id, kind: "audio" }) as unknown as MediaStreamTrack) };
+    render(<CallView snapshot={heard} connection={connection} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    const audios = () => [...document.querySelectorAll("audio")].map((a) => a.muted);
+    expect(audios()).toEqual([false, false]);
+    fireEvent.keyDown(window, { code: "KeyU", ctrlKey: true, shiftKey: true });
+    expect(audios()).toEqual([true, true]);
+    expect(screen.getByText("Your speaker is off: you don't hear the meeting.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Turn speaker on" }));
+    expect(audios()).toEqual([false, false]);
+    fireEvent.click(screen.getByRole("button", { name: "View" }));
+    fireEvent.click(screen.getByLabelText("Turn off my speaker"));
+    expect(audios()).toEqual([true, true]);
+    vi.unstubAllGlobals();
+  });
+
   it("opens the screen picker with Ctrl+Shift+E when I may share and am not sharing yet (T-388)", () => {
     const shareScreen = vi.fn(() => Promise.resolve());
     const mine = { ...connection, shareScreen } as unknown as CallConnection;

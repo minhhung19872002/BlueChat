@@ -85,6 +85,7 @@
     "selectSomething": "Chưa chọn mục nào"
   },
   "shortcuts": {
+    "speaker": "Tắt hoặc bật loa (trong cuộc gọi)",
     "startAudio": "Gọi thoại cho chat đang mở",
     "startVideo": "Gọi video cho chat đang mở",
     "acceptVideo": "Nhận cuộc gọi đến có video",
@@ -1245,6 +1246,9 @@
     "prepare": "Soạn một thăm dò"
   },
   "call": {
+    "speakerOff": "Tắt loa của tôi",
+    "speakerIsOff": "Loa đang tắt: bạn không nghe thấy cuộc họp.",
+    "speakerOn": "Bật loa",
     "fullScreen": "Toàn màn hình",
     "handsAre": "Đang giơ tay: {names}",
     "noHands": "Không ai giơ tay",

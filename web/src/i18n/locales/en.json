@@ -85,6 +85,7 @@
     "selectSomething": "Nothing selected"
   },
   "shortcuts": {
+    "speaker": "Turn your speaker off or on (in a call)",
     "startAudio": "Call the open chat",
     "startVideo": "Video call the open chat",
     "acceptVideo": "Answer an incoming call with video",
@@ -1245,6 +1246,9 @@
     "prepare": "Prepare a poll"
   },
   "call": {
+    "speakerOff": "Turn off my speaker",
+    "speakerIsOff": "Your speaker is off: you don't hear the meeting.",
+    "speakerOn": "Turn speaker on",
     "fullScreen": "Full screen",
     "handsAre": "Hands raised: {names}",
     "noHands": "No hands are raised",
