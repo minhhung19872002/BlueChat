@@ -2775,3 +2775,12 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - App Windows (`src/BlueChat.Desktop.Windows`): mục đánh dấu "Ghim cửa sổ lên trên cùng" trong menu khay; bật thì cửa sổ ở trên các cửa sổ
   khác (`TopMost`), lưu ở `desktop.json` (`KeepOnTop`, mặc định tắt) và giữ qua các lần mở. Chỉ build được kiểm; chưa chạy thử app (chạy
   thử ghi HKCU và %APPDATA%, xem CLAUDE.md). Mục trong menu của trang web chưa có (cần thông điệp cầu nối mới).
+
+## D105. Đánh dấu mọi chat đã đọc (2026-12-13, T-319)
+
+- Nguồn: Microsoft Support "What's new in Microsoft Teams" (https://support.microsoft.com/en-us/office/d7092a6d-c896-424c-b362-a472d5f105de,
+  mục March 2026 "Keyboard shortcut to mark chat and channel messages as read", đọc 2026-12-13): Shift+Enter đánh dấu tất cả đã đọc.
+- API `POST /api/v1/chats/read-all` → `{ changed }`: mọi chat người gọi còn là thành viên mà có tin chưa đọc hoặc bị "đánh dấu chưa đọc",
+  tối đa 200 chat mỗi lần; từng chat đi qua `MarkConversationRead` nên xác nhận đã xem, các phiên khác và chat liên tổ chức như khi mở chat.
+- Web: nút ✓ cạnh tiêu đề danh sách chat và Shift+Enter khi tiêu điểm ở danh sách (không phải lúc đang gõ trong ô); có trong hộp phím tắt.
+  Kênh chưa có (chỉ chat). Thử: `ReadAllTests`, `ChatWorkspace.test.tsx` (T-319).

@@ -1,6 +1,6 @@
 import { PresenceDot } from "../../presence/PresenceDot";
 import { PeerStatusNote } from "../../presence/PeerStatusNote";
-import { ArrowLeftOutlined, CloseOutlined, EditOutlined, FolderOutlined, MessageOutlined, TeamOutlined, MutedOutlined, MoreOutlined, PaperClipOutlined, PushpinOutlined, SearchOutlined, PhoneOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { ArrowLeftOutlined, CheckOutlined, CloseOutlined, EditOutlined, FolderOutlined, MessageOutlined, TeamOutlined, MutedOutlined, MoreOutlined, PaperClipOutlined, PushpinOutlined, SearchOutlined, PhoneOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { type DragEvent, Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ChatComposer, type ComposedMessage, type ComposerCommand } from "./ChatComposer";
@@ -155,6 +155,8 @@ interface ChatWorkspaceProps extends MessageActions {
   /** Bytes of the files being sent, while they upload. */
   uploadProgress?: { sent: number; total: number } | null;
   /** Messages whose files are uploading in the background (T-314), each with its progress, or failed with a retry. */
+  /** Marks every chat read (T-319): a button by the list title, and Shift+Enter while the list has the focus. */
+  onMarkAllRead?: () => void;
   uploads?: { id: string; names: string[]; sent: number; total: number; failed: boolean; onRetry: () => void; onDismiss: () => void }[];
   onReadBy?: (id: string) => Promise<string[]>;
   onCardAction?: MessageActions["onCardAction"];
@@ -223,7 +225,7 @@ export function hasFilters(filters?: SearchFilters): boolean {
   return Boolean(filters && (filters.senderId || filters.from || filters.to || filters.fileType));
 }
 
-export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardChannels, onListAction, onWebhooks, onBots, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, onAnswerExternal, replyingTo, onCancelReply, saved, reminders, quickViews, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, mainOverride, sectionChannel, onDropChannel, uploadProgress, uploads = [], onReadBy, onCardAction, onShowFiles, onCall, tab = "chat", onTabChange, tabsExtra, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onSearchFilesChange, searchFilters = {}, onSearchFiltersChange, searchPeople = [], onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
+export function ChatWorkspace({ conversations, selectedId, messages, onSelect, onSend, onTyping, onEdit, onDelete, onRestore, onReact, onReply, onPin, onSave, onForward, forwardChannels, onListAction, onWebhooks, onBots, onReorderPinned, onMovePinned, hiddenChats = [], onUnhide, onListSearching, pinnedMessage, onUnpin, onAnswerExternal, replyingTo, onCancelReply, saved, reminders, quickViews, hasMoreSaved, onLoadMoreSaved, onToggleSaved, onUnsave, savedWhere = "All", onSavedWhereChange, draft, draftClearedSignal, draftsReady = true, onDraftChange, mentionItems, scheduled, onSchedule, onCreatePoll, onCancelScheduled, onUpdateScheduled, urgentAlert, sections = [], onSectionAction, onNewChat, listPanel, channelsSection, mainOverride, sectionChannel, onDropChannel, uploadProgress, uploads = [], onMarkAllRead, onReadBy, onCardAction, onShowFiles, onCall, tab = "chat", onTabChange, tabsExtra, tabContent, onShowMembers, composerCommands = [], threadPanel, hasOlder, hasNewer, onLoadOlder, onLoadNewer, onJumpLatest, unreadJump, focusMessageId, search, onSearchChange, onSearchFilesChange, searchFilters = {}, onSearchFiltersChange, searchPeople = [], onJumpTo, unavailable = false, loading = false, attachmentsEnabled = true, typingText, previewHint }: ChatWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const searching = filter.trim().length > 0;
@@ -409,9 +411,14 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
 
   return (
     <div className={`bc-chat ${mobileThread && (selected || mainOverride) ? "bc-chat-thread-open" : ""}`}>
-      <aside className="bc-chat-list" aria-label={t("chat.listLabel")}>
+      <aside className="bc-chat-list" aria-label={t("chat.listLabel")} onKeyDown={onMarkAllRead ? (event) => {
+        const typing = event.target instanceof HTMLElement && (event.target.matches("input, textarea, select") || event.target.isContentEditable);
+        if (event.key === "Enter" && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !typing) { event.preventDefault(); onMarkAllRead(); }
+      } : undefined}>
         <span className="bc-chat-eyebrow">{t("chat.workspace")}</span>
         <div className="bc-chat-list-title"><h1>{t("nav.chat")}</h1>
+          {onMarkAllRead && <button type="button" className="bc-chat-more" aria-label={t("chat.markAllRead")} title={t("chat.markAllReadHint")} aria-keyshortcuts="Shift+Enter"
+            onClick={onMarkAllRead}><CheckOutlined aria-hidden="true" /></button>}
           {onNewChat && <button type="button" className="bc-chat-more" aria-label={t("people.newChat")} onClick={onNewChat}><EditOutlined aria-hidden="true" /></button>}</div>
         {listPanel}
         {quickViews?.section}

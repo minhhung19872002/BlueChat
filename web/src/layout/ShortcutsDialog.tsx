@@ -21,6 +21,7 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
     })),
     // Where they work: in an open chat (T-044) and in a call or meeting (T-153, T-154).
     { key: "find", keys: `${modifier}+F`, action: t("shortcuts.findInChat") },
+    { key: "markAllRead", keys: "Shift+Enter", action: t("shortcuts.markAllRead") },
     { key: "mic", keys: `${modifier}+Shift+M`, action: t("shortcuts.mic") },
     { key: "camera", keys: `${modifier}+Shift+O`, action: t("shortcuts.camera") },
     { key: "hand", keys: `${modifier}+Shift+K`, action: t("shortcuts.hand") },

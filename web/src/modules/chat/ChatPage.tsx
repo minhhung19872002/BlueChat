@@ -679,6 +679,11 @@ export default function ChatPage() {
     onSearchChange={setSearchQuery} onSearchFilesChange={setSearchFiles}
     searchFilters={searchFilters} onSearchFiltersChange={setSearchFilters}
     searchPeople={[...names.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))} onJumpTo={jumpTo}
+    onMarkAllRead={() => void (async () => {
+      // A batch per call; ask again while some were left (at most a few rounds).
+      for (let round = 0; round < 10 && (await api.markAllChatsRead()).changed >= 200; round++);
+      await queryClient.invalidateQueries({ queryKey: chatsKey });
+    })().catch(() => undefined)}
     uploads={uploads.filter((item) => item.conversationId === selectedId).map((item) => ({ ...item,
       onRetry: () => item.retry?.(), onDismiss: () => setUploads((current) => current.filter((other) => other.id !== item.id)) }))}
     onReadBy={async (id) => selectedId ? (await api.readBy(selectedId, id)).map(person) : []}

@@ -128,6 +128,17 @@ describe("chat workspace", () => {
     expect(onSearchChange).toHaveBeenLastCalledWith(null);
   });
 
+  it("marks every chat read from the button or Shift+Enter in the list, but not while typing (T-319)", () => {
+    const onMarkAllRead = vi.fn();
+    render(<ChatWorkspace conversations={[{ id: "c", title: "Chat", unread: true }]} selectedId={null} messages={[]} onMarkAllRead={onMarkAllRead} />);
+    fireEvent.click(screen.getByRole("button", { name: "chat.markAllRead" }));
+    expect(onMarkAllRead).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(screen.getAllByRole("button", { name: /Chat/ })[0]!, { key: "Enter", shiftKey: true });
+    expect(onMarkAllRead).toHaveBeenCalledTimes(2);
+    fireEvent.keyDown(screen.getByPlaceholderText("chat.search"), { key: "Enter", shiftKey: true });
+    expect(onMarkAllRead).toHaveBeenCalledTimes(2);
+  });
+
   it("filters a search by sender, kind of file and dates; any filter searches without words (T-312)", () => {
     const onSearchFiltersChange = vi.fn();
     const props = { conversations: [{ id: "c", title: "Chat" }], selectedId: "c", messages: [], onSearchChange: vi.fn(), onSearchFiltersChange,

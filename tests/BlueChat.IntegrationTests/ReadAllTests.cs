@@ -1,0 +1,46 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using BlueChat.TestSupport;
+using FluentAssertions;
+
+namespace BlueChat.IntegrationTests;
+
+[Collection(StackCollection.Name)]
+public sealed class ReadAllTests(StackFixture stack)
+{
+    [Fact]
+    public async Task Marking_all_read_clears_every_unread_chat_and_marked_unread_one()
+    {
+        var tenant = "readall-" + Guid.NewGuid().ToString("N")[..10];
+        var alice = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Alice")));
+        var bob = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Bob")));
+        var carol = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Carol")));
+        async Task<Guid> IdAsync(HttpClient client) => (await StackFixture.DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var aliceId = await IdAsync(alice);
+        await IdAsync(carol);
+        async Task<Guid> ChatWithAliceAsync(HttpClient from)
+        {
+            var chat = (await StackFixture.DataAsync(await from.PostAsJsonAsync("/api/v1/chats/direct", new { userId = aliceId }))).GetProperty("id").GetGuid();
+            await StackFixture.DataAsync(await from.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.CreateVersion7(), text = "hello" }));
+            return chat;
+        }
+
+        var fromBob = await ChatWithAliceAsync(bob);
+        var fromCarol = await ChatWithAliceAsync(carol);
+        var self = (await StackFixture.DataAsync(await alice.PostAsync("/api/v1/chats/self", null))).GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await alice.PostAsync($"/api/v1/chats/{self}/unread", null));
+        async Task<Dictionary<Guid, JsonElement>> ListAsync() => (await StackFixture.DataAsync(await alice.GetAsync("/api/v1/chats")))
+            .EnumerateArray().ToDictionary(chat => chat.GetProperty("id").GetGuid());
+        (await ListAsync())[fromBob].GetProperty("unreadCount").GetInt32().Should().Be(1);
+
+        (await StackFixture.DataAsync(await alice.PostAsync("/api/v1/chats/read-all", null))).GetProperty("changed").GetInt32().Should().Be(3);
+        var after = await ListAsync();
+        foreach (var chat in new[] { fromBob, fromCarol, self })
+        {
+            after[chat].GetProperty("unreadCount").GetInt32().Should().Be(0);
+            after[chat].GetProperty("markedUnread").GetBoolean().Should().BeFalse();
+        }
+
+        (await StackFixture.DataAsync(await alice.PostAsync("/api/v1/chats/read-all", null))).GetProperty("changed").GetInt32().Should().Be(0);
+    }
+}

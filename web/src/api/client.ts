@@ -327,6 +327,8 @@ export const api = {
       case "markUnread": return request<Conversation>("POST", `${path}/unread`);
     }
   },
+  /** Marks every chat read, a batch per call (T-319). */
+  markAllChatsRead: () => request<{ changed: number }>("POST", "/api/v1/chats/read-all"),
   markConversationRead: (conversationId: string, sequence: number) =>
     request<{ lastReadSequence: number }>("PUT", `/api/v1/chats/${conversationId}/read`, { sequence }),
   notifyTyping: (conversationId: string) => request<object>("POST", `/api/v1/chats/${conversationId}/typing`),

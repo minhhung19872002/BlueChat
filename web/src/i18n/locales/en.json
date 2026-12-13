@@ -96,7 +96,8 @@
     "camera": "Turn your camera on or off (in a call)",
     "hand": "Raise or lower your hand (in a meeting)",
     "searchLabel": "Search shortcuts",
-    "none": "No shortcut matches."
+    "none": "No shortcut matches.",
+    "markAllRead": "Mark all chats as read (in the chat list)"
   },
   "settings": {
     "moveDown": "Move {name} down",
@@ -757,7 +758,9 @@
     "uploadingFiles": "Sending {names}… {percent}%",
     "uploadFailed": "{names} could not be sent.",
     "uploadRetry": "Try again",
-    "uploadDismiss": "Discard"
+    "uploadDismiss": "Discard",
+    "markAllRead": "Mark all as read",
+    "markAllReadHint": "Mark all chats as read (Shift+Enter in the chat list)"
   },
   "composer": {
     "commands": "Commands",

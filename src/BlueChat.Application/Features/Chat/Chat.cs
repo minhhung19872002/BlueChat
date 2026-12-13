@@ -553,3 +553,32 @@ public sealed class NotifyTypingHandler(BlueChatDbContext db, ICurrentUser curre
         await external.TypingAsync(request.ConversationId, ct);
     }
 }
+
+/// <summary>
+/// Marks every chat of the caller read up to its newest message (T-319; Microsoft Support "What's new in Microsoft Teams", March 2026,
+/// read 2026-12-13: a keyboard shortcut marks chat and channel messages as read). Each chat goes through <see cref="MarkConversationRead"/>,
+/// so receipts, the person's other sessions and external chats behave as when the chat is opened. Returns how many chats changed.
+/// </summary>
+public sealed record MarkAllConversationsRead : IRequest<int>;
+
+public sealed class MarkAllConversationsReadHandler(BlueChatDbContext db, ICurrentUser currentUser, IMediator mediator)
+    : IRequestHandler<MarkAllConversationsRead, int>
+{
+    /// <summary>At most this many chats per call; the web asks again while some are left.</summary>
+    public const int BatchSize = 200;
+
+    public async Task<int> Handle(MarkAllConversationsRead request, CancellationToken ct)
+    {
+        var unread = await db.ConversationMembers.AsNoTracking()
+            .Where(member => member.UserId == currentUser.UserId && member.LeftAt == null)
+            .Join(db.Conversations, member => member.ConversationId, conversation => conversation.Id, (member, conversation) => new { member, conversation })
+            .Where(row => row.member.MarkedUnread || row.member.LastReadSequence < (row.member.HistoryToSequence ?? row.conversation.NextSequence - 1))
+            .Select(row => row.member.ConversationId).Take(BatchSize).ToListAsync(ct);
+        foreach (var conversationId in unread)
+        {
+            await mediator.Send(new MarkConversationRead(conversationId, long.MaxValue), ct);
+        }
+
+        return unread.Count;
+    }
+}

@@ -79,6 +79,13 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<ConversationDto>> Unmute(Guid conversationId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new SetConversationMuted(conversationId, false, null), ct));
 
+    /// <summary>Marks every chat read (T-319); <c>changed</c> is how many were unread, at most a batch per call.</summary>
+    [HttpPost("read-all")]
+    public async Task<ApiResponse<ReadAllResult>> ReadAll(CancellationToken ct) =>
+        ApiResponse.Ok(new ReadAllResult(await mediator.Send(new MarkAllConversationsRead(), ct)));
+
+    public sealed record ReadAllResult(int Changed);
+
     [HttpPost("{conversationId:guid}/unread")]
     public async Task<ApiResponse<ConversationDto>> MarkUnread(Guid conversationId, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new MarkConversationUnread(conversationId), ct));
