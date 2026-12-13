@@ -85,6 +85,7 @@
     "selectSomething": "Chưa chọn mục nào"
   },
   "shortcuts": {
+    "discardMeeting": "Bỏ cuộc họp mới đang soạn",
     "calendarViews": "Xem theo ngày, tuần làm việc, tuần hoặc tháng (trong Lịch)",
     "calendarPeriod": "Ngày, tuần hoặc tháng trước/sau (trong Lịch)",
     "calendarWeek": "Tuần trước/sau (trong Lịch)",
@@ -1455,6 +1456,7 @@
     "speedDialRemove": "Bỏ {name} khỏi quay số nhanh"
   },
   "meeting": {
+    "discardDraft": "Bỏ cuộc họp này? Những gì bạn đã nhập sẽ mất.",
     "showAs": "Hiện là",
     "showAs_busy": "Bận",
     "showAs_free": "Rảnh",

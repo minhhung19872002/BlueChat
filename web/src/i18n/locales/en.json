@@ -85,6 +85,7 @@
     "selectSomething": "Nothing selected"
   },
   "shortcuts": {
+    "discardMeeting": "Discard the new meeting",
     "calendarViews": "Day, work week, week or month view (in the Calendar)",
     "calendarPeriod": "Previous or next day, week or month (in the Calendar)",
     "calendarWeek": "Previous or next week (in the Calendar)",
@@ -1455,6 +1456,7 @@
     "speedDialRemove": "Remove {name} from speed dial"
   },
   "meeting": {
+    "discardDraft": "Discard this meeting? What you typed will be lost.",
     "showAs": "Show as",
     "showAs_busy": "Busy",
     "showAs_free": "Free",

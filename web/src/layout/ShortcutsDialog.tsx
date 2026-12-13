@@ -45,6 +45,8 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
     { key: "calendarHelp", keys: "?", action: t("shortcuts.calendarHelp") },
     { key: "joinMeeting", keys: "Alt+Shift+J", action: t("shortcuts.joinMeeting") },
     { key: "sendMeeting", keys: `${modifier}+S`, action: t("shortcuts.sendMeeting") },
+    { key: "sendMeetingEnter", keys: `${modifier}+Enter`, action: t("shortcuts.sendMeeting") },
+    { key: "discardMeeting", keys: "Esc", action: t("shortcuts.discardMeeting") },
     { key: "startAudio", keys: "Alt+Shift+A", action: t("shortcuts.startAudio") },
     { key: "startVideo", keys: "Alt+Shift+V", action: t("shortcuts.startVideo") },
     { key: "acceptVideo", keys: `${modifier}+Shift+A`, action: t("shortcuts.acceptVideo") },

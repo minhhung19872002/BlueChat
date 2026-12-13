@@ -270,6 +270,29 @@ describe("calendar", () => {
     vi.useRealTimers();
   });
 
+  it("sends the new meeting with Ctrl+Enter and discards it with Esc, asking when something was typed (T-397)", async () => {
+    list.mockResolvedValue([]);
+    create.mockReset();
+    create.mockResolvedValue({ meeting: meeting({ organizerId: "me", joinCode: "987654321012" }), passcode: "Ab3dEf" });
+    renderCalendar();
+    const open = async () => fireEvent.click(await screen.findByRole("button", { name: /New meeting/ }));
+    await open();
+    fireEvent.keyDown(window, { key: "Escape", code: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "New meeting" })).toBeNull();
+    await open();
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Weekly" } });
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirm);
+    fireEvent.keyDown(window, { key: "Escape", code: "Escape" });
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("dialog", { name: "New meeting" })).toBeTruthy();
+    vi.unstubAllGlobals();
+    fireEvent.keyDown(window, { key: "Enter", code: "Enter", ctrlKey: true });
+    await screen.findByText("Ab3dEf");
+    expect(create).toHaveBeenCalledTimes(1);
+    create.mockReset();
+  });
+
   it("sends the new meeting with Ctrl+S once it has a title, and only once (T-394)", async () => {
     list.mockResolvedValue([]);
     create.mockReset();

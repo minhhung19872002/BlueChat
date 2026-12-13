@@ -107,19 +107,27 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
       sending.current = false;
     }
   };
-  // "Save or send meeting request." Ctrl+S (T-394; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14).
+  // "Save or send meeting request." Ctrl+S (T-394), "Send a meeting." Ctrl+Enter and "Discard draft." Esc (T-397) (Microsoft Support
+  // "Keyboard shortcuts for Microsoft Teams", read 2026-12-14). Discarding something typed asks first.
   const ready = !created && title.trim().length > 0;
+  const typed = title.trim().length > 0 || details.trim().length > 0 || invitees.length > 0;
   const createRef = useRef(create);
   createRef.current = create;
   useEffect(() => {
+    if (created) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.code !== "KeyS" || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return;
-      event.preventDefault(); // never the browser's "save page"
-      if (ready) void createRef.current();
+      const command = (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey;
+      if (command && (event.code === "KeyS" || event.key === "Enter")) {
+        event.preventDefault(); // never the browser's "save page"
+        if (ready) void createRef.current();
+      } else if (event.key === "Escape" && !event.ctrlKey && !event.altKey && !event.metaKey) {
+        event.preventDefault();
+        if (!typed || window.confirm(t("meeting.discardDraft"))) onClose();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [ready]);
+  }, [created, ready, typed, onClose, t]);
 
   if (created) {
     return (
