@@ -100,6 +100,8 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
     { key: "discardMeeting", keys: "Esc", action: t("shortcuts.discardMeeting") },
     { key: "startAudio", keys: "Alt+Shift+A", action: t("shortcuts.startAudio") },
     { key: "startVideo", keys: "Alt+Shift+V", action: t("shortcuts.startVideo") },
+    ...(inDesktopApp() ? [{ key: "joinFromToast", keys: `${modifier}+Shift+J`, action: t("shortcuts.joinFromToast") },
+      { key: "chatFromToast", keys: `${modifier}+Shift+R`, action: t("shortcuts.chatFromToast") }] : []),
     { key: "acceptVideo", keys: inDesktopApp() ? `${modifier}+Shift+A` : "Alt+Shift+A", action: t("shortcuts.acceptVideo") },
     { key: "acceptAudio", keys: inDesktopApp() ? `${modifier}+Shift+S` : "Alt+Shift+S", action: t("shortcuts.acceptAudio") },
     { key: "decline", keys: `${modifier}+Shift+D`, action: t("shortcuts.decline") },

@@ -128,6 +128,8 @@
     }
   },
   "shortcuts": {
+    "joinFromToast": "Join the meeting from its start notice",
+    "chatFromToast": "Open the meeting chat from its start notice",
     "help": "Open Help",
     "activityReadAll": "Mark all activity read (in Activity)",
     "activityUnread": "Show unread activity (in Activity)",
@@ -1331,6 +1333,7 @@
     "seeAll": "See all results"
   },
   "notify": {
+    "meetingChat": "Chat",
     "nowAvailable": "{name} is now available",
     "meetingStarting": "Starts at {time}",
     "newMessage": "New message",

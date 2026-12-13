@@ -30,6 +30,25 @@ export function MeetingStartAlerts() {
   const navigate = useNavigate();
   const sound = useSession((state) => state.settings.notificationSound ?? true);
   const told = useRef(new Set<string>(JSON.parse(sessionStorage.getItem("bc.meetingAlerts") ?? "[]") as string[]));
+  // The meeting told last (T-434; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14: "Join from meeting started
+  // toast." Ctrl+Shift+J, "Open meeting chat from meeting notification." Ctrl+Shift+R, desktop app only — the web app has "No shortcut"
+  // and a browser keeps both keys): for ten minutes after its notice.
+  const latest = useRef<{ key: string; join: string; chat: string | null; until: number } | null>(null);
+  useEffect(() => {
+    if (!inDesktopApp()) return;
+    const onKey = (event: KeyboardEvent) => {
+      const told = latest.current;
+      if (!told || Date.now() > told.until || !event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey) return;
+      const path = event.code === "KeyJ" ? told.join : event.code === "KeyR" ? told.chat : null;
+      if (!path) return;
+      event.preventDefault();
+      notification.destroy(told.key);
+      latest.current = null;
+      navigate(path);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [navigate]);
   useEffect(() => {
     let live = true;
     const check = async () => {
@@ -44,12 +63,17 @@ export function MeetingStartAlerts() {
         const when = new Intl.DateTimeFormat(i18n.language, { timeStyle: "short" }).format(new Date(meeting.startAt));
         const description = t("notify.meetingStarting", { time: when });
         const path = `/meet/${meeting.joinCode}`;
+        const chat = meeting.conversationId ? `/chat?c=${meeting.conversationId}` : null;
+        latest.current = { key, join: path, chat, until: Date.now() + 10 * 60_000 };
         notifyHost(meeting.title, description, path);
         if (inDesktopApp()) continue;
         if (sound) playChime();
         notification.open({
           key, message: meeting.title, description, placement: "bottomRight", duration: 0,
-          actions: <button type="button" className="bc-primary" onClick={() => { notification.destroy(key); navigate(path); }}>{t("meeting.join")}</button>,
+          actions: <>
+            {chat && <button type="button" onClick={() => { notification.destroy(key); navigate(chat); }}>{t("notify.meetingChat")}</button>}
+            <button type="button" className="bc-primary" onClick={() => { notification.destroy(key); navigate(path); }}>{t("meeting.join")}</button>
+          </>,
         });
       }
     };

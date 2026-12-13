@@ -128,6 +128,8 @@
     }
   },
   "shortcuts": {
+    "joinFromToast": "Tham gia cuộc họp từ thông báo bắt đầu",
+    "chatFromToast": "Mở chat cuộc họp từ thông báo bắt đầu",
     "help": "Mở Trợ giúp",
     "activityReadAll": "Đánh dấu mọi hoạt động đã đọc (trong Hoạt động)",
     "activityUnread": "Hiện hoạt động chưa đọc (trong Hoạt động)",
@@ -1331,6 +1333,7 @@
     "seeAll": "Xem mọi kết quả"
   },
   "notify": {
+    "meetingChat": "Trò chuyện",
     "nowAvailable": "{name} đang sẵn sàng",
     "meetingStarting": "Bắt đầu lúc {time}",
     "newMessage": "Tin nhắn mới",
