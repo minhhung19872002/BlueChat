@@ -76,6 +76,7 @@ public sealed class MessageContentTests
     [InlineData("<span style=\"font-size: 9999px\">x</span>", "9999px", false)]
     [InlineData("<span style=\"font-size: 100vw\">x</span>", "100vw", false)]
     [InlineData("<p style=\"text-align: center\">x</p>", "center", true)]
+    [InlineData("<span style=\"background-color: #fff176\">x</span>", "background-color: rgba(255, 241, 118, 1)", true)] // highlight, T-336
     public void Only_the_editors_css_values_are_kept(string html, string value, bool kept) =>
         MessageContent.FromHtml(html, NoMembers).Html.Contains(value, StringComparison.Ordinal).Should().Be(kept);
 

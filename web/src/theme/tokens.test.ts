@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { palettes, textPairs, uiPairs } from "./tokens";
+import { colourChannels, highlights, onHighlight, palettes, textPairs, uiPairs } from "./tokens";
 
 // WCAG 2.1 relative luminance and contrast ratio, computed - not eyeballed (spec §7.1, lesson 11).
 function luminance(hex: string): number {
@@ -34,5 +34,21 @@ describe("theme contrast", () => {
     const p = palettes.contrast;
     expect(contrast(p.text, p.bg)).toBeGreaterThanOrEqual(7);
     expect(contrast(p.onPrimary, p.primary)).toBeGreaterThanOrEqual(7);
+  });
+});
+
+describe("text highlights (T-336)", () => {
+  for (const [name, colour] of Object.entries(highlights)) {
+    it(`text on the ${name} highlight reaches 7:1 in every theme`, () => {
+      expect(contrast(onHighlight, colour)).toBeGreaterThanOrEqual(7);
+    });
+  }
+});
+
+describe("colour channels", () => {
+  it("reads a highlight the same as hex and as the server's rgba", () => {
+    expect(colourChannels(highlights.yellow)).toBe("255,241,118");
+    expect(colourChannels("rgba(255, 241, 118, 1)")).toBe("255,241,118");
+    expect(colourChannels("red")).toBe("");
   });
 });

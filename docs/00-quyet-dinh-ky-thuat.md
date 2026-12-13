@@ -2998,3 +2998,14 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Web: nút đám mây cạnh nút đính kèm trong khung soạn chat mở "Đính kèm tệp trong BlueChat" (tệp gần đây, mỗi tệp một dòng, lọc theo tên,
   tối đa 10 tệp mỗi tin tính cả tệp từ máy); gửi chạy nền như tệp tải lên (chép xong thì gửi). Chưa có ở khung soạn bài đăng kênh.
 - Thử: `FileUploadTests.A_file_someone_may_read_is_copied_into_another_chat_and_sent_from_there`, `ChatComposer.test.tsx`.
+
+## D122. Tô nền chữ, đọc rõ ở chế độ tối và tương phản cao (2026-12-13, T-336)
+
+- Nguồn: Microsoft Support "What's new in Microsoft Teams", tháng 8–9/2026, "Read highlighted text more easily" (đọc 2026-12-13):
+  "Improvements to text highlighting in dark and high-contrast modes help your content stand out more clearly".
+- Web: ô "Tô nền chữ" trong thanh định dạng (vàng, xanh lá, xanh dương, hồng, bỏ tô) dùng `BackgroundColor` của TipTap có sẵn; máy chủ đã
+  giữ `background-color` (chuẩn hoá thành rgba). Màu tô ở `theme/tokens.ts` (`highlights`), chữ trên nền tô luôn `onHighlight`, phép thử bảo
+  đảm ≥ 7:1 với mọi màu tô.
+- Đọc rõ: trong tin và khung soạn, chữ nằm trên nền tô luôn tối (`!important`, kể cả khi người gửi đặt màu chữ sáng), nên ở giao diện tối và
+  tương phản cao không bị chữ sáng trên nền sáng. Khi hệ điều hành bật màu bắt buộc (`forced-colors`), nền tô thành `Mark`/`MarkText` thay vì
+  bị trình duyệt xoá. Đã xem ảnh chụp ở giao diện tối, tương phản cao và forced colors.

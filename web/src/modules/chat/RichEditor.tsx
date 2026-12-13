@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import "./RichEditor.css";
 import { CustomEmojiNode } from "./customEmojiNode";
 import { searchEmoji } from "./EmojiPicker";
+import { colourChannels, highlights, type HighlightName } from "../../theme/tokens";
 
 const lowlight = createLowlight(common);
 /** The languages highlighting knows; the server keeps the class only when it is a plain language name. */
@@ -123,6 +124,13 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
   );
 });
 
+/** The highlight (T-336) on the selection, by name; empty when none of BlueChat's highlights. */
+function highlightOf(editor: Editor): HighlightName | "" {
+  const colour = colourChannels(String(editor.getAttributes("textStyle").backgroundColor ?? ""));
+  return (Object.keys(highlights) as HighlightName[]).find((name) => colourChannels(highlights[name]) === colour) ?? "";
+}
+
+
 function Toolbar({ editor, t }: { editor: Editor; t: (key: string) => string }) {
   const button = (key: string, icon: JSX.Element, active: boolean, run: () => void) => (
     <button key={key} type="button" className="bc-rich-tool" aria-label={t(`composer.format.${key}`)} aria-pressed={active}
@@ -145,6 +153,14 @@ function Toolbar({ editor, t }: { editor: Editor; t: (key: string) => string }) 
         <FontColorsOutlined aria-hidden="true" />
         <input type="color" aria-label={t("composer.format.color")} className="bc-rich-color" onChange={(event) => chain().setColor(event.target.value).run()} />
       </label>
+      <select className="bc-rich-select" aria-label={t("composer.format.highlight")} value={highlightOf(editor)}
+        onChange={(event) => {
+          const name = event.target.value as HighlightName | "";
+          if (name) chain().setBackgroundColor(highlights[name]).run(); else chain().unsetBackgroundColor().run();
+        }}>
+        <option value="">{t("composer.format.highlightNone")}</option>
+        {(Object.keys(highlights) as HighlightName[]).map((name) => <option key={name} value={name}>{t(`composer.format.highlight_${name}`)}</option>)}
+      </select>
       <select className="bc-rich-select" aria-label={t("composer.format.heading")} value={headingOf(editor)}
         onChange={(event) => { const level = Number(event.target.value); if (level) chain().toggleHeading({ level: level as 1 | 2 | 3 }).run(); else chain().setParagraph().run(); }}>
         <option value="0">{t("composer.format.paragraph")}</option>

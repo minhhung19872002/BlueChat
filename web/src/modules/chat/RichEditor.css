@@ -27,3 +27,10 @@
 /* Line numbers beside a shown code block (T-316): a gutter column that is not selectable, so a copy takes only the code. */
 pre.has-line-numbers { display: grid; grid-template-columns: auto 1fr; column-gap: 0.8rem; }
 .bc-code-lines { text-align: end; color: var(--bc-textMuted); user-select: none; white-space: pre; border-inline-end: 1px solid var(--bc-border); padding-inline-end: 0.6rem; }
+/* Highlighted text (T-336): the highlight colours are light in every theme, so text on them is always dark, even when a dark or
+   high-contrast theme makes the surrounding text light. With the system's forced colours the highlight becomes Mark/MarkText. */
+.bc-rich-content [style*="background-color"], .bc-message-body [style*="background-color"] { color: var(--bc-onHighlight) !important; border-radius: 0.15rem; padding-inline: 0.1rem; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.bc-rich-content [style*="background-color"] *, .bc-message-body [style*="background-color"] * { color: inherit !important; }
+@media (forced-colors: active) {
+  .bc-rich-content [style*="background-color"], .bc-message-body [style*="background-color"] { forced-color-adjust: none; background-color: Mark !important; color: MarkText !important; }
+}
