@@ -221,3 +221,6 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 .bc-report-actions { display: flex; gap: 0.4rem; }
 /* A message chosen with the keyboard for its single-key shortcuts (T-327). */
 .bc-chat-message:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 2px; }
+.bc-chat-request-risk { border-block-start: 3px solid var(--bc-danger); }
+.bc-chat-request-warning { color: var(--bc-danger); font-weight: 600; }
+.bc-chat-request-anyway { color: var(--bc-danger); border-color: var(--bc-danger); }

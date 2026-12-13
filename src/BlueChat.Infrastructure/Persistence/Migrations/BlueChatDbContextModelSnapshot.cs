@@ -2518,6 +2518,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("history_to_sequence");
 
+                    b.Property<bool>("ImpersonationSuspected")
+                        .HasColumnType("boolean")
+                        .HasColumnName("impersonation_suspected");
+
                     b.Property<DateTimeOffset>("JoinedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("joined_at");

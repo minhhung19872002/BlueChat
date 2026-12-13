@@ -243,6 +243,9 @@ public sealed class ConversationMember : Entity
 
     /// <summary>In a chat someone of another organisation started (T-239, D88): a message request until accepted, or blocked.</summary>
     public ExternalChatState ExternalState { get; set; }
+
+    /// <summary>The message request may be someone posing as this organisation or one of its people (T-330, D116): shown as high risk.</summary>
+    public bool ImpersonationSuspected { get; set; }
 }
 
 /// <summary>A person's answer to a chat started by someone of another organisation (T-239): Microsoft Support "Accept or block a

@@ -13,6 +13,7 @@ import type { MentionItem } from "./RichEditor";
 import { highlightMatches } from "./searchHighlight";
 import "./ChatWorkspace.css";
 import type { TrustKind } from "./TrustBadge";
+import { ExternalRequestBar } from "./ExternalRequestBar";
 
 export interface ConversationSummary {
   id: string; title: string; subtitle?: string; readOnlyNotice?: string;
@@ -26,6 +27,8 @@ export interface ConversationSummary {
   presenceUserId?: string | null;
   /** A chat someone of another organisation started (T-239): a message request to answer, or a person blocked. */
   externalRequest?: "pending" | "blocked";
+  /** A message request that may be impersonation (T-330): a high-risk warning, and accepting asks once more. */
+  externalRisk?: boolean;
 }
 export type ListAction = "pin" | "unpin" | "hide" | "mute" | "unmute" | "markUnread";
 /** Changes to the user's own sections of the chat list. */
@@ -607,13 +610,8 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           </div>}
           {replyingTo && !readOnly && <div className="bc-chat-replying" role="status"><span>{t("chat.replyingTo", { author: replyingTo.author })}</span> <q>{replyingTo.text}</q>{onCancelReply && <button type="button" className="bc-chat-action" onClick={onCancelReply}>{t("chat.cancel")}</button>}</div>}
           {selected.presenceUserId && !selected.readOnlyNotice && <PeerStatusNote userId={selected.presenceUserId} name={selected.title} />}
-          {selected.externalRequest ? <div className="bc-chat-readonly bc-chat-request" role="group" aria-label={t("chat.externalRequest.label")}>
-            <p>{t(selected.externalRequest === "pending" ? "chat.externalRequest.pending" : "chat.externalRequest.blocked", { name: selected.title })}</p>
-            {selected.externalRequest === "pending" ? <>
-              <button type="button" className="bc-primary" onClick={() => onAnswerExternal?.(false)}>{t("chat.externalRequest.accept")}</button>
-              <button type="button" onClick={() => onAnswerExternal?.(true)}>{t("chat.externalRequest.block")}</button>
-            </> : <button type="button" onClick={() => onAnswerExternal?.(false)}>{t("chat.externalRequest.unblock")}</button>}
-          </div>
+          {selected.externalRequest ? <ExternalRequestBar key={selected.id} state={selected.externalRequest} name={selected.title}
+            risk={selected.externalRisk === true} onAnswer={(blocked) => onAnswerExternal?.(blocked)} />
           : selected.readOnlyNotice ? <p className="bc-chat-readonly" role="status">{selected.readOnlyNotice}</p> : onSend && <ChatComposer key={`${selected.id}:${draftsReady}`} hint={previewHint} attachmentsEnabled={attachmentsEnabled} onSend={onSend} onTyping={onTyping}
             initialHtml={draft?.html} initialImportance={draft?.importance} draftClearedSignal={draftClearedSignal} onDraftChange={onDraftChange} importanceEnabled={Boolean(onDraftChange)} onSchedule={onSchedule} onCreatePoll={onCreatePoll}
             mentionItems={mentionItems} commands={(onListAction ? [

@@ -39,6 +39,38 @@ public sealed class ExternalChatsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_request_from_someone_named_like_the_organisation_or_one_of_its_people_is_marked_as_possible_impersonation()
+    {
+        var north = "xi-" + Guid.NewGuid().ToString("N")[..10];
+        var south = "xj-" + Guid.NewGuid().ToString("N")[..10];
+        stack.BlueId.ServeTenant(north, "North");
+        stack.BlueId.ServeTenant(south, "Southwind");
+        var benUser = TestUser.New(south, "Ben") with { Email = $"ben@{south}.test" };
+        var ben = stack.Client(stack.BlueId.Token(benUser), "en");
+        await DataAsync(await ben.GetAsync("/api/v1/me"));
+        await DataAsync(await stack.Client(stack.BlueId.Token(TestUser.New(south, "Carla Lee")), "en").GetAsync("/api/v1/me"));
+        stack.BlueId.PutExternalPerson(benUser.Email!, south, benUser.Subject, "Ben");
+        stack.BlueId.SetExternalAccess(north, south, true);
+
+        // Three people of North write to Ben first: one named like a person of Southwind (case and accents aside), one carrying
+        // Southwind's name as a word (a token carries no organisation name, so here it is the organisation's id), one with a name of
+        // their own (T-330).
+        var flagged = new Dictionary<string, bool>();
+        foreach (var name in new[] { "carla LEE", $"{south} Helpdesk", "Nora" })
+        {
+            var writer = stack.Client(stack.BlueId.Token(TestUser.New(north, name)), "en");
+            await DataAsync(await writer.GetAsync("/api/v1/me"));
+            await DataAsync(await writer.PostAsJsonAsync("/api/v1/chats/external", new { address = benUser.Email }));
+            var request = (await DataAsync(await ben.GetAsync("/api/v1/chats"))).EnumerateArray()
+                .Single(c => c.GetProperty("external").GetBoolean() && c.GetProperty("title").GetString() == name);
+            request.GetProperty("externalState").GetInt32().Should().Be(1);
+            flagged[name] = request.GetProperty("impersonationSuspected").GetBoolean();
+        }
+
+        flagged.Should().Equal(new Dictionary<string, bool> { ["carla LEE"] = true, [$"{south} Helpdesk"] = true, ["Nora"] = false });
+    }
+
+    [Fact]
     public async Task People_of_two_organisations_chat_each_in_their_own_copy_while_both_allow_it()
     {
         var north = "xn-" + Guid.NewGuid().ToString("N")[..10];

@@ -86,6 +86,7 @@ public sealed class StartExternalChatHandler(BlueChatDbContext db, ICurrentUser 
                 {
                     var theirMember = await theirDb.ConversationMembers.SingleAsync(m => m.ConversationId == theirConversation.Id && m.UserId == them.Id, ct);
                     theirMember.ExternalState = ExternalChatState.Pending;
+                    theirMember.ImpersonationSuspected = await ExternalPeople.ImpersonationSuspectedAsync(theirDb, me.DisplayName, ct);
                 }
 
                 theirConversation.FederationId = federationId;
@@ -208,6 +209,55 @@ public sealed class AnswerExternalChatHandler(BlueChatDbContext db, ICurrentUser
 /// <summary>Stand-ins for people of other organisations (docs/00 D88).</summary>
 public static class ExternalPeople
 {
+    /// <summary>
+    /// Whether a person of another organisation writing first looks like someone posing as this organisation (T-330, D116; Microsoft
+    /// Support "Prevent spam or phishing attempts from external chats in Microsoft Teams"): their name is the name of one of its people,
+    /// or holds the organisation's own name as a word. <paramref name="db"/> acts in the receiving organisation.
+    /// </summary>
+    public static async Task<bool> ImpersonationSuspectedAsync(BlueChatDbContext db, string senderName, CancellationToken ct)
+    {
+        var name = Fold(senderName);
+        if (name.Length == 0)
+        {
+            return false;
+        }
+
+        var organisation = Fold(await db.Tenants.AsNoTracking().Select(t => t.Name).FirstOrDefaultAsync(ct) ?? "");
+        if (organisation.Length >= 3 && $" {name} ".Contains($" {organisation} ", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        var lower = senderName.Trim().ToLowerInvariant();
+        return await db.Users.AsNoTracking().AnyAsync(u => u.ExternalTenantId == null && !u.IsGuest && u.DeletedAt == null
+            && u.Status == UserStatus.Active && u.DisplayName.ToLower() == lower, ct);
+    }
+
+    /// <summary>Lower case, no diacritics, words of letters and digits separated by single spaces.</summary>
+    internal static string Fold(string text)
+    {
+        var builder = new System.Text.StringBuilder();
+        foreach (var c in text.Normalize(System.Text.NormalizationForm.FormD).ToLowerInvariant())
+        {
+            if (char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.NonSpacingMark)
+            {
+                continue;
+            }
+
+            var letter = c == '\u0111' ? 'd' : c;
+            if (char.IsLetterOrDigit(letter))
+            {
+                builder.Append(letter);
+            }
+            else if (builder.Length > 0 && builder[^1] != ' ')
+            {
+                builder.Append(' ');
+            }
+        }
+
+        return builder.ToString().Trim();
+    }
+
     /// <summary>Whether <paramref name="userId"/> of <paramref name="tenantId"/> blocked the person <paramref name="subject"/> of
     /// <paramref name="homeTenantId"/> (their copy of the chat with that person's stand-in, T-239).</summary>
     public static Task<bool> BlockedByAsync(BlueChatDbContext db, Guid tenantId, Guid userId, string subject, Guid homeTenantId, CancellationToken ct) =>

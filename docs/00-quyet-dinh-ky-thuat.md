@@ -2894,3 +2894,18 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Kiểm: `OrganisationTilesTests` (BlueID giả cấp `launcher.read` và đứng thay BlueAdmin ở `/fake-blueadmin`; chạy đỏ với dịch vụ tắt rồi xanh),
   `OrganisationTiles.test.tsx`. Gói vẫn là BlueID.AspNetCore 1.26: phép đổi thẻ nhận phạm vi bất kỳ nên chưa cần 1.38; khi 1.38.0 phát hành
   thì nâng gói và chạy thật với BlueAdmin + BlueID dev (đặt `BC_BLUEADMIN_URL`, `BC_BLUEADMIN_RESOURCE=https://api.admin.blue.test`).
+
+## D116. Cảnh báo mạo danh ở lời mời chat từ tổ chức khác (2026-12-13, T-330)
+
+- Nguồn: Microsoft Support "Prevent spam or phishing attempts from external chats in Microsoft Teams"
+  (https://support.microsoft.com/en-us/teams/chat/prevent-spam-or-phishing-attempts-from-external-chats-in-microsoft-teams, đọc 2026-12-13):
+  khi người ngoài nhắn lần đầu mà Teams nghi giả danh, màn Chấp nhận/Chặn có cảnh báo rủi ro cao; nên kiểm tên, địa chỉ e-mail, đọc
+  tin trước khi chấp nhận. Teams dùng bộ phát hiện riêng; BlueChat dùng quy tắc tự kiểm chứng được.
+- Máy chủ: khi lời mời được tạo (`StartExternalChat`, bản sao của người nhận), `ExternalPeople.ImpersonationSuspectedAsync` đánh dấu
+  `conversation_members.impersonation_suspected` nếu tên người gửi trùng tên một người trong tổ chức nhận (không phân biệt hoa
+  thường) hoặc chứa tên tổ chức nhận như một từ (bỏ dấu, ≥3 ký tự; khi BlueChat chưa biết tên tổ chức thì là mã tổ chức). Xét một lần
+  lúc tạo, không xét lại. `ConversationDto.impersonationSuspected`.
+- Web: `ExternalRequestBar` — cảnh báo đỏ (`role=alert`); bấm Chấp nhận phải xác nhận lần hai ("Vẫn chấp nhận", kèm lời nhắc không gửi
+  mật khẩu/mã/thanh toán); Chặn vẫn một bước và trở thành nút chính.
+- Chưa có: cảnh báo "Nghi lừa đảo" ở cuộc gọi đến/cuộc họp từ người ngoài; báo cáo cho quản trị (đã có báo cáo tin nhắn T-324).
+- Thử: `ExternalChatsTests.A_request_from_someone_named_like_the_organisation…`, `ExternalRequestBar.test.tsx`.

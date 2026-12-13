@@ -126,6 +126,8 @@ export interface Conversation {
   external?: boolean;
   /** For an external chat (T-239): 1 a message request to accept or block, 2 the other person blocked. */
   externalState?: number;
+  /** The request may be someone posing as this organisation or one of its people (T-330): high risk. */
+  impersonationSuspected?: boolean;
 }
 
 /** Conversation types as numbered by the server. */

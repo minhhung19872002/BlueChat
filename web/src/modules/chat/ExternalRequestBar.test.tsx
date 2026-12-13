@@ -1,0 +1,34 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ExternalRequestBar } from "./ExternalRequestBar";
+
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+afterEach(cleanup);
+
+describe("a message request from another organisation (T-330)", () => {
+  it("accepts at once when nothing looks wrong", () => {
+    const onAnswer = vi.fn();
+    render(<ExternalRequestBar state="pending" name="Ben" risk={false} onAnswer={onAnswer} />);
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "chat.externalRequest.accept" }));
+    expect(onAnswer).toHaveBeenCalledWith(false);
+  });
+
+  it("warns of possible impersonation and asks once more before accepting", () => {
+    const onAnswer = vi.fn();
+    render(<ExternalRequestBar state="pending" name="Acme IT" risk onAnswer={onAnswer} />);
+    expect(screen.getByRole("alert").textContent).toContain("chat.externalRequest.risk");
+    fireEvent.click(screen.getByRole("button", { name: "chat.externalRequest.accept" }));
+    expect(onAnswer).not.toHaveBeenCalled();
+    expect(screen.getByText("chat.externalRequest.confirm")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "chat.externalRequest.acceptAnyway" }));
+    expect(onAnswer).toHaveBeenCalledWith(false);
+  });
+
+  it("blocks in one step even when at risk", () => {
+    const onAnswer = vi.fn();
+    render(<ExternalRequestBar state="pending" name="Acme IT" risk onAnswer={onAnswer} />);
+    fireEvent.click(screen.getByRole("button", { name: "chat.externalRequest.block" }));
+    expect(onAnswer).toHaveBeenCalledWith(true);
+  });
+});
