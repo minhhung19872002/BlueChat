@@ -464,6 +464,20 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
     void meetingsApi.get(meetingId).then(setOptionsOf).catch(() => undefined);
   };
   const admits = runsMeeting(role) || (role === CallRole.Presenter && roomOptions?.lobbyAdmitters !== "Organizers");
+  // Ctrl+Shift+Y lets in whoever waits, as the lobby notice's button does (T-386; Microsoft Support "Keyboard shortcuts for Microsoft
+  // Teams", read 2026-12-14: "Admit people from lobby notification.").
+  const waitingIds = admits && call ? call.participants.filter((p) => p.response === CallResponse.Lobby).map((p) => p.userId) : [];
+  const callIdForLobby = call?.id;
+  useEffect(() => {
+    if (waitingIds.length === 0 || !callIdForLobby) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey || event.code !== "KeyY") return;
+      event.preventDefault();
+      void callsApi.lobby(callIdForLobby, [], true).catch(() => undefined);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [waitingIds.length, callIdForLobby]);
   const recorders = roomOptions?.recorders ?? "OrganizersAndPresenters";
   const mayRecord = role === null || (recorders !== "NoOne" && (runsMeeting(role) || (role === CallRole.Presenter && recorders === "OrganizersAndPresenters")));
   const mayStopRecording = role === null || runsMeeting(role) || (role === CallRole.Presenter && recorders === "OrganizersAndPresenters");

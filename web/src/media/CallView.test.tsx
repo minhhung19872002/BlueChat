@@ -298,6 +298,11 @@ describe("call view", () => {
     fireEvent.click(screen.getByRole("button", { name: "Let everyone in" }));
     expect(lobby).toHaveBeenCalledWith("call-1", [], true);
     expect(screen.getByText("You're the organiser")).toBeTruthy();
+    // Ctrl+Shift+Y does the same from the keyboard (T-386); an attendee's does nothing.
+    lobby.mockClear();
+    fireEvent.keyDown(window, { code: "KeyY", ctrlKey: true, shiftKey: true });
+    expect(lobby).toHaveBeenCalledWith("call-1", [], true);
+    lobby.mockClear();
 
     // An attendee without a microphone: no lobby list, the mic button is locked, no screen sharing.
     rerender(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} role={2} permissions={2} onHangUp={() => undefined} />);
@@ -305,6 +310,8 @@ describe("call view", () => {
     expect((screen.getByRole("button", { name: "Your microphone is turned off for this meeting" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole("button", { name: "Share screen" })).toBeNull();
     expect(screen.getByText("You're an attendee")).toBeTruthy();
+    fireEvent.keyDown(window, { code: "KeyY", ctrlKey: true, shiftKey: true });
+    expect(lobby).not.toHaveBeenCalled();
   });
 
   it("lets those who run the meeting change its options during it, and reads them again after (T-374)", async () => {
