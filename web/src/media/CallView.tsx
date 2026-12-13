@@ -255,6 +255,8 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   // The meeting's scheduled end coming up (T-352).
   const meetingEnd = useMeetingEnd(meetingId);
   const [hideCameraOff, setHideCameraOff] = useState(false);
+  // Microsoft Support "Use meeting controls in Microsoft Teams" (read 2026-12-14): View can "prioritize people with video turned on" (T-376).
+  const [videoFirst, setVideoFirst] = useState(() => localStorage.getItem("bc.call.videoFirst") === "on");
   const [viewing, setViewing] = useState(false);
   // Why recording did not start, when the server said no (BUG-119).
   const [recordingError, setRecordingError] = useState<string | null>(null);
@@ -280,7 +282,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   useEffect(() => { void connection.useTiles?.(slotsFor(perPage)).catch((e: unknown) => console.warn("more video slots failed", e)); }, [connection, perPage]);
   const cameraOff = useMemo(() => new Set(Object.entries(snapshot.states).filter(([, s]) => !s.camera).map(([id]) => id)), [snapshot.states]);
   const arrangement = arrange({ participants: snapshot.participants.map((p) => p.id), sharing: snapshot.sharing, speaker: snapshot.speaker,
-    spotlight: snapshot.spotlight, pinned, hideCameraOff, cameraOff, layout, page, slots: slotsFor(perPage), perPage });
+    spotlight: snapshot.spotlight, pinned, hideCameraOff, videoFirst, cameraOff, layout, page, slots: slotsFor(perPage), perPage });
   // "Turn off incoming video" (T-373; Microsoft Support "Use meeting controls in Microsoft Teams", read 2026-12-14: More actions > Turn off
   // incoming video): nobody's camera is asked for, a shared screen still is. For this meeting only.
   const [incomingOff, setIncomingOff] = useState(false);
@@ -517,6 +519,10 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         <label><input type="checkbox" checked={hideSelf} onChange={(e) => setHideSelf(e.target.checked)} />{t("call.hideSelf")}</label>
         <label><input type="checkbox" checked={mirrored} onChange={(e) => setMirrored(e.target.checked)} />{t("call.mirror")}</label>
         <label><input type="checkbox" checked={hideCameraOff} onChange={(e) => setHideCameraOff(e.target.checked)} />{t("call.hideCameraOff")}</label>
+        <label><input type="checkbox" checked={videoFirst} onChange={(e) => {
+          setVideoFirst(e.target.checked);
+          if (e.target.checked) localStorage.setItem("bc.call.videoFirst", "on"); else localStorage.removeItem("bc.call.videoFirst");
+        }} />{t("call.videoFirst")}</label>
         <label><input type="checkbox" checked={incomingOff} onChange={(e) => setIncomingOff(e.target.checked)} />{t("call.incomingVideoOff")}</label>
         <label>{t("call.perPage")}<select value={perPage} onChange={(e) => {
           const value = Number(e.target.value) as PageSize;

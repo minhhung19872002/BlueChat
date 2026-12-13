@@ -23,6 +23,8 @@ export interface ArrangeInput {
   page: number;
   /** Video slots on my connection (one per tile, the shared screen takes one). */
   slots: number;
+  /** People with their camera on come before the others (T-376), after the spotlight and my pin; order kept otherwise. */
+  videoFirst?: boolean;
   /** At most this many people on a page (T-375); the slots when not said. */
   perPage?: number;
 }
@@ -43,7 +45,8 @@ export function arrange(input: ArrangeInput): Arrangement {
   const kept = input.participants.filter((id) => !input.hideCameraOff || !input.cameraOff.has(id) || id === input.spotlight || id === input.pinned);
   // The spotlight first, then my pin, then everyone else as they came.
   const first = [input.spotlight, input.pinned].filter((id, i, all): id is string => !!id && kept.includes(id) && all.indexOf(id) === i);
-  const ordered = [...first, ...kept.filter((id) => !first.includes(id))];
+  const rest = kept.filter((id) => !first.includes(id));
+  const ordered = [...first, ...(input.videoFirst ? [...rest.filter((id) => !input.cameraOff.has(id)), ...rest.filter((id) => input.cameraOff.has(id))] : rest)];
   const room = Math.max(1, Math.min(input.perPage ?? input.slots, input.slots - (screen ? 1 : 0)));
 
   if (input.layout === "speaker" && ordered.length > 0) {

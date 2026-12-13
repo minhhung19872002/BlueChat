@@ -1230,6 +1230,7 @@
     "prepare": "Prepare a poll"
   },
   "call": {
+    "videoFirst": "Put people with video first",
     "perPage": "People at a time",
     "perPageCount": "{count} people",
     "meetingOptions": "Meeting options",

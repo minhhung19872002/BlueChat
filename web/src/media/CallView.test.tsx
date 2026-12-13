@@ -453,6 +453,22 @@ describe("call view", () => {
     expect(screen.getAllByText("⭐")).toHaveLength(1);
   });
 
+  it("puts people with video first when chosen, and remembers it on this device (T-376)", () => {
+    localStorage.removeItem("bc.call.videoFirst");
+    const setView = vi.fn();
+    const watching = { ...connection, setView } as unknown as CallConnection;
+    const people = { ...snapshot, participants: ["p0", "p1", "p2", "p3", "p4"].map((id) => ({ id, name: id.toUpperCase() })),
+      states: { p0: { mic: true, camera: false }, p1: { mic: true, camera: false }, p4: { mic: true, camera: true } } } as unknown as CallSnapshot;
+    render(<CallView snapshot={people} connection={watching} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    expect((setView.mock.lastCall![0] as { tiles: string[] }).tiles).toEqual(["p0", "p1", "p2", "p3"]);
+    fireEvent.click(screen.getByRole("button", { name: "View" }));
+    fireEvent.click(screen.getByLabelText("Put people with video first"));
+    expect((setView.mock.lastCall![0] as { tiles: string[] }).tiles).toEqual(["p2", "p3", "p4", "p0"]);
+    expect(localStorage.getItem("bc.call.videoFirst")).toBe("on");
+    fireEvent.click(screen.getByLabelText("Put people with video first"));
+    expect(localStorage.getItem("bc.call.videoFirst")).toBeNull();
+  });
+
   it("shows more people at a time when chosen, asking the node for the slots (T-375)", () => {
     localStorage.removeItem("bc.call.perPage");
     const useTiles = vi.fn(() => Promise.resolve());

@@ -1230,6 +1230,7 @@
     "prepare": "Soạn một thăm dò"
   },
   "call": {
+    "videoFirst": "Ưu tiên người bật video",
     "perPage": "Số người mỗi trang",
     "perPageCount": "{count} người",
     "meetingOptions": "Tùy chọn cuộc họp",

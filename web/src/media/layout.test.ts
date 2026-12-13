@@ -19,6 +19,14 @@ describe("meeting layouts", () => {
     expect(arrange({ ...base, spotlight: "x", pinned: "c" }).tiles).toEqual(["c", "a", "b", "d"]);
   });
 
+  it("puts people with video first when asked, after the spotlight and my pin, keeping their order (T-376)", () => {
+    const off = new Set(["a", "c"]);
+    expect(arrange({ ...base, cameraOff: off }).tiles).toEqual(["a", "b", "c", "d"]);
+    expect(arrange({ ...base, cameraOff: off, videoFirst: true }).tiles).toEqual(["b", "d", "e", "f"]);
+    expect(arrange({ ...base, cameraOff: off, videoFirst: true, pinned: "c" }).tiles).toEqual(["c", "b", "d", "e"]);
+    expect(arrange({ ...base, cameraOff: off, videoFirst: true, page: 1 }).tiles).toEqual(["a", "c"]);
+  });
+
   it("gives the speaker layout one large tile at full size: spotlight, then pin, then who is speaking", () => {
     expect(arrange({ ...base, layout: "speaker", speaker: "c" })).toMatchObject({ big: "c", tiles: ["c", "a", "b", "d"], layers: [2, 0, 0, 0] });
     expect(arrange({ ...base, layout: "speaker", speaker: "c", pinned: "f" }).big).toBe("f");
