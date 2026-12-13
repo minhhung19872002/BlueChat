@@ -84,6 +84,17 @@ describe("calendar", () => {
     vi.useRealTimers();
   });
 
+  it("copies a meeting's join link (T-348)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
+    list.mockResolvedValue([meeting({ startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T02:30:00Z" })]);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    renderCalendar();
+    fireEvent.click(await screen.findByRole("button", { name: "Copy link" }));
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/meet/123456789012`);
+    expect(await screen.findByText("Meeting link copied")).toBeTruthy();
+  });
+
   it("shows a month with each day's meetings and picks a day from it", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
     list.mockResolvedValue([

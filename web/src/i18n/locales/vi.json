@@ -1345,6 +1345,10 @@
     "speedDialRemove": "Bỏ {name} khỏi quay số nhanh"
   },
   "meeting": {
+    "copyLink": "Sao chép liên kết",
+    "linkCopied": "Đã sao chép liên kết cuộc họp",
+    "linkCopyFailed": "Không sao chép được liên kết",
+    "link": "Liên kết cuộc họp",
     "new": "Cuộc họp mới",
     "title": "Tiêu đề",
     "date": "Ngày",

@@ -1345,6 +1345,10 @@
     "speedDialRemove": "Remove {name} from speed dial"
   },
   "meeting": {
+    "copyLink": "Copy link",
+    "linkCopied": "Meeting link copied",
+    "linkCopyFailed": "The link could not be copied",
+    "link": "Meeting link",
     "new": "New meeting",
     "title": "Title",
     "date": "Date",

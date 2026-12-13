@@ -7,6 +7,7 @@ import { ChannelType } from "../../api/types";
 import { meetingsApi, type Meeting } from "../../api/meetings";
 import { zonedInstant } from "./calendarDates";
 import { Scheduler } from "./Scheduler";
+import { CopyMeetingLink, meetingLink } from "./CopyMeetingLink";
 import "./CalendarWorkspace.css";
 
 interface Invitee { key: string; label: string; userId?: string; email?: string; required: boolean }
@@ -110,6 +111,7 @@ export function NewMeetingDialog({ day, timeZone, onClose, onCreated }: {
         <dl>
           <dt>{t("meeting.joinCode")}</dt><dd>{created.meeting.joinCode.replace(/(\d{3})(?=\d)/g, "$1 ")}</dd>
           <dt>{t("meeting.passcode")}</dt><dd>{created.passcode}</dd>
+          <dt>{t("meeting.link")}</dt><dd><code>{meetingLink(created.meeting.joinCode)}</code> <CopyMeetingLink joinCode={created.meeting.joinCode} /></dd>
         </dl>
         <p className="bc-meeting-hint">{t("meeting.passcodeOnce")}</p>
         <button type="button" onClick={onClose}>{t("meeting.done")}</button>

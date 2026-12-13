@@ -13,6 +13,7 @@ import { AttendanceDialog } from "./AttendanceDialog";
 import { RecapDialog } from "./RecapDialog";
 import { RecapsDialog } from "./RecapsDialog";
 import { Scheduler } from "./Scheduler";
+import { CopyMeetingLink } from "./CopyMeetingLink";
 import { NewMeetingDialog } from "./NewMeetingDialog";
 import { NewWebinarDialog } from "../webinars/NewWebinarDialog";
 import { RegistrationsDialog } from "../webinars/RegistrationsDialog";
@@ -175,6 +176,7 @@ export function CalendarWorkspace() {
                   )}
                   <button type="button" className="bc-primary" disabled={calls.inCall} onClick={() => calls.prepare(m.conversationId, m.title)}>{t("meeting.join")}</button>
                   <button type="button" onClick={() => navigate(`/chat?c=${m.conversationId}`)}>{t("meeting.openChat")}</button>
+                  <CopyMeetingLink joinCode={m.joinCode} />
                   <button type="button" onClick={() => setOptionsOf(m)}>{t("meetingOptions.title")}</button>
                   {m.organizerId === me && m.recurrence && m.occurrenceStart && <>
                     <button type="button" onClick={() => startMoving(m)}>{t("meeting.moveOne")}</button>
