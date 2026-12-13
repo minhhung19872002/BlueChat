@@ -137,6 +137,11 @@ describe("calendar", () => {
     expect(days[0]!.getAttribute("aria-label")).toMatch(/^Monday/);
     expect(days[4]!.getAttribute("aria-label")).toMatch(/^Friday/);
     expect(localStorage.getItem("bc.calendar.view")).toBe("workweek");
+    // A Sunday chosen in the work week moves on to Monday.
+    vi.setSystemTime(new Date("2026-12-06T03:00:00Z"));
+    cleanup();
+    renderCalendar();
+    expect(await screen.findByRole("region", { name: /Monday, December 7, 2026/ })).toBeTruthy();
     cleanup();
     renderCalendar();
     expect(screen.getByRole("button", { name: "Work week" }).getAttribute("aria-pressed")).toBe("true");

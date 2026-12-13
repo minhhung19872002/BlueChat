@@ -1,6 +1,6 @@
 import { CalendarOutlined, LeftOutlined, PlusOutlined, RightOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useCalls } from "../../media/CallProvider";
@@ -60,6 +60,10 @@ export function CalendarWorkspace() {
     return kept === "day" || kept === "workweek" || kept === "month" ? kept : "week";
   });
   const setView = (next: CalendarView) => { setViewState(next); localStorage.setItem("bc.calendar.view", next); };
+  // The work week has no Saturday or Sunday: a weekend day chosen there moves on to the Monday after it.
+  useEffect(() => {
+    if (view === "workweek" && !isWorkday(selection)) setSelection((day) => addDays(day, day.getUTCDay() === 0 ? 1 : 2));
+  }, [selection, view]);
   const [creating, setCreating] = useState(false);
   // The meeting and events policies decide which kinds I may schedule (BUG-134).
   const policy = useSession((s) => s.me);
@@ -170,7 +174,8 @@ export function CalendarWorkspace() {
           })}
         </div>}
         <section className="bc-calendar-agenda" aria-label={fullDate(selection)}>
-          <div className="bc-calendar-agenda-title"><div><span>{t("calendar.selectedDay")}</span><h3>{fullDate(selection)}</h3></div></div>
+          {/* The day view's heading already names the day. */}
+          {view !== "day" && <div className="bc-calendar-agenda-title"><div><span>{t("calendar.selectedDay")}</span><h3>{fullDate(selection)}</h3></div></div>}
           {meetings.isSuccess && dayMeetings.length === 0 && (
             <div className="bc-calendar-unavailable"><span className="bc-calendar-icon"><CalendarOutlined aria-hidden="true" /></span><h4>{t("calendar.noMeetings")}</h4><p>{t("calendar.noMeetingsBody")}</p></div>
           )}
