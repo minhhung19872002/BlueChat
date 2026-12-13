@@ -2115,7 +2115,9 @@
       }
     },
     "back": "Trở lại danh sách ứng dụng",
-    "tabFrame": "{name} (ứng dụng)"
+    "tabFrame": "{name} (ứng dụng)",
+    "organisation": "Ứng dụng của tổ chức",
+    "openTile": "Mở {name} trong thẻ mới"
   },
   "sticker": {
     "title": "Sticker",

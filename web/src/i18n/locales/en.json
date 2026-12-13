@@ -2115,7 +2115,9 @@
       }
     },
     "back": "Back to apps",
-    "tabFrame": "{name} (app)"
+    "tabFrame": "{name} (app)",
+    "organisation": "Your organisation's apps",
+    "openTile": "Open {name} in a new tab"
   },
   "sticker": {
     "title": "Stickers",

@@ -68,6 +68,8 @@ public sealed class StackFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("BC_BLUEID_ALLOW_HTTP", "true");
         Environment.SetEnvironmentVariable("BC_DIRECTORY_SYNC_SECONDS", "0");
         Environment.SetEnvironmentVariable("BC_BLUEID_RESOURCE", TestBlueId.Audience);
+        Environment.SetEnvironmentVariable("BC_BLUEADMIN_URL", BlueId.AdminUrl);
+        Environment.SetEnvironmentVariable("BC_BLUEADMIN_RESOURCE", TestBlueId.AdminResource);
         Environment.SetEnvironmentVariable("BC_BLUEID_CLIENT_ID", TestBlueId.ClientId);
         Environment.SetEnvironmentVariable("BC_BLUEID_KEY_FILE", BlueId.ClientKeyFile);
         Environment.SetEnvironmentVariable("BC_BLUEID_KEY_ID", TestBlueId.ClientKeyId);

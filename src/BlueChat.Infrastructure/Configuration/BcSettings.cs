@@ -32,6 +32,13 @@ public sealed class BcSettings
 
     public string? BlueIdKeyId { get; init; }
 
+    /// <summary>BlueAdmin's address (BC_BLUEADMIN_URL), for the organisation's custom app tiles (P-CHAT-15, BlueAdmin contract 2.5); unset:
+    /// no tiles.</summary>
+    public string? BlueAdminUrl { get; init; }
+
+    /// <summary>BlueAdmin's resource at BlueID (BC_BLUEADMIN_RESOURCE, BID_RESOURCE_ADMIN there), the target of the launcher.read exchange.</summary>
+    public string? BlueAdminResource { get; init; }
+
     /// <summary>Bearer BlueID sends with pushed security events, when the registration sets one.</summary>
     public string? BlueIdEventToken { get; init; }
 
@@ -128,6 +135,8 @@ public sealed class BcSettings
             BlueIdPrivateKeyPem = Optional(config["BC_BLUEID_KEY_FILE"]) is { } keyFile ? File.ReadAllText(keyFile) : null,
             BlueIdKeyId = Optional(config["BC_BLUEID_KEY_ID"]),
             BlueIdEventToken = Optional(config["BC_BLUEID_EVENT_TOKEN"]),
+            BlueAdminUrl = Optional(config["BC_BLUEADMIN_URL"])?.TrimEnd('/'),
+            BlueAdminResource = Optional(config["BC_BLUEADMIN_RESOURCE"]),
             BlueIdCaFile = Optional(config["BC_BLUEID_CA_FILE"]),
             BlueIdPollEvents = string.Equals(config["BC_BLUEID_POLL_EVENTS"], "true", StringComparison.OrdinalIgnoreCase),
             DirectorySyncSeconds = int.TryParse(config["BC_DIRECTORY_SYNC_SECONDS"], out var directorySeconds) && directorySeconds >= 0 ? directorySeconds : 900,

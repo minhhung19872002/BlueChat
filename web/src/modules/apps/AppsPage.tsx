@@ -1,6 +1,7 @@
-import { ApiOutlined, AppstoreAddOutlined, ArrowLeftOutlined, BarChartOutlined, GlobalOutlined, SendOutlined } from "@ant-design/icons";
+import { ApiOutlined, AppstoreAddOutlined, ArrowLeftOutlined, BarChartOutlined, GlobalOutlined, LinkOutlined, SendOutlined } from "@ant-design/icons";
 import { Typography } from "antd";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { organisationTiles, type OrganisationTile } from "../../api/organisationTiles";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../store/session";
 import { BUILT_IN_APPS, type BuiltInApp } from "./appAccess";
@@ -27,6 +28,13 @@ export default function AppsPage() {
   const [open, setOpen] = useState(false);
   const choose = (app: BuiltInApp | "custom") => { setSelected(app); setOpen(true); };
   const isBlocked = (app: BuiltInApp) => blocked.includes(app);
+  // The organisation's own tiles from BlueAdmin (P-CHAT-15): links that open in a new tab; nothing shows while loading or on failure.
+  const [tiles, setTiles] = useState<OrganisationTile[]>([]);
+  useEffect(() => {
+    let live = true;
+    organisationTiles().then((items) => { if (live) setTiles(items); }, () => undefined);
+    return () => { live = false; };
+  }, []);
   return (
     <div className={`bc-module bc-apps-page${open ? " bc-apps-detail-open" : ""}`}>
       <section className="bc-list" aria-label={t("shell.list", { app: t("nav.apps") })}>
@@ -40,6 +48,19 @@ export default function AppsPage() {
             </button>
           </li>)}
         </ul>
+        {tiles.length > 0 && <>
+          <h2 className="bc-apps-heading">{t("apps.organisation")}</h2>
+          <ul className="bc-apps-list" aria-label={t("apps.organisation")}>
+            {tiles.map((tile) => <li key={tile.id}>
+              <a className="bc-apps-item" href={tile.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
+                title={tile.description ?? undefined} aria-label={t("apps.openTile", { name: tile.name })}>
+                <span className="bc-apps-icon" aria-hidden="true">{tile.iconUrl
+                  ? <img src={tile.iconUrl} alt="" referrerPolicy="no-referrer" className="bc-apps-tile-icon" /> : <LinkOutlined />}</span>
+                <span className="bc-apps-name">{tile.name}</span>
+              </a>
+            </li>)}
+          </ul>
+        </>}
         {upload && <ul className="bc-apps-list" aria-label={t("apps.custom.title")}>
           <li><button type="button" className="bc-apps-item" aria-current={selected === "custom" ? "true" : undefined} onClick={() => choose("custom")}>
             <span className="bc-apps-icon" aria-hidden="true"><AppstoreAddOutlined /></span>

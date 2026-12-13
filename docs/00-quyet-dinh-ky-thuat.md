@@ -2875,3 +2875,16 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   nhóm. Nhãn chữ của BlueChat, không dùng biểu tượng của Teams. Xem bằng mắt ở `preview.html`, 2026-12-13.
 - Kênh: nhãn "Khách" cạnh tên khách của nhóm trong bài đăng và trả lời (vai trò Guest của nhóm). Chưa có: "Bên ngoài" cho người tổ chức khác trong
   kênh dùng chung, nhãn trong cuộc gọi (cuộc gọi đã có "chưa xác minh"). Thử: `ExternalChatsTests`, `TrustBadge.test.tsx`, `ChannelPosts.test.tsx`.
+
+## D115. Ô ứng dụng tuỳ chỉnh của tổ chức từ BlueAdmin (2026-12-13, P-CHAT-15)
+
+- Yêu cầu: BlueAdmin `docs/yeu-cau/P-chat.md` P-CHAT-15, hợp đồng quản trị 2.5 (BlueAdmin main 5e03429), BlueID 1.38 mục 3.5.
+- Máy chủ: `OrganisationTiles` đổi thẻ của người đang đăng nhập (Token Exchange, ứng dụng first-party của BlueChat) lấy thẻ cho
+  `BC_BLUEADMIN_RESOURCE` với `launcher.read`, gọi `GET {BC_BLUEADMIN_URL}/api/launcher/tiles` (5 s), đọc `items` (trần hoặc trong `data`), giữ ô
+  https có tên, tối đa 24, biểu tượng không phải https thì bỏ biểu tượng. Đệm 1 giờ theo tổ chức; bị từ chối/lỗi thì đệm "không" 5 phút theo
+  người. Khách (BlueID không cấp `launcher.read`) không bao giờ đọc bộ đệm của tổ chức — phép thử đã bắt lỗi này ở lần chạy đầu.
+  Không cấu hình, BlueAdmin không trả lời, thẻ bị từ chối → danh sách rỗng, không báo lỗi. API: `GET /api/v1/me/organisation-tiles`.
+- Web: trang Ứng dụng có mục "Ứng dụng của tổ chức" (liên kết mở thẻ mới, `noopener noreferrer`, ảnh `no-referrer`); rỗng/lỗi thì không hiện.
+- Kiểm: `OrganisationTilesTests` (BlueID giả cấp `launcher.read` và đứng thay BlueAdmin ở `/fake-blueadmin`; chạy đỏ với dịch vụ tắt rồi xanh),
+  `OrganisationTiles.test.tsx`. Gói vẫn là BlueID.AspNetCore 1.26: phép đổi thẻ nhận phạm vi bất kỳ nên chưa cần 1.38; khi 1.38.0 phát hành
+  thì nâng gói và chạy thật với BlueAdmin + BlueID dev (đặt `BC_BLUEADMIN_URL`, `BC_BLUEADMIN_RESOURCE=https://api.admin.blue.test`).

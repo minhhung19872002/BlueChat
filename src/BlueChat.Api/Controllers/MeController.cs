@@ -26,6 +26,11 @@ public sealed class MeController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<BlueChat.Application.Features.Teams.FollowedPostDto>>> FollowedPosts([FromQuery] int limit = 50, CancellationToken ct = default) =>
         ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Teams.GetFollowedPosts(limit), ct));
 
+    /// <summary>The organisation's custom app tiles from BlueAdmin (P-CHAT-15); an empty list when BlueAdmin has none or does not answer.</summary>
+    [HttpGet("organisation-tiles")]
+    public async Task<ApiResponse<IReadOnlyList<BlueChat.Infrastructure.Identity.OrganisationTile>>> OrganisationTiles(CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Apps.GetOrganisationTiles(), ct));
+
     [HttpGet("notifying-apps")]
     public async Task<ApiResponse<IReadOnlyList<NotifyingAppDto>>> NotifyingApps(CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetNotifyingApps(), ct));

@@ -191,6 +191,76 @@ public sealed class TestBlueId : IAsyncDisposable
         });
     }
 
+    /// <summary>BlueAdmin's resource (BID_RESOURCE_ADMIN in development).</summary>
+    public const string AdminResource = "https://api.admin.blue.test";
+
+    /// <summary>Where the BlueAdmin stand-in answers (BlueAdmin contract 2.5): set BC_BLUEADMIN_URL to it.</summary>
+    public string AdminUrl => Authority + "/fake-blueadmin";
+
+    private readonly ConcurrentDictionary<string, JsonArray> _tiles = new(StringComparer.Ordinal);
+    private int _tileReads;
+
+    /// <summary>The custom tiles BlueAdmin keeps for tenant <paramref name="tid"/> (contract 2.5 items).</summary>
+    public void SetTiles(string tid, JsonArray tiles) => _tiles[tid] = tiles;
+
+    /// <summary>BlueAdmin answers 500 while this is set.</summary>
+    public bool AdminDown { get; set; }
+
+    /// <summary>Tile lists BlueAdmin served so far (to see BlueChat keeps them).</summary>
+    public int TileReads => Volatile.Read(ref _tileReads);
+
+    // BlueID contract 1.38, 3.5: a member's token is exchanged for a BlueAdmin token with launcher.read; a guest gets invalid_grant.
+    private IResult LauncherToken(JsonWebToken subject, string? scope)
+    {
+        if (scope != "launcher.read" || !subject.Audiences.Contains(Audience))
+        {
+            return Error("invalid_scope");
+        }
+
+        if (subject.TryGetPayloadValue<string>("acct", out var acct) && acct == "guest")
+        {
+            return Error("invalid_grant");
+        }
+
+        var at = DateTime.UtcNow;
+        var token = new JwtSecurityToken(Issuer, AdminResource,
+        [
+            new Claim("sub", subject.Subject), new Claim("tid", subject.GetPayloadValue<string>("tid")), new Claim("scp", "launcher.read"),
+            new Claim("idtyp", "user"), new Claim("jti", Guid.NewGuid().ToString("N")),
+        ], at.AddSeconds(-5), at.AddMinutes(10), new SigningCredentials(_key, SecurityAlgorithms.RsaSha256));
+        token.Header["typ"] = "at+jwt";
+        return Results.Json(new Dictionary<string, object>
+        {
+            ["access_token"] = new JwtSecurityTokenHandler().WriteToken(token), ["token_type"] = "Bearer", ["expires_in"] = 600,
+            ["issued_token_type"] = "urn:ietf:params:oauth:token-type:access_token",
+        });
+    }
+
+    // BlueAdmin contract 2.5: GET /api/launcher/tiles with a launcher.read token → the tiles of its tid.
+    private IResult AdminTiles(HttpContext ctx)
+    {
+        if (AdminDown)
+        {
+            return Results.StatusCode(500);
+        }
+
+        var auth = ctx.Request.Headers.Authorization.FirstOrDefault();
+        if (auth is null || !auth.StartsWith("Bearer ", StringComparison.Ordinal))
+        {
+            return Results.StatusCode(401);
+        }
+
+        var jwt = new JsonWebToken(auth["Bearer ".Length..]);
+        if (!jwt.Audiences.Contains(AdminResource) || !jwt.TryGetPayloadValue<string>("scp", out var scp) || scp != "launcher.read")
+        {
+            return Results.StatusCode(403);
+        }
+
+        Interlocked.Increment(ref _tileReads);
+        var items = _tiles.TryGetValue(jwt.GetPayloadValue<string>("tid"), out var tiles) ? tiles.DeepClone() : new JsonArray();
+        return Results.Json(new JsonObject { ["success"] = true, ["data"] = new JsonObject { ["items"] = items } });
+    }
+
     /// <summary>Contract 9.1: the tenant's admin enabled the API of application <paramref name="clientId"/> and pre-authorized BlueChat.</summary>
     public void PreAuthorizeTabApp(string tid, string clientId) => _tabApis[(tid, clientId)] = 0;
 
@@ -254,6 +324,7 @@ public sealed class TestBlueId : IAsyncDisposable
         app.MapGet("/internal/v1/tenants", (HttpContext ctx) => self.ServedTenants(ctx));
         app.MapGet("/directory/v1/crossTenantAccess/{partner}", (HttpContext ctx, string partner) => self.CrossTenantAccess(ctx, partner));
         app.MapGet("/directory/v1/external/users/by-address", (HttpContext ctx) => self.ExternalByAddress(ctx));
+        app.MapGet("/fake-blueadmin/api/launcher/tiles", (HttpContext ctx) => self.AdminTiles(ctx));
         app.MapPost("/directory/v1/guests/invitations", async ctx => await (await self.InviteGuestAsync(ctx)).ExecuteAsync(ctx));
         await app.StartAsync();
         self.Authority = (publicAuthority ?? app.Urls.First().Replace("[::]", "127.0.0.1", StringComparison.Ordinal)).TrimEnd('/');
@@ -465,6 +536,11 @@ public sealed class TestBlueId : IAsyncDisposable
                 if (subject is not null && resource is not null && resource.StartsWith("api://", StringComparison.Ordinal))
                 {
                     return TabToken(subject, resource, F("scope"));
+                }
+
+                if (subject is not null && resource == AdminResource)
+                {
+                    return LauncherToken(subject, F("scope"));
                 }
 
                 if (subject is null || !subject.Audiences.Contains(Audience) || resource != Issuer + "directory" || F("scope") != "directory.guests.invite")
