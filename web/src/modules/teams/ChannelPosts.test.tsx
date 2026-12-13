@@ -252,7 +252,7 @@ describe("channel posts", () => {
 
   it("puts a trust badge by a guest's name (T-329)", () => {
     const single: ChannelPostView[] = [{ postId: "p1", subject: null, post: message("m1", "gus", "Hello"), replyCount: 0, replies: [] }];
-    render(<ChannelPosts {...base} posts={single} newestFirst trustOf={(id) => id === "gus" ? "guest" : undefined} />);
+    render(<ChannelPosts {...base} posts={single} newestFirst onPost={vi.fn()} onReply={vi.fn()} trustOf={(id) => id === "gus" ? "guest" : undefined} />);
     expect(screen.getByText("trust.guest")).toBeTruthy();
   });
 
