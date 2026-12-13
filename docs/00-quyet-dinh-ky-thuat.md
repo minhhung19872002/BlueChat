@@ -3151,3 +3151,14 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Lịch rảnh (D133) theo lựa chọn này khi có: Rảnh bỏ cuộc họp ra khỏi lịch bận, Vắng mặt là loại thứ ba (`kind` 2, tô màu riêng), còn lại
   theo trả lời lời mời như trước.
 - Web: ô "Hiện là" ở từng cuộc họp trong Lịch họp. Thử: `MeetingsTests.The_scheduler_shows…`, `CalendarWorkspace.test.tsx`, `Scheduler.test.tsx`.
+
+## D135. Báo cuộc họp sắp bắt đầu (2026-12-13, T-350)
+
+- Hành vi quen thuộc của Teams desktop (báo khi cuộc họp sắp hoặc đã bắt đầu, kèm nút tham gia); chưa tìm được trang Microsoft mô tả
+  thời điểm báo, nên BlueChat chọn 5 phút trước và ghi "chưa đối chiếu".
+- Chỉ phía web, không thêm bảng hay worker: `notify/MeetingStartAlerts.tsx` (trong AppShell, không cho khách) xem lịch của mình mỗi phút
+  (`GET /api/v1/meetings` khoảng sắp tới), báo cuộc họp bắt đầu trong 5 phút tới hoặc vừa bắt đầu chưa tới 1 phút; bỏ cuộc họp đã huỷ,
+  đã từ chối, "Hiện là" Rảnh (D134), và cuộc họp mà mình đang ở trong cuộc gọi của nó. Mỗi lần họp báo một lần mỗi phiên trình duyệt
+  (sessionStorage). Thông báo có tiếng chuông (theo cài đặt) và nút "Tham gia" mở `/meet/{mã}`; ứng dụng desktop nhận qua `notifyHost`.
+- Hạn chế: chỉ khi BlueChat đang mở (không đẩy push khi đóng).
+- Thử: `MeetingStartAlerts.test.tsx`.

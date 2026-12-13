@@ -1138,6 +1138,7 @@
     "seeAll": "See all results"
   },
   "notify": {
+    "meetingStarting": "Starts at {time}",
     "newMessage": "New message",
     "urgentReminder": "An urgent message is waiting for you",
     "reminderDue": "Reminder"

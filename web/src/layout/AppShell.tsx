@@ -16,6 +16,7 @@ import { GlobalSearch, type GlobalSearchHandle } from "./GlobalSearch";
 import { PresenceDot } from "../presence/PresenceDot";
 import { PresenceHeartbeat } from "../presence/PresenceHeartbeat";
 import { InAppNotifications } from "../notify/InAppNotifications";
+import { MeetingStartAlerts } from "../notify/MeetingStartAlerts";
 import { SETTABLE, chooseStatus, statusLabelKey } from "../presence/StatusMenu";
 // The status message dialog (antd select, input, modal) loads when first opened (docs/00 D71).
 const StatusMessageDialog = lazy(() => import("../presence/StatusMessageDialog").then((m) => ({ default: m.StatusMessageDialog })));
@@ -137,6 +138,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
         {!preview && userButton}
         {!preview && me && <PresenceHeartbeat />}
         {!preview && me && <InAppNotifications />}
+        {!preview && me && !me.isGuest && <MeetingStartAlerts />}
         {!preview && <DesktopBridge />}
         {!preview && messageOpen && <Suspense fallback={null}><StatusMessageDialog open onClose={() => setMessageOpen(false)} /></Suspense>}
         {!preview && presenceSettingsOpen && <Suspense fallback={null}><PresenceSettingsDialog onClose={() => setPresenceSettingsOpen(false)} /></Suspense>}

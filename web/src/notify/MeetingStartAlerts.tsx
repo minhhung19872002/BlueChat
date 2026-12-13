@@ -1,0 +1,61 @@
+import { notification } from "antd";
+import { useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
+import { MeetingResponse, meetingsApi, type Meeting } from "../api/meetings";
+import { inDesktopApp, notifyHost } from "../desktop/bridge";
+import { useActiveCall } from "../media/activeCall";
+import { useSession } from "../store/session";
+import { playChime } from "./chime";
+
+/** How long before a meeting starts it is announced, and how often the calendar is looked at (T-350). */
+export const ALERT_BEFORE_MS = 5 * 60_000;
+export const CHECK_EVERY_MS = 60_000;
+
+/** Meetings to announce now: starting within the next five minutes (or just started), not cancelled, not declined, not already told. */
+export function dueMeetings(meetings: Meeting[], now: number, told: ReadonlySet<string>): Meeting[] {
+  return meetings.filter((meeting) => {
+    const start = new Date(meeting.startAt).getTime();
+    return !meeting.cancelled && meeting.myResponse !== MeetingResponse.Declined && meeting.myShowAs !== 1
+      && start - now <= ALERT_BEFORE_MS && now - start < 60_000 && !told.has(`${meeting.id}:${meeting.startAt}`);
+  });
+}
+
+/**
+ * A meeting about to start (T-350): while BlueChat is open, a notice five minutes before with "Join", like a calendar reminder. Not for
+ * meetings I declined or show as free, nor for the one whose call I am already in. Each occurrence is told once per browser session.
+ */
+export function MeetingStartAlerts() {
+  const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const sound = useSession((state) => state.settings.notificationSound ?? true);
+  const told = useRef(new Set<string>(JSON.parse(sessionStorage.getItem("bc.meetingAlerts") ?? "[]") as string[]));
+  useEffect(() => {
+    let live = true;
+    const check = async () => {
+      const now = Date.now();
+      const meetings = await meetingsApi.list(new Date(now - 60_000), new Date(now + ALERT_BEFORE_MS + CHECK_EVERY_MS)).catch(() => [] as Meeting[]);
+      if (!live) return;
+      for (const meeting of dueMeetings(meetings, Date.now(), told.current)) {
+        const key = `${meeting.id}:${meeting.startAt}`;
+        told.current.add(key);
+        sessionStorage.setItem("bc.meetingAlerts", JSON.stringify([...told.current].slice(-50)));
+        if (useActiveCall.getState().conversationId === meeting.conversationId) continue;
+        const when = new Intl.DateTimeFormat(i18n.language, { timeStyle: "short" }).format(new Date(meeting.startAt));
+        const description = t("notify.meetingStarting", { time: when });
+        const path = `/meet/${meeting.joinCode}`;
+        notifyHost(meeting.title, description, path);
+        if (inDesktopApp()) continue;
+        if (sound) playChime();
+        notification.open({
+          key, message: meeting.title, description, placement: "bottomRight", duration: 0,
+          actions: <button type="button" className="bc-primary" onClick={() => { notification.destroy(key); navigate(path); }}>{t("meeting.join")}</button>,
+        });
+      }
+    };
+    void check();
+    const timer = window.setInterval(() => void check(), CHECK_EVERY_MS);
+    return () => { live = false; window.clearInterval(timer); };
+  }, [i18n.language, navigate, sound, t]);
+  return null;
+}

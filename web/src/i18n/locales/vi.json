@@ -1138,6 +1138,7 @@
     "seeAll": "Xem mọi kết quả"
   },
   "notify": {
+    "meetingStarting": "Bắt đầu lúc {time}",
     "newMessage": "Tin nhắn mới",
     "urgentReminder": "Có tin khẩn đang chờ bạn đọc",
     "reminderDue": "Lời nhắc"
