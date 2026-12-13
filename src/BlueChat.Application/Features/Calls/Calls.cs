@@ -663,6 +663,12 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
             return;
         }
 
+        // Nobody waits (T-370): someone already waiting from before the option was set keeps their place.
+        if (options.RejectLobby && !waitsForStart && participant.Response != CallResponse.Lobby)
+        {
+            throw AppException.Forbidden("meeting_lobby_closed");
+        }
+
         if (participant.Response != CallResponse.Lobby)
         {
             participant.Response = CallResponse.Lobby;

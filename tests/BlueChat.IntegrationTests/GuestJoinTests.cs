@@ -272,6 +272,42 @@ public sealed class GuestJoinTests(StackFixture stack)
         _ = callId;
     }
 
+    [Fact]
+    public async Task With_the_lobby_closed_whoever_cannot_bypass_it_is_turned_away_at_once()
+    {
+        var tenant = "guest-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var bo = await PersonAsync(tenant, "Bo");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-guest");
+
+        var created = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Board", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC", invitees = Array.Empty<object>(),
+        }));
+        var meeting = created.GetProperty("meeting");
+        var (id, chat, code, passcode) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid(),
+            meeting.GetProperty("joinCode").GetString()!, created.GetProperty("passcode").GetString()!);
+        var callId = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+
+        // Before: an uninvited guest waits in the lobby.
+        var early = new Guest(stack.Client(language: "en"), code, passcode, "Early");
+        State(await early.JoinAsync()).Should().Be(GuestState.Lobby);
+
+        // Only the organisers go straight in and nobody may wait (T-370): Bo of the organisation and a new guest are turned away at once,
+        // the guest already waiting keeps their place; the organiser still enters.
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", new { lobbyBypass = "Organizers", rejectLobby = true }));
+        (await DataAsync(await org.Client.GetAsync($"/api/v1/meetings/{id}/options"))).GetProperty("rejectLobby").GetBoolean().Should().BeTrue();
+        await DataAsync(await bo.Client.PostAsJsonAsync($"/api/v1/meetings/by-code/{code}/join", new { passcode }));
+        await RefusedAsync(await bo.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null), HttpStatusCode.Forbidden, "meeting_lobby_closed");
+        State(await new Guest(stack.Client(language: "en"), code, passcode, "Late").JoinAsync()).Should().Be(GuestState.Denied);
+        State(await early.JoinAsync()).Should().Be(GuestState.Lobby);
+        await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        var call = await DataAsync(await org.Client.GetAsync($"/api/v1/calls/{callId}"));
+        call.GetProperty("participants").EnumerateArray().Should().NotContain(p => p.GetProperty("userId").GetGuid() == bo.Id
+            && p.GetProperty("response").GetInt32() == (int)CallResponse.Lobby, "Bo never waits");
+    }
+
     private static string Pad(string base64Url)
     {
         var s = base64Url.Replace('-', '+').Replace('_', '/');

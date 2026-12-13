@@ -1230,6 +1230,7 @@
     "prepare": "Prepare a poll"
   },
   "call": {
+    "lobbyClosed": "This meeting doesn't let people wait in the lobby. Ask the organiser to invite you.",
     "bubbles": "New chat messages",
     "bubbleOpen": "Open the chat. {name}: {text}",
     "bubblesMute": "Mute chat bubbles",
@@ -1479,6 +1480,7 @@
     "noChannel": "No channel"
   },
   "meetingOptions": {
+    "rejectLobby": "Reject anyone who can't bypass the lobby",
     "attendanceReport": "Allow attendance report",
     "lobbyAdmitters": "Who can admit from the lobby?",
     "admitters_OrganizersAndPresenters": "Organisers, co-organisers and presenters",

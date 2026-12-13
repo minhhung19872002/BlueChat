@@ -1230,6 +1230,7 @@
     "prepare": "Soạn một thăm dò"
   },
   "call": {
+    "lobbyClosed": "Cuộc họp này không cho chờ ở phòng chờ. Hãy nhờ người tổ chức mời bạn.",
     "bubbles": "Tin nhắn chat mới",
     "bubbleOpen": "Mở chat. {name}: {text}",
     "bubblesMute": "Tắt bong bóng chat",
@@ -1479,6 +1480,7 @@
     "noChannel": "Không có kênh"
   },
   "meetingOptions": {
+    "rejectLobby": "Từ chối người không được vào thẳng (không cho chờ)",
     "attendanceReport": "Cho phép báo cáo điểm danh",
     "lobbyAdmitters": "Ai được cho người vào từ phòng chờ?",
     "admitters_OrganizersAndPresenters": "Người tổ chức, đồng tổ chức và người trình bày",

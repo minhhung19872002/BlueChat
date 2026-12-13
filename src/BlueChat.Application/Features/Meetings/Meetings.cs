@@ -702,6 +702,10 @@ public sealed record MeetingOptionsDto
 
     public LobbyAdmitters LobbyAdmitters { get; init; } = LobbyAdmitters.OrganizersAndPresenters;
 
+    /// <summary>Nobody waits in the lobby: whoever cannot bypass it is turned away at once (T-370; Microsoft Support "Meeting options in
+    /// Microsoft Teams", read 2026-12-14: "Reject anyone who can't bypass the lobby"). A town hall's attendees still wait for it to start.</summary>
+    public bool RejectLobby { get; init; }
+
     public Presenters Presenters { get; init; } = Presenters.Everyone;
 
     /// <summary>With <see cref="Presenters.Specific"/>: the people of the organisation who may present.</summary>

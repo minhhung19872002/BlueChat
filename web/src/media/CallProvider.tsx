@@ -104,7 +104,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
         return;
       }
       prepared?.media.getTracks().forEach((track) => track.stop());
-      setError(code === "call_denied" ? t("call.denied") : code === "meeting_locked" ? t("call.locked") : t("call.failed"));
+      setError(code === "call_denied" ? t("call.denied") : code === "meeting_locked" ? t("call.locked")
+        : code === "meeting_lobby_closed" ? t("call.lobbyClosed") : t("call.failed"));
       return;
     }
     setLobby(null);

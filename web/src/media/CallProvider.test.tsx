@@ -60,6 +60,13 @@ describe("call provider", () => {
     expect(connections).toHaveLength(1);
   });
 
+  it("says so when the meeting turns away whoever cannot bypass its lobby (T-370)", async () => {
+    ticket.mockRejectedValueOnce(new ApiError(403, "meeting_lobby_closed", "Forbidden"));
+    const view = render(<CallProvider me="me"><Starter /></CallProvider>);
+    expect((await view.findByRole("alert")).textContent).toContain("This meeting doesn't let people wait in the lobby.");
+    expect(connections).toHaveLength(0);
+  });
+
   it("keeps the room's changes that came while its ticket was being fetched: the count of watchers is not left behind (BUG-128)", async () => {
     let release: (value: unknown) => void = () => undefined;
     ticket.mockImplementation(() => new Promise((resolve) => { release = resolve; }));

@@ -66,6 +66,8 @@ export interface MeetingOptions {
   lobbyBypass: "Organizers" | "Invited" | "Organization" | "Everyone";
   /** Who lets people in from the lobby (T-368); older meetings may not say: presenters too. */
   lobbyAdmitters?: "OrganizersAndPresenters" | "Organizers";
+  /** Nobody waits in the lobby: whoever cannot bypass it is turned away (T-370). */
+  rejectLobby?: boolean;
   presenters: "Organizers" | "Specific" | "Organization" | "Everyone";
   presenterIds: string[];
   attendeeMic: boolean;

@@ -55,6 +55,8 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
             {ADMITTERS.map((v) => <option key={v} value={v}>{t(`meetingOptions.admitters_${v}`)}</option>)}
           </select>
         </label>
+        <label className="bc-meeting-switch"><input type="checkbox" checked={options.rejectLobby ?? false}
+          onChange={(e) => set({ rejectLobby: e.target.checked })} />{t("meetingOptions.rejectLobby")}</label>
         <label>{t("meetingOptions.presenters")}
           <select value={options.presenters} onChange={(e) => set({ presenters: e.target.value as MeetingOptions["presenters"] })}>
             {PRESENTERS.map((v) => <option key={v} value={v}>{t(`meetingOptions.presenters_${v}`)}</option>)}
