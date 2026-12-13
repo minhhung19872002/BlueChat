@@ -239,3 +239,8 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
   font: inherit; cursor: pointer; }
 .bc-reading-tools button[aria-pressed="true"] { border-color: var(--bc-primary); color: var(--bc-primary); }
 .bc-reading-tools button:disabled { opacity: 0.5; cursor: default; }
+/* Folding a section of the list (T-418). */
+.bc-chat-fold { display: inline-grid; place-items: center; inline-size: 1.4rem; block-size: 1.4rem; margin-inline-end: 0.25rem; padding: 0; border: 0;
+  border-radius: 0.3rem; background: transparent; color: inherit; cursor: pointer; font-size: 0.7rem; }
+.bc-chat-fold:hover, .bc-chat-fold:focus-visible { background: var(--bc-hover, rgb(0 0 0 / 6%)); }
+.bc-chat-section-head .bc-chat-fold + span { margin-inline-end: auto; }

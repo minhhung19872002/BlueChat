@@ -89,6 +89,7 @@
     "empty": "Nothing opened yet in this window."
   },
   "shortcuts": {
+    "foldSections": "Fold every section of the chat list (again: open them)",
     "paneDivider": "Go to the divider beside the chat list (then the arrows)",
     "paneDefault": "Give the chat list its default width",
     "history": "Open the places you opened lately",
@@ -816,6 +817,8 @@
     "searchWithFiles": "With files",
     "searchInChat": "Find in this chat",
     "sections": {
+      "fold": "Fold {name}",
+      "unfold": "Open {name}",
       "moveTo": "Move to {name}",
       "removeFrom": "Remove from section",
       "newWith": "Move to a new section…",

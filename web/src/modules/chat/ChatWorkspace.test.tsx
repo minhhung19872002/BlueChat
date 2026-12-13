@@ -190,6 +190,27 @@ describe("chat workspace", () => {
     expect(localStorage.getItem("bc.chat.listWidth")).toBeNull();
   });
 
+  it("folds a section from its heading or every section with Alt+Q, and keeps it so (T-418)", () => {
+    localStorage.removeItem("bc.chat.foldedSections");
+    const props = { conversations: [{ id: "a", title: "Alpha" }, { id: "b", title: "Beta" }], selectedId: null, messages: [],
+      sections: [{ id: "s1", name: "Today", conversationIds: ["a"] }, { id: "s2", name: "Later", conversationIds: ["b"] }] };
+    const { container, unmount } = render(<ChatWorkspace {...props} />);
+    const folds = () => [...container.querySelectorAll<HTMLButtonElement>(".bc-chat-fold")];
+    const shown = () => [...container.querySelectorAll(".bc-chat-custom-section .bc-chat-conversation strong")].map((e) => e.textContent);
+    expect(shown()).toEqual(["Alpha", "Beta"]);
+    fireEvent.click(folds()[0]!);
+    expect(folds()[0]!.getAttribute("aria-expanded")).toBe("false");
+    expect(shown()).toEqual(["Beta"]);
+    fireEvent.keyDown(window, { code: "KeyQ", altKey: true });
+    expect(shown()).toEqual([]);
+    unmount();
+    const again = render(<ChatWorkspace {...props} />);
+    expect([...again.container.querySelectorAll(".bc-chat-custom-section .bc-chat-conversation")]).toHaveLength(0); // kept
+    fireEvent.keyDown(window, { code: "KeyQ", altKey: true }); // all folded: open them all
+    expect([...again.container.querySelectorAll(".bc-chat-custom-section .bc-chat-conversation")]).toHaveLength(2);
+    localStorage.removeItem("bc.chat.foldedSections");
+  });
+
   it("filters the list and reports the chosen conversation", () => {
     const onSelect = vi.fn();
     render(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }, { id: "b", title: "Beta" }]} selectedId={null} messages={[]} onSelect={onSelect} />);

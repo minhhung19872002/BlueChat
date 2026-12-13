@@ -89,6 +89,7 @@
     "empty": "Cửa sổ này chưa mở nơi nào khác."
   },
   "shortcuts": {
+    "foldSections": "Thu gọn mọi mục của danh sách trò chuyện (bấm lại: mở ra)",
     "paneDivider": "Đến thanh chia cạnh danh sách trò chuyện (rồi dùng mũi tên)",
     "paneDefault": "Trả danh sách trò chuyện về độ rộng mặc định",
     "history": "Mở danh sách những nơi vừa xem",
@@ -816,6 +817,8 @@
     "searchWithFiles": "Có tệp",
     "searchInChat": "Tìm trong chat này",
     "sections": {
+      "fold": "Thu gọn {name}",
+      "unfold": "Mở {name}",
       "moveTo": "Chuyển tới {name}",
       "removeFrom": "Bỏ khỏi mục",
       "newWith": "Chuyển tới mục mới…",

@@ -1,6 +1,6 @@
 import { PresenceDot } from "../../presence/PresenceDot";
 import { PeerStatusNote } from "../../presence/PeerStatusNote";
-import { ArrowLeftOutlined, CheckOutlined, CloseOutlined, EditOutlined, FolderOutlined, MessageOutlined, TeamOutlined, MutedOutlined, MoreOutlined, PaperClipOutlined, PushpinOutlined, SearchOutlined, PhoneOutlined, VideoCameraOutlined, ExportOutlined } from "@ant-design/icons";
+import { ArrowLeftOutlined, CheckOutlined, CloseOutlined, EditOutlined, FolderOutlined, MessageOutlined, TeamOutlined, MutedOutlined, MoreOutlined, PaperClipOutlined, PushpinOutlined, SearchOutlined, PhoneOutlined, VideoCameraOutlined, ExportOutlined, DownOutlined, RightOutlined } from "@ant-design/icons";
 import { type DragEvent, Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ChatComposer, type ComposedMessage, type ComposerCommand } from "./ChatComposer";
@@ -50,6 +50,7 @@ const LIST_WIDTH_DEFAULT = 20;
 const LIST_WIDTH_MIN = 14;
 const LIST_WIDTH_MAX = 32;
 const LIST_WIDTH_KEY = "bc.chat.listWidth";
+const FOLDED_KEY = "bc.chat.foldedSections";
 const FILTERS: ListFilter[] = ["all", "unread", "chats", "meetings", "muted"];
 /** A system view is a centred notice (people added, removed, chat renamed) without an author. */
 export interface ReactionView { emoji: string; count: number; mine: boolean }
@@ -293,6 +294,23 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   const meetingOthers = mutedApart ? unsorted.filter((conversation) => !conversation.muted && conversation.meeting) : [];
   const mutedOthers = mutedApart ? unsorted.filter((conversation) => conversation.muted) : [];
   const [sectionMenu, setSectionMenu] = useState<string | null>(null);
+  // Folded sections of the list (T-418), kept on this device: their chats are hidden under the heading.
+  const [folded, setFoldedState] = useState<Set<string>>(() => {
+    try {
+      const kept: unknown = JSON.parse(localStorage.getItem(FOLDED_KEY) ?? "[]");
+      return new Set(Array.isArray(kept) ? kept.filter((id): id is string => typeof id === "string") : []);
+    } catch {
+      return new Set();
+    }
+  });
+  const setFolded = (next: Set<string>) => { setFoldedState(next); localStorage.setItem(FOLDED_KEY, JSON.stringify([...next])); };
+  const toggleFolded = (id: string) => { const next = new Set(folded); if (!next.delete(id)) next.add(id); setFolded(next); };
+  // "Collapse all conversational folders." Alt+Q (T-418): every section folded; with all folded already, all open again (BlueChat's own).
+  const foldAll = useRef(() => undefined as void);
+  foldAll.current = () => {
+    if (sections.length === 0) return;
+    setFolded(sections.every((section) => folded.has(section.id)) ? new Set() : new Set(sections.map((section) => section.id)));
+  };
   const sectionAct = (action: SectionAction) => { setMenuFor(null); setSectionMenu(null); void onSectionAction?.(action); };
   // All pins in their order, also ones a filter hides, so moving keeps the real neighbours.
   const pinnedIds = conversations.filter((conversation) => conversation.pinned).map((conversation) => conversation.id);
@@ -533,6 +551,11 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
         newChat.current();
         return;
       }
+      if (event.code === "KeyQ" && event.altKey && !event.ctrlKey && !event.shiftKey) {
+        event.preventDefault();
+        foldAll.current();
+        return;
+      }
       // "Open filter." Ctrl+Shift+F: the box that filters the chat list; "Toggle details pane." Alt+P: a group chat's people (T-414).
       if (event.code === "KeyF" && event.ctrlKey && event.shiftKey && !event.altKey) {
         const box = here.querySelector<HTMLInputElement>(".bc-chat-list .bc-chat-search input");
@@ -639,7 +662,10 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
                   onDragStart={onSectionAction ? (event) => { event.stopPropagation(); event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", section.name); setDraggingSection(section.id); } : undefined}
                   onDragOver={draggingSection && draggingSection !== section.id ? (event) => event.preventDefault() : undefined}
                   onDrop={draggingSection ? (event) => { event.preventDefault(); event.stopPropagation(); dropSectionOn(section.id); } : undefined}
-                  onDragEnd={() => setDraggingSection(null)}><span>{section.name}</span>
+                  onDragEnd={() => setDraggingSection(null)}>
+                  <button type="button" className="bc-chat-fold" aria-expanded={!folded.has(section.id)} aria-label={t(folded.has(section.id) ? "chat.sections.unfold" : "chat.sections.fold", { name: section.name })}
+                    title="Alt+Q" onClick={() => toggleFolded(section.id)}>{folded.has(section.id) ? <RightOutlined aria-hidden="true" /> : <DownOutlined aria-hidden="true" />}</button>
+                  <span>{section.name}</span>
                   {onSectionAction && <button type="button" className="bc-chat-more" aria-label={t("chat.sections.options", { name: section.name })} aria-haspopup="menu" aria-expanded={sectionMenu === section.id}
                     onClick={() => setSectionMenu((open) => open === section.id ? null : section.id)}><MoreOutlined aria-hidden="true" /></button>}
                 </div>
@@ -649,7 +675,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
                   {index < sections.length - 1 && <button type="button" role="menuitem" onClick={() => sectionAct({ type: "move", id: section.id, direction: 1 })}>{t("chat.sections.down")}</button>}
                   <button type="button" role="menuitem" onClick={() => sectionAct({ type: "delete", id: section.id })}>{t("chat.sections.delete")}</button>
                 </div>}
-                {entries.length === 0 ? <p className="bc-chat-status">{t("chat.sections.empty")}</p> : entries}
+                {folded.has(section.id) ? null : entries.length === 0 ? <p className="bc-chat-status">{t("chat.sections.empty")}</p> : entries}
               </div>;
             })}
             {onSectionAction && <button type="button" className="bc-chat-jump" onClick={() => sectionAct({ type: "create" })}>{t("chat.sections.new")}</button>}

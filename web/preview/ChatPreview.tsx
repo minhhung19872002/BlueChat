@@ -26,6 +26,7 @@ const initialConversations: ConversationSummary[] = [
   { id: "notes", title: "Ghi chú cá nhân", subtitle: "Không gian riêng của bạn", pinned: true },
   { id: "launch", title: "Nhóm ra mắt", subtitle: "Minh: Mình gửi kế hoạch tuần sau nhé.", unread: true, pinned: true },
   { id: "review", title: "Họp rà soát tuần", meeting: true, muted: true },
+  { id: "design", title: "Thiết kế giao diện", subtitle: "Lan: Bản mới đã lên." },
 ];
 
 // A local, explicitly labelled visual prototype; it is not part of the production bundle. Every action changes local
@@ -67,6 +68,7 @@ export function ChatPreview({ messages, onMessage }: { messages: ChatMessageView
     }));
 
   return <PersonCardProvider actions={previewPeople}><ChatWorkspace conversations={conversations} selectedId="notes" messages={views} previewHint="Chỉ xem thử · Ctrl+Enter để gửi"
+    sections={[{ id: "project", name: "Dự án", conversationIds: ["design"] }]}
     mentionItems={[{ id: "everyone", label: "Mọi người" }, { id: "00000000-0000-7000-8000-000000000001", label: "Minh" }]}
     onSend={({ text, html, files }) => {
       onMessage({ id: crypto.randomUUID(), author: "Bạn", text, html: html || undefined, files: files.map((file) => file.name), own: true,
