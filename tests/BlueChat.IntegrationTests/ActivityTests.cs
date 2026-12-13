@@ -98,6 +98,15 @@ public sealed class ActivityTests(StackFixture stack)
         (await TeamsBadgeAsync(cat)).Should().Be(0);
         (await FeedAsync(cat, "mentions")).Should().OnlyContain(item => item.GetProperty("read").GetBoolean());
 
+        // "Mark all as read" in the Teams list (T-319) reads every channel at once.
+        await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{teamId}/channels/{channel}/posts", new
+        {
+            clientMessageId = Guid.CreateVersion7(), text = "x", html = $"""<p><span data-type="mention" data-id="{cat.Id}">@Cat</span> lần nữa</p>""",
+        }));
+        (await TeamsBadgeAsync(cat)).Should().Be(1);
+        await StackFixture.DataAsync(await cat.Client.PostAsync("/api/v1/activity/channels/read-all", null));
+        (await TeamsBadgeAsync(cat)).Should().Be(0);
+
         // Leaving the team takes its entries away.
         await StackFixture.DataAsync(await ann.Client.DeleteAsync($"/api/v1/teams/{teamId}/members/{cat.Id}"));
         (await FeedAsync(cat)).Should().BeEmpty();

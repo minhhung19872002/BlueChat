@@ -2783,7 +2783,9 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - API `POST /api/v1/chats/read-all` → `{ changed }`: mọi chat người gọi còn là thành viên mà có tin chưa đọc hoặc bị "đánh dấu chưa đọc",
   tối đa 200 chat mỗi lần; từng chat đi qua `MarkConversationRead` nên xác nhận đã xem, các phiên khác và chat liên tổ chức như khi mở chat.
 - Web: nút ✓ cạnh tiêu đề danh sách chat và Shift+Enter khi tiêu điểm ở danh sách (không phải lúc đang gõ trong ô); có trong hộp phím tắt.
-  Kênh chưa có (chỉ chat). Thử: `ReadAllTests`, `ChatWorkspace.test.tsx` (T-319).
+  Thử: `ReadAllTests`, `ChatWorkspace.test.tsx` (T-319).
+- Kênh (2026-12-13): `POST /api/v1/activity/channels/read-all` đọc hết @nhắc và trả lời luồng theo dõi chưa đọc ở mọi kênh (như mở từng kênh),
+  huy hiệu Teams về 0; màn Teams có nút "Đánh dấu tất cả đã đọc" và Shift+Enter trong danh sách. Thử: `ActivityTests`, `TeamsWorkspace.test.tsx`.
 - Kênh (2026-12-13): bài đăng và trả lời đang hiện cũng mở trình xem ảnh; trước/sau đi qua ảnh của bài và trả lời theo thứ tự thời gian,
   "Hiện tin nhắn" cuộn tới tin chứa ảnh. Thử: `ChannelPosts.test.tsx` (T-317).
 

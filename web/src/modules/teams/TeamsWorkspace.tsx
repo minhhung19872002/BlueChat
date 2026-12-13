@@ -28,6 +28,8 @@ export interface ChannelSelection { teamId: string; channelId: string }
 
 interface TeamsWorkspaceProps {
   teams: TeamSummary[];
+  /** Marks every channel read (T-319): Shift+Enter while the list has the focus (the button is among the actions). */
+  onMarkAllRead?: () => void;
   selected: ChannelSelection | null;
   onSelect?: (selection: ChannelSelection) => void;
   unavailable?: boolean;
@@ -51,7 +53,7 @@ const TEAM_DRAG = "application/x-bluechat-team";
 /** The drag data type of a pinned channel being moved in the "Pinned" section. */
 const PIN_DRAG = "application/x-bluechat-pinned-channel";
 
-export function TeamsWorkspace({ teams, selected, onSelect, unavailable = false, actions, panel, onTeamAction, onMoveTeam, onMovePinned, onChannelAction, channelContent }: TeamsWorkspaceProps) {
+export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unavailable = false, actions, panel, onTeamAction, onMoveTeam, onMovePinned, onChannelAction, channelContent }: TeamsWorkspaceProps) {
   const { t, i18n } = useTranslation();
   const [filter, setFilter] = useState("");
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
@@ -82,7 +84,10 @@ export function TeamsWorkspace({ teams, selected, onSelect, unavailable = false,
 
   return (
     <div className={`bc-teams ${mobileDetail && (selectedChannel || panel) ? "bc-teams-detail-open" : ""}`}>
-      <aside className="bc-teams-list" aria-label={t("teams.listLabel")}>
+      <aside className="bc-teams-list" aria-label={t("teams.listLabel")} onKeyDown={onMarkAllRead ? (event) => {
+        const typing = event.target instanceof HTMLElement && (event.target.matches("input, textarea, select") || event.target.isContentEditable);
+        if (event.key === "Enter" && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !typing) { event.preventDefault(); onMarkAllRead(); }
+      } : undefined}>
         <span className="bc-teams-kicker">{t("teams.workspace")}</span><h1>{t("nav.teams")}</h1>
         {!unavailable && actions && <div className="bc-teams-actions">{actions}</div>}
         {unavailable ? <p className="bc-teams-status">{t("teams.unavailable")}</p> : <>

@@ -22,6 +22,14 @@ public sealed class ActivityController(IMediator mediator) : ControllerBase
     [HttpGet("teams-badge")]
     public async Task<ApiResponse<object>> TeamsBadge(CancellationToken ct) => ApiResponse.Ok<object>(new { count = await mediator.Send(new GetTeamsBadge(), ct) });
 
+    /// <summary>Every channel read at once (T-319): the Teams list's "Mark all as read" and Shift+Enter.</summary>
+    [HttpPost("channels/read-all")]
+    public async Task<ApiResponse<object>> ChannelsReadAll(CancellationToken ct)
+    {
+        await mediator.Send(new MarkAllChannelActivityRead(), ct);
+        return ApiResponse.Ok<object>(new { read = true });
+    }
+
     [HttpPost("channels/{channelId:guid}/read")]
     public async Task<ApiResponse<object>> ChannelRead(Guid channelId, CancellationToken ct)
     {

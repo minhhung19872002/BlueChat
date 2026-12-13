@@ -1,4 +1,4 @@
-import { PlusOutlined, UsergroupAddOutlined } from "@ant-design/icons";
+import { PlusOutlined, UsergroupAddOutlined, CheckOutlined } from "@ant-design/icons";
 import { OutgoingWebhooksSection } from "./OutgoingWebhooksSection";
 import { TeamBotsSection } from "./TeamBotsSection";
 import { ExternalChannelsPanel } from "./ExternalChannelsPanel";
@@ -28,7 +28,7 @@ import { FileVersions } from "../files/FileVersions";
 import { uploadFile } from "../../api/tus";
 import { ChannelMembersPanel, ChannelNotificationsPanel, ChannelPanel, CreateTeamPanel, JoinTeamPanel, ModerationPanel, TagsSection, TeamLinkPanel, TeamManagePanel } from "./TeamPanels";
 import { TeamsWorkspace, type ChannelAction, type ChannelSelection, type TeamAction, type TeamSummary } from "./TeamsWorkspace";
-import { markChannelActivityRead } from "../../api/activityBadge";
+import { markAllChannelActivityRead, markChannelActivityRead } from "../../api/activityBadge";
 
 const teamsKey = ["teams"] as const;
 
@@ -590,9 +590,12 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
       ? <ExternalChannelsPanel channels={externalChannels.data ?? []} formatTime={formatTime} onClose={() => setShowExternal(false)}
         invites={<ExternalTeamInvites invites={externalInvites.data ?? []}
           ownedTeams={list.filter((team) => team.myRole === TeamRole.Owner && !team.sharedOnly).map((team) => ({ id: team.id, name: team.name }))} />} /> : panelView} onTeamAction={onTeamAction} onMoveTeam={onMoveTeam} onMovePinned={onMovePinned} onChannelAction={onChannelAction}
+    onMarkAllRead={() => void markAllChannelActivityRead().catch(() => undefined)}
     actions={isGuest ? null : <>
       {createAllowed && <button type="button" onClick={() => setPanel({ kind: "create" })}><PlusOutlined aria-hidden="true" />{t("teams.create")}</button>}
       <button type="button" onClick={() => setPanel({ kind: "join" })}><UsergroupAddOutlined aria-hidden="true" />{t("teams.join")}</button>
+      <button type="button" title={t("teams.markAllReadHint")} aria-keyshortcuts="Shift+Enter" onClick={() => void markAllChannelActivityRead().catch(() => undefined)}>
+        <CheckOutlined aria-hidden="true" />{t("teams.markAllRead")}</button>
       {externalCount > 0 && <button type="button" onClick={() => { setPanel(null); setShowExternal(true); }}>
         {t("teams.externalOpen", { count: externalCount })}</button>}
     </>} />

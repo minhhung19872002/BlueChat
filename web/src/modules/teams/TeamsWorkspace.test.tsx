@@ -23,6 +23,15 @@ describe("teams workspace", () => {
     expect(screen.queryByRole("button", { name: "teams.deleteChannel" })).toBeNull();
   });
 
+  it("marks every channel read with Shift+Enter in the list, not while typing in the search (T-319)", () => {
+    const onMarkAllRead = vi.fn();
+    render(<TeamsWorkspace teams={teams} selected={null} onMarkAllRead={onMarkAllRead} />);
+    fireEvent.keyDown(screen.getByRole("button", { name: /General/ }), { key: "Enter", shiftKey: true });
+    expect(onMarkAllRead).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(screen.getByPlaceholderText("teams.search"), { key: "Enter", shiftKey: true });
+    expect(onMarkAllRead).toHaveBeenCalledTimes(1);
+  });
+
   it("distinguishes unavailable data from an empty list", () => {
     render(<TeamsWorkspace teams={[]} selected={null} unavailable />);
     expect(screen.getByRole("heading", { name: "teams.unavailableTitle" })).toBeTruthy();

@@ -40,6 +40,9 @@ public sealed record GetTeamsBadge : IRequest<int>;
 /// replies in it are read.</summary>
 public sealed record MarkChannelActivityRead(Guid ChannelId) : IRequest;
 
+/// <summary>Every channel's unread mentions and followed-thread replies read at once (T-319 in Teams): what opening each channel does.</summary>
+public sealed record MarkAllChannelActivityRead : IRequest;
+
 /// <summary>Opening the feed: the badge count "clears when you navigate to the activity app".</summary>
 public sealed record MarkActivitySeen : IRequest;
 
@@ -144,6 +147,17 @@ public sealed class MarkChannelActivityReadHandler(BlueChatDbContext db, ICurren
     {
         var now = clock.GetUtcNow();
         await db.ActivityItems.Where(item => item.UserId == currentUser.UserId && item.ChannelId == request.ChannelId && item.ReadAt == null
+                && (ActivityQueries.ChannelBadgeMentions.Contains(item.Kind) || item.Kind == ActivityKind.ThreadReply))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.ReadAt, now).SetProperty(item => item.UpdatedAt, now), ct);
+    }
+}
+
+public sealed class MarkAllChannelActivityReadHandler(BlueChatDbContext db, ICurrentUser currentUser, TimeProvider clock) : IRequestHandler<MarkAllChannelActivityRead>
+{
+    public async Task Handle(MarkAllChannelActivityRead request, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        await db.ActivityItems.Where(item => item.UserId == currentUser.UserId && item.ChannelId != null && item.ReadAt == null
                 && (ActivityQueries.ChannelBadgeMentions.Contains(item.Kind) || item.Kind == ActivityKind.ThreadReply))
             .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.ReadAt, now).SetProperty(item => item.UpdatedAt, now), ct);
     }

@@ -37,6 +37,13 @@ export async function markChannelActivityRead(channelId: string): Promise<void> 
   window.dispatchEvent(new Event(TEAMS_BADGE_REFRESH));
 }
 
+/** Every channel read at once (T-319): unread mentions and followed-thread replies in all channels. */
+export async function markAllChannelActivityRead(): Promise<void> {
+  const response = await fetch(`${config().apiUrl}/api/v1/activity/channels/read-all`, { method: "POST", headers: sessionHeaders() });
+  if (!response.ok) throw new Error(`http_${response.status}`);
+  window.dispatchEvent(new Event(TEAMS_BADGE_REFRESH));
+}
+
 async function getJson<T>(path: string): Promise<T> {
   const response = await fetch(`${config().apiUrl}${path}`, { headers: sessionHeaders() });
   if (!response.ok) throw new Error(`http_${response.status}`);
