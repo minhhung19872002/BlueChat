@@ -143,6 +143,18 @@ describe("calendar", () => {
     vi.useRealTimers();
   });
 
+  it("shows one day at a time in the day view, a day per arrow (T-361)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
+    list.mockResolvedValue([]);
+    renderCalendar();
+    fireEvent.click(await screen.findByRole("button", { name: "Day" }));
+    expect(screen.queryByRole("group", { name: "Choose a day" })).toBeNull();
+    expect(screen.getByRole("heading", { level: 2, name: /December 2, 2026/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Next day" }));
+    expect(screen.getByRole("heading", { level: 2, name: /December 3, 2026/ })).toBeTruthy();
+    vi.useRealTimers();
+  });
+
   it("lets the organiser move or cancel one occurrence of a recurring meeting", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
     list.mockResolvedValue([meeting({ organizerId: "me", recurrence: "FREQ=WEEKLY;BYDAY=WE", startAt: "2026-12-02T02:00:00Z", endAt: "2026-12-02T02:30:00Z",

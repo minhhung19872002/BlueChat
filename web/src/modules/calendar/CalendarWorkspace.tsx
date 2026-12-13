@@ -34,7 +34,7 @@ import { ExternalMeetingsSection } from "./ExternalMeetings";
  * The Calendar screen (spec §9.2, T-145): a week in the person's time zone and first weekday, the meetings they organise
  * or are invited to on the chosen day — answer, cancel (organiser), open the meeting's chat — and a new meeting.
  */
-type CalendarView = "workweek" | "week" | "month";
+type CalendarView = "day" | "workweek" | "week" | "month";
 
 /** Monday to Friday (T-361), the work week view; days are civil dates at UTC midnight. */
 function isWorkday(day: Date): boolean {
@@ -57,7 +57,7 @@ export function CalendarWorkspace() {
   /** Week (the default), work week (Monday to Friday, T-361) or month (T-145), kept on this device. */
   const [view, setViewState] = useState<CalendarView>(() => {
     const kept = localStorage.getItem("bc.calendar.view");
-    return kept === "workweek" || kept === "month" ? kept : "week";
+    return kept === "day" || kept === "workweek" || kept === "month" ? kept : "week";
   });
   const setView = (next: CalendarView) => { setViewState(next); localStorage.setItem("bc.calendar.view", next); };
   const [creating, setCreating] = useState(false);
@@ -81,7 +81,9 @@ export function CalendarWorkspace() {
   const clock = new Intl.DateTimeFormat(i18n.language, { timeStyle: "short", timeZone });
 
   // The days the week strip shows: all seven, or Monday to Friday in the work week.
-  const shown = Array.from({ length: 7 }, (_, index) => addDays(week, index)).filter((day) => view !== "workweek" || isWorkday(day));
+  const shown = view === "day" ? [selection] : Array.from({ length: 7 }, (_, index) => addDays(week, index)).filter((day) => view !== "workweek" || isWorkday(day));
+  // How far the arrows move: a day, a week or a month.
+  const step = (direction: 1 | -1) => setSelection((day) => view === "month" ? addMonths(day, direction) : addDays(day, view === "day" ? direction : 7 * direction));
   const grid = view === "month" ? monthGrid(selection, firstDay) : Array.from({ length: 7 }, (_, index) => addDays(week, index));
   // At most six weeks, inside the API's 62-day window.
   const range = { from: zonedInstant(grid[0]!, 0, timeZone), to: zonedInstant(addDays(grid[grid.length - 1]!, 1), 0, timeZone) };
@@ -129,11 +131,12 @@ export function CalendarWorkspace() {
           </>}
           <button type="button" onClick={() => setRecapsOpen(true)}>{t("recaps.title")}</button>
           <button type="button" onClick={() => setSelection(today)}>{t("calendar.today")}</button>
-          <button type="button" aria-label={t(view === "month" ? "calendar.previousMonth" : "calendar.previousWeek")}
-            onClick={() => setSelection((day) => (view === "month" ? addMonths(day, -1) : addDays(day, -7)))}><LeftOutlined aria-hidden="true" /></button>
-          <button type="button" aria-label={t(view === "month" ? "calendar.nextMonth" : "calendar.nextWeek")}
-            onClick={() => setSelection((day) => (view === "month" ? addMonths(day, 1) : addDays(day, 7)))}><RightOutlined aria-hidden="true" /></button>
+          <button type="button" aria-label={t(view === "month" ? "calendar.previousMonth" : view === "day" ? "calendar.previousDay" : "calendar.previousWeek")}
+            onClick={() => step(-1)}><LeftOutlined aria-hidden="true" /></button>
+          <button type="button" aria-label={t(view === "month" ? "calendar.nextMonth" : view === "day" ? "calendar.nextDay" : "calendar.nextWeek")}
+            onClick={() => step(1)}><RightOutlined aria-hidden="true" /></button>
           <div role="group" aria-label={t("calendar.view")} className="bc-calendar-view">
+            <button type="button" aria-pressed={view === "day"} onClick={() => setView("day")}>{t("calendar.day")}</button>
             <button type="button" aria-pressed={view === "workweek"} onClick={() => setView("workweek")}>{t("calendar.workWeek")}</button>
             <button type="button" aria-pressed={view === "week"} onClick={() => setView("week")}>{t("calendar.week")}</button>
             <button type="button" aria-pressed={view === "month"} onClick={() => setView("month")}>{t("calendar.month")}</button>
@@ -143,6 +146,7 @@ export function CalendarWorkspace() {
       <ExternalMeetingsSection timeZone={timeZone} />
       <div className="bc-calendar-body">
         <div className="bc-calendar-range"><div><h2>{view === "month" ? format(selection, { month: "long", year: "numeric" })
+          : view === "day" ? fullDate(selection)
           : <>{format(shown[0]!, { day: "numeric", month: "long" })} – {format(shown[shown.length - 1]!, { day: "numeric", month: "long", year: "numeric" })}</>}</h2>
           <p>{t("calendar.timeZone", { zone: timeZone })}</p></div></div>
         {view === "month" ? <div className="bc-calendar-month" role="grid" aria-label={format(selection, { month: "long", year: "numeric" })}>
@@ -159,7 +163,7 @@ export function CalendarWorkspace() {
               {items.length > 2 && <span className="bc-calendar-month-more">{t("calendar.more", { count: items.length - 2 })}</span>}
             </button>;
           })}
-        </div> : <div className="bc-calendar-days" role="group" aria-label={t("calendar.chooseDay")}>
+        </div> : view === "day" ? null : <div className="bc-calendar-days" role="group" aria-label={t("calendar.chooseDay")}>
           {Array.from({ length: 7 }, (_, index) => addDays(week, index)).filter((day) => view !== "workweek" || isWorkday(day)).map((day) => {
             const count = onDay(day).filter((m) => !m.cancelled).length;
             return <button key={day.toISOString()} type="button" className={sameDay(day, selection) ? "is-selected" : ""} aria-label={count > 0 ? t("calendar.dayWithMeetings", { day: fullDate(day), count }) : fullDate(day)} aria-pressed={sameDay(day, selection)} onClick={() => setSelection(day)}><span>{format(day, { weekday: "short" })}</span><strong>{format(day, { day: "numeric" })}</strong>{sameDay(day, today) && <span className="bc-calendar-today">{t("calendar.today")}</span>}{count > 0 && <span className="bc-calendar-count" aria-hidden="true">{count}</span>}</button>;
