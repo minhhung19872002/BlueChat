@@ -393,6 +393,30 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [connection, canMic, canCamera, handUp, snapshot.micOn, snapshot.cameraOn]);
+  // Hold Ctrl+Space to unmute for a moment (T-381; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14:
+  // "Temporarily unmute. Ctrl+Spacebar"): only while muted by myself, not while typing; letting go mutes again.
+  const talking = useRef(false);
+  useEffect(() => {
+    const typing = (target: EventTarget | null) => target instanceof HTMLElement
+      && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+    const onDown = (event: KeyboardEvent) => {
+      if (event.code !== "Space" || !event.ctrlKey || event.shiftKey || event.altKey || event.metaKey || typing(event.target)) return;
+      event.preventDefault();
+      if (talking.current || event.repeat || snapshot.micOn || !canMic || snapshot.mutedByOthers) return;
+      talking.current = true;
+      connection.setMic(true);
+    };
+    const onUp = (event: KeyboardEvent) => {
+      if (!talking.current || (event.code !== "Space" && event.key !== "Control")) return;
+      talking.current = false;
+      connection.setMic(false);
+    };
+    const onBlur = () => { if (talking.current) { talking.current = false; connection.setMic(false); } };
+    window.addEventListener("keydown", onDown);
+    window.addEventListener("keyup", onUp);
+    window.addEventListener("blur", onBlur);
+    return () => { window.removeEventListener("keydown", onDown); window.removeEventListener("keyup", onUp); window.removeEventListener("blur", onBlur); };
+  }, [connection, canMic, snapshot.micOn, snapshot.mutedByOthers]);
   // Organisers and presenters let people in (Teams' default); a presenter must be in the room, which they are here.
   // The meeting's options for those who run it and its presenters: presenters let people in too unless they keep it to the organisers
   // (T-368); who may start the recording (T-371). The API decides in the end.

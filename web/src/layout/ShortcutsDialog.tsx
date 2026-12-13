@@ -33,6 +33,7 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
     { key: "mic", keys: `${modifier}+Shift+M`, action: t("shortcuts.mic") },
     { key: "camera", keys: `${modifier}+Shift+O`, action: t("shortcuts.camera") },
     { key: "hand", keys: `${modifier}+Shift+K`, action: t("shortcuts.hand") },
+    { key: "talk", keys: "Ctrl+Space", action: t("shortcuts.talk") },
   ];
   const q = query.trim().toLocaleLowerCase();
   const rows = q ? all.filter((row) => row.action.toLocaleLowerCase().includes(q) || row.keys.toLocaleLowerCase().includes(q)) : all;

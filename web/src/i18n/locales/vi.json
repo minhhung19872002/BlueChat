@@ -85,6 +85,7 @@
     "selectSomething": "Chưa chọn mục nào"
   },
   "shortcuts": {
+    "talk": "Giữ để tạm bật micro (trong cuộc gọi)",
     "title": "Phím tắt",
     "open": "Hiện danh sách phím tắt",
     "goTo": "Mở {app}",

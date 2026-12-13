@@ -467,6 +467,35 @@ describe("call view", () => {
     expect(screen.getByTestId("tile-reaction-bob").textContent).toBe("⭐");
   });
 
+  it("unmutes while Ctrl+Space is held, and mutes again on letting go (T-381)", () => {
+    const setMic = vi.fn();
+    const mine = { ...connection, setMic } as unknown as CallConnection;
+    const view = (micOn: boolean, mutedByOthers = false) => <CallView snapshot={{ ...snapshot, micOn, mutedByOthers }} connection={mine} callId="call-1"
+      permissions={7} onHangUp={() => undefined} />;
+    const { rerender } = render(view(false));
+    fireEvent.keyDown(window, { code: "Space", key: " ", ctrlKey: true });
+    expect(setMic).toHaveBeenLastCalledWith(true);
+    rerender(view(true));
+    fireEvent.keyDown(window, { code: "Space", key: " ", ctrlKey: true, repeat: true });
+    expect(setMic).toHaveBeenCalledTimes(1);
+    fireEvent.keyUp(window, { code: "Space", key: " ", ctrlKey: true });
+    expect(setMic).toHaveBeenLastCalledWith(false);
+    rerender(view(false));
+
+    // Not while my microphone is already on, not while typing, not after someone muted me.
+    setMic.mockClear();
+    rerender(view(true));
+    fireEvent.keyDown(window, { code: "Space", key: " ", ctrlKey: true });
+    fireEvent.keyUp(window, { code: "Space", key: " " });
+    rerender(view(false));
+    const box = document.body.appendChild(document.createElement("textarea"));
+    fireEvent.keyDown(box, { code: "Space", key: " ", ctrlKey: true });
+    box.remove();
+    rerender(view(false, true));
+    fireEvent.keyDown(window, { code: "Space", key: " ", ctrlKey: true });
+    expect(setMic).not.toHaveBeenCalled();
+  });
+
   it("shows my own reaction on my preview too (T-380)", () => {
     class FakeStream { constructor(public readonly tracks: unknown[] = []) {} }
     vi.stubGlobal("MediaStream", FakeStream);
