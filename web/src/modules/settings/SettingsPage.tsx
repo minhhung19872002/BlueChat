@@ -301,8 +301,8 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
     </Form.Item>
     {alerted.length > 0 && <Form.Item label={t("settings.availabilityAlerts")}>
       <ul className="bc-alert-people">{alerted.map((person) => <li key={person.userId}>{person.name}
-        <button type="button" aria-label={t("settings.availabilityAlertOff", { name: person.name })}
-          onClick={() => setAvailabilityAlert(person, false)}>{t("settings.turnOff")}</button></li>)}</ul>
+        <Button size="small" aria-label={t("settings.availabilityAlertOff", { name: person.name })}
+          onClick={() => setAvailabilityAlert(person, false)}>{t("settings.turnOff")}</Button></li>)}</ul>
     </Form.Item>}
     <Form.Item label={t("settings.sound")} htmlFor="bc-sound">
       <Switch id="bc-sound" checked={settings.notificationSound} onChange={(value) => change("notificationSound", value)} />
