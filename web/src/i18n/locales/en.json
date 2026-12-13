@@ -85,6 +85,7 @@
     "selectSomething": "Nothing selected"
   },
   "shortcuts": {
+    "calendarPrint": "Print the calendar (in the Calendar)",
     "cancelMeeting": "Cancel the meeting you are on, if you organise it (in the Calendar)",
     "calendarDays": "Show 1 to 7 days (in the Calendar)",
     "discardMeeting": "Discard the new meeting",
@@ -633,6 +634,7 @@
     "meetingLive": "Meeting going on now"
   },
   "calendar": {
+    "print": "Print",
     "dayCount": "Number of days",
     "daysCount": "{count} days",
     "previousDays": "Previous {count} days",

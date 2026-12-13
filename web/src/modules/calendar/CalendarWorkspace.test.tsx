@@ -204,6 +204,12 @@ describe("calendar", () => {
     expect(pressed()).toBe("Month");
     fireEvent.keyDown(window, { code: "Digit2", altKey: true, shiftKey: true });
     expect(pressed()).toBe("Work week");
+    const print = vi.fn();
+    vi.stubGlobal("print", print);
+    fireEvent.keyDown(window, { code: "KeyP", key: "p", ctrlKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "Print" }));
+    expect(print).toHaveBeenCalledTimes(2); // T-400
+    vi.unstubAllGlobals();
     const opened = vi.fn();
     window.addEventListener("bc:open-shortcuts", opened);
     fireEvent.keyDown(window, { key: "?", code: "Slash", shiftKey: true });

@@ -44,6 +44,7 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
     { key: "calendarDays", keys: "Alt+1 … 7", action: t("shortcuts.calendarDays") },
     { key: "calendarToday", keys: "Alt+Shift+Y", action: t("shortcuts.calendarToday") },
     { key: "calendarHelp", keys: "?", action: t("shortcuts.calendarHelp") },
+    { key: "calendarPrint", keys: `${modifier}+P`, action: t("shortcuts.calendarPrint") },
     { key: "joinMeeting", keys: "Alt+Shift+J", action: t("shortcuts.joinMeeting") },
     { key: "joinMeetingCtrl", keys: `${modifier}+J`, action: t("shortcuts.joinMeeting") },
     { key: "cancelMeeting", keys: "Delete", action: t("shortcuts.cancelMeeting") },

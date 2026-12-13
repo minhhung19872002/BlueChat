@@ -85,6 +85,7 @@
     "selectSomething": "Chưa chọn mục nào"
   },
   "shortcuts": {
+    "calendarPrint": "In lịch (trong Lịch)",
     "cancelMeeting": "Huỷ cuộc họp đang chọn nếu bạn tổ chức (trong Lịch)",
     "calendarDays": "Hiện 1 đến 7 ngày (trong Lịch)",
     "discardMeeting": "Bỏ cuộc họp mới đang soạn",
@@ -633,6 +634,7 @@
     "meetingLive": "Đang có cuộc họp"
   },
   "calendar": {
+    "print": "In",
     "dayCount": "Số ngày",
     "daysCount": "{count} ngày",
     "previousDays": "{count} ngày trước",

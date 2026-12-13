@@ -146,6 +146,8 @@ export function CalendarWorkspace() {
       else if (event.altKey && event.shiftKey && !event.ctrlKey && event.code === "KeyY") setSelection(now);
       else if (event.altKey && !event.shiftKey && !event.ctrlKey && /^Digit[1-7]$/.test(event.code)) days(Number(event.code.slice(5)));
       else if (event.key === "?" && !event.ctrlKey && !event.altKey) window.dispatchEvent(new Event("bc:open-shortcuts"));
+      // "Print calendar." Ctrl+P (T-400): the print styles keep only the days and meetings shown.
+      else if (event.ctrlKey && !event.altKey && !event.shiftKey && event.code === "KeyP") window.print();
       else return;
       event.preventDefault();
     };
@@ -198,6 +200,7 @@ export function CalendarWorkspace() {
             {policy?.townHalls !== false && <button type="button" onClick={() => setCreatingTownHall(true)}>{t("townHall.new")}</button>}
           </>}
           <button type="button" onClick={() => setRecapsOpen(true)}>{t("recaps.title")}</button>
+          <button type="button" title="Ctrl+P" onClick={() => window.print()}>{t("calendar.print")}</button>
           <button type="button" onClick={() => setSelection(today)}>{t("calendar.today")}</button>
           <button type="button" aria-label={view === "days" ? t("calendar.previousDays", { count: dayCount }) : t(view === "month" ? "calendar.previousMonth" : view === "day" ? "calendar.previousDay" : "calendar.previousWeek")}
             onClick={() => step(-1)}><LeftOutlined aria-hidden="true" /></button>
