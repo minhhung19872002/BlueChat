@@ -396,6 +396,8 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
       else if (event.code === "KeyK") connection.setHand(!handUp);
       else if (event.code === "KeyH") onHangUp();
       else if (event.code === "KeyU") setSpeakerOff((off) => !off);
+      // "Go to sharing toolbar." Ctrl+Shift+Spacebar (T-392): the bar shown while I share.
+      else if (event.code === "Space" && snapshot.sharingScreen) callRoot.current?.querySelector<HTMLElement>(".bc-call-presenting-bar button")?.focus();
       // Ctrl+Shift+E ("Toggle share content tray", T-388): BlueChat's tray is the browser's picker, opened as the share button does.
       else if (event.code === "KeyE" && canShare && !snapshot.sharingScreen && "getDisplayMedia" in (navigator.mediaDevices ?? {}))
         void connection.shareScreen().catch(() => undefined);
@@ -406,7 +408,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [connection, canMic, canCamera, canShare, handUp, snapshot.micOn, snapshot.cameraOn, snapshot.sharingScreen, onHangUp, handNames, t]);
+  }, [connection, canMic, canCamera, canShare, handUp, snapshot.micOn, snapshot.cameraOn, snapshot.sharingScreen, onHangUp, handNames, t]); // callRoot is a ref
   // The shared screen from the keyboard (Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14): Alt+Shift+Plus /
   // Minus / 0 zoom in, out and back (T-384); Alt+Shift+arrows pan a zoomed screen (T-385).
   const watchingScreen = arrangement.screen !== null;

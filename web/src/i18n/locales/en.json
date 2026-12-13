@@ -85,6 +85,7 @@
     "selectSomething": "Nothing selected"
   },
   "shortcuts": {
+    "shareBar": "Go to the sharing bar (while you share)",
     "speaker": "Turn your speaker off or on (in a call)",
     "startAudio": "Call the open chat",
     "startVideo": "Video call the open chat",

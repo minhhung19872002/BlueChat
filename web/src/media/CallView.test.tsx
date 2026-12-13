@@ -511,6 +511,12 @@ describe("call view", () => {
     expect(onHangUp).toHaveBeenCalledTimes(1);
   });
 
+  it("moves to the sharing bar with Ctrl+Shift+Space while I share (T-392)", () => {
+    render(<CallView snapshot={{ ...snapshot, sharingScreen: true }} connection={connection} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    fireEvent.keyDown(window, { code: "Space", key: " ", ctrlKey: true, shiftKey: true });
+    expect(document.activeElement?.closest(".bc-call-presenting-bar")).not.toBeNull();
+  });
+
   it("turns my speaker off and on with Ctrl+Shift+U or the View menu (T-391)", () => {
     vi.stubGlobal("MediaStream", class { constructor(public readonly tracks: unknown[]) {} });
     const heard = { ...snapshot, audio: ["a1", "a2"].map((id) => ({ id, kind: "audio" }) as unknown as MediaStreamTrack) };
