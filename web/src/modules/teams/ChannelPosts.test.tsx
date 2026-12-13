@@ -200,6 +200,26 @@ describe("channel posts", () => {
     await waitFor(() => expect(onPost).toHaveBeenCalledWith(null, "Everywhere", null, ["c9"], [], "Everywhere"));
   });
 
+  it("posts while a file is still uploading and carries it once it is in; a failed upload says so (T-315)", async () => {
+    const onPost = vi.fn().mockResolvedValue(undefined);
+    let finish: (id: string) => void = () => undefined;
+    const onUpload = vi.fn().mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }))
+      .mockImplementationOnce(() => Promise.reject(new Error("network")));
+    render(<ChannelPosts {...base} posts={[]} newestFirst onPost={onPost} onReply={vi.fn()} onUpload={onUpload} />);
+    fireEvent.click(screen.getByRole("button", { name: "posts.start" }));
+    const input = document.querySelector<HTMLInputElement>(".bc-post-attach input")!;
+    fireEvent.change(input, { target: { files: [new File(["x"], "big.mp4", { type: "video/mp4" })] } });
+    expect(screen.getByText("posts.uploadingFile")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "posts.publish" }));
+    expect(onPost).not.toHaveBeenCalled();
+    finish("f9");
+    await waitFor(() => expect(onPost).toHaveBeenCalledWith(null, "", null, [], ["f9"], ""));
+
+    fireEvent.click(screen.getByRole("button", { name: "posts.start" }));
+    fireEvent.change(document.querySelector<HTMLInputElement>(".bc-post-attach input")!, { target: { files: [new File(["x"], "bad.txt")] } });
+    expect(await screen.findByText("posts.uploadFailed")).toBeTruthy();
+  });
+
   it("attaches uploaded files to a new post, which may then have no text", async () => {
     const onPost = vi.fn().mockResolvedValue(undefined);
     const onUpload = vi.fn().mockResolvedValue("f1");

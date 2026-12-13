@@ -973,7 +973,9 @@
     "meetingNamePlaceholder": "Tên cuộc họp (để trống: tên kênh)",
     "startMeeting": "Bắt đầu họp",
     "tabKind": "Loại tab",
-    "tabWebsite": "Trang web"
+    "tabWebsite": "Trang web",
+    "uploadingFile": "Đang tải {name}…",
+    "uploadFailed": "Không tải lên được {name}."
   },
   "notes": {
     "edit": "Sửa ghi chú",

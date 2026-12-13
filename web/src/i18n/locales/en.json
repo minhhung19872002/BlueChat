@@ -973,7 +973,9 @@
     "meetingNamePlaceholder": "Meeting name (the channel's name if empty)",
     "startMeeting": "Start meeting",
     "tabKind": "Kind of tab",
-    "tabWebsite": "Website"
+    "tabWebsite": "Website",
+    "uploadingFile": "Uploading {name}…",
+    "uploadFailed": "{name} was not uploaded."
   },
   "notes": {
     "edit": "Edit the note",

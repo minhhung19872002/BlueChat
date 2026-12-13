@@ -2749,3 +2749,5 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   `ChatPage.test.tsx` (T-314).
 - Ghi chú mã: D98–D101 lúc đầu mang T-050…T-053, trùng các mục nhóm 8.2; đã đổi thành T-311…T-314 (thông điệp commit a5405e4, 5435ff6,
   5f582cf, 3dfc254 vẫn ghi mã cũ).
+- Kênh (2026-12-13, T-315): tệp đính kèm bài đăng và trả lời dạng luồng bắt đầu tải ngay khi chọn; nút Đăng không còn khoá khi đang tải —
+  bấm Đăng thì bài chờ tệp đang tải xong rồi mang đủ tệp; tệp lỗi được báo và bỏ ra. Thử: `ChannelPosts.test.tsx` (T-315).

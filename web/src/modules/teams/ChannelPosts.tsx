@@ -215,6 +215,47 @@ function useSend(action: (text: string, html: string | null) => Promise<void>) {
   return { error, busy, send };
 }
 
+/**
+ * Files attached to a post or thread start uploading as soon as they are chosen, and the person keeps writing and may send at once: the
+ * send waits for the uploads still going and then carries every file (T-315, like T-314 in chats). A failed upload is dropped with a message.
+ */
+function useAttachments(onUpload?: (file: File) => Promise<string>) {
+  const { t } = useTranslation();
+  // The ref is the truth the send reads after awaiting the uploads; the state renders it.
+  const done = useRef<{ id: string; name: string }[]>([]);
+  const [files, setFiles] = useState<{ id: string; name: string }[]>([]);
+  const [pending, setPending] = useState<string[]>([]);
+  const [failed, setFailed] = useState<string | null>(null);
+  const uploads = useRef(new Set<Promise<void>>());
+  const keep = (next: { id: string; name: string }[]) => { done.current = next; setFiles(next); };
+  const attach = (chosen: FileList | File[] | null) => {
+    if (!chosen || !onUpload) return;
+    setFailed(null);
+    for (const file of Array.from(chosen)) {
+      setPending((current) => [...current, file.name]);
+      const job: Promise<void> = onUpload(file)
+        .then((id) => keep([...done.current, { id, name: file.name }]))
+        .catch(() => setFailed(t("posts.uploadFailed", { name: file.name })))
+        .finally(() => { uploads.current.delete(job); setPending((current) => { const index = current.indexOf(file.name); return current.filter((_, i) => i !== index); }); });
+      uploads.current.add(job);
+    }
+  };
+  const ready = async () => { await Promise.all([...uploads.current]); return done.current.map((file) => file.id); };
+  return { files, pending, failed, attach, ready, clear: () => { keep([]); setFailed(null); },
+    remove: (id: string) => keep(done.current.filter((file) => file.id !== id)) };
+}
+
+/** The attached files, with a remove button each, and the ones still uploading. */
+function AttachmentChips({ attachments }: { attachments: ReturnType<typeof useAttachments> }) {
+  const { t } = useTranslation();
+  if (attachments.files.length === 0 && attachments.pending.length === 0) return null;
+  return <ul className="bc-people-chips" aria-label={t("posts.files")}>
+    {attachments.files.map((file) => <li key={file.id}>{file.name}
+      <button type="button" aria-label={t("posts.removeFile", { name: file.name })} onClick={() => attachments.remove(file.id)}><CloseOutlined aria-hidden="true" /></button></li>)}
+    {attachments.pending.map((name, index) => <li key={`pending-${index}`} role="status">{t("posts.uploadingFile", { name })}</li>)}
+  </ul>;
+}
+
 /** Plain text as editor HTML (paragraphs, escaped). */
 function plainHtml(text: string): string {
   const escape = (line: string) => line.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -266,9 +307,9 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, canPost, canReply 
   const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, onSave, nameOf, formatTime, mentionItems, otherChannels, postChannels };
   const { body, setBody, editor, reset } = useBody();
   const form = useRef<HTMLFormElement>(null);
-  const [files, setFiles] = useState<{ id: string; name: string }[]>([]);
   const [open, setOpen] = useState<string | null>(null);
-  const { error, busy, send } = useSend((value, html) => onPost(null, value, null, [], files.map((file) => file.id), html));
+  const attachments = useAttachments(onUpload);
+  const { error, busy, send } = useSend(async (value, html) => onPost(null, value, null, [], await attachments.ready(), html));
   const thread = posts.find((item) => item.postId === open);
   const ordered = [...posts].reverse();
   return <div className="bc-threads">
@@ -286,21 +327,21 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, canPost, canReply 
         </li>)}</ol>}
       {canPost && <form ref={form} className="bc-thread-compose" aria-label={t("posts.new")} onSubmit={(event) => {
         event.preventDefault();
-        void send(body.text.trim(), body.html).then((sent) => { if (sent) { reset(); setFiles([]); } });
+        void send(body.text.trim(), body.html).then((sent) => { if (sent) { reset(); attachments.clear(); } });
       }}>
         <RichEditor ref={editor} label={t("posts.message")} placeholder={t("posts.threadPlaceholder")} mentionItems={mentionItems} enterSends
           onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} />
-        {files.length > 0 && <ul className="bc-people-chips" aria-label={t("posts.files")}>{files.map((file) => <li key={file.id}>{file.name}</li>)}</ul>}
+        <AttachmentChips attachments={attachments} />
         <div className="bc-post-new-actions">
           {onUpload && <label className="bc-chat-action bc-post-attach"><PaperClipOutlined aria-hidden="true" />{t("posts.attach")}
             <input type="file" multiple className="bc-teams-sr" onChange={(event) => {
               const chosen = Array.from(event.target.files ?? []);
               event.target.value = "";
-              void (async () => { for (const file of chosen) { const id = await onUpload(file); setFiles((current) => [...current, { id, name: file.name }]); } })();
+              attachments.attach(chosen);
             }} /></label>}
-          <button type="submit" className="bc-people-primary" disabled={busy || (!body.text.trim() && files.length === 0)} aria-label={t("posts.send")}><SendOutlined aria-hidden="true" /></button>
+          <button type="submit" className="bc-people-primary" disabled={busy || (!body.text.trim() && attachments.files.length === 0 && attachments.pending.length === 0)} aria-label={t("posts.send")}><SendOutlined aria-hidden="true" /></button>
         </div>
-        {error && <p className="bc-composer-error" role="alert">{error}</p>}
+        {(error || attachments.failed) && <p className="bc-composer-error" role="alert">{error ?? attachments.failed}</p>}
       </form>}
     </div>
     {thread && <aside className="bc-thread-panel" aria-label={t("posts.thread")}>
@@ -328,32 +369,26 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, canPost, canReply
   const form = useRef<HTMLFormElement>(null);
   const [announcement, setAnnouncement] = useState<string | null>(null);
   const [alsoIn, setAlsoIn] = useState<Set<string> | null>(null);
-  const [files, setFiles] = useState<{ id: string; name: string }[]>([]);
+  const attachments = useAttachments(onUpload);
   const [bannerImage, setBannerImage] = useState<{ id: string; name: string } | null>(null);
   const [uploading, setUploading] = useState(false);
-  const { error, busy, send } = useSend((value, html) => onPost(subject.trim() || null, value, announcement, announcement || files.length > 0 ? [] : [...(alsoIn ?? [])],
-    files.map((file) => file.id), html, ...(announcement && bannerImage ? [bannerImage.id] : [])));
+  const withFiles = attachments.files.length > 0 || attachments.pending.length > 0;
+  const { error, busy, send } = useSend(async (value, html) => {
+    const fileIds = await attachments.ready();
+    return onPost(subject.trim() || null, value, announcement, announcement || fileIds.length > 0 ? [] : [...(alsoIn ?? [])],
+      fileIds, html, ...(announcement && bannerImage ? [bannerImage.id] : []));
+  });
   const uploadBanner = async (chosen: FileList | null) => {
     const file = chosen?.[0];
     if (!file || !onUpload) return;
     setUploading(true);
     try { setBannerImage({ id: await onUpload(file), name: file.name }); } finally { setUploading(false); }
   };
-  const attach = async (chosen: FileList | null) => {
-    if (!chosen || !onUpload) return;
-    setUploading(true);
-    try {
-      for (const file of Array.from(chosen)) {
-        const id = await onUpload(file);
-        setFiles((current) => [...current, { id, name: file.name }]);
-      }
-    } finally { setUploading(false); }
-  };
   const ordered = newestFirst ? posts : [...posts].reverse();
   const composer = canPost && (composing
     ? <form ref={form} className="bc-post-new" aria-label={t("posts.new")} onSubmit={(event) => {
       event.preventDefault();
-      void send(body.text.trim(), body.html).then((sent) => { if (sent) { setSubject(""); reset(); setAnnouncement(null); setBannerImage(null); setAlsoIn(null); setFiles([]); setComposing(false); } });
+      void send(body.text.trim(), body.html).then((sent) => { if (sent) { setSubject(""); reset(); setAnnouncement(null); setBannerImage(null); setAlsoIn(null); attachments.clear(); setComposing(false); } });
     }}>
       <label className="bc-team-toggle"><input type="checkbox" checked={announcement !== null} onChange={(event) => setAnnouncement(event.target.checked ? "blue" : null)} />{t("posts.announcement")}</label>
       {announcement !== null && <fieldset className="bc-post-colors"><legend>{t("posts.bannerColor")}</legend>
@@ -371,22 +406,21 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, canPost, canReply
         className={announcement ? `bc-post-headline-input bc-banner-${announcement}` : undefined} onChange={(event) => setSubject(event.target.value)} />
       <RichEditor ref={editor} label={t("posts.message")} placeholder={t("posts.message")} mentionItems={mentionItems}
         onChange={(html, text) => setBody({ html, text })} onSubmit={() => form.current?.requestSubmit()} />
-      {files.length > 0 && <ul className="bc-people-chips" aria-label={t("posts.files")}>{files.map((file) => <li key={file.id}>{file.name}
-        <button type="button" aria-label={t("posts.removeFile", { name: file.name })} onClick={() => setFiles((current) => current.filter((item) => item.id !== file.id))}><CloseOutlined aria-hidden="true" /></button></li>)}</ul>}
+      <AttachmentChips attachments={attachments} />
       {alsoIn !== null && announcement === null && <fieldset className="bc-team-choice"><legend>{t("posts.crossPostTo")}</legend>
         {otherChannels.map((channel) => <label key={channel.id}><input type="checkbox" checked={alsoIn.has(channel.id)}
           onChange={(event) => setAlsoIn((current) => { const next = new Set(current); if (event.target.checked) next.add(channel.id); else next.delete(channel.id); return next; })} />{channel.label}</label>)}
       </fieldset>}
       <div className="bc-post-new-actions">
-        {onUpload && <label className="bc-chat-action bc-post-attach"><PaperClipOutlined aria-hidden="true" />{t(uploading ? "posts.uploading" : "posts.attach")}
-          <input type="file" multiple className="bc-teams-sr" disabled={uploading} onChange={(event) => { void attach(event.target.files); event.target.value = ""; }} /></label>}
-        {otherChannels.length > 0 && announcement === null && files.length === 0 && <label className="bc-team-toggle bc-post-cross"><input type="checkbox" checked={alsoIn !== null}
+        {onUpload && <label className="bc-chat-action bc-post-attach"><PaperClipOutlined aria-hidden="true" />{t("posts.attach")}
+          <input type="file" multiple className="bc-teams-sr" onChange={(event) => { attachments.attach(event.target.files ? Array.from(event.target.files) : null); event.target.value = ""; }} /></label>}
+        {otherChannels.length > 0 && announcement === null && !withFiles && <label className="bc-team-toggle bc-post-cross"><input type="checkbox" checked={alsoIn !== null}
           onChange={(event) => setAlsoIn(event.target.checked ? new Set() : null)} />{t("posts.crossPost")}</label>}
         {onCreatePoll && <button type="button" className="bc-chat-action" onClick={onCreatePoll}>{t("poll.new")}</button>}
         <button type="button" className="bc-chat-action" onClick={() => setComposing(false)}>{t("posts.cancel")}</button>
-        <button type="submit" className="bc-people-primary" disabled={busy || uploading || (!body.text.trim() && files.length === 0) || (announcement !== null && !subject.trim())}>{t("posts.publish")}</button>
+        <button type="submit" className="bc-people-primary" disabled={busy || uploading || (!body.text.trim() && !withFiles) || (announcement !== null && !subject.trim())}>{t("posts.publish")}</button>
       </div>
-      {error && <p className="bc-composer-error" role="alert">{error}</p>}
+      {(error || attachments.failed) && <p className="bc-composer-error" role="alert">{error ?? attachments.failed}</p>}
     </form>
     : <button type="button" className="bc-post-start" onClick={() => setComposing(true)}><MessageOutlined aria-hidden="true" />{t("posts.start")}</button>);
   return <div className="bc-posts">
