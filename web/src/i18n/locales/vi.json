@@ -345,6 +345,8 @@
     "offline": "Chỉ dùng dữ liệu mẫu"
   },
   "teams": {
+    "findSender": "Người gửi",
+    "findAnyone": "Bất kỳ ai",
     "findInChannel": "Tìm trong {name}",
     "findWords": "Từ cần tìm",
     "findHasFile": "Có tệp",

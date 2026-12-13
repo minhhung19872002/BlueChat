@@ -82,7 +82,7 @@
 .bc-channel-search .bc-channel-search-words input { flex: 1; min-inline-size: 0; padding: 0; border: 0; outline: 0; background: transparent; color: var(--bc-text); font: inherit; }
 .bc-channel-search-words:focus-within { outline: 3px solid var(--bc-focus); outline-offset: 2px; }
 .bc-channel-search-filters { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: center; }
-.bc-channel-search-filters input[type="date"] { margin-inline-start: 0.4rem; }
+.bc-channel-search-filters input[type="date"], .bc-channel-search-filters select { margin-inline-start: 0.4rem; }
 .bc-channel-search form > button { justify-self: start; }
 .bc-channel-search-hits { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
 .bc-channel-search-hits button { display: grid; gap: 0.25rem; inline-size: 100%; padding: 0.6rem 0.75rem; text-align: start; border: 1px solid var(--bc-border); border-radius: 0.6rem; background: var(--bc-surface); color: var(--bc-text); font: inherit; cursor: pointer; }

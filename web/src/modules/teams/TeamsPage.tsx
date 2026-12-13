@@ -126,6 +126,9 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   const teamLink = useQuery({ queryKey: ["teams", linkTeamId ?? "none", "link"], queryFn: () => api.teamLink(linkTeamId!), enabled: linkTeamId !== null, retry: false });
   const manageId = panel?.kind === "manage" ? panel.teamId : null;
   const members = useQuery({ queryKey: ["teams", manageId ?? "none", "members"], queryFn: () => api.teamMembers(manageId!), enabled: manageId !== null });
+  // Whose posts a search in the channel can be narrowed to (T-364).
+  const findTeamId = panel?.kind === "find" ? panel.teamId : null;
+  const findPeople = useQuery({ queryKey: ["teams", findTeamId ?? "none", "members"], queryFn: () => api.teamMembers(findTeamId!), enabled: findTeamId !== null });
   const deleted = useQuery({ queryKey: ["teams", manageId ?? "none", "deleted"], queryFn: () => api.deletedChannels(manageId!), enabled: manageId !== null });
   const requests = useQuery({ queryKey: ["teams", manageId ?? "none", "requests"], queryFn: () => api.teamRequests(manageId!), enabled: manageId !== null });
   const manageOwner = manageId !== null && (teams.data ?? []).some((team) => team.id === manageId && team.myRole === TeamRole.Owner);
@@ -338,6 +341,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     const { teamId, channelId } = panel;
     const channel = locate(teamId, channelId)?.channel;
     if (channel) panelView = <ChannelSearchPanel key={`find-${channelId}`} teamId={teamId} channelId={channelId} channelName={channel.name} search={searchApi.search}
+      people={findPeople.data ?? []}
       onClose={() => setPanel(null)} onOpenPost={(postId) => { setPanel(null); setSelected({ teamId, channelId }); setOpenPost(postId); }} />;
   } else if (panel?.kind === "moderation") {
     const { teamId, channelId } = panel;

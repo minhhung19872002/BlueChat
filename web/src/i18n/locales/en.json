@@ -345,6 +345,8 @@
     "offline": "Sample data only"
   },
   "teams": {
+    "findSender": "Sent by",
+    "findAnyone": "Anyone",
     "findInChannel": "Find in {name}",
     "findWords": "Words to find",
     "findHasFile": "Has a file",
