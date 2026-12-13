@@ -30,6 +30,7 @@ const FeedbackDialog = lazy(() => import("./FeedbackDialog").then((m) => ({ defa
 import { appBar, appForShortcut, type RailApp } from "./apps";
 import { inDesktopApp, toggleKeepOnTopHost } from "../desktop/bridge";
 import { focusToast, moveSection } from "./sections";
+import { HistoryMenu } from "./HistoryMenu";
 
 /**
  * Collaboration-app navigation (spec §7.1): app rail on the inline-start side, list pane, content. On narrow screens
@@ -207,6 +208,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
         {preview ? children : <CallProvider me={me?.userId}>{children}</CallProvider>}
       </main>
       {shortcutsOpen && <Suspense fallback={null}><ShortcutsDialog open onClose={() => setShortcutsOpen(false)} /></Suspense>}
+      <HistoryMenu />
       {feedbackOpen && <Suspense fallback={null}><FeedbackDialog onClose={() => setFeedbackOpen(false)} /></Suspense>}
     </div>
   );

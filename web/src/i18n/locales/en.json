@@ -84,7 +84,12 @@
     },
     "selectSomething": "Nothing selected"
   },
+  "recentPlaces": {
+    "title": "Recent places",
+    "empty": "Nothing opened yet in this window."
+  },
   "shortcuts": {
+    "history": "Open the places you opened lately",
     "toast": "Go to the notification on screen",
     "filterBox": "Filter the chat list",
     "members": "Show the people of a group chat",

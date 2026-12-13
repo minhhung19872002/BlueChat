@@ -661,3 +661,9 @@ a.bc-apps-item { color: var(--bc-text); text-decoration: none; }
 .bc-shell.is-popout .bc-chat { grid-template-columns: minmax(0, 1fr); }
 .bc-shell.is-popout .bc-chat-thread { display: flex; }
 .bc-shell.is-popout .bc-chat-back { display: none; }
+
+/* The history menu, Ctrl+H (T-416): one place per line. */
+.bc-history { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
+.bc-history button { inline-size: 100%; text-align: start; padding: 0.5rem 0.75rem; border: 1px solid var(--bc-border, #d9dde3); border-radius: 0.5rem;
+  background: var(--bc-surface, #fff); color: inherit; font: inherit; cursor: pointer; }
+.bc-history button:hover, .bc-history button:focus-visible { border-color: var(--bc-accent, #2f6fde); }

@@ -84,7 +84,12 @@
     },
     "selectSomething": "Chưa chọn mục nào"
   },
+  "recentPlaces": {
+    "title": "Nơi vừa xem",
+    "empty": "Cửa sổ này chưa mở nơi nào khác."
+  },
   "shortcuts": {
+    "history": "Mở danh sách những nơi vừa xem",
     "toast": "Đến thông báo đang hiện",
     "filterBox": "Lọc danh sách trò chuyện",
     "members": "Xem thành viên của nhóm chat",
