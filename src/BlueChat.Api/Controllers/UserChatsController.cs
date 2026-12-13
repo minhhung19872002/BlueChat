@@ -71,6 +71,15 @@ public sealed class UserChatsController(IMediator mediator) : ControllerBase
         return Links(await mediator.Send(new GetTeamChannelMessages(teamId, top, after, before, skipToken), ct));
     }
 
+    [HttpGet("teams/{teamId:guid}/channels/{channelId:guid}/messages")]
+    public async Task<ApiResponse<MessagePage>> OneChannelMessages(Guid teamId, Guid channelId, [FromQuery(Name = "$top")] int? top,
+        [FromQuery(Name = "$filter")] string? filter, [FromQuery(Name = "$skiptoken")] string? skipToken, CancellationToken ct)
+    {
+        RequireApp();
+        var (after, before) = Range(filter);
+        return Links(await mediator.Send(new GetTeamChannelMessages(teamId, top, after, before, skipToken, channelId), ct));
+    }
+
     private void RequireApp()
     {
         if (!OrganisationApps.IsApp(User))

@@ -1351,6 +1351,9 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
         }
 
         texts.Should().Contain(["kiểm kê", "đủ", "lương"], "posts, replies and private channels");
+        var one = await DataAsync(await app.GetAsync($"/api/v1/teams/{team}/channels/{secret}/messages"));
+        one.GetProperty("value").EnumerateArray().Select(m => m.GetProperty("bodyText").GetString()).Should().Equal("lương");
+        (await app.GetAsync($"/api/v1/teams/{team}/channels/{Guid.NewGuid()}/messages")).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]

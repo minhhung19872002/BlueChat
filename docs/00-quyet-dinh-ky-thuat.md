@@ -2377,7 +2377,8 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   hai chỉ quyền ứng dụng, `$filter` khoảng `lastModifiedDateTime gt … and … lt …`): `GET /api/v1/users/{id}/chats/messages` (vai trò
   `Chat.Messages.Read.All`, mọi tin trong các chat người đó ở, kể cả tin hệ thống) và `GET /api/v1/teams/{id}/channels/messages` (vai trò
   `Channel.Messages.Read.All`, "all the messages in all the public and private channels", gồm trả lời; kênh chia sẻ của nhóm cũng có).
-  Trang tối đa 50, `nextLink`, không có `deltaLink`. Bộ lọc khác → 400 `delta_filter_invalid`.
+  Trang tối đa 50, `nextLink`, không có `deltaLink`. Bộ lọc khác → 400 `delta_filter_invalid`. Một kênh:
+  `GET /api/v1/teams/{t}/channels/{c}/messages` (Graph channel-list-messages với ChannelMessage.Read.All), cùng cách phân trang, gồm cả trả lời.
 - Ảnh trong tin (2026-12-13; Graph chatMessageHostedContent, đọc 2026-12-13: "images and code snippets that are hosted in a chat message",
   đọc bằng quyền đọc tin): `GET …/chats/{c}/messages/{m}/hosted-contents[/{id}/value]` và
   `…/teams/{t}/channels/{c}/posts/{p}/messages/{m}/hosted-contents[/{id}/value]` cho ai đọc được tin (người có `chat.read`/
