@@ -43,6 +43,20 @@ describe("chat workspace", () => {
     expect(onAnswer).toHaveBeenLastCalledWith(false);
   });
 
+  it("calls the open chat with Alt+Shift+A, or with video with Alt+Shift+V (T-390)", () => {
+    const onCall = vi.fn();
+    const { rerender } = render(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }]} selectedId="a" messages={[]} onCall={onCall} />);
+    fireEvent.keyDown(window, { code: "KeyA", altKey: true, shiftKey: true });
+    expect(onCall).toHaveBeenLastCalledWith(false);
+    fireEvent.keyDown(window, { code: "KeyV", altKey: true, shiftKey: true });
+    expect(onCall).toHaveBeenLastCalledWith(true);
+    // No chat open, nobody to call.
+    onCall.mockClear();
+    rerender(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }]} selectedId={null} messages={[]} onCall={onCall} />);
+    fireEvent.keyDown(window, { code: "KeyA", altKey: true, shiftKey: true });
+    expect(onCall).not.toHaveBeenCalled();
+  });
+
   it("filters the list and reports the chosen conversation", () => {
     const onSelect = vi.fn();
     render(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }, { id: "b", title: "Beta" }]} selectedId={null} messages={[]} onSelect={onSelect} />);

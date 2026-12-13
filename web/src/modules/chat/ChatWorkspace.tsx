@@ -429,6 +429,22 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
     return () => window.removeEventListener("keydown", onKey);
   }, [onSearchChange, search?.query, selected]);
 
+  // Alt+Shift+A calls the open chat, Alt+Shift+V with video (T-390; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read
+  // 2026-12-14: "Start audio call." Alt+Shift+A, "Start video call." Alt+Shift+V).
+  const calling = Boolean(onCall && selected);
+  useEffect(() => {
+    if (!calling || !onCall) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return;
+      if (event.code === "KeyA") onCall(false);
+      else if (event.code === "KeyV") onCall(true);
+      else return;
+      event.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [calling, onCall]);
+
   return (
     <div className={`bc-chat ${mobileThread && (selected || mainOverride) ? "bc-chat-thread-open" : ""}`}>
       <aside className="bc-chat-list" aria-label={t("chat.listLabel")} onKeyDown={onMarkAllRead ? (event) => {
@@ -517,8 +533,8 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
         </> : selected ? <>
           <header className="bc-chat-thread-header"><button type="button" className="bc-chat-back" aria-label={t("chat.back")} onClick={() => setMobileThread(false)}><ArrowLeftOutlined aria-hidden="true" /></button><ChatAvatar conversationId={selected.id} imageVersion={selected.imageVersion} /><div className="bc-chat-thread-title"><h2>{selected.title}</h2>{selected.subtitle && <p>{selected.subtitle}</p>}</div>
             {onPopOut && <button type="button" className="bc-chat-more" aria-label={t("chat.popOut")} onClick={onPopOut}><ExportOutlined aria-hidden="true" /></button>}
-            {onCall && <button type="button" className="bc-chat-more" aria-label={t("call.video")} onClick={() => onCall(true)}><VideoCameraOutlined aria-hidden="true" /></button>}
-            {onCall && <button type="button" className="bc-chat-more" aria-label={t("call.audio")} onClick={() => onCall(false)}><PhoneOutlined aria-hidden="true" /></button>}
+            {onCall && <button type="button" className="bc-chat-more" aria-label={t("call.video")} title="Alt+Shift+V" onClick={() => onCall(true)}><VideoCameraOutlined aria-hidden="true" /></button>}
+            {onCall && <button type="button" className="bc-chat-more" aria-label={t("call.audio")} title="Alt+Shift+A" onClick={() => onCall(false)}><PhoneOutlined aria-hidden="true" /></button>}
             {onShowFiles && !onTabChange && <button type="button" className="bc-chat-more" aria-label={t("files.tab")} onClick={onShowFiles}><FolderOutlined aria-hidden="true" /></button>}
             {selected.group && onShowMembers && <button type="button" className="bc-chat-more" aria-label={t("people.members")} onClick={onShowMembers}><TeamOutlined aria-hidden="true" /></button>}
             {onSearchChange && <button type="button" className="bc-chat-more" aria-label={t("chat.searchInChat")} aria-pressed={Boolean(search)} onClick={() => onSearchChange(search ? null : "")}><SearchOutlined aria-hidden="true" /></button>}</header>
