@@ -511,6 +511,21 @@ describe("call view", () => {
     expect(onHangUp).toHaveBeenCalledTimes(1);
   });
 
+  it("opens the screen picker with Ctrl+Shift+E when I may share and am not sharing yet (T-388)", () => {
+    const shareScreen = vi.fn(() => Promise.resolve());
+    const mine = { ...connection, shareScreen } as unknown as CallConnection;
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getDisplayMedia: vi.fn() } });
+    const { rerender } = render(<CallView snapshot={snapshot} connection={mine} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    fireEvent.keyDown(window, { code: "KeyE", ctrlKey: true, shiftKey: true });
+    expect(shareScreen).toHaveBeenCalledTimes(1);
+    rerender(<CallView snapshot={{ ...snapshot, sharingScreen: true }} connection={mine} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    fireEvent.keyDown(window, { code: "KeyE", ctrlKey: true, shiftKey: true });
+    rerender(<CallView snapshot={snapshot} connection={mine} callId="call-1" permissions={3} onHangUp={() => undefined} />);
+    fireEvent.keyDown(window, { code: "KeyE", ctrlKey: true, shiftKey: true });
+    expect(shareScreen).toHaveBeenCalledTimes(1);
+    delete (navigator as unknown as Record<string, unknown>).mediaDevices;
+  });
+
   it("fills the screen with F11 or from the View menu, and leaves it the same way (T-387)", () => {
     let full: Element | null = null;
     const request = vi.fn(function (this: Element) { full = this; document.dispatchEvent(new Event("fullscreenchange")); return Promise.resolve(); });

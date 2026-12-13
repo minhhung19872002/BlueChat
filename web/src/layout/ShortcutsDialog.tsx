@@ -36,6 +36,7 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
     { key: "talk", keys: "Ctrl+Space", action: t("shortcuts.talk") },
     { key: "leave", keys: `${modifier}+Shift+H`, action: t("shortcuts.leave") },
     { key: "hands", keys: `${modifier}+Shift+L`, action: t("shortcuts.hands") },
+    { key: "share", keys: `${modifier}+Shift+E`, action: t("shortcuts.share") },
     { key: "fullScreen", keys: "F11", action: t("shortcuts.fullScreen") },
     { key: "admit", keys: `${modifier}+Shift+Y`, action: t("shortcuts.admit") },
     { key: "zoomIn", keys: "Alt+Shift++", action: t("shortcuts.zoomIn") },
