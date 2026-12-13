@@ -33,3 +33,5 @@
 .bc-files-items.is-grid button { flex-direction: column; align-items: flex-start; block-size: 100%; }
 .bc-files-items.is-grid .bc-files-icon { inline-size: 100%; block-size: 5rem; font-size: 2rem; }
 .bc-files-items.is-grid .bc-files-meta { text-align: start; }
+.bc-files-items.is-grid .bc-files-icon.has-thumbnail { padding: 0; overflow: hidden; background: var(--bc-surface); }
+.bc-files-items.is-grid .bc-files-icon.has-thumbnail img { inline-size: 100%; block-size: 100%; object-fit: cover; display: block; }

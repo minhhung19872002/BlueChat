@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FilesWorkspace, fileKindOf, type FileSummary } from "./FilesWorkspace";
 
@@ -10,6 +10,25 @@ describe("files workspace", () => {
     { id: "a", name: "Alpha.pdf", location: "Team", sizeBytes: 1024, updatedAt: "2026-01-01T00:00:00Z" },
     { id: "b", name: "Beta.txt", location: "Chat", sizeBytes: 30, updatedAt: "2026-02-01T00:00:00Z" },
   ];
+
+  it("shows an image's thumbnail in the grid, the icon in the list, and releases it (T-320)", async () => {
+    localStorage.setItem("bc.files.layout", "grid");
+    const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const load = vi.fn().mockResolvedValue("blob:photo");
+    const failing = vi.fn().mockRejectedValue(new Error("gone"));
+    const { container, unmount } = render(<FilesWorkspace selectedId={null} files={[
+      { ...files[0]!, id: "p", name: "Photo.png", thumbnail: load },
+      { ...files[1]!, id: "q", name: "Broken.png", thumbnail: failing },
+    ]} />);
+    await waitFor(() => expect(container.querySelector("img")?.getAttribute("src")).toBe("blob:photo"));
+    expect(container.querySelectorAll("img")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("radio", { name: "files.layoutList" }));
+    expect(container.querySelector("img")).toBeNull();
+    expect(revoke).toHaveBeenCalledWith("blob:photo");
+    unmount();
+    revoke.mockRestore();
+    localStorage.removeItem("bc.files.layout");
+  });
 
   it("narrows the list to one type of file (T-363)", () => {
     expect(fileKindOf("Báo cáo.DOCX")).toBe("documents");

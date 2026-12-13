@@ -1,10 +1,35 @@
 import { AppstoreOutlined, ArrowLeftOutlined, FileOutlined, SearchOutlined, UnorderedListOutlined } from "@ant-design/icons";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useSession } from "../../store/session";
 import "./FilesWorkspace.css";
 
-export interface FileSummary { id: string; name: string; sizeBytes: number; updatedAt: string; location: string }
+export interface FileSummary {
+  id: string; name: string; sizeBytes: number; updatedAt: string; location: string;
+  /** An image to show in the grid in place of the icon (T-320): loads it and returns an object URL, released when the tile goes. */
+  thumbnail?: () => Promise<string>;
+}
+
+/** The grid tile's picture: the image once the tile is on screen, else the file icon (also when loading fails). */
+function Thumbnail({ load }: { load: () => Promise<string> }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [visible, setVisible] = useState(() => typeof IntersectionObserver === "undefined");
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (visible || !ref.current) return;
+    const observer = new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting)) setVisible(true); });
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [visible]);
+  useEffect(() => {
+    if (!visible) return;
+    let live = true;
+    let made: string | null = null;
+    load().then((value) => { made = value; if (live) setUrl(value); else URL.revokeObjectURL(value); }).catch(() => undefined);
+    return () => { live = false; if (made) URL.revokeObjectURL(made); };
+  }, [visible, load]);
+  return <span ref={ref} className={`bc-files-icon${url ? " has-thumbnail" : ""}`}>{url ? <img src={url} alt="" /> : <FileOutlined aria-hidden="true" />}</span>;
+}
 
 interface FilesWorkspaceProps {
   files: FileSummary[];
@@ -75,7 +100,7 @@ export function FilesWorkspace({ files, selectedId, onSelect, unavailable = fals
               <button type="button" role="radio" aria-checked={layout === "list"} aria-label={t("files.layoutList")} onClick={() => setLayout("list")}><UnorderedListOutlined aria-hidden="true" /></button>
               <button type="button" role="radio" aria-checked={layout === "grid"} aria-label={t("files.layoutGrid")} onClick={() => setLayout("grid")}><AppstoreOutlined aria-hidden="true" /></button>
             </div></div>
-          {views}{visible.length === 0 ? <p className="bc-files-status">{query ? t("files.noResults") : t("empty.files.title")}</p> : <ul className={`bc-files-items${layout === "grid" ? " is-grid" : ""}`}>{visible.map((file) => <li key={file.id}><button type="button" className={selectedId === file.id ? "is-selected" : ""} aria-current={selectedId === file.id ? "true" : undefined} onClick={() => { onSelect?.(file.id); setMobileDetail(true); }}><span className="bc-files-icon"><FileOutlined aria-hidden="true" /></span><span className="bc-files-copy"><strong>{file.name}</strong><span>{file.location}</span></span><span className="bc-files-meta">{sizeLabel(file.sizeBytes)}<br />{dateLabel(file.updatedAt)}</span></button></li>)}</ul>}
+          {views}{visible.length === 0 ? <p className="bc-files-status">{query ? t("files.noResults") : t("empty.files.title")}</p> : <ul className={`bc-files-items${layout === "grid" ? " is-grid" : ""}`}>{visible.map((file) => <li key={file.id}><button type="button" className={selectedId === file.id ? "is-selected" : ""} aria-current={selectedId === file.id ? "true" : undefined} onClick={() => { onSelect?.(file.id); setMobileDetail(true); }}>{layout === "grid" && file.thumbnail ? <Thumbnail load={file.thumbnail} /> : <span className="bc-files-icon"><FileOutlined aria-hidden="true" /></span>}<span className="bc-files-copy"><strong>{file.name}</strong><span>{file.location}</span></span><span className="bc-files-meta">{sizeLabel(file.sizeBytes)}<br />{dateLabel(file.updatedAt)}</span></button></li>)}</ul>}
         </>}
       </section>
       <aside className="bc-files-detail" aria-label={selected?.name ?? t("files.details")}>

@@ -10,6 +10,8 @@ const TEXT_PREVIEW = /\.(txt|csv|md|log|json)$/i;
 const TEXT_PREVIEW_MAX = 256 * 1024;
 /** Larger files are downloaded rather than loaded into the page. */
 const MEDIA_PREVIEW_MAX = 100 * 1024 * 1024;
+/** Images the server marked safe to show become the grid's thumbnails (T-320) up to this size; there is no smaller copy yet. */
+const THUMBNAIL_MAX = 5 * 1024 * 1024;
 import { FilesWorkspace, type FileSummary } from "./FilesWorkspace";
 import { FileVersions } from "./FileVersions";
 import { FILE_VIEWS, type FileView } from "./views";
@@ -49,6 +51,7 @@ export default function FilesPage() {
   const hits = useMemo(() => files.data ?? [], [files.data]);
   const summaries: FileSummary[] = useMemo(() => hits.map((hit) => ({
     id: `${hit.fileId}:${hit.messageId}`, name: hit.name, sizeBytes: hit.size, updatedAt: hit.sentAt, location: hit.place ?? t("files.chat"),
+    thumbnail: hit.inline && hit.contentType?.startsWith("image/") && hit.size <= THUMBNAIL_MAX ? () => fileObjectUrl(hit.fileId) : undefined,
   })), [hits, t]);
   const hitOf = (id: string) => hits.find((hit) => `${hit.fileId}:${hit.messageId}` === id);
   const download = async (id: string) => {
