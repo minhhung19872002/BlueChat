@@ -91,6 +91,24 @@ describe("call view", () => {
     expect(screen.queryByRole("button", { name: "Start town hall" })).toBeNull();
   });
 
+  it("offers breakout rooms in a meeting but not in a town hall (T-331)", async () => {
+    const call = { id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "org", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [{ userId: "org", response: 1, joinedAt: "", role: 0, displayName: "Organiser" }] };
+    const view = (type: number) => {
+      getMeeting.mockResolvedValue({ type, eventStartedAt: "2026-12-13T00:00:00Z" });
+      return render(<CallView snapshot={snapshot} connection={connection} callId="call-1" call={call} me="org" role={0} permissions={15}
+        meetingId="m1" onSwitch={() => undefined} onHangUp={() => undefined} />);
+    };
+    const { unmount } = view(0);
+    await waitFor(() => expect(getMeeting).toHaveBeenCalled());
+    expect(screen.getByRole("button", { name: "Breakout rooms" })).toBeTruthy();
+    unmount();
+    getMeeting.mockClear();
+    view(5);
+    await waitFor(() => expect(getMeeting).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Breakout rooms" })).toBeNull());
+  });
+
   it("says why recording did not start instead of doing nothing (BUG-119)", async () => {
     const { ApiError } = await import("../api/errors");
     const call = { id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "org", startedAt: "", answeredAt: "", endedAt: null,

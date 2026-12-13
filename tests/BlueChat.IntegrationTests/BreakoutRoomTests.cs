@@ -6,6 +6,7 @@ using BlueChat.Domain;
 using BlueChat.Infrastructure.Calls;
 using BlueChat.Media;
 using BlueChat.TestSupport;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using StackExchange.Redis;
 using static BlueChat.IntegrationTests.StackFixture;
@@ -28,6 +29,62 @@ public sealed class BreakoutRoomTests(StackFixture stack)
     {
         response.StatusCode.Should().Be(status);
         (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be(code);
+    }
+
+    [Fact]
+    public async Task Breakout_rooms_need_a_meeting_of_up_to_a_thousand_people_which_then_lets_no_more_in_and_never_a_town_hall()
+    {
+        var tenant = "bl-" + Guid.NewGuid().ToString("N")[..10];
+        var org = await PersonAsync(tenant, "Organiser");
+        var an = await PersonAsync(tenant, "An");
+        var bo = await PersonAsync(tenant, "Bo");
+        await using var node = await LiveMediaNode.StartAsync(stack.ValkeyConnection, "node-bl");
+
+        var meeting = (await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Big workshop", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC",
+            invitees = new[] { an, bo }.Select(p => new { userId = p.Id, required = true }).ToArray(),
+        }))).GetProperty("meeting");
+        var (id, chat) = (meeting.GetProperty("id").GetGuid(), meeting.GetProperty("conversationId").GetGuid());
+        var call = (await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        await DataAsync(await org.Client.PostAsync($"/api/v1/calls/{call}/ticket", null));
+        await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{call}/ticket", null));
+
+        // 999 more in the room (a crowd written straight to the database): 1,001 is too many for rooms (T-331).
+        var tenantId = (await DataAsync(await org.Client.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        var crowd = Enumerable.Range(0, 999).Select(_ => new CallParticipant
+        {
+            TenantId = tenantId, CallId = call, UserId = Guid.NewGuid(), Response = CallResponse.Joined, JoinedAt = DateTimeOffset.UtcNow,
+        }).ToList();
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            db.CallParticipants.AddRange(crowd);
+            await db.SaveChangesAsync();
+        }
+
+        await RefusedAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/breakouts", new { count = 2, automatic = false }), HttpStatusCode.BadRequest,
+            "breakout_meeting_too_large");
+
+        // One leaves (1,000): rooms can be made, and then nobody new gets in.
+        (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            await db.CallParticipants.Where(p => p.Id == crowd[0].Id).ExecuteUpdateAsync(p => p.SetProperty(x => x.Response, CallResponse.Declined));
+        }
+
+        await DataAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{id}/breakouts", new { count = 2, automatic = false }));
+        await RefusedAsync(await bo.Client.PostAsync($"/api/v1/calls/{call}/ticket", null), HttpStatusCode.Conflict, "meeting_full");
+        await DataAsync(await an.Client.PostAsync($"/api/v1/calls/{call}/ticket", null));
+
+        // A town hall has no breakout rooms.
+        var townHall = await DataAsync(await org.Client.PostAsJsonAsync("/api/v1/townhalls", new
+        {
+            title = "All hands", startAt = DateTimeOffset.UtcNow, endAt = DateTimeOffset.UtcNow.AddHours(1), timeZone = "UTC", presenterIds = Array.Empty<Guid>(),
+            @public = false,
+        }));
+        await RefusedAsync(await org.Client.PostAsJsonAsync($"/api/v1/meetings/{townHall.GetProperty("id").GetGuid()}/breakouts", new { count = 2, automatic = false }),
+            HttpStatusCode.BadRequest, "breakout_in_town_hall");
     }
 
     [Fact]

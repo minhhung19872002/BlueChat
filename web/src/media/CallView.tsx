@@ -238,11 +238,14 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   // A town hall's organisers wait in its green room with the presenters until they start it; then the attendees come in (BUG-125).
   const [greenRoom, setGreenRoom] = useState(false);
   const [startFailed, setStartFailed] = useState(false);
+  // A town hall has no breakout rooms (T-331).
+  const [townHall, setTownHall] = useState(false);
   const organising = runsMeeting(role);
   useEffect(() => {
     if (!meetingId || !organising) { setGreenRoom(false); return; }
     let live = true;
-    void meetingsApi.get(meetingId).then((m) => { if (live) setGreenRoom(m.type === TOWN_HALL && !m.eventStartedAt); }).catch(() => undefined);
+    void meetingsApi.get(meetingId).then((m) => { if (live) { setGreenRoom(m.type === TOWN_HALL && !m.eventStartedAt); setTownHall(m.type === TOWN_HALL); } })
+      .catch(() => undefined);
     return () => { live = false; };
   }, [meetingId, organising]);
   const startTownHall = () => {
@@ -399,7 +402,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         {conversationId && <button type="button" aria-pressed={chatting} aria-label={t("call.chat")} onClick={() => setChatting((open) => !open)}>
           <MessageOutlined aria-hidden="true" />
         </button>}
-        {breakoutMeeting && runsMeeting(role) && onSwitch && call && <button type="button" aria-pressed={breaking} aria-label={t("breakout.title")}
+        {breakoutMeeting && !townHall && runsMeeting(role) && onSwitch && call && <button type="button" aria-pressed={breaking} aria-label={t("breakout.title")}
           onClick={() => setBreaking((open) => !open)}><ApartmentOutlined aria-hidden="true" /></button>}
         {choosable && <button type="button" aria-pressed={choosing} aria-label={t("breakout.chooseTitle")}
           onClick={() => setChoosing((open) => !open)}><ApartmentOutlined aria-hidden="true" /></button>}

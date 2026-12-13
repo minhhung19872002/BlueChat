@@ -93,6 +93,11 @@ public sealed class Breakouts(BlueChatDbContext db, ICurrentUser currentUser, Me
 
     public const int MaxRooms = 50;
 
+    /// <summary>A meeting with breakout rooms holds at most this many people (Learn "Limits and specifications for Microsoft Teams",
+    /// Meetings and calls, read 2026-12-13: "creating breakout rooms in a meeting or event automatically limits the number of attendees
+    /// to 1,000"; T-331, docs/00 D117).</summary>
+    public const int MaxMeetingSize = 1000;
+
     public async Task<Meeting> RequireRunAsync(Guid meetingId, CancellationToken ct)
     {
         var meeting = await access.RequireAsync(meetingId, ct);
@@ -191,6 +196,18 @@ public sealed class CreateBreakoutsHandler(BlueChatDbContext db, Breakouts break
         if (meeting.Type == MeetingType.Breakout)
         {
             throw AppException.BadRequest("breakout_in_breakout");
+        }
+
+        // Not in a town hall (an event for large audiences), nor in a meeting already above the size rooms allow (T-331).
+        if (meeting.Type == MeetingType.TownHall)
+        {
+            throw AppException.BadRequest("breakout_in_town_hall");
+        }
+
+        if (await db.Calls.Where(c => c.ConversationId == meeting.ConversationId && c.State != CallState.Ended)
+                .SelectMany(c => db.CallParticipants.Where(p => p.CallId == c.Id && p.Response == CallResponse.Joined)).CountAsync(ct) > Breakouts.MaxMeetingSize)
+        {
+            throw AppException.BadRequest("breakout_meeting_too_large");
         }
 
         if (await db.BreakoutRooms.AnyAsync(r => r.MeetingId == meeting.Id && r.Open, ct))

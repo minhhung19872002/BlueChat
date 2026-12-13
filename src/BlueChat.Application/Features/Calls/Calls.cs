@@ -551,6 +551,13 @@ public sealed class GetCallTicketHandler(BlueChatDbContext db, ICurrentUser curr
             throw AppException.Forbidden("barrier_blocked");
         }
 
+        // A meeting with breakout rooms holds at most 1,000 people (T-331): someone new does not get in past that.
+        if (meeting is not null && participant.Response != CallResponse.Joined && inRoom.Count >= BlueChat.Application.Features.Meetings.Breakouts.MaxMeetingSize
+            && await db.BreakoutRooms.AnyAsync(r => r.MeetingId == meeting.Id, ct))
+        {
+            throw AppException.Conflict("meeting_full");
+        }
+
         // Coming in changes who is in: announced for everyone, the call's starter too (a town hall's first attendee starts its
         // call by arriving and comes in only when let in, BUG-127). Only someone else's coming in answers a ringing call.
         var comingIn = participant.Response != CallResponse.Joined;

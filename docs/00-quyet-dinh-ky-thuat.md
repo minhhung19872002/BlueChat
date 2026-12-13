@@ -2918,3 +2918,15 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   Báo cáo: lời mời bị đánh dấu có "Chặn và báo cáo" thay cho Chặn — tin gần nhất của người đó vào danh sách báo cáo của tổ chức
   (T-324, lý do lừa đảo) rồi chặn; khi họ chưa viết gì thì chỉ còn Chặn.
 - Thử: `ExternalChatsTests.A_request_from_someone_named_like_the_organisation…`, `ExternalRequestBar.test.tsx`, `IncomingCall.test.tsx`, `CallView.test.tsx`.
+
+## D117. Giới hạn của phòng nhóm: cuộc họp tối đa 1.000 người, không có ở town hall (2026-12-13, T-331)
+
+- Nguồn: Learn "Limits and specifications for Microsoft Teams", mục Meetings and calls (https://learn.microsoft.com/en-us/microsoftteams/limits-specifications-teams,
+  cập nhật 2026-12-09, đọc 2026-12-13): "Breakout rooms can only be created in meetings or events with up to 1,000 attendees", "creating
+  breakout rooms in a meeting or event automatically limits the number of attendees to 1,000", không có ở sự kiện cho khán giả lớn.
+  Microsoft Support "Manage breakout rooms in Microsoft Teams": tối đa 50 phòng (BlueChat đã đúng, `Breakouts.MaxRooms`).
+- Máy chủ: `Breakouts.MaxMeetingSize = 1000`. Tạo phòng nhóm bị từ chối ở town hall (400 `breakout_in_town_hall`) và khi cuộc gọi của
+  cuộc họp đang có hơn 1.000 người (400 `breakout_meeting_too_large`). Cuộc họp đã có phòng nhóm: người mới lấy vé khi trong phòng đã có
+  1.000 người bị từ chối (409 `meeting_full`); người đã ở trong vẫn lấy lại vé được.
+- Web: nút Phòng nhóm không hiện ở town hall.
+- Thử: `BreakoutRoomTests.Breakout_rooms_need_a_meeting_of_up_to_a_thousand_people…` (999 người ghi thẳng vào cơ sở dữ liệu), `CallView.test.tsx`.
