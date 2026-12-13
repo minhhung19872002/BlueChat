@@ -2372,7 +2372,7 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   Nghiệm thu với BlueID dev (2026-12-13, `tests/phase0/accept/org-apps.mjs`, chỉ API — chỉ có máy chủ, không có giao diện): admin@acme.test
   đăng ký ứng dụng bí mật, BlueID gán được cả `Chat.Create.All`, `Team.Read.All`, `Team.Manage.All`, `Meetings.ReadWrite.All`,
   `Presence.Read.All`; thẻ `client_credentials` mang đủ năm vai trò; tạo chat, quản lý nhóm (chủ nhóm chỉ định, kênh riêng tư có chủ kênh,
-  lưu trữ; xoá nhóm bị từ chối), đặt/đổi/huỷ họp thay người tổ chức, đọc hiện diện và nhóm: 4/4 đạt. Tên ứng dụng chưa có trong thẻ (R8).
+  lưu trữ; xoá nhóm bị từ chối), đặt/đổi/huỷ họp thay người tổ chức, đọc hiện diện và nhóm: 4/4 đạt. Tên ứng dụng chưa có trong thẻ (R8). Chạy lại cùng ngày sau T-324..T-329 và P-CHAT-15 (main 2b4a4a3): vẫn 4/4.
 - Delta tin nhắn chat của một người (2026-12-13; Graph chatmessage-delta, cập nhật 2025-11-01, đọc 2026-12-13:
   `GET /users/{id}/chats/getAllMessages/delta`, chỉ quyền ứng dụng Chat.Read.All, "$top … upper limit is 50", "$filter … only
   lastModifiedDateTime … gt", "within the last eight months"): `GET /api/v1/users/{id}/chats/messages/delta` cho ứng dụng có
