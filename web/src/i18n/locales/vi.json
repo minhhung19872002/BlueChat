@@ -98,7 +98,13 @@
     "searchLabel": "Tìm phím tắt",
     "none": "Không có phím tắt nào khớp.",
     "markAllRead": "Đánh dấu mọi chat đã đọc (trong danh sách chat)",
-    "downloads": "Mở tải xuống"
+    "downloads": "Mở tải xuống",
+    "msgReply": "Trả lời tin đang chọn",
+    "msgEdit": "Sửa tin đang chọn của bạn",
+    "msgDelete": "Xoá tin đang chọn của bạn",
+    "msgSave": "Lưu tin đang chọn",
+    "msgForward": "Chuyển tiếp tin đang chọn",
+    "msgMove": "Sang tin trước hoặc sau"
   },
   "settings": {
     "moveDown": "Đưa {name} xuống",

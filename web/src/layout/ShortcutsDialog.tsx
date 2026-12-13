@@ -22,6 +22,13 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
     // Where they work: in an open chat (T-044) and in a call or meeting (T-153, T-154).
     { key: "find", keys: `${modifier}+F`, action: t("shortcuts.findInChat") },
     { key: "markAllRead", keys: "Shift+Enter", action: t("shortcuts.markAllRead") },
+    // On a message chosen with Tab or the arrows (T-327).
+    { key: "msgReply", keys: "R", action: t("shortcuts.msgReply") },
+    { key: "msgEdit", keys: "E", action: t("shortcuts.msgEdit") },
+    { key: "msgDelete", keys: "Delete", action: t("shortcuts.msgDelete") },
+    { key: "msgSave", keys: "S", action: t("shortcuts.msgSave") },
+    { key: "msgForward", keys: "F", action: t("shortcuts.msgForward") },
+    { key: "msgMove", keys: "↑ ↓", action: t("shortcuts.msgMove") },
     { key: "downloads", keys: `${modifier}+Alt+D`, action: t("shortcuts.downloads") },
     { key: "mic", keys: `${modifier}+Shift+M`, action: t("shortcuts.mic") },
     { key: "camera", keys: `${modifier}+Shift+O`, action: t("shortcuts.camera") },

@@ -2845,3 +2845,11 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   họp đều phát). Vào họp vẫn từ bài đăng (nút Tham gia). Cũng có trong danh sách kết hợp chat+kênh (T-015). Xem bằng mắt ở `preview.html` (kênh "Ý tưởng"), 2026-12-13. Thử: `ChannelMeetingTests`, `TeamsWorkspace.test.tsx`, `TeamsAndChannels.test.tsx`.
 - Ghi chú: lệnh "/" đổi trạng thái và hẹn gửi (mục May 2026 "Create workflows with slash commands") đã có từ trước (/available … /offline,
   /schedulemessage), không cần làm thêm.
+
+## D112. Phím tắt một ký tự trên tin nhắn (2026-12-13, T-327)
+
+- Nguồn: Microsoft Support "What's new in Microsoft Teams" (https://support.microsoft.com/en-us/office/d7092a6d-c896-424c-b362-a472d5f105de,
+  mục August-September 2026 "Use single-character shortcuts in Teams chat", đọc 2026-12-13): phím một ký tự cho sửa, xoá, trả lời.
+- Mỗi tin chat nhận focus bàn phím (Tab); trên tin đang chọn: R trả lời, E sửa (tin của mình), Delete xoá (tin của mình), S lưu, F chuyển tiếp,
+  ↑/↓ sang tin trước/sau. Chỉ bắt phím khi chính tin có focus (không bắt khi gõ trong nút, ô sửa) và không có Ctrl/Alt/⌘. Có trong hộp phím tắt.
+- Khác Teams: bộ phím cố định, chưa cho người dùng tự đặt ("predefine"). Bài đăng kênh chưa có. Thử: `MessageShortcuts.test.tsx`.

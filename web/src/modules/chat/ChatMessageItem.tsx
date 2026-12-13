@@ -73,8 +73,28 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
     setDraft(null);
   };
 
+  // Single-key shortcuts on a message that has keyboard focus (T-327; Microsoft Support "What's new in Microsoft Teams", August-September
+  // 2026, read 2026-12-13: "single-character shortcuts" for editing, deleting and replying). Only when the message itself has focus, so
+  // typing in its controls or the editor is never caught; the arrows move between messages.
+  const onKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget || event.ctrlKey || event.metaKey || event.altKey) return;
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    const run = key === "r" && onReply ? () => onReply(message.id)
+      : key === "e" && message.own && onEdit && !message.card ? startEditing
+      : key === "Delete" && message.own && onDelete ? () => void onDelete(message.id)
+      : key === "s" && onSave ? () => void onSave(message.id)
+      : key === "f" && onStartForward ? () => onStartForward(message.id)
+      : key === "ArrowUp" || key === "ArrowDown" ? () => {
+        const all = [...(event.currentTarget.closest("[role=log], ul, ol, section") ?? document).querySelectorAll<HTMLElement>(".bc-chat-message[tabindex]")];
+        all[all.indexOf(event.currentTarget) + (key === "ArrowUp" ? -1 : 1)]?.focus();
+      } : null;
+    if (!run) return;
+    event.preventDefault();
+    run();
+  };
+
   return (
-    <div className={`bc-chat-message ${message.own ? "is-own" : ""}`}>
+    <div className={`bc-chat-message ${message.own ? "is-own" : ""}`} tabIndex={0} onKeyDown={onKey} aria-keyshortcuts="R E Delete S F ArrowUp ArrowDown">
       <strong>{message.author}</strong>{message.via && <span className="bc-msg-via">{message.byApp ? t("chat.appBadge") : t("chat.via", { app: message.via })}</span>}
       {message.importance && <span className={`bc-chat-importance is-${message.importance}`}>{t(message.importance === "urgent" ? "chat.urgentLabel" : "chat.importantLabel")}</span>}
       {message.quote && <blockquote className="bc-chat-quote"><span>{message.quote.author}</span>{message.quote.deleted ? t("chat.deleted") : message.quote.text}</blockquote>}

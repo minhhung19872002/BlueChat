@@ -219,3 +219,5 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 .bc-report-form select, .bc-report-form textarea { border: 1px solid var(--bc-border); border-radius: 0.4rem; padding: 0.3rem; background: var(--bc-bg); color: var(--bc-text); font: inherit; }
 .bc-report-hint { margin: 0; color: var(--bc-textMuted); font-size: 0.8125rem; }
 .bc-report-actions { display: flex; gap: 0.4rem; }
+/* A message chosen with the keyboard for its single-key shortcuts (T-327). */
+.bc-chat-message:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 2px; }

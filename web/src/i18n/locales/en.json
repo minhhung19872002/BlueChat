@@ -98,7 +98,13 @@
     "searchLabel": "Search shortcuts",
     "none": "No shortcut matches.",
     "markAllRead": "Mark all chats as read (in the chat list)",
-    "downloads": "Open downloads"
+    "downloads": "Open downloads",
+    "msgReply": "Reply to the selected message",
+    "msgEdit": "Edit your selected message",
+    "msgDelete": "Delete your selected message",
+    "msgSave": "Save the selected message",
+    "msgForward": "Forward the selected message",
+    "msgMove": "Move to the previous or next message"
   },
   "settings": {
     "moveDown": "Move {name} down",
