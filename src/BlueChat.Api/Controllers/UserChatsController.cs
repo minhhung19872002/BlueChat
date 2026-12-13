@@ -80,6 +80,14 @@ public sealed class UserChatsController(IMediator mediator) : ControllerBase
         return Links(await mediator.Send(new GetTeamChannelMessages(teamId, top, after, before, skipToken, channelId), ct));
     }
 
+    [HttpGet("teams/{teamId:guid}/channels/{channelId:guid}/posts/{postId:guid}/replies")]
+    public async Task<ApiResponse<MessagePage>> Replies(Guid teamId, Guid channelId, Guid postId, [FromQuery(Name = "$top")] int? top,
+        [FromQuery(Name = "$skiptoken")] string? skipToken, CancellationToken ct)
+    {
+        RequireApp();
+        return Links(await mediator.Send(new GetTeamChannelMessages(teamId, top, null, null, skipToken, channelId, postId), ct));
+    }
+
     /// <summary>A channel's posts (not replies), with <c>$deltatoken</c>; the filter takes only <c>gt</c>.</summary>
     [HttpGet("teams/{teamId:guid}/channels/{channelId:guid}/messages/delta")]
     public async Task<ApiResponse<MessagePage>> ChannelDelta(Guid teamId, Guid channelId, [FromQuery(Name = "$top")] int? top,

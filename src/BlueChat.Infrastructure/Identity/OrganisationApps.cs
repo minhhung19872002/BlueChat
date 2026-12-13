@@ -90,6 +90,13 @@ public static class OrganisationApps
             return [ChannelsRole];
         }
 
+        // api/v1/teams/{t}/channels/{c}/posts/{p}/replies (GET; Graph …/messages/{id}/replies)
+        if (s is ["api", "v1", "teams", var rt, "channels", var rc, "posts", var rp, "replies"] && Guid.TryParse(rt, out _) && Guid.TryParse(rc, out _)
+            && Guid.TryParse(rp, out _))
+        {
+            return [ChannelsRole];
+        }
+
         // api/v1/teams/{t}/channels/{c}/posts/{p}/messages/{m}
         return s is ["api", "v1", "teams", var t, "channels", var c, "posts", var p, "messages", var m, ..]
                && Guid.TryParse(t, out _) && Guid.TryParse(c, out _) && Guid.TryParse(p, out _) && Guid.TryParse(m, out _)

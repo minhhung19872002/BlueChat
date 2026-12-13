@@ -36,9 +36,10 @@ public sealed record GetUserChatMessages(Guid UserId, int? Top, DateTimeOffset? 
 /// "all the messages in all the public and private channels"; "$filter" only on a <c>lastModifiedDateTime</c> range), page by page.
 /// </summary>
 /// <remarks>With <see cref="ChannelId"/>, one channel's (Graph "List channel messages" with application ChannelMessage.Read.All,
-/// learn.microsoft.com/graph/api/channel-list-messages, read 2026-12-13); replies are included here too, beside their posts.</remarks>
+/// learn.microsoft.com/graph/api/channel-list-messages, read 2026-12-13); replies are included here too, beside their posts. With
+/// <see cref="PostId"/> as well, only that post's replies (Graph "List replies", chatmessage-list-replies, read 2026-12-13).</remarks>
 public sealed record GetTeamChannelMessages(Guid TeamId, int? Top, DateTimeOffset? ModifiedAfter, DateTimeOffset? ModifiedBefore, string? SkipToken,
-    Guid? ChannelId = null) : IRequest<OrganisationMessagePageDto>;
+    Guid? ChannelId = null, Guid? PostId = null) : IRequest<OrganisationMessagePageDto>;
 
 public sealed record OrganisationMessagePageDto(IReadOnlyList<MessageDto> Value, string? NextToken, string? DeltaToken);
 
@@ -250,6 +251,12 @@ public sealed class GetTeamChannelMessagesHandler(BlueChatDbContext db, TimeProv
             throw AppException.NotFound("channel_not_found");
         }
 
+        if (request.PostId is { } post && !await db.Conversations.AnyAsync(c => c.Id == post && c.ChannelId == request.ChannelId
+                && c.Type == ConversationType.ChannelThread, ct))
+        {
+            throw AppException.NotFound("post_not_found");
+        }
+
         var cursor = request.SkipToken is { } token
             ? MessagePaging.Read(token, request.TeamId)
             : new MessagePaging.Cursor(request.ModifiedAfter?.UtcTicks ?? MessagePaging.Beginning, Guid.Empty,
@@ -261,6 +268,7 @@ public sealed class GetTeamChannelMessagesHandler(BlueChatDbContext db, TimeProv
             join channel in db.Channels.AsNoTracking() on conversation.ChannelId equals channel.Id
             where conversation.Type == ConversationType.ChannelThread && channel.TeamId == request.TeamId && message.PurgedAt == null
                 && (request.ChannelId == null || channel.Id == request.ChannelId)
+                && (request.PostId == null || (conversation.Id == request.PostId && message.Sequence > 1))
             select new MessagePaging.Row { Message = message, From = 0, To = null };
         var (value, next) = await MessagePaging.PageAsync(db, rows, cursor, request.Top ?? MessagePaging.MaxTop, ct);
         return new OrganisationMessagePageDto(value, next is null ? null : MessagePaging.Write(next), null);
