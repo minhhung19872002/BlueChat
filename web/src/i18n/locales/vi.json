@@ -165,7 +165,7 @@
     "filterMeetings": "Chỉ hiện trò chuyện cuộc họp",
     "filterClear": "Bỏ lọc danh sách trò chuyện",
     "replyLast": "Trả lời tin nhắn hoặc bài đăng cuối",
-    "reactLast": "Bày tỏ cảm xúc với tin nhắn cuối",
+    "reactLast": "Bày tỏ cảm xúc với tin nhắn hoặc bài đăng cuối",
     "focusList": "Đến danh sách trò chuyện hoặc kênh",
     "focusMessages": "Đến các tin nhắn hoặc bài đăng",
     "focusCompose": "Đến ô soạn tin hoặc bài đăng mới",
@@ -1119,6 +1119,7 @@
     "customDelete": "Xoá :{name}:"
   },
   "posts": {
+    "reactionCount": "{emoji} {count}, chọn để thêm hoặc bỏ của bạn",
     "liveMeetings": "Cuộc họp đang diễn ra",
     "openThread": "Mở luồng",
     "start": "Bắt đầu bài đăng",

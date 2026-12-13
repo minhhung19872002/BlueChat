@@ -82,7 +82,8 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
   useEffect(() => { if (panel) setMobileDetail(true); }, [panel]);
   // Moving between the parts of a channel, as in chat (T-423; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read
   // 2026-12-14): "Move focus to chat or channel list." Ctrl+L, "Move focus to message pane." Ctrl+M, "Go to compose box." Ctrl+R,
-  // "Jump to last read or newest message." Ctrl+J and "Reply to the last message." Alt+Shift+R (the newest post's reply).
+  // "Jump to last read or newest message." Ctrl+J and "Reply to the last message." Alt+Shift+R (the newest post's reply);
+  // "React to the last message." Ctrl+Alt+R opens the newest post's reactions (T-424).
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -102,6 +103,15 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
         reply.click();
         later(() => post.closest("li")?.querySelector<HTMLElement>(".bc-post-reply [contenteditable=\"true\"]")
           ?? here.querySelector<HTMLElement>(".bc-post-reply [contenteditable=\"true\"]"));
+        return;
+      }
+      if (event.code === "KeyR" && event.ctrlKey && event.altKey && !event.shiftKey) {
+        const post = newestPost();
+        const button = post?.querySelector<HTMLElement>('[data-action="react"]');
+        if (!post || !button) return;
+        event.preventDefault();
+        post.focus();
+        if (button.getAttribute("aria-expanded") !== "true") button.click();
         return;
       }
       if (!event.ctrlKey || event.altKey || event.shiftKey) return;

@@ -37,27 +37,30 @@ describe("teams workspace", () => {
   it("moves to the channel list, the posts and the compose box, and replies to the newest post (T-423)", () => {
     vi.useFakeTimers();
     const reply = vi.fn();
+    const react = vi.fn();
     const content = <div className="bc-posts">
       <ol>
         <li><div className="bc-post-message" tabIndex={0} data-root="true">Old</div><button type="button" data-action="reply">r1</button></li>
-        <li><div className="bc-post-message" tabIndex={0} data-root="true">New</div><button type="button" data-action="reply" onClick={reply}>r2</button>
+        <li><div className="bc-post-message" tabIndex={0} data-root="true">New<button type="button" data-action="react" aria-expanded="false" onClick={react}>+</button></div><button type="button" data-action="reply" onClick={reply}>r2</button>
           <form className="bc-post-reply"><div contentEditable="true" suppressContentEditableWarning tabIndex={0}>reply box</div></form></li>
       </ol>
       <form className="bc-post-new"><div contentEditable="true" suppressContentEditableWarning tabIndex={0}>new post</div></form>
     </div>;
     render(<TeamsWorkspace teams={teams} selected={{ teamId: "t1", channelId: "c2" }} channelContent={content} />);
     fireEvent.keyDown(window, { code: "KeyJ", ctrlKey: true });
-    expect(document.activeElement?.textContent).toBe("New");
+    expect(document.activeElement?.textContent).toBe("New+");
     fireEvent.keyDown(window, { code: "KeyL", ctrlKey: true });
     expect(document.activeElement).toBe(screen.getByRole("button", { name: /Ideas/ }));
     fireEvent.keyDown(window, { code: "KeyM", ctrlKey: true });
-    expect(document.activeElement?.textContent).toBe("New");
+    expect(document.activeElement?.textContent).toBe("New+");
     fireEvent.keyDown(window, { code: "KeyR", ctrlKey: true });
     expect(document.activeElement?.textContent).toBe("new post");
     fireEvent.keyDown(window, { code: "KeyR", altKey: true, shiftKey: true });
     expect(reply).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(60);
     expect(document.activeElement?.textContent).toBe("reply box");
+    fireEvent.keyDown(window, { code: "KeyR", ctrlKey: true, altKey: true }); // T-424
+    expect(react).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
   });
 

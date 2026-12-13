@@ -1,8 +1,9 @@
 import { RemindMe } from "../chat/RemindMe";
 import { ReadingView } from "../chat/ReadingView";
-import { CopyMessageLink } from "../chat/ChatMessageItem";
+import { CopyMessageLink, QUICK_REACTIONS } from "../chat/ChatMessageItem";
+import { EmojiPicker } from "../chat/EmojiPicker";
 import { PersonName } from "../../presence/PersonCard";
-import { CloseOutlined, CloudOutlined, MessageOutlined, PaperClipOutlined, SendOutlined } from "@ant-design/icons";
+import { CloseOutlined, CloudOutlined, MessageOutlined, PaperClipOutlined, SendOutlined, SmileOutlined } from "@ant-design/icons";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../../api/client";
@@ -188,6 +189,21 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState(false);
   const [placing, setPlacing] = useState(false);
+  // The reaction choice (T-424), as on a chat message: six quick ones and the whole emoji list; opened from the keyboard, its
+  // first emoji takes the focus.
+  const [picking, setPicking] = useState(false);
+  const [allEmoji, setAllEmoji] = useState(false);
+  const pickedByKey = useRef(false);
+  const picker = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (picking && pickedByKey.current) picker.current?.querySelector<HTMLElement>("button")?.focus();
+    if (!picking) { pickedByKey.current = false; setAllEmoji(false); }
+  }, [picking]);
+  const react = (emoji: string) => {
+    setPicking(false);
+    const present = message.reactions.find((reaction) => reaction.emoji === emoji)?.userIds.includes(currentUserId ?? "") ?? false;
+    if (!present) void onReact?.(postId, message.id, emoji, true);
+  };
   const { body, setBody, editor } = useBody();
   const form = useRef<HTMLFormElement>(null);
   // The edit keeps the formatting and mentions: it starts from the stored HTML and sends HTML back.
@@ -222,9 +238,18 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
       <button type="submit" className="bc-people-primary" disabled={busy || !body.text.trim()}>{t("posts.saveEdit")}</button>
       {error && <p className="bc-composer-error" role="alert">{error}</p>}
     </form> : <Body message={message} />}
-    {!message.isDeleted && message.reactions.length > 0 && <p className="bc-post-reactions">{message.reactions.map((reaction) => <span key={reaction.emoji}><EmojiGlyph value={reaction.emoji} /> {reaction.userIds.length}</span>)}</p>}
+    {!message.isDeleted && message.reactions.length > 0 && <p className="bc-post-reactions">{message.reactions.map((reaction) => {
+      const by = reaction.userIds.includes(currentUserId ?? "");
+      // A reaction is a button that adds or takes back one's own (T-424), when reacting is allowed.
+      return onReact ? <button key={reaction.emoji} type="button" className="bc-post-reaction" aria-pressed={by}
+        aria-label={t("posts.reactionCount", { emoji: reaction.emoji, count: reaction.userIds.length })}
+        onClick={() => void onReact(postId, message.id, reaction.emoji, !by)}><EmojiGlyph value={reaction.emoji} /> {reaction.userIds.length}</button>
+        : <span key={reaction.emoji}><EmojiGlyph value={reaction.emoji} /> {reaction.userIds.length}</span>;
+    })}</p>}
     {!editing && (onReact || onSave || (postLink && root) || (!message.isDeleted && message.bodyText.trim() !== "") || (own && (onEdit || onDelete || postChannels))) && <div className="bc-post-tools">
       {onReact && !message.isDeleted && <button type="button" aria-pressed={mine} aria-label={t("posts.like")} onClick={() => void onReact(postId, message.id, QUICK_REACTION, !mine)}>{QUICK_REACTION}</button>}
+      {onReact && !message.isDeleted && <button type="button" data-action="react" aria-expanded={picking} aria-label={t("chat.addReaction")}
+        onClick={(event) => { pickedByKey.current = event.detail === 0; setPicking((open) => !open); }}><SmileOutlined aria-hidden="true" /></button>}
       {onSave && !message.isDeleted && message.kind === 0 && <button type="button" disabled={saved}
         onClick={() => void onSave(postId, message.id).then(() => setSaved(true)).catch(() => undefined)}>{t(saved ? "posts.saved" : "posts.save")}</button>}
       {!message.isDeleted && message.kind === 0 && message.bodyText.trim() !== "" && <ReadingView author={message.senderId ? nameOf(message.senderId) : ""} text={message.bodyText} />}
@@ -241,6 +266,12 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
         onClick={() => setPlacing((open) => !open)}>{t("posts.channels")}</button>}
       {own && onDelete && !message.purged && <button type="button" onClick={() => void onDelete(postId, message.id, !message.isDeleted)}>{t(message.isDeleted ? "posts.restore" : "posts.delete")}</button>}
     </div>}
+    {picking && onReact && <div ref={picker} className="bc-post-reaction-picker" role="group" aria-label={t("chat.addReaction")}
+      onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); setPicking(false); } }}>
+      {QUICK_REACTIONS.map((emoji) => <button key={emoji} type="button" aria-label={t("chat.reactWith", { emoji })} onClick={() => react(emoji)}>{emoji}</button>)}
+      <button type="button" aria-expanded={allEmoji} onClick={() => setAllEmoji((open) => !open)}>{t("chat.moreReactions")}</button>
+    </div>}
+    {picking && onReact && allEmoji && <EmojiPicker custom label={t("chat.addReaction")} onClose={() => setAllEmoji(false)} onPick={react} />}
     {placing && postChannels && <PostChannelsEditor postId={postId} postChannels={postChannels} otherChannels={otherChannels} onDone={() => setPlacing(false)} />}
   </div>;
 }

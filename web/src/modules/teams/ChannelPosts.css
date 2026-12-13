@@ -87,3 +87,8 @@
 .bc-threads-live { list-style: none; margin: 0 0 0.5rem; padding: 0; display: grid; gap: 0.35rem; }
 .bc-threads-live li { display: flex; align-items: center; gap: 0.6rem; padding: 0.4rem 0.6rem; border-radius: 0.5rem; border: 1px solid var(--bc-border); }
 .bc-threads-live-dot { inline-size: 0.6rem; block-size: 0.6rem; border-radius: 50%; background: var(--bc-danger); }
+.bc-post-reaction { border: 1px solid var(--bc-border); border-radius: 999px; background: transparent; color: var(--bc-text); font: inherit; padding: 0.05rem 0.5rem; cursor: pointer; }
+.bc-post-reaction[aria-pressed="true"] { border-color: var(--bc-primary); background: var(--bc-surfaceRaised); }
+.bc-post-reaction:focus-visible, .bc-post-reaction-picker button:focus-visible { outline: 3px solid var(--bc-focus); outline-offset: 1px; }
+.bc-post-reaction-picker { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.25rem; }
+.bc-post-reaction-picker button { border: 1px solid var(--bc-border); border-radius: 0.4rem; background: var(--bc-surface); color: var(--bc-text); font: inherit; padding: 0.15rem 0.45rem; cursor: pointer; }

@@ -165,7 +165,7 @@
     "filterMeetings": "Show only meeting chats",
     "filterClear": "Clear the chat list filter",
     "replyLast": "Reply to the last message or post",
-    "reactLast": "React to the last message",
+    "reactLast": "React to the last message or post",
     "focusList": "Go to the chat or channel list",
     "focusMessages": "Go to the messages or posts",
     "focusCompose": "Go to the message box or a new post",
@@ -1119,6 +1119,7 @@
     "customDelete": "Delete :{name}:"
   },
   "posts": {
+    "reactionCount": "{emoji} {count}, select to add or remove yours",
     "liveMeetings": "Meetings on now",
     "openThread": "Open thread",
     "start": "Start a post",

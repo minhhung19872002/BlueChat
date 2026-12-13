@@ -141,6 +141,24 @@ describe("channel posts", () => {
     expect(onReact).toHaveBeenCalledWith("p2", "m2", "👍", false);
   });
 
+  it("reacts with any emoji from a post's reactions and takes one back from its chip (T-424)", () => {
+    const onReact = vi.fn().mockResolvedValue(undefined);
+    const liked = { ...posts[1]!, post: message("m2", "ben", "Older post", { reactions: [{ emoji: "👍", userIds: ["ann"] }] }) };
+    render(<ChannelPosts {...base} posts={[liked]} newestFirst currentUserId="ann" onPost={vi.fn()} onReply={vi.fn()} onReact={onReact} />);
+    const post = screen.getByRole("article", { name: "posts.untitled" });
+    const open = within(post).getByRole("button", { name: "chat.addReaction" });
+    fireEvent.click(open); // from the keyboard (no pointer detail): the first emoji takes the focus
+    const group = within(post).getByRole("group", { name: "chat.addReaction" });
+    expect(document.activeElement).toBe(within(group).getAllByRole("button")[0]);
+    fireEvent.click(within(group).getAllByRole("button")[1]!);
+    expect(onReact).toHaveBeenCalledWith("p2", "m2", "❤️", true);
+    expect(within(post).queryByRole("group", { name: "chat.addReaction" })).toBeNull();
+    const chip = within(post).getByRole("button", { name: "posts.reactionCount:1" });
+    expect(chip.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(chip);
+    expect(onReact).toHaveBeenLastCalledWith("p2", "m2", "👍", false);
+  });
+
   it("shows an app's answer as the app's, which the person it is stored under cannot edit or delete (T-211)", () => {
     const answer = message("r9", "ann", "pong", { via: "Echo", byApp: true });
     render(<ChannelPosts {...base} posts={[{ postId: "p9", subject: "Ping", post: message("m9", "ben", "@Echo ping"), replyCount: 1, replies: [answer] }]}
