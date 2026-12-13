@@ -16,7 +16,7 @@ import { useTranslation } from "react-i18next";
 import "./RichEditor.css";
 import { CustomEmojiNode } from "./customEmojiNode";
 import { searchEmoji, type EmojiSuggestion } from "./EmojiPicker";
-import { loadCustomEmojis } from "../../api/customEmojis";
+import { customEmojiImage, loadCustomEmojis } from "../../api/customEmojis";
 import { colourChannels, highlights, type HighlightName } from "../../theme/tokens";
 
 const lowlight = createLowlight(common);
@@ -235,14 +235,26 @@ function emojiShortcuts(open: { current: boolean }) {
           editor.chain().focus().insertContentAt(range, props.custom
             ? [{ type: "customEmoji", attrs: { id: props.custom, label: `:${props.name}:` } }, { type: "text", text: " " }] : `${props.emoji} `).run();
         },
-        render: () => suggestionList<EmojiSuggestion>((item) => (item.custom ? item.emoji : `${item.emoji} ${item.name}`), (props, item) => props.command(item), open),
+        render: () => suggestionList<EmojiSuggestion>((item) => (item.custom ? item.emoji : `${item.emoji} ${item.name}`), (props, item) => props.command(item), open,
+          // An organisation emoji shows its picture before its name (the image is cached for the page, like in messages).
+          (option, item) => {
+            if (!item.custom) return;
+            void customEmojiImage(item.custom).then((url) => {
+              const image = document.createElement("img");
+              image.src = url;
+              image.alt = "";
+              image.className = "bc-mention-emoji";
+              option.prepend(image);
+            }, () => undefined);
+          }),
       })];
     },
   });
 }
 
 /** A small list under the caret for a suggestion; arrows choose, Enter or Tab picks, Escape closes. */
-function suggestionList<T>(labelOf: (item: T) => string, pick: (props: SuggestionProps<T>, item: T) => void, open: { current: boolean }) {
+function suggestionList<T>(labelOf: (item: T) => string, pick: (props: SuggestionProps<T>, item: T) => void, open: { current: boolean },
+  decorate?: (option: HTMLLIElement, item: T) => void) {
   let list: HTMLUListElement | null = null;
   let selected = 0;
   let current: SuggestionProps<T> | null = null;
@@ -254,6 +266,7 @@ function suggestionList<T>(labelOf: (item: T) => string, pick: (props: Suggestio
       option.setAttribute("role", "option");
       option.setAttribute("aria-selected", String(index === selected));
       option.addEventListener("mousedown", (event) => { event.preventDefault(); if (current) pick(current, item); });
+      decorate?.(option, item);
       return option;
     }));
     const rect = current.clientRect?.();

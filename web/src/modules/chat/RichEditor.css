@@ -16,6 +16,7 @@
 .bc-mention-list { position: absolute; z-index: 1000; list-style: none; margin: 0; padding: 0.25rem; min-inline-size: 12rem; background: var(--bc-surfaceRaised); color: var(--bc-text); border: 1px solid var(--bc-border); border-radius: 0.5rem; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
 .bc-mention-list li { padding: 0.35rem 0.5rem; border-radius: 0.35rem; cursor: pointer; }
 .bc-mention-list li[aria-selected="true"] { background: var(--bc-selected); color: var(--bc-onSelected); }
+.bc-mention-emoji { inline-size: 1.25em; block-size: 1.25em; margin-inline-end: 0.4rem; vertical-align: -0.25em; object-fit: contain; }
 /* Syntax colours, kept within the theme's own text colours for contrast in light, dark and high-contrast themes. */
 .hljs-keyword, .hljs-built_in, .hljs-type { color: var(--bc-primary); font-weight: 600; }
 .hljs-string, .hljs-attr { color: var(--bc-success, var(--bc-text)); }
