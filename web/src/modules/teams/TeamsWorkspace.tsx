@@ -1,11 +1,13 @@
-import { ArrowDownOutlined, BellOutlined, ArrowLeftOutlined, ArrowUpOutlined, AuditOutlined, DeleteOutlined, ShareAltOutlined, DownOutlined, EditOutlined, EyeInvisibleOutlined, EyeOutlined, LockOutlined, PlusOutlined, PushpinOutlined, RightOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UserOutlined } from "@ant-design/icons";
+import { ArrowDownOutlined, BellOutlined, ArrowLeftOutlined, ArrowUpOutlined, AuditOutlined, DeleteOutlined, ShareAltOutlined, DownOutlined, EditOutlined, EyeInvisibleOutlined, EyeOutlined, LockOutlined, PlusOutlined, PushpinOutlined, RightOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UserOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { TeamAvatar } from "./TeamAvatar";
 import "./TeamsWorkspace.css";
 
 /** `isPrivate`/`channelOwner`: a private channel, and whether the user owns it (T-071). */
-export interface ChannelSummary { id: string; name: string; description?: string | null; isGeneral?: boolean; hidden?: boolean; pinnedOrder?: number | null; isPrivate?: boolean; channelOwner?: boolean;
+export interface ChannelSummary { id: string; name: string;
+  /** A meeting in one of its posts is going on now (T-326). */
+  meetingLive?: boolean; description?: string | null; isGeneral?: boolean; hidden?: boolean; pinnedOrder?: number | null; isPrivate?: boolean; channelOwner?: boolean;
   /** A shared channel (T-072); `isPrivate` is also set, since only its own people are in it. */
   isShared?: boolean;
   /** Listed under a team it is shared with: the team it lives in, which selections name. */
@@ -138,7 +140,7 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
                 {onTeamAction && !team.sharedOnly && !query && !team.archived && index < active.length - 1 && <button type="button" className="bc-team-tool" aria-label={t("teams.moveDown", { name: team.name })} onClick={() => onTeamAction(team.id, "moveDown")}><ArrowDownOutlined aria-hidden="true" /></button>}
                 {onTeamAction && !team.sharedOnly && <button type="button" className="bc-team-tool" aria-label={t("teams.manage", { name: team.name })} onClick={() => onTeamAction(team.id, "manage")}><SettingOutlined aria-hidden="true" /></button>}
               </div>
-              {expanded && <ul className="bc-channel-list">{team.channels.filter((channel) => !channel.hidden || Boolean(query) || showHidden.has(team.id) || selected?.channelId === channel.id).map((channel) => <li key={channel.id}><button type="button" className={isSelected(selected, team, channel) ? "is-selected" : ""} aria-current={isSelected(selected, team, channel) ? "true" : undefined} onClick={() => { onSelect?.({ teamId: homeOf(team, channel), channelId: channel.id }); setMobileDetail(true); }}>{channel.isShared ? <ShareAltOutlined aria-label={t("teams.sharedChannel")} /> : channel.isPrivate ? <LockOutlined aria-label={t("teams.privateChannel")} /> : <span aria-hidden="true">#</span>}{channel.name}{channel.hidden && <small className="bc-channel-hidden"> {t("teams.hiddenBadge")}</small>}</button></li>)}</ul>}
+              {expanded && <ul className="bc-channel-list">{team.channels.filter((channel) => !channel.hidden || Boolean(query) || showHidden.has(team.id) || selected?.channelId === channel.id).map((channel) => <li key={channel.id}><button type="button" className={isSelected(selected, team, channel) ? "is-selected" : ""} aria-current={isSelected(selected, team, channel) ? "true" : undefined} onClick={() => { onSelect?.({ teamId: homeOf(team, channel), channelId: channel.id }); setMobileDetail(true); }}>{channel.isShared ? <ShareAltOutlined aria-label={t("teams.sharedChannel")} /> : channel.isPrivate ? <LockOutlined aria-label={t("teams.privateChannel")} /> : <span aria-hidden="true">#</span>}{channel.name}{channel.meetingLive && <span className="bc-channel-live" role="img" aria-label={t("teams.meetingLive")}><VideoCameraOutlined aria-hidden="true" /></span>}{channel.hidden && <small className="bc-channel-hidden"> {t("teams.hiddenBadge")}</small>}</button></li>)}</ul>}
               {expanded && !query && team.channels.some((channel) => channel.hidden) && <button type="button" className="bc-channel-more" aria-expanded={showHidden.has(team.id)}
                 onClick={() => setShowHidden((previous) => { const next = new Set(previous); if (next.has(team.id)) next.delete(team.id); else next.add(team.id); return next; })}>
                 {t(showHidden.has(team.id) ? "teams.hideHidden" : "teams.showHidden", { count: team.channels.filter((channel) => channel.hidden).length })}</button>}

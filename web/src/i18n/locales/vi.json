@@ -550,7 +550,8 @@
     "addExternalHint": "Cả hai tổ chức phải cho phép kênh chia sẻ với nhau. Họ dùng tài khoản của chính họ.",
     "addExternalAddress": "E-mail của họ",
     "markAllRead": "Đánh dấu tất cả đã đọc",
-    "markAllReadHint": "Đánh dấu mọi kênh đã đọc (Shift+Enter trong danh sách)"
+    "markAllReadHint": "Đánh dấu mọi kênh đã đọc (Shift+Enter trong danh sách)",
+    "meetingLive": "Đang có cuộc họp"
   },
   "calendar": {
     "externalTitle": "Cuộc họp của tổ chức khác",

@@ -383,6 +383,8 @@ export interface TeamChannel {
   hostTeamId?: string | null;
   /** When the channel last had a post or reply (T-015 "Channels only" by recent activity). */
   lastActivityAt?: string | null;
+  /** A meeting in one of the channel's posts is going on now (T-326). */
+  meetingLive?: boolean;
   /** The user's notifications for this channel (T-082). */
   notifications?: { newPosts: boolean; banner: boolean; includeThreadReplies: boolean } | null;
 }

@@ -143,7 +143,11 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   const refresh = useCallback(async () => { await queryClient.invalidateQueries({ queryKey: teamsKey }); }, [queryClient]);
   useEffect(() => onEvent((event: UserEvent) => {
     if (event.type === "team.changed") void refresh();
-    if (event.type === "channel.activity") void queryClient.invalidateQueries({ queryKey: ["teams", (event.payload as { teamId?: string }).teamId ?? "none", "channel"] });
+    if (event.type === "channel.activity") {
+      void queryClient.invalidateQueries({ queryKey: ["teams", (event.payload as { teamId?: string }).teamId ?? "none", "channel"] });
+      // The list's "meeting going on" marks follow a meeting starting or ending in a post (T-326).
+      void queryClient.invalidateQueries({ queryKey: teamsKey, exact: true });
+    }
   }), [queryClient, refresh]);
   useEffect(() => setFullPosts({}), [selected?.teamId, selected?.channelId]);
 
@@ -171,7 +175,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   const summaries: TeamSummary[] = useMemo(() => list.map((team) => ({
     id: team.id, name: team.name, archived: team.archived, imageKey: team.imageKey, sharedOnly: team.sharedOnly, ...channelRights(team, privateAllowed),
     channels: team.channels.map((channel) => ({ id: channel.id, name: channel.name, description: channel.description, isGeneral: channel.isGeneral,
-      hidden: channel.hidden, pinnedOrder: channel.pinnedOrder, isPrivate: channel.type !== ChannelType.Standard, isShared: channel.type === ChannelType.Shared, channelOwner: channel.myChannelRole === ChannelRole.Owner,
+      hidden: channel.hidden, pinnedOrder: channel.pinnedOrder, isPrivate: channel.type !== ChannelType.Standard, isShared: channel.type === ChannelType.Shared, meetingLive: channel.meetingLive, channelOwner: channel.myChannelRole === ChannelRole.Owner,
       hostTeamId: channel.hostTeamId })),
   })), [list, privateAllowed]);
   // Opening a channel clears its share of the Teams badge (T-092: "The count clears when the channel is opened").

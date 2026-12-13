@@ -52,6 +52,11 @@ public sealed class ChannelMeetingTests(StackFixture stack)
         post.GetProperty("meetingId").GetGuid().Should().Be(started.GetProperty("meetingId").GetGuid());
         post.GetProperty("meetingLive").GetBoolean().Should().BeTrue();
         post.GetProperty("post").GetProperty("bodyText").GetString().Should().Be("Daily sync");
+        // The channel list shows the channel has a meeting going on (T-326).
+        async Task<bool> ListedLiveAsync() => (await DataAsync(await ben.Client.GetAsync("/api/v1/teams"))).EnumerateArray()
+            .Single(t => t.GetProperty("id").GetGuid() == teamId).GetProperty("channels").EnumerateArray()
+            .Single(c => c.GetProperty("id").GetGuid() == channelId).GetProperty("meetingLive").GetBoolean();
+        (await ListedLiveAsync()).Should().BeTrue();
         // The meeting names its channel: its chat is the post's thread, written through the channel (BUG-120).
         var meeting = await DataAsync(await ann.Client.GetAsync($"/api/v1/meetings/{started.GetProperty("meetingId").GetGuid()}"));
         meeting.GetProperty("teamId").GetGuid().Should().Be(teamId);
@@ -90,6 +95,7 @@ public sealed class ChannelMeetingTests(StackFixture stack)
         await told.Task.WaitAsync(TimeSpan.FromSeconds(10));
         (await DataAsync(await ben.Client.GetAsync($"{channel}/posts"))).EnumerateArray().Single(p => p.GetProperty("postId").GetGuid() == postId)
             .GetProperty("meetingLive").GetBoolean().Should().BeFalse();
+        (await ListedLiveAsync()).Should().BeFalse();
         await RefusedAsync(await ben.Client.PostAsync($"{channel}/posts/{postId}/join-meeting", null), HttpStatusCode.Conflict, "call_ended");
     }
     [Fact]

@@ -102,7 +102,9 @@ public sealed record TeamSettings
 /// role in a private channel (T-071).</summary>
 public sealed record ChannelDto(Guid Id, string Name, string? Description, bool IsGeneral, int SortOrder, bool Hidden = false, int? PinnedOrder = null,
     ChannelType Type = ChannelType.Standard, ChannelMemberRole? MyChannelRole = null, ChannelLayout Layout = ChannelLayout.Posts, Guid? HostTeamId = null,
-    ChannelNotificationsDto? Notifications = null, DateTimeOffset? LastActivityAt = null);
+    ChannelNotificationsDto? Notifications = null, DateTimeOffset? LastActivityAt = null,
+    /// <summary>A meeting started in one of the channel's posts is going on now (T-326): the list shows it.</summary>
+    bool MeetingLive = false);
 
 /// <summary>The caller's notification settings for a channel (T-082).</summary>
 public sealed record ChannelNotificationsDto(bool NewPosts, bool Banner, bool IncludeThreadReplies);
@@ -501,7 +503,16 @@ public sealed class GetMyTeamsHandler(BlueChatDbContext db, ICurrentUser current
         var readableIds = readable.Select(channel => channel.Id).ToList();
         var activity = await db.Conversations.AsNoTracking().Where(post => post.ChannelId != null && readableIds.Contains(post.ChannelId.Value) && post.LastMessageAt != null)
             .GroupBy(post => post.ChannelId!.Value).Select(group => new { group.Key, Last = group.Max(post => post.LastMessageAt) }).ToDictionaryAsync(item => item.Key, item => item.Last, ct);
-        ChannelDto Dto(Channel channel) => ChannelPreferences.ToDto(channel, preferences, roles) with { LastActivityAt = activity.GetValueOrDefault(channel.Id) };
+        // Channels with a meeting going on in one of their posts (T-326; Microsoft Support "What's new in Microsoft Teams", March 2026,
+        // read 2026-12-13: a live meeting indicator lets people see and join active channel meetings).
+        var live = (await (from call in db.Calls.AsNoTracking()
+                           join post in db.Conversations.AsNoTracking() on call.ConversationId equals post.Id
+                           where call.State != CallState.Ended && post.ChannelId != null && readableIds.Contains(post.ChannelId.Value)
+                           select post.ChannelId!.Value).Distinct().ToListAsync(ct)).ToHashSet();
+        ChannelDto Dto(Channel channel) => ChannelPreferences.ToDto(channel, preferences, roles) with
+        {
+            LastActivityAt = activity.GetValueOrDefault(channel.Id), MeetingLive = live.Contains(channel.Id),
+        };
         return mine.Select(item => new TeamDto(item.team.Id, item.team.Name, item.team.Description, item.team.Visibility, item.Role,
             TeamSettings.Parse(item.team.Settings),
             channels[item.team.Id].OrderByDescending(channel => channel.IsGeneral).ThenBy(channel => channel.SortOrder)

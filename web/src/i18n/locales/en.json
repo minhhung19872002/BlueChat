@@ -550,7 +550,8 @@
     "addExternalHint": "Their organisation and yours must both allow shared channels with each other. They keep their own account.",
     "addExternalAddress": "Their e-mail address",
     "markAllRead": "Mark all as read",
-    "markAllReadHint": "Mark every channel as read (Shift+Enter in the list)"
+    "markAllReadHint": "Mark every channel as read (Shift+Enter in the list)",
+    "meetingLive": "Meeting going on now"
   },
   "calendar": {
     "externalTitle": "Meetings of other organisations",

@@ -32,6 +32,12 @@ describe("teams workspace", () => {
     expect(onMarkAllRead).toHaveBeenCalledTimes(1);
   });
 
+  it("marks a channel with a meeting going on (T-326)", () => {
+    render(<TeamsWorkspace teams={[{ id: "t1", name: "Project", channels: [{ id: "c1", name: "General", meetingLive: true }, { id: "c2", name: "Ideas" }] }]} selected={null} />);
+    expect(screen.getAllByRole("img", { name: "teams.meetingLive" })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: /General/ }).querySelector(".bc-channel-live")).not.toBeNull();
+  });
+
   it("distinguishes unavailable data from an empty list", () => {
     render(<TeamsWorkspace teams={[]} selected={null} unavailable />);
     expect(screen.getByRole("heading", { name: "teams.unavailableTitle" })).toBeTruthy();

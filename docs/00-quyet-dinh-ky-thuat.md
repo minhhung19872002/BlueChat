@@ -2835,3 +2835,13 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Web: nút cờ trên tin của người khác (lý do, ghi chú, "người gửi không được báo"); trang Quản trị có mục "Tin nhắn bị báo cáo". Teams còn cho
   xác nhận tin bị Teams tự đánh dấu là an toàn: BlueChat không tự đánh dấu tin, nên phần đó không có. Bài đăng và trả lời trong kênh cũng có nút (2026-12-13).
   Thử: `MessageReportTests`, `ReportMessage.test.tsx`, `MessageReportsAdmin.test.tsx`.
+
+## D111. Chỉ báo cuộc họp đang diễn ra trong danh sách kênh (2026-12-13, T-326)
+
+- Nguồn: Microsoft Support "What's new in Microsoft Teams" (https://support.microsoft.com/en-us/office/d7092a6d-c896-424c-b362-a472d5f105de,
+  mục March 2026 "Live meeting indicator for threaded channels", đọc 2026-12-13): thấy và vào cuộc họp kênh đang diễn ra từ chỉ báo.
+- API: `ChannelDto.meetingLive` trong `GET /api/v1/teams` — có cuộc gọi chưa kết thúc trong một bài đăng của kênh (cùng cách bài đăng tính
+  `meetingLive`, T-146). Web: biểu tượng máy quay cạnh tên kênh trong màn Teams; danh sách làm mới khi có `channel.activity` (bắt đầu/kết thúc
+  họp đều phát). Vào họp vẫn từ bài đăng (nút Tham gia). Chưa có trong danh sách kết hợp chat+kênh. Thử: `ChannelMeetingTests`, `TeamsWorkspace.test.tsx`.
+- Ghi chú: lệnh "/" đổi trạng thái và hẹn gửi (mục May 2026 "Create workflows with slash commands") đã có từ trước (/available … /offline,
+  /schedulemessage), không cần làm thêm.
