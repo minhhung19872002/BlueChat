@@ -1782,6 +1782,9 @@ public sealed class ChangeSubscription : Entity
     /// <summary>/teams/getAllMessages: every channel message of the organisation (application only).</summary>
     public bool AllChannels { get; set; }
 
+    /// <summary>Members instead of messages: /chats/{id}/members, or /chats/getAllMembers with <see cref="AllChats"/> (application only).</summary>
+    public bool Members { get; set; }
+
     /// <summary><c>?$search=</c>: only messages whose text holds this (any case).</summary>
     public string? Search { get; set; }
 
@@ -1834,6 +1837,9 @@ public sealed class ChangeNotification : Entity
     public required string Resource { get; set; }
 
     public Guid MessageId { get; set; }
+
+    /// <summary>For a members subscription: the person added or removed (the system message is <see cref="MessageId"/>).</summary>
+    public Guid? MemberUserId { get; set; }
 
     public int Attempts { get; set; }
 

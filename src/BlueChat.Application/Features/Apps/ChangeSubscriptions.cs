@@ -98,6 +98,17 @@ public static partial class ChangeSubscriptionRules
     [GeneratedRegex("^/teams/getAllMessages$")]
     public static partial Regex TenantChannels();
 
+    /// <summary>
+    /// Chat membership (Graph "Get change notifications for chat membership", learn.microsoft.com/graph/teams-changenotifications-chatmembership,
+    /// updated 2026-04-03, read 2026-12-13): <c>/chats/{id}/members</c> (delegated Chat.Read) and <c>/chats/getAllMembers</c> (application
+    /// only, Chat.Read.All among others); "changes (create and delete)" — a person added or removed; resource data may be included.
+    /// </summary>
+    [GeneratedRegex("^/chats/(?<chat>[0-9a-fA-F-]{36})/members$")]
+    public static partial Regex ChatMembers();
+
+    [GeneratedRegex("^/chats/getAllMembers$")]
+    public static partial Regex TenantChatMembers();
+
     /// <summary>The caller's own subscriptions: the person's with this application, or the application's own organisation-wide ones.</summary>
     internal static IQueryable<ChangeSubscription> Owned(IQueryable<ChangeSubscription> query, SubscriptionRights rights, ICurrentUser currentUser)
     {
@@ -137,7 +148,7 @@ public static partial class ChangeSubscriptionRules
             return null;
         }
 
-        if (TenantChats().IsMatch(path) || TenantChannels().IsMatch(path))
+        if (TenantChats().IsMatch(path) || TenantChannels().IsMatch(path) || ChatMembers().IsMatch(path) || TenantChatMembers().IsMatch(path))
         {
             return null;
         }
@@ -189,7 +200,8 @@ public sealed class CreateChangeSubscriptionValidator : AbstractValidator<Create
         RuleFor(r => r.Resource).NotEmpty().MaximumLength(300).Must(r => ChangeSubscriptionRules.Split(r) is { } split
                 && (ChangeSubscriptionRules.Chat().IsMatch(split.Path) || ChangeSubscriptionRules.Channel().IsMatch(split.Path)
                     || ChangeSubscriptionRules.UserChats().IsMatch(split.Path) || ChangeSubscriptionRules.TenantChats().IsMatch(split.Path)
-                    || ChangeSubscriptionRules.TenantChannels().IsMatch(split.Path)))
+                    || ChangeSubscriptionRules.TenantChannels().IsMatch(split.Path) || ChangeSubscriptionRules.ChatMembers().IsMatch(split.Path)
+                    || ChangeSubscriptionRules.TenantChatMembers().IsMatch(split.Path)))
             .WithErrorCode("subscription_resource_invalid");
         RuleFor(r => r.ChangeType).NotEmpty().Must(ChangeSubscriptionRules.IsChangeType).WithErrorCode("subscription_change_type_invalid");
         RuleFor(r => r.NotificationUrl).NotEmpty().Must(url => Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme is "https" or "http"
@@ -322,7 +334,9 @@ public sealed class CreateChangeSubscriptionHandler(BlueChatDbContext db, ICurre
             throw AppException.BadRequest("subscription_expiration_invalid");
         }
 
-        var tenantChats = ChangeSubscriptionRules.TenantChats().IsMatch(path);
+        var tenantMembers = ChangeSubscriptionRules.TenantChatMembers().IsMatch(path);
+        subscription.Members = tenantMembers || ChangeSubscriptionRules.ChatMembers().IsMatch(path);
+        var tenantChats = tenantMembers || ChangeSubscriptionRules.TenantChats().IsMatch(path);
         if (tenantChats || ChangeSubscriptionRules.TenantChannels().IsMatch(path))
         {
             // Application permissions only: a person's token cannot reach the whole organisation.
@@ -357,7 +371,8 @@ public sealed class CreateChangeSubscriptionHandler(BlueChatDbContext db, ICurre
 
             subscription.AllChats = true;
         }
-        else if (ChangeSubscriptionRules.Chat().Match(path) is { Success: true } chat)
+        else if ((ChangeSubscriptionRules.Chat().Match(path) is { Success: true } messages ? messages : ChangeSubscriptionRules.ChatMembers().Match(path))
+                 is { Success: true } chat)
         {
             if (!request.Rights.Chats)
             {
@@ -552,8 +567,13 @@ public sealed class ChangeSubscriptionListener(BlueChatDbContext db, ChangeNotif
 
         var now = clock.GetUtcNow();
         var chat = place.Type != ConversationType.ChannelThread;
+        if (chat && changeType == "created" && MembershipChange(message) is { } membership)
+        {
+            await MembersChangedAsync(message, membership.ChangeType, membership.People, now, ct);
+        }
+
         var subscriptions = await db.ChangeSubscriptions.AsNoTracking()
-            .Where(s => s.ExpiresAt > now && (s.ConversationId == message.ConversationId || (place.ChannelId != null && s.ChannelId == place.ChannelId)
+            .Where(s => s.ExpiresAt > now && !s.Members && (s.ConversationId == message.ConversationId || (place.ChannelId != null && s.ChannelId == place.ChannelId)
                 || (s.UserId == null && ((s.AllChats && chat) || (s.AllChannels && !chat)))
                 || (s.AllChats && chat && db.ConversationMembers.Any(m => m.ConversationId == message.ConversationId && m.UserId == s.UserId && m.LeftAt == null))))
             .Select(s => new { s.Id, s.ChangeTypes, s.Search, s.MentionedUserId }).ToListAsync(ct);
@@ -574,6 +594,35 @@ public sealed class ChangeSubscriptionListener(BlueChatDbContext db, ChangeNotif
         await db.SaveChangesAsync(ct);
         signal.Wake();
     }
+
+    /// <summary>A chat's system message about people joining (created) or leaving (deleted).</summary>
+    private static (string ChangeType, IReadOnlyList<Guid> People)? MembershipChange(StoredMessage message) => message.Event switch
+    {
+        { Type: SystemEventTypes.MembersAdded or SystemEventTypes.MembersAutoAdded } e => ("created", e.UserIds),
+        { Type: SystemEventTypes.MemberRemoved or SystemEventTypes.MembersAutoRemoved } e => ("deleted", e.UserIds),
+        { Type: SystemEventTypes.MemberLeft } e => ("deleted", e.UserIds.Count > 0 ? e.UserIds : [e.ActorId]),
+        _ => null,
+    };
+
+    private async Task MembersChangedAsync(StoredMessage message, string changeType, IReadOnlyList<Guid> people, DateTimeOffset now, CancellationToken ct)
+    {
+        var subscriptions = await db.ChangeSubscriptions.AsNoTracking()
+            .Where(s => s.ExpiresAt > now && s.Members && (s.ConversationId == message.ConversationId || (s.UserId == null && s.AllChats)))
+            .Select(s => new { s.Id, s.ChangeTypes }).ToListAsync(ct);
+        var wanted = subscriptions.Where(s => s.ChangeTypes.Split(',').Contains(changeType)).ToList();
+        if (wanted.Count == 0)
+        {
+            return;
+        }
+
+        db.ChangeNotifications.AddRange(wanted.SelectMany(s => people.Distinct().Select(person => new ChangeNotification
+        {
+            SubscriptionId = s.Id, ChangeType = changeType, Resource = $"/chats/{message.ConversationId}/members/{person}", MessageId = message.Id,
+            MemberUserId = person, DueAt = now,
+        })));
+        await db.SaveChangesAsync(ct);
+        signal.Wake();
+    }
 }
 
 /// <summary>
@@ -585,6 +634,9 @@ public sealed class ChangeNotificationDispatch(BlueChatDbContext db, JobIdentity
     TimeProvider clock, ILogger<ChangeNotificationDispatch> log)
 {
     private static readonly TimeSpan GiveUpAfter = TimeSpan.FromHours(4);
+    private static readonly string[] OwnerRole = ["owner"];
+    private static readonly string[] GuestRole = ["guest"];
+    private static readonly string[] NoRole = [];
 
     public async Task<bool> RunOneAsync(CancellationToken ct)
     {
@@ -677,7 +729,7 @@ public sealed class ChangeNotificationDispatch(BlueChatDbContext db, JobIdentity
         if (subscription.IncludeResourceData)
         {
             // The message as the person reads it now (as the API's GET gives it), never past their window of the chat.
-            if (await MessageJsonAsync(subscription, item.MessageId, ct) is not { } content)
+            if (await (item.MemberUserId is { } member ? MemberJsonAsync(item, member, ct) : MessageJsonAsync(subscription, item.MessageId, ct)) is not { } content)
             {
                 return false;
             }
@@ -690,7 +742,7 @@ public sealed class ChangeNotificationDispatch(BlueChatDbContext db, JobIdentity
         {
             subscriptionId = subscription.Id, changeType = item.ChangeType, clientState = subscription.ClientState,
             subscriptionExpirationDateTime = subscription.ExpiresAt, resource = item.Resource,
-            resourceData = new { id = item.MessageId }, tenantId = tenant,
+            resourceData = new { id = item.MemberUserId ?? item.MessageId }, tenantId = tenant,
         }, JsonSerializerOptions.Web)!.AsObject();
         if (encryptedContent is not null)
         {
@@ -701,6 +753,34 @@ public sealed class ChangeNotificationDispatch(BlueChatDbContext db, JobIdentity
             JsonSerializerOptions.Web);
         await sender.PostAsync(subscription.NotificationUrl, "application/json", body, null, TimeSpan.FromSeconds(10), ct);
         return true;
+    }
+
+    /// <summary>The member as Graph's aadUserConversationMember gives it: id, userId, displayName, email, roles, visibleHistoryStartDateTime.
+    /// Someone removed since is told with what is known of them.</summary>
+    private async Task<byte[]?> MemberJsonAsync(ChangeNotification item, Guid userId, CancellationToken ct)
+    {
+        var chatId = Guid.Parse(item.Resource.Split('/')[2]);
+        var person = await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => new { u.DisplayName, u.Email }).FirstOrDefaultAsync(ct);
+        var member = await db.ConversationMembers.AsNoTracking().Where(m => m.ConversationId == chatId && m.UserId == userId)
+            .OrderByDescending(m => m.JoinedAt).Select(m => new { m.Role, m.JoinedAt, m.HistoryFromSequence }).FirstOrDefaultAsync(ct);
+        if (person is null)
+        {
+            return null;
+        }
+
+        DateTimeOffset? historyFrom = null;
+        if (member is { HistoryFromSequence: > 1 })
+        {
+            historyFrom = await db.Messages.AsNoTracking().Where(m => m.ConversationId == chatId && m.Sequence >= member.HistoryFromSequence)
+                .OrderBy(m => m.Sequence).Select(m => (DateTimeOffset?)m.CreatedAt).FirstOrDefaultAsync(ct) ?? member.JoinedAt;
+        }
+
+        return JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            id = userId, userId, person.DisplayName, person.Email,
+            roles = member?.Role switch { ConversationMemberRole.Owner => OwnerRole, ConversationMemberRole.Guest => GuestRole, _ => NoRole },
+            visibleHistoryStartDateTime = historyFrom ?? DateTimeOffset.MinValue,
+        }, JsonSerializerOptions.Web);
     }
 
     private async Task<byte[]?> MessageJsonAsync(ChangeSubscription subscription, Guid messageId, CancellationToken ct)

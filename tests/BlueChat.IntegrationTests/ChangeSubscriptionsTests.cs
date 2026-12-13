@@ -756,6 +756,68 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task Chat_membership_notifies_people_added_and_removed_for_one_chat_or_every_chat_of_the_organisation()
+    {
+        var tid = "mb-" + Guid.NewGuid().ToString("N")[..10];
+        var annUser = TestUser.New(tid, "Ann");
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        var ben = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Ben")), "en");
+        var cy = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Cy")), "en");
+        var dee = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Dee")), "en");
+        await DataAsync(await ann.GetAsync("/api/v1/me"));
+        var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var cyId = (await DataAsync(await cy.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var deeId = (await DataAsync(await dee.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var chat = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/group", new { title = "Kho", participantIds = new[] { benId, cyId } })))
+            .GetProperty("id").GetGuid();
+        var expires = DateTimeOffset.UtcNow.AddMinutes(30);
+
+        // Ann, through another application with chat.read: this chat's members. No query options on a members resource.
+        var reader = stack.Client(stack.BlueId.Token(annUser with { Client = "roster-app", Scopes = "chat.read" }), "en");
+        var mine = new { resource = $"/chats/{chat}/members", changeType = "created,deleted", notificationUrl = new Uri(_root, "/hook").ToString(),
+            clientState = "m-1", expirationDateTime = expires };
+        (await reader.PostAsJsonAsync("/api/v1/subscriptions", mine with { resource = $"/chats/{chat}/members?$search=x" })).StatusCode
+            .Should().Be(HttpStatusCode.BadRequest);
+        (await stack.Client(stack.BlueId.Token(TestUser.New(tid, "Eve") with { Client = "roster-app", Scopes = "chat.read" }), "en")
+            .PostAsJsonAsync("/api/v1/subscriptions", mine)).StatusCode.Should().Be(HttpStatusCode.NotFound, "not in the chat");
+        var personal = (await DataAsync(await reader.PostAsJsonAsync("/api/v1/subscriptions", mine))).GetProperty("id").GetGuid();
+
+        // The organisation's application: every chat's members, with the member encrypted; a person cannot ask for that.
+        var (certificate, key) = NewCertificate(2048);
+        using var owned = key;
+        var all = new { resource = "/chats/getAllMembers", changeType = "created,deleted", notificationUrl = new Uri(_root, "/hook").ToString(),
+            clientState = "m-2", expirationDateTime = expires, includeResourceData = true, encryptionCertificate = certificate, encryptionCertificateId = "k" };
+        (await reader.PostAsJsonAsync("/api/v1/subscriptions", all)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var app = stack.Client(stack.BlueId.Token(new TestUser("app-roster", tid, "Roster") { TokenType = "app", Client = "roster-org", Scopes = "",
+            Roles = ["Chat.Messages.Read.All"] }), "en");
+        var organisation = (await DataAsync(await app.PostAsJsonAsync("/api/v1/subscriptions", all))).GetProperty("id").GetGuid();
+
+        // A message is not a membership change.
+        await DataAsync(await ben.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "hello" }));
+        // Dee added: created, for both; the application reads who it is.
+        await DataAsync(await ann.PostAsJsonAsync($"/api/v1/chats/{chat}/members", new { userIds = new[] { deeId }, history = 0 }));
+        var added = await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == personal);
+        (added.GetProperty("changeType").GetString(), added.GetProperty("resource").GetString(), added.GetProperty("resourceData").GetProperty("id").GetGuid())
+            .Should().Be(("created", $"/chats/{chat}/members/{deeId}", deeId));
+        added.TryGetProperty("encryptedContent", out _).Should().BeFalse();
+        var addedAll = await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == organisation && n.GetProperty("changeType").GetString() == "created");
+        var member = Decrypt(addedAll.GetProperty("encryptedContent"), key);
+        (member.GetProperty("userId").GetGuid(), member.GetProperty("displayName").GetString()).Should().Be((deeId, "Dee"));
+
+        // Cy, then Ben leave: deleted, one each (removal by another member is a policy the default turns off).
+        (await cy.PostAsync($"/api/v1/chats/{chat}/leave", null)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == personal && n.GetProperty("changeType").GetString() == "deleted"))
+            .GetProperty("resourceData").GetProperty("id").GetGuid().Should().Be(cyId);
+        (await ben.PostAsync($"/api/v1/chats/{chat}/leave", null)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == personal && n.GetProperty("resourceData").GetProperty("id").GetGuid() == benId))
+            .GetProperty("changeType").GetString().Should().Be("deleted");
+        await Task.Delay(1000);
+        var kinds = _received.Select(n => n.GetProperty("value")[0]).Where(n => n.GetProperty("subscriptionId").GetGuid() == personal)
+            .Select(n => n.GetProperty("changeType").GetString()).ToList();
+        kinds.Should().Equal("created", "deleted", "deleted");
+    }
+
+    [Fact]
     public async Task A_person_reads_one_message_by_the_address_a_notification_names_within_what_they_may_read()
     {
         var tid = "cg-" + Guid.NewGuid().ToString("N")[..10];

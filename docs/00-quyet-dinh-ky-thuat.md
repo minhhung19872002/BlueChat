@@ -145,7 +145,9 @@ Nguồn: `docs/05-hop-dong-tich-hop.md` bản **1.15** (2026-11-29, đã duyệt
   `client_id`), và sản phẩm không có API đọc tên ứng dụng (chỉ `/admin/v1/applications`, thẻ quản trị). Thay đổi do ứng dụng có
   `Team.Manage.All` làm (thêm thành viên, tạo kênh…) vì thế hiện dưới mã `app-…` thay vì tên ứng dụng. Xin BlueID: thêm claim
   `app_displayname` (tên đăng ký của ứng dụng, như thẻ ứng dụng của Entra) vào thẻ ứng dụng. BlueChat đã đọc claim này (rồi `name`),
-  có thì tên tự đúng, không cần đổi gì. Không chặn.
+  có thì tên tự đúng, không cần đổi gì. Không chặn. **BlueID 1.37 có (2026-12-13, BlueID D78, commit 712600b): thẻ `idtyp=app` mang
+  `app_displayname` = tên đăng ký lúc cấp thẻ; chỉ là nhãn để hiện (tổ chức tự đặt), nhận diện và quyền vẫn theo `client_id`/`roles`.
+  BlueID dev chưa chạy bản này.**
 
 **Phía BlueChat khi tích hợp** (không phải việc của BlueID): sửa `src/BlueChat.Infrastructure/Identity/BlueId.cs` theo
 bảng trên (audience, `typ`, `acct` thay `guest`, bỏ `tenant_name`), cho bộ phát thẻ thử nghiệm của CI phát đúng khuôn
@@ -2366,6 +2368,14 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
 - Thử: `PublicApiTests`.
 
 ## D90. Đăng ký nhận thay đổi của tin nhắn (2026-12-07, T-215 phần 2)
+
+- Thành viên chat (2026-12-13; Graph teams-changenotifications-chatmembership, cập nhật 2026-04-03, đọc 2026-12-13: `/chats/{id}/members`
+  với Chat.Read uỷ quyền, `/chats/getAllMembers` chỉ quyền ứng dụng như Chat.Read.All, "changes (create and delete)", có thể kèm nội dung):
+  `/chats/{id}/members` cho người trong chat (`chat.read`), `/chats/getAllMembers` cho ứng dụng tổ chức có `Chat.Messages.Read.All`; không
+  nhận `$search`/`$filter`. Lấy từ tin hệ thống của chat: thêm người (cả tự đồng bộ) → `created`, gỡ/rời → `deleted`, mỗi người một thông
+  báo `resource = /chats/{c}/members/{userId}`, `resourceData.id = userId`; nội dung mã hoá (nếu xin) là thành viên kiểu
+  aadUserConversationMember (`id`, `userId`, `displayName`, `email`, `roles`, `visibleHistoryStartDateTime`). Người đăng ký bị gỡ khỏi chat
+  thì đăng ký bị bỏ như với tin nhắn. Chưa có: thành viên nhóm/kênh. Thử: `ChangeSubscriptionsTests.Chat_membership_notifies…`.
 
 - Nguồn: Graph "Get change notifications for chats and channel messages" (learn.microsoft.com/graph/teams-changenotifications-chatmessage,
   cập nhật 2026-04-03) và "Receive change notifications through webhooks" (learn.microsoft.com/graph/change-notifications-delivery-webhooks,
