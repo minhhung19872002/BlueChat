@@ -67,7 +67,7 @@ export function FilesWorkspace({ files, selectedId, onSelect, unavailable = fals
 
   return (
     <div className={`bc-files ${mobileDetail && selected ? "bc-files-detail-open" : ""}`}>
-      <section className="bc-files-list" aria-label={t("files.listLabel")}>
+      <section className="bc-files-pane" aria-label={t("files.listLabel")}>
         <span className="bc-files-kicker">{t("files.workspace")}</span><h1>{t("nav.files")}</h1>
         {unavailable ? <p className="bc-files-status">{t("files.unavailable")}</p> : <>
           <div className="bc-files-toolbar"><label className="bc-files-search"><SearchOutlined aria-hidden="true" /><span className="bc-files-sr">{t("files.search")}</span><input value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={t("files.search")} /></label><label><span className="bc-files-sr">{t("files.kind")}</span><select value={kind} onChange={(event) => setKind(event.target.value as typeof kind)}><option value="all">{t("files.kindAll")}</option>{(Object.keys(FILE_KINDS) as FileKind[]).map((item) => <option key={item} value={item}>{t(`files.kind_${item}`)}</option>)}</select></label><label><span className="bc-files-sr">{t("files.sort")}</span><select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}><option value="recent">{t("files.sortRecent")}</option><option value="name">{t("files.sortName")}</option></select></label>
