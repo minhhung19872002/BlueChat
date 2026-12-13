@@ -85,6 +85,12 @@
     "selectSomething": "Nothing selected"
   },
   "shortcuts": {
+    "calendarViews": "Day, work week, week or month view (in the Calendar)",
+    "calendarPeriod": "Previous or next day, week or month (in the Calendar)",
+    "calendarWeek": "Previous or next week (in the Calendar)",
+    "calendarMonth": "Previous or next month (in the Calendar)",
+    "calendarToday": "Go to today (in the Calendar)",
+    "calendarHelp": "Open this list (in the Calendar)",
     "joinMeeting": "Join the meeting you are on (in the Calendar)",
     "sendMeeting": "Send the new meeting's invitation",
     "schedule": "Schedule a meeting (in the Calendar)",

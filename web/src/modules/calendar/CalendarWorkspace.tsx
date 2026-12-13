@@ -1,6 +1,6 @@
 import { CalendarOutlined, LeftOutlined, PlusOutlined, RightOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useCalls } from "../../media/CallProvider";
@@ -100,6 +100,34 @@ export function CalendarWorkspace() {
   const shown = view === "day" ? [selection] : Array.from({ length: 7 }, (_, index) => addDays(week, index)).filter((day) => view !== "workweek" || isWorkday(day));
   // How far the arrows move: a day, a week or a month.
   const step = (direction: 1 | -1) => setSelection((day) => view === "month" ? addMonths(day, direction) : addDays(day, view === "day" ? direction : 7 * direction));
+  // Moving around the calendar from the keyboard (T-396; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14,
+  // "Navigate calendar"): Alt+Shift+1–4 or Ctrl+Alt+1/2/4 the views, Ctrl+Alt+←/→ the period, Alt+↑/↓ a week, Alt+PageUp/PageDown a
+  // month, Alt+Shift+Y today, ? the shortcuts. Not while typing.
+  const keys = useRef({ step, setView, today });
+  keys.current = { step, setView, today };
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
+      if (event.metaKey) return;
+      const { step: move, setView: show, today: now } = keys.current;
+      const views: Record<string, CalendarView> = { Digit1: "day", Digit2: "workweek", Digit3: "week", Digit4: "month" };
+      const ctrlAltViews: Record<string, CalendarView> = { Digit1: "day", Digit2: "workweek", Digit4: "month" };
+      if (event.altKey && event.shiftKey && !event.ctrlKey && views[event.code]) show(views[event.code]!);
+      else if (event.ctrlKey && event.altKey && !event.shiftKey && ctrlAltViews[event.code]) show(ctrlAltViews[event.code]!);
+      else if (event.ctrlKey && event.altKey && !event.shiftKey && (event.code === "ArrowLeft" || event.code === "ArrowRight")) move(event.code === "ArrowLeft" ? -1 : 1);
+      else if (event.altKey && !event.ctrlKey && !event.shiftKey && (event.code === "ArrowUp" || event.code === "ArrowDown"))
+        setSelection((day) => addDays(day, event.code === "ArrowUp" ? -7 : 7));
+      else if (event.altKey && !event.ctrlKey && !event.shiftKey && (event.code === "PageUp" || event.code === "PageDown"))
+        setSelection((day) => addMonths(day, event.code === "PageUp" ? -1 : 1));
+      else if (event.altKey && event.shiftKey && !event.ctrlKey && event.code === "KeyY") setSelection(now);
+      else if (event.key === "?" && !event.ctrlKey && !event.altKey) window.dispatchEvent(new Event("bc:open-shortcuts"));
+      else return;
+      event.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const grid = view === "month" ? monthGrid(selection, firstDay) : Array.from({ length: 7 }, (_, index) => addDays(week, index));
   // At most six weeks, inside the API's 62-day window.
   const range = { from: zonedInstant(grid[0]!, 0, timeZone), to: zonedInstant(addDays(grid[grid.length - 1]!, 1), 0, timeZone) };

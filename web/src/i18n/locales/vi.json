@@ -85,6 +85,12 @@
     "selectSomething": "Chưa chọn mục nào"
   },
   "shortcuts": {
+    "calendarViews": "Xem theo ngày, tuần làm việc, tuần hoặc tháng (trong Lịch)",
+    "calendarPeriod": "Ngày, tuần hoặc tháng trước/sau (trong Lịch)",
+    "calendarWeek": "Tuần trước/sau (trong Lịch)",
+    "calendarMonth": "Tháng trước/sau (trong Lịch)",
+    "calendarToday": "Về hôm nay (trong Lịch)",
+    "calendarHelp": "Mở danh sách này (trong Lịch)",
     "joinMeeting": "Tham gia cuộc họp đang chọn (trong Lịch)",
     "sendMeeting": "Gửi lời mời của cuộc họp mới",
     "schedule": "Lên lịch cuộc họp (trong Lịch)",

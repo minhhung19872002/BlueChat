@@ -166,6 +166,37 @@ describe("calendar", () => {
     vi.useRealTimers();
   });
 
+  it("moves around from the keyboard: views, periods, weeks, months, today and the shortcut list (T-396)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
+    list.mockResolvedValue([]);
+    localStorage.removeItem("bc.calendar.view");
+    renderCalendar();
+    await screen.findByRole("button", { name: "Day" });
+    const pressed = () => ["Day", "Work week", "Week", "Month"].find((name) => screen.getByRole("button", { name }).getAttribute("aria-pressed") === "true");
+    fireEvent.keyDown(window, { code: "Digit1", altKey: true, shiftKey: true });
+    expect(pressed()).toBe("Day");
+    expect(screen.getByRole("heading", { level: 2, name: /December 2, 2026/ })).toBeTruthy();
+    fireEvent.keyDown(window, { code: "ArrowRight", ctrlKey: true, altKey: true });
+    expect(screen.getByRole("heading", { level: 2, name: /December 3, 2026/ })).toBeTruthy();
+    fireEvent.keyDown(window, { code: "ArrowDown", altKey: true });
+    expect(screen.getByRole("heading", { level: 2, name: /December 10, 2026/ })).toBeTruthy();
+    fireEvent.keyDown(window, { code: "PageDown", altKey: true });
+    expect(screen.getByRole("heading", { level: 2, name: /January 10, 2027/ })).toBeTruthy();
+    fireEvent.keyDown(window, { code: "KeyY", altKey: true, shiftKey: true });
+    expect(screen.getByRole("heading", { level: 2, name: /December 2, 2026/ })).toBeTruthy();
+    fireEvent.keyDown(window, { code: "Digit4", ctrlKey: true, altKey: true });
+    expect(pressed()).toBe("Month");
+    fireEvent.keyDown(window, { code: "Digit2", altKey: true, shiftKey: true });
+    expect(pressed()).toBe("Work week");
+    const opened = vi.fn();
+    window.addEventListener("bc:open-shortcuts", opened);
+    fireEvent.keyDown(window, { key: "?", code: "Slash", shiftKey: true });
+    expect(opened).toHaveBeenCalledTimes(1);
+    window.removeEventListener("bc:open-shortcuts", opened);
+    localStorage.removeItem("bc.calendar.view");
+    vi.useRealTimers();
+  });
+
   it("shows one day at a time in the day view, a day per arrow (T-361)", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
     list.mockResolvedValue([]);
