@@ -97,7 +97,7 @@ internal static class FileAccess
 /// 2026, read 2026-12-13: "Select Attach files in a Teams compose box to quickly browse and share cloud-based files"): a copy of a file the
 /// caller may read, which they then send like an upload of their own.
 /// </summary>
-public sealed record CopyFileToChat(Guid ConversationId, Guid FileId) : IRequest<FileDto>;
+public sealed record CopyFileToChat(Guid ConversationId, Guid FileId, Guid? TeamId = null) : IRequest<FileDto>;
 
 public sealed class CopyFileToChatHandler(BlueChatDbContext db, ICurrentUser currentUser, BlueChat.Infrastructure.Files.FileUploads uploads)
     : IRequestHandler<CopyFileToChat, FileDto>
@@ -110,6 +110,9 @@ public sealed class CopyFileToChatHandler(BlueChatDbContext db, ICurrentUser cur
             throw AppException.NotFound("file_not_found");
         }
 
-        return FileDto.From(await uploads.CopyIntoAsync(source, request.ConversationId, ct));
+        // A channel post's attachment (T-338) when the team is given; the conversation id is then the channel's.
+        return FileDto.From(request.TeamId is { } teamId
+            ? await uploads.CopyIntoChannelAsync(source, teamId, request.ConversationId, ct)
+            : await uploads.CopyIntoAsync(source, request.ConversationId, ct));
     }
 }

@@ -280,6 +280,8 @@ export const api = {
   saveDraft: (conversationId: string, text: string, replyToMessageId: string | null, importance: number, html = "", revision = 0) =>
     request<Draft | null>("PUT", `/api/v1/chats/${conversationId}/draft`, { text, replyToMessageId, importance, html: html || null, revision, device: DRAFT_DEVICE }),
   /** A copy of a file I may read, ready to attach in this chat (T-335). */
+  copyFileToChannel: (teamId: string, channelId: string, fileId: string) =>
+    request<{ id: string; name: string; size: number }>("POST", `/api/v1/teams/${teamId}/channels/${channelId}/files/copy`, { fileId }),
   copyFileToChat: (conversationId: string, fileId: string) => request<{ id: string; name: string; size: number }>("POST", `/api/v1/chats/${conversationId}/files/copy`, { fileId }),
   sendMessage: (conversationId: string, clientMessageId: string, text: string,
     options: { replyToMessageId?: string; forward?: { conversationId: string; messageId: string }[]; importance?: number; html?: string; attachmentIds?: string[]; draftRevision?: number;

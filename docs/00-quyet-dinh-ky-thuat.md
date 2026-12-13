@@ -3024,3 +3024,14 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Kích thước khuyến nghị chỉ là lời nhắc (như Teams gọi là "tip"): web cảnh báo khi ảnh nhỏ hơn, không chặn.
 - Thử: `WebinarTests.An_event_is_themed_with_a_banner_a_logo_and_a_readable_colour_on_its_page_and_in_its_mails` (email đọc lại qua Mailpit),
   `Webinars.test.tsx`.
+
+## D124. "Đính kèm tệp" từ đám mây trong bài đăng kênh (2026-12-13, T-338)
+
+- Nguồn như D121 (T-335): Microsoft Support "What's new in Microsoft Teams" (tháng 8-9/2026): "Select Attach files in a Teams compose box to
+  quickly browse and share cloud-based files" — ô soạn nào của Teams cũng có, nên bài đăng và trả lời trong kênh cũng có.
+- `POST /api/v1/teams/{teamId}/channels/{channelId}/files/copy {fileId}`: tệp người gọi đọc được (bản hiện hành, đã xong) được sao thành tệp
+  mới của họ trong kênh (`ChannelId` đặt như tải lên kênh), cùng kiểm tra như tải lên kênh (đọc được kênh, nhóm chưa lưu trữ, giới hạn cỡ).
+  `FileUploads.CopyIntoAsync` và `CopyIntoChannelAsync` dùng chung phần sao chép.
+- Web: nút "Tệp trên BlueChat" cạnh "Đính kèm" trong ô soạn bài và ô soạn của bố cục luồng; tệp chọn được sao nền như tệp đang tải lên
+  (T-315): gửi bài chờ sao xong. Tối đa 10 tệp như chat.
+- Thử: `ChannelPostsTests.A_file_already_in_BlueChat_is_copied_into_a_channel_post`, `ChannelPosts.test.tsx`.

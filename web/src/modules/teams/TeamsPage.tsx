@@ -143,6 +143,8 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   const [newestFirst, setNewestFirst] = useState(() => localStorage.getItem("bc.posts.newestFirst") !== "false");
 
   const refresh = useCallback(async () => { await queryClient.invalidateQueries({ queryKey: teamsKey }); }, [queryClient]);
+  // "Attach files" from the cloud in channel posts (T-338): the same list as in chats, kept stable for the picker.
+  const loadCloudFiles = useCallback(() => api.filesOverview("recent"), []);
   useEffect(() => onEvent((event: UserEvent) => {
     if (event.type === "team.changed") void refresh();
     if (event.type === "channel.activity") {
@@ -529,6 +531,8 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     otherChannels={list.filter((team) => !team.archived).flatMap((team) => team.channels.filter((channel) => channel.id !== selected.channelId)
       .map((channel) => ({ id: channel.id, label: `${channel.name} · ${team.name}` })))}
     onUpload={(file) => uploadFile({ teamId: selected.teamId, channelId: selected.channelId }, file)}
+    cloudFiles={selectedTeam?.archived ? undefined : { load: loadCloudFiles,
+      copy: async (fileId) => (await api.copyFileToChannel(selected.teamId, selected.channelId, fileId)).id }}
     onSave={async (postId, messageId) => {
       await api.setPostMessageSaved(selected.teamId, selected.channelId, postId, messageId, true);
       await queryClient.invalidateQueries({ queryKey: ["chat", "saved"] });

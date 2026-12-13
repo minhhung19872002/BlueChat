@@ -312,6 +312,30 @@ public sealed class ChannelPostsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_file_already_in_BlueChat_is_copied_into_a_channel_post()
+    {
+        var (ann, ben, outsider, team, channel) = await TeamAsync();
+        // Ann's file from a chat with Ben, shared into the channel from "Attach files" (T-338): a copy of hers, sent like an upload.
+        var chat = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = ben.Id }))).GetProperty("id").GetGuid();
+        var bytes = "bảng giá"u8.ToArray();
+        var file = await FileUploadTests.UploadAsync(ann.Client, chat, "giá.txt", bytes);
+        var copy = await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"{Base(team, channel)}/files/copy", new { fileId = file }));
+        var copyId = copy.GetProperty("id").GetGuid();
+        copyId.Should().NotBe(file);
+        var post = await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"{Base(team, channel)}/posts",
+            new { clientMessageId = Guid.CreateVersion7(), text = "", subject = "Giá", attachmentIds = new[] { copyId } }));
+        post.GetProperty("post").GetProperty("attachments")[0].GetProperty("name").GetString().Should().Be("giá.txt");
+        (await ben.Client.GetByteArrayAsync($"/api/v1/files/{copyId}/content")).Should().Equal(bytes);
+        (await StackFixture.DataAsync(await ben.Client.GetAsync($"{Base(team, channel)}/files"))).EnumerateArray()
+            .Should().Contain(item => item.GetProperty("name").GetString() == "giá.txt");
+
+        // Only a file one may read, only into a channel one may post in.
+        await Expect(await outsider.Client.PostAsJsonAsync($"{Base(team, channel)}/files/copy", new { fileId = copyId }), HttpStatusCode.NotFound, null);
+        var (ownFile, _) = await FileUploadTests.UploadToChannelAsync(ann.Client, team, channel, "riêng.txt", "x"u8.ToArray());
+        await Expect(await ben.Client.PostAsJsonAsync($"{Base(team, channel)}/files/copy", new { fileId = ownFile!.Value }), HttpStatusCode.NotFound, null);
+    }
+
+    [Fact]
     public async Task Files_sent_in_a_channel_are_listed_in_its_files_tab_and_readable_by_the_channels_readers_only()
     {
         var (ann, ben, outsider, team, channel) = await TeamAsync();

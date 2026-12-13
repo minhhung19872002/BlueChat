@@ -1,10 +1,11 @@
 import { RemindMe } from "../chat/RemindMe";
-import { CloseOutlined, MessageOutlined, PaperClipOutlined, SendOutlined } from "@ant-design/icons";
+import { CloseOutlined, CloudOutlined, MessageOutlined, PaperClipOutlined, SendOutlined } from "@ant-design/icons";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../../api/client";
 import { fileObjectUrl } from "../../api/tus";
-import { MessageKind, type ChatMessage } from "../../api/types";
+import { MessageKind, type ChatMessage, type FileHit } from "../../api/types";
+import { CloudFilePicker, type CloudFile } from "../chat/CloudFilePicker";
 import { systemText } from "../chat/systemText";
 import { SafeHtml } from "../chat/SafeHtml";
 import { AttachmentList } from "../chat/Attachments";
@@ -58,6 +59,8 @@ interface ChannelPostsProps {
   mentionItems?: MentionItem[];
   /** Uploads a file for a new post; without it posts carry no files. */
   onUpload?: (file: File) => Promise<string>;
+  /** "Attach files" from the cloud (T-338): the files I can read in BlueChat, and a copy of one into this channel (its new file id). */
+  cloudFiles?: { load: () => Promise<FileHit[]>; copy: (fileId: string) => Promise<string> };
   /** Other channels the user is in, offered for cross-posting (id and "channel · team" label). */
   otherChannels?: { id: string; label: string }[];
   /** `alsoToChannel`: "Thread and channel" in the threads layout (T-078). */
@@ -247,7 +250,7 @@ function useSend(action: (text: string, html: string | null) => Promise<void>) {
  * Files attached to a post or thread start uploading as soon as they are chosen, and the person keeps writing and may send at once: the
  * send waits for the uploads still going and then carries every file (T-315, like T-314 in chats). A failed upload is dropped with a message.
  */
-function useAttachments(onUpload?: (file: File) => Promise<string>) {
+function useAttachments(onUpload?: (file: File) => Promise<string>, copy?: (fileId: string) => Promise<string>) {
   const { t } = useTranslation();
   // The ref is the truth the send reads after awaiting the uploads; the state renders it.
   const done = useRef<{ id: string; name: string }[]>([]);
@@ -268,10 +271,38 @@ function useAttachments(onUpload?: (file: File) => Promise<string>) {
       uploads.current.add(job);
     }
   };
+  // Files already in BlueChat (T-338) are copied into the channel the same way: the send waits for the copies too.
+  const attachCopies = (chosen: CloudFile[]) => {
+    if (!copy) return;
+    setFailed(null);
+    for (const file of chosen) {
+      setPending((current) => [...current, file.name]);
+      const job: Promise<void> = copy(file.fileId)
+        .then((id) => keep([...done.current, { id, name: file.name }]))
+        .catch(() => setFailed(t("posts.uploadFailed", { name: file.name })))
+        .finally(() => { uploads.current.delete(job); setPending((current) => { const index = current.indexOf(file.name); return current.filter((_, i) => i !== index); }); });
+      uploads.current.add(job);
+    }
+  };
   const ready = async () => { await Promise.all([...uploads.current]); return done.current.map((file) => file.id); };
-  return { files, pending, failed, attach, ready, clear: () => { keep([]); setFailed(null); },
+  return { files, pending, failed, attach, attachCopies, ready, clear: () => { keep([]); setFailed(null); },
     remove: (id: string) => keep(done.current.filter((file) => file.id !== id)) };
 }
+
+/** The "Attach files" from the cloud button and its picker (T-338). */
+function CloudAttach({ cloud, attachments }: { cloud: NonNullable<ChannelPostsProps["cloudFiles"]>; attachments: ReturnType<typeof useAttachments> }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  return <>
+    <button type="button" className="bc-chat-action bc-post-attach" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+      <CloudOutlined aria-hidden="true" />{t("composer.cloudFiles")}</button>
+    {open && <CloudFilePicker load={cloud.load} max={Math.max(0, MAX_POST_FILES - attachments.files.length - attachments.pending.length)}
+      onClose={() => setOpen(false)} onPick={(picked) => { attachments.attachCopies(picked); setOpen(false); }} />}
+  </>;
+}
+
+/** As many files as a chat message carries (T-335). */
+const MAX_POST_FILES = 10;
 
 /** The attached files, with a remove button each, and the ones still uploading. */
 function AttachmentChips({ attachments }: { attachments: ReturnType<typeof useAttachments> }) {
@@ -339,14 +370,14 @@ export function ChannelPosts(props: ChannelPostsProps) {
 /** The threads layout (T-078). Microsoft: "begin a new conversation by typing a message, then select Send"; "Reply in thread"
  * opens "the threaded conversation in a side panel"
  * (support.microsoft.com/en-us/teams/teams-channels/send-or-reply-to-a-channel-message-in-microsoft-teams, read 2026-11-29). */
-function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, canReply = canPost, onUpload, onPost, onReply, onShowAllReplies, currentUserId,
+function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, canReply = canPost, onUpload, cloudFiles, onPost, onReply, onShowAllReplies, currentUserId,
   onEdit, onDelete, onReact, onSave, mentionItems, onFollow, otherChannels, postChannels }: ChannelPostsProps) {
   const { t } = useTranslation();
   const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, onSave, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
   const { body, setBody, editor, reset } = useBody();
   const form = useRef<HTMLFormElement>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const attachments = useAttachments(onUpload);
+  const attachments = useAttachments(onUpload, cloudFiles?.copy);
   const { error, busy, send } = useSend(async (value, html) => onPost(null, value, null, [], await attachments.ready(), html));
   const thread = posts.find((item) => item.postId === open);
   const ordered = [...posts].reverse();
@@ -377,6 +408,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
               event.target.value = "";
               attachments.attach(chosen);
             }} /></label>}
+          {cloudFiles && <CloudAttach cloud={cloudFiles} attachments={attachments} />}
           <button type="submit" className="bc-people-primary" disabled={busy || (!body.text.trim() && attachments.files.length === 0 && attachments.pending.length === 0)} aria-label={t("posts.send")}><SendOutlined aria-hidden="true" /></button>
         </div>
         {(error || attachments.failed) && <p className="bc-composer-error" role="alert">{error ?? attachments.failed}</p>}
@@ -397,7 +429,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
   </div>;
 }
 
-function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost, canReply = canPost, otherChannels = [], onUpload, onPost, onReply, onShowAllReplies, newestFirst, onOrderChange, currentUserId,
+function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost, canReply = canPost, otherChannels = [], onUpload, cloudFiles, onPost, onReply, onShowAllReplies, newestFirst, onOrderChange, currentUserId,
   onEdit, onDelete, onReact, onSave, mentionItems, onFollow, onCreatePoll , onJoinMeeting, postChannels }: ChannelPostsProps) {
   const { t } = useTranslation();
   const actions: MessageActions = { currentUserId, onEdit, onDelete, onReact, onSave, nameOf, formatTime, mentionItems, otherChannels, postChannels, trustOf };
@@ -407,7 +439,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
   const form = useRef<HTMLFormElement>(null);
   const [announcement, setAnnouncement] = useState<string | null>(null);
   const [alsoIn, setAlsoIn] = useState<Set<string> | null>(null);
-  const attachments = useAttachments(onUpload);
+  const attachments = useAttachments(onUpload, cloudFiles?.copy);
   const [bannerImage, setBannerImage] = useState<{ id: string; name: string } | null>(null);
   const [uploading, setUploading] = useState(false);
   const withFiles = attachments.files.length > 0 || attachments.pending.length > 0;
@@ -452,6 +484,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
       <div className="bc-post-new-actions">
         {onUpload && <label className="bc-chat-action bc-post-attach"><PaperClipOutlined aria-hidden="true" />{t("posts.attach")}
           <input type="file" multiple className="bc-teams-sr" onChange={(event) => { attachments.attach(event.target.files ? Array.from(event.target.files) : null); event.target.value = ""; }} /></label>}
+        {cloudFiles && <CloudAttach cloud={cloudFiles} attachments={attachments} />}
         {otherChannels.length > 0 && announcement === null && !withFiles && <label className="bc-team-toggle bc-post-cross"><input type="checkbox" checked={alsoIn !== null}
           onChange={(event) => setAlsoIn(event.target.checked ? new Set() : null)} />{t("posts.crossPost")}</label>}
         {onCreatePoll && <button type="button" className="bc-chat-action" onClick={onCreatePoll}>{t("poll.new")}</button>}

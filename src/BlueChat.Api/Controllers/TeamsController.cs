@@ -447,6 +447,12 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
         ApiResponse.Ok(await mediator.Send(new ReplyToChannelPost(teamId, channelId, postId, request.ClientMessageId, request.Text ?? "", request.Html, request.AttachmentIds,
             DlpOverrideReason: request.DlpOverrideReason, AlsoToChannel: request.AlsoToChannel), ct));
 
+    /// <summary>A copy of a file I may read, ready to attach to a post here (T-338, "Attach files" from the cloud).</summary>
+    [HttpPost("{teamId:guid}/channels/{channelId:guid}/files/copy")]
+    public async Task<ApiResponse<Application.Features.Files.FileDto>> CopyFileToChannel(Guid teamId, Guid channelId, [FromBody] ChatsController.CopyFileBody body,
+        CancellationToken ct) =>
+        ApiResponse.Ok(await mediator.Send(new Application.Features.Files.CopyFileToChat(channelId, body.FileId, teamId), ct));
+
     [HttpPost("{teamId:guid}/channels/{channelId:guid}/files")]
     public async Task<ApiResponse<Application.Features.Files.SharedFileDto>> AddChannelFile(Guid teamId, Guid channelId, ChannelFileRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new AddChannelLibraryFile(teamId, channelId, request.FileId, request.FolderId), ct));

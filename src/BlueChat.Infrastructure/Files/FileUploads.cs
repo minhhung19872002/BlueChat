@@ -72,6 +72,29 @@ public sealed class FileUploads(
             throw AppException.NotFound("conversation_not_found");
         }
 
+        return await CopyAsync(source, conversationId, null, ct);
+    }
+
+    /// <summary>A copy of a file the caller may read, ready to attach to a channel post (T-338): the same checks as an upload there.</summary>
+    public async Task<FileItem> CopyIntoChannelAsync(FileItem source, Guid teamId, Guid channelId, CancellationToken ct)
+    {
+        var channel = await ChannelReaders.Readable(db, currentUser.UserId).AsNoTracking().FirstOrDefaultAsync(item => item.Id == channelId && item.TeamId == teamId, ct);
+        var team = await db.Teams.AsNoTracking().FirstOrDefaultAsync(item => item.Id == teamId, ct);
+        if (channel is null || team is null)
+        {
+            throw AppException.NotFound("channel_not_found");
+        }
+
+        if (team.ArchivedAt is not null)
+        {
+            throw AppException.BadRequest("team_archived");
+        }
+
+        return await CopyAsync(source, channelId, channelId, ct);
+    }
+
+    private async Task<FileItem> CopyAsync(FileItem source, Guid conversationId, Guid? channelId, CancellationToken ct)
+    {
         var limit = (long)(await policies.MessagingAsync(currentUser.UserId, ct)).MaxChatFileMegabytes * 1024 * 1024;
         if (source.Size > limit)
         {
@@ -81,6 +104,7 @@ public sealed class FileUploads(
         var copy = new FileItem
         {
             ConversationId = conversationId,
+            ChannelId = channelId,
             UploadedBy = currentUser.UserId,
             Name = source.Name,
             Size = source.Size,

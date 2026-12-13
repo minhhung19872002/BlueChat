@@ -262,6 +262,28 @@ describe("channel posts", () => {
     expect(screen.getAllByRole("button", { name: "report.open" })).toHaveLength(1);
   });
 
+  it("attaches a file already in BlueChat to a post and a thread as a copy in the channel (T-338)", async () => {
+    const onPost = vi.fn().mockResolvedValue(undefined);
+    const hit = { fileId: "src1", name: "price.xlsx", size: 3, messageId: "m", conversationId: "c", sequence: 1, teamId: null, channelId: null, sentAt: "2026-12-01T00:00:00Z", place: null };
+    const cloudFiles = { load: vi.fn().mockResolvedValue([hit]), copy: vi.fn().mockResolvedValue("copy1") };
+    const { unmount } = render(<ChannelPosts {...base} posts={[]} newestFirst onPost={onPost} onReply={vi.fn()} onUpload={vi.fn()} cloudFiles={cloudFiles} />);
+    fireEvent.click(screen.getByRole("button", { name: "posts.start" }));
+    fireEvent.click(screen.getByRole("button", { name: "composer.cloudFiles" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "price.xlsx" }));
+    fireEvent.click(screen.getByRole("button", { name: /composer.cloudAttach/ }));
+    expect(await screen.findByText("price.xlsx")).toBeTruthy();
+    expect(cloudFiles.copy).toHaveBeenCalledWith("src1");
+    fireEvent.click(screen.getByRole("button", { name: "posts.publish" }));
+    await waitFor(() => expect(onPost).toHaveBeenCalledWith(null, "", null, [], ["copy1"], ""));
+    unmount();
+
+    render(<ChannelPosts {...base} layout="threads" posts={[]} newestFirst onPost={onPost} onReply={vi.fn()} onUpload={vi.fn()} cloudFiles={cloudFiles} />);
+    fireEvent.click(screen.getByRole("button", { name: "composer.cloudFiles" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "price.xlsx" }));
+    fireEvent.click(screen.getByRole("button", { name: /composer.cloudAttach/ }));
+    expect(await screen.findByText("price.xlsx")).toBeTruthy();
+  });
+
   it("attaches uploaded files to a new post, which may then have no text", async () => {
     const onPost = vi.fn().mockResolvedValue(undefined);
     const onUpload = vi.fn().mockResolvedValue("f1");
