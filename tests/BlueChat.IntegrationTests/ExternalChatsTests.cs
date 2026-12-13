@@ -57,9 +57,13 @@ public sealed class ExternalChatsTests(StackFixture stack)
         // their own (T-330).
         var flagged = new Dictionary<string, bool>();
         var writers = new Dictionary<string, (HttpClient Client, Guid Chat)>();
+        var emails = new Dictionary<string, string>();
+        var people = new Dictionary<string, TestUser>();
         foreach (var name in new[] { "carla LEE", $"{south} Helpdesk", "Nora" })
         {
-            var writer = stack.Client(stack.BlueId.Token(TestUser.New(north, name)), "en");
+            var writerUser = TestUser.New(north, name) with { Email = $"w{writers.Count}@{north}.test" };
+            stack.BlueId.PutExternalPerson(writerUser.Email!, north, writerUser.Subject, name);
+            var writer = stack.Client(stack.BlueId.Token(writerUser), "en");
             await DataAsync(await writer.GetAsync("/api/v1/me"));
             var chat = await DataAsync(await writer.PostAsJsonAsync("/api/v1/chats/external", new { address = benUser.Email }));
             var request = (await DataAsync(await ben.GetAsync("/api/v1/chats"))).EnumerateArray()
@@ -67,15 +71,41 @@ public sealed class ExternalChatsTests(StackFixture stack)
             request.GetProperty("externalState").GetInt32().Should().Be(1);
             flagged[name] = request.GetProperty("impersonationSuspected").GetBoolean();
             writers[name] = (writer, chat.GetProperty("id").GetGuid());
+            emails[name] = writerUser.Email!;
+            people[name] = writerUser;
         }
 
         flagged.Should().Equal(new Dictionary<string, bool> { ["carla LEE"] = true, [$"{south} Helpdesk"] = true, ["Nora"] = false });
 
-        // Their calls ring Ben at home: "scam suspected" while the flagged request is unanswered, nothing for the other.
-        var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
         await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
         await BlueChat.Infrastructure.Calls.MediaNodes.ReportAsync(valkey.GetDatabase(), new BlueChat.Infrastructure.Calls.MediaNodeInfo("node-scam",
             "wss://node-scam.media.test/media/ws", 0, 300, DateTimeOffset.UtcNow), new Dictionary<Guid, int>());
+        // Ben invites the flagged writer and Nora to a meeting of his: in its call the flagged one is "scam suspected" by name.
+        stack.BlueId.SetExternalAccess(south, north, true);
+        var start = DateTimeOffset.UtcNow.AddMinutes(-5);
+        var meeting = await DataAsync(await ben.PostAsJsonAsync("/api/v1/meetings", new
+        {
+            title = "Vendor call", startAt = start, endAt = start.AddHours(1), timeZone = "UTC",
+            invitees = new object[] { new { email = emails["carla LEE"], required = true }, new { email = emails["Nora"], required = true } },
+        }));
+        var meetingChat = meeting.GetProperty("meeting").GetProperty("conversationId").GetGuid();
+        var meetingCall = (await DataAsync(await ben.PostAsJsonAsync($"/api/v1/chats/{meetingChat}/calls", new { video = false }))).GetProperty("id").GetGuid();
+        var southId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("tenantId").GetGuid();
+        foreach (var name in new[] { "carla LEE", "Nora" })
+        {
+            var there = stack.Client(stack.BlueId.Token(people[name]), "en");
+            there.DefaultRequestHeaders.Add("X-BlueChat-Host", southId.ToString());
+            await DataAsync(await there.PostAsJsonAsync($"/api/v1/chats/{meetingChat}/calls", new { video = false }));
+            await DataAsync(await there.PostAsync($"/api/v1/calls/{meetingCall}/ticket", null));
+        }
+
+        var scam = (await DataAsync(await ben.GetAsync($"/api/v1/calls/{meetingCall}"))).GetProperty("participants").EnumerateArray()
+            .Where(p => p.GetProperty("trust").GetInt32() == 2)
+            .ToDictionary(p => p.GetProperty("displayName").GetString()!, p => p.GetProperty("scamSuspected").GetBoolean());
+        scam.Should().Equal(new Dictionary<string, bool> { ["carla LEE"] = true, ["Nora"] = false });
+
+        // Their calls ring Ben at home: "scam suspected" while the flagged request is unanswered, nothing for the other.
+        var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
         var rings = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>();
         await valkey.GetSubscriber().SubscribeAsync(ValkeyUserEventPublisher.ChannelFor(benId), (_, value) =>
         {

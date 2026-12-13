@@ -437,3 +437,4 @@
 .bc-call .bc-report-hint { color: #b8c4d6; }
 .bc-call-controls .bc-report-form button { inline-size: auto; block-size: auto; border-radius: 0.4rem; padding: 0.3rem 0.7rem; font-size: 0.875rem; }
 .bc-call-incoming .bc-call-scam { padding: 0.5rem; border-inline-start: 3px solid var(--bc-danger); background: rgb(255 255 255 / 8%); }
+.bc-call-people .bc-call-scam-badge { color: var(--bc-danger); font-weight: 600; }

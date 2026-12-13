@@ -65,12 +65,13 @@ describe("call view", () => {
   it("puts trust badges in the people panel (T-329)", () => {
     const call = { id: "call-1", conversationId: "chat-1", video: false, state: 1, startedBy: "me", startedAt: "", answeredAt: "", endedAt: null,
       participants: [{ userId: "me", response: 1, joinedAt: "", role: 0, displayName: "Me" },
-        { userId: "ben", response: 1, joinedAt: "", role: 2, displayName: "Ben", trust: 2 }, { userId: "gus", response: 1, joinedAt: "", role: 2, displayName: "Gus", trust: 1 }] };
+        { userId: "ben", response: 1, joinedAt: "", role: 2, displayName: "Ben", trust: 2, scamSuspected: true }, { userId: "gus", response: 1, joinedAt: "", role: 2, displayName: "Gus", trust: 1 }] };
     render(<CallView snapshot={{ ...snapshot, participants: [{ id: "ben", name: "Ben" }, { id: "gus", name: "Gus" }] }} connection={connection} callId="call-1"
       call={call} me="me" role={0} permissions={31} onHangUp={() => undefined} />);
     fireEvent.click(screen.getByRole("button", { name: "People" }));
     expect(screen.getByText("External")).toBeTruthy();
     expect(screen.getByText("Guest")).toBeTruthy();
+    expect(screen.getByText("Scam suspected.")).toBeTruthy();
   });
 
   it("lets the organiser start a town hall from its green room; the attendees wait until then (BUG-125)", async () => {

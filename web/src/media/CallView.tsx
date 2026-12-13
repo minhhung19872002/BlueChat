@@ -157,7 +157,8 @@ function People({ call, me, role, inRoom, snapshot, connection }: {
           return (
             <li key={p.userId}>
               <span>{name}</span>{p.guest && <small className="bc-call-unverified">{t("call.unverified")}</small>}
-              {p.trust === 1 && <TrustBadge kind="guest" />}{p.trust === 2 && <TrustBadge kind="external" />}<small>{roleName(p.role)}</small>
+              {p.trust === 1 && <TrustBadge kind="guest" />}{p.trust === 2 && <TrustBadge kind="external" />}
+              {p.scamSuspected && <small className="bc-call-scam-badge">{t("call.scamSuspected")}</small>}<small>{roleName(p.role)}</small>
               {p.hand > 0 && <HandBadge order={p.hand} />}
               {snapshot.states[nodeId(p.userId)]?.mic === false && <AudioMutedOutlined aria-label={t("call.micOffOf", { name })} />}
               {snapshot.states[nodeId(p.userId)]?.camera === false && <span className="bc-call-cam-off" aria-label={t("call.cameraOffOf", { name })}>

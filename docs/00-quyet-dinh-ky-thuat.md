@@ -2913,5 +2913,7 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   mật khẩu/mã/thanh toán); Chặn vẫn một bước và trở thành nút chính.
 - Cuộc gọi (Microsoft Support "Protect against impersonation attempts in Microsoft Teams calling", đọc 2026-12-13): cuộc gọi đến từ
   người có lời mời chat bị đánh dấu và chưa trả lời mang `scamSuspected` trong `call.ringing` gửi về nhà; màn cuộc gọi đến ghi "Nghi lừa
-  đảo" kèm lời nhắc. Chưa có: nhãn trong cuộc họp, báo cáo cho quản trị (đã có báo cáo tin nhắn T-324, cuộc gọi T-328).
-- Thử: `ExternalChatsTests.A_request_from_someone_named_like_the_organisation…`, `ExternalRequestBar.test.tsx`, `IncomingCall.test.tsx`.
+  đảo" kèm lời nhắc. Cuộc họp: `CallParticipantDto.scamSuspected` cho người tổ chức khác mà một lời mời chat của họ tới người
+  của tổ chức chủ trì đang bị đánh dấu và chưa trả lời; bảng Người tham gia ghi "Nghi lừa đảo" cạnh tên, mọi người trong cuộc họp đều thấy.
+  Chưa có: báo cáo riêng cho quản trị (đã có báo cáo tin nhắn T-324, cuộc gọi T-328).
+- Thử: `ExternalChatsTests.A_request_from_someone_named_like_the_organisation…`, `ExternalRequestBar.test.tsx`, `IncomingCall.test.tsx`, `CallView.test.tsx`.

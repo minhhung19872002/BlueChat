@@ -22,7 +22,10 @@ public sealed record CallDto(Guid Id, Guid ConversationId, bool Video, CallState
 public sealed record CallParticipantDto(Guid UserId, CallResponse Response, DateTimeOffset? JoinedAt, CallRole? Role = null, string? DisplayName = null,
     bool Guest = false, bool MicDisabled = false, bool CameraDisabled = false,
     /// <summary>How the person relates to the organisation, for the trust badge (T-329): 1 a guest account, 2 from another organisation.</summary>
-    int Trust = 0);
+    int Trust = 0,
+    /// <summary>Someone of another organisation whose message request to someone here looked like impersonation and is unanswered
+    /// (T-330): "scam suspected" by their name.</summary>
+    bool ScamSuspected = false);
 
 /// <summary>What a browser needs to join: the ticket and the node's signalling WebSocket.</summary>
 public sealed record CallTicketDto(Guid CallId, string Ticket, string SignalUrl, string Participant, DateTimeOffset ExpiresAt,
@@ -92,6 +95,18 @@ public sealed class CallAccess(BlueChatDbContext db, ICurrentUser currentUser, I
             .Where(x => x.DisplayName != null).OrderBy(x => x.p.CreatedAt)
             .Select(x => new CallParticipantDto(x.p.UserId, x.p.Response, x.p.JoinedAt, x.p.Role, x.DisplayName, x.p.GuestName != null,
                 x.p.MicDisabled, x.p.CameraDisabled, x.Trust)).ToListAsync(ct);
+        var outsiders = participants.Where(p => p.Trust == 2).Select(p => p.UserId).ToList();
+        if (outsiders.Count > 0)
+        {
+            var flagged = await (from member in db.ConversationMembers.AsNoTracking()
+                                 join chat in db.Conversations.AsNoTracking() on member.ConversationId equals chat.Id
+                                 where member.ImpersonationSuspected && member.ExternalState == ExternalChatState.Pending && member.LeftAt == null
+                                     && chat.Type == ConversationType.OneOnOne
+                                     && (outsiders.Contains(chat.DirectUserOneId!.Value) || outsiders.Contains(chat.DirectUserTwoId!.Value))
+                                 select chat.DirectUserOneId == member.UserId ? chat.DirectUserTwoId!.Value : chat.DirectUserOneId!.Value).ToListAsync(ct);
+            participants = participants.Select(p => flagged.Contains(p.UserId) ? p with { ScamSuspected = true } : p).ToList();
+        }
+
         var recording = await db.Recordings.AsNoTracking().AnyAsync(r => r.CallId == call.Id && r.Status == RecordingStatus.Recording, ct);
         return new CallDto(call.Id, call.ConversationId, call.Video, call.State, call.StartedBy, call.CreatedAt, call.AnsweredAt, call.EndedAt, participants,
             recording);

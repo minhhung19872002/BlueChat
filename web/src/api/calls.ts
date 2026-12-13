@@ -32,7 +32,9 @@ export interface CallInfo {
     /** Microphone or camera turned off for this person by those running the meeting (T-164). */
     micDisabled?: boolean; cameraDisabled?: boolean;
     /** Trust badge (T-329): 1 a guest account of the organisation, 2 someone from another organisation. */
-    trust?: number }[];
+    trust?: number;
+    /** Someone of another organisation whose message request here looked like impersonation (T-330): "scam suspected". */
+    scamSuspected?: boolean }[];
   /** Being recorded now (T-174): everyone shows the banner. */
   recording?: boolean;
 }
