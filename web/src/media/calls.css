@@ -248,6 +248,9 @@
 }
 .bc-call-reaction-bar button { border: 0; background: none; font-size: 1.5rem; cursor: pointer; border-radius: 50%; padding: 0.2rem 0.35rem; }
 .bc-call-reaction-bar button:hover, .bc-call-reaction-bar button:focus-visible { background: #2c3e5c; }
+/* Branded reactions (T-341): the organisation's images at the size of an emoji. */
+.bc-call-reaction-branded img, .bc-call-reaction-image { inline-size: 1.75rem; block-size: 1.75rem; object-fit: contain; display: block; }
+.bc-call-reaction .bc-call-reaction-image { inline-size: 2.25rem; block-size: 2.25rem; }
 .bc-call .bc-visually-hidden { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* Before joining a meeting (T-150). */

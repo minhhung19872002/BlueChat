@@ -1172,6 +1172,7 @@
     "prepare": "Prepare a poll"
   },
   "call": {
+    "reactionBranded": "Reaction: {name}",
     "scamSuspected": "Scam suspected.",
     "scamHint": "{name} may be pretending to be your organisation or someone in it. Don't share passwords, codes or payment details.",
     "video": "Video call",
@@ -1604,6 +1605,15 @@
     "confirmDelete": "Remove the outgoing webhook {name}?"
   },
   "admin": {
+    "brandedReactions": {
+      "title": "Branded meeting reactions",
+      "hint": "Up to 10 images (PNG, GIF, JPEG or WebP, at most 256 KB) that everyone in the organisation can react with in meetings, beside BlueChat's reactions.",
+      "none": "No branded reactions yet.",
+      "name": "Name",
+      "image": "Image",
+      "add": "Add reaction",
+      "confirmDelete": "Delete the reaction {name}? It leaves the meeting controls."
+    },
     "templates": {
       "title": "Team templates",
       "hint": "Your organisation's templates: the channels, privacy and member rights a new team starts with. People choose one when they create a team.",

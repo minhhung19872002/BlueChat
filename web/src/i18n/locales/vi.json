@@ -1172,6 +1172,7 @@
     "prepare": "Soạn một thăm dò"
   },
   "call": {
+    "reactionBranded": "Biểu cảm: {name}",
     "scamSuspected": "Nghi lừa đảo.",
     "scamHint": "{name} có thể đang giả danh tổ chức của bạn hoặc một người trong tổ chức. Đừng cung cấp mật khẩu, mã xác nhận hay thông tin thanh toán.",
     "video": "Gọi video",
@@ -1604,6 +1605,15 @@
     "confirmDelete": "Gỡ webhook đi {name}?"
   },
   "admin": {
+    "brandedReactions": {
+      "title": "Biểu cảm thương hiệu trong cuộc họp",
+      "hint": "Tối đa 10 ảnh (PNG, GIF, JPEG hoặc WebP, tối đa 256 KB) mà mọi người trong tổ chức dùng để bày tỏ cảm xúc trong cuộc họp, cạnh các biểu cảm của BlueChat.",
+      "none": "Chưa có biểu cảm thương hiệu.",
+      "name": "Tên",
+      "image": "Ảnh",
+      "add": "Thêm biểu cảm",
+      "confirmDelete": "Xoá biểu cảm {name}? Nó sẽ không còn trong cuộc họp."
+    },
     "templates": {
       "title": "Mẫu nhóm",
       "hint": "Mẫu của tổ chức: kênh, chế độ riêng tư và quyền thành viên mà nhóm mới có sẵn. Mọi người chọn mẫu khi tạo nhóm.",

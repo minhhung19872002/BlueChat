@@ -314,11 +314,11 @@ public sealed class CallRoom : IDisposable
         _upstream?.Send(new RelayProtocol.Message(RelayProtocol.Version, "reaction", id, Reaction: reaction));
     }
 
-    /// <summary>A reaction from an edge's audience: everyone here and at the other edges sees it (BlueChat's set, one per 300 ms each).</summary>
+    /// <summary>A reaction from an edge's audience: everyone here and at the other edges sees it (BlueChat's set or a branded one, one per 300 ms each).</summary>
     internal void RelayedReaction(RelayTap from, string participantId, string reaction)
     {
         var now = Clock.GetTimestamp();
-        if (!Signals.Reactions.Contains(reaction)
+        if (!Signals.IsReaction(reaction)
             || (_lastReaction.TryGetValue(participantId, out var last) && Clock.GetElapsedTime(last, now) < TimeSpan.FromMilliseconds(300)))
         {
             return;

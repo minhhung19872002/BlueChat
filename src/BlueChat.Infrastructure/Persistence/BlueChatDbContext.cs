@@ -105,6 +105,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<CustomEmoji> CustomEmojis => Set<CustomEmoji>();
 
+    public DbSet<BrandedReaction> BrandedReactions => Set<BrandedReaction>();
+
     public DbSet<Sticker> Stickers => Set<Sticker>();
 
     public DbSet<ActivityItem> ActivityItems => Set<ActivityItem>();
@@ -767,6 +769,14 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
         {
             e.ToTable("seen", "activity");
             e.HasIndex(x => new { x.TenantId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<BrandedReaction>(e =>
+        {
+            e.ToTable("branded_reactions", "meeting");
+            e.Property(x => x.Name).HasMaxLength(32);
+            e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

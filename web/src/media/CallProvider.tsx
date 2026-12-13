@@ -1,4 +1,5 @@
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useBrandedReactions } from "../api/brandedReactions";
 import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
 import { CallPermission, callsApi, CallResponse, CallState, callSelf, rememberCallHost, runsMeeting, type CallInfo } from "../api/calls";
@@ -41,6 +42,8 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
   const [ringing, setRinging] = useState<Ringing | null>(null);
   const [active, setActive] = useState<{ call: CallInfo; connection: CallConnection; role: number | null; permissions: number; meetingId: string | null;
     speaker: string } | null>(null);
+  // The organisation's branded reactions (T-341), loaded once a call is on.
+  const branded = useBrandedReactions(active !== null);
   /** Waiting in a meeting's lobby (T-151) until someone lets me in. */
   const [lobby, setLobby] = useState<{ call: CallInfo; video: boolean; prepared?: PreJoinChoice } | null>(null);
   const [preJoin, setPreJoin] = useState<{ conversationId: string; title: string } | null>(null);
@@ -294,7 +297,7 @@ export function CallProvider({ me, children }: { me: string | undefined; childre
       </section>}
       {active && snapshot && snapshot.state !== "closed" && <Suspense fallback={null}><CallView snapshot={snapshot} connection={active.connection} callId={active.call.id}
         conversationId={active.call.conversationId} call={active.call} role={active.role} permissions={active.permissions} me={callSelf(active.call.id) ?? me} meetingId={active.meetingId} speaker={active.speaker} breakoutOf={breakoutOf.current}
-        onSwitch={(conversationId, parent) => void switchTo(conversationId, parent)} onHangUp={hangUp} /></Suspense>}
+        branded={branded} onSwitch={(conversationId, parent) => void switchTo(conversationId, parent)} onHangUp={hangUp} /></Suspense>}
       {active && roomClosesAt && <RoomCountdown closesAt={roomClosesAt} />}
       {notice && <div className="bc-call-announce" role="status"><strong>{t("breakout.fromOrganizer")}</strong> {notice}
         <button type="button" onClick={() => setNotice(null)}>{t("call.dismiss")}</button></div>}

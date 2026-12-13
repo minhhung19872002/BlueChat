@@ -3059,3 +3059,18 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Web: hộp Tổng kết có "Thêm tuỳ chọn > Xoá nội dung tổng kết" cho người tổ chức, hỏi xác nhận (không hoàn tác, chat và tệp được giữ).
   Teams không ghi bước xác nhận; BlueChat hỏi vì việc xoá là vĩnh viễn.
 - Thử: `RecordingTests.Organisers_delete_a_meetings_recap_content_its_recordings_and_notes_while_the_chat_stays`, `RecapDialog.test.tsx`.
+
+## D127. Biểu cảm thương hiệu trong cuộc họp (2026-12-13, T-341)
+
+- Nguồn: Microsoft Support "What's new in Microsoft Teams", tháng 6/2026: "Express yourself with organization-branded reactions during
+  meetings"; "Use meeting themes in Microsoft Teams" (đọc 2026-12-13): "select React in the meeting controls to open the branded reactions
+  alongside the regular Teams reactions"; "If your IT admin uploaded branded reactions, they'll be available for you to use automatically".
+  Số lượng, định dạng, cỡ ảnh không được nêu; quy tắc dưới đây là của BlueChat.
+- Bảng `meeting.branded_reactions` (tenant_id, tên, ảnh trong kho tệp). Quản trị viên có quyền `chat.admin.policies.edit` thêm/xoá
+  (`POST/DELETE /api/v1/admin/meeting-reactions`), tối đa 10 mỗi tổ chức, ảnh PNG/GIF/JPEG/WebP ≤ 256 KB nhận dạng theo byte, tên như emoji
+  riêng (2–32 ký tự). Mọi người trong tổ chức đọc danh sách và ảnh (`GET /api/v1/meeting-reactions`, `…/{id}/image`); tổ chức khác không thấy.
+- Trong cuộc gọi biểu cảm thương hiệu đi bằng id (32 chữ số hex): nút media nhận tên của BlueChat hoặc chuỗi hex 32 ký tự (`Signals.IsReaction`),
+  không cần biết danh sách của tổ chức; client chỉ vẽ ảnh của tổ chức mình, cái không tải được (khách, đã xoá) hiện ngôi sao kèm tên người.
+  Giới hạn một biểu cảm mỗi 300 ms giữ nguyên; đi qua nút biên như cũ.
+- Web: thanh cảm xúc trong cuộc gọi có thêm ảnh của tổ chức sau 5 biểu cảm của BlueChat; Quản trị > mục "Biểu cảm thương hiệu trong cuộc họp".
+- Thử: `BrandedReactionsTests`, `ModerationTests.Reactions_…` (nút media), `CallView.test.tsx`, `BrandedReactionsAdmin.test.tsx`.

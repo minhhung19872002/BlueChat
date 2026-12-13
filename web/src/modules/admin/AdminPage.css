@@ -19,3 +19,4 @@
 .bc-admin-reports li { padding: 0.75rem; border: 1px solid var(--bc-border); border-radius: 0.6rem; }
 .bc-admin-reports p { margin: 0.25rem 0; }
 .bc-admin-reports blockquote { margin: 0.4rem 0; padding-inline-start: 0.75rem; border-inline-start: 3px solid var(--bc-border); white-space: pre-wrap; overflow-wrap: anywhere; }
+.bc-admin-reaction { inline-size: 2rem; block-size: 2rem; object-fit: contain; }

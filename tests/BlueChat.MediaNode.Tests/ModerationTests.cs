@@ -246,6 +246,14 @@ public sealed class ModerationTests : IAsyncLifetime
         await Task.Delay(350);
         await SendAsync(lan.Socket, new { v = 1, type = "react", reaction = "laugh" });
         (await NextAsync(mute.Socket, "reaction")).GetProperty("reaction").GetString().Should().Be("laugh", "the one in between was dropped");
+
+        // An organisation's branded reaction travels as its id (T-341); anything else of that length is refused.
+        await Task.Delay(350);
+        var branded = Guid.NewGuid().ToString("N");
+        await SendAsync(lan.Socket, new { v = 1, type = "react", reaction = "NOT-AN-ID-" + new string('x', 22) });
+        (await NextAsync(lan.Socket, "error")).GetProperty("code").GetString().Should().Be("bad_message");
+        await SendAsync(lan.Socket, new { v = 1, type = "react", reaction = branded });
+        (await NextAsync(mute.Socket, "reaction")).GetProperty("reaction").GetString().Should().Be(branded);
     }
 
     [Fact]

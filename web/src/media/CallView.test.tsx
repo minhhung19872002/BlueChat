@@ -354,6 +354,20 @@ describe("call view", () => {
     expect(screen.queryByRole("button", { name: "Reactions" })).toBeNull();
   });
 
+  it("offers the organisation's branded reactions beside BlueChat's and flies them with their image (T-341)", () => {
+    const rocket = { key: "0123456789abcdef0123456789abcdef", name: "rocket", image: "blob:rocket" };
+    const { rerender } = render(<CallView snapshot={snapshot} connection={connection} callId="call-1" permissions={23} branded={[rocket]} onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "Reactions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reaction: rocket" }));
+    expect(connection.react).toHaveBeenCalledWith(rocket.key);
+    rerender(<CallView snapshot={{ ...snapshot, reactions: [{ key: 1, participant: "bob", reaction: rocket.key }, { key: 2, participant: "bob", reaction: "f".repeat(32) }] }}
+      connection={connection} callId="call-1" permissions={23} branded={[rocket]} onHangUp={() => undefined} />);
+    expect(document.querySelector(".bc-call-reaction .bc-call-reaction-image")?.getAttribute("src")).toBe("blob:rocket");
+    expect(screen.getByText("Reaction: rocket")).toBeTruthy();
+    // One this person cannot load (another organisation's, a deleted one) still shows who reacted.
+    expect(screen.getAllByText("⭐")).toHaveLength(1);
+  });
+
   it("pages the grid, pins for me, spotlights for everyone, switches layouts and hides my video", () => {
     const many = { ...snapshot, participants: ["a", "b", "c", "d", "e"].map((id) => ({ id, name: id.toUpperCase() })), speaker: "c" };
     const view = connection.setView as ReturnType<typeof vi.fn>;

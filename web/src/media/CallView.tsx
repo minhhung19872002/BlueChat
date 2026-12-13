@@ -1,4 +1,5 @@
 import { useSession } from "../store/session";
+import type { ShownReaction } from "../api/brandedReactions";
 import { AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
 import { CallChat } from "./CallChat";
 import { QaPanel } from "./QaPanel";
@@ -26,6 +27,11 @@ const TOWN_HALL = 5;
 
 /** BlueChat's pictures for its reactions (Unicode emoji, drawn by the system font). */
 const REACTION_GLYPH: Record<string, string> = { like: "👍", love: "❤️", applause: "👏", laugh: "😆", wow: "😮" };
+
+/** A branded reaction flying over the call: its image, or a star for one this person cannot load (a guest, a deleted one). */
+function BrandedGlyph({ reaction }: { reaction?: ShownReaction }) {
+  return reaction ? <img className="bc-call-reaction-image" src={reaction.image} alt="" /> : <span aria-hidden="true">⭐</span>;
+}
 
 /** Raised hand: "✋ 2" (second up). */
 function HandBadge({ order }: { order: number }) {
@@ -192,11 +198,13 @@ const SHARE_MIN = 25;
 const SHARE_MAX = 85;
 
 export function CallView({ snapshot, connection, callId, conversationId, call, role: ticketRole = null, permissions: ticketPermissions = 7, me, meetingId = null,
-  speaker = "", breakoutOf = null, onSwitch, onHangUp }: {
+  speaker = "", breakoutOf = null, branded = [], onSwitch, onHangUp }: {
   snapshot: CallSnapshot; connection: CallConnection; callId: string; conversationId?: string; call?: CallInfo; role?: number | null;
   permissions?: number; me?: string; meetingId?: string | null; speaker?: string;
   /** In a breakout room: the meeting it belongs to (its rooms are managed from there). */
   breakoutOf?: string | null;
+  /** The organisation's branded reactions (T-341), offered beside BlueChat's. */
+  branded?: ShownReaction[];
   onSwitch?: (conversationId: string, parentMeeting: string | null) => void; onHangUp: () => void;
 }) {
   const { t } = useTranslation();
@@ -477,13 +485,18 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         {snapshot.reactions.map((r) => {
           const name = r.participant === connection.selfId ? t("call.you") : snapshot.participants.find((p) => p.id === r.participant)?.name ?? "";
           return <span key={r.key} className="bc-call-reaction" style={{ insetInlineStart: `${10 + (r.key * 37) % 80}%` }}>
-            <span aria-hidden="true">{REACTION_GLYPH[r.reaction] ?? ""}</span><small>{name}</small>
-            <span className="bc-visually-hidden">{t(`call.reaction_${r.reaction}`)}</span>
+            {REACTION_GLYPH[r.reaction] ? <span aria-hidden="true">{REACTION_GLYPH[r.reaction]}</span>
+              : <BrandedGlyph reaction={branded.find((b) => b.key === r.reaction)} />}<small>{name}</small>
+            <span className="bc-visually-hidden">{REACTION_GLYPH[r.reaction] ? t(`call.reaction_${r.reaction}`)
+              : t("call.reactionBranded", { name: branded.find((b) => b.key === r.reaction)?.name ?? "" })}</span>
           </span>;
         })}
       </div>
       {reacting && canReact && <div className="bc-call-reaction-bar" role="toolbar" aria-label={t("call.reactions")}>
         {REACTIONS.map((r) => <button key={r} type="button" aria-label={t(`call.reaction_${r}`)} onClick={() => connection.react(r)}>{REACTION_GLYPH[r]}</button>)}
+        {/* The organisation's branded reactions, "alongside the regular" ones (T-341). */}
+        {branded.map((b) => <button key={b.key} type="button" className="bc-call-reaction-branded" aria-label={t("call.reactionBranded", { name: b.name })}
+          onClick={() => connection.react(b.key)}><img src={b.image} alt="" /></button>)}
       </div>}
       {greenRoom && <div className="bc-call-notice bc-call-greenroom" role="status">
         <span>{t("townHall.greenRoom")}</span>

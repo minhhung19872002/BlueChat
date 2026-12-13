@@ -50,6 +50,11 @@ public static class Signals
     /// <summary>The reactions BlueChat offers (its own set and pictures, T-155).</summary>
     public static readonly IReadOnlySet<string> Reactions = new HashSet<string>(StringComparer.Ordinal) { "like", "love", "applause", "laugh", "wow" };
 
+    /// <summary>One of BlueChat's reactions, or an organisation's branded one by its id (T-341: 32 lower-case hex digits; the clients show
+    /// only the ones of their organisation, so the node needs no list).</summary>
+    public static bool IsReaction(string value) =>
+        Reactions.Contains(value) || (value.Length == 32 && value.All(c => c is (>= '0' and <= '9') or (>= 'a' and <= 'f')));
+
     public static ClientMessage? Parse(ReadOnlySpan<byte> utf8, out string? error)
     {
         error = null;
@@ -159,7 +164,7 @@ public static class Signals
                 }
 
                 case "react":
-                    if (!root.TryGetProperty("reaction", out var reaction) || reaction.ValueKind != JsonValueKind.String || !Reactions.Contains(reaction.GetString()!))
+                    if (!root.TryGetProperty("reaction", out var reaction) || reaction.ValueKind != JsonValueKind.String || !IsReaction(reaction.GetString()!))
                     {
                         error = "bad_message";
                         return null;

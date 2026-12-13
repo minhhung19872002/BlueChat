@@ -330,7 +330,8 @@ export class CallConnection {
     if (!same) this.watch();
   }
 
-  react(reaction: Reaction): void {
+  /** One of BlueChat's reactions, or a branded one by its key (T-341). */
+  react(reaction: Reaction | string): void {
     this.send({ type: "react", reaction });
   }
 

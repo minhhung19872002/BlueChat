@@ -1077,6 +1077,16 @@ public sealed class Sticker : Entity
     public required string ContentType { get; set; }
 }
 
+/// <summary>meeting.branded_reactions (T-341): the organisation's own reactions in meetings, beside BlueChat's five.</summary>
+public sealed class BrandedReaction : Entity
+{
+    public required string Name { get; set; }
+
+    public required string ObjectKey { get; set; }
+
+    public required string ContentType { get; set; }
+}
+
 public sealed class CustomEmoji : Entity
 {
     public required string Name { get; set; }
