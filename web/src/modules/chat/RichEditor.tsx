@@ -236,20 +236,26 @@ function emojiShortcuts(open: { current: boolean }) {
             ? [{ type: "customEmoji", attrs: { id: props.custom, label: `:${props.name}:` } }, { type: "text", text: " " }] : `${props.emoji} `).run();
         },
         render: () => suggestionList<EmojiSuggestion>((item) => (item.custom ? item.emoji : `${item.emoji} ${item.name}`), (props, item) => props.command(item), open,
-          // An organisation emoji shows its picture before its name (the image is cached for the page, like in messages).
-          (option, item) => {
-            if (!item.custom) return;
-            void customEmojiImage(item.custom).then((url) => {
-              const image = document.createElement("img");
-              image.src = url;
-              image.alt = "";
-              image.className = "bc-mention-emoji";
-              option.prepend(image);
-            }, () => undefined);
-          }),
+          (option, item) => void showEmojiPicture(option, item)),
       })];
     },
   });
+}
+
+/** An organisation emoji's suggestion shows its picture before its name (cached for the page, like in messages); a Unicode one, or a
+ * picture that cannot be loaded, leaves the name alone. */
+export async function showEmojiPicture(option: HTMLElement, item: EmojiSuggestion, load: (key: string) => Promise<string> = customEmojiImage) {
+  if (!item.custom) return;
+  try {
+    const url = await load(item.custom);
+    const image = document.createElement("img");
+    image.src = url;
+    image.alt = "";
+    image.className = "bc-mention-emoji";
+    option.prepend(image);
+  } catch {
+    // The name is enough.
+  }
 }
 
 /** A small list under the caret for a suggestion; arrows choose, Enter or Tab picks, Escape closes. */
