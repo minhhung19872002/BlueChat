@@ -727,7 +727,8 @@
     "tab": {
       "chat": "Chat",
       "files": "Files",
-      "photos": "Photos"
+      "photos": "Photos",
+      "links": "Links"
     },
     "unreadMany": "99+ unread messages",
     "externalRequest": {
@@ -2353,5 +2354,9 @@
     "chat": "Chat",
     "call": "Call",
     "videoCall": "Video call"
+  },
+  "links": {
+    "none": "No links have been shared here yet.",
+    "showMessage": "Show message"
   }
 }

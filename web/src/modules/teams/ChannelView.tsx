@@ -6,11 +6,13 @@ import { AppTabFrame, type AppTabContext } from "../apps/AppTabFrame";
 import "./ChannelPosts.css";
 
 /** A channel's tabs: its posts, the files sent in them (T-083), notes, and tabs of the organisation's apps (D87). Arrow keys move. */
-type ChannelTab = "posts" | "files" | "notes" | `app:${string}`;
+type ChannelTab = "posts" | "files" | "links" | "notes" | `app:${string}`;
 
-export function ChannelView({ posts, files, notes, onFilesShown, onNotesShown, websiteTabs = [], onAddTab, onRemoveTab, onRenameTab, onMeetNow, onWebhooks,
+export function ChannelView({ posts, files, links, onLinksShown, notes, onFilesShown, onNotesShown, websiteTabs = [], onAddTab, onRemoveTab, onRenameTab, onMeetNow, onWebhooks,
   apps = [], canAddWebsite = true, appContext }: {
-  posts: ReactNode; files: ReactNode; notes?: ReactNode; onFilesShown?: () => void; onNotesShown?: () => void;
+  posts: ReactNode; files: ReactNode; notes?: ReactNode;
+  /** The links shared in the channel's posts (T-345). */
+  links?: ReactNode; onLinksShown?: () => void; onFilesShown?: () => void; onNotesShown?: () => void;
   /** Meet now in this channel (T-146). */
   /** Meet now (T-146), with the name the person gave (null: the channel's name). */
   onMeetNow?: (title: string | null) => void;
@@ -42,11 +44,12 @@ export function ChannelView({ posts, files, notes, onFilesShown, onNotesShown, w
   const [tab, setTab] = useState<ChannelTab>("posts");
   const appTabs = websiteTabs.filter((item) => item.app);
   const sites = websiteTabs.filter((item) => !item.app);
-  const tabs: [ChannelTab, string][] = [["posts", t("posts.tabPosts")], ["files", t("posts.tabFiles")], ...(notes ? [["notes", t("posts.tabNotes")] as [ChannelTab, string]] : []),
+  const tabs: [ChannelTab, string][] = [["posts", t("posts.tabPosts")], ["files", t("posts.tabFiles")],
+    ...(links ? [["links", t("chat.tab.links")] as [ChannelTab, string]] : []), ...(notes ? [["notes", t("posts.tabNotes")] as [ChannelTab, string]] : []),
     ...appTabs.map((item) => [`app:${item.id}`, item.name] as [ChannelTab, string])];
   const shownApp = tab.startsWith("app:") ? appTabs.find((item) => `app:${item.id}` === tab) : undefined;
   if (tab.startsWith("app:") && !shownApp) setTab("posts");
-  const choose = (next: ChannelTab) => { setTab(next); if (next === "files") onFilesShown?.(); if (next === "notes") onNotesShown?.(); };
+  const choose = (next: ChannelTab) => { setTab(next); if (next === "files") onFilesShown?.(); if (next === "links") onLinksShown?.(); if (next === "notes") onNotesShown?.(); };
   return <>
     <div className="bc-channel-tabs" role="tablist" aria-label={t("posts.tabs")}>
       {tabs.map(([key, label]) => <button key={key} type="button" role="tab" id={`bc-channel-tab-${key}`} aria-selected={tab === key} aria-controls={`bc-channel-panel-${key}`}
@@ -117,7 +120,7 @@ export function ChannelView({ posts, files, notes, onFilesShown, onNotesShown, w
     <div role="tabpanel" id={`bc-channel-panel-${tab}`} aria-labelledby={`bc-channel-tab-${tab}`}
       className={tab === "posts" ? "bc-channel-panel" : shownApp ? "bc-channel-app" : "bc-channel-files"}>
       {shownApp?.app ? <AppTabFrame key={shownApp.id} name={shownApp.name} app={shownApp.app} context={appContext ?? { user: { displayName: "", loginHint: null }, tenant: { name: "" } }} />
-        : tab === "posts" ? posts : tab === "files" ? files : notes}
+        : tab === "posts" ? posts : tab === "files" ? files : tab === "links" ? links : notes}
     </div>
   </>;
 }

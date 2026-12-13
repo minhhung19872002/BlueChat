@@ -41,7 +41,7 @@ describe("files and photos tabs", () => {
     fireEvent.click(screen.getByRole("tab", { name: "chat.tab.files" }));
     expect(onTabChange).toHaveBeenCalledWith("files");
     fireEvent.keyDown(screen.getByRole("tab", { name: "chat.tab.chat" }), { key: "ArrowLeft" });
-    expect(onTabChange).toHaveBeenLastCalledWith("photos");
+    expect(onTabChange).toHaveBeenLastCalledWith("links");
 
     rerender(<ChatWorkspace conversations={[{ id: "c1", title: "Chat" }]} selectedId="c1" messages={[]} onSend={vi.fn()}
       tab="photos" onTabChange={onTabChange} tabContent={<p>file list</p>} />);
@@ -49,5 +49,26 @@ describe("files and photos tabs", () => {
     // Hidden, not removed: typing that is not saved yet is still there when the person comes back.
     expect(screen.queryByRole("textbox", { name: "composer.label" })).toBeNull();
     expect(document.querySelector(".bc-chat-tabbody")?.hasAttribute("hidden")).toBe(true);
+  });
+});
+
+describe("links tab (T-345)", () => {
+  it("lists shared links with who and when, opens them in a new tab and goes to their message", async () => {
+    const { LinksPanel } = await import("./LinksPanel");
+    const onShowMessage = vi.fn();
+    render(<LinksPanel loading={false} onShowMessage={onShowMessage}
+      links={[{ url: "https://docs.example.test/plan", messageId: "m1", author: "Ann", when: "09:00" }]} />);
+    const link = screen.getByRole("link", { name: "docs.example.test" });
+    expect(link.getAttribute("href")).toBe("https://docs.example.test/plan");
+    expect(link.getAttribute("rel")).toContain("noopener");
+    expect(screen.getByText("Ann · 09:00")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "links.showMessage" }));
+    expect(onShowMessage).toHaveBeenCalledWith(expect.objectContaining({ messageId: "m1" }));
+  });
+
+  it("says when nothing was shared", async () => {
+    const { LinksPanel } = await import("./LinksPanel");
+    render(<LinksPanel loading={false} links={[]} />);
+    expect(screen.getByText("links.none")).toBeTruthy();
   });
 });

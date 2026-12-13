@@ -5,6 +5,13 @@ import { PersonCardProvider } from "../src/presence/PersonCard";
 const previewPeople = { load: async (userId: string) => ({ userId, displayName: "Minh Trần", email: "minh@acme.test", isGuest: false }), chat: () => undefined, call: () => undefined };
 import { ChatWorkspace, type ChatMessageView, type ChatTab, type ConversationSummary, type ListAction } from "../src/modules/chat/ChatWorkspace";
 import { FilesPanel, type SharedFileView } from "../src/modules/chat/FilesPanel";
+import { LinksPanel } from "../src/modules/chat/LinksPanel";
+
+// Sample links for the Links tab (T-345).
+const sampleLinks = [
+  { url: "https://tailieu.example.test/ke-hoach/quy-1?ban=2", messageId: "plan", author: "Minh", when: "09:12" },
+  { url: "https://intranet.example.test/huong-dan", messageId: "answer", author: "Bạn", when: "Hôm qua" },
+];
 import { foldText } from "../src/modules/chat/searchHighlight";
 
 // Names only: the preview fetches nothing, so these files cannot be opened.
@@ -75,7 +82,8 @@ export function ChatPreview({ messages, onMessage }: { messages: ChatMessageView
     onListAction={listAction}
     tab={tab}
     onTabChange={setTab}
-    tabContent={<FilesPanel photos={tab === "photos"} loading={false} files={tab === "photos" ? [] : sampleFiles} />}
+    tabContent={tab === "links" ? <LinksPanel loading={false} onShowMessage={() => setTab("chat")} links={sampleLinks} />
+      : <FilesPanel photos={tab === "photos"} loading={false} files={tab === "photos" ? [] : sampleFiles} />}
     scheduled={scheduled.map((item) => ({ ...item, when: when(item.sendAt), failed: false }))}
     onSchedule={({ text }, sendAt) => setScheduled((current) => [...current, { id: crypto.randomUUID(), text, sendAt: sendAt.toISOString() }])}
     onUpdateScheduled={async (id, text, sendAt) => setScheduled((current) => current.map((item) => item.id === id ? { ...item, text, sendAt: sendAt.toISOString() } : item))}

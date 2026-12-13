@@ -24,6 +24,7 @@ import { uploadFile } from "../../api/tus";
 import type { CloudFile } from "./CloudFilePicker";
 import { MembersPanel, NewChatPanel, type TagChoice } from "./ChatPeople";
 import { FilesPanel } from "./FilesPanel";
+import { LinksPanel } from "./LinksPanel";
 import { PollDialog } from "./PollDialog";
 import { useAppAllowed } from "../apps/appAccess";
 import { ChatWebsiteTabs } from "./ChatWebsiteTabs";
@@ -152,7 +153,13 @@ export default function ChatPage() {
   const sharedFiles = useQuery({
     queryKey: ["chat", selectedId ?? "none", "files", photosOnly],
     queryFn: () => api.chatFiles(selectedId!, photosOnly),
-    enabled: selectedId !== null && tab !== "chat",
+    enabled: selectedId !== null && (tab === "files" || tab === "photos"),
+  });
+  // The Links tab (T-345).
+  const sharedLinks = useQuery({
+    queryKey: ["chat", selectedId ?? "none", "links"],
+    queryFn: () => api.chatLinks(selectedId!),
+    enabled: selectedId !== null && tab === "links",
   });
   const scheduled = useQuery({ queryKey: ["chat", selectedId ?? "none", "scheduled"], queryFn: () => api.scheduled(selectedId!), enabled: selectedId !== null });
   const receipts = useQuery({ queryKey: ["chat", selectedId ?? "none", "receipts"], queryFn: () => api.receipts(selectedId!), enabled: selectedId !== null });
@@ -745,6 +752,9 @@ export default function ChatPage() {
     tabContent={shownApp?.app && selectedId ? <AppTabFrame key={shownApp.id} name={shownApp.name} app={shownApp.app}
       context={{ user: { displayName: me?.displayName ?? "", loginHint: me?.email ?? null }, tenant: { name: me?.tenantName ?? "" },
         chat: { id: selectedId, name: selectedChat?.title ?? "" } }} />
+      : tab === "links" ? <LinksPanel loading={sharedLinks.isLoading}
+        links={(sharedLinks.data ?? []).map((link) => ({ ...link, author: person(link.sentBy), when: formatWhen(link.sentAt) }))}
+        onShowMessage={(link) => { const found = sharedLinks.data?.find((item) => item.messageId === link.messageId); setTab("chat"); if (found) jumpTo(found.sequence, found.messageId); }} />
       : <FilesPanel photos={photosOnly} loading={sharedFiles.isLoading}
       files={(sharedFiles.data ?? []).map((file) => ({ ...file, author: person(file.sentBy), when: formatWhen(file.sentAt) }))} />}
     threadPanel={membersPanel}

@@ -128,6 +128,10 @@
 .bc-attachment-file { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.5rem; border: 1px solid var(--bc-border); border-radius: 0.5rem; background: var(--bc-bg); }
 .bc-attachment-size { color: var(--bc-textMuted); font-size: 0.75rem; }
 .bc-files-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+/* Links shared in a chat or channel (T-345). */
+.bc-links-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.bc-link-main { display: grid; flex: 1 1 16rem; min-inline-size: 0; }
+.bc-link-main small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.75; }
 .bc-chat-avatar { overflow: hidden; }
 .bc-chat-avatar img { inline-size: 100%; block-size: 100%; object-fit: cover; }
 .bc-chat-pinned-link { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }

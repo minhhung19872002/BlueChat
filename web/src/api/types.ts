@@ -185,6 +185,9 @@ export interface ChatMessage {
 }
 
 /** A file shared in a chat, for its Files tab. */
+/** A link shared in a chat or channel (T-345). */
+export interface SharedLink { url: string; messageId: string; sequence: number; conversationId: string; sentBy: string; sentAt: string }
+
 export interface SharedFile {
   fileId: string;
   name: string;

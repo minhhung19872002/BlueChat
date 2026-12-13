@@ -214,6 +214,12 @@ public sealed class ChatsController(IMediator mediator) : ControllerBase
         [FromQuery] bool imagesOnly = false, [FromQuery] long? beforeSequence = null, [FromQuery] int limit = 50, CancellationToken ct = default) =>
         ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Files.GetChatFiles(conversationId, imagesOnly, beforeSequence, limit), ct));
 
+    /// <summary>Links shared in this chat (T-345).</summary>
+    [HttpGet("{conversationId:guid}/links")]
+    public async Task<ApiResponse<IReadOnlyList<BlueChat.Application.Features.Files.SharedLinkDto>>> Links(Guid conversationId, [FromQuery] int limit = 50,
+        CancellationToken ct = default) =>
+        ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Files.GetChatLinks(conversationId, limit), ct));
+
     [HttpGet("{conversationId:guid}/search")]
     public async Task<ApiResponse<IReadOnlyList<MessageDto>>> Search(Guid conversationId, [FromQuery] string? q, [FromQuery] int limit = 20,
         [FromQuery] bool hasAttachment = false, [FromQuery] Guid? senderId = null, [FromQuery] DateTimeOffset? from = null, [FromQuery] DateTimeOffset? to = null,

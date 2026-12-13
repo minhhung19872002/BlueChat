@@ -23,6 +23,7 @@ import { ChannelView } from "./ChannelView";
 import { useCalls } from "../../media/CallProvider";
 import { PersonCardProvider } from "../../presence/PersonCard";
 import { usePersonActions } from "../../presence/usePersonActions";
+import { LinksPanel } from "../chat/LinksPanel";
 import { ChannelNotePanel } from "./ChannelNotePanel";
 import { FilesPanel } from "../chat/FilesPanel";
 import { ChannelFolders, MoveToFolder } from "./ChannelFolders";
@@ -436,9 +437,10 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     await queryClient.invalidateQueries({ queryKey: postsKey });
   };
   const [showFiles, setShowFiles] = useState(false);
+  const [showLinks, setShowLinks] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
   const [folder, setFolder] = useState<string | null>(null);
-  useEffect(() => { setShowFiles(false); setShowNotes(false); setFolder(null); }, [selected?.channelId]);
+  useEffect(() => { setShowFiles(false); setShowLinks(false); setShowNotes(false); setFolder(null); }, [selected?.channelId]);
   const noteKey = ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "note"] as const;
   const channelNote = useQuery({ queryKey: noteKey, queryFn: () => api.channelNote(selected!.teamId, selected!.channelId), enabled: selected !== null && showNotes });
   const mentions = useQuery({ queryKey: ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "mentions"],
@@ -451,6 +453,9 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     queryFn: () => api.channelFiles(selected!.teamId, selected!.channelId, folder), enabled: selected !== null && showFiles });
   const channelFolders = useQuery({ queryKey: ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "folders"],
     queryFn: () => api.channelFolders(selected!.teamId, selected!.channelId), enabled: selected !== null && showFiles });
+  // The Links tab (T-345).
+  const channelLinks = useQuery({ queryKey: ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "links"],
+    queryFn: () => api.channelLinks(selected!.teamId, selected!.channelId), enabled: selected !== null && showLinks });
   const channelTabs = useQuery({ queryKey: ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "tabs"],
     queryFn: () => api.channelTabs(selected!.teamId, selected!.channelId), enabled: selected !== null });
   const selectedChannelInfo = selected ? locate(selected.teamId, selected.channelId)?.channel : undefined;
@@ -461,7 +466,7 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     || selectedChannelInfo?.myChannelRole === ChannelRole.Owner
     || (selectedTeam.myRole === TeamRole.Member && (selectedTeam.settings.membersCanManageTabs ?? true)));
   const tabsKey = ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "tabs"] as const;
-  const channelContent = selected && selectedTeam ? <ChannelView key={selected.channelId} onFilesShown={() => setShowFiles(true)} onNotesShown={() => setShowNotes(true)}
+  const channelContent = selected && selectedTeam ? <ChannelView key={selected.channelId} onFilesShown={() => setShowFiles(true)} onLinksShown={() => setShowLinks(true)} onNotesShown={() => setShowNotes(true)}
     onMeetNow={!selectedTeam.archived && !calls.inCall && canMeetNow ? (title) => void api.meetNow(selected.teamId, selected.channelId, title)
       .then((m) => calls.prepare(m.postId, m.title)).catch(() => undefined) : undefined}
     websiteTabs={channelTabs.data ?? []}
@@ -481,6 +486,8 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
         await api.saveChannelNote(selected.teamId, selected.channelId, html, baseVersion);
         await queryClient.invalidateQueries({ queryKey: noteKey });
       }} />}
+    links={<LinksPanel loading={channelLinks.isLoading}
+      links={(channelLinks.data ?? []).map((link) => ({ ...link, author: nameOf(link.sentBy), when: formatTime(link.sentAt) }))} />}
     files={<>
       <ChannelFolders folders={channelFolders.data ?? []} current={folder} onOpen={setFolder}
         onCreate={selectedTeam.archived ? undefined : async (name) => {

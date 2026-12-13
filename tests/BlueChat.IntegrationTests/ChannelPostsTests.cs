@@ -336,6 +336,32 @@ public sealed class ChannelPostsTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Links_shared_in_a_channel_and_in_a_chat_are_listed_newest_first_each_once()
+    {
+        var (ann, ben, outsider, team, channel) = await TeamAsync();
+        // T-345: a link written in the editor and an address typed as text, in a post and in a reply; the same address once.
+        var post = await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"{Base(team, channel)}/posts", new { clientMessageId = Guid.CreateVersion7(),
+            text = "Xem tài liệu", html = "<p>Xem <a href=\"https://docs.example.test/plan?a=1&amp;b=2\">tài liệu</a></p>", subject = "Tài liệu" }));
+        var postId = post.GetProperty("postId").GetGuid();
+        await StackFixture.DataAsync(await ben.Client.PostAsJsonAsync($"{Base(team, channel)}/posts/{postId}/replies",
+            new { clientMessageId = Guid.CreateVersion7(), text = "Bản cũ ở https://old.example.test/v1, còn https://docs.example.test/plan?a=1&b=2 thì như trên." }));
+        var links = await StackFixture.DataAsync(await ben.Client.GetAsync($"{Base(team, channel)}/links"));
+        links.EnumerateArray().Select(link => link.GetProperty("url").GetString()).Should()
+            .Equal("https://old.example.test/v1", "https://docs.example.test/plan?a=1&b=2");
+        links[0].GetProperty("sentBy").GetGuid().Should().Be(ben.Id);
+        links[0].GetProperty("conversationId").GetGuid().Should().Be(postId);
+        await Expect(await outsider.Client.GetAsync($"{Base(team, channel)}/links"), HttpStatusCode.NotFound, null);
+
+        var chat = (await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync("/api/v1/chats/direct", new { userId = ben.Id }))).GetProperty("id").GetGuid();
+        await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.CreateVersion7(),
+            text = "Trang: http://intranet.example.test/home." }));
+        await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.CreateVersion7(), text = "Không có liên kết" }));
+        var chatLinks = await StackFixture.DataAsync(await ben.Client.GetAsync($"/api/v1/chats/{chat}/links"));
+        chatLinks.EnumerateArray().Select(link => link.GetProperty("url").GetString()).Should().Equal("http://intranet.example.test/home");
+        (await outsider.Client.GetAsync($"/api/v1/chats/{chat}/links")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task Files_sent_in_a_channel_are_listed_in_its_files_tab_and_readable_by_the_channels_readers_only()
     {
         var (ann, ben, outsider, team, channel) = await TeamAsync();

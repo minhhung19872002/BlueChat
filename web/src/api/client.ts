@@ -2,7 +2,7 @@ import { insufficientClaims, sessionHeaders, signIn } from "../auth/auth";
 import { config } from "../config";
 import i18n from "../i18n";
 import type { FeedbackBody } from "./types";
-import type { ChatMessage, ChatSection, SharedFile, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, MessageReminder, FollowedPost, ScheduledMessage, UserSettings, Team, TeamChannel, TeamMember, TeamSettings, PublicTeam, DeletedChannel, ChannelPost, TeamJoinRequest, PrivateChannelMember, PrivateChannelSummary, ChannelModeration, TeamTag, ChannelNote, ChannelShare, ChannelInvite, TeamTemplate, TeamCodeJoin, TeamLink, ChannelFolder, ChannelMentions, ActivityEntry, FileHit, FileVersion } from "./types";
+import type { ChatMessage, ChatSection, SharedFile, SharedLink, Conversation, ConversationMember, LinkPreview, Me, Person, MessageChanges, MessagePage, Draft, PinnedMessage, ReadReceipts, SavedMessage, MessageReminder, FollowedPost, ScheduledMessage, UserSettings, Team, TeamChannel, TeamMember, TeamSettings, PublicTeam, DeletedChannel, ChannelPost, TeamJoinRequest, PrivateChannelMember, PrivateChannelSummary, ChannelModeration, TeamTag, ChannelNote, ChannelShare, ChannelInvite, TeamTemplate, TeamCodeJoin, TeamLink, ChannelFolder, ChannelMentions, ActivityEntry, FileHit, FileVersion } from "./types";
 import { DRAFT_DEVICE } from "./draftRevision";
 
 // All HTTP calls go through this module (spec §13): it adds the session's CSRF header and the UI language, unwraps the
@@ -93,6 +93,9 @@ export const api = {
     request<ScheduledMessage>("PUT", `/api/v1/chats/scheduled/${id}`, { text, sendAt, html }),
   cancelScheduled: (id: string) => request<{ cancelled: boolean }>("DELETE", `/api/v1/chats/scheduled/${id}`),
   drafts: () => request<Draft[]>("GET", "/api/v1/chats/drafts"),
+  /** Links shared in a chat or a channel (T-345). */
+  chatLinks: (conversationId: string) => request<SharedLink[]>("GET", `/api/v1/chats/${conversationId}/links`),
+  channelLinks: (teamId: string, channelId: string) => request<SharedLink[]>("GET", `/api/v1/teams/${teamId}/channels/${channelId}/links`),
   chatFiles: (conversationId: string, imagesOnly: boolean) =>
     request<SharedFile[]>("GET", `/api/v1/chats/${conversationId}/files?imagesOnly=${imagesOnly}`),
   sections: () => request<ChatSection[]>("GET", "/api/v1/chats/sections"),

@@ -457,6 +457,12 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<Application.Features.Files.SharedFileDto>> AddChannelFile(Guid teamId, Guid channelId, ChannelFileRequest request, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new AddChannelLibraryFile(teamId, channelId, request.FileId, request.FolderId), ct));
 
+    /// <summary>Links shared in this channel's posts and replies (T-345).</summary>
+    [HttpGet("{teamId:guid}/channels/{channelId:guid}/links")]
+    public async Task<ApiResponse<IReadOnlyList<Application.Features.Files.SharedLinkDto>>> ChannelLinks(Guid teamId, Guid channelId, [FromQuery] int limit = 50,
+        CancellationToken ct = default) =>
+        ApiResponse.Ok(await mediator.Send(new Application.Features.Files.GetChannelLinks(teamId, channelId, limit), ct));
+
     [HttpGet("{teamId:guid}/channels/{channelId:guid}/files")]
     public async Task<ApiResponse<IReadOnlyList<Application.Features.Files.SharedFileDto>>> ChannelFiles(Guid teamId, Guid channelId, [FromQuery] Guid? folderId,
         CancellationToken ct) =>

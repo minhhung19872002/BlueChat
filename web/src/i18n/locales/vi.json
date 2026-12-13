@@ -727,7 +727,8 @@
     "tab": {
       "chat": "Trò chuyện",
       "files": "Tệp",
-      "photos": "Ảnh"
+      "photos": "Ảnh",
+      "links": "Liên kết"
     },
     "unreadMany": "99+ tin chưa đọc",
     "externalRequest": {
@@ -2353,5 +2354,9 @@
     "chat": "Nhắn tin",
     "call": "Gọi",
     "videoCall": "Gọi video"
+  },
+  "links": {
+    "none": "Chưa ai chia sẻ liên kết ở đây.",
+    "showMessage": "Xem tin nhắn"
   }
 }

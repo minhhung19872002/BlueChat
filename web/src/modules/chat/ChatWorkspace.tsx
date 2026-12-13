@@ -224,8 +224,8 @@ interface ChatWorkspaceProps extends MessageActions {
 
 /** Presentation and interaction only: callers supply conversations, messages and delivery. */
 /** The open tab of a chat: its messages, files, photos, or an app's tab (`app:<tab id>`, D87). */
-export type ChatTab = "chat" | "files" | "photos" | `app:${string}`;
-const CHAT_TABS: ChatTab[] = ["chat", "files", "photos"];
+export type ChatTab = "chat" | "files" | "photos" | "links" | `app:${string}`;
+const CHAT_TABS: ChatTab[] = ["chat", "files", "photos", "links"];
 
 /** Whether the in-chat search has too little to run: two characters, or nothing at all while only files are wanted. */
 function searchTooShort(search: { query: string; hasAttachment?: boolean; filters?: SearchFilters }): boolean {

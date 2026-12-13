@@ -3106,3 +3106,14 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   dùng chung ở `presence/usePersonActions.ts`.
 - Người được @nhắc trong tin nhắn (không phải @everyone) cũng mở thẻ: `SafeHtml` gắn vai trò nút cho thẻ nhắc khi trang có thẻ hồ sơ, bấm hoặc Enter.
 - Thử: `BarriersAndDlpTests` (rào chắn chặn cả thẻ), `PersonCard.test.tsx`, `ChannelPosts.test.tsx`; trang xem thử có thẻ của "Minh".
+
+## D131. Liên kết đã chia sẻ trong chat và kênh (2026-12-13, T-345)
+
+- Microsoft Support "What's new in Microsoft Teams", tháng 1/2026 (đọc 2026-12-13): thẻ Files của kênh thành "Shared", liệt kê tệp
+  và liên kết đã chia sẻ. BlueChat giữ thẻ Tệp và thêm thẻ "Liên kết" cạnh Tệp/Ảnh của chat và thẻ của kênh.
+- `GET /api/v1/chats/{id}/links` (thành viên, trong phần lịch sử họ được xem) và `GET /api/v1/teams/{teamId}/channels/{channelId}/links`
+  (người đọc được kênh, cả kênh riêng): đọc 500 tin văn bản gần nhất có liên kết, lấy `href` http(s) trong HTML và địa chỉ gõ thành chữ,
+  mỗi địa chỉ một lần (lần chia sẻ mới nhất), mới nhất trước, tối đa 100. Không lưu bảng riêng: tin bị xoá thì liên kết biến mất theo.
+- Web: `modules/chat/LinksPanel.tsx` — tên miền là liên kết (mở thẻ mới, `noopener`), địa chỉ đầy đủ, ai gửi và khi nào, "Xem tin nhắn"
+  (chat: về thẻ Trò chuyện và nhảy tới tin).
+- Thử: `ChannelPostsTests.Links_shared_in_a_channel_and_in_a_chat…`, `FilesPanel.test.tsx`; trang xem thử có thẻ Liên kết.
