@@ -1334,6 +1334,10 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("team_id");
 
+                    b.Property<bool>("TeamObjects")
+                        .HasColumnType("boolean")
+                        .HasColumnName("team_objects");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");

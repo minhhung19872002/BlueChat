@@ -2387,8 +2387,10 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   channels"): `/teams/{id}/channels` cho thành viên nhóm (`channel.read`/`team.manage`), `/teams/getAllChannels` cho ứng dụng có
   `Team.Read.All`/`Team.Manage.All`. Tạo (hoặc khôi phục) → created, đổi tên/mô tả → updated, xoá → deleted; kênh riêng tư/chia sẻ chỉ báo
   người trong kênh (ứng dụng thấy mọi kênh). Nội dung mã hoá: `id`, `createdDateTime`, `displayName`, `description`, `membershipType`.
-  Cùng interceptor (`TeamChangeNotifications`). Chưa có: thông báo của chính nhóm (`/teams`, `/teams/{id}`).
-  Thử: `ChangeSubscriptionsTests.Channels_notify…`.
+  Cùng interceptor (`TeamChangeNotifications`). Thử: `ChangeSubscriptionsTests.Channels_notify…`.
+- Nhóm (cùng trang Graph): `/teams/{id}` cho thành viên nhóm (`channel.read`/`team.manage`), `/teams` cho ứng dụng có `Team.Read.All`/
+  `Team.Manage.All`. Tạo → created (chỉ `/teams`), đổi tên/mô tả/công khai/cài đặt/lưu trữ → updated, xoá → deleted. Nội dung mã hoá:
+  `id`, `createdDateTime`, `displayName`, `description`, `visibility`, `isArchived`. Thử: `ChangeSubscriptionsTests.Teams_notify…`.
 
 - Nguồn: Graph "Get change notifications for chats and channel messages" (learn.microsoft.com/graph/teams-changenotifications-chatmessage,
   cập nhật 2026-04-03) và "Receive change notifications through webhooks" (learn.microsoft.com/graph/change-notifications-delivery-webhooks,

@@ -1788,6 +1788,9 @@ public sealed class ChangeSubscription : Entity
     /// <summary>Channels themselves (created, renamed, deleted): /teams/{id}/channels, or /teams/getAllChannels with <see cref="AllChannels"/>.</summary>
     public bool ChannelObjects { get; set; }
 
+    /// <summary>Teams themselves (created, changed, archived, deleted): /teams/{id}, or /teams with <see cref="AllChannels"/> (application only).</summary>
+    public bool TeamObjects { get; set; }
+
     /// <summary><c>?$search=</c>: only messages whose text holds this (any case).</summary>
     public string? Search { get; set; }
 

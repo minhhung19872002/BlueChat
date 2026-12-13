@@ -919,6 +919,46 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task Teams_notify_changes_to_themselves_for_one_team_or_every_team_of_the_organisation()
+    {
+        var tid = "tt-" + Guid.NewGuid().ToString("N")[..10];
+        var annUser = TestUser.New(tid, "Ann");
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        await DataAsync(await ann.GetAsync("/api/v1/me"));
+        var team = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/teams", new { name = "Kho", firstChannelName = "Chung", memberIds = Array.Empty<Guid>() })))
+            .GetProperty("id").GetGuid();
+        var expires = DateTimeOffset.UtcNow.AddMinutes(30);
+        var hook = new Uri(_root, "/hook").ToString();
+        var mine = (await DataAsync(await stack.Client(stack.BlueId.Token(annUser with { Client = "dir-app", Scopes = "channel.read" }), "en")
+            .PostAsJsonAsync("/api/v1/subscriptions", new { resource = $"/teams/{team}", changeType = "updated,deleted", notificationUrl = hook,
+                clientState = "t", expirationDateTime = expires }))).GetProperty("id").GetGuid();
+        var (certificate, key) = NewCertificate(2048);
+        using var owned = key;
+        var app = stack.Client(stack.BlueId.Token(new TestUser("app-dir", tid, "Dir") { TokenType = "app", Client = "dir-org", Scopes = "",
+            Roles = ["Team.Read.All"] }), "en");
+        (await stack.Client(stack.BlueId.Token(annUser with { Client = "dir-app", Scopes = "channel.read" }), "en").PostAsJsonAsync("/api/v1/subscriptions",
+            new { resource = "/teams", changeType = "created", notificationUrl = hook, expirationDateTime = expires })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var all = (await DataAsync(await app.PostAsJsonAsync("/api/v1/subscriptions", new { resource = "/teams", changeType = "created,updated,deleted",
+            notificationUrl = hook, clientState = "t", expirationDateTime = expires, includeResourceData = true, encryptionCertificate = certificate,
+            encryptionCertificateId = "k" }))).GetProperty("id").GetGuid();
+
+        // A new team: the application hears of it; a renamed one: both; archived: updated; deleted: both.
+        var other = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/teams", new { name = "Sổ sách", firstChannelName = "Chung", memberIds = Array.Empty<Guid>() })))
+            .GetProperty("id").GetGuid();
+        var created = await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == all && n.GetProperty("changeType").GetString() == "created");
+        (created.GetProperty("resource").GetString(), Decrypt(created.GetProperty("encryptedContent"), key).GetProperty("displayName").GetString())
+            .Should().Be(($"/teams/{other}", "Sổ sách"));
+        await DataAsync(await ann.PutAsJsonAsync($"/api/v1/teams/{team}", new { name = "Kho Bắc" }));
+        (await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == mine)).GetProperty("changeType").GetString().Should().Be("updated");
+        await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == all && n.GetProperty("resource").GetString() == $"/teams/{team}");
+        (await ann.DeleteAsync($"/api/v1/teams/{other}")).StatusCode.Should().Be(HttpStatusCode.OK);
+        await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == all && n.GetProperty("changeType").GetString() == "deleted");
+        await Task.Delay(1000);
+        _received.Select(n => n.GetProperty("value")[0]).Where(n => n.GetProperty("subscriptionId").GetGuid() == mine)
+            .Select(n => n.GetProperty("resource").GetString()).Should().OnlyContain(r => r == $"/teams/{team}", "only that team");
+    }
+
+    [Fact]
     public async Task A_person_reads_one_message_by_the_address_a_notification_names_within_what_they_may_read()
     {
         var tid = "cg-" + Guid.NewGuid().ToString("N")[..10];

@@ -79,6 +79,25 @@ public sealed class TeamChangeNotifications(TimeProvider clock) : SaveChangesInt
             }
         }
 
+        foreach (var entry in db.ChangeTracker.Entries<Team>())
+        {
+            var team = entry.Entity;
+            var deleted = entry.Property(t => t.DeletedAt);
+            var changeType = entry.State switch
+            {
+                EntityState.Added when team.DeletedAt is null => "created",
+                EntityState.Modified when deleted.IsModified && deleted.OriginalValue is null && team.DeletedAt is not null => "deleted",
+                EntityState.Modified when team.DeletedAt is null && entry.Properties.Any(p => p.IsModified
+                    && p.Metadata.Name is nameof(Team.Name) or nameof(Team.Description) or nameof(Team.Visibility) or nameof(Team.ArchivedAt) or nameof(Team.Settings)
+                    or nameof(Team.DeletedAt) && !Equals(p.OriginalValue, p.CurrentValue)) => "updated",
+                _ => null,
+            };
+            if (changeType is not null)
+            {
+                channels.Add((team.Id, Guid.Empty, changeType));
+            }
+        }
+
         if (channels.Count > 0)
         {
             await QueueChannelsAsync(db, channels, ct);
@@ -113,18 +132,22 @@ public sealed class TeamChangeNotifications(TimeProvider clock) : SaveChangesInt
     {
         var now = clock.GetUtcNow();
         var teams = channels.Select(c => c.Team).Distinct().ToList();
+        // Channel.Empty stands for the team itself.
         var subscriptions = await db.ChangeSubscriptions.AsNoTracking()
-            .Where(s => s.ChannelObjects && s.ExpiresAt > now && ((s.TeamId != null && teams.Contains(s.TeamId.Value)) || (s.UserId == null && s.AllChannels)))
-            .Select(s => new { s.Id, s.TenantId, s.TeamId, s.ChangeTypes }).ToListAsync(ct);
+            .Where(s => (s.ChannelObjects || s.TeamObjects) && s.ExpiresAt > now
+                && ((s.TeamId != null && teams.Contains(s.TeamId.Value)) || (s.UserId == null && s.AllChannels)))
+            .Select(s => new { s.Id, s.TenantId, s.TeamId, s.ChangeTypes, s.TeamObjects }).ToListAsync(ct);
         foreach (var s in subscriptions)
         {
             var types = s.ChangeTypes.Split(',');
-            foreach (var change in channels.Where(c => (s.TeamId is null || c.Team == s.TeamId) && types.Contains(c.ChangeType)).Distinct())
+            foreach (var change in channels.Where(c => (s.TeamId is null || c.Team == s.TeamId) && (c.Channel == Guid.Empty) == s.TeamObjects
+                         && types.Contains(c.ChangeType)).Distinct())
             {
                 db.ChangeNotifications.Add(new ChangeNotification
                 {
-                    TenantId = s.TenantId, SubscriptionId = s.Id, ChangeType = change.ChangeType, Resource = $"/teams/{change.Team}/channels/{change.Channel}",
-                    MessageId = change.Channel, DueAt = now,
+                    TenantId = s.TenantId, SubscriptionId = s.Id, ChangeType = change.ChangeType,
+                    Resource = s.TeamObjects ? $"/teams/{change.Team}" : $"/teams/{change.Team}/channels/{change.Channel}",
+                    MessageId = s.TeamObjects ? change.Team : change.Channel, DueAt = now,
                 });
             }
         }
