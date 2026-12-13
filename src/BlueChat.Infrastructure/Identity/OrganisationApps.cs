@@ -84,8 +84,8 @@ public static class OrganisationApps
 
         // api/v1/teams/{t}/channels/messages (Graph /teams/{id}/channels/getAllMessages)
         if ((s is ["api", "v1", "teams", var allOf, "channels", "messages"] && Guid.TryParse(allOf, out _))
-            || (s is ["api", "v1", "teams", var teamOf, "channels", var channelOf, "messages"] && Guid.TryParse(teamOf, out _)
-                && Guid.TryParse(channelOf, out _)))
+            || (s is ["api", "v1", "teams", var teamOf, "channels", var channelOf, "messages", ..] && Guid.TryParse(teamOf, out _)
+                && Guid.TryParse(channelOf, out _) && s[7..] is [] or ["delta"]))
         {
             return [ChannelsRole];
         }

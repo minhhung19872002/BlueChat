@@ -1354,6 +1354,13 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
         var one = await DataAsync(await app.GetAsync($"/api/v1/teams/{team}/channels/{secret}/messages"));
         one.GetProperty("value").EnumerateArray().Select(m => m.GetProperty("bodyText").GetString()).Should().Equal("lương");
         (await app.GetAsync($"/api/v1/teams/{team}/channels/{Guid.NewGuid()}/messages")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // Delta of one channel: posts only, then nothing until a post changes. Rounds end five seconds short of now.
+        await Task.Delay(TimeSpan.FromSeconds(6));
+        var round = await DataAsync(await app.GetAsync($"/api/v1/teams/{team}/channels/{general}/messages/delta?$filter=lastModifiedDateTime gt 2020-01-01T00:00:00Z"));
+        round.GetProperty("value").EnumerateArray().Select(m => m.GetProperty("bodyText").GetString()).Should().Equal("kiểm kê");
+        var later = round.GetProperty("deltaLink").GetString()!;
+        (await DataAsync(await app.GetAsync(later))).GetProperty("value").GetArrayLength().Should().Be(0);
     }
 
     [Fact]

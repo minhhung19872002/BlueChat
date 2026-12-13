@@ -145,13 +145,21 @@ public sealed class GetUserChatMessagesDeltaHandler(BlueChatDbContext db, TimePr
     public async Task<OrganisationMessagePageDto> Handle(GetUserChatMessagesDelta request, CancellationToken ct)
     {
         await MessagePaging.RequirePersonAsync(db, request.UserId, ct);
+        return await RoundAsync(db, clock, MessagePaging.PersonsChats(db, request.UserId), request.UserId, request.Top, request.ModifiedAfter,
+            request.SkipToken, request.DeltaToken, ct);
+    }
+
+    /// <summary>One page of a delta round over <paramref name="rows"/>, for <paramref name="owner"/> (a person or a channel).</summary>
+    internal static async Task<OrganisationMessagePageDto> RoundAsync(BlueChatDbContext db, TimeProvider clock, IQueryable<MessagePaging.Row> rows,
+        Guid owner, int? top, DateTimeOffset? modifiedAfter, string? skipToken, string? deltaToken, CancellationToken ct)
+    {
         var now = clock.GetUtcNow();
         var oldest = (now - Window).UtcTicks;
         MessagePaging.Cursor cursor;
-        if ((request.SkipToken ?? request.DeltaToken) is { } token)
+        if ((skipToken ?? deltaToken) is { } token)
         {
-            cursor = MessagePaging.Read(token, request.UserId);
-            if (request.DeltaToken is not null)
+            cursor = MessagePaging.Read(token, owner);
+            if (deltaToken is not null)
             {
                 // A new round: from where the last one ended up to (nearly) now.
                 cursor = cursor with { UpTo = (now - Settle).UtcTicks };
@@ -159,8 +167,7 @@ public sealed class GetUserChatMessagesDeltaHandler(BlueChatDbContext db, TimePr
         }
         else
         {
-            var from = request.ModifiedAfter?.UtcTicks ?? oldest;
-            cursor = new MessagePaging.Cursor(from, Guid.Empty, (now - Settle).UtcTicks, request.UserId);
+            cursor = new MessagePaging.Cursor(modifiedAfter?.UtcTicks ?? oldest, Guid.Empty, (now - Settle).UtcTicks, owner);
         }
 
         if (cursor.After < oldest)
@@ -168,12 +175,49 @@ public sealed class GetUserChatMessagesDeltaHandler(BlueChatDbContext db, TimePr
             cursor = cursor with { After = oldest, AfterId = Guid.Empty };
         }
 
-        var (value, next) = await MessagePaging.PageAsync(db, MessagePaging.PersonsChats(db, request.UserId), cursor,
-            request.Top ?? MessagePaging.MaxTop, ct);
+        var (value, next) = await MessagePaging.PageAsync(db, rows, cursor, top ?? MessagePaging.MaxTop, ct);
         // The round is complete without a next page: the next one starts after everything up to its end.
         return next is not null
             ? new OrganisationMessagePageDto(value, MessagePaging.Write(next), null)
             : new OrganisationMessagePageDto(value, null, MessagePaging.Write(cursor with { After = cursor.UpTo, AfterId = Guid.AllBitsSet }));
+    }
+}
+
+/// <summary>
+/// The posts of one channel, new or changed since the application last asked (Graph "chatMessage: delta" for a channel,
+/// <c>GET /teams/{id}/channels/{id}/messages/delta</c>, learn.microsoft.com/graph/api/chatmessage-delta, read 2026-12-13: "Retrieve the list of
+/// messages (without the replies) in a channel of a team", application ChannelMessage.Read.All; the same $top, $filter and eight months as
+/// chats). A reply's own changes come through the change notifications of its post.
+/// </summary>
+public sealed record GetChannelMessagesDelta(Guid TeamId, Guid ChannelId, int? Top, DateTimeOffset? ModifiedAfter, string? SkipToken, string? DeltaToken)
+    : IRequest<OrganisationMessagePageDto>;
+
+public sealed class GetChannelMessagesDeltaValidator : AbstractValidator<GetChannelMessagesDelta>
+{
+    public GetChannelMessagesDeltaValidator()
+    {
+        RuleFor(r => r.Top).InclusiveBetween(1, MessagePaging.MaxTop).When(r => r.Top is not null);
+        RuleFor(r => r).Must(r => r.SkipToken is null || r.DeltaToken is null).WithErrorCode("delta_token_invalid");
+    }
+}
+
+public sealed class GetChannelMessagesDeltaHandler(BlueChatDbContext db, TimeProvider clock) : IRequestHandler<GetChannelMessagesDelta, OrganisationMessagePageDto>
+{
+    public async Task<OrganisationMessagePageDto> Handle(GetChannelMessagesDelta request, CancellationToken ct)
+    {
+        if (!await db.Channels.AnyAsync(c => c.Id == request.ChannelId && c.TeamId == request.TeamId, ct))
+        {
+            throw AppException.NotFound("channel_not_found");
+        }
+
+        var rows =
+            from message in db.Messages.AsNoTracking()
+            join conversation in db.Conversations.AsNoTracking() on message.ConversationId equals conversation.Id
+            where conversation.Type == ConversationType.ChannelThread && conversation.ChannelId == request.ChannelId && message.Sequence == 1
+                  && message.PurgedAt == null
+            select new MessagePaging.Row { Message = message, From = 0, To = null };
+        return await GetUserChatMessagesDeltaHandler.RoundAsync(db, clock, rows, request.ChannelId, request.Top, request.ModifiedAfter,
+            request.SkipToken, request.DeltaToken, ct);
     }
 }
 
