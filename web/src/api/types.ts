@@ -35,6 +35,8 @@ export interface UserSettings {
   mutedApps?: string[];
   /** How a message reminder that comes due is told (T-046). */
   reminderNotifications?: "both" | "feed" | "banner";
+  /** What Enter does in a compose box (T-339): send (Shift+Enter: new line) or a new line (Ctrl+Enter sends). */
+  enterKey?: "send" | "newline";
   /** Quick views of the chat list (T-047): display choice per view, order, and whether the section is collapsed. */
   quickViews?: Record<string, "auto" | "always" | "unread" | "hide">;
   quickViewOrder?: string[];

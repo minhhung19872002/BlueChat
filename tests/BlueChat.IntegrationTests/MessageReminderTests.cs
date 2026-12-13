@@ -116,6 +116,15 @@ public sealed class MessageReminderTests(StackFixture stack)
         changed["reminderNotifications"] = JsonSerializer.SerializeToElement("never");
         (await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
+        // What Enter does in a compose box (T-339) is kept the same way: "send" by default, "newline", nothing else.
+        settings.GetProperty("enterKey").GetString().Should().Be("send");
+        changed["reminderNotifications"] = JsonSerializer.SerializeToElement("banner");
+        changed["enterKey"] = JsonSerializer.SerializeToElement("newline");
+        await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed));
+        (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/me/settings"))).GetProperty("enterKey").GetString().Should().Be("newline");
+        changed["enterKey"] = JsonSerializer.SerializeToElement("tab");
+        (await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
         var message = await SendAsync(ann, chat, "call the supplier");
         await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync($"/api/v1/me/reminders/{message}", new { dueAt = DateTimeOffset.UtcNow }));
         await SweepAsync();

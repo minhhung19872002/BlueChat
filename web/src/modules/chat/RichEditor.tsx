@@ -1,4 +1,5 @@
 import { BoldOutlined, CodeOutlined, FontColorsOutlined, ItalicOutlined, LinkOutlined, OrderedListOutlined, StrikethroughOutlined, TableOutlined, UnderlineOutlined, UnorderedListOutlined } from "@ant-design/icons";
+import { useSession } from "../../store/session";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import Mention from "@tiptap/extension-mention";
 import { Placeholder } from "@tiptap/extension-placeholder";
@@ -60,8 +61,10 @@ export const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function
   items.current = mentionItems;
   const submit = useRef(onSubmit);
   submit.current = onSubmit;
-  const enter = useRef(enterSends);
-  enter.current = enterSends;
+  // "Enter starts a new line" in Settings (T-339) leaves sending to Ctrl/Cmd+Enter in every compose box.
+  const newline = useSession((state) => state.settings?.enterKey) === "newline";
+  const enter = useRef(enterSends && !newline);
+  enter.current = enterSends && !newline;
   const files = useRef(onFiles);
   files.current = onFiles;
   const takeFiles = (list: FileList | null | undefined) => {

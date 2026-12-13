@@ -73,6 +73,11 @@ public sealed record UserSettingsDto
     /// read 2026-12-13: "the Activity feed, a banner, or both"): "both", "feed" or "banner".</summary>
     public string ReminderNotifications { get; init; } = "both";
 
+    /// <summary>What Enter does in a compose box (T-339; Microsoft Support "What's new in Microsoft Teams", March 2026, read 2026-12-13:
+    /// "Customize the Enter key function in Teams chat", in Settings): "send" (Shift+Enter starts a new line, the default) or "newline"
+    /// (Enter starts a new line, Ctrl+Enter sends).</summary>
+    public string EnterKey { get; init; } = "send";
+
     /// <summary>Quick views at the top of the chat list (T-047; Microsoft Support "Explore the new chat and channels experience in Microsoft
     /// Teams", read 2026-12-13: "Always", "When unread", "Hide"; "Drag sections in Quick views to rearrange"; MC1234574: by default a view
     /// shows "only when a user has at least one message associated with that view", the section "will be collapsible"). Each view of
@@ -165,6 +170,7 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
         RuleFor(x => x.Settings.QuickViewOrder).Must(order => order is not null && order.Count <= UserSettingsDto.QuickViewKeys.Count
             && order.Distinct().Count() == order.Count && order.All(UserSettingsDto.QuickViewKeys.Contains)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.ReminderNotifications).Must(value => value is "both" or "feed" or "banner").WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.EnterKey).Must(value => value is "send" or "newline").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.ChatLayout).Must(value => value is "separate" or "combined").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.BusyOnBusy).Must(value => value is "Disabled" or "Enabled" or "Unanswered").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.PinnedApps).Must(RailApps.Valid).WithErrorCode("settings_invalid");

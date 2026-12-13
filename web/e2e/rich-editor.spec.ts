@@ -218,3 +218,22 @@ test("Enter sends from the normal box, Shift+Enter starts a new line; the expand
   await page.keyboard.press("Control+Enter");
   await expect(own.last()).toContainText("đoạn hai");
 });
+
+test("with \"Enter starts a new line\" Enter adds a line and Ctrl+Enter sends (T-339)", async ({ page }) => {
+  await page.goto("/preview.html");
+  const editor = page.getByRole("textbox", { name: "Soạn tin nhắn" });
+  await editor.click();
+  // The setting as Settings saves it, in the page's own session store.
+  await page.evaluate(async () => {
+    const { useSession } = await import(/* @vite-ignore */ "/src/store/session.ts");
+    useSession.setState((state: { settings: object | null }) => ({ settings: { ...state.settings, enterKey: "newline" } }));
+  });
+  const before = await page.locator(".bc-chat-message.is-own").count();
+  await editor.pressSequentially("dòng một");
+  await page.keyboard.press("Enter");
+  await editor.pressSequentially("dòng hai");
+  await expect(editor.locator("p")).toHaveCount(2);
+  await expect(page.locator(".bc-chat-message.is-own")).toHaveCount(before);
+  await page.keyboard.press("Control+Enter");
+  await expect(page.locator(".bc-chat-message.is-own")).toHaveCount(before + 1);
+});

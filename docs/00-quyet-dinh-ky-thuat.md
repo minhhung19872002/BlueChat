@@ -3035,3 +3035,12 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Web: nút "Tệp trên BlueChat" cạnh "Đính kèm" trong ô soạn bài và ô soạn của bố cục luồng; tệp chọn được sao nền như tệp đang tải lên
   (T-315): gửi bài chờ sao xong. Tối đa 10 tệp như chat.
 - Thử: `ChannelPostsTests.A_file_already_in_BlueChat_is_copied_into_a_channel_post`, `ChannelPosts.test.tsx`.
+
+## D125. Chọn việc của phím Enter khi soạn tin (2026-12-13, T-339)
+
+- Nguồn: Microsoft Support "What's new in Microsoft Teams", tháng 3/2026 (đọc 2026-12-13): "Customize the Enter key function in Teams chat" —
+  chọn trong Settings Enter gửi tin hay xuống dòng.
+- Cài đặt người dùng `enterKey`: `send` (mặc định, như trước: Enter gửi, Shift+Enter xuống dòng) hoặc `newline` (Enter xuống dòng, Ctrl/Cmd+Enter
+  gửi); giá trị khác 400 `settings_invalid`. Trang Cài đặt có ô chọn "Phím Enter".
+- Áp ở `RichEditor`, nên mọi ô soạn dùng nó (chat, bài và trả lời kênh, luồng) theo cùng một lựa chọn; ô soạn mở rộng vẫn chỉ gửi bằng Ctrl+Enter.
+- Thử: `MessageReminderTests` (lưu và kiểm giá trị), Playwright `rich-editor.spec.ts` (Enter thêm dòng, Ctrl+Enter gửi, trình duyệt thật).
