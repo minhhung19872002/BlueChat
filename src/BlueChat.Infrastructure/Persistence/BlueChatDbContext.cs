@@ -45,6 +45,8 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
 
     public DbSet<SavedMessage> SavedMessages => Set<SavedMessage>();
 
+    public DbSet<MessageReminder> MessageReminders => Set<MessageReminder>();
+
     public DbSet<Draft> Drafts => Set<Draft>();
 
     public DbSet<FileItem> Files => Set<FileItem>();
@@ -952,6 +954,14 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
             e.ToTable("saved_messages", "chat");
             e.HasIndex(x => new { x.TenantId, x.UserId, x.MessageId }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.TenantId, x.UserId, x.CreatedAt });
+            e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
+        });
+
+        b.Entity<MessageReminder>(e =>
+        {
+            e.ToTable("message_reminders", "chat");
+            e.HasIndex(x => new { x.TenantId, x.UserId, x.MessageId }).IsUnique().HasFilter("deleted_at IS NULL");
+            e.HasIndex(x => x.DueAt).HasFilter("deleted_at IS NULL AND notified_at IS NULL AND completed_at IS NULL");
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId && x.DeletedAt == null);
         });
 

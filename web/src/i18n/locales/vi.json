@@ -157,7 +157,12 @@
     "busyRing": "Cuộc gọi mới vẫn đổ chuông",
     "busyOnBusy": "Khi tôi đang trong cuộc gọi",
     "chatLayoutSeparate": "Tách riêng (Chat và Nhóm)",
-    "chatLayoutCombined": "Gộp chung trong Chat"
+    "chatLayoutCombined": "Gộp chung trong Chat",
+    "reminders": "Lời nhắc tin nhắn",
+    "remindersHelp": "Lời nhắc bạn đặt trên tin nhắn sẽ báo khi đến hạn ở đâu. Dù chọn gì, lời nhắc vẫn nằm trong Trò chuyện › Lời nhắc.",
+    "reminders_both": "Hoạt động và biểu ngữ",
+    "reminders_feed": "Chỉ trong Hoạt động",
+    "reminders_banner": "Chỉ biểu ngữ"
   },
   "files": {
     "replaceConfirm": "Đã có {name} ở đây. Tải tệp này lên làm phiên bản mới của nó? (Huỷ để giữ cả hai.)",
@@ -282,7 +287,8 @@
       "threadReply": "{name} đã trả lời trong bài bạn theo dõi",
       "missedCall": "Cuộc gọi nhỡ từ {name}",
       "meetingInvite": "{name} mời bạn họp: {title}",
-      "appNotification": "{name}: {title}"
+      "appNotification": "{name}: {title}",
+      "reminder": "Lời nhắc về một tin nhắn"
     },
     "search": "Tìm trong hoạt động"
   },
@@ -1059,7 +1065,8 @@
   },
   "notify": {
     "newMessage": "Tin nhắn mới",
-    "urgentReminder": "Có tin khẩn đang chờ bạn đọc"
+    "urgentReminder": "Có tin khẩn đang chờ bạn đọc",
+    "reminderDue": "Lời nhắc"
   },
   "poll": {
     "label": "Thăm dò: {question}",
@@ -2022,7 +2029,11 @@
       "send": "Gửi duyệt",
       "isUpdate": "bản cập nhật",
       "reason": "Lý do: {reason}",
-      "status": { "Pending": "Chờ duyệt", "Published": "Đã xuất bản", "Rejected": "Bị từ chối" }
+      "status": {
+        "Pending": "Chờ duyệt",
+        "Published": "Đã xuất bản",
+        "Rejected": "Bị từ chối"
+      }
     },
     "back": "Trở lại danh sách ứng dụng",
     "tabFrame": "{name} (ứng dụng)"
@@ -2081,5 +2092,32 @@
     "thanks": "Đã gửi. Cảm ơn bạn đã góp ý.",
     "failed": "Chưa gửi được góp ý. Hãy thử lại.",
     "tooMany": "Bạn đã gửi nhiều góp ý trong giờ này. Hãy thử lại sau."
+  },
+  "reminders": {
+    "title": "Lời nhắc",
+    "remindMe": "Nhắc tôi",
+    "edit": "Đổi giờ",
+    "remove": "Gỡ",
+    "complete": "Xong",
+    "reopen": "Chưa xong",
+    "empty": "Chưa có lời nhắc. Chọn \"Nhắc tôi\" trên một tin nhắn để quay lại sau.",
+    "setFor": "Sẽ nhắc lúc {when}",
+    "setFailed": "Không đặt được lời nhắc.",
+    "customLabel": "Ngày và giờ",
+    "setCustom": "Đặt",
+    "completedAt": "Xong {when}",
+    "dueCount": "{count} đến hạn",
+    "group": {
+      "due": "Đến hạn",
+      "upcoming": "Sắp tới",
+      "completed": "Đã xong"
+    },
+    "preset": {
+      "now": "Ngay bây giờ",
+      "laterToday": "Cuối ngày hôm nay",
+      "tomorrow": "Ngày mai",
+      "nextWeek": "Tuần sau",
+      "custom": "Chọn ngày giờ"
+    }
   }
 }

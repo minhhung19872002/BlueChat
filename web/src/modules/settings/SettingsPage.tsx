@@ -272,6 +272,10 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
       <Select id="bc-missed" value={settings.missedActivityEmail ?? "hourly"} style={{ minWidth: 200 }} onChange={(value) => change("missedActivityEmail", value)}
         options={(["hourly", "daily", "off"] as const).map((value) => ({ value, label: t(`settings.missedEmail_${value}`) }))} />
     </Form.Item>
+    <Form.Item label={t("settings.reminders")} extra={t("settings.remindersHelp")} htmlFor="bc-reminders">
+      <Select id="bc-reminders" value={settings.reminderNotifications ?? "both"} style={{ minWidth: 200 }} onChange={(value) => change("reminderNotifications", value)}
+        options={(["both", "feed", "banner"] as const).map((value) => ({ value, label: t(`settings.reminders_${value}`) }))} />
+    </Form.Item>
     <Form.Item label={t("settings.sound")} htmlFor="bc-sound">
       <Switch id="bc-sound" checked={settings.notificationSound} onChange={(value) => change("notificationSound", value)} />
     </Form.Item>

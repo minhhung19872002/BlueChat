@@ -1,3 +1,4 @@
+import { RemindersPanel, useReminders } from "./Reminders";
 import { botsApi } from "../../api/bots";
 import { TeamBotsSection } from "../teams/TeamBotsSection";
 // The bots dialog is drawn as a meeting dialog (BUG-130).
@@ -11,7 +12,7 @@ import type { TFunction } from "i18next";
 import { api } from "../../api/client";
 import { withDlpReason } from "../../api/dlp";
 import { nextDraftRevision } from "../../api/draftRevision";
-import { ConversationType, Importance, MessageKind, type ChatSection, type Conversation, type Draft, type ChatMessage, type TeamTag, type UserEvent } from "../../api/types";
+import { ConversationType, Importance, MessageKind, ReminderStatus, type ChatSection, type Conversation, type Draft, type ChatMessage, type TeamTag, type UserEvent } from "../../api/types";
 import { onEvent } from "../../realtime/gateway";
 import { useSession } from "../../store/session";
 import { CHANNEL_DRAG, ChatWorkspace, type ChatTab, type ChatMessageView, type ConversationSummary, type ListAction, type SectionAction } from "./ChatWorkspace";
@@ -106,6 +107,9 @@ export default function ChatPage() {
   const [upload, setUpload] = useState<{ sent: number; total: number } | null>(null);
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [showSaved, setShowSaved] = useState(false);
+  const [showReminders, setShowReminders] = useState(false);
+  const reminderList = useReminders();
+  const dueReminders = (reminderList.data ?? []).filter((item) => item.status === ReminderStatus.Due).length;
   const [savedWhere, setSavedWhere] = useState<"All" | "Chats" | "Channels">("All");
   const [urgentAlert, setUrgentAlert] = useState<{ conversationId: string; text: string } | null>(null);
   const typingTimeout = useRef<number>();
@@ -607,7 +611,8 @@ export default function ChatPage() {
     onCall={canCall && selectedId && !calls.inCall && selectedChat && !selectedChat.hasLeft
       && (selectedChat.type === ConversationType.OneOnOne || selectedChat.type === ConversationType.Group)
       ? (video) => void calls.start(selectedId, video) : undefined}
-    saved={savedViews} hasMoreSaved={saved.hasNextPage} onLoadMoreSaved={() => void saved.fetchNextPage()} onToggleSaved={() => setShowSaved((open) => !open)} onUnsave={unsave}
+    saved={savedViews} hasMoreSaved={saved.hasNextPage} onLoadMoreSaved={() => void saved.fetchNextPage()} onToggleSaved={() => { setShowReminders(false); setShowSaved((open) => !open); }}
+    reminders={{ open: showReminders, due: dueReminders, panel: <RemindersPanel nameOf={person} />, onSet: (messageId, at) => api.setReminder(messageId, at.toISOString()), onToggle: () => { setShowSaved(false); setShowReminders((open) => !open); } }} onUnsave={unsave}
     savedWhere={savedWhere} onSavedWhereChange={setSavedWhere} attachmentsEnabled
     typingText={typing?.conversationId === selectedId ? t("chat.typingName", { name: person(typing.userId) }) : undefined}
     hasOlder={thread.hasOlder} hasNewer={thread.hasNewer} onLoadOlder={thread.loadOlder} onLoadNewer={thread.loadNewer}

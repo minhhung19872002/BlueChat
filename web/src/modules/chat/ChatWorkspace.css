@@ -174,3 +174,13 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 .bc-chat-channel { display: flex; flex-direction: column; min-height: 0; flex: 1; overflow: auto; padding: 1rem 1.5rem; }
 .bc-chat-channel-title { margin: 0 0 0.5rem; font-size: 1.1rem; }
 @media (max-width: 720px) { .bc-chat-override-back { display: flex; } .bc-chat-channel { padding: 0.75rem 1rem; } }
+/* Message reminders (T-046): the time menu opens below its button, above the messages around it. */
+.bc-remind { position: relative; display: inline-flex; align-items: center; gap: 0.3rem; }
+.bc-remind-menu { position: absolute; z-index: 5; inset-block-start: 100%; inset-inline-end: 0; display: flex; flex-direction: column; align-items: stretch; gap: 0.15rem;
+  min-inline-size: 12rem; padding: 0.3rem; background: var(--bc-surface); border: 1px solid var(--bc-border); border-radius: 0.5rem; box-shadow: 0 4px 12px rgb(0 0 0 / 0.16); }
+.bc-remind-menu .bc-chat-action { justify-content: flex-start; text-align: start; }
+.bc-remind-custom { display: flex; gap: 0.3rem; align-items: center; flex-wrap: wrap; }
+.bc-remind-status { font-size: 0.75rem; color: var(--bc-textMuted); white-space: nowrap; }
+.bc-reminder-item { align-items: flex-start; flex-wrap: wrap; }
+.bc-reminder-actions { display: flex; gap: 0.2rem; flex-wrap: wrap; }
+.bc-reminder-badge { margin-inline-start: 0.35rem; padding: 0 0.4rem; border-radius: 999px; background: var(--bc-danger); color: var(--bc-bg); font-size: 0.75rem; }

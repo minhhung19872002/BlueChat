@@ -225,6 +225,14 @@ public sealed class ActivityFeed(BlueChatDbContext db, ICurrentUser currentUser,
             Detail = reason, Preview = preview, ChainId = chainId,
         });
 
+    /// <summary>A reminder the person set on a message came due (T-046): only in the feed here; a banner, if wanted, goes on its own.</summary>
+    public void Reminder(Guid userId, Guid conversationId, Guid messageId, Guid? teamId, Guid? channelId, string? preview) =>
+        Add(new ActivityItem
+        {
+            UserId = userId, Kind = ActivityKind.Reminder, ActorId = userId, ConversationId = conversationId, MessageId = messageId, TeamId = teamId,
+            ChannelId = channelId, Preview = preview,
+        }, banner: false);
+
     /// <summary>Someone was added to a team, or made one of its owners.</summary>
     public void Team(Guid userId, Guid teamId, ActivityKind kind)
     {

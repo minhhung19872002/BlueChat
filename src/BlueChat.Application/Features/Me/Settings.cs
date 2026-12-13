@@ -69,6 +69,10 @@ public sealed record UserSettingsDto
     /// notification", and a person can turn an app's notifications off.</summary>
     public IReadOnlyList<Guid> MutedApps { get; init; } = [];
 
+    /// <summary>How a message reminder that comes due is told (T-046; Microsoft Support "Set reminders for messages in Microsoft Teams",
+    /// read 2026-12-13: "the Activity feed, a banner, or both"): "both", "feed" or "banner".</summary>
+    public string ReminderNotifications { get; init; } = "both";
+
     public const int MaxMutedApps = 100;
 
     public static readonly UserSettingsDto Default = new();
@@ -138,6 +142,7 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
                 && q.Days is not null && q.Days.All(day => day is >= 0 and <= 6) && q.Days.Distinct().Count() == q.Days.Count)
             .WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.MissedActivityEmail).Must(value => value is "hourly" or "daily" or "off").WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.ReminderNotifications).Must(value => value is "both" or "feed" or "banner").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.ChatLayout).Must(value => value is "separate" or "combined").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.BusyOnBusy).Must(value => value is "Disabled" or "Enabled" or "Unanswered").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.PinnedApps).Must(RailApps.Valid).WithErrorCode("settings_invalid");

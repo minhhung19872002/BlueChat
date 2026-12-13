@@ -726,6 +726,25 @@ public sealed class SavedMessage : Entity
     public Guid MessageId { get; set; }
 }
 
+/// <summary>
+/// chat.message_reminders: a person's own reminder about a chat or channel message (T-046). Private to that person: nobody else sees or
+/// is told of it. Due at <see cref="DueAt"/>; told once (<see cref="NotifiedAt"/>); kept as completed when marked so.
+/// </summary>
+public sealed class MessageReminder : Entity
+{
+    public Guid UserId { get; set; }
+
+    public Guid ConversationId { get; set; }
+
+    public Guid MessageId { get; set; }
+
+    public DateTimeOffset DueAt { get; set; }
+
+    public DateTimeOffset? NotifiedAt { get; set; }
+
+    public DateTimeOffset? CompletedAt { get; set; }
+}
+
 /// <summary>chat.message_versions: every earlier body of an edited message, kept for compliance; members only see the
 /// current body and the edited mark. <c>CreatedAt</c>/<c>CreatedBy</c> say when and by whom it was replaced.</summary>
 public sealed class MessageVersion : Entity
@@ -1033,6 +1052,9 @@ public enum ActivityKind
     /// <summary>An installed app (bot) notified this person (T-090, docs/00 D91): its reason in <c>Detail</c>, its text in
     /// <c>Preview</c>; the actor is the bot's own user.</summary>
     AppNotification,
+
+    /// <summary>A reminder the person set on a message came due (T-046); the entry opens that message.</summary>
+    Reminder,
 }
 
 /// <summary>activity.items: one entry of a person's activity feed (spec 8.4). What it points at (conversation, message,
@@ -1138,6 +1160,9 @@ public enum PushKind
 
     /// <summary>A reminder of an urgent message not read yet (T-032): alerts again under the message's own notification.</summary>
     UrgentReminder,
+
+    /// <summary>A person's own message reminder came due (T-046), as a banner whether or not the feed has it.</summary>
+    Reminder,
 }
 
 /// <summary>push.messages: a push waiting to go out (outbox), written with what caused it.</summary>

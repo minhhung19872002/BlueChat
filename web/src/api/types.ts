@@ -33,6 +33,8 @@ export interface UserSettings {
   unpinnedApps?: string[];
   /** Apps (bots) whose activity notifications I turned off (T-090). */
   mutedApps?: string[];
+  /** How a message reminder that comes due is told (T-046). */
+  reminderNotifications?: "both" | "feed" | "banner";
 }
 
 export const defaultSettings: UserSettings = {
@@ -286,6 +288,22 @@ export interface PinnedMessage {
   message: ChatMessage;
   pinnedBy: string;
   pinnedAt: string;
+}
+
+/** Status of a message reminder (T-046). */
+export const ReminderStatus = { Due: 0, Upcoming: 1, Completed: 2 } as const;
+
+/** The caller's own reminder on a chat or channel message (T-046). */
+export interface MessageReminder {
+  id: string;
+  messageId: string;
+  conversationId: string;
+  teamId?: string | null;
+  channelId?: string | null;
+  dueAt: string;
+  completedAt?: string | null;
+  status: number;
+  message: ChatMessage;
 }
 
 export interface SavedMessage {
@@ -551,7 +569,7 @@ export interface ChannelMentions {
 }
 
 /** Activity kinds as the API numbers them. */
-export const ActivityKind = { Mention: 0, TeamMention: 1, ChannelMention: 2, TagMention: 3, EveryoneMention: 4, Reply: 5, Reaction: 6, AddedToTeam: 7, MadeTeamOwner: 8, NewPost: 9, ThreadReply: 10, MissedCall: 11, MeetingInvite: 12, TeamJoinRequest: 13, AppNotification: 14 } as const;
+export const ActivityKind = { Mention: 0, TeamMention: 1, ChannelMention: 2, TagMention: 3, EveryoneMention: 4, Reply: 5, Reaction: 6, AddedToTeam: 7, MadeTeamOwner: 8, NewPost: 9, ThreadReply: 10, MissedCall: 11, MeetingInvite: 12, TeamJoinRequest: 13, AppNotification: 14, Reminder: 15 } as const;
 
 /** One entry of the activity feed (spec 8.4). */
 export interface ActivityEntry {

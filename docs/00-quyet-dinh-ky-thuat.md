@@ -2646,3 +2646,28 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   thẻ định danh, không cho quyền nào ở BlueID). BlueChat coi nó như vai trò ứng dụng `Chat.Admin`: quản trị viên của tổ chức
   (`AdminRole.TenantAdmin`), cộng với vai trò gán ở trung tâm quản trị của BlueChat. Vai trò quản trị khác của BlueID không cho gì.
 - Gói `BlueID.AspNetCore` vẫn ở 1.26.0: chỉ đọc thêm một giá trị của claim đã có. Thử: `BlueIDs_CHAT_ADMIN_admin_role_gives_…`.
+
+## D94. Lời nhắc trên tin nhắn (2026-12-13, T-046)
+
+- Nguồn: Microsoft Support "Set reminders for messages in Microsoft Teams"
+  (https://support.microsoft.com/en-us/teams/notifications-settings/set-reminders-messages, đọc 2026-12-13): "More options" >
+  "Remind me" với "Now", "Later today", "Tomorrow", "Next week", "Custom"; danh sách ở "Chat > Quick views > Reminders", "organized by
+  status" Due / Upcoming / Completed; "a badge appears next to Reminders" khi đến hạn; "Edit reminder", "Remove reminder" ("doesn't
+  delete the original message"), "Complete"; báo qua "the Activity feed, a banner, or both", tắt báo không xoá lời nhắc. Microsoft 365
+  roadmap 565869 (sửa 2026-11-04): "Reminders are private to each user and include message context", tin chat và tin kênh.
+- Bảng `chat.message_reminders` (một lời nhắc cho mỗi người, mỗi tin; `due_at`, `notified_at`, `completed_at`). Đặt lại giờ thì lời
+  nhắc lại "chưa báo", "chưa xong". Giờ hợp lệ: từ 5 phút trước đến 366 ngày tới; tối đa 500 lời nhắc chưa xong mỗi người (mã
+  `reminder_time_invalid`, `reminder_limit`).
+- Chỉ đặt được trên tin văn bản người đó đang đọc được: tin chat trong khoảng lịch sử của mình (kể cả chat đã rời, như Đã lưu), tin kênh
+  khi đang đọc được kênh. Danh sách và lúc báo đều kiểm lại: tin bị xoá hoặc ngoài tầm thì không hiện, không báo (đánh dấu đã báo).
+- `MessageReminderWorker` mỗi 10 giây lấy lời nhắc đến hạn; mỗi lời nhắc được khoá `FOR UPDATE SKIP LOCKED` và xử lý trong phạm vi của
+  chính người đó (`JobIdentity.ActAsAsync`), nên nhiều nút API chạy cùng lúc vẫn báo đúng một lần. Báo theo cài đặt
+  `reminderNotifications`: "both" (mặc định), "feed" (mục `ActivityKind.Reminder` trong Hoạt động, không pop-up), "banner" (push
+  `PushKind.Reminder` + sự kiện `reminder.due` cho pop-up trong ứng dụng).
+- API: `GET /api/v1/me/reminders[?status=Due|Upcoming|Completed]`, `PUT /me/reminders/{messageId}` `{ dueAt }`,
+  `PUT|DELETE /me/reminders/{messageId}/completed`, `DELETE /me/reminders/{messageId}`; sự kiện `reminders.changed` cho các phiên khác.
+- Web: nút đồng hồ "Nhắc tôi" trên tin chat và "Nhắc tôi" trên bài/trả lời kênh; "Cuối ngày hôm nay" = 2 giờ sau (chỉ khi còn trong
+  ngày), "Ngày mai" 9:00, "Tuần sau" thứ Hai 9:00 (giờ máy người dùng), "Chọn ngày giờ". Mục "Lời nhắc" cạnh "Đã lưu" trong danh sách
+  chat, có số đến hạn; nhóm Đến hạn / Sắp tới / Đã xong; Xong, Đổi giờ, Gỡ, mở tin. Cài đặt > Thông báo > "Lời nhắc tin nhắn".
+- Khác Teams: không có ẩn/hiện mục Lời nhắc theo cài đặt Quick views; Microsoft không nói giới hạn số lượng hay thời gian, BlueChat đặt
+  500 / 366 ngày. Thử: `MessageReminderTests`, `Reminders.test.tsx`.

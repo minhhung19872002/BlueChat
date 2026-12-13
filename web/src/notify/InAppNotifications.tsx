@@ -11,7 +11,7 @@ import { useActiveCall } from "../media/activeCall";
 
 const TEXT_KEYS: Record<number, string> = {
   0: "mention", 1: "teamMention", 2: "channelMention", 3: "tagMention", 4: "everyoneMention", 5: "reply", 6: "reaction", 7: "addedToTeam", 8: "madeTeamOwner", 9: "newPost", 10: "threadReply",
-  11: "missedCall", 12: "meetingInvite", 13: "teamJoinRequest", 14: "appNotification",
+  11: "missedCall", 12: "meetingInvite", 13: "teamJoinRequest", 14: "appNotification", 15: "reminder",
 };
 
 /** T-094: while BlueChat is open, new activity shows as a notification in the app (not on the Activity page itself),
@@ -59,6 +59,23 @@ export function InAppNotifications() {
       onClick: () => { notification.destroy(key); navigate(`/chat?c=${payload.conversationId}`); },
     });
   }), [location.pathname, navigate, sound, t]);
+  // A message reminder that came due (T-046), as a banner when the person keeps banners on for reminders; the feed entry, if any, is quiet.
+  useEffect(() => onEvent((event) => {
+    if (event.type !== "reminder.due") return;
+    const payload = event.payload as { messageId: string; conversationId: string; teamId?: string | null; channelId?: string | null; preview?: string; banner?: boolean };
+    if (!payload?.messageId || payload.banner === false) return;
+    if (sound) playChime();
+    const path = payload.teamId && payload.channelId
+      ? `/teams?team=${payload.teamId}&channel=${payload.channelId}&post=${payload.conversationId}`
+      : `/chat?c=${payload.conversationId}&m=${payload.messageId}`;
+    const preview = payload.preview ?? "";
+    notifyHost(t("notify.reminderDue"), preview, path);
+    const key = `reminder:${payload.messageId}`;
+    notification.open({
+      key, message: t("notify.reminderDue"), description: preview, placement: "bottomRight",
+      onClick: () => { notification.destroy(key); navigate(path); },
+    });
+  }), [navigate, sound, t]);
   useEffect(() => onEvent((event) => {
     if (event.type !== "activity.new" || location.pathname.startsWith("/activity")) return;
     const payload = event.payload as { id?: string; banner?: boolean } | undefined;

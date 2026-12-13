@@ -1,3 +1,4 @@
+import { RemindMe } from "../chat/RemindMe";
 import { CloseOutlined, MessageOutlined, PaperClipOutlined, SendOutlined } from "@ant-design/icons";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -192,6 +193,7 @@ function MessageBlock({ postId, message, actions }: { postId: string; message: C
       {onReact && !message.isDeleted && <button type="button" aria-pressed={mine} aria-label={t("posts.like")} onClick={() => void onReact(postId, message.id, QUICK_REACTION, !mine)}>{QUICK_REACTION}</button>}
       {onSave && !message.isDeleted && message.kind === 0 && <button type="button" disabled={saved}
         onClick={() => void onSave(postId, message.id).then(() => setSaved(true)).catch(() => undefined)}>{t(saved ? "posts.saved" : "posts.save")}</button>}
+      {onSave && !message.isDeleted && message.kind === 0 && <RemindMe onSet={(at) => api.setReminder(message.id, at.toISOString())} label={t("reminders.remindMe")} />}
       {own && onEdit && !message.isDeleted && <button type="button" onClick={() => { setBody({ html: message.bodyHtml || plainHtml(message.bodyText), text: message.bodyText }); setEditing(true); }}>{t("posts.edit")}</button>}
       {own && postChannels && message.sequence === 1 && message.kind === 0 && !message.isDeleted && <button type="button" aria-pressed={placing}
         onClick={() => setPlacing((open) => !open)}>{t("posts.channels")}</button>}
