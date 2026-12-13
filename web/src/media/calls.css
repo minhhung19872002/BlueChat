@@ -488,3 +488,17 @@
 }
 .bc-call-grid:not([data-layout="speaker"]):is([data-count="5"], [data-count="6"], [data-count="7"], [data-count="8"], [data-count="9"], [data-count="10"],
   [data-count="11"], [data-count="12"], [data-count="13"], [data-count="14"], [data-count="15"], [data-count="16"]) .bc-call-tile { aspect-ratio: auto; min-block-size: 0; }
+
+/* A reaction on the sender's own tile (T-379), for as long as it flies. */
+.bc-call-tile-reaction {
+  position: absolute;
+  inset-block-start: 0.5rem;
+  inset-inline-start: 0.5rem;
+  font-size: 2rem;
+  line-height: 1;
+  animation: bc-call-tile-reaction-pop 0.3s ease-out;
+  pointer-events: none;
+}
+.bc-call-tile-reaction .bc-call-reaction-image { inline-size: 2rem; block-size: 2rem; }
+@keyframes bc-call-tile-reaction-pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .bc-call-tile-reaction { animation: none; } }

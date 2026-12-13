@@ -418,6 +418,11 @@ describe("call view", () => {
       states: { bob: { mic: false, camera: false } } }} connection={connection} callId="call-1" permissions={7} onHangUp={() => undefined} />);
     expect(screen.getByLabelText("Hand raised, number 2")).toBeTruthy();
     expect(screen.getByLabelText("Bob's microphone is off")).toBeTruthy();
+    // The reaction shows on Bob's own tile too (T-379), the newest one when he sent several.
+    expect(screen.getByTestId("tile-reaction-bob").textContent).toBe("❤️");
+    rerender(<CallView snapshot={{ ...snapshot, hands: ["me", "bob"], reactions: [{ key: 1, participant: "bob", reaction: "love" }, { key: 2, participant: "bob", reaction: "laugh" }],
+      states: { bob: { mic: false, camera: false } } }} connection={connection} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    expect(screen.getByTestId("tile-reaction-bob").textContent).toBe("😆");
     expect(screen.getByText("Love")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Lower hand" }));
     expect(connection.setHand).toHaveBeenLastCalledWith(false);
@@ -457,7 +462,9 @@ describe("call view", () => {
     expect(document.querySelector(".bc-call-reaction .bc-call-reaction-image")?.getAttribute("src")).toBe("blob:rocket");
     expect(screen.getByText("Reaction: rocket")).toBeTruthy();
     // One this person cannot load (another organisation's, a deleted one) still shows who reacted.
-    expect(screen.getAllByText("⭐")).toHaveLength(1);
+    expect(document.querySelectorAll(".bc-call-reactions .bc-call-reaction")[1]?.textContent).toContain("⭐");
+    // Bob's tile shows his newest one (T-379).
+    expect(screen.getByTestId("tile-reaction-bob").textContent).toBe("⭐");
   });
 
   it("lowers my raised hand a few seconds after I spoke, unless I keep it raised (T-378)", () => {

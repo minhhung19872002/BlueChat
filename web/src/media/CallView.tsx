@@ -499,6 +499,13 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
           return (
             <figure key={p.id} className={classes}>
               {track ? <TrackVideo track={track} label={p.name} muted /> : <span className="bc-call-initials" aria-hidden="true">{p.name.slice(0, 1).toUpperCase()}</span>}
+              {/* Microsoft Support "Express yourself in Teams meetings with live reactions" (read 2026-12-14): reactions "also appear on the
+                  profile pictures of participants who send reactions" (T-379); the flying one above already says it to screen readers. */}
+              {(() => {
+                const latest = snapshot.reactions.findLast((r) => r.participant === p.id);
+                return latest && <span key={latest.key} className="bc-call-tile-reaction" data-testid={`tile-reaction-${p.id}`} aria-hidden="true">
+                  {REACTION_GLYPH[latest.reaction] ?? <BrandedGlyph reaction={branded.find((b) => b.key === latest.reaction)} />}</span>;
+              })()}
               <figcaption>{snapshot.spotlight === p.id && <StarOutlined aria-label={t("call.inSpotlight")} />}
                 {snapshot.hands.includes(p.id) && <HandBadge order={snapshot.hands.indexOf(p.id) + 1} />}{p.name}
                 {snapshot.states[p.id]?.mic === false && <AudioMutedOutlined aria-label={t("call.micOffOf", { name: p.name })} />}</figcaption>
