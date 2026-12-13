@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
 import type { CallConnection, CallSnapshot } from "./callConnection";
@@ -352,6 +352,28 @@ describe("call view", () => {
     fireEvent.click(screen.getByRole("button", { name: "Lower hand" }));
     expect(connection.setHand).toHaveBeenLastCalledWith(false);
     expect(screen.queryByRole("button", { name: "Reactions" })).toBeNull();
+  });
+
+  it("says so after a while on a weak network and turns the camera off from the notice (T-342)", () => {
+    vi.useFakeTimers();
+    const poor = { ...snapshot, quality: "poor" as const, cameraOn: true };
+    const { rerender } = render(<CallView snapshot={poor} connection={connection} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    expect(screen.queryByText(/network connection is weak/)).toBeNull();
+    act(() => { vi.advanceTimersByTime(6000); });
+    expect(screen.getByText(/Turning your camera off may help/)).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: "Turn camera off" }).at(-1)!);
+    expect(connection.setCamera).toHaveBeenCalledWith(false);
+    expect(screen.queryByText(/network connection is weak/)).toBeNull();
+    // Dismissed, it stays away while the network is still weak; a good spell brings it back next time.
+    rerender(<CallView snapshot={{ ...poor, quality: "fair" }} connection={connection} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    rerender(<CallView snapshot={poor} connection={connection} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    act(() => { vi.advanceTimersByTime(6000); });
+    expect(screen.queryByText(/network connection is weak/)).toBeNull();
+    rerender(<CallView snapshot={{ ...poor, quality: "good" }} connection={connection} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    rerender(<CallView snapshot={{ ...poor, cameraOn: false }} connection={connection} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    act(() => { vi.advanceTimersByTime(6000); });
+    expect(screen.getByText("Your network connection is weak: others may not see or hear you well.")).toBeTruthy();
+    vi.useRealTimers();
   });
 
   it("offers the organisation's branded reactions beside BlueChat's and flies them with their image (T-341)", () => {

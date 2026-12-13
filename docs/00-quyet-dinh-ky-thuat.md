@@ -3074,3 +3074,12 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   Giới hạn một biểu cảm mỗi 300 ms giữ nguyên; đi qua nút biên như cũ.
 - Web: thanh cảm xúc trong cuộc gọi có thêm ảnh của tổ chức sau 5 biểu cảm của BlueChat; Quản trị > mục "Biểu cảm thương hiệu trong cuộc họp".
 - Thử: `BrandedReactionsTests`, `ModerationTests.Reactions_…` (nút media), `CallView.test.tsx`, `BrandedReactionsAdmin.test.tsx`.
+
+## D128. Báo mạng yếu trong cuộc gọi, gợi ý tắt video (2026-12-13, T-342)
+
+- Nguồn: Microsoft Support "What's new in Microsoft Teams", tháng 2/2026 (đọc 2026-12-13): "Network strength indicator in Teams meetings" —
+  thông báo khi kết nối yếu, kèm gợi ý như tắt video.
+- Dựa trên chỉ báo chất lượng T-166 (đọc getStats mỗi 2 giây): khi chất lượng "kém" liên tục 6 giây (ba lần đọc), cuộc gọi hiện thông báo;
+  camera đang bật thì có nút "Tắt camera" (gửi âm thanh qua mạng yếu quan trọng hơn hình). Bấm đóng thì không hiện lại cho tới khi mạng tốt
+  lại một lần, để không làm phiền khi mạng chập chờn. Chỉ ở phía người dùng, không cần máy chủ.
+- Thử: `CallView.test.tsx` ("says so after a while on a weak network").

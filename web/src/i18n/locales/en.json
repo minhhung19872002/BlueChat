@@ -1172,6 +1172,8 @@
     "prepare": "Prepare a poll"
   },
   "call": {
+    "weakNetwork": "Your network connection is weak: others may not see or hear you well.",
+    "weakNetworkVideo": "Your network connection is weak. Turning your camera off may help others hear you.",
     "reactionBranded": "Reaction: {name}",
     "scamSuspected": "Scam suspected.",
     "scamHint": "{name} may be pretending to be your organisation or someone in it. Don't share passwords, codes or payment details.",

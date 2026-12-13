@@ -28,6 +28,26 @@ const TOWN_HALL = 5;
 /** BlueChat's pictures for its reactions (Unicode emoji, drawn by the system font). */
 const REACTION_GLYPH: Record<string, string> = { like: "👍", love: "❤️", applause: "👏", laugh: "😆", wow: "😮" };
 
+/** How long the connection stays poor before the call says so (three 2-second readings). */
+export const WEAK_NETWORK_MS = 6000;
+
+/**
+ * The weak network notice (T-342; Microsoft Support "What's new in Microsoft Teams", February 2026: a notification about weak
+ * connectivity, with suggestions such as turning video off): shown once the quality has been poor for {@link WEAK_NETWORK_MS};
+ * dismissed, it stays away until the connection is good again.
+ */
+function useWeakNetwork(quality: string | null) {
+  const [poorSince, setPoorSince] = useState<boolean>(false);
+  const [dismissed, setDismissed] = useState(false);
+  useEffect(() => {
+    if (quality === "good") setDismissed(false);
+    if (quality !== "poor") { setPoorSince(false); return; }
+    const timer = setTimeout(() => setPoorSince(true), WEAK_NETWORK_MS);
+    return () => clearTimeout(timer);
+  }, [quality]);
+  return { shown: poorSince && !dismissed && quality === "poor", dismiss: () => setDismissed(true) };
+}
+
 /** A branded reaction flying over the call: its image, or a star for one this person cannot load (a guest, a deleted one). */
 function BrandedGlyph({ reaction }: { reaction?: ShownReaction }) {
   return reaction ? <img className="bc-call-reaction-image" src={reaction.image} alt="" /> : <span aria-hidden="true">⭐</span>;
@@ -218,6 +238,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   const [page, setPage] = useState(0);
   const [pinned, setPinned] = useState<string | null>(null);
   const [hideSelf, setHideSelf] = useState(false);
+  const weakNetwork = useWeakNetwork(snapshot.quality);
   const [hideCameraOff, setHideCameraOff] = useState(false);
   const [viewing, setViewing] = useState(false);
   // Why recording did not start, when the server said no (BUG-119).
@@ -516,6 +537,13 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
       {(call?.recording || snapshot.recording) && <p className="bc-call-recording" role="status"><span aria-hidden="true" />{t("recording.banner")}</p>}
       {snapshot.talkingWhileMuted && !snapshot.mutedByOthers && <p className="bc-call-notice" role="status">{t("call.talkingWhileMuted")}</p>}
       {snapshot.deviceProblem && <p className="bc-call-error-inline" role="alert">{t(snapshot.deviceProblem === "microphone" ? "call.micStopped" : "call.cameraStopped")}</p>}
+      {/* A weak network for a while (T-342): say so, and offer to turn the camera off while it is on. */}
+      {weakNetwork.shown && <div className="bc-call-notice" role="status">
+        <span>{t(snapshot.cameraOn && canCamera ? "call.weakNetworkVideo" : "call.weakNetwork")}</span>
+        {snapshot.cameraOn && canCamera && <button type="button" onClick={() => { void connection.setCamera(false).catch(() => undefined); weakNetwork.dismiss(); }}>
+          {t("call.cameraOff")}</button>}
+        <button type="button" onClick={weakNetwork.dismiss}>{t("call.dismiss")}</button>
+      </div>}
       {snapshot.quality && <p className={`bc-call-quality bc-call-quality-${snapshot.quality}`} role="status"
         aria-label={t("call.quality", { quality: t(`call.quality_${snapshot.quality}`) })}>
         <span aria-hidden="true" /><span aria-hidden="true" /><span aria-hidden="true" />

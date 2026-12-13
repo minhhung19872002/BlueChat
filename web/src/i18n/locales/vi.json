@@ -1172,6 +1172,8 @@
     "prepare": "Soạn một thăm dò"
   },
   "call": {
+    "weakNetwork": "Kết nối mạng của bạn yếu: người khác có thể không nghe hoặc thấy rõ bạn.",
+    "weakNetworkVideo": "Kết nối mạng của bạn yếu. Tắt camera có thể giúp người khác nghe rõ bạn hơn.",
     "reactionBranded": "Biểu cảm: {name}",
     "scamSuspected": "Nghi lừa đảo.",
     "scamHint": "{name} có thể đang giả danh tổ chức của bạn hoặc một người trong tổ chức. Đừng cung cấp mật khẩu, mã xác nhận hay thông tin thanh toán.",
