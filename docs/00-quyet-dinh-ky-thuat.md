@@ -2822,6 +2822,8 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   trạng thái Đang tải / Đã tải xong / Lỗi và giờ; Thử lại, Tải lại, bỏ khỏi danh sách, Xoá danh sách (giữ cái đang tải); tối đa 30 mục,
   mất khi tải lại trang. Mọi chỗ tải tệp (đính kèm chat/kênh, trình xem ảnh, màn Tệp, phiên bản tệp) đi qua `store/downloads.ts`; các bản
   xuất CSV/zip của quản trị không vào danh sách. Chưa xem bằng mắt trong trình duyệt (trang xem thử ẩn thanh trên cùng). Thử: `DownloadsButton.test.tsx`.
+- Xem bằng mắt 2026-12-13 ở `preview.html` (trang xem thử giờ hiện nút với ba tệp mẫu: xong, lỗi, đang tải), 1280×860 và 375×812, mở bằng Ctrl+Alt+D:
+  bảng nằm dưới nút, đủ chỗ ở cả hai cỡ.
 
 ## D110. Báo cáo tin nhắn đáng ngờ (2026-12-13, T-324)
 

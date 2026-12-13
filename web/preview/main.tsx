@@ -26,6 +26,7 @@ import type { ChatMessageView } from "../src/modules/chat/ChatWorkspace";
 import { useSession } from "../src/store/session";
 import "../src/styles.css";
 import "./preview.css";
+import { useDownloads } from "../src/store/downloads";
 
 void i18n.changeLanguage("vi");
 useSession.getState().setSettings({ ...defaultSettings, language: "vi" });
@@ -93,6 +94,12 @@ function RecordingPreview({ id }: { id: string }) {
     <Routes><Route path="/recordings/:id" element={<RecordingPage />} /></Routes></MemoryRouter></QueryClientProvider> : null;
 }
 
+// Sample downloads for the download manager in the top bar (T-323).
+useDownloads.setState({ entries: [
+  { id: "d1", fileId: "f1", name: "ke-hoach-quy.pdf", startedAt: Date.now() - 60_000, state: "done" },
+  { id: "d2", fileId: "f2", name: "bao-cao-thang-11.xlsx", startedAt: Date.now() - 30_000, state: "failed" },
+  { id: "d3", fileId: "f3", name: "anh-su-kien.zip", startedAt: Date.now() - 5_000, state: "downloading" },
+] });
 const recordingId = new URLSearchParams(window.location.search).get("recording");
 createRoot(document.getElementById("root")!).render(recordingId ? <RecordingPreview id={recordingId} />
   : new URLSearchParams(window.location.search).has("lab") ? <LabCall />

@@ -132,7 +132,8 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
       <header className="bc-topbar">
         <Logo />
         {!preview && <GlobalSearch ref={search} />}
-        {!preview && <DownloadsButton />}
+        {/* Needs no server until something is downloaded: the preview shows it with sample downloads. */}
+        <DownloadsButton />
         {!preview && userButton}
         {!preview && me && <PresenceHeartbeat />}
         {!preview && me && <InAppNotifications />}
