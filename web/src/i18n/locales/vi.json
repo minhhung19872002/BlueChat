@@ -1230,6 +1230,8 @@
     "prepare": "Soạn một thăm dò"
   },
   "call": {
+    "handLowering": "Bạn vừa nói nên tay sẽ được hạ.",
+    "keepHandRaised": "Giữ tay giơ",
     "lowerAllHands": "Hạ tất cả tay",
     "videoFirst": "Ưu tiên người bật video",
     "perPage": "Số người mỗi trang",

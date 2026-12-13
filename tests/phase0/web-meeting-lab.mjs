@@ -106,6 +106,13 @@ try {
   const framesBig = await frames();
   await bob.page.waitForTimeout(3000);
   check((await frames()) > framesBig + 30, `Bob still receives Ann's video with the bigger page (sections ${sectionsBefore} → ${await sections()})`);
+
+  // Speaking with the hand up (T-378): Bob's microphone hears his tone, so the notice comes and his hand goes down by itself.
+  await bob.page.evaluate(() => { if (!window.labConnection.snapshot.micOn) window.labConnection.setMic(true); window.labConnection.setHand(true); });
+  check(await wait(bob.page, () => [...document.querySelectorAll('.bc-call-notice')].some((n) => n.textContent.includes('tay sẽ được hạ')), undefined, 8000),
+    'Bob is told his hand will be lowered after he spoke');
+  check(await wait(ann.page, () => !window.labConnection.snapshot.hands.some((h) => h !== window.labConnection.self), undefined, 10000),
+    'Bob\'s hand goes down by itself and Ann sees it');
 } finally {
   await Promise.all(browsers.map((b) => b.close()));
 }

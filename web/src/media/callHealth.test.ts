@@ -38,6 +38,14 @@ describe("call health", () => {
     expect(second.sample.downLoss).toBeCloseTo(0.1);
   });
 
+  it("waits longer before counting speech when told to: the hand detector (T-378)", () => {
+    const d = new MutedSpeechDetector(1500);
+    expect(d.feed(0.1, true, 0)).toBe(false);
+    expect(d.feed(0.1, true, 1000)).toBe(false);
+    expect(d.feed(0.1, true, 1600)).toBe(true);
+    expect(d.feed(0.1, false, 1700)).toBe(false);
+  });
+
   it("says I am talking while muted after a moment of speech, and stops when I unmute or go quiet", () => {
     const d = new MutedSpeechDetector();
     expect(d.feed(0.2, true, 0)).toBe(false);

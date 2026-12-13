@@ -206,11 +206,13 @@ export class MutedSpeechDetector {
   static readonly Threshold = 0.02; // RMS after the browser's gain control: quiet speech, above a quiet room
   static readonly SpeakFor = 600;
   static readonly QuietFor = 2000;
+  /** How long speech must last before it counts; the hand detector (T-378) waits longer than the muted one. */
+  constructor(private readonly speakFor = MutedSpeechDetector.SpeakFor) {}
   private loudSince: number | null = null;
   private quietSince: number | null = null;
   private on = false;
 
-  /** Returns whether to show the notice now. */
+  /** Returns whether to show the notice now; "muted" is the condition under which speech counts (my hand up, for T-378). */
   feed(level: number, muted: boolean, now: number): boolean {
     if (!muted) {
       this.loudSince = null;
@@ -221,7 +223,7 @@ export class MutedSpeechDetector {
     if (level >= MutedSpeechDetector.Threshold) {
       this.quietSince = null;
       this.loudSince ??= now;
-      if (now - this.loudSince >= MutedSpeechDetector.SpeakFor) this.on = true;
+      if (now - this.loudSince >= this.speakFor) this.on = true;
     } else {
       this.loudSince = null;
       this.quietSince ??= now;

@@ -30,7 +30,7 @@ const startTownHall = vi.fn((_id: string) => Promise.resolve({}));
 vi.mock("../api/townhalls", () => ({ townHallsApi: { start: (id: string) => startTownHall(id) } }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
-const { CallView } = await import("./CallView");
+const { CallView, HAND_LOWER_MS } = await import("./CallView");
 
 const snapshot: CallSnapshot = {
   state: "connected", participants: [{ id: "bob", name: "Bob" }], video: new Map(), audio: [], speaker: null, micOn: true,
@@ -458,6 +458,27 @@ describe("call view", () => {
     expect(screen.getByText("Reaction: rocket")).toBeTruthy();
     // One this person cannot load (another organisation's, a deleted one) still shows who reacted.
     expect(screen.getAllByText("⭐")).toHaveLength(1);
+  });
+
+  it("lowers my raised hand a few seconds after I spoke, unless I keep it raised (T-378)", () => {
+    vi.useFakeTimers();
+    const setHand = vi.fn();
+    const mine = { ...connection, setHand } as unknown as CallConnection;
+    const up = { ...snapshot, hands: ["me"], spokeWithHandUp: true };
+    const { rerender } = render(<CallView snapshot={up} connection={mine} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    expect(screen.getByText("You spoke, so your hand will be lowered.")).toBeTruthy();
+    act(() => { vi.advanceTimersByTime(HAND_LOWER_MS); });
+    expect(setHand).toHaveBeenCalledWith(false);
+
+    // Keeping it raised: no lowering, and no notice until the hand goes down and up again.
+    setHand.mockClear();
+    rerender(<CallView snapshot={{ ...up, hands: [], spokeWithHandUp: false }} connection={mine} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    rerender(<CallView snapshot={up} connection={mine} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "Keep it raised" }));
+    act(() => { vi.advanceTimersByTime(HAND_LOWER_MS * 2); });
+    expect(setHand).not.toHaveBeenCalledWith(false);
+    expect(screen.queryByText("You spoke, so your hand will be lowered.")).toBeNull();
+    vi.useRealTimers();
   });
 
   it("puts people with video first when chosen, and remembers it on this device (T-376)", () => {

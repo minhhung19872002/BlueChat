@@ -232,6 +232,9 @@ const STRIP_MIN = 5;
 const STRIP_MAX = 14;
 const STRIP_DEFAULT = 7.5;
 
+/** How long the "your hand will be lowered" notice stays before it does (T-378). */
+export const HAND_LOWER_MS = 5000;
+
 export function CallView({ snapshot, connection, callId, conversationId, call, role: ticketRole = null, permissions: ticketPermissions = 7, me, meetingId = null,
   speaker = "", breakoutOf = null, branded = [], onSwitch, onHangUp }: {
   snapshot: CallSnapshot; connection: CallConnection; callId: string; conversationId?: string; call?: CallInfo; role?: number | null;
@@ -297,6 +300,16 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
     connection.setView({ screen, tiles, layers });
   }, [connection, viewKey]);
   const handUp = snapshot.hands.includes(connection.selfId);
+  // Microsoft Support "Raise your hand in a Teams meeting" (read 2026-12-14): once I have spoken, a notice says my hand will be
+  // lowered, with "Keep it raised" (T-378). Keeping it holds until the hand goes down.
+  const [handKept, setHandKept] = useState(false);
+  const lowering = handUp && !handKept && snapshot.spokeWithHandUp === true;
+  useEffect(() => { if (!handUp) setHandKept(false); }, [handUp]);
+  useEffect(() => {
+    if (!lowering) return;
+    const timer = setTimeout(() => connection.setHand(false), HAND_LOWER_MS);
+    return () => clearTimeout(timer);
+  }, [lowering, connection]);
   // Roles and rights may change during the meeting (T-152): the room's record and the node's word win over the ticket.
   const role = call?.participants.find((p) => p.userId === me)?.role ?? ticketRole;
   const permissions = snapshot.permissions ?? ticketPermissions;
@@ -630,6 +643,10 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
       {meetingEnd.shown && <div className="bc-call-notice" role="status">
         <span>{t("call.meetingEndsSoon", { minutes: String(meetingEnd.minutes) })}</span>
         <button type="button" onClick={meetingEnd.dismiss}>{t("call.dismiss")}</button>
+      </div>}
+      {lowering && <div className="bc-call-notice" role="status">
+        <span>{t("call.handLowering")}</span>
+        <button type="button" onClick={() => setHandKept(true)}>{t("call.keepHandRaised")}</button>
       </div>}
       {snapshot.mutedByOthers && <p className="bc-call-notice" role="status">{t("call.mutedByOthers")}</p>}
       {(call?.recording || snapshot.recording) && <p className="bc-call-recording" role="status"><span aria-hidden="true" />{t("recording.banner")}</p>}

@@ -1230,6 +1230,8 @@
     "prepare": "Prepare a poll"
   },
   "call": {
+    "handLowering": "You spoke, so your hand will be lowered.",
+    "keepHandRaised": "Keep it raised",
     "lowerAllHands": "Lower all hands",
     "videoFirst": "Put people with video first",
     "perPage": "People at a time",

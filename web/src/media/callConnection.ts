@@ -39,6 +39,8 @@ export interface CallSnapshot {
   /** The three audio slots' tracks: all of them play (the node fills them with the loudest others). */
   audio: MediaStreamTrack[];
   speaker: string | null;
+  /** I spoke with my hand raised and the microphone on (T-378): the view offers to lower it. */
+  spokeWithHandUp?: boolean;
   micOn: boolean;
   cameraOn: boolean;
   /** Others sharing a screen now (from the node's "screens"). */
@@ -314,6 +316,7 @@ export class CallConnection {
     this.meter = { context, track };
     const samples = new Float32Array(analyser.fftSize);
     const detector = new MutedSpeechDetector();
+    const handDetector = new MutedSpeechDetector(1500);
     this.levelTimer = setInterval(() => {
       analyser.getFloatTimeDomainData(samples);
       let sum = 0;
@@ -324,6 +327,9 @@ export class CallConnection {
       this.levelListeners.forEach((listener) => listener(level));
       const talking = detector.feed(rms, !this.snapshot.micOn, performance.now());
       if (talking !== this.snapshot.talkingWhileMuted) this.update({ talkingWhileMuted: talking });
+      const spoke = handDetector.feed(rms, this.snapshot.micOn && this.snapshot.hands.includes(this.self), performance.now());
+      if (spoke && !this.snapshot.spokeWithHandUp) this.update({ spokeWithHandUp: true });
+      else if (!this.snapshot.hands.includes(this.self) && this.snapshot.spokeWithHandUp) this.update({ spokeWithHandUp: false });
     }, 100);
   }
 
