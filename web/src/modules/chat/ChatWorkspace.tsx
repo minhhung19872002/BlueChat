@@ -45,6 +45,11 @@ export type SectionAction =
 export const CHANNEL_DRAG = "application/x-bluechat-channel";
 
 type ListFilter = "all" | "unread" | "chats" | "meetings" | "muted" | "channels";
+/** The chat list's width in rem: the default, and how narrow or wide it may be dragged (T-417). */
+const LIST_WIDTH_DEFAULT = 20;
+const LIST_WIDTH_MIN = 14;
+const LIST_WIDTH_MAX = 32;
+const LIST_WIDTH_KEY = "bc.chat.listWidth";
 const FILTERS: ListFilter[] = ["all", "unread", "chats", "meetings", "muted"];
 /** A system view is a centred notice (people added, removed, chat renamed) without an author. */
 export interface ReactionView { emoji: string; count: number; mine: boolean }
@@ -461,6 +466,22 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   // "Jump to last read or newest message." Ctrl+J. Ctrl+R and Ctrl+L would otherwise reload the page or reach the address bar.
   // Also "Reply to the last message." Alt+Shift+R and "React to the last message." Ctrl+Alt+R (T-403).
   const root = useRef<HTMLDivElement>(null);
+  // The chat list's width (T-417; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14: "Move focus to pane
+  // divider." Ctrl+Alt+Enter, "Return pane to the default width." Ctrl+Shift+Enter): dragged or moved with the arrows on the divider,
+  // kept on this device, in rem; none means the default.
+  const [listWidth, setListWidthState] = useState<number | null>(() => {
+    const kept = Number(localStorage.getItem(LIST_WIDTH_KEY));
+    return kept >= LIST_WIDTH_MIN && kept <= LIST_WIDTH_MAX ? kept : null;
+  });
+  const setListWidth = (next: number | null) => {
+    const width = next === null ? null : Math.min(LIST_WIDTH_MAX, Math.max(LIST_WIDTH_MIN, Math.round(next * 2) / 2));
+    setListWidthState(width);
+    if (width === null) localStorage.removeItem(LIST_WIDTH_KEY);
+    else localStorage.setItem(LIST_WIDTH_KEY, String(width));
+  };
+  const divider = useRef<HTMLDivElement>(null);
+  const widthKeys = useRef({ reset: () => setListWidth(null) });
+  widthKeys.current = { reset: () => setListWidth(null) };
   const newChat = useRef(onNewChat);
   newChat.current = onNewChat;
   const showMembers = useRef(onShowMembers);
@@ -487,6 +508,13 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
         event.preventDefault();
         button.closest<HTMLElement>(".bc-chat-message")?.focus();
         if (event.shiftKey || button.getAttribute("aria-expanded") !== "true") button.click();
+        return;
+      }
+      if (event.key === "Enter" && !event.defaultPrevented && event.ctrlKey && (event.altKey !== event.shiftKey)) {
+        // Ctrl+Alt+Enter: the divider; Ctrl+Shift+Enter: the default width (the message box sends with it first, as with Ctrl+Enter).
+        event.preventDefault();
+        if (event.altKey) divider.current?.focus();
+        else widthKeys.current.reset();
         return;
       }
       // "See all unread chats." Ctrl+Alt+U, "See all chat conversations." Ctrl+Alt+C, "See all channel conversations." Ctrl+Alt+A,
@@ -552,7 +580,8 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   }, []);
 
   return (
-    <div ref={root} className={`bc-chat ${mobileThread && (selected || mainOverride) ? "bc-chat-thread-open" : ""}`}>
+    <div ref={root} className={`bc-chat ${mobileThread && (selected || mainOverride) ? "bc-chat-thread-open" : ""}`}
+      style={listWidth === null ? undefined : { ["--bc-chat-list-width" as string]: `${listWidth}rem` }}>
       <aside className="bc-chat-list" aria-label={t("chat.listLabel")} onKeyDown={onMarkAllRead ? (event) => {
         const typing = event.target instanceof HTMLElement && (event.target.matches("input, textarea, select") || event.target.isContentEditable);
         // Shift+Enter (T-319) or "Mark all as read." Shift+Escape (T-408; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14).
@@ -633,6 +662,28 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
           {!loading && (listFilter === "all" || listFilter === "channels") && channelsSection}
         </>}
       </aside>
+      <div ref={divider} className="bc-chat-divider" role="separator" tabIndex={0} aria-orientation="vertical" aria-label={t("chat.listWidth")}
+        aria-valuemin={LIST_WIDTH_MIN} aria-valuemax={LIST_WIDTH_MAX} aria-valuenow={listWidth ?? LIST_WIDTH_DEFAULT} title="Ctrl+Alt+Enter · Ctrl+Shift+Enter"
+        onKeyDown={(event) => {
+          const now = listWidth ?? LIST_WIDTH_DEFAULT;
+          const next = event.key === "ArrowLeft" ? now - 1 : event.key === "ArrowRight" ? now + 1
+            : event.key === "Home" ? LIST_WIDTH_MIN : event.key === "End" ? LIST_WIDTH_MAX : null;
+          if (next === null) return;
+          event.preventDefault();
+          setListWidth(next);
+        }}
+        onDoubleClick={() => setListWidth(null)}
+        onPointerDown={(event) => {
+          const list = root.current?.querySelector<HTMLElement>(".bc-chat-list");
+          if (!list) return;
+          event.preventDefault();
+          const left = list.getBoundingClientRect().left;
+          const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+          const move = (e: PointerEvent) => setListWidth((e.clientX - left) / rem);
+          const stop = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", stop); };
+          window.addEventListener("pointermove", move);
+          window.addEventListener("pointerup", stop);
+        }} />
       <section className="bc-chat-thread" aria-label={mainOverride ? t("shell.content") : selected?.title ?? t("shell.content")}>
         {mainOverride ? <>
           <header className="bc-chat-thread-header bc-chat-override-back"><button type="button" className="bc-chat-back" aria-label={t("chat.back")} onClick={() => setMobileThread(false)}><ArrowLeftOutlined aria-hidden="true" /></button></header>

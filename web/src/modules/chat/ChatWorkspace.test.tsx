@@ -167,6 +167,29 @@ describe("chat workspace", () => {
     expect(onShowMembers).toHaveBeenCalledTimes(1);
   });
 
+  it("sizes the chat list from its divider and the keyboard, and gives back the default with Ctrl+Shift+Enter (T-417)", () => {
+    localStorage.removeItem("bc.chat.listWidth");
+    const { container, unmount } = render(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }]} selectedId={null} messages={[]} />);
+    const chat = container.querySelector<HTMLElement>(".bc-chat")!;
+    const divider = screen.getByRole("separator", { name: "chat.listWidth" });
+    expect(divider.getAttribute("aria-valuenow")).toBe("20");
+    fireEvent.keyDown(window, { key: "Enter", code: "Enter", ctrlKey: true, altKey: true });
+    expect(document.activeElement).toBe(divider);
+    fireEvent.keyDown(divider, { key: "ArrowRight" });
+    fireEvent.keyDown(divider, { key: "ArrowRight" });
+    expect(chat.style.getPropertyValue("--bc-chat-list-width")).toBe("22rem");
+    fireEvent.keyDown(divider, { key: "Home" });
+    expect(divider.getAttribute("aria-valuenow")).toBe("14");
+    expect(localStorage.getItem("bc.chat.listWidth")).toBe("14");
+    unmount();
+    // Kept on this device.
+    const again = render(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }]} selectedId={null} messages={[]} />);
+    expect(again.container.querySelector<HTMLElement>(".bc-chat")!.style.getPropertyValue("--bc-chat-list-width")).toBe("14rem");
+    fireEvent.keyDown(window, { key: "Enter", code: "Enter", ctrlKey: true, shiftKey: true });
+    expect(again.container.querySelector<HTMLElement>(".bc-chat")!.style.getPropertyValue("--bc-chat-list-width")).toBe("");
+    expect(localStorage.getItem("bc.chat.listWidth")).toBeNull();
+  });
+
   it("filters the list and reports the chosen conversation", () => {
     const onSelect = vi.fn();
     render(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }, { id: "b", title: "Beta" }]} selectedId={null} messages={[]} onSelect={onSelect} />);

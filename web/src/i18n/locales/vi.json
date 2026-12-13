@@ -89,6 +89,8 @@
     "empty": "Cửa sổ này chưa mở nơi nào khác."
   },
   "shortcuts": {
+    "paneDivider": "Đến thanh chia cạnh danh sách trò chuyện (rồi dùng mũi tên)",
+    "paneDefault": "Trả danh sách trò chuyện về độ rộng mặc định",
     "history": "Mở danh sách những nơi vừa xem",
     "toast": "Đến thông báo đang hiện",
     "filterBox": "Lọc danh sách trò chuyện",
@@ -701,6 +703,7 @@
     "more": "+{count} cuộc họp khác"
   },
   "chat": {
+    "listWidth": "Độ rộng danh sách trò chuyện",
     "previewFile": "Đã gửi tệp",
     "previewMine": "Bạn: {text}",
     "previewFrom": "{name}: {text}",

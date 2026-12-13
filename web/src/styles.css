@@ -659,6 +659,7 @@ a.bc-apps-item { color: var(--bc-text); text-decoration: none; }
 .bc-shell.is-popout > .bc-topbar, .bc-shell.is-popout > .bc-rail, .bc-shell.is-popout .bc-chat-list { display: none; }
 .bc-shell.is-popout > .bc-main { grid-column: 1; grid-row: 1; }
 .bc-shell.is-popout .bc-chat { grid-template-columns: minmax(0, 1fr); }
+.bc-shell.is-popout .bc-chat-divider { display: none; }
 .bc-shell.is-popout .bc-chat-thread { display: flex; }
 .bc-shell.is-popout .bc-chat-back { display: none; }
 

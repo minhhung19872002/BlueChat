@@ -89,6 +89,8 @@
     "empty": "Nothing opened yet in this window."
   },
   "shortcuts": {
+    "paneDivider": "Go to the divider beside the chat list (then the arrows)",
+    "paneDefault": "Give the chat list its default width",
     "history": "Open the places you opened lately",
     "toast": "Go to the notification on screen",
     "filterBox": "Filter the chat list",
@@ -701,6 +703,7 @@
     "more": "+{count} more"
   },
   "chat": {
+    "listWidth": "Width of the chat list",
     "previewFile": "Sent a file",
     "previewMine": "You: {text}",
     "previewFrom": "{name}: {text}",

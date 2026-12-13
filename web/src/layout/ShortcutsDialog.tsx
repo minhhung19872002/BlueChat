@@ -35,6 +35,8 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
     { key: "movePinned", keys: `${modifier}+Alt+Shift+↑ ↓`, action: t("shortcuts.movePinned") },
     { key: "filterBox", keys: `${modifier}+Shift+F`, action: t("shortcuts.filterBox") },
     { key: "members", keys: "Alt+P", action: t("shortcuts.members") },
+    { key: "paneDivider", keys: `${modifier}+Alt+Enter`, action: t("shortcuts.paneDivider") },
+    { key: "paneDefault", keys: `${modifier}+Shift+Enter`, action: t("shortcuts.paneDefault") },
     { key: "popOut", keys: `${modifier}+O`, action: t("shortcuts.popOut") },
     { key: "focusList", keys: `${modifier}+L`, action: t("shortcuts.focusList") },
     { key: "focusMessages", keys: `${modifier}+M`, action: t("shortcuts.focusMessages") },
