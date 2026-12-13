@@ -19,6 +19,8 @@ export interface SearchFilters {
   from?: string; after?: string;
   /** Messages sent before this instant. */
   before?: string;
+  /** Messages with a file of this kind (image, video, audio, pdf, document, spreadsheet, presentation; T-364). */
+  fileType?: string;
   /** Hits of each kind, 1–50 (the box shows a few; the results page more). */
   limit?: number;
   /** Messages and files of one team, or one of its channels (T-111). */
@@ -45,6 +47,7 @@ export const searchApi = {
     if (filters.from) params.set("from", filters.from);
     if (filters.after) params.set("after", filters.after);
     if (filters.before) params.set("before", filters.before);
+    if (filters.fileType) params.set("fileType", filters.fileType);
     if (filters.limit) params.set("limit", String(filters.limit));
     if (filters.teamId) params.set("teamId", filters.teamId);
     if (filters.channelId) params.set("channelId", filters.channelId);

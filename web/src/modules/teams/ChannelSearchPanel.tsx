@@ -3,10 +3,11 @@ import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { SearchFilters, SearchResults } from "../../api/search";
 import { useSession } from "../../store/session";
+import { SEARCH_FILE_TYPES } from "../chat/ChatWorkspace";
 
 type Search = (query: string, filters: SearchFilters) => Promise<SearchResults>;
 
-/** Find in this channel (T-364): words, and optionally only posts by one person, with a file, that mention me, or within a day range (dates as
+/** Find in this channel (T-364): words, and optionally only posts by one person, with a file (or a file of one kind), that mention me, or within a day range (dates as
  * yyyy-mm-dd, both days included). The search runs on the server, limited to the channel; a hit opens its post. */
 export function ChannelSearchPanel({ teamId, channelId, channelName, people = [], search, onOpenPost, onClose }: {
   teamId: string;
@@ -24,13 +25,14 @@ export function ChannelSearchPanel({ teamId, channelId, channelName, people = []
   const [hasFile, setHasFile] = useState(false);
   const [mentionsMe, setMentionsMe] = useState(false);
   const [sender, setSender] = useState("");
+  const [fileType, setFileType] = useState("");
   const [fromDay, setFromDay] = useState("");
   const [toDay, setToDay] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [hits, setHits] = useState<SearchResults["messages"] | null>(null);
   const words = query.trim();
-  const filtered = hasFile || mentionsMe || Boolean(sender) || Boolean(fromDay) || Boolean(toDay);
+  const filtered = hasFile || mentionsMe || Boolean(sender) || Boolean(fileType) || Boolean(fromDay) || Boolean(toDay);
   const badRange = Boolean(fromDay && toDay && fromDay > toDay);
   const canSearch = !busy && !badRange && (words.length >= 2 || (words.length === 0 && filtered));
 
@@ -41,7 +43,7 @@ export function ChannelSearchPanel({ teamId, channelId, channelName, people = []
     setFailed(false);
     try {
       const results = await search(words, {
-        scope: "messages", teamId, channelId, hasFile, mentionsMe, limit: 50, from: sender || undefined,
+        scope: "messages", teamId, channelId, hasFile, mentionsMe, limit: 50, from: sender || undefined, fileType: fileType || undefined,
         after: fromDay ? new Date(`${fromDay}T00:00:00`).toISOString() : undefined,
         before: toDay ? new Date(new Date(`${toDay}T00:00:00`).getTime() + 86_400_000).toISOString() : undefined,
       });
@@ -68,6 +70,10 @@ export function ChannelSearchPanel({ teamId, channelId, channelName, people = []
           {[...people].sort((a, b) => a.displayName.localeCompare(b.displayName, i18n.language)).map((person) =>
             <option key={person.userId} value={person.userId}>{person.displayName}</option>)}
         </select></label>}
+        <label>{t("chat.searchFileType")}<select value={fileType} onChange={(event) => setFileType(event.target.value)}>
+          <option value="">{t("chat.searchAnyFile")}</option>
+          {SEARCH_FILE_TYPES.map((type) => <option key={type} value={type}>{t(`chat.searchFileTypes.${type}`)}</option>)}
+        </select></label>
         <label className="bc-team-toggle"><input type="checkbox" checked={hasFile} onChange={(event) => setHasFile(event.target.checked)} />{t("teams.findHasFile")}</label>
         <label className="bc-team-toggle"><input type="checkbox" checked={mentionsMe} onChange={(event) => setMentionsMe(event.target.checked)} />{t("teams.findMentionsMe")}</label>
         <label>{t("teams.findFrom")}<input type="date" value={fromDay} onChange={(event) => setFromDay(event.target.value)} /></label>

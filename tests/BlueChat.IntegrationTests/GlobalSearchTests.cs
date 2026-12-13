@@ -96,6 +96,14 @@ public sealed class GlobalSearchTests(StackFixture stack)
             .Select(hit => hit.GetProperty("text").GetString()).Should().Equal("phiếu kho xuất 2", "phiếu kho xuất 1");
         (await SearchAsync(ben, "", $"&scope=messages&teamId={team}&channelId={inbound}")).GetProperty("messages").GetArrayLength().Should().Be(3);
         (await ben.Client.GetAsync($"/api/v1/search?q=phieu&scope=messages&channelId={outbound}")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        // T-364: posts with a file of one kind, words not needed; an unknown kind is refused.
+        var (sheet, _) = await FileUploadTests.UploadToChannelAsync(ann.Client, team, outbound, "ton-kho.xlsx", Encoding.ASCII.GetBytes("PK\u0003\u0004"));
+        await StackFixture.DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{team}/channels/{outbound}/posts",
+            new { clientMessageId = Guid.CreateVersion7(), text = "bảng tồn kho", attachmentIds = new[] { sheet!.Value } }));
+        (await SearchAsync(ben, "", $"&scope=messages&teamId={team}&channelId={outbound}&fileType=spreadsheet")).GetProperty("messages").EnumerateArray()
+            .Select(hit => hit.GetProperty("text").GetString()).Should().Equal("bảng tồn kho");
+        (await SearchAsync(ben, "", $"&scope=messages&teamId={team}&channelId={outbound}&fileType=pdf")).GetProperty("messages").GetArrayLength().Should().Be(0);
+        (await ben.Client.GetAsync($"/api/v1/search?q=&scope=messages&teamId={team}&fileType=movie")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         var outsider = await PersonAsync(ann.Tenant, "Dan");
         (await SearchAsync(outsider, "phieu kho", $"&scope=messages&teamId={team}")).GetProperty("messages").GetArrayLength().Should().Be(0, "not in the team");
 

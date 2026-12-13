@@ -23,6 +23,23 @@ public static class SearchFileTypes
 {
     /// <summary>Documents: .doc(x), .odt, .rtf, .txt, .md; spreadsheets: .xls(x), .ods, .csv; presentations: .ppt(x), .odp.</summary>
     public static readonly IReadOnlyList<string> All = ["image", "video", "audio", "pdf", "document", "spreadsheet", "presentation"];
+
+    /// <summary>The ids of the messages among <paramref name="attachments"/> that carry a file of this kind (one of <see cref="All"/>).</summary>
+    public static IQueryable<Guid> MessagesWith(IQueryable<MessageAttachment> attachments, BlueChatDbContext db, string type)
+    {
+        var files = attachments.Join(db.Files, attachment => attachment.FileId, file => file.Id, (attachment, file) => new { attachment.MessageId, file.Name, file.ContentType });
+        files = type switch
+        {
+            "image" => files.Where(file => file.ContentType.StartsWith("image/")),
+            "video" => files.Where(file => file.ContentType.StartsWith("video/")),
+            "audio" => files.Where(file => file.ContentType.StartsWith("audio/")),
+            "pdf" => files.Where(file => file.ContentType == "application/pdf" || file.Name.ToLower().EndsWith(".pdf")),
+            "document" => files.Where(file => file.Name.ToLower().EndsWith(".doc") || file.Name.ToLower().EndsWith(".docx") || file.Name.ToLower().EndsWith(".odt") || file.Name.ToLower().EndsWith(".rtf") || file.Name.ToLower().EndsWith(".txt") || file.Name.ToLower().EndsWith(".md")),
+            "spreadsheet" => files.Where(file => file.Name.ToLower().EndsWith(".xls") || file.Name.ToLower().EndsWith(".xlsx") || file.Name.ToLower().EndsWith(".ods") || file.Name.ToLower().EndsWith(".csv")),
+            _ => files.Where(file => file.Name.ToLower().EndsWith(".ppt") || file.Name.ToLower().EndsWith(".pptx") || file.Name.ToLower().EndsWith(".odp")),
+        };
+        return files.Select(file => file.MessageId);
+    }
 }
 
 public sealed class SearchMessagesValidator : AbstractValidator<SearchMessages>
@@ -85,18 +102,7 @@ public sealed class SearchMessagesHandler(BlueChatDbContext db, ICurrentUser cur
 
         if (request.FileType is { } type)
         {
-            var files = attachments.Join(db.Files, attachment => attachment.FileId, file => file.Id, (attachment, file) => new { attachment.MessageId, file.Name, file.ContentType });
-            files = type switch
-            {
-                "image" => files.Where(file => file.ContentType.StartsWith("image/")),
-                "video" => files.Where(file => file.ContentType.StartsWith("video/")),
-                "audio" => files.Where(file => file.ContentType.StartsWith("audio/")),
-                "pdf" => files.Where(file => file.ContentType == "application/pdf" || file.Name.ToLower().EndsWith(".pdf")),
-                "document" => files.Where(file => file.Name.ToLower().EndsWith(".doc") || file.Name.ToLower().EndsWith(".docx") || file.Name.ToLower().EndsWith(".odt") || file.Name.ToLower().EndsWith(".rtf") || file.Name.ToLower().EndsWith(".txt") || file.Name.ToLower().EndsWith(".md")),
-                "spreadsheet" => files.Where(file => file.Name.ToLower().EndsWith(".xls") || file.Name.ToLower().EndsWith(".xlsx") || file.Name.ToLower().EndsWith(".ods") || file.Name.ToLower().EndsWith(".csv")),
-                _ => files.Where(file => file.Name.ToLower().EndsWith(".ppt") || file.Name.ToLower().EndsWith(".pptx") || file.Name.ToLower().EndsWith(".odp")),
-            };
-            var withType = files.Select(file => file.MessageId);
+            var withType = SearchFileTypes.MessagesWith(attachments, db, type);
             messages = messages.Where(message => withType.Contains(message.Id));
         }
 

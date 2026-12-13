@@ -22,6 +22,7 @@ describe("find in channel (T-364)", () => {
     const sender = screen.getByRole("combobox", { name: "Sent by" }) as HTMLSelectElement;
     expect([...sender.options].map((option) => option.text)).toEqual(["Anyone", "Lan", "Minh"]);
     fireEvent.change(sender, { target: { value: "u2" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Kind of file" }), { target: { value: "spreadsheet" } });
     fireEvent.click(screen.getByRole("checkbox", { name: "Has a file" }));
     fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-12-01" } });
     fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-12-10" } });
@@ -29,7 +30,7 @@ describe("find in channel (T-364)", () => {
     const results = await screen.findByRole("list", { name: "Posts and replies found" });
     const filters = search.mock.calls[0]![1];
     expect(search.mock.calls[0]![0]).toBe("budget");
-    expect(filters).toMatchObject({ scope: "messages", teamId: "t1", channelId: "c1", hasFile: true, mentionsMe: false, from: "u2" });
+    expect(filters).toMatchObject({ scope: "messages", teamId: "t1", channelId: "c1", hasFile: true, mentionsMe: false, from: "u2", fileType: "spreadsheet" });
     // The last day is included: the search ends at the start of the day after it.
     expect(Date.parse(filters.before) - Date.parse(filters.after)).toBe(10 * 86_400_000);
     expect(results.textContent).toContain("budget for 2027");
