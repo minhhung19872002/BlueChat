@@ -158,6 +158,14 @@ describe("channel posts", () => {
     expect(chip.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(chip);
     expect(onReact).toHaveBeenLastCalledWith("p2", "m2", "👍", false);
+    // "Customize default reactions" (T-428): Settings is asked for, the choice closes.
+    const customize = vi.fn();
+    window.addEventListener("bc:customize-reactions", customize);
+    fireEvent.click(open);
+    fireEvent.click(within(post).getByRole("button", { name: "chat.customizeReactions" }));
+    expect(customize).toHaveBeenCalledTimes(1);
+    expect(within(post).queryByRole("group", { name: "chat.addReaction" })).toBeNull();
+    window.removeEventListener("bc:customize-reactions", customize);
   });
 
   it("shows an app's answer as the app's, which the person it is stored under cannot edit or delete (T-211)", () => {

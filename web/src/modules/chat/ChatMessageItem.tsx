@@ -191,6 +191,7 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
             onClick={() => { setPicking(false); void onReact(message.id, emoji, true); }}><EmojiGlyph value={emoji} /></button>
         ))}
         <button type="button" className="bc-chat-reaction" aria-expanded={allEmoji} onClick={() => setAllEmoji((open) => !open)}>{t("chat.moreReactions")}</button>
+        <button type="button" className="bc-chat-reaction" onClick={() => { setPicking(false); window.dispatchEvent(new Event("bc:customize-reactions")); }}>{t("chat.customizeReactions")}</button>
       </div>}
       {picking && onReact && allEmoji && <EmojiPicker custom label={t("chat.addReaction")} onClose={() => setAllEmoji(false)}
         onPick={(emoji) => { setAllEmoji(false); setPicking(false); void onReact(message.id, emoji, true); }} />}

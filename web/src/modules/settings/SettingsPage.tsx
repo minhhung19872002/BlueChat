@@ -346,7 +346,7 @@ export function QuickReactionsSetting({ value, onChange }: { value: string[]; on
   const { t } = useTranslation();
   const [adding, setAdding] = useState(false);
   const shown: readonly string[] = value.length ? value : QUICK_REACTIONS;
-  return <div className="bc-quick-reactions">
+  return <div className="bc-quick-reactions" id="quick-reactions">
     <ul aria-label={t("settings.quickReactions")}>{shown.map((emoji) => <li key={emoji}><EmojiGlyph value={emoji} />
       {shown.length > 1 && <button type="button" aria-label={t("settings.quickReactionRemove", { emoji })}
         onClick={() => onChange(shown.filter((item) => item !== emoji))}>×</button>}</li>)}</ul>

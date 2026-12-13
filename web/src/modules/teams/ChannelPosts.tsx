@@ -273,6 +273,7 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
       onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); setPicking(false); } }}>
       {quick.map((emoji) => <button key={emoji} type="button" aria-label={t("chat.reactWith", { emoji })} onClick={() => react(emoji)}><EmojiGlyph value={emoji} /></button>)}
       <button type="button" aria-expanded={allEmoji} onClick={() => setAllEmoji((open) => !open)}>{t("chat.moreReactions")}</button>
+      <button type="button" onClick={() => { setPicking(false); window.dispatchEvent(new Event("bc:customize-reactions")); }}>{t("chat.customizeReactions")}</button>
     </div>}
     {picking && onReact && allEmoji && <EmojiPicker custom label={t("chat.addReaction")} onClose={() => setAllEmoji(false)} onPick={react} />}
     {placing && postChannels && <PostChannelsEditor postId={postId} postChannels={postChannels} otherChannels={otherChannels} onDone={() => setPlacing(false)} />}

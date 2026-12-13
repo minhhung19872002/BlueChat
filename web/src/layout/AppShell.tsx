@@ -88,10 +88,26 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
     const open = () => setShortcutsOpen(true);
     // /goto from the composer carries on in the search box, where Microsoft's /goto works too.
     const goTo = () => search.current?.start("/goto ");
+    // "Customize default reactions" from a reaction choice (T-428): Settings, at my quick reactions.
+    const customize = () => {
+      navigate("/settings#quick-reactions");
+      let tries = 0;
+      const find = () => {
+        const section = document.getElementById("quick-reactions");
+        if (section) { section.scrollIntoView?.({ block: "center" }); section.querySelector<HTMLElement>("button")?.focus(); }
+        else if (++tries < 20) window.setTimeout(find, 100);
+      };
+      window.setTimeout(find, 50);
+    };
     window.addEventListener("bc:open-shortcuts", open);
     window.addEventListener("bc:goto", goTo);
-    return () => { window.removeEventListener("bc:open-shortcuts", open); window.removeEventListener("bc:goto", goTo); };
-  }, []);
+    window.addEventListener("bc:customize-reactions", customize);
+    return () => {
+      window.removeEventListener("bc:open-shortcuts", open);
+      window.removeEventListener("bc:goto", goTo);
+      window.removeEventListener("bc:customize-reactions", customize);
+    };
+  }, [navigate]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
