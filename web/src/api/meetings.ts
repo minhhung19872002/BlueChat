@@ -77,6 +77,8 @@ export interface MeetingOptions {
   coOrganizerIds: string[];
   /** Who controls a town hall's production tools — starts and ends it (T-334). */
   productionControl?: "Organizers" | "Presenters" | "Specific";
+  /** "Manage what attendees see" (T-334): changes go live at once, are queued for a preview first, or the tools are off. */
+  attendeeView?: "On" | "Off" | "Preview";
   /** With "Specific": people of the town hall who control it. */
   producerIds?: string[];
 }

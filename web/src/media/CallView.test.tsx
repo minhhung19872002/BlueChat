@@ -120,6 +120,35 @@ describe("call view", () => {
     vi.unstubAllGlobals();
   });
 
+  it("queues on-screen changes in preview and sends them live together (T-334)", async () => {
+    getMeeting.mockResolvedValue({ type: 5, eventStartedAt: "2026-12-13T00:00:00Z" });
+    getOptions.mockResolvedValue({ productionControl: "Presenters", attendeeView: "Preview", producerIds: [] });
+    const setOnScreen = vi.fn();
+    const live = { ...connection, setOnScreen } as unknown as CallConnection;
+    const people = { ...snapshot, participants: [{ id: "pre", name: "Pre" }, { id: "lan", name: "Lan" }] };
+    const call = { id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "pre", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [{ userId: "pre", response: 1, joinedAt: "", role: 1, displayName: "Pre" }, { userId: "lan", response: 1, joinedAt: "", role: 1, displayName: "Lan" }] };
+    render(<CallView snapshot={people} connection={live} callId="call-1" call={call} me="pre" role={1} permissions={15 | 128}
+      meetingId="m1" onHangUp={() => undefined} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Take Lan off the attendees' screen" }));
+    expect(setOnScreen).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Bring Lan on the attendees' screen" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Send live" }));
+    expect(setOnScreen).toHaveBeenCalledWith(["pre"]);
+  });
+
+  it("shows no on-screen controls when the town hall turned them off (T-334)", async () => {
+    getMeeting.mockResolvedValue({ type: 5, eventStartedAt: "2026-12-13T00:00:00Z" });
+    getOptions.mockResolvedValue({ productionControl: "Presenters", attendeeView: "Off", producerIds: [] });
+    const call = { id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "pre", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [{ userId: "pre", response: 1, joinedAt: "", role: 1, displayName: "Pre" }, { userId: "lan", response: 1, joinedAt: "", role: 1, displayName: "Lan" }] };
+    render(<CallView snapshot={{ ...snapshot, participants: [{ id: "pre", name: "Pre" }, { id: "lan", name: "Lan" }] }} connection={connection} callId="call-1"
+      call={call} me="pre" role={1} permissions={15 | 128} meetingId="m1" onHangUp={() => undefined} />);
+    await waitFor(() => expect(getOptions).toHaveBeenCalled());
+    await screen.findByRole("button", { name: "End the meeting for everyone" });
+    expect(screen.queryByRole("button", { name: "Take Lan off the attendees' screen" })).toBeNull();
+  });
+
   it("lets a presenter made producer start and end the town hall (T-334)", async () => {
     getMeeting.mockResolvedValue({ type: 5, eventStartedAt: null });
     getOptions.mockResolvedValue({ productionControl: "Specific", producerIds: ["pre"] });

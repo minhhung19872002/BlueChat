@@ -438,7 +438,9 @@ public sealed class MeetingRooms(BlueChatDbContext db, MediaNodes nodes)
     }
 
     /// <summary>A town hall's production control (T-334): only town halls keep a choice other than the organisers.</summary>
-    private static CallPermissions ProduceOf(CallParticipant participant, MeetingOptionsDto options) => options.ProductionControl switch
+    private static CallPermissions ProduceOf(CallParticipant participant, MeetingOptionsDto options) => options.AttendeeView == AttendeeView.Off
+        ? CallPermissions.None
+        : options.ProductionControl switch
     {
         ProductionControl.Presenters when participant.Role == CallRole.Presenter => CallPermissions.Produce,
         ProductionControl.Specific when options.ProducerIds.Contains(participant.UserId) => CallPermissions.Produce,

@@ -56,12 +56,20 @@ public sealed class TownHallTests(StackFixture stack)
         (await RefusedAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options))).Should()
             .Be((HttpStatusCode.BadRequest, "meeting_producer_not_invited"));
         options["producerIds"] = JsonSerializer.SerializeToElement(new[] { speaker.Id });
-        (await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options))).GetProperty("producerIds").EnumerateArray()
-            .Select(x => x.GetGuid()).Should().Equal(speaker.Id);
+        // "Manage what attendees see" off: production control stays (start, end) but no one manages the audience's screen.
+        options["attendeeView"] = JsonSerializer.SerializeToElement("Off");
+        await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options));
+        var offCall = (await DataAsync(await speaker.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
+        ((CallPermissions)(await DataAsync(await speaker.Client.PostAsync($"/api/v1/calls/{offCall}/ticket", null))).GetProperty("permissions").GetInt32())
+            .Should().NotHaveFlag(CallPermissions.Produce);
+        options["attendeeView"] = JsonSerializer.SerializeToElement("Preview");
+        var saved = await DataAsync(await org.Client.PutAsJsonAsync($"/api/v1/meetings/{id}/options", options));
+        saved.GetProperty("attendeeView").GetString().Should().Be("Preview");
+        saved.GetProperty("producerIds").EnumerateArray().Select(x => x.GetGuid()).Should().Equal(speaker.Id);
 
         // The producer opens the room, starts the town hall, then ends it for everyone; changing a role stays the organisers'.
         await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/meetings/by-code/{code}/join", new { }));
-        var callId = (await DataAsync(await speaker.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
+        var callId = offCall; // the same room: options apply to people as they join
         var ticket = await DataAsync(await speaker.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
         ((CallPermissions)ticket.GetProperty("permissions").GetInt32()).Should().HaveFlag(CallPermissions.Produce, "they manage what attendees see");
         await DataAsync(await speaker.Client.PostAsync($"/api/v1/meetings/{id}/townhall/start", null));

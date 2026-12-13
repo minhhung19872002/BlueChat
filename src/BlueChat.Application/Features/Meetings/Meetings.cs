@@ -657,6 +657,16 @@ public enum ProductionControl
     Specific,
 }
 
+/// <summary>"Manage what attendees see" in a town hall (T-334; Microsoft Support "Manage what attendees see in Microsoft Teams", read
+/// 2026-12-13): Off, On (the default: changes go live at once) or On with preview (producers queue changes, then send them live).</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<AttendeeView>))]
+public enum AttendeeView
+{
+    On,
+    Off,
+    Preview,
+}
+
 [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<MeetingChat>))]
 public enum MeetingChat
 {
@@ -719,6 +729,9 @@ public sealed record MeetingOptionsDto
     /// August-September 2026, read 2026-12-13: "Designate who can start and end an event and manage what attendees see"). Teams states no
     /// default; BlueChat keeps it with the organisers.</summary>
     public ProductionControl ProductionControl { get; init; } = ProductionControl.Organizers;
+
+    /// <summary>How producers manage what a town hall's attendees see (T-334).</summary>
+    public AttendeeView AttendeeView { get; init; } = AttendeeView.On;
 
     /// <summary>With <see cref="ProductionControl.Specific"/>: people of the town hall (presenters or invitees) who control it, at most 10.</summary>
     public IReadOnlyList<Guid> ProducerIds { get; init; } = [];
@@ -794,6 +807,7 @@ public sealed class UpdateMeetingOptionsValidator : AbstractValidator<UpdateMeet
         RuleFor(x => x.Options.Presenters).IsInEnum().WithErrorCode("meeting_options_invalid");
         RuleFor(x => x.Options.Chat).IsInEnum().WithErrorCode("meeting_options_invalid");
         RuleFor(x => x.Options.ProductionControl).IsInEnum().WithErrorCode("meeting_options_invalid");
+        RuleFor(x => x.Options.AttendeeView).IsInEnum().WithErrorCode("meeting_options_invalid");
         RuleFor(x => x.Options.PresenterIds).NotNull().Must(ids => ids is not null && ids.Count <= 100 && ids.Distinct().Count() == ids.Count)
             .WithErrorCode("meeting_options_invalid");
         RuleFor(x => x.Options.CoOrganizerIds).NotNull()
@@ -847,7 +861,7 @@ public sealed class UpdateMeetingOptionsHandler(BlueChatDbContext db, ICurrentUs
         // Production control is a town hall's (T-334); specific controllers are people already added to it.
         if (meeting.Type != MeetingType.TownHall)
         {
-            options = options with { ProductionControl = ProductionControl.Organizers, ProducerIds = [] };
+            options = options with { ProductionControl = ProductionControl.Organizers, ProducerIds = [], AttendeeView = AttendeeView.On };
         }
         else if (options.ProductionControl != ProductionControl.Specific)
         {

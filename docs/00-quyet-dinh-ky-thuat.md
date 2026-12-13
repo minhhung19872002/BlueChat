@@ -2976,7 +2976,11 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   của họ đổi theo); tiếng không đổi. Nút biên nhận qua relay (`onscreen` với `shown`). Web: nút mắt trên ô của người trình bày, thanh báo
   "Khán giả chỉ thấy…" với "Hiện mọi người trình bày".
 - Khác Teams: Teams bật sẵn chế độ này cho town hall; BlueChat để mọi người trên sân khấu hiện cho tới khi người điều khiển chọn (không ai bị
-  ẩn bất ngờ). Chưa có: chế độ xem trước ("On with preview"), tuỳ biến màn sự kiện, phát video OneDrive.
+  ẩn bất ngờ). Chưa có: tuỳ biến màn sự kiện, phát video OneDrive.
+- Ba mức "Manage what attendees see" (`MeetingOptionsDto.AttendeeView`: On mặc định, Preview, Off; chỉ town hall). Off: vé không còn
+  `Produce`, web ẩn các nút. Preview ("queue up presenters … before attendees see the changes live"; người điều khiển "cannot see each
+  other's preview queue"): hàng chờ nằm ở trình duyệt của từng người điều khiển, nút mắt chỉ sửa hàng chờ, "Đưa lên trực tiếp" gửi một lệnh
+  `onscreen`, "Bỏ" huỷ hàng chờ.
 - Nội dung chia sẻ ("Shared screens first appear in Manage screen as a preview"): khi đã chọn, khán giả chỉ thấy màn hình chia sẻ có
   `screen:<id>` trong danh sách; người điều khiển bật/tắt bằng nút mắt trên khung chia sẻ. Kèm sửa lỗi cũ: người vào muộn trước đây không được
   báo `screens` cho tới khi có người bắt đầu/dừng chia sẻ; nay nút media gửi ngay khi vào.

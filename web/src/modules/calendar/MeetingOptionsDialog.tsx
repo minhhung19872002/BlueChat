@@ -8,6 +8,7 @@ import "./CalendarWorkspace.css";
 const BYPASS = ["Organizers", "Invited", "Organization", "Everyone"] as const;
 const PRESENTERS = ["Organizers", "Specific", "Organization", "Everyone"] as const;
 const PRODUCTION = ["Organizers", "Presenters", "Specific"] as const;
+const ATTENDEE_VIEW = ["On", "Preview", "Off"] as const;
 const CHAT = ["On", "InMeetingOnly", "Off"] as const;
 const SWITCHES = ["attendeeMic", "attendeeCamera", "reactions", "qaOff", "qaModerated", "qaPresentersManage", "qaAnonymousPosts", "recordAutomatically", "locked", "hideAttendeeNames", "allowForwarding"] as const;
 
@@ -75,6 +76,11 @@ export function MeetingOptionsDialog({ meeting, me, onClose }: { meeting: Meetin
           <select value={options.productionControl ?? "Organizers"}
             onChange={(e) => set({ productionControl: e.target.value as NonNullable<MeetingOptions["productionControl"]> })}>
             {PRODUCTION.map((v) => <option key={v} value={v}>{t(`meetingOptions.production_${v}`)}</option>)}
+          </select>
+        </label>}
+        {meeting.type === 5 && <label>{t("meetingOptions.attendeeView")}
+          <select value={options.attendeeView ?? "On"} onChange={(e) => set({ attendeeView: e.target.value as NonNullable<MeetingOptions["attendeeView"]> })}>
+            {ATTENDEE_VIEW.map((v) => <option key={v} value={v}>{t(`meetingOptions.attendeeView_${v}`)}</option>)}
           </select>
         </label>}
         {meeting.type === 5 && options.productionControl === "Specific" && <ul aria-label={t("meetingOptions.production")}>

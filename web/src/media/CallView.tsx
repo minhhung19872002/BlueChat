@@ -243,6 +243,9 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   const organising = runsMeeting(role);
   // A town hall's producers (T-334): presenters the organiser lets start and end it.
   const [producer, setProducer] = useState(false);
+  // "Manage what attendees see" (T-334): On, On with preview (my own queue, sent live together), or Off.
+  const [attendeeView, setAttendeeView] = useState<"On" | "Off" | "Preview">("On");
+  const [draft, setDraft] = useState<string[] | null>(null);
   // Presenters, and specific people with production control (their ticket carries the right), may produce.
   const presenting = role === CallRole.Presenter || (permissions & CallPermission.Produce) !== 0;
   useEffect(() => {
@@ -253,7 +256,8 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
       if (!live) return;
       setTownHall(m.type === TOWN_HALL);
       // A town hall's production control (T-334): the organisers, every presenter, or specific people.
-      const options = organising || m.type !== TOWN_HALL || me === undefined ? null : await meetingsApi.options(meetingId).catch(() => null);
+      const options = m.type !== TOWN_HALL || me === undefined ? null : await meetingsApi.options(meetingId).catch(() => null);
+      if (live) setAttendeeView(options?.attendeeView ?? "On");
       const produces = organising || (!!options && me !== undefined && (options.productionControl === "Presenters"
         || (options.productionControl === "Specific" && (options.producerIds ?? []).includes(me))));
       if (!live) return;
@@ -274,12 +278,16 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   const canShare = (permissions & CallPermission.ScreenShare) !== 0;
   const canReact = (permissions & CallPermission.React) !== 0;
   // "Manage what attendees see" (T-334): organisers and those given production control pick who a town hall's audience sees.
-  const manages = townHall && (permissions & (CallPermission.Moderate | CallPermission.Produce)) !== 0;
+  const manages = townHall && attendeeView !== "Off" && (permissions & (CallPermission.Moderate | CallPermission.Produce)) !== 0;
+  const previewing = attendeeView === "Preview";
+  // With preview my changes wait in a queue only I see, starting from what is live; "Send live" sends them together.
+  const current = previewing && draft !== null ? draft : snapshot.onScreen;
   const stageIds = (call?.participants ?? []).filter((x) => x.role !== CallRole.Attendee && x.role !== null && x.role !== undefined).map((x) => x.userId);
   const toggleOnScreen = (id: string) => {
     // Until a choice everyone on stage and every shared screen shows; a screen is "screen:<id>".
-    const shown = snapshot.onScreen ?? [...snapshot.participants.map((x) => x.id).filter((x) => stageIds.includes(x)), ...snapshot.sharing.map((x) => `screen:${x}`)];
-    connection.setOnScreen(shown.includes(id) ? shown.filter((x) => x !== id) : [...shown, id].slice(-7));
+    const shown = current ?? [...snapshot.participants.map((x) => x.id).filter((x) => stageIds.includes(x)), ...snapshot.sharing.map((x) => `screen:${x}`)];
+    const next = shown.includes(id) ? shown.filter((x) => x !== id) : [...shown, id].slice(-7);
+    if (previewing) setDraft(next); else connection.setOnScreen(next);
   };
   // The desktop app's global mute shortcut (docs/00 D69), whatever window is in front.
   useEffect(() => onHost((message) => { if (message.type === "toggleMute" && canMic) connection.setMic(!snapshot.micOn); }),
@@ -336,7 +344,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
           </div>
           <figcaption>{t("call.screenOf", { name })}</figcaption>
           {manages && (() => {
-            const live = snapshot.onScreen === null || snapshot.onScreen.includes(`screen:${id}`);
+            const live = current === null || current.includes(`screen:${id}`);
             return <button type="button" className="bc-call-screen-live" aria-pressed={live}
               aria-label={t(live ? "townHall.takeScreenOff" : "townHall.bringScreenOn", { name })}
               onClick={() => toggleOnScreen(`screen:${id}`)}>{live ? <EyeOutlined aria-hidden="true" /> : <EyeInvisibleOutlined aria-hidden="true" />}</button>;
@@ -386,7 +394,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
                   aria-label={t(snapshot.spotlight === p.id ? "call.stopSpotlight" : "call.spotlight", { name: p.name })}
                   onClick={() => connection.setSpotlight(snapshot.spotlight === p.id ? null : p.id)}><StarOutlined aria-hidden="true" /></button>}
                 {manages && stageIds.includes(p.id) && (() => {
-                  const shown = snapshot.onScreen === null || snapshot.onScreen.includes(p.id);
+                  const shown = current === null || current.includes(p.id);
                   return <button type="button" aria-pressed={shown} aria-label={t(shown ? "townHall.takeOffScreen" : "townHall.bringOnScreen", { name: p.name })}
                     onClick={() => toggleOnScreen(p.id)}>{shown ? <EyeOutlined aria-hidden="true" /> : <EyeInvisibleOutlined aria-hidden="true" />}</button>;
                 })()}
@@ -481,6 +489,11 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         <span>{t("townHall.greenRoom")}</span>
         <button type="button" className="bc-primary" onClick={startTownHall}>{t("townHall.start")}</button>
         {startFailed && <span role="alert">{t("townHall.startFailed")}</span>}
+      </div>}
+      {manages && previewing && draft !== null && <div className="bc-call-notice" role="status">
+        <span>{t("townHall.previewCount", { count: draft.length })}</span>
+        <button type="button" className="bc-primary" onClick={() => { connection.setOnScreen(draft); setDraft(null); }}>{t("townHall.sendLive")}</button>
+        <button type="button" onClick={() => setDraft(null)}>{t("townHall.discardPreview")}</button>
       </div>}
       {manages && snapshot.onScreen !== null && <div className="bc-call-notice" role="status">
         <span>{t("townHall.onScreenCount", { count: snapshot.onScreen.length })}</span>
