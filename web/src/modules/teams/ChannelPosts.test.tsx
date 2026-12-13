@@ -235,6 +235,21 @@ describe("channel posts", () => {
     expect(viewer.textContent).toContain("BEN");
   });
 
+  it("single keys on a focused post: S saves, Delete deletes one's own, E edits it (T-327)", () => {
+    const single: ChannelPostView[] = [{ postId: "p1", subject: null, post: message("m1", "ann", "Mine"), replyCount: 0, replies: [] }];
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const onDelete = vi.fn().mockResolvedValue(undefined);
+    const { container } = render(<ChannelPosts {...base} posts={single} newestFirst currentUserId="ann" onSave={onSave} onDelete={onDelete} onEdit={vi.fn()}
+      onPost={vi.fn()} onReply={vi.fn()} />);
+    const post = container.querySelector<HTMLElement>(".bc-post-message")!;
+    fireEvent.keyDown(post, { key: "s" });
+    expect(onSave).toHaveBeenCalledWith("p1", "m1");
+    fireEvent.keyDown(post, { key: "Delete" });
+    expect(onDelete).toHaveBeenCalledWith("p1", "m1", true);
+    fireEvent.keyDown(post, { key: "e" });
+    expect(screen.getByRole("button", { name: "posts.saveEdit" })).toBeTruthy();
+  });
+
   it("offers to report someone else's post, not one's own (T-324)", () => {
     const single: ChannelPostView[] = [{ postId: "p1", subject: null, post: message("m1", "ben", "Buy now"), replyCount: 1, replies: [message("r1", "ann", "mine")] }];
     render(<ChannelPosts {...base} posts={single} newestFirst currentUserId="ann" onSave={vi.fn()} onPost={vi.fn()} onReply={vi.fn()} />);

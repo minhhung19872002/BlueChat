@@ -2852,4 +2852,5 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   mục August-September 2026 "Use single-character shortcuts in Teams chat", đọc 2026-12-13): phím một ký tự cho sửa, xoá, trả lời.
 - Mỗi tin chat nhận focus bàn phím (Tab); trên tin đang chọn: R trả lời, E sửa (tin của mình), Delete xoá (tin của mình), S lưu, F chuyển tiếp,
   ↑/↓ sang tin trước/sau. Chỉ bắt phím khi chính tin có focus (không bắt khi gõ trong nút, ô sửa) và không có Ctrl/Alt/⌘. Có trong hộp phím tắt.
-- Khác Teams: bộ phím cố định, chưa cho người dùng tự đặt ("predefine"). Bài đăng kênh chưa có. Thử: `MessageShortcuts.test.tsx`.
+- Bài đăng và trả lời trong kênh: E, Delete, S, ↑/↓ (trả lời là ô của luồng nên không có R); xem bằng mắt ở `preview.html`, 2026-12-13.
+- Khác Teams: bộ phím cố định, chưa cho người dùng tự đặt ("predefine"). Thử: `MessageShortcuts.test.tsx`, `ChannelPosts.test.tsx`.

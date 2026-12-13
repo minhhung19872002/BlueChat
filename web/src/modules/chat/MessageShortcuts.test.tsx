@@ -11,7 +11,7 @@ describe("single-key message shortcuts (T-327)", () => {
   it("replies, saves, forwards and deletes the focused message, and moves between messages with the arrows", () => {
     const actions = { onReply: vi.fn(), onSave: vi.fn(), onStartForward: vi.fn(), onDelete: vi.fn(), onEdit: vi.fn() };
     const { container } = render(<div>{[message("a", false), message("b", true)].map((m) => <ChatMessageItem key={m.id} message={m} actions={actions} />)}</div>);
-    const [first, second] = [...container.querySelectorAll<HTMLElement>(".bc-chat-message")];
+    const [first, second] = [...container.querySelectorAll<HTMLElement>(".bc-chat-message")] as [HTMLElement, HTMLElement];
     first.focus();
     fireEvent.keyDown(first, { key: "r" });
     expect(actions.onReply).toHaveBeenCalledWith("a");

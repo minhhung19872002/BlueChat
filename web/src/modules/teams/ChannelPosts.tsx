@@ -181,7 +181,24 @@ function MessageBlock({ postId, message, actions }: { postId: string; message: C
   // An app's message is not the person's own to edit or delete (T-211).
   const own = currentUserId != null && message.senderId === currentUserId && !message.byApp;
   const mine = message.reactions.find((reaction) => reaction.emoji === QUICK_REACTION)?.userIds.includes(currentUserId ?? "") ?? false;
-  return <>
+  const startEditing = () => { setBody({ html: message.bodyHtml || plainHtml(message.bodyText), text: message.bodyText }); setEditing(true); };
+  // Single-key shortcuts on a post or reply that has keyboard focus (T-327), as in chat: E edit, Delete delete (one's own), S save,
+  // arrows to the previous or next message. Replying is the thread's own box, so R is not here.
+  const onKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget || event.ctrlKey || event.metaKey || event.altKey || editing) return;
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    const run = key === "e" && own && onEdit && !message.isDeleted ? startEditing
+      : key === "Delete" && own && onDelete && !message.isDeleted ? () => void onDelete(postId, message.id, true)
+      : key === "s" && onSave && !message.isDeleted && message.kind === 0 ? () => void onSave(postId, message.id).then(() => setSaved(true)).catch(() => undefined)
+      : key === "ArrowUp" || key === "ArrowDown" ? () => {
+        const all = [...document.querySelectorAll<HTMLElement>(".bc-post-message")];
+        all[all.indexOf(event.currentTarget) + (key === "ArrowUp" ? -1 : 1)]?.focus();
+      } : null;
+    if (!run) return;
+    event.preventDefault();
+    run();
+  };
+  return <div className="bc-post-message" tabIndex={0} onKeyDown={onKey} aria-keyshortcuts="E Delete S ArrowUp ArrowDown">
     <Byline message={message} nameOf={nameOf} formatTime={formatTime} />
     {!editing && !message.isDeleted && message.attachments.length > 0 && <div data-message-id={message.id}><AttachmentList attachments={message.attachments} /></div>}
     {editing ? <form ref={form} className="bc-post-reply" onSubmit={(event) => { event.preventDefault(); void send(body.text.trim(), body.html).then((sent) => { if (sent) setEditing(false); }); }}
@@ -200,13 +217,13 @@ function MessageBlock({ postId, message, actions }: { postId: string; message: C
       {/* Someone else's post or reply can be reported as suspicious (T-324). */}
       {onSave && !own && currentUserId != null && !message.isDeleted && message.kind === 0 && !message.byApp
         && <ReportMessage onReport={(reason, note) => messageReportsApi.report(message.conversationId, message.id, reason, note)} />}
-      {own && onEdit && !message.isDeleted && <button type="button" onClick={() => { setBody({ html: message.bodyHtml || plainHtml(message.bodyText), text: message.bodyText }); setEditing(true); }}>{t("posts.edit")}</button>}
+      {own && onEdit && !message.isDeleted && <button type="button" onClick={startEditing}>{t("posts.edit")}</button>}
       {own && postChannels && message.sequence === 1 && message.kind === 0 && !message.isDeleted && <button type="button" aria-pressed={placing}
         onClick={() => setPlacing((open) => !open)}>{t("posts.channels")}</button>}
       {own && onDelete && !message.purged && <button type="button" onClick={() => void onDelete(postId, message.id, !message.isDeleted)}>{t(message.isDeleted ? "posts.restore" : "posts.delete")}</button>}
     </div>}
     {placing && postChannels && <PostChannelsEditor postId={postId} postChannels={postChannels} otherChannels={otherChannels} onDone={() => setPlacing(false)} />}
-  </>;
+  </div>;
 }
 
 function useSend(action: (text: string, html: string | null) => Promise<void>) {
