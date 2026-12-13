@@ -57,13 +57,14 @@ public sealed class SubscriptionsController(IMediator mediator, BcSettings setti
 
         if (PublicApi.IsFirstParty(User, settings))
         {
-            return new SubscriptionRights(client, true, true, Teams: true);
+            return new SubscriptionRights(client, true, true, Teams: true, Presence: true);
         }
 
         return new SubscriptionRights(client,
             BlueIdClaims.HasScope(User, BlueIdClaims.ReadScope) || BlueIdClaims.HasScope(User, BlueIdClaims.WriteScope),
             BlueIdClaims.HasScope(User, PublicApi.ChannelMessagesRead),
-            Teams: BlueIdClaims.HasScope(User, PublicApi.ChannelRead) || BlueIdClaims.HasScope(User, PublicApi.TeamManage));
+            Teams: BlueIdClaims.HasScope(User, PublicApi.ChannelRead) || BlueIdClaims.HasScope(User, PublicApi.TeamManage),
+            Presence: BlueIdClaims.HasScope(User, PublicApi.PresenceRead));
     }
 }
 

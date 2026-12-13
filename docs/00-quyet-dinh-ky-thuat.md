@@ -2387,6 +2387,12 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   nhóm (`channel.read`/`team.manage`) chỉ được báo về kênh mình ở trong (hoặc về chính mình), ứng dụng có `Team.Read.All`/`Team.Manage.All`
   thấy mọi kênh. Thêm → created, đổi vai trò → updated, gỡ/rời → deleted; `resource = /teams/{t}/channels/{c}/members/{u}`. Chưa có:
   thành viên gián tiếp của kênh chia sẻ (`notifyOnIndirectMembershipUpdate`), `sharedWithTeams`. Thử: `…Private_channel_membership_notifies…`.
+- Hiện diện (2026-12-13; Graph changenotifications-for-presence, cập nhật 2026-08-15, đọc 2026-12-13): `/communications/presences/{id}` và
+  `/communications/presences?$filter=id in ('…','…')` (tối đa 650 người), chỉ uỷ quyền (`presence.read`; ứng dụng → 403), chỉ `updated`,
+  tối đa 1 giờ kể cả có địa chỉ vòng đời, một đăng ký hiện diện cho mỗi người với mỗi ứng dụng (409). Hiện diện tự đổi (máy rảnh, cuộc gọi,
+  hết hạn trạng thái) nên `PresenceChangeWatch` xem 5 giây một lần những người được theo dõi, so với lần báo trước (`presence_seen`, lấy
+  mốc khi đăng ký) và chỉ báo khi availability/activity đổi. Nội dung mã hoá: `id`, `availability`, `activity` theo tên của Graph
+  (InACall, InAMeeting, Presenting, OutOfOffice khi vắng/ngoại tuyến trong thời gian nghỉ). Thử: `…Presence_notifies…`.
 - Kênh (2026-12-13; Graph teams-changenotifications-team-and-channel, cập nhật 2025-08-06, đọc 2026-12-13: `/teams/{id}/channels` uỷ quyền
   Channel.ReadBasic.All, `/teams/getAllChannels` chỉ ứng dụng; "only the authorized users will receive notifications for private/shared
   channels"): `/teams/{id}/channels` cho thành viên nhóm (`channel.read`/`team.manage`), `/teams/getAllChannels` cho ứng dụng có

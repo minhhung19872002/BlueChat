@@ -496,3 +496,44 @@ public sealed class SetPriorityAccessHandler(BlueChatDbContext db, ICurrentUser 
         return await MyPresence.LoadAsync(db, currentUser, presence, ct);
     }
 }
+
+/// <summary>
+/// Presence as Microsoft Graph's presence resource names it, for change notifications (D90): availability (Available, Busy,
+/// DoNotDisturb, BeRightBack, Away, Offline — the same names as ours) and activity (InACall, InAMeeting, Presenting while they show,
+/// OutOfOffice while away or offline during out of office, otherwise the availability's own name).
+/// </summary>
+public static class PresenceGraph
+{
+    public const string OutOfOffice = "OutOfOffice";
+
+    public static string Of(PresenceDto presence)
+    {
+        var availability = presence.Availability.ToString();
+        var activity = presence.Activity
+            ?? (presence.OutOfOffice && presence.Availability is PresenceAvailability.Away or PresenceAvailability.Offline ? OutOfOffice : availability);
+        return availability + "/" + activity;
+    }
+
+    public static (string Availability, string Activity) Parse(string shown)
+    {
+        var at = shown.IndexOf('/', StringComparison.Ordinal);
+        return (shown[..at], shown[(at + 1)..]);
+    }
+
+    /// <summary>What each of these people of the organisation (in the current tenant's view) shows now, as "availability/activity".</summary>
+    public static async Task<Dictionary<Guid, string>> SnapshotAsync(BlueChatDbContext db, PresenceStore store, Guid tenantId, IReadOnlyCollection<Guid> ids,
+        DateTimeOffset now, CancellationToken ct)
+    {
+        var people = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id) && u.ExternalTenantId == null).Select(u => u.Id).ToListAsync(ct);
+        var settings = await db.PresenceSettings.AsNoTracking().Where(s => people.Contains(s.UserId)).ToDictionaryAsync(s => s.UserId, ct);
+        var activities = await PresenceActivities.OfAsync(db, people, now, ct);
+        var result = new Dictionary<Guid, string>();
+        foreach (var id in people)
+        {
+            result[id] = Of(PresenceRules.ToDto(id, settings.GetValueOrDefault(id), await store.DevicesAsync(tenantId, id, now), now,
+                activities.GetValueOrDefault(id)));
+        }
+
+        return result;
+    }
+}

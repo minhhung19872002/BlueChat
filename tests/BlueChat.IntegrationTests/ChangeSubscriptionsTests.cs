@@ -999,6 +999,57 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task Presence_notifies_only_a_change_of_availability_or_activity_of_the_people_watched()
+    {
+        var tid = "pr-" + Guid.NewGuid().ToString("N")[..10];
+        var annUser = TestUser.New(tid, "Ann");
+        await DataAsync(await stack.Client(stack.BlueId.Token(annUser), "en").GetAsync("/api/v1/me"));
+        var ben = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Ben")), "en");
+        var cy = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Cy")), "en");
+        var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var cyId = (await DataAsync(await cy.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var reader = stack.Client(stack.BlueId.Token(annUser with { Client = "pres-app", Scopes = "presence.read" }), "en");
+        var (certificate, key) = NewCertificate(2048);
+        using var owned = key;
+        var resource = $"/communications/presences?$filter=id in ('{benId}', '{cyId}')";
+        var hook = new Uri(_root, "/hook").ToString();
+        object Body(string changeType, DateTimeOffset expires, string? lifecycle = null) => new
+        {
+            resource, changeType, notificationUrl = hook, clientState = "p", expirationDateTime = expires, lifecycleNotificationUrl = lifecycle,
+            includeResourceData = true, encryptionCertificate = certificate, encryptionCertificateId = "k",
+        };
+
+        // Updated only; an hour at most, even with lifecycle notifications; delegated only.
+        (await reader.PostAsJsonAsync("/api/v1/subscriptions", Body("created", DateTimeOffset.UtcNow.AddMinutes(30)))).StatusCode
+            .Should().Be(HttpStatusCode.BadRequest);
+        (await reader.PostAsJsonAsync("/api/v1/subscriptions", Body("updated", DateTimeOffset.UtcNow.AddHours(2), hook))).StatusCode
+            .Should().Be(HttpStatusCode.BadRequest);
+        var app = stack.Client(stack.BlueId.Token(new TestUser("app-pres", tid, "Pres") { TokenType = "app", Client = "pres-org", Scopes = "",
+            Roles = ["Team.Read.All"] }), "en");
+        (await app.PostAsJsonAsync("/api/v1/subscriptions", Body("updated", DateTimeOffset.UtcNow.AddMinutes(30)))).StatusCode
+            .Should().Be(HttpStatusCode.Forbidden);
+        var sub = (await DataAsync(await reader.PostAsJsonAsync("/api/v1/subscriptions", Body("updated", DateTimeOffset.UtcNow.AddMinutes(30)))))
+            .GetProperty("id").GetGuid();
+        // One presence subscription per person and application.
+        (await reader.PostAsJsonAsync("/api/v1/subscriptions", Body("updated", DateTimeOffset.UtcNow.AddMinutes(30))))
+            .StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        // Ben comes online, then sets Do not disturb; Cy does nothing.
+        await DataAsync(await ben.PostAsJsonAsync("/api/v1/presence/heartbeat", new { deviceId = "desk", active = true }));
+        var online = await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == sub);
+        online.GetProperty("resource").GetString().Should().Be($"/communications/presences/{benId}");
+        var shown = Decrypt(online.GetProperty("encryptedContent"), key);
+        (shown.GetProperty("availability").GetString(), shown.GetProperty("activity").GetString()).Should().Be(("Available", "Available"));
+        await DataAsync(await ben.PutAsJsonAsync("/api/v1/presence/status", new { status = 2 }));
+        Decrypt((await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == sub
+                && Decrypt(n.GetProperty("encryptedContent"), key).GetProperty("availability").GetString() != "Available"))
+            .GetProperty("encryptedContent"), key).GetProperty("availability").GetString().Should().Be("DoNotDisturb");
+        await Task.Delay(6000);
+        var told = _received.Select(n => n.GetProperty("value")[0]).Where(n => n.GetProperty("subscriptionId").GetGuid() == sub).ToList();
+        told.Should().HaveCount(2, "only the two changes").And.OnlyContain(n => n.GetProperty("resource").GetString()!.EndsWith(benId.ToString()));
+    }
+
+    [Fact]
     public async Task A_person_reads_one_message_by_the_address_a_notification_names_within_what_they_may_read()
     {
         var tid = "cg-" + Guid.NewGuid().ToString("N")[..10];

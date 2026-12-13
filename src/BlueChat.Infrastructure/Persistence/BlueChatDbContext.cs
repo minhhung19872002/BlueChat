@@ -1030,7 +1030,7 @@ public sealed class BlueChatDbContext(DbContextOptions<BlueChatDbContext> option
         {
             e.ToTable("change_subscriptions", "chat");
             e.Property(x => x.ClientId).HasMaxLength(200);
-            e.Property(x => x.Resource).HasMaxLength(300);
+            e.Property(x => x.Resource).HasMaxLength(30000);
             e.Property(x => x.ChangeTypes).HasMaxLength(40);
             e.Property(x => x.NotificationUrl).HasMaxLength(2048);
             e.Property(x => x.ClientState).HasMaxLength(128);

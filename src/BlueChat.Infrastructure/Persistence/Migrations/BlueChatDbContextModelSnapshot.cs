@@ -1319,10 +1319,18 @@ namespace BlueChat.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(2048)")
                         .HasColumnName("notification_url");
 
+                    b.Property<string>("PresenceOf")
+                        .HasColumnType("text")
+                        .HasColumnName("presence_of");
+
+                    b.Property<string>("PresenceSeen")
+                        .HasColumnType("text")
+                        .HasColumnName("presence_seen");
+
                     b.Property<string>("Resource")
                         .IsRequired()
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)")
+                        .HasMaxLength(30000)
+                        .HasColumnType("character varying(30000)")
                         .HasColumnName("resource");
 
                     b.Property<string>("Search")

@@ -1791,6 +1791,12 @@ public sealed class ChangeSubscription : Entity
     /// <summary>Teams themselves (created, changed, archived, deleted): /teams/{id}, or /teams with <see cref="AllChannels"/> (application only).</summary>
     public bool TeamObjects { get; set; }
 
+    /// <summary>Presence instead of messages (/communications/presences/{id} or ?$filter=id in (…)): the people watched, comma-separated.</summary>
+    public string? PresenceOf { get; set; }
+
+    /// <summary>What was last told of each watched person ("availability/activity" by id, JSON), so only a change is notified.</summary>
+    public string? PresenceSeen { get; set; }
+
     /// <summary><c>?$search=</c>: only messages whose text holds this (any case).</summary>
     public string? Search { get; set; }
 

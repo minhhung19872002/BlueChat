@@ -4,6 +4,7 @@ using System.Text;
 using BlueChat.Application.Features.Chat;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using BlueChat.Application.Features.Presence;
 using BlueChat.Application.Features.Teams;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Chat;
@@ -30,7 +31,7 @@ public sealed record ResourceDataRequest(bool IncludeResourceData, string? Encry
 /// <summary>Which resources the caller's token may subscribe to (D89): chats by chat.read/write, channels by channel.messages.read. For an
 /// organisation's application acting as itself (<c>App</c>), the organisation's chats by Chat.Messages.Read.All and its channels by
 /// Channel.Messages.Read.All.</summary>
-public sealed record SubscriptionRights(string ClientId, bool Chats, bool Channels, bool App = false, bool Teams = false);
+public sealed record SubscriptionRights(string ClientId, bool Chats, bool Channels, bool App = false, bool Teams = false, bool Presence = false);
 
 /// <summary>
 /// Subscribes an application, for the signed-in person, to messages created, updated or deleted in one chat or channel (T-215, D90),
@@ -72,7 +73,8 @@ public static partial class ChangeSubscriptionRules
 
     public const string Removed = "subscriptionRemoved";
 
-    internal static TimeSpan Longest(ChangeSubscription s) => s.LifecycleNotificationUrl is null ? MaxLifetime : MaxLifetimeWithLifecycle;
+    internal static TimeSpan Longest(ChangeSubscription s) =>
+        s.PresenceOf is not null || s.LifecycleNotificationUrl is null ? MaxLifetime : MaxLifetimeWithLifecycle;
 
     public const int MaxPerPerson = 25;
 
@@ -157,9 +159,61 @@ public static partial class ChangeSubscriptionRules
     [GeneratedRegex("^/teams$")]
     public static partial Regex AllTeams();
 
+    /// <summary>
+    /// Presence (Graph "Get change notifications for presence", learn.microsoft.com/graph/changenotifications-for-presence, updated
+    /// 2026-08-15, read 2026-12-13): <c>/communications/presences/{id}</c> or <c>/communications/presences?$filter=id in ('…','…')</c>
+    /// ("maximum 650 user IDs"); delegated Presence.Read.All only ("Application: Not supported"); "Updated" only; "a maximum expiration
+    /// time of an hour"; one presence subscription per person and application. Notified "when the user's Availability and Activity changes".
+    /// </summary>
+    [GeneratedRegex("^/communications/presences/(?<user>[0-9a-fA-F-]{36})$")]
+    public static partial Regex OnePresence();
+
+    [GeneratedRegex(@"^id\s+in\s*\((?<ids>[^()]*)\)$", RegexOptions.IgnoreCase)]
+    private static partial Regex PresenceFilter();
+
+    public const int MaxPresenceIds = 650;
+
+    /// <summary>The people a presence resource names, or null when it is not one (or not a valid one).</summary>
+    public static IReadOnlyList<Guid>? PresenceIds(string resource)
+    {
+        if (OnePresence().Match(resource) is { Success: true } one)
+        {
+            return [Guid.Parse(one.Groups["user"].Value)];
+        }
+
+        const string prefix = "/communications/presences?$filter=";
+        if (!resource.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var filter = PresenceFilter().Match(Uri.UnescapeDataString(resource[prefix.Length..].Replace('+', ' ')).Trim());
+        if (!filter.Success)
+        {
+            return null;
+        }
+
+        var ids = new List<Guid>();
+        foreach (var part in filter.Groups["ids"].Value.Split(',', StringSplitOptions.TrimEntries))
+        {
+            if (part.Length < 3 || part[0] != '\'' || part[^1] != '\'' || !Guid.TryParse(part[1..^1], out var id))
+            {
+                return null;
+            }
+
+            if (!ids.Contains(id))
+            {
+                ids.Add(id);
+            }
+        }
+
+        return ids.Count is > 0 and <= MaxPresenceIds ? ids : null;
+    }
+
     /// <summary>The right a subscription needs, now and at each reauthorisation.</summary>
     internal static bool Allowed(ChangeSubscription s, SubscriptionRights rights) =>
-        (s.Members || s.ChannelObjects || s.TeamObjects) && s.ConversationId is null && !s.AllChats ? rights.Teams
+        s.PresenceOf is not null ? rights.Presence
+        : (s.Members || s.ChannelObjects || s.TeamObjects) && s.ConversationId is null && !s.AllChats ? rights.Teams
         : s.AllChats || s.ConversationId is not null ? rights.Chats
         : rights.Channels;
 
@@ -253,7 +307,8 @@ public sealed class CreateChangeSubscriptionValidator : AbstractValidator<Create
 {
     public CreateChangeSubscriptionValidator()
     {
-        RuleFor(r => r.Resource).NotEmpty().MaximumLength(300).Must(r => ChangeSubscriptionRules.Split(r) is { } split
+        RuleFor(r => r.Resource).NotEmpty().MaximumLength(30000).Must(r => ChangeSubscriptionRules.PresenceIds(r) is not null
+            || (r.Length <= 300 && ChangeSubscriptionRules.Split(r) is { } split
                 && (ChangeSubscriptionRules.Chat().IsMatch(split.Path) || ChangeSubscriptionRules.Channel().IsMatch(split.Path)
                     || ChangeSubscriptionRules.UserChats().IsMatch(split.Path) || ChangeSubscriptionRules.TenantChats().IsMatch(split.Path)
                     || ChangeSubscriptionRules.TenantChannels().IsMatch(split.Path) || ChangeSubscriptionRules.ChatMembers().IsMatch(split.Path)
@@ -261,7 +316,7 @@ public sealed class CreateChangeSubscriptionValidator : AbstractValidator<Create
                     || ChangeSubscriptionRules.TenantTeamMembers().IsMatch(split.Path) || ChangeSubscriptionRules.TeamChannels().IsMatch(split.Path)
                     || ChangeSubscriptionRules.TenantTeamChannels().IsMatch(split.Path) || ChangeSubscriptionRules.OneTeam().IsMatch(split.Path)
                     || ChangeSubscriptionRules.AllTeams().IsMatch(split.Path) || ChangeSubscriptionRules.TeamChannelMembers().IsMatch(split.Path)
-                    || ChangeSubscriptionRules.TenantChannelMembers().IsMatch(split.Path)))
+                    || ChangeSubscriptionRules.TenantChannelMembers().IsMatch(split.Path))))
             .WithErrorCode("subscription_resource_invalid");
         RuleFor(r => r.ChangeType).NotEmpty().Must(ChangeSubscriptionRules.IsChangeType).WithErrorCode("subscription_change_type_invalid");
         RuleFor(r => r.NotificationUrl).NotEmpty().Must(url => Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme is "https" or "http"
@@ -368,14 +423,16 @@ public sealed class SubscriptionAddresses(OutgoingWebhookSender sender)
 }
 
 public sealed class CreateChangeSubscriptionHandler(BlueChatDbContext db, ICurrentUser currentUser, ChannelPostAccess channels, SubscriptionAddresses addresses,
-    TimeProvider clock) : IRequestHandler<CreateChangeSubscription, ChangeSubscriptionDto>
+    BlueChat.Infrastructure.Presence.PresenceStore presence, TimeProvider clock) : IRequestHandler<CreateChangeSubscription, ChangeSubscriptionDto>
 {
     public async Task<ChangeSubscriptionDto> Handle(CreateChangeSubscription request, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        var (path, search, mentioned) = ChangeSubscriptionRules.Split(request.Resource)!.Value;
+        var watched = ChangeSubscriptionRules.PresenceIds(request.Resource);
+        var (path, search, mentioned) = watched is null ? ChangeSubscriptionRules.Split(request.Resource)!.Value : (request.Resource, null, null);
         var subscription = new ChangeSubscription
         {
+            PresenceOf = watched is null ? null : string.Join(',', watched),
             Search = search, MentionedUserId = mentioned,
             ClientId = request.Rights.ClientId, Resource = request.Resource,
             ChangeTypes = ChangeSubscriptionRules.Normalise(request.ChangeType), NotificationUrl = request.NotificationUrl,
@@ -429,6 +486,33 @@ public sealed class CreateChangeSubscriptionHandler(BlueChatDbContext db, ICurre
         else if (request.Rights.App)
         {
             throw AppException.Forbidden("insufficient_scope");
+        }
+        else if (watched is not null)
+        {
+            if (!request.Rights.Presence)
+            {
+                throw AppException.Forbidden("insufficient_scope");
+            }
+
+            if (subscription.ChangeTypes != "updated")
+            {
+                throw AppException.BadRequest("subscription_change_type_invalid");
+            }
+
+            if (await db.Users.CountAsync(u => watched.Contains(u.Id) && u.ExternalTenantId == null && u.BotId == null && u.ApplicationClientId == null, ct)
+                != watched.Count)
+            {
+                throw AppException.NotFound("user_not_found");
+            }
+
+            if (await db.ChangeSubscriptions.AnyAsync(s => s.UserId == currentUser.UserId && s.ClientId == subscription.ClientId && s.PresenceOf != null
+                    && s.ExpiresAt > now, ct))
+            {
+                throw new AppException(409, "subscription_duplicate");
+            }
+
+            // What everyone shows now: only what changes after this is told.
+            subscription.PresenceSeen = JsonSerializer.Serialize(await PresenceGraph.SnapshotAsync(db, presence, currentUser.TenantId, watched, now, ct));
         }
         else if (teamMembers.Success)
         {
@@ -575,8 +659,8 @@ public sealed class ReauthorizeChangeSubscriptionHandler(BlueChatDbContext db, I
             throw AppException.Forbidden("insufficient_scope");
         }
 
-        // A person must still be where the subscription looks (the application's is organisation-wide).
-        if (subscription.UserId is not null)
+        // A person must still be where the subscription looks (the application's is organisation-wide; presence is anyone of it).
+        if (subscription.UserId is not null && subscription.PresenceOf is null)
         {
             if ((subscription.Members || subscription.ChannelObjects || subscription.TeamObjects) && subscription.TeamId is { } team)
             {
@@ -711,7 +795,7 @@ public sealed class ChangeSubscriptionListener(BlueChatDbContext db, ChangeNotif
 /// failed delivery is tried again with growing waits for up to four hours, then dropped ("Dropped notifications can't be recovered").
 /// </summary>
 public sealed class ChangeNotificationDispatch(BlueChatDbContext db, JobIdentity identity, ChannelPostAccess channels, OutgoingWebhookSender sender,
-    TimeProvider clock, ILogger<ChangeNotificationDispatch> log)
+    BlueChat.Infrastructure.Presence.PresenceStore presence, TimeProvider clock, ILogger<ChangeNotificationDispatch> log)
 {
     private static readonly TimeSpan GiveUpAfter = TimeSpan.FromHours(4);
     private static readonly string[] OwnerRole = ["owner"];
@@ -834,7 +918,9 @@ public sealed class ChangeNotificationDispatch(BlueChatDbContext db, JobIdentity
         if (subscription.IncludeResourceData)
         {
             // The message as the person reads it now (as the API's GET gives it), never past their window of the chat.
-            if (await (item.MemberUserId is { } member ? MemberJsonAsync(item, member, ct)
+            if (await (subscription.PresenceOf is not null && item.MemberUserId is { } watchedPerson
+                        ? PresenceJsonAsync(subscription, watchedPerson, ct)
+                    : item.MemberUserId is { } member ? MemberJsonAsync(item, member, ct)
                     : channelResource.Success ? ChannelJsonAsync(subscription, item.MessageId, ct)
                     : ChangeSubscriptionRules.OneTeam().IsMatch(item.Resource) ? TeamJsonAsync(subscription, item.MessageId, ct)
                     : MessageJsonAsync(subscription, item.MessageId, ct)) is not { } content)
@@ -926,6 +1012,20 @@ public sealed class ChangeNotificationDispatch(BlueChatDbContext db, JobIdentity
         }, JsonSerializerOptions.Web);
     }
 
+    /// <summary>The presence as Graph's presence resource gives it: id, availability, activity.</summary>
+    private async Task<byte[]?> PresenceJsonAsync(ChangeSubscription subscription, Guid userId, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var shown = (await PresenceGraph.SnapshotAsync(db, presence, subscription.TenantId, [userId], now, ct)).GetValueOrDefault(userId);
+        if (shown is null)
+        {
+            return null;
+        }
+
+        var (availability, activity) = PresenceGraph.Parse(shown);
+        return JsonSerializer.SerializeToUtf8Bytes(new { id = userId, availability, activity }, JsonSerializerOptions.Web);
+    }
+
     /// <summary>The team as Graph's team resource gives it: id, createdDateTime, displayName, description, visibility, isArchived.</summary>
     private async Task<byte[]?> TeamJsonAsync(ChangeSubscription subscription, Guid teamId, CancellationToken ct)
     {
@@ -970,6 +1070,11 @@ public sealed class ChangeNotificationDispatch(BlueChatDbContext db, JobIdentity
 
     private async Task<bool> MayReadAsync(ChangeSubscription subscription, CancellationToken ct)
     {
+        if (subscription.PresenceOf is not null)
+        {
+            return true;
+        }
+
         if (subscription.ConversationId is { } chat)
         {
             return await db.ConversationMembers.AnyAsync(m => m.ConversationId == chat && m.UserId == subscription.UserId && m.LeftAt == null, ct);
@@ -1060,12 +1165,21 @@ public sealed class ChangeNotificationDispatch(BlueChatDbContext db, JobIdentity
 /// <summary>Delivers change notifications as they come (woken by the listener; looks every 5 seconds too).</summary>
 public sealed class ChangeNotificationWorker(IServiceScopeFactory scopes, ChangeNotificationSignal signal, ILogger<ChangeNotificationWorker> log) : BackgroundService
 {
+    private static readonly TimeSpan PresenceEvery = TimeSpan.FromSeconds(5);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        var presenceDue = DateTimeOffset.MinValue;
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
+                if (DateTimeOffset.UtcNow >= presenceDue)
+                {
+                    presenceDue = DateTimeOffset.UtcNow + PresenceEvery;
+                    await WatchPresenceAsync(stoppingToken);
+                }
+
                 bool more;
                 await using (var challenges = scopes.CreateAsyncScope())
                 {
@@ -1086,6 +1200,21 @@ public sealed class ChangeNotificationWorker(IServiceScopeFactory scopes, Change
                 log.LogError(error, "Change notification pass failed");
                 await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
             }
+        }
+    }
+
+    private async Task WatchPresenceAsync(CancellationToken ct)
+    {
+        IReadOnlyList<Guid> tenants;
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            tenants = await scope.ServiceProvider.GetRequiredService<PresenceChangeWatch>().TenantsAsync(ct);
+        }
+
+        foreach (var tenant in tenants)
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<PresenceChangeWatch>().RunAsync(tenant, ct);
         }
     }
 }
