@@ -2393,6 +2393,12 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   hết hạn trạng thái) nên `PresenceChangeWatch` xem 5 giây một lần những người được theo dõi, so với lần báo trước (`presence_seen`, lấy
   mốc khi đăng ký) và chỉ báo khi availability/activity đổi. Nội dung mã hoá: `id`, `availability`, `activity` theo tên của Graph
   (InACall, InAMeeting, Presenting, OutOfOffice khi vắng/ngoại tuyến trong thời gian nghỉ). Thử: `…Presence_notifies…`.
+- Chính chat (2026-12-13; Graph teams-changenotifications-chat, cập nhật 2026-04-03, đọc 2026-12-13: `/chats` chỉ ứng dụng, `/chats/{id}` và
+  `/users/{id}/chats` uỷ quyền; "create and update"): `/chats` cho ứng dụng có `Chat.Messages.Read.All` (BlueID không có vai trò
+  Chat.ReadBasic.All riêng), `/chats/{id}` cho thành viên, `/users/{id}/chats` chỉ cho chính mình (`chat.read`/`chat.write`). Chat mới →
+  created, đổi tên/ảnh → updated (interceptor `TeamChangeNotifications`, không tính kênh); người chỉ được báo về chat mình đang ở. Nội dung
+  mã hoá: `id`, `topic`, `createdDateTime`, `lastUpdatedDateTime`, `chatType`, `tenantId`. Chưa có: `notifyOnUserSpecificProperties`
+  (viewpoint), `installedToChats`. Thử: `…Chats_notify…`.
 - Kênh (2026-12-13; Graph teams-changenotifications-team-and-channel, cập nhật 2025-08-06, đọc 2026-12-13: `/teams/{id}/channels` uỷ quyền
   Channel.ReadBasic.All, `/teams/getAllChannels` chỉ ứng dụng; "only the authorized users will receive notifications for private/shared
   channels"): `/teams/{id}/channels` cho thành viên nhóm (`channel.read`/`team.manage`), `/teams/getAllChannels` cho ứng dụng có

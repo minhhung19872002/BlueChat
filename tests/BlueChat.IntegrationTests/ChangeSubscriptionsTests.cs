@@ -1050,6 +1050,60 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task Chats_notify_created_and_renamed_to_their_members_and_the_organisations_application()
+    {
+        var tid = "co-" + Guid.NewGuid().ToString("N")[..10];
+        var annUser = TestUser.New(tid, "Ann");
+        var cyUser = TestUser.New(tid, "Cy");
+        var ann = stack.Client(stack.BlueId.Token(annUser), "en");
+        var ben = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Ben")), "en");
+        var annId = (await DataAsync(await ann.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var cyId = (await DataAsync(await stack.Client(stack.BlueId.Token(cyUser), "en").GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var deeId = (await DataAsync(await stack.Client(stack.BlueId.Token(TestUser.New(tid, "Dee")), "en").GetAsync("/api/v1/me")))
+            .GetProperty("userId").GetGuid();
+        var hook = new Uri(_root, "/hook").ToString();
+        object Body(string resource, string changeType) => new
+        {
+            resource, changeType, notificationUrl = hook, clientState = "c", expirationDateTime = DateTimeOffset.UtcNow.AddMinutes(30),
+        };
+        var annReader = stack.Client(stack.BlueId.Token(annUser with { Client = "crm-app", Scopes = "chat.read" }), "en");
+        var cyReader = stack.Client(stack.BlueId.Token(cyUser with { Client = "crm-app", Scopes = "chat.read" }), "en");
+        (await annReader.PostAsJsonAsync("/api/v1/subscriptions", Body($"/users/{cyId}/chats", "created,updated"))).StatusCode
+            .Should().Be(HttpStatusCode.Forbidden, "only one's own chats");
+        (await annReader.PostAsJsonAsync("/api/v1/subscriptions", Body("/chats", "created,updated"))).StatusCode
+            .Should().Be(HttpStatusCode.Forbidden, "the whole organisation is for its application");
+        var annSub = (await DataAsync(await annReader.PostAsJsonAsync("/api/v1/subscriptions", Body($"/users/{annId}/chats", "created,updated"))))
+            .GetProperty("id").GetGuid();
+        var cySub = (await DataAsync(await cyReader.PostAsJsonAsync("/api/v1/subscriptions", Body($"/users/{cyId}/chats", "created,updated"))))
+            .GetProperty("id").GetGuid();
+        var (certificate, key) = NewCertificate(2048);
+        using var owned = key;
+        var app = stack.Client(stack.BlueId.Token(new TestUser("app-crm", tid, "Crm") { TokenType = "app", Client = "crm-org", Scopes = "",
+            Roles = ["Chat.Messages.Read.All"] }), "en");
+        var appSub = (await DataAsync(await app.PostAsJsonAsync("/api/v1/subscriptions", new { resource = "/chats", changeType = "created,updated",
+            notificationUrl = hook, clientState = "c", expirationDateTime = DateTimeOffset.UtcNow.AddMinutes(30), includeResourceData = true,
+            encryptionCertificate = certificate, encryptionCertificateId = "k" }))).GetProperty("id").GetGuid();
+
+        // Ann, Ben and Dee start a group chat: Ann and the application hear of it, Cy (not in it) does not.
+        var chat = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/chats/group", new { title = "Kho", participantIds = new[] { benId, deeId } })))
+            .GetProperty("id").GetGuid();
+        (await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == annSub)).GetProperty("resource").GetString().Should().Be($"/chats/{chat}");
+        var created = await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == appSub && n.GetProperty("resourceData").GetProperty("id").GetGuid() == chat);
+        var content = Decrypt(created.GetProperty("encryptedContent"), key);
+        (content.GetProperty("topic").GetString(), content.GetProperty("chatType").GetString()).Should().Be(("Kho", "group"));
+
+        // One chat, renamed by Ben.
+        var one = (await DataAsync(await annReader.PostAsJsonAsync("/api/v1/subscriptions", Body($"/chats/{chat}", "updated")))).GetProperty("id").GetGuid();
+        await DataAsync(await ben.PutAsJsonAsync($"/api/v1/chats/{chat}/title", new { title = "Kho Bắc" }));
+        (await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == one)).GetProperty("changeType").GetString().Should().Be("updated");
+        Decrypt((await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == appSub && n.GetProperty("changeType").GetString() == "updated"))
+            .GetProperty("encryptedContent"), key).GetProperty("topic").GetString().Should().Be("Kho Bắc");
+        await Task.Delay(1500);
+        _received.Select(n => n.GetProperty("value")[0]).Should().NotContain(n => n.GetProperty("subscriptionId").GetGuid() == cySub);
+    }
+
+    [Fact]
     public async Task A_person_reads_one_message_by_the_address_a_notification_names_within_what_they_may_read()
     {
         var tid = "cg-" + Guid.NewGuid().ToString("N")[..10];

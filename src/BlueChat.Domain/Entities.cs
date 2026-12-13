@@ -1791,6 +1791,9 @@ public sealed class ChangeSubscription : Entity
     /// <summary>Teams themselves (created, changed, archived, deleted): /teams/{id}, or /teams with <see cref="AllChannels"/> (application only).</summary>
     public bool TeamObjects { get; set; }
 
+    /// <summary>Chats themselves (created, renamed, given a picture): /chats/{id}, /users/{id}/chats or /chats (with <see cref="AllChats"/>).</summary>
+    public bool ChatObjects { get; set; }
+
     /// <summary>Presence instead of messages (/communications/presences/{id} or ?$filter=id in (…)): the people watched, comma-separated.</summary>
     public string? PresenceOf { get; set; }
 

@@ -127,6 +127,31 @@ public sealed class TeamChangeNotifications(TimeProvider clock) : SaveChangesInt
             await QueueChannelMembersAsync(db, inChannels, ct);
         }
 
+        var chats = new List<(Guid Chat, string ChangeType)>();
+        foreach (var entry in db.ChangeTracker.Entries<Conversation>())
+        {
+            var chat = entry.Entity;
+            if (chat.Type == ConversationType.ChannelThread || chat.DeletedAt is not null)
+            {
+                continue;
+            }
+
+            if (entry.State == EntityState.Added)
+            {
+                chats.Add((chat.Id, "created"));
+            }
+            else if (entry.State == EntityState.Modified && entry.Properties.Any(p => p.IsModified
+                         && p.Metadata.Name is nameof(Conversation.Title) or nameof(Conversation.AvatarKey) && !Equals(p.OriginalValue, p.CurrentValue)))
+            {
+                chats.Add((chat.Id, "updated"));
+            }
+        }
+
+        if (chats.Count > 0)
+        {
+            await QueueChatsAsync(db, chats, ct);
+        }
+
         if (changes.Count == 0)
         {
             return;
@@ -193,6 +218,29 @@ public sealed class TeamChangeNotifications(TimeProvider clock) : SaveChangesInt
                 {
                     TenantId = s.TenantId, SubscriptionId = s.Id, ChangeType = change.ChangeType,
                     Resource = $"/teams/{change.Team}/channels/{change.Channel}/members/{change.User}", MemberUserId = change.User, DueAt = now,
+                });
+            }
+        }
+    }
+
+    /// <summary>Chats themselves (Graph <c>/chats</c>, <c>/chats/{id}</c>, <c>/users/{id}/chats</c>): whether a person is in the chat is
+    /// checked when it is delivered.</summary>
+    private async Task QueueChatsAsync(BlueChatDbContext db, List<(Guid Chat, string ChangeType)> chats, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var ids = chats.Select(c => c.Chat).ToList();
+        var subscriptions = await db.ChangeSubscriptions.AsNoTracking()
+            .Where(s => s.ChatObjects && s.ExpiresAt > now && (s.AllChats || (s.ConversationId != null && ids.Contains(s.ConversationId.Value))))
+            .Select(s => new { s.Id, s.TenantId, s.ConversationId, s.ChangeTypes }).ToListAsync(ct);
+        foreach (var s in subscriptions)
+        {
+            var types = s.ChangeTypes.Split(',');
+            foreach (var change in chats.Where(c => (s.ConversationId is null || c.Chat == s.ConversationId) && types.Contains(c.ChangeType)).Distinct())
+            {
+                db.ChangeNotifications.Add(new ChangeNotification
+                {
+                    TenantId = s.TenantId, SubscriptionId = s.Id, ChangeType = change.ChangeType, Resource = $"/chats/{change.Chat}", MessageId = change.Chat,
+                    DueAt = now,
                 });
             }
         }
