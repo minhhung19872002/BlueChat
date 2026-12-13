@@ -1419,6 +1419,11 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
         var one = await DataAsync(await app.GetAsync($"/api/v1/chats/{chat}"));
         one.GetProperty("members").EnumerateArray().Select(m => m.GetProperty("userId").GetGuid()).Should().BeEquivalentTo([annId, benId]);
         (await DataAsync(await app.GetAsync($"/api/v1/chats/{chat}/members"))).GetArrayLength().Should().Be(2);
+        var pinned = (await DataAsync(await ann.PostAsJsonAsync($"/api/v1/chats/{chat}/messages", new { clientMessageId = Guid.NewGuid(), text = "lịch trực" })))
+            .GetProperty("id").GetGuid();
+        (await app.GetAsync($"/api/v1/chats/{chat}/pinned-message")).StatusCode.Should().Be(HttpStatusCode.OK);
+        await DataAsync(await ann.PutAsJsonAsync($"/api/v1/chats/{chat}/pinned-message", new { messageId = pinned }));
+        (await DataAsync(await app.GetAsync($"/api/v1/chats/{chat}/pinned-message"))).GetProperty("message").GetProperty("id").GetGuid().Should().Be(pinned);
         (await other.GetAsync($"/api/v1/chats/{chat}")).StatusCode.Should().BeOneOf([HttpStatusCode.NotFound, HttpStatusCode.Forbidden],
             "another organisation's chat");
         (await other.GetAsync($"/api/v1/users/{benId}/chats")).StatusCode.Should().BeOneOf(HttpStatusCode.NotFound, HttpStatusCode.Forbidden);

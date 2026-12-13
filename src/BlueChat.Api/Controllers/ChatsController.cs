@@ -12,7 +12,7 @@ namespace BlueChat.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/chats")]
-[SelfGuarded("Every operation is scoped to the caller by the chat handlers' active-membership checks; an organisation's application token reaches only GET of one message, of a chat's members and POST of a new chat, with its organisation-wide roles (OrganisationApps).")]
+[SelfGuarded("Every operation is scoped to the caller by the chat handlers' active-membership checks; an organisation's application token reaches only GET of one message, of a chat's members and pinned message and POST of a new chat, with its organisation-wide roles (OrganisationApps).")]
 public sealed class ChatsController(IMediator mediator) : ControllerBase
 {
     [HttpGet]
@@ -232,7 +232,7 @@ public sealed record ChatTabRequest(string? Name, string? Url, Guid? AppId = nul
 
     [HttpGet("{conversationId:guid}/pinned-message")]
     public async Task<ApiResponse<PinnedMessageDto?>> PinnedMessage(Guid conversationId, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new GetPinnedMessage(conversationId), ct));
+        ApiResponse.Ok(await mediator.Send(new GetPinnedMessage(conversationId, OrganisationApps.IsApp(User)), ct));
 
     [HttpPut("{conversationId:guid}/pinned-message")]
     public async Task<ApiResponse<PinnedMessageDto?>> PinMessage(Guid conversationId, PinMessageRequest request, CancellationToken ct) =>

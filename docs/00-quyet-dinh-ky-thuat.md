@@ -2398,7 +2398,8 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
 - Chat của tổ chức (2026-12-13; Graph chat-list `GET /users/{id}/chats`, chat-get, chat-list-members, quyền ứng dụng, đọc 2026-12-13):
   với vai trò `Chat.Messages.Read.All`, `GET /api/v1/users/{id}/chats` (chat người đó đang ở, mới nhất trước), `GET /api/v1/chats/{id}` và
   `GET /api/v1/chats/{id}/members` — dạng như khi ứng dụng tạo chat (loại, tiêu đề, thời điểm tạo, thành viên hiện tại), không có trạng thái
-  riêng của ai. Bài đăng kênh không phải chat. Thử: `…The_organisations_application_lists_a_persons_chats…`.
+  riêng của ai. Bài đăng kênh không phải chat. Tin được ghim `GET /api/v1/chats/{id}/pinned-message` (Graph chat-list-pinnedmessages,
+  quyền ứng dụng ChatMessage.Read.All), đọc trọn không theo cửa sổ lịch sử của ai. Thử: `…The_organisations_application_lists_a_persons_chats…`.
 - Thử: `PublicApiTests`.
 
 ## D90. Đăng ký nhận thay đổi của tin nhắn (2026-12-07, T-215 phần 2)

@@ -14,7 +14,9 @@ namespace BlueChat.Application.Features.Chat;
 /// <summary>The message pinned for everyone in a chat (T-026) and who pinned it.</summary>
 public sealed record PinnedMessageDto(MessageDto Message, Guid PinnedBy, DateTimeOffset PinnedAt);
 
-public sealed record GetPinnedMessage(Guid ConversationId) : IRequest<PinnedMessageDto?>;
+/// <remarks><see cref="AsOrganisation"/>: an organisation's application with Chat.Messages.Read.All reads any chat's pin whole (Graph "List pinnedChatMessages
+/// in a chat", learn.microsoft.com/graph/api/chat-list-pinnedmessages, application ChatMessage.Read.All, read 2026-12-13; T-215, docs/00 D89).</remarks>
+public sealed record GetPinnedMessage(Guid ConversationId, bool AsOrganisation = false) : IRequest<PinnedMessageDto?>;
 
 /// <summary>Pins <c>MessageId</c> for everyone, replacing any pinned message; null unpins.</summary>
 public sealed record SetPinnedMessage(Guid ConversationId, Guid? MessageId) : IRequest<PinnedMessageDto?>;
@@ -72,6 +74,17 @@ public sealed class GetPinnedMessageHandler(BlueChatDbContext db, ICurrentUser c
 {
     public async Task<PinnedMessageDto?> Handle(GetPinnedMessage request, CancellationToken ct)
     {
+        if (request.AsOrganisation)
+        {
+            if (!await db.Conversations.AnyAsync(c => c.Id == request.ConversationId && c.Type != ConversationType.ChannelThread, ct))
+            {
+                throw AppException.NotFound("conversation_not_found");
+            }
+
+            var whole = new ConversationMember { ConversationId = request.ConversationId, UserId = currentUser.UserId, HistoryFromSequence = 0 };
+            return await MessageAccess.PinnedAsync(db, whole, request.ConversationId, ct);
+        }
+
         var member = await MessageAccess.RequireReaderAsync(db, currentUser, request.ConversationId, ct);
         return await MessageAccess.PinnedAsync(db, member, request.ConversationId, ct);
     }

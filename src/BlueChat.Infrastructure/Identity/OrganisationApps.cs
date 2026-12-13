@@ -80,7 +80,7 @@ public static class OrganisationApps
         // api/v1/chats/{c}/messages/{m}, api/v1/users/{u}/chats/messages/delta (Graph /users/{id}/chats/getAllMessages/delta)
         if ((s is ["api", "v1", "chats", var chat, "messages", var message, ..] && Guid.TryParse(chat, out _) && Guid.TryParse(message, out _)
                 && s[6..] is [] or ["hosted-contents"] or ["hosted-contents", _, "value"])
-            || (s is ["api", "v1", "chats", var one, ..] && Guid.TryParse(one, out _) && s[4..] is [] or ["members"])
+            || (s is ["api", "v1", "chats", var one, ..] && Guid.TryParse(one, out _) && s[4..] is [] or ["members"] or ["pinned-message"])
             || (s is ["api", "v1", "users", var chatsOf, "chats"] && Guid.TryParse(chatsOf, out _))
             || (s is ["api", "v1", "users", var person, "chats", "messages"] && Guid.TryParse(person, out _))
             || (s is ["api", "v1", "users", var deltaOf, "chats", "messages", "delta"] && Guid.TryParse(deltaOf, out _)))
