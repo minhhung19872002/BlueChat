@@ -207,3 +207,5 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 .bc-lightbox-stage p { justify-self: center; }
 .bc-lightbox-step { inline-size: 2.5rem; block-size: 2.5rem; border-radius: 50%; border: 1px solid var(--bc-border); background: var(--bc-surfaceRaised); color: var(--bc-text); cursor: pointer; }
 .bc-lightbox-step:disabled { opacity: 0.4; cursor: default; }
+/* A chat whose unread messages name me (T-322): an @ mark in the accent colour, apart from the plain unread style. */
+.bc-chat-mention-mark { flex: none; display: inline-grid; place-items: center; inline-size: 1.3rem; block-size: 1.3rem; border-radius: 50%; background: var(--bc-primary); color: var(--bc-onPrimary); font-size: 0.8rem; font-weight: 700; }

@@ -128,6 +128,12 @@ describe("chat workspace", () => {
     expect(onSearchChange).toHaveBeenLastCalledWith(null);
   });
 
+  it("marks a chat whose unread messages name me (T-322)", () => {
+    render(<ChatWorkspace conversations={[{ id: "a", title: "Ann", unread: true, mentioned: true }, { id: "b", title: "Ben", unread: true }]} selectedId={null} messages={[]} />);
+    expect(screen.getAllByRole("img", { name: "chat.mentionedMark" })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: /Ann/ }).textContent).toContain("@");
+  });
+
   it("marks every chat read from the button or Shift+Enter in the list, but not while typing (T-319)", () => {
     const onMarkAllRead = vi.fn();
     render(<ChatWorkspace conversations={[{ id: "c", title: "Chat", unread: true }]} selectedId={null} messages={[]} onMarkAllRead={onMarkAllRead} />);

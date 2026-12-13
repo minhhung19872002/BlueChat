@@ -31,7 +31,9 @@ public sealed record ConversationDto(
     /// <summary>A chat with a person of another organisation (external access, docs/00 D88).</summary>
     bool External = false,
     /// <summary>For an external chat: a message request not yet answered, or the other person blocked (T-239).</summary>
-    ExternalChatState ExternalState = ExternalChatState.None);
+    ExternalChatState ExternalState = ExternalChatState.None,
+    /// <summary>An unread message names the reader with @ (T-322): the list marks the chat apart from plain unread ones.</summary>
+    bool MentionedUnread = false);
 
 public sealed record MessageDto(
     Guid Id,
@@ -172,6 +174,8 @@ public sealed class GetMyConversationsHandler(BlueChatDbContext db, ICurrentUser
 {
     public async Task<IReadOnlyList<ConversationDto>> Handle(GetMyConversations request, CancellationToken ct)
     {
+        // Mentions are stored as jsonb [{kind, userId}] (as GlobalSearch's "mentions me" filter reads them).
+        var mention = $"[{{\"kind\":\"user\",\"userId\":\"{currentUser.UserId}\"}}]";
         var list = await (
             from member in db.ConversationMembers
             join conversation in db.Conversations on member.ConversationId equals conversation.Id
@@ -184,12 +188,18 @@ public sealed class GetMyConversationsHandler(BlueChatDbContext db, ICurrentUser
                 && message.Sequence >= member.HistoryFromSequence
                 && (member.HistoryToSequence == null || message.Sequence <= member.HistoryToSequence)
                 && message.SenderId != currentUser.UserId).Take(ChatLimits.MaxUnreadCount).Count()
+            let mentioned = db.Messages.Any(message => message.ConversationId == conversation.Id
+                && message.Sequence > member.LastReadSequence
+                && message.Sequence >= member.HistoryFromSequence
+                && (member.HistoryToSequence == null || message.Sequence <= member.HistoryToSequence)
+                && message.SenderId != currentUser.UserId && message.DeletedAt == null
+                && message.Mentions != null && EF.Functions.JsonContains(message.Mentions, mention))
             orderby member.PinnedOrder.HasValue descending, member.PinnedOrder, conversation.LastMessageAt.HasValue descending,
                 conversation.LastMessageAt descending, conversation.Id
             select new ConversationDto(conversation.Id, conversation.Type, conversation.Title, conversation.DirectUserOneId,
                 conversation.DirectUserTwoId, member.LastReadSequence, unread, conversation.LastMessageAt, member.LeftAt != null,
                 member.PinnedOrder, member.Hidden, member.MutedUntil, member.MarkedUnread, conversation.AvatarKey, false, conversation.FederationId != null,
-                member.ExternalState))
+                member.ExternalState, mentioned))
             .ToListAsync(ct);
         var meetingChats = list.Where(c => c.Type == ConversationType.Meeting).Select(c => c.Id).ToList();
         if (meetingChats.Count > 0)

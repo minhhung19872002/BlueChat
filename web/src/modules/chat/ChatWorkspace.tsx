@@ -16,6 +16,8 @@ import "./ChatWorkspace.css";
 export interface ConversationSummary {
   id: string; title: string; subtitle?: string; readOnlyNotice?: string;
   pinned?: boolean; muted?: boolean; unread?: boolean; meeting?: boolean;
+  /** An unread message names me with @ (T-322): marked apart from plain unread chats. */
+  mentioned?: boolean;
   /** A group chat, which has a member list. */
   group?: boolean;
   imageVersion?: string | null;
@@ -334,6 +336,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
       onDragEnd={() => setDragging(null)}>
       <button type="button" className={`bc-chat-conversation ${selectedId === conversation.id ? "is-selected" : ""} ${conversation.unread ? "is-unread" : ""}`} onClick={() => { onSelect?.(conversation.id); setMobileThread(true); }} aria-current={selectedId === conversation.id ? "true" : undefined}>
         <span className="bc-presence-anchor"><ChatAvatar conversationId={conversation.id} imageVersion={conversation.imageVersion} muted={conversation.muted} />{conversation.presenceUserId && <PresenceDot userId={conversation.presenceUserId} />}</span><span className="bc-chat-conversation-copy"><strong>{conversation.title}</strong>{conversation.subtitle && <span>{conversation.subtitle}</span>}</span>
+        {conversation.mentioned && <span className="bc-chat-mention-mark" role="img" aria-label={t("chat.mentionedMark")}>@</span>}
         {conversation.muted && <MutedOutlined className="bc-chat-muted" aria-label={t("chat.mutedMark")} />}
       </button>
       {onListAction && <>

@@ -43,4 +43,26 @@ public sealed class ReadAllTests(StackFixture stack)
 
         (await StackFixture.DataAsync(await alice.PostAsync("/api/v1/chats/read-all", null))).GetProperty("changed").GetInt32().Should().Be(0);
     }
+
+    [Fact]
+    public async Task A_chat_with_an_unread_message_naming_me_is_marked_until_read()
+    {
+        var tenant = "mentionmark-" + Guid.NewGuid().ToString("N")[..10];
+        var alice = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Alice")));
+        var bob = stack.Client(stack.BlueId.Token(TestUser.New(tenant, "Bob")));
+        var aliceId = (await StackFixture.DataAsync(await alice.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        await StackFixture.DataAsync(await bob.GetAsync("/api/v1/me"));
+        var chat = (await StackFixture.DataAsync(await bob.PostAsJsonAsync("/api/v1/chats/direct", new { userId = aliceId }))).GetProperty("id").GetGuid();
+        async Task SendAsync(string html) => await StackFixture.DataAsync(await bob.PostAsJsonAsync($"/api/v1/chats/{chat}/messages",
+            new { clientMessageId = Guid.CreateVersion7(), text = "x", html }));
+        async Task<bool> MarkedAsync() => (await StackFixture.DataAsync(await alice.GetAsync("/api/v1/chats"))).EnumerateArray()
+            .Single(item => item.GetProperty("id").GetGuid() == chat).GetProperty("mentionedUnread").GetBoolean();
+
+        await SendAsync("<p>plain</p>");
+        (await MarkedAsync()).Should().BeFalse();
+        await SendAsync($"""<p><span data-type="mention" data-id="{aliceId}">@Alice</span> look</p>""");
+        (await MarkedAsync()).Should().BeTrue();
+        await StackFixture.DataAsync(await alice.PostAsync("/api/v1/chats/read-all", null));
+        (await MarkedAsync()).Should().BeFalse();
+    }
 }

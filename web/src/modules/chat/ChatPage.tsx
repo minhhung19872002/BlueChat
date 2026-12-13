@@ -181,6 +181,7 @@ export default function ChatPage() {
     pinned: conversation.pinnedOrder !== null,
     muted: conversation.mutedUntil !== null && new Date(conversation.mutedUntil) > new Date(),
     unread: conversation.unreadCount > 0 || conversation.markedUnread,
+    mentioned: Boolean(conversation.mentionedUnread),
     meeting: conversation.type === ConversationType.Meeting,
     group: conversation.type === ConversationType.Group,
     imageVersion: conversation.imageVersion,
@@ -381,7 +382,7 @@ export default function ChatPage() {
         const list = queryClient.getQueryData<Conversation[]>(chatsKey);
         if (readToNewest && list?.some((chat) => chat.id === selectedId) && queryClient.isFetching({ queryKey: chatsKey, exact: true }) === 0) {
           queryClient.setQueryData<Conversation[]>(chatsKey, list.map((chat) => chat.id !== selectedId ? chat
-            : { ...chat, unreadCount: 0, markedUnread: false, lastReadSequence: Math.max(chat.lastReadSequence, lastReadSequence) }));
+            : { ...chat, unreadCount: 0, markedUnread: false, mentionedUnread: false, lastReadSequence: Math.max(chat.lastReadSequence, lastReadSequence) }));
         } else {
           void queryClient.invalidateQueries({ queryKey: chatsKey });
         }

@@ -763,7 +763,8 @@
     "uploadRetry": "Try again",
     "uploadDismiss": "Discard",
     "markAllRead": "Mark all as read",
-    "markAllReadHint": "Mark all chats as read (Shift+Enter in the chat list)"
+    "markAllReadHint": "Mark all chats as read (Shift+Enter in the chat list)",
+    "mentionedMark": "You were mentioned"
   },
   "composer": {
     "commands": "Commands",

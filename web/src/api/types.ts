@@ -116,6 +116,8 @@ export interface Conversation {
   /** Notifications muted until this time (year 9999 for no end); null when not muted. */
   mutedUntil: string | null;
   markedUnread: boolean;
+  /** An unread message names the reader with @ (T-322). */
+  mentionedUnread?: boolean;
   /** Changes when the group chat image changes; null without an image. */
   imageVersion: string | null;
   /** A meeting chat whose organiser turned off forwarding (T-148). */

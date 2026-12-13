@@ -2801,3 +2801,12 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Web, màn cuộc gọi: thanh chia (`role="separator"`) ngay dưới màn hình đang chia sẻ; kéo chuột hoặc phím ↑/↓ (bước 5%), Home/End đổi chiều
   cao màn hình chia sẻ trong 25–85% cửa sổ; nhấp đúp về cỡ mặc định của bố cục. Chỉ ở máy người xem, không gửi đi. Chưa xem bằng mắt trong
   trình duyệt thật (vị trí thanh dựa vào khoảng cách giữa các hàng lưới). Thử: `CallView.test.tsx`.
+
+## D108. Dấu @ cho chat có tin chưa đọc nhắc tên mình (2026-12-13, T-322)
+
+- Nguồn: Microsoft Support "What's new in Microsoft Teams" (https://support.microsoft.com/en-us/office/d7092a6d-c896-424c-b362-a472d5f105de,
+  mục May 2026 "Special badging for relevant chat updates", đọc 2026-12-13): chỉ báo riêng cho chat cần chú ý vì có @nhắc, gắn thẻ, luồng theo dõi.
+- API: `ConversationDto.mentionedUnread` — có tin chưa đọc (trong khoảng lịch sử người đọc thấy, không phải của chính mình) mà `Mentions`
+  jsonb có người đọc (`EF.Functions.JsonContains`, như bộ lọc "nhắc tôi" của tìm kiếm). Web: dấu "@" màu nhấn cạnh chat trong danh sách,
+  tắt khi đọc. Chưa gồm @thẻ/@mọi người và luồng kênh theo dõi (đã có trong Xem nhanh, T-047). Thử: `ReadAllTests`, `ChatWorkspace.test.tsx`.
+- Bảng đối chiếu: T-318 (ghim cửa sổ) ghi "Đã làm" thay vì "Xong" vì app WinForms chưa có test tự động (CodeScanTests đòi test cho "Xong").

@@ -763,7 +763,8 @@
     "uploadRetry": "Thử lại",
     "uploadDismiss": "Bỏ",
     "markAllRead": "Đánh dấu tất cả đã đọc",
-    "markAllReadHint": "Đánh dấu mọi chat đã đọc (Shift+Enter trong danh sách chat)"
+    "markAllReadHint": "Đánh dấu mọi chat đã đọc (Shift+Enter trong danh sách chat)",
+    "mentionedMark": "Bạn được nhắc tên"
   },
   "composer": {
     "commands": "Lệnh",
