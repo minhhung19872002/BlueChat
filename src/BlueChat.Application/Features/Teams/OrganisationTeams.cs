@@ -22,6 +22,10 @@ public sealed record GetOrganisationTeams : IRequest<IReadOnlyList<OrganisationT
 
 public sealed record GetOrganisationTeam(Guid TeamId) : IRequest<OrganisationTeamDto>;
 
+/// <summary>The teams a person is a member of (Graph "List joinedTeams" with application Team.ReadBasic.All, learn.microsoft.com/graph/api/
+/// user-list-joinedteams, read 2026-12-13: <c>GET /users/{id}/joinedTeams</c>).</summary>
+public sealed record GetOrganisationUserTeams(Guid UserId) : IRequest<IReadOnlyList<OrganisationTeamDto>>;
+
 public sealed record GetOrganisationTeamMembers(Guid TeamId) : IRequest<IReadOnlyList<TeamMemberDto>>;
 
 /// <summary>Members of a private or shared channel (a standard channel's members are the team's).</summary>
@@ -29,9 +33,10 @@ public sealed record GetOrganisationChannelMembers(Guid TeamId, Guid ChannelId) 
 
 internal static class OrganisationTeamViews
 {
-    public static async Task<IReadOnlyList<OrganisationTeamDto>> LoadAsync(BlueChatDbContext db, Guid? teamId, CancellationToken ct)
+    public static async Task<IReadOnlyList<OrganisationTeamDto>> LoadAsync(BlueChatDbContext db, Guid? teamId, CancellationToken ct, Guid? memberId = null)
     {
         var teams = await db.Teams.AsNoTracking().Where(team => teamId == null || team.Id == teamId)
+            .Where(team => memberId == null || db.TeamMembers.Any(member => member.TeamId == team.Id && member.UserId == memberId))
             .OrderBy(team => team.Name).ThenBy(team => team.Id).ToListAsync(ct);
         var ids = teams.Select(team => team.Id).ToList();
         var channels = (await db.Channels.AsNoTracking().Where(channel => ids.Contains(channel.TeamId)).ToListAsync(ct))
@@ -138,5 +143,18 @@ public sealed class GetOrganisationChannelSharesHandler(BlueChatDbContext db, Ti
         }
 
         return await ChannelSharing.ListAsync(db, request.ChannelId, clock.GetUtcNow(), ct);
+    }
+}
+
+public sealed class GetOrganisationUserTeamsHandler(BlueChatDbContext db) : IRequestHandler<GetOrganisationUserTeams, IReadOnlyList<OrganisationTeamDto>>
+{
+    public async Task<IReadOnlyList<OrganisationTeamDto>> Handle(GetOrganisationUserTeams request, CancellationToken ct)
+    {
+        if (!await db.Users.AnyAsync(u => u.Id == request.UserId && u.BotId == null && u.ApplicationClientId == null, ct))
+        {
+            throw AppException.NotFound("user_not_found");
+        }
+
+        return await OrganisationTeamViews.LoadAsync(db, null, ct, request.UserId);
     }
 }

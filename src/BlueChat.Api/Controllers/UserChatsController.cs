@@ -29,6 +29,14 @@ public sealed class UserChatsController(IMediator mediator) : ControllerBase
         return ApiResponse.Ok(await mediator.Send(new GetOrganisationUserChats(userId), ct));
     }
 
+    /// <summary>The teams a person is in (Graph <c>/users/{id}/joinedTeams</c>), with role Team.Read.All.</summary>
+    [HttpGet("users/{userId:guid}/teams")]
+    public async Task<ApiResponse<IReadOnlyList<BlueChat.Application.Features.Teams.OrganisationTeamDto>>> Teams(Guid userId, CancellationToken ct)
+    {
+        RequireApp();
+        return ApiResponse.Ok(await mediator.Send(new BlueChat.Application.Features.Teams.GetOrganisationUserTeams(userId), ct));
+    }
+
     /// <summary>One chat (Graph <c>/chats/{id}</c>); a person reads theirs through the chat list.</summary>
     [HttpGet("chats/{chatId:guid}")]
     public async Task<ApiResponse<OrganisationChatDto>> Chat(Guid chatId, CancellationToken ct)

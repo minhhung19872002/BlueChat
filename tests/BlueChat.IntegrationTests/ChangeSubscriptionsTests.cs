@@ -1290,6 +1290,10 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
         await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == appSub);
         // The application reads what it was told about.
         (await DataAsync(await app.GetAsync($"/api/v1/teams/{team}/channels/{channel}/shares"))).EnumerateArray().Should().ContainSingle();
+        var annId = (await DataAsync(await ann.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        (await DataAsync(await app.GetAsync($"/api/v1/users/{annId}/teams"))).EnumerateArray().Select(t => t.GetProperty("id").GetGuid())
+            .Should().BeEquivalentTo([team, other], "the teams Ann is in (Graph joinedTeams)");
+        (await app.GetAsync($"/api/v1/users/{Guid.NewGuid()}/teams")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await app.GetAsync($"/api/v1/teams/{team}/channels/{standard}/shares")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         await DataAsync(await ann.DeleteAsync($"/api/v1/teams/{team}/channels/{channel}/shares/{other}"));
         await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == sub && n.GetProperty("changeType").GetString() == "deleted");
