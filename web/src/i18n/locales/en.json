@@ -85,6 +85,8 @@
     "selectSomething": "Nothing selected"
   },
   "shortcuts": {
+    "filterBox": "Filter the chat list",
+    "members": "Show the people of a group chat",
     "nextSection": "Go to the next part of the window",
     "previousSection": "Go to the previous part of the window",
     "movePinned": "Move the pinned chat in focus up or down",

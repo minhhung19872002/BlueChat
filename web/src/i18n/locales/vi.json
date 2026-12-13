@@ -85,6 +85,8 @@
     "selectSomething": "Chưa chọn mục nào"
   },
   "shortcuts": {
+    "filterBox": "Lọc danh sách trò chuyện",
+    "members": "Xem thành viên của nhóm chat",
     "nextSection": "Đến vùng tiếp theo của cửa sổ",
     "previousSection": "Đến vùng trước của cửa sổ",
     "movePinned": "Dời chat đã ghim đang chọn lên hoặc xuống",

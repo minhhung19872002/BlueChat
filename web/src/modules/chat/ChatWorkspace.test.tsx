@@ -155,6 +155,18 @@ describe("chat workspace", () => {
     expect(onMovePinned).toHaveBeenCalledTimes(2);
   });
 
+  it("goes to the list's filter box with Ctrl+Shift+F and shows a group's people with Alt+P (T-414)", () => {
+    const onShowMembers = vi.fn();
+    const { rerender } = render(<ChatWorkspace conversations={[{ id: "g", title: "Team", group: true }, { id: "p", title: "Pat" }]} selectedId="g" messages={[]} onShowMembers={onShowMembers} />);
+    fireEvent.keyDown(window, { code: "KeyF", ctrlKey: true, shiftKey: true });
+    expect(document.activeElement).toBe(screen.getByPlaceholderText("chat.search"));
+    fireEvent.keyDown(window, { code: "KeyP", altKey: true });
+    expect(onShowMembers).toHaveBeenCalledTimes(1);
+    rerender(<ChatWorkspace conversations={[{ id: "g", title: "Team", group: true }, { id: "p", title: "Pat" }]} selectedId="p" messages={[]} onShowMembers={onShowMembers} />);
+    fireEvent.keyDown(window, { code: "KeyP", altKey: true }); // not a group
+    expect(onShowMembers).toHaveBeenCalledTimes(1);
+  });
+
   it("filters the list and reports the chosen conversation", () => {
     const onSelect = vi.fn();
     render(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }, { id: "b", title: "Beta" }]} selectedId={null} messages={[]} onSelect={onSelect} />);

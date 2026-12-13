@@ -31,6 +31,8 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
     { key: "find", keys: `${modifier}+F`, action: t("shortcuts.findInChat") },
     { key: "newChat", keys: `${modifier}+N / Alt+N`, action: t("shortcuts.newChat") },
     { key: "movePinned", keys: `${modifier}+Alt+Shift+↑ ↓`, action: t("shortcuts.movePinned") },
+    { key: "filterBox", keys: `${modifier}+Shift+F`, action: t("shortcuts.filterBox") },
+    { key: "members", keys: "Alt+P", action: t("shortcuts.members") },
     { key: "popOut", keys: `${modifier}+O`, action: t("shortcuts.popOut") },
     { key: "focusList", keys: `${modifier}+L`, action: t("shortcuts.focusList") },
     { key: "focusMessages", keys: `${modifier}+M`, action: t("shortcuts.focusMessages") },

@@ -463,6 +463,8 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
   const root = useRef<HTMLDivElement>(null);
   const newChat = useRef(onNewChat);
   newChat.current = onNewChat;
+  const showMembers = useRef(onShowMembers);
+  showMembers.current = selected?.group ? onShowMembers : undefined;
   const popOut = useRef(onPopOut);
   popOut.current = selected ? onPopOut : undefined;
   const hasChannels = useRef(false);
@@ -501,6 +503,20 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
       if (event.code === "KeyN" && !event.shiftKey && (event.ctrlKey !== event.altKey) && newChat.current) {
         event.preventDefault();
         newChat.current();
+        return;
+      }
+      // "Open filter." Ctrl+Shift+F: the box that filters the chat list; "Toggle details pane." Alt+P: a group chat's people (T-414).
+      if (event.code === "KeyF" && event.ctrlKey && event.shiftKey && !event.altKey) {
+        const box = here.querySelector<HTMLInputElement>(".bc-chat-list .bc-chat-search input");
+        if (!box) return;
+        event.preventDefault();
+        box.focus();
+        box.select();
+        return;
+      }
+      if (event.code === "KeyP" && event.altKey && !event.ctrlKey && !event.shiftKey && showMembers.current) {
+        event.preventDefault();
+        showMembers.current();
         return;
       }
       // "Open existing conversation in new window." Ctrl+O (T-411): the open chat, as its pop-out button.
@@ -627,7 +643,7 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
             {onCall && <button type="button" className="bc-chat-more" aria-label={t("call.video")} title="Alt+Shift+V" onClick={() => onCall(true)}><VideoCameraOutlined aria-hidden="true" /></button>}
             {onCall && <button type="button" className="bc-chat-more" aria-label={t("call.audio")} title="Alt+Shift+A" onClick={() => onCall(false)}><PhoneOutlined aria-hidden="true" /></button>}
             {onShowFiles && !onTabChange && <button type="button" className="bc-chat-more" aria-label={t("files.tab")} onClick={onShowFiles}><FolderOutlined aria-hidden="true" /></button>}
-            {selected.group && onShowMembers && <button type="button" className="bc-chat-more" aria-label={t("people.members")} onClick={onShowMembers}><TeamOutlined aria-hidden="true" /></button>}
+            {selected.group && onShowMembers && <button type="button" className="bc-chat-more" aria-label={t("people.members")} title="Alt+P" onClick={onShowMembers}><TeamOutlined aria-hidden="true" /></button>}
             {onSearchChange && <button type="button" className="bc-chat-more" aria-label={t("chat.searchInChat")} aria-pressed={Boolean(search)} onClick={() => onSearchChange(search ? null : "")}><SearchOutlined aria-hidden="true" /></button>}</header>
           {onTabChange && <div className="bc-chat-tabs" role="tablist" aria-label={t("chat.tabs")}>
             {CHAT_TABS.map((value) => <button key={value} type="button" role="tab" id={`bc-tab-${value}`} aria-selected={tab === value}
