@@ -20,6 +20,12 @@ import { TrustBadge } from "./TrustBadge";
 /** Offered first when adding a reaction; any other single emoji can be added through the API. */
 export const QUICK_REACTIONS = ["👍", "❤️", "😄", "🎉", "👀", "✅"] as const;
 
+/** Names of who reacted for a reaction's tooltip: the first ten, then how many more (T-425). */
+export function reactorNames(people: string[] | undefined, more: (count: number) => string): string | undefined {
+  if (!people?.length) return undefined;
+  return people.length > 10 ? `${people.slice(0, 10).join(", ")} ${more(people.length - 10)}` : people.join(", ");
+}
+
 export interface MessageActions {
   onEdit?: (id: string, text: string, html: string, importance?: number) => void | Promise<void>;
   onDelete?: (id: string) => void | Promise<void>;
@@ -145,13 +151,16 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
       {(message.attachments?.length ?? 0) > 0 && <AttachmentList attachments={message.attachments!} />}
       {message.poll && !message.deleted && <PollCard poll={message.poll} />}
       {(message.reactions?.length ?? 0) > 0 && <div className="bc-chat-reactions">
-        {message.reactions!.map((reaction) => (
-          <button key={reaction.emoji} type="button" className="bc-chat-reaction" aria-pressed={reaction.mine}
-            aria-label={t("chat.reactionLabel", { emoji: reaction.emoji, count: reaction.count })}
+        {message.reactions!.map((reaction) => {
+          const who = reactorNames(reaction.people, (count) => t("chat.reactionMore", { count }));
+          const label = t("chat.reactionLabel", { emoji: reaction.emoji, count: reaction.count });
+          return (
+          <button key={reaction.emoji} type="button" className="bc-chat-reaction" aria-pressed={reaction.mine} title={who}
+            aria-label={who ? t("chat.reactionWho", { label, names: who }) : label}
             disabled={!onReact} onClick={() => void onReact?.(message.id, reaction.emoji, !reaction.mine)}>
             <EmojiGlyph value={reaction.emoji} /> {reaction.count}
-          </button>
-        ))}
+          </button>);
+        })}
       </div>}
       {draft === null && <div className="bc-chat-actions">
         {onReact && <button type="button" className="bc-chat-action" data-action="react" aria-expanded={picking} aria-label={t("chat.addReaction")}

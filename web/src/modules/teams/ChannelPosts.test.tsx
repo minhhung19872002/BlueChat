@@ -153,7 +153,8 @@ describe("channel posts", () => {
     fireEvent.click(within(group).getAllByRole("button")[1]!);
     expect(onReact).toHaveBeenCalledWith("p2", "m2", "❤️", true);
     expect(within(post).queryByRole("group", { name: "chat.addReaction" })).toBeNull();
-    const chip = within(post).getByRole("button", { name: "posts.reactionCount:1" });
+    const chip = within(post).getByRole("button", { name: "chat.reactionWho" });
+    expect(chip.getAttribute("title")).toBe("chat.you"); // who reacted (T-425)
     expect(chip.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(chip);
     expect(onReact).toHaveBeenLastCalledWith("p2", "m2", "👍", false);

@@ -41,7 +41,7 @@ function Preview() {
   const [messages, setMessages] = useState<ChatMessageView[]>([
     { id: "welcome", author: "Bạn", text: "Chào mừng bạn đến với không gian trò chuyện của BlueChat.", files: [], own: true },
     { id: "added", author: "", text: "Bạn đã thêm Minh vào chat.", files: [], own: false, system: true },
-    { id: "plan", author: "Minh", authorId: "minh", text: "Mình gửi kế hoạch tuần sau nhé.", files: [], own: false, edited: true, reactions: [{ emoji: "👍", count: 2, mine: true }, { emoji: "🎉", count: 1, mine: false }] },
+    { id: "plan", author: "Minh", authorId: "minh", text: "Mình gửi kế hoạch tuần sau nhé.", files: [], own: false, edited: true, reactions: [{ emoji: "👍", count: 2, mine: true, people: ["Bạn", "Lan"] }, { emoji: "🎉", count: 1, mine: false, people: ["Lan"] }] },
     { id: "answer", author: "Bạn", text: "Cảm ơn, mình xem trong hôm nay.", files: [], own: true, quote: { author: "Minh", text: "Mình gửi kế hoạch tuần sau nhé.", deleted: false } },
     { id: "gone", author: "Minh", text: "", files: [], own: false, deleted: true },
     { id: "card", author: "Bạn", via: "CI", text: "Build 42 failed", files: [], own: false, card: {

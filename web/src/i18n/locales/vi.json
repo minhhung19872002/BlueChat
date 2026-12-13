@@ -758,6 +758,8 @@
     "more": "+{count} cuộc họp khác"
   },
   "chat": {
+    "reactionWho": "{label}: {names}",
+    "reactionMore": "và {count} người khác",
     "listWidth": "Độ rộng danh sách trò chuyện",
     "previewFile": "Đã gửi tệp",
     "previewMine": "Bạn: {text}",

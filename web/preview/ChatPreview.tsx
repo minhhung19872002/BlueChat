@@ -56,7 +56,7 @@ export function ChatPreview({ messages, onMessage }: { messages: ChatMessageView
   const react = (id: string, emoji: string, present: boolean) => {
     const reactions = find(id)?.reactions ?? [];
     const others = reactions.filter((reaction) => reaction.emoji !== emoji);
-    change(id, { reactions: present ? [...others, { emoji, count: 1, mine: true }] : others });
+    change(id, { reactions: present ? [...others, { emoji, count: 1, mine: true, people: ["Bạn"] }] : others });
   };
   const listAction = (id: string, action: ListAction) => setConversations((current) => current
     .filter((conversation) => action !== "hide" || conversation.id !== id)

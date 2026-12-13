@@ -53,7 +53,8 @@ const LIST_WIDTH_KEY = "bc.chat.listWidth";
 const FOLDED_KEY = "bc.chat.foldedSections";
 const FILTERS: ListFilter[] = ["all", "unread", "chats", "meetings", "muted"];
 /** A system view is a centred notice (people added, removed, chat renamed) without an author. */
-export interface ReactionView { emoji: string; count: number; mine: boolean }
+export interface ReactionView { emoji: string; count: number; mine: boolean;
+  /** Who reacted, by name (T-425), shown on the reaction. */ people?: string[] }
 export interface ChatMessageView {
   id: string; author: string; text: string; files: string[]; own: boolean;
   /** Whose message (not for an app's): their name opens their profile card (T-344). */

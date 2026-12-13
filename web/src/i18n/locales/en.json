@@ -758,6 +758,8 @@
     "more": "+{count} more"
   },
   "chat": {
+    "reactionWho": "{label}: {names}",
+    "reactionMore": "and {count} more",
     "listWidth": "Width of the chat list",
     "previewFile": "Sent a file",
     "previewMine": "You: {text}",
