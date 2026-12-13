@@ -243,6 +243,34 @@ public sealed class ModerationTests : IAsyncLifetime
         await HandsAsync(org.Socket);
     }
 
+    [Fact]
+    public async Task Organisers_and_presenters_lower_every_hand_at_once_and_attendees_cannot()
+    {
+        // T-377 (Microsoft Support "Raise your hand in a Teams meeting", read 2026-12-14: presenters or organizers "lower everyone's hand at once").
+        var call = Guid.NewGuid();
+        var org = await JoinAsync(call, "Organiser", CallPermissions.Microphone | CallPermissions.Moderate);
+        var lan = await JoinAsync(call, "Lan");
+        var minh = await JoinAsync(call, "Minh");
+        await SendAsync(minh.Socket, new { v = 1, type = "hand", up = true });
+        await SendAsync(lan.Socket, new { v = 1, type = "hand", up = true });
+        await HandsAsync(org.Socket, minh.Id, lan.Id);
+
+        // An attendee's request changes nothing: after it, Minh lowers his own and Lan's is still up.
+        await SendAsync(lan.Socket, new { v = 1, type = "lowerhands" });
+        await SendAsync(minh.Socket, new { v = 1, type = "hand", up = false });
+        await HandsAsync(org.Socket, lan.Id);
+        await SendAsync(minh.Socket, new { v = 1, type = "hand", up = true });
+        await HandsAsync(org.Socket, lan.Id, minh.Id);
+        await SendAsync(org.Socket, new { v = 1, type = "lowerhands" });
+        await HandsAsync(minh.Socket);
+
+        var presenter = await JoinAsync(call, "Presenter", CallPermissions.Microphone | CallPermissions.ScreenShare);
+        await SendAsync(minh.Socket, new { v = 1, type = "hand", up = true });
+        await HandsAsync(lan.Socket, minh.Id);
+        await SendAsync(presenter.Socket, new { v = 1, type = "lowerhands" });
+        await HandsAsync(lan.Socket);
+    }
+
     private static async Task HandsAsync(WebSocket socket, params string[] expected)
     {
         var hands = await NextAsync(socket, "hands");

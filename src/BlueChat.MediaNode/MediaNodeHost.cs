@@ -494,6 +494,10 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
                 {
                     room.ClearMarks(session);
                 }
+                else if (message.Type == "lowerhands" && session is not null)
+                {
+                    room.LowerHands(session);
+                }
                 else if (message.Type == "onscreen" && session is not null)
                 {
                     room.OnScreen(session, message.Participants);

@@ -341,6 +341,11 @@ export class CallConnection {
     this.send(participant ? { type: "hand", up, participant } : { type: "hand", up });
   }
 
+  /** Organisers and presenters lower everyone's hand at once (T-377). */
+  lowerHands(): void {
+    this.send({ type: "lowerhands" });
+  }
+
   /** A town hall's producer chooses who the audience sees, at most seven; null shows everyone on stage (T-334). */
   setOnScreen(participants: string[] | null): void {
     this.send({ type: "onscreen", participants });

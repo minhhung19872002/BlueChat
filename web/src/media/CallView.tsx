@@ -182,6 +182,8 @@ function People({ call, me, role, inRoom, snapshot, connection, admits }: {
       {admits && <Lobby call={call} />}
       <h2>{t("call.people")}</h2>
       {moderates && <button type="button" onClick={() => act(callsApi.moderate(call.id, "Mute"))}>{t("call.muteEveryone")}</button>}
+      {/* Microsoft Support "Raise your hand in a Teams meeting" (read 2026-12-14): presenters or organizers lower everyone's hand at once (T-377). */}
+      {moderates && snapshot.hands.length > 0 && <button type="button" onClick={() => connection.lowerHands()}>{t("call.lowerAllHands")}</button>}
       <ul>
         {people.map((p) => {
           const name = p.displayName ?? "";

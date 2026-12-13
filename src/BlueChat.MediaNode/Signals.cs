@@ -30,7 +30,8 @@ public sealed record RosterEntry([property: JsonPropertyName("id")] string Id, [
 /// the organiser only); <c>{"v":1,"type":"onscreen","participants":["…"]}</c> (who a view-only audience sees, at most
 /// <see cref="MaxOnScreen"/>; null shows everyone on stage; organisers and producers, T-334); <c>{"v":1,"type":"annotate","on":true}</c>
 /// (the person sharing a screen lets others mark it, T-366); <c>{"v":1,"type":"mark","id":"…","color":0,"points":[x,y,…]}</c> (one stroke,
-/// coordinates 0–<see cref="MarkScale"/> across the shared screen); <c>{"v":1,"type":"clearmarks"}</c>.
+/// coordinates 0–<see cref="MarkScale"/> across the shared screen); <c>{"v":1,"type":"clearmarks"}</c>; <c>{"v":1,"type":"lowerhands"}</c>
+/// (organisers and presenters lower everyone's hand at once, T-377).
 /// Node → client: <c>answer</c> {sdp}, <c>roster</c> {participants:[{id,name}]}, <c>slots</c> {audio,video:[{ssrc,participant}]},
 /// <c>speaker</c> {participant}, <c>muted</c> (an organiser muted me), <c>permissions</c> {permissions} (what I may send now),
 /// <c>hands</c> {participants} (raised, in the order raised), <c>reaction</c> {participant,reaction}, <c>states</c>
@@ -224,6 +225,8 @@ public static class Signals
                     return new ClientMessage("annotate", null, null, On: annotate.GetBoolean());
                 case "clearmarks":
                     return new ClientMessage("clearmarks", null, null);
+                case "lowerhands":
+                    return new ClientMessage("lowerhands", null, null);
                 case "mark":
                 {
                     if (!root.TryGetProperty("id", out var markId) || markId.ValueKind != JsonValueKind.String || markId.GetString()!.Length is 0 or > 32

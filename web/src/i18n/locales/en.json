@@ -1230,6 +1230,7 @@
     "prepare": "Prepare a poll"
   },
   "call": {
+    "lowerAllHands": "Lower all hands",
     "videoFirst": "Put people with video first",
     "perPage": "People at a time",
     "perPageCount": "{count} people",

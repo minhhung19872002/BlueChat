@@ -38,7 +38,7 @@ const snapshot: CallSnapshot = {
   permissions: null, mutedByOthers: false, closedReason: null, hands: [], reactions: [], states: {}, spotlight: null, annotation: null, marks: [], onScreen: null, quality: null, talkingWhileMuted: false, deviceProblem: null, recording: false,
 };
 const connection = { localStream: null, setHold: vi.fn(), setMic: vi.fn(), setCamera: vi.fn(() => Promise.resolve()), shareScreen: vi.fn(), stopSharing: vi.fn(() => Promise.resolve()),
-  setHand: vi.fn(), react: vi.fn(), selfId: "me", setView: vi.fn(), setSpotlight: vi.fn(), setOnScreen: vi.fn() } as unknown as CallConnection;
+  setHand: vi.fn(), lowerHands: vi.fn(), react: vi.fn(), selfId: "me", setView: vi.fn(), setSpotlight: vi.fn(), setOnScreen: vi.fn() } as unknown as CallConnection;
 
 const reportCall = vi.fn((_callId: string, _reason: string, _note: string) => Promise.resolve({}));
 vi.mock("../api/messageReports", async (original) => ({ ...(await original<object>()),
@@ -376,17 +376,24 @@ describe("call view", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove Bob from the meeting" }));
     expect(moderate).toHaveBeenCalledWith("call-1", "Remove", [bob]);
     expect(screen.queryByRole("button", { name: "Mute Organiser" })).toBeNull();
+    // No hand up, no "Lower all hands"; with one up, the organiser lowers them all at once (T-377).
+    expect(screen.queryByRole("button", { name: "Lower all hands" })).toBeNull();
+    rerender(<CallView snapshot={{ ...inRoom, hands: [bob.replace(/-/g, "")] }} connection={connection} callId="call-1" call={call} role={0}
+      permissions={15} me={org} onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "Lower all hands" }));
+    expect(connection.lowerHands).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "End the meeting for everyone" }));
     expect(end).toHaveBeenCalledWith("call-1");
 
     // Bob's view after the organiser muted him and took his microphone away: the node's word wins over his ticket.
-    rerender(<CallView snapshot={{ ...inRoom, mutedByOthers: true, micOn: false, permissions: 2 }} connection={connection} callId="call-1" call={call}
+    rerender(<CallView snapshot={{ ...inRoom, mutedByOthers: true, micOn: false, permissions: 2, hands: [bob.replace(/-/g, "")] }} connection={connection} callId="call-1" call={call}
       role={1} permissions={7} me={bob} onHangUp={() => undefined} />);
     expect(screen.getByText("Someone in the meeting muted you. Unmute to speak.")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Your microphone is turned off for this meeting" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("You're an attendee")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "End the meeting for everyone" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Mute everyone" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Lower all hands" })).toBeNull();
     vi.unstubAllGlobals();
   });
 

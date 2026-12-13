@@ -343,6 +343,32 @@ public sealed class CallRoom : IDisposable
         SetHand(session.Participant.Id, up);
     }
 
+    /// <summary>Lowers everyone's hand at once (T-377): organisers and presenters, as for one other person's hand.</summary>
+    internal void LowerHands(CallSession session)
+    {
+        if ((session.Participant.Permissions & (CallPermissions.Moderate | CallPermissions.ScreenShare)) == 0)
+        {
+            return;
+        }
+
+        lock (_hands)
+        {
+            if (_hands.Count == 0)
+            {
+                return;
+            }
+
+            _hands.Clear();
+        }
+
+        foreach (var relay in _relays.Values)
+        {
+            relay.Hands([]);
+        }
+
+        Broadcast(Signals.Hands(AllHands()));
+    }
+
     private void SetHand(string participant, bool up)
     {
         string[] hands;

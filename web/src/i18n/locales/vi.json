@@ -1230,6 +1230,7 @@
     "prepare": "Soạn một thăm dò"
   },
   "call": {
+    "lowerAllHands": "Hạ tất cả tay",
     "videoFirst": "Ưu tiên người bật video",
     "perPage": "Số người mỗi trang",
     "perPageCount": "{count} người",
