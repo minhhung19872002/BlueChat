@@ -714,6 +714,48 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
     }
 
     [Fact]
+    public async Task An_organisations_application_schedules_meetings_on_behalf_of_its_people_with_Meetings_ReadWrite_All()
+    {
+        var tid = "mt-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Ann")), "en");
+        var ben = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Ben")), "en");
+        var annId = (await DataAsync(await ann.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var benId = (await DataAsync(await ben.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        var danId = (await DataAsync(await stack.Client(stack.BlueId.Token(TestUser.New("mx-" + Guid.NewGuid().ToString("N")[..10], "Dan")), "en")
+            .GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid();
+        HttpClient App(params string[] roles) => stack.Client(stack.BlueId.Token(new TestUser("app-booking", tid, "Booking")
+            { TokenType = "app", Client = "booking-org", Scopes = "", Roles = roles }), "en");
+        var app = App("Meetings.ReadWrite.All");
+        var start = DateTimeOffset.UtcNow.AddDays(2);
+        object Body(string title) => new
+        {
+            title, startAt = start, endAt = start.AddHours(1), timeZone = "UTC", invitees = new object[] { new { userId = benId, required = true } },
+        };
+
+        // Created on behalf of Ann: she is the organiser, Ben is invited and sees it as from her.
+        var created = await DataAsync(await app.PostAsJsonAsync($"/api/v1/users/{annId}/meetings", Body("Phỏng vấn")));
+        var meeting = created.GetProperty("meeting");
+        var meetingId = meeting.GetProperty("id").GetGuid();
+        meeting.GetProperty("organizerId").GetGuid().Should().Be(annId);
+        created.GetProperty("passcode").GetString().Should().NotBeNullOrEmpty();
+        (await DataAsync(await ben.GetAsync($"/api/v1/meetings/{meetingId}"))).GetProperty("organizerId").GetGuid().Should().Be(annId);
+
+        // Read and changed through the organiser's address only.
+        (await DataAsync(await app.GetAsync($"/api/v1/users/{annId}/meetings/{meetingId}"))).GetProperty("title").GetString().Should().Be("Phỏng vấn");
+        (await app.GetAsync($"/api/v1/users/{benId}/meetings/{meetingId}")).StatusCode.Should().Be(HttpStatusCode.NotFound, "Ben is only invited");
+        (await app.PutAsJsonAsync($"/api/v1/users/{benId}/meetings/{meetingId}", Body("x"))).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await DataAsync(await app.PutAsJsonAsync($"/api/v1/users/{annId}/meetings/{meetingId}", Body("Phỏng vấn vòng 2")))).GetProperty("title").GetString()
+            .Should().Be("Phỏng vấn vòng 2");
+        (await DataAsync(await app.DeleteAsync($"/api/v1/users/{annId}/meetings/{meetingId}"))).GetProperty("cancelled").GetBoolean().Should().BeTrue();
+
+        // Not for a person of another organisation, not with a person's token, not without the role.
+        (await app.PostAsJsonAsync($"/api/v1/users/{danId}/meetings", Body("x"))).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await ann.PostAsJsonAsync($"/api/v1/users/{annId}/meetings", Body("x"))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await App("Team.Manage.All").PostAsJsonAsync($"/api/v1/users/{annId}/meetings", Body("x"))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await app.GetAsync($"/api/v1/meetings/{meetingId}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
     public async Task A_person_reads_one_message_by_the_address_a_notification_names_within_what_they_may_read()
     {
         var tid = "cg-" + Guid.NewGuid().ToString("N")[..10];

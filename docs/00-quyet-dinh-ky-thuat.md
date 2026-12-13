@@ -2347,7 +2347,13 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   thành viên tổ chức: không có trong tìm người, chính sách, báo cáo, không thêm được vào nhóm/chat) và luật nhóm coi nó như quản trị viên —
   chủ của mọi nhóm mà không là thành viên (`TeamAccess.ActingAsAdmin`). Không xoá nhóm, không sửa/xoá kênh (Graph cần quyền khác), không
   đăng bài. Vai trò này cũng đọc như `Team.Read.All` (ReadWrite gồm đọc).
-  Còn chưa: `Meetings.ReadWrite.All`.
+  `Meetings.ReadWrite.All` (Graph `/users/{userId}/onlineMeetings` với OnlineMeetings.ReadWrite.All — application-post-onlinemeetings và
+  onlinemeeting-delete cập nhật 2026-10-28, onlinemeeting-update cập nhật 2026-11-17, đọc 2026-12-13: ứng dụng tạo/sửa/xoá họp "on behalf of
+  that user (with user ID specified in the request path)", quản trị viên phải cấp chính sách truy cập ứng dụng): `POST /api/v1/users/{id}/meetings`,
+  `GET|PUT|DELETE …/meetings/{id}` (DELETE huỷ họp và báo người được mời). Yêu cầu chạy **như chính người tổ chức** (người đang hoạt động của
+  tổ chức, không khách — luật, lời mời, thông báo của họ); chỉ họp người đó tổ chức (được mời thôi → 404). Việc quản trị viên tenant cấp vai
+  trò này cho ứng dụng thay cho chính sách truy cập ứng dụng của Graph, áp cho cả tổ chức (Graph cũng cho phép chính sách toàn tenant).
+  Thẻ người dùng không vào được đường này. Đủ các vai trò ứng dụng của bảng trên (2026-12-13).
 - Thử: `PublicApiTests`.
 
 ## D90. Đăng ký nhận thay đổi của tin nhắn (2026-12-07, T-215 phần 2)

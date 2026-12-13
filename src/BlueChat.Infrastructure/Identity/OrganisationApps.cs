@@ -12,7 +12,8 @@ namespace BlueChat.Infrastructure.Identity;
 /// <c>Presence.Read.All</c> (Graph Presence.Read.All), <c>GET /api/v1/presence?ids=</c> for people of its organisation; with
 /// <c>Team.Read.All</c> (Graph Team.ReadBasic.All, Channel.ReadBasic.All, TeamMember.Read.All), <c>GET /api/v1/teams</c>,
 /// <c>/teams/{id}</c>, <c>/teams/{id}/members</c> and <c>/teams/{id}/channels/{id}/members</c>; with <c>Chat.Create.All</c>
-/// (Graph Chat.Create), <c>POST /api/v1/chats</c>.
+/// (Graph Chat.Create), <c>POST /api/v1/chats</c>; with <c>Team.Manage.All</c> team changes (<see cref="ManagesTeams"/>); with
+/// <c>Meetings.ReadWrite.All</c> (Graph OnlineMeetings.ReadWrite.All) <c>/api/v1/users/{id}/meetings</c>.
 /// </summary>
 public static class OrganisationApps
 {
@@ -23,6 +24,7 @@ public static class OrganisationApps
     public const string TeamsRole = "Team.Read.All";
     public const string CreateChatsRole = "Chat.Create.All";
     public const string ManageTeamsRole = "Team.Manage.All";
+    public const string MeetingsRole = "Meetings.ReadWrite.All";
 
     /// <summary>The role that opens this request for an organisation's application; null when no role does.</summary>
     public static string[]? Roles(string method, PathString path)
@@ -41,6 +43,14 @@ public static class OrganisationApps
         if (ManagesTeams(method, s))
         {
             return [ManageTeamsRole];
+        }
+
+        // api/v1/users/{u}/meetings[/{m}] — Graph /users/{userId}/onlineMeetings
+        if ((s is ["api", "v1", "users", var organiser, "meetings"] && HttpMethods.IsPost(method) && Guid.TryParse(organiser, out _))
+            || (s is ["api", "v1", "users", var of, "meetings", var meeting] && (HttpMethods.IsGet(method) || HttpMethods.IsPut(method)
+                || HttpMethods.IsDelete(method)) && Guid.TryParse(of, out _) && Guid.TryParse(meeting, out _)))
+        {
+            return [MeetingsRole];
         }
 
         if (!HttpMethods.IsGet(method))
