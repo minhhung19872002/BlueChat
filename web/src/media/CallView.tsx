@@ -9,7 +9,7 @@ import { BreakoutChooser, useChoosableRooms } from "./BreakoutChooser";
 import { MeetingNotesPanel } from "./MeetingNotesPanel";
 import { startHoldTone } from "./ringtone";
 import { playChime } from "../notify/chime";
-import { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback, type CSSProperties } from "react";
 import { ApiError } from "../api/errors";
 import { meetingsApi } from "../api/meetings";
 import { townHallsApi } from "../api/townhalls";
@@ -218,6 +218,12 @@ function People({ call, me, role, inRoom, snapshot, connection }: {
 const SHARE_MIN = 25;
 const SHARE_MAX = 85;
 
+/** The strip of small tiles in the speaker layout (T-353; Microsoft Support "What's new in Microsoft Teams", February 2026, read
+ * 2026-12-13: resize the galleries during a meeting), in rem. */
+const STRIP_MIN = 5;
+const STRIP_MAX = 14;
+const STRIP_DEFAULT = 7.5;
+
 export function CallView({ snapshot, connection, callId, conversationId, call, role: ticketRole = null, permissions: ticketPermissions = 7, me, meetingId = null,
   speaker = "", breakoutOf = null, branded = [], onSwitch, onHangUp }: {
   snapshot: CallSnapshot; connection: CallConnection; callId: string; conversationId?: string; call?: CallInfo; role?: number | null;
@@ -253,6 +259,10 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
    * Teams", April 2026, read 2026-12-13: drag the divider between shared content and the video gallery). Null keeps the layout's size.
    */
   const [shareSize, setShareSize] = useState<number | null>(null);
+  const [stripSize, setStripSize] = useState(() => {
+    const kept = Number(localStorage.getItem("bc.call.strip"));
+    return kept >= STRIP_MIN && kept <= STRIP_MAX ? kept : STRIP_DEFAULT;
+  });
   const sizeShare = (value: number) => setShareSize(Math.round(Math.min(SHARE_MAX, Math.max(SHARE_MIN, value))));
   const cameraOff = useMemo(() => new Set(Object.entries(snapshot.states).filter(([, s]) => !s.camera).map(([id]) => id)), [snapshot.states]);
   const arrangement = arrange({ participants: snapshot.participants.map((p) => p.id), sharing: snapshot.sharing, speaker: snapshot.speaker,
@@ -407,7 +417,8 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
             window.addEventListener("pointerup", up);
           }} /></>;
       })()}
-      <div className="bc-call-grid" data-count={Math.max(1, arrangement.tiles.length)} data-layout={arrangement.big ? "speaker" : layout}>
+      <div className="bc-call-grid" data-count={Math.max(1, arrangement.tiles.length)} data-layout={arrangement.big ? "speaker" : layout}
+        style={{ "--bc-call-strip": `${stripSize}rem` } as CSSProperties}>
         {arrangement.tiles.map((id) => {
           const p = snapshot.participants.find((x) => x.id === id);
           if (!p) return null;
@@ -445,6 +456,9 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
       {viewing && <div className="bc-call-view-menu" role="group" aria-label={t("call.view")}>
         {(["grid", "speaker", "content"] as const).map((l) => (
           <button key={l} type="button" aria-pressed={layout === l} onClick={() => { setLayout(l); setPage(0); }}>{t(`call.layout_${l}`)}</button>))}
+        {/* The size of the strip of small tiles beside the speaker (T-353), kept on this device. */}
+        <label>{t("call.galleryStrip")}<input type="range" min={STRIP_MIN} max={STRIP_MAX} step={0.5} value={stripSize}
+          onChange={(e) => { const value = Number(e.target.value); setStripSize(value); localStorage.setItem("bc.call.strip", String(value)); }} /></label>
         <label><input type="checkbox" checked={hideSelf} onChange={(e) => setHideSelf(e.target.checked)} />{t("call.hideSelf")}</label>
         <label><input type="checkbox" checked={hideCameraOff} onChange={(e) => setHideCameraOff(e.target.checked)} />{t("call.hideCameraOff")}</label>
       </div>}

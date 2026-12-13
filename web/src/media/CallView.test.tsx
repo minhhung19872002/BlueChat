@@ -413,6 +413,11 @@ describe("call view", () => {
     expect(screen.getByLabelText("In the spotlight")).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: "Hide my video" }));
     expect((screen.getByRole("checkbox", { name: "Hide my video" }) as HTMLInputElement).checked).toBe(true);
+    // The strip of small tiles beside the speaker resizes, kept on this device (T-353).
+    fireEvent.change(screen.getByRole("slider", { name: "Gallery size" }), { target: { value: "11" } });
+    expect((document.querySelector(".bc-call-grid") as HTMLElement).style.getPropertyValue("--bc-call-strip")).toBe("11rem");
+    expect(localStorage.getItem("bc.call.strip")).toBe("11");
+    localStorage.removeItem("bc.call.strip");
   });
 
   it("shows my connection's quality, that I am talking into a muted mic, and a device that stopped", () => {

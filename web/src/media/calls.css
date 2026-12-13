@@ -273,7 +273,7 @@
   overflow: hidden;
 }
 .bc-call-grid[data-layout="speaker"] .bc-call-big { grid-column: 1 / -1; aspect-ratio: auto; block-size: 100%; min-block-size: 0; }
-.bc-call-grid[data-layout="speaker"] .bc-call-tile:not(.bc-call-big) { aspect-ratio: auto; block-size: 7.5rem; }
+.bc-call-grid[data-layout="speaker"] .bc-call-tile:not(.bc-call-big) { aspect-ratio: auto; block-size: var(--bc-call-strip, 7.5rem); }
 .bc-call-grid[data-count="2"]:not([data-layout="speaker"]), .bc-call-grid[data-count="4"]:not([data-layout="speaker"]) {
   grid-template-columns: repeat(2, minmax(0, 36rem));
   justify-content: center;
