@@ -451,7 +451,7 @@ public sealed class TeamsController(IMediator mediator) : ControllerBase
     [HttpPost("{teamId:guid}/channels/{channelId:guid}/files/copy")]
     public async Task<ApiResponse<Application.Features.Files.FileDto>> CopyFileToChannel(Guid teamId, Guid channelId, [FromBody] ChatsController.CopyFileBody body,
         CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new Application.Features.Files.CopyFileToChat(channelId, body.FileId, teamId), ct));
+        ApiResponse.Ok(await mediator.Send(new Application.Features.Files.CopyFileToChat(channelId, body.FileId ?? Guid.Empty, teamId), ct));
 
     [HttpPost("{teamId:guid}/channels/{channelId:guid}/files")]
     public async Task<ApiResponse<Application.Features.Files.SharedFileDto>> AddChannelFile(Guid teamId, Guid channelId, ChannelFileRequest request, CancellationToken ct) =>

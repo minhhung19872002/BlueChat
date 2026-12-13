@@ -104,6 +104,13 @@ public sealed class CopyFileToChatHandler(BlueChatDbContext db, ICurrentUser cur
 {
     public async Task<FileDto> Handle(CopyFileToChat request, CancellationToken ct)
     {
+        // Someone outside the chat learns nothing about files, not even that one is missing: the chat is checked first.
+        if (request.TeamId is null && !await db.ConversationMembers.AnyAsync(member => member.ConversationId == request.ConversationId
+                && member.UserId == currentUser.UserId && member.LeftAt == null, ct))
+        {
+            throw AppException.NotFound("conversation_not_found");
+        }
+
         var source = await FileAccess.RequireReadableAsync(db, currentUser, request.FileId, ct);
         if (source.Status != FileStatus.Ready || source.VersionOf is not null)
         {
