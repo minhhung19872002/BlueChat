@@ -1155,6 +1155,7 @@
     "seeAll": "See all results"
   },
   "notify": {
+    "nowAvailable": "{name} is now available",
     "meetingStarting": "Starts at {time}",
     "newMessage": "New message",
     "urgentReminder": "An urgent message is waiting for you",
@@ -2375,6 +2376,7 @@
     "logoOf": "Logo of {name}"
   },
   "person": {
+    "notifyAvailable": "Notify me when available",
     "orgChart": "Organisation",
     "directReports": "Direct reports ({count})",
     "open": "Show {name}'s profile",

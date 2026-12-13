@@ -1,4 +1,5 @@
 import { CopyOutlined, MessageOutlined, PhoneOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { setAvailabilityAlert, useAvailabilityAlert } from "../notify/AvailabilityAlerts";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { OrgPerson, PersonProfile } from "../api/types";
@@ -51,6 +52,7 @@ export function PersonCard({ userId, name, actions, onClose, onOpen }: { userId:
   onOpen?: (userId: string, name: string) => void }) {
   const { t } = useTranslation();
   const presence = usePresence(userId);
+  const alerting = useAvailabilityAlert(userId);
   const [person, setPerson] = useState<PersonProfile | null>(null);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -97,6 +99,9 @@ export function PersonCard({ userId, name, actions, onClose, onOpen }: { userId:
       <button type="button" onClick={() => { actions.call(userId, false); onClose(); }}><PhoneOutlined aria-hidden="true" /> {t("person.call")}</button>
       <button type="button" onClick={() => { actions.call(userId, true); onClose(); }}><VideoCameraOutlined aria-hidden="true" /> {t("person.videoCall")}</button>
     </div>
+    {/* Told when they become available (T-360), kept on this device. */}
+    <label className="bc-person-alert"><input type="checkbox" checked={alerting}
+      onChange={(event) => setAvailabilityAlert({ userId, name: person?.displayName ?? name }, event.target.checked)} />{t("person.notifyAvailable")}</label>
   </div>;
 }
 

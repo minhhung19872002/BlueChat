@@ -39,3 +39,4 @@
 .bc-person-org ol, .bc-person-org ul { margin: 0; padding-inline-start: 1.1rem; display: grid; gap: 0.15rem; }
 .bc-person-org-link { border: 0; background: none; padding: 0; color: var(--bc-primary); cursor: pointer; text-align: start; font: inherit; }
 .bc-person-org-link:hover, .bc-person-org-link:focus-visible { text-decoration: underline; }
+.bc-person-alert { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; }

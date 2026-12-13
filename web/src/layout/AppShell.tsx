@@ -17,6 +17,7 @@ import { PresenceDot } from "../presence/PresenceDot";
 import { PresenceHeartbeat } from "../presence/PresenceHeartbeat";
 import { InAppNotifications } from "../notify/InAppNotifications";
 import { MeetingStartAlerts } from "../notify/MeetingStartAlerts";
+import { AvailabilityAlerts } from "../notify/AvailabilityAlerts";
 import { isPopOutWindow } from "./popOut";
 import { SETTABLE, chooseStatus, statusLabelKey } from "../presence/StatusMenu";
 // The status message dialog (antd select, input, modal) loads when first opened (docs/00 D71).
@@ -140,6 +141,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
         {!preview && me && <PresenceHeartbeat />}
         {!preview && me && <InAppNotifications />}
         {!preview && me && !me.isGuest && <MeetingStartAlerts />}
+        {!preview && me && <AvailabilityAlerts />}
         {!preview && <DesktopBridge />}
         {!preview && messageOpen && <Suspense fallback={null}><StatusMessageDialog open onClose={() => setMessageOpen(false)} /></Suspense>}
         {!preview && presenceSettingsOpen && <Suspense fallback={null}><PresenceSettingsDialog onClose={() => setPresenceSettingsOpen(false)} /></Suspense>}

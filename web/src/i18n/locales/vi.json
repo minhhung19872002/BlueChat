@@ -1155,6 +1155,7 @@
     "seeAll": "Xem mọi kết quả"
   },
   "notify": {
+    "nowAvailable": "{name} đang sẵn sàng",
     "meetingStarting": "Bắt đầu lúc {time}",
     "newMessage": "Tin nhắn mới",
     "urgentReminder": "Có tin khẩn đang chờ bạn đọc",
@@ -2375,6 +2376,7 @@
     "logoOf": "Logo của {name}"
   },
   "person": {
+    "notifyAvailable": "Báo tôi khi người này sẵn sàng",
     "orgChart": "Sơ đồ tổ chức",
     "directReports": "Báo cáo trực tiếp ({count})",
     "open": "Xem hồ sơ của {name}",

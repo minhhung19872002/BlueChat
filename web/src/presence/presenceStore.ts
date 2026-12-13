@@ -74,3 +74,13 @@ export function rememberPresence(presence: Presence) {
   known.set(presence.userId, presence);
   notify();
 }
+
+/** Hears every presence the store learns (T-360); returns a function that stops. */
+export function onPresence(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+export function knownPresence(userId: string): Presence | null {
+  return known.get(userId) ?? null;
+}
