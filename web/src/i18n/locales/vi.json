@@ -85,6 +85,7 @@
     "selectSomething": "Chưa chọn mục nào"
   },
   "shortcuts": {
+    "joinMeeting": "Tham gia cuộc họp đang chọn (trong Lịch)",
     "sendMeeting": "Gửi lời mời của cuộc họp mới",
     "schedule": "Lên lịch cuộc họp (trong Lịch)",
     "shareBar": "Đến thanh chia sẻ (khi đang chia sẻ)",

@@ -195,7 +195,13 @@ export function CalendarWorkspace() {
           )}
           <ul className="bc-calendar-meetings">
             {dayMeetings.map((m) => (
-              <li key={`${m.id}-${m.startAt}`} className={m.cancelled ? "is-cancelled" : ""}>
+              <li key={`${m.id}-${m.startAt}`} className={m.cancelled ? "is-cancelled" : ""} onKeyDown={(event) => {
+                // "Join from meeting details." Alt+Shift+J (T-395; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14):
+                // the meeting whose row has the focus.
+                if (event.code !== "KeyJ" || !event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey || m.cancelled || calls.inCall) return;
+                event.preventDefault();
+                calls.prepare(m.conversationId, m.title);
+              }}>
                 <div className="bc-calendar-meeting-time">{clock.format(new Date(m.startAt))} – {clock.format(new Date(m.endAt))}</div>
                 <div className="bc-calendar-meeting-main">
                   <strong>{m.title}</strong>
@@ -213,7 +219,7 @@ export function CalendarWorkspace() {
                       <button type="button" aria-pressed={m.myResponse === MeetingResponse.Declined} onClick={() => answer(m, MeetingResponse.Declined)}>{t("meeting.decline")}</button>
                     </>
                   )}
-                  <button type="button" className="bc-primary" disabled={calls.inCall} onClick={() => calls.prepare(m.conversationId, m.title)}>{t("meeting.join")}</button>
+                  <button type="button" className="bc-primary" disabled={calls.inCall} title="Alt+Shift+J" onClick={() => calls.prepare(m.conversationId, m.title)}>{t("meeting.join")}</button>
                   <button type="button" onClick={() => navigate(`/chat?c=${m.conversationId}`)}>{t("meeting.openChat")}</button>
                   <CopyMeetingLink joinCode={m.joinCode} />
                   {/* How this meeting shows in my availability (T-349). */}

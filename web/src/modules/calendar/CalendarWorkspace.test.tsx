@@ -93,6 +93,13 @@ describe("calendar", () => {
     expect(screen.getAllByRole("button", { name: "Cancel meeting" })).toHaveLength(1);
     fireEvent.click(screen.getAllByRole("button", { name: "Join" })[0]!);
     expect(prepare).toHaveBeenCalledWith("chat-m1", "Sprint review");
+    // Alt+Shift+J joins the meeting whose row has the focus (T-395).
+    prepare.mockClear();
+    const second = screen.getAllByRole("button", { name: "Join" })[1]!;
+    const secondTitle = second.closest("li")!.querySelector("strong")!.textContent;
+    fireEvent.keyDown(second, { code: "KeyJ", altKey: true, shiftKey: true });
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(prepare.mock.calls[0]![1]).toBe(secondTitle);
     vi.useRealTimers();
   });
 
