@@ -586,6 +586,7 @@
     "more": "+{count} more"
   },
   "chat": {
+    "popOut": "Open in a new window",
     "channelsByRecent": "Most recent first",
     "channelsOnly": "Channels only",
     "workspace": "YOUR WORKSPACE",

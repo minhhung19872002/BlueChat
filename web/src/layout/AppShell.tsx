@@ -17,6 +17,7 @@ import { PresenceDot } from "../presence/PresenceDot";
 import { PresenceHeartbeat } from "../presence/PresenceHeartbeat";
 import { InAppNotifications } from "../notify/InAppNotifications";
 import { MeetingStartAlerts } from "../notify/MeetingStartAlerts";
+import { isPopOutWindow } from "./popOut";
 import { SETTABLE, chooseStatus, statusLabelKey } from "../presence/StatusMenu";
 // The status message dialog (antd select, input, modal) loads when first opened (docs/00 D71).
 const StatusMessageDialog = lazy(() => import("../presence/StatusMessageDialog").then((m) => ({ default: m.StatusMessageDialog })));
@@ -126,7 +127,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
   );
 
   return (
-    <div className="bc-shell">
+    <div className={isPopOutWindow() ? "bc-shell is-popout" : "bc-shell"}>
       <a className="bc-skip" href="#bc-main">
         {t("shell.skipToContent")}
       </a>

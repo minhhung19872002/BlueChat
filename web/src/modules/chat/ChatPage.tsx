@@ -25,6 +25,7 @@ import type { CloudFile } from "./CloudFilePicker";
 import { MembersPanel, NewChatPanel, type TagChoice } from "./ChatPeople";
 import { FilesPanel } from "./FilesPanel";
 import { LinksPanel } from "./LinksPanel";
+import { isPopOutWindow, popOut } from "../../layout/popOut";
 import { PollDialog } from "./PollDialog";
 import { useAppAllowed } from "../apps/appAccess";
 import { ChatWebsiteTabs } from "./ChatWebsiteTabs";
@@ -733,13 +734,14 @@ export default function ChatPage() {
     listPanel={newChat ? <NewChatPanel search={api.people} searchTags={searchTags} onCreate={createChat} onClose={() => setNewChat(false)}
       onExternal={isGuest ? undefined : createExternalChat} bots={bots.data ?? []} onBot={isGuest ? undefined : openBotChat} /> : null}
     onShowMembers={() => setShowMembers((open) => !open)}
+    onPopOut={selectedId && !isPopOutWindow() ? () => popOut(selectedId) : undefined}
     composerCommands={[
       { name: "settings", label: t("composer.command.settings"), run: () => navigate("/settings") },
       { name: "notifications", label: t("composer.command.notifications"), run: () => navigate("/settings#notifications") },
       { name: "apps", label: t("composer.command.apps"), run: () => navigate("/apps") },
       // "/window — Open in a new window": this chat on its own in another window of the app.
       ...(selectedId ? [{ name: "window", label: t("composer.command.window"), run: () => {
-        window.open(`${window.location.origin}/chat?c=${encodeURIComponent(selectedId)}`, "_blank", "popup,width=480,height=720");
+        popOut(selectedId);
       } }] : []),
       // "/leavechat — Leave the current chat" (T-114): group chats, after asking, as the people panel's Leave does.
       ...(selectedId && selectedChat?.type === ConversationType.Group ? [{ name: "leavechat", label: t("composer.command.leavechat"), run: () => {

@@ -586,6 +586,7 @@
     "more": "+{count} cuộc họp khác"
   },
   "chat": {
+    "popOut": "Mở trong cửa sổ mới",
     "channelsByRecent": "Mới hoạt động lên trước",
     "channelsOnly": "Chỉ kênh",
     "workspace": "KHÔNG GIAN CỦA BẠN",
