@@ -41,6 +41,10 @@ public sealed class FilesOverviewTests(StackFixture stack)
         (await ViewAsync(outsider, "recent")).Should().BeEmpty();
         // T-362: what others sent me in chats, not what I sent or what a channel holds.
         (await ViewAsync(ben, "sharedWithMe")).Select(Name).Should().Equal("hop-dong.pdf");
+        // Who shared it, so the Files screen can narrow to one person (T-362).
+        var shared = (await ViewAsync(ben, "sharedWithMe")).Single();
+        shared.GetProperty("senderId").GetGuid().Should().Be(ann.Id);
+        shared.GetProperty("senderName").GetString().Should().Be("Ann");
         (await ViewAsync(ann, "sharedWithMe")).Should().BeEmpty();
 
         // T-122: only the uploader renames (never into a program) or deletes; the file then leaves its messages.

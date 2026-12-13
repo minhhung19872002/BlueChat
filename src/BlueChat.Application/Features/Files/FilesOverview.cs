@@ -55,11 +55,12 @@ public sealed class GetFilesOverviewHandler(BlueChatDbContext db, ICurrentUser c
             {
                 row.file.Id, row.file.Name, row.file.Size, MessageId = row.message.Id, row.message.ConversationId, row.message.Sequence,
                 row.conversation.TeamId, row.conversation.ChannelId, row.message.CreatedAt, row.conversation.Title, row.file.ContentType, row.file.Inline,
+                row.message.SenderId, SenderName = db.Users.Where(user => user.Id == row.message.SenderId).Select(user => user.DisplayName).FirstOrDefault(),
                 Team = db.Teams.Where(team => team.Id == row.conversation.TeamId).Select(team => team.Name).FirstOrDefault(),
                 Channel = db.Channels.Where(channel => channel.Id == row.conversation.ChannelId).Select(channel => channel.Name).FirstOrDefault(),
             }).ToListAsync(ct);
         return list.Select(row => new FileHitDto(row.Id, row.Name, row.Size, row.MessageId, row.ConversationId, row.Sequence, row.TeamId, row.ChannelId,
-            row.CreatedAt, row.ChannelId is not null ? $"{row.Team} · {row.Channel}" : row.Title, row.ContentType, row.Inline)).ToList();
+            row.CreatedAt, row.ChannelId is not null ? $"{row.Team} · {row.Channel}" : row.Title, row.ContentType, row.Inline, row.SenderId, row.SenderName)).ToList();
     }
 }
 

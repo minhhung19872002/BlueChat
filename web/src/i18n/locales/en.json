@@ -193,6 +193,8 @@
     "sideChatsHelp": "Chat one-on-one or with a few people from the meeting chat without leaving the meeting. The chats stay in Chat."
   },
   "files": {
+    "sharedBy": "Shared by",
+    "anyone": "Anyone",
     "kind": "Type",
     "kindAll": "All types",
     "kind_documents": "Documents",

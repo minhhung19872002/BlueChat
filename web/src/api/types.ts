@@ -651,6 +651,9 @@ export interface FileHit {
   /** The type the server found in the bytes; inline when it is safe to show in the page (images, PDF, video, audio). */
   contentType?: string | null;
   inline?: boolean;
+  /** Who sent the message the file came with (T-362). */
+  senderId?: string | null;
+  senderName?: string | null;
 }
 
 /** Feedback a person sends to their organisation's administrators (P-CHAT-14). */

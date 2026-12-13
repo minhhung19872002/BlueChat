@@ -193,6 +193,8 @@
     "sideChatsHelp": "Chat riêng một-một hoặc với vài người ngay trong khung chat cuộc họp, không phải rời cuộc họp. Các chat này vẫn nằm trong Trò chuyện."
   },
   "files": {
+    "sharedBy": "Người chia sẻ",
+    "anyone": "Bất kỳ ai",
     "kind": "Loại",
     "kindAll": "Mọi loại",
     "kind_documents": "Tài liệu",

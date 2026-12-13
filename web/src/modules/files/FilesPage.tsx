@@ -48,7 +48,14 @@ export default function FilesPage() {
     try { setPreview({ id, text: await fileText(hit.fileId, TEXT_PREVIEW_MAX) }); } catch { setNotice(t("files.previewFailed")); }
   };
   const reload = () => queryClient.invalidateQueries({ queryKey: ["files"] });
-  const hits = useMemo(() => files.data ?? [], [files.data]);
+  // Narrow the files shared with me to one person's (T-362); the choice resets with the view.
+  const [sharer, setSharer] = useState("");
+  const sharers = useMemo(() => {
+    const people = new Map<string, string>();
+    for (const hit of files.data ?? []) if (hit.senderId) people.set(hit.senderId, hit.senderName ?? hit.senderId);
+    return [...people].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [files.data]);
+  const hits = useMemo(() => (files.data ?? []).filter((hit) => view !== "sharedWithMe" || !sharer || hit.senderId === sharer), [files.data, view, sharer]);
   const summaries: FileSummary[] = useMemo(() => hits.map((hit) => ({
     id: `${hit.fileId}:${hit.messageId}`, name: hit.name, sizeBytes: hit.size, updatedAt: hit.sentAt, location: hit.place ?? t("files.chat"),
     thumbnail: hit.inline && hit.contentType?.startsWith("image/") && hit.size <= THUMBNAIL_MAX ? () => fileObjectUrl(hit.fileId) : undefined,
@@ -94,7 +101,12 @@ export default function FilesPage() {
   };
   return <FilesWorkspace files={summaries} selectedId={selectedId} onSelect={(id) => { setSelectedId(id); setPreview(null); setMedia(null); setNotice(null); }} unavailable={files.isError}
     views={<div className="bc-files-views" role="group" aria-label={t("files.views")}>
-      {VIEWS.map((item) => <button key={item} type="button" aria-pressed={view === item} onClick={() => { setView(item); setSelectedId(null); }}>{t(`files.view.${item}`)}</button>)}
+      {VIEWS.map((item) => <button key={item} type="button" aria-pressed={view === item} onClick={() => { setView(item); setSelectedId(null); setSharer(""); }}>{t(`files.view.${item}`)}</button>)}
+      {view === "sharedWithMe" && sharers.length > 1 && <label className="bc-files-sharer">{t("files.sharedBy")}
+        <select value={sharer} onChange={(event) => { setSharer(event.target.value); setSelectedId(null); }}>
+          <option value="">{t("files.anyone")}</option>
+          {sharers.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        </select></label>}
     </div>}
     actions={(file) => <>
       <button type="button" onClick={() => void download(file.id)}>{t("files.downloadAction")}</button>
