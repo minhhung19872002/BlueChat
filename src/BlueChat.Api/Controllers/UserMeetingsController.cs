@@ -74,6 +74,39 @@ public sealed class UserMeetingsController(IMediator mediator) : ControllerBase
         return ApiResponse.Ok(report.MeetingId == meetingId ? report : throw AppException.NotFound("meeting_not_found"));
     }
 
+    /// <summary>
+    /// The meeting's ready recordings (Graph "List recordings", learn.microsoft.com/graph/api/onlinemeeting-list-recordings, read 2026-12-13:
+    /// <c>GET /users/{userId}/onlineMeetings/{meetingId}/recordings</c>, application OnlineMeetingRecording.Read.All, here part of
+    /// Meetings.ReadWrite.All), and one recording with its stream files (Graph <c>…/recordings/{id}</c> and <c>/content</c>).
+    /// </summary>
+    [HttpGet("{meetingId:guid}/recordings")]
+    public async Task<ApiResponse<IReadOnlyList<RecordingDto>>> Recordings(Guid userId, Guid meetingId, CancellationToken ct)
+    {
+        await ActAsync(userId, ct);
+        var meeting = Organised(userId, await mediator.Send(new GetMeeting(meetingId), ct));
+        return ApiResponse.Ok(await mediator.Send(new GetChatRecordings(meeting.ConversationId), ct));
+    }
+
+    [HttpGet("{meetingId:guid}/recordings/{recordingId:guid}")]
+    public async Task<ApiResponse<RecordingDto>> Recording(Guid userId, Guid meetingId, Guid recordingId, CancellationToken ct) =>
+        ApiResponse.Ok(await OfMeetingAsync(userId, meetingId, recordingId, ct));
+
+    [HttpGet("{meetingId:guid}/recordings/{recordingId:guid}/files/{file}")]
+    public async Task<IActionResult> RecordingFile(Guid userId, Guid meetingId, Guid recordingId, string file,
+        [FromServices] BlueChat.Infrastructure.Storage.IObjectStore store, CancellationToken ct)
+    {
+        await OfMeetingAsync(userId, meetingId, recordingId, ct);
+        return await RecordingFiles.ServeAsync(this, mediator, store, recordingId, file, ct);
+    }
+
+    private async Task<RecordingDto> OfMeetingAsync(Guid userId, Guid meetingId, Guid recordingId, CancellationToken ct)
+    {
+        await ActAsync(userId, ct);
+        var meeting = Organised(userId, await mediator.Send(new GetMeeting(meetingId), ct));
+        var recording = await mediator.Send(new GetRecording(recordingId), ct);
+        return recording.ConversationId == meeting.ConversationId ? recording : throw AppException.NotFound("recording_not_found");
+    }
+
     private async Task ActAsync(Guid userId, CancellationToken ct)
     {
         if (!OrganisationApps.IsApp(User))

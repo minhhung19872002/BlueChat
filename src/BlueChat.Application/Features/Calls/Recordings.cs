@@ -126,6 +126,26 @@ public sealed class GetRecordingFileHandler(IMediator mediator, BlueChat.Infrast
     }
 }
 
+/// <summary>A chat's ready recordings, oldest first, for one of its people (a meeting's organiser reading through an application).</summary>
+public sealed record GetChatRecordings(Guid ConversationId) : IRequest<IReadOnlyList<RecordingDto>>;
+
+public sealed class GetChatRecordingsHandler(BlueChatDbContext db, IMediator mediator) : IRequestHandler<GetChatRecordings, IReadOnlyList<RecordingDto>>
+{
+    public async Task<IReadOnlyList<RecordingDto>> Handle(GetChatRecordings request, CancellationToken ct)
+    {
+        var ids = await db.Recordings.AsNoTracking().Where(r => r.ConversationId == request.ConversationId && r.Status == RecordingStatus.Ready)
+            .OrderBy(r => r.CreatedAt).Select(r => r.Id).ToListAsync(ct);
+        var list = new List<RecordingDto>();
+        foreach (var id in ids)
+        {
+            // Each through GetRecording: the same right to watch it.
+            list.Add(await mediator.Send(new GetRecording(id), ct));
+        }
+
+        return list;
+    }
+}
+
 /// <summary>The tenant a recording belongs to (its files live under it).</summary>
 public sealed record RecordingTenant(Guid RecordingId) : IRequest<Guid>;
 

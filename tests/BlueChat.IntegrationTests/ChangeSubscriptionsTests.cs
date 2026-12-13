@@ -1177,6 +1177,16 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
             .GetProperty("id").GetGuid()).Should().Be((meetingId, callId, annId));
         await Task.Delay(1500);
         _received.Select(n => n.GetProperty("value")[0]).Should().NotContain(n => n.GetProperty("subscriptionId").GetGuid() == adhocSub, "not a call outside a meeting");
+
+        // The application reads what it was told about, through the organiser.
+        var listed = await DataAsync(await app.GetAsync($"/api/v1/users/{annId}/meetings/{meetingId}/recordings"));
+        listed.EnumerateArray().Select(r => r.GetProperty("id").GetGuid()).Should().Equal(recordingId);
+        (await DataAsync(await app.GetAsync($"/api/v1/users/{annId}/meetings/{meetingId}/recordings/{recordingId}"))).GetProperty("callId").GetGuid()
+            .Should().Be(callId);
+        (await app.GetAsync($"/api/v1/users/{benId}/meetings/{meetingId}/recordings/{recordingId}")).StatusCode.Should().Be(HttpStatusCode.NotFound,
+            "Ben is only invited");
+        (await app.GetAsync($"/api/v1/users/{annId}/meetings/{meetingId}/recordings/{recordingId}/files/none.webm")).StatusCode
+            .Should().Be(HttpStatusCode.NotFound, "not a file of its manifest");
     }
 
     [Fact]

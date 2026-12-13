@@ -72,41 +72,8 @@ public sealed class CallsController(IMediator mediator) : ControllerBase
 
     /// <summary>One stream file of a ready recording, with byte ranges so the player seeks (T-175).</summary>
     [HttpGet("recordings/{recordingId:guid}/files/{file}")]
-    public async Task<IActionResult> RecordingFile(Guid recordingId, string file, [FromServices] BlueChat.Infrastructure.Storage.IObjectStore store,
-        CancellationToken ct)
-    {
-        var where = await mediator.Send(new GetRecordingFile(recordingId, file), ct);
-        Response.Headers.AcceptRanges = "bytes";
-        Response.Headers.CacheControl = "private, max-age=3600";
-        var range = Request.GetTypedHeaders().Range?.Ranges.FirstOrDefault();
-        if (range is { From: { } from })
-        {
-            var part = await store.GetRangeAsync(where.Bucket, where.Key, from, range.To, ct);
-            if (part is null)
-            {
-                return StatusCode(StatusCodes.Status416RangeNotSatisfiable);
-            }
-
-            Response.StatusCode = StatusCodes.Status206PartialContent;
-            Response.Headers.ContentRange = $"bytes {part.From}-{part.To}/{part.Total}";
-            Response.ContentLength = part.To - part.From + 1;
-            Response.ContentType = "video/webm";
-            await using (part)
-            {
-                await part.Content.CopyToAsync(Response.Body, ct);
-            }
-
-            return new EmptyResult();
-        }
-
-        var whole = await store.GetAsync(where.Bucket, where.Key, ct);
-        if (whole is null)
-        {
-            return NotFound();
-        }
-
-        return File(whole.Content, "video/webm");
-    }
+    public Task<IActionResult> RecordingFile(Guid recordingId, string file, [FromServices] BlueChat.Infrastructure.Storage.IObjectStore store,
+        CancellationToken ct) => RecordingFiles.ServeAsync(this, mediator, store, recordingId, file, ct);
 
     /// <summary>A meeting room's attendance (T-176), for its organiser.</summary>
     [HttpGet("calls/{callId:guid}/attendance")]
