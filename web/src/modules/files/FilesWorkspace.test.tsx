@@ -11,6 +11,18 @@ describe("files workspace", () => {
     { id: "b", name: "Beta.txt", location: "Chat", sizeBytes: 30, updatedAt: "2026-02-01T00:00:00Z" },
   ];
 
+  it("switches between list and grid and keeps the choice (T-320)", () => {
+    localStorage.removeItem("bc.files.layout");
+    const { unmount } = render(<FilesWorkspace files={files} selectedId={null} />);
+    expect(document.querySelector(".bc-files-items")!.classList.contains("is-grid")).toBe(false);
+    fireEvent.click(screen.getByRole("radio", { name: "files.layoutGrid" }));
+    expect(document.querySelector(".bc-files-items")!.classList.contains("is-grid")).toBe(true);
+    unmount();
+    render(<FilesWorkspace files={files} selectedId={null} />);
+    expect(screen.getByRole("radio", { name: "files.layoutGrid" }).getAttribute("aria-checked")).toBe("true");
+    localStorage.removeItem("bc.files.layout");
+  });
+
   it("shows unavailable state without suggesting that files do not exist", () => {
     render(<FilesWorkspace files={[]} selectedId={null} unavailable />);
     expect(screen.getByRole("heading", { name: "files.unavailableTitle" })).toBeTruthy();

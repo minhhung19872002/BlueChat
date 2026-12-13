@@ -256,7 +256,10 @@
     "showMessage": "Show message",
     "viewerClose": "Close the viewer",
     "viewerPrevious": "Previous image",
-    "viewerNext": "Next image"
+    "viewerNext": "Next image",
+    "layout": "Show files as",
+    "layoutList": "List view",
+    "layoutGrid": "Grid view"
   },
   "activity": {
     "workspace": "YOUR WORKSPACE",

@@ -24,3 +24,12 @@
 .bc-file-versions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .bc-file-versions-list { flex-basis: 100%; display: grid; gap: 0.25rem; margin: 0; padding-inline-start: 1.25rem; font-size: 0.8125rem; }
 .bc-file-versions-list li > span { margin-inline-end: 0.5rem; }
+
+/* List or grid of files (T-320). */
+.bc-files-layout { display: flex; border: 1px solid var(--bc-border); border-radius: 0.65rem; overflow: hidden; }
+.bc-files-layout button { border: 0; padding: 0.5rem 0.7rem; background: var(--bc-surface); color: var(--bc-text); cursor: pointer; }
+.bc-files-layout button[aria-checked="true"] { background: var(--bc-primary); color: var(--bc-onPrimary); }
+.bc-files-items.is-grid { grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 0.75rem; }
+.bc-files-items.is-grid button { flex-direction: column; align-items: flex-start; block-size: 100%; }
+.bc-files-items.is-grid .bc-files-icon { inline-size: 100%; block-size: 5rem; font-size: 2rem; }
+.bc-files-items.is-grid .bc-files-meta { text-align: start; }

@@ -2786,3 +2786,10 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   Kênh chưa có (chỉ chat). Thử: `ReadAllTests`, `ChatWorkspace.test.tsx` (T-319).
 - Kênh (2026-12-13): bài đăng và trả lời đang hiện cũng mở trình xem ảnh; trước/sau đi qua ảnh của bài và trả lời theo thứ tự thời gian,
   "Hiện tin nhắn" cuộn tới tin chứa ảnh. Thử: `ChannelPosts.test.tsx` (T-317).
+
+## D106. Xem tệp dạng lưới (2026-12-13, T-320)
+
+- Nguồn: Microsoft Support "What's new in Microsoft Teams" (https://support.microsoft.com/en-us/office/d7092a6d-c896-424c-b362-a472d5f105de,
+  mục February 2026 "View file search results in grid view", đọc 2026-12-13): Files > View all files, chuyển sang Grid view.
+- Web, màn Tệp: nút chọn Dạng danh sách / Dạng lưới cạnh ô sắp xếp; lưới là các thẻ (biểu tượng, tên, nơi gửi, cỡ, ngày), cùng bộ lọc và
+  sắp xếp; lựa chọn nhớ trên thiết bị (`localStorage` `bc.files.layout`). Chưa có ảnh thu nhỏ trong thẻ. Thử: `FilesWorkspace.test.tsx`.

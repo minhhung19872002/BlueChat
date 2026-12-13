@@ -256,7 +256,10 @@
     "showMessage": "Hiện tin nhắn",
     "viewerClose": "Đóng trình xem",
     "viewerPrevious": "Ảnh trước",
-    "viewerNext": "Ảnh sau"
+    "viewerNext": "Ảnh sau",
+    "layout": "Hiển thị tệp dạng",
+    "layoutList": "Dạng danh sách",
+    "layoutGrid": "Dạng lưới"
   },
   "activity": {
     "workspace": "KHÔNG GIAN CỦA BẠN",
