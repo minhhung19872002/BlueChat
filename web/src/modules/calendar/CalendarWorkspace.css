@@ -64,6 +64,10 @@
 /* Month view (T-145). */
 .bc-calendar-view { display: inline-flex; border-radius: 0.5rem; overflow: hidden; }
 .bc-calendar-view button[aria-pressed="true"] { background: var(--bc-accent, #2f6fde); color: #fff; }
+/* The run of days (T-398): a list beside the view buttons, in the same frame; chosen, it looks pressed. */
+.bc-calendar-view select { border: 1px solid var(--bc-border, #d9dde3); border-inline-start: 0; padding: 0 0.6rem; font: inherit;
+  background: var(--bc-surface, #fff); color: inherit; border-start-end-radius: 0.5rem; border-end-end-radius: 0.5rem; cursor: pointer; }
+.bc-calendar-view select:has(option:checked:not([value=""])) { background: var(--bc-accent, #2f6fde); color: #fff; }
 .bc-calendar-month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
 .bc-calendar-month-head { padding: 0.25rem; font-size: 0.8rem; text-align: center; opacity: 0.75; }
 .bc-calendar-month-day { min-block-size: 5.5rem; display: flex; flex-direction: column; align-items: stretch; gap: 0.15rem; padding: 0.3rem;

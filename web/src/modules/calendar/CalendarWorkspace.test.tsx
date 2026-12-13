@@ -197,6 +197,30 @@ describe("calendar", () => {
     vi.useRealTimers();
   });
 
+  it("shows a run of two to seven days, from the keyboard or the list (T-398)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
+    list.mockResolvedValue([]);
+    localStorage.removeItem("bc.calendar.view");
+    renderCalendar();
+    await screen.findByRole("button", { name: "Day" });
+    fireEvent.keyDown(window, { code: "Digit3", altKey: true });
+    const strip = () => within(screen.getByRole("group", { name: "Choose a day" })).getAllByRole("button").map((b) => b.getAttribute("aria-label")!.split(",")[0]);
+    expect(strip()).toEqual(["Wednesday", "Thursday", "Friday"]);
+    expect((screen.getByLabelText("Number of days") as HTMLSelectElement).value).toBe("3");
+    fireEvent.click(screen.getByRole("button", { name: "Next 3 days" }));
+    expect(strip()).toEqual(["Saturday", "Sunday", "Monday"]);
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.any(Date), expect.any(Date)));
+    const [from, to] = list.mock.lastCall as [Date, Date];
+    expect((to.getTime() - from.getTime()) / 86_400_000).toBe(3);
+    fireEvent.change(screen.getByLabelText("Number of days"), { target: { value: "5" } });
+    expect(strip()).toHaveLength(5);
+    fireEvent.keyDown(window, { code: "Digit1", altKey: true });
+    expect(screen.getByRole("button", { name: "Day" }).getAttribute("aria-pressed")).toBe("true");
+    localStorage.removeItem("bc.calendar.view");
+    localStorage.removeItem("bc.calendar.days");
+    vi.useRealTimers();
+  });
+
   it("shows one day at a time in the day view, a day per arrow (T-361)", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-02T03:00:00Z") });
     list.mockResolvedValue([]);

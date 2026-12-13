@@ -34,7 +34,7 @@ import { ExternalMeetingsSection } from "./ExternalMeetings";
  * The Calendar screen (spec §9.2, T-145): a week in the person's time zone and first weekday, the meetings they organise
  * or are invited to on the chosen day — answer, cancel (organiser), open the meeting's chat — and a new meeting.
  */
-type CalendarView = "day" | "workweek" | "week" | "month";
+type CalendarView = "day" | "workweek" | "week" | "month" | "days";
 
 /** Monday to Friday (T-361), the work week view; days are civil dates at UTC midnight. */
 function isWorkday(day: Date): boolean {
@@ -57,9 +57,23 @@ export function CalendarWorkspace() {
   /** Week (the default), work week (Monday to Friday, T-361) or month (T-145), kept on this device. */
   const [view, setViewState] = useState<CalendarView>(() => {
     const kept = localStorage.getItem("bc.calendar.view");
-    return kept === "day" || kept === "workweek" || kept === "month" ? kept : "week";
+    return kept === "day" || kept === "workweek" || kept === "month" || kept === "days" ? kept : "week";
   });
   const setView = (next: CalendarView) => { setViewState(next); localStorage.setItem("bc.calendar.view", next); };
+  // A run of two to seven days from a chosen first day (T-398; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read
+  // 2026-12-14: "Show 1 day … Show 7 days in the calendar." Alt+1 … Alt+7; "Switch to three-day view." Alt+3).
+  const [dayCount, setDayCountState] = useState(() => Math.min(7, Math.max(2, Number(localStorage.getItem("bc.calendar.days")) || 3)));
+  const [daysStart, setDaysStart] = useState(selection);
+  const showDays = (count: number) => {
+    if (count <= 1) { setView("day"); return; }
+    setDayCountState(count);
+    localStorage.setItem("bc.calendar.days", String(count));
+    setDaysStart(selection);
+    setView("days");
+  };
+  useEffect(() => {
+    if (view === "days" && (selection < daysStart || selection >= addDays(daysStart, dayCount))) setDaysStart(selection);
+  }, [view, selection, daysStart, dayCount]);
   // The work week has no Saturday or Sunday: a weekend day chosen there moves on to the Monday after it.
   useEffect(() => {
     if (view === "workweek" && !isWorkday(selection)) setSelection((day) => addDays(day, day.getUTCDay() === 0 ? 1 : 2));
@@ -97,20 +111,29 @@ export function CalendarWorkspace() {
   const clock = new Intl.DateTimeFormat(i18n.language, { timeStyle: "short", timeZone });
 
   // The days the week strip shows: all seven, or Monday to Friday in the work week.
-  const shown = view === "day" ? [selection] : Array.from({ length: 7 }, (_, index) => addDays(week, index)).filter((day) => view !== "workweek" || isWorkday(day));
-  // How far the arrows move: a day, a week or a month.
-  const step = (direction: 1 | -1) => setSelection((day) => view === "month" ? addMonths(day, direction) : addDays(day, view === "day" ? direction : 7 * direction));
+  const shown = view === "day" ? [selection]
+    : view === "days" ? Array.from({ length: dayCount }, (_, index) => addDays(daysStart, index))
+    : Array.from({ length: 7 }, (_, index) => addDays(week, index)).filter((day) => view !== "workweek" || isWorkday(day));
+  // How far the arrows move: a day, the run of days, a week or a month.
+  const step = (direction: 1 | -1) => {
+    if (view === "days") {
+      setDaysStart((start) => addDays(start, dayCount * direction));
+      setSelection((day) => addDays(day, dayCount * direction));
+      return;
+    }
+    setSelection((day) => view === "month" ? addMonths(day, direction) : addDays(day, view === "day" ? direction : 7 * direction));
+  };
   // Moving around the calendar from the keyboard (T-396; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14,
   // "Navigate calendar"): Alt+Shift+1–4 or Ctrl+Alt+1/2/4 the views, Ctrl+Alt+←/→ the period, Alt+↑/↓ a week, Alt+PageUp/PageDown a
   // month, Alt+Shift+Y today, ? the shortcuts. Not while typing.
-  const keys = useRef({ step, setView, today });
-  keys.current = { step, setView, today };
+  const keys = useRef({ step, setView, today, showDays });
+  keys.current = { step, setView, today, showDays };
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
       if (event.metaKey) return;
-      const { step: move, setView: show, today: now } = keys.current;
+      const { step: move, setView: show, today: now, showDays: days } = keys.current;
       const views: Record<string, CalendarView> = { Digit1: "day", Digit2: "workweek", Digit3: "week", Digit4: "month" };
       const ctrlAltViews: Record<string, CalendarView> = { Digit1: "day", Digit2: "workweek", Digit4: "month" };
       if (event.altKey && event.shiftKey && !event.ctrlKey && views[event.code]) show(views[event.code]!);
@@ -121,6 +144,7 @@ export function CalendarWorkspace() {
       else if (event.altKey && !event.ctrlKey && !event.shiftKey && (event.code === "PageUp" || event.code === "PageDown"))
         setSelection((day) => addMonths(day, event.code === "PageUp" ? -1 : 1));
       else if (event.altKey && event.shiftKey && !event.ctrlKey && event.code === "KeyY") setSelection(now);
+      else if (event.altKey && !event.shiftKey && !event.ctrlKey && /^Digit[1-7]$/.test(event.code)) days(Number(event.code.slice(5)));
       else if (event.key === "?" && !event.ctrlKey && !event.altKey) window.dispatchEvent(new Event("bc:open-shortcuts"));
       else return;
       event.preventDefault();
@@ -128,7 +152,7 @@ export function CalendarWorkspace() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  const grid = view === "month" ? monthGrid(selection, firstDay) : Array.from({ length: 7 }, (_, index) => addDays(week, index));
+  const grid = view === "month" ? monthGrid(selection, firstDay) : view === "days" ? shown : Array.from({ length: 7 }, (_, index) => addDays(week, index));
   // At most six weeks, inside the API's 62-day window.
   const range = { from: zonedInstant(grid[0]!, 0, timeZone), to: zonedInstant(addDays(grid[grid.length - 1]!, 1), 0, timeZone) };
   const key = ["meetings", range.from.toISOString(), range.to.toISOString()] as const;
@@ -175,15 +199,19 @@ export function CalendarWorkspace() {
           </>}
           <button type="button" onClick={() => setRecapsOpen(true)}>{t("recaps.title")}</button>
           <button type="button" onClick={() => setSelection(today)}>{t("calendar.today")}</button>
-          <button type="button" aria-label={t(view === "month" ? "calendar.previousMonth" : view === "day" ? "calendar.previousDay" : "calendar.previousWeek")}
+          <button type="button" aria-label={view === "days" ? t("calendar.previousDays", { count: dayCount }) : t(view === "month" ? "calendar.previousMonth" : view === "day" ? "calendar.previousDay" : "calendar.previousWeek")}
             onClick={() => step(-1)}><LeftOutlined aria-hidden="true" /></button>
-          <button type="button" aria-label={t(view === "month" ? "calendar.nextMonth" : view === "day" ? "calendar.nextDay" : "calendar.nextWeek")}
+          <button type="button" aria-label={view === "days" ? t("calendar.nextDays", { count: dayCount }) : t(view === "month" ? "calendar.nextMonth" : view === "day" ? "calendar.nextDay" : "calendar.nextWeek")}
             onClick={() => step(1)}><RightOutlined aria-hidden="true" /></button>
           <div role="group" aria-label={t("calendar.view")} className="bc-calendar-view">
             <button type="button" aria-pressed={view === "day"} onClick={() => setView("day")}>{t("calendar.day")}</button>
             <button type="button" aria-pressed={view === "workweek"} onClick={() => setView("workweek")}>{t("calendar.workWeek")}</button>
             <button type="button" aria-pressed={view === "week"} onClick={() => setView("week")}>{t("calendar.week")}</button>
             <button type="button" aria-pressed={view === "month"} onClick={() => setView("month")}>{t("calendar.month")}</button>
+            <select aria-label={t("calendar.dayCount")} value={view === "days" ? dayCount : ""} onChange={(e) => showDays(Number(e.target.value))}>
+              <option value="" disabled>{t("calendar.dayCount")}</option>
+              {[2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{t("calendar.daysCount", { count: n })}</option>)}
+            </select>
           </div>
         </div>
       </header>
@@ -208,7 +236,7 @@ export function CalendarWorkspace() {
             </button>;
           })}
         </div> : view === "day" ? null : <div className="bc-calendar-days" role="group" aria-label={t("calendar.chooseDay")}>
-          {Array.from({ length: 7 }, (_, index) => addDays(week, index)).filter((day) => view !== "workweek" || isWorkday(day)).map((day) => {
+          {shown.map((day) => {
             const count = onDay(day).filter((m) => !m.cancelled).length;
             return <button key={day.toISOString()} type="button" className={sameDay(day, selection) ? "is-selected" : ""} aria-label={count > 0 ? t("calendar.dayWithMeetings", { day: fullDate(day), count }) : fullDate(day)} aria-pressed={sameDay(day, selection)} onClick={() => setSelection(day)}><span>{format(day, { weekday: "short" })}</span><strong>{format(day, { day: "numeric" })}</strong>{sameDay(day, today) && <span className="bc-calendar-today">{t("calendar.today")}</span>}{count > 0 && <span className="bc-calendar-count" aria-hidden="true">{count}</span>}</button>;
           })}

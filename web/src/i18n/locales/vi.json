@@ -85,6 +85,7 @@
     "selectSomething": "Chưa chọn mục nào"
   },
   "shortcuts": {
+    "calendarDays": "Hiện 1 đến 7 ngày (trong Lịch)",
     "discardMeeting": "Bỏ cuộc họp mới đang soạn",
     "calendarViews": "Xem theo ngày, tuần làm việc, tuần hoặc tháng (trong Lịch)",
     "calendarPeriod": "Ngày, tuần hoặc tháng trước/sau (trong Lịch)",
@@ -631,6 +632,10 @@
     "meetingLive": "Đang có cuộc họp"
   },
   "calendar": {
+    "dayCount": "Số ngày",
+    "daysCount": "{count} ngày",
+    "previousDays": "{count} ngày trước",
+    "nextDays": "{count} ngày sau",
     "loadFailed": "Không tải được các cuộc họp của bạn.",
     "retry": "Thử lại",
     "day": "Ngày",
