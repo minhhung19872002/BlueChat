@@ -273,7 +273,12 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   const cameraOff = useMemo(() => new Set(Object.entries(snapshot.states).filter(([, s]) => !s.camera).map(([id]) => id)), [snapshot.states]);
   const arrangement = arrange({ participants: snapshot.participants.map((p) => p.id), sharing: snapshot.sharing, speaker: snapshot.speaker,
     spotlight: snapshot.spotlight, pinned, hideCameraOff, cameraOff, layout, page, slots: VIDEO_TILES });
-  const viewKey = JSON.stringify([arrangement.screen, arrangement.tiles, arrangement.layers]);
+  // "Turn off incoming video" (T-373; Microsoft Support "Use meeting controls in Microsoft Teams", read 2026-12-14: More actions > Turn off
+  // incoming video): nobody's camera is asked for, a shared screen still is. For this meeting only.
+  const [incomingOff, setIncomingOff] = useState(false);
+  const viewKey = JSON.stringify(incomingOff
+    ? [arrangement.screen, [], arrangement.screen ? arrangement.layers.slice(0, 1) : []]
+    : [arrangement.screen, arrangement.tiles, arrangement.layers]);
   // Re-sent only when what is shown changes (the key holds the arrangement's content).
   useEffect(() => {
     const [screen, tiles, layers] = JSON.parse(viewKey) as [string | null, string[], number[]];
@@ -457,7 +462,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         {arrangement.tiles.map((id) => {
           const p = snapshot.participants.find((x) => x.id === id);
           if (!p) return null;
-          const track = snapshot.video.get(p.id);
+          const track = incomingOff ? undefined : snapshot.video.get(p.id);
           const classes = ["bc-call-tile", snapshot.speaker === p.id ? "bc-call-speaking" : "", arrangement.big === p.id ? "bc-call-big" : ""].filter(Boolean).join(" ");
           return (
             <figure key={p.id} className={classes}>
@@ -497,6 +502,7 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         <label><input type="checkbox" checked={hideSelf} onChange={(e) => setHideSelf(e.target.checked)} />{t("call.hideSelf")}</label>
         <label><input type="checkbox" checked={mirrored} onChange={(e) => setMirrored(e.target.checked)} />{t("call.mirror")}</label>
         <label><input type="checkbox" checked={hideCameraOff} onChange={(e) => setHideCameraOff(e.target.checked)} />{t("call.hideCameraOff")}</label>
+        <label><input type="checkbox" checked={incomingOff} onChange={(e) => setIncomingOff(e.target.checked)} />{t("call.incomingVideoOff")}</label>
         {conversationId && <label><input type="checkbox" checked={!bubbles} onChange={(e) => {
           setBubbles(!e.target.checked);
           if (e.target.checked) localStorage.setItem("bc.call.bubbles", "off"); else localStorage.removeItem("bc.call.bubbles");

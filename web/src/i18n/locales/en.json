@@ -1230,6 +1230,7 @@
     "prepare": "Prepare a poll"
   },
   "call": {
+    "incomingVideoOff": "Turn off incoming video",
     "lobbyClosed": "This meeting doesn't let people wait in the lobby. Ask the organiser to invite you.",
     "bubbles": "New chat messages",
     "bubbleOpen": "Open the chat. {name}: {text}",

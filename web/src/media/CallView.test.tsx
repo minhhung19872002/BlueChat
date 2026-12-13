@@ -428,6 +428,26 @@ describe("call view", () => {
     expect(screen.getAllByText("⭐")).toHaveLength(1);
   });
 
+  it("turns off incoming video: no camera is asked for, a shared screen still is (T-373)", () => {
+    vi.stubGlobal("MediaStream", class { constructor(public tracks: unknown[]) {} });
+    const track = {} as MediaStreamTrack;
+    const people = { ...snapshot, participants: [{ id: "a", name: "A" }, { id: "b", name: "B" }], video: new Map([["a", track]]) };
+    const view = connection.setView as ReturnType<typeof vi.fn>;
+    const { rerender } = render(<CallView snapshot={people} connection={connection} callId="call-1" permissions={7} onHangUp={() => undefined} />);
+    expect(view).toHaveBeenLastCalledWith({ screen: null, tiles: ["a", "b"], layers: [1, 1] });
+    expect(screen.getByLabelText("A")).toBeTruthy(); // A's camera plays
+    fireEvent.click(screen.getByRole("button", { name: "View" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Turn off incoming video" }));
+    expect(view).toHaveBeenLastCalledWith({ screen: null, tiles: [], layers: [] });
+    expect(document.querySelector("video[aria-label='A']")).toBeNull();
+
+    rerender(<CallView snapshot={{ ...people, sharing: ["b"], video: new Map([["a", track], ["screen:b", track]]) }} connection={connection} callId="call-1"
+      permissions={7} onHangUp={() => undefined} />);
+    expect(view.mock.lastCall![0]).toMatchObject({ screen: "b", tiles: [] });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Turn off incoming video" }));
+    expect(view.mock.lastCall![0].tiles).toEqual(["a", "b"]);
+  });
+
   it("pages the grid, pins for me, spotlights for everyone, switches layouts and hides my video", () => {
     const many = { ...snapshot, participants: ["a", "b", "c", "d", "e"].map((id) => ({ id, name: id.toUpperCase() })), speaker: "c" };
     const view = connection.setView as ReturnType<typeof vi.fn>;
