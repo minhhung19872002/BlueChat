@@ -181,6 +181,18 @@ function highlightOf(editor: Editor): HighlightName | "" {
 }
 
 
+/** Left and right arrows, Home and End move between a toolbar's controls (T-436), as a toolbar does; a list keeps its own arrows. */
+export function moveInToolbar(event: React.KeyboardEvent<HTMLElement>): void {
+  if (event.altKey || event.ctrlKey || event.metaKey || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+  const items = [...event.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled), select:not(:disabled)")];
+  const at = items.indexOf(event.target as HTMLElement);
+  if (at < 0 || items.length === 0) return;
+  const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1
+    : (at + (event.key === "ArrowRight" ? 1 : -1) + items.length) % items.length;
+  event.preventDefault();
+  items[next]!.focus();
+}
+
 function Toolbar({ editor, t }: { editor: Editor; t: (key: string) => string }) {
   const button = (key: string, icon: JSX.Element, active: boolean, run: () => void) => (
     <button key={key} type="button" className="bc-rich-tool" aria-label={t(`composer.format.${key}`)} aria-pressed={active}
@@ -188,7 +200,7 @@ function Toolbar({ editor, t }: { editor: Editor; t: (key: string) => string }) 
   );
   const chain = () => editor.chain().focus();
   return (
-    <div className="bc-rich-toolbar" role="toolbar" aria-label={t("composer.format.label")}>
+    <div className="bc-rich-toolbar" role="toolbar" aria-label={t("composer.format.label")} aria-orientation="horizontal" onKeyDown={moveInToolbar}>
       {button("bold", <BoldOutlined />, editor.isActive("bold"), () => chain().toggleBold().run())}
       {button("italic", <ItalicOutlined />, editor.isActive("italic"), () => chain().toggleItalic().run())}
       {button("underline", <UnderlineOutlined />, editor.isActive("underline"), () => chain().toggleUnderline().run())}
