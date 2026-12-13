@@ -10,6 +10,13 @@ export interface CallParticipant { id: string; name: string }
 export const REACTIONS = ["like", "love", "applause", "laugh", "wow"] as const;
 export type Reaction = (typeof REACTIONS)[number];
 
+/** One stroke on a shared screen (T-366): points are x,y pairs from 0 to MARK_SCALE across the screen; color is a pen 0–4. */
+export interface ScreenMark { participant: string; id: string; color: number; points: number[] }
+export const MARK_SCALE = 10_000;
+export const MARK_PENS = 5;
+/** The node takes at most this many points in one stroke; a longer one goes in pieces. */
+export const MAX_MARK_POINTS = 256;
+
 /** A reaction flying over the call for a few seconds. */
 export interface FlyingReaction { key: number; participant: string; reaction: string }
 
@@ -53,6 +60,9 @@ export interface CallSnapshot {
   states: Record<string, { mic: boolean; camera: boolean }>;
   /** In the spotlight for everyone (T-162). */
   spotlight: string | null;
+  /** Whose shared screen takes marks now (T-366), and the strokes on it. */
+  annotation: string | null;
+  marks: ScreenMark[];
   /** Who a town hall's audience sees (T-334); null: everyone on stage. */
   onScreen: string[] | null;
   /** My connection to the node (T-166), from its round trip and loss; null until measured. */
@@ -109,7 +119,7 @@ export class CallConnection {
     this.pc = this.newPeer();
     this.snapshot = { state: "connecting", participants: [], video: new Map(), audio: [], speaker: null, micOn: true, cameraOn: video, error: null,
       sharing: [], sharingScreen: false, sharingSound: false, onHold: false, held: [], permissions: null, mutedByOthers: false, closedReason: null,
-      hands: [], reactions: [], states: {}, spotlight: null, onScreen: null, quality: null, talkingWhileMuted: false, deviceProblem: null, recording: false };
+      hands: [], reactions: [], states: {}, spotlight: null, annotation: null, marks: [], onScreen: null, quality: null, talkingWhileMuted: false, deviceProblem: null, recording: false };
   }
 
   private leaving = false;
@@ -337,6 +347,28 @@ export class CallConnection {
 
   private reactionKey = 0;
 
+  /** As the person sharing: let others mark my screen, or stop (which clears the marks, T-366). */
+  annotate(on: boolean): void {
+    this.send({ type: "annotate", on });
+  }
+
+  /** One stroke, sent in pieces of at most MAX_MARK_POINTS points that join up. */
+  mark(id: string, color: number, points: number[]): void {
+    const size = MAX_MARK_POINTS * 2;
+    for (let start = 0, piece = 0; start < points.length - 1; start += size - 2, piece++) {
+      this.send({ type: "mark", id: piece === 0 ? id : `${id}.${piece}`.slice(0, 32), color, points: points.slice(start, start + size) });
+      if (start + size >= points.length) break;
+    }
+  }
+
+  /** As the person sharing (or an organiser): wipe the marks. */
+  clearMarks(): void {
+    this.send({ type: "clearmarks" });
+  }
+
+  /** My own shared screen, to see the marks others put on it. */
+  get localScreen(): MediaStreamTrack | null { return this.screen; }
+
   private sendState(): void {
     this.send({ type: "state", mic: this.snapshot.micOn, camera: this.snapshot.cameraOn });
   }
@@ -473,6 +505,17 @@ export class CallConnection {
         break;
       case "recording":
         this.update({ recording: message.on === true });
+        break;
+      case "annotation":
+        this.update({ annotation: typeof message.participant === "string" ? message.participant : null });
+        break;
+      case "mark":
+        this.update({ marks: [...this.snapshot.marks, { participant: String(message.participant), id: String(message.id), color: Number(message.color),
+          points: (message.points as number[]) ?? [] }].slice(-500) });
+        break;
+      case "marks":
+        this.update({ marks: ((message.marks as ScreenMark[]) ?? []).map((item) => ({ participant: String(item.participant), id: String(item.id),
+          color: Number(item.color), points: item.points ?? [] })) });
         break;
       case "hands":
         this.update({ hands: (message.participants as string[]) ?? [] });

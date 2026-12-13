@@ -338,6 +338,8 @@
 .bc-call-screen-scroll { inline-size: 100%; block-size: 100%; overflow: hidden; }
 .bc-call-screen-scroll[data-zoomed="true"] { overflow: auto; }
 .bc-call-screen-scroll > div { min-inline-size: 100%; min-block-size: 100%; }
+.bc-call-screen-picture { position: relative; }
+.bc-call-own-screen { block-size: 50vh; }
 .bc-call-screen-scroll video { inline-size: 100%; block-size: 100%; object-fit: contain; }
 .bc-call-zoom { position: absolute; inset-block-end: 0.5rem; inset-inline-end: 0.5rem; display: flex; align-items: center; gap: 0.25rem;
   padding: 0.2rem 0.4rem; border-radius: 0.6rem; background: rgb(0 0 0 / 0.55); font-size: 0.8rem; }

@@ -1,4 +1,5 @@
 import { useSession } from "../store/session";
+import { ScreenMarks } from "./ScreenMarks";
 import { useMirror } from "./mirror";
 import { useMeetingEnd } from "./useMeetingEnd";
 import type { ShownReaction } from "../api/brandedReactions";
@@ -321,6 +322,9 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   const canCamera = (permissions & CallPermission.Camera) !== 0;
   const canShare = (permissions & CallPermission.ScreenShare) !== 0;
   const canReact = (permissions & CallPermission.React) !== 0;
+  // Marks on a shared screen (T-366): anyone who may react draws once the person sharing allows it; they or an organiser wipe them.
+  const canClearMarks = snapshot.annotation === connection.selfId || (permissions & CallPermission.Moderate) !== 0;
+  const aspectOf = (track: MediaStreamTrack) => { const size = track.getSettings?.() ?? {}; return size.width && size.height ? size.width / size.height : 16 / 9; };
   // "Manage what attendees see" (T-334): organisers and those given production control pick who a town hall's audience sees.
   const manages = townHall && attendeeView !== "Off" && (permissions & (CallPermission.Moderate | CallPermission.Produce)) !== 0;
   const previewing = attendeeView === "Preview";
@@ -367,8 +371,16 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
     <section className={`bc-call${snapshot.sharingScreen ? " bc-call-presenting" : ""}`} aria-label={t("call.title")}>
       {snapshot.sharingScreen && <div className="bc-call-presenting-bar" role="status">
         <span>{snapshot.sharingSound ? t("call.youShareWithSound") : t("call.youShare")}</span>
+        <button type="button" aria-pressed={snapshot.annotation === connection.selfId} onClick={() => connection.annotate(snapshot.annotation !== connection.selfId)}>
+          {t(snapshot.annotation === connection.selfId ? "call.marksStop" : "call.marksStart")}</button>
         <button type="button" onClick={() => void connection.stopSharing().catch(() => undefined)}>{t("call.stopSharing")}</button>
       </div>}
+      {snapshot.sharingScreen && snapshot.annotation === connection.selfId && connection.localScreen && <figure className="bc-call-tile bc-call-screen bc-call-own-screen">
+        <div className="bc-call-screen-scroll"><div className="bc-call-screen-picture"><TrackVideo track={connection.localScreen} label={t("call.yourScreen")} muted />
+          <ScreenMarks marks={snapshot.marks} aspect={aspectOf(connection.localScreen)} onMark={canReact ? (markId, color, points) => connection.mark(markId, color, points) : undefined}
+            onClear={() => connection.clearMarks()} /></div></div>
+        <figcaption>{t("call.yourScreen")}</figcaption>
+      </figure>}
       <p className="bc-call-status" role="status">
         {snapshot.state === "connecting" ? t("call.connecting") : snapshot.state === "reconnecting" ? t("call.reconnecting")
           : snapshot.onHold ? t("call.youHold")
@@ -384,7 +396,10 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         return track && <><figure key={`screen-${id}`} className={`bc-call-tile bc-call-screen${layout === "content" ? " bc-call-screen-large" : ""}`}
           style={shareSize === null ? undefined : { blockSize: `${shareSize}vh`, maxBlockSize: `${shareSize}vh` }}>
           <div className="bc-call-screen-scroll" data-zoomed={zoom > 1}>
-            <div style={{ inlineSize: `${zoom * 100}%`, blockSize: `${zoom * 100}%` }}><TrackVideo track={track} label={t("call.screenOf", { name })} muted /></div>
+            <div className="bc-call-screen-picture" style={{ inlineSize: `${zoom * 100}%`, blockSize: `${zoom * 100}%` }}><TrackVideo track={track} label={t("call.screenOf", { name })} muted />
+              {snapshot.annotation === id && <ScreenMarks marks={snapshot.marks} aspect={aspectOf(track)}
+                onMark={canReact ? (markId, color, points) => connection.mark(markId, color, points) : undefined}
+                onClear={canClearMarks ? () => connection.clearMarks() : undefined} />}</div>
           </div>
           <figcaption>{t("call.screenOf", { name })}</figcaption>
           {manages && (() => {

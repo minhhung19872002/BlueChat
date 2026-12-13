@@ -91,6 +91,12 @@ export const highlights = { yellow: "#fff176", green: "#b9f6ca", blue: "#b3e5fc"
 export type HighlightName = keyof typeof highlights;
 export const onHighlight = "#111111";
 
+/**
+ * Pens for marks on a shared screen (T-366): the shared picture is the same for everyone, whatever their theme, so the pens are too —
+ * red, blue, green, amber and near-black, apart from each other on light and dark slides alike.
+ */
+export const pens = ["#e53935", "#1e88e5", "#43a047", "#ffb300", "#212121"] as const;
+
 /** "r,g,b" of a hex or rgb()/rgba() colour (a sent message comes back from the server as rgba), so both forms compare. */
 export function colourChannels(colour: string): string {
   const hex = /^#([0-9a-f]{6})$/i.exec(colour.trim());

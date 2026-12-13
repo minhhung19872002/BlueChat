@@ -1,7 +1,7 @@
 // Development-only: the meeting view with sample people and no media, to check layouts by eye (?call in the preview URL).
 import { useState } from "react";
 import type { CallInfo } from "../src/api/calls";
-import type { CallConnection, CallSnapshot } from "../src/media/callConnection";
+import type { ScreenMark, CallConnection, CallSnapshot } from "../src/media/callConnection";
 import { CallView } from "../src/media/CallView";
 
 const people = ["Minh", "Lan", "Hùng", "Thu", "Quân", "Vy"].map((name, i) => ({ id: `p${i}`, name }));
@@ -9,7 +9,7 @@ const people = ["Minh", "Lan", "Hùng", "Thu", "Quân", "Vy"].map((name, i) => (
 const snapshot: CallSnapshot = {
   state: "connected", participants: people, video: new Map(), audio: [], speaker: "p1", micOn: true, cameraOn: false, error: null,
   sharing: [], sharingScreen: false, sharingSound: false, onHold: false, held: [], permissions: null, mutedByOthers: false, closedReason: null,
-  hands: ["p2", "p0"], reactions: [{ key: 1, participant: "p3", reaction: "applause" }], states: { p4: { mic: false, camera: false } }, spotlight: null, onScreen: null, quality: "fair", talkingWhileMuted: false, deviceProblem: null, recording: false,
+  hands: ["p2", "p0"], reactions: [{ key: 1, participant: "p3", reaction: "applause" }], states: { p4: { mic: false, camera: false } }, spotlight: null, annotation: null, marks: [], onScreen: null, quality: "fair", talkingWhileMuted: false, deviceProblem: null, recording: false,
 };
 
 const call: CallInfo = {
@@ -37,13 +37,20 @@ function sharedScreen(): MediaStreamTrack {
 export function CallPreview() {
   const [spotlight, setSpotlight] = useState<string | null>(null);
   const [share] = useState(() => (new URLSearchParams(window.location.search).has("share") ? sharedScreen() : null));
+  // ?call&share&marks: Lan lets others mark her screen (T-366); one stroke is there, mine are added.
+  const marking = new URLSearchParams(window.location.search).has("marks");
+  const [marks, setMarks] = useState<ScreenMark[]>(() => marking ? [{ participant: "p1", id: "m1", color: 0,
+    points: [1500, 6000, 2500, 5200, 3600, 5000, 4700, 5400, 5200, 6200] }] : []);
   const connection = {
     // A steady level so the mic volume indicator shows (T-333).
     onMicLevel: (listener: (level: number) => void) => { listener(0.6); return () => undefined; },
     localStream: null, selfId: "me", setMic: () => undefined, setCamera: async () => undefined, setHold: () => undefined, setHand: () => undefined,
     react: () => undefined, setView: () => undefined, setSpotlight: setSpotlight, shareScreen: async () => undefined, stopSharing: async () => undefined,
+    annotate: () => undefined, clearMarks: () => setMarks([]), localScreen: null,
+    mark: (id: string, color: number, points: number[]) => setMarks((current) => [...current, { participant: "me", id, color, points }]),
   } as unknown as CallConnection;
-  const shown = share ? { ...snapshot, spotlight, sharing: ["p1"], video: new Map([["screen:p1", share]]), sharingScreen: true } : { ...snapshot, spotlight };
+  const shown = share ? { ...snapshot, spotlight, sharing: ["p1"], video: new Map([["screen:p1", share]]), sharingScreen: true,
+    annotation: marking ? "p1" : null, marks } : { ...snapshot, spotlight };
   return <CallView snapshot={shown} connection={connection} callId="preview" call={call} role={0} permissions={31} me="me"
     onHangUp={() => undefined} />;
 }

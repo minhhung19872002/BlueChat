@@ -1230,6 +1230,13 @@
     "prepare": "Prepare a poll"
   },
   "call": {
+    "marksStart": "Let others mark my screen",
+    "marksStop": "Stop marks",
+    "marksSurface": "Draw on the shared screen",
+    "marksTools": "Marks",
+    "marksPen": "Pen {number}",
+    "marksClear": "Clear marks",
+    "yourScreen": "Your shared screen",
     "mirror": "Mirror my video",
     "galleryStrip": "Gallery size",
     "meetingEndsSoon": "This meeting is scheduled to end in {minutes} min.",

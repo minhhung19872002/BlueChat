@@ -112,8 +112,13 @@ function SchedulerPreview() {
   return <div style={{ padding: 24, maxWidth: 760 }} className="bc-meeting-dialog"><Scheduler date="2027-03-01" timeZone="Asia/Ho_Chi_Minh" time={time} minutes={60}
     onPick={setTime} load={sampleBusy} people={[{ userId: "me", label: "Bạn" }, { userId: "an", label: "An Nguyễn" }, { userId: "binh", label: "Bình Trần" }]} /></div>;
 }
+/** The call screen with the app's colours on the page, as the app sets them (marks use the theme's pens, T-366). */
+function ThemedCallPreview() {
+  useEffect(() => applyAppearance(defaultSettings.theme, defaultSettings.density, defaultSettings.fontScale), []);
+  return <CallPreview />;
+}
 const recordingId = new URLSearchParams(window.location.search).get("recording");
 createRoot(document.getElementById("root")!).render(recordingId ? <RecordingPreview id={recordingId} />
   : new URLSearchParams(window.location.search).has("lab") ? <LabCall />
   : new URLSearchParams(window.location.search).has("scheduler") ? <SchedulerPreview />
-  : new URLSearchParams(window.location.search).has("call") ? <CallPreview /> : <Preview />);
+  : new URLSearchParams(window.location.search).has("call") ? <ThemedCallPreview /> : <Preview />);

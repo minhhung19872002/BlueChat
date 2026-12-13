@@ -1230,6 +1230,13 @@
     "prepare": "Soạn một thăm dò"
   },
   "call": {
+    "marksStart": "Cho người khác chú thích màn hình",
+    "marksStop": "Dừng chú thích",
+    "marksSurface": "Vẽ lên màn hình đang chia sẻ",
+    "marksTools": "Chú thích",
+    "marksPen": "Bút {number}",
+    "marksClear": "Xoá chú thích",
+    "yourScreen": "Màn hình bạn đang chia sẻ",
     "mirror": "Lật hình của tôi",
     "galleryStrip": "Cỡ dải video",
     "meetingEndsSoon": "Cuộc họp theo lịch sẽ kết thúc sau {minutes} phút.",

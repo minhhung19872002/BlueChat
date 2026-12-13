@@ -32,7 +32,7 @@ const { CallView } = await import("./CallView");
 const snapshot: CallSnapshot = {
   state: "connected", participants: [{ id: "bob", name: "Bob" }], video: new Map(), audio: [], speaker: null, micOn: true,
   cameraOn: false, error: null, sharing: [], sharingScreen: false, sharingSound: false, onHold: false, held: [],
-  permissions: null, mutedByOthers: false, closedReason: null, hands: [], reactions: [], states: {}, spotlight: null, onScreen: null, quality: null, talkingWhileMuted: false, deviceProblem: null, recording: false,
+  permissions: null, mutedByOthers: false, closedReason: null, hands: [], reactions: [], states: {}, spotlight: null, annotation: null, marks: [], onScreen: null, quality: null, talkingWhileMuted: false, deviceProblem: null, recording: false,
 };
 const connection = { localStream: null, setHold: vi.fn(), setMic: vi.fn(), setCamera: vi.fn(() => Promise.resolve()), shareScreen: vi.fn(), stopSharing: vi.fn(() => Promise.resolve()),
   setHand: vi.fn(), react: vi.fn(), selfId: "me", setView: vi.fn(), setSpotlight: vi.fn(), setOnScreen: vi.fn() } as unknown as CallConnection;
@@ -472,5 +472,47 @@ describe("call view", () => {
     expect(screen.getByText("You're a co-organiser")).toBeTruthy();
     expect(screen.getByRole("button", { name: "End the meeting for everyone" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Spotlight Bob for everyone" })).toBeTruthy();
+  });
+
+  it("lets the person sharing allow marks, and others draw on the shared screen (T-366)", () => {
+    vi.stubGlobal("MediaStream", class { constructor(public tracks: unknown[]) {} });
+    const marking = { ...connection, annotate: vi.fn(), mark: vi.fn(), clearMarks: vi.fn(), localScreen: null } as unknown as CallConnection;
+    const { rerender } = render(<CallView snapshot={{ ...snapshot, sharingScreen: true }} connection={marking} callId="call-1" permissions={31} onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "Let others mark my screen" }));
+    expect(marking.annotate).toHaveBeenCalledWith(true);
+
+    // Watching Bob's screen once he allows marks: his strokes show, a pen is chosen, a press-and-drag sends one stroke.
+    const track = { getSettings: () => ({ width: 1600, height: 900 }) } as unknown as MediaStreamTrack;
+    rerender(<CallView snapshot={{ ...snapshot, sharing: ["bob"], video: new Map([["screen:bob", track]]), annotation: "bob",
+      marks: [{ participant: "bob", id: "m1", color: 0, points: [0, 0, 10000, 10000] }] }} connection={marking} callId="call-1" permissions={23} onHangUp={() => undefined} />);
+    const surface = screen.getByRole("img", { name: "Draw on the shared screen" });
+    expect(surface.querySelectorAll("polyline")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Clear marks" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Pen 2" }));
+    surface.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 100, right: 200, bottom: 100, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.pointerDown(surface, { clientX: 20, clientY: 10, pointerId: 1 });
+    fireEvent.pointerMove(surface, { clientX: 100, clientY: 50, pointerId: 1 });
+    fireEvent.pointerMove(surface, { clientX: 100.2, clientY: 50, pointerId: 1 });
+    fireEvent.pointerUp(surface, { clientX: 100, clientY: 50, pointerId: 1 });
+    expect(marking.mark).toHaveBeenCalledWith(expect.any(String), 1, [1000, 1000, 5000, 5000]);
+
+    // Without the right to react there is nothing to draw with; the marks still show.
+    rerender(<CallView snapshot={{ ...snapshot, sharing: ["bob"], video: new Map([["screen:bob", track]]), annotation: "bob",
+      marks: [{ participant: "bob", id: "m1", color: 0, points: [0, 0, 10000, 10000] }] }} connection={marking} callId="call-1" permissions={1} onHangUp={() => undefined} />);
+    expect(screen.queryByRole("img", { name: "Draw on the shared screen" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Pen 1" })).toBeNull();
+  });
+
+  it("shows the person sharing their own screen with the marks, and lets them clear or stop (T-366)", () => {
+    vi.stubGlobal("MediaStream", class { constructor(public tracks: unknown[]) {} });
+    const own = { getSettings: () => ({ width: 1280, height: 720 }) } as unknown as MediaStreamTrack;
+    const marking = { ...connection, annotate: vi.fn(), mark: vi.fn(), clearMarks: vi.fn(), localScreen: own } as unknown as CallConnection;
+    render(<CallView snapshot={{ ...snapshot, sharingScreen: true, annotation: "me", marks: [{ participant: "ann", id: "a1", color: 3, points: [1, 1, 2, 2] }] }}
+      connection={marking} callId="call-1" permissions={31} onHangUp={() => undefined} />);
+    expect(screen.getAllByText("Your shared screen").length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Clear marks" }));
+    expect(marking.clearMarks).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Stop marks" }));
+    expect(marking.annotate).toHaveBeenCalledWith(false);
   });
 });

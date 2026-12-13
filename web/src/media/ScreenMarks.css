@@ -1,0 +1,28 @@
+/* Marks on a shared screen (T-366): the surface keeps the picture's aspect ratio inside the tile, as the video does. */
+.bc-marks { position: absolute; inset: 0; container-type: size; pointer-events: none; }
+.bc-marks-surface {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  inline-size: min(100cqw, calc(100cqh * var(--bc-marks-aspect)));
+  block-size: min(100cqh, calc(100cqw / var(--bc-marks-aspect)));
+}
+.bc-marks-surface.is-drawing { pointer-events: auto; cursor: crosshair; touch-action: none; }
+.bc-mark { fill: none; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.bc-marks-tools {
+  position: absolute;
+  inset-block-end: 0.5rem;
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  padding: 0.3rem 0.45rem;
+  border-radius: 999px;
+  background: var(--bc-surfaceRaised);
+  border: 1px solid var(--bc-border);
+  pointer-events: auto;
+}
+.bc-marks-pen { inline-size: 1.4rem; block-size: 1.4rem; border-radius: 50%; border: 2px solid var(--bc-border); cursor: pointer; padding: 0; }
+.bc-marks-pen[aria-pressed="true"] { outline: 3px solid var(--bc-focus); outline-offset: 1px; }
+.bc-marks-clear { display: inline-flex; gap: 0.3rem; align-items: center; border: 0; background: transparent; color: var(--bc-text); cursor: pointer; font: inherit; }
