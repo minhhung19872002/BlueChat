@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultSettings } from "../../api/types";
 import { useSession } from "../../store/session";
@@ -30,5 +30,13 @@ describe("quick reactions (T-427)", () => {
     useSession.getState().setMe({ userId: "u", tenantId: "t", tenantName: "T", displayName: "U", email: null, isGuest: false, permissions: [],
       settings: { ...defaultSettings, quickReactions: ["🙏", "🔥"] } });
     expect(renderHook(() => useQuickReactions()).result.current).toEqual(["🙏", "🔥"]);
+  });
+
+  it("gives them my skin tone where an emoji has one (T-430)", async () => {
+    useSession.getState().setMe({ userId: "u", tenantId: "t", tenantName: "T", displayName: "U", email: null, isGuest: false, permissions: [],
+      settings: { ...defaultSettings, skinTone: 3 } });
+    const { result } = renderHook(() => useQuickReactions());
+    await waitFor(() => expect(result.current[0]).toBe("👍🏽"));
+    expect(result.current.slice(1)).toEqual(QUICK_REACTIONS.slice(1)); // no tone of their own
   });
 });

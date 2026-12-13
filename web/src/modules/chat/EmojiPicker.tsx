@@ -27,6 +27,13 @@ function loadCatalog(): Promise<EmojiGroup[]> {
 
 const MAX_RESULTS = 120;
 
+/** The one-tone form of each emoji that has one, for skin tone 1-5 (T-430); the others as they are. */
+export async function withTone(list: readonly string[], tone: number): Promise<string[]> {
+  if (tone < 1 || tone > 5) return [...list];
+  const forms = new Map((await loadCatalog()).flatMap((item) => item.emoji).filter((entry) => entry[3]).map((entry) => [entry[0], entry[3]!]));
+  return list.map((emoji) => forms.get(emoji)?.[tone - 1] ?? emoji);
+}
+
 /** Emoji whose English or Vietnamese name has a word starting with <paramref name="query"/> (":smi" in the compose box, T-049),
  * the ones whose name starts with it first. */
 /** A suggestion: a Unicode emoji, or one of the organisation's (`custom` is its key, "custom:<id>"; T-049, T-062). */

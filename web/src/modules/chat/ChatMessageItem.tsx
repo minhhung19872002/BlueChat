@@ -5,7 +5,7 @@ import { useRef, useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { PreviewImage } from "./PreviewImage";
-import { EmojiPicker } from "./EmojiPicker";
+import { EmojiPicker, withTone } from "./EmojiPicker";
 import { EmojiGlyph } from "./EmojiGlyph";
 import { useSession } from "../../store/session";
 import type { ChatMessageView } from "./ChatWorkspace";
@@ -22,10 +22,19 @@ import { TrustBadge } from "./TrustBadge";
 export const QUICK_REACTIONS = ["👍", "❤️", "😄", "🎉", "👀", "✅"] as const;
 export const MAX_QUICK_REACTIONS = 6;
 
-/** The quick reactions offered first: the ones I chose in Settings (T-427), or BlueChat's own six. */
+/** The quick reactions offered first: the ones I chose in Settings (T-427), or BlueChat's own six, in my skin tone (T-430). */
 export function useQuickReactions(): readonly string[] {
   const mine = useSession((state) => state.settings?.quickReactions);
-  return mine?.length ? mine : QUICK_REACTIONS;
+  const tone = useSession((state) => state.settings?.skinTone ?? 0);
+  const base = mine?.length ? mine : QUICK_REACTIONS;
+  const [toned, setToned] = useState<{ base: readonly string[]; tone: number; list: readonly string[] } | null>(null);
+  useEffect(() => {
+    if (tone === 0) return;
+    let live = true;
+    void withTone(base, tone).then((list) => { if (live) setToned({ base, tone, list }); });
+    return () => { live = false; };
+  }, [base, tone]);
+  return tone !== 0 && toned?.base === base && toned.tone === tone ? toned.list : base;
 }
 
 /** Names of who reacted for a reaction's tooltip: the first ten, then how many more (T-425). */
