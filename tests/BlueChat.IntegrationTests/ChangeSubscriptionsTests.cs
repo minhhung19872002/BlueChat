@@ -1282,6 +1282,18 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
             await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == sub
                 && Decrypt(n.GetProperty("encryptedContent"), key).TryGetProperty("participants@delta", out var delta)
                 && delta[0].TryGetProperty("removedState", out _));
+            // Someone waits in the lobby, then is turned away.
+            var waiting = new CallParticipant { CallId = callId, UserId = Guid.NewGuid(), Response = CallResponse.Lobby, GuestName = "Khách" };
+            db.CallParticipants.Add(waiting);
+            await db.SaveChangesAsync();
+            await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == sub
+                && Decrypt(n.GetProperty("encryptedContent"), key).TryGetProperty("participants@delta", out var lobby)
+                && lobby[0].GetProperty("isInLobby").GetBoolean() && !lobby[0].TryGetProperty("removedState", out _));
+            waiting.Response = CallResponse.Denied;
+            await db.SaveChangesAsync();
+            await NextAsync(n => n.GetProperty("subscriptionId").GetGuid() == sub
+                && Decrypt(n.GetProperty("encryptedContent"), key).TryGetProperty("participants@delta", out var gone)
+                && gone[0].GetProperty("isInLobby").GetBoolean() && gone[0].TryGetProperty("removedState", out _));
             var call = await db.Calls.SingleAsync(c => c.Id == callId);
             call.State = CallState.Ended;
             call.EndedAt = DateTimeOffset.UtcNow;

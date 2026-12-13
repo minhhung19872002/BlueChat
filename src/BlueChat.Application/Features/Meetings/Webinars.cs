@@ -249,8 +249,11 @@ public sealed class WebinarRegistrations(BlueChatDbContext db, BcSettings settin
             var call = await db.Calls.Where(c => c.ConversationId == meeting.ConversationId && c.State != CallState.Ended).Select(c => (Guid?)c.Id).FirstOrDefaultAsync(ct);
             if (call is { } callId)
             {
-                await db.CallParticipants.Where(p => p.CallId == callId && p.UserId == userId)
-                    .ExecuteUpdateAsync(u => u.SetProperty(p => p.Response, CallResponse.Denied), ct);
+                // Tracked, so the meeting's call events tell that they left the lobby (docs/00 D90); saved with the withdrawal.
+                foreach (var participant in await db.CallParticipants.Where(p => p.CallId == callId && p.UserId == userId).ToListAsync(ct))
+                {
+                    participant.Response = CallResponse.Denied;
+                }
             }
         }
 

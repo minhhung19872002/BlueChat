@@ -2432,7 +2432,8 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   ở BlueChat `Meetings.ReadWrite.All`), chỉ `updated`, tối đa ba ngày. Họp tìm theo mã trong đường dẫn tham gia `…/meet/{mã}` (nhận cả mã
   hoá hai lần như ví dụ "park a subscription" của Graph; trùng → 409). Sự kiện: `callStarted` khi cuộc gọi bắt đầu trong chat của họp,
   `callEnded` khi kết thúc, `rosterUpdated` khi có người vào phòng, rời phòng (`removedState.reason` "Participant has left the meeting
-  call.") hoặc chờ ở sảnh (`isInLobby`), theo `participants@delta` với `info.identity.user` (`id`, `displayName`, `tenantId`). Nội dung
+  call.") hoặc chờ ở sảnh (`isInLobby`; bị từ chối hay rút đăng ký khỏi sảnh → `removedState` "Participant has entered an inactive state in
+  the roster."; người được cho vào báo khi vào phòng), theo `participants@delta` với `info.identity.user` (`id`, `displayName`, `tenantId`). Nội dung
   chốt lúc xảy ra (cột `event_data`), kèm `callId`. Thử: `…A_meetings_call_events…`.
 - Hiện diện (2026-12-13; Graph changenotifications-for-presence, cập nhật 2026-08-15, đọc 2026-12-13): `/communications/presences/{id}` và
   `/communications/presences?$filter=id in ('…','…')` (tối đa 650 người), chỉ uỷ quyền (`presence.read`; ứng dụng → 403), chỉ `updated`,

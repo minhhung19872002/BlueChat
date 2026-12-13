@@ -352,11 +352,17 @@ public sealed class TeamChangeNotifications(TimeProvider clock) : SaveChangesInt
 
         foreach (var entry in db.ChangeTracker.Entries<CallParticipant>())
         {
+            var wasInLobby = entry.State == EntityState.Modified && entry.Property(p => p.Response).IsModified
+                && Equals(entry.Property(p => p.Response).OriginalValue, CallResponse.Lobby);
             if (entry.Entity.Response == CallResponse.Lobby && (entry.State == EntityState.Added
-                    || (entry.State == EntityState.Modified && entry.Property(p => p.Response).IsModified
-                        && !Equals(entry.Property(p => p.Response).OriginalValue, CallResponse.Lobby))))
+                    || (entry.State == EntityState.Modified && entry.Property(p => p.Response).IsModified && !wasInLobby)))
             {
                 roster.Add((entry.Entity.CallId, entry.Entity.UserId, true, false));
+            }
+            else if (wasInLobby && entry.Entity.Response != CallResponse.Admitted)
+            {
+                // Turned away or gone from the lobby; one let in is told when they come into the room.
+                roster.Add((entry.Entity.CallId, entry.Entity.UserId, true, true));
             }
         }
 
@@ -437,7 +443,10 @@ public sealed class TeamChangeNotifications(TimeProvider clock) : SaveChangesInt
                         };
                         if (person.Left)
                         {
-                            participant["removedState"] = new System.Text.Json.Nodes.JsonObject { ["reason"] = "Participant has left the meeting call." };
+                            participant["removedState"] = new System.Text.Json.Nodes.JsonObject
+                            {
+                                ["reason"] = person.Lobby ? "Participant has entered an inactive state in the roster." : "Participant has left the meeting call.",
+                            };
                         }
 
                         data["participants@delta"] = new System.Text.Json.Nodes.JsonArray(participant);
