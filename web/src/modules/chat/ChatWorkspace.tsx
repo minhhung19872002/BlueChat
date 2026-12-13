@@ -351,7 +351,18 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
       onDrop={conversation.pinned && dragging ? (event) => { event.preventDefault(); dropOn(conversation.id); }
         : sameSection(conversation.id) ? (event) => { event.preventDefault(); event.stopPropagation(); dropInSection(conversation.id); } : undefined}
       onDragEnd={() => setDragging(null)}>
-      <button type="button" className={`bc-chat-conversation ${selectedId === conversation.id ? "is-selected" : ""} ${conversation.unread ? "is-unread" : ""}`} onClick={() => { onSelect?.(conversation.id); setMobileThread(true); }} aria-current={selectedId === conversation.id ? "true" : undefined}>
+      <button type="button" className={`bc-chat-conversation ${selectedId === conversation.id ? "is-selected" : ""} ${conversation.unread ? "is-unread" : ""}`} onClick={() => { onSelect?.(conversation.id); setMobileThread(true); }} aria-current={selectedId === conversation.id ? "true" : undefined}
+        onKeyDown={conversation.pinned && onMovePinned ? (event) => {
+          // "Move the selected chat or channel up/down in the list." Ctrl+Alt+Shift+↑/↓ (T-412; Microsoft Support "Keyboard shortcuts for
+          // Microsoft Teams", read 2026-12-14): a pinned chat, as "Move up/down" in its menu; the focus stays on it.
+          if (!event.ctrlKey || !event.altKey || !event.shiftKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+          const direction = event.key === "ArrowUp" ? -1 : 1;
+          const at = pinnedIds.indexOf(conversation.id);
+          event.preventDefault();
+          if (at + direction < 0 || at + direction >= pinnedIds.length) return;
+          const id = conversation.id;
+          void Promise.resolve(onMovePinned(id, direction)).then(() => root.current?.querySelector<HTMLElement>(`[data-conversation="${id}"]`)?.focus());
+        } : undefined} data-conversation={conversation.id}>
         <span className="bc-presence-anchor"><ChatAvatar conversationId={conversation.id} imageVersion={conversation.imageVersion} muted={conversation.muted} />{conversation.presenceUserId && <PresenceDot userId={conversation.presenceUserId} />}</span><span className="bc-chat-conversation-copy"><strong>{conversation.title}</strong>{conversation.subtitle && <span>{conversation.subtitle}</span>}</span>
         {conversation.mentioned && <span className="bc-chat-mention-mark" role="img" aria-label={t("chat.mentionedMark")}>@</span>}
         {conversation.muted && <MutedOutlined className="bc-chat-muted" aria-label={t("chat.mutedMark")} />}

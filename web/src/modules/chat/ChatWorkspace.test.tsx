@@ -141,6 +141,20 @@ describe("chat workspace", () => {
     expect(onPopOut).toHaveBeenCalledTimes(1);
   });
 
+  it("moves a pinned chat up or down with Ctrl+Alt+Shift+arrows, not past either end (T-412)", () => {
+    const onMovePinned = vi.fn();
+    const { container } = render(<ChatWorkspace conversations={[{ id: "a", title: "Alpha", pinned: true }, { id: "b", title: "Beta", pinned: true }, { id: "c", title: "Gamma" }]}
+      selectedId={null} messages={[]} onMovePinned={onMovePinned} />);
+    const row = (id: string) => container.querySelector<HTMLElement>(`[data-conversation="${id}"]`)!;
+    fireEvent.keyDown(row("b"), { key: "ArrowUp", ctrlKey: true, altKey: true, shiftKey: true });
+    expect(onMovePinned).toHaveBeenLastCalledWith("b", -1);
+    fireEvent.keyDown(row("a"), { key: "ArrowDown", ctrlKey: true, altKey: true, shiftKey: true });
+    expect(onMovePinned).toHaveBeenLastCalledWith("a", 1);
+    fireEvent.keyDown(row("a"), { key: "ArrowUp", ctrlKey: true, altKey: true, shiftKey: true }); // already first
+    fireEvent.keyDown(row("c"), { key: "ArrowUp", ctrlKey: true, altKey: true, shiftKey: true }); // not pinned
+    expect(onMovePinned).toHaveBeenCalledTimes(2);
+  });
+
   it("filters the list and reports the chosen conversation", () => {
     const onSelect = vi.fn();
     render(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }, { id: "b", title: "Beta" }]} selectedId={null} messages={[]} onSelect={onSelect} />);
