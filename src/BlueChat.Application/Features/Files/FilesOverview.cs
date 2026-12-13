@@ -14,6 +14,9 @@ public enum FilesView
     Recent,
     SharedByMe,
     InTeams,
+
+    /// <summary>Files other people sent me in chats (T-362), not in channels.</summary>
+    SharedWithMe,
 }
 
 public sealed record GetFilesOverview(FilesView View, int Limit = 100) : IRequest<IReadOnlyList<FileHitDto>>;
@@ -44,6 +47,7 @@ public sealed class GetFilesOverviewHandler(BlueChatDbContext db, ICurrentUser c
         {
             FilesView.SharedByMe => rows.Where(row => row.message.SenderId == currentUser.UserId),
             FilesView.InTeams => rows.Where(row => row.conversation.ChannelId != null),
+            FilesView.SharedWithMe => rows.Where(row => row.message.SenderId != currentUser.UserId && row.conversation.ChannelId == null),
             _ => rows,
         };
         var list = await rows.OrderByDescending(row => row.message.CreatedAt).ThenBy(row => row.file.Id).Take(request.Limit)

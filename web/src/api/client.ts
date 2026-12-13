@@ -175,7 +175,7 @@ export const api = {
   fileVersions: (fileId: string) => request<FileVersion[]>("GET", `/api/v1/files/${fileId}/versions`),
   addFileVersion: (fileId: string, uploadId: string) => request<unknown>("POST", `/api/v1/files/${fileId}/versions`, { fileId: uploadId }),
   restoreFileVersion: (fileId: string, versionId: string) => request<unknown>("POST", `/api/v1/files/${fileId}/versions/${versionId}/restore`),
-  filesOverview: (view: "recent" | "sharedByMe" | "inTeams") => request<FileHit[]>("GET", `/api/v1/files/overview?view=${view}`),
+  filesOverview: (view: "recent" | "sharedByMe" | "sharedWithMe" | "inTeams") => request<FileHit[]>("GET", `/api/v1/files/overview?view=${view}`),
   chatTabs: (conversationId: string) => request<{ id: string; name: string; url: string; app?: import("./apps").AppTabInfo | null }[]>("GET", `/api/v1/chats/${conversationId}/tabs`),
   addChatTab: (conversationId: string, name: string, url: string, appId?: string) =>
     request<unknown>("POST", `/api/v1/chats/${conversationId}/tabs`, appId ? { name, url, appId } : { name, url }),

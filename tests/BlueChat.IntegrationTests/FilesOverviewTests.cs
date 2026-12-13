@@ -39,6 +39,9 @@ public sealed class FilesOverviewTests(StackFixture stack)
         var inTeams = (await ViewAsync(ann, "inTeams")).Single();
         inTeams.GetProperty("place").GetString().Should().Be("Pháp chế · Chung");
         (await ViewAsync(outsider, "recent")).Should().BeEmpty();
+        // T-362: what others sent me in chats, not what I sent or what a channel holds.
+        (await ViewAsync(ben, "sharedWithMe")).Select(Name).Should().Equal("hop-dong.pdf");
+        (await ViewAsync(ann, "sharedWithMe")).Should().BeEmpty();
 
         // T-122: only the uploader renames (never into a program) or deletes; the file then leaves its messages.
         (await ben.Client.PutAsJsonAsync($"/api/v1/files/{chatFile}/name", new { name = "cua-toi.pdf" })).StatusCode.Should().Be(System.Net.HttpStatusCode.NotFound);

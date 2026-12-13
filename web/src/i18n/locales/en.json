@@ -233,6 +233,7 @@
     "tab": "Files",
     "view": {
       "recent": "Recent",
+      "sharedWithMe": "Shared with me",
       "sharedByMe": "Shared by me",
       "inTeams": "In teams"
     },
