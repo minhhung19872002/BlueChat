@@ -232,11 +232,13 @@ public sealed class ChatCoreTests(StackFixture stack)
 
         await using var valkey = await ConnectionMultiplexer.ConnectAsync(stack.ValkeyConnection);
         var received = new TaskCompletionSource<UserEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var edited = new TaskCompletionSource<UserEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
         await valkey.GetSubscriber().SubscribeAsync(ValkeyUserEventPublisher.ChannelFor(recipientId), (_, value) =>
         {
             var userEvent = JsonSerializer.Deserialize<UserEvent>((byte[])value!, ValkeyUserEventPublisher.Json)!;
             if (userEvent.UserId != recipientId) return; // shard channel: other users' events too (BUG-060)
             if (userEvent.Type == "chat.message.created") received.TrySetResult(userEvent);
+            if (userEvent.Type == "chat.message.updated") edited.TrySetResult(userEvent);
         });
         Guid messageId;
         using (var client = stack.Client(senderToken))
@@ -251,10 +253,16 @@ public sealed class ChatCoreTests(StackFixture stack)
         // The chat list's preview travels with the notice (T-359), not the whole body.
         userEvent.Payload.GetProperty("message").GetProperty("preview").GetString().Should().Be("Committed before emitted");
         userEvent.Payload.GetProperty("message").GetProperty("senderName").GetString().Should().NotBeNullOrEmpty();
+        using (var client = stack.Client(senderToken))
+        {
+            await StackFixture.DataAsync(await client.PutAsJsonAsync($"/api/v1/chats/{conversationId}/messages/{messageId}", new { text = "Committed,\nthen edited" }));
+        }
+
+        (await edited.Task.WaitAsync(TimeSpan.FromSeconds(5))).Payload.GetProperty("message").GetProperty("preview").GetString().Should().Be("Committed, then edited");
         var (scope, db) = stack.Db(userEvent.TenantId);
         await using (scope)
         {
-            (await db.Messages.SingleAsync(message => message.Id == messageId)).BodyText.Should().Be("Committed before emitted");
+            (await db.Messages.SingleAsync(message => message.Id == messageId)).BodyText.Should().Be("Committed,\nthen edited");
         }
     }
 
