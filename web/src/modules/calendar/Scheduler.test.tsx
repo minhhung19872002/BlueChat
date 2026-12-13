@@ -26,7 +26,7 @@ describe("scheduler (T-347)", () => {
     expect(screen.getByRole("button", { name: "11:00, An: Tentative. Start the meeting at 11:00" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "10:00, An: Free. Start the meeting at 10:00" })).toBeTruthy();
     expect(screen.getByRole("status").textContent).toBe("Someone is busy or tentative at this time.");
-    expect(availability).toHaveBeenCalledWith(["me", "an"], "2027-03-01T00:00:00.000Z", "2027-03-02T00:00:00.000Z");
+    expect(availability).toHaveBeenCalledWith(["me", "an"], "2027-03-01T00:00:00.000Z", "2027-03-02T00:00:00.000Z", undefined);
 
     fireEvent.click(screen.getByRole("button", { name: "10:00, You: Free. Start the meeting at 10:00" }));
     expect(onPick).toHaveBeenCalledWith("10:00");

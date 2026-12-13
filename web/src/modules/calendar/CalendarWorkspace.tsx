@@ -12,6 +12,7 @@ import { MeetingOptionsDialog } from "./MeetingOptionsDialog";
 import { AttendanceDialog } from "./AttendanceDialog";
 import { RecapDialog } from "./RecapDialog";
 import { RecapsDialog } from "./RecapsDialog";
+import { Scheduler } from "./Scheduler";
 import { NewMeetingDialog } from "./NewMeetingDialog";
 import { NewWebinarDialog } from "../webinars/NewWebinarDialog";
 import { RegistrationsDialog } from "../webinars/RegistrationsDialog";
@@ -193,6 +194,12 @@ export function CalendarWorkspace() {
                   <label>{t("meeting.time")}<input type="time" value={moving.time} onChange={(e) => setMoving({ ...moving, time: e.target.value })} /></label>
                   <button type="submit" className="bc-primary" disabled={!moving.date || !moving.time}>{t("meeting.moveSave")}</button>
                   <button type="button" onClick={() => setMoving(null)}>{t("meeting.cancelEdit")}</button>
+                  {/* Who is free at the new time, before moving it (T-347). */}
+                  <Scheduler date={moving.date} timeZone={timeZone} time={moving.time} except={m.id} onPick={(time) => setMoving({ ...moving, time })}
+                    minutes={Math.round((new Date(m.endAt).getTime() - new Date(m.startAt).getTime()) / 60_000)}
+                    people={[m.organizerId, ...m.invitees.flatMap((i) => i.userId && i.response !== MeetingResponse.Declined ? [i.userId] : [])]
+                      .filter((id, index, all) => all.indexOf(id) === index)
+                      .map((id) => ({ userId: id, label: id === me ? t("chat.you") : m.invitees.find((i) => i.userId === id)?.displayName ?? t("scheduler.organizer") }))} />
                 </form>}
               </li>
             ))}

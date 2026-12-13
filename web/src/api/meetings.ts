@@ -183,8 +183,8 @@ export const meetingsApi = {
     request<MeetingQuestion>("POST", `/api/v1/meetings/questions/${questionId}/moderate`, { action }),
   recap: (id: string) => request<MeetingRecap>("GET", `/api/v1/meetings/${id}/recap`),
   /** When people are busy (0) or tentative (1) in a period, for the scheduler of a new meeting (T-347): times only. */
-  availability: (userIds: string[], from: string, to: string) =>
-    request<PersonAvailability[]>("POST", "/api/v1/meetings/availability", { userIds, from, to }),
+  availability: (userIds: string[], from: string, to: string, except?: string) =>
+    request<PersonAvailability[]>("POST", "/api/v1/meetings/availability", { userIds, from, to, ...(except ? { except } : {}) }),
   /** My past meetings with their recaps, newest first (T-346). */
   recaps: ({ q, attended, recorded }: { q: string; attended: boolean; recorded: boolean }) => request<MeetingRecapItem[]>("GET",
     `/api/v1/meetings/recaps?q=${encodeURIComponent(q)}&attended=${attended}&recorded=${recorded}`),

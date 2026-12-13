@@ -13,7 +13,7 @@ const cancelOccurrence = vi.fn((_id: string, _at: string) => Promise.resolve({})
 const moveOccurrence = vi.fn((_id: string, _at: string, _start: Date, _end: Date) => Promise.resolve({}));
 vi.mock("../../api/meetings", async (original) => ({
   ...(await original<typeof import("../../api/meetings")>()),
-  meetingsApi: { list: (from: Date, to: Date) => list(from, to), respond: (id: string, r: number) => respond(id, r), create: (i: unknown) => create(i), cancel: vi.fn(),
+  meetingsApi: { availability: vi.fn().mockResolvedValue([]), list: (from: Date, to: Date) => list(from, to), respond: (id: string, r: number) => respond(id, r), create: (i: unknown) => create(i), cancel: vi.fn(),
     options: () => options(), setOptions: (id: string, o: unknown) => setOptions(id, o),
     cancelOccurrence: (id: string, at: string) => cancelOccurrence(id, at),
     moveOccurrence: (id: string, at: string, start: Date, end: Date) => moveOccurrence(id, at, start, end) },
@@ -117,6 +117,8 @@ describe("calendar", () => {
     const form = screen.getByRole("form", { name: "Move this occurrence" });
     expect((within(form).getByLabelText("Date") as HTMLInputElement).value).toBe("2026-12-02");
     expect((within(form).getByLabelText("Start") as HTMLInputElement).value).toBe("09:00");
+    // Who is free at the new time, the meeting itself left out (T-347).
+    expect(within(form).getByRole("region", { name: "Scheduler" })).toBeTruthy();
     fireEvent.change(within(form).getByLabelText("Date"), { target: { value: "2026-12-03" } });
     fireEvent.change(within(form).getByLabelText("Start"), { target: { value: "14:15" } });
     fireEvent.click(within(form).getByRole("button", { name: "Move" }));

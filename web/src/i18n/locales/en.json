@@ -2371,6 +2371,7 @@
     "hasNotes": "Notes"
   },
   "scheduler": {
+    "organizer": "Organiser",
     "title": "Scheduler",
     "person": "Person",
     "busy": "Busy",

@@ -14,11 +14,13 @@ const clock = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(
  * busy and tentative times shaded, the meeting's own time marked; choosing a free half hour moves the meeting there. Microsoft Support
  * "Schedule a meeting in Microsoft Teams" (read 2026-12-13): "Shaded areas show when attendees are busy or have tentative meetings."
  */
-export function Scheduler({ date, timeZone, time, minutes, people, onPick, load = meetingsApi.availability }: {
+export function Scheduler({ date, timeZone, time, minutes, people, onPick, load = meetingsApi.availability, except }: {
   date: string; timeZone: string; time: string; minutes: number;
   people: { userId: string; label: string }[]; onPick: (time: string) => void;
   /** Where availability comes from (the preview page gives sample data). */
-  load?: (userIds: string[], from: string, to: string) => Promise<PersonAvailability[]>;
+  load?: (userIds: string[], from: string, to: string, except?: string) => Promise<PersonAvailability[]>;
+  /** The meeting being moved: its current time does not count (T-347). */
+  except?: string;
 }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState<PersonAvailability[] | null>(null);
@@ -30,10 +32,10 @@ export function Scheduler({ date, timeZone, time, minutes, people, onPick, load 
     let live = true;
     setFailed(false);
     const from = zonedInstant(new Date(`${date}T00:00:00Z`), 0, timeZone);
-    void load(ids.split(","), from.toISOString(), new Date(from.getTime() + 24 * 3_600_000).toISOString())
+    void load(ids.split(","), from.toISOString(), new Date(from.getTime() + 24 * 3_600_000).toISOString(), except)
       .then((found) => { if (live) setBusy(found); }).catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
-  }, [ids, date, timeZone, load]);
+  }, [ids, date, timeZone, load, except]);
   const [hours, mins] = time.split(":").map(Number);
   const chosen = (hours ?? 0) * 60 + (mins ?? 0);
   const stateOf = (userId: string, slot: number): "busy" | "tentative" | "free" => {

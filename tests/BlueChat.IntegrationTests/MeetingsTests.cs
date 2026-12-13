@@ -56,6 +56,9 @@ public sealed class MeetingsTests(StackFixture stack)
         people[binh.Id].GetArrayLength().Should().Be(2, "declined the morning, has not answered the daily");
         people[org.Id].EnumerateArray().Select(slot => slot.GetProperty("kind").GetInt32()).Should().Equal(0, 0, 0);
 
+        // Moving the morning meeting: it does not count against its own new time.
+        (await StackFixture.DataAsync(await org.Client.PostAsJsonAsync("/api/v1/meetings/availability", new { userIds = new[] { an.Id }, from = day, to = day.AddHours(1), except = morning })))
+            [0].GetProperty("busy").GetArrayLength().Should().Be(0);
         (await me.Client.PostAsJsonAsync("/api/v1/meetings/availability", new { userIds = new[] { an.Id }, from = day, to = day.AddDays(15) }))
             .StatusCode.Should().Be(HttpStatusCode.BadRequest);
         var other = await PersonAsync("meet-" + Guid.NewGuid().ToString("N")[..10], "Elsewhere");

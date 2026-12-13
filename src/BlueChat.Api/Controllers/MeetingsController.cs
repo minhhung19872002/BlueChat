@@ -27,12 +27,12 @@ public sealed class MeetingsController(IMediator mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<MeetingDto>>> List([FromQuery] DateTimeOffset from, [FromQuery] DateTimeOffset to, CancellationToken ct) =>
         ApiResponse.Ok(await mediator.Send(new GetMyMeetings(from, to), ct));
 
-    public sealed record AvailabilityBody(IReadOnlyList<Guid> UserIds, DateTimeOffset From, DateTimeOffset To);
+    public sealed record AvailabilityBody(IReadOnlyList<Guid> UserIds, DateTimeOffset From, DateTimeOffset To, Guid? Except = null);
 
     /// <summary>When the people to invite are busy or tentative (T-347, the scheduler of a new meeting): times only.</summary>
     [HttpPost("availability")]
     public async Task<ApiResponse<IReadOnlyList<PersonAvailabilityDto>>> Availability(AvailabilityBody body, CancellationToken ct) =>
-        ApiResponse.Ok(await mediator.Send(new GetAvailability(body.UserIds ?? [], body.From, body.To), ct));
+        ApiResponse.Ok(await mediator.Send(new GetAvailability(body.UserIds ?? [], body.From, body.To, body.Except), ct));
 
     /// <summary>My past meetings with their recaps, newest first (T-346).</summary>
     [HttpGet("recaps")]

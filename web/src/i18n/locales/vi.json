@@ -2371,6 +2371,7 @@
     "hasNotes": "Ghi chú"
   },
   "scheduler": {
+    "organizer": "Người tổ chức",
     "title": "Lịch rảnh",
     "person": "Người",
     "busy": "Bận",

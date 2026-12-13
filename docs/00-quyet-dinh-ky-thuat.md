@@ -3138,4 +3138,6 @@ chats and channels only receive messages when they're directly @mentioned"; "the
 - Web: `modules/calendar/Scheduler.tsx` trong hộp "Cuộc họp mới" khi đã mời ít nhất một người của tổ chức: hàng cho mình và từng người,
   ô nửa giờ 07:00–20:00 theo múi giờ của cuộc họp; chọn một ô dời giờ bắt đầu tới đó; dòng trạng thái nói mọi người rảnh hay có người
   bận. Trang xem thử `preview.html?scheduler`.
+- Dời một lần họp: form dời cũng có lưới cho người tổ chức và người được mời chưa từ chối; `except` bỏ chính cuộc họp đó ra để giờ cũ
+  không làm họ trông như bận (Microsoft cùng trang: "You'll be notified of invitees' availability before you update the meeting time").
 - Thử: `MeetingsTests.The_scheduler_shows_when_people_are_busy_or_tentative_and_nothing_else`, `Scheduler.test.tsx`.

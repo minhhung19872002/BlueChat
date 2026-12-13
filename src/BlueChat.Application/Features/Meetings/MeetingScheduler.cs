@@ -25,9 +25,11 @@ public sealed record PersonAvailabilityDto(Guid UserId, IReadOnlyList<BusySlotDt
 /// meeting in Microsoft Teams" (read 2026-12-13): "The Scheduler grid will show each attendee's schedule. Shaded areas show when attendees are
 /// busy or have tentative meetings. Unshaded areas show when attendees are free." Busy: meetings they organise or accepted; tentative:
 /// those they answered tentatively or not yet; declined and cancelled ones leave them free. People of my organisation only (not across an
-/// information barrier), not for guests; at most 20 people and 14 days.
+/// information barrier), not for guests; at most 20 people and 14 days. <c>Except</c> leaves one meeting out: the one being moved, whose
+/// current time would otherwise show its own people as busy ("You'll be notified of invitees' availability before you update the meeting time").
 /// </summary>
-public sealed record GetAvailability(IReadOnlyList<Guid> UserIds, DateTimeOffset From, DateTimeOffset To) : IRequest<IReadOnlyList<PersonAvailabilityDto>>;
+public sealed record GetAvailability(IReadOnlyList<Guid> UserIds, DateTimeOffset From, DateTimeOffset To, Guid? Except = null)
+    : IRequest<IReadOnlyList<PersonAvailabilityDto>>;
 
 public sealed class GetAvailabilityValidator : AbstractValidator<GetAvailability>
 {
@@ -58,7 +60,7 @@ public sealed class GetAvailabilityHandler(BlueChatDbContext db, ICurrentUser cu
             && user.BotId == null && user.ApplicationClientId == null).Select(user => user.Id).ToListAsync(ct);
         var (from, to) = (request.From.ToUniversalTime(), request.To.ToUniversalTime());
         var meetings = await db.Meetings.AsNoTracking()
-            .Where(m => m.Type != MeetingType.Breakout && m.CancelledAt == null && (m.Recurrence == null ? m.StartAt < to && m.EndAt > from : m.StartAt < to)
+            .Where(m => m.Id != request.Except && m.Type != MeetingType.Breakout && m.CancelledAt == null && (m.Recurrence == null ? m.StartAt < to && m.EndAt > from : m.StartAt < to)
                 && (people.Contains(m.OrganizerId) || db.MeetingInvitees.Any(i => i.MeetingId == m.Id && i.UserId != null && people.Contains(i.UserId.Value))))
             .OrderBy(m => m.StartAt).Take(2000).ToListAsync(ct);
         var ids = meetings.Select(m => m.Id).ToList();
