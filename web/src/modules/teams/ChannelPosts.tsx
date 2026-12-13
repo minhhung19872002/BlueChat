@@ -212,7 +212,7 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
     event.preventDefault();
     run();
   };
-  return <div className="bc-post-message" tabIndex={0} onKeyDown={onKey} aria-keyshortcuts="E Delete S ArrowUp ArrowDown">
+  return <div className="bc-post-message" tabIndex={0} onKeyDown={onKey} aria-keyshortcuts="E Delete S ArrowUp ArrowDown" data-root={root || undefined}>
     <Byline message={message} nameOf={nameOf} formatTime={formatTime} trustOf={trustOf} />
     {!editing && !message.isDeleted && message.attachments.length > 0 && <div data-message-id={message.id}><AttachmentList attachments={message.attachments} /></div>}
     {editing ? <form ref={form} className="bc-post-reply" onSubmit={(event) => { event.preventDefault(); void send(body.text.trim(), body.html).then((sent) => { if (sent) setEditing(false); }); }}
@@ -349,7 +349,7 @@ function ReplyBox({ postId, onReply, startOpen = false, mentionItems, offerChann
   const { body, setBody, editor, reset } = useBody();
   const form = useRef<HTMLFormElement>(null);
   const { error, busy, send } = useSend((value, html) => alsoToChannel ? onReply(postId, value, html, true) : onReply(postId, value, html));
-  if (!open) return <button type="button" className="bc-post-reply-link" onClick={() => setOpen(true)}>{t("posts.reply")}</button>;
+  if (!open) return <button type="button" className="bc-post-reply-link" data-action="reply" onClick={() => setOpen(true)}>{t("posts.reply")}</button>;
   return <form ref={form} className="bc-post-reply" onSubmit={(event) => { event.preventDefault(); void send(body.text.trim(), body.html).then((sent) => { if (sent) reset(); }); }}>
     {offerChannel && <label className="bc-post-reply-where">{t("posts.replyWhere")}
       <select value={alsoToChannel ? "both" : "thread"} onChange={(event) => setAlsoToChannel(event.target.value === "both")}>
@@ -398,7 +398,7 @@ function ChannelThreads({ posts, loading, nameOf, formatTime, trustOf, canPost, 
     <div className="bc-threads-main">
       {live.length > 0 && <ul className="bc-threads-live" aria-label={t("posts.liveMeetings")}>{live.map((item) => <li key={item.postId}>
         <span className="bc-threads-live-dot" aria-hidden="true" /><span>{t("posts.meetingOn")}</span>
-        <button type="button" className="bc-post-reply-link" onClick={() => { setOpen(item.postId); onShowAllReplies(item.postId); }}>{t("posts.openThread")}</button>
+        <button type="button" className="bc-post-reply-link" data-action="reply" onClick={() => { setOpen(item.postId); onShowAllReplies(item.postId); }}>{t("posts.openThread")}</button>
         {onJoinMeeting && <button type="button" className="bc-people-primary" onClick={() => onJoinMeeting(item.postId)}>{t("meeting.join")}</button>}
       </li>)}</ul>}
       {loading ? <p className="bc-teams-status">{t("app.loading")}</p> : posts.length === 0 ? <div className="bc-teams-empty"><h3>{t("posts.emptyTitle")}</h3><p>{t("posts.emptyThreads")}</p></div>
@@ -514,7 +514,7 @@ function ChannelPostList({ posts, loading, nameOf, formatTime, trustOf, canPost,
       {(error || attachments.failed) && <p className="bc-composer-error" role="alert">{error ?? attachments.failed}</p>}
     </form>
     : <button type="button" className="bc-post-start" onClick={() => setComposing(true)}><MessageOutlined aria-hidden="true" />{t("posts.start")}</button>);
-  return <div className="bc-posts">
+  return <div className="bc-posts" data-newest-first={newestFirst || undefined}>
     <div className="bc-posts-toolbar">
       <label>{t("posts.order")} <select value={newestFirst ? "top" : "bottom"} onChange={(event) => onOrderChange(event.target.value === "top")}>
         <option value="top">{t("posts.newestTop")}</option><option value="bottom">{t("posts.newestBottom")}</option>

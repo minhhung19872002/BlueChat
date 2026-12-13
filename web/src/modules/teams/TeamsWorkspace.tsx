@@ -1,5 +1,5 @@
 import { ArrowDownOutlined, BellOutlined, ArrowLeftOutlined, ArrowUpOutlined, AuditOutlined, DeleteOutlined, ShareAltOutlined, DownOutlined, EditOutlined, EyeInvisibleOutlined, EyeOutlined, LockOutlined, PlusOutlined, PushpinOutlined, RightOutlined, SearchOutlined, SettingOutlined, TeamOutlined, UserOutlined, VideoCameraOutlined } from "@ant-design/icons";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { TeamAvatar } from "./TeamAvatar";
 import "./TeamsWorkspace.css";
@@ -80,12 +80,59 @@ export function TeamsWorkspace({ teams, onMarkAllRead, selected, onSelect, unava
 
   useEffect(() => { if (selected?.channelId) setMobileDetail(true); }, [selected?.teamId, selected?.channelId]);
   useEffect(() => { if (panel) setMobileDetail(true); }, [panel]);
+  // Moving between the parts of a channel, as in chat (T-423; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read
+  // 2026-12-14): "Move focus to chat or channel list." Ctrl+L, "Move focus to message pane." Ctrl+M, "Go to compose box." Ctrl+R,
+  // "Jump to last read or newest message." Ctrl+J and "Reply to the last message." Alt+Shift+R (the newest post's reply).
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const here = root.current;
+      if (!here || event.metaKey) return;
+      const detail = here.querySelector<HTMLElement>(".bc-teams-detail");
+      const newestPost = () => {
+        const posts = [...(detail?.querySelectorAll<HTMLElement>(".bc-post-message[data-root]") ?? [])];
+        return (detail?.querySelector(".bc-posts[data-newest-first]") ? posts[0] : posts[posts.length - 1]) ?? null;
+      };
+      const later = (find: () => HTMLElement | null | undefined) => window.setTimeout(() => find()?.focus(), 50);
+      if (event.code === "KeyR" && event.altKey && event.shiftKey && !event.ctrlKey) {
+        const post = newestPost();
+        const reply = post?.closest("li")?.querySelector<HTMLElement>('[data-action="reply"]');
+        if (!post || !reply) return;
+        event.preventDefault();
+        reply.click();
+        later(() => post.closest("li")?.querySelector<HTMLElement>(".bc-post-reply [contenteditable=\"true\"]")
+          ?? here.querySelector<HTMLElement>(".bc-post-reply [contenteditable=\"true\"]"));
+        return;
+      }
+      if (!event.ctrlKey || event.altKey || event.shiftKey) return;
+      let target: HTMLElement | null | undefined = null;
+      if (event.code === "KeyL") target = here.querySelector<HTMLElement>(".bc-channel-list button[aria-current=\"true\"]") ?? here.querySelector<HTMLElement>(".bc-channel-list button");
+      else if (event.code === "KeyM") target = detail?.querySelector<HTMLElement>(".bc-post-message:focus-within") ?? newestPost();
+      else if (event.code === "KeyJ") target = newestPost();
+      else if (event.code === "KeyR") {
+        target = detail?.querySelector<HTMLElement>(".bc-post-new [contenteditable=\"true\"]");
+        const start = detail?.querySelector<HTMLElement>(".bc-post-start");
+        if (!target && start) {
+          event.preventDefault();
+          start.click();
+          later(() => detail?.querySelector<HTMLElement>(".bc-post-new [contenteditable=\"true\"]"));
+          return;
+        }
+      } else return;
+      if (!target) return;
+      event.preventDefault();
+      target.focus();
+      if (event.code === "KeyJ") target.scrollIntoView?.({ block: "nearest" });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   function toggle(teamId: string) {
     setCollapsed((previous) => { const next = new Set(previous); if (next.has(teamId)) next.delete(teamId); else next.add(teamId); return next; });
   }
 
   return (
-    <div className={`bc-teams ${mobileDetail && (selectedChannel || panel) ? "bc-teams-detail-open" : ""}`}>
+    <div ref={root} className={`bc-teams ${mobileDetail && (selectedChannel || panel) ? "bc-teams-detail-open" : ""}`}>
       <aside className="bc-teams-list" aria-label={t("teams.listLabel")} onKeyDown={onMarkAllRead ? (event) => {
         const typing = event.target instanceof HTMLElement && (event.target.matches("input, textarea, select") || event.target.isContentEditable);
         // Shift+Enter (T-319) or "Mark all as read." Shift+Escape (T-408; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14).
