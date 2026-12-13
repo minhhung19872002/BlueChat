@@ -445,8 +445,37 @@ export function ChatWorkspace({ conversations, selectedId, messages, onSelect, o
     return () => window.removeEventListener("keydown", onKey);
   }, [calling, onCall]);
 
+  // Moving between the parts of the chat (T-402; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14):
+  // "Move focus to chat or channel list." Ctrl+L, "Move focus to message pane." Ctrl+M, "Go to compose box." Ctrl+R and
+  // "Jump to last read or newest message." Ctrl+J. Ctrl+R and Ctrl+L would otherwise reload the page or reach the address bar.
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      const here = root.current;
+      if (!here) return;
+      const newest = () => {
+        const items = here.querySelectorAll<HTMLElement>(".bc-chat-thread-body .bc-chat-message");
+        return items[items.length - 1] ?? null;
+      };
+      let target: HTMLElement | null = null;
+      if (event.code === "KeyL") target = here.querySelector<HTMLElement>(".bc-chat-conversation.is-selected") ?? here.querySelector<HTMLElement>(".bc-chat-conversation");
+      else if (event.code === "KeyM") target = here.querySelector<HTMLElement>(".bc-chat-thread-body .bc-chat-message:focus-within") ?? newest();
+      else if (event.code === "KeyR") target = here.querySelector<HTMLElement>(".bc-chat-thread [contenteditable=\"true\"]");
+      else if (event.code === "KeyJ") {
+        target = newest();
+        if (threadBody.current) threadBody.current.scrollTop = threadBody.current.scrollHeight;
+      } else return;
+      if (!target) return;
+      event.preventDefault();
+      target.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   return (
-    <div className={`bc-chat ${mobileThread && (selected || mainOverride) ? "bc-chat-thread-open" : ""}`}>
+    <div ref={root} className={`bc-chat ${mobileThread && (selected || mainOverride) ? "bc-chat-thread-open" : ""}`}>
       <aside className="bc-chat-list" aria-label={t("chat.listLabel")} onKeyDown={onMarkAllRead ? (event) => {
         const typing = event.target instanceof HTMLElement && (event.target.matches("input, textarea, select") || event.target.isContentEditable);
         if (event.key === "Enter" && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !typing) { event.preventDefault(); onMarkAllRead(); }

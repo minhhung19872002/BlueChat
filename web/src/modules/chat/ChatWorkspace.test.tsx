@@ -57,6 +57,25 @@ describe("chat workspace", () => {
     expect(onCall).not.toHaveBeenCalled();
   });
 
+  it("moves to the list, the messages, the message box and the newest message with Ctrl+L, M, R and J (T-402)", () => {
+    const messages = [1, 2, 3].map((n) => ({ id: `m${n}`, author: "a", text: `Message ${n}`, files: [], own: false }));
+    const { container } = render(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }, { id: "b", title: "Beta" }]} selectedId="b"
+      messages={messages} onSend={vi.fn()} />);
+    const items = () => [...container.querySelectorAll<HTMLElement>(".bc-chat-thread-body .bc-chat-message")];
+    fireEvent.keyDown(window, { code: "KeyL", ctrlKey: true });
+    expect(document.activeElement?.textContent).toContain("Beta");
+    fireEvent.keyDown(window, { code: "KeyM", ctrlKey: true });
+    expect(document.activeElement).toBe(items()[2]);
+    items()[0]!.focus();
+    fireEvent.keyDown(window, { code: "KeyM", ctrlKey: true });
+    expect(document.activeElement).toBe(items()[0]); // stays on the message already in focus
+    const reload = fireEvent.keyDown(window, { code: "KeyR", ctrlKey: true });
+    expect(reload).toBe(false); // the page does not reload
+    expect((document.activeElement as HTMLElement).isContentEditable || document.activeElement?.getAttribute("contenteditable") === "true").toBe(true);
+    fireEvent.keyDown(window, { code: "KeyJ", ctrlKey: true });
+    expect(document.activeElement).toBe(items()[2]);
+  });
+
   it("filters the list and reports the chosen conversation", () => {
     const onSelect = vi.fn();
     render(<ChatWorkspace conversations={[{ id: "a", title: "Alpha" }, { id: "b", title: "Beta" }]} selectedId={null} messages={[]} onSelect={onSelect} />);

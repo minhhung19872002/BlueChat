@@ -85,6 +85,10 @@
     "selectSomething": "Chưa chọn mục nào"
   },
   "shortcuts": {
+    "focusList": "Đến danh sách trò chuyện",
+    "focusMessages": "Đến các tin nhắn",
+    "focusCompose": "Đến ô soạn tin",
+    "newestMessage": "Đến tin nhắn mới nhất",
     "calendarSearch": "Tìm cuộc họp (trong Lịch)",
     "calendarPrint": "In lịch (trong Lịch)",
     "cancelMeeting": "Huỷ cuộc họp đang chọn nếu bạn tổ chức (trong Lịch)",
