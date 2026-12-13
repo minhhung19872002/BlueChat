@@ -193,6 +193,14 @@
     "sideChatsHelp": "Chat riêng một-một hoặc với vài người ngay trong khung chat cuộc họp, không phải rời cuộc họp. Các chat này vẫn nằm trong Trò chuyện."
   },
   "files": {
+    "kind": "Loại",
+    "kindAll": "Mọi loại",
+    "kind_documents": "Tài liệu",
+    "kind_spreadsheets": "Bảng tính",
+    "kind_presentations": "Trình chiếu",
+    "kind_pdf": "PDF",
+    "kind_images": "Ảnh",
+    "kind_videos": "Video",
     "replaceConfirm": "Đã có {name} ở đây. Tải tệp này lên làm phiên bản mới của nó? (Huỷ để giữ cả hai.)",
     "versionsFailed": "Không tải được danh sách phiên bản.",
     "versionFailed": "Không lưu được phiên bản.",

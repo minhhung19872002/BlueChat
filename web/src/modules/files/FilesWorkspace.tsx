@@ -17,6 +17,23 @@ interface FilesWorkspaceProps {
   actions?: (file: FileSummary) => ReactNode;
 }
 
+/** Kinds of file to narrow the list to (T-363), by the name's ending. */
+export const FILE_KINDS = {
+  documents: ["doc", "docx", "odt", "rtf", "txt", "md"],
+  spreadsheets: ["xls", "xlsx", "ods", "csv"],
+  presentations: ["ppt", "pptx", "odp"],
+  pdf: ["pdf"],
+  images: ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "heic", "avif"],
+  videos: ["mp4", "mov", "webm", "mkv", "avi"],
+} as const;
+export type FileKind = keyof typeof FILE_KINDS;
+
+export function fileKindOf(name: string): FileKind | null {
+  const dot = name.lastIndexOf(".");
+  const ending = dot >= 0 ? name.slice(dot + 1).toLowerCase() : "";
+  return (Object.keys(FILE_KINDS) as FileKind[]).find((kind) => (FILE_KINDS[kind] as readonly string[]).includes(ending)) ?? null;
+}
+
 /** Receives authorized file metadata from the caller; this view does not fetch or invent files. */
 export function FilesWorkspace({ files, selectedId, onSelect, unavailable = false, views, actions }: FilesWorkspaceProps) {
   const { t, i18n } = useTranslation();
@@ -24,6 +41,7 @@ export function FilesWorkspace({ files, selectedId, onSelect, unavailable = fals
   const hourCycle = useSession((state) => state.settings.hourCycle);
   const [filter, setFilter] = useState("");
   const [sort, setSort] = useState<"recent" | "name">("recent");
+  const [kind, setKind] = useState<FileKind | "all">("all");
   // List or grid (T-320; Microsoft Support "What's new in Microsoft Teams", February 2026, read 2026-12-13: file results can switch to
   // "Grid view"); the choice is kept on this device.
   const [layout, setLayoutState] = useState<"list" | "grid">(() => (localStorage.getItem("bc.files.layout") === "grid" ? "grid" : "list"));
@@ -31,7 +49,8 @@ export function FilesWorkspace({ files, selectedId, onSelect, unavailable = fals
   const [mobileDetail, setMobileDetail] = useState(Boolean(selectedId));
   const selected = files.find((file) => file.id === selectedId);
   const query = filter.trim().toLocaleLowerCase(i18n.language);
-  const visible = files.filter((file) => file.name.toLocaleLowerCase(i18n.language).includes(query)).slice().sort((a, b) =>
+  const visible = files.filter((file) => file.name.toLocaleLowerCase(i18n.language).includes(query)
+    && (kind === "all" || fileKindOf(file.name) === kind)).slice().sort((a, b) =>
     sort === "name" ? a.name.localeCompare(b.name, i18n.language) : (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
   useEffect(() => { if (selectedId) setMobileDetail(true); }, [selectedId]);
 
@@ -51,7 +70,7 @@ export function FilesWorkspace({ files, selectedId, onSelect, unavailable = fals
       <section className="bc-files-list" aria-label={t("files.listLabel")}>
         <span className="bc-files-kicker">{t("files.workspace")}</span><h1>{t("nav.files")}</h1>
         {unavailable ? <p className="bc-files-status">{t("files.unavailable")}</p> : <>
-          <div className="bc-files-toolbar"><label className="bc-files-search"><SearchOutlined aria-hidden="true" /><span className="bc-files-sr">{t("files.search")}</span><input value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={t("files.search")} /></label><label><span className="bc-files-sr">{t("files.sort")}</span><select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}><option value="recent">{t("files.sortRecent")}</option><option value="name">{t("files.sortName")}</option></select></label>
+          <div className="bc-files-toolbar"><label className="bc-files-search"><SearchOutlined aria-hidden="true" /><span className="bc-files-sr">{t("files.search")}</span><input value={filter} onChange={(event) => setFilter(event.target.value)} placeholder={t("files.search")} /></label><label><span className="bc-files-sr">{t("files.kind")}</span><select value={kind} onChange={(event) => setKind(event.target.value as typeof kind)}><option value="all">{t("files.kindAll")}</option>{(Object.keys(FILE_KINDS) as FileKind[]).map((item) => <option key={item} value={item}>{t(`files.kind_${item}`)}</option>)}</select></label><label><span className="bc-files-sr">{t("files.sort")}</span><select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}><option value="recent">{t("files.sortRecent")}</option><option value="name">{t("files.sortName")}</option></select></label>
             <div className="bc-files-layout" role="radiogroup" aria-label={t("files.layout")}>
               <button type="button" role="radio" aria-checked={layout === "list"} aria-label={t("files.layoutList")} onClick={() => setLayout("list")}><UnorderedListOutlined aria-hidden="true" /></button>
               <button type="button" role="radio" aria-checked={layout === "grid"} aria-label={t("files.layoutGrid")} onClick={() => setLayout("grid")}><AppstoreOutlined aria-hidden="true" /></button>

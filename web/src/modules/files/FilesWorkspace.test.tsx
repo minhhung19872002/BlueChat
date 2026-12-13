@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FilesWorkspace, type FileSummary } from "./FilesWorkspace";
+import { FilesWorkspace, fileKindOf, type FileSummary } from "./FilesWorkspace";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }) }));
 afterEach(cleanup);
@@ -10,6 +10,19 @@ describe("files workspace", () => {
     { id: "a", name: "Alpha.pdf", location: "Team", sizeBytes: 1024, updatedAt: "2026-01-01T00:00:00Z" },
     { id: "b", name: "Beta.txt", location: "Chat", sizeBytes: 30, updatedAt: "2026-02-01T00:00:00Z" },
   ];
+
+  it("narrows the list to one type of file (T-363)", () => {
+    expect(fileKindOf("Báo cáo.DOCX")).toBe("documents");
+    expect(fileKindOf("photo.heic")).toBe("images");
+    expect(fileKindOf("noext")).toBeNull();
+    render(<FilesWorkspace files={files} selectedId={null} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "files.kind" }), { target: { value: "pdf" } });
+    expect(screen.getByText("Alpha.pdf")).toBeTruthy();
+    expect(screen.queryByText("Beta.txt")).toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: "files.kind" }), { target: { value: "documents" } });
+    expect(screen.getByText("Beta.txt")).toBeTruthy();
+    expect(screen.queryByText("Alpha.pdf")).toBeNull();
+  });
 
   it("switches between list and grid and keeps the choice (T-320)", () => {
     localStorage.removeItem("bc.files.layout");
