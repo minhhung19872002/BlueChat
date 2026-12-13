@@ -2942,5 +2942,8 @@ chats and channels only receive messages when they're directly @mentioned"; "the
     lời mời còn hạn): `ChannelSharing.MaxTeams`, 409 `channel_shares_full`. Chia sẻ lại với nhóm đã có vẫn được.
   - Cuộc gọi từ chat (không phải cuộc họp) tối đa 20 người: người mới lấy vé khi đã có 20 người bị từ chối 409 `call_full` (gợi ý mở cuộc
     họp); người đã ở trong lấy lại vé được. Cuộc họp và cuộc họp kênh không bị giới hạn này.
-- Chưa làm: mỗi người tối đa 1.000 nhóm; kích thước tin khoảng 100 KB (BlueChat giới hạn theo ký tự).
-- Thử: `SharedChannelsTests.A_channel_is_shared_with_at_most_fifty_teams…`, `CallsTests.A_call_from_a_group_chat_holds_twenty_people`.
+  - Mỗi người ở tối đa 1.000 nhóm (`TeamLimits.MaxTeamsPerPerson`): tạo nhóm, thêm thành viên, thêm khách, tham gia nhóm công khai, mã
+    tham gia, duyệt yêu cầu bị từ chối 409 `teams_per_person_full`; sao chép nhóm và nhóm toàn tổ chức bỏ qua người đã đủ.
+- Chưa làm: kích thước tin khoảng 100 KB (BlueChat giới hạn theo ký tự).
+- Thử: `SharedChannelsTests.A_channel_is_shared_with_at_most_fifty_teams…`, `CallsTests.A_call_from_a_group_chat_holds_twenty_people`,
+  `TeamsTests.A_person_is_in_at_most_a_thousand_teams`.

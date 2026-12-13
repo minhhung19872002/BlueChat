@@ -53,13 +53,16 @@ public sealed class CreateTeamFromTeamHandler(BlueChatDbContext db, ICurrentUser
             Name = request.Name.Trim(), Description = CreateTeamHandler.Clean(request.Description), Visibility = request.Visibility ?? source.Visibility,
             Settings = request.CopySettings ? source.Settings : new TeamSettings().Serialize(),
         };
+        await TeamLimits.RequireTeamRoomAsync(db, [currentUser.UserId], ct);
         db.Teams.Add(team);
         db.TeamMembers.Add(new TeamMember { TeamId = team.Id, UserId = currentUser.UserId, Role = TeamMemberRole.Owner });
         if (request.CopyMembers)
         {
             var people = await db.TeamMembers.AsNoTracking().Where(member => member.TeamId == source.Id && member.UserId != currentUser.UserId)
                 .Join(db.Users.Where(user => user.Status == UserStatus.Active), member => member.UserId, user => user.Id, (member, _) => member).ToListAsync(ct);
-            foreach (var person in people)
+            // Someone already in 1,000 teams is left out of the copy (T-332).
+            var full = await TeamLimits.AtTeamLimitAsync(db, people.Select(person => person.UserId).ToList(), ct);
+            foreach (var person in people.Where(person => !full.Contains(person.UserId)))
             {
                 db.TeamMembers.Add(new TeamMember { TeamId = team.Id, UserId = person.UserId, Role = person.Role });
                 access.Activity.Team(person.UserId, team.Id, ActivityKind.AddedToTeam);

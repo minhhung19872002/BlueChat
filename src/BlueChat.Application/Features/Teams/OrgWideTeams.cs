@@ -53,6 +53,9 @@ public sealed class OrgWideTeams(BlueChatDbContext db, ITenantContext tenant, IU
             var ever = rows.Select(member => member.UserId).ToHashSet();
             var now = clock.GetUtcNow();
             var added = people.Where(id => !ever.Contains(id)).ToList();
+            // Someone already in 1,000 teams is not added (T-332).
+            var full = await TeamLimits.AtTeamLimitAsync(db, added, ct);
+            added = added.Where(id => !full.Contains(id)).ToList();
             foreach (var userId in added)
             {
                 db.TeamMembers.Add(new TeamMember { TeamId = teamId, UserId = userId, Role = TeamMemberRole.Member });

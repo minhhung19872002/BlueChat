@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using BlueChat.Application.Features.Teams;
 using BlueChat.Domain;
 using BlueChat.TestSupport;
 using Microsoft.EntityFrameworkCore;
@@ -531,6 +532,33 @@ public sealed class TeamsTests(StackFixture stack)
     {
         var client = stack.Client(stack.BlueId.Token(user));
         return new Person(client, (await StackFixture.DataAsync(await client.GetAsync("/api/v1/me"))).GetProperty("userId").GetGuid());
+    }
+
+    [Fact]
+    public async Task A_person_is_in_at_most_a_thousand_teams()
+    {
+        var (ann, others) = await PeopleAsync("Ann", "Ben");
+        var ben = others[0];
+        var open = (await CreateTeamAsync(ann, "Mở", "Chung", visibility: TeamVisibility.Public)).GetProperty("id").GetGuid();
+        var closed = (await CreateTeamAsync(ann, "Kín", "Chung")).GetProperty("id").GetGuid();
+
+        // Ben is in 1,000 teams already (written straight to the database, T-332).
+        var tenantId = await TenantIdAsync(ben.Id);
+        var (scope, db) = stack.Db(tenantId);
+        await using (scope)
+        {
+            db.TeamMembers.AddRange(Enumerable.Range(0, TeamLimits.MaxTeamsPerPerson).Select(_ => new TeamMember
+            {
+                TenantId = tenantId, TeamId = Guid.CreateVersion7(), UserId = ben.Id, Role = TeamMemberRole.Member,
+            }));
+            await db.SaveChangesAsync();
+        }
+
+        await ExpectAsync(await ben.Client.PostAsync($"/api/v1/teams/{open}/join", null), HttpStatusCode.Conflict, "teams_per_person_full");
+        await ExpectAsync(await ann.Client.PostAsJsonAsync($"/api/v1/teams/{closed}/members", new { userIds = new[] { ben.Id } }), HttpStatusCode.Conflict,
+            "teams_per_person_full");
+        await ExpectAsync(await ben.Client.PostAsJsonAsync("/api/v1/teams", new { name = "Thêm", firstChannelName = "Chung" }), HttpStatusCode.Conflict,
+            "teams_per_person_full");
     }
 
     private sealed record Person(HttpClient Client, Guid Id);

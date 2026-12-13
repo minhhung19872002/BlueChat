@@ -29,6 +29,24 @@ public static class TeamLimits
     public const int MaxDescription = 1_024;
     public const int MaxMembersPerRequest = 200;
     public static readonly TimeSpan ChannelRestoreWindow = TimeSpan.FromDays(30);
+
+    /// <summary>Teams one person can be a member of (Learn "Limits and specifications for Microsoft Teams", read 2026-12-13: "Number of
+    /// teams a user can be a member of | 1,000"; T-332).</summary>
+    public const int MaxTeamsPerPerson = 1_000;
+
+    /// <summary>Those of <paramref name="userIds"/> already in <see cref="MaxTeamsPerPerson"/> teams.</summary>
+    public static async Task<HashSet<Guid>> AtTeamLimitAsync(BlueChatDbContext db, IReadOnlyCollection<Guid> userIds, CancellationToken ct) =>
+        (await db.TeamMembers.IgnoreQueryFilters().Where(m => userIds.Contains(m.UserId) && m.DeletedAt == null).GroupBy(m => m.UserId)
+            .Where(g => g.Count() >= MaxTeamsPerPerson).Select(g => g.Key).ToListAsync(ct)).ToHashSet();
+
+    /// <summary>Refuses adding anyone of <paramref name="userIds"/> who is in <see cref="MaxTeamsPerPerson"/> teams already.</summary>
+    public static async Task RequireTeamRoomAsync(BlueChatDbContext db, IReadOnlyCollection<Guid> userIds, CancellationToken ct)
+    {
+        if ((await AtTeamLimitAsync(db, userIds, ct)).Count > 0)
+        {
+            throw AppException.Conflict("teams_per_person_full");
+        }
+    }
 }
 
 /// <summary>What owners allow members. Microsoft: "As a team owner, you can turn on or turn off the ability for members to
@@ -590,6 +608,7 @@ public sealed class CreateTeamHandler(BlueChatDbContext db, ICurrentUser current
 
         var team = new Team { Name = request.Name.Trim(), Description = Clean(request.Description), Visibility = request.Visibility,
             Settings = (template?.Settings ?? new TeamSettings()).Serialize() };
+        await TeamLimits.RequireTeamRoomAsync(db, [currentUser.UserId, .. others], ct);
         db.Teams.Add(team);
         db.TeamMembers.Add(new TeamMember { TeamId = team.Id, UserId = currentUser.UserId, Role = TeamMemberRole.Owner });
         var guests = await TeamAccess.GuestsAmongAsync(db, others, ct);
@@ -702,6 +721,7 @@ public sealed class AddTeamMembersHandler(BlueChatDbContext db, TeamAccess acces
             throw AppException.BadRequest("team_owners_full");
         }
 
+        await TeamLimits.RequireTeamRoomAsync(db, request.UserIds, ct);
         // A guest account is a guest in every team, whatever role was asked (BUG-071).
         var guests = await TeamAccess.GuestsAmongAsync(db, request.UserIds, ct);
         foreach (var userId in request.UserIds)
@@ -1008,6 +1028,7 @@ internal static class TeamJoining
             return new TeamCodeJoinDto(null, team.Id, team.Name);
         }
 
+        await TeamLimits.RequireTeamRoomAsync(db, [currentUser.UserId], ct);
         db.TeamMembers.Add(new TeamMember { TeamId = team.Id, UserId = currentUser.UserId, Role = TeamMemberRole.Member });
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -1105,6 +1126,7 @@ public sealed class AnswerTeamJoinRequestHandler(BlueChatDbContext db, TeamAcces
                     throw AppException.BadRequest("team_full");
                 }
 
+                await TeamLimits.RequireTeamRoomAsync(db, [request.UserId], ct);
                 db.TeamMembers.Add(new TeamMember { TeamId = team.Id, UserId = request.UserId,
                     Role = (await TeamAccess.GuestsAmongAsync(db, [request.UserId], ct)).Count > 0 ? TeamMemberRole.Guest : TeamMemberRole.Member });
                 access.Activity.Team(request.UserId, team.Id, ActivityKind.AddedToTeam);
@@ -1164,6 +1186,7 @@ public sealed class JoinPublicTeamHandler(BlueChatDbContext db, ICurrentUser cur
             throw AppException.BadRequest("team_full");
         }
 
+        await TeamLimits.RequireTeamRoomAsync(db, [currentUser.UserId], ct);
         db.TeamMembers.Add(new TeamMember { TeamId = team.Id, UserId = currentUser.UserId, Role = TeamMemberRole.Member });
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);

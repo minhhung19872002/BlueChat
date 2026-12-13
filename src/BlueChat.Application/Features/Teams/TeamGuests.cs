@@ -74,6 +74,7 @@ public sealed class InviteTeamGuestHandler(BlueChatDbContext db, ICurrentUser cu
             throw AppException.BadRequest("team_full");
         }
 
+        await TeamLimits.RequireTeamRoomAsync(db, [user.Id], ct);
         db.TeamMembers.Add(new TeamMember { TeamId = request.TeamId, UserId = user.Id, Role = TeamMemberRole.Guest });
         access.Activity.Team(user.Id, request.TeamId, ActivityKind.AddedToTeam);
         await db.SaveChangesAsync(ct);
