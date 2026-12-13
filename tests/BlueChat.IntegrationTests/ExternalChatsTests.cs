@@ -80,7 +80,7 @@ public sealed class ExternalChatsTests(StackFixture stack)
         await valkey.GetSubscriber().SubscribeAsync(ValkeyUserEventPublisher.ChannelFor(benId), (_, value) =>
         {
             var userEvent = JsonSerializer.Deserialize<UserEvent>((byte[])value!, ValkeyUserEventPublisher.Json)!;
-            if (userEvent.Type == "call.ringing")
+            if (userEvent.UserId == benId && userEvent.Type == "call.ringing")
             {
                 rings[userEvent.Payload.GetProperty("callerName").GetString()!] = userEvent.Payload.TryGetProperty("scamSuspected", out var scam) && scam.GetBoolean();
             }
