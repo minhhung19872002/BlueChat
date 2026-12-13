@@ -34,3 +34,8 @@
 .bc-person-actions button { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.35rem 0.75rem; border: 1px solid var(--bc-border);
   border-radius: 1rem; background: var(--bc-surfaceRaised); color: inherit; cursor: pointer; }
 .bc-person-actions button:hover, .bc-person-actions button:focus-visible { border-color: var(--bc-primary); }
+.bc-person-org { display: grid; gap: 0.3rem; max-block-size: 14rem; overflow: auto; }
+.bc-person-org h3, .bc-person-org h4 { margin: 0; font-size: 0.9rem; }
+.bc-person-org ol, .bc-person-org ul { margin: 0; padding-inline-start: 1.1rem; display: grid; gap: 0.15rem; }
+.bc-person-org-link { border: 0; background: none; padding: 0; color: var(--bc-primary); cursor: pointer; text-align: start; font: inherit; }
+.bc-person-org-link:hover, .bc-person-org-link:focus-visible { text-decoration: underline; }

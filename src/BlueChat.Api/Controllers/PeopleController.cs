@@ -16,5 +16,5 @@ public sealed class PeopleController(IMediator mediator) : ControllerBase
 
     /// <summary>One person for their profile card (T-344).</summary>
     [HttpGet("{userId:guid}")]
-    public async Task<ApiResponse<PersonDto>> Get(Guid userId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetPerson(userId), ct));
+    public async Task<ApiResponse<PersonProfileDto>> Get(Guid userId, CancellationToken ct) => ApiResponse.Ok(await mediator.Send(new GetPerson(userId), ct));
 }

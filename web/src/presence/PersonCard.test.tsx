@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string, values?: Record<string, string>) => values?.name ? `${key}:${values.name}` : key }) }));
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string, values?: Record<string, string>) => values?.name ? `${key}:${values.name}`
+  : values?.count ? `${key}:${values.count}` : key }) }));
 vi.mock("../realtime/gateway", () => ({ onEvent: () => () => undefined }));
 const { presenceApi } = vi.hoisted(() => ({ presenceApi: { get: vi.fn() } }));
 vi.mock("../api/presence", () => ({ presenceApi, Availability: { Available: 0, Busy: 1, DoNotDisturb: 2, BeRightBack: 3, Away: 4, Offline: 5 } }));
@@ -13,7 +14,7 @@ describe("profile card (T-344)", () => {
   it("opens from a name with availability, notes and email, and chats or calls the person", async () => {
     presenceApi.get.mockResolvedValue([{ userId: "u1", availability: 1, message: "Heads down until 3", showMessageWhenMessaging: false, outOfOffice: true,
       outOfOfficeMessage: "Back Monday" }]);
-    const actions = { load: vi.fn().mockResolvedValue({ userId: "u1", displayName: "Lan Pham", email: "lan@acme.test", isGuest: false }), chat: vi.fn(), call: vi.fn() };
+    const actions = { load: vi.fn().mockResolvedValue({ userId: "u1", displayName: "Lan Pham", email: "lan@acme.test", isGuest: false, department: null, jobTitle: null, managers: [], directReports: [] }), chat: vi.fn(), call: vi.fn() };
     render(<PersonCardProvider actions={actions}><PersonName userId="u1" name="Lan" /><PersonName name="App" /></PersonCardProvider>);
     expect(screen.queryByRole("button", { name: "person.open:App" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "person.open:Lan" }));
@@ -39,13 +40,33 @@ describe("profile card (T-344)", () => {
   it("opens from a person mentioned in a message, not from @everyone", async () => {
     presenceApi.get.mockResolvedValue([]);
     const { SafeHtml } = await import("../modules/chat/SafeHtml");
-    const actions = { load: vi.fn().mockResolvedValue({ userId: "11111111-1111-1111-1111-111111111111", displayName: "Lan Pham", email: null, isGuest: false }), chat: vi.fn(), call: vi.fn() };
+    const actions = { load: vi.fn().mockResolvedValue({ userId: "11111111-1111-1111-1111-111111111111", displayName: "Lan Pham", email: null, isGuest: false, department: null, jobTitle: null, managers: [], directReports: [] }), chat: vi.fn(), call: vi.fn() };
     render(<PersonCardProvider actions={actions}><SafeHtml className="bc-message-body"
       html='<p>Hi <span data-type="mention" data-id="11111111-1111-1111-1111-111111111111">@Lan</span> and <span data-type="mention" data-id="everyone">@everyone</span></p>' /></PersonCardProvider>);
     expect(screen.getAllByRole("button")).toHaveLength(1);
     fireEvent.keyDown(screen.getByRole("button", { name: "@Lan" }), { key: "Enter" });
     expect(await screen.findByRole("dialog", { name: "person.card:Lan Pham" })).toBeTruthy();
     expect(actions.load).toHaveBeenCalledWith("11111111-1111-1111-1111-111111111111");
+  });
+
+  it("shows the job title, department and organisation chart, and opens the card of someone in it", async () => {
+    presenceApi.get.mockResolvedValue([]);
+    const profiles: Record<string, object> = {
+      u1: { userId: "u1", displayName: "Lan Pham", email: null, isGuest: false, department: "Engineering", jobTitle: "Developer",
+        managers: [{ userId: "h", displayName: "Hoa", jobTitle: "Head" }, { userId: "c", displayName: "Chi", jobTitle: "CEO" }],
+        directReports: [{ userId: "a", displayName: "An", jobTitle: null }] },
+      h: { userId: "h", displayName: "Hoa", email: null, isGuest: false, department: null, jobTitle: "Head", managers: [], directReports: [] },
+    };
+    const actions = { load: vi.fn((id: string) => Promise.resolve(profiles[id])), chat: vi.fn(), call: vi.fn() };
+    render(<PersonCardProvider actions={actions as never}><PersonName userId="u1" name="Lan" /></PersonCardProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "person.open:Lan" }));
+    expect(await screen.findByText("Developer · Engineering")).toBeTruthy();
+    const chart = screen.getByRole("region", { name: "person.orgChart" });
+    expect([...chart.querySelectorAll("ol > li")].map((item) => item.textContent)).toEqual(["Chi · CEO", "Hoa · Head", "Lan Pham"]);
+    expect(screen.getByText("person.directReports:1")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Hoa/ }));
+    expect(await screen.findByRole("dialog", { name: "person.card:Hoa" })).toBeTruthy();
+    expect(actions.load).toHaveBeenLastCalledWith("h");
   });
 
   it("is plain text without a provider", () => {

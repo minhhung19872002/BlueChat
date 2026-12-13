@@ -56,12 +56,24 @@ public sealed class SearchPeopleHandler(BlueChatDbContext db, ICurrentUser curre
 /// One person of my organisation for their profile card (T-344): name, email, guest or not. The same rules as the people picker: not for
 /// guests, not across an information barrier, not people of other organisations, apps or bots.
 /// </summary>
-public sealed record GetPerson(Guid UserId) : IRequest<PersonDto>;
+public sealed record GetPerson(Guid UserId) : IRequest<PersonProfileDto>;
+
+/// <summary>Someone in the organisation chart of a profile card (T-344): name and job title.</summary>
+public sealed record OrgPersonDto(Guid UserId, string DisplayName, string? JobTitle);
+
+/// <summary>
+/// A profile card's person (T-344) with their place in the organisation, as BlueID has it: department, job title, their managers up the
+/// chain (nearest first, at most 10) and the people who report to them (at most 50). Microsoft Support "What's new in Microsoft Teams",
+/// March 2026 (read 2026-12-13): profile cards gain "Navigate to org chart". Managers and reports follow the same visibility rules as the
+/// person (active, this organisation, not across an information barrier).
+/// </summary>
+public sealed record PersonProfileDto(Guid UserId, string DisplayName, string? Email, bool IsGuest, string? Department, string? JobTitle,
+    IReadOnlyList<OrgPersonDto> Managers, IReadOnlyList<OrgPersonDto> DirectReports);
 
 public sealed class GetPersonHandler(BlueChatDbContext db, ICurrentUser currentUser, BlueChat.Infrastructure.Compliance.InformationBarriers barriers)
-    : IRequestHandler<GetPerson, PersonDto>
+    : IRequestHandler<GetPerson, PersonProfileDto>
 {
-    public async Task<PersonDto> Handle(GetPerson request, CancellationToken ct)
+    public async Task<PersonProfileDto> Handle(GetPerson request, CancellationToken ct)
     {
         var isGuest = await db.Users.Where(user => user.Id == currentUser.UserId).Select(user => user.IsGuest).SingleAsync(ct);
         if (isGuest)
@@ -75,9 +87,32 @@ public sealed class GetPersonHandler(BlueChatDbContext db, ICurrentUser currentU
             throw AppException.NotFound("person_not_found");
         }
 
-        return await db.Users.AsNoTracking()
-            .Where(user => user.Id == request.UserId && user.Status == UserStatus.Active && user.ExternalTenantId == null && user.BotId == null && user.ApplicationClientId == null)
-            .Select(user => new PersonDto(user.Id, user.DisplayName, user.Email, user.IsGuest))
+        var hiddenIds = hidden.ToList();
+        var visible = db.Users.AsNoTracking().Where(user => user.Status == UserStatus.Active && user.ExternalTenantId == null && user.BotId == null
+            && user.ApplicationClientId == null && !hiddenIds.Contains(user.Id));
+        var person = await visible.Where(user => user.Id == request.UserId)
+            .Select(user => new { user.Id, user.DisplayName, user.Email, user.IsGuest, user.Department, user.JobTitle, user.ManagerId })
             .SingleOrDefaultAsync(ct) ?? throw AppException.NotFound("person_not_found");
+
+        // Up the chain one manager at a time, stopping at a loop, someone not visible, or ten levels.
+        var managers = new List<OrgPersonDto>();
+        var seen = new HashSet<Guid> { person.Id };
+        var next = person.ManagerId;
+        while (next is { } managerId && managers.Count < 10 && seen.Add(managerId))
+        {
+            var manager = await visible.Where(user => user.Id == managerId).Select(user => new { user.Id, user.DisplayName, user.JobTitle, user.ManagerId })
+                .SingleOrDefaultAsync(ct);
+            if (manager is null)
+            {
+                break;
+            }
+
+            managers.Add(new OrgPersonDto(manager.Id, manager.DisplayName, manager.JobTitle));
+            next = manager.ManagerId;
+        }
+
+        var reports = await visible.Where(user => user.ManagerId == person.Id).OrderBy(user => user.DisplayName).ThenBy(user => user.Id).Take(50)
+            .Select(user => new OrgPersonDto(user.Id, user.DisplayName, user.JobTitle)).ToListAsync(ct);
+        return new PersonProfileDto(person.Id, person.DisplayName, person.Email, person.IsGuest, person.Department, person.JobTitle, managers, reports);
     }
 }

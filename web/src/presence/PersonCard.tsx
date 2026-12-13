@@ -1,7 +1,7 @@
 import { CopyOutlined, MessageOutlined, PhoneOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { Person } from "../api/types";
+import type { OrgPerson, PersonProfile } from "../api/types";
 import { useSession } from "../store/session";
 import { PresenceDot, availabilityName } from "./PresenceDot";
 import { usePresence } from "./presenceStore";
@@ -9,7 +9,7 @@ import "./presence.css";
 
 /** What a profile card can do; the page that shows names provides it. */
 export interface PersonCardActions {
-  load: (userId: string) => Promise<Person>;
+  load: (userId: string) => Promise<PersonProfile>;
   chat: (userId: string) => void;
   call: (userId: string, video: boolean) => void;
 }
@@ -24,7 +24,8 @@ export function PersonCardProvider({ actions, children }: { actions: PersonCardA
   const [shown, setShown] = useState<{ userId: string; name: string } | null>(null);
   return <Context.Provider value={(userId, name) => setShown({ userId, name })}>
     {children}
-    {shown && <PersonCard key={shown.userId} userId={shown.userId} name={shown.name} actions={actions} onClose={() => setShown(null)} />}
+    {shown && <PersonCard key={shown.userId} userId={shown.userId} name={shown.name} actions={actions} onClose={() => setShown(null)}
+      onOpen={(userId, name) => setShown({ userId, name })} />}
   </Context.Provider>;
 }
 
@@ -45,10 +46,12 @@ export function PersonName({ userId, name }: { userId?: string | null; name: str
     onClick={() => open(userId, name)}><strong>{name}</strong></button>;
 }
 
-export function PersonCard({ userId, name, actions, onClose }: { userId: string; name: string; actions: PersonCardActions; onClose: () => void }) {
+export function PersonCard({ userId, name, actions, onClose, onOpen }: { userId: string; name: string; actions: PersonCardActions; onClose: () => void;
+  /** Shows another person's card: someone in this one's organisation chart. */
+  onOpen?: (userId: string, name: string) => void }) {
   const { t } = useTranslation();
   const presence = usePresence(userId);
-  const [person, setPerson] = useState<Person | null>(null);
+  const [person, setPerson] = useState<PersonProfile | null>(null);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     let live = true;
@@ -69,6 +72,7 @@ export function PersonCard({ userId, name, actions, onClose }: { userId: string;
       <div>
         <h2>{shownName}</h2>
         {person?.isGuest && <small>{t("person.guest")}</small>}
+        {(person?.jobTitle || person?.department) && <small>{[person.jobTitle, person.department].filter(Boolean).join(" · ")}</small>}
         {presence && <p>{t(`presence.${availabilityName(presence.availability)}`)}</p>}
       </div>
       <button type="button" className="bc-person-close" aria-label={t("person.close")} onClick={onClose} autoFocus>×</button>
@@ -78,10 +82,25 @@ export function PersonCard({ userId, name, actions, onClose }: { userId: string;
     {person?.email && <p className="bc-person-email"><a href={`mailto:${person.email}`}>{person.email}</a>
       <button type="button" aria-label={t("person.copyEmail")} onClick={() => void copy()}><CopyOutlined aria-hidden="true" /></button>
       {copied && <span role="status">{t("person.copied")}</span>}</p>}
+    {person && (person.managers.length > 0 || person.directReports.length > 0) && <section className="bc-person-org" aria-label={t("person.orgChart")}>
+      <h3>{t("person.orgChart")}</h3>
+      {/* From the top of the chain down to this person, then the people who report to them. */}
+      <ol>{[...person.managers].reverse().map((manager) => <li key={manager.userId}><OrgButton person={manager} onOpen={onOpen} /></li>)}
+        <li aria-current="true"><strong>{person.displayName}</strong></li></ol>
+      {person.directReports.length > 0 && <>
+        <h4>{t("person.directReports", { count: String(person.directReports.length) })}</h4>
+        <ul>{person.directReports.map((report) => <li key={report.userId}><OrgButton person={report} onOpen={onOpen} /></li>)}</ul>
+      </>}
+    </section>}
     <div className="bc-person-actions">
       <button type="button" onClick={() => { actions.chat(userId); onClose(); }}><MessageOutlined aria-hidden="true" /> {t("person.chat")}</button>
       <button type="button" onClick={() => { actions.call(userId, false); onClose(); }}><PhoneOutlined aria-hidden="true" /> {t("person.call")}</button>
       <button type="button" onClick={() => { actions.call(userId, true); onClose(); }}><VideoCameraOutlined aria-hidden="true" /> {t("person.videoCall")}</button>
     </div>
   </div>;
+}
+
+function OrgButton({ person, onOpen }: { person: OrgPerson; onOpen?: (userId: string, name: string) => void }) {
+  const label = <>{person.displayName}{person.jobTitle && <small> · {person.jobTitle}</small>}</>;
+  return onOpen ? <button type="button" className="bc-person-org-link" onClick={() => onOpen(person.userId, person.displayName)}>{label}</button> : <span>{label}</span>;
 }

@@ -2,7 +2,9 @@ import { useState } from "react";
 import { PersonCardProvider } from "../src/presence/PersonCard";
 
 // The profile card with sample data (T-344): nothing is sent anywhere.
-const previewPeople = { load: async (userId: string) => ({ userId, displayName: "Minh Trần", email: "minh@acme.test", isGuest: false }), chat: () => undefined, call: () => undefined };
+const previewPeople = { load: async (userId: string) => ({ userId, displayName: "Minh Trần", email: "minh@acme.test", isGuest: false, department: "Kỹ thuật",
+  jobTitle: "Kỹ sư phần mềm", managers: [{ userId: "hoa", displayName: "Hoa Lê", jobTitle: "Trưởng nhóm" }, { userId: "chi", displayName: "Chi Phạm", jobTitle: "Giám đốc" }],
+  directReports: [{ userId: "an", displayName: "An Nguyễn", jobTitle: "Thực tập sinh" }] }), chat: () => undefined, call: () => undefined };
 import { ChatWorkspace, type ChatMessageView, type ChatTab, type ConversationSummary, type ListAction } from "../src/modules/chat/ChatWorkspace";
 import { FilesPanel, type SharedFileView } from "../src/modules/chat/FilesPanel";
 import { LinksPanel } from "../src/modules/chat/LinksPanel";

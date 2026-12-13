@@ -299,7 +299,7 @@ describe("channel posts", () => {
   });
 
   it("opens the author's profile card from a post's byline (T-344)", async () => {
-    const actions = { load: vi.fn().mockResolvedValue({ userId: "ann", displayName: "Ann Le", email: "ann@acme.test", isGuest: false }), chat: vi.fn(), call: vi.fn() };
+    const actions = { load: vi.fn().mockResolvedValue({ userId: "ann", displayName: "Ann Le", email: "ann@acme.test", isGuest: false, department: null, jobTitle: null, managers: [], directReports: [] }), chat: vi.fn(), call: vi.fn() };
     render(<PersonCardProvider actions={actions}><ChannelPosts {...base} posts={posts} newestFirst onPost={vi.fn()} onReply={vi.fn()} onShowAllReplies={vi.fn()} /></PersonCardProvider>);
     fireEvent.click(screen.getAllByRole("button", { name: /person.open/ })[0]!);
     expect(await screen.findByRole("dialog", { name: /person.card/ })).toBeTruthy();

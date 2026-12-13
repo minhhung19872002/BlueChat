@@ -2359,6 +2359,8 @@
     "logoOf": "Logo of {name}"
   },
   "person": {
+    "orgChart": "Organisation",
+    "directReports": "Direct reports ({count})",
     "open": "Show {name}'s profile",
     "card": "Profile of {name}",
     "guest": "Guest",
