@@ -2401,5 +2401,14 @@
     "failed": "Availability could not be loaded.",
     "everyoneFree": "Everyone is free at this time.",
     "someoneBusy": "Someone is busy or tentative at this time."
+  },
+  "reading": {
+    "open": "Reading view",
+    "title": "Message from {name}",
+    "tools": "Reading options",
+    "smaller": "Smaller text",
+    "larger": "Larger text",
+    "readAloud": "Read aloud",
+    "stop": "Stop reading"
   }
 }

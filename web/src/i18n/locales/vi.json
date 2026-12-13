@@ -2401,5 +2401,14 @@
     "failed": "Không tải được lịch rảnh.",
     "everyoneFree": "Mọi người đều rảnh vào giờ này.",
     "someoneBusy": "Có người bận hoặc chưa chắc vào giờ này."
+  },
+  "reading": {
+    "open": "Chế độ đọc",
+    "title": "Tin nhắn của {name}",
+    "tools": "Tuỳ chọn đọc",
+    "smaller": "Chữ nhỏ hơn",
+    "larger": "Chữ lớn hơn",
+    "readAloud": "Đọc thành tiếng",
+    "stop": "Dừng đọc"
   }
 }

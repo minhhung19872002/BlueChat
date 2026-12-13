@@ -229,3 +229,10 @@ button.bc-chat-status-mark { border: 0; background: transparent; cursor: pointer
 .bc-chat-request-warning { color: var(--bc-danger); font-weight: 600; }
 .bc-chat-request-anyway { color: var(--bc-danger); border-color: var(--bc-danger); }
 .bc-chat-action-status { align-self: center; padding-inline: 0.35rem; font-size: 0.8rem; color: var(--bc-text); opacity: 0.75; white-space: nowrap; }
+.bc-reading-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-block-end: 1rem; }
+.bc-reading-text { max-inline-size: 42em; margin-inline: auto; line-height: 1.8; letter-spacing: 0.02em; word-spacing: 0.12em; white-space: pre-wrap;
+  overflow-wrap: anywhere; max-block-size: 70vh; overflow: auto; }
+.bc-reading-tools button { border: 1px solid var(--bc-border); border-radius: 999px; background: transparent; color: var(--bc-text); padding: 0.3rem 0.85rem;
+  font: inherit; cursor: pointer; }
+.bc-reading-tools button[aria-pressed="true"] { border-color: var(--bc-primary); color: var(--bc-primary); }
+.bc-reading-tools button:disabled { opacity: 0.5; cursor: default; }
