@@ -482,6 +482,10 @@ public sealed class MediaNodeHost(MediaNodeSettings settings, BlueChat.Media.Tra
                 {
                     room.React(session, message.Reaction!);
                 }
+                else if (message.Type == "onscreen" && session is not null)
+                {
+                    room.OnScreen(session, message.Participants);
+                }
                 else if (message.Type == "spotlight" && session is not null)
                 {
                     room.Spotlight(session, message.Participant);

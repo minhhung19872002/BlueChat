@@ -32,10 +32,10 @@ const { CallView } = await import("./CallView");
 const snapshot: CallSnapshot = {
   state: "connected", participants: [{ id: "bob", name: "Bob" }], video: new Map(), audio: [], speaker: null, micOn: true,
   cameraOn: false, error: null, sharing: [], sharingScreen: false, sharingSound: false, onHold: false, held: [],
-  permissions: null, mutedByOthers: false, closedReason: null, hands: [], reactions: [], states: {}, spotlight: null, quality: null, talkingWhileMuted: false, deviceProblem: null, recording: false,
+  permissions: null, mutedByOthers: false, closedReason: null, hands: [], reactions: [], states: {}, spotlight: null, onScreen: null, quality: null, talkingWhileMuted: false, deviceProblem: null, recording: false,
 };
 const connection = { localStream: null, setHold: vi.fn(), setMic: vi.fn(), setCamera: vi.fn(() => Promise.resolve()), shareScreen: vi.fn(), stopSharing: vi.fn(() => Promise.resolve()),
-  setHand: vi.fn(), react: vi.fn(), selfId: "me", setView: vi.fn(), setSpotlight: vi.fn() } as unknown as CallConnection;
+  setHand: vi.fn(), react: vi.fn(), selfId: "me", setView: vi.fn(), setSpotlight: vi.fn(), setOnScreen: vi.fn() } as unknown as CallConnection;
 
 const reportCall = vi.fn((_callId: string, _reason: string, _note: string) => Promise.resolve({}));
 vi.mock("../api/messageReports", async (original) => ({ ...(await original<object>()),
@@ -90,6 +90,28 @@ describe("call view", () => {
       me="pre" role={1} permissions={15} meetingId="m1" onHangUp={() => undefined} />);
     await waitFor(() => expect(getOptions).toHaveBeenCalled());
     expect(screen.queryByRole("button", { name: "Start town hall" })).toBeNull();
+  });
+
+  it("lets a producer choose which presenters a town hall's audience sees (T-334)", async () => {
+    getMeeting.mockResolvedValue({ type: 5, eventStartedAt: "2026-12-13T00:00:00Z" });
+    getOptions.mockResolvedValue({ productionControl: "Presenters", producerIds: [] });
+    const people = { ...snapshot, participants: [{ id: "pre", name: "Pre" }, { id: "lan", name: "Lan" }, { id: "ann", name: "Ann" }] };
+    const call = { id: "call-1", conversationId: "chat-1", video: true, state: 1, startedBy: "pre", startedAt: "", answeredAt: "", endedAt: null,
+      participants: [{ userId: "pre", response: 1, joinedAt: "", role: 1, displayName: "Pre" }, { userId: "lan", response: 1, joinedAt: "", role: 1, displayName: "Lan" },
+        { userId: "ann", response: 1, joinedAt: "", role: 2, displayName: "Ann" }] };
+    const { rerender } = render(<CallView snapshot={people} connection={connection} callId="call-1" call={call} me="pre" role={1} permissions={15 | 128}
+      meetingId="m1" onHangUp={() => undefined} />);
+    // Everyone on stage shows until a choice; an attendee has no such button.
+    await waitFor(() => expect(getOptions).toHaveBeenCalled());
+    fireEvent.click(await screen.findByRole("button", { name: "Take Lan off the attendees' screen" }));
+    expect(connection.setOnScreen).toHaveBeenCalledWith(["pre"]);
+    expect(screen.queryByRole("button", { name: "Take Ann off the attendees' screen" })).toBeNull();
+    rerender(<CallView snapshot={{ ...people, onScreen: ["pre"] }} connection={connection} callId="call-1" call={call} me="pre" role={1} permissions={15 | 128}
+      meetingId="m1" onHangUp={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "Bring Lan on the attendees' screen" }));
+    expect(connection.setOnScreen).toHaveBeenLastCalledWith(["pre", "lan"]);
+    fireEvent.click(screen.getByRole("button", { name: "Show everyone on stage" }));
+    expect(connection.setOnScreen).toHaveBeenLastCalledWith(null);
   });
 
   it("lets a presenter made producer start and end the town hall (T-334)", async () => {

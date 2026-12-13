@@ -2081,6 +2081,10 @@
     "start": "Bắt đầu town hall",
     "watching": "{count} người đang xem",
     "greenRoom": "Bạn đang ở phòng xanh: người dự vào khi bạn bắt đầu town hall.",
+    "bringOnScreen": "Đưa {name} lên màn hình khán giả",
+    "takeOffScreen": "Đưa {name} khỏi màn hình khán giả",
+    "onScreenCount": "Khán giả chỉ thấy người trình bày đã chọn ({count}).",
+    "showEveryone": "Hiện mọi người trình bày",
     "startFailed": "Chưa bắt đầu được town hall. Hãy thử lại."
   },
   "apps": {

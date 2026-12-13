@@ -53,6 +53,8 @@ export interface CallSnapshot {
   states: Record<string, { mic: boolean; camera: boolean }>;
   /** In the spotlight for everyone (T-162). */
   spotlight: string | null;
+  /** Who a town hall's audience sees (T-334); null: everyone on stage. */
+  onScreen: string[] | null;
   /** My connection to the node (T-166), from its round trip and loss; null until measured. */
   quality: Quality | null;
   /** My microphone hears me talking while I am muted (T-167). */
@@ -107,7 +109,7 @@ export class CallConnection {
     this.pc = this.newPeer();
     this.snapshot = { state: "connecting", participants: [], video: new Map(), audio: [], speaker: null, micOn: true, cameraOn: video, error: null,
       sharing: [], sharingScreen: false, sharingSound: false, onHold: false, held: [], permissions: null, mutedByOthers: false, closedReason: null,
-      hands: [], reactions: [], states: {}, spotlight: null, quality: null, talkingWhileMuted: false, deviceProblem: null, recording: false };
+      hands: [], reactions: [], states: {}, spotlight: null, onScreen: null, quality: null, talkingWhileMuted: false, deviceProblem: null, recording: false };
   }
 
   private leaving = false;
@@ -309,6 +311,11 @@ export class CallConnection {
     this.send(participant ? { type: "hand", up, participant } : { type: "hand", up });
   }
 
+  /** A town hall's producer chooses who the audience sees, at most seven; null shows everyone on stage (T-334). */
+  setOnScreen(participants: string[] | null): void {
+    this.send({ type: "onscreen", participants });
+  }
+
   /** The organiser puts someone in the spotlight for everyone, or ends it (T-162). */
   setSpotlight(participant: string | null): void {
     this.send({ type: "spotlight", participant });
@@ -456,6 +463,9 @@ export class CallConnection {
         break;
       case "speaker":
         this.update({ speaker: String(message.participant) });
+        break;
+      case "onscreen":
+        this.update({ onScreen: Array.isArray(message.participants) ? message.participants.filter((x): x is string => typeof x === "string") : null });
         break;
       case "spotlight":
         this.update({ spotlight: typeof message.participant === "string" ? message.participant : null });

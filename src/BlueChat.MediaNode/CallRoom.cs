@@ -18,6 +18,9 @@ public sealed class CallRoom : IDisposable
     private RecordingTap? _tap;
     private Action? _recordingClosed;
     private string? _spotlight;
+
+    /// <summary>Who a town hall's view-only audience sees (T-334, "Manage what attendees see"); null: everyone on stage.</summary>
+    private IReadOnlyList<string>? _onScreen;
     /// <summary>On an edge: the origin's call is being recorded.</summary>
     private bool _remoteRecording;
     private readonly ConcurrentDictionary<string, MediaState> _states = new(StringComparer.Ordinal);
@@ -89,6 +92,11 @@ public sealed class CallRoom : IDisposable
         if (Volatile.Read(ref _spotlight) is { } spotlight)
         {
             channel.Send(Signals.Spotlight(spotlight));
+        }
+
+        if (Volatile.Read(ref _onScreen) is { } shown)
+        {
+            channel.Send(Signals.OnScreen(shown));
         }
 
         if (_tap is not null || Volatile.Read(ref _remoteRecording))
@@ -234,6 +242,32 @@ public sealed class CallRoom : IDisposable
                 relay.Spotlight(participant);
             }
         }
+    }
+
+    /// <summary>
+    /// Chooses who a town hall's view-only audience sees (T-334; Microsoft Support "Manage what attendees see in Microsoft Teams", read
+    /// 2026-12-13): organisers and those given production control. Off screen is not muted ("their mics won't be muted automatically"):
+    /// only the audience's roster, and so their tiles, change. Null shows everyone on stage again.
+    /// </summary>
+    internal void OnScreen(CallSession session, IReadOnlyList<string>? participants)
+    {
+        if ((session.Participant.Permissions & (CallPermissions.Moderate | CallPermissions.Produce)) == 0)
+        {
+            return;
+        }
+
+        SetOnScreen(participants);
+        foreach (var relay in _relays.Values)
+        {
+            relay.OnScreen(participants);
+        }
+    }
+
+    private void SetOnScreen(IReadOnlyList<string>? participants)
+    {
+        Volatile.Write(ref _onScreen, participants);
+        Broadcast(Signals.OnScreen(participants));
+        BroadcastRoster();
     }
 
     /// <summary>A reaction for everyone's screen (T-155): with the right to react, at most one every 300 ms per person.</summary>
@@ -401,6 +435,11 @@ public sealed class CallRoom : IDisposable
             relay.Spotlight(spotlight);
         }
 
+        if (Volatile.Read(ref _onScreen) is { } shown)
+        {
+            relay.OnScreen(shown);
+        }
+
         if (_tap is not null)
         {
             relay.Recording(true);
@@ -501,6 +540,9 @@ public sealed class CallRoom : IDisposable
                 }
 
                 Broadcast(Signals.States(AllStates()));
+                break;
+            case "onscreen":
+                SetOnScreen(message.On == true ? message.Shown ?? [] : null);
                 break;
             case "spotlight":
                 Volatile.Write(ref _spotlight, message.Participant);
@@ -763,6 +805,12 @@ public sealed class CallRoom : IDisposable
         // A view-only audience (no microphone, camera or screen) sees the stage and themselves, not each other (town halls, D61):
         // one roster for all of them plus their own line, instead of everyone's name to everyone.
         var stage = roster.Where(r => _members.TryGetValue(r.Id, out var m) ? CanSend(m.Session.Participant) : true).ToList();
+        // Producers chose who is on screen (T-334): the audience sees only them.
+        if (Volatile.Read(ref _onScreen) is { } shown)
+        {
+            stage = [.. stage.Where(r => shown.Contains(r.Id))];
+        }
+
         var fullMessage = Signals.Roster(roster);
         foreach (var member in _members.Values)
         {

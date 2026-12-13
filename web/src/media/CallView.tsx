@@ -1,6 +1,5 @@
 import { useSession } from "../store/session";
-import { AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined,
-  ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined } from "@ant-design/icons";
+import { AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
 import { CallChat } from "./CallChat";
 import { QaPanel } from "./QaPanel";
 import { BreakoutPanel } from "./BreakoutPanel";
@@ -244,7 +243,8 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   const organising = runsMeeting(role);
   // A town hall's producers (T-334): presenters the organiser lets start and end it.
   const [producer, setProducer] = useState(false);
-  const presenting = role === CallRole.Presenter;
+  // Presenters, and specific people with production control (their ticket carries the right), may produce.
+  const presenting = role === CallRole.Presenter || (permissions & CallPermission.Produce) !== 0;
   useEffect(() => {
     setProducer(false);
     if (!meetingId || (!organising && !presenting)) { setGreenRoom(false); return; }
@@ -273,6 +273,13 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   const canCamera = (permissions & CallPermission.Camera) !== 0;
   const canShare = (permissions & CallPermission.ScreenShare) !== 0;
   const canReact = (permissions & CallPermission.React) !== 0;
+  // "Manage what attendees see" (T-334): organisers and those given production control pick who a town hall's audience sees.
+  const manages = townHall && (permissions & (CallPermission.Moderate | CallPermission.Produce)) !== 0;
+  const stageIds = (call?.participants ?? []).filter((x) => x.role !== CallRole.Attendee && x.role !== null && x.role !== undefined).map((x) => x.userId);
+  const toggleOnScreen = (id: string) => {
+    const shown = snapshot.onScreen ?? snapshot.participants.map((x) => x.id).filter((x) => stageIds.includes(x));
+    connection.setOnScreen(shown.includes(id) ? shown.filter((x) => x !== id) : [...shown, id].slice(-7));
+  };
   // The desktop app's global mute shortcut (docs/00 D69), whatever window is in front.
   useEffect(() => onHost((message) => { if (message.type === "toggleMute" && canMic) connection.setMic(!snapshot.micOn); }),
     [canMic, connection, snapshot.micOn]);
@@ -371,6 +378,11 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
                 {runsMeeting(role) && <button type="button" aria-pressed={snapshot.spotlight === p.id}
                   aria-label={t(snapshot.spotlight === p.id ? "call.stopSpotlight" : "call.spotlight", { name: p.name })}
                   onClick={() => connection.setSpotlight(snapshot.spotlight === p.id ? null : p.id)}><StarOutlined aria-hidden="true" /></button>}
+                {manages && stageIds.includes(p.id) && (() => {
+                  const shown = snapshot.onScreen === null || snapshot.onScreen.includes(p.id);
+                  return <button type="button" aria-pressed={shown} aria-label={t(shown ? "townHall.takeOffScreen" : "townHall.bringOnScreen", { name: p.name })}
+                    onClick={() => toggleOnScreen(p.id)}>{shown ? <EyeOutlined aria-hidden="true" /> : <EyeInvisibleOutlined aria-hidden="true" />}</button>;
+                })()}
               </div>
             </figure>
           );
@@ -462,6 +474,10 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
         <span>{t("townHall.greenRoom")}</span>
         <button type="button" className="bc-primary" onClick={startTownHall}>{t("townHall.start")}</button>
         {startFailed && <span role="alert">{t("townHall.startFailed")}</span>}
+      </div>}
+      {manages && snapshot.onScreen !== null && <div className="bc-call-notice" role="status">
+        <span>{t("townHall.onScreenCount", { count: snapshot.onScreen.length })}</span>
+        <button type="button" onClick={() => connection.setOnScreen(null)}>{t("townHall.showEveryone")}</button>
       </div>}
       {snapshot.mutedByOthers && <p className="bc-call-notice" role="status">{t("call.mutedByOthers")}</p>}
       {(call?.recording || snapshot.recording) && <p className="bc-call-recording" role="status"><span aria-hidden="true" />{t("recording.banner")}</p>}

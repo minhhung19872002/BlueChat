@@ -39,7 +39,8 @@ public static class RelayProtocol
         [property: JsonPropertyName("states")] IReadOnlyList<MediaState>? States = null,
         [property: JsonPropertyName("watched")] IReadOnlyList<bool>? Watched = null,
         [property: JsonPropertyName("reaction")] string? Reaction = null,
-        [property: JsonPropertyName("on")] bool? On = null);
+        [property: JsonPropertyName("on")] bool? On = null,
+        [property: JsonPropertyName("shown")] IReadOnlyList<string>? Shown = null);
 
     public static string Write(Message message) => JsonSerializer.Serialize(message, Json);
 
@@ -170,6 +171,10 @@ public sealed class RelayTap
     public void Hands(IReadOnlyList<string> hands) => _sendText(RelayProtocol.Write(new RelayProtocol.Message(RelayProtocol.Version, "hands", Hands: hands)));
 
     public void States(IReadOnlyList<MediaState> states) => _sendText(RelayProtocol.Write(new RelayProtocol.Message(RelayProtocol.Version, "states", States: states)));
+
+    /// <summary>Who the audience sees (T-334): the edge filters its viewers' stage the same way; null shows everyone.</summary>
+    public void OnScreen(IReadOnlyList<string>? shown) =>
+        _sendText(RelayProtocol.Write(new RelayProtocol.Message(RelayProtocol.Version, "onscreen", Shown: shown, On: shown is not null)));
 
     public void Spotlight(string? participantId) => _sendText(JsonSerializer.Serialize(new { v = RelayProtocol.Version, type = "spotlight", participant = participantId }));
 

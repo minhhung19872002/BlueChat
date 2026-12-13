@@ -415,7 +415,7 @@ public sealed class MeetingRooms(BlueChatDbContext db, MediaNodes nodes)
     /// </summary>
     /// <summary>A person's rights in the room: their role's, less a microphone or camera turned off for them (T-164).</summary>
     public static CallPermissions PermissionsFor(CallParticipant participant, MeetingOptionsDto options) =>
-        PermissionsOf(participant.Role ?? CallRole.Attendee, options)
+        (PermissionsOf(participant.Role ?? CallRole.Attendee, options) | ProduceOf(participant, options))
         & ~(participant.MicDisabled ? CallPermissions.Microphone : CallPermissions.None)
         & ~(participant.CameraDisabled ? CallPermissions.Camera : CallPermissions.None)
         & ~(CallPermissions)participant.PolicyDenied;
@@ -436,6 +436,14 @@ public sealed class MeetingRooms(BlueChatDbContext db, MediaNodes nodes)
 
         return denied;
     }
+
+    /// <summary>A town hall's production control (T-334): only town halls keep a choice other than the organisers.</summary>
+    private static CallPermissions ProduceOf(CallParticipant participant, MeetingOptionsDto options) => options.ProductionControl switch
+    {
+        ProductionControl.Presenters when participant.Role == CallRole.Presenter => CallPermissions.Produce,
+        ProductionControl.Specific when options.ProducerIds.Contains(participant.UserId) => CallPermissions.Produce,
+        _ => CallPermissions.None,
+    };
 
     public static CallPermissions PermissionsOf(CallRole role, MeetingOptionsDto options) => (options.Reactions ? CallPermissions.React : CallPermissions.None)
         | role switch

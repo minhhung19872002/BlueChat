@@ -2969,6 +2969,12 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   và kết thúc cho mọi người; đổi vai trò, sửa tuỳ chọn vẫn chỉ người tổ chức/đồng tổ chức. Đọc từ tuỳ chọn mỗi lần nên đổi có hiệu lực ngay.
 - Web: hộp Tuỳ chọn cuộc họp của town hall có ô chọn ba mức và danh sách người cụ thể; trong cuộc gọi, người điều khiển thấy "Bắt đầu town
   hall" ở phòng chờ và nút kết thúc cho mọi người.
-- Chưa có: "Manage what attendees see" (đưa người trình bày/nội dung lên hoặc xuống màn hình khán giả, tối đa 7, chế độ xem trước), tuỳ biến
-  màn sự kiện (bố cục, nền, thẻ tên), phát video từ OneDrive. Khán giả town hall của BlueChat hiện thấy mọi người trình bày đang gửi hình.
-- Thử: `TownHallTests.A_presenter_made_producer_starts_and_ends_the_town_hall_but_changes_no_roles`, `CallView.test.tsx`.
+- "Manage what attendees see" (Microsoft Support "Manage what attendees see in Microsoft Teams", đọc 2026-12-13: "Bring participant on
+  screen", tắt khỏi màn hình thì "mics won't be muted automatically"; "Teams displays up to seven presenters at a time"): vé gọi của người
+  điều khiển có quyền mới `CallPermissions.Produce` (128). Nút media nhận `{"type":"onscreen","participants":[…]}` (tối đa 7, null = mọi
+  người trên sân khấu) từ người có Moderate hoặc Produce, báo `onscreen` cho mọi người, lọc danh sách sân khấu của khán giả chỉ xem (nên ô hình
+  của họ đổi theo); tiếng không đổi. Nút biên nhận qua relay (`onscreen` với `shown`). Web: nút mắt trên ô của người trình bày, thanh báo
+  "Khán giả chỉ thấy…" với "Hiện mọi người trình bày".
+- Khác Teams: Teams bật sẵn chế độ này cho town hall; BlueChat để mọi người trên sân khấu hiện cho tới khi người điều khiển chọn (không ai bị
+  ẩn bất ngờ). Chưa có: chế độ xem trước ("On with preview"), đưa nội dung chia sẻ lên riêng, tuỳ biến màn sự kiện, phát video OneDrive.
+- Thử: `TownHallTests.Someone_given_production_control_starts_and_ends_the_town_hall_but_changes_no_roles`, `ModerationTests.A_producer_chooses_which_presenters_the_audience_sees_and_can_show_everyone_again`, `CascadeTests` (qua nút biên), `CallView.test.tsx`.

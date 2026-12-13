@@ -26,6 +26,9 @@ public enum CallPermissions
 
     /// <summary>Another media node's ticket to this one (cascading, docs/00 D62): receives the call's streams to serve its audience.</summary>
     Relay = 64,
+
+    /// <summary>Controls a town hall's production (T-334): chooses which presenters attendees see ("Manage what attendees see").</summary>
+    Produce = 128,
 }
 
 /// <summary>The claims of a call ticket (docs/00 D33): short-lived, for one call session on one media node.</summary>

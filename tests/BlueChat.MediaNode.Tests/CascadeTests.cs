@@ -197,6 +197,16 @@ public sealed class CascadeTests : IAsyncLifetime
         var seen = await NextAsync(second, "roster", m => m.GetProperty("participants").EnumerateArray().Any(e => e.GetProperty("id").GetString() == p));
         seen.GetProperty("participants").EnumerateArray().Select(e => e.GetProperty("name").GetString()).Should().BeEquivalentTo(["Presenter", "Second viewer"]);
 
+        // The presenter is taken off the audience's screen on the origin (T-334): the edge's viewers no longer see them, then do again.
+        Kept.Remove(second);
+        await SendAsync(presenter, new { v = 1, type = "onscreen", participants = Array.Empty<string>() }); // no production right: nothing
+        var producer = await JoinAsync(_origin, Ticket(call, Guid.NewGuid(), "Producer", CallPermissions.Produce, "origin"));
+        await SendAsync(producer, new { v = 1, type = "onscreen", participants = Array.Empty<string>() });
+        await NextAsync(second, "onscreen", m => m.GetProperty("participants").GetArrayLength() == 0);
+        await NextAsync(second, "roster", m => m.GetProperty("participants").EnumerateArray().All(e => e.GetProperty("id").GetString() != p));
+        await SendAsync(producer, new { v = 1, type = "onscreen", participants = new[] { p } });
+        await NextAsync(second, "roster", m => m.GetProperty("participants").EnumerateArray().Any(e => e.GetProperty("id").GetString() == p));
+
         // The presenter leaves: gone from the viewer's roster too.
         Kept.Remove(viewer); // only rosters sent from now on count
         await presenter.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);

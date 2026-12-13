@@ -2081,6 +2081,10 @@
     "start": "Start town hall",
     "watching": "{count} watching",
     "greenRoom": "You're in the green room: attendees come in when you start the town hall.",
+    "bringOnScreen": "Bring {name} on the attendees' screen",
+    "takeOffScreen": "Take {name} off the attendees' screen",
+    "onScreenCount": "Attendees see only the presenters you chose ({count}).",
+    "showEveryone": "Show everyone on stage",
     "startFailed": "The town hall could not start. Try again."
   },
   "apps": {

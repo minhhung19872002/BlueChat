@@ -62,9 +62,11 @@ public sealed class TownHallTests(StackFixture stack)
         // The producer opens the room, starts the town hall, then ends it for everyone; changing a role stays the organisers'.
         await DataAsync(await ann.Client.PostAsJsonAsync($"/api/v1/meetings/by-code/{code}/join", new { }));
         var callId = (await DataAsync(await speaker.Client.PostAsJsonAsync($"/api/v1/chats/{chat}/calls", new { video = true }))).GetProperty("id").GetGuid();
-        await DataAsync(await speaker.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        var ticket = await DataAsync(await speaker.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        ((CallPermissions)ticket.GetProperty("permissions").GetInt32()).Should().HaveFlag(CallPermissions.Produce, "they manage what attendees see");
         await DataAsync(await speaker.Client.PostAsync($"/api/v1/meetings/{id}/townhall/start", null));
-        await DataAsync(await ann.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        var annTicket = await DataAsync(await ann.Client.PostAsync($"/api/v1/calls/{callId}/ticket", null));
+        ((CallPermissions)annTicket.GetProperty("permissions").GetInt32()).Should().NotHaveFlag(CallPermissions.Produce);
         (await RefusedAsync(await speaker.Client.PutAsJsonAsync($"/api/v1/calls/{callId}/participants/{ann.Id}/role", new { role = (int)CallRole.Presenter })))
             .Item1.Should().Be(HttpStatusCode.Forbidden);
         ((CallState)(await DataAsync(await speaker.Client.PostAsync($"/api/v1/calls/{callId}/end", null))).GetProperty("state").GetInt32()).Should().Be(CallState.Ended);

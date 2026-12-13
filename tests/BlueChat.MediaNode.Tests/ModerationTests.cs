@@ -285,6 +285,45 @@ public sealed class ModerationTests : IAsyncLifetime
         (await NextAsync(lan.Socket, "spotlight")).GetProperty("participant").ValueKind.Should().Be(JsonValueKind.Null);
     }
 
+    [Fact]
+    public async Task A_producer_chooses_which_presenters_the_audience_sees_and_can_show_everyone_again()
+    {
+        var call = Guid.NewGuid();
+        var producer = await JoinAsync(call, "Producer", CallPermissions.Microphone | CallPermissions.Camera | CallPermissions.Produce);
+        var lan = await JoinAsync(call, "Lan");
+        var minh = await JoinAsync(call, "Minh");
+        var viewer = await JoinAsync(call, "Viewer", CallPermissions.React);
+
+        // A presenter without production control changes nothing; the producer puts Lan alone on the audience's screen (T-334).
+        await SendAsync(minh.Socket, new { v = 1, type = "onscreen", participants = new[] { minh.Id } });
+        await SendAsync(producer.Socket, new { v = 1, type = "onscreen", participants = new[] { lan.Id } });
+        (await NextAsync(lan.Socket, "onscreen")).GetProperty("participants").EnumerateArray().Select(p => p.GetString()).Should().Equal(lan.Id);
+        await RosterAsync(viewer.Socket, lan.Id, viewer.Id);
+        await RosterAsync(minh.Socket, producer.Id, lan.Id, minh.Id, viewer.Id); // the stage still sees everyone
+        var late = await JoinAsync(call, "Late", CallPermissions.React);
+        (await NextAsync(late.Socket, "onscreen")).GetProperty("participants").GetArrayLength().Should().Be(1, "someone arriving sees the choice");
+        await RosterAsync(late.Socket, lan.Id, late.Id);
+
+        // At most seven at a time; null shows everyone on stage again.
+        await SendAsync(producer.Socket, new { v = 1, type = "onscreen", participants = Enumerable.Range(0, 8).Select(i => $"p{i}").ToArray() });
+        (await NextAsync(producer.Socket, "error")).GetProperty("code").GetString().Should().Be("bad_message");
+        await SendAsync(producer.Socket, new { v = 1, type = "onscreen", participants = (string[]?)null });
+        await RosterAsync(viewer.Socket, producer.Id, lan.Id, minh.Id, viewer.Id);
+    }
+
+    /// <summary>Waits for a roster naming exactly these people, in any order.</summary>
+    private static async Task RosterAsync(WebSocket socket, params string[] expected)
+    {
+        while (true)
+        {
+            var ids = (await NextAsync(socket, "roster")).GetProperty("participants").EnumerateArray().Select(p => p.GetProperty("id").GetString()!).ToList();
+            if (ids.Order().SequenceEqual(expected.Order()))
+            {
+                return;
+            }
+        }
+    }
+
     private Task<WebSocket> RecorderAsync(Guid call, CallPermissions permissions = CallPermissions.Record)
     {
         var now = DateTimeOffset.UtcNow;

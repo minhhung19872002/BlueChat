@@ -27,7 +27,8 @@ public sealed record RosterEntry([property: JsonPropertyName("id")] string Id, [
 /// <c>{"v":1,"type":"unmute"}</c> (after an organiser muted me); <c>{"v":1,"type":"hand","up":true}</c> (organisers and presenters
 /// may add <c>"participant"</c> to lower someone else's); <c>{"v":1,"type":"react","reaction":"like"}</c>;
 /// <c>{"v":1,"type":"state","mic":true,"camera":false}</c>; <c>{"v":1,"type":"spotlight","participant":"…"}</c> (null ends it;
-/// the organiser only).
+/// the organiser only); <c>{"v":1,"type":"onscreen","participants":["…"]}</c> (who a view-only audience sees, at most
+/// <see cref="MaxOnScreen"/>; null shows everyone on stage; organisers and producers, T-334).
 /// Node → client: <c>answer</c> {sdp}, <c>roster</c> {participants:[{id,name}]}, <c>slots</c> {audio,video:[{ssrc,participant}]},
 /// <c>speaker</c> {participant}, <c>muted</c> (an organiser muted me), <c>permissions</c> {permissions} (what I may send now),
 /// <c>hands</c> {participants} (raised, in the order raised), <c>reaction</c> {participant,reaction}, <c>states</c>
@@ -165,6 +166,19 @@ public static class Signals
                     }
 
                     return new ClientMessage("react", null, null, Reaction: reaction.GetString());
+                case "onscreen":
+                {
+                    if (!root.TryGetProperty("participants", out var shown)
+                        || (shown.ValueKind != JsonValueKind.Null && (shown.ValueKind != JsonValueKind.Array || shown.GetArrayLength() > MaxOnScreen
+                            || shown.EnumerateArray().Any(p => p.ValueKind != JsonValueKind.String || p.GetString()!.Length is 0 or > 64))))
+                    {
+                        error = "bad_message";
+                        return null;
+                    }
+
+                    return new ClientMessage("onscreen", null, shown.ValueKind == JsonValueKind.Null ? null : shown.EnumerateArray().Select(p => p.GetString()!).Distinct().ToList());
+                }
+
                 case "spotlight":
                 {
                     if (!root.TryGetProperty("participant", out var spot)
@@ -226,6 +240,13 @@ public static class Signals
 
     /// <summary>Who is in the spotlight for everyone (T-162), or nobody.</summary>
     public static string Spotlight(string? participant) => JsonSerializer.Serialize(new { v = Version, type = "spotlight", participant });
+
+    /// <summary>At most this many presenters on a town hall's screen at once (Microsoft Support "Customize your town hall": "Teams displays up
+    /// to seven presenters at a time").</summary>
+    public const int MaxOnScreen = 7;
+
+    /// <summary>Who the view-only audience sees (T-334); null: everyone on stage.</summary>
+    public static string OnScreen(IReadOnlyList<string>? participants) => JsonSerializer.Serialize(new { v = Version, type = "onscreen", participants });
 
     /// <summary>The call is being recorded, or no longer (T-174): everyone in it is told, guests too (BUG-118).</summary>
     public static string Recording(bool on) => JsonSerializer.Serialize(new { v = Version, type = "recording", on });
