@@ -1,4 +1,5 @@
 import { useSession } from "../store/session";
+import { useMeetingEnd } from "./useMeetingEnd";
 import type { ShownReaction } from "../api/brandedReactions";
 import { AppstoreOutlined, AudioMutedOutlined, AudioOutlined, DesktopOutlined, LeftOutlined, LikeOutlined, PushpinOutlined, RightOutlined, StarOutlined, MessageOutlined, PauseCircleOutlined, PhoneOutlined, StopOutlined, TeamOutlined, ApartmentOutlined, FileTextOutlined, QuestionCircleOutlined, VideoCameraAddOutlined, UserAddOutlined, VideoCameraOutlined, EyeOutlined, EyeInvisibleOutlined } from "@ant-design/icons";
 import { CallChat } from "./CallChat";
@@ -239,6 +240,8 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
   const [pinned, setPinned] = useState<string | null>(null);
   const [hideSelf, setHideSelf] = useState(false);
   const weakNetwork = useWeakNetwork(snapshot.quality);
+  // The meeting's scheduled end coming up (T-352).
+  const meetingEnd = useMeetingEnd(meetingId);
   const [hideCameraOff, setHideCameraOff] = useState(false);
   const [viewing, setViewing] = useState(false);
   // Why recording did not start, when the server said no (BUG-119).
@@ -532,6 +535,10 @@ export function CallView({ snapshot, connection, callId, conversationId, call, r
       {manages && snapshot.onScreen !== null && <div className="bc-call-notice" role="status">
         <span>{t("townHall.onScreenCount", { count: snapshot.onScreen.length })}</span>
         <button type="button" onClick={() => connection.setOnScreen(null)}>{t("townHall.showEveryone")}</button>
+      </div>}
+      {meetingEnd.shown && <div className="bc-call-notice" role="status">
+        <span>{t("call.meetingEndsSoon", { minutes: String(meetingEnd.minutes) })}</span>
+        <button type="button" onClick={meetingEnd.dismiss}>{t("call.dismiss")}</button>
       </div>}
       {snapshot.mutedByOthers && <p className="bc-call-notice" role="status">{t("call.mutedByOthers")}</p>}
       {(call?.recording || snapshot.recording) && <p className="bc-call-recording" role="status"><span aria-hidden="true" />{t("recording.banner")}</p>}

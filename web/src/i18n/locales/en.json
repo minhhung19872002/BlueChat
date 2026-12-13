@@ -1177,6 +1177,7 @@
     "prepare": "Prepare a poll"
   },
   "call": {
+    "meetingEndsSoon": "This meeting is scheduled to end in {minutes} min.",
     "weakNetwork": "Your network connection is weak: others may not see or hear you well.",
     "weakNetworkVideo": "Your network connection is weak. Turning your camera off may help others hear you.",
     "reactionBranded": "Reaction: {name}",
