@@ -29,6 +29,7 @@ const ShortcutsDialog = lazy(() => import("./ShortcutsDialog").then((m) => ({ de
 const FeedbackDialog = lazy(() => import("./FeedbackDialog").then((m) => ({ default: m.FeedbackDialog })));
 import { appBar, appForShortcut, type RailApp } from "./apps";
 import { inDesktopApp, toggleKeepOnTopHost } from "../desktop/bridge";
+import { moveSection } from "./sections";
 
 /**
  * Collaboration-app navigation (spec §7.1): app rail on the inline-start side, list pane, content. On narrow screens
@@ -37,8 +38,10 @@ import { inDesktopApp, toggleKeepOnTopHost } from "../desktop/bridge";
 /** The shell's own shortcuts: Ctrl+. or Alt+/ the list of shortcuts, Ctrl+E the search box (spec 8.6), Ctrl+G straight to a chat or
  *  channel through /goto (T-407; Microsoft Support "Keyboard shortcuts for Microsoft Teams", read 2026-12-14: "Show keyboard shortcuts."
  *  Ctrl+Period (.) or Alt+/, "Go to a specific chat or channel." Ctrl+G) and Ctrl+, the settings. */
-export function shellShortcut(e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "shiftKey" | "altKey" | "key" | "code">): "shortcuts" | "search" | "goto" | "settings" | "feedback" | "keepOnTop" | null {
+export function shellShortcut(e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "shiftKey" | "altKey" | "key" | "code">): "shortcuts" | "search" | "goto" | "settings" | "feedback" | "keepOnTop" | "nextSection" | "previousSection" | null {
   const mod = e.ctrlKey || e.metaKey;
+  // Ctrl+F6 and Ctrl+Shift+F6 (T-413): the next or previous part of the window.
+  if (mod && !e.altKey && e.key === "F6") return e.shiftKey ? "previousSection" : "nextSection";
   // "Pin a window on top." Ctrl+Shift+T (T-410): only the desktop app has a window to pin.
   if (mod && e.shiftKey && !e.altKey && e.code === "KeyT") return "keepOnTop";
   // "Report a problem." Ctrl+Alt+Shift+R (T-409): the feedback form, which starts on "problem".
@@ -95,6 +98,7 @@ export function AppShell({ children, preview = false }: { children: ReactNode; p
         else if (action === "goto") search.current?.start("/goto ");
         else if (action === "feedback") setFeedbackOpen(true);
         else if (action === "keepOnTop") toggleKeepOnTopHost();
+        else if (action === "nextSection" || action === "previousSection") moveSection(action === "nextSection" ? 1 : -1);
         else navigate("/settings");
         return;
       }

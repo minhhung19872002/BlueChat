@@ -85,6 +85,8 @@
     "selectSomething": "Chưa chọn mục nào"
   },
   "shortcuts": {
+    "nextSection": "Đến vùng tiếp theo của cửa sổ",
+    "previousSection": "Đến vùng trước của cửa sổ",
     "movePinned": "Dời chat đã ghim đang chọn lên hoặc xuống",
     "popOut": "Mở cuộc trò chuyện trong cửa sổ mới",
     "keepOnTop": "Ghim cửa sổ lên trên cùng (ứng dụng desktop)",

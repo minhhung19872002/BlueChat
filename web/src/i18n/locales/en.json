@@ -85,6 +85,8 @@
     "selectSomething": "Nothing selected"
   },
   "shortcuts": {
+    "nextSection": "Go to the next part of the window",
+    "previousSection": "Go to the previous part of the window",
     "movePinned": "Move the pinned chat in focus up or down",
     "popOut": "Open the chat in a new window",
     "keepOnTop": "Keep the window on top (desktop app)",
