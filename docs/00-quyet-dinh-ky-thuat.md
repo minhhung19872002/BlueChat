@@ -2879,8 +2879,8 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   T-239). `ConversationMemberDto.external` mới; web: nhãn "Khách"/"Bên ngoài" (có tooltip) cạnh tên người gửi tin và trong bảng thành viên chat
   nhóm. Nhãn chữ của BlueChat, không dùng biểu tượng của Teams. Xem bằng mắt ở `preview.html`, 2026-12-13.
 - Kênh: nhãn "Khách" cạnh tên khách của nhóm trong bài đăng và trả lời (vai trò Guest của nhóm). Cuộc gọi: `CallParticipantDto.trust` (1 khách,
-  2 tổ chức khác) và nhãn trong bảng Người tham gia, cạnh "chưa xác minh" của khách vào bằng liên kết. Chưa có: "Bên ngoài" cho người tổ chức khác
-  trong kênh dùng chung. Thử: `ExternalChatsTests`, `TrustBadge.test.tsx`, `ChannelPosts.test.tsx`, `CallView.test.tsx`.
+  2 tổ chức khác) và nhãn trong bảng Người tham gia, cạnh "chưa xác minh" của khách vào bằng liên kết. Kênh dùng chung: bài của người tổ chức khác có tên lấy từ
+  người của kênh và nhãn "Bên ngoài" (`PrivateChannelMemberDto.external`, D92). Thử: `ExternalChatsTests`, `TrustBadge.test.tsx`, `ChannelPosts.test.tsx`, `CallView.test.tsx`, `TeamsPage.trust.test.tsx`.
 
 ## D115. Ô ứng dụng tuỳ chỉnh của tổ chức từ BlueAdmin (2026-12-13, P-CHAT-15)
 

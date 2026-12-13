@@ -162,6 +162,10 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
     }
     return undefined;
   };
+  // A shared channel's own people, some of another organisation (D92): their names and "External" badges in its posts (T-329).
+  const selectedShared = selected ? locate(selected.teamId, selected.channelId)?.channel.type === ChannelType.Shared : false;
+  const sharedPeople = useQuery({ queryKey: ["teams", selected?.teamId ?? "none", "channel", selected?.channelId ?? "none", "people"],
+    queryFn: () => api.channelMembers(selected!.teamId, selected!.channelId), enabled: selectedShared });
   useEffect(() => {
     if (!link || !teams.isSuccess) return;
     setLink(null);
@@ -403,9 +407,11 @@ export default function TeamsPage({ embedded }: { embedded?: ChannelSelection } 
   }
 
   const formatTime = (iso: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
-  const nameOf = (userId: string) => people.data?.find((person) => person.userId === userId)?.displayName ?? t("posts.someone");
-  // Team guests get a trust badge by their names in posts (T-329); the team's role says who is a guest.
-  const trustOf = (userId: string): TrustKind | undefined => people.data?.find((person) => person.userId === userId)?.role === TeamRole.Guest ? "guest" : undefined;
+  const nameOf = (userId: string) => people.data?.find((person) => person.userId === userId)?.displayName
+    ?? (selectedShared ? sharedPeople.data?.find((person) => person.userId === userId)?.displayName : undefined) ?? t("posts.someone");
+  // Trust badges by names in posts (T-329): team guests by the team's role, people of another organisation in a shared channel.
+  const trustOf = (userId: string): TrustKind | undefined => selectedShared && sharedPeople.data?.find((person) => person.userId === userId)?.external ? "external"
+    : people.data?.find((person) => person.userId === userId)?.role === TeamRole.Guest ? "guest" : undefined;
   // The team the selected channel is listed under (its own, or one it is shared with).
   const selectedTeam = selected ? locate(selected.teamId, selected.channelId)?.team : undefined;
   const loadFull = async (postId: string) => {
