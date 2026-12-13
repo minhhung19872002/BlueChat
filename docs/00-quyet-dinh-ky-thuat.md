@@ -2842,6 +2842,6 @@ chats and channels only receive messages when they're directly @mentioned"; "the
   mục March 2026 "Live meeting indicator for threaded channels", đọc 2026-12-13): thấy và vào cuộc họp kênh đang diễn ra từ chỉ báo.
 - API: `ChannelDto.meetingLive` trong `GET /api/v1/teams` — có cuộc gọi chưa kết thúc trong một bài đăng của kênh (cùng cách bài đăng tính
   `meetingLive`, T-146). Web: biểu tượng máy quay cạnh tên kênh trong màn Teams; danh sách làm mới khi có `channel.activity` (bắt đầu/kết thúc
-  họp đều phát). Vào họp vẫn từ bài đăng (nút Tham gia). Chưa có trong danh sách kết hợp chat+kênh. Thử: `ChannelMeetingTests`, `TeamsWorkspace.test.tsx`.
+  họp đều phát). Vào họp vẫn từ bài đăng (nút Tham gia). Cũng có trong danh sách kết hợp chat+kênh (T-015). Xem bằng mắt ở `preview.html` (kênh "Ý tưởng"), 2026-12-13. Thử: `ChannelMeetingTests`, `TeamsWorkspace.test.tsx`, `TeamsAndChannels.test.tsx`.
 - Ghi chú: lệnh "/" đổi trạng thái và hẹn gửi (mục May 2026 "Create workflows with slash commands") đã có từ trước (/available … /offline,
   /schedulemessage), không cần làm thêm.

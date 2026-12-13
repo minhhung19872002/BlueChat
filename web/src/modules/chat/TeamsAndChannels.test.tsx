@@ -13,6 +13,13 @@ function Where() {
 }
 
 describe("chats and channels combined (T-015)", () => {
+  it("marks a channel with a meeting going on (T-326)", () => {
+    const teams = [{ id: "t1", name: "Design", archived: false, channels: [{ id: "c1", name: "General", meetingLive: true }, { id: "c2", name: "Reviews" }] }] as unknown as
+      Parameters<typeof TeamsAndChannels>[0]["teams"];
+    render(<MemoryRouter><TeamsAndChannels teams={teams} /></MemoryRouter>);
+    expect(screen.getAllByRole("img", { name: "Meeting going on now" })).toHaveLength(1);
+  });
+
   it("lists channels only, by name, keeping the team of a name several teams share", () => {
     localStorage.removeItem("bc.channelsOnly");
     const teams = [

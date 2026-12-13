@@ -627,3 +627,6 @@ html[data-density="compact"] .bc-page {
 @media (max-width: 720px) {
   .bc-downloads { position: relative; inset: auto; transform: none; margin-inline: 0.4rem; }
 }
+
+/* A channel with a meeting going on (T-326), in the Teams list and the combined chat list. */
+.bc-channel-live { margin-inline-start: auto; padding-inline: 0.35rem; border-radius: 999px; background: var(--bc-primary); color: var(--bc-onPrimary); font-size: 0.75rem; }

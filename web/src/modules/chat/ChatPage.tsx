@@ -5,7 +5,7 @@ import { TeamBotsSection } from "../teams/TeamBotsSection";
 // The bots dialog is drawn as a meeting dialog (BUG-130).
 import "../calendar/CalendarWorkspace.css";
 import { type QueryClient, useInfiniteQuery, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MoreOutlined } from "@ant-design/icons";
+import { MoreOutlined, VideoCameraOutlined } from "@ant-design/icons";
 import { WebhooksDialog } from "./WebhooksDialog";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -858,7 +858,9 @@ export function ChannelEntry({ team, channel, sections, onMove, onOpen, open = f
     onDragStart={onMove ? (event) => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData(CHANNEL_DRAG, `${team.id}:${channel.id}`); } : undefined}>
     <button type="button" className="bc-chat-conversation" aria-label={t("chat.openChannel", { channel: channel.name, team: team.name })} aria-current={open || undefined}
       onClick={() => onOpen ? onOpen(channel.hostTeamId ?? team.id, channel.id) : navigate(`/teams?team=${team.id}&channel=${channel.id}`)}>
-      <span className="bc-chat-conversation-copy"><strong># {channel.name}</strong>{(current || showTeam) && <span>{team.name}</span>}</span></button>
+      <span className="bc-chat-conversation-copy"><strong># {channel.name}</strong>{(current || showTeam) && <span>{team.name}</span>}</span>
+      {/* A meeting going on in one of its posts (T-326). */}
+      {channel.meetingLive && <span className="bc-channel-live" role="img" aria-label={t("teams.meetingLive")}><VideoCameraOutlined aria-hidden="true" /></span>}</button>
     {onMove && sections.length > 0 && <button type="button" className="bc-chat-more" aria-label={t("chat.channelOptions", { channel: channel.name })} aria-haspopup="menu"
       aria-expanded={menu} onClick={() => setMenu((open) => !open)}><MoreOutlined aria-hidden="true" /></button>}
     {menu && <div className="bc-chat-menu" role="menu">
