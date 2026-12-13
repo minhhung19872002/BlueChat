@@ -85,6 +85,9 @@
     "selectSomething": "Nothing selected"
   },
   "shortcuts": {
+    "acceptVideo": "Answer an incoming call with video",
+    "acceptAudio": "Answer an incoming call with audio only",
+    "decline": "Decline an incoming call",
     "share": "Share your screen (in a call)",
     "fullScreen": "Full screen (in a call)",
     "admit": "Let in everyone waiting in the lobby",

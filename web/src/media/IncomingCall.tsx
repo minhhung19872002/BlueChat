@@ -16,14 +16,28 @@ export function IncomingCall({ callerName, video, scamSuspected = false, onAccep
   const [text, setText] = useState("");
   const ringtone = useSession((state) => state.settings.ringtone ?? "classic");
   useEffect(() => startRing(ringtone), [ringtone]);
+  // Microsoft Support "Keyboard shortcuts for Microsoft Teams" (read 2026-12-14): "Accept video call." Ctrl+Shift+A, "Accept audio
+  // call." Ctrl+Shift+S, "Decline call." Ctrl+Shift+D (T-389).
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey) return;
+      if (event.code === "KeyA" && video) onAccept(true);
+      else if (event.code === "KeyS") onAccept(false);
+      else if (event.code === "KeyD") onDecline();
+      else return;
+      event.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [video, onAccept, onDecline]);
   return (
     <div className="bc-call-incoming" role="alertdialog" aria-labelledby="bc-call-incoming-title">
       <p id="bc-call-incoming-title">{t(video ? "call.incomingVideo" : "call.incomingAudio", { name: callerName })}</p>
       {scamSuspected && <p className="bc-call-scam"><strong>{t("call.scamSuspected")}</strong> {t("call.scamHint", { name: callerName })}</p>}
       <div className="bc-call-incoming-actions">
-        {video && <button type="button" className="bc-call-accept" onClick={() => onAccept(true)}>{t("call.acceptVideo")}</button>}
-        <button type="button" className="bc-call-accept" onClick={() => onAccept(false)}>{t("call.acceptAudio")}</button>
-        <button type="button" className="bc-call-decline" onClick={onDecline}>{t("call.decline")}</button>
+        {video && <button type="button" className="bc-call-accept" title="Ctrl+Shift+A" onClick={() => onAccept(true)}>{t("call.acceptVideo")}</button>}
+        <button type="button" className="bc-call-accept" title="Ctrl+Shift+S" onClick={() => onAccept(false)}>{t("call.acceptAudio")}</button>
+        <button type="button" className="bc-call-decline" title="Ctrl+Shift+D" onClick={onDecline}>{t("call.decline")}</button>
         <button type="button" className="bc-call-reply" aria-expanded={replying} onClick={() => setReplying((open) => !open)}>{t("call.reply")}</button>
       </div>
       {replying && (

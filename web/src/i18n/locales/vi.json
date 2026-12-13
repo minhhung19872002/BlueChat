@@ -85,6 +85,9 @@
     "selectSomething": "Chưa chọn mục nào"
   },
   "shortcuts": {
+    "acceptVideo": "Nhận cuộc gọi đến có video",
+    "acceptAudio": "Nhận cuộc gọi đến chỉ âm thanh",
+    "decline": "Từ chối cuộc gọi đến",
     "share": "Chia sẻ màn hình (trong cuộc gọi)",
     "fullScreen": "Toàn màn hình (trong cuộc gọi)",
     "admit": "Cho mọi người đang chờ vào cuộc họp",
