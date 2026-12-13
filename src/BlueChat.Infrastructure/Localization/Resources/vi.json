@@ -209,7 +209,7 @@
   "error.bot_notification_text_invalid": "Thông báo cần tiêu đề từ 1 đến 64 ký tự.",
   "error.bot_recipients_invalid": "Hãy chọn một người, tối đa 100 người, hoặc mọi người trong một chat hay kênh.",
   "error.delta_token_invalid": "Liên kết phân trang không hợp lệ. Hãy bắt đầu lại không dùng nó.",
-  "error.delta_filter_invalid": "Bộ lọc phải có dạng lastModifiedDateTime gt kèm ngày giờ.",
+  "error.delta_filter_invalid": "Bộ lọc chỉ nhận lastModifiedDateTime gt hoặc lt kèm ngày giờ.",
   "error.bot_recipient_not_here": "Người này không ở trong chat hoặc kênh này.",
   "error.channel_bots_moderated": "Ứng dụng không được đăng trong kênh này.",
   "error.channel_connectors_moderated": "Trình kết nối và webhook không được đăng trong kênh này.",

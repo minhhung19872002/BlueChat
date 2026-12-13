@@ -1310,6 +1310,47 @@ public sealed class ChangeSubscriptionsTests(StackFixture stack) : IAsyncLifetim
         (await app.GetAsync($"/api/v1/users/{deeId}/chats/messages/delta?$deltatoken={token}")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await app.GetAsync($"/api/v1/users/{annId}/chats/messages/delta?$filter=createdDateTime gt 2026-01-01")).StatusCode
             .Should().Be(HttpStatusCode.BadRequest);
+
+        // The plain list (getAllMessages): pages, no delta link; a range in the past has nothing.
+        var listed = await DataAsync(await app.GetAsync($"/api/v1/users/{annId}/chats/messages?$top=2"));
+        var rest = await DataAsync(await app.GetAsync(listed.GetProperty("nextLink").GetString()));
+        (listed.GetProperty("value").GetArrayLength() + rest.GetProperty("value").GetArrayLength(), rest.GetProperty("nextLink").ValueKind,
+            rest.GetProperty("deltaLink").ValueKind).Should().Be((3, JsonValueKind.Null, JsonValueKind.Null));
+        (await DataAsync(await app.GetAsync($"/api/v1/users/{annId}/chats/messages?$filter=lastModifiedDateTime gt 2020-01-01T00:00:00Z and lastModifiedDateTime lt 2021-01-01T00:00:00Z")))
+            .GetProperty("value").GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task The_organisations_application_pages_every_message_of_a_teams_channels_replies_included()
+    {
+        var tid = "cm-" + Guid.NewGuid().ToString("N")[..10];
+        var ann = stack.Client(stack.BlueId.Token(TestUser.New(tid, "Ann")), "en");
+        await DataAsync(await ann.GetAsync("/api/v1/me"));
+        var team = (await DataAsync(await ann.PostAsJsonAsync("/api/v1/teams", new { name = "Kho", firstChannelName = "Chung", memberIds = Array.Empty<Guid>() })))
+            .GetProperty("id").GetGuid();
+        var general = (await DataAsync(await ann.GetAsync($"/api/v1/teams/{team}"))).GetProperty("channels")[0].GetProperty("id").GetGuid();
+        var secret = (await DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{team}/channels", new { name = "Riêng", type = 1 }))).GetProperty("id").GetGuid();
+        var post = (await DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{team}/channels/{general}/posts", new { clientMessageId = Guid.NewGuid(), text = "kiểm kê" })))
+            .GetProperty("postId").GetGuid();
+        await DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{team}/channels/{general}/posts/{post}/replies", new { clientMessageId = Guid.NewGuid(), text = "đủ" }));
+        await DataAsync(await ann.PostAsJsonAsync($"/api/v1/teams/{team}/channels/{secret}/posts", new { clientMessageId = Guid.NewGuid(), text = "lương" }));
+        var app = stack.Client(stack.BlueId.Token(new TestUser("app-arch", tid, "Arch") { TokenType = "app", Client = "arch-org", Scopes = "",
+            Roles = ["Channel.Messages.Read.All"] }), "en");
+        var chatsOnly = stack.Client(stack.BlueId.Token(new TestUser("app-sync", tid, "Sync") { TokenType = "app", Client = "sync-org", Scopes = "",
+            Roles = ["Chat.Messages.Read.All"] }), "en");
+        (await chatsOnly.GetAsync($"/api/v1/teams/{team}/channels/messages")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await ann.GetAsync($"/api/v1/teams/{team}/channels/messages")).StatusCode.Should().Be(HttpStatusCode.Forbidden, "application permissions only");
+        (await app.GetAsync($"/api/v1/teams/{Guid.NewGuid()}/channels/messages")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var texts = new List<string?>();
+        var link = $"/api/v1/teams/{team}/channels/messages?$top=1";
+        while (link is not null)
+        {
+            var page = await DataAsync(await app.GetAsync(link));
+            texts.AddRange(page.GetProperty("value").EnumerateArray().Select(m => m.GetProperty("bodyText").GetString()));
+            link = page.GetProperty("nextLink").GetString();
+        }
+
+        texts.Should().Contain(["kiểm kê", "đủ", "lương"], "posts, replies and private channels");
     }
 
     [Fact]

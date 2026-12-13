@@ -2373,6 +2373,11 @@ BlueID 1.26 (hợp đồng 4.1 "Mời khách từ sản phẩm") làm xong R1; B
   này không dùng cho người khác (400 `delta_token_invalid`). Mỗi vòng dừng trước hiện tại 5 giây để thay đổi đang lưu không bị lọt (nó vào
   vòng sau). Chỉ tin người đó được đọc trong từng chat (kể cả chat đã rời, trong khoảng đọc được); tin đã xoá trả về cùng trạng thái xoá;
   tin đã bị xoá vĩnh viễn theo lưu giữ không trả. Thử: `ChangeSubscriptionsTests.The_organisations_application_pages…`.
+  Danh sách thường (Graph chats-getallmessages, cập nhật 2026-11-07, và channel-getallmessages, cập nhật 2026-09-05, đọc 2026-12-13; cả
+  hai chỉ quyền ứng dụng, `$filter` khoảng `lastModifiedDateTime gt … and … lt …`): `GET /api/v1/users/{id}/chats/messages` (vai trò
+  `Chat.Messages.Read.All`, mọi tin trong các chat người đó ở, kể cả tin hệ thống) và `GET /api/v1/teams/{id}/channels/messages` (vai trò
+  `Channel.Messages.Read.All`, "all the messages in all the public and private channels", gồm trả lời; kênh chia sẻ của nhóm cũng có).
+  Trang tối đa 50, `nextLink`, không có `deltaLink`. Bộ lọc khác → 400 `delta_filter_invalid`.
 - Thử: `PublicApiTests`.
 
 ## D90. Đăng ký nhận thay đổi của tin nhắn (2026-12-07, T-215 phần 2)

@@ -1,5 +1,4 @@
 using System.Buffers.Text;
-using System.Text;
 using System.Text.Json;
 using BlueChat.Domain;
 using BlueChat.Infrastructure.Chat;
@@ -21,95 +20,41 @@ namespace BlueChat.Application.Features.Chat;
 /// what is returned (their window of each chat, including chats they have left).
 /// </summary>
 public sealed record GetUserChatMessagesDelta(Guid UserId, int? Top, DateTimeOffset? ModifiedAfter, string? SkipToken, string? DeltaToken)
-    : IRequest<UserChatMessagesDeltaDto>;
+    : IRequest<OrganisationMessagePageDto>;
 
-public sealed record UserChatMessagesDeltaDto(IReadOnlyList<MessageDto> Value, string? NextToken, string? DeltaToken);
+/// <summary>
+/// Every message of the chats a person is in (Graph "chats: getAllMessages", learn.microsoft.com/graph/api/chats-getallmessages, updated
+/// 2026-11-07, read 2026-12-13: <c>GET /users/{id}/chats/getAllMessages</c>, application only; "$filter" on a <c>lastModifiedDateTime</c>
+/// range; system event messages included), page by page.
+/// </summary>
+public sealed record GetUserChatMessages(Guid UserId, int? Top, DateTimeOffset? ModifiedAfter, DateTimeOffset? ModifiedBefore, string? SkipToken)
+    : IRequest<OrganisationMessagePageDto>;
 
-public sealed class GetUserChatMessagesDeltaValidator : AbstractValidator<GetUserChatMessagesDelta>
+/// <summary>
+/// Every message of every channel of a team, replies included (Graph "channel: getAllMessages", learn.microsoft.com/graph/api/channel-getallmessages,
+/// updated 2026-09-05, read 2026-12-13: <c>GET /teams/{id}/channels/getAllMessages</c>, application only (ChannelMessage.Read.All);
+/// "all the messages in all the public and private channels"; "$filter" only on a <c>lastModifiedDateTime</c> range), page by page.
+/// </summary>
+public sealed record GetTeamChannelMessages(Guid TeamId, int? Top, DateTimeOffset? ModifiedAfter, DateTimeOffset? ModifiedBefore, string? SkipToken)
+    : IRequest<OrganisationMessagePageDto>;
+
+public sealed record OrganisationMessagePageDto(IReadOnlyList<MessageDto> Value, string? NextToken, string? DeltaToken);
+
+public static class MessagePaging
 {
     public const int MaxTop = 50;
 
-    public GetUserChatMessagesDeltaValidator()
-    {
-        RuleFor(r => r.Top).InclusiveBetween(1, MaxTop).When(r => r.Top is not null);
-        RuleFor(r => r).Must(r => r.SkipToken is null || r.DeltaToken is null).WithErrorCode("delta_token_invalid");
-    }
-}
+    /// <summary>Where a page or round stands: after this (time, id), up to this time, for this person or team.</summary>
+    internal sealed record Cursor(long After, Guid AfterId, long UpTo, Guid Owner);
 
-public sealed class GetUserChatMessagesDeltaHandler(BlueChatDbContext db, TimeProvider clock)
-    : IRequestHandler<GetUserChatMessagesDelta, UserChatMessagesDeltaDto>
-{
-    /// <summary>How far back a round reaches ("within the last eight months").</summary>
-    public static readonly TimeSpan Window = TimeSpan.FromDays(243);
+    internal static string Write(Cursor cursor) => Base64Url.EncodeToString(JsonSerializer.SerializeToUtf8Bytes(cursor));
 
-    /// <summary>A round stops short of the last few seconds, so a change still being saved is not skipped: it comes in the next round.</summary>
-    public static readonly TimeSpan Settle = TimeSpan.FromSeconds(5);
-
-    private sealed record Cursor(long After, Guid AfterId, long UpTo, Guid User);
-
-    public async Task<UserChatMessagesDeltaDto> Handle(GetUserChatMessagesDelta request, CancellationToken ct)
-    {
-        if (!await db.Users.AnyAsync(u => u.Id == request.UserId && u.ExternalTenantId == null && u.BotId == null && u.ApplicationClientId == null, ct))
-        {
-            throw AppException.NotFound("user_not_found");
-        }
-
-        var now = clock.GetUtcNow();
-        var oldest = now - Window;
-        Cursor cursor;
-        if ((request.SkipToken ?? request.DeltaToken) is { } token)
-        {
-            cursor = Read(token, request.UserId);
-            if (request.DeltaToken is not null)
-            {
-                // A new round: from where the last one ended up to (nearly) now.
-                cursor = cursor with { UpTo = (now - Settle).UtcTicks };
-            }
-        }
-        else
-        {
-            var from = request.ModifiedAfter is { } modified && modified > oldest ? modified : oldest;
-            cursor = new Cursor(from.UtcTicks, Guid.Empty, (now - Settle).UtcTicks, request.UserId);
-        }
-
-        var after = new DateTimeOffset(Math.Max(cursor.After, oldest.UtcTicks), TimeSpan.Zero);
-        var upTo = new DateTimeOffset(cursor.UpTo, TimeSpan.Zero);
-        var afterId = cursor.AfterId;
-        var top = request.Top ?? GetUserChatMessagesDeltaValidator.MaxTop;
-        var rows = await (
-                from message in db.Messages.IgnoreQueryFilters().AsNoTracking()
-                join member in db.ConversationMembers.AsNoTracking() on message.ConversationId equals member.ConversationId
-                join conversation in db.Conversations.AsNoTracking() on message.ConversationId equals conversation.Id
-                where member.UserId == request.UserId && conversation.Type != ConversationType.ChannelThread
-                      && message.TenantId == member.TenantId && message.PurgedAt == null
-                      && message.Sequence >= member.HistoryFromSequence && (member.HistoryToSequence == null || message.Sequence <= member.HistoryToSequence)
-                      && message.UpdatedAt <= upTo && (message.UpdatedAt > after || (message.UpdatedAt == after && message.Id.CompareTo(afterId) > 0))
-                orderby message.UpdatedAt, message.Id
-                select new { Message = message, member.HistoryFromSequence, member.HistoryToSequence })
-            .Take(top + 1).ToListAsync(ct);
-        var page = rows.Take(top).ToList();
-        var windows = page.GroupBy(r => r.Message.ConversationId)
-            .ToDictionary(g => g.Key, g => new MessageViews.ReadWindow(g.First().HistoryFromSequence, g.First().HistoryToSequence));
-        var views = await MessageViews.LoadAsync(db, page.Select(r => r.Message).ToList(), ct, windows);
-        var value = views.Select(SendMessageHandler.ToDto).ToList();
-        if (rows.Count > top)
-        {
-            var last = page[^1].Message;
-            return new UserChatMessagesDeltaDto(value, Write(cursor with { After = last.UpdatedAt.UtcTicks, AfterId = last.Id }), null);
-        }
-
-        // The round is complete: the next one starts after everything up to its end.
-        return new UserChatMessagesDeltaDto(value, null, Write(cursor with { After = cursor.UpTo, AfterId = Guid.AllBitsSet }));
-    }
-
-    private static string Write(Cursor cursor) => Base64Url.EncodeToString(JsonSerializer.SerializeToUtf8Bytes(cursor));
-
-    private static Cursor Read(string token, Guid user)
+    internal static Cursor Read(string token, Guid owner)
     {
         try
         {
             var cursor = JsonSerializer.Deserialize<Cursor>(Base64Url.DecodeFromChars(token));
-            if (cursor is not null && cursor.User == user)
+            if (cursor is not null && cursor.Owner == owner)
             {
                 return cursor;
             }
@@ -119,5 +64,153 @@ public sealed class GetUserChatMessagesDeltaHandler(BlueChatDbContext db, TimePr
         }
 
         throw AppException.BadRequest("delta_token_invalid");
+    }
+
+    internal sealed class Row
+    {
+        public required ChatMessage Message { get; init; }
+
+        public long From { get; init; }
+
+        public long? To { get; init; }
+    }
+
+    /// <summary>Before anything BlueChat holds: the start of a list without a filter.</summary>
+    internal static readonly long Beginning = new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero).UtcTicks;
+
+    /// <summary>One page of <paramref name="rows"/> after the cursor, oldest change first, shown within each row's read window.</summary>
+    internal static async Task<(IReadOnlyList<MessageDto> Value, Cursor? Next)> PageAsync(BlueChatDbContext db, IQueryable<Row> rows, Cursor cursor, int top,
+        CancellationToken ct)
+    {
+        var after = new DateTimeOffset(cursor.After, TimeSpan.Zero);
+        var upTo = new DateTimeOffset(cursor.UpTo, TimeSpan.Zero);
+        var afterId = cursor.AfterId;
+        var found = await rows.Where(r => r.Message.UpdatedAt <= upTo
+                && (r.Message.UpdatedAt > after || (r.Message.UpdatedAt == after && r.Message.Id.CompareTo(afterId) > 0)))
+            .OrderBy(r => r.Message.UpdatedAt).ThenBy(r => r.Message.Id).Take(top + 1).ToListAsync(ct);
+        var page = found.Take(top).ToList();
+        var windows = page.GroupBy(r => r.Message.ConversationId).ToDictionary(g => g.Key, g => new MessageViews.ReadWindow(g.First().From, g.First().To));
+        var views = await MessageViews.LoadAsync(db, page.Select(r => r.Message).ToList(), ct, windows);
+        var next = found.Count > top ? cursor with { After = page[^1].Message.UpdatedAt.UtcTicks, AfterId = page[^1].Message.Id } : null;
+        return (views.Select(SendMessageHandler.ToDto).ToList(), next);
+    }
+
+    /// <summary>The messages a person may read in their chats (not channel posts), the purged left out.</summary>
+    internal static IQueryable<Row> PersonsChats(BlueChatDbContext db, Guid userId) =>
+        from message in db.Messages.AsNoTracking()
+        join member in db.ConversationMembers.AsNoTracking() on message.ConversationId equals member.ConversationId
+        join conversation in db.Conversations.AsNoTracking() on message.ConversationId equals conversation.Id
+        where member.UserId == userId && conversation.Type != ConversationType.ChannelThread && message.PurgedAt == null
+              && message.Sequence >= member.HistoryFromSequence && (member.HistoryToSequence == null || message.Sequence <= member.HistoryToSequence)
+        select new Row { Message = message, From = member.HistoryFromSequence, To = member.HistoryToSequence };
+
+    internal static async Task RequirePersonAsync(BlueChatDbContext db, Guid userId, CancellationToken ct)
+    {
+        if (!await db.Users.AnyAsync(u => u.Id == userId && u.ExternalTenantId == null && u.BotId == null && u.ApplicationClientId == null, ct))
+        {
+            throw AppException.NotFound("user_not_found");
+        }
+    }
+}
+
+public sealed class GetUserChatMessagesDeltaValidator : AbstractValidator<GetUserChatMessagesDelta>
+{
+    public GetUserChatMessagesDeltaValidator()
+    {
+        RuleFor(r => r.Top).InclusiveBetween(1, MessagePaging.MaxTop).When(r => r.Top is not null);
+        RuleFor(r => r).Must(r => r.SkipToken is null || r.DeltaToken is null).WithErrorCode("delta_token_invalid");
+    }
+}
+
+public sealed class GetUserChatMessagesValidator : AbstractValidator<GetUserChatMessages>
+{
+    public GetUserChatMessagesValidator() => RuleFor(r => r.Top).InclusiveBetween(1, MessagePaging.MaxTop).When(r => r.Top is not null);
+}
+
+public sealed class GetTeamChannelMessagesValidator : AbstractValidator<GetTeamChannelMessages>
+{
+    public GetTeamChannelMessagesValidator() => RuleFor(r => r.Top).InclusiveBetween(1, MessagePaging.MaxTop).When(r => r.Top is not null);
+}
+
+public sealed class GetUserChatMessagesDeltaHandler(BlueChatDbContext db, TimeProvider clock) : IRequestHandler<GetUserChatMessagesDelta, OrganisationMessagePageDto>
+{
+    /// <summary>How far back a round reaches ("within the last eight months").</summary>
+    public static readonly TimeSpan Window = TimeSpan.FromDays(243);
+
+    /// <summary>A round stops short of the last few seconds, so a change still being saved is not skipped: it comes in the next round.</summary>
+    public static readonly TimeSpan Settle = TimeSpan.FromSeconds(5);
+
+    public async Task<OrganisationMessagePageDto> Handle(GetUserChatMessagesDelta request, CancellationToken ct)
+    {
+        await MessagePaging.RequirePersonAsync(db, request.UserId, ct);
+        var now = clock.GetUtcNow();
+        var oldest = (now - Window).UtcTicks;
+        MessagePaging.Cursor cursor;
+        if ((request.SkipToken ?? request.DeltaToken) is { } token)
+        {
+            cursor = MessagePaging.Read(token, request.UserId);
+            if (request.DeltaToken is not null)
+            {
+                // A new round: from where the last one ended up to (nearly) now.
+                cursor = cursor with { UpTo = (now - Settle).UtcTicks };
+            }
+        }
+        else
+        {
+            var from = request.ModifiedAfter?.UtcTicks ?? oldest;
+            cursor = new MessagePaging.Cursor(from, Guid.Empty, (now - Settle).UtcTicks, request.UserId);
+        }
+
+        if (cursor.After < oldest)
+        {
+            cursor = cursor with { After = oldest, AfterId = Guid.Empty };
+        }
+
+        var (value, next) = await MessagePaging.PageAsync(db, MessagePaging.PersonsChats(db, request.UserId), cursor,
+            request.Top ?? MessagePaging.MaxTop, ct);
+        // The round is complete without a next page: the next one starts after everything up to its end.
+        return next is not null
+            ? new OrganisationMessagePageDto(value, MessagePaging.Write(next), null)
+            : new OrganisationMessagePageDto(value, null, MessagePaging.Write(cursor with { After = cursor.UpTo, AfterId = Guid.AllBitsSet }));
+    }
+}
+
+public sealed class GetUserChatMessagesHandler(BlueChatDbContext db, TimeProvider clock) : IRequestHandler<GetUserChatMessages, OrganisationMessagePageDto>
+{
+    public async Task<OrganisationMessagePageDto> Handle(GetUserChatMessages request, CancellationToken ct)
+    {
+        await MessagePaging.RequirePersonAsync(db, request.UserId, ct);
+        var cursor = request.SkipToken is { } token
+            ? MessagePaging.Read(token, request.UserId)
+            : new MessagePaging.Cursor(request.ModifiedAfter?.UtcTicks ?? MessagePaging.Beginning, Guid.Empty,
+                (request.ModifiedBefore ?? clock.GetUtcNow()).UtcTicks, request.UserId);
+        var (value, next) = await MessagePaging.PageAsync(db, MessagePaging.PersonsChats(db, request.UserId), cursor,
+            request.Top ?? MessagePaging.MaxTop, ct);
+        return new OrganisationMessagePageDto(value, next is null ? null : MessagePaging.Write(next), null);
+    }
+}
+
+public sealed class GetTeamChannelMessagesHandler(BlueChatDbContext db, TimeProvider clock) : IRequestHandler<GetTeamChannelMessages, OrganisationMessagePageDto>
+{
+    public async Task<OrganisationMessagePageDto> Handle(GetTeamChannelMessages request, CancellationToken ct)
+    {
+        if (!await db.Teams.AnyAsync(t => t.Id == request.TeamId, ct))
+        {
+            throw AppException.NotFound("team_not_found");
+        }
+
+        var cursor = request.SkipToken is { } token
+            ? MessagePaging.Read(token, request.TeamId)
+            : new MessagePaging.Cursor(request.ModifiedAfter?.UtcTicks ?? MessagePaging.Beginning, Guid.Empty,
+                (request.ModifiedBefore ?? clock.GetUtcNow()).UtcTicks, request.TeamId);
+        // Posts and their replies in the team's channels, public, private and shared: the application reads them whole.
+        var rows =
+            from message in db.Messages.AsNoTracking()
+            join conversation in db.Conversations.AsNoTracking() on message.ConversationId equals conversation.Id
+            join channel in db.Channels.AsNoTracking() on conversation.ChannelId equals channel.Id
+            where conversation.Type == ConversationType.ChannelThread && channel.TeamId == request.TeamId && message.PurgedAt == null
+            select new MessagePaging.Row { Message = message, From = 0, To = null };
+        var (value, next) = await MessagePaging.PageAsync(db, rows, cursor, request.Top ?? MessagePaging.MaxTop, ct);
+        return new OrganisationMessagePageDto(value, next is null ? null : MessagePaging.Write(next), null);
     }
 }
