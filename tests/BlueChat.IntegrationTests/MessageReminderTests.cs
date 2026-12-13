@@ -124,6 +124,19 @@ public sealed class MessageReminderTests(StackFixture stack)
         (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/me/settings"))).GetProperty("enterKey").GetString().Should().Be("newline");
         changed["enterKey"] = JsonSerializer.SerializeToElement("tab");
         (await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        changed["enterKey"] = JsonSerializer.SerializeToElement("newline");
+
+        // My quick reactions (T-427): empty by default (BlueChat's six), up to six distinct ones in my order.
+        settings.GetProperty("quickReactions").GetArrayLength().Should().Be(0);
+        changed["quickReactions"] = JsonSerializer.SerializeToElement(new[] { "🙏", "👍", "🔥" });
+        await StackFixture.DataAsync(await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed));
+        (await StackFixture.DataAsync(await ben.Client.GetAsync("/api/v1/me/settings"))).GetProperty("quickReactions").EnumerateArray()
+            .Select(e => e.GetString()).Should().Equal("🙏", "👍", "🔥");
+        changed["quickReactions"] = JsonSerializer.SerializeToElement(new[] { "👍", "👍" });
+        (await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        changed["quickReactions"] = JsonSerializer.SerializeToElement(new[] { "1", "2", "3", "4", "5", "6", "7" });
+        (await ben.Client.PutAsJsonAsync("/api/v1/me/settings", changed)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        changed["quickReactions"] = JsonSerializer.SerializeToElement(Array.Empty<string>());
 
         // The ring for calls (T-357): "classic" by default, one of BlueChat's own rings, nothing else.
         settings.GetProperty("ringtone").GetString().Should().Be("classic");

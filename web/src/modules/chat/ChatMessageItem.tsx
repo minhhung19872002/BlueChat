@@ -7,6 +7,7 @@ import { Link } from "react-router-dom";
 import { PreviewImage } from "./PreviewImage";
 import { EmojiPicker } from "./EmojiPicker";
 import { EmojiGlyph } from "./EmojiGlyph";
+import { useSession } from "../../store/session";
 import type { ChatMessageView } from "./ChatWorkspace";
 import { RichEditor, type MentionItem } from "./RichEditor";
 import { SafeHtml } from "./SafeHtml";
@@ -19,6 +20,13 @@ import { TrustBadge } from "./TrustBadge";
 
 /** Offered first when adding a reaction; any other single emoji can be added through the API. */
 export const QUICK_REACTIONS = ["👍", "❤️", "😄", "🎉", "👀", "✅"] as const;
+export const MAX_QUICK_REACTIONS = 6;
+
+/** The quick reactions offered first: the ones I chose in Settings (T-427), or BlueChat's own six. */
+export function useQuickReactions(): readonly string[] {
+  const mine = useSession((state) => state.settings?.quickReactions);
+  return mine?.length ? mine : QUICK_REACTIONS;
+}
 
 /** Names of who reacted for a reaction's tooltip: the first ten, then how many more (T-425). */
 export function reactorNames(people: string[] | undefined, more: (count: number) => string): string | undefined {
@@ -61,6 +69,7 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
 
   // The reaction picker opened from the keyboard (Ctrl+Alt+R, T-403) takes the focus on its first emoji.
   const pickerOpenedByKey = useRef(false);
+  const quick = useQuickReactions();
   const picker = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (picking && pickerOpenedByKey.current) picker.current?.querySelector<HTMLElement>("button")?.focus();
@@ -177,9 +186,9 @@ export function ChatMessageItem({ message, actions }: { message: ChatMessageView
         {message.own && onDelete && <button type="button" className="bc-chat-action" aria-label={t("chat.delete")} onClick={() => void onDelete(message.id)}><DeleteOutlined aria-hidden="true" /></button>}
       </div>}
       {picking && onReact && <div ref={picker} className="bc-chat-reaction-picker" role="group" aria-label={t("chat.addReaction")}>
-        {QUICK_REACTIONS.map((emoji) => (
+        {quick.map((emoji) => (
           <button key={emoji} type="button" className="bc-chat-reaction" aria-label={t("chat.reactWith", { emoji })}
-            onClick={() => { setPicking(false); void onReact(message.id, emoji, true); }}>{emoji}</button>
+            onClick={() => { setPicking(false); void onReact(message.id, emoji, true); }}><EmojiGlyph value={emoji} /></button>
         ))}
         <button type="button" className="bc-chat-reaction" aria-expanded={allEmoji} onClick={() => setAllEmoji((open) => !open)}>{t("chat.moreReactions")}</button>
       </div>}

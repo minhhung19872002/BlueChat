@@ -11,6 +11,9 @@ import { pickLanguage, supportedLanguages } from "../../i18n";
 import { useSession } from "../../store/session";
 import { disablePush, enablePush, pushEnabled, pushSupported } from "../../push/webPush";
 import { appBar } from "../../layout/apps";
+import { MAX_QUICK_REACTIONS, QUICK_REACTIONS } from "../chat/ChatMessageItem";
+import { EmojiGlyph } from "../chat/EmojiGlyph";
+import { EmojiPicker } from "../chat/EmojiPicker";
 
 /**
  * Personal settings, stored on the server (org.user_settings) so they follow the user to every device; each change
@@ -289,6 +292,9 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
       <Select id="bc-enter-key" value={settings.enterKey ?? "send"} style={{ minWidth: 200 }} onChange={(value) => change("enterKey", value)}
         options={(["send", "newline"] as const).map((value) => ({ value, label: t(`settings.enterKey_${value}`) }))} />
     </Form.Item>
+    <Form.Item label={t("settings.quickReactions")} extra={t("settings.quickReactionsHelp", { count: MAX_QUICK_REACTIONS })}>
+      <QuickReactionsSetting value={settings.quickReactions ?? []} onChange={(list) => change("quickReactions", list)} />
+    </Form.Item>
     <Form.Item label={t("settings.sideChats")} extra={t("settings.sideChatsHelp")} htmlFor="bc-side-chats">
       <Switch id="bc-side-chats" checked={settings.meetingSideChats !== false} onChange={(value) => change("meetingSideChats", value)} />
     </Form.Item>
@@ -329,4 +335,26 @@ function NotificationsCard({ settings, change }: { settings: UserSettings; chang
         onChange={(on) => change("mutedApps", on ? muted.filter((id) => id !== app.botId) : [...muted, app.botId])} /> {app.name}</label>)}
     </fieldset>}
   </Card>;
+}
+
+/**
+ * My quick reactions (T-427; Microsoft Support "Like or react to messages in Microsoft Teams", read 2026-12-14: "You can choose up to
+ * five of your favorite emoji to use as quick reactions"): remove one, add one from the whole list (organisation emoji too), or go
+ * back to BlueChat's own six. Choosing starts from the six shown now.
+ */
+export function QuickReactionsSetting({ value, onChange }: { value: string[]; onChange: (list: string[]) => void }) {
+  const { t } = useTranslation();
+  const [adding, setAdding] = useState(false);
+  const shown: readonly string[] = value.length ? value : QUICK_REACTIONS;
+  return <div className="bc-quick-reactions">
+    <ul aria-label={t("settings.quickReactions")}>{shown.map((emoji) => <li key={emoji}><EmojiGlyph value={emoji} />
+      {shown.length > 1 && <button type="button" aria-label={t("settings.quickReactionRemove", { emoji })}
+        onClick={() => onChange(shown.filter((item) => item !== emoji))}>×</button>}</li>)}</ul>
+    {shown.length < MAX_QUICK_REACTIONS && <Button size="small" aria-expanded={adding} onClick={() => setAdding((open) => !open)}>{t("settings.quickReactionAdd")}</Button>}
+    {value.length > 0 && <Button size="small" type="link" onClick={() => onChange([])}>{t("settings.quickReactionsReset")}</Button>}
+    {adding && <EmojiPicker custom label={t("settings.quickReactionAdd")} onClose={() => setAdding(false)} onPick={(emoji) => {
+      setAdding(false);
+      if (!shown.includes(emoji)) onChange([...shown, emoji]);
+    }} />}
+  </div>;
 }

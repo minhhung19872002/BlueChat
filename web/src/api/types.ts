@@ -37,6 +37,8 @@ export interface UserSettings {
   reminderNotifications?: "both" | "feed" | "banner";
   /** What Enter does in a compose box (T-339): send (Shift+Enter: new line) or a new line (Ctrl+Enter sends). */
   enterKey?: "send" | "newline";
+  /** My quick reactions (T-427), in my order; empty: BlueChat's own six. */
+  quickReactions?: string[];
   /** The newest message's first words in the chat list (T-359). */
   chatListPreviews?: boolean;
   /** Names under the app bar's icons (T-365); off shows the icons only. */

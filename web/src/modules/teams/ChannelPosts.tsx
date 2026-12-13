@@ -1,6 +1,6 @@
 import { RemindMe } from "../chat/RemindMe";
 import { ReadingView } from "../chat/ReadingView";
-import { CopyMessageLink, QUICK_REACTIONS, reactorNames } from "../chat/ChatMessageItem";
+import { CopyMessageLink, reactorNames, useQuickReactions } from "../chat/ChatMessageItem";
 import { EmojiPicker } from "../chat/EmojiPicker";
 import { PersonName } from "../../presence/PersonCard";
 import { CloseOutlined, CloudOutlined, MessageOutlined, PaperClipOutlined, SendOutlined, SmileOutlined } from "@ant-design/icons";
@@ -194,6 +194,7 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
   const [picking, setPicking] = useState(false);
   const [allEmoji, setAllEmoji] = useState(false);
   const pickedByKey = useRef(false);
+  const quick = useQuickReactions();
   const picker = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (picking && pickedByKey.current) picker.current?.querySelector<HTMLElement>("button")?.focus();
@@ -270,7 +271,7 @@ function MessageBlock({ postId, message, actions, root = false }: { postId: stri
     </div>}
     {picking && onReact && <div ref={picker} className="bc-post-reaction-picker" role="group" aria-label={t("chat.addReaction")}
       onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); setPicking(false); } }}>
-      {QUICK_REACTIONS.map((emoji) => <button key={emoji} type="button" aria-label={t("chat.reactWith", { emoji })} onClick={() => react(emoji)}>{emoji}</button>)}
+      {quick.map((emoji) => <button key={emoji} type="button" aria-label={t("chat.reactWith", { emoji })} onClick={() => react(emoji)}><EmojiGlyph value={emoji} /></button>)}
       <button type="button" aria-expanded={allEmoji} onClick={() => setAllEmoji((open) => !open)}>{t("chat.moreReactions")}</button>
     </div>}
     {picking && onReact && allEmoji && <EmojiPicker custom label={t("chat.addReaction")} onClose={() => setAllEmoji(false)} onPick={react} />}

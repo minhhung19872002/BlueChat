@@ -223,6 +223,11 @@
     "msgMove": "Sang tin trước hoặc sau"
   },
   "settings": {
+    "quickReactions": "Cảm xúc nhanh",
+    "quickReactionsHelp": "Các biểu tượng hiện đầu tiên khi bày tỏ cảm xúc, tối đa {count}.",
+    "quickReactionRemove": "Bỏ {emoji}",
+    "quickReactionAdd": "Thêm",
+    "quickReactionsReset": "Về các biểu tượng mặc định",
     "appBarLabels": "Hiện tên trên thanh ứng dụng",
     "appBarLabelsHelp": "Tắt thì chỉ hiện biểu tượng; trỏ vào để xem tên.",
     "availabilityAlerts": "Báo khi sẵn sàng",

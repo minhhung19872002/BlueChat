@@ -88,6 +88,13 @@ public sealed record UserSettingsDto
     /// (Enter starts a new line, Ctrl+Enter sends).</summary>
     public string EnterKey { get; init; } = "send";
 
+    /// <summary>My quick reactions (T-427; Microsoft Support "Like or react to messages in Microsoft Teams", read 2026-12-14: "You can
+    /// choose up to five of your favorite emoji to use as quick reactions"): the emoji offered first when reacting, in my order; empty
+    /// means BlueChat's own six. Up to <see cref="MaxQuickReactions"/>, each an emoji or an organisation emoji key.</summary>
+    public IReadOnlyList<string> QuickReactions { get; init; } = [];
+
+    public const int MaxQuickReactions = 6;
+
     /// <summary>Quick views at the top of the chat list (T-047; Microsoft Support "Explore the new chat and channels experience in Microsoft
     /// Teams", read 2026-12-13: "Always", "When unread", "Hide"; "Drag sections in Quick views to rearrange"; MC1234574: by default a view
     /// shows "only when a user has at least one message associated with that view", the section "will be collapsible"). Each view of
@@ -187,6 +194,9 @@ public sealed class UpdateMySettingsValidator : AbstractValidator<UpdateMySettin
             && order.Distinct().Count() == order.Count && order.All(UserSettingsDto.QuickViewKeys.Contains)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.ReminderNotifications).Must(value => value is "both" or "feed" or "banner").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.EnterKey).Must(value => value is "send" or "newline").WithErrorCode("settings_invalid");
+        RuleFor(x => x.Settings.QuickReactions).Must(list => list is not null && list.Count <= UserSettingsDto.MaxQuickReactions
+            && list.Distinct().Count() == list.Count && list.All(emoji => !string.IsNullOrWhiteSpace(emoji) && emoji.Length <= 64))
+            .WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.Ringtone).Must(value => UserSettingsDto.Ringtones.Contains(value)).WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.ChatLayout).Must(value => value is "separate" or "combined").WithErrorCode("settings_invalid");
         RuleFor(x => x.Settings.BusyOnBusy).Must(value => value is "Disabled" or "Enabled" or "Unanswered").WithErrorCode("settings_invalid");
